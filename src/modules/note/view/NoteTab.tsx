@@ -229,7 +229,7 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
           markdown && mode === 'live' ? (src) => source.resolveImage(entryId, src) : undefined
         }
         extensions={markdown && !readOnly ? [imageInsert(entryId)] : []}
-        onChange={(text) => source.edit(entryId, text)}
+        onChange={(...change) => source.edit(entryId, ...change)}
         onSave={() => void source.save(entryId)}
         onScroll={(top) => rememberNoteScroll(scrollKey, top)}
       />

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
   beginChatTool,
@@ -55,6 +55,36 @@ const sources = async (sessionId: string, name: string) => {
   );
 };
 
+it('记录工作区更改、保存后的撤销、重命名和移动的来源', async () => {
+  const id = randomUUID();
+  const history = (name: string) => chatFileHistory(id, `share/${name}`);
+  write(id, 'a.md', 'first');
+  await history('a.md');
+  userChatWrite([pathOf(id, 'a.md')], () => write(id, 'a.md', 'second'));
+  await history('a.md');
+  userChatWrite([pathOf(id, 'a.md')], () => write(id, 'a.md', 'first'), 'undo-redo');
+  await history('a.md');
+  const a = pathOf(id, 'a.md');
+  const b = pathOf(id, 'b.md');
+  const moved = pathOf(id, 'notes/b.md');
+  userChatWrite([a, b], () => renameSync(a, b), 'rename');
+  await history('b.md');
+  mkdirSync(dirname(moved), { recursive: true });
+  userChatWrite([b, moved], () => renameSync(b, moved), 'move');
+  await history('notes/b.md');
+  await flushChatFiles();
+
+  expect((await history('a.md')).map(({ event }) => event.source)).toEqual([
+    { kind: 'user', operation: 'workspace' },
+    { kind: 'user' },
+    { kind: 'user', operation: 'undo-redo' },
+    { kind: 'user', operation: 'rename' },
+  ]);
+  expect((await history('notes/b.md')).map(({ event }) => event.source)).toEqual([
+    { kind: 'user', operation: 'move' },
+  ]);
+});
+
 it('时间线可比较、查看、还原版本，并把删除的记录合并到前一条', async () => {
   const id = randomUUID();
   const history = () => chatFileHistory(id, 'share/a.md');
@@ -95,7 +125,7 @@ it('时间线可比较、查看、还原版本，并把删除的记录合并到�
   await expect(history()).resolves.toMatchObject([
     { event: { id: first }, toEventId: second, name: '初稿' },
     { event: { source: { kind: 'user' } } },
-    { event: { source: { kind: 'revert' } } },
+    { event: { source: { kind: 'restore' } } },
   ]);
 });
 

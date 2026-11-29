@@ -90,8 +90,12 @@ const fileTimeline = z.object({
       restorable: z.boolean(),
       status: z.enum(['added', 'modified', 'deleted']),
       source: z.discriminatedUnion('kind', [
-        z.object({ kind: z.literal('user') }),
+        z.object({
+          kind: z.literal('user'),
+          operation: z.enum(['workspace', 'rename', 'move', 'undo-redo']).optional(),
+        }),
         z.object({ kind: z.literal('revert') }),
+        z.object({ kind: z.literal('restore') }),
         z.object({ kind: z.literal('agent'), sessionId, title: z.string().nullable() }),
         z.object({ kind: z.literal('branch'), sessionId, title: z.string().nullable() }),
       ]),

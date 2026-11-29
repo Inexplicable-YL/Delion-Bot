@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EditorView } from '@codemirror/view';
-import { undo } from '@codemirror/commands';
+import { redo, undo } from '@codemirror/commands';
 import { MarkdownEditor, lineSeparatorOf } from '../../../../src/modules/note/view/MarkdownEditor';
 
 let root: Root;
@@ -60,7 +60,11 @@ describe('MarkdownEditor', () => {
     await act(async () => {
       expect(undo(getEditor())).toBe(true);
     });
-    expect(currentChange).toHaveBeenLastCalledWith('草稿\n外部追加');
+    expect(currentChange).toHaveBeenLastCalledWith('草稿\n外部追加', true);
+    await act(async () => {
+      expect(redo(getEditor())).toBe(true);
+    });
+    expect(currentChange).toHaveBeenLastCalledWith('我的草稿\n外部追加', true);
     expect(initialChange).toHaveBeenCalledTimes(1);
   });
 

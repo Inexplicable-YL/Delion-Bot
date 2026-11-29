@@ -95,7 +95,7 @@ const readOnlyConf = new Compartment();
 const externalSync = Annotation.define<boolean>();
 
 type EditorCallbacks = {
-  onChange: (text: string) => void;
+  onChange: (text: string, undoRedo?: true) => void;
   onSave: () => void;
   onScroll: (top: number) => void;
 };
@@ -115,7 +115,7 @@ type EditorOptions = {
 };
 
 type EditorHandlers = {
-  onChange: (text: string) => void;
+  onChange: EditorCallbacks['onChange'];
   onSave: () => void;
   finishComposition: () => void;
   onState: (view: EditorView) => void;
@@ -207,7 +207,7 @@ export function MarkdownEditor({
 }: {
   value: string;
   filename?: string;
-  onChange: (text: string) => void;
+  onChange: EditorCallbacks['onChange'];
   onSave: () => void;
   onScroll: (top: number) => void;
   initialScroll?: () => number;
@@ -308,8 +308,20 @@ export function MarkdownEditor({
         if (
           update.docChanged &&
           !update.transactions.some((transaction) => transaction.annotation(externalSync))
-        )
-          handlers.get(instanceKey)?.onChange(update.state.sliceDoc());
+        ) {
+          const handler = handlers.get(instanceKey);
+          const text = update.state.sliceDoc();
+          if (
+            update.transactions.every(
+              (transaction) =>
+                !transaction.docChanged ||
+                transaction.isUserEvent('undo') ||
+                transaction.isUserEvent('redo'),
+            )
+          )
+            handler?.onChange(text, true);
+          else handler?.onChange(text);
+        }
       }),
       EditorView.domEventHandlers({
         blur: () => {
@@ -363,9 +375,9 @@ export function MarkdownEditor({
       current.state.facet(editorCallbacks).onScroll(session.scrollTop);
     };
     const boundHandlers: EditorHandlers = {
-      onChange: (text) => {
+      onChange: (...change) => {
         pendingText = null;
-        current.state.facet(editorCallbacks).onChange(text);
+        current.state.facet(editorCallbacks).onChange(...change);
       },
       onSave: () => current.state.facet(editorCallbacks).onSave(),
       finishComposition: () => {

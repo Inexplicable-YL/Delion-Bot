@@ -472,8 +472,10 @@ function createAtPath(
   }
   const path = join(directory, diskName(segments.at(-1)!));
   if (existsSync(path)) throw new Error(`「${basename(path)}」已存在`);
-  userChatWrite([path], () =>
-    folder ? mkdirSync(path) : writeFileSync(path, text ?? '', { flag: 'wx' }),
+  userChatWrite(
+    [path],
+    () => (folder ? mkdirSync(path) : writeFileSync(path, text ?? '', { flag: 'wx' })),
+    'workspace',
   );
   return fileEntry(path, parent);
 }
@@ -630,7 +632,12 @@ export function updateWorkspaceEntry(id: string, input: unknown): WorkspaceEntry
         current.kind === 'file' && localFileFormat(from) === 'markdown'
           ? readFileSync(from, 'utf8')
           : null;
-      if (from !== to) userChatWrite([from, to], () => renameSync(from, to));
+      if (from !== to)
+        userChatWrite(
+          [from, to],
+          () => renameSync(from, to),
+          dirname(from) === dirname(to) ? 'rename' : 'move',
+        );
       if (noteText !== null) carryNoteAssets(from, to, noteText);
     } catch (error) {
       hostPorts()
@@ -680,7 +687,7 @@ export function importWorkspaceFiles(parentId: string | null, paths: string[]): 
   try {
     for (const source of paths) {
       const path = availablePath(containerPath(parentId), basename(source), false);
-      userChatWrite([path], () => copyFileSync(source, path, constants.COPYFILE_EXCL));
+      userChatWrite([path], () => copyFileSync(source, path, constants.COPYFILE_EXCL), 'workspace');
       imported.push({ id: randomUUID(), name: basename(path), path });
     }
     return imported.map((item) => fileEntry(item.path, parentId));
@@ -765,14 +772,23 @@ export async function readWorkspaceEntry(id: string): Promise<DocumentContent> {
   };
 }
 
-export function saveWorkspaceNote(id: string, text: string, revision: string): string {
+export function saveWorkspaceNote(
+  id: string,
+  text: string,
+  revision: string,
+  undoRedo?: true,
+): string {
   prepareStorage();
   const item = entry(id);
   if (item.kind !== 'file') throw new Error('只有文本文件可以编辑');
   const path = entryLocalPath(item);
   const format = localFileFormat(path);
   if (format !== 'markdown' && format !== 'text') throw new Error('只有文本文件可以编辑');
-  const next = userChatWrite([path], () => writeLocalText(path, text, revision));
+  const next = userChatWrite(
+    [path],
+    () => writeLocalText(path, text, revision),
+    undoRedo ? 'undo-redo' : undefined,
+  );
   if (!isAbsolute(id))
     hostPorts()
       .database()
@@ -816,5 +832,5 @@ export async function removeWorkspaceEntry(value: unknown): Promise<void> {
     return;
   }
   const path = entryLocalPath(item);
-  await userChatWrite([path], () => hostPorts().desktop.trash(path));
+  await userChatWrite([path], () => hostPorts().desktop.trash(path), 'workspace');
 }

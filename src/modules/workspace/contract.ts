@@ -141,6 +141,7 @@ export const workspaceContract = defineContract(
         id: entryId,
         text: z.string().max(2_000_000),
         revision: z.string().length(64),
+        undoRedo: z.literal(true).optional(),
       }),
       output: z.string(),
     },

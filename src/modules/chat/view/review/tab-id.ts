@@ -1,5 +1,9 @@
 import type { TabId } from '../../../../app/module';
-import type { FileChangeSummary } from '../../../../core/protocol/agent';
+import type { chatClient } from '../client';
+
+type FileTimelineEntry = NonNullable<
+  Awaited<ReturnType<typeof chatClient.fileTimeline>>
+>['entries'][number];
 
 export type TimelineReviewTarget =
   | { kind: 'version'; sessionId: string; fromEventId: string; toEventId: string; path: string }
@@ -87,13 +91,28 @@ const savedFileTime = new Intl.DateTimeFormat('zh-CN', {
   hourCycle: 'h23',
 });
 
-export function timelineEntryName(entry: { name?: string; source: { kind: string } }): string {
-  return entry.name ?? (entry.source.kind === 'agent' ? '已保存文件（Agent）' : '已保存文件');
+const operationNames = {
+  workspace: '工作区更改',
+  rename: '文件重命名',
+  move: '已移动文件',
+  'undo-redo': '撤销/重做',
+} as const;
+
+export function timelineEntryName({
+  name,
+  source,
+}: Pick<FileTimelineEntry, 'name' | 'source'>): string {
+  if (name !== undefined) return name;
+  if (source.kind === 'user' && source.operation) return operationNames[source.operation];
+  if (source.kind === 'branch') return operationNames.workspace;
+  if (source.kind === 'revert') return operationNames['undo-redo'];
+  if (source.kind === 'restore') return '已还原文件';
+  return '已保存文件';
 }
 
 export function timelineSnapshotTitle(
   name: string,
-  entry: { at: string; name?: string; source: { kind: string } } | undefined,
+  entry: Pick<FileTimelineEntry, 'at' | 'name' | 'source'> | undefined,
 ): string {
   return entry
     ? `${name} (${timelineEntryName(entry)} • ${savedFileTime.format(Date.parse(entry.at))})`
@@ -103,12 +122,10 @@ export function timelineSnapshotTitle(
 export function timelineReviewSides(
   name: string,
   target: Pick<Extract<ReviewTabTarget, { kind: 'version' }>, 'fromEventId' | 'toEventId'>,
-  entries: readonly {
-    fromEventId: string;
-    toEventId: string;
-    at: string;
-    status: FileChangeSummary['status'];
-  }[],
+  entries: readonly Pick<
+    FileTimelineEntry,
+    'fromEventId' | 'toEventId' | 'at' | 'status' | 'name' | 'source'
+  >[],
 ) {
   const fromIndex = entries.findIndex((entry) => entry.fromEventId === target.fromEventId);
   const toIndex = entries.findIndex((entry) => entry.toEventId === target.toEventId);
@@ -118,14 +135,12 @@ export function timelineReviewSides(
   const historical = (label: string, at: string) =>
     `${name} (${label} • ${savedFileTime.format(Date.parse(at))})`;
   const left = from
-    ? historical(
-        from.status === 'added' ? '创建前' : previous ? '已保存文件' : '保存前',
-        from.status === 'added' ? from.at : (previous?.at ?? from.at),
-      )
+    ? from.status === 'added'
+      ? historical('创建前', from.at)
+      : previous
+        ? timelineSnapshotTitle(name, previous)
+        : historical('保存前', from.at)
     : name;
-  const right =
-    to && toIndex !== 0
-      ? historical(to.status === 'deleted' ? '已删除' : '已保存文件', to.at)
-      : name;
+  const right = to && toIndex !== 0 ? timelineSnapshotTitle(name, to) : name;
   return [left, right] as const;
 }

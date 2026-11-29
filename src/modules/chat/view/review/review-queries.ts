@@ -15,6 +15,6 @@ export function fileTimelineQuery(path: string | null, enabled = true) {
     queryKey: ['chat', 'fileTimeline', path],
     queryFn: path === null ? skipToken : () => chatClient.fileTimeline({ path }),
     enabled: enabled && path !== null && Boolean(window.delionBot),
-    refetchInterval: 30_000,
+    refetchInterval: 10_000,
   });
 }

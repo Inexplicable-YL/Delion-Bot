@@ -125,7 +125,7 @@ export const workspaceModule = defineModule({
     read: readWorkspaceEntry,
     readHtmlAsset: ({ documentId, path }) => readHtmlAsset(documentId, path),
     readSource: (id) => workspaceSource(id).preview(id),
-    saveNote: ({ id, text, revision }) => saveWorkspaceNote(id, text, revision),
+    saveNote: ({ id, text, revision, undoRedo }) => saveWorkspaceNote(id, text, revision, undoRedo),
     saveNoteImage: ({ id, name, bytes }) => saveNoteImage(id, name, bytes),
     openProjectDirectory: ({ id, target }) => openProjectDirectory(id, target),
     projectBranch: projectGitBranch,

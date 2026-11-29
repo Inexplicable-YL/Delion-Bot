@@ -440,10 +440,10 @@ it('keeps loading the pinned timeline when another file is selected and opens it
   const initialTimestamps = timestamps();
   expect(initialTimestamps).toHaveLength(1);
   loadTimeline.mockClear();
-  await act(async () => vi.advanceTimersByTimeAsync(20_000));
+  await act(async () => vi.advanceTimersByTimeAsync(9_000));
   expect(loadTimeline).not.toHaveBeenCalled();
   expect(timestamps()).toEqual(initialTimestamps);
-  await act(async () => vi.advanceTimersByTimeAsync(10_001));
+  await act(async () => vi.advanceTimersByTimeAsync(1001));
   expect(loadTimeline).toHaveBeenLastCalledWith({ path: second!.path });
   expect(timestamps()).not.toEqual(initialTimestamps);
 
