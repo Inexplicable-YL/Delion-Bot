@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
@@ -11,6 +19,7 @@ import {
   endChatTool,
   flushChatFiles,
   freezeChatTurn,
+  listChatFileHistory,
   openChatWindow,
   readChatFileSnapshot,
   readChatFileVersion,
@@ -127,6 +136,42 @@ it('时间线可比较、查看、还原版本，并把删除的记录合并到�
     { event: { source: { kind: 'user' } } },
     { event: { source: { kind: 'restore' } } },
   ]);
+});
+
+it('从共享文件目录之外查找已删除的历史路径，并在原位置重建文件', async () => {
+  const id = randomUUID();
+  const other = randomUUID();
+  const name = 'notes/deleted.md';
+  const path = `share/${name}`;
+  const privatePath = join(hostPorts().paths.storage(), 'chat-sessions', id);
+  mkdirSync(privatePath, { recursive: true });
+  writeFileSync(join(privatePath, 'private.txt'), 'private');
+  write(id, name, 'stored content');
+  write(id, 'keep.txt', 'other content');
+  write(other, name, 'another session');
+  await chatFileHistory(id, path);
+  await chatFileHistory(other, path);
+  await flushChatFiles();
+  const [saved] = await chatFileHistory(id, path);
+  rmSync(pathOf(id, name));
+  rmdirSync(dirname(pathOf(id, name)));
+
+  const catalog = () => listChatFileHistory(new Set([id]));
+  await expect(catalog()).resolves.toMatchObject([
+    { sessionId: id, path: 'share/keep.txt', deleted: false },
+    { sessionId: id, path, file: pathOf(id, name), deleted: true },
+  ]);
+  const combined = await listChatFileHistory(new Set([id, other]));
+  expect(combined.filter((entry) => entry.path === path)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ sessionId: id, file: pathOf(id, name), deleted: true }),
+      expect.objectContaining({ sessionId: other, file: pathOf(other, name), deleted: false }),
+    ]),
+  );
+  await restoreChatFileVersion(id, path, saved!.toEventId);
+  expect(read(id, name)).toBe('stored content');
+  expect(read(other, name)).toBe('another session');
+  expect(await catalog()).toContainEqual(expect.objectContaining({ path, deleted: false }));
 });
 
 it('同归属的连续改动在 15 秒滑动窗口内合并，最多等 30 秒', async () => {

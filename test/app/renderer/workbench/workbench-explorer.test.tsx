@@ -360,6 +360,145 @@ it('switches the project sidebar and reuses the diff tab for the same file', asy
   expect(container.querySelector('[aria-label="筛选改动"]')).toBeNull();
 });
 
+it('restores a searchable deleted file from a saved timeline version without a selected file', async () => {
+  const sessionId = crypto.randomUUID();
+  const path = 'share/notes/lost.txt';
+  const file = `D:/delion/chat-share/${sessionId}/notes/lost.txt`;
+  const otherFile = `D:/delion/chat-share/${crypto.randomUUID()}/notes/lost.txt`;
+  const savedId = 'a'.repeat(40);
+  const deletedId = 'b'.repeat(40);
+  const at = '2026-11-29T01:03:00Z';
+  api.fileTimelineFiles = () => [
+    { path, file: otherFile, title: '另一个聊天', deleted: false },
+    { path, file, title: '记录所在聊天', deleted: true },
+  ];
+  const loadTimeline = vi.fn(() => ({
+    sessionId,
+    path,
+    entries: [
+      {
+        fromEventId: deletedId,
+        toEventId: deletedId,
+        at,
+        source: { kind: 'user' },
+        status: 'deleted',
+        exists: false,
+        restorable: true,
+      },
+      {
+        fromEventId: savedId,
+        toEventId: savedId,
+        at,
+        source: { kind: 'user' },
+        status: 'added',
+        exists: true,
+        restorable: true,
+        name: '初稿',
+      },
+    ],
+  }));
+  api.fileTimeline = loadTimeline;
+  api.restoreFileVersion = vi.fn();
+  window.delionBot = desktop;
+
+  const search = () => document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+  const options = () => Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'));
+  await render(null, null);
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>('section[aria-label="时间线"] h2 button')!.click(),
+  );
+  const more = container.querySelector<HTMLButtonElement>('[aria-label="时间线更多操作"]')!;
+  await act(async () => {
+    more.focus();
+    more.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
+    );
+  });
+  await vi.waitFor(() => expect(document.querySelector('[role="menuitem"]')).toBeTruthy());
+  await act(async () => document.querySelector<HTMLElement>('[role="menuitem"]')!.click());
+  await vi.waitFor(() => expect(options()).toHaveLength(2));
+  expect(loadTimeline).not.toHaveBeenCalled();
+  await act(async () => type(search(), 'notes lost 记录所在聊天'));
+  expect(options()).toHaveLength(1);
+  expect(options()[0]!.textContent).toContain('已删除');
+  await act(async () => key(search(), 'Enter'));
+  await vi.waitFor(() => expect(options()).toHaveLength(2));
+  expect(loadTimeline).toHaveBeenCalledWith({ path: file });
+  expect(options()[0]!.getAttribute('aria-disabled')).toBe('true');
+  await act(async () => type(search(), '初稿'));
+  expect(options()).toHaveLength(1);
+  await act(async () => key(search(), 'Enter'));
+  expect(api.restoreFileVersion).not.toHaveBeenCalled();
+  await act(async () =>
+    [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')]
+      .find((button) => button.textContent === '取消')!
+      .click(),
+  );
+  expect(search().value).toBe('初稿');
+  expect(api.restoreFileVersion).not.toHaveBeenCalled();
+  await act(async () => key(search(), 'Enter'));
+  const confirm = document.querySelector('[role="alertdialog"]')!;
+  await act(async () =>
+    [...confirm.querySelectorAll('button')]
+      .find((button) => button.textContent === '还原')!
+      .click(),
+  );
+  await vi.waitFor(() => {
+    expect(api.restoreFileVersion).toHaveBeenCalledWith({ sessionId, path, eventId: savedId });
+    expect(document.querySelector('input[role="combobox"]')).toBeNull();
+  });
+});
+
+it('grows the timeline when its top divider is dragged up and clamps the available space', async () => {
+  const clientHeight = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(480);
+  const offsetHeight = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get');
+  offsetHeight.mockImplementation(function (this: HTMLElement) {
+    return this.tagName === 'SECTION' ? 149 : 112;
+  });
+
+  try {
+    await render(null);
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('section[aria-label="时间线"] h2 button')!.click(),
+    );
+    const divider = container.querySelector<HTMLElement>('[aria-label="调整时间线高度"]')!;
+    divider.setPointerCapture = vi.fn();
+    divider.hasPointerCapture = () => false;
+    const drag = (type: string, clientY: number) =>
+      divider.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          pointerId: 1,
+          isPrimary: true,
+          clientY,
+        }),
+      );
+    const body = document.getElementById(
+      container
+        .querySelector<HTMLButtonElement>('section[aria-label="时间线"] h2 button')!
+        .getAttribute('aria-controls')!,
+    )!;
+    await act(async () => {
+      drag('pointerdown', 350);
+      drag('pointermove', 280);
+    });
+    const increased = Number.parseFloat(body.style.height);
+    expect(increased).toBeGreaterThan(112);
+    await act(async () => drag('pointermove', -350));
+    const maximum = Number.parseFloat(body.style.height);
+    expect(maximum).toBeGreaterThan(increased);
+    expect(maximum).toBeLessThan(480);
+    await act(async () => {
+      drag('pointermove', -450);
+      drag('pointerup', -450);
+    });
+    expect(Number.parseFloat(body.style.height)).toBe(maximum);
+  } finally {
+    clientHeight.mockRestore();
+    offsetHeight.mockRestore();
+  }
+});
+
 it('keeps loading the pinned timeline when another file is selected and opens its Git version', async () => {
   vi.useFakeTimers({
     toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'],

@@ -18,3 +18,11 @@ export function fileTimelineQuery(path: string | null, enabled = true) {
     refetchInterval: 10_000,
   });
 }
+
+export function fileTimelineFilesQuery() {
+  return queryOptions({
+    queryKey: ['chat', 'fileTimeline', 'files'],
+    queryFn: () => chatClient.fileTimelineFiles(),
+    enabled: Boolean(window.delionBot),
+  });
+}

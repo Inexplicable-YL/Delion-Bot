@@ -7,6 +7,7 @@ type ResizerProps = {
   min: number;
   max: number;
   orientation?: 'vertical' | 'horizontal';
+  reverse?: boolean;
   onChange: (value: number) => void;
   onResizingChange?: (resizing: boolean) => void;
   defaultValue?: number;
@@ -19,6 +20,7 @@ export function Resizer({
   min,
   max,
   orientation = 'vertical',
+  reverse = false,
   onChange,
   onResizingChange,
   defaultValue,
@@ -26,6 +28,7 @@ export function Resizer({
 }: ResizerProps) {
   const start = useRef<{ pointerId: number; position: number; size: number } | null>(null);
   const horizontal = orientation === 'horizontal';
+  const direction = reverse ? -1 : 1;
 
   const clamp = (size: number) => Math.min(max, Math.max(min, size));
   const finishPointer = () => {
@@ -67,7 +70,7 @@ export function Resizer({
         const negative = horizontal ? event.key === 'ArrowUp' : event.key === 'ArrowLeft';
         if (!positive && !negative) return;
         event.preventDefault();
-        onChange(clamp(value + (positive ? 20 : -20)));
+        onChange(clamp(value + direction * (positive ? 20 : -20)));
       }}
       onDoubleClick={() => {
         if (defaultValue !== undefined) onChange(clamp(defaultValue));
@@ -88,7 +91,7 @@ export function Resizer({
         const begin = start.current;
         if (!begin || !event.isPrimary || event.pointerId !== begin.pointerId) return;
         const position = horizontal ? event.clientY : event.clientX;
-        onChange(clamp(begin.size + (position - begin.position)));
+        onChange(clamp(begin.size + direction * (position - begin.position)));
       }}
       onPointerUp={(event) => {
         if (!event.isPrimary || event.pointerId !== start.current?.pointerId) return;
