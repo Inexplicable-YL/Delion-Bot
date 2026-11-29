@@ -1,7 +1,7 @@
 import { VirtualizedFileDiff, type HunkExpansionRegion, type SelectionSide } from '@pierre/diffs';
 import { connectCodeScrollbars } from '../../../preview/view';
 
-type ChangeDirection = 'previous' | 'next';
+export type ChangeDirection = 'previous' | 'next';
 
 export class ReviewDiffRenderer extends VirtualizedFileDiff {
   private lastJump: { index: number; scrollTop: number } | null = null;

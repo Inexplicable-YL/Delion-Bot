@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { lazy, Suspense, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowDownIcon,
@@ -15,7 +15,11 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '../../../../ui/DropdownMenu';
-import { DocumentToolbar, DocumentToolbarButton } from '../../../../ui/DocumentToolbar';
+import {
+  DocumentToolbar,
+  DocumentToolbarButton,
+  type DocumentMode,
+} from '../../../../ui/DocumentToolbar';
 import { Resizer } from '../../../../ui/Resizer';
 import { Spinner } from '../../../../ui/Spinner';
 import { CodeScrollbar, CodeViewer, ImagePreview } from '../../../preview/view';
@@ -25,7 +29,8 @@ import { agentClient, chatClient } from '../client';
 import { isTimelineReview, parseReviewTabId, type TimelineReviewTarget } from './tab-id';
 import { basenameOf, Centered, STATUS_TEXT } from './ViewUtils';
 import { DiffScroller, PatchDiffView } from './PierreDiff';
-import type { ReviewDiffRenderer } from './review-diff-renderer';
+import type { ChangeDirection, ReviewDiffRenderer } from './review-diff-renderer';
+import type { synchronizeMarkdownScroll } from './markdown-scroll';
 import { errorMessage } from '../../../../core/protocol/contract';
 
 export function ReviewTab({ tabId }: { tabId: TabId; groupId: string }) {
@@ -158,6 +163,10 @@ const diffLayouts = ['auto', 'unified', 'split'] as const;
 const diffLayoutLabels = { auto: '自动', unified: '内联', split: '并排' } as const;
 type DiffLayout = (typeof diffLayouts)[number];
 
+const MarkdownDiff = lazy(() =>
+  import('./MarkdownDiff').then((module) => ({ default: module.MarkdownDiff })),
+);
+
 function FileReview({
   detail,
   error,
@@ -168,10 +177,12 @@ function FileReview({
   onReload: () => void;
 }) {
   const [layout, setLayout] = useState<DiffLayout>('auto');
+  const [mode, setMode] = useState<DocumentMode>('live');
   const [expandedPatch, setExpandedPatch] = useState<string | null>(null);
   const [width, setWidth] = useState(0);
   const [splitRatio, setSplitRatio] = useState(0.5);
   const renderer = useRef<ReviewDiffRenderer | null>(null);
+  const markdownRenderer = useRef<ReturnType<typeof synchronizeMarkdownScroll>>(null);
   const scrollbarsRef = useRef<HTMLDivElement | null>(null);
 
   const observeWidth = (element: HTMLDivElement | null) => {
@@ -212,6 +223,15 @@ function FileReview({
   const diffStyle = layout === 'auto' ? (width >= SPLIT_MIN_WIDTH ? 'split' : 'unified') : layout;
   const split = diffStyle === 'split' && detail.status === 'modified';
   const expandUnchanged = detail.patch !== null && expandedPatch === detail.patch;
+  const canPreview = Boolean(
+    detail.patch &&
+    detail.textDiff &&
+    (oldFile || newFile) &&
+    /\.(?:md|markdown|mdown|mkd|mkdn|mdwn|mdtxt|mdtext|workbook)$/i.test(detail.path),
+  );
+  const preview = canPreview && mode === 'live';
+  const jumpToChange = (direction: ChangeDirection) =>
+    (preview ? markdownRenderer.current : renderer.current)?.jumpToChange(direction);
   const onContextExpansionChange = (expanded: boolean) =>
     setExpandedPatch(expanded ? detail.patch : null);
   return (
@@ -219,43 +239,49 @@ function FileReview({
       <DocumentToolbar
         path={detail.path.split(/[/\\]+/).filter(Boolean)}
         onReload={onReload}
+        mode={mode}
+        onModeChange={
+          canPreview
+            ? (next) => {
+                setMode(next);
+                setExpandedPatch(null);
+              }
+            : undefined
+        }
+        previewLabel="预览 Markdown 差异"
         controls={
           detail.patch && (
             <>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button aria-label="差异布局" size="sm" variant="ghost">
-                    {diffLayoutLabels[layout]}
-                    <ChevronDownIcon className="size-3.5" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="min-w-28">
-                  <DropdownMenuRadioGroup value={layout}>
-                    {diffLayouts.map((option) => (
-                      <DropdownMenuRadioItem
-                        key={option}
-                        onSelect={() => setLayout(option)}
-                        value={option}
-                      >
-                        {diffLayoutLabels[option]}
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <DocumentToolbarButton
-                label="上一个改动"
-                onClick={() => renderer.current?.jumpToChange('previous')}
-              >
+              {!preview && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button aria-label="差异布局" size="sm" variant="ghost">
+                      {diffLayoutLabels[layout]}
+                      <ChevronDownIcon className="size-3.5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="min-w-28">
+                    <DropdownMenuRadioGroup value={layout}>
+                      {diffLayouts.map((option) => (
+                        <DropdownMenuRadioItem
+                          key={option}
+                          onSelect={() => setLayout(option)}
+                          value={option}
+                        >
+                          {diffLayoutLabels[option]}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              <DocumentToolbarButton label="上一个改动" onClick={() => jumpToChange('previous')}>
                 <ArrowUpIcon />
               </DocumentToolbarButton>
-              <DocumentToolbarButton
-                label="下一个改动"
-                onClick={() => renderer.current?.jumpToChange('next')}
-              >
+              <DocumentToolbarButton label="下一个改动" onClick={() => jumpToChange('next')}>
                 <ArrowDownIcon />
               </DocumentToolbarButton>
-              {oldFile && newFile && (
+              {!preview && oldFile && newFile && (
                 <DocumentToolbarButton
                   label={expandUnchanged ? '收起所有未修改的代码' : '展开所有未修改的代码'}
                   aria-pressed={expandUnchanged}
@@ -274,7 +300,7 @@ function FileReview({
       {detail.note && (
         <p className="shrink-0 border-b px-4 py-2 text-ui-subhead text-ink-2">{detail.note}</p>
       )}
-      {detail.patch && (
+      {!preview && detail.patch && (
         <div
           ref={scrollbarsRef}
           className="pointer-events-none absolute inset-x-0 bottom-0 z-sticky grid min-w-0"
@@ -299,19 +325,38 @@ function FileReview({
           ref={observeWidth}
           style={{ '--review-split': `${splitRatio * 100}%` } as CSSProperties}
         >
-          <DiffScroller>
-            <PatchDiffView
-              key={detail.patch}
-              diffStyle={diffStyle}
-              newFile={newFile}
-              oldFile={oldFile}
-              onContextExpansionChange={onContextExpansionChange}
-              patch={detail.patch}
-              rendererRef={renderer}
-              scrollbarsRef={scrollbarsRef}
-            />
-          </DiffScroller>
-          {split && width > 0 && (
+          {preview ? (
+            <div className="flex min-h-0 min-w-0 flex-1">
+              <Suspense
+                fallback={
+                  <Centered role="status">
+                    <Spinner />
+                  </Centered>
+                }
+              >
+                <MarkdownDiff
+                  before={detail.before}
+                  after={detail.after}
+                  patch={detail.patch}
+                  rendererRef={markdownRenderer}
+                />
+              </Suspense>
+            </div>
+          ) : (
+            <DiffScroller>
+              <PatchDiffView
+                key={detail.patch}
+                diffStyle={diffStyle}
+                newFile={newFile}
+                oldFile={oldFile}
+                onContextExpansionChange={onContextExpansionChange}
+                patch={detail.patch}
+                rendererRef={renderer}
+                scrollbarsRef={scrollbarsRef}
+              />
+            </DiffScroller>
+          )}
+          {(preview || split) && width > 0 && (
             <div className="absolute inset-y-0 z-raised w-px" style={{ left: width * splitRatio }}>
               <Resizer
                 label="调整差异视图分栏宽度"

@@ -1,0 +1,37 @@
+﻿[data-markdown-pane] [data-markdown-change]:is(pre, tr) {
+  border-radius: calc(var(--spacing) / 2);
+  background-color: var(--markdown-diff-line);
+}
+
+[data-markdown-pane] [data-markdown-change]:not(pre, tr) {
+  position: relative;
+  isolation: isolate;
+}
+
+[data-markdown-pane] [data-markdown-change]:not(pre, tr)::before {
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  inset-inline: calc(-1 * var(--spacing));
+  border-radius: calc(var(--spacing) / 2);
+  background-color: var(--markdown-diff-line);
+  content: '';
+}
+
+[data-markdown-pane] [data-markdown-word] {
+  background-color: var(--markdown-diff-word);
+  color: inherit;
+}
+
+section:first-child > [data-markdown-pane] {
+  --markdown-diff-line: var(--diff-removed-line);
+  --markdown-diff-word: var(--diff-removed-word);
+}
+
+section:last-child > [data-markdown-pane] {
+  --markdown-diff-line: var(--diff-added-line);
+  --markdown-diff-word: var(--diff-added-word);
+}
+.markdown-diff {
+  grid-template-columns: minmax(0, var(--review-split, 50%)) minmax(0, 1fr);
+}

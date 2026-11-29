@@ -30,7 +30,6 @@ import {
   markdownHighlightStyle,
   useEditorSettings,
 } from '../../preview/view';
-import { markdownLivePreview, type ImageResolver } from './live-preview';
 import { formatByName } from '../../../core/protocol/files';
 import { errorMessage } from '../../../core/protocol/contract';
 import { DocumentToolbarButton, DocumentToolbarDivider } from '../../../ui/DocumentToolbar';
@@ -71,9 +70,8 @@ const editorTheme = EditorView.theme({
   '&.cm-document': { fontSize: 'calc(1rem - 1px)' },
   '&.cm-document .cm-scroller': {
     fontFamily: 'var(--font-sans)',
-    lineHeight: '1.75',
-    padding: '3rem 2rem 8rem',
-    overflowX: 'hidden',
+    lineHeight: '1.6',
+    padding: 'calc(var(--spacing) * 2) calc(var(--spacing) * 3)',
   },
   '&.cm-document .cm-content': { maxWidth: '48rem', minWidth: '0' },
   '.cm-lineNumbers .cm-gutterElement': {
@@ -90,7 +88,6 @@ const placeholderConf = new Compartment();
 const wrappingConf = new Compartment();
 const layoutConf = new Compartment();
 const contentAttributesConf = new Compartment();
-const previewConf = new Compartment();
 const readOnlyConf = new Compartment();
 const externalSync = Annotation.define<boolean>();
 
@@ -199,7 +196,7 @@ export function MarkdownEditor({
   ariaLabel = '笔记编辑器',
   saveOnBlur = true,
   editorStateKey,
-  livePreview,
+  inlineEdit = false,
   readOnly = false,
   extensions: extraExtensions = [],
   alwaysWrap = false,
@@ -216,7 +213,7 @@ export function MarkdownEditor({
   ariaLabel?: string;
   saveOnBlur?: boolean;
   editorStateKey?: string;
-  livePreview?: ImageResolver;
+  inlineEdit?: boolean;
   readOnly?: boolean;
   extensions?: Extension[];
   alwaysWrap?: boolean;
@@ -240,8 +237,7 @@ export function MarkdownEditor({
       },
     },
   }));
-  const documentLayout =
-    livePreview !== undefined && languageForFilename(filename).kind === 'markdown';
+  const documentLayout = inlineEdit;
   const wordWrap = useEditorSettings((state) => state.wordWrap) || alwaysWrap || documentLayout;
   const callbacks = { onChange, onSave, onScroll };
   const [attachEditor] = useState(() => (element: HTMLDivElement | null) => {
@@ -259,11 +255,7 @@ export function MarkdownEditor({
           ? markdown({ base: markdownLanguage, codeLanguages: languages })
           : [],
       ),
-      previewConf.of(
-        documentLayout
-          ? markdownLivePreview(livePreview)
-          : syntaxHighlighting(markdownHighlightStyle),
-      ),
+      syntaxHighlighting(markdownHighlightStyle),
       readOnlyConf.of(EditorState.readOnly.of(readOnly)),
       ...extraExtensions,
       ...(showLineNumbers && !documentLayout ? [lineNumbers()] : []),
@@ -396,6 +388,7 @@ export function MarkdownEditor({
     window.addEventListener('mouseup', stopSelecting);
     editor.current = { view: current, replaceText, options: null };
     setSnapshot(snapshotOf(current));
+    if (inlineEdit) current.focus();
     return () => {
       scrollbars.disconnect();
       current.contentDOM.removeEventListener('mousedown', startSelecting);
@@ -434,7 +427,7 @@ export function MarkdownEditor({
     if (!previous || previous.filename !== filename) {
       const resolved = languageForFilename(filename);
       effects.push(
-        layoutConf.reconfigure(layoutOf(resolved, livePreview !== undefined)),
+        layoutConf.reconfigure(layoutOf(resolved, documentLayout)),
         languageConf.reconfigure(
           resolved.kind === 'markdown'
             ? markdown({ base: markdownLanguage, codeLanguages: languages })

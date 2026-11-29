@@ -341,6 +341,7 @@
   --container-sheet: calc(100% - var(--spacing-app-inset) * 2);
   --container-message: 85%;
   --container-reading: 45rem;
+  --container-markdown: 48rem;
   --container-todo: 60rem;
   --container-measure: 60ch;
 
