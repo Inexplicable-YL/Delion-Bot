@@ -156,6 +156,12 @@ const reviewStyles = `
     display: block;
     background: transparent;
   }
+  [data-overflow=scroll] [data-content] [data-separator-wrapper] {
+    position: sticky;
+    inset-inline-start: var(--code-gutter-width, 0px);
+    inset-inline-end: auto;
+    width: max-content;
+  }
   [data-separator=line-info-basic] [data-expand-button] {
     display: none;
   }

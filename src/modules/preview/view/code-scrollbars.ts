@@ -22,10 +22,9 @@ export function connectCodeScrollbars(
       const gutter = gutters[index];
       const spacer = track.firstElementChild as HTMLDivElement;
       track.hidden = range === 0;
-      const codeStart =
-        gutter && pane
-          ? gutter.getBoundingClientRect().right - pane.getBoundingClientRect().left
-          : 0;
+      const gutterBox = gutter?.getBoundingClientRect();
+      const codeStart = gutterBox && pane ? gutterBox.right - pane.getBoundingClientRect().left : 0;
+      pane?.style.setProperty('--code-gutter-width', `${gutterBox?.width ?? 0}px`);
       track.style.marginInlineStart = `${codeStart}px`;
       spacer.style.width = `${track.clientWidth + range}px`;
     }
