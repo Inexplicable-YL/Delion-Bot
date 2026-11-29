@@ -39,6 +39,17 @@ describe('reviewTabId / parseReviewTabId', () => {
     expect(parseReviewTabId('review:uncommitted')).toBeNull();
     expect(parseReviewTabId(`${sessionId}:${turnId}:${path}`)).toBeNull();
   });
+
+  it('历史快照及与文件或另一快照的比较都能往返解析', () => {
+    const event = 'a'.repeat(40);
+    const other = 'b'.repeat(40);
+    const targets = [
+      { kind: 'snapshot', sessionId, path, eventId: event },
+      { kind: 'comparison', sessionId, path, fromEventId: event, toEventId: null },
+      { kind: 'comparison', sessionId, path, fromEventId: event, toEventId: other },
+    ] as const;
+    for (const target of targets) expect(parseReviewTabId(reviewTabId(target))).toEqual(target);
+  });
 });
 
 it('时间线标题只省略最新快照的保存时间，并使用前一快照标注左侧', () => {
@@ -49,11 +60,11 @@ it('时间线标题只省略最新快照的保存时间，并使用前一快照�
   ] as const;
   expect(
     timelineReviewSides('DESIGN.md', { fromEventId: 'latest', toEventId: 'latest' }, entries),
-  ).toEqual(['DESIGN.md（已保存文件 • 2026年11月29日 01:43）', 'DESIGN.md']);
+  ).toEqual(['DESIGN.md (已保存文件 • 2026年11月29日 01:43)', 'DESIGN.md']);
   expect(
     timelineReviewSides('DESIGN.md', { fromEventId: 'older', toEventId: 'older' }, entries),
   ).toEqual([
-    'DESIGN.md（已保存文件 • 2026年11月29日 01:35）',
-    'DESIGN.md（已保存文件 • 2026年11月29日 01:43）',
+    'DESIGN.md (已保存文件 • 2026年11月29日 01:35)',
+    'DESIGN.md (已保存文件 • 2026年11月29日 01:43)',
   ]);
 });

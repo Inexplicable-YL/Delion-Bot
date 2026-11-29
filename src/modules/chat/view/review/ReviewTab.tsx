@@ -18,11 +18,12 @@ import {
 import { DocumentToolbar, DocumentToolbarButton } from '../../../../ui/DocumentToolbar';
 import { Resizer } from '../../../../ui/Resizer';
 import { Spinner } from '../../../../ui/Spinner';
-import { CodeScrollbar } from '../../../preview/view';
+import { CodeScrollbar, CodeViewer, ImagePreview } from '../../../preview/view';
 import type { FileChangeDetail } from '../../../../core/protocol/agent';
+import { imageMimeOf, isTextContent } from '../../../../core/protocol/files';
 import { agentClient, chatClient } from '../client';
-import { parseReviewTabId } from './tab-id';
-import { Centered, STATUS_TEXT } from './ViewUtils';
+import { isTimelineReview, parseReviewTabId, type TimelineReviewTarget } from './tab-id';
+import { basenameOf, Centered, STATUS_TEXT } from './ViewUtils';
 import { DiffScroller, PatchDiffView } from './PierreDiff';
 import type { ReviewDiffRenderer } from './review-diff-renderer';
 import { errorMessage } from '../../../../core/protocol/contract';
@@ -35,15 +36,8 @@ export function ReviewTab({ tabId }: { tabId: TabId; groupId: string }) {
     return (
       <TurnFileReview path={target.path} sessionId={target.sessionId} turnId={target.turnId} />
     );
-  if (target?.kind === 'version')
-    return (
-      <VersionFileReview
-        fromEventId={target.fromEventId}
-        path={target.path}
-        sessionId={target.sessionId}
-        toEventId={target.toEventId}
-      />
-    );
+  if (target?.kind === 'snapshot') return <SnapshotFileReview target={target} />;
+  if (isTimelineReview(target)) return <TimelineFileReview target={target} />;
   return (
     <Shell>
       <Centered>无效的审阅标签</Centered>
@@ -73,28 +67,76 @@ function TurnFileReview({
   return <FileReview detail={detail} error={error} onReload={() => void refetch()} />;
 }
 
-function VersionFileReview({
-  sessionId,
-  fromEventId,
-  toEventId,
-  path,
+function TimelineFileReview({
+  target,
 }: {
-  sessionId: string;
-  fromEventId: string;
-  toEventId: string;
-  path: string;
+  target: Exclude<TimelineReviewTarget, { kind: 'snapshot' }>;
 }) {
+  const { path, sessionId } = target;
   const {
     data: detail,
     error,
     refetch,
   } = useQuery({
-    queryKey: ['chat', 'version-file-change', sessionId, fromEventId, toEventId, path],
-    queryFn: () => chatClient.readFileVersion({ sessionId, fromEventId, toEventId, path }),
-    staleTime: Infinity,
+    queryKey: ['chat', 'timeline-review', target],
+    queryFn: () => {
+      if (target.kind === 'comparison')
+        return chatClient.compareFileVersions({
+          sessionId,
+          path,
+          eventId: target.fromEventId,
+          toEventId: target.toEventId,
+        });
+      return chatClient.readFileVersion({
+        sessionId,
+        path,
+        fromEventId: target.fromEventId,
+        toEventId: target.toEventId,
+      });
+    },
+    staleTime: target.kind === 'comparison' && target.toEventId === null ? 0 : Infinity,
   });
 
   return <FileReview detail={detail} error={error} onReload={() => void refetch()} />;
+}
+
+function SnapshotFileReview({
+  target,
+}: {
+  target: Extract<TimelineReviewTarget, { kind: 'snapshot' }>;
+}) {
+  const { sessionId, path, eventId } = target;
+  const { data, error, refetch } = useQuery({
+    queryKey: ['chat', 'timeline-review', target],
+    queryFn: () => chatClient.readFileSnapshot({ sessionId, path, eventId }),
+    staleTime: Infinity,
+  });
+  if (!data || error)
+    return <FileReview detail={undefined} error={error} onReload={() => void refetch()} />;
+  const { bytes, exists } = data;
+  const mime = imageMimeOf(path);
+  const name = basenameOf(path);
+  let content: ReactNode;
+  if (!bytes)
+    content = <Centered>{exists ? '此版本未保存文件内容' : '此版本中文件已删除'}</Centered>;
+  else if (mime) content = <ImagePreview key={eventId} bytes={bytes} mime={mime} title={name} />;
+  else if (isTextContent(bytes))
+    content = (
+      <CodeViewer
+        key={eventId}
+        filename={name}
+        value={new TextDecoder().decode(bytes)}
+        initialScroll={() => 0}
+        onScroll={() => {}}
+      />
+    );
+  else content = <Centered>此文件格式无法预览</Centered>;
+  return (
+    <Shell label="历史文件">
+      <DocumentToolbar path={path.split('/').slice(1)} onReload={() => void refetch()} />
+      {content}
+    </Shell>
+  );
 }
 
 function UncommittedFileReview({ projectId, path }: { projectId: string; path: string }) {

@@ -383,6 +383,8 @@ it('keeps loading the pinned timeline when another file is selected and opens it
     at: new Date().toISOString(),
     status: 'modified',
     source: { kind: 'user' },
+    exists: true,
+    restorable: true,
   };
   const savedEntries = [initialEntry];
   const loadTimeline = vi.fn(({ path }: { path: string }) => ({
@@ -459,4 +461,46 @@ it('keeps loading the pinned timeline when another file is selected and opens it
   });
   expect(loadTimeline).toHaveBeenLastCalledWith({ path: second!.path });
   expect(timestamps()).toHaveLength(2);
+
+  const openMenu = async (index: number) => {
+    const row = container.querySelectorAll<HTMLButtonElement>('ul[aria-label="文件时间线"] button')[
+      index
+    ]!;
+    await act(async () => {
+      row.focus();
+      row.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }),
+      );
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(20));
+  };
+  const choose = (name: string) =>
+    act(async () =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((item) => item.textContent?.trim() === name)!
+        .click(),
+    );
+  const activeReview = () =>
+    parseReviewTabId((useWorkbenchLayout.getState().root as GroupNode).active!);
+  await openMenu(1);
+  await choose('选择以进行比较');
+  await openMenu(0);
+  await choose('与已选项目进行比较');
+  expect(activeReview()).toMatchObject({
+    kind: 'comparison',
+    fromEventId: eventId,
+    toEventId: newEventId,
+  });
+
+  await openMenu(0);
+  await choose('显示内容');
+  expect(activeReview()).toMatchObject({ kind: 'snapshot', eventId: newEventId });
+
+  await openMenu(0);
+  await choose('与文件进行比较');
+  expect(activeReview()).toMatchObject({
+    kind: 'comparison',
+    fromEventId: newEventId,
+    toEventId: null,
+  });
 });

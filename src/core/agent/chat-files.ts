@@ -10,6 +10,7 @@ import {
   readFile,
   readdir,
   realpath,
+  rename,
   rm,
   writeFile,
 } from 'node:fs/promises';
@@ -901,36 +902,177 @@ export function chatFileKey(file: string): { sessionId: string; path: string } |
   return null;
 }
 
+type TimelineEdit = { path: string; eventId: string; name?: string; deleted?: true };
+
+const timelineEditsFile = (sessionId: string) => join(storeDirectory(sessionId), 'timeline.json');
+
+async function readTimelineEdits(sessionId: string): Promise<TimelineEdit[]> {
+  try {
+    return JSON.parse(await readFile(timelineEditsFile(sessionId), 'utf8')) as TimelineEdit[];
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
+function timelineEntries(owner: Owner, path: string, edits: TimelineEdit[]) {
+  const byEvent = new Map(
+    edits.filter((edit) => edit.path === path).map((edit) => [edit.eventId, edit]),
+  );
+  const entries: { event: ChangeEvent; toEventId: string; change: FileChange; name?: string }[] =
+    [];
+  for (const event of owner.events) {
+    const change = event.changes.find((change) => change.path === path);
+    if (!change) continue;
+    const edit = byEvent.get(event.id);
+    if (edit?.deleted) {
+      const previous = entries.at(-1)!;
+      previous.change = { ...previous.change, after: change.after };
+      previous.toEventId = event.id;
+    } else entries.push({ event, toEventId: event.id, change, name: edit?.name });
+  }
+  return entries;
+}
+
 export function chatFileHistory(sessionId: string, path: string) {
   return serialized(sessionId, async (owner) => {
     await owner.flushing?.catch(() => {});
-    return owner.events.flatMap((event) => {
-      const change = event.changes.find((change) => change.path === path);
-      return change ? [{ event, change }] : [];
-    });
+    return timelineEntries(owner, path, await readTimelineEdits(sessionId));
   });
 }
 
-export async function readChatFileVersion(
+export function editChatFileHistory(
+  sessionId: string,
+  path: string,
+  eventId: string,
+  name: string | null,
+) {
+  return serialized(sessionId, async (owner) => {
+    await owner.flushing?.catch(() => {});
+    const edits = await readTimelineEdits(sessionId);
+    const index = timelineEntries(owner, path, edits).findIndex(
+      ({ event }) => event.id === eventId,
+    );
+    if (index < 0) throw new Error('找不到此时间线记录');
+    if (name === null && index === 0) throw new Error('最早一条记录无法合并到上一条');
+    const file = timelineEditsFile(sessionId);
+    const next = edits.filter((edit) => edit.path !== path || edit.eventId !== eventId);
+    next.push(name === null ? { path, eventId, deleted: true } : { path, eventId, name });
+    await writeFile(file + '.tmp', JSON.stringify(next));
+    await rename(file + '.tmp', file);
+    onShareCommit?.();
+  });
+}
+
+function fileChangeAt(owner: Owner, eventId: string, path: string): FileChange {
+  const change = owner.events
+    .find((event) => event.id === eventId)
+    ?.changes.find((change) => change.path === path);
+  if (!change) throw new Error('这个版本没有此文件的记录');
+  return change;
+}
+
+export function readChatFileVersion(
   sessionId: string,
   fromEventId: string,
   toEventId: string,
   path: string,
 ): Promise<FileChangeDetail> {
-  const owner = ownerOf(sessionId);
-  const events = await serialized(sessionId, async () => {
+  return serialized(sessionId, async (owner) => {
     await owner.flushing?.catch(() => {});
-    return owner.events;
+    const before = fileChangeAt(owner, fromEventId, path).before;
+    const after = fileChangeAt(owner, toEventId, path).after;
+    const blobs = await readBlobs(sessionId, owner, versionOids([{ path, before, after }]));
+    return storedFileChange({
+      path,
+      before: storedFile(before, blobs),
+      after: storedFile(after, blobs),
+    });
   });
-  const changeIn = (id: string) =>
-    events.find((event) => event.id === id)?.changes.find((change) => change.path === path);
-  const from = changeIn(fromEventId);
-  const to = changeIn(toEventId);
-  if (!from || !to) throw new Error('这个版本没有此文件的记录');
-  const blobs = await readBlobs(sessionId, owner, versionOids([from, to]));
-  return storedFileChange({
-    path,
-    before: storedFile(from.before, blobs),
-    after: storedFile(to.after, blobs),
+}
+
+async function currentSharedFile(sessionId: string, path: string): Promise<Stats | null> {
+  if (!path.startsWith('share/')) throw new Error('请选择共享目录中的文件');
+  const parts = path.split('/');
+  for (let end = 1; end <= parts.length; end++) {
+    const info = await lstat(hostPath(sessionId, parts.slice(0, end).join('/'))).catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      },
+    );
+    if (!info) return null;
+    if (end === parts.length ? !info.isFile() : !info.isDirectory())
+      throw new Error('共享文件或上级目录已被替换');
+    if (end === parts.length) return info;
+  }
+  return null;
+}
+
+export function readChatFileSnapshot(sessionId: string, path: string, eventId: string) {
+  return serialized(sessionId, async (owner) => {
+    await owner.flushing?.catch(() => {});
+    const version = fileChangeAt(owner, eventId, path).after;
+    const bytes = version?.stored
+      ? new Uint8Array((await readBlobs(sessionId, owner, [version.oid])).get(version.oid)!)
+      : null;
+    return { bytes, exists: version !== null };
+  });
+}
+
+export function compareChatFileVersions(
+  sessionId: string,
+  path: string,
+  fromId: string,
+  toId: string | null,
+) {
+  return serialized(sessionId, async (owner) => {
+    await owner.flushing?.catch(() => {});
+    const from = fileChangeAt(owner, fromId, path).after;
+    const to = toId ? fileChangeAt(owner, toId, path).after : null;
+    const blobs = await readBlobs(
+      sessionId,
+      owner,
+      [from?.oid, to?.oid].filter((oid) => oid !== undefined),
+    );
+    const before = storedFile(from, blobs);
+    let after = storedFile(to, blobs);
+    if (toId === null) {
+      const info = await currentSharedFile(sessionId, path);
+      if (info) {
+        const content =
+          info.size <= STORED_BYTE_LIMIT ? await readFile(hostPath(sessionId, path)) : null;
+        after = {
+          bytes: info.size,
+          mode: info.mode & 0o111 ? 0o755 : 0o644,
+          content,
+          fingerprint: content
+            ? blobId(content)
+            : blobId(Buffer.from(JSON.stringify({ bytes: info.size, mtimeMs: info.mtimeMs }))),
+        };
+      }
+    }
+    const detail = storedFileChange({ path, before, after });
+    return before?.fingerprint === after?.fingerprint && before?.mode === after?.mode
+      ? { ...detail, patch: null, note: '文件内容相同' }
+      : detail;
+  });
+}
+
+export function restoreChatFileVersion(sessionId: string, path: string, eventId: string) {
+  return serialized(sessionId, async (owner) => {
+    await owner.flushing?.catch(() => {});
+    const version = fileChangeAt(owner, eventId, path).after;
+    if (version && !version.stored) throw new Error('此版本未保存文件内容');
+    if (locked(owner, path) || owner.windows.length) throw new Error('文件正在使用，请稍后还原');
+    await currentSharedFile(sessionId, path);
+    await sync(sessionId, owner, user, path);
+    await flushed(sessionId, owner);
+    const content = version
+      ? (await readBlobs(sessionId, owner, [version.oid])).get(version.oid)!
+      : null;
+    await restore(sessionId, path, content, version?.mode ?? 0o644);
+    await sync(sessionId, owner, { kind: 'revert', turnIds: [] }, path);
+    await flushed(sessionId, owner);
   });
 }

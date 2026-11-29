@@ -24,7 +24,7 @@ export { PermissionNotices } from './PermissionNotices';
 export { FileTimeline } from './review/FileTimeline';
 export { ProjectChanges } from './review/ProjectChanges';
 export { ReviewTabLabel } from './review/ReviewTabLabel';
-export { parseReviewTabId, reviewTabTitle } from './review/tab-id';
+export { isTimelineReview, parseReviewTabId, reviewTabTitle } from './review/tab-id';
 export { runBadge, useRuns, useSessionRunStatus } from './runs';
 export {
   exportSessionArchive,

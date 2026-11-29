@@ -6,10 +6,13 @@ import { cn } from '../../../../ui/cn';
 import { storageJoin, useWorkspaceStore } from '../../../workspace/view';
 import { fileTimelineQuery, projectChangesQuery } from './review-queries';
 import {
+  isTimelineReview,
   parseReviewTabId,
   reviewTabTitle,
   timelineReviewSides,
+  timelineSnapshotTitle,
   type ReviewTabTarget,
+  type TimelineReviewTarget,
 } from './tab-id';
 
 type LabelProps = { className: string; preview: boolean };
@@ -50,7 +53,7 @@ function FileVersionLabel({
   target,
   name,
   ...props
-}: LabelProps & { target: Extract<ReviewTabTarget, { kind: 'version' }>; name: string }) {
+}: LabelProps & { target: TimelineReviewTarget; name: string }) {
   const directory = useWorkspaceStore((state) => state.workspace.directory);
   const [root, ...parts] = target.path.split('/');
   const path =
@@ -63,7 +66,20 @@ function FileVersionLabel({
         )
       : null;
   const { data } = useQuery(fileTimelineQuery(path));
-  const [left, right] = timelineReviewSides(name, target, data?.entries ?? []);
+  const entries = data?.entries ?? [];
+  const snapshotTitle = (id: string) =>
+    timelineSnapshotTitle(
+      name,
+      entries.find((entry) => entry.toEventId === id),
+    );
+  if (target.kind === 'snapshot') return <Label {...props} title={snapshotTitle(target.eventId)} />;
+  const [left, right] =
+    target.kind === 'version'
+      ? timelineReviewSides(name, target, entries)
+      : [
+          snapshotTitle(target.fromEventId),
+          target.toEventId ? snapshotTitle(target.toEventId) : name,
+        ];
   return (
     <Label {...props} title={`${left} ↔ ${right}`}>
       {left}
@@ -82,7 +98,6 @@ export function ReviewTabLabel({ tabId, ...props }: LabelProps & { tabId: TabId 
   const name = reviewTabTitle(tabId);
   if (target?.kind === 'uncommitted')
     return <ProjectChangeLabel {...props} target={target} name={name} />;
-  if (target?.kind === 'version')
-    return <FileVersionLabel {...props} target={target} name={name} />;
+  if (isTimelineReview(target)) return <FileVersionLabel {...props} target={target} name={name} />;
   return <Label {...props} title={name} />;
 }
