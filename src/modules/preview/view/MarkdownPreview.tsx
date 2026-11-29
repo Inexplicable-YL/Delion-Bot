@@ -1,155 +1,322 @@
-import { useState, type ReactNode } from 'react';
-import { Button } from '../../../ui/Button';
+import { useRef, useState, type RefObject } from 'react';
 import { MarkdownPreviewArticle } from './MarkdownPreviewArticle';
 import { renderMarkdownPreview } from './markdown-preview';
+import { replaceMarkdownSelection } from './markdown-source-edit';
+import { markdownSourceMap, type MarkdownSelection } from './markdown-source-map';
 
-export type MarkdownSourceBlock = { start: number; end: number };
+export type { MarkdownSelection } from './markdown-source-map';
+export type MarkdownPreviewSelection = MarkdownSelection & { range: Range };
+export type MarkdownPreviewEditor = {
+  commit: (text: string, selection: MarkdownSelection, apply?: (text: string) => void) => void;
+};
 
 export function MarkdownPreview({
   text,
   resolveImage,
   initialScroll,
   onScroll,
-  onEditBlock,
+  onChange,
+  onSelection,
   onToggleTask,
-  editingBlock,
-  editor,
+  onInsertImages,
+  editorRef,
 }: {
   text: string;
   resolveImage: (src: string) => string;
   initialScroll: () => number;
   onScroll: (top: number) => void;
-  onEditBlock?: (block: MarkdownSourceBlock) => void;
+  onChange?: (text: string) => void;
+  onSelection?: (selection: MarkdownPreviewSelection | null) => void;
   onToggleTask?: (marker: number, checked: boolean) => void;
-  editingBlock?: MarkdownSourceBlock;
-  editor?: ReactNode;
+  onInsertImages?: (files: File[]) => Promise<string>;
+  editorRef?: RefObject<MarkdownPreviewEditor | null>;
 }) {
   const pane = document.createElement('div');
   pane.append(
     renderMarkdownPreview(text, {
       resolveImage,
-      editableTasks: !!onToggleTask && !editingBlock,
-      ...(onEditBlock && {
-        attributes: ['data-markdown-edit-start'],
+      editableTasks: !!onToggleTask,
+      ...(onChange && {
+        attributes: ['data-markdown-source'],
         decorate: (tokens) => {
-          for (const token of tokens) {
-            if (token.level !== 0 || token.nesting < 0 || !token.map || token.type === 'inline')
+          for (const [index, token] of tokens.entries()) {
+            if (!token.map || token.hidden || token.nesting < 0 || token.type === 'inline')
               continue;
-            const attr = ` data-markdown-edit-start="${token.map[0]}"`;
+            const next = tokens[index + 1];
+            if (next?.map && !next.hidden && next.nesting === 1 && token.type !== 'tr_open')
+              continue;
+            const map = next?.hidden && next.map ? next.map : token.map;
+            const data = map.join(':');
             if (token.type === 'html_block') {
-              token.content = token.content.replace(/^(\s*<[a-z][\w-]*)(?=[\s/>])/i, `$1${attr}`);
+              token.content = token.content.replace(
+                /^(\s*<[a-z][\w-]*)(?=[\s/>])/i,
+                `$1 data-markdown-source="${data}"`,
+              );
             } else {
-              token.attrSet('data-markdown-edit-start', String(token.map[0]));
+              token.attrSet('data-markdown-source', data);
             }
           }
         },
       }),
     }),
   );
-  let before = '';
-  let after = '';
-  let replaced = false;
-  const starts = [
-    0,
-    ...Array.from(text.matchAll(/\r\n|\n|\r/g), (match) => match.index! + match[0].length),
-  ];
-  if (onEditBlock) {
-    const blocks: { element: HTMLElement; start: number }[] = [];
-    for (const element of pane.querySelectorAll<HTMLElement>(':scope > *')) {
-      const startLine =
-        element.getAttribute('data-markdown-edit-start') ??
-        (element.matches('pre') &&
-          element.firstElementChild?.getAttribute('data-markdown-edit-start'));
-      if (typeof startLine !== 'string') continue;
-      const start = starts[Number(startLine)];
-      if (start !== undefined) blocks.push({ element, start });
-    }
-    for (const [index, { element, start }] of blocks.entries()) {
-      const limit = blocks[index + 1]?.start ?? text.length;
-      const end = start + text.slice(start, limit).replace(/[\r\n]+$/, '').length;
-      element.tabIndex = 0;
-      if (!element.title) element.title = '双击编辑';
-      element.dataset.markdownEditStart = String(start);
-      element.dataset.markdownEditEnd = String(end);
-    }
-    const active =
-      editingBlock && blocks.find(({ start }) => start === editingBlock.start)?.element;
-    if (active) {
-      const head = document.createElement('div');
-      const tail = document.createElement('div');
-      for (const node of Array.from(pane.childNodes)) {
-        if (node === active) {
-          replaced = true;
-          continue;
-        }
-        (replaced ? tail : head).append(node);
-      }
-      before = head.innerHTML;
-      after = tail.innerHTML;
+  if (onChange) {
+    for (const node of pane.querySelectorAll(
+      'input, math, summary, .markdown-alert-title, .markdown-mermaid-source',
+    ))
+      node.setAttribute('contenteditable', 'false');
+    if (!pane.childElementCount && !text.trim()) {
+      const paragraph = pane.appendChild(document.createElement('p'));
+      paragraph.dataset.markdownCaret = String(text.length);
+      paragraph.appendChild(document.createElement('br'));
     }
   }
-  const activate = (target: EventTarget) => {
-    if (!onEditBlock || editingBlock || !(target instanceof Element)) return;
-    if (target.closest('a[href], summary, input')) return;
-    const block = target.closest<HTMLElement>('[data-markdown-edit-end]');
-    if (block)
-      onEditBlock({
-        start: Number(block.dataset.markdownEditStart),
-        end: Number(block.dataset.markdownEditEnd),
-      });
-  };
+  const html = pane.innerHTML;
+  const attachedEditor = useRef({
+    pending: null as { text: string; selection: MarkdownSelection } | null,
+    composition: null as { selection: MarkdownSelection | undefined } | null,
+    caret: null as { node: Node; offset: number; source: number } | null,
+    selecting: false,
+    source: '',
+  });
   const [restoreScroll] = useState(() => (element: HTMLDivElement | null) => {
     if (element) element.scrollTop = initialScroll();
   });
+
   return (
     <div
       ref={restoreScroll}
-      tabIndex={0}
-      aria-label="Markdown 预览"
       className="min-h-0 flex-1 overflow-auto"
       onScroll={(event) => onScroll(event.currentTarget.scrollTop)}
       onClick={(event) => {
         const box = event.target;
-        if (!onToggleTask || editingBlock || !(box instanceof HTMLInputElement)) return;
+        if (!onToggleTask || !(box instanceof HTMLInputElement)) return;
         if (box.dataset.markdownTaskLine === undefined) return;
         const line = Number(box.dataset.markdownTaskLine);
-        const start = starts[line];
+        const start = [
+          0,
+          ...Array.from(text.matchAll(/\r\n|[\r\n]/g), (match) => match.index! + match[0].length),
+        ][line];
         if (start === undefined) return;
         const marker = /^(?:[ \t]*>[ \t]?)*[ \t]*(?:[-+*]|\d+[.)])[ \t]+\[[ xX]\]/.exec(
-          text.slice(start, starts[line + 1]),
+          text.slice(start),
         );
         if (marker) onToggleTask(start + marker[0].length - 2, box.checked);
       }}
     >
       <MarkdownPreviewArticle
-        html={replaced ? undefined : pane.innerHTML}
-        onDoubleClick={(event) => activate(event.target)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') activate(event.target);
+        html={html}
+        editable={!!onChange}
+        articleRef={(article) => {
+          if (!article || !onChange) return;
+          const editor = attachedEditor.current;
+          const events = new AbortController();
+          const options = { signal: events.signal };
+          editor.source = text;
+          let sourceMap: ReturnType<typeof markdownSourceMap> | undefined;
+          const map = () => (sourceMap ??= markdownSourceMap(article, text));
+          const domRange = () => {
+            const selection = document.getSelection();
+            if (!selection?.rangeCount) return;
+            const range = selection.getRangeAt(0);
+            if (article.contains(range.startContainer) && article.contains(range.endContainer))
+              return range;
+          };
+          const updateSelection = () => {
+            if (editor.composition || editor.pending || editor.selecting) return;
+            const range = domRange();
+            const selection = range && !range.collapsed && map().selection(range);
+            onSelection?.(selection && range ? { ...selection, range } : null);
+          };
+          const readSelection = (range: AbstractRange) => {
+            const caret = editor.caret;
+            if (
+              range.collapsed &&
+              caret?.node === range.startContainer &&
+              caret.offset === range.startOffset
+            )
+              return { start: caret.source, end: caret.source };
+            return map().selection(range);
+          };
+          const restore = (selection: MarkdownSelection) => {
+            if (!article.contains(document.activeElement)) article.focus({ preventScroll: true });
+            map().position(selection);
+            const range = domRange();
+            editor.caret = range?.collapsed
+              ? { node: range.startContainer, offset: range.startOffset, source: selection.start }
+              : null;
+            updateSelection();
+          };
+          const commit = (next: string, selection: MarkdownSelection, apply = onChange) => {
+            if (next === text) {
+              restore(selection);
+              return;
+            }
+            editor.pending = { text: next, selection };
+            apply(next);
+          };
+          const separator = /\r\n|[\r\n]/.exec(text)?.[0] === '\r\n' ? '\r\n' : '\n';
+          const replace = (selection: MarkdownSelection, value: string, splitBlock = false) => {
+            const insert = value.replace(/\r\n|[\r\n]/g, separator);
+            const next = replaceMarkdownSelection(text, selection, insert, splitBlock);
+            commit(next.text, next.selection);
+          };
+          if (editorRef) editorRef.current = { commit };
+          const pending = editor.pending;
+          if (pending?.text === text) {
+            editor.pending = null;
+            restore(pending.selection);
+          }
+          document.addEventListener('selectionchange', updateSelection, options);
+          article.addEventListener(
+            'pointerdown',
+            () => {
+              editor.caret = null;
+              editor.selecting = true;
+              onSelection?.(null);
+            },
+            options,
+          );
+          const endSelection = () => {
+            if (!editor.selecting) return;
+            editor.selecting = false;
+            updateSelection();
+          };
+          document.addEventListener('pointerup', endSelection, options);
+          document.addEventListener('pointercancel', endSelection, options);
+          article.addEventListener(
+            'keydown',
+            (event) => {
+              if (/^(Arrow|Home|End|Page)/.test(event.key)) editor.caret = null;
+            },
+            options,
+          );
+          article.addEventListener(
+            'compositionstart',
+            () => {
+              const range = domRange();
+              editor.composition = { selection: range && readSelection(range) };
+            },
+            options,
+          );
+          article.addEventListener(
+            'compositionend',
+            (event) => {
+              const composition = editor.composition?.selection;
+              editor.composition = null;
+              article.innerHTML = html;
+              sourceMap = undefined;
+              if (composition) {
+                if (event.data) replace(composition, event.data);
+                else restore(composition);
+              }
+            },
+            options,
+          );
+          article.addEventListener(
+            'beforeinput',
+            (event) => {
+              if (editor.composition || event.isComposing) return;
+              event.preventDefault();
+              const range = event.getTargetRanges?.()[0] ?? domRange();
+              if (!range) return;
+              const selection = readSelection(range);
+              if (!selection) return;
+              const type = event.inputType;
+              if (type === 'insertText' || type === 'insertReplacementText') {
+                replace(selection, event.data ?? '');
+              } else if (type === 'insertParagraph' || type === 'insertLineBreak') {
+                const line = text.slice(
+                  text.lastIndexOf('\n', selection.start - 1) + 1,
+                  selection.start,
+                );
+                const list = /^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)(?:\[[ xX]\][ \t]+)?/.exec(line);
+                const fence = range.startContainer.parentElement?.closest('pre');
+                replace(
+                  selection,
+                  type === 'insertLineBreak'
+                    ? fence
+                      ? '\n'
+                      : '  \n'
+                    : fence
+                      ? '\n'
+                      : list
+                        ? `\n${list[1]}${list[0] !== list[1] ? '[ ] ' : ''}`
+                        : '\n\n',
+                  type === 'insertParagraph' && !fence,
+                );
+              } else if (type.startsWith('delete') && selection.start !== selection.end) {
+                replace(selection, '');
+              } else if (type === 'deleteContentBackward' || type === 'deleteContentForward') {
+                const backward = type === 'deleteContentBackward';
+                const node = range.startContainer;
+                const offset = range.startOffset;
+                if (node instanceof Text) {
+                  const segments = new Intl.Segmenter().segment(node.data);
+                  const adjacent = segments.containing(backward ? offset - 1 : offset);
+                  if (adjacent) {
+                    const character = document.createRange();
+                    character.setStart(node, adjacent.index);
+                    character.setEnd(node, adjacent.index + adjacent.segment.length);
+                    const mapped = map().selection(character);
+                    if (mapped) replace(mapped, '');
+                    return;
+                  }
+                }
+                const newline = backward
+                  ? /(?:\r\n|\n)$/.exec(text.slice(0, selection.start))?.[0]
+                  : /^(?:\r\n|\n)/.exec(text.slice(selection.end))?.[0];
+                if (newline)
+                  replace(
+                    backward
+                      ? { start: selection.start - newline.length, end: selection.end }
+                      : { start: selection.start, end: selection.end + newline.length },
+                    '',
+                  );
+              }
+            },
+            options,
+          );
+          const insertTransfer = (transfer: DataTransfer | null, range: Range | undefined) => {
+            const selection = range && readSelection(range);
+            if (!transfer || !selection) return;
+            const images = [...transfer.files].filter((file) => file.type.startsWith('image/'));
+            if (!onInsertImages || !images.length) {
+              replace(selection, transfer.getData('text/plain'));
+              return;
+            }
+            void onInsertImages(images).then((markup) => {
+              if (markup && editor.source === text && article.isConnected)
+                replace(selection, markup);
+            });
+          };
+          article.addEventListener(
+            'paste',
+            (event) => {
+              event.preventDefault();
+              insertTransfer(event.clipboardData, domRange());
+            },
+            options,
+          );
+          article.addEventListener(
+            'drop',
+            (event) => {
+              event.preventDefault();
+              const point = document.caretPositionFromPoint(event.clientX, event.clientY);
+              if (!point || !article.contains(point.offsetNode)) return;
+              const range = document.createRange();
+              range.setStart(point.offsetNode, point.offset);
+              range.collapse(true);
+              insertTransfer(event.dataTransfer, range);
+            },
+            options,
+          );
+          return () => {
+            events.abort();
+            if (editorRef) editorRef.current = null;
+          };
         }}
-      >
-        {replaced && (
-          <>
-            <div className="contents" dangerouslySetInnerHTML={{ __html: before }} />
-            {editor}
-            <div className="contents" dangerouslySetInnerHTML={{ __html: after }} />
-          </>
-        )}
-      </MarkdownPreviewArticle>
-      {onEditBlock &&
-        !pane.childElementCount &&
-        !replaced &&
-        (editingBlock ? (
-          editor
-        ) : (
-          <Button
-            className="mx-auto block"
-            variant="ghost"
-            onClick={() => onEditBlock({ start: 0, end: text.length })}
-          >
-            编辑正文
-          </Button>
-        ))}
+      />
     </div>
   );
 }

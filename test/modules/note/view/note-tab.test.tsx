@@ -120,7 +120,7 @@ it('Markdown 标签页可预览当前文档并返回编辑', async () => {
   expect(read).toHaveBeenCalledOnce();
 });
 
-it('预览可就地编辑段落并保留其他块的源码', async () => {
+it('edits rendered text directly and uses the existing selection toolbar', async () => {
   read.mockResolvedValue({
     title: 'guide.md',
     format: 'markdown',
@@ -129,26 +129,140 @@ it('预览可就地编辑段落并保留其他块的源码', async () => {
   });
   await import('../../../../src/modules/preview/view/MarkdownPreview');
   await renderTab('/repo/guide.md');
-  await act(async () =>
-    host.querySelector('article p')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })),
-  );
-  expect(host.querySelector('article h1')?.textContent).toBe('Guide');
-  expect(editor().state.sliceDoc()).toBe('Hello **world**.');
-  await act(async () => editor().dispatch({ changes: { from: 0, to: 5, insert: 'Hi' } }));
-  await act(async () =>
-    [...host.querySelectorAll('button')].find((button) => button.textContent === '完成')!.click(),
-  );
-  expect(host.querySelector('article p strong')?.textContent).toBe('world');
-  expect(host.querySelector('article p')?.textContent).toBe('Hi world.');
+  const article = host.querySelector('article')!;
+  const select = (node: Node, start: number, end = start) =>
+    act(async () => {
+      document.getSelection()!.setBaseAndExtent(node, start, node, end);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+  const input = (inputType: string, data?: string) =>
+    act(async () => {
+      article.dispatchEvent(
+        new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType, data }),
+      );
+    });
+  expect(article.getAttribute('contenteditable')).toBe('true');
+  await select(article.querySelector('strong')!.firstChild!, 5);
+  await input('insertText', '!');
+  expect(article.querySelector('strong')?.textContent).toBe('world!');
+  expect(article.querySelector('p')?.textContent).toBe('Hello world!.');
   expect(useNoteDrafts.getState().drafts['/repo/guide.md']?.text).toBe(
-    '# Guide\r\n\r\nHi **world**.\r\n\r\n## Tail\r\n',
+    '# Guide\r\n\r\nHello **world!**.\r\n\r\n## Tail\r\n',
   );
+
+  await select(article.querySelector('p')!.firstChild!, 0, 5);
+  const bold = host.ownerDocument.querySelector<HTMLButtonElement>(
+    '[aria-label="文本格式"] button[aria-label="粗体"]',
+  )!;
+  expect(bold).not.toBeNull();
+  await act(async () => bold.click());
+  expect(article.querySelector('p strong')?.textContent).toBe('Hello');
+  expect(bold.getAttribute('aria-pressed')).toBe('true');
+  await act(async () => bold.click());
+  expect(article.querySelector('p strong')?.textContent).toBe('world!');
+  expect(bold.getAttribute('aria-pressed')).toBe('false');
+  await act(async () => bold.click());
+  expect(article.querySelector('p strong')?.textContent).toBe('Hello');
+  expect(host.querySelector('.cm-editor')).toBeNull();
   const toolbarButton = (label: string) =>
     host.querySelector<HTMLButtonElement>(`[role="toolbar"] button[aria-label="${label}"]`)!;
   await act(async () => toolbarButton('撤销').click());
-  expect(host.querySelector('article p')?.textContent).toBe('Hello world.');
+  expect(article.querySelector('p strong')?.textContent).toBe('world!');
   await act(async () => toolbarButton('重做').click());
-  expect(host.querySelector('article p')?.textContent).toBe('Hi world.');
+  expect(article.querySelector('p strong')?.textContent).toBe('Hello');
+});
+
+it('recognizes and removes existing bold far into a Markdown document', async () => {
+  const introduction = 'Earlier paragraph.\n\n'.repeat(300);
+  const path = '/repo/guide.md';
+  read.mockResolvedValue({
+    title: 'guide.md',
+    format: 'markdown',
+    text: `${introduction}1. **已有粗体** 和正文\n`,
+    revision: 'r1',
+  });
+  await import('../../../../src/modules/preview/view/MarkdownPreview');
+  await renderTab(path);
+  const strong = host.querySelector('article strong')!;
+  await act(async () => {
+    document.getSelection()!.setBaseAndExtent(strong.firstChild!, 0, strong.firstChild!, 4);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  const bold = document.querySelector<HTMLButtonElement>(
+    '[aria-label="文本格式"] button[aria-label="粗体"]',
+  )!;
+  expect(bold.getAttribute('aria-pressed')).toBe('true');
+  await act(async () => bold.click());
+  expect(host.querySelector('article strong')).toBeNull();
+  expect(useNoteDrafts.getState().drafts[path]?.text).toBe(`${introduction}1. 已有粗体 和正文\n`);
+  expect(bold.getAttribute('aria-pressed')).toBe('false');
+});
+
+it('preserves typed spaces and commits IME text at the preview caret', async () => {
+  read.mockResolvedValue({ title: 'guide.md', format: 'markdown', text: 'Hello', revision: 'r1' });
+  await import('../../../../src/modules/preview/view/MarkdownPreview');
+  await renderTab('/repo/guide.md');
+  const article = host.querySelector('article')!;
+  await act(async () => {
+    document.getSelection()!.collapse(article.querySelector('p')!.firstChild, 5);
+    article.dispatchEvent(
+      new InputEvent('beforeinput', {
+        bubbles: true,
+        cancelable: true,
+        inputType: 'insertText',
+        data: ' ',
+      }),
+    );
+  });
+  await act(async () => {
+    article.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    article.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '世界' }));
+  });
+  expect(article.querySelector('p')?.textContent).toBe('Hello 世界');
+});
+
+it('preserves inline formatting when replacing a selection that crosses it', async () => {
+  read.mockResolvedValue({
+    title: 'guide.md',
+    format: 'markdown',
+    text: '**Bold** text',
+    revision: 'r1',
+  });
+  await import('../../../../src/modules/preview/view/MarkdownPreview');
+  await renderTab('/repo/guide.md');
+  const article = host.querySelector('article')!;
+  const paragraph = article.querySelector('p')!;
+  await act(async () => {
+    document
+      .getSelection()!
+      .setBaseAndExtent(paragraph.querySelector('strong')!.firstChild!, 2, paragraph.lastChild!, 3);
+    article.dispatchEvent(
+      new InputEvent('beforeinput', {
+        bubbles: true,
+        cancelable: true,
+        inputType: 'insertText',
+        data: 'X',
+      }),
+    );
+  });
+  expect(useNoteDrafts.getState().drafts['/repo/guide.md']?.text).toBe('**BoX**xt');
+  expect(article.querySelector('strong')?.textContent).toBe('BoX');
+  expect(article.querySelector('p')?.textContent).toBe('BoXxt');
+  await act(async () => {
+    document.getSelection()!.collapse(article.querySelector('strong')!.firstChild, 1);
+    article.dispatchEvent(
+      new InputEvent('beforeinput', {
+        bubbles: true,
+        cancelable: true,
+        inputType: 'insertParagraph',
+      }),
+    );
+  });
+  expect(useNoteDrafts.getState().drafts['/repo/guide.md']?.text).toBe('**B**\n\n**oX**xt');
+  expect([...article.querySelectorAll('p strong')].map((node) => node.textContent)).toEqual([
+    'B',
+    'oX',
+  ]);
 });
 
 it('预览中直接勾选待办并保留原来的 Markdown 文本', async () => {

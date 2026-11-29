@@ -34,8 +34,6 @@ import { formatByName } from '../../../core/protocol/files';
 import { errorMessage } from '../../../core/protocol/contract';
 import { DocumentToolbarButton, DocumentToolbarDivider } from '../../../ui/DocumentToolbar';
 import { showToast } from '../../../ui/Toast';
-import { selectionFormat, type SelectionFormat } from './markdown-format';
-import { SelectionToolbar } from './SelectionToolbar';
 
 const editorTheme = EditorView.theme({
   '&': {
@@ -67,13 +65,6 @@ const editorTheme = EditorView.theme({
     color: 'var(--ink-3)',
     paddingLeft: `${codeLayout.inset}rem`,
   },
-  '&.cm-document': { fontSize: 'calc(1rem - 1px)' },
-  '&.cm-document .cm-scroller': {
-    fontFamily: 'var(--font-sans)',
-    lineHeight: '1.6',
-    padding: 'calc(var(--spacing) * 2) calc(var(--spacing) * 3)',
-  },
-  '&.cm-document .cm-content': { maxWidth: '48rem', minWidth: '0' },
   '.cm-lineNumbers .cm-gutterElement': {
     minWidth: codeLayout.lineNumberWidth,
     padding: `0 ${codeLayout.lineNumberPaddingEnd}rem 0 ${codeLayout.lineNumberPaddingStart}rem`,
@@ -86,7 +77,6 @@ type ResolvedLanguage =
 const languageConf = new Compartment();
 const placeholderConf = new Compartment();
 const wrappingConf = new Compartment();
-const layoutConf = new Compartment();
 const contentAttributesConf = new Compartment();
 const readOnlyConf = new Compartment();
 const externalSync = Annotation.define<boolean>();
@@ -121,8 +111,6 @@ type EditorHandlers = {
 type EditorSnapshot = {
   canUndo: boolean;
   canRedo: boolean;
-  focused: boolean;
-  format: SelectionFormat | null;
 };
 
 function snapshotOf(view: EditorView): EditorSnapshot {
@@ -130,22 +118,7 @@ function snapshotOf(view: EditorView): EditorSnapshot {
   return {
     canUndo: undoDepth(state) > 0,
     canRedo: redoDepth(state) > 0,
-    focused: view.hasFocus,
-    format: state.selection.main.empty ? null : selectionFormat(state),
   };
-}
-
-function selectionRect(view: EditorView | undefined) {
-  if (!view) return new DOMRect();
-  const { from, to } = view.state.selection.main;
-  const start = view.coordsAtPos(from, 1);
-  const end = view.coordsAtPos(to, -1);
-  if (!start || !end) return new DOMRect();
-  const height = end.bottom - start.top;
-  if (end.top === start.top)
-    return new DOMRect(start.left, start.top, Math.max(end.right - start.left, 1), height);
-  const content = view.contentDOM.getBoundingClientRect();
-  return new DOMRect(content.left, start.top, content.width, height);
 }
 
 type EditorSession = { state: EditorState; scrollTop: number };
@@ -154,7 +127,7 @@ const sessions = new Map<string, EditorSession>();
 const noScroll = () => 0;
 const handlers = new Map<string, EditorHandlers>();
 
-function replaceDocument(current: string, next: string) {
+export function replaceDocument(current: string, next: string) {
   let from = 0;
   while (from < current.length && from < next.length && current[from] === next[from]) from += 1;
   let currentEnd = current.length;
@@ -169,12 +142,6 @@ function replaceDocument(current: string, next: string) {
 export function lineSeparatorOf(text: string): '\r\n' | '\n' {
   const first = text.indexOf('\n');
   return first > 0 && text[first - 1] === '\r' ? '\r\n' : '\n';
-}
-
-function layoutOf(language: ResolvedLanguage, documentLayout: boolean): Extension {
-  if (language.kind === 'markdown' && documentLayout)
-    return EditorView.editorAttributes.of({ class: 'cm-document' });
-  return [EditorView.editorAttributes.of({ class: 'cm-source-file' }), codeIndentGuides];
 }
 
 function languageForFilename(filename: string | undefined): ResolvedLanguage {
@@ -196,7 +163,6 @@ export function MarkdownEditor({
   ariaLabel = '笔记编辑器',
   saveOnBlur = true,
   editorStateKey,
-  inlineEdit = false,
   readOnly = false,
   extensions: extraExtensions = [],
   alwaysWrap = false,
@@ -213,7 +179,6 @@ export function MarkdownEditor({
   ariaLabel?: string;
   saveOnBlur?: boolean;
   editorStateKey?: string;
-  inlineEdit?: boolean;
   readOnly?: boolean;
   extensions?: Extension[];
   alwaysWrap?: boolean;
@@ -228,17 +193,7 @@ export function MarkdownEditor({
   const generatedKey = useId();
   const [instanceKey] = useState(editorStateKey ?? generatedKey);
   const [snapshot, setSnapshot] = useState<EditorSnapshot | null>(null);
-  const [selecting, setSelecting] = useState(false);
-  const [anchor] = useState(() => ({
-    current: {
-      getBoundingClientRect: () => selectionRect(editor.current?.view),
-      get contextElement() {
-        return editor.current?.view.contentDOM;
-      },
-    },
-  }));
-  const documentLayout = inlineEdit;
-  const wordWrap = useEditorSettings((state) => state.wordWrap) || alwaysWrap || documentLayout;
+  const wordWrap = useEditorSettings((state) => state.wordWrap) || alwaysWrap;
   const callbacks = { onChange, onSave, onScroll };
   const [attachEditor] = useState(() => (element: HTMLDivElement | null) => {
     if (!element) return;
@@ -258,9 +213,10 @@ export function MarkdownEditor({
       syntaxHighlighting(markdownHighlightStyle),
       readOnlyConf.of(EditorState.readOnly.of(readOnly)),
       ...extraExtensions,
-      ...(showLineNumbers && !documentLayout ? [lineNumbers()] : []),
+      ...(showLineNumbers ? [lineNumbers()] : []),
       wrappingConf.of(wordWrap ? EditorView.lineWrapping : []),
-      layoutConf.of(layoutOf(initial, documentLayout)),
+      EditorView.editorAttributes.of({ class: 'cm-source-file' }),
+      codeIndentGuides,
       placeholderConf.of(placeholder(placeholderText)),
       search({ top: true }),
       keymap.of([
@@ -380,19 +336,12 @@ export function MarkdownEditor({
       },
       onState: (view) => setSnapshot(snapshotOf(view)),
     };
-    const startSelecting = () => setSelecting(true);
-    const stopSelecting = () => setSelecting(false);
     handlers.set(instanceKey, boundHandlers);
     current.scrollDOM.addEventListener('scroll', handleScroll);
-    current.contentDOM.addEventListener('mousedown', startSelecting);
-    window.addEventListener('mouseup', stopSelecting);
     editor.current = { view: current, replaceText, options: null };
     setSnapshot(snapshotOf(current));
-    if (inlineEdit) current.focus();
     return () => {
       scrollbars.disconnect();
-      current.contentDOM.removeEventListener('mousedown', startSelecting);
-      window.removeEventListener('mouseup', stopSelecting);
       if (!persistent || sessions.get(instanceKey) === session) {
         session.state = current.state;
         session.scrollTop = current.scrollDOM.scrollTop;
@@ -427,7 +376,6 @@ export function MarkdownEditor({
     if (!previous || previous.filename !== filename) {
       const resolved = languageForFilename(filename);
       effects.push(
-        layoutConf.reconfigure(layoutOf(resolved, documentLayout)),
         languageConf.reconfigure(
           resolved.kind === 'markdown'
             ? markdown({ base: markdownLanguage, codeLanguages: languages })
@@ -487,14 +435,6 @@ export function MarkdownEditor({
         </>,
       )}
       <div ref={attachEditor} className="min-h-0 w-full flex-1 overflow-hidden" />
-      {documentLayout && !readOnly && snapshot?.format && (
-        <SelectionToolbar
-          anchor={anchor}
-          format={snapshot.format}
-          visible={snapshot.focused && !selecting}
-          run={run}
-        />
-      )}
     </div>
   );
 }

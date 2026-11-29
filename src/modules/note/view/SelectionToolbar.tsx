@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import type { EditorView } from '@codemirror/view';
 import {
   BoldIcon as Bold,
   CheckIcon as Check,
@@ -22,6 +21,7 @@ import {
   setLink,
   toggleInline,
   type BlockType,
+  type MarkdownFormatEditor,
   type SelectionFormat,
 } from './markdown-format';
 
@@ -58,7 +58,7 @@ export function SelectionToolbar({
   anchor: SelectionAnchor;
   format: SelectionFormat;
   visible: boolean;
-  run: (command?: (view: EditorView) => void) => void;
+  run: (command?: (view: MarkdownFormatEditor) => void) => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [linkDraft, setLinkDraft] = useState<string | null>(null);

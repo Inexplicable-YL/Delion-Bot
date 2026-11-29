@@ -1,6 +1,7 @@
 import {
   ArrowPathIcon as RefreshCw,
   CodeBracketIcon as Code,
+  EyeIcon as Eye,
   FolderOpenIcon as FolderOpen,
   MagnifyingGlassMinusIcon as ZoomOut,
   MagnifyingGlassPlusIcon as ZoomIn,
@@ -171,10 +172,9 @@ export function DocumentToolbar({
         {onModeChange && (
           <DocumentToolbarButton
             label={source ? previewLabel : '源码模式'}
-            aria-pressed={source}
             onClick={() => onModeChange(source ? 'live' : 'source')}
           >
-            <Code />
+            {source ? <Code /> : <Eye />}
           </DocumentToolbarButton>
         )}
         {onOpenInFolder && (

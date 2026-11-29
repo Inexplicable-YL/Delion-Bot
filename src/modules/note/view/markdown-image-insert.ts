@@ -1,6 +1,11 @@
 import { EditorView } from '@codemirror/view';
 import type { Extension } from '@codemirror/state';
 
+export function markdownImageReference(name: string, ref: string) {
+  const target = encodeURI(ref).replace(/\(/g, '%28').replace(/\)/g, '%29');
+  return `![${name.replace(/[[\]\n]/g, ' ')}](${target})`;
+}
+
 export function markdownImageInsert(
   save: (file: File) => Promise<string>,
   onError: (error: unknown) => void,
@@ -13,8 +18,7 @@ export function markdownImageInsert(
       for (const file of images) {
         try {
           const ref = await save(file);
-          const target = encodeURI(ref).replace(/\(/g, '%28').replace(/\)/g, '%29');
-          const text = `![${file.name.replace(/[[\]\n]/g, ' ')}](${target})`;
+          const text = markdownImageReference(file.name, ref);
           view.dispatch({
             changes: { from: pos, insert: text },
             selection: { anchor: pos + text.length },

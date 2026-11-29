@@ -3,7 +3,11 @@ import { lazy } from 'react';
 export const MarkdownPreview = lazy(() =>
   import('./MarkdownPreview').then((module) => ({ default: module.MarkdownPreview })),
 );
-export type { MarkdownSourceBlock } from './MarkdownPreview';
+export type {
+  MarkdownPreviewEditor,
+  MarkdownPreviewSelection,
+  MarkdownSelection,
+} from './MarkdownPreview';
 export { MarkdownPreviewArticle } from './MarkdownPreviewArticle';
 export { renderMarkdownPreview } from './markdown-preview';
 export { PreviewTab, type PreviewBranch } from './PreviewTab';

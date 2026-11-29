@@ -1,4 +1,6 @@
-import { Suspense, useState, type ReactNode } from 'react';
+import { Suspense, useRef, useState, type ReactNode } from 'react';
+import { EditorState, type TransactionSpec } from '@codemirror/state';
+import { markdown as markdownSupport, markdownLanguage } from '@codemirror/lang-markdown';
 import {
   ArrowUturnLeftIcon,
   ArrowUturnRightIcon,
@@ -15,10 +17,20 @@ import {
   workspaceClient,
   workspaceEntryPath,
 } from '../../workspace/view';
-import { DocumentToolbar, DocumentToolbarButton } from '../../../ui/DocumentToolbar';
-import { MarkdownPreview, type MarkdownSourceBlock } from '../../preview/view';
+import {
+  DocumentToolbar,
+  DocumentToolbarButton,
+  DocumentToolbarDivider,
+} from '../../../ui/DocumentToolbar';
+import {
+  MarkdownPreview,
+  type MarkdownPreviewEditor,
+  type MarkdownPreviewSelection,
+} from '../../preview/view';
 import { useNoteDraftSource } from './DraftSource';
-import { lineSeparatorOf, MarkdownEditor } from './MarkdownEditor';
+import { lineSeparatorOf, MarkdownEditor, replaceDocument } from './MarkdownEditor';
+import { selectionFormat, type MarkdownFormatEditor } from './markdown-format';
+import { SelectionToolbar } from './SelectionToolbar';
 import { ExportMenu } from './ExportMenu';
 import {
   noteScrollOf,
@@ -27,24 +39,25 @@ import {
   useNoteViewMemory,
 } from './view-memory';
 import { useNoteDrafts } from './drafts';
-import { markdownImageInsert } from './markdown-image-insert';
+import { markdownImageInsert, markdownImageReference } from './markdown-image-insert';
 import { Spinner } from '../../../ui/Spinner';
 import { ConfirmDialog } from '../../../ui/Dialog';
 import { errorMessage } from '../../../core/protocol/contract';
 
+const saveImage = async (entryId: string, file: File) => {
+  if (!window.delionBot) throw new Error('仅桌面应用支持插入本地图片');
+  return workspaceClient.saveNoteImage({
+    id: entryId,
+    name: file.name,
+    bytes: new Uint8Array(await file.arrayBuffer()),
+  });
+};
+
+const imageError = (cause: unknown) =>
+  showToast({ variant: 'error', title: '插入图片失败', description: errorMessage(cause) });
+
 const imageInsert = (entryId: string) =>
-  markdownImageInsert(
-    async (file) => {
-      if (!window.delionBot) throw new Error('仅桌面应用支持插入本地图片');
-      return workspaceClient.saveNoteImage({
-        id: entryId,
-        name: file.name,
-        bytes: new Uint8Array(await file.arrayBuffer()),
-      });
-    },
-    (cause) =>
-      showToast({ variant: 'error', title: '插入图片失败', description: errorMessage(cause) }),
-  );
+  markdownImageInsert((file) => saveImage(entryId, file), imageError);
 
 type PreviewEdit = { start: number; before: string; after: string };
 const emptyPreviewHistory = { undo: [] as PreviewEdit[], redo: [] as PreviewEdit[] };
@@ -65,9 +78,8 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const [failure, setFailure] = useState<{ entryId: string; message: string } | null>(null);
   const error = failure && failure.entryId === entryId ? failure.message : null;
   const [confirmReload, setConfirmReload] = useState(false);
-  const [blockEdit, setBlockEdit] = useState<{ block: MarkdownSourceBlock; text: string } | null>(
-    null,
-  );
+  const [selection, setSelection] = useState<MarkdownPreviewSelection | null>(null);
+  const previewEditor = useRef<MarkdownPreviewEditor | null>(null);
   const [previewHistory, setPreviewHistory] = useState(emptyPreviewHistory);
   const savedMode = useNoteViewMemory((state) => state.modes[entryId ?? '']);
   const reload = (id: string) => {
@@ -151,7 +163,7 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const readOnly = draft.content.readOnly === true;
   const dirty = draft.text !== draft.saved;
   const runReload = () => {
-    setBlockEdit(null);
+    setSelection(null);
     setPreviewHistory(emptyPreviewHistory);
     reload(entryId);
   };
@@ -169,12 +181,6 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const mode = savedMode ?? (markdown && draft.text.trim() ? 'live' : 'source');
   const preview = markdown && mode === 'live';
   const previewScrollKey = `${scrollKey}:preview`;
-  const currentBlock = blockEdit
-    ? draft.text.slice(
-        blockEdit.block.start,
-        draft.text.length - (blockEdit.text.length - blockEdit.block.end),
-      )
-    : '';
   const recordPreviewEdit = (start: number, before: string, after: string) => {
     if (before !== after)
       setPreviewHistory((history) => ({
@@ -191,26 +197,58 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
       setPreviewHistory(emptyPreviewHistory);
       return;
     }
-    source.edit(
-      entryId,
-      draft.text.slice(0, edit.start) + to + draft.text.slice(edit.start + from.length),
-      true,
-    );
+    const next = draft.text.slice(0, edit.start) + to + draft.text.slice(edit.start + from.length);
+    const position = edit.start + to.length;
+    if (previewEditor.current)
+      previewEditor.current.commit(next, { start: position, end: position }, (value) =>
+        source.edit(entryId, value, true),
+      );
+    else source.edit(entryId, next, true);
     setPreviewHistory(
       action === 'undo'
         ? { undo: previewHistory.undo.slice(0, -1), redo: [...previewHistory.redo, edit] }
         : { redo: previewHistory.redo.slice(0, -1), undo: [...previewHistory.undo, edit] },
     );
   };
-  const finishBlockEdit = () => {
-    if (blockEdit)
-      recordPreviewEdit(
-        blockEdit.block.start,
-        blockEdit.text.slice(blockEdit.block.start, blockEdit.block.end),
-        currentBlock,
-      );
-    setBlockEdit(null);
-    void source.save(entryId);
+  const changePreview = (next: string) => {
+    if (savedMode === undefined) rememberNoteMode(entryId, 'live');
+    const { from, to, insert } = replaceDocument(draft.text, next);
+    recordPreviewEdit(from, draft.text.slice(from, to), insert);
+    source.edit(entryId, next);
+  };
+  const formatState =
+    selection &&
+    EditorState.create({
+      doc: draft.text,
+      extensions: [
+        markdownSupport({ base: markdownLanguage }),
+        EditorState.lineSeparator.of(lineSeparatorOf(draft.text)),
+      ],
+      selection: {
+        anchor: draft.text.slice(0, selection.start).replace(/\r\n/g, '\n').length,
+        head: draft.text.slice(0, selection.end).replace(/\r\n/g, '\n').length,
+      },
+    });
+  const runFormat = (command?: (editor: MarkdownFormatEditor) => void) => {
+    if (!selection || !formatState) return;
+    if (!command) {
+      previewEditor.current?.commit(draft.text, selection);
+      return;
+    }
+    command({
+      state: formatState,
+      dispatch: (spec: TransactionSpec) => {
+        const transaction = formatState.update(spec);
+        if (!transaction.docChanged) return;
+        const { from, to } = formatState.selection.main;
+        const start = transaction.state.sliceDoc(0, transaction.changes.mapPos(from, 1)).length;
+        const end = transaction.state.sliceDoc(0, transaction.changes.mapPos(to, -1)).length;
+        previewEditor.current?.commit(transaction.state.sliceDoc(), {
+          start,
+          end: Math.max(start, end),
+        });
+      },
+    });
   };
   const previewControls = (
     <>
@@ -226,16 +264,17 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
       >
         <DocumentDuplicateIcon />
       </DocumentToolbarButton>
+      <DocumentToolbarDivider />
       <DocumentToolbarButton
         label="撤销"
-        disabled={readOnly || !!blockEdit || !previewHistory.undo.length}
+        disabled={readOnly || !previewHistory.undo.length}
         onClick={() => applyPreviewHistory('undo')}
       >
         <ArrowUturnLeftIcon />
       </DocumentToolbarButton>
       <DocumentToolbarButton
         label="重做"
-        disabled={readOnly || !!blockEdit || !previewHistory.redo.length}
+        disabled={readOnly || !previewHistory.redo.length}
         onClick={() => applyPreviewHistory('redo')}
       >
         <ArrowUturnRightIcon />
@@ -251,7 +290,7 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
         onModeChange={
           markdown
             ? (next) => {
-                if (blockEdit) finishBlockEdit();
+                setSelection(null);
                 rememberNoteMode(entryId, next);
               }
             : undefined
@@ -320,7 +359,9 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       aria-label={`文件：${draft.content.title}`}
       onKeyDown={(event) => {
-        if (!preview || blockEdit || readOnly || !(event.metaKey || event.ctrlKey)) return;
+        if (!preview || readOnly || !(event.metaKey || event.ctrlKey)) return;
+        if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
+          return;
         if (event.key.toLowerCase() === 'z' || event.key.toLowerCase() === 'y') {
           event.preventDefault();
           applyPreviewHistory(event.shiftKey || event.key.toLowerCase() === 'y' ? 'redo' : 'undo');
@@ -341,16 +382,28 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
             }
           >
             <MarkdownPreview
-              text={blockEdit?.text ?? draft.text}
+              text={draft.text}
               resolveImage={(src) => source.resolveImage(entryId, src)}
               initialScroll={() => noteScrollOf(previewScrollKey)}
               onScroll={(top) => rememberNoteScroll(previewScrollKey, top)}
-              onEditBlock={
+              onChange={readOnly ? undefined : changePreview}
+              onSelection={readOnly ? undefined : setSelection}
+              editorRef={previewEditor}
+              onInsertImages={
                 readOnly
                   ? undefined
-                  : (block) => {
-                      if (savedMode === undefined) rememberNoteMode(entryId, 'live');
-                      setBlockEdit({ block, text: draft.text });
+                  : async (files) => {
+                      const references = [];
+                      for (const file of files) {
+                        try {
+                          references.push(
+                            markdownImageReference(file.name, await saveImage(entryId, file)),
+                          );
+                        } catch (error) {
+                          imageError(error);
+                        }
+                      }
+                      return references.join('\n');
                     }
               }
               onToggleTask={
@@ -366,41 +419,17 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
                       );
                     }
               }
-              editingBlock={blockEdit?.block}
-              editor={
-                blockEdit && (
-                  <div className="flex h-44 flex-col rounded-control border border-line-strong">
-                    <MarkdownEditor
-                      toolbar={(controls) => (
-                        <div className="flex shrink-0 items-center justify-end gap-1 px-2 py-1">
-                          {controls}
-                          <Button size="sm" variant="ghost" onClick={finishBlockEdit}>
-                            完成
-                          </Button>
-                        </div>
-                      )}
-                      value={currentBlock}
-                      filename={draft.content.title}
-                      ariaLabel="编辑 Markdown 段落"
-                      inlineEdit
-                      extensions={[imageInsert(entryId)]}
-                      onChange={(value, undoRedo) =>
-                        source.edit(
-                          entryId,
-                          blockEdit.text.slice(0, blockEdit.block.start) +
-                            value.replace(/\r\n|\n/g, lineSeparatorOf(blockEdit.text)) +
-                            blockEdit.text.slice(blockEdit.block.end),
-                          undoRedo,
-                        )
-                      }
-                      onSave={() => void source.save(entryId)}
-                      onScroll={() => {}}
-                      saveOnBlur={false}
-                    />
-                  </div>
-                )
-              }
             />
+            {selection && formatState && !readOnly && (
+              <SelectionToolbar
+                anchor={{
+                  current: { getBoundingClientRect: () => selection.range.getBoundingClientRect() },
+                }}
+                format={selectionFormat(formatState)}
+                visible
+                run={runFormat}
+              />
+            )}
           </Suspense>
         </>
       ) : (

@@ -1,6 +1,11 @@
-import { syntaxTree } from '@codemirror/language';
+import { ensureSyntaxTree, language } from '@codemirror/language';
 import type { ChangeSpec, EditorState } from '@codemirror/state';
-import type { EditorView } from '@codemirror/view';
+import type { TransactionSpec } from '@codemirror/state';
+
+export type MarkdownFormatEditor = {
+  state: EditorState;
+  dispatch: (spec: TransactionSpec) => void;
+};
 
 export type BlockType =
   'paragraph' | `heading${1 | 2 | 3 | 4 | 5 | 6}` | 'ordered' | 'bullet' | 'task';
@@ -18,7 +23,11 @@ const blockPrefix =
   /^([ \t]*(?:>[ \t]?)*[ \t]*)(?:(#{1,6})[ \t]+|[-*+][ \t]+(\[[ xX]\][ \t]+)?|\d+[.)][ \t]+(?:\[[ xX]\][ \t]+)?)?/;
 
 function enclosing(state: EditorState, name: string, from: number, to: number) {
-  for (let node = syntaxTree(state).resolveInner(from, 1); ; node = node.parent) {
+  const tree =
+    ensureSyntaxTree(state, state.doc.lineAt(to).to) ??
+    state.facet(language)?.parser.parse(state.doc.toString());
+  if (!tree) return null;
+  for (let node = tree.resolveInner(from, 1); ; node = node.parent) {
     if (node.name === name && node.from <= from && node.to >= to) return node;
     if (!node.parent) return null;
   }
@@ -45,7 +54,7 @@ export function selectionFormat(state: EditorState): SelectionFormat {
   };
 }
 
-export function toggleInline(view: EditorView, style: InlineStyle) {
+export function toggleInline(view: MarkdownFormatEditor, style: InlineStyle) {
   const { state } = view;
   const { from, to } = state.selection.main;
   const marker = inlineMarkers[style];
@@ -80,7 +89,7 @@ export function toggleInline(view: EditorView, style: InlineStyle) {
   view.dispatch({ changes });
 }
 
-export function setLink(view: EditorView, url: string) {
+export function setLink(view: MarkdownFormatEditor, url: string) {
   const { from, to } = view.state.selection.main;
   const target = url.replace(/[\s()<>]/g, encodeURIComponent);
   view.dispatch({
@@ -91,7 +100,7 @@ export function setLink(view: EditorView, url: string) {
   });
 }
 
-export function removeLink(view: EditorView) {
+export function removeLink(view: MarkdownFormatEditor) {
   const { state } = view;
   const { from, to } = state.selection.main;
   const link = enclosing(state, 'Link', from, to);
@@ -100,7 +109,7 @@ export function removeLink(view: EditorView) {
   view.dispatch({ changes: [open, { from: close.from, to: link.to }] });
 }
 
-export function setBlockType(view: EditorView, type: BlockType) {
+export function setBlockType(view: MarkdownFormatEditor, type: BlockType) {
   const { state } = view;
   const { from, to } = state.selection.main;
   const changes: ChangeSpec[] = [];

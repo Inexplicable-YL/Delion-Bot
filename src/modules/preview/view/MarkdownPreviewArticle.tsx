@@ -1,22 +1,25 @@
-import type { KeyboardEventHandler, MouseEventHandler, ReactNode } from 'react';
+import { useRef, type RefCallback } from 'react';
 import { renderMermaid } from './mermaid';
 import './markdown-preview.css';
 
 export function MarkdownPreviewArticle({
   html,
-  children,
-  onDoubleClick,
-  onKeyDown,
+  editable = false,
+  articleRef,
 }: {
-  html?: string;
-  children?: ReactNode;
-  onDoubleClick?: MouseEventHandler<HTMLElement>;
-  onKeyDown?: KeyboardEventHandler<HTMLElement>;
+  html: string;
+  editable?: boolean;
+  articleRef?: RefCallback<HTMLElement>;
 }) {
+  const rendered = useRef<{ article: HTMLElement; html: string } | null>(null);
   return (
     <article
       ref={(article) => {
-        if (!article || (!html && !children)) return;
+        if (!article) return;
+        if (rendered.current?.article !== article || rendered.current.html !== html) {
+          article.innerHTML = html;
+          rendered.current = { article, html };
+        }
         for (const source of article.querySelectorAll<HTMLElement>(
           'pre .markdown-mermaid-source',
         )) {
@@ -30,11 +33,16 @@ export function MarkdownPreviewArticle({
             () => {},
           );
         }
+        return articleRef?.(article);
       }}
       className="markdown-preview"
-      onDoubleClick={onDoubleClick}
-      onKeyDown={onKeyDown}
+      contentEditable={editable || undefined}
+      spellCheck={editable ? false : undefined}
+      role={editable ? 'textbox' : undefined}
+      aria-label="Markdown 预览"
+      aria-multiline={editable || undefined}
       onClick={(event) => {
+        if (editable && !event.ctrlKey && !event.metaKey) return;
         if (!(event.target instanceof Element)) return;
         const href = event.target.closest('a')?.getAttribute('href');
         if (!href?.startsWith('#')) return;
@@ -52,9 +60,6 @@ export function MarkdownPreviewArticle({
           pane.scrollTop += heading.getBoundingClientRect().top - pane.getBoundingClientRect().top;
         }
       }}
-      dangerouslySetInnerHTML={html === undefined ? undefined : { __html: html }}
-    >
-      {html === undefined ? children : undefined}
-    </article>
+    />
   );
 }
