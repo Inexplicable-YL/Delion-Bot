@@ -1,4 +1,4 @@
-import { parseReviewTabId, ReviewTabLabel } from '../../../modules/chat/view';
+import { isTimelineReview, parseReviewTabId, ReviewTabLabel } from '../../../modules/chat/view';
 import { useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { XMarkIcon as X } from '@heroicons/react/24/outline';
@@ -140,7 +140,7 @@ export function TabBar({
           const isPinned = group.pinned?.includes(tab) ?? false;
           const isPreview = group.preview === tab;
           const review = tab.startsWith('review:');
-          const timeline = review && parseReviewTabId(tab)?.kind === 'version';
+          const timeline = review && isTimelineReview(parseReviewTabId(tab));
           const { icon: Icon, file } = registry[kindOf(tab)];
           const title = titleOf(tab, queryClient);
           const fileIcon = file ? fileIconUrl(title) : null;

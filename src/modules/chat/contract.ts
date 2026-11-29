@@ -71,6 +71,11 @@ const localCommandReply = z.object({
 export type LocalCommandReply = z.infer<typeof localCommandReply>;
 
 const fileVersionId = z.string().regex(/^[0-9a-f]{40}$/);
+const sharedFileVersion = z.object({
+  sessionId,
+  path: filePath.regex(/^share\//),
+  eventId: fileVersionId,
+});
 
 const fileTimeline = z.object({
   sessionId,
@@ -80,6 +85,9 @@ const fileTimeline = z.object({
       fromEventId: fileVersionId,
       toEventId: fileVersionId,
       at: z.string(),
+      name: z.string().optional(),
+      exists: z.boolean(),
+      restorable: z.boolean(),
       status: z.enum(['added', 'modified', 'deleted']),
       source: z.discriminatedUnion('kind', [
         z.object({ kind: z.literal('user') }),
@@ -180,6 +188,19 @@ const procedures = {
     output: z.custom<FileChangeDetail>(),
   },
   fileTimeline: { input: z.object({ path: filePath }), output: fileTimeline.nullable() },
+  editFileTimeline: {
+    input: sharedFileVersion.extend({ name: z.string().trim().min(1).max(120).nullable() }),
+    output: z.void(),
+  },
+  restoreFileVersion: { input: sharedFileVersion, output: z.void() },
+  readFileSnapshot: {
+    input: sharedFileVersion,
+    output: z.object({ bytes: z.instanceof(Uint8Array).nullable(), exists: z.boolean() }),
+  },
+  compareFileVersions: {
+    input: sharedFileVersion.extend({ toEventId: fileVersionId.nullable() }),
+    output: z.custom<FileChangeDetail>(),
+  },
   readFileVersion: {
     input: z.object({
       sessionId,

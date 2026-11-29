@@ -1,4 +1,4 @@
-import { parseReviewTabId } from '../../../modules/chat/view/review/tab-id';
+import { isTimelineReview, parseReviewTabId } from '../../../modules/chat/view/review/tab-id';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { storageJoin } from '../../../modules/workspace/view';
 
@@ -22,7 +22,7 @@ export function shareTarget(
   }
   if (tab.startsWith('review:')) {
     const target = parseReviewTabId(tab);
-    if (target?.kind === 'version' && target.path.startsWith('share/')) {
+    if (isTimelineReview(target) && target.path.startsWith('share/')) {
       return {
         sessionId: target.sessionId,
         file: storageJoin(

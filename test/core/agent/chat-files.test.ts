@@ -6,11 +6,15 @@ import {
   beginChatTool,
   branchChatFiles,
   chatFileHistory,
+  compareChatFileVersions,
+  editChatFileHistory,
   endChatTool,
   flushChatFiles,
   freezeChatTurn,
   openChatWindow,
+  readChatFileSnapshot,
   readChatFileVersion,
+  restoreChatFileVersion,
   revertChatTurns,
   startChatTurn,
   userChatWrite,
@@ -50,6 +54,50 @@ const sources = async (sessionId: string, name: string) => {
     source.kind === 'agent' ? `agent:${source.sessionId}` : source.kind,
   );
 };
+
+it('时间线可比较、查看、还原版本，并把删除的记录合并到前一条', async () => {
+  const id = randomUUID();
+  const history = () => chatFileHistory(id, 'share/a.md');
+  const path = 'share/a.md';
+  write(id, 'a.md', 'first');
+  write(id, 'b.md', 'first');
+  await history();
+  await flushChatFiles();
+  await runCommand(id, agent(id, randomUUID()), () => {
+    write(id, 'a.md', 'second');
+    write(id, 'b.md', 'second');
+  });
+  await flushChatFiles();
+  const [first, second] = (await history()).map(({ event }) => event.id);
+  await editChatFileHistory(id, path, first!, '初稿');
+  await expect(editChatFileHistory(id, path, first!, null)).rejects.toThrow();
+  await editChatFileHistory(id, path, second!, null);
+
+  const merged = await history();
+  expect(merged).toMatchObject([{ event: { id: first }, toEventId: second, name: '初稿' }]);
+  expect(await chatFileHistory(id, 'share/b.md')).toHaveLength(2);
+  expect(await readChatFileVersion(id, first!, second!, path)).toMatchObject({ after: 'second' });
+  expect(await compareChatFileVersions(id, path, first!, second!)).toMatchObject({
+    before: 'first',
+    after: 'second',
+  });
+  expect(new TextDecoder().decode((await readChatFileSnapshot(id, path, second!)).bytes!)).toBe(
+    'second',
+  );
+
+  write(id, 'a.md', 'unsaved-to-timeline');
+  expect(await compareChatFileVersions(id, path, second!, null)).toMatchObject({
+    before: 'second',
+    after: 'unsaved-to-timeline',
+  });
+  await restoreChatFileVersion(id, path, second!);
+  expect(read(id, 'a.md')).toBe('second');
+  await expect(history()).resolves.toMatchObject([
+    { event: { id: first }, toEventId: second, name: '初稿' },
+    { event: { source: { kind: 'user' } } },
+    { event: { source: { kind: 'revert' } } },
+  ]);
+});
 
 it('同归属的连续改动在 15 秒滑动窗口内合并，最多等 30 秒', async () => {
   const onCommit = vi.fn();

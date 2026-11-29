@@ -87,10 +87,13 @@ export async function chatFileTimeline(file: string) {
   return {
     sessionId: key.sessionId,
     path: key.path,
-    entries: history.toReversed().map(({ event, change }) => ({
+    entries: history.toReversed().map(({ event, toEventId, change, name }) => ({
       fromEventId: event.id,
-      toEventId: event.id,
+      toEventId,
       at: event.at,
+      name,
+      exists: change.after !== null,
+      restorable: change.after?.stored ?? true,
       status: !change.before
         ? ('added' as const)
         : !change.after

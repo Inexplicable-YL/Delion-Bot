@@ -3,7 +3,13 @@ import { statSync } from 'node:fs';
 import { isAbsolute, normalize } from 'node:path';
 import { readUncommittedChanges, readUncommittedFileChange } from '../../core/agent/changes';
 import { deleteChatCommand, saveChatCommand } from '../../core/agent/chat-commands';
-import { watchChatFiles } from '../../core/agent/chat-files';
+import {
+  compareChatFileVersions,
+  editChatFileHistory,
+  readChatFileSnapshot,
+  restoreChatFileVersion,
+  watchChatFiles,
+} from '../../core/agent/chat-files';
 import { getProjectChatContext, setProjectChatContext } from '../../core/agent/instruction';
 import { stageChatMediaFiles } from '../../core/agent/media';
 import {
@@ -175,6 +181,22 @@ export const chatModule = defineModule({
     readUncommittedFileChange: ({ projectId, path }) =>
       readUncommittedFileChange(localProjectDirectory(projectId), path),
     fileTimeline: ({ path }) => chatFileTimeline(path),
+    editFileTimeline: ({ sessionId, path, eventId, name }) => {
+      row(sessionId);
+      return editChatFileHistory(sessionId, path, eventId, name);
+    },
+    restoreFileVersion: ({ sessionId, path, eventId }) => {
+      row(sessionId);
+      return restoreChatFileVersion(sessionId, path, eventId);
+    },
+    readFileSnapshot: ({ sessionId, path, eventId }) => {
+      row(sessionId);
+      return readChatFileSnapshot(sessionId, path, eventId);
+    },
+    compareFileVersions: ({ sessionId, path, eventId, toEventId }) => {
+      row(sessionId);
+      return compareChatFileVersions(sessionId, path, eventId, toEventId);
+    },
     readFileVersion: ({ sessionId, fromEventId, toEventId, path }) =>
       readChatFileVersionChange(sessionId, fromEventId, toEventId, path),
   }),
