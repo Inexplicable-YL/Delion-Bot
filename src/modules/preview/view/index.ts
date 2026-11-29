@@ -21,6 +21,7 @@ export {
 export { useEditorSettings } from './editor-settings';
 export { CodeScrollbar } from './CodeScrollbar';
 export { CodeViewer } from './CodeViewer';
+export { FileThumbnail } from './FileThumbnail';
 export { ImagePreview } from './ImagePreview';
 export { connectCodeScrollbars } from './code-scrollbars';
 export { mermaidConfig, renderMermaid } from './mermaid';

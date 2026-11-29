@@ -1,13 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
-import {
-  AnnotationMode,
-  getDocument,
-  GlobalWorkerOptions,
-  PDFDataRangeTransport,
-  type PDFDocumentLoadingTask,
-} from 'pdfjs-dist';
+import { AnnotationMode, type PDFDocumentLoadingTask } from 'pdfjs-dist';
 import { EventBus, PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {
   ChevronLeftIcon as ChevronLeft,
   ChevronRightIcon as ChevronRight,
@@ -22,9 +15,8 @@ import { ErrorText } from '../../../ui/Alert';
 import { errorMessage } from '../../../core/protocol/contract';
 import { fitPageScale } from './page-fit';
 import { wheelZoomFactor } from './use-pinch-zoom';
+import { loadRangedPdf } from './pdf-source';
 
-declare const __PDF_ASSET_DIR__: string;
-GlobalWorkerOptions.workerSrc = workerUrl;
 const MAX_PIXELS = 4 * 1024 * 1024;
 const DRAWING_DELAY = 400;
 
@@ -158,45 +150,9 @@ export function PdfReader({
       });
     };
     element.addEventListener('wheel', wheel, { passive: false, signal: lifecycle.signal });
-    const assetBase = new URL(
-      import.meta.env.DEV ? '/@fs/' + __PDF_ASSET_DIR__ + '/' : './pdfjs/',
-      document.baseURI,
-    ).href;
     void (async () => {
-      const initial = await fetch(url, {
-        headers: { Range: 'bytes=0-65535' },
-        signal: controller.signal,
-      });
-      const length = Number(initial.headers.get('content-range')?.split('/')[1]);
-      if (initial.status !== 206 || !Number.isSafeInteger(length) || length <= 0)
-        throw new Error('无法分段读取 PDF');
-      const bytes = new Uint8Array(await initial.arrayBuffer());
-      if (controller.signal.aborted) return;
-      const range = new PDFDataRangeTransport(length, bytes, true);
-      range.requestDataRange = (begin, end) => {
-        void fetch(url, {
-          headers: { Range: `bytes=${begin}-${end - 1}` },
-          signal: controller.signal,
-        })
-          .then(async (response) => {
-            if (response.status !== 206) throw new Error('PDF 分段读取失败');
-            const data = new Uint8Array(await response.arrayBuffer());
-            if (data.length !== end - begin) throw new Error('PDF 分段数据不完整');
-            if (!controller.signal.aborted) range.onDataRange(begin, data);
-          })
-          .catch(fail);
-      };
-      range.abort = () => controller.abort();
-      task = getDocument({
-        range,
-        cMapUrl: assetBase + 'cmaps/',
-        cMapPacked: true,
-        standardFontDataUrl: assetBase + 'standard_fonts/',
-        wasmUrl: assetBase + 'wasm/',
-        disableAutoFetch: true,
-        disableStream: true,
-        canvasMaxAreaInBytes: MAX_PIXELS * 4,
-      });
+      task = (await loadRangedPdf(url, controller, fail, MAX_PIXELS * 4)) ?? undefined;
+      if (!task) return;
       const doc = await task.promise;
       if (controller.signal.aborted) return;
       instance.setDocument(doc);

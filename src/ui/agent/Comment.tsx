@@ -3,7 +3,12 @@
 import type { ComponentProps, ReactNode, Ref } from 'react';
 import { ChatBubbleBottomCenterTextIcon as TextQuote } from '@heroicons/react/24/outline';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '../HoverCard';
-import { ComposerCard, ComposerCardBody, composerCardLayout } from './ComposerCard';
+import {
+  ComposerCard,
+  ComposerCardBody,
+  composerCardLayout,
+  composerCardText,
+} from './ComposerCard';
 
 export type CommentItem = { quote: string; comment: string };
 
@@ -42,8 +47,10 @@ export function CommentCard({ item, onRemove }: { item: CommentItem; onRemove: (
         <HoverCardTrigger asChild>
           <div className={composerCardLayout}>
             <ComposerCardBody icon={<TextQuote aria-hidden />} label="选区">
-              {item.comment && <span className="text-ink">{`${item.comment}\n`}</span>}
-              {item.quote}
+              <p className={composerCardText}>
+                {item.comment && <span className="text-ink">{`${item.comment}\n`}</span>}
+                {item.quote}
+              </p>
             </ComposerCardBody>
           </div>
         </HoverCardTrigger>

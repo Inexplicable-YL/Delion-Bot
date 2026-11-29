@@ -12,6 +12,7 @@ import type { ChatMediaView } from '../../../core/protocol/agent';
 import { extensionOf, imageMimeOf } from '../../../core/protocol/files';
 import { readRemoteRange, statRemoteFile } from '../../../core/remote/operations';
 import type { RemoteTarget } from '../../../core/remote/transport';
+import { previewFileResponse } from '../../workspace';
 import type { ImagePreview, ImagePreviewSource, ReplyImageSource } from '../contract';
 
 const REPLY_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
@@ -167,10 +168,19 @@ export async function stageReplyImage(
   return view;
 }
 
-export async function chatMediaResponse(_request: Request, url: URL): Promise<Response> {
-  const path = chatMediaPath(decodeURIComponent(url.pathname.slice(1)));
-  const mime = path && imageMimeOf(path);
-  if (!path || !mime) throw new Error('图片不存在或已过期');
+export async function chatMediaResponse(request: Request, url: URL): Promise<Response> {
+  const id = decodeURIComponent(url.pathname.slice(1));
+  const path = chatMediaPath(id);
+  if (!path)
+    return new Response(new Uint8Array(readChatMediaBytes(id)), {
+      headers: {
+        'content-type': 'application/octet-stream',
+        'cache-control': 'no-cache',
+        'x-content-type-options': 'nosniff',
+      },
+    });
+  const mime = imageMimeOf(path);
+  if (!mime) return previewFileResponse(path, request);
   return new Response(Readable.toWeb(createReadStream(path)) as never, {
     headers: {
       'content-type': mime,

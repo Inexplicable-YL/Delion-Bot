@@ -38,7 +38,7 @@ export function sanitizeTableHtml(html: string): string {
   return doc.body.innerHTML;
 }
 
-function tableHtml(sheet: XLSX.WorkSheet): string {
+export function tableHtml(sheet: XLSX.WorkSheet): string {
   const html = XLSX.utils.sheet_to_html(sheet);
   const table = /<table[\s\S]*?<\/table>/.exec(html)?.[0] ?? '';
   return table ? sanitizeTableHtml(table) : '';

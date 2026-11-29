@@ -38,7 +38,9 @@ import {
   ComposerCardBody,
   composerCardFrame,
   composerCardLayout,
+  composerCardText,
 } from '../../../ui/agent/ComposerCard';
+import { FileThumbnail } from '../../preview/view';
 import { formatDuration } from './ToolTimeline';
 import { openSubagent } from './ToolViews';
 import { BackgroundTasks } from '../../../ui/agent/BackgroundTasks';
@@ -690,7 +692,14 @@ export function ChatComposer({
                 >
                   <div className={composerCardLayout} title={item.name}>
                     <ComposerCardBody icon={<FileIcon path={item.name} />} label={item.name}>
-                      {formatBytes(item.size) ?? '0 B'}
+                      <FileThumbnail
+                        fallback={
+                          <p className={composerCardText}>{formatBytes(item.size) ?? '0 B'}</p>
+                        }
+                        name={item.name}
+                        size={item.size}
+                        url={chatMediaUrl(item.id)}
+                      />
                     </ComposerCardBody>
                   </div>
                 </ComposerCard>
