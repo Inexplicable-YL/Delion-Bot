@@ -153,7 +153,9 @@ function git(sessionId: string, args: string[], input: string | Buffer = ''): Pr
     child.stdout.on('data', (chunk: Buffer) => output.push(chunk));
     child.stderr.on('data', (chunk: Buffer) => errors.push(chunk));
     child.on('error', reject);
-    child.stdin.on('error', reject);
+    child.stdin.on('error', (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'EPIPE') reject(error);
+    });
     child.on('close', (code, signal) =>
       code === 0
         ? resolve(Buffer.concat(output))
