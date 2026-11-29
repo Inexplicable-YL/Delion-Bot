@@ -16,7 +16,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import type { Stats } from 'node:fs';
-import { dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import type { FileChangeDetail, TurnChanges } from '../protocol/agent';
 import { hostPorts } from '../ports';
 import { saveTurnChanges, storedFileChange, type StoredChange, type StoredFile } from './changes';
@@ -813,10 +813,12 @@ async function restore(sessionId: string, path: string, content: Buffer | null, 
     if (existing?.isFile()) await rm(target);
     return;
   }
-  await mkdir(dirname(target), { recursive: true });
+  const directory = dirname(target);
+  await mkdir(directory, { recursive: true });
   const root = await realpath(rootDirectory(sessionId, path.split('/')[0] as Root));
-  if (!insideRoot(root, await realpath(dirname(target)))) return;
-  const resolved = await realpath(target).catch(() => target);
+  const parent = await realpath(directory);
+  if (!insideRoot(root, parent)) return;
+  const resolved = await realpath(target).catch(() => join(parent, basename(target)));
   if (!insideRoot(root, resolved)) return;
   const handle = await open(resolved, 'w').catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'EISDIR') return null;
