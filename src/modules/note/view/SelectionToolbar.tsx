@@ -1,5 +1,6 @@
 import { useState, type Ref } from 'react';
 import {
+  ArrowUpIcon as ArrowUp,
   BoldIcon as Bold,
   CheckIcon as Check,
   ChevronDownIcon as ChevronDown,
@@ -8,6 +9,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { Button } from '../../../ui/Button';
 import { DocumentToolbarButton, DocumentToolbarDivider } from '../../../ui/DocumentToolbar';
+import { IconButton } from '../../../ui/IconButton';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -82,7 +84,7 @@ export function SelectionToolbar({
         hideWhenDetached
         aria-label="文本格式"
         role="toolbar"
-        className="flex min-w-0 items-center gap-1 rounded-full px-1 py-0.5"
+        className="flex min-w-0 items-center gap-1 rounded-full px-1 py-0.5 data-link-editing:py-1"
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
         onMouseDown={(event) => {
@@ -143,6 +145,7 @@ export function SelectionToolbar({
           </>
         ) : (
           <form
+            className="flex gap-2 pl-2"
             onSubmit={(event) => {
               event.preventDefault();
               const url = linkDraft.trim();
@@ -153,8 +156,8 @@ export function SelectionToolbar({
             <input
               ref={(input) => input?.focus()}
               aria-label="链接地址"
-              placeholder="输入链接后按回车"
-              className="h-control-xs w-64 bg-transparent px-2 text-ui-callout text-ink outline-none placeholder:text-ink-2"
+              placeholder="粘贴链接…"
+              className="w-64 bg-transparent text-ui-body text-ink outline-none placeholder:text-ink-2"
               value={linkDraft}
               onChange={(event) => setLinkDraft(event.target.value)}
               onBlur={() => setLinkDraft(null)}
@@ -165,6 +168,14 @@ export function SelectionToolbar({
                 run();
               }}
             />
+            <IconButton
+              aria-label="确认链接"
+              className="size-7 rounded-full bg-ink text-page hover:bg-ink hover:text-page disabled:bg-ink-3 disabled:opacity-100"
+              disabled={!linkDraft.trim()}
+              type="submit"
+            >
+              <ArrowUp />
+            </IconButton>
           </form>
         )}
       </PopoverContent>
