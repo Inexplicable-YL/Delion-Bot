@@ -6,6 +6,7 @@ import { deleteChatCommand, saveChatCommand } from '../../core/agent/chat-comman
 import {
   compareChatFileVersions,
   editChatFileHistory,
+  listChatFileHistory,
   readChatFileSnapshot,
   restoreChatFileVersion,
   watchChatFiles,
@@ -181,6 +182,20 @@ export const chatModule = defineModule({
     readUncommittedFileChange: ({ projectId, path }) =>
       readUncommittedFileChange(localProjectDirectory(projectId), path),
     fileTimeline: ({ path }) => chatFileTimeline(path),
+    fileTimelineFiles: async () => {
+      const sessions = hostPorts()
+        .database()
+        .prepare('SELECT id, title FROM sessions WHERE project_id IS NULL AND parent_id IS NULL')
+        .all() as { id: string; title: string }[];
+      const titles = new Map(sessions.map(({ id, title }) => [id, title]));
+      const files = await listChatFileHistory(new Set(titles.keys()));
+      return files.map(({ sessionId, path, file, deleted }) => ({
+        path,
+        file,
+        deleted,
+        title: titles.get(sessionId) || '新对话',
+      }));
+    },
     editFileTimeline: ({ sessionId, path, eventId, name }) => {
       row(sessionId);
       return editChatFileHistory(sessionId, path, eventId, name);

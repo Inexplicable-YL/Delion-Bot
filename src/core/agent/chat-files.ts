@@ -276,8 +276,8 @@ function serialized<T>(sessionId: string, work: (owner: Owner) => Promise<T>): P
   return next;
 }
 
-async function readRepository(sessionId: string, owner: Owner) {
-  owner.events = parseLog(
+async function readEvents(sessionId: string) {
+  return parseLog(
     await git(sessionId, [
       'log',
       '--reverse',
@@ -291,6 +291,10 @@ async function readRepository(sessionId: string, owner: Owner) {
       '--branches',
     ]),
   );
+}
+
+async function readRepository(sessionId: string, owner: Owner) {
+  owner.events = await readEvents(sessionId);
   owner.head = owner.events.at(-1)?.id ?? null;
   replayTree(owner);
 }
@@ -944,6 +948,42 @@ export function chatFileHistory(sessionId: string, path: string) {
     await owner.flushing?.catch(() => {});
     return timelineEntries(owner, path, await readTimelineEdits(sessionId));
   });
+}
+
+export async function listChatFileHistory(sessionIds: ReadonlySet<string>) {
+  const directories = await readdir(join(hostPorts().paths.userData(), 'chat-files')).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    },
+  );
+  const files: { sessionId: string; path: string; file: string; at: string; deleted: boolean }[] =
+    [];
+  for (const sessionId of directories) {
+    if (!sessionIds.has(sessionId)) continue;
+    const events = owners.has(sessionId)
+      ? await serialized(sessionId, async (owner) => {
+          await owner.flushing?.catch(() => {});
+          return owner.events;
+        })
+      : await readEvents(sessionId);
+    const latest = new Map<string, string>();
+    for (const event of events)
+      for (const { path } of event.changes)
+        if (path.startsWith('share/')) latest.set(path, event.at);
+    for (const entry of await Promise.all(
+      [...latest].map(async ([path, at]) => {
+        const file = hostPath(sessionId, path);
+        const info = await lstat(file).catch((error: NodeJS.ErrnoException) => {
+          if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
+          throw error;
+        });
+        return { sessionId, path, file, at, deleted: !info?.isFile() };
+      }),
+    ))
+      files.push(entry);
+  }
+  return files.sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.path.localeCompare(b.path));
 }
 
 export function editChatFileHistory(

@@ -114,9 +114,11 @@ export function timelineSnapshotTitle(
   name: string,
   entry: Pick<FileTimelineEntry, 'at' | 'name' | 'source'> | undefined,
 ): string {
-  return entry
-    ? `${name} (${timelineEntryName(entry)} • ${savedFileTime.format(Date.parse(entry.at))})`
-    : name;
+  return entry ? `${name} (${timelineEntryName(entry)} • ${timelineEntryTime(entry.at)})` : name;
+}
+
+export function timelineEntryTime(at: string): string {
+  return savedFileTime.format(Date.parse(at));
 }
 
 export function timelineReviewSides(
@@ -132,8 +134,7 @@ export function timelineReviewSides(
   const from = entries[fromIndex];
   const to = entries[toIndex];
   const previous = from && entries[fromIndex + 1];
-  const historical = (label: string, at: string) =>
-    `${name} (${label} • ${savedFileTime.format(Date.parse(at))})`;
+  const historical = (label: string, at: string) => `${name} (${label} • ${timelineEntryTime(at)})`;
   const left = from
     ? from.status === 'added'
       ? historical('创建前', from.at)

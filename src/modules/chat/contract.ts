@@ -192,6 +192,17 @@ const procedures = {
     output: z.custom<FileChangeDetail>(),
   },
   fileTimeline: { input: z.object({ path: filePath }), output: fileTimeline.nullable() },
+  fileTimelineFiles: {
+    input: z.undefined(),
+    output: z.array(
+      z.object({
+        path: filePath.regex(/^share\//),
+        file: filePath,
+        title: z.string(),
+        deleted: z.boolean(),
+      }),
+    ),
+  },
   editFileTimeline: {
     input: sharedFileVersion.extend({ name: z.string().trim().min(1).max(120).nullable() }),
     output: z.void(),
