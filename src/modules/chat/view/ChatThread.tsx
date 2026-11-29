@@ -343,6 +343,7 @@ function AssistantMessage({
   message,
   foldedTrace,
   live,
+  lastReply,
   turnEnd,
   animate,
   activeTool,
@@ -356,6 +357,7 @@ function AssistantMessage({
   message: ThreadMessage;
   foldedTrace: ReplyTraceData | null | undefined;
   live: boolean;
+  lastReply: boolean;
   turnEnd: boolean;
   animate: boolean;
   activeTool: string | undefined;
@@ -417,7 +419,14 @@ function AssistantMessage({
       )}
       {reason && <ErrorCard onRetry={onRetry} reason={reason} />}
       {message.stopped && !live && <p className="my-2 text-ui-body text-ink-2">已停止</p>}
-      {showChanges && <TurnChangesCard sessionId={sessionId} turnId={showChanges} />}
+      {showChanges && (
+        <TurnChangesCard
+          key={lastReply ? 'last' : 'earlier'}
+          defaultOpen={lastReply}
+          sessionId={sessionId}
+          turnId={showChanges}
+        />
+      )}
       {!live && (content || Boolean(toolResults?.length)) && (
         <MessageActions className="mt-1 opacity-100">
           {toolResults?.length ? <ReplySources steps={toolResults} /> : null}
@@ -624,6 +633,14 @@ export function ChatThread({
     if (message.role === 'assistant' && message.turnId) turnEnds.set(message.turnId, index);
   });
   const foldedTraces = foldContinuedReplies(messages, turnEnds, streaming);
+  const lastReplyIndex = messages.findLastIndex(
+    (message) =>
+      message.role === 'assistant' &&
+      !message.task &&
+      !message.extension &&
+      !message.compacted &&
+      !message.localCommand,
+  );
 
   const replyStartedAt = messages[lastVisibleUserIndex + 1]?.startedAt;
   const observeScroll = (content: HTMLDivElement | null) => {
@@ -731,6 +748,7 @@ export function ChatThread({
                       : undefined
                   }
                   live={streaming && index === messages.length - 1 && !message.localCommand}
+                  lastReply={index === lastReplyIndex}
                   turnEnd={message.turnId !== undefined && turnEnds.get(message.turnId) === index}
                   animate={message.startedAt !== resumedReplyAt}
                   message={message}

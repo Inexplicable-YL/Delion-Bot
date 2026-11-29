@@ -29,14 +29,16 @@ export function ChangesCard({
   fileCount,
   counts,
   warning,
+  defaultOpen = false,
   children,
 }: {
   fileCount: number;
   counts?: DiffCounts;
   warning?: string;
+  defaultOpen?: boolean;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   return (
     <Card asChild>
       <section aria-label="本轮改动" className="mt-3 text-ui-body">

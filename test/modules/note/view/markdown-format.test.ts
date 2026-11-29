@@ -62,6 +62,64 @@ describe('markdown-format', () => {
     edge.destroy();
   });
 
+  it('将斜体内的混合选区统一加粗，再取消粗体并保留斜体', () => {
+    const doc = '*前面 **已有粗体** 后面*';
+    const editor = mount(doc, 1, doc.length - 1);
+    expect(sync(editor)).toMatchObject({ bold: false, italic: true });
+    toggleInline(editor, 'StrongEmphasis');
+    expect(editor.state.sliceDoc()).toBe('***前面 已有粗体 后面***');
+    expect(sync(editor)).toMatchObject({ bold: true, italic: true });
+    toggleInline(editor, 'StrongEmphasis');
+    expect(editor.state.sliceDoc()).toBe('*前面 已有粗体 后面*');
+  });
+
+  it('粗体内的混合斜体选区使用相同规则', () => {
+    const doc = '**前面 *已有斜体* 后面**';
+    const editor = mount(doc, 2, doc.length - 2);
+    expect(sync(editor)).toMatchObject({ bold: true, italic: false });
+    toggleInline(editor, 'Emphasis');
+    expect(editor.state.sliceDoc()).toBe('***前面 已有斜体 后面***');
+    expect(sync(editor)).toMatchObject({ bold: true, italic: true });
+    toggleInline(editor, 'Emphasis');
+    expect(editor.state.sliceDoc()).toBe('**前面 已有斜体 后面**');
+  });
+
+  it('合并两侧已有的粗体，取消时保留选区外的粗体', () => {
+    const doc = '**甲乙** 丙丁 **戊己**';
+    const editor = mount(doc, doc.indexOf('乙'), doc.indexOf('己'));
+    toggleInline(editor, 'StrongEmphasis');
+    expect(editor.state.sliceDoc()).toBe('**甲乙 丙丁 戊己**');
+    expect(sync(editor).bold).toBe(true);
+    toggleInline(editor, 'StrongEmphasis');
+    expect(editor.state.sliceDoc()).toBe('**甲**乙 丙丁 戊**己**');
+  });
+
+  it('仅有空格相隔的多个粗体片段可以一起取消', () => {
+    const doc = '**左侧** **右侧**';
+    const editor = mount(doc, 2, doc.length - 2);
+    expect(sync(editor).bold).toBe(true);
+    toggleInline(editor, 'StrongEmphasis');
+    expect(editor.state.sliceDoc()).toBe('左侧 右侧');
+  });
+
+  it('混合选区跨过链接边界时保留链接与未选中文字', () => {
+    const doc = '[**甲乙** 和正文](https://example.com) 外部';
+    const editor = mount(doc, doc.indexOf('乙'), doc.indexOf('部'));
+    toggleInline(editor, 'StrongEmphasis');
+    expect(editor.state.sliceDoc()).toBe('[**甲乙 和正文**](https://example.com) **外**部');
+    expect(sync(editor).bold).toBe(true);
+    toggleInline(editor, 'StrongEmphasis');
+    expect(editor.state.sliceDoc()).toBe('[**甲**乙 和正文](https://example.com) 外部');
+  });
+
+  it('不会把嵌套斜体的分隔符写成正文', () => {
+    const doc = '**both *bold italic* end**';
+    const from = doc.indexOf('bold') + 1;
+    const editor = mount(doc, from, from + 1);
+    for (let cycle = 0; cycle < 4; cycle++) toggleInline(editor, 'StrongEmphasis');
+    expect(editor.state.sliceDoc()).toBe(doc);
+  });
+
   it('引用块里转换块类型保留引用前缀', () => {
     const editor = mount('> - 条目', 0, 6);
     setBlockType(editor, 'heading2');

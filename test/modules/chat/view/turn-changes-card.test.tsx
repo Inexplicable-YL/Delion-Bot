@@ -58,7 +58,7 @@ function turnFixture(overrides: Partial<TurnChanges> = {}): TurnChanges {
 let host: HTMLDivElement;
 let root: Root;
 
-async function renderCard(sessionId2: string, turnId: string) {
+async function renderCard(sessionId2: string, turnId: string, defaultOpen?: boolean) {
   await act(async () =>
     root.render(
       <QueryClientProvider
@@ -67,7 +67,7 @@ async function renderCard(sessionId2: string, turnId: string) {
         <ChatTabSourceProvider
           source={{ navigate: () => false, workbench, opensLink: () => false }}
         >
-          <TurnChangesCard sessionId={sessionId2} turnId={turnId} />
+          <TurnChangesCard defaultOpen={defaultOpen} sessionId={sessionId2} turnId={turnId} />
         </ChatTabSourceProvider>
       </QueryClientProvider>,
     ),
@@ -123,6 +123,20 @@ it('审阅与打开按解析出的标签键落位，已删除文件的打开被�
 
   const deletedOpen = host.querySelector<HTMLButtonElement>('[title="文件已删除"]')!;
   expect(deletedOpen.disabled).toBe(true);
+});
+
+it('非最后一个回复的改动卡片默认折叠', async () => {
+  const turn = turnFixture();
+  api['agent:read-turn-changes'].mockResolvedValue(turn);
+  await renderCard(sessionId, turn.turnId);
+  expect(host.querySelector('button[aria-expanded]')!.getAttribute('aria-expanded')).toBe('false');
+});
+
+it('最后一个回复的改动卡片默认展开', async () => {
+  const turn = turnFixture();
+  api['agent:read-turn-changes'].mockResolvedValue(turn);
+  await renderCard(sessionId, turn.turnId, true);
+  expect(host.querySelector('button[aria-expanded]')!.getAttribute('aria-expanded')).toBe('true');
 });
 
 it('普通聊天显示共享目录内的相对路径，审阅和打开使用原路径', async () => {

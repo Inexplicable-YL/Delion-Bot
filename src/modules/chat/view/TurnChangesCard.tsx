@@ -63,7 +63,15 @@ function TurnFileRow({
   );
 }
 
-export function TurnChangesCard({ sessionId, turnId }: { sessionId: string; turnId: string }) {
+export function TurnChangesCard({
+  sessionId,
+  turnId,
+  defaultOpen,
+}: {
+  sessionId: string;
+  turnId: string;
+  defaultOpen?: boolean;
+}) {
   const { data: record } = useQuery({
     queryKey: ['chat', 'turn-changes', sessionId, turnId],
     queryFn: () => agentClient['read-turn-changes']({ sessionId, turnId, includeStats: true }),
@@ -82,6 +90,7 @@ export function TurnChangesCard({ sessionId, turnId }: { sessionId: string; turn
   return (
     <ChangesCard
       counts={total}
+      defaultOpen={defaultOpen}
       fileCount={record.files.length}
       warning={
         record.state === 'partial' && record.warnings.length > 0

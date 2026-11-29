@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type Ref } from 'react';
 import {
   BoldIcon as Bold,
   CheckIcon as Check,
@@ -51,11 +51,13 @@ export type SelectionAnchor = { current: { getBoundingClientRect: () => DOMRect 
 
 export function SelectionToolbar({
   anchor,
+  toolbarRef,
   format,
   visible,
   run,
 }: {
   anchor: SelectionAnchor;
+  toolbarRef: Ref<HTMLDivElement>;
   format: SelectionFormat;
   visible: boolean;
   run: (command?: (view: MarkdownFormatEditor) => void) => void;
@@ -73,6 +75,8 @@ export function SelectionToolbar({
     >
       <PopoverAnchor virtualRef={anchor} />
       <PopoverContent
+        ref={toolbarRef}
+        data-link-editing={linkDraft !== null ? '' : undefined}
         side="top"
         updatePositionStrategy="always"
         hideWhenDetached

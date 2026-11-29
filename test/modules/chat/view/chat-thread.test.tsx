@@ -12,7 +12,9 @@ vi.mock('../../../../src/modules/chat/view/Markdown', () => ({
 }));
 vi.mock('../../../../src/ui/use-media-query', () => ({ useMediaQuery: () => true }));
 vi.mock('../../../../src/modules/chat/view/TurnChangesCard', () => ({
-  TurnChangesCard: ({ turnId }: { turnId: string }) => <div data-turn-card={turnId} />,
+  TurnChangesCard: ({ turnId, defaultOpen }: { turnId: string; defaultOpen?: boolean }) => (
+    <div data-default-open={String(defaultOpen ?? false)} data-turn-card={turnId} />
+  ),
 }));
 
 let host: HTMLDivElement;
@@ -199,6 +201,41 @@ it.each(['project-1', null])('插队后只显示一张改动卡片 (%s)', async 
   const cards = [...host.querySelectorAll('[data-turn-card]')];
   expect(cards).toHaveLength(1);
   expect(cards[0]!.parentElement!.textContent).toContain('A 和 B 都做完了');
+});
+
+it('只有最后一个回复的改动卡片默认展开', async () => {
+  await act(async () =>
+    root.render(
+      <ChatThread
+        chat={{
+          ...chat,
+          running: false,
+          messages: [
+            { role: 'user', content: '先做 A', turnId: 'turn-1' },
+            {
+              role: 'assistant',
+              content: '做完了 A',
+              startedAt: 1,
+              finishedAt: 2,
+              turnId: 'turn-1',
+              parts: [{ type: 'text', text: '做完了 A' }],
+            },
+            { role: 'user', content: '再做 B', turnId: 'turn-2' },
+            {
+              role: 'assistant',
+              content: '做完了 B',
+              startedAt: 3,
+              finishedAt: 4,
+              turnId: 'turn-2',
+              parts: [{ type: 'text', text: '做完了 B' }],
+            },
+          ],
+        }}
+      />,
+    ),
+  );
+  const cards = [...host.querySelectorAll('[data-turn-card]')];
+  expect(cards.map((card) => card.getAttribute('data-default-open'))).toEqual(['false', 'true']);
 });
 
 it.each([

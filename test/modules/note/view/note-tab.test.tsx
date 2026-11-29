@@ -198,6 +198,136 @@ it('recognizes and removes existing bold far into a Markdown document', async ()
   expect(bold.getAttribute('aria-pressed')).toBe('false');
 });
 
+it('toggles a mixed preview selection while retaining its other formatting and selection', async () => {
+  const path = '/repo/mixed.md';
+  read.mockResolvedValue({
+    title: 'mixed.md',
+    format: 'markdown',
+    text: '*前面 **已有粗体** 后面*',
+    revision: 'r1',
+  });
+  await import('../../../../src/modules/preview/view/MarkdownPreview');
+  await renderTab(path);
+  const preview = host.querySelector('article em')!;
+  await act(async () => {
+    document.getSelection()!.setBaseAndExtent(preview.firstChild!, 0, preview.lastChild!, 3);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  const bold = document.querySelector<HTMLButtonElement>(
+    '[aria-label="文本格式"] button[aria-label="粗体"]',
+  )!;
+  expect(bold.getAttribute('aria-pressed')).toBe('false');
+  await act(async () => bold.click());
+  expect(bold.getAttribute('aria-pressed')).toBe('true');
+  expect(document.getSelection()?.toString()).toBe('前面 已有粗体 后面');
+  await act(async () => bold.click());
+  expect(bold.getAttribute('aria-pressed')).toBe('false');
+  expect(useNoteDrafts.getState().drafts[path]?.text).toBe('*前面 已有粗体 后面*');
+});
+
+it('repeatedly toggles a selection ending inside an existing bold span', async () => {
+  const path = '/repo/mixed.md';
+  read.mockResolvedValue({
+    title: 'mixed.md',
+    format: 'markdown',
+    text: 'foo **bar** baz',
+    revision: 'r1',
+  });
+  await import('../../../../src/modules/preview/view/MarkdownPreview');
+  await renderTab(path);
+  const paragraph = host.querySelector('article p')!;
+  await act(async () => {
+    document
+      .getSelection()!
+      .setBaseAndExtent(
+        paragraph.firstChild!,
+        0,
+        paragraph.querySelector('strong')!.firstChild!,
+        1,
+      );
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  for (let cycle = 0; cycle < 4; cycle++) {
+    const bold = document.querySelector<HTMLButtonElement>(
+      '[aria-label="文本格式"] button[aria-label="粗体"]',
+    )!;
+    await act(async () => bold.click());
+    expect(paragraph.textContent).toBe('foo bar baz');
+    expect(document.getSelection()?.toString()).toBe('foo b');
+    expect(useNoteDrafts.getState().drafts[path]?.text).toBe(
+      cycle % 2 === 0 ? '**foo bar** baz' : 'foo b**ar** baz',
+    );
+  }
+});
+
+it('adds a link after focus moves from the preview selection to the address input', async () => {
+  const path = '/repo/links.md';
+  read.mockResolvedValue({
+    title: 'links.md',
+    format: 'markdown',
+    text: '访问 官网 后继续。',
+    revision: 'r1',
+  });
+  await import('../../../../src/modules/preview/view/MarkdownPreview');
+  await renderTab(path);
+  const text = host.querySelector('article p')!.firstChild!;
+  await act(async () => {
+    document.getSelection()!.setBaseAndExtent(text, 3, text, 5);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('button[aria-label="添加链接"]')!.click(),
+  );
+  const input = document.querySelector<HTMLInputElement>('input[aria-label="链接地址"]')!;
+  expect(document.activeElement).toBe(input);
+  await act(async () => {
+    document.getSelection()!.removeAllRanges();
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  expect(input.isConnected).toBe(true);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      input,
+      'https://example.com',
+    );
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () =>
+    input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+  );
+  expect(host.querySelector('article a')?.getAttribute('href')).toBe('https://example.com');
+  expect(useNoteDrafts.getState().drafts[path]?.text).toBe(
+    '访问 [官网](https://example.com) 后继续。',
+  );
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('button[aria-label="取消链接"]')!.click(),
+  );
+  expect(host.querySelector('article a')).toBeNull();
+  expect(useNoteDrafts.getState().drafts[path]?.text).toBe('访问 官网 后继续。');
+});
+
+it('renders italicized Chinese text and keeps the formatting control active', async () => {
+  const path = '/repo/italic.md';
+  read.mockResolvedValue({
+    title: 'italic.md',
+    format: 'markdown',
+    text: '中文 斜体 示例',
+    revision: 'r1',
+  });
+  await import('../../../../src/modules/preview/view/MarkdownPreview');
+  await renderTab(path);
+  const text = host.querySelector('article p')!.firstChild!;
+  await act(async () => {
+    document.getSelection()!.setBaseAndExtent(text, 3, text, 5);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  const italic = document.querySelector<HTMLButtonElement>('button[aria-label="斜体"]')!;
+  await act(async () => italic.click());
+  expect(host.querySelector('article em')?.textContent).toBe('斜体');
+  expect(italic.getAttribute('aria-pressed')).toBe('true');
+  expect(useNoteDrafts.getState().drafts[path]?.text).toBe('中文 *斜体* 示例');
+});
+
 it('preserves typed spaces and commits IME text at the preview caret', async () => {
   read.mockResolvedValue({ title: 'guide.md', format: 'markdown', text: 'Hello', revision: 'r1' });
   await import('../../../../src/modules/preview/view/MarkdownPreview');

@@ -80,6 +80,7 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const [confirmReload, setConfirmReload] = useState(false);
   const [selection, setSelection] = useState<MarkdownPreviewSelection | null>(null);
   const previewEditor = useRef<MarkdownPreviewEditor | null>(null);
+  const formatToolbar = useRef<HTMLDivElement | null>(null);
   const [previewHistory, setPreviewHistory] = useState(emptyPreviewHistory);
   const savedMode = useNoteViewMemory((state) => state.modes[entryId ?? '']);
   const reload = (id: string) => {
@@ -387,7 +388,14 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
               initialScroll={() => noteScrollOf(previewScrollKey)}
               onScroll={(top) => rememberNoteScroll(previewScrollKey, top)}
               onChange={readOnly ? undefined : changePreview}
-              onSelection={readOnly ? undefined : setSelection}
+              onSelection={
+                readOnly
+                  ? undefined
+                  : (next) => {
+                      if (next || !formatToolbar.current?.hasAttribute('data-link-editing'))
+                        setSelection(next);
+                    }
+              }
               editorRef={previewEditor}
               onInsertImages={
                 readOnly
@@ -422,6 +430,7 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
             />
             {selection && formatState && !readOnly && (
               <SelectionToolbar
+                toolbarRef={formatToolbar}
                 anchor={{
                   current: { getBoundingClientRect: () => selection.range.getBoundingClientRect() },
                 }}

@@ -527,7 +527,7 @@ export function ProjectSessionNav({
             ))}
         </section>
       )}
-      <div className="mt-5 min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+      <div className="-mr-app-inset mt-5 min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
         <section
           aria-labelledby="project-session-nav-title"
           className="group/list grid content-start gap-px"
