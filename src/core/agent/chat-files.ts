@@ -7,6 +7,7 @@ import {
   copyFile,
   lstat,
   mkdir,
+  open,
   readFile,
   readdir,
   realpath,
@@ -798,20 +799,34 @@ export async function freezeChatTurn(
   );
 }
 
+const insideRoot = (root: string, path: string) => {
+  const offset = relative(root, path);
+  return offset !== '..' && !offset.startsWith(`..${sep}`) && !isAbsolute(offset);
+};
+
 async function restore(sessionId: string, path: string, content: Buffer | null, mode: number) {
   const target = hostPath(sessionId, path);
-  const existing = await lstat(target).catch(() => null);
-  if (existing && !existing.isFile()) return;
   if (!content) {
-    if (existing) await rm(target);
+    const existing = await lstat(target).catch(() => null);
+    if (existing?.isFile()) await rm(target);
     return;
   }
   await mkdir(dirname(target), { recursive: true });
   const root = await realpath(rootDirectory(sessionId, path.split('/')[0] as Root));
-  const parent = relative(root, await realpath(dirname(target)));
-  if (parent === '..' || parent.startsWith(`..${sep}`) || isAbsolute(parent)) return;
-  await writeFile(target, content);
-  await chmod(target, mode);
+  if (!insideRoot(root, await realpath(dirname(target)))) return;
+  const resolved = await realpath(target).catch(() => target);
+  if (!insideRoot(root, resolved)) return;
+  const handle = await open(resolved, 'w').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'EISDIR') return null;
+    throw error;
+  });
+  if (!handle) return;
+  try {
+    await handle.writeFile(content);
+  } finally {
+    await handle.close();
+  }
+  await chmod(resolved, mode);
 }
 
 export function revertChatTurns(sessionId: string, turnIds: string[]) {
