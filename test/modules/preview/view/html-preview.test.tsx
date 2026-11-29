@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { ContentLoaderProvider } from '../../../../src/modules/preview/view/Loader';
 import { PreviewTab } from '../../../../src/modules/preview/view/PreviewTab';
 
 vi.mock('../../../../src/modules/preview/view/CodeViewer', () => ({
-  CodeViewer: ({ value }: { value: string }) => <pre>{value}</pre>,
+  CodeViewer: ({ value, toolbar }: { value: string; toolbar?: (find: undefined) => ReactNode }) => (
+    <>
+      {toolbar?.(undefined)}
+      <pre>{value}</pre>
+    </>
+  ),
 }));
 
 it('switches a workspace HTML tab between sanitized preview and original source', async () => {

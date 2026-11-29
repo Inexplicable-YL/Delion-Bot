@@ -3,6 +3,7 @@ import {
   CodeBracketIcon as Code,
   EyeIcon as Eye,
   FolderOpenIcon as FolderOpen,
+  MagnifyingGlassIcon as Search,
   MagnifyingGlassMinusIcon as ZoomOut,
   MagnifyingGlassPlusIcon as ZoomIn,
 } from '@heroicons/react/24/outline';
@@ -13,6 +14,8 @@ import { FitWidthIcon } from './FitWidthIcon';
 import { IconButton } from './IconButton';
 
 export type DocumentMode = 'live' | 'source';
+
+export type DocumentFind = { open: boolean; onToggle: () => void; bubble: ReactNode };
 
 export function DocumentToolbarButton({
   label,
@@ -92,6 +95,7 @@ export function DocumentToolbar({
   onReload,
   controls,
   actions,
+  find,
 }: {
   path: string[];
   mode?: DocumentMode;
@@ -101,6 +105,7 @@ export function DocumentToolbar({
   onReload: () => void;
   controls?: ReactNode;
   actions?: ReactNode;
+  find?: DocumentFind;
 }) {
   const name = path.at(-1) ?? '';
   const directories = path.slice(0, -1);
@@ -125,73 +130,83 @@ export function DocumentToolbar({
     return () => observer.disconnect();
   };
   return (
-    <div
-      className="flex min-h-row-regular min-w-0 shrink-0 items-center gap-3 px-app text-ui-callout"
-      role="toolbar"
-      aria-label="文件操作"
-    >
-      <div className="flex min-w-0 flex-1">
-        <nav
-          aria-label="文件路径"
-          className="glass relative flex h-control-sm min-w-0 items-center gap-2 overflow-hidden rounded-pill px-3 dark:[--glass-rim:transparent]"
-          ref={fitPath}
-          title={path.join(' / ')}
-        >
-          <FileIcon path={name} className="size-4 shrink-0 text-ink-2" />
-          <ol className="flex min-w-0 items-center">
-            {directories.length > 0 && (
-              <li
-                className={cn(
-                  'flex w-max shrink-0 items-center gap-1.5 pr-1.5 whitespace-nowrap text-ink-2',
-                  !showDirectories && 'invisible absolute',
-                )}
-              >
-                {directories.map((directory, index) => (
-                  <span key={index} className="flex items-center gap-1.5">
-                    <span>{directory}</span>
-                    <span aria-hidden className="text-ink-4">
-                      /
-                    </span>
-                  </span>
-                ))}
-              </li>
-            )}
-            <li aria-current="page" className="min-w-0 truncate text-ink">
-              {name}
-            </li>
-          </ol>
-        </nav>
-      </div>
-      <div className="glass flex shrink-0 items-center gap-1 rounded-pill px-1 py-0.5 dark:[--glass-rim:transparent]">
-        {controls && (
-          <>
-            {controls}
-            <DocumentToolbarDivider />
-          </>
-        )}
-        {onModeChange && (
-          <DocumentToolbarButton
-            label={source ? previewLabel : '源码模式'}
-            onClick={() => onModeChange(source ? 'live' : 'source')}
+    <>
+      <div
+        className="flex min-h-row-regular min-w-0 shrink-0 items-center gap-3 px-app text-ui-callout"
+        role="toolbar"
+        aria-label="文件操作"
+      >
+        <div className="flex min-w-0 flex-1">
+          <nav
+            aria-label="文件路径"
+            className="glass relative flex h-control-sm min-w-0 items-center gap-2 overflow-hidden rounded-pill px-3 dark:[--glass-rim:transparent]"
+            ref={fitPath}
+            title={path.join(' / ')}
           >
-            {source ? <Code /> : <Eye />}
+            <FileIcon path={name} className="size-4 shrink-0 text-ink-2" />
+            <ol className="flex min-w-0 items-center">
+              {directories.length > 0 && (
+                <li
+                  className={cn(
+                    'flex w-max shrink-0 items-center gap-1.5 pr-1.5 whitespace-nowrap text-ink-2',
+                    !showDirectories && 'invisible absolute',
+                  )}
+                >
+                  {directories.map((directory, index) => (
+                    <span key={index} className="flex items-center gap-1.5">
+                      <span>{directory}</span>
+                      <span aria-hidden className="text-ink-4">
+                        /
+                      </span>
+                    </span>
+                  ))}
+                </li>
+              )}
+              <li aria-current="page" className="min-w-0 truncate text-ink">
+                {name}
+              </li>
+            </ol>
+          </nav>
+        </div>
+        <div className="glass flex shrink-0 items-center gap-1 rounded-pill px-1 py-0.5 dark:[--glass-rim:transparent]">
+          {controls && (
+            <>
+              {controls}
+              <DocumentToolbarDivider />
+            </>
+          )}
+          {find && (
+            <DocumentToolbarButton label="查找" aria-pressed={find.open} onClick={find.onToggle}>
+              <Search />
+            </DocumentToolbarButton>
+          )}
+          {onModeChange && (
+            <DocumentToolbarButton
+              label={source ? previewLabel : '源码模式'}
+              onClick={() => onModeChange(source ? 'live' : 'source')}
+            >
+              {source ? <Code /> : <Eye />}
+            </DocumentToolbarButton>
+          )}
+          {onOpenInFolder && (
+            <DocumentToolbarButton label="在文件夹中显示" onClick={onOpenInFolder}>
+              <FolderOpen />
+            </DocumentToolbarButton>
+          )}
+          <DocumentToolbarButton label="重新载入" onClick={onReload}>
+            <RefreshCw />
           </DocumentToolbarButton>
-        )}
-        {onOpenInFolder && (
-          <DocumentToolbarButton label="在文件夹中显示" onClick={onOpenInFolder}>
-            <FolderOpen />
-          </DocumentToolbarButton>
-        )}
-        <DocumentToolbarButton label="重新载入" onClick={onReload}>
-          <RefreshCw />
-        </DocumentToolbarButton>
-        {actions && (
-          <>
-            <DocumentToolbarDivider />
-            {actions}
-          </>
-        )}
+          {actions && (
+            <>
+              <DocumentToolbarDivider />
+              {actions}
+            </>
+          )}
+        </div>
       </div>
-    </div>
+      {find?.bubble && (
+        <div className="flex min-w-0 shrink-0 justify-end px-app pb-1.5">{find.bubble}</div>
+      )}
+    </>
   );
 }

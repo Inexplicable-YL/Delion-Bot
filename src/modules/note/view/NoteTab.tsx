@@ -23,9 +23,13 @@ import {
   DocumentToolbar,
   DocumentToolbarButton,
   DocumentToolbarDivider,
+  type DocumentFind,
 } from '../../../ui/DocumentToolbar';
 import {
+  documentFind,
+  findKeyOf,
   MarkdownPreview,
+  useFindStore,
   type MarkdownPreviewEditor,
   type MarkdownPreviewSelection,
 } from '../../preview/view';
@@ -85,6 +89,9 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const formatToolbar = useRef<HTMLDivElement | null>(null);
   const [previewHistory, setPreviewHistory] = useState(emptyPreviewHistory);
   const savedMode = useNoteViewMemory((state) => state.modes[entryId ?? '']);
+  const findKey = findKeyOf(groupId, tabId);
+  const findSession = useFindStore((state) => state.sessions[findKey]);
+  const findSearch = useFindStore((state) => state.search);
   const reload = (id: string) => {
     setFailure(null);
     void source
@@ -219,6 +226,24 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
     recordPreviewEdit(from, draft.text.slice(from, to), insert);
     source.edit(entryId, next);
   };
+  const liveFind = preview
+    ? documentFind(findKey, findSession, findSearch, draft.text, {
+        selection: () =>
+          selection ? { from: selection.start, to: selection.end } : { from: 0, to: 0 },
+        replace: readOnly
+          ? undefined
+          : (changes) =>
+              changePreview(
+                changes
+                  .map(
+                    (change, index) =>
+                      draft.text.slice(changes[index - 1]?.to ?? 0, change.from) + change.insert,
+                  )
+                  .join('') + draft.text.slice(changes.at(-1)!.to),
+              ),
+      })
+    : undefined;
+  const liveMatch = liveFind?.resolved?.matches[liveFind.resolved.current];
   const formatState =
     selection &&
     EditorState.create({
@@ -310,9 +335,10 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
       </DocumentToolbarButton>
     </>
   );
-  const toolbar = (controls?: ReactNode) => (
+  const toolbar = (controls?: ReactNode, find?: DocumentFind) => (
     <>
       <DocumentToolbar
+        find={find}
         controls={markdown || !readOnly ? controls : undefined}
         path={path.length ? path : [draft.content.title]}
         mode={mode}
@@ -402,7 +428,7 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
     >
       {preview ? (
         <>
-          {toolbar(previewControls)}
+          {toolbar(previewControls, liveFind?.toolbar)}
           <Suspense
             fallback={
               <div role="status" className="grid flex-1 place-items-center">
@@ -415,6 +441,13 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
               resolveImage={(src) => source.resolveImage(entryId, src)}
               initialScroll={() => noteScrollOf(previewScrollKey)}
               onScroll={(top) => rememberNoteScroll(previewScrollKey, top)}
+              findMatch={
+                liveMatch && {
+                  start: liveMatch.from,
+                  end: liveMatch.to,
+                  reveal: liveFind!.resolved!.reveal,
+                }
+              }
               onChange={readOnly ? undefined : changePreview}
               onSelection={
                 readOnly
@@ -477,6 +510,7 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
           value={draft.text}
           filename={draft.content.title}
           editorStateKey={`document:${entryId}:${groupId}:${markdown ? mode : 'code'}`}
+          findKey={findKey}
           initialScroll={() => noteScrollOf(scrollKey)}
           readOnly={readOnly}
           extensions={markdown && !readOnly ? [imageInsert(entryId)] : []}

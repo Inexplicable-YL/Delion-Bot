@@ -24,6 +24,10 @@ export { CodeViewer } from './CodeViewer';
 export { FileThumbnail } from './FileThumbnail';
 export { ImagePreview } from './ImagePreview';
 export { connectCodeScrollbars } from './code-scrollbars';
+export { findKeyOf, useFindStore } from './find';
+export { editorFindTarget, editorSearchKeymap, findHighlights, syncFind } from './find-highlight';
+export type { FindTarget } from './find';
+export { documentFind } from './FindBubble';
 export { mermaidConfig, renderMermaid } from './mermaid';
 export {
   codeHighlightStyle,

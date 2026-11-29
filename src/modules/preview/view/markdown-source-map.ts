@@ -107,6 +107,17 @@ export function markdownSourceMap(article: HTMLElement, source: string) {
       if (start !== undefined && end !== undefined && end >= start) return { start, end };
     },
     position(selection: MarkdownSelection) {
+      const range = this.range(selection);
+      document
+        .getSelection()
+        ?.setBaseAndExtent(
+          range.startContainer,
+          range.startOffset,
+          range.endContainer,
+          range.endOffset,
+        );
+    },
+    range(selection: MarkdownSelection): Range {
       const domPoint = (offset: number, end: boolean): [Node, number] => {
         let nearest: [Node, number] = [article, 0];
         let distance = Infinity;
@@ -176,7 +187,10 @@ export function markdownSourceMap(article: HTMLElement, source: string) {
         selection.start === selection.end
           ? ([start, startOffset] as const)
           : domPoint(selection.end, true);
-      document.getSelection()?.setBaseAndExtent(start, startOffset, end, endOffset);
+      const range = document.createRange();
+      range.setStart(start, startOffset);
+      range.setEnd(end, endOffset);
+      return range;
     },
   };
 }

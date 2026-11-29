@@ -20,6 +20,7 @@ export function MarkdownPreview({
   onToggleTask,
   onInsertImages,
   editorRef,
+  findMatch,
 }: {
   text: string;
   resolveImage: (src: string) => string;
@@ -30,34 +31,34 @@ export function MarkdownPreview({
   onToggleTask?: (marker: number, checked: boolean) => void;
   onInsertImages?: (files: File[]) => Promise<string>;
   editorRef?: RefObject<MarkdownPreviewEditor | null>;
+  findMatch?: (MarkdownSelection & { reveal: number }) | null;
 }) {
+  const findStart = findMatch?.start;
+  const findEnd = findMatch?.end;
+  const findReveal = findMatch?.reveal;
   const pane = document.createElement('div');
   pane.append(
     renderMarkdownPreview(text, {
       resolveImage,
       editableTasks: !!onToggleTask,
-      ...(onChange && {
-        attributes: ['data-markdown-source'],
-        decorate: (tokens) => {
-          for (const [index, token] of tokens.entries()) {
-            if (!token.map || token.hidden || token.nesting < 0 || token.type === 'inline')
-              continue;
-            const next = tokens[index + 1];
-            if (next?.map && !next.hidden && next.nesting === 1 && token.type !== 'tr_open')
-              continue;
-            const map = next?.hidden && next.map ? next.map : token.map;
-            const data = map.join(':');
-            if (token.type === 'html_block') {
-              token.content = token.content.replace(
-                /^(\s*<[a-z][\w-]*)(?=[\s/>])/i,
-                `$1 data-markdown-source="${data}"`,
-              );
-            } else {
-              token.attrSet('data-markdown-source', data);
-            }
+      attributes: ['data-markdown-source'],
+      decorate: (tokens) => {
+        for (const [index, token] of tokens.entries()) {
+          if (!token.map || token.hidden || token.nesting < 0 || token.type === 'inline') continue;
+          const next = tokens[index + 1];
+          if (next?.map && !next.hidden && next.nesting === 1 && token.type !== 'tr_open') continue;
+          const map = next?.hidden && next.map ? next.map : token.map;
+          const data = map.join(':');
+          if (token.type === 'html_block') {
+            token.content = token.content.replace(
+              /^(\s*<[a-z][\w-]*)(?=[\s/>])/i,
+              `$1 data-markdown-source="${data}"`,
+            );
+          } else {
+            token.attrSet('data-markdown-source', data);
           }
-        },
-      }),
+        }
+      },
     }),
   );
   if (onChange) {
@@ -78,6 +79,7 @@ export function MarkdownPreview({
     caret: null as { node: Node; offset: number; source: number } | null,
     selecting: false,
     source: '',
+    findReveal,
   });
   const [restoreScroll] = useState(() => (element: HTMLDivElement | null) => {
     if (element) element.scrollTop = initialScroll();
@@ -108,8 +110,28 @@ export function MarkdownPreview({
         html={html}
         editable={!!onChange}
         articleRef={(article) => {
-          if (!article || !onChange) return;
+          if (!article) return;
           const editor = attachedEditor.current;
+          let clearFind: (() => void) | undefined;
+          if (findStart !== undefined && findEnd !== undefined) {
+            const range = markdownSourceMap(article, text).range({
+              start: findStart,
+              end: findEnd,
+            });
+            const highlight = CSS.highlights.get('find-match') ?? new Highlight();
+            CSS.highlights.set('find-match', highlight);
+            highlight.add(range);
+            clearFind = () => highlight.delete(range);
+            if (editor.findReveal !== findReveal) {
+              editor.findReveal = findReveal;
+              const pane = article.parentElement!;
+              const box = range.getBoundingClientRect();
+              const view = pane.getBoundingClientRect();
+              if (box.top < view.top || box.bottom > view.bottom)
+                pane.scrollTop += box.top - view.top - view.height / 2;
+            }
+          }
+          if (!onChange) return clearFind;
           const events = new AbortController();
           const options = { signal: events.signal };
           editor.source = text;
@@ -312,6 +334,7 @@ export function MarkdownPreview({
             options,
           );
           return () => {
+            clearFind?.();
             events.abort();
             if (editorRef) editorRef.current = null;
           };

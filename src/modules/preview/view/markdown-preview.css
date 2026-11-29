@@ -242,3 +242,7 @@
 .markdown-preview :is(.hljs-title, .hljs-built_in, .hljs-type) {
   color: var(--syntax-function);
 }
+
+::highlight(find-match) {
+  background-color: var(--find-match-current);
+}

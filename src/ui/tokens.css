@@ -41,6 +41,8 @@
   --field: color-mix(in srgb, var(--ink) 5%, transparent);
   --hover: var(--field);
   --accent-tint: color-mix(in srgb, var(--accent) 12%, transparent);
+  --find-match: color-mix(in srgb, var(--accent) 22%, transparent);
+  --find-match-current: color-mix(in srgb, var(--accent) 45%, transparent);
   --success-tint: color-mix(in srgb, var(--success-fill) 12%, transparent);
   --warning-tint: color-mix(in srgb, var(--warning-fill) 12%, transparent);
   --danger-tint: color-mix(in srgb, var(--danger-fill) 12%, transparent);
@@ -133,6 +135,8 @@
   --field: color-mix(in srgb, var(--ink) 5%, transparent);
   --hover: var(--field);
   --accent-tint: color-mix(in srgb, var(--accent) 12%, transparent);
+  --find-match: color-mix(in srgb, var(--accent) 22%, transparent);
+  --find-match-current: color-mix(in srgb, var(--accent) 45%, transparent);
   --success-tint: color-mix(in srgb, var(--success-fill) 12%, transparent);
   --warning-tint: color-mix(in srgb, var(--warning-fill) 12%, transparent);
   --danger-tint: color-mix(in srgb, var(--danger-fill) 12%, transparent);

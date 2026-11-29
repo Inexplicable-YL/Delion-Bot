@@ -1,7 +1,9 @@
 import { type KeyboardEvent } from 'react';
 import type { KeybindingMap } from '../../../modules/settings/contract';
 import { digitFromEvent, matchShortcut } from '../../../modules/settings/contract';
+import { findKeyOf, useFindStore } from '../../../modules/preview/view';
 import { useWorkbenchLayout } from './layout-store';
+import { kindOf } from './registry';
 import { findGroup, walkGroups } from './layout-schema';
 import { SplitNodeView } from './SplitNode';
 import { TabGroup } from './TabGroup';
@@ -24,6 +26,15 @@ export function Workbench({
     const action = matchShortcut(bindings, event.nativeEvent, 'workbench', mac ? 'mac' : 'other');
     if (!action) return;
     if (target?.closest('[role="dialog"]')) return;
+    if (action === 'find') {
+      const { root, focus } = useWorkbenchLayout.getState();
+      const group = findGroup(root, focus);
+      const active = group?.active;
+      if (!group || !active || !['note', 'preview'].includes(kindOf(active))) return;
+      event.preventDefault();
+      useFindStore.getState().show(findKeyOf(group.id, active));
+      return;
+    }
     const macCloseTab = mac && action === 'close-tab' && event.metaKey;
     if (!macCloseTab && target?.closest('input, textarea, .cm-editor, [contenteditable="true"]'))
       return;

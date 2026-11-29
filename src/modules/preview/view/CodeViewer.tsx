@@ -1,14 +1,17 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { defaultKeymap } from '@codemirror/commands';
 import { LanguageDescription, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
-import { search, searchKeymap } from '@codemirror/search';
+import type { DocumentFind } from '../../../ui/DocumentToolbar';
 import { useEditorSettings } from './editor-settings';
 import { codeHighlightStyle, codeIndentGuides, codeLayout } from './syntax-highlight';
 import { CodeScrollbar } from './CodeScrollbar';
 import { connectCodeScrollbars } from './code-scrollbars';
+import { useFindStore, type FindTarget } from './find';
+import { editorFindTarget, editorSearchKeymap, findHighlights, syncFind } from './find-highlight';
+import { documentFind } from './FindBubble';
 
 const viewerTheme = EditorView.theme({
   '&': {
@@ -52,15 +55,25 @@ export function CodeViewer({
   filename,
   initialScroll,
   onScroll,
+  findKey,
+  toolbar,
 }: {
   value: string;
   filename: string;
   initialScroll: () => number;
   onScroll: (top: number) => void;
+  findKey?: string;
+  toolbar?: (find: DocumentFind | undefined) => ReactNode;
 }) {
   const viewRef = useRef<EditorView | null>(null);
   const scrollbarRef = useRef<HTMLDivElement | null>(null);
   const wordWrap = useEditorSettings((state) => state.wordWrap);
+  const findSession = useFindStore((state) => (findKey ? state.sessions[findKey] : undefined));
+  const findSearch = useFindStore((state) => state.search);
+  const [findTarget, setFindTarget] = useState<FindTarget | null>(null);
+  const find =
+    findKey &&
+    documentFind(findKey, findSession, findSearch, value.replace(/\r\n?/g, '\n'), findTarget);
 
   const [attachViewer] = useState(() => (element: HTMLDivElement | null) => {
     if (!element) return;
@@ -75,8 +88,8 @@ export function CodeViewer({
           lineNumbers(),
           codeIndentGuides,
           wrappingConf.of(wordWrap ? EditorView.lineWrapping : []),
-          search({ top: true }),
-          keymap.of([...searchKeymap, ...defaultKeymap]),
+          findHighlights,
+          keymap.of([...editorSearchKeymap, ...defaultKeymap]),
           viewerTheme,
           syntaxHighlighting(codeHighlightStyle),
         ],
@@ -92,6 +105,8 @@ export function CodeViewer({
     const handleScroll = () => onScroll(view.scrollDOM.scrollTop);
     view.scrollDOM.addEventListener('scroll', handleScroll);
     viewRef.current = view;
+    const { selection, focus } = editorFindTarget(view);
+    setFindTarget({ selection, focus });
     const language = languageForFilename(filename);
     if (language) {
       void language.load().then((support) => {
@@ -112,16 +127,21 @@ export function CodeViewer({
     if ((wrapping === EditorView.lineWrapping) !== wordWrap)
       view.dispatch({ effects: wrappingConf.reconfigure(wordWrap ? EditorView.lineWrapping : []) });
     const current = view.state.doc.toString();
-    if (current === value) return;
-    const scrollTop = view.scrollDOM.scrollTop;
-    view.dispatch({ changes: { from: 0, to: current.length, insert: value } });
-    view.scrollDOM.scrollTop = scrollTop;
+    if (current !== value) {
+      const scrollTop = view.scrollDOM.scrollTop;
+      view.dispatch({ changes: { from: 0, to: current.length, insert: value } });
+      view.scrollDOM.scrollTop = scrollTop;
+    }
+    syncFind(view, find ? find.resolved : null);
   };
 
   return (
-    <div ref={syncViewer} className="relative min-h-0 w-full flex-1 overflow-hidden">
-      <CodeScrollbar ref={scrollbarRef} className="absolute inset-x-0 bottom-0 z-raised" />
-      <div ref={attachViewer} className="size-full" />
-    </div>
+    <>
+      {toolbar?.(find ? find.toolbar : undefined)}
+      <div ref={syncViewer} className="relative min-h-0 w-full flex-1 overflow-hidden">
+        <CodeScrollbar ref={scrollbarRef} className="absolute inset-x-0 bottom-0 z-raised" />
+        <div ref={attachViewer} className="size-full" />
+      </div>
+    </>
   );
 }

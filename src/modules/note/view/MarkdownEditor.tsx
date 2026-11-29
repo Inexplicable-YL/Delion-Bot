@@ -20,19 +20,29 @@ import { languages } from '@codemirror/language-data';
 import { Annotation, Compartment, EditorState, Facet, Transaction } from '@codemirror/state';
 import type { Extension } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view';
-import { search, searchKeymap } from '@codemirror/search';
 import {
   codeHighlightStyle,
   codeIndentGuides,
   codeLayout,
   CodeScrollbar,
   connectCodeScrollbars,
+  documentFind,
+  editorFindTarget,
+  editorSearchKeymap,
+  findHighlights,
   markdownHighlightStyle,
+  syncFind,
   useEditorSettings,
+  useFindStore,
+  type FindTarget,
 } from '../../preview/view';
 import { formatByName } from '../../../core/protocol/files';
 import { errorMessage } from '../../../core/protocol/contract';
-import { DocumentToolbarButton, DocumentToolbarDivider } from '../../../ui/DocumentToolbar';
+import {
+  DocumentToolbarButton,
+  DocumentToolbarDivider,
+  type DocumentFind,
+} from '../../../ui/DocumentToolbar';
 import { showToast } from '../../../ui/Toast';
 
 const editorTheme = EditorView.theme({
@@ -167,6 +177,7 @@ export function MarkdownEditor({
   extensions: extraExtensions = [],
   alwaysWrap = false,
   toolbar,
+  findKey,
 }: {
   value: string;
   filename?: string;
@@ -182,7 +193,8 @@ export function MarkdownEditor({
   readOnly?: boolean;
   extensions?: Extension[];
   alwaysWrap?: boolean;
-  toolbar?: (controls: ReactNode) => ReactNode;
+  toolbar?: (controls: ReactNode, find: DocumentFind | undefined) => ReactNode;
+  findKey?: string;
 }) {
   const scrollbarRef = useRef<HTMLDivElement | null>(null);
   const editor = useRef<{
@@ -195,6 +207,20 @@ export function MarkdownEditor({
   const [snapshot, setSnapshot] = useState<EditorSnapshot | null>(null);
   const wordWrap = useEditorSettings((state) => state.wordWrap) || alwaysWrap;
   const callbacks = { onChange, onSave, onScroll };
+  const findSession = useFindStore((state) => (findKey ? state.sessions[findKey] : undefined));
+  const findSearch = useFindStore((state) => state.search);
+  const [findTarget, setFindTarget] = useState<FindTarget | null>(null);
+  const find =
+    findKey &&
+    documentFind(
+      findKey,
+      findSession,
+      findSearch,
+      lineSeparatorOf(value) === '\r\n' ? value.replaceAll('\r\n', '\n') : value,
+      findTarget && readOnly
+        ? { selection: findTarget.selection, focus: findTarget.focus }
+        : findTarget,
+    );
   const [attachEditor] = useState(() => (element: HTMLDivElement | null) => {
     if (!element) return;
     const initial = languageForFilename(filename);
@@ -218,7 +244,7 @@ export function MarkdownEditor({
       EditorView.editorAttributes.of({ class: 'cm-source-file' }),
       codeIndentGuides,
       placeholderConf.of(placeholder(placeholderText)),
-      search({ top: true }),
+      findHighlights,
       keymap.of([
         ...markdownKeymap,
         {
@@ -235,7 +261,7 @@ export function MarkdownEditor({
             return true;
           },
         },
-        ...searchKeymap,
+        ...editorSearchKeymap,
         ...defaultKeymap,
         ...historyKeymap,
         indentWithTab,
@@ -340,6 +366,7 @@ export function MarkdownEditor({
     current.scrollDOM.addEventListener('scroll', handleScroll);
     editor.current = { view: current, replaceText, options: null };
     setSnapshot(snapshotOf(current));
+    setFindTarget(editorFindTarget(current));
     return () => {
       scrollbars.disconnect();
       if (!persistent || sessions.get(instanceKey) === session) {
@@ -390,6 +417,7 @@ export function MarkdownEditor({
     }
     if (effects.length) current.dispatch({ effects });
     if (previous?.value !== value) mounted.replaceText(value);
+    syncFind(current, find ? find.resolved : null);
   };
   const run = (command?: (view: EditorView) => unknown) => {
     const view = editor.current?.view;
@@ -433,6 +461,7 @@ export function MarkdownEditor({
             <Redo />
           </DocumentToolbarButton>
         </>,
+        find ? find.toolbar : undefined,
       )}
       <div ref={attachEditor} className="min-h-0 w-full flex-1 overflow-hidden" />
     </div>

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { Button } from '../../../ui/Button';
 import { Card } from '../../../ui/Card';
-import { DocumentToolbar, type DocumentMode } from '../../../ui/DocumentToolbar';
+import { DocumentToolbar, type DocumentFind, type DocumentMode } from '../../../ui/DocumentToolbar';
 import { useRootFontSize } from '../../../ui/root-font-size';
 import { sanitizeHtml, sanitizeHtmlWithAssets } from './sanitize-html';
 import { showToast } from '../../../ui/Toast';
@@ -16,6 +16,7 @@ import {
   workspaceEntryPath,
 } from '../../workspace/view';
 import { CodeViewer } from './CodeViewer';
+import { findKeyOf } from './find';
 import { useContentLoader, type LoadedDocument } from './Loader';
 import { OfficeExportBanner, OfficePromptCard } from './OfficePrompt';
 import { previewScrollOf, rememberPreviewScroll, useHtmlPreviewModes } from './scroll-memory';
@@ -151,8 +152,9 @@ export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }
     load();
     loader.onExported?.(tabId);
   };
-  const toolbar = (controls?: ReactNode) => (
+  const toolbar = (controls?: ReactNode, find?: DocumentFind) => (
     <DocumentToolbar
+      find={find}
       path={path.length ? path : [content.title]}
       {...(branch === 'html' && {
         mode: htmlMode,
@@ -165,9 +167,17 @@ export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }
       actions={entryId ? <DownloadFileButton entryId={entryId} /> : undefined}
     />
   );
+  const codeSource = branch === 'text' || (branch === 'html' && htmlMode === 'source');
   const viewerOwnsToolbar =
+    codeSource ||
     ((branch === 'pdf' || branch === 'docx' || branch === 'xlsx') && !!content.previewUrl) ||
     (branch === 'pptx' && !!exported?.previewUrl);
+  const findKey = findKeyOf(groupId, tabId);
+  const truncatedNotice = (
+    <p className="shrink-0 border-b px-4 py-2 text-ui-subhead text-ink-2">
+      文件超过 1 MB，这里只显示开头部分。
+    </p>
+  );
 
   return (
     <section
@@ -191,6 +201,8 @@ export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }
           filename={content.title}
           initialScroll={() => previewScrollOf(sourceScrollKey)}
           onScroll={(top) => rememberPreviewScroll(sourceScrollKey, top)}
+          findKey={findKey}
+          toolbar={(find) => toolbar(undefined, find)}
         />
       )}
       {branch === 'html' && htmlMode === 'live' && (
@@ -290,17 +302,20 @@ export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }
           这个文件不是 UTF-8 文本或体积过大，无法内嵌预览，请下载文件或用默认程序打开。
         </p>
       )}
-      {content.truncated && (branch === 'text' || branch === 'html') && (
-        <p className="shrink-0 border-b px-4 py-2 text-ui-subhead text-ink-2">
-          文件超过 1 MB，这里只显示开头部分。
-        </p>
-      )}
+      {content.truncated && branch === 'html' && truncatedNotice}
       {branch === 'text' && (
         <CodeViewer
           value={content.text ?? ''}
           filename={content.title}
           initialScroll={initialScroll}
           onScroll={onScroll}
+          findKey={findKey}
+          toolbar={(find) => (
+            <>
+              {toolbar(undefined, find)}
+              {content.truncated && truncatedNotice}
+            </>
+          )}
         />
       )}
     </section>

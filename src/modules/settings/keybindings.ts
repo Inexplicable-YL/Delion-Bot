@@ -9,6 +9,7 @@ export type ShortcutActionId =
   | 'zoom-out'
   | 'zoom-reset'
   | 'toggle-word-wrap'
+  | 'find'
   | 'split-right'
   | 'close-tab'
   | 'next-tab'
@@ -56,6 +57,7 @@ export const shortcutActions: readonly ShortcutAction[] = [
     label: '自动换行',
     defaultKeys: 'Alt+Z',
   },
+  { id: 'find', scope: 'workbench', group: '工作台', label: '查找', defaultKeys: 'Mod+F' },
   {
     id: 'split-right',
     scope: 'workbench',
