@@ -69,12 +69,19 @@ let queryClient: QueryClient;
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 
 const onOpen = vi.fn();
+const onOpenFile = vi.fn();
 
 async function render() {
   await act(async () =>
     root.render(
       <QueryClientProvider client={queryClient}>
-        <ProjectChanges projectId={projectId} activeTab={null} onOpen={onOpen} />
+        <ProjectChanges
+          projectId={projectId}
+          activeTab={null}
+          activeFile={null}
+          onOpen={onOpen}
+          onOpenFile={onOpenFile}
+        />
       </QueryClientProvider>,
     ),
   );
@@ -114,14 +121,21 @@ it('非 Git 目录不读取文件详情', async () => {
   expect(api.readUncommittedFileChange).not.toHaveBeenCalled();
 });
 
+it('新增文件从项目工作目录直接打开', async () => {
+  await render();
+  await act(async () => host.querySelector<HTMLButtonElement>('[title="new.py"]')!.click());
+  expect(onOpenFile).toHaveBeenCalledExactlyOnceWith('E:\\workspace\\Test\\new.py');
+  expect(onOpen).not.toHaveBeenCalled();
+});
+
 it('点击文件才打开对应的 diff 标签，刷新列表不会打开其他标签', async () => {
   await render();
   expect(api.readUncommittedFileChange).not.toHaveBeenCalled();
 
   await act(async () => {
-    host.querySelector<HTMLButtonElement>('[title="new.py"]')!.click();
+    host.querySelector<HTMLButtonElement>('[title="src/app.ts"]')!.click();
   });
-  const tabId = reviewTabId({ kind: 'uncommitted', projectId, path: 'new.py' });
+  const tabId = reviewTabId({ kind: 'uncommitted', projectId, path: 'src/app.ts' });
   expect(onOpen).toHaveBeenCalledExactlyOnceWith(tabId);
 
   api.readUncommittedChanges.mockResolvedValue(
@@ -146,7 +160,7 @@ it('点击文件才打开对应的 diff 标签，刷新列表不会打开其他�
   await settle();
   expect(api.readUncommittedFileChange).toHaveBeenCalledExactlyOnceWith({
     projectId,
-    path: 'new.py',
+    path: 'src/app.ts',
   });
 
   await act(async () => {
@@ -154,7 +168,7 @@ it('点击文件才打开对应的 diff 标签，刷新列表不会打开其他�
   });
   await settle();
   expect(api.readUncommittedFileChange.mock.calls).toEqual([
-    [{ projectId, path: 'new.py' }],
-    [{ projectId, path: 'new.py' }],
+    [{ projectId, path: 'src/app.ts' }],
+    [{ projectId, path: 'src/app.ts' }],
   ]);
 });

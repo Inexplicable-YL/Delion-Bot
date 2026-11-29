@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { parseReviewTabId, reviewTabId } from '../../../../src/modules/chat/view/review/tab-id';
+import {
+  parseReviewTabId,
+  reviewTabId,
+  timelineReviewSides,
+} from '../../../../src/modules/chat/view/review/tab-id';
 
 const sessionId = '0197d5a2-7b1e-7cc2-9f3a-5e6d1c2b3a4d';
 const turnId = '0197d5a2-7b1e-7cc2-9f3a-5e6d1c2b3a4e';
@@ -35,4 +39,21 @@ describe('reviewTabId / parseReviewTabId', () => {
     expect(parseReviewTabId('review:uncommitted')).toBeNull();
     expect(parseReviewTabId(`${sessionId}:${turnId}:${path}`)).toBeNull();
   });
+});
+
+it('时间线标题只省略最新快照的保存时间，并使用前一快照标注左侧', () => {
+  const entries = [
+    { fromEventId: 'latest', toEventId: 'latest', at: '2026-11-29T02:00:00', status: 'modified' },
+    { fromEventId: 'older', toEventId: 'older', at: '2026-11-29T01:43:00', status: 'modified' },
+    { fromEventId: 'first', toEventId: 'first', at: '2026-11-29T01:35:00', status: 'added' },
+  ] as const;
+  expect(
+    timelineReviewSides('DESIGN.md', { fromEventId: 'latest', toEventId: 'latest' }, entries),
+  ).toEqual(['DESIGN.md（已保存文件 • 2026年11月29日 01:43）', 'DESIGN.md']);
+  expect(
+    timelineReviewSides('DESIGN.md', { fromEventId: 'older', toEventId: 'older' }, entries),
+  ).toEqual([
+    'DESIGN.md（已保存文件 • 2026年11月29日 01:35）',
+    'DESIGN.md（已保存文件 • 2026年11月29日 01:43）',
+  ]);
 });

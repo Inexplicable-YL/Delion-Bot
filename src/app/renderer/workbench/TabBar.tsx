@@ -1,4 +1,4 @@
-import { ProjectChangeTabStatus } from '../../../modules/chat/view';
+import { parseReviewTabId, ReviewTabLabel } from '../../../modules/chat/view';
 import { useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { XMarkIcon as X } from '@heroicons/react/24/outline';
@@ -139,9 +139,16 @@ export function TabBar({
           const active = group.active === tab;
           const isPinned = group.pinned?.includes(tab) ?? false;
           const isPreview = group.preview === tab;
+          const review = tab.startsWith('review:');
+          const timeline = review && parseReviewTabId(tab)?.kind === 'version';
           const { icon: Icon, file } = registry[kindOf(tab)];
           const title = titleOf(tab, queryClient);
           const fileIcon = file ? fileIconUrl(title) : null;
+          const labelClass = cn(
+            'min-w-0 truncate px-0.5 text-left text-ui-subhead',
+            isPreview && 'italic',
+            unfocused && 'text-ink-2',
+          );
           return (
             <ContextMenu key={tab}>
               <ContextMenuTrigger asChild>
@@ -157,6 +164,7 @@ export function TabBar({
                   tabIndex={active ? 0 : -1}
                   className={cn(
                     'group/tab relative flex min-h-control-sm touch:min-h-control-lg min-w-32 max-w-56 shrink-0 select-none items-center gap-1.5 px-1.5 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-ink',
+                    timeline && '@lg:max-w-lg',
                     'rounded-full',
                     active ? 'bg-surface text-ink shadow-hairline' : 'text-ink-2 hover:bg-hover',
                   )}
@@ -184,17 +192,16 @@ export function TabBar({
                     <Icon className="size-4 shrink-0" />
                   )}
                   <div className="flex min-w-0 flex-1 items-center gap-1">
-                    <span
-                      className={cn(
-                        'min-w-0 truncate px-0.5 text-left text-ui-subhead',
-                        isPreview && 'italic',
-                        unfocused && 'text-ink-2',
-                      )}
-                      title={isPreview ? `${title}（预览，双击保留）` : title}
-                    >
-                      {title}
-                    </span>
-                    <ProjectChangeTabStatus tabId={tab} />
+                    {review ? (
+                      <ReviewTabLabel tabId={tab} className={labelClass} preview={isPreview} />
+                    ) : (
+                      <span
+                        className={labelClass}
+                        title={isPreview ? `${title}（预览，双击保留）` : title}
+                      >
+                        {title}
+                      </span>
+                    )}
                   </div>
                   {!isPinned && (
                     <IconButton
