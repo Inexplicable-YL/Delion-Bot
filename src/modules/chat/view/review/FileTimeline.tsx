@@ -296,7 +296,7 @@ export function FileTimeline({
                         aria-current={activeTab === tabId || undefined}
                         aria-description={isComparisonStart ? '已选作比较起点' : undefined}
                         className={cn(
-                          'flex min-h-control-xs w-full items-center gap-1 rounded-control py-1 pr-3 pl-4 text-left text-ui-callout text-ink hover:bg-hover touch:min-h-control-lg',
+                          'flex min-h-control-xs w-full items-center gap-1.5 rounded-control py-1 pr-3 pl-4 text-left text-ui-callout text-ink hover:bg-hover touch:min-h-control-lg',
                           (activeTab === tabId || isComparisonStart) &&
                             'bg-selected hover:bg-selected',
                         )}
@@ -309,7 +309,7 @@ export function FileTimeline({
                       >
                         <span
                           aria-hidden
-                          className="size-2 shrink-0 rounded-full border border-ink-2"
+                          className="size-2.5 shrink-0 rounded-full border-2 border-ink-2"
                         />
                         <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
                           <span className="flex min-w-0 flex-wrap items-center gap-x-1">
