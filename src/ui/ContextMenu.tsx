@@ -20,12 +20,14 @@ function ContextMenuContent({
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Content
+        align="start"
         className={cn(
           menuPanel,
           'max-h-(--radix-context-menu-content-available-height) max-w-(--radix-context-menu-content-available-width) origin-(--radix-context-menu-content-transform-origin)',
           className,
         )}
         data-slot="context-menu-content"
+        side="bottom"
         {...props}
       />
     </ContextMenuPrimitive.Portal>
