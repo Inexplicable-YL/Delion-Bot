@@ -17,7 +17,6 @@ import {
   PhotoIcon,
   PlusIcon,
   TagIcon,
-  XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { PlayIcon } from '@heroicons/react/24/solid';
 import {
@@ -28,13 +27,18 @@ import {
 import { cn } from '../../../ui/cn';
 import { Button } from '../../../ui/Button';
 import { FileIcon } from '../../../ui/FileIcon';
-import { IconButton } from '../../../ui/IconButton';
 import { formatBytes } from '../../../ui/format-bytes';
 import type { ComposerContext } from './composer-context';
 import { ChatComposerMenu } from './ChatComposerMenu';
 import { ChatModelPicker } from './ChatModelPicker';
 import { ChatPermissionPicker } from './ChatPermissionPicker';
-import { ReplyCommentRail } from './ReplyComment';
+import { CommentCard } from '../../../ui/agent/Comment';
+import {
+  ComposerCard,
+  ComposerCardBody,
+  composerCardFrame,
+  composerCardLayout,
+} from '../../../ui/agent/ComposerCard';
 import { formatDuration } from './ToolTimeline';
 import { openSubagent } from './ToolViews';
 import { BackgroundTasks } from '../../../ui/agent/BackgroundTasks';
@@ -178,8 +182,6 @@ export function cacheHitRateText(usage: ContextUsageView): string {
 }
 
 const webSearchOptionsKey = ['capabilities', 'webSearchOptions'];
-const attachmentRemoveVisibility =
-  'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 touch:pointer-events-auto touch:opacity-100';
 
 function ComposerImage({
   id,
@@ -199,11 +201,11 @@ function ComposerImage({
     staleTime: Infinity,
   });
   return (
-    <div className="group relative size-14 shrink-0 select-none">
+    <ComposerCard onRemove={onRemove} removeLabel={`移除图片 ${name}`}>
       {url ? (
         <button
           aria-label={`放大查看 ${name}`}
-          className="block size-full cursor-zoom-in overflow-hidden rounded-chip border border-line"
+          className={cn(composerCardFrame, 'cursor-zoom-in')}
           onClick={onOpen}
           type="button"
         >
@@ -211,28 +213,14 @@ function ComposerImage({
         </button>
       ) : (
         <div
-          className="grid size-full place-items-center rounded-chip border border-line bg-inset text-ink-2"
+          className={cn(composerCardFrame, 'grid place-items-center text-ink-2')}
           role="img"
           aria-label={name}
         >
-          <PhotoIcon className="size-5" />
+          <PhotoIcon className="size-6" />
         </div>
       )}
-      <IconButton
-        aria-label={`移除图片 ${name}`}
-        className={cn(
-          'absolute top-0 right-0 rounded-pill hover:bg-transparent [&_svg]:size-3',
-          attachmentRemoveVisibility,
-        )}
-        onClick={onRemove}
-        onMouseDown={(event) => event.preventDefault()}
-        size="xs"
-      >
-        <span className="grid size-badge place-items-center rounded-pill bg-surface shadow-hairline">
-          <XMarkIcon />
-        </span>
-      </IconButton>
-    </div>
+    </ComposerCard>
   );
 }
 
@@ -318,7 +306,7 @@ export function ChatComposer({
         .map((block) => (block.type === 'text' ? block.text : ''))
         .join('')
     : draft;
-  const hasMedia = images.length > 0 || attachments.length > 0;
+  const hasMedia = images.length > 0 || attachments.length > 0 || comments.length > 0;
   const expanded = hasMedia || (value.length > 0 && (wrapped || value.includes('\n')));
   const permissionOnRight = !expanded && Boolean(permissionMode && onPermissionMode && !sidechat);
   const contextIndicator = configured && contextUsage && (
@@ -680,56 +668,43 @@ export function ChatComposer({
           void addFiles(files);
         }}
       >
-        {(hasMedia || comments.length > 0) && (
-          <PromptInputAttachments
-            className={cn('-order-2 min-w-0 basis-full p-2', hasMedia && '-mb-1 pb-0')}
-          >
-            {hasMedia && (
-              <div
-                aria-label="待发送附件"
-                className="flex gap-2 overflow-x-auto p-1 -m-1"
-                role="group"
-              >
-                {images.map(([token, name, id], index) => (
-                  <ComposerImage
-                    id={id!}
-                    key={`${id}-${index}`}
-                    name={name || '图片'}
-                    onOpen={() => setPreviewing({ id: id!, name: name || '图片' })}
-                    onRemove={() => onChange((current) => current.replace(token, ''))}
-                  />
-                ))}
-                {attachments.map((item) => (
-                  <div
-                    className="group flex h-14 w-48 max-w-full shrink-0 select-none items-center gap-2 rounded-chip border border-line bg-inset px-2"
-                    key={item.id}
-                    title={item.name}
-                  >
-                    <span className="grid size-control-sm shrink-0 place-items-center rounded-chip bg-field text-ink-2">
-                      <FileIcon path={item.name} className="size-5" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-ui-headline text-ink">{item.name}</div>
-                      <div className="text-ui-subhead text-ink-2">
-                        {formatBytes(item.size) ?? '0 B'}
-                      </div>
-                    </div>
-                    <IconButton
-                      aria-label={`移除附件 ${item.name}`}
-                      className={attachmentRemoveVisibility}
-                      onClick={() => onRemoveAttachment(item.id)}
-                      onMouseDown={(event) => event.preventDefault()}
-                      size="xs"
-                    >
-                      <XMarkIcon />
-                    </IconButton>
+        {hasMedia && (
+          <PromptInputAttachments className="-order-2 min-w-0 basis-full p-0.5">
+            <div
+              aria-label="待发送附件"
+              className="-m-2 flex gap-2 overflow-x-auto p-2"
+              role="group"
+            >
+              {comments.map((item, index) => (
+                <CommentCard
+                  item={item}
+                  key={`${index}:${item.quote}`}
+                  onRemove={() => onCommentsChange(comments.filter((_, at) => at !== index))}
+                />
+              ))}
+              {attachments.map((item) => (
+                <ComposerCard
+                  key={item.id}
+                  onRemove={() => onRemoveAttachment(item.id)}
+                  removeLabel={`移除附件 ${item.name}`}
+                >
+                  <div className={composerCardLayout} title={item.name}>
+                    <ComposerCardBody icon={<FileIcon path={item.name} />} label={item.name}>
+                      {formatBytes(item.size) ?? '0 B'}
+                    </ComposerCardBody>
                   </div>
-                ))}
-              </div>
-            )}
-            {comments.length > 0 && (
-              <ReplyCommentRail comments={comments} onChange={onCommentsChange} />
-            )}
+                </ComposerCard>
+              ))}
+              {images.map(([token, name, id], index) => (
+                <ComposerImage
+                  id={id!}
+                  key={`${id}-${index}`}
+                  name={name || '图片'}
+                  onOpen={() => setPreviewing({ id: id!, name: name || '图片' })}
+                  onRemove={() => onChange((current) => current.replace(token, ''))}
+                />
+              ))}
+            </div>
           </PromptInputAttachments>
         )}
         <ComposerEditor

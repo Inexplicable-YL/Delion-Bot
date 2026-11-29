@@ -13,12 +13,20 @@ export function workspaceEntryPath(entries: WorkspaceEntry[], id: string): strin
     : [entry.name];
 }
 
-export function isChatStoragePath(directory: string, path: string): boolean {
+export function chatStorageSessionId(directory: string, path: string): string | null {
   const comparable = (value: string) => {
     const normalized = value.replaceAll('\\', '/');
     return /^[a-z]:/i.test(normalized) ? normalized.toLowerCase() : normalized;
   };
   const root = comparable(directory).replace(/\/+$/, '');
   const target = comparable(path);
-  return ['chat-sessions', 'chat-share'].some((folder) => target.startsWith(`${root}/${folder}/`));
+  for (const folder of ['chat-sessions', 'chat-share']) {
+    const prefix = `${root}/${folder}/`;
+    if (target.startsWith(prefix)) return target.slice(prefix.length).split('/')[0] || null;
+  }
+  return null;
+}
+
+export function isChatStoragePath(directory: string, path: string): boolean {
+  return chatStorageSessionId(directory, path) !== null;
 }

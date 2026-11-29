@@ -57,12 +57,14 @@ export function SelectionToolbar({
   format,
   visible,
   run,
+  onRequestChange,
 }: {
   anchor: SelectionAnchor;
   toolbarRef: Ref<HTMLDivElement>;
   format: SelectionFormat;
   visible: boolean;
   run: (command?: (view: MarkdownFormatEditor) => void) => void;
+  onRequestChange?: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [linkDraft, setLinkDraft] = useState<string | null>(null);
@@ -93,6 +95,14 @@ export function SelectionToolbar({
       >
         {linkDraft === null ? (
           <>
+            {onRequestChange && (
+              <>
+                <Button variant="ghost" size="sm" onClick={onRequestChange}>
+                  提出修改请求
+                </Button>
+                <DocumentToolbarDivider />
+              </>
+            )}
             <DocumentToolbarButton
               label={format.link ? '取消链接' : '添加链接'}
               aria-pressed={format.link}

@@ -3,18 +3,10 @@ import {
   ChatBubbleLeftEllipsisIcon as MessageSquarePlus,
   QuestionMarkCircleIcon as MessageCircleQuestion,
 } from '@heroicons/react/24/outline';
-import type { ChatComment } from '../../../core/protocol/agent';
-import {
-  CommentChip,
-  CommentFloat,
-  CommentFloatAction,
-  CommentInput,
-  CommentRail,
-} from '../../../ui/agent/Comment';
+import { CommentFloat, CommentFloatAction } from '../../../ui/agent/Comment';
 import { useChatDrafts } from './drafts';
 
 const EDGE_REM = 0.5;
-const HIGHLIGHT = 'delion-reply-comment';
 
 export interface FloatingAnchor {
   top: number;
@@ -34,9 +26,8 @@ function placeFloating(
   box: { width: number; height: number },
   view: { width: number; height: number },
   edge: number,
-  pin: boolean,
 ): FloatingSpot | null {
-  if (!pin && (anchor.bottom <= 0 || anchor.top >= view.height)) return null;
+  if (anchor.bottom <= 0 || anchor.top >= view.height) return null;
   const maxTop = Math.max(edge, view.height - edge - box.height);
   const above = anchor.top - edge - box.height;
   const below = anchor.bottom + edge;
@@ -97,7 +88,6 @@ function quoteText(range: Range): string {
 interface Target {
   range: Range;
   quote: string;
-  editing: boolean;
 }
 
 export function ReplyCommentLayer({
@@ -118,7 +108,6 @@ export function ReplyCommentLayer({
     if (!scroller) return;
     let frame = 0;
     const inBox = (event: Event) => boxRef.current?.contains(event.target as Node) ?? false;
-    const keepEditing = (current: Target | null) => (current?.editing ? current : null);
     const down = (event: PointerEvent) => {
       if (!inBox(event) && event.target !== scroller) setTarget(null);
     };
@@ -128,14 +117,14 @@ export function ReplyCommentLayer({
       frame = requestAnimationFrame(() => {
         const range = commentRange(window.getSelection(), scroller);
         const quote = range && quoteText(range);
-        if (range && quote) setTarget({ range, quote, editing: false });
+        if (range && quote) setTarget({ range, quote });
       });
     };
     const collapse = () => {
-      if (window.getSelection()?.isCollapsed) setTarget(keepEditing);
+      if (window.getSelection()?.isCollapsed) setTarget(null);
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setTarget(keepEditing);
+      if (event.key === 'Escape') setTarget(null);
     };
     document.addEventListener('pointerdown', down);
     document.addEventListener('pointerup', up);
@@ -154,7 +143,6 @@ export function ReplyCommentLayer({
     const scroller = scrollRef.current;
     if (!target || !scroller || !box) return;
     boxRef.current = box;
-    if (target.editing) CSS.highlights.set(HIGHLIGHT, new Highlight(target.range));
     const place = () => {
       const rects = [...target.range.getClientRects()].filter((rect) => rect.width || rect.height);
       if (!rects.length) {
@@ -174,7 +162,6 @@ export function ReplyCommentLayer({
         { width: box.offsetWidth, height: box.offsetHeight },
         { width: scroller.clientWidth, height: scroller.clientHeight },
         EDGE_REM * parseFloat(getComputedStyle(document.documentElement).fontSize),
-        target.editing,
       );
       box.style.visibility = spot ? '' : 'hidden';
       if (!spot) return;
@@ -198,72 +185,40 @@ export function ReplyCommentLayer({
       scroller.removeEventListener('scroll', schedule);
       observer.disconnect();
       boxRef.current = null;
-      if (target.editing) CSS.highlights.delete(HIGHLIGHT);
     };
   };
 
-  const add = (comment: string) => {
+  const add = () => {
     if (!target) return;
     const { drafts, update } = useChatDrafts.getState();
     update(draftKey, {
-      comments: [...(drafts[draftKey]?.comments ?? []), { quote: target.quote, comment }],
+      comments: [...(drafts[draftKey]?.comments ?? []), { quote: target.quote, comment: '' }],
     });
     setTarget(null);
   };
   return (
     <div className="contents" ref={watchSelection}>
       {target && (
-        <CommentFloat
-          editing={target.editing}
-          key={target.editing ? 'input' : 'tip'}
-          ref={placeComment}
-        >
-          {target.editing ? (
-            <CommentInput onCancel={() => setTarget(null)} onSubmit={add} />
-          ) : (
-            <div className="flex">
-              <CommentFloatAction onClick={() => setTarget({ ...target, editing: true })}>
-                <MessageSquarePlus aria-hidden />
-                添加到对话
+        <CommentFloat ref={placeComment}>
+          <div className="flex">
+            <CommentFloatAction onClick={add}>
+              <MessageSquarePlus aria-hidden />
+              添加到对话
+            </CommentFloatAction>
+            {onSidechat && (
+              <CommentFloatAction
+                onClick={() => {
+                  onSidechat(target.quote);
+                  setTarget(null);
+                }}
+              >
+                <MessageCircleQuestion aria-hidden />
+                旁问
               </CommentFloatAction>
-              {onSidechat && (
-                <CommentFloatAction
-                  onClick={() => {
-                    onSidechat(target.quote);
-                    setTarget(null);
-                  }}
-                >
-                  <MessageCircleQuestion aria-hidden />
-                  旁问
-                </CommentFloatAction>
-              )}
-            </div>
-          )}
+            )}
+          </div>
         </CommentFloat>
       )}
     </div>
-  );
-}
-
-export function ReplyCommentRail({
-  comments,
-  onChange,
-}: {
-  comments: ChatComment[];
-  onChange: (comments: ChatComment[]) => void;
-}) {
-  return (
-    <CommentRail>
-      {comments.map((item, index) => (
-        <CommentChip
-          item={item}
-          key={`${index}:${item.quote}`}
-          onRemove={() => onChange(comments.filter((_, at) => at !== index))}
-          onSave={(comment) =>
-            onChange(comments.map((other, at) => (at === index ? { ...other, comment } : other)))
-          }
-        />
-      ))}
-    </CommentRail>
   );
 }

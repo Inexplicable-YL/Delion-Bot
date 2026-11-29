@@ -10,6 +10,7 @@ import { chatMediaPath } from './media';
 import { sessionExportBranch } from './session/commands';
 import { splitMeta, textOf } from './session/projection';
 import {
+  CHANGE_REQUESTS_HEADER,
   COMMENTS_HEADER,
   DOCUMENT_ATTACHMENT,
   sourcesBlock,
@@ -27,7 +28,11 @@ const imageExtensions: Record<string, string> = {
 };
 
 const documentPrefixes = [DOCUMENT_ATTACHMENT, '用户上传了文档附件：'];
-const commentPrefixes = [COMMENTS_HEADER, '用户选中了你之前回复中的片段并留下评论'];
+const commentPrefixes = [
+  COMMENTS_HEADER,
+  CHANGE_REQUESTS_HEADER,
+  '用户选中了你之前回复中的片段并留下评论',
+];
 
 function inlineTextEnd(embedded: string, start: number, nextName?: string) {
   for (

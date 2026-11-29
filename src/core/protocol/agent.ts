@@ -10,6 +10,14 @@ const projectId = uuid.nullable();
 export const chatCommentSchema = z.object({
   quote: z.string().trim().min(1).max(20000),
   comment: z.string().max(20000),
+  file: z
+    .object({
+      path: z.string().min(1).max(32_767),
+      startLine: z.number().int().positive(),
+      endLine: z.number().int().positive(),
+    })
+    .refine(({ startLine, endLine }) => endLine >= startLine)
+    .optional(),
 });
 
 export const chatAskInputSchema = z.object({

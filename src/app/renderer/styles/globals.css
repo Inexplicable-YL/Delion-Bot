@@ -420,10 +420,6 @@ svg[viewBox='0 0 24 24'][data-slot='icon']:is(.size-5, .size-6),
   }
 }
 
-::highlight(delion-reply-comment) {
-  background-color: color-mix(in oklch, var(--accent) 24%, transparent);
-}
-
 @keyframes slide-in-right {
   from {
     translate: calc(100% + 0.75rem) 0;

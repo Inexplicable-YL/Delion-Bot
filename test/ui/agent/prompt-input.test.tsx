@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { CommentChip } from '../../../src/ui/agent/Comment';
+import { CommentCard } from '../../../src/ui/agent/Comment';
 import { PromptInputSubmit } from '../../../src/ui/agent/PromptInput';
 import { QueuedMessages } from '../../../src/ui/agent/QueuedMessages';
 
@@ -49,10 +49,10 @@ it('排队消息：有 onWithdraw 才出现撤回按钮', async () => {
   expect(onWithdraw).toHaveBeenCalledOnce();
 });
 
-it('评论 chip：点击移除按钮触发 onRemove', async () => {
+it('评论卡片：点击移除按钮触发 onRemove', async () => {
   const onRemove = vi.fn();
   const host = await render(
-    <CommentChip item={{ quote: '原文', comment: '评论' }} onRemove={onRemove} onSave={() => {}} />,
+    <CommentCard item={{ quote: '原文', comment: '评论' }} onRemove={onRemove} />,
   );
   await act(async () =>
     host.querySelector<HTMLButtonElement>('button[aria-label="移除评论"]')!.click(),
