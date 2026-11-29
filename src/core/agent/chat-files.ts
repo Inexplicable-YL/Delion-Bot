@@ -67,10 +67,13 @@ export interface AgentActor {
   parentTurnId?: string;
 }
 
+type UserFileOperation = 'workspace' | 'rename' | 'move' | 'undo-redo';
+
 export type ChangeSource =
-  | { kind: 'user' }
+  | { kind: 'user'; operation?: UserFileOperation }
   | AgentActor
   | { kind: 'branch'; sessionId: string; entryId: string }
+  | { kind: 'restore' }
   | { kind: 'revert'; turnIds: string[] };
 
 interface FileChange {
@@ -113,6 +116,7 @@ interface Owner {
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const user: ChangeSource = { kind: 'user' };
+const workspace: ChangeSource = { kind: 'user', operation: 'workspace' };
 
 function storeDirectory(sessionId: string) {
   if (!uuid.test(sessionId)) throw new Error('无效会话标识');
@@ -308,7 +312,7 @@ async function load(sessionId: string, owner: Owner) {
   }
   await readRepository(sessionId, owner);
   owner.loaded = true;
-  await sync(sessionId, owner, user);
+  await sync(sessionId, owner, workspace);
 }
 
 function liveBlobs(owner: Owner) {
@@ -537,7 +541,7 @@ async function sync(sessionId: string, owner: Owner, source: ChangeSource, scope
   append(sessionId, owner, source, changesBetween(before, await scan(sessionId, owner, scope)));
 }
 
-const current = (owner: Owner) => owner.windows.at(-1) ?? user;
+const current = (owner: Owner) => owner.windows.at(-1) ?? workspace;
 const syncCurrent = (sessionId: string, owner: Owner) => sync(sessionId, owner, current(owner));
 
 export function startChatTurn(sessionId: string, turnId: string): Promise<void> {
@@ -637,10 +641,11 @@ export async function endChatTools(sessionId: string): Promise<void> {
   await Promise.all(ends.map((end) => end()));
 }
 
-export function userChatWrite<T>(paths: string[], work: () => T): T {
+export function userChatWrite<T>(paths: string[], work: () => T, operation?: UserFileOperation): T {
+  const source: ChangeSource = operation ? { kind: 'user', operation } : user;
   const releases = paths.flatMap((path) => {
     const key = chatFileKey(path);
-    return key ? [lockPath(key.sessionId, key.path, user)] : [];
+    return key ? [lockPath(key.sessionId, key.path, source)] : [];
   });
   const release = () => {
     for (const end of releases)
@@ -1066,13 +1071,13 @@ export function restoreChatFileVersion(sessionId: string, path: string, eventId:
     if (version && !version.stored) throw new Error('此版本未保存文件内容');
     if (locked(owner, path) || owner.windows.length) throw new Error('文件正在使用，请稍后还原');
     await currentSharedFile(sessionId, path);
-    await sync(sessionId, owner, user, path);
+    await sync(sessionId, owner, workspace, path);
     await flushed(sessionId, owner);
     const content = version
       ? (await readBlobs(sessionId, owner, [version.oid])).get(version.oid)!
       : null;
     await restore(sessionId, path, content, version?.mode ?? 0o644);
-    await sync(sessionId, owner, { kind: 'revert', turnIds: [] }, path);
+    await sync(sessionId, owner, { kind: 'restore' }, path);
     await flushed(sessionId, owner);
   });
 }

@@ -14,8 +14,13 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 
 const state = vi.hoisted(() => ({ root: '', execFile: vi.fn() }));
-vi.mock('node:child_process', () => ({ execFile: state.execFile }));
+vi.mock('node:child_process', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:child_process')>()),
+  execFile: state.execFile,
+}));
 
+import { flushChatFiles } from '../../../../src/core/agent/chat-files';
+import { chatFileTimeline } from '../../../../src/core/agent/session/files';
 import { workspaceArchiveId } from '../../../../src/modules/workspace/contract';
 import {
   createWorkspaceEntry,
@@ -109,6 +114,44 @@ afterEach(() => {
 });
 
 describe('磁盘工作区', () => {
+  it('普通聊天的创建、保存、撤销后保存、改名和移动带有对应的时间线来源', async () => {
+    const sessionId = crypto.randomUUID();
+    db.prepare('INSERT INTO sessions (id, file, created_at, updated_at) VALUES (?, ?, ?, ?)').run(
+      sessionId,
+      '',
+      'now',
+      'now',
+    );
+    const share = join(state.root, 'Delion Bot', 'chat-share', sessionId);
+    const note = createWorkspaceEntry({
+      parentId: share,
+      name: '草稿.md',
+      kind: 'file',
+      text: '一',
+    });
+    const settledSources = async (file: string) => {
+      await chatFileTimeline(file);
+      await flushChatFiles();
+      return (await chatFileTimeline(file))?.entries.map(({ source }) => source);
+    };
+    expect(await settledSources(note.id)).toEqual([{ kind: 'user', operation: 'workspace' }]);
+
+    const { revision } = await readWorkspaceEntry(note.id);
+    const updated = saveWorkspaceNote(note.id, '二', revision!);
+    expect(await settledSources(note.id)).toEqual([
+      { kind: 'user' },
+      { kind: 'user', operation: 'workspace' },
+    ]);
+    saveWorkspaceNote(note.id, '一', updated, true);
+    expect((await settledSources(note.id))?.[0]).toEqual({ kind: 'user', operation: 'undo-redo' });
+
+    const renamed = updateWorkspaceEntry(note.id, { name: '笔记.md' }).toPath!;
+    expect((await settledSources(renamed))?.[0]).toEqual({ kind: 'user', operation: 'rename' });
+    const folder = createWorkspaceEntry({ parentId: share, name: '资料', kind: 'folder' });
+    const moved = updateWorkspaceEntry(renamed, { parentId: folder.id }).toPath!;
+    expect((await settledSources(moved))?.[0]).toEqual({ kind: 'user', operation: 'move' });
+  });
+
   it('打开普通聊天的共享区时重建缺失目录', async () => {
     const id = crypto.randomUUID();
     db.prepare('INSERT INTO sessions (id, file, created_at, updated_at) VALUES (?, ?, ?, ?)').run(

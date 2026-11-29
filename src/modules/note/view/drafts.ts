@@ -8,7 +8,7 @@ type Store = {
   drafts: Record<string, NoteDraft>;
   acquire: (key: string, force?: boolean) => Promise<void>;
   release: (key: string) => Promise<boolean>;
-  edit: (key: string, text: string) => void;
+  edit: (key: string, text: string, undoRedo?: true) => void;
   save: (key: string) => Promise<boolean>;
   relocatePaths: (from: string, to: string) => void;
   loading: Record<string, Promise<void>>;
@@ -125,9 +125,11 @@ export const useNoteDrafts = create<Store>((set, get) => {
       });
       return true;
     },
-    edit: (key, text) => {
+    edit: (key, text, undoRedo) => {
       if (!get().drafts[key]) return;
-      set((s) => ({ drafts: { ...s.drafts, [key]: { ...s.drafts[key]!, text, error: null } } }));
+      set((s) => ({
+        drafts: { ...s.drafts, [key]: { ...s.drafts[key]!, text, undoRedo, error: null } },
+      }));
       clearTimeout(get().scheduledSaves[key]);
       setHandle(
         'scheduledSaves',
@@ -172,6 +174,7 @@ export const useNoteDrafts = create<Store>((set, get) => {
               id: key,
               text,
               revision: draft.content.revision,
+              ...(draft.undoRedo && { undoRedo: draft.undoRedo }),
             });
             set((s) => {
               const current = s.drafts[key];

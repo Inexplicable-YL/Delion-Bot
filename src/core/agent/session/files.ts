@@ -67,7 +67,7 @@ const sessionTitle = (id: string) => {
 function timelineSource(source: ChangeSource) {
   switch (source.kind) {
     case 'user':
-      return { kind: 'user' as const };
+      return source;
     case 'agent':
     case 'branch':
       return {
@@ -75,8 +75,10 @@ function timelineSource(source: ChangeSource) {
         sessionId: source.sessionId,
         title: sessionTitle(source.sessionId),
       };
-    default:
-      return { kind: 'revert' as const };
+    case 'restore':
+      return source;
+    case 'revert':
+      return { kind: source.turnIds.length === 0 ? ('restore' as const) : ('revert' as const) };
   }
 }
 

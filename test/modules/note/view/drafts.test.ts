@@ -49,6 +49,32 @@ describe('draft relocation', () => {
 });
 
 describe('draft debounce', () => {
+  it('只在保存的是撤销或重做后的正文时传递操作标记', async () => {
+    const { saveMock } = installDela(
+      async () => ({ ...content }),
+      async () => 'r2',
+    );
+    const store = useNoteDrafts.getState();
+    await store.acquire('undo');
+    store.edit('undo', 'old', true);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(saveMock).not.toHaveBeenCalled();
+
+    store.edit('undo', 'restored', true);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(saveMock).toHaveBeenLastCalledWith({
+      id: 'undo',
+      text: 'restored',
+      revision: 'r1',
+      undoRedo: true,
+    });
+
+    store.edit('undo', 'old', true);
+    store.edit('undo', 'typed');
+    await vi.advanceTimersByTimeAsync(600);
+    expect(saveMock).toHaveBeenLastCalledWith({ id: 'undo', text: 'typed', revision: 'r2' });
+  });
+
   it('saves once with the latest text after 600ms; each edit restarts the timer', async () => {
     const { saveMock } = installDela(
       async () => ({ ...content }),

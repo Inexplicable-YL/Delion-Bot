@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   parseReviewTabId,
   reviewTabId,
+  timelineEntryName,
   timelineReviewSides,
+  timelineSnapshotTitle,
 } from '../../../../src/modules/chat/view/review/tab-id';
 
 const sessionId = '0197d5a2-7b1e-7cc2-9f3a-5e6d1c2b3a4d';
 const turnId = '0197d5a2-7b1e-7cc2-9f3a-5e6d1c2b3a4e';
 const path = 'src/main/agent/session.ts';
+const userSource = { kind: 'user' } as const;
 
 describe('reviewTabId / parseReviewTabId', () => {
   it('轮次变体往返无损：路径段含冒号（Windows 盘符）也能解析', () => {
@@ -54,17 +57,54 @@ describe('reviewTabId / parseReviewTabId', () => {
 
 it('时间线标题只省略最新快照的保存时间，并使用前一快照标注左侧', () => {
   const entries = [
-    { fromEventId: 'latest', toEventId: 'latest', at: '2026-11-29T02:00:00', status: 'modified' },
-    { fromEventId: 'older', toEventId: 'older', at: '2026-11-29T01:43:00', status: 'modified' },
-    { fromEventId: 'first', toEventId: 'first', at: '2026-11-29T01:35:00', status: 'added' },
+    {
+      fromEventId: 'latest',
+      toEventId: 'latest',
+      at: '2026-11-29T02:00:00',
+      status: 'modified',
+      source: userSource,
+    },
+    {
+      fromEventId: 'older',
+      toEventId: 'older',
+      at: '2026-11-29T01:43:00',
+      status: 'modified',
+      source: { ...userSource, operation: 'move' },
+    },
+    {
+      fromEventId: 'first',
+      toEventId: 'first',
+      at: '2026-11-29T01:35:00',
+      status: 'added',
+      source: userSource,
+      name: '初稿',
+    },
   ] as const;
   expect(
     timelineReviewSides('DESIGN.md', { fromEventId: 'latest', toEventId: 'latest' }, entries),
-  ).toEqual(['DESIGN.md (已保存文件 • 2026年11月29日 01:43)', 'DESIGN.md']);
+  ).toEqual(['DESIGN.md (已移动文件 • 2026年11月29日 01:43)', 'DESIGN.md']);
   expect(
     timelineReviewSides('DESIGN.md', { fromEventId: 'older', toEventId: 'older' }, entries),
   ).toEqual([
-    'DESIGN.md (已保存文件 • 2026年11月29日 01:35)',
-    'DESIGN.md (已保存文件 • 2026年11月29日 01:43)',
+    'DESIGN.md (初稿 • 2026年11月29日 01:35)',
+    'DESIGN.md (已移动文件 • 2026年11月29日 01:43)',
   ]);
+});
+
+it('按实际操作命名，Agent 归属不进入快照标题', () => {
+  for (const [operation, title] of [
+    ['workspace', '工作区更改'],
+    ['rename', '文件重命名'],
+    ['move', '已移动文件'],
+    ['undo-redo', '撤销/重做'],
+  ] as const) {
+    expect(timelineEntryName({ source: { kind: 'user', operation } })).toBe(title);
+  }
+  expect(timelineEntryName({ source: { kind: 'restore' } })).toBe('已还原文件');
+  expect(
+    timelineSnapshotTitle('a.md', {
+      at: '2026-11-29T01:43:00',
+      source: { kind: 'agent', sessionId, title: null },
+    }),
+  ).toBe('a.md (已保存文件 • 2026年11月29日 01:43)');
 });

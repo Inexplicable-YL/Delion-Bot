@@ -211,7 +211,12 @@ export function FileTimeline({
                           className="size-2 shrink-0 rounded-full border border-ink-2"
                         />
                         <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-                          <span className="min-w-0 wrap-anywhere">{name}</span>
+                          <span className="flex min-w-0 flex-wrap items-center gap-x-1">
+                            <span className="min-w-0 wrap-anywhere">{name}</span>
+                            {entry.source.kind === 'agent' && (
+                              <span className="shrink-0 text-ui-caption text-ink-2">Agent</span>
+                            )}
+                          </span>
                           <time
                             className="ml-auto text-ui-subhead whitespace-nowrap tabular-nums text-ink-2"
                             dateTime={entry.at}

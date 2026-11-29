@@ -119,9 +119,9 @@ const draftBase: Omit<NoteDraftSource, 'saveAsNewNote'> = {
   },
   acquire: (key, force) => useNoteDrafts.getState().acquire(key, force),
   release: (key) => useNoteDrafts.getState().release(key),
-  edit: (key, text) => {
+  edit: (key, text, undoRedo) => {
     useWorkbenchLayout.getState().keepTab(`note:${key}`);
-    useNoteDrafts.getState().edit(key, text);
+    useNoteDrafts.getState().edit(key, text, undoRedo);
   },
   save: (key) => useNoteDrafts.getState().save(key),
 };
