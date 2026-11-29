@@ -1,14 +1,10 @@
 import { parseReviewTabId } from '../../../modules/chat/view/review/tab-id';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
+import { storageJoin } from '../../../modules/workspace/view';
 
 export interface VisibleLeaf {
   id: string;
   active: string | null;
-}
-
-export function storageJoin(directory: string, ...parts: string[]): string {
-  const separator = directory.includes('\\') ? '\\' : '/';
-  return [directory.replace(/[\\/]+$/, ''), ...parts].join(separator);
 }
 
 export function chatSharePath(directory: string, sessionId: string): string {

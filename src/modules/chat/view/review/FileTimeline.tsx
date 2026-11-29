@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { skipToken, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowPathIcon, BookmarkIcon } from '@heroicons/react/24/outline';
 import { BookmarkIcon as BookmarkSolidIcon } from '@heroicons/react/24/solid';
 import type { TabId } from '../../../../app/module';
@@ -7,7 +7,7 @@ import { errorMessage } from '../../../../core/protocol/contract';
 import { cn } from '../../../../ui/cn';
 import { CollapseChevron } from '../../../../ui/Collapse';
 import { IconButton } from '../../../../ui/IconButton';
-import { chatClient } from '../client';
+import { fileTimelineQuery } from './review-queries';
 import { reviewTabId } from './tab-id';
 import { basenameOf } from './ViewUtils';
 
@@ -38,12 +38,7 @@ export function FileTimeline({
   const [pinnedPath, setPinnedPath] = useState<string | null>(null);
   const path = pinnedPath ?? selectedPath;
   const listId = useId();
-  const timeline = useQuery({
-    queryKey: ['chat', 'fileTimeline', path],
-    queryFn: path === null ? skipToken : () => chatClient.fileTimeline({ path }),
-    enabled: open && path !== null && Boolean(window.delionBot),
-    refetchInterval: 30_000,
-  });
+  const timeline = useQuery(fileTimelineQuery(path, open));
   const data = timeline.data;
   const now = timeline.dataUpdatedAt;
   const pinLabel = pinnedPath ? '取消固定时间线' : '固定时间线';

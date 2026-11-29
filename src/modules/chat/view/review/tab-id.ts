@@ -1,4 +1,5 @@
 import type { TabId } from '../../../../app/module';
+import type { FileChangeSummary } from '../../../../core/protocol/agent';
 
 export type ReviewTabTarget =
   | { kind: 'turn'; sessionId: string; turnId: string; path: string }
@@ -41,4 +42,43 @@ export function reviewTabTitle(tabId: TabId): string {
   if (!target) return '改动审阅';
   const cut = Math.max(target.path.lastIndexOf('/'), target.path.lastIndexOf('\\'));
   return cut >= 0 ? target.path.slice(cut + 1) : target.path;
+}
+
+const savedFileTime = new Intl.DateTimeFormat('zh-CN', {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+export function timelineReviewSides(
+  name: string,
+  target: Pick<Extract<ReviewTabTarget, { kind: 'version' }>, 'fromEventId' | 'toEventId'>,
+  entries: readonly {
+    fromEventId: string;
+    toEventId: string;
+    at: string;
+    status: FileChangeSummary['status'];
+  }[],
+) {
+  const fromIndex = entries.findIndex((entry) => entry.fromEventId === target.fromEventId);
+  const toIndex = entries.findIndex((entry) => entry.toEventId === target.toEventId);
+  const from = entries[fromIndex];
+  const to = entries[toIndex];
+  const previous = from && entries[fromIndex + 1];
+  const historical = (label: string, at: string) =>
+    `${name}（${label} • ${savedFileTime.format(Date.parse(at))}）`;
+  const left = from
+    ? historical(
+        from.status === 'added' ? '创建前' : previous ? '已保存文件' : '保存前',
+        from.status === 'added' ? from.at : (previous?.at ?? from.at),
+      )
+    : name;
+  const right =
+    to && toIndex !== 0
+      ? historical(to.status === 'deleted' ? '已删除' : '已保存文件', to.at)
+      : name;
+  return [left, right] as const;
 }

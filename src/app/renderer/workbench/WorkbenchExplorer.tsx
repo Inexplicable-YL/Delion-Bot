@@ -487,9 +487,14 @@ export function WorkbenchExplorer({
           <div className="flex min-h-0 min-w-0 flex-1 flex-col" id="workspace-explorer">
             {showChanges && visible && (
               <ProjectChanges
+                activeFile={activeDocKey}
                 activeTab={activeTab}
                 onOpen={(tabId) => {
                   openTarget(tabId);
+                  if (narrow) useMobileDrawer.getState().setDrawer(null);
+                }}
+                onOpenFile={(path) => {
+                  onOpenDocument(path);
                   if (narrow) useMobileDrawer.getState().setDrawer(null);
                 }}
                 projectId={changesProjectId}
