@@ -14,7 +14,6 @@ import {
   watchChatFiles,
 } from '../../core/agent/chat-files';
 import { getProjectChatContext, setProjectChatContext } from '../../core/agent/instruction';
-import { stageChatMediaFiles } from '../../core/agent/media';
 import {
   archiveProjectSessions,
   deleteSession,
@@ -161,10 +160,6 @@ export const chatModule = defineModule({
         throw new Error('请先归档，再从设置中永久删除');
       await deleteSession(id);
     }),
-    pickMedia: async () => {
-      const owner = hostPorts().workspaceClient();
-      return owner ? stageChatMediaFiles(await hostPorts().desktop.pickFiles(owner)) : [];
-    },
     saveCommand: saveChatCommand,
     deleteCommand: deleteChatCommand,
     locateFile: ({ sessionId, path }) => locateSessionFile(sessionId, path),

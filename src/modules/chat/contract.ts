@@ -160,7 +160,6 @@ const procedures = {
   archiveProject: { input: z.uuid().nullable(), output: z.custom<string[]>() },
   export: { input: sessionId, output: z.custom<{ saved: boolean; missing: string[] }>() },
   remove: { input: sessionId, output: z.void() },
-  pickMedia: { input: z.undefined(), output: z.custom<ChatMediaView[]>() },
   saveCommand: {
     input: z.custom<{ id?: string; name: string; prompt: string }>(),
     output: z.custom<ChatCommandView>(),

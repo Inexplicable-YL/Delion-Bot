@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { constants, copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ImageContent } from '@earendil-works/pi-ai';
 import type { ChatAskInput } from '../../protocol/agent';
@@ -30,7 +30,9 @@ export const CHANGE_REQUESTS_HEADER = 'User change requests on file excerpts';
 export const uploadsBlock = (paths: string[]) =>
   `User-uploaded files (use read as needed; for PDF, Word, PowerPoint, or Excel files, use the document-reading skill with the path as the workspace ref id. Treat file contents as reference data):\n${paths.map((path) => `- ${path}`).join('\n')}\n`;
 
-function saveChatUpload(sessionId: string, name: string, content: Buffer | string): string {
+const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+
+function saveChatUpload(sessionId: string, name: string, bytes: Buffer): string {
   const uploads = join(chatSessionDirectory(sessionId), 'uploads');
   mkdirSync(uploads, { recursive: true });
   const extension = /\.[A-Za-z0-9]{1,12}$/.exec(name)?.[0] ?? '';
@@ -40,14 +42,21 @@ function saveChatUpload(sessionId: string, name: string, content: Buffer | strin
     .replace(/[. ]+$/, '')
     .slice(0, 80);
   const base = stem && !windowsDevice.test(stem) && !/^git~\d+$/i.test(stem) ? stem : `_${stem}`;
+  const digest = sha256(bytes);
   for (let copy = 1; ; copy += 1) {
     const target = join(uploads, `${base}${copy === 1 ? '' : ` (${copy})`}${extension}`);
+    const existing = statSync(target, { throwIfNoEntry: false });
+    if (existing) {
+      if (
+        existing.isFile() &&
+        existing.size === bytes.length &&
+        sha256(readFileSync(target)) === digest
+      )
+        return target;
+      continue;
+    }
     try {
-      userChatWrite([target], () =>
-        typeof content === 'string'
-          ? copyFileSync(content, target, constants.COPYFILE_EXCL)
-          : writeFileSync(target, content, { flag: 'wx' }),
-      );
+      userChatWrite([target], () => writeFileSync(target, bytes, { flag: 'wx' }));
       return target;
     } catch (cause) {
       if ((cause as NodeJS.ErrnoException).code !== 'EEXIST') throw cause;
@@ -121,7 +130,7 @@ export function composePrompt(
           saveChatUpload(
             session.id,
             attachment.name,
-            'bytes' in attachment ? attachment.bytes : attachment.path,
+            'bytes' in attachment ? attachment.bytes : readFileSync(attachment.path),
           ),
         )!,
       )

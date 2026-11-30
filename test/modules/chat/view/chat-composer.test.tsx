@@ -6,10 +6,17 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ChatMediaView, ContextUsageView } from '../../../../src/core/protocol/agent';
 import { chatImageToken } from '../../../../src/core/protocol/chat-input';
 
-vi.hoisted(() => {
+const bridge = vi.hoisted(() => {
+  const bridge = {
+    invoke: (_channel: string, _input: unknown): Promise<unknown> => Promise.resolve(undefined),
+  };
   window.delionBot = {
-    bridge: { invoke: async () => undefined, subscribe: () => () => {} },
+    bridge: {
+      invoke: (channel: string, input: unknown) => bridge.invoke(channel, input),
+      subscribe: () => () => {},
+    },
   } as unknown as NonNullable<typeof window.delionBot>;
+  return bridge;
 });
 import { ChatComposer, cacheHitRateText } from '../../../../src/modules/chat/view/ChatComposer';
 import type { ComposerEditor } from '../../../../src/modules/chat/view/ComposerEditor';
@@ -53,7 +60,9 @@ function Harness({
   hero = false,
   initialValue = '',
   initialAttachments = [],
+  onSend = () => {},
 }: {
+  onSend?: () => void;
   busy?: boolean;
   sidechat?: boolean;
   hero?: boolean;
@@ -78,15 +87,14 @@ function Harness({
         effort={null}
         effortLevels={[]}
         model="test-model"
-        onAddAttachmentFile={async () => {}}
-        onAddAttachmentView={() => {}}
+        onAddAttachmentView={(view) => setAttachments((current) => [...current, view])}
         onChange={setValue}
         onEffortSelect={() => {}}
         onModelSelect={() => {}}
         onRemoveAttachment={(id) =>
           setAttachments((current) => current.filter((item) => item.id !== id))
         }
-        onSend={() => {}}
+        onSend={onSend}
         onStop={() => {}}
         referenceOptions={[]}
         value={value}
@@ -200,6 +208,52 @@ it('图片和文件共用附件栏，清空文字后仍可发送，叉号只移�
   expect(send().disabled).toBe(false);
   act(() => remove('第二张.png')!.click());
   expect(send().disabled).toBe(true);
+});
+
+it('附件添加完成前显示加载卡片并拦截发送，相同内容不会重复添加', async () => {
+  let finishStage!: () => void;
+  const stageMedia = vi.fn(
+    ({ name }: { name: string }) =>
+      new Promise<ChatMediaView>((resolve) => {
+        finishStage = () =>
+          resolve({ id: crypto.randomUUID(), name, size: 5, kind: 'attachment', previewUrl: null });
+      }),
+  );
+  window.delionBot = {} as NonNullable<typeof window.delionBot>;
+  vi.spyOn(bridge, 'invoke').mockImplementation((channel, input) =>
+    channel === 'agent:stage-media'
+      ? stageMedia(input as { name: string })
+      : Promise.resolve(undefined),
+  );
+  const onSend = vi.fn();
+  const addFile = (name: string) => {
+    const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, 'files', {
+      configurable: true,
+      value: [new File(['hello'], name, { type: 'text/plain' })],
+    });
+    return act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  };
+  const send = () => host.querySelector<HTMLButtonElement>('button[aria-label="发送"]')!;
+  await act(async () => root.render(<Harness contextUsage={usage()} onSend={onSend} />));
+
+  await addFile('notes.txt');
+  expect(host.querySelector('[aria-busy="true"]')).not.toBeNull();
+  act(() => send().click());
+  expect(onSend).not.toHaveBeenCalled();
+  expect(host.textContent).toContain('附件仍在添加');
+
+  await act(() => vi.waitFor(() => expect(stageMedia).toHaveBeenCalled()));
+  await act(async () => finishStage());
+  expect(host.querySelector('[aria-busy="true"]')).toBeNull();
+  await addFile('copy.txt');
+  await act(() => vi.waitFor(() => expect(host.textContent).toContain('已添加相同内容的附件')));
+  expect(stageMedia).toHaveBeenCalledTimes(1);
+  act(() => send().click());
+  expect(onSend).toHaveBeenCalledTimes(1);
 });
 
 it('新对话只建议可用的 Agent 操作，点击时将任务写入聊天草稿', async () => {

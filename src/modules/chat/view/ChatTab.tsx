@@ -166,7 +166,6 @@ function ChatComposerArea({
         model={chat?.model ?? ''}
         modelUnavailable={chat?.modelUnavailable ?? false}
         providerId={chat?.providerId ?? null}
-        onAddAttachmentFile={chatState.addAttachmentFile}
         onAddAttachmentView={chatState.addAttachmentView}
         onChange={chatState.setPrompt}
         onEffortSelect={chatState.selectEffort}

@@ -86,6 +86,8 @@ import {
   setChatMediaPreview,
 } from './media';
 import { agentClient, capabilitiesClient, chatClient, onWebSearchChanged } from './client';
+import { useAttachmentStaging } from './use-chat-attachments';
+import { Skeleton } from '../../../ui/Skeleton';
 import { errorMessage } from '../../../core/protocol/contract';
 
 const todoPrompt = '帮我查看还未完成的个人待办';
@@ -244,7 +246,6 @@ export function ChatComposer({
   attachments,
   comments,
   onCommentsChange,
-  onAddAttachmentFile,
   onAddAttachmentView,
   onRemoveAttachment,
   contextUsage = null,
@@ -293,7 +294,6 @@ export function ChatComposer({
   attachments: ChatMediaView[];
   comments: ChatComment[];
   onCommentsChange: (comments: ChatComment[]) => void;
-  onAddAttachmentFile: (file: File) => Promise<void>;
   onAddAttachmentView: (view: ChatMediaView) => void;
   onRemoveAttachment: (id: string) => void;
   contextUsage?: ContextUsageView | null;
@@ -301,6 +301,8 @@ export function ChatComposer({
 }) {
   const { navigate } = useChatTabSource();
   const editorRef = useRef<ComposerEditorHandle | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const { loading, stage, cancel } = useAttachmentStaging();
   const [wrapped, setWrapped] = useState(false);
   const images = matchChatImageTokens(draft);
   const value = images.length
@@ -308,7 +310,8 @@ export function ChatComposer({
         .map((block) => (block.type === 'text' ? block.text : ''))
         .join('')
     : draft;
-  const hasMedia = images.length > 0 || attachments.length > 0 || comments.length > 0;
+  const hasMedia =
+    images.length > 0 || attachments.length > 0 || loading.length > 0 || comments.length > 0;
   const expanded = hasMedia || (value.length > 0 && (wrapped || value.includes('\n')));
   const permissionOnRight = !expanded && Boolean(permissionMode && onPermissionMode && !sidechat);
   const contextIndicator = configured && contextUsage && (
@@ -533,7 +536,9 @@ export function ChatComposer({
   const addFiles = async (files: File[]) => {
     if (!window.delionBot) return;
     let imageCount = images.length;
-    let attachmentCount = attachments.length;
+    let attachmentCount = attachments.length + loading.length;
+    const attachedIds = attachments.map(({ id }) => id);
+    const batchHashes = new Set<string>();
     for (const file of files) {
       const kind = await chatFileKindOfFile(file);
       if (kind === 'image' && imageCount >= INLINE_IMAGE_MAX) {
@@ -551,47 +556,22 @@ export function ChatComposer({
           addImageView(view);
           imageCount += 1;
         } else {
-          await onAddAttachmentFile(file);
-          attachmentCount += 1;
+          const view = await stage(file, attachedIds, batchHashes);
+          if (view) {
+            try {
+              onAddAttachmentView(view);
+            } catch (error) {
+              releaseChatMedia([view.id]);
+              throw error;
+            }
+            attachmentCount += 1;
+          }
         }
         setFileError(null);
       } catch (e) {
         setFileError(errorMessage(e));
       }
     }
-  };
-
-  const pickFiles = () => {
-    if (!window.delionBot) return;
-    void chatClient
-      .pickMedia()
-      .then((views) => {
-        let imageCount = images.length;
-        let attachmentCount = attachments.length;
-        for (const view of views) {
-          try {
-            if (view.kind === 'image') {
-              if (imageCount >= INLINE_IMAGE_MAX) {
-                setFileError(`最多添加 ${INLINE_IMAGE_MAX} 张图片`);
-                releaseChatMedia([view.id]);
-                continue;
-              }
-              addImageView(view);
-              imageCount += 1;
-            } else if (attachmentCount >= CHAT_ATTACHMENT_MAX) {
-              releaseChatMedia([view.id]);
-              setFileError(`附件最多 ${CHAT_ATTACHMENT_MAX} 个`);
-            } else {
-              onAddAttachmentView(view);
-              attachmentCount += 1;
-            }
-          } catch (error) {
-            releaseChatMedia([view.id]);
-            setFileError(errorMessage(error));
-          }
-        }
-      })
-      .catch((e) => setFileError(errorMessage(e)));
   };
 
   const menuApi = {
@@ -616,7 +596,15 @@ export function ChatComposer({
   };
 
   const canSend =
-    value.trim().length > 0 || images.length > 0 || attachments.length > 0 || comments.length > 0;
+    value.trim().length > 0 ||
+    images.length > 0 ||
+    attachments.length > 0 ||
+    loading.length > 0 ||
+    comments.length > 0;
+  const send = () => {
+    if (loading.length) setFileError('附件仍在添加，完成后再发送');
+    else onSend();
+  };
 
   const sendable = configured && !modelUnavailable && !projectSwitching && canSend;
   const stoppable = busy && (sidechat || !canSend);
@@ -647,6 +635,17 @@ export function ChatComposer({
           onDismiss={fileError ? () => setFileError(null) : onDismissNotice}
         />
       )}
+      <input
+        className="hidden"
+        multiple
+        onChange={(event) => {
+          const files = [...(event.currentTarget.files ?? [])];
+          event.currentTarget.value = '';
+          void addFiles(files);
+        }}
+        ref={fileInputRef}
+        type="file"
+      />
       <PromptInput
         ref={mountPrompt}
         className="flex flex-wrap items-center gap-2 px-2 py-2.5"
@@ -704,6 +703,19 @@ export function ChatComposer({
                   </div>
                 </ComposerCard>
               ))}
+              {loading.map((item) => (
+                <ComposerCard
+                  key={item.key}
+                  onRemove={() => cancel(item.key)}
+                  removeLabel={`取消添加 ${item.name}`}
+                >
+                  <div aria-busy="true" className={composerCardLayout} title={item.name}>
+                    <ComposerCardBody icon={<FileIcon path={item.name} />} label={item.name}>
+                      <Skeleton className="size-full" wave />
+                    </ComposerCardBody>
+                  </div>
+                </ComposerCard>
+              ))}
               {images.map(([token, name, id], index) => (
                 <ComposerImage
                   id={id!}
@@ -744,7 +756,7 @@ export function ChatComposer({
           onDropHandled={() => setDragging(false)}
           onFiles={(files) => void addFiles(files)}
           onSend={() => {
-            if (canSend && !modelUnavailable) onSend();
+            if (canSend && !modelUnavailable) send();
           }}
           placeholderText={sidechat ? '顺便问一句…' : '有什么可以帮你？'}
           referenceOptions={referenceOptions}
@@ -763,7 +775,7 @@ export function ChatComposer({
           onConnector={insertConnector}
           onReference={insertMention}
           onSkill={(name) => appendPrompt(`请使用 ${name} 技能。`)}
-          onUpload={pickFiles}
+          onUpload={() => fileInputRef.current?.click()}
           searchEntries={searchEntries}
           searchFailed={searchFailed}
           searchSelectedId={searchSelectedId}
@@ -803,7 +815,7 @@ export function ChatComposer({
             />
           )}
           <PromptInputSubmit
-            onSend={onSend}
+            onSend={send}
             onStop={onStop}
             sendable={sendable}
             sendTitle={modelUnavailable ? '这个会话的模型已停用，请先另选模型' : '发送'}

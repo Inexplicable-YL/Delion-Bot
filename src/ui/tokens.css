@@ -388,6 +388,7 @@
   --animate-folder-reveal: folder-reveal var(--transition-duration-slow) var(--ease-in-out) 2;
   --animate-thinking-spin: spin 14s linear infinite;
   --animate-thinking-ray: thinking-ray 1.6s var(--ease-in-out) infinite;
+  --animate-skeleton-wave: skeleton-wave 1.6s var(--ease-in-out) infinite;
 }
 
 @keyframes folder-reveal {
@@ -406,6 +407,15 @@
   }
   to {
     background-position: -50% center;
+  }
+}
+
+@keyframes skeleton-wave {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
   }
 }
 

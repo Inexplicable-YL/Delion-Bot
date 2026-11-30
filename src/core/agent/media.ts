@@ -1,16 +1,13 @@
 import {
-  closeSync,
   existsSync,
   mkdirSync,
-  openSync,
   readFileSync,
-  readSync,
   readdirSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
   CHAT_IMAGE_MAX_BYTES,
@@ -19,7 +16,6 @@ import {
   chatFileKind,
 } from '../protocol/chat-input';
 import type { ChatMediaView } from '../protocol/agent';
-import { SNIFF_BYTES } from '../protocol/files';
 import { readyDocumentReader } from '../capabilities/documents';
 import { readDisabledSkills } from '../capabilities/skills';
 import { hostPorts } from '../ports';
@@ -39,16 +35,6 @@ function mediaDir(): string {
 
 function safeExtension(name: string): string {
   return (/\.[A-Za-z0-9]+$/.exec(name)?.[0] ?? '').toLowerCase();
-}
-
-function readHead(path: string, size: number): Buffer {
-  const fd = openSync(path, 'r');
-  try {
-    const buffer = Buffer.alloc(Math.min(size, SNIFF_BYTES));
-    return buffer.subarray(0, readSync(fd, buffer, 0, buffer.length, 0));
-  } finally {
-    closeSync(fd);
-  }
 }
 
 function isUuid(value: string): boolean {
@@ -82,31 +68,6 @@ export function stageChatMedia(name: string, bytes: Buffer): ChatMediaView {
   const id = randomUUID();
   attachments.set(id, { name, bytes });
   return { id, name, size: bytes.length, kind: 'attachment', previewUrl: null };
-}
-
-export function stageChatMediaFiles(paths: readonly string[]): ChatMediaView[] {
-  const picked: ChatMediaView[] = [];
-  try {
-    for (const path of paths) {
-      const stat = statSync(path);
-      if (!stat.isFile()) continue;
-      const kind = chatFileKind(basename(path), readHead(path, stat.size), stat.size > SNIFF_BYTES);
-      const limit =
-        kind === 'image'
-          ? CHAT_IMAGE_MAX_BYTES
-          : kind === 'text'
-            ? CHAT_TEXT_ATTACHMENT_MAX_BYTES
-            : CHAT_DOCUMENT_MAX_BYTES;
-      if (stat.size > limit)
-        throw new Error(`“${basename(path)}”超过 ${limit / 1024 / 1024} MiB 上限`);
-      if (kind === 'document') assertDocumentSkill();
-      picked.push(stageChatMedia(basename(path), readFileSync(path)));
-    }
-    return picked;
-  } catch (error) {
-    releaseChatMedia(picked.map(({ id }) => id));
-    throw error;
-  }
 }
 
 export function chatMediaPath(id: string): string | undefined {

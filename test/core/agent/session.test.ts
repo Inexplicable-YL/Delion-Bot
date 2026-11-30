@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -389,6 +390,24 @@ it('普通聊天的附件存入 /privacy/uploads，以引用发给模型而不�
   expect(readFileSync(join(uploads, '汇报.pptx')).equals(bytes)).toBe(true);
   expect(readFileSync(join(uploads, 'notes.txt'), 'utf8')).toBe('附件正文');
   expect(() => readChatAttachment(document.id)).toThrow('不存在');
+});
+
+it('再次发送同名同内容的附件时复用已有副本，内容不同才另存', async () => {
+  state.configured = true;
+  const chat = await newSession(null);
+  const send = (text: string) =>
+    askSession(chat.sessionId!, {
+      text: '',
+      attachments: [stageChatMedia('notes.txt', Buffer.from(text)).id],
+      context: [],
+      comments: [],
+    });
+  await send('v1');
+  await send('v1');
+  await send('v2');
+  expect(readdirSync(join(chat.cwd!, 'uploads')).sort()).toEqual(['notes (2).txt', 'notes.txt']);
+  expect(state.prompts[1]).toContain('- /privacy/uploads/notes.txt\n');
+  expect(state.prompts[2]).toContain('- /privacy/uploads/notes (2).txt\n');
 });
 
 it('项目会话的文档附件仍以原文件引用发送', async () => {

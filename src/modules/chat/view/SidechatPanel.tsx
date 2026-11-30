@@ -8,12 +8,6 @@ import {
   XMarkIcon as X,
 } from '@heroicons/react/24/outline';
 import type { WorkspaceChat } from '../../../core/protocol/agent';
-import {
-  CHAT_ATTACHMENT_MAX,
-  CHAT_DOCUMENT_MAX_BYTES,
-  CHAT_TEXT_ATTACHMENT_MAX_BYTES,
-  chatFileKindOfFile,
-} from '../../../core/protocol/chat-input';
 import { agentClient } from './client';
 import { EmptyState } from '../../../ui/EmptyState';
 import { IconButton } from '../../../ui/IconButton';
@@ -143,20 +137,6 @@ export function SidechatPanel({
       );
   };
 
-  const addAttachmentFile = async (file: File) => {
-    if (!window.delionBot) throw new Error('附件仅在桌面端可用');
-    if (attachments.length >= CHAT_ATTACHMENT_MAX)
-      throw new Error(`附件最多 ${CHAT_ATTACHMENT_MAX} 个`);
-    const limit =
-      (await chatFileKindOfFile(file)) === 'text'
-        ? CHAT_TEXT_ATTACHMENT_MAX_BYTES
-        : CHAT_DOCUMENT_MAX_BYTES;
-    if (file.size > limit) throw new Error(`附件超过 ${limit / 1024 / 1024} MB 上限`);
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const staged = await agentClient['stage-media']({ name: file.name, bytes });
-    setAttachments((current) => [...current, staged]);
-  };
-
   const title = (
     <span className="flex min-w-0 items-center gap-1.5 text-ui-subhead text-ink-2">
       <MessageCircleQuestion className="size-4 shrink-0" />
@@ -263,7 +243,6 @@ export function SidechatPanel({
             model={parent.model}
             modelUnavailable={parent.modelUnavailable}
             notice={error}
-            onAddAttachmentFile={addAttachmentFile}
             onAddAttachmentView={(staged) =>
               setAttachments((current) =>
                 current.some((item) => item.id === staged.id) ? current : [...current, staged],
