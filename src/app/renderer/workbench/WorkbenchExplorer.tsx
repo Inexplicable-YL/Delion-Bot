@@ -13,7 +13,13 @@ import {
   PlusIcon as Plus,
 } from '@heroicons/react/24/outline';
 import type { TabId } from '../../module';
-import { FileTimeline, ProjectChanges } from '../../../modules/chat/view';
+import {
+  FileTimeline,
+  isProjectTimelineReview,
+  parseReviewTabId,
+  ProjectChanges,
+  ProjectTimeline,
+} from '../../../modules/chat/view';
 import { workspaceArchiveId, type WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { Button } from '../../../ui/Button';
@@ -96,6 +102,14 @@ export function currentContainerOf(activeKey: string | null, rootId: string | nu
   return folder && withinRoot(folder) ? folder : rootId;
 }
 
+function withinDirectory(directory: string, path: string): string | null {
+  const normalize = (value: string) => {
+    const slashed = value.replaceAll('\\', '/').replace(/\/$/, '');
+    return /^[a-z]:/i.test(slashed) ? slashed.toLowerCase() : slashed;
+  };
+  return normalize(path).startsWith(`${normalize(directory)}/`) ? path : null;
+}
+
 export function WorkbenchExplorer({
   projectId,
   activeDocKey,
@@ -167,6 +181,21 @@ export function WorkbenchExplorer({
   const timelineId = shareMarked.length > 1 ? null : (shareMarked[0] ?? shareSelected);
   const timelineFile =
     share?.entries.find((entry) => entry.id === timelineId && entry.kind === 'file') ?? null;
+  const activeReview = activeTab ? parseReviewTabId(activeTab) : null;
+  const reviewedFile =
+    isProjectTimelineReview(activeReview) && activeReview.projectId === changesProjectId
+      ? activeReview.kind === 'commit-file'
+        ? (activeReview.file ?? null)
+        : activeReview.path
+      : null;
+  const projectTimelineKey = changesProjectId ? (activeDocKey ?? reviewedFile ?? selected) : null;
+  const projectTimelineEntry = entries.find((entry) => entry.id === projectTimelineKey);
+  const projectTimelinePath =
+    projectTimelineEntry?.kind === 'file'
+      ? (projectTimelineEntry.path ?? null)
+      : projectTimelineEntry === undefined && projectTimelineKey && root?.path
+        ? withinDirectory(root.path, projectTimelineKey)
+        : null;
   const [draggingEntry, setDraggingEntry] = useState(false);
 
   const drawerRef = (drawer: HTMLElement | null) => {
@@ -584,6 +613,18 @@ export function WorkbenchExplorer({
                     if (narrow) useMobileDrawer.getState().setDrawer(null);
                   }}
                   selectedPath={timelineFile ? (timelineFile.path ?? timelineFile.id) : null}
+                />
+              )}
+              {changesProjectId && (
+                <ProjectTimeline
+                  activeTab={activeTab}
+                  key={changesProjectId}
+                  onOpen={(tabId) => {
+                    openTarget(tabId);
+                    if (narrow) useMobileDrawer.getState().setDrawer(null);
+                  }}
+                  projectId={changesProjectId}
+                  selectedPath={projectTimelinePath}
                 />
               )}
               {!share && (

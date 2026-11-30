@@ -53,6 +53,47 @@ describe('reviewTabId / parseReviewTabId', () => {
     ] as const;
     for (const target of targets) expect(parseReviewTabId(reviewTabId(target))).toEqual(target);
   });
+
+  it('项目时间线的本地版本、跨来源比较和 Git 提交都能往返解析', () => {
+    const event = 'a'.repeat(40);
+    const hash = 'c'.repeat(40);
+    const file = 'D:\\code\\demo\\src\\a:b.ts';
+    const targets = [
+      {
+        kind: 'project-version',
+        projectId: sessionId,
+        path: file,
+        fromEventId: event,
+        toEventId: event,
+      },
+      { kind: 'project-snapshot', projectId: sessionId, path: file, eventId: event },
+      {
+        kind: 'project-comparison',
+        projectId: sessionId,
+        path: file,
+        from: { kind: 'git', hash },
+        to: null,
+      },
+      {
+        kind: 'project-comparison',
+        projectId: sessionId,
+        path: file,
+        from: { kind: 'local', eventId: event },
+        to: { kind: 'git', hash },
+      },
+      {
+        kind: 'commit-file',
+        projectId: sessionId,
+        hash,
+        oldPath: 'old:name.ts',
+        file,
+        path: 'src/a.ts',
+      },
+      { kind: 'commit-file', projectId: sessionId, hash, path: 'src/a.ts' },
+      { kind: 'commit', projectId: sessionId, hash },
+    ] as const;
+    for (const target of targets) expect(parseReviewTabId(reviewTabId(target))).toEqual(target);
+  });
 });
 
 it('时间线标题只省略最新快照的保存时间，并使用前一快照标注左侧', () => {

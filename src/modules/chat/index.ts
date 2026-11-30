@@ -15,6 +15,17 @@ import {
 } from '../../core/agent/chat-files';
 import { getProjectChatContext, setProjectChatContext } from '../../core/agent/instruction';
 import {
+  compareProjectFileVersions,
+  editProjectFileTimeline,
+  projectCommitUrl,
+  readProjectCommit,
+  readProjectCommitFile,
+  readProjectFileSnapshot,
+  readProjectFileVersion,
+  restoreProjectFileVersion,
+  watchProjectHistory,
+} from '../../core/agent/project-history';
+import {
   archiveProjectSessions,
   deleteSession,
   moveSession,
@@ -24,6 +35,7 @@ import {
 import {
   chatFileTimeline,
   locateSessionFile,
+  projectFileTimeline,
   openSessionFile,
   readChatFileVersionChange,
   revealSessionFile,
@@ -222,9 +234,24 @@ export const chatModule = defineModule({
     },
     readFileVersion: ({ sessionId, fromEventId, toEventId, path }) =>
       readChatFileVersionChange(sessionId, fromEventId, toEventId, path),
+    projectTimeline: ({ projectId, path, limit }) => projectFileTimeline(projectId, path, limit),
+    readProjectFileVersion: ({ projectId, path, fromEventId, toEventId }) =>
+      readProjectFileVersion(projectId, path, fromEventId, toEventId),
+    readProjectFileSnapshot: ({ projectId, path, eventId }) =>
+      readProjectFileSnapshot(projectId, path, eventId),
+    compareProjectFileVersions: ({ projectId, path, from, to }) =>
+      compareProjectFileVersions(projectId, path, from, to),
+    restoreProjectFileVersion: ({ projectId, path, eventId }) =>
+      restoreProjectFileVersion(projectId, path, eventId),
+    editProjectFileTimeline: ({ projectId, path, eventId, name }) =>
+      editProjectFileTimeline(projectId, path, eventId, name),
+    readProjectCommit: ({ projectId, hash }) => readProjectCommit(projectId, hash),
+    readProjectCommitFile: ({ projectId, hash, path, oldPath }) =>
+      readProjectCommitFile(projectId, hash, path, oldPath),
+    projectCommitUrl: ({ projectId, hash }) => projectCommitUrl(projectId, hash),
   }),
-  start: () =>
-    watchChatFiles(
+  start: () => {
+    const stopChatFiles = watchChatFiles(
       (id) =>
         Boolean(
           hostPorts()
@@ -235,5 +262,13 @@ export const chatModule = defineModule({
             .get(id),
         ),
       () => emit(chatContract, 'fileTimeline', undefined),
-    ),
+    );
+    const stopProjectHistory = watchProjectHistory(() =>
+      emit(chatContract, 'projectTimeline', undefined),
+    );
+    return () => {
+      stopChatFiles();
+      stopProjectHistory();
+    };
+  },
 });

@@ -1,0 +1,158 @@
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { beforeEach, expect, it } from 'vitest';
+import { openProjectWindow, userProjectWrite } from '../../../src/core/agent/project-capture';
+import {
+  flushProjectFiles,
+  projectTimeline,
+  readProjectFileVersion,
+  restoreProjectFileVersion,
+} from '../../../src/core/agent/project-history';
+import { hostPorts } from '../../../src/core/ports';
+import { provideTestHostPorts } from '../host-mock';
+
+let projectId: string;
+let root: string;
+
+const git = (args: string[], offsetMs = -60_000) =>
+  execFileSync('git', args, {
+    cwd: root,
+    env: {
+      ...process.env,
+      GIT_COMMITTER_DATE: new Date(Date.now() + offsetMs).toISOString(),
+      GIT_AUTHOR_NAME: 'Tester',
+      GIT_AUTHOR_EMAIL: 'tester@example.com',
+      GIT_COMMITTER_NAME: 'Tester',
+      GIT_COMMITTER_EMAIL: 'tester@example.com',
+    },
+  }).toString();
+const file = (name: string) => join(root, name);
+const write = (name: string, text: string) => writeFileSync(file(name), text);
+const save = async (name: string, text: string, operation?: 'undo-redo') => {
+  userProjectWrite([file(name)], () => write(name, text), operation);
+  await flushProjectFiles();
+};
+const local = async (name: string) =>
+  (await projectTimeline(projectId, file(name), 50)).local.map(({ source }) =>
+    source.kind === 'user' ? (source.operation ?? 'saved') : source.kind,
+  );
+const agent = { kind: 'agent' as const, sessionId: randomUUID(), turnId: randomUUID() };
+
+beforeEach(() => {
+  projectId = randomUUID();
+  root = join(hostPorts().paths.storage(), 'projects', projectId);
+  mkdirSync(root, { recursive: true });
+  provideTestHostPorts({
+    projects: {
+      find: (id) => (id === projectId ? { name: 'demo', path: root } : null),
+      local: () => [{ id: projectId, name: 'demo', path: root }],
+      remoteOf: () => null,
+    },
+  });
+  git(['init', '-q']);
+  write('a.md', 'committed');
+  write('b.md', 'committed');
+  git(['add', '.']);
+  git(['commit', '-qm', 'initial']);
+});
+
+it('先为外部改动补一条工作区记录，再记录保存，首条记录与 HEAD 比较', async () => {
+  write('a.md', 'edited elsewhere');
+  await save('a.md', 'saved');
+  await save('b.md', 'saved b');
+
+  expect(await local('a.md')).toEqual(['saved', 'workspace']);
+  expect(await local('b.md')).toEqual(['saved']);
+  const [entry] = (await projectTimeline(projectId, file('b.md'), 50)).local;
+  const detail = await readProjectFileVersion(
+    projectId,
+    file('b.md'),
+    entry!.fromEventId,
+    entry!.toEventId,
+  );
+  expect(detail.before).toBe('committed');
+  expect(detail.after).toBe('saved b');
+});
+
+it('命令窗口把期间的改动记给 Agent，没有改动的文件不产生记录', async () => {
+  write('b.md', 'dirty before command');
+  const close = await openProjectWindow(projectId, agent);
+  write('a.md', 'agent edit');
+  write('c.md', 'agent created');
+  await close();
+
+  expect(await local('a.md')).toEqual(['agent']);
+  expect(await local('c.md')).toEqual(['agent']);
+  expect(await local('b.md')).toEqual([]);
+});
+
+it('提交只清理被提交文件在提交之前的本地记录', async () => {
+  await save('a.md', 'draft');
+  await save('b.md', 'draft');
+  await save('b.md', 'committed', 'undo-redo');
+  git(['add', 'a.md']);
+  git(['commit', '-qm', 'commit a'], 2000);
+  git(['commit', '-qm', 'empty', '--allow-empty'], 2000);
+
+  const timeline = await projectTimeline(projectId, file('a.md'), 50);
+  expect(timeline.local).toEqual([]);
+  expect(timeline.git?.commits.map(({ message }) => message)).toEqual(['commit a', 'initial']);
+  expect(await local('b.md')).toEqual(['undo-redo', 'saved']);
+});
+
+it('只改提交说明的 amend 不清理提交之后尚未提交的记录', async () => {
+  await save('a.md', 'v1');
+  git(['commit', '-qam', 'commit v1'], 2000);
+  expect(await local('a.md')).toEqual([]);
+  await save('a.md', 'v2');
+
+  git(['commit', '-q', '--amend', '-m', 'reworded'], 3000);
+
+  expect(await local('a.md')).toEqual(['saved']);
+});
+
+it('换行转换后与 HEAD 相同的文件不补工作区记录，首条记录与工作区形式的 HEAD 比较', async () => {
+  git(['config', 'core.autocrlf', 'true']);
+  write('a.md', 'one\r\ntwo\r\n');
+  git(['commit', '-qam', 'crlf']);
+  await save('a.md', 'one\r\nthree\r\n');
+
+  const [entry] = (await projectTimeline(projectId, file('a.md'), 50)).local;
+  expect(await local('a.md')).toEqual(['saved']);
+  const detail = await readProjectFileVersion(
+    projectId,
+    file('a.md'),
+    entry!.fromEventId,
+    entry!.toEventId,
+  );
+  expect(detail.before).toBe('one\r\ntwo\r\n');
+});
+
+it('还原把选中版本写回文件并记为还原', async () => {
+  await save('a.md', 'first');
+  const [first] = (await projectTimeline(projectId, file('a.md'), 50)).local;
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  userProjectWrite([file('a.md')], () => write('a.md', 'second'), 'undo-redo');
+  await flushProjectFiles();
+
+  await restoreProjectFileVersion(projectId, file('a.md'), first!.toEventId);
+
+  expect(readFileSync(file('a.md'), 'utf8')).toBe('first');
+  expect(await local('a.md')).toEqual(['restore', 'undo-redo', 'saved']);
+});
+
+it('重命名把历史迁到新路径', async () => {
+  await save('a.md', 'draft');
+  const { renameSync } = await import('node:fs');
+  userProjectWrite(
+    [file('a.md'), file('renamed.md')],
+    () => renameSync(file('a.md'), file('renamed.md')),
+    'rename',
+  );
+  await flushProjectFiles();
+
+  expect(await local('a.md')).toEqual([]);
+  expect(await local('renamed.md')).toEqual(['rename', 'saved']);
+});

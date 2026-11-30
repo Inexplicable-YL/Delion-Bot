@@ -23,8 +23,14 @@ export { referenceEntryCandidates } from './reference-tokens';
 export { PermissionNotices } from './PermissionNotices';
 export { FileTimeline } from './review/FileTimeline';
 export { ProjectChanges } from './review/ProjectChanges';
+export { ProjectTimeline } from './review/ProjectTimeline';
 export { ReviewTabLabel } from './review/ReviewTabLabel';
-export { isTimelineReview, parseReviewTabId, reviewTabTitle } from './review/tab-id';
+export {
+  isProjectTimelineReview,
+  isTimelineReview,
+  parseReviewTabId,
+  reviewTabTitle,
+} from './review/tab-id';
 export { runBadge, useRuns, useSessionRunStatus } from './runs';
 export {
   exportSessionArchive,

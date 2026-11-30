@@ -1,0 +1,108 @@
+import { useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import {
+  ArrowTopRightOnSquareIcon,
+  ClockIcon,
+  DocumentDuplicateIcon,
+} from '@heroicons/react/24/outline';
+import { Button } from '../../../../ui/Button';
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '../../../../ui/HoverCard';
+import type { chatClient } from '../client';
+import { projectCommitQuery, projectCommitUrlQuery } from './review-queries';
+import { relativeTime } from './TimelineSection';
+
+type Commit = NonNullable<
+  Awaited<ReturnType<typeof chatClient.projectTimeline>>['git']
+>['commits'][number];
+
+const commitTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long', timeStyle: 'short' });
+
+export function CommitHoverCard({
+  projectId,
+  commit,
+  now,
+  onCopy,
+  onOpenOnGitHub,
+  children,
+}: {
+  projectId: string;
+  commit: Commit;
+  now: number;
+  onCopy: (text: string, title: string) => void;
+  onOpenOnGitHub: (url: string) => void;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const details = useQuery(projectCommitQuery(projectId, commit.hash, open));
+  const url = useQuery(projectCommitUrlQuery(projectId, commit.hash, open));
+  const [subject = '', ...rest] = commit.message.split('\n');
+  const body = rest.join('\n').trim();
+  const at = Date.parse(commit.at);
+  const stats = details.data?.stats;
+  return (
+    <HoverCard closeDelay={150} onOpenChange={setOpen} open={open} openDelay={500}>
+      <HoverCardTrigger asChild>{children}</HoverCardTrigger>
+      <HoverCardContent align="start" className="w-96 gap-0 p-0" side="right" sideOffset={8}>
+        <div className="grid gap-2 px-3 pt-3 pb-2.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              aria-hidden
+              className="grid size-6 shrink-0 place-items-center rounded-full bg-hover-strong text-ui-caption text-ink"
+            >
+              {commit.author.trim().charAt(0).toUpperCase() || '?'}
+            </span>
+            <span className="min-w-0 truncate text-ui-headline text-ink" title={commit.email}>
+              {commit.author}
+            </span>
+            <span className="flex shrink-0 items-center gap-1 text-ink-2">
+              <ClockIcon aria-hidden className="size-3.5" />
+              <time dateTime={commit.at}>
+                {relativeTime(at, now)}（{commitTime.format(at)}）
+              </time>
+            </span>
+          </div>
+          <p className="text-ui-body wrap-anywhere text-ink">{subject}</p>
+          {body && (
+            <p className="max-h-48 overflow-y-auto whitespace-pre-wrap text-ui-callout wrap-anywhere text-ink-2">
+              {body}
+            </p>
+          )}
+        </div>
+        <p className="border-t border-line px-3 py-2 text-ink-2 tabular-nums" role="status">
+          {details.error ? (
+            '无法读取改动统计'
+          ) : stats ? (
+            <>
+              已更改 {stats.files} 个文件，
+              <span className="text-success">{stats.insertions} 行插入(+)</span>，
+              <span className="text-danger">{stats.deletions} 行删除(-)</span>
+            </>
+          ) : (
+            '正在读取改动统计…'
+          )}
+        </p>
+        <div className="flex items-center gap-1 border-t border-line px-1.5 py-1">
+          <Button
+            aria-label="复制提交哈希"
+            className="font-mono"
+            onClick={() => onCopy(commit.hash, '已复制提交哈希')}
+            size="sm"
+            title={commit.hash}
+            variant="ghost"
+          >
+            {commit.hash.slice(0, 7)}
+            <DocumentDuplicateIcon aria-hidden className="size-3.5" />
+          </Button>
+          {url.data && (
+            <>
+              <span aria-hidden className="h-4 w-px bg-line" />
+              <Button onClick={() => onOpenOnGitHub(url.data!)} size="sm" variant="ghost">
+                <ArrowTopRightOnSquareIcon aria-hidden className="size-3.5" />在 GitHub 上打开
+              </Button>
+            </>
+          )}
+        </div>
+      </HoverCardContent>
+    </HoverCard>
+  );
+}

@@ -24,6 +24,7 @@ import { emit, hostPorts } from '../../core/ports';
 import { hasSidechats, shutdownSidechats } from '../../core/agent/sidechat';
 import { gcChatMedia } from '../../core/agent/media';
 import { flushChatFiles, hasPendingChatFiles } from '../../core/agent/chat-files';
+import { flushProjectFiles, hasPendingProjectFiles } from '../../core/agent/project-history';
 import {
   findSkill,
   listSkills,
@@ -72,12 +73,16 @@ export { closeDomainBridge, domainBridge } from '../../core/agent/environment';
 export { gcChatMedia, hasLiveSessions, invalidateSessions, loadPi, shutdownSessions };
 
 function hasLiveSessions() {
-  return hasLiveMainSessions() || hasSidechats() || hasPendingChatFiles();
+  return (
+    hasLiveMainSessions() || hasSidechats() || hasPendingChatFiles() || hasPendingProjectFiles()
+  );
 }
 
 async function shutdownSessions(timeoutMs: number) {
   await Promise.race([
-    Promise.all([shutdownMainSessions(timeoutMs), shutdownSidechats()]).then(flushChatFiles),
+    Promise.all([shutdownMainSessions(timeoutMs), shutdownSidechats()]).then(() =>
+      Promise.all([flushChatFiles(), flushProjectFiles()]),
+    ),
     new Promise((resolve) => setTimeout(resolve, timeoutMs)),
   ]);
 }

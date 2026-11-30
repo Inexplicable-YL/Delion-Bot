@@ -4,13 +4,21 @@ import type { ReactNode } from 'react';
 import type { TabId } from '../../../../app/module';
 import { cn } from '../../../../ui/cn';
 import { storageJoin, useWorkspaceStore } from '../../../workspace/view';
-import { fileTimelineQuery, projectChangesQuery } from './review-queries';
 import {
+  fileTimelineQuery,
+  PROJECT_TIMELINE_PAGE_SIZE,
+  projectChangesQuery,
+  projectCommitQuery,
+  projectTimelineQuery,
+} from './review-queries';
+import {
+  isProjectTimelineReview,
   isTimelineReview,
   parseReviewTabId,
   reviewTabTitle,
   timelineReviewSides,
   timelineSnapshotTitle,
+  type ProjectTimelineReviewTarget,
   type ReviewTabTarget,
   type TimelineReviewTarget,
 } from './tab-id';
@@ -80,6 +88,10 @@ function FileVersionLabel({
           snapshotTitle(target.fromEventId),
           target.toEventId ? snapshotTitle(target.toEventId) : name,
         ];
+  return <PairLabel {...props} left={left} right={right} />;
+}
+
+function PairLabel({ left, right, ...props }: LabelProps & { left: string; right: string }) {
   return (
     <Label {...props} title={`${left} ↔ ${right}`}>
       {left}
@@ -93,11 +105,62 @@ function FileVersionLabel({
   );
 }
 
+function ProjectVersionLabel({
+  target,
+  name,
+  ...props
+}: LabelProps & { target: ProjectTimelineReviewTarget; name: string }) {
+  const { data } = useQuery(
+    projectTimelineQuery(
+      target.projectId,
+      target.path,
+      PROJECT_TIMELINE_PAGE_SIZE,
+      target.kind !== 'commit-file',
+    ),
+  );
+  const entries = data?.local ?? [];
+  const localTitle = (id: string) =>
+    timelineSnapshotTitle(
+      name,
+      entries.find((entry) => entry.toEventId === id),
+    );
+  if (target.kind === 'commit-file') {
+    const short = target.hash.slice(0, 8);
+    return <PairLabel {...props} left={`${name} (${short}^)`} right={`${name} (${short})`} />;
+  }
+  if (target.kind === 'project-snapshot')
+    return <Label {...props} title={localTitle(target.eventId)} />;
+  const [left, right] =
+    target.kind === 'project-version'
+      ? timelineReviewSides(name, target, entries)
+      : [target.from, target.to].map((ref) =>
+          ref === null
+            ? name
+            : ref.kind === 'local'
+              ? localTitle(ref.eventId)
+              : `${name} (${ref.hash.slice(0, 8)})`,
+        );
+  return <PairLabel {...props} left={left!} right={right!} />;
+}
+
+function CommitLabel({
+  target,
+  name,
+  ...props
+}: LabelProps & { target: Extract<ReviewTabTarget, { kind: 'commit' }>; name: string }) {
+  const { data } = useQuery(projectCommitQuery(target.projectId, target.hash));
+  const subject = data?.commit.message.split('\n', 1)[0];
+  return <Label {...props} title={subject ? `${name} - ${subject}` : name} />;
+}
+
 export function ReviewTabLabel({ tabId, ...props }: LabelProps & { tabId: TabId }) {
   const target = parseReviewTabId(tabId);
   const name = reviewTabTitle(tabId);
   if (target?.kind === 'uncommitted')
     return <ProjectChangeLabel {...props} target={target} name={name} />;
   if (isTimelineReview(target)) return <FileVersionLabel {...props} target={target} name={name} />;
+  if (isProjectTimelineReview(target))
+    return <ProjectVersionLabel {...props} target={target} name={name} />;
+  if (target?.kind === 'commit') return <CommitLabel {...props} target={target} name={name} />;
   return <Label {...props} title={name} />;
 }

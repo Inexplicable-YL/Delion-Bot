@@ -17,6 +17,8 @@ import { hostPorts, type Projects } from '../../../core/ports';
 import { remoteById, targetOf } from '../../remotes';
 import { locateRemote } from '../../../core/remote/operations';
 import { userChatWrite } from '../../../core/agent/chat-files';
+import { userProjectWrite } from '../../../core/agent/project-capture';
+import { deleteProjectHistory } from '../../../core/agent/project-history';
 import { chatShareDirectory } from '../../../core/agent/session/store';
 import { collectWorkspaceSources, workspaceSource, type WorkspaceSource } from './sources';
 import { availablePath, diskName } from './disk-name';
@@ -36,6 +38,14 @@ import {
 import { parseRemoteNodeId } from '../../remotes/contract';
 import { imageMimeOf, isHtmlFile } from '../../../core/protocol/files';
 import { localFileFormat, readLocalText, textRevision, writeLocalText } from './files';
+
+function userFileWrite<T>(
+  paths: string[],
+  work: () => T,
+  operation?: Parameters<typeof userChatWrite>[2],
+): T {
+  return userChatWrite(paths, () => userProjectWrite(paths, work, operation), operation);
+}
 
 export const idSchema = z.string().uuid();
 const nameSchema = z.string().trim().min(1).max(200);
@@ -177,7 +187,7 @@ export function saveNoteImage(id: string, name: string, bytes: Uint8Array): stri
   const assets = join(noteDir, 'assets');
   mkdirSync(assets, { recursive: true });
   const path = availablePath(assets, name, false);
-  userChatWrite([path], () => writeFileSync(path, bytes));
+  userFileWrite([path], () => writeFileSync(path, bytes));
   return relative(noteDir, path).split(sep).join('/');
 }
 
@@ -199,7 +209,7 @@ function carryNoteAssets(fromFile: string, toFile: string, text: string): void {
     const target = join(toDir, ...relativePath.split('/'));
     if (existsSync(target) || !inside(target)) continue;
     mkdirSync(dirname(target), { recursive: true });
-    userChatWrite([target], () => copyFileSync(source, target, constants.COPYFILE_EXCL));
+    userFileWrite([target], () => copyFileSync(source, target, constants.COPYFILE_EXCL));
   }
 }
 
@@ -472,7 +482,7 @@ function createAtPath(
   }
   const path = join(directory, diskName(segments.at(-1)!));
   if (existsSync(path)) throw new Error(`「${basename(path)}」已存在`);
-  userChatWrite(
+  userFileWrite(
     [path],
     () => (folder ? mkdirSync(path) : writeFileSync(path, text ?? '', { flag: 'wx' })),
     'workspace',
@@ -633,7 +643,7 @@ export function updateWorkspaceEntry(id: string, input: unknown): WorkspaceEntry
           ? readFileSync(from, 'utf8')
           : null;
       if (from !== to)
-        userChatWrite(
+        userFileWrite(
           [from, to],
           () => renameSync(from, to),
           dirname(from) === dirname(to) ? 'rename' : 'move',
@@ -687,13 +697,13 @@ export function importWorkspaceFiles(parentId: string | null, paths: string[]): 
   try {
     for (const source of paths) {
       const path = availablePath(containerPath(parentId), basename(source), false);
-      userChatWrite([path], () => copyFileSync(source, path, constants.COPYFILE_EXCL), 'workspace');
+      userFileWrite([path], () => copyFileSync(source, path, constants.COPYFILE_EXCL), 'workspace');
       imported.push({ id: randomUUID(), name: basename(path), path });
     }
     return imported.map((item) => fileEntry(item.path, parentId));
   } catch (error) {
     for (const item of imported)
-      if (existsSync(item.path)) userChatWrite([item.path], () => unlinkSync(item.path));
+      if (existsSync(item.path)) userFileWrite([item.path], () => unlinkSync(item.path));
     throw error;
   }
 }
@@ -784,7 +794,7 @@ export function saveWorkspaceNote(
   const path = entryLocalPath(item);
   const format = localFileFormat(path);
   if (format !== 'markdown' && format !== 'text') throw new Error('只有文本文件可以编辑');
-  const next = userChatWrite(
+  const next = userFileWrite(
     [path],
     () => writeLocalText(path, text, revision),
     undoRedo ? 'undo-redo' : undefined,
@@ -823,6 +833,7 @@ export async function removeWorkspaceEntry(value: unknown): Promise<void> {
     for (const row of ids) await deleteSession(row.id);
     invalidateSessions();
     hostPorts().database().prepare('DELETE FROM workspace_entries WHERE id=?').run(item.id);
+    await deleteProjectHistory(item.id);
     await collectWorkspaceSources();
     return;
   }
@@ -832,5 +843,5 @@ export async function removeWorkspaceEntry(value: unknown): Promise<void> {
     return;
   }
   const path = entryLocalPath(item);
-  await userChatWrite([path], () => hostPorts().desktop.trash(path), 'workspace');
+  await userFileWrite([path], () => hostPorts().desktop.trash(path), 'workspace');
 }

@@ -99,7 +99,7 @@ async function repository(cwd: string): Promise<{ root: string | null; missing: 
   }
 }
 
-async function pathsIn(cwd: string): Promise<string[]> {
+export async function pathsIn(cwd: string): Promise<string[]> {
   const repo = await repository(cwd);
   if (repo.root)
     return (

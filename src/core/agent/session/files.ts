@@ -7,6 +7,7 @@ import {
   type ChangeSource,
 } from '../chat-files';
 import { virtualChatText } from '../chat-paths';
+import { projectTimeline } from '../project-history';
 import { executionMode } from '../sandbox/mode';
 import { scopedReferencePath } from '../sandbox/scoped-files';
 import { resolveSessionFile } from '../session-path';
@@ -103,6 +104,14 @@ export async function chatFileTimeline(file: string) {
           : ('modified' as const),
       source: timelineSource(event.source),
     })),
+  };
+}
+
+export async function projectFileTimeline(projectId: string, path: string | null, limit: number) {
+  const timeline = await projectTimeline(projectId, path, limit);
+  return {
+    ...timeline,
+    local: timeline.local.map((entry) => ({ ...entry, source: timelineSource(entry.source) })),
   };
 }
 

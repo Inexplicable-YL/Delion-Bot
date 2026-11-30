@@ -1,0 +1,271 @@
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { promisify } from 'node:util';
+import type { StoredFile } from './changes';
+
+const execute = promisify(execFile);
+const STORED_BYTE_LIMIT = 5 * 1024 * 1024;
+const COMMIT_FORMAT = '--format=%x1e%H%x1f%P%x1f%aN%x1f%aE%x1f%ct%x1f%B%x1f';
+const githubRemote = /^(?:https:\/\/github\.com\/|git@github\.com:)([^/]+)\/(.+?)(?:\.git)?\/?$/;
+
+export type GitFileStatus = 'added' | 'modified' | 'deleted' | 'renamed';
+
+export interface GitFile {
+  path: string;
+  oldPath?: string;
+  status: GitFileStatus;
+}
+
+export interface GitCommit {
+  hash: string;
+  parents: string[];
+  author: string;
+  email: string;
+  at: string;
+  message: string;
+  file?: GitFile;
+}
+
+export interface GitRepository {
+  root: string;
+  prefix: string;
+}
+
+async function git(cwd: string, args: string[], input?: Buffer): Promise<Buffer> {
+  const child = execute('git', ['-c', 'core.quotePath=false', ...args], {
+    cwd,
+    encoding: 'buffer',
+    timeout: 15_000,
+    maxBuffer: 64 * 1024 * 1024,
+    windowsHide: true,
+    env: { ...process.env, LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' },
+  });
+  child.child.stdin?.on('error', () => {});
+  child.child.stdin?.end(input ?? '');
+  return (await child).stdout;
+}
+
+const text = (output: Buffer) => output.toString('utf8');
+
+export async function gitRepository(directory: string): Promise<GitRepository | null> {
+  try {
+    const [root, prefix] = text(
+      await git(directory, ['rev-parse', '--show-toplevel', '--show-prefix']),
+    ).split('\n');
+    return { root: root!, prefix: prefix ?? '' };
+  } catch {
+    return null;
+  }
+}
+
+export async function gitHead(directory: string): Promise<string | null> {
+  try {
+    return text(await git(directory, ['rev-parse', '--verify', '--quiet', 'HEAD'])).trim();
+  } catch {
+    return null;
+  }
+}
+
+const statusOf = (letter: string): GitFileStatus =>
+  letter === 'A'
+    ? 'added'
+    : letter === 'D'
+      ? 'deleted'
+      : letter.startsWith('R')
+        ? 'renamed'
+        : 'modified';
+
+function parseFiles(raw: string): GitFile[] {
+  const parts = raw
+    .replace(/^\0?\n?/, '')
+    .split('\0')
+    .filter(Boolean);
+  const files: GitFile[] = [];
+  for (let index = 0; index < parts.length;) {
+    const letter = parts[index++]!;
+    if (letter.startsWith('R') || letter.startsWith('C')) {
+      const oldPath = parts[index++]!;
+      files.push({ path: parts[index++]!, oldPath, status: statusOf(letter) });
+    } else files.push({ path: parts[index++]!, status: statusOf(letter) });
+  }
+  return files;
+}
+
+function parseCommits(output: Buffer): { commit: GitCommit; files: GitFile[] }[] {
+  return text(output)
+    .split('\x1e')
+    .slice(1)
+    .map((record) => {
+      const cut = record.lastIndexOf('\x1f');
+      const [hash, parents, author, email, seconds, ...message] = record
+        .slice(0, cut)
+        .split('\x1f');
+      return {
+        commit: {
+          hash: hash!,
+          parents: parents ? parents.split(' ') : [],
+          author: author!,
+          email: email!,
+          at: new Date(Number(seconds) * 1000).toISOString(),
+          message: message.join('\x1f').trim(),
+        },
+        files: parseFiles(record.slice(cut + 1)),
+      };
+    });
+}
+
+export async function gitLog(
+  directory: string,
+  repository: GitRepository,
+  path: string | null,
+  limit: number,
+): Promise<{ commits: GitCommit[]; hasMore: boolean }> {
+  if (!(await gitHead(directory))) return { commits: [], hasMore: false };
+  const args = ['log', '-z', COMMIT_FORMAT, `-n${limit + 1}`];
+  const output = await git(
+    directory,
+    path === null
+      ? [...args, '--', '.']
+      : [...args, '--follow', '--name-status', '--', `:(top,literal)${repository.prefix}${path}`],
+  );
+  const commits = parseCommits(output).map(({ commit, files }) =>
+    path === null ? commit : { ...commit, file: files[0] },
+  );
+  return { commits: commits.slice(0, limit), hasMore: commits.length > limit };
+}
+
+export async function gitCommit(directory: string, hash: string) {
+  const [record] = parseCommits(
+    await git(directory, [
+      'show',
+      '-z',
+      COMMIT_FORMAT,
+      '--name-status',
+      '-M',
+      '--diff-merges=first-parent',
+      hash,
+      '--',
+    ]),
+  );
+  if (!record) throw new Error('找不到这个提交');
+  const summary = text(
+    await git(directory, ['show', '--format=', '--shortstat', '--diff-merges=first-parent', hash]),
+  );
+  const count = (pattern: RegExp) => Number(pattern.exec(summary)?.[1] ?? 0);
+  return {
+    ...record,
+    stats: {
+      files: count(/(\d+) files? changed/),
+      insertions: count(/(\d+) insertions?\(\+\)/),
+      deletions: count(/(\d+) deletions?\(-\)/),
+    },
+  };
+}
+
+export async function gitFileAt(
+  directory: string,
+  hash: string,
+  repositoryPath: string,
+): Promise<StoredFile | null> {
+  try {
+    const [line] = text(
+      await git(directory, ['ls-tree', '-z', '--long', '--full-tree', hash, '--', repositoryPath]),
+    ).split('\0');
+    if (!line) return null;
+    const [modeText, type, objectId, size] = line.split(/\s+/);
+    const bytes = Number(size);
+    if (type !== 'blob' || !objectId || Number.isNaN(bytes)) return null;
+    const mode = modeText === '100755' && process.platform !== 'win32' ? 0o755 : 0o644;
+    if (bytes > STORED_BYTE_LIMIT)
+      return { bytes, mode, fingerprint: `git:${objectId}`, content: null };
+    const content = await git(directory, ['cat-file', '--filters', `${hash}:${repositoryPath}`]);
+    return {
+      bytes: content.length,
+      mode,
+      fingerprint: createHash('sha256').update(content).digest('hex'),
+      content,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function gitBlobId(directory: string, repositoryPath: string, content: Buffer) {
+  return text(
+    await git(directory, ['hash-object', `--path=${repositoryPath}`, '--stdin'], content),
+  ).trim();
+}
+
+export async function gitHeadBlobId(directory: string, repositoryPath: string) {
+  try {
+    return text(
+      await git(directory, ['rev-parse', '--verify', '--quiet', `HEAD:${repositoryPath}`]),
+    ).trim();
+  } catch {
+    return null;
+  }
+}
+
+export async function gitDirtyPaths(directory: string, repository: GitRepository) {
+  const output = text(
+    await git(directory, [
+      'status',
+      '--porcelain=v1',
+      '-z',
+      '--untracked-files=all',
+      '--no-renames',
+      '--',
+      '.',
+    ]),
+  );
+  return output
+    .split('\0')
+    .filter(Boolean)
+    .flatMap((line) => {
+      const path = line.slice(3);
+      return path.startsWith(repository.prefix) ? [path.slice(repository.prefix.length)] : [];
+    });
+}
+
+export async function gitLastCommitTimes(
+  directory: string,
+  repository: GitRepository,
+  since: number,
+) {
+  const times = new Map<string, number>();
+  if (!(await gitHead(directory))) return times;
+  const output = await git(directory, [
+    'log',
+    '-z',
+    '--name-only',
+    '--format=%x1e%ct',
+    `--since=${Math.floor(since / 1000)}`,
+    'HEAD',
+    '--',
+    '.',
+  ]);
+  for (const record of text(output).split('\x1e').slice(1)) {
+    const [seconds, ...paths] = record.split('\0');
+    for (const path of paths) {
+      const name = path.replace(/^\n/, '');
+      if (!name.startsWith(repository.prefix)) continue;
+      const resource = name.slice(repository.prefix.length);
+      if (!times.has(resource)) times.set(resource, Number(seconds) * 1000);
+    }
+  }
+  return times;
+}
+
+export async function githubCommitUrl(directory: string, hash: string): Promise<string | null> {
+  const remotes = new Map<string, string>();
+  for (const line of text(await git(directory, ['remote', '-v'])).split('\n')) {
+    const [name, url, kind] = line.split(/\s+/);
+    if (name && url && kind === '(fetch)') remotes.set(name, url);
+  }
+  const preferred = ['upstream', 'origin', ...remotes.keys()];
+  for (const name of preferred) {
+    const match = githubRemote.exec(remotes.get(name) ?? '');
+    if (match) return `https://github.com/${match[1]}/${match[2]}/commit/${hash}`;
+  }
+  return null;
+}

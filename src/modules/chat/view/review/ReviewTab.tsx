@@ -26,7 +26,13 @@ import { CodeScrollbar, CodeViewer, ImagePreview } from '../../../preview/view';
 import type { FileChangeDetail } from '../../../../core/protocol/agent';
 import { imageMimeOf, isTextContent } from '../../../../core/protocol/files';
 import { agentClient, chatClient } from '../client';
-import { isTimelineReview, parseReviewTabId, type TimelineReviewTarget } from './tab-id';
+import { CommitReview } from './CommitReview';
+import {
+  isTimelineReview,
+  parseReviewTabId,
+  type ProjectTimelineReviewTarget,
+  type TimelineReviewTarget,
+} from './tab-id';
 import { basenameOf, Centered, STATUS_TEXT } from './ViewUtils';
 import { DiffScroller, PatchDiffView } from './PierreDiff';
 import type { ChangeDirection, ReviewDiffRenderer } from './review-diff-renderer';
@@ -43,6 +49,10 @@ export function ReviewTab({ tabId }: { tabId: TabId; groupId: string }) {
     );
   if (target?.kind === 'snapshot') return <SnapshotFileReview target={target} />;
   if (isTimelineReview(target)) return <TimelineFileReview target={target} />;
+  if (target?.kind === 'project-snapshot') return <ProjectSnapshotReview target={target} />;
+  if (target?.kind === 'commit')
+    return <CommitReview hash={target.hash} projectId={target.projectId} />;
+  if (target) return <ProjectFileReview target={target} />;
   return (
     <Shell>
       <Centered>无效的审阅标签</Centered>
@@ -111,11 +121,82 @@ function SnapshotFileReview({
   target: Extract<TimelineReviewTarget, { kind: 'snapshot' }>;
 }) {
   const { sessionId, path, eventId } = target;
-  const { data, error, refetch } = useQuery({
+  const query = useQuery({
     queryKey: ['chat', 'timeline-review', target],
     queryFn: () => chatClient.readFileSnapshot({ sessionId, path, eventId }),
     staleTime: Infinity,
   });
+  return <SnapshotReview {...query} eventId={eventId} path={path} root />;
+}
+
+function ProjectFileReview({
+  target,
+}: {
+  target: Exclude<ProjectTimelineReviewTarget, { kind: 'project-snapshot' }>;
+}) {
+  const {
+    data: detail,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: ['chat', 'project-review', target],
+    queryFn: () => {
+      const { projectId, path } = target;
+      if (target.kind === 'commit-file')
+        return chatClient.readProjectCommitFile({
+          projectId,
+          hash: target.hash,
+          path,
+          ...(target.oldPath && { oldPath: target.oldPath }),
+        });
+      if (target.kind === 'project-comparison')
+        return chatClient.compareProjectFileVersions({
+          projectId,
+          path,
+          from: target.from,
+          to: target.to,
+        });
+      return chatClient.readProjectFileVersion({
+        projectId,
+        path,
+        fromEventId: target.fromEventId,
+        toEventId: target.toEventId,
+      });
+    },
+    staleTime: target.kind === 'project-comparison' && target.to === null ? 0 : Infinity,
+  });
+  return <FileReview detail={detail} error={error} onReload={() => void refetch()} />;
+}
+
+function ProjectSnapshotReview({
+  target,
+}: {
+  target: Extract<ProjectTimelineReviewTarget, { kind: 'project-snapshot' }>;
+}) {
+  const { projectId, path, eventId } = target;
+  const query = useQuery({
+    queryKey: ['chat', 'project-review', target],
+    queryFn: () => chatClient.readProjectFileSnapshot({ projectId, path, eventId }),
+    staleTime: Infinity,
+  });
+  return <SnapshotReview {...query} eventId={eventId} path={path} root={false} />;
+}
+
+function SnapshotReview({
+  data,
+  error,
+  refetch,
+  eventId,
+  path,
+  root,
+}: {
+  data: { bytes: Uint8Array | null; exists: boolean } | undefined;
+  error: Error | null;
+  refetch: () => unknown;
+  eventId: string;
+  path: string;
+  root: boolean;
+}) {
   if (!data || error)
     return <FileReview detail={undefined} error={error} onReload={() => void refetch()} />;
   const { bytes, exists } = data;
@@ -138,7 +219,13 @@ function SnapshotFileReview({
   else content = <Centered>此文件格式无法预览</Centered>;
   return (
     <Shell label="历史文件">
-      <DocumentToolbar path={path.split('/').slice(1)} onReload={() => void refetch()} />
+      <DocumentToolbar
+        path={path
+          .split(/[/\\]+/)
+          .filter(Boolean)
+          .slice(root ? 1 : 0)}
+        onReload={() => void refetch()}
+      />
       {content}
     </Shell>
   );

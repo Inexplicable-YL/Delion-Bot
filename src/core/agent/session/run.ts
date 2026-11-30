@@ -15,6 +15,7 @@ import { emit, hostPorts } from '../../ports';
 import { remoteBackend } from '../../remote/operations';
 import * as changes from '../changes';
 import * as chatFiles from '../chat-files';
+import * as projectHistory from '../project-capture';
 import { foreignChatPath, virtualChatText } from '../chat-paths';
 import { agentEnvironment } from '../environment';
 import { chatAttachmentView, releaseChatAttachments } from '../media';
@@ -106,6 +107,7 @@ async function openLive(id: string): Promise<Live> {
   const delegates = !meta.parent_id;
   const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
   const chatOwner = meta.project_id === null ? (meta.parent_id ?? id) : null;
+  const projectOwner = remote ? null : meta.project_id;
   const parent: TaskParent = {
     id,
     publish: () => publish(id),
@@ -114,6 +116,12 @@ async function openLive(id: string): Promise<Live> {
       trackCommand: () => {
         const actor = chatActor(id);
         return actor ? chatFiles.openChatWindow(chatOwner, actor, false) : undefined;
+      },
+    }),
+    ...(projectOwner && {
+      trackCommand: () => {
+        const actor = chatActor(id);
+        return actor ? projectHistory.openProjectWindow(projectOwner, actor) : undefined;
       },
     }),
   };
@@ -154,13 +162,18 @@ async function openLive(id: string): Promise<Live> {
       if (chatOwner && foreignChatPath(JSON.stringify(call.input), chatOwner))
         return 'This path belongs to another chat session. Use /privacy or /share, or the host directories listed for this chat.';
       await live.get(id)?.run?.captured;
-      const actor = chatOwner && chatActor(id);
-      if (actor) await chatFiles.beginChatTool(chatOwner, actor, call);
+      const actor = (chatOwner || projectOwner) && chatActor(id);
+      if (actor && chatOwner) await chatFiles.beginChatTool(chatOwner, actor, call);
+      if (actor && projectOwner)
+        await projectHistory.beginProjectTool(projectOwner, cwd, actor, call);
       return undefined;
     },
     ...(chatOwner && {
       afterTool: (toolCallId) => chatFiles.endChatTool(id, toolCallId),
       transformReply: virtualChatText,
+    }),
+    ...(projectOwner && {
+      afterTool: (toolCallId) => projectHistory.endProjectTool(id, toolCallId),
     }),
   });
   if (row(id).archived) {
@@ -615,17 +628,20 @@ async function runTurn(
           status,
           captureError,
         );
-      } else if (!child)
-        await changes.freezeTurnChanges(
-          id,
-          turnId,
-          entry.cwd,
-          startedAt,
-          status,
-          before,
-          captureError,
-          scoped,
-        );
+      } else {
+        if (!isRemoteSession(meta)) await projectHistory.endProjectTools(id);
+        if (!child)
+          await changes.freezeTurnChanges(
+            id,
+            turnId,
+            entry.cwd,
+            startedAt,
+            status,
+            before,
+            captureError,
+            scoped,
+          );
+      }
     } catch (error) {
       changesError = error instanceof Error ? error.message : String(error);
     }
