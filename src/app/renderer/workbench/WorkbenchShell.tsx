@@ -192,14 +192,6 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
   };
 
   const openWorkbenchTarget = (tab: TabId, options?: { aside?: boolean }) => {
-    const key = tabDocumentKey(tab);
-    if (
-      key &&
-      useNavigationStore
-        .getState()
-        .requestDocumentRestore(key, (id) => openWorkbenchTarget(documentTabId(id), options))
-    )
-      return;
     const homeSessionId = useSessions.getState().homeSessionId;
     if (home && homeSessionId)
       useNavigationStore.getState().openBesideChat(tab, homeSessionId, null);

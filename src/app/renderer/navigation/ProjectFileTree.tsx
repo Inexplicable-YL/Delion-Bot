@@ -1,5 +1,4 @@
 import {
-  ArchiveBoxIcon as Archive,
   ArrowDownTrayIcon as Download,
   ArrowTopRightOnSquareIcon as ExternalLink,
   ArrowTopRightOnSquareIcon as SquareArrowOutUpRight,
@@ -20,11 +19,7 @@ import {
 import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useDebounce } from 'use-debounce';
-import {
-  workspaceArchiveId,
-  type WorkspaceEntry,
-  hiddenWorkspaceNames,
-} from '../../../modules/workspace/contract';
+import { type WorkspaceEntry, hiddenWorkspaceNames } from '../../../modules/workspace/contract';
 import {
   Explorer,
   type ExplorerItem,
@@ -98,7 +93,6 @@ export function ProjectFileTree({
   libraryRoot,
   query,
   excludeIds = emptyExcludedIds,
-  archived = false,
   pending,
   onActivate,
   onMarkedChange,
@@ -111,7 +105,7 @@ export function ProjectFileTree({
   onExpand: (id: string, open: boolean) => void;
   onSelect: (id: string) => void;
   onAction: (action: EntryAction, id: string | null) => void;
-  onBatchAction?: (action: 'move' | 'archive' | 'remove', ids: string[]) => void;
+  onBatchAction?: (action: 'move' | 'remove', ids: string[]) => void;
   onMove?: (dragIds: string[], targetId: string | null) => void;
   canDrop?: (dragId: string, targetId: string) => boolean;
   onImportFiles?: (files: File[], targetId: string | null) => void;
@@ -121,7 +115,6 @@ export function ProjectFileTree({
   libraryRoot?: string;
   query: string;
   excludeIds?: string[];
-  archived?: boolean;
   pending?: ExplorerPending | null;
   onActivate?: (id: string) => void;
   onMarkedChange?: (ids: string[]) => void;
@@ -172,7 +165,6 @@ export function ProjectFileTree({
         (item.kind === 'folder' || item.kind === 'project'),
     )
     .map((item) => item.id);
-  if (rootId === workspaceArchiveId) directoryIds.push(rootId);
   const directoriesKey = directoryIds.sort().join('\0');
   const owner = useId();
   const excluded = new Set(excludeIds);
@@ -311,8 +303,7 @@ export function ProjectFileTree({
     <DropdownMenuItem
       onSelect={() => {
         rememberResult(id);
-        if (archived) afterMenuClose.defer(() => onOpenToSide?.(id));
-        else onOpenToSide?.(id);
+        onOpenToSide?.(id);
       }}
     >
       <PanelRightOpen />
@@ -321,7 +312,7 @@ export function ProjectFileTree({
   );
   const batchMenu = (item: ExplorerItem, ids: string[]) => {
     const files = filtered.filter((node) => ids.includes(node.id) && !node.container);
-    const runBatch = (action: 'move' | 'archive' | 'remove') => {
+    const runBatch = (action: 'move' | 'remove') => {
       ids.forEach(rememberResult);
       afterMenuClose.defer(() => onBatchAction?.(action, ids));
     };
@@ -341,19 +332,17 @@ export function ProjectFileTree({
                 <Download />
                 下载 {files.length} 个文件
               </DropdownMenuItem>
-              {!archived && (
-                <DropdownMenuItem
-                  onSelect={() =>
-                    runFileCommand('打开失败', () =>
-                      Promise.all(files.map((file) => workspaceClient.openFile(file.id))),
-                    )
-                  }
-                >
-                  <ExternalLink />
-                  用系统默认程序打开
-                </DropdownMenuItem>
-              )}
-              {onOpenToSide && !archived && (
+              <DropdownMenuItem
+                onSelect={() =>
+                  runFileCommand('打开失败', () =>
+                    Promise.all(files.map((file) => workspaceClient.openFile(file.id))),
+                  )
+                }
+              >
+                <ExternalLink />
+                用系统默认程序打开
+              </DropdownMenuItem>
+              {onOpenToSide && (
                 <DropdownMenuItem
                   onSelect={() =>
                     files.forEach((file) => {
@@ -374,12 +363,6 @@ export function ProjectFileTree({
                 <FolderInput />
                 移动到…
               </DropdownMenuItem>
-              {!archived && (
-                <DropdownMenuItem onSelect={() => runBatch('archive')}>
-                  <Archive />
-                  归档
-                </DropdownMenuItem>
-              )}
               <DropdownMenuItem variant="destructive" onSelect={() => runBatch('remove')}>
                 <Trash2 />
                 移除 {ids.length} 项
@@ -542,23 +525,14 @@ export function ProjectFileTree({
                       <Download />
                       下载
                     </DropdownMenuItem>
-                    {archived ? (
-                      <DropdownMenuItem
-                        onSelect={() => afterMenuClose.defer(() => selectNode(item.id))}
-                      >
-                        <Archive />
-                        恢复并打开
-                      </DropdownMenuItem>
-                    ) : (
-                      <DropdownMenuItem
-                        onSelect={() =>
-                          runFileCommand('打开失败', () => workspaceClient.openFile(item.id))
-                        }
-                      >
-                        <ExternalLink />
-                        用系统默认程序打开
-                      </DropdownMenuItem>
-                    )}
+                    <DropdownMenuItem
+                      onSelect={() =>
+                        runFileCommand('打开失败', () => workspaceClient.openFile(item.id))
+                      }
+                    >
+                      <ExternalLink />
+                      用系统默认程序打开
+                    </DropdownMenuItem>
                   </>
                 )}
                 {onOpenToSide && openToSideItem(item.id)}
@@ -567,18 +541,10 @@ export function ProjectFileTree({
                   重命名
                 </DropdownMenuItem>
                 {!item.readOnly && (
-                  <>
-                    <DropdownMenuItem onSelect={() => onAction('move', item.id)}>
-                      <FolderInput />
-                      移动到…
-                    </DropdownMenuItem>
-                    {!archived && (
-                      <DropdownMenuItem onSelect={() => onAction('archive', item.id)}>
-                        <Archive />
-                        归档
-                      </DropdownMenuItem>
-                    )}
-                  </>
+                  <DropdownMenuItem onSelect={() => onAction('move', item.id)}>
+                    <FolderInput />
+                    移动到…
+                  </DropdownMenuItem>
                 )}
                 <DropdownMenuItem
                   variant="destructive"

@@ -45,7 +45,7 @@ export const updateEntryTool = tool(
 );
 
 export const removeEntryTool = tool(
-  'Remove a local workspace entry. Ordinary files and folders go to the system trash. Removing a project deletes all its sessions, including archived ones, and preserves its directory and files. Removing a source reference only unlinks it. Archived folders cannot be removed.',
+  'Remove a local workspace entry. Ordinary files and folders go to the system trash. Removing a project deletes all its sessions, including archived ones, and preserves its directory and files. Removing a source reference only unlinks it.',
   z.object({ id: workspaceEntryIdSchema }).strict(),
   async ({ id }) => {
     try {

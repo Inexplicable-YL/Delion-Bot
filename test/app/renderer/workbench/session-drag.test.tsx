@@ -120,7 +120,6 @@ it('空工作组可接收首个会话，归档会话先请求恢复', async () =
   const target = host.querySelector('section button')!;
   await dragTo(target);
   expect(useNavigationStore.getState().restoreRequest).toMatchObject({
-    kind: 'chat',
     title: '侧栏会话',
   });
   expect(group().tabs).toEqual([]);

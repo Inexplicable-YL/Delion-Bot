@@ -128,8 +128,7 @@ export function EntryDialogs({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!request || !window.delionBot) return;
-    if (request.action === 'promote' || request.action === 'import' || request.action === 'archive')
-      return;
+    if (request.action === 'promote' || request.action === 'import') return;
     setBusy(true);
     setModalError(null);
     const save = async () => {

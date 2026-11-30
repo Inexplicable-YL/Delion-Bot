@@ -3,12 +3,7 @@ import { execFile } from 'node:child_process';
 import { basename, dirname, join, relative, resolve, isAbsolute, sep } from 'node:path';
 import { hostPorts } from '../../../core/ports';
 import { entry, prepareStorage, remoteProjectOf } from './api';
-import {
-  workspaceArchiveId,
-  hiddenWorkspaceNames,
-  type WorkspaceEntry,
-  type WorkspaceState,
-} from '../contract';
+import { hiddenWorkspaceNames, type WorkspaceEntry, type WorkspaceState } from '../contract';
 
 function storedEntries(): WorkspaceEntry[] {
   return hostPorts()
@@ -193,9 +188,8 @@ export async function getLocalWorkspaceState(): Promise<WorkspaceState> {
     if (item.path && item.kind !== 'source') await add(item.path);
   }
   return {
-    entries: entries.filter((item) => item.id !== workspaceArchiveId),
+    entries,
     directory,
-    archivePath: stored.find((item) => item.id === workspaceArchiveId)?.path,
   };
 }
 

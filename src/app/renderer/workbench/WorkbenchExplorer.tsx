@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  ArchiveBoxIcon as Archive,
   ArrowsRightLeftIcon,
   ArrowUpTrayIcon as Upload,
   ChevronDoubleLeftIcon as PanelLeftClose,
@@ -20,10 +19,9 @@ import {
   ProjectChanges,
   ProjectTimeline,
 } from '../../../modules/chat/view';
-import { workspaceArchiveId, type WorkspaceEntry } from '../../../modules/workspace/contract';
+import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { Button } from '../../../ui/Button';
-import { CollapseChevron } from '../../../ui/Collapse';
 import { PanelHeader } from '../../../ui/PanelHeader';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { SearchInput } from '../../../ui/SearchInput';
@@ -48,7 +46,6 @@ import { useRemoteConnections } from '../navigation/remote-connections';
 import { ancestorChainOf, useTreeState } from '../navigation/store';
 import { useNavigationStore as useAppNavigation } from '../navigation/view';
 import {
-  archiveEntries,
   importDroppedFiles,
   importFromDialog,
   isDescendant,
@@ -171,7 +168,6 @@ export function WorkbenchExplorer({
   const [mode, setMode] = useState<'files' | 'changes'>('files');
   const changesProjectId = root?.kind === 'project' && root.path && !remoteRoot ? root.id : null;
   const showChanges = changesProjectId !== null && mode === 'changes';
-  const [archiveOpen, setArchiveOpen] = useState(false);
   const [marked, setMarked] = useState<string[]>([]);
   const shareSelected =
     share && activeDocKey && share.entries.some((entry) => entry.id === activeDocKey)
@@ -311,28 +307,24 @@ export function WorkbenchExplorer({
     if (action === 'note') startCreate('file', id);
     else if (action === 'folder') startCreate('folder', id);
     else if (action === 'import') importFromDialog(id);
-    else if (action === 'archive' && id) archiveEntries([id], () => setArchiveOpen(true));
     else if (action === 'promote' && id)
       promoteEntry(id, (pid) => void useAppNavigation.getState().openProject(pid));
     else onAction(action, id);
   };
-  const batchAction = (action: 'move' | 'archive' | 'remove', ids: string[]) => {
-    if (action === 'archive') archiveEntries(ids, () => setArchiveOpen(true));
-    else
-      useEntryDialog.getState().open({
-        action,
-        id: null,
-        ids,
-        initialTarget:
-          action === 'move'
-            ? (currentContainerOf(selected ?? activeDocKey, rootId) ?? '')
-            : undefined,
-      });
+  const batchAction = (action: 'move' | 'remove', ids: string[]) => {
+    useEntryDialog.getState().open({
+      action,
+      id: null,
+      ids,
+      initialTarget:
+        action === 'move'
+          ? (currentContainerOf(selected ?? activeDocKey, rootId) ?? '')
+          : undefined,
+    });
   };
 
   const effectiveWidth = explorerWidth(width, viewportWidth);
   const wrapHeaderActions = !narrow && changesProjectId !== null && effectiveWidth < 220;
-  const sectionClass = 'flex h-8 items-center gap-1 px-3 text-ui-subhead text-ink-2';
   const eyebrowClass = 'px-3 pt-3 pb-1 text-ui-subhead text-ink-2';
 
   return (
@@ -626,45 +618,6 @@ export function WorkbenchExplorer({
                   projectId={changesProjectId}
                   selectedPath={projectTimelinePath}
                 />
-              )}
-              {!share && (
-                <div className="shrink-0 border-t border-line">
-                  <button
-                    aria-expanded={archiveOpen || Boolean(query.trim())}
-                    className={cn(
-                      sectionClass,
-                      'w-full transition-colors duration-base hover:text-ink-2',
-                    )}
-                    onClick={() => setArchiveOpen((value) => !value)}
-                    type="button"
-                  >
-                    <CollapseChevron open={archiveOpen || Boolean(query.trim())} />
-                    <Archive className="size-4" />
-                    归档
-                  </button>
-                  {(archiveOpen || query.trim()) && (
-                    <div className="max-h-56 overflow-y-auto pb-1">
-                      {visible && (
-                        <ProjectFileTree
-                          archived
-                          canDrop={(dragId, targetId) => !isDescendant(entries, targetId, dragId)}
-                          entries={entries}
-                          expanded={expanded}
-                          onAction={treeAction}
-                          onBatchAction={batchAction}
-                          onExpand={expand}
-                          onMove={move}
-                          onOpenProject={openProject}
-                          onOpenToSide={openToSide}
-                          onSelect={selectEntry}
-                          query={query}
-                          rootId={workspaceArchiveId}
-                          selected={activeDocKey ?? selected}
-                        />
-                      )}
-                    </div>
-                  )}
-                </div>
               )}
             </div>
           </div>

@@ -21,7 +21,6 @@ vi.mock('node:child_process', async (importOriginal) => ({
 
 import { flushChatFiles } from '../../../../src/core/agent/chat-files';
 import { chatFileTimeline } from '../../../../src/core/agent/session/files';
-import { workspaceArchiveId } from '../../../../src/modules/workspace/contract';
 import {
   createWorkspaceEntry,
   linkProjectFolder,
@@ -469,49 +468,6 @@ describe('资料来源条目', () => {
     ).run(id, workspaceRoot());
     await expect(readWorkspaceEntry(id)).rejects.toThrow('该资料来源暂不可用');
     await expect(workspaceFilePath(id)).rejects.toThrow('该资料来源暂不可用');
-  });
-});
-
-describe('归档文件夹', () => {
-  const archivePath = () => join(workspaceRoot(), '归档');
-  const seedArchive = () =>
-    db
-      .prepare(
-        "INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, remote_id, updated_at) VALUES ('00000000-0000-4000-8000-000000000001', NULL, '归档', 'folder', NULL, NULL, NULL, '2026-10-07T00:00:00.000Z')",
-      )
-      .run();
-
-  it('首次访问落定归档文件夹并持久化路径；重复访问不重建，条目列表不含归档行自身', () => {
-    seedArchive();
-    const state = getWorkspaceState();
-    expect(entry(workspaceArchiveId).path).toBe(archivePath());
-    expect(existsSync(archivePath())).toBe(true);
-    expect(state.entries.find((item) => item.id === workspaceArchiveId)).toBeUndefined();
-    getWorkspaceState();
-    expect(entry(workspaceArchiveId).path).toBe(archivePath());
-    rmSync(archivePath(), { recursive: true, force: true });
-    db.prepare('UPDATE workspace_entries SET local_path=? WHERE id=?').run(
-      join(workspaceRoot(), '已丢失'),
-      workspaceArchiveId,
-    );
-    getWorkspaceState();
-    expect(entry(workspaceArchiveId).path).toBe(archivePath());
-  });
-
-  it('恢复以文件路径标识的归档笔记时，将笔记移回资料库根目录', () => {
-    seedArchive();
-    getWorkspaceState();
-    const from = join(archivePath(), '笔记.md');
-    writeFileSync(from, '归档内容');
-
-    const to = join(workspaceRoot(), '笔记.md');
-    expect(updateWorkspaceEntry(from, { parentId: null })).toEqual({
-      id: to,
-      fromPath: from,
-      toPath: to,
-    });
-    expect(existsSync(from)).toBe(false);
-    expect(readFileSync(to, 'utf8')).toBe('归档内容');
   });
 });
 

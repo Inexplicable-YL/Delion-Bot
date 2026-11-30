@@ -1,13 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query';
-import {
-  workspaceArchiveId,
-  type WorkspaceEntry,
-  relocateWorkspacePath,
-} from '../../../modules/workspace/contract';
+import { type WorkspaceEntry, relocateWorkspacePath } from '../../../modules/workspace/contract';
 import { sourceTitle } from '../../views';
 import { useNoteDrafts } from '../../../modules/note/view';
-import { closeTabEverywhere, useWorkbenchLayout } from '../workbench/layout-store';
-import { walkGroups } from '../workbench/layout-schema';
+import { useWorkbenchLayout } from '../workbench/layout-store';
 import { useTreeState } from '../navigation/store';
 import { localPathsOf, workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { showToast } from '../../../ui/Toast';
@@ -41,7 +36,7 @@ export async function updateEntry(
 }
 
 export type EntryAction =
-  'folder' | 'project' | 'note' | 'rename' | 'move' | 'remove' | 'promote' | 'import' | 'archive';
+  'folder' | 'project' | 'note' | 'rename' | 'move' | 'remove' | 'promote' | 'import';
 
 export const runEntryWork = async (work: () => Promise<void>) => {
   try {
@@ -101,27 +96,6 @@ export function importFromDialog(parentId: string | null) {
   void runEntryWork(async () => {
     await workspaceClient.importFiles(parentId);
     await useWorkspaceStore.getState().refresh();
-  });
-}
-
-export function archiveEntries(ids: string[], onArchived?: () => void) {
-  void runEntryWork(async () => {
-    try {
-      for (const id of ids) {
-        const { id: archivedId, toPath } = await updateEntry(id, { parentId: workspaceArchiveId });
-        for (const group of walkGroups(useWorkbenchLayout.getState().root)) {
-          for (const tab of group.tabs) {
-            if (!tab.startsWith('note:') && !tab.startsWith('preview:')) continue;
-            const key = tab.slice(tab.indexOf(':') + 1);
-            if (key === archivedId || (toPath && relocateWorkspacePath(key, toPath, '') !== key))
-              closeTabEverywhere(tab);
-          }
-        }
-      }
-    } finally {
-      await useWorkspaceStore.getState().refresh();
-    }
-    onArchived?.();
   });
 }
 

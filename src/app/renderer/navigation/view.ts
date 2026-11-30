@@ -21,8 +21,6 @@ import { showToast } from '../../../ui/Toast';
 import type { NavTarget, NavTargets } from '../../module';
 import { pageOf, views } from '../../views';
 import { errorMessage } from '../../../core/protocol/contract';
-import { updateEntry } from '../workspace/entry-actions';
-import { archivedDocumentOf } from '../workspace/library-entries';
 
 export type ShellView = 'home' | 'workbench' | 'settings';
 
@@ -33,7 +31,6 @@ export type AppView = ShellView | Exclude<keyof NavTargets, ShellTarget>;
 const projectStorageKey = 'delion.workspace.project';
 
 type RestoreRequest = {
-  kind: 'document' | 'chat';
   title: string;
   restore: () => Promise<() => void>;
 };
@@ -48,7 +45,6 @@ interface NavigationState {
   generalChat: HomeChatRequest | null;
   homeSeq: number;
   restoreRequest: RestoreRequest | null;
-  requestDocumentRestore(key: string, open: (id: string) => void): boolean;
   requestChatRestore(
     sessionId: string,
     projectId: string | null,
@@ -190,27 +186,9 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
     homeSeq: 0,
     restoreRequest: null,
 
-    requestDocumentRestore: (key, open) => {
-      const entry = archivedDocumentOf(useWorkspaceStore.getState().workspace, key);
-      if (!entry) return false;
-      set({
-        restoreRequest: {
-          kind: 'document',
-          title: entry.name,
-          restore: async () => {
-            const { id } = await updateEntry(entry.id, { parentId: null });
-            await useWorkspaceStore.getState().refresh();
-            return () => open(id);
-          },
-        },
-      });
-      return true;
-    },
-
     requestChatRestore: (sessionId, projectId, title, open) => {
       set({
         restoreRequest: {
-          kind: 'chat',
           title: title || '新对话',
           restore: async () => {
             await updateSession(sessionId, { archived: false });
@@ -309,7 +287,6 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
     },
 
     openProject: (id) => {
-      if (get().requestDocumentRestore(id, (restored) => get().openProject(restored))) return false;
       const next = id || null;
       const fromHome = get().view === 'home';
       const fromWorkbench = get().view === 'workbench';
@@ -367,14 +344,10 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
 
     openChatTab: (sessionId, projectId) => revealInProject(`chat:${sessionId}`, projectId),
 
-    openDocument: (key, options) => {
-      if (get().requestDocumentRestore(key, (id) => get().openDocument(id, options))) return false;
-      return revealInProject(documentTabId(key), get().projectId, options?.keep);
-    },
+    openDocument: (key, options) =>
+      revealInProject(documentTabId(key), get().projectId, options?.keep),
 
     openReplyFile: (key, sessionId, projectId) => {
-      if (get().requestDocumentRestore(key, (id) => get().openReplyFile(id, sessionId, projectId)))
-        return false;
       if (get().view === 'workbench')
         return openExistingReplyFile(key) || revealInProject(documentTabId(key), get().projectId);
       return revealBesideChat(sessionId, projectId, () => {
