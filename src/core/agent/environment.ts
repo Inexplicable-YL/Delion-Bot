@@ -101,6 +101,10 @@ You are the agent in Delion Bot, a local-first personal agent workbench.
 - Display images with Markdown syntax: \`![description](path)\`. Use an authorized virtual path.
 - Refer to existing files with Markdown links: \`[filename](path)\`.`;
 
+const CHAT_HISTORY_PROMPT = `## Local file history
+Delion automatically records changes to tracked files in /privacy and /share, like VS Code Local History. The user can compare and restore versions of shared files from the file timeline. Nearby edits may be grouped. Files over 5 MiB have metadata only.
+For routine edits, update the original file directly. Create a separate backup, such as a .bak file or a copied folder, only when the user asks for one. For an operation that needs independent recovery beyond local history, explain the need to the user first.`;
+
 const DELION_REMOTE_PROMPT = `## Remote execution
 This session is connected to a remote Linux host.
 - The read, write, edit, bash, grep, find, and ls tools run on that host. Pass absolute remote paths for path arguments, such as /root/proj/src/main.ts. Do not use Windows paths.
@@ -164,6 +168,7 @@ export function agentEnvironment() {
           appendSystemPrompt: [
             RESTRICTED_PROMPT,
             ...permissionPrompt(mode, Boolean(directories[0]?.remote), directories, available),
+            projectId === null ? CHAT_HISTORY_PROMPT : '',
             asks,
             instruction ? `## Additional user instructions\n${instruction}` : '',
           ].filter(Boolean),
@@ -260,6 +265,7 @@ export function agentEnvironment() {
                 CHAT_REFERENCE_RULE,
               ].join('\n')
             : `## File placement directories\nAssigned session directory: ${chatSessionDirectory(sessionId)}\nWorkspace directory for deliverables: ${workspaceRoot()}`,
+          projectId === null ? CHAT_HISTORY_PROMPT : '',
           commandPrompt(effectiveDisabledSkills()),
           directoryPrompt,
           ...shared,

@@ -77,7 +77,7 @@ function hasLiveSessions() {
 
 async function shutdownSessions(timeoutMs: number) {
   await Promise.race([
-    Promise.all([shutdownMainSessions(timeoutMs).then(flushChatFiles), shutdownSidechats()]),
+    Promise.all([shutdownMainSessions(timeoutMs), shutdownSidechats()]).then(flushChatFiles),
     new Promise((resolve) => setTimeout(resolve, timeoutMs)),
   ]);
 }

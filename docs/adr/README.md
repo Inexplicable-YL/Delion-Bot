@@ -23,7 +23,8 @@
 | [0021](0021-context-directories.md)    | 通用会话经辅助目录看到资料                       | 已接受   |
 | [0022](0022-app-connectors.md)         | 外部应用连接器                                   | 已接受   |
 | [0024](0024-chat-file-versions.md)     | 非项目聊天的文件版本记录                         | 已取代   |
-| [0025](0025-chat-file-versions-git.md) | 非项目聊天的文件版本以 Git 存储                  | 已接受   |
+| [0025](0025-chat-file-versions-git.md) | 非项目聊天的文件版本以 Git 存储                  | 已取代   |
+| [0026](0026-chat-local-history.md)     | 非项目聊天使用本地文件历史                       | 已接受   |
 
 新记录沿用下面的格式，控制在一屏以内：
 

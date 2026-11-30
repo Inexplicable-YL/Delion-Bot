@@ -1,13 +1,10 @@
-import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, watch } from 'node:fs';
 import {
-  access,
   chmod,
   copyFile,
   lstat,
   mkdir,
-  open,
   readFile,
   readdir,
   realpath,
@@ -26,10 +23,6 @@ const FILE_LIMIT = 10_000;
 const WATCH_DELAY_MS = 100;
 const MERGE_IDLE_MS = 15_000;
 const MERGE_MAX_MS = 30_000;
-const BRANCH = 'refs/heads/main';
-const NO_OBJECT = '0'.repeat(40);
-const LARGE = '.large/';
-const GIT_TIMEOUT_MS = 120_000;
 const hasControlCharacter = (text: string) =>
   [...text].some((character) => character < ' ' || character === '\x7f');
 const skipped = new Set(['.git', 'node_modules', '.venv', 'venv', '__pycache__']);
@@ -56,7 +49,10 @@ const readOnlyTools = new Set([
 const pathTools = new Set(['write', 'edit', 'delete', 'mkdir', 'download_file']);
 
 export interface FileVersion {
-  oid: string;
+  resource: string;
+  snapshot: string;
+  hash: string;
+  bytes: number;
   mode: number;
   stored: boolean;
 }
@@ -92,26 +88,28 @@ interface ChangeEvent {
 }
 
 type PendingEvent = Omit<ChangeEvent, 'id'>;
+type StoredEvent = Omit<ChangeEvent, 'changes'> & { resources: string[] };
+type ResourceEntry = { id: string; timestamp: number; after: Omit<FileVersion, 'resource'> | null };
+type ResourceHistory = { version: 1; resource: string; entries: ResourceEntry[] };
 type OpenEvent = PendingEvent & { startedAt: number; deadline: number; timer: NodeJS.Timeout };
 type FileTree = Map<string, FileVersion>;
 
 interface Owner {
   loaded: boolean;
-  head: string | null;
   events: ChangeEvent[];
   pending: PendingEvent[];
   openEvent?: OpenEvent;
   inflight: PendingEvent[];
   flushing?: Promise<void>;
   tree: FileTree;
-  blobs: Map<string, Buffer>;
-  seen: Map<string, { bytes: number; mtimeMs: number; version: FileVersion }>;
+  snapshots: Map<string, Buffer>;
+  seen: Map<string, { bytes: number; mtimeMs: number; ctimeMs: number; version: FileVersion }>;
   turnStarts: string[];
   dirty: boolean;
   windows: AgentActor[];
   locks: Map<string, number>;
   exclusive: Promise<void>;
-  queue: Promise<unknown>;
+  queue?: Promise<unknown>;
   timer?: ReturnType<typeof setTimeout>;
 }
 
@@ -121,9 +119,13 @@ const workspace: ChangeSource = { kind: 'user', operation: 'workspace' };
 
 function storeDirectory(sessionId: string) {
   if (!uuid.test(sessionId)) throw new Error('无效会话标识');
-  return join(hostPorts().paths.userData(), 'chat-files', sessionId);
+  return join(hostPorts().paths.userData(), 'chat-local-history', sessionId);
 }
-const gitDirectory = (sessionId: string) => join(storeDirectory(sessionId), '.git');
+const eventsFile = (sessionId: string) => join(storeDirectory(sessionId), 'events.json');
+const resourceDirectory = (sessionId: string, resource: string) =>
+  join(storeDirectory(sessionId), createHash('sha256').update(resource).digest('hex'));
+const snapshotFile = (sessionId: string, version: FileVersion) =>
+  join(resourceDirectory(sessionId, version.resource), version.snapshot);
 const rootDirectory = (sessionId: string, root: Root) =>
   join(hostPorts().paths.storage(), roots[root], sessionId);
 
@@ -132,136 +134,44 @@ function hostPath(sessionId: string, path: string) {
   return join(rootDirectory(sessionId, root as Root), ...parts);
 }
 
-function git(sessionId: string, args: string[], input: string | Buffer = ''): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(
-      'git',
-      [`--git-dir=${gitDirectory(sessionId)}`, '-c', 'core.protectNTFS=false', ...args],
-      {
-        windowsHide: true,
-        timeout: GIT_TIMEOUT_MS,
-        env: {
-          ...Object.fromEntries(
-            Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith('GIT_')),
-          ),
-          LC_ALL: 'C',
-        },
-      },
-    );
-    const output: Buffer[] = [];
-    const errors: Buffer[] = [];
-    child.stdout.on('data', (chunk: Buffer) => output.push(chunk));
-    child.stderr.on('data', (chunk: Buffer) => errors.push(chunk));
-    child.on('error', reject);
-    child.stdin.on('error', (error: NodeJS.ErrnoException) => {
-      if (error.code !== 'EPIPE') reject(error);
-    });
-    child.on('close', (code, signal) =>
-      code === 0
-        ? resolve(Buffer.concat(output))
-        : reject(
-            new Error(
-              signal
-                ? '版本库操作超时'
-                : Buffer.concat(errors).toString('utf8').trim() || `git 退出码 ${code}`,
-            ),
-          ),
-    );
-    child.stdin.end(input);
-  });
-}
+const fingerprint = (content: Buffer) => createHash('sha256').update(content).digest('hex');
+const largeFileFingerprint = (info: Stats) => `large:${info.size}:${info.mtimeMs}`;
 
-const blobId = (content: Buffer) =>
-  createHash('sha1').update(`blob ${content.length}\0`).update(content).digest('hex');
-const treePath = (path: string, version: FileVersion) => (version.stored ? path : LARGE + path);
-const gitMode = (version: FileVersion) => (version.mode & 0o111 ? '100755' : '100644');
-const quoted = (path: string) => `"${path.replace(/["\\]/g, '\\$&')}"`;
-const versionAt = (path: string, oid: string, mode: string) => {
-  const stored = !path.startsWith(LARGE);
-  return {
-    path: stored ? path : path.slice(LARGE.length),
-    version: { oid, mode: parseInt(mode, 8) & 0o777, stored },
-  };
-};
-
-function parseLog(output: Buffer): ChangeEvent[] {
-  return output
-    .toString('utf8')
-    .split('\x1e')
-    .slice(1)
-    .map((record) => {
-      const [id, at, body, ...diff] = record.split('\0');
-      const changes = new Map<string, FileChange>();
-      for (let index = 0; index + 1 < diff.length; index += 2) {
-        const [oldMode, newMode, oldOid, newOid] = diff[index]!.trim().slice(1).split(' ');
-        const before = versionAt(diff[index + 1]!, oldOid!, oldMode!);
-        const after = versionAt(diff[index + 1]!, newOid!, newMode!);
-        const change = changes.get(before.path) ?? { path: before.path, before: null, after: null };
-        if (oldOid !== NO_OBJECT) change.before = before.version;
-        if (newOid !== NO_OBJECT) change.after = after.version;
-        changes.set(before.path, change);
-      }
-      const message = JSON.parse(body!) as { source: ChangeSource; startsTurns?: string[] };
-      return {
-        id: id!,
-        at: at!,
-        source: message.source,
-        startsTurns: message.startsTurns ?? [],
-        changes: [...changes.values()],
-      };
-    });
-}
-
-async function readBlobs(
+async function readSnapshots(
   sessionId: string,
   owner: Owner,
-  oids: string[],
+  versions: (FileVersion | null)[],
 ): Promise<Map<string, Buffer>> {
-  const blobs = new Map<string, Buffer>();
-  const missing = [...new Set(oids)].filter((oid) => {
-    const content = owner.blobs.get(oid);
-    if (content) blobs.set(oid, content);
-    return !content;
-  });
-  if (!missing.length) return blobs;
-  const output = await git(
-    sessionId,
-    ['cat-file', '--batch'],
-    missing.map((oid) => `${oid}\n`).join(''),
-  );
-  let offset = 0;
-  for (const oid of missing) {
-    const end = output.indexOf(10, offset);
-    const [, type, size] = output.subarray(offset, end).toString('utf8').split(' ');
-    if (type !== 'blob') throw new Error('版本库缺少文件内容');
-    const start = end + 1;
-    blobs.set(oid, output.subarray(start, start + Number(size)));
-    offset = start + Number(size) + 1;
+  const snapshots = new Map<string, Buffer>();
+  for (const version of versions) {
+    if (!version?.stored || snapshots.has(version.snapshot)) continue;
+    snapshots.set(
+      version.snapshot,
+      owner.snapshots.get(version.snapshot) ?? (await readFile(snapshotFile(sessionId, version))),
+    );
   }
-  return blobs;
+  return snapshots;
 }
 
 const owners = new Map<string, Owner>();
 let watching = false;
-let onShareCommit: (() => void) | undefined;
+let onShareHistoryChange: (() => void) | undefined;
 function ownerOf(sessionId: string): Owner {
   let owner = owners.get(sessionId);
   if (!owner) {
     owner = {
       loaded: false,
-      head: null,
       events: [],
       pending: [],
       inflight: [],
       tree: new Map(),
-      blobs: new Map(),
+      snapshots: new Map(),
       seen: new Map(),
       turnStarts: [],
       dirty: false,
       windows: [],
       locks: new Map(),
       exclusive: Promise.resolve(),
-      queue: Promise.resolve(),
     };
     owners.set(sessionId, owner);
   }
@@ -274,32 +184,80 @@ function serialized<T>(sessionId: string, work: (owner: Owner) => Promise<T>): P
     if (!owner.loaded) await load(sessionId, owner);
     return work(owner);
   };
-  const next = owner.queue.then(run, run);
-  owner.queue = next.catch(() => {});
+  const next = (owner.queue ?? Promise.resolve()).then(run);
+  const settled = next
+    .catch(() => {})
+    .finally(() => {
+      if (owner.queue === settled) owner.queue = undefined;
+    });
+  owner.queue = settled;
   return next;
 }
 
-async function readEvents(sessionId: string) {
-  return parseLog(
-    await git(sessionId, [
-      'log',
-      '--reverse',
-      '--root',
-      '--raw',
-      '--no-renames',
-      '--no-abbrev',
-      '--no-color',
-      '-z',
-      '--format=%x1e%H%x00%cI%x00%B',
-      '--branches',
-    ]),
-  );
+async function readEventIndex(sessionId: string): Promise<StoredEvent[]> {
+  try {
+    return JSON.parse(await readFile(eventsFile(sessionId), 'utf8')) as StoredEvent[];
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  }
 }
 
-async function readRepository(sessionId: string, owner: Owner) {
-  owner.events = await readEvents(sessionId);
-  owner.head = owner.events.at(-1)?.id ?? null;
-  replayTree(owner);
+async function readEvents(sessionId: string): Promise<ChangeEvent[]> {
+  const index = await readEventIndex(sessionId);
+  const histories = new Map<string, Map<string, ResourceEntry>>();
+  for (const resource of new Set(index.flatMap((event) => event.resources))) {
+    const file = join(resourceDirectory(sessionId, resource), 'entries.json');
+    const history = JSON.parse(await readFile(file, 'utf8')) as ResourceHistory;
+    histories.set(resource, new Map(history.entries.map((entry) => [entry.id, entry])));
+  }
+  const tree: FileTree = new Map();
+  return index.map(({ resources, ...event }) => ({
+    ...event,
+    changes: resources.map((path) => {
+      const entry = histories.get(path)!.get(event.id);
+      if (!entry) throw new Error(`缺少文件历史记录：${path}`);
+      const before = tree.get(path) ?? null;
+      const after = entry.after ? { ...entry.after, resource: path } : null;
+      if (after) tree.set(path, after);
+      else tree.delete(path);
+      return { path, before, after };
+    }),
+  }));
+}
+
+async function writeHistoryFile(file: string, content: string | Buffer) {
+  await writeFile(file + '.tmp', content, { flush: true });
+  await rename(file + '.tmp', file);
+}
+
+async function writeEvents(sessionId: string, previous: ChangeEvent[], added: ChangeEvent[]) {
+  const histories = new Map<string, ResourceEntry[]>();
+  for (const event of added) for (const { path } of event.changes) histories.set(path, []);
+  const events = [...previous, ...added];
+  const index = events.map(({ changes, ...event }): StoredEvent => {
+    for (const { path, after } of changes) {
+      const entries = histories.get(path);
+      if (!entries) continue;
+      const version = after && {
+        snapshot: after.snapshot,
+        hash: after.hash,
+        bytes: after.bytes,
+        mode: after.mode,
+        stored: after.stored,
+      };
+      entries.push({ id: event.id, timestamp: Date.parse(event.at), after: version });
+    }
+    return { ...event, resources: changes.map(({ path }) => path) };
+  });
+  await mkdir(storeDirectory(sessionId), { recursive: true });
+  for (const [resource, entries] of histories) {
+    const directory = resourceDirectory(sessionId, resource);
+    await mkdir(directory, { recursive: true });
+    const history: ResourceHistory = { version: 1, resource, entries };
+    await writeHistoryFile(join(directory, 'entries.json'), JSON.stringify(history));
+  }
+  await writeHistoryFile(eventsFile(sessionId), JSON.stringify(index));
 }
 
 function replayTree(owner: Owner) {
@@ -311,69 +269,47 @@ function replayTree(owner: Owner) {
 }
 
 async function load(sessionId: string, owner: Owner) {
-  try {
-    await access(join(gitDirectory(sessionId), 'HEAD'));
-  } catch {
-    await mkdir(gitDirectory(sessionId), { recursive: true });
-    await git(sessionId, ['init', '--bare', '--quiet', '--object-format=sha1']);
-  }
-  await readRepository(sessionId, owner);
-  owner.loaded = true;
+  owner.events = await readEvents(sessionId);
+  replayTree(owner);
   await sync(sessionId, owner, workspace);
+  owner.loaded = true;
 }
 
-function liveBlobs(owner: Owner) {
-  const live = new Set(
-    [...owner.inflight, ...owner.pending, owner.openEvent].flatMap(
-      (event) => event?.changes.flatMap(({ after }) => (after ? [after.oid] : [])) ?? [],
+const snapshotVersions = (events: PendingEvent[]) =>
+  new Map(
+    events.flatMap(({ changes }) =>
+      changes.flatMap(({ after }) => (after?.stored ? [[after.snapshot, after] as const] : [])),
     ),
   );
-  for (const oid of owner.blobs.keys()) if (!live.has(oid)) owner.blobs.delete(oid);
+
+function prunePendingSnapshots(owner: Owner) {
+  const live = snapshotVersions(
+    owner.openEvent
+      ? [...owner.inflight, ...owner.pending, owner.openEvent]
+      : [...owner.inflight, ...owner.pending],
+  );
+  for (const id of owner.snapshots.keys()) if (!live.has(id)) owner.snapshots.delete(id);
 }
 
 async function writeBatch(sessionId: string, owner: Owner) {
-  const chunks: Buffer[] = [];
-  const text = (value: string) => chunks.push(Buffer.from(value));
-  const data = (content: Buffer) => {
-    text(`data ${content.length}\n`);
-    chunks.push(content);
-    text('\n');
-  };
-  owner.inflight.forEach((event, index) => {
-    text(
-      `commit ${BRANCH}\nmark :${index + 1}\ncommitter Delion Bot <delion@localhost> ${Math.floor(Date.parse(event.at) / 1000)} +0000\n`,
-    );
-    data(
-      Buffer.from(
-        JSON.stringify({
-          source: event.source,
-          ...(event.startsTurns.length && { startsTurns: event.startsTurns }),
-        }),
-      ),
-    );
-    if (index === 0 && owner.head) text(`from ${owner.head}\n`);
-    for (const { path, before, after } of event.changes) {
-      if (before && (!after || treePath(path, before) !== treePath(path, after)))
-        text(`D ${quoted(treePath(path, before))}\n`);
-      if (!after) continue;
-      const content = owner.blobs.get(after.oid);
-      const target = quoted(treePath(path, after));
-      if (content) {
-        text(`M ${gitMode(after)} inline ${target}\n`);
-        data(content);
-      } else text(`M ${gitMode(after)} ${after.oid} ${target}\n`);
-    }
-    text(`get-mark :${index + 1}\n`);
-  });
-  text('done\n');
-  const ids = (await git(sessionId, ['fast-import', '--quiet', '--done'], Buffer.concat(chunks)))
-    .toString('utf8')
-    .trim()
-    .split('\n');
-  owner.events.push(...owner.inflight.map((event, index) => ({ ...event, id: ids[index]! })));
-  owner.head = ids.at(-1)!;
-  if (owner.inflight.some((event) => event.changes.some(({ path }) => path.startsWith('share/'))))
-    onShareCommit?.();
+  const events = owner.inflight.map(({ at, source, startsTurns, changes }) => ({
+    id: randomBytes(20).toString('hex'),
+    at,
+    source,
+    startsTurns,
+    changes,
+  }));
+  for (const [id, version] of snapshotVersions(events)) {
+    const content = owner.snapshots.get(id);
+    if (!content) continue;
+    const file = snapshotFile(sessionId, version);
+    await mkdir(dirname(file), { recursive: true });
+    await writeHistoryFile(file, content);
+  }
+  await writeEvents(sessionId, owner.events, events);
+  owner.events.push(...events);
+  if (events.some((event) => event.changes.some(({ path }) => path.startsWith('share/'))))
+    onShareHistoryChange?.();
 }
 
 function flush(sessionId: string, owner: Owner): Promise<void> {
@@ -385,17 +321,11 @@ function flush(sessionId: string, owner: Owner): Promise<void> {
         try {
           await writeBatch(sessionId, owner);
         } catch (error) {
-          closeMergeWindow(owner);
-          owner.turnStarts.unshift(
-            ...[...owner.inflight, ...owner.pending].flatMap(({ startsTurns }) => startsTurns),
-          );
-          owner.pending = [];
-          owner.seen.clear();
-          replayTree(owner);
+          owner.pending.unshift(...owner.inflight);
           throw error;
         } finally {
           owner.inflight = [];
-          liveBlobs(owner);
+          prunePendingSnapshots(owner);
         }
       }
     } finally {
@@ -432,18 +362,35 @@ async function scan(sessionId: string, owner: Owner, scope?: string): Promise<Fi
   const visit = async (path: string, file: string, info: Stats) => {
     if (tree.size >= FILE_LIMIT) throw new Error('聊天文件超过 10,000 个，未记录版本');
     const mode = info.mode & 0o111 ? 0o755 : 0o644;
+    const previous = owner.tree.get(path);
     const seen = owner.seen.get(path);
-    if (seen && seen.bytes === info.size && seen.mtimeMs === info.mtimeMs) {
-      tree.set(path, { ...seen.version, mode });
+    if (
+      seen &&
+      previous?.snapshot === seen.version.snapshot &&
+      seen.bytes === info.size &&
+      seen.mtimeMs === info.mtimeMs &&
+      seen.ctimeMs === info.ctimeMs
+    ) {
+      tree.set(path, { ...previous, mode });
       return;
     }
-    const stored = info.size <= STORED_BYTE_LIMIT;
-    const content = stored
-      ? await readFile(file)
-      : Buffer.from(JSON.stringify({ bytes: info.size, mtimeMs: info.mtimeMs }));
-    const version = { oid: blobId(content), mode, stored };
-    owner.seen.set(path, { bytes: info.size, mtimeMs: info.mtimeMs, version });
-    if (owner.tree.get(path)?.oid !== version.oid) owner.blobs.set(version.oid, content);
+    const content = info.size <= STORED_BYTE_LIMIT ? await readFile(file) : null;
+    const hash = content ? fingerprint(content) : largeFileFingerprint(info);
+    const version: FileVersion = {
+      resource: path,
+      snapshot: previous?.hash === hash ? previous.snapshot : randomBytes(16).toString('hex'),
+      hash,
+      bytes: content?.length ?? info.size,
+      mode,
+      stored: content !== null,
+    };
+    owner.seen.set(path, {
+      bytes: info.size,
+      mtimeMs: info.mtimeMs,
+      ctimeMs: info.ctimeMs,
+      version,
+    });
+    if (content && previous?.hash !== hash) owner.snapshots.set(version.snapshot, content);
     tree.set(path, version);
   };
   const paths = scope ? [scope] : (Object.keys(roots) as string[]);
@@ -470,14 +417,14 @@ function changesBetween(before: FileTree, after: FileTree): FileChange[] {
   return [...new Set([...before.keys(), ...after.keys()])].sort().flatMap((path) => {
     const old = before.get(path) ?? null;
     const current = after.get(path) ?? null;
-    return old?.oid === current?.oid && old?.mode === current?.mode
+    return old?.hash === current?.hash && old?.mode === current?.mode
       ? []
       : [{ path, before: old, after: current }];
   });
 }
 
 const sameVersion = (left: FileVersion | null, right: FileVersion | null) =>
-  left?.oid === right?.oid && left?.mode === right?.mode;
+  left?.hash === right?.hash && left?.mode === right?.mode;
 
 function closeMergeWindow(owner: Owner) {
   const event = owner.openEvent;
@@ -511,9 +458,11 @@ function append(sessionId: string, owner: Owner, source: ChangeSource, changes: 
     for (const change of changes) {
       const index = last.changes.findIndex(({ path }) => path === change.path);
       if (index < 0) last.changes.push(change);
-      else if (sameVersion(last.changes[index]!.before, change.after))
+      else if (sameVersion(last.changes[index]!.before, change.after)) {
+        const before = last.changes[index]!.before;
+        if (before) owner.tree.set(change.path, before);
         last.changes.splice(index, 1);
-      else last.changes[index] = { ...last.changes[index]!, after: change.after };
+      } else last.changes[index] = { ...last.changes[index]!, after: change.after };
     }
     clearTimeout(last.timer);
   } else closeMergeWindow(owner);
@@ -536,7 +485,7 @@ function append(sessionId: string, owner: Owner, source: ChangeSource, changes: 
       timer,
     };
   } else owner.pending.push({ at, source, startsTurns, changes });
-  liveBlobs(owner);
+  prunePendingSnapshots(owner);
   if (owner.pending.length) flushInBackground(sessionId, owner);
 }
 
@@ -672,7 +621,7 @@ export function userChatWrite<T>(paths: string[], work: () => T, operation?: Use
 
 export function watchChatFiles(
   sessionExists: (id: string) => boolean,
-  onCommit: () => void,
+  onHistoryChange: () => void,
 ): () => void {
   const storage = hostPorts().paths.storage();
   const watchers = (Object.entries(roots) as [Root, string][]).map(([root, directory]) => {
@@ -681,12 +630,13 @@ export function watchChatFiles(
     const watcher = watch(base, { recursive: true, persistent: false }, (_event, name) => {
       if (!name) return;
       const [sessionId, first] = name.split(/[\\/]/);
-      if (!sessionId || !uuid.test(sessionId)) return;
+      if (!sessionId || !uuid.test(sessionId) || !sessionExists(sessionId)) return;
       if (root === 'privacy' && first && privateRuntime.has(first)) return;
       const owner = ownerOf(sessionId);
       owner.dirty = true;
       clearTimeout(owner.timer);
       owner.timer = setTimeout(() => {
+        owner.timer = undefined;
         if (!sessionExists(sessionId)) return;
         void serialized(sessionId, (current) => syncCurrent(sessionId, current)).catch(
           (error: unknown) => console.error('记录聊天文件版本失败', error),
@@ -699,48 +649,50 @@ export function watchChatFiles(
     });
     return watcher;
   });
-  onShareCommit = onCommit;
+  onShareHistoryChange = onHistoryChange;
   watching = true;
   return () => {
     for (const watcher of watchers) watcher.close();
-    onShareCommit = undefined;
+    onShareHistoryChange = undefined;
     watching = false;
   };
 }
 
 export function hasPendingChatFiles(): boolean {
   return [...owners.values()].some(
-    (owner) => owner.openEvent || owner.pending.length || owner.flushing,
+    (owner) =>
+      owner.dirty || owner.queue || owner.openEvent || owner.pending.length || owner.flushing,
   );
 }
 
 export async function flushChatFiles(): Promise<void> {
   await Promise.all(
-    [...owners].map(([sessionId, owner]) =>
-      flushed(sessionId, owner).catch((error: unknown) =>
-        console.error('保存聊天文件版本失败', error),
-      ),
+    [...owners.keys()].map((sessionId) =>
+      serialized(sessionId, async (owner) => {
+        clearTimeout(owner.timer);
+        owner.timer = undefined;
+        if (owner.dirty) await syncCurrent(sessionId, owner);
+        await flushed(sessionId, owner);
+      }).catch((error: unknown) => console.error('保存聊天文件版本失败', error)),
     ),
   );
 }
 
-function storedFile(version: FileVersion | null, blobs: Map<string, Buffer>): StoredFile | null {
+function storedFile(
+  version: FileVersion | null,
+  snapshots: Map<string, Buffer>,
+): StoredFile | null {
   if (!version) return null;
-  const content = blobs.get(version.oid)!;
   return {
-    bytes: version.stored
-      ? content.length
-      : (JSON.parse(content.toString('utf8')) as { bytes: number }).bytes,
+    bytes: version.bytes,
     mode: version.mode,
-    fingerprint: version.oid,
-    content: version.stored ? content : null,
+    fingerprint: version.hash,
+    content: version.stored ? snapshots.get(version.snapshot)! : null,
   };
 }
 
-const versionOids = (changes: FileChange[]) =>
-  changes
-    .flatMap(({ before, after }) => [before?.oid, after?.oid])
-    .filter((oid) => oid !== undefined);
+const changedVersions = (changes: FileChange[]) =>
+  changes.flatMap(({ before, after }) => [before, after]);
 
 const ofTurns = (source: ChangeSource, turnIds: ReadonlySet<string>) =>
   source.kind === 'agent' &&
@@ -760,7 +712,7 @@ function sharedTurnChanges(events: Pick<ChangeEvent, 'source' | 'changes'>[], tu
             before: previous ? previous.before : change.before,
           });
         }
-  return [...net.values()].filter(({ before, after }) => before?.oid !== after?.oid);
+  return [...net.values()].filter(({ before, after }) => before?.hash !== after?.hash);
 }
 
 export async function freezeChatTurn(
@@ -776,10 +728,13 @@ export async function freezeChatTurn(
   if (!unavailableReason)
     try {
       await serialized(ownerId, async (owner) => {
-        await owner.flushing;
-        const events = owner.openEvent ? [...owner.events, owner.openEvent] : owner.events;
+        await flushed(ownerId, owner).catch((error: unknown) =>
+          console.error('保存聊天文件版本失败', error),
+        );
+        const events = [...owner.events, ...owner.pending];
+        if (owner.openEvent) events.push(owner.openEvent);
         const changed = sharedTurnChanges(events, turnId);
-        const blobs = await readBlobs(ownerId, owner, versionOids(changed));
+        const blobs = await readSnapshots(ownerId, owner, changedVersions(changed));
         for (const change of changed)
           files.push({
             path: `/${change.path}`,
@@ -812,29 +767,24 @@ const insideRoot = (root: string, path: string) => {
 
 async function restore(sessionId: string, path: string, content: Buffer | null, mode: number) {
   const target = hostPath(sessionId, path);
+  const existing = await currentHistoryFile(sessionId, path);
   if (!content) {
-    const existing = await lstat(target).catch(() => null);
-    if (existing?.isFile()) await rm(target);
+    if (existing) await rm(target);
     return;
   }
   const directory = dirname(target);
   await mkdir(directory, { recursive: true });
   const root = await realpath(rootDirectory(sessionId, path.split('/')[0] as Root));
   const parent = await realpath(directory);
-  if (!insideRoot(root, parent)) return;
-  const resolved = await realpath(target).catch(() => join(parent, basename(target)));
-  if (!insideRoot(root, resolved)) return;
-  const handle = await open(resolved, 'w').catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'EISDIR') return null;
-    throw error;
-  });
-  if (!handle) return;
+  if (!insideRoot(root, parent)) throw new Error('文件目录已被替换，无法恢复');
+  const temporary = join(parent, `.delion-restore-${randomBytes(16).toString('hex')}`);
   try {
-    await handle.writeFile(content);
+    await writeFile(temporary, content, { flag: 'wx', flush: true });
+    await chmod(temporary, mode);
+    await rename(temporary, join(parent, basename(target)));
   } finally {
-    await handle.close();
+    await rm(temporary, { force: true });
   }
-  await chmod(resolved, mode);
 }
 
 export function revertChatTurns(sessionId: string, turnIds: string[]) {
@@ -847,7 +797,7 @@ export function revertChatTurns(sessionId: string, turnIds: string[]) {
     for (const event of owner.events.toReversed()) {
       if (!ofTurns(event.source, reverted)) continue;
       for (const change of event.changes) {
-        if ((state.get(change.path)?.oid ?? null) !== (change.after?.oid ?? null)) continue;
+        if ((state.get(change.path)?.hash ?? null) !== (change.after?.hash ?? null)) continue;
         if (change.before && !change.before.stored) continue;
         restored.set(change.path, change.before);
         if (change.before) state.set(change.path, change.before);
@@ -864,16 +814,12 @@ async function restoreVersions(
   owner: Owner,
   versions: ReadonlyMap<string, FileVersion | null>,
 ) {
-  const blobs = await readBlobs(
-    sessionId,
-    owner,
-    [...versions.values()].flatMap((version) => (version ? [version.oid] : [])),
-  );
+  const blobs = await readSnapshots(sessionId, owner, [...versions.values()]);
   for (const [path, version] of versions)
     await restore(
       sessionId,
       path,
-      version ? blobs.get(version.oid)! : null,
+      version ? blobs.get(version.snapshot)! : null,
       version?.mode ?? 0o644,
     );
 }
@@ -898,7 +844,7 @@ export function revertChatTurn(sessionId: string, turnId: string) {
     if (owner.windows.length || changes.some(({ path }) => locked(owner, path)))
       throw new Error('文件正在使用，请稍后撤销');
     const edited = changes.filter(
-      ({ path, after }) => (owner.tree.get(path)?.oid ?? null) !== (after?.oid ?? null),
+      ({ path, after }) => (owner.tree.get(path)?.hash ?? null) !== (after?.hash ?? null),
     );
     if (edited.length) throw new Error(`${edited.length} 个文件在本轮之后又有改动，无法撤销`);
     if (changes.some(({ before }) => before && !before.stored))
@@ -926,22 +872,23 @@ export function branchChatFiles(
     const next = source.events.findIndex((event) =>
       event.startsTurns.some((turnId) => later.has(turnId)),
     );
-    const point = next < 0 ? source.head : (source.events[next - 1]?.id ?? null);
+    const events = next < 0 ? source.events : source.events.slice(0, next);
     await serialized(targetId, async (target) => {
-      if (point) {
-        await git(sourceId, ['push', '--quiet', gitDirectory(targetId), `+${point}:${BRANCH}`]);
-        await readRepository(targetId, target);
+      if (events.length) {
+        for (const version of snapshotVersions(events).values()) {
+          const file = snapshotFile(targetId, version);
+          await mkdir(dirname(file), { recursive: true });
+          await copyFile(snapshotFile(sourceId, version), file);
+        }
+        await writeEvents(targetId, [], events);
+        target.events = [...events];
+        replayTree(target);
       }
-      const blobs = await readBlobs(
-        targetId,
-        target,
-        [...target.tree.values()].flatMap((version) => (version.stored ? [version.oid] : [])),
-      );
       for (const [path, version] of target.tree) {
         const file = hostPath(targetId, path);
         await mkdir(dirname(file), { recursive: true });
-        if (version.stored) await writeFile(file, blobs.get(version.oid)!);
-        else if (source.tree.get(path)?.oid === version.oid)
+        if (version.stored) await copyFile(snapshotFile(targetId, version), file);
+        else if (source.tree.get(path)?.hash === version.hash)
           await copyFile(hostPath(sourceId, path), file);
         else continue;
         await chmod(file, version.mode);
@@ -1017,7 +964,7 @@ export function chatFileHistory(sessionId: string, path: string) {
 }
 
 export async function listChatFileHistory(sessionIds: ReadonlySet<string>) {
-  const directories = await readdir(join(hostPorts().paths.userData(), 'chat-files')).catch(
+  const directories = await readdir(join(hostPorts().paths.userData(), 'chat-local-history')).catch(
     (error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return [];
       throw error;
@@ -1027,16 +974,18 @@ export async function listChatFileHistory(sessionIds: ReadonlySet<string>) {
     [];
   for (const sessionId of directories) {
     if (!sessionIds.has(sessionId)) continue;
+    const latest = new Map<string, string>();
     const events = owners.has(sessionId)
       ? await serialized(sessionId, async (owner) => {
           await owner.flushing?.catch(() => {});
-          return owner.events;
+          return owner.events.map(({ at, changes }) => ({
+            at,
+            resources: changes.map(({ path }) => path),
+          }));
         })
-      : await readEvents(sessionId);
-    const latest = new Map<string, string>();
+      : await readEventIndex(sessionId);
     for (const event of events)
-      for (const { path } of event.changes)
-        if (path.startsWith('share/')) latest.set(path, event.at);
+      for (const path of event.resources) if (path.startsWith('share/')) latest.set(path, event.at);
     for (const entry of await Promise.all(
       [...latest].map(async ([path, at]) => {
         const file = hostPath(sessionId, path);
@@ -1069,9 +1018,8 @@ export function editChatFileHistory(
     const file = timelineEditsFile(sessionId);
     const next = edits.filter((edit) => edit.path !== path || edit.eventId !== eventId);
     next.push(name === null ? { path, eventId, deleted: true } : { path, eventId, name });
-    await writeFile(file + '.tmp', JSON.stringify(next));
-    await rename(file + '.tmp', file);
-    onShareCommit?.();
+    await writeHistoryFile(file, JSON.stringify(next));
+    onShareHistoryChange?.();
   });
 }
 
@@ -1093,7 +1041,7 @@ export function readChatFileVersion(
     await owner.flushing?.catch(() => {});
     const before = fileChangeAt(owner, fromEventId, path).before;
     const after = fileChangeAt(owner, toEventId, path).after;
-    const blobs = await readBlobs(sessionId, owner, versionOids([{ path, before, after }]));
+    const blobs = await readSnapshots(sessionId, owner, [before, after]);
     return storedFileChange({
       path,
       before: storedFile(before, blobs),
@@ -1102,8 +1050,7 @@ export function readChatFileVersion(
   });
 }
 
-async function currentSharedFile(sessionId: string, path: string): Promise<Stats | null> {
-  if (!path.startsWith('share/')) throw new Error('请选择共享目录中的文件');
+async function currentHistoryFile(sessionId: string, path: string): Promise<Stats | null> {
   const parts = path.split('/');
   for (let end = 1; end <= parts.length; end++) {
     const info = await lstat(hostPath(sessionId, parts.slice(0, end).join('/'))).catch(
@@ -1114,7 +1061,7 @@ async function currentSharedFile(sessionId: string, path: string): Promise<Stats
     );
     if (!info) return null;
     if (end === parts.length ? !info.isFile() : !info.isDirectory())
-      throw new Error('共享文件或上级目录已被替换');
+      throw new Error('历史文件或上级目录已被替换');
     if (end === parts.length) return info;
   }
   return null;
@@ -1125,7 +1072,7 @@ export function readChatFileSnapshot(sessionId: string, path: string, eventId: s
     await owner.flushing?.catch(() => {});
     const version = fileChangeAt(owner, eventId, path).after;
     const bytes = version?.stored
-      ? new Uint8Array((await readBlobs(sessionId, owner, [version.oid])).get(version.oid)!)
+      ? new Uint8Array((await readSnapshots(sessionId, owner, [version])).get(version.snapshot)!)
       : null;
     return { bytes, exists: version !== null };
   });
@@ -1141,15 +1088,12 @@ export function compareChatFileVersions(
     await owner.flushing?.catch(() => {});
     const from = fileChangeAt(owner, fromId, path).after;
     const to = toId ? fileChangeAt(owner, toId, path).after : null;
-    const blobs = await readBlobs(
-      sessionId,
-      owner,
-      [from?.oid, to?.oid].filter((oid) => oid !== undefined),
-    );
+    const blobs = await readSnapshots(sessionId, owner, [from, to]);
     const before = storedFile(from, blobs);
     let after = storedFile(to, blobs);
     if (toId === null) {
-      const info = await currentSharedFile(sessionId, path);
+      if (!path.startsWith('share/')) throw new Error('请选择共享目录中的文件');
+      const info = await currentHistoryFile(sessionId, path);
       if (info) {
         const content =
           info.size <= STORED_BYTE_LIMIT ? await readFile(hostPath(sessionId, path)) : null;
@@ -1157,9 +1101,7 @@ export function compareChatFileVersions(
           bytes: info.size,
           mode: info.mode & 0o111 ? 0o755 : 0o644,
           content,
-          fingerprint: content
-            ? blobId(content)
-            : blobId(Buffer.from(JSON.stringify({ bytes: info.size, mtimeMs: info.mtimeMs }))),
+          fingerprint: content ? fingerprint(content) : largeFileFingerprint(info),
         };
       }
     }
@@ -1176,11 +1118,12 @@ export function restoreChatFileVersion(sessionId: string, path: string, eventId:
     const version = fileChangeAt(owner, eventId, path).after;
     if (version && !version.stored) throw new Error('此版本未保存文件内容');
     if (locked(owner, path) || owner.windows.length) throw new Error('文件正在使用，请稍后还原');
-    await currentSharedFile(sessionId, path);
+    if (!path.startsWith('share/')) throw new Error('请选择共享目录中的文件');
+    await currentHistoryFile(sessionId, path);
     await sync(sessionId, owner, workspace, path);
     await flushed(sessionId, owner);
     const content = version
-      ? (await readBlobs(sessionId, owner, [version.oid])).get(version.oid)!
+      ? (await readSnapshots(sessionId, owner, [version])).get(version.snapshot)!
       : null;
     await restore(sessionId, path, content, version?.mode ?? 0o644);
     await sync(sessionId, owner, { kind: 'restore' }, path);

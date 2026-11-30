@@ -16,9 +16,11 @@ import {
   chatFileHistory,
   chatTurnReverted,
   compareChatFileVersions,
+  deleteChatFiles,
   editChatFileHistory,
   endChatTool,
   flushChatFiles,
+  hasPendingChatFiles,
   freezeChatTurn,
   listChatFileHistory,
   openChatWindow,
@@ -253,7 +255,7 @@ it('子 Agent 的改动记在子会话名下，并随主轮次一起撤销', asy
     before: 'v1',
     after: 'child',
   });
-  expect(await chatFileHistory(id, 'share/kept.md')).toHaveLength(1);
+  expect(await chatFileHistory(id, 'share/kept.md')).toHaveLength(2);
   expect(await sources(id, 'kept.md')).toEqual(['user', `agent:${child}`]);
   await revertChatTurns(id, [turnId]);
   expect(read(id, 'kept.md')).toBe('v1');
@@ -339,7 +341,11 @@ it('分支拷贝下一轮开始前的文件状态，并能在新会话撤销继�
 
   const latest = randomUUID();
   await branchChatFiles(source, latest, 'entry', []);
+  await deleteChatFiles(source);
   expect(read(latest, 'notes/a.md')).toBe('second');
+  const [firstVersion] = await chatFileHistory(latest, 'share/notes/a.md');
+  const snapshot = await readChatFileSnapshot(latest, 'share/notes/a.md', firstVersion!.event.id);
+  expect(Buffer.from(snapshot.bytes!).toString('utf8')).toBe('first');
   write(latest, 'notes/a.md', 'first');
   await revertChatTurns(latest, [first]);
   expect(read(latest, 'notes/a.md')).toBeNull();
@@ -349,6 +355,7 @@ it('重启后从版本库读回归属与历史，大文件只记录元数据', a
   const id = randomUUID();
   const turnId = randomUUID();
   write(id, 'kept.md', 'v1');
+  write(id, 'other.md', 'v1');
   await startChatTurn(id, turnId);
   await runCommand(id, agent(id, turnId), () => {
     write(id, 'kept.md', 'model');
@@ -360,6 +367,13 @@ it('重启后从版本库读回归属与历史，大文件只记录元数据', a
   vi.resetModules();
   (await import('../../../src/core/ports')).provideHostPorts(ports);
   const restarted = await import('../../../src/core/agent/chat-files');
+  const [original] = await restarted.chatFileHistory(id, 'share/kept.md');
+  const [other] = await restarted.chatFileHistory(id, 'share/other.md');
+  expect(original!.event.id).toBe(other!.event.id);
+  expect(await restarted.readChatFileSnapshot(id, 'share/other.md', other!.event.id)).toEqual({
+    bytes: new Uint8Array(Buffer.from('v1')),
+    exists: true,
+  });
   const history = await restarted.chatFileHistory(id, 'share/large.bin');
   expect(history.map(({ event }) => event.source.kind)).toEqual(['agent']);
   expect(history[0]!.change.after?.stored).toBe(false);
@@ -371,23 +385,39 @@ it('重启后从版本库读回归属与历史，大文件只记录元数据', a
   expect(read(id, 'large.bin')).toBeNull();
 });
 
-it('一批写入失败后丢弃这批记录，后续读取与记录照常进行', async () => {
+it('一批写入失败时保留版本和归属，恢复写入后可撤销', async () => {
   const id = randomUUID();
   const turnId = randomUUID();
   write(id, 'a.md', 'v1');
   await chatFileHistory(id, 'share/a.md');
   await flushChatFiles();
-  const objects = join(hostPorts().paths.userData(), 'chat-files', id, '.git', 'objects');
-  renameSync(objects, `${objects}.bak`);
-  writeFileSync(objects, '');
+  const pendingEntries = join(
+    hostPorts().paths.userData(),
+    'chat-local-history',
+    id,
+    'events.json.tmp',
+  );
+  mkdirSync(pendingEntries);
   await startChatTurn(id, turnId);
-  await runCommand(id, agent(id, turnId), () => write(id, 'a.md', 'lost'));
-  expect(await sources(id, 'a.md')).toEqual(['user']);
-  rmSync(objects);
-  renameSync(`${objects}.bak`, objects);
-
   await runCommand(id, agent(id, turnId), () => write(id, 'a.md', 'model'));
-  expect(await sources(id, 'a.md')).toEqual(['user', 'user', `agent:${id}`]);
+  expect(await sources(id, 'a.md')).toEqual(['user']);
+  expect(hasPendingChatFiles()).toBe(true);
+  rmdirSync(pendingEntries);
+
+  expect(await sources(id, 'a.md')).toEqual(['user', `agent:${id}`]);
   await revertChatTurns(id, [turnId]);
-  expect(read(id, 'a.md')).toBe('lost');
+  expect(read(id, 'a.md')).toBe('v1');
+});
+
+it('退出保存会等待已排队的用户修改', async () => {
+  const id = randomUUID();
+  await chatFileHistory(id, 'share/a.md');
+  userChatWrite([pathOf(id, 'a.md')], () => write(id, 'a.md', 'last save'));
+
+  expect(hasPendingChatFiles()).toBe(true);
+  await flushChatFiles();
+  const [saved] = await chatFileHistory(id, 'share/a.md');
+  expect(saved?.event.source).toEqual({ kind: 'user' });
+  const snapshot = await readChatFileSnapshot(id, 'share/a.md', saved!.event.id);
+  expect(new TextDecoder().decode(snapshot.bytes!)).toBe('last save');
 });

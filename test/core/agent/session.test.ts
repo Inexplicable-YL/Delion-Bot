@@ -299,7 +299,7 @@ it('用户停止仍冻结已产生的文件，并在删除会话时清理快照'
   });
   await deleteSession(chat.sessionId!);
   expect(existsSync(join(state.root, 'chat-changes', chat.sessionId!))).toBe(false);
-  expect(existsSync(join(state.root, 'chat-files', chat.sessionId!))).toBe(false);
+  expect(existsSync(join(state.root, 'chat-local-history', chat.sessionId!))).toBe(false);
 });
 
 it('远程会话的轮次改动快照标记为不可用', async () => {
