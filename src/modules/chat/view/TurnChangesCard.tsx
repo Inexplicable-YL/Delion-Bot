@@ -1,10 +1,14 @@
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowUturnLeftIcon as Undo,
   CodeBracketIcon as CodeXml,
   FolderOpenIcon as FolderOpen,
 } from '@heroicons/react/24/outline';
 import type { FileChangeSummary } from '../../../core/protocol/agent';
 import { ChangedFile, ChangesCard } from '../../../ui/agent/Changes';
+import { Button } from '../../../ui/Button';
+import { ConfirmDialog } from '../../../ui/Dialog';
 import { showToast } from '../../../ui/Toast';
 import { agentClient, chatClient } from './client';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -63,6 +67,55 @@ function TurnFileRow({
   );
 }
 
+function TurnRevertAction({
+  sessionId,
+  turnId,
+  fileCount,
+}: {
+  sessionId: string;
+  turnId: string;
+  fileCount: number;
+}) {
+  const queryClient = useQueryClient();
+  const queryKey = ['chat', 'turn-revert', sessionId, turnId];
+  const { data: state } = useQuery({
+    queryKey,
+    queryFn: () => chatClient.turnRevertState({ sessionId, turnId }),
+    enabled: Boolean(window.delionBot),
+  });
+  const [confirming, setConfirming] = useState(false);
+  const revert = useMutation({
+    mutationFn: () => chatClient.revertTurn({ sessionId, turnId }),
+    onSuccess: () => queryClient.setQueryData(queryKey, 'reverted'),
+    onError: (cause) =>
+      showToast({ variant: 'error', title: '撤销失败', description: errorMessage(cause) }),
+    onSettled: () => setConfirming(false),
+  });
+  if (state === 'reverted')
+    return <span className="shrink-0 px-2.5 text-ui-body text-ink-2">已撤销</span>;
+  if (state !== 'available') return null;
+  return (
+    <>
+      <Button onClick={() => setConfirming(true)} size="sm" variant="ghost">
+        撤销
+        <Undo />
+      </Button>
+      <ConfirmDialog
+        busy={revert.isPending}
+        confirmLabel="撤销"
+        description={`${fileCount} 个文件将恢复到本轮改动前的内容。之后仍可在文件时间线中还原。`}
+        destructive
+        onConfirm={() => revert.mutate()}
+        onOpenChange={(open) => {
+          if (!open && !revert.isPending) setConfirming(false);
+        }}
+        open={confirming}
+        title="撤销本轮改动？"
+      />
+    </>
+  );
+}
+
 export function TurnChangesCard({
   sessionId,
   turnId,
@@ -89,6 +142,9 @@ export function TurnChangesCard({
   );
   return (
     <ChangesCard
+      action={
+        <TurnRevertAction fileCount={record.files.length} sessionId={sessionId} turnId={turnId} />
+      }
       counts={total}
       defaultOpen={defaultOpen}
       fileCount={record.files.length}

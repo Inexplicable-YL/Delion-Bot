@@ -747,6 +747,22 @@ const ofTurns = (source: ChangeSource, turnIds: ReadonlySet<string>) =>
   (turnIds.has(source.turnId) ||
     (source.parentTurnId !== undefined && turnIds.has(source.parentTurnId)));
 
+function sharedTurnChanges(events: Pick<ChangeEvent, 'source' | 'changes'>[], turnId: string) {
+  const net = new Map<string, FileChange>();
+  const turnIds = new Set([turnId]);
+  for (const event of events)
+    if (ofTurns(event.source, turnIds))
+      for (const change of event.changes)
+        if (change.path.startsWith('share/')) {
+          const previous = net.get(change.path);
+          net.set(change.path, {
+            ...change,
+            before: previous ? previous.before : change.before,
+          });
+        }
+  return [...net.values()].filter(({ before, after }) => before?.oid !== after?.oid);
+}
+
 export async function freezeChatTurn(
   ownerId: string,
   sessionId: string,
@@ -761,20 +777,8 @@ export async function freezeChatTurn(
     try {
       await serialized(ownerId, async (owner) => {
         await owner.flushing;
-        const net = new Map<string, FileChange>();
-        const turnIds = new Set([turnId]);
         const events = owner.openEvent ? [...owner.events, owner.openEvent] : owner.events;
-        for (const event of events)
-          if (ofTurns(event.source, turnIds))
-            for (const change of event.changes)
-              if (change.path.startsWith('share/')) {
-                const previous = net.get(change.path);
-                net.set(change.path, {
-                  ...change,
-                  before: previous ? previous.before : change.before,
-                });
-              }
-        const changed = [...net.values()].filter(({ before, after }) => before?.oid !== after?.oid);
+        const changed = sharedTurnChanges(events, turnId);
         const blobs = await readBlobs(ownerId, owner, versionOids(changed));
         for (const change of changed)
           files.push({
@@ -850,19 +854,62 @@ export function revertChatTurns(sessionId: string, turnIds: string[]) {
         else state.delete(change.path);
       }
     }
-    const blobs = await readBlobs(
+    await restoreVersions(sessionId, owner, restored);
+    await sync(sessionId, owner, { kind: 'revert', turnIds });
+  });
+}
+
+async function restoreVersions(
+  sessionId: string,
+  owner: Owner,
+  versions: ReadonlyMap<string, FileVersion | null>,
+) {
+  const blobs = await readBlobs(
+    sessionId,
+    owner,
+    [...versions.values()].flatMap((version) => (version ? [version.oid] : [])),
+  );
+  for (const [path, version] of versions)
+    await restore(
+      sessionId,
+      path,
+      version ? blobs.get(version.oid)! : null,
+      version?.mode ?? 0o644,
+    );
+}
+
+const turnReverted = (owner: Owner, turnId: string) =>
+  owner.events.some(({ source }) => source.kind === 'revert' && source.turnIds.includes(turnId));
+
+export function chatTurnReverted(sessionId: string, turnId: string) {
+  return serialized(sessionId, async (owner) => {
+    await flushed(sessionId, owner);
+    return turnReverted(owner, turnId);
+  });
+}
+
+export function revertChatTurn(sessionId: string, turnId: string) {
+  return serialized(sessionId, async (owner) => {
+    await syncCurrent(sessionId, owner);
+    await flushed(sessionId, owner);
+    if (turnReverted(owner, turnId)) throw new Error('本轮改动已撤销');
+    const changes = sharedTurnChanges(owner.events, turnId);
+    if (!changes.length) throw new Error('本轮没有可撤销的改动');
+    if (owner.windows.length || changes.some(({ path }) => locked(owner, path)))
+      throw new Error('文件正在使用，请稍后撤销');
+    const edited = changes.filter(
+      ({ path, after }) => (owner.tree.get(path)?.oid ?? null) !== (after?.oid ?? null),
+    );
+    if (edited.length) throw new Error(`${edited.length} 个文件在本轮之后又有改动，无法撤销`);
+    if (changes.some(({ before }) => before && !before.stored))
+      throw new Error('部分文件超过 5 MiB，未保存原内容，无法撤销');
+    await restoreVersions(
       sessionId,
       owner,
-      [...restored.values()].flatMap((version) => (version ? [version.oid] : [])),
+      new Map(changes.map(({ path, before }) => [path, before])),
     );
-    for (const [path, version] of restored)
-      await restore(
-        sessionId,
-        path,
-        version ? blobs.get(version.oid)! : null,
-        version?.mode ?? 0o644,
-      );
-    await sync(sessionId, owner, { kind: 'revert', turnIds });
+    await sync(sessionId, owner, { kind: 'revert', turnIds: [turnId] });
+    await flushed(sessionId, owner);
   });
 }
 

@@ -189,10 +189,13 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
       key &&
       useNavigationStore
         .getState()
-        .requestDocumentRestore(key, (id) => openTarget(documentTabId(id), options))
+        .requestDocumentRestore(key, (id) => openWorkbenchTarget(documentTabId(id), options))
     )
       return;
-    openTarget(tab, options);
+    const homeSessionId = useSessions.getState().homeSessionId;
+    if (home && homeSessionId)
+      useNavigationStore.getState().openBesideChat(tab, homeSessionId, null);
+    else openTarget(tab, options);
   };
 
   const chatSource: ChatTabSource = {

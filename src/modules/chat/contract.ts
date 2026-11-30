@@ -11,6 +11,7 @@ import { defineContract } from '../../core/protocol/contract';
 
 const sessionId = z.uuid();
 const sessionFile = z.object({ sessionId, path: z.string().min(1).max(32_767) });
+const turnRef = z.object({ sessionId, turnId: z.uuid() });
 const projectId = z.uuid();
 const filePath = z.string().min(1).max(32_767);
 const projectContext = z.object({ instruction: z.string(), files: z.array(filePath) });
@@ -208,6 +209,11 @@ const procedures = {
     output: z.void(),
   },
   restoreFileVersion: { input: sharedFileVersion, output: z.void() },
+  turnRevertState: {
+    input: turnRef,
+    output: z.enum(['unsupported', 'available', 'reverted']),
+  },
+  revertTurn: { input: turnRef, output: z.void() },
   readFileSnapshot: {
     input: sharedFileVersion,
     output: z.object({ bytes: z.instanceof(Uint8Array).nullable(), exists: z.boolean() }),

@@ -4,11 +4,13 @@ import { isAbsolute, normalize } from 'node:path';
 import { readUncommittedChanges, readUncommittedFileChange } from '../../core/agent/changes';
 import { deleteChatCommand, saveChatCommand } from '../../core/agent/chat-commands';
 import {
+  chatTurnReverted,
   compareChatFileVersions,
   editChatFileHistory,
   listChatFileHistory,
   readChatFileSnapshot,
   restoreChatFileVersion,
+  revertChatTurn,
   watchChatFiles,
 } from '../../core/agent/chat-files';
 import { getProjectChatContext, setProjectChatContext } from '../../core/agent/instruction';
@@ -203,6 +205,17 @@ export const chatModule = defineModule({
     restoreFileVersion: ({ sessionId, path, eventId }) => {
       row(sessionId);
       return restoreChatFileVersion(sessionId, path, eventId);
+    },
+    turnRevertState: async ({ sessionId, turnId }) => {
+      const meta = row(sessionId);
+      if (meta.project_id !== null || meta.parent_id) return 'unsupported';
+      return (await chatTurnReverted(sessionId, turnId)) ? 'reverted' : 'available';
+    },
+    revertTurn: ({ sessionId, turnId }) => {
+      const meta = row(sessionId);
+      if (meta.project_id !== null || meta.parent_id) throw new Error('项目会话暂不支持撤销改动');
+      if (live.get(sessionId)?.run) throw new Error('请等待当前回答完成后再撤销');
+      return revertChatTurn(sessionId, turnId);
     },
     readFileSnapshot: ({ sessionId, path, eventId }) => {
       row(sessionId);

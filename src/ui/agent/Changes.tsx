@@ -18,9 +18,9 @@ export type DiffCounts = { added: number; deleted: number };
 
 function DiffCountsLabel({ counts, className }: { counts: DiffCounts; className?: string }) {
   return (
-    <span className={cn('flex gap-1.5 font-mono text-ui-subhead', className)}>
-      {counts.added > 0 && <span className="text-success">+{counts.added}</span>}
-      {counts.deleted > 0 && <span className="text-danger">-{counts.deleted}</span>}
+    <span className={cn('flex gap-1.5 text-ui-subhead tabular-nums', className)}>
+      <span className="text-success">+{counts.added}</span>
+      <span className="text-danger">-{counts.deleted}</span>
     </span>
   );
 }
@@ -30,28 +30,33 @@ export function ChangesCard({
   counts,
   warning,
   defaultOpen = false,
+  action,
   children,
 }: {
   fileCount: number;
   counts?: DiffCounts;
   warning?: string;
   defaultOpen?: boolean;
+  action?: ReactNode;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
     <Card asChild>
       <section aria-label="本轮改动" className="mt-3 text-ui-body">
-        <button
-          aria-expanded={open}
-          className="flex w-full items-center gap-1.5 px-3 py-2 text-left transition-colors duration-base hover:bg-hover"
-          onClick={() => setOpen((value) => !value)}
-          type="button"
-        >
-          <CollapseChevron className="text-ink-2" open={open} />
-          <span className="shrink-0 text-ui-subhead text-ink-2">本轮改动 · {fileCount} 个文件</span>
-          {counts && <DiffCountsLabel className="min-w-0" counts={counts} />}
-        </button>
+        <div className="flex items-center pr-1.5 transition-colors duration-base hover:bg-hover">
+          <button
+            aria-expanded={open}
+            className="flex min-w-0 flex-1 items-center gap-1.5 px-3 py-2 text-left"
+            onClick={() => setOpen((value) => !value)}
+            type="button"
+          >
+            <CollapseChevron className="text-ink-2" open={open} />
+            <span className="shrink-0 text-ui-body text-ink-2">本轮改动 · {fileCount} 个文件</span>
+            {counts && <DiffCountsLabel className="min-w-0" counts={counts} />}
+          </button>
+          {action}
+        </div>
         <Collapse open={open}>
           <ul className="grid border-t border-line">{children}</ul>
           {warning && (
@@ -83,7 +88,7 @@ export function ChangedFile({
   openWith: { key: string; icon: ReactNode; label: string; onSelect: () => void }[];
 }) {
   return (
-    <li className="flex min-w-0 items-center gap-2 px-3 py-1.5" data-turn-file={path}>
+    <li className="flex min-h-10 min-w-0 items-center gap-2 px-3 py-1.5" data-turn-file={path}>
       <FileIcon path={path} />
       <span className="shrink-0 truncate text-ui-body" title={path}>
         {name}
@@ -92,43 +97,45 @@ export function ChangedFile({
         {directory}
       </span>
       {counts && <DiffCountsLabel className="shrink-0" counts={counts} />}
-      {onReview && (
+      {!deleted && onReview && (
         <Button className="shrink-0" onClick={onReview} size="sm" type="button" variant="outline">
           审阅
         </Button>
       )}
-      <div className="flex h-7 shrink-0 items-center rounded-control shadow-hairline">
-        <button
-          className="grid h-full place-items-center rounded-l-control px-2.5 text-ui-subhead text-ink-2 transition-colors duration-base hover:bg-hover hover:text-ink disabled:pointer-events-none disabled:opacity-50"
-          disabled={deleted}
-          onClick={onOpen}
-          title={deleted ? '文件已删除' : '在 Delion Bot 中打开'}
-          type="button"
-        >
-          打开
-        </button>
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <button
-              aria-label="选择打开方式"
-              className="grid h-full w-5 place-items-center rounded-r-control border-l border-line text-ink-2 transition-colors duration-base hover:bg-hover hover:text-ink disabled:pointer-events-none disabled:opacity-50"
-              disabled={deleted}
-              title="选择打开方式"
-              type="button"
-            >
-              <ChevronDown className="size-4" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {openWith.map(({ key, icon, label, onSelect }) => (
-              <DropdownMenuItem key={key} onSelect={onSelect}>
-                {icon}
-                {label}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+      {!deleted && (
+        <div className="flex shrink-0 rounded-full shadow-btn">
+          <Button
+            className="rounded-r-none pr-2 text-ink active:scale-100"
+            onClick={onOpen}
+            size="sm"
+            title="在 Delion Bot 中打开"
+            variant="ghost"
+          >
+            打开
+          </Button>
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                aria-label="选择打开方式"
+                className="rounded-l-none border-l border-line-strong pl-1.5 pr-2 text-ink active:scale-100"
+                size="sm"
+                title="选择打开方式"
+                variant="ghost"
+              >
+                <ChevronDown />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {openWith.map(({ key, icon, label, onSelect }) => (
+                <DropdownMenuItem key={key} onSelect={onSelect}>
+                  {icon}
+                  {label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      )}
     </li>
   );
 }

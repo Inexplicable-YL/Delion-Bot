@@ -98,6 +98,14 @@ describe('打开回复引用的文件', () => {
     expect(groups()[0]?.active).toBe(`preview:${html}`);
   });
 
+  it('从首页打开改动审阅时进入工作台，会话与审阅分到两组', async () => {
+    const reviewTab = 'review:turn';
+    expect(useNavigationStore.getState().openBesideChat(reviewTab, 'session', null)).toBe(true);
+    expect(useNavigationStore.getState()).toMatchObject({ view: 'workbench', projectId: null });
+    await useWorkbenchLayout.getState().init(null);
+    expect(groups().map((group) => group.active)).toEqual(['chat:session', reviewTab]);
+  });
+
   it('首页引用已用条目 ID 打开的文件时复用该标签', async () => {
     useWorkspaceStore.setState({
       workspace: {

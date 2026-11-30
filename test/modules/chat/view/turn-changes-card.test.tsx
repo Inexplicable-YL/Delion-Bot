@@ -19,6 +19,12 @@ const { api, delion } = vi.hoisted(() => {
     ),
     'chat:openInVsCode': vi.fn(async () => {}),
     'chat:revealFile': vi.fn(async () => {}),
+    'chat:turnRevertState': vi.fn<
+      (input: { sessionId: string; turnId: string }) => Promise<string>
+    >(async () => 'unsupported'),
+    'chat:revertTurn': vi.fn<(input: { sessionId: string; turnId: string }) => Promise<void>>(
+      async () => {},
+    ),
   };
   const delion = {
     bridge: {
@@ -95,7 +101,7 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-it('审阅与打开按解析出的标签键落位，已删除文件的打开被禁用', async () => {
+it('审阅与打开按解析出的标签键落位，已删除文件不提供审阅和打开', async () => {
   const turn = turnFixture({
     files: [
       { path: 'src/app.ts', status: 'modified', beforeBytes: 1, afterBytes: 2, textDiff: true },
@@ -121,8 +127,26 @@ it('审阅与打开按解析出的标签键落位，已删除文件的打开被�
     aside: true,
   });
 
-  const deletedOpen = host.querySelector<HTMLButtonElement>('[title="文件已删除"]')!;
-  expect(deletedOpen.disabled).toBe(true);
+  expect(host.querySelector('[data-turn-file="gone.log"] button')).toBeNull();
+});
+
+it('确认后撤销本轮改动，并显示已撤销', async () => {
+  const turn = turnFixture();
+  api['agent:read-turn-changes'].mockResolvedValue(turn);
+  api['chat:turnRevertState'].mockResolvedValue('available');
+  await renderCard(sessionId, turn.turnId);
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+  const undo = [...host.querySelectorAll('button')].find((button) => button.textContent === '撤销');
+  await act(async () => undo!.click());
+  expect(api['chat:revertTurn']).not.toHaveBeenCalled();
+  const confirm = [...document.querySelectorAll('[role="alertdialog"] button')].find(
+    (button) => button.textContent === '撤销',
+  );
+  await act(async () => (confirm as HTMLButtonElement).click());
+
+  expect(api['chat:revertTurn']).toHaveBeenCalledWith({ sessionId, turnId: turn.turnId });
+  expect(host.textContent).toContain('已撤销');
 });
 
 it('非最后一个回复的改动卡片默认折叠', async () => {

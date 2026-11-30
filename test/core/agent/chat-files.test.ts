@@ -14,6 +14,7 @@ import {
   beginChatTool,
   branchChatFiles,
   chatFileHistory,
+  chatTurnReverted,
   compareChatFileVersions,
   editChatFileHistory,
   endChatTool,
@@ -24,6 +25,7 @@ import {
   readChatFileSnapshot,
   readChatFileVersion,
   restoreChatFileVersion,
+  revertChatTurn,
   revertChatTurns,
   startChatTurn,
   userChatWrite,
@@ -280,6 +282,45 @@ it('重试只撤销模型改动，保留用户之后对同一文件的修改', a
   expect(read(id, 'created.md')).toBeNull();
   expect(read(id, 'removed.md')).toBe('v1');
   expect(await sources(id, 'edited.md')).toEqual(['user', `agent:${id}`, 'user']);
+});
+
+it('撤销单轮改动时恢复改动前的共享文件，并记为已撤销', async () => {
+  const id = randomUUID();
+  const turnId = randomUUID();
+  write(id, 'kept.md', 'v1');
+  write(id, 'removed.md', 'v1');
+  await startChatTurn(id, turnId);
+  await runCommand(id, agent(id, turnId), () => {
+    write(id, 'kept.md', 'model');
+    write(id, 'created.md', 'model');
+    rmSync(pathOf(id, 'removed.md'));
+  });
+
+  expect(await chatTurnReverted(id, turnId)).toBe(false);
+  await revertChatTurn(id, turnId);
+
+  expect([read(id, 'kept.md'), read(id, 'created.md'), read(id, 'removed.md')]).toEqual([
+    'v1',
+    null,
+    'v1',
+  ]);
+  expect(await chatTurnReverted(id, turnId)).toBe(true);
+  await expect(revertChatTurn(id, turnId)).rejects.toThrow('已撤销');
+});
+
+it('本轮之后文件又被修改时拒绝撤销，不改动任何文件', async () => {
+  const id = randomUUID();
+  const turnId = randomUUID();
+  await startChatTurn(id, turnId);
+  await runCommand(id, agent(id, turnId), () => {
+    write(id, 'kept.md', 'model');
+    write(id, 'edited.md', 'model');
+  });
+  write(id, 'edited.md', 'user');
+
+  await expect(revertChatTurn(id, turnId)).rejects.toThrow('1 个文件');
+  expect([read(id, 'kept.md'), read(id, 'edited.md')]).toEqual(['model', 'user']);
+  expect(await chatTurnReverted(id, turnId)).toBe(false);
 });
 
 it('分支拷贝下一轮开始前的文件状态，并能在新会话撤销继承的轮次', async () => {

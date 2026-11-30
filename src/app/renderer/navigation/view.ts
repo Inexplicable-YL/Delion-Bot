@@ -65,6 +65,7 @@ interface NavigationState {
   openChatTab(sessionId: string, projectId: string | null): boolean;
   openDocument(key: string, options?: { keep?: boolean }): boolean;
   openReplyFile(key: string, sessionId: string, projectId: string | null): boolean;
+  openBesideChat(tabId: TabId, sessionId: string, projectId: string | null): boolean;
   openTerminal(projectId: string): boolean;
   openSettings(section?: SettingsSectionId): boolean;
   newProject(): boolean;
@@ -164,6 +165,19 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
     } else if (!get().navigate('workbench')) return false;
     useWorkbenchLayout.getState().reveal(tabId, projectId, keep, afterReveal);
     return true;
+  };
+  const revealBesideChat = (
+    sessionId: string,
+    projectId: string | null,
+    openBeside: () => void,
+  ): boolean => {
+    const opened = revealInProject(`chat:${sessionId}`, projectId, false, () => {
+      const layout = useWorkbenchLayout.getState();
+      if (layout.maximized) layout.setMaximized(null);
+      openBeside();
+    });
+    if (opened) useWorkbenchLayout.setState({ explorerAutoCollapsed: true });
+    return opened;
   };
   return {
     view: 'home',
@@ -363,14 +377,13 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
         return false;
       if (get().view === 'workbench')
         return openExistingReplyFile(key) || revealInProject(documentTabId(key), get().projectId);
-      const opened = revealInProject(`chat:${sessionId}`, projectId, false, () => {
-        const layout = useWorkbenchLayout.getState();
-        if (layout.maximized) layout.setMaximized(null);
+      return revealBesideChat(sessionId, projectId, () => {
         if (!openExistingReplyFile(key)) openTarget(documentTabId(key), { aside: true });
       });
-      if (opened) useWorkbenchLayout.setState({ explorerAutoCollapsed: true });
-      return opened;
     },
+
+    openBesideChat: (tabId, sessionId, projectId) =>
+      revealBesideChat(sessionId, projectId, () => openTarget(tabId, { aside: true })),
     openTerminal: (projectId) => revealInProject(`terminal:${projectId}`, projectId),
 
     openSettings: (section) => {
