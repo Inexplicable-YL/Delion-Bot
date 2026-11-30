@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   bridge: vi.fn(() => ({ url: 'http://127.0.0.1:9/', token: 'token', close() {} })),
   scopedCommand: vi.fn(),
   scopedFile: vi.fn(),
+  executeDomain: vi.fn(async () => ({})),
   remoteExec: vi.fn(),
   writeRemoteFile: vi.fn(),
   disabledTools: vi.fn(() => new Set<string>()),
@@ -45,6 +46,7 @@ vi.mock('../../../../src/core/capabilities/mcp', () => ({
 vi.mock('../../../../src/core/capabilities/command-server', () => ({
   COMMAND_BRIDGE: 'delion() { :; }',
   startDomainBridge: () => state.bridge(),
+  executeDomainCommand: state.executeDomain,
 }));
 vi.mock('../../../../src/core/capabilities/tools', () => ({
   readDisabledTools: state.disabledTools,
@@ -982,6 +984,30 @@ describe('受限普通对话', () => {
     expect(childPlan).toMatchObject({ mode: 'auto-approval', piCwd: '/privacy' });
     expect(parentRoots[1]?.host).toBe(realpathSync(share));
     expect(scopedDirectories(row(child))).toEqual(parentRoots);
+  });
+
+  it('Delion 命令里的 /privacy 引用换成本会话的宿主路径', async () => {
+    database();
+    const id = insertSession(null);
+    writePermissionMode(id, 'read-only');
+    const { customTools } = await agentEnvironment().sessionOptions(null, '/privacy', {
+      sessionId: id,
+    });
+    mkdirSync(join(chatSessionDirectory(id), 'uploads'));
+    writeFileSync(join(chatSessionDirectory(id), 'uploads', '汇报.pdf'), '');
+    const ref = { type: 'workspace', id: '/privacy/uploads/汇报.pdf' };
+    await customTools
+      .find(({ name }) => name === 'delion')!
+      .execute(
+        'call',
+        { command: 'read_resource', input: { ref } },
+        undefined,
+        undefined,
+        {} as never,
+      );
+    expect(state.executeDomain).toHaveBeenCalledWith('read_resource', {
+      ref: { ...ref, id: join(realpathSync(chatSessionDirectory(id)), 'uploads', '汇报.pdf') },
+    });
   });
 
   it('只读模式提供读取工具并保持会话路径虚拟化', async () => {

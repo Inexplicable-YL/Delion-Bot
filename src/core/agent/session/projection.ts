@@ -76,7 +76,7 @@ const META_SUFFIX = '</delion-meta>\n';
 
 type UserMessageMeta = Omit<Partial<ChatMessage>, 'attachments'> & {
   body?: string;
-  attachments?: { id?: string; name: string }[];
+  attachments?: { id?: string; name: string; path?: string }[];
 };
 
 export const encodeMeta = (meta: UserMessageMeta & { turnId: string }) =>

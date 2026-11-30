@@ -1,4 +1,4 @@
-import { createWriteStream } from 'node:fs';
+import { createWriteStream, existsSync } from 'node:fs';
 import { mkdtemp, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -16,8 +16,10 @@ import {
   sourcesBlock,
   TEXT_ATTACHMENT_END,
   textAttachmentStart,
+  uploadsBlock,
 } from './session/prompt';
-import { row } from './session/store';
+import { chatReferencePath } from './session/files';
+import { row, type SessionRow } from './session/store';
 import { hostPorts, type ClientHandle } from '../ports';
 
 const imageExtensions: Record<string, string> = {
@@ -71,10 +73,10 @@ function safeArchiveName(name: string) {
 }
 
 export async function exportSession(id: string, owner: ClientHandle | null) {
-  const { title } = row(id);
+  const session = row(id);
   const filePath = await hostPorts().desktop.pickSavePath(owner, {
     title: '导出会话',
-    defaultPath: 'Delion Bot - ' + (safeName(title) || '会话') + '.zip',
+    defaultPath: 'Delion Bot - ' + (safeName(session.title) || '会话') + '.zip',
     extension: 'zip',
   });
   if (!filePath) return { saved: false, missing: [] };
@@ -86,7 +88,7 @@ export async function exportSession(id: string, owner: ClientHandle | null) {
   const staging = await mkdtemp(join(dirname(filePath), '.delion-export-'));
   const temporaryZip = join(staging, 'session.zip');
   try {
-    const missing = await writeSessionArchive(temporaryZip, title, branch);
+    const missing = await writeSessionArchive(temporaryZip, session, branch);
     await rename(temporaryZip, filePath);
     return { saved: true, missing };
   } finally {
@@ -96,12 +98,12 @@ export async function exportSession(id: string, owner: ClientHandle | null) {
 
 async function writeSessionArchive(
   path: string,
-  title: string,
+  session: SessionRow,
   branch: Awaited<ReturnType<typeof sessionExportBranch>>,
 ) {
   const missing: string[] = [];
   const zip = new ZipFile();
-  const records: unknown[] = [{ type: 'session', version: 1, title }];
+  const records: unknown[] = [{ type: 'session', version: 1, title: session.title }];
   let fileNumber = 0;
   let imageNumber = 0;
   const addImage = (image: ImageContent, name?: string) => {
@@ -131,9 +133,13 @@ async function writeSessionArchive(
         : undefined;
       let embedded = rest.slice(sourcePrefix?.length ?? 0, rest.length - text.length);
       const attachments = meta.attachments ?? [];
-      const files = attachments.map(({ id, name }, index) => {
+      const uploaded = attachments.flatMap(({ path }) => (path ? [path] : []));
+      if (uploaded.length && embedded.startsWith(uploadsBlock(uploaded)))
+        embedded = embedded.slice(uploadsBlock(uploaded).length);
+      const files = attachments.map(({ id, name, path: uploadPath }, index) => {
         const path = 'files/' + ++fileNumber + '-' + safeArchiveName(name);
-        const source = id && chatMediaPath(id);
+        const upload = uploadPath && (chatReferencePath(session, uploadPath) ?? uploadPath);
+        const source = upload && existsSync(upload) ? upload : id && chatMediaPath(id);
         const start = textAttachmentStart(name);
         if (embedded.startsWith(start)) {
           const end = inlineTextEnd(embedded, start.length, attachments[index + 1]?.name);

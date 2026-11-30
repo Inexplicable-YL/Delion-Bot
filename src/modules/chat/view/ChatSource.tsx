@@ -5,6 +5,7 @@ export type ReferenceEntry = { key: string; title: string };
 
 export interface ReferenceSource {
   Entries: ComponentType<{
+    sessionId: string | null;
     projectId: string | null;
     cwd: string | null;
     children: (entries: ReferenceEntry[]) => ReactNode;

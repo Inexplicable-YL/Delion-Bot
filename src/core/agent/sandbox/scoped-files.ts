@@ -34,7 +34,7 @@ type Action = Exclude<ScopedFileOperation['action'], 'stat' | 'create' | 'read'>
 
 const virtualRoot = /^\/(privacy|share|project|command-output)(?:\/|$)/;
 const commandOutputPath = /^\/command-output\/([a-f0-9-]{36}\.log)$/;
-const windowsDevice = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i;
+export const windowsDevice = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i;
 const sensitiveName =
   /^(?:\.git|git~\d+|\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.config|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.password-store|\.vault-token|\.env(?:\..*)?|\.delion-bot|appdata|\$recycle\.bin|system volume information|ntuser\.dat(?:[.{].*)?|delion-command[-.].*|.*\.(?:key|pem|pfx|p12|kdbx))$/i;
 

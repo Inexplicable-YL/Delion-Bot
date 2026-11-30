@@ -26,12 +26,15 @@ const REMOTE_REFERENCE_LIMIT = 3000;
 
 function watchWorkspace(state: WorkspaceState) {
   const shareRoot = join(state.directory, 'chat-share');
+  const privacyRoot = join(state.directory, 'chat-sessions');
   try {
     mkdirSync(shareRoot, { recursive: true });
+    mkdirSync(privacyRoot, { recursive: true });
   } catch {}
   const roots = new Set([
     join(state.directory, 'workspace'),
     shareRoot,
+    privacyRoot,
     ...state.entries
       .filter((item) => item.parentId === null && item.path && !item.remoteId)
       .map((item) =>
@@ -66,6 +69,7 @@ function watchWorkspace(state: WorkspaceState) {
           (basename(String(file)) === '.gitignore' ||
             /\.git[\\/]info[\\/]exclude$/.test(String(file)));
         if (event === 'change' && !ignoreRules) return;
+        if (root === privacyRoot && String(file).split(/[\\/]/)[1] !== 'uploads') return;
         if (
           file &&
           !ignoreRules &&

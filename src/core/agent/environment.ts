@@ -43,6 +43,7 @@ import { downloadTool, scopedFileTools, scopedProjectInstructions } from './sand
 import { sandboxCommandTool } from './sandbox/local-command';
 import { scopedProjectSkills, scopedSkillTool } from './sandbox/skill-tool';
 import { CommandOutput } from './sandbox/command-output';
+import { chatReferencePath } from './session/files';
 import { chatSessionDirectory, chatShareDirectory, row, workspaceRoot } from './session/store';
 
 let bridge: ReturnType<typeof startDomainBridge> | undefined;
@@ -364,8 +365,22 @@ function domainTool(
           details: undefined,
           isError: true,
         };
+      const ref = (input as { ref?: { type?: unknown; id?: unknown } }).ref;
+      const chatPath =
+        ref?.type === 'workspace' && typeof ref.id === 'string'
+          ? chatReferencePath(row(session), ref.id)
+          : null;
       const capture = new CommandOutput(session);
-      capture.append(Buffer.from(JSON.stringify(await executeDomainCommand(command, input))));
+      capture.append(
+        Buffer.from(
+          JSON.stringify(
+            await executeDomainCommand(
+              command,
+              chatPath ? { ...input, ref: { ...ref, id: chatPath } } : input,
+            ),
+          ),
+        ),
+      );
       const { output, ...metadata } = await capture.result(redactModelPaths(directories));
       return metadata.full_output_path || metadata.output_truncated
         ? text({ output, ...metadata })

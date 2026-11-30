@@ -133,49 +133,28 @@ describe('referenceCandidates（@ 候选范围）', () => {
   });
 });
 
-describe('referenceCandidates（通用池并入资料根目录）', () => {
-  const file = (path: string, kind: WorkspaceEntry['kind'] = 'file'): WorkspaceEntry => ({
+describe('referenceEntryCandidates（随聊只提供 /share）', () => {
+  const file = (path: string): WorkspaceEntry => ({
     id: path,
     parentId: null,
     name: path.split('/').pop()!,
-    kind,
+    kind: 'file',
     sourceId: null,
     path,
     updatedAt: '2026-10-09T00:00:00.000Z',
   });
-  const workspace = '/data/Delion Bot/workspace';
-  const privateDirectory = '/data/Delion Bot/chat-sessions/s1';
+  const share = '/data/Delion Bot/chat-share/s1';
 
-  it('资料根目录下的文件进候选，title 相对资料根目录；资料里项目的文件不进', () => {
+  it('只列共享目录里的文件，资料库和私有目录的文件不进候选', () => {
     const entries = [
-      file(`${workspace}/笔记.md`),
-      file(`${workspace}/课程/大纲.md`),
-      file(`${workspace}/repo`, 'project'),
-      file(`${workspace}/repo/src/main.ts`),
+      file(`${share}/报告.md`),
+      file(`${share}/notes/草稿.md`),
+      file('/data/Delion Bot/workspace/笔记.md'),
+      file('/data/Delion Bot/chat-sessions/s1/私有.md'),
     ];
-    expect(referenceCandidates(entries, privateDirectory, null, workspace)).toEqual([
-      ref(`${workspace}/笔记.md`, '笔记.md'),
-      ref(`${workspace}/课程/大纲.md`, '课程/大纲.md'),
-    ]);
-  });
-
-  it('title 冲突时 cwd 下的文件优先', () => {
-    const entries = [file(`${workspace}/notes.md`), file(`${privateDirectory}/notes.md`)];
-    expect(referenceCandidates(entries, privateDirectory, null, workspace)).toEqual([
-      ref(`${privateDirectory}/notes.md`, 'notes.md'),
-    ]);
-  });
-
-  it('项目会话不并入资料根目录', () => {
-    const entries = [file(`${workspace}/笔记.md`)];
-    expect(referenceCandidates(entries, '/data/repo', 'p1', workspace)).toEqual([]);
-  });
-
-  it('referenceEntryCandidates 的通用池按 cwd、资料的顺序合并', () => {
-    const entries = [file(`${workspace}/笔记.md`), file(`${privateDirectory}/草稿.md`)];
-    expect(referenceEntryCandidates(entries, privateDirectory, null, null, [], workspace)).toEqual([
-      ref(`${privateDirectory}/草稿.md`, '草稿.md'),
-      ref(`${workspace}/笔记.md`, '笔记.md'),
+    expect(referenceEntryCandidates(entries, share, null, null, [])).toEqual([
+      ref(`${share}/报告.md`, '报告.md'),
+      ref(`${share}/notes/草稿.md`, 'notes/草稿.md'),
     ]);
   });
 });

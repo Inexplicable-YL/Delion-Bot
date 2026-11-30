@@ -274,7 +274,11 @@ function ChatSessionView({
 
   const ReferenceEntries = referenceSource?.Entries ?? NoReferenceEntries;
   const withReferences = (render: (files: ReferenceEntry[]) => ReactNode) => (
-    <ReferenceEntries projectId={chat?.projectId ?? null} cwd={chat?.cwd ?? null}>
+    <ReferenceEntries
+      cwd={chat?.cwd ?? null}
+      projectId={chat?.projectId ?? null}
+      sessionId={chat?.sessionId ?? null}
+    >
       {render}
     </ReferenceEntries>
   );

@@ -34,6 +34,7 @@ import { closeTabEverywhere, useWorkbenchLayout } from './layout-store';
 import { useShortcuts } from '../shell/shortcuts';
 import { walkGroups } from './layout-schema';
 import { purgeRemovedEntries } from './removed-cleanup';
+import { chatSharePath } from './share-library';
 import { Workbench } from './Workbench';
 import { EntryDialogs } from '../workspace/EntryDialogs';
 import { useEntryDialog } from '../workspace/entry-dialog-store';
@@ -48,7 +49,7 @@ import { ErrorText } from '../../../ui/Alert';
 import { cn } from '../../../ui/cn';
 import { showExplorer, useExplorerVisible } from './ExplorerState';
 import { officeRefOf, opensInApp, sourceOf, sourceOfLink } from '../../views';
-import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
+import { storageJoin, workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { errorMessage } from '../../../core/protocol/contract';
 
 function tabDocumentKey(tabId: TabId | null): string | null {
@@ -62,41 +63,48 @@ function newChatInCurrentPool() {
   void useNavigationStore.getState().newChat(useWorkbenchLayout.getState().projectId);
 }
 
-function useReferenceEntries(projectId: string | null, cwd: string | null) {
+function useReferenceEntries(
+  sessionId: string | null,
+  projectId: string | null,
+  cwd: string | null,
+) {
   const entries = useWorkspaceStore((state) => state.workspace.entries);
   const remote = entries.find((item) => item.id === projectId)?.remoteId;
   const remoteEntries = useRemoteReferences(remote ? projectId : null);
-  const localFiles = useLocalReferences(remote ? null : cwd);
-  const workspaceDirectory = useWorkspaceStore((state) => state.workspace.directory);
-  const workspaceRoot =
-    projectId === null && !remote && workspaceDirectory
-      ? `${workspaceDirectory}${workspaceDirectory.includes('\\') ? '\\' : '/'}workspace`
-      : null;
-  const workspaceFiles = useLocalReferences(workspaceRoot);
-  return referenceEntryCandidates(
-    [
-      ...new Map(
-        [...entries, ...localFiles, ...workspaceFiles].map((item) => [item.id, item]),
-      ).values(),
-    ],
-    cwd,
-    projectId,
-    remote,
-    remoteEntries,
-    workspaceRoot,
-  );
+  const directory = useWorkspaceStore((state) => state.workspace.directory);
+  const chat = projectId === null && sessionId && directory ? { directory, sessionId } : null;
+  const root = chat
+    ? chatSharePath(chat.directory, chat.sessionId)
+    : projectId === null
+      ? null
+      : cwd;
+  const privacy = chat && storageJoin(chat.directory, 'chat-sessions', chat.sessionId);
+  const localFiles = useLocalReferences(remote ? null : root);
+  const uploads = useLocalReferences(privacy && storageJoin(privacy, 'uploads'));
+  return [
+    ...referenceEntryCandidates(
+      [...new Map([...entries, ...localFiles].map((item) => [item.id, item])).values()],
+      root,
+      projectId,
+      remote,
+      remoteEntries,
+    ),
+    ...referenceEntryCandidates(uploads, privacy, null, null, []),
+  ];
 }
 
 function ReferenceEntries({
+  sessionId,
   projectId,
   cwd,
   children,
 }: {
+  sessionId: string | null;
   projectId: string | null;
   cwd: string | null;
   children: (entries: ReferenceEntry[]) => ReactNode;
 }) {
-  return children(useReferenceEntries(projectId, cwd));
+  return children(useReferenceEntries(sessionId, projectId, cwd));
 }
 
 const referenceSource: ReferenceSource = {

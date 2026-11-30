@@ -365,29 +365,54 @@ it('模型请求不等目录快照，工具执行前才等它拍完', async () =
   expect(await listSessionTurnChanges(chat.sessionId!)).toMatchObject([{ state: 'complete' }]);
 });
 
-it('sends document-only messages as file references instead of decoding binary bytes into the prompt', async () => {
+it('普通聊天的附件存入 /privacy/uploads，以引用发给模型而不内联内容', async () => {
   state.configured = true;
   const bytes = Buffer.from([80, 75, 3, 4, 255, 0]);
-  const document = stageChatMedia('汇报.pptx.pptx', bytes);
+  const document = stageChatMedia('汇报.pptx', bytes);
+  const note = stageChatMedia('notes.txt', Buffer.from('附件正文'));
+  const chat = await newSession(null);
+  const response = await askSession(chat.sessionId!, {
+    text: '',
+    attachments: [document.id, note.id],
+    context: [],
+    comments: [],
+  });
+  expect(state.prompts[0]).toContain('- /privacy/uploads/汇报.pptx\n- /privacy/uploads/notes.txt');
+  expect(state.prompts[0]).toContain('document-reading skill');
+  expect(state.prompts[0]).not.toContain('附件正文');
+  expect(state.prompts[0]).not.toContain(bytes.toString('utf8'));
+  expect(response.messages[0]).toMatchObject({
+    role: 'user',
+    attachments: [{ name: document.name }, { name: note.name }],
+  });
+  const uploads = join(chat.cwd!, 'uploads');
+  expect(readFileSync(join(uploads, '汇报.pptx')).equals(bytes)).toBe(true);
+  expect(readFileSync(join(uploads, 'notes.txt'), 'utf8')).toBe('附件正文');
+  expect(() => readChatAttachment(document.id)).toThrow('不存在');
+});
+
+it('项目会话的文档附件仍以原文件引用发送', async () => {
+  state.configured = true;
+  const projectId = crypto.randomUUID();
+  const directory = join(state.root, 'project');
+  mkdirSync(directory);
+  state
+    .db!.prepare(
+      "INSERT INTO workspace_entries (id, name, kind, local_path, updated_at) VALUES (?, 'project', 'project', ?, 'now')",
+    )
+    .run(projectId, directory);
+  const document = stageChatMedia('汇报.pptx', Buffer.from([80, 75, 3, 4, 255, 0]));
   const attachment = readChatAttachment(document.id);
   if (!('path' in attachment)) throw new Error('expected document file');
-  const chat = await newSession(null);
-  writePermissionMode(chat.sessionId!, 'full');
-  const response = await askSession(chat.sessionId!, {
+  const chat = await newSession(projectId);
+  await askSession(chat.sessionId!, {
     text: '',
     attachments: [document.id],
     context: [],
     comments: [],
   });
-  expect(state.prompts[0]).toContain('document-reading skill');
   expect(state.prompts[0]).toContain(JSON.stringify(attachment.path));
-  expect(state.prompts[0]).not.toContain(bytes.toString('utf8'));
-  expect(response.messages[0]).toMatchObject({
-    role: 'user',
-    attachments: [{ name: document.name, id: document.id }],
-  });
-  expect(readFileSync(attachment.path).equals(bytes)).toBe(true);
-  expect(() => readChatAttachment(document.id)).toThrow('不存在');
+  expect(existsSync(join(directory, 'uploads'))).toBe(false);
 });
 
 it('文档附件按会话归属判断远程：本地路径落在远程项目根下也照常发送', async () => {

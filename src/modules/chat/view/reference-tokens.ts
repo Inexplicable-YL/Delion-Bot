@@ -154,26 +154,24 @@ export function referenceCandidates(
   entries: WorkspaceEntry[],
   cwd: string | null,
   projectId: string | null,
-  workspaceRoot: string | null = null,
 ): ChatReference[] {
   if (!cwd) return [];
-  const general = projectId === null;
-  const foreign = general
-    ? entries.filter((entry) => entry.kind === 'project' && entry.path).map((entry) => entry.path!)
-    : [];
-  const roots = general && workspaceRoot ? [cwd, workspaceRoot] : [cwd];
+  const foreign =
+    projectId === null
+      ? entries
+          .filter((entry) => entry.kind === 'project' && entry.path)
+          .map((entry) => entry.path!)
+      : [];
   const seen = new Set<string>();
   const refs: ChatReference[] = [];
-  for (const root of roots) {
-    for (const entry of entries) {
-      const path = entry.path;
-      if (!path || entry.kind === 'folder' || entry.kind === 'project') continue;
-      const title = relativeTo(path, root);
-      if (title === null || seen.has(title)) continue;
-      if (foreign.some((project) => relativeTo(path, project) !== null)) continue;
-      seen.add(title);
-      refs.push({ key: path, title });
-    }
+  for (const entry of entries) {
+    const path = entry.path;
+    if (!path || entry.kind === 'folder' || entry.kind === 'project') continue;
+    const title = relativeTo(path, cwd);
+    if (title === null || seen.has(title)) continue;
+    if (foreign.some((project) => relativeTo(path, project) !== null)) continue;
+    seen.add(title);
+    refs.push({ key: path, title });
   }
   return refs;
 }
@@ -184,8 +182,7 @@ export function referenceEntryCandidates(
   projectId: string | null,
   remote: string | null | undefined,
   remoteEntries: ChatReference[],
-  workspaceRoot: string | null = null,
 ): ChatReference[] {
   if (remote) return remoteEntries;
-  return referenceCandidates(entries, cwd, projectId, workspaceRoot);
+  return referenceCandidates(entries, cwd, projectId);
 }
