@@ -244,6 +244,7 @@ app
         nodeIntegration: false,
       },
     });
+    win.webContents.setBackgroundThrottling(false);
     await win.loadFile(join(process.cwd(), 'out/renderer/index.html'), {
       query: { 'smoke-test': '1' },
     });
@@ -289,12 +290,14 @@ app
       { active: null, configured: { composio: false, pipedream: false } },
     );
     await invoke(`await document.fonts.ready;`);
+    const shellMounted = await invoke(
+      `for (let i = 0; i < 50 && !document.querySelector('aside[aria-label="主导航"]'); i++) await new Promise((r) => setTimeout(r, 100));
+       return Boolean(document.querySelector('main') && document.querySelector('aside[aria-label="主导航"]'));`,
+    );
     assert.equal(
-      await invoke(
-        `for (let i = 0; i < 50 && !document.querySelector('aside[aria-label="主导航"]'); i++) await new Promise((r) => setTimeout(r, 100));
-         return Boolean(document.querySelector('main') && document.querySelector('aside[aria-label="主导航"]'));`,
-      ),
+      shellMounted,
       true,
+      shellMounted ? undefined : await invoke('document.body.innerText.slice(0, 1000)'),
     );
     writeFileSync(
       join(process.cwd(), '.tools', 'agent-home.png'),
