@@ -56,8 +56,10 @@ type Captured = { kind: 'file'; state: State | null } | { kind: 'directory' };
 
 type WindowStart =
   | { kind: 'git'; head: string | null; states: Map<string, State | null> }
-  | { kind: 'files'; stats: Map<string, string> }
+  | { kind: 'files'; stats: Map<string, Stats> }
   | { kind: 'none' };
+
+const statKey = (info: Stats | undefined) => info && `${info.size}:${info.mtimeMs}:${info.ctimeMs}`;
 
 const toolEnds = new Map<string, Map<string, () => Promise<void>>>();
 
@@ -200,10 +202,10 @@ async function statFiles(directory: string) {
     .map((path) => slash(relative(directory, resolve(directory, path))))
     .filter(tracked);
   if (paths.length > FILE_LIMIT) throw new Error('项目文件超过 10,000 个，未记录命令改动');
-  const stats = new Map<string, string>();
+  const stats = new Map<string, Stats>();
   for (const path of paths) {
     const info = await lstat(join(directory, path)).catch(notFound);
-    if (info?.isFile()) stats.set(path, `${info.size}:${info.mtimeMs}:${info.ctimeMs}`);
+    if (info?.isFile()) stats.set(path, info);
   }
   return stats;
 }
@@ -225,16 +227,23 @@ async function closeWindow(projectId: string, owner: Owner, actor: AgentActor, s
   const directory = projectDirectory(projectId);
   if (start.kind === 'files') {
     const stats = await statFiles(directory);
-    for (const resource of [...new Set([...start.stats.keys(), ...stats.keys()])].sort())
-      if (!locked(owner, resource) && start.stats.get(resource) !== stats.get(resource))
-        await record(
-          projectId,
-          owner,
-          resource,
-          { kind: 'unknown' },
-          await readState(join(directory, resource)),
-          actor,
-        );
+    for (const resource of [...new Set([...start.stats.keys(), ...stats.keys()])].sort()) {
+      const started = start.stats.get(resource);
+      if (locked(owner, resource) || statKey(started) === statKey(stats.get(resource))) continue;
+      const before: Before = !started
+        ? { kind: 'state', state: null }
+        : owner.histories!.has(resource)
+          ? { kind: 'unknown' }
+          : { kind: 'state', state: stateOf(started, null) };
+      await record(
+        projectId,
+        owner,
+        resource,
+        before,
+        await readState(join(directory, resource)),
+        actor,
+      );
+    }
     return;
   }
   const repository = await repositoryOf(projectId, owner);

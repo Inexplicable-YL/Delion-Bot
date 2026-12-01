@@ -22,7 +22,9 @@ import {
   readProjectCommitFile,
   readProjectFileSnapshot,
   readProjectFileVersion,
+  projectTurnRevertState,
   restoreProjectFileVersion,
+  revertProjectTurn,
   watchProjectHistory,
 } from '../../core/agent/project-history';
 import {
@@ -215,14 +217,19 @@ export const chatModule = defineModule({
     },
     turnRevertState: async ({ sessionId, turnId }) => {
       const meta = row(sessionId);
-      if (meta.project_id !== null || meta.parent_id) return 'unsupported';
-      return (await chatTurnReverted(sessionId, turnId)) ? 'reverted' : 'available';
+      if (meta.parent_id) return 'unsupported';
+      if (meta.project_id === null)
+        return (await chatTurnReverted(sessionId, turnId)) ? 'reverted' : 'available';
+      if (hostPorts().projects.remoteOf(meta.project_id)) return 'unsupported';
+      return projectTurnRevertState(meta.project_id, turnId);
     },
     revertTurn: ({ sessionId, turnId }) => {
       const meta = row(sessionId);
-      if (meta.project_id !== null || meta.parent_id) throw new Error('项目会话暂不支持撤销改动');
+      if (meta.parent_id) throw new Error('子会话不支持撤销改动');
       if (live.get(sessionId)?.run) throw new Error('请等待当前回答完成后再撤销');
-      return revertChatTurn(sessionId, turnId);
+      return meta.project_id === null
+        ? revertChatTurn(sessionId, turnId)
+        : revertProjectTurn(meta.project_id, turnId);
     },
     readFileSnapshot: ({ sessionId, path, eventId }) => {
       row(sessionId);

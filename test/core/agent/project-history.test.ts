@@ -1,14 +1,16 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, expect, it } from 'vitest';
 import { openProjectWindow, userProjectWrite } from '../../../src/core/agent/project-capture';
 import {
   flushProjectFiles,
   projectTimeline,
+  projectTurnRevertState,
   readProjectFileVersion,
   restoreProjectFileVersion,
+  revertProjectTurn,
 } from '../../../src/core/agent/project-history';
 import { hostPorts } from '../../../src/core/ports';
 import { provideTestHostPorts } from '../host-mock';
@@ -155,4 +157,52 @@ it('重命名把历史迁到新路径', async () => {
 
   expect(await local('a.md')).toEqual([]);
   expect(await local('renamed.md')).toEqual(['rename', 'saved']);
+});
+
+it('撤销单轮改动时恢复改动前的项目文件，并记为已撤销', async () => {
+  await save('a.md', 'draft');
+  const close = await openProjectWindow(projectId, agent);
+  write('a.md', 'agent edit');
+  write('b.md', 'agent edit');
+  write('c.md', 'agent created');
+  await close();
+
+  expect(await projectTurnRevertState(projectId, agent.turnId)).toBe('available');
+  await revertProjectTurn(projectId, agent.turnId);
+
+  expect(readFileSync(file('a.md'), 'utf8')).toBe('draft');
+  expect(readFileSync(file('b.md'), 'utf8')).toBe('committed');
+  expect(existsSync(file('c.md'))).toBe(false);
+  expect(await local('a.md')).toEqual(['revert', 'agent', 'saved']);
+  expect(await projectTurnRevertState(projectId, agent.turnId)).toBe('reverted');
+  await expect(revertProjectTurn(projectId, agent.turnId)).rejects.toThrow('已撤销');
+});
+
+it('本轮之后文件又被修改时拒绝撤销，不改动任何文件', async () => {
+  const close = await openProjectWindow(projectId, agent);
+  write('a.md', 'agent edit');
+  write('b.md', 'agent edit');
+  await close();
+  await save('b.md', 'user edit');
+
+  await expect(revertProjectTurn(projectId, agent.turnId)).rejects.toThrow('1 个文件');
+  expect([readFileSync(file('a.md'), 'utf8'), readFileSync(file('b.md'), 'utf8')]).toEqual([
+    'agent edit',
+    'user edit',
+  ]);
+});
+
+it('非 Git 项目中命令改动了未记录内容的已有文件时拒绝撤销，不改动任何文件', async () => {
+  rmSync(join(root, '.git'), { recursive: true, force: true });
+  const close = await openProjectWindow(projectId, agent);
+  write('a.md', 'agent edit');
+  write('c.md', 'agent created');
+  await close();
+
+  expect(await local('a.md')).toEqual(['agent', 'workspace']);
+  await expect(revertProjectTurn(projectId, agent.turnId)).rejects.toThrow('没有保存改动前的内容');
+  expect([readFileSync(file('a.md'), 'utf8'), existsSync(file('c.md'))]).toEqual([
+    'agent edit',
+    true,
+  ]);
 });

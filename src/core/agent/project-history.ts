@@ -27,7 +27,10 @@ const uuid = /^[0-9a-f-]{36}$/i;
 export type UserFileOperation = 'workspace' | 'rename' | 'move' | 'undo-redo';
 
 export type ProjectChangeSource =
-  { kind: 'user'; operation?: UserFileOperation } | AgentActor | { kind: 'restore' };
+  | { kind: 'user'; operation?: UserFileOperation }
+  | AgentActor
+  | { kind: 'restore' }
+  | { kind: 'revert'; turnIds: string[] };
 
 export interface Version {
   snapshot: string;
@@ -616,6 +619,72 @@ export function restoreProjectFileVersion(projectId: string, file: string, event
         kind: 'restore',
       },
     );
+  });
+}
+
+const ofTurn = (source: ProjectChangeSource, turnId: string) =>
+  source.kind === 'agent' && (source.turnId === turnId || source.parentTurnId === turnId);
+
+const turnReverted = (owner: Owner, turnId: string) =>
+  [...owner.histories!.values()].some(({ entries }) =>
+    entries.some(({ source }) => source.kind === 'revert' && source.turnIds.includes(turnId)),
+  );
+
+export function projectTurnRevertState(projectId: string, turnId: string) {
+  return serialized(projectId, async (owner) => {
+    await prune(projectId, owner);
+    if (turnReverted(owner, turnId)) return 'reverted' as const;
+    return [...owner.histories!.values()].some(({ entries }) =>
+      entries.some(({ source }) => ofTurn(source, turnId)),
+    )
+      ? ('available' as const)
+      : ('unsupported' as const);
+  });
+}
+
+export function revertProjectTurn(projectId: string, turnId: string) {
+  const directory = projectDirectory(projectId);
+  return serialized(projectId, async (owner) => {
+    await prune(projectId, owner);
+    if (turnReverted(owner, turnId)) throw new Error('本轮改动已撤销');
+    const changes: { resource: string; before: StoredFile | null; current: State | null }[] = [];
+    let edited = 0;
+    for (const { resource, entries } of owner.histories!.values()) {
+      const first = entries.findIndex(({ source }) => ofTurn(source, turnId));
+      if (first < 0) continue;
+      const after = entries.findLast(({ source }) => ofTurn(source, turnId))!.after;
+      const before =
+        first > 0
+          ? await storedFile(projectId, resource, entries[first - 1]!.after)
+          : await headFile(projectId, owner, resource);
+      if ((before?.fingerprint ?? null) === (after?.hash ?? null)) continue;
+      const current = await readState(join(directory, resource));
+      if (!sameState(current, after)) edited++;
+      changes.push({ resource, before, current });
+    }
+    if (!changes.length) throw new Error('本轮没有可撤销的改动');
+    if (changes.some(({ resource }) => locked(owner, resource)))
+      throw new Error('文件正在使用，请稍后撤销');
+    if (edited) throw new Error(`${edited} 个文件在本轮之后又有改动，无法撤销`);
+    if (changes.some(({ before }) => before && !before.content))
+      throw new Error('部分文件没有保存改动前的内容，无法撤销');
+    for (const { resource, before, current } of changes) {
+      const target = join(directory, resource);
+      const unlock = lock(projectId, resource);
+      try {
+        await restoreContent(directory, target, before?.content ?? null, before?.mode ?? 0o644);
+      } finally {
+        unlock();
+      }
+      await record(
+        projectId,
+        owner,
+        resource,
+        { kind: 'state', state: current },
+        await readState(target),
+        { kind: 'revert', turnIds: [turnId] },
+      );
+    }
   });
 }
 
