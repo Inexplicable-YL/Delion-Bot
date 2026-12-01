@@ -245,6 +245,12 @@ app
       },
     });
     win.webContents.setBackgroundThrottling(false);
+    win.webContents.on('did-fail-load', (_event, code, description, url) =>
+      console.error('did-fail-load', code, description, url),
+    );
+    win.webContents.on('render-process-gone', (_event, details) =>
+      console.error('render-process-gone', details.reason),
+    );
     await win.loadFile(join(process.cwd(), 'out/renderer/index.html'), {
       query: { 'smoke-test': '1' },
     });
@@ -297,7 +303,11 @@ app
     assert.equal(
       shellMounted,
       true,
-      shellMounted ? undefined : await invoke('document.body.innerText.slice(0, 1000)'),
+      shellMounted
+        ? undefined
+        : await invoke(
+            `return location.href + ' ' + document.getElementById('root')?.innerHTML.slice(0, 300) + ' ' + document.documentElement.outerHTML.slice(0, 300);`,
+          ),
     );
     writeFileSync(
       join(process.cwd(), '.tools', 'agent-home.png'),
