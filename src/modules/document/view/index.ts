@@ -10,19 +10,19 @@ export type {
 } from './render/MarkdownPreview';
 export { MarkdownPreviewArticle } from './render/MarkdownPreviewArticle';
 export { renderMarkdownPreview } from './render/markdown-preview';
-export { PreviewTab, type PreviewBranch } from './tab/PreviewTab';
+export { ViewerSurface, type ViewerBranch } from './tab/ViewerSurface';
 export { DocumentTab } from './tab/DocumentTab';
 export type { DocumentSurface, DocumentTabTarget } from './tab/tab-id';
 export { documentSurfaceOf, documentTabId, parseDocumentTabId } from './tab/tab-id';
 
 export { readDocument } from './tab/document-content';
 export {
-  NoteDraftSourceProvider,
-  useNoteDraftSource,
-  type NoteDraft,
-  type NoteDraftSource,
-} from './edit/DraftSource';
-export { useNoteDrafts } from './edit/drafts';
+  EditorSourceProvider,
+  useEditorSource,
+  type DocumentDraft,
+  type EditorSource,
+} from './edit/EditorSource';
+export { useDocumentDrafts } from './edit/drafts';
 export { MarkdownEditor } from './edit/MarkdownEditor';
 export {
   ContentLoaderProvider,

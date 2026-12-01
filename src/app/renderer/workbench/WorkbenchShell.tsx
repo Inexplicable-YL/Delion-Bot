@@ -19,9 +19,9 @@ import {
   referenceEntryCandidates,
 } from '../../../modules/chat/view';
 import {
-  NoteDraftSourceProvider,
-  useNoteDrafts,
-  type NoteDraftSource,
+  EditorSourceProvider,
+  useDocumentDrafts,
+  type EditorSource,
 } from '../../../modules/document/view';
 import {
   ContentLoaderProvider,
@@ -110,12 +110,12 @@ function ReferenceEntries({
 const referenceSource: ReferenceSource = {
   Entries: ReferenceEntries,
   flushReference: async (key) => {
-    if (!(await useNoteDrafts.getState().save(key)))
+    if (!(await useDocumentDrafts.getState().save(key)))
       throw new Error('引用的笔记尚未保存成功，请先保存或移除该引用');
   },
 };
 
-const draftBase: Omit<NoteDraftSource, 'saveAsNewNote'> = {
+const draftBase: Omit<EditorSource, 'saveAsNewNote'> = {
   resolveImage: (entryId, src) => {
     if (!isRelativeAssetPath(src)) return src;
     const remote = parseRemoteNodeId(entryId);
@@ -125,13 +125,13 @@ const draftBase: Omit<NoteDraftSource, 'saveAsNewNote'> = {
       '/';
     return remoteAssetUrl(remote.projectId, root, remote.path, src);
   },
-  acquire: (key, force) => useNoteDrafts.getState().acquire(key, force),
-  release: (key) => useNoteDrafts.getState().release(key),
+  acquire: (key, force) => useDocumentDrafts.getState().acquire(key, force),
+  release: (key) => useDocumentDrafts.getState().release(key),
   edit: (key, text, undoRedo) => {
     useWorkbenchLayout.getState().keepTab(`document:${key}`);
-    useNoteDrafts.getState().edit(key, text, undoRedo);
+    useDocumentDrafts.getState().edit(key, text, undoRedo);
   },
-  save: (key) => useNoteDrafts.getState().save(key),
+  save: (key) => useDocumentDrafts.getState().save(key),
 };
 
 export function WorkbenchShell({ home }: { home?: boolean }) {
@@ -238,7 +238,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
       ),
   };
 
-  const draftSource: NoteDraftSource = {
+  const draftSource: EditorSource = {
     ...draftBase,
     saveAsNewNote: (entryId, text) =>
       openDialog(
@@ -299,7 +299,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
 
   return (
     <ChatTabSourceProvider source={chatSource}>
-      <NoteDraftSourceProvider source={draftSource}>
+      <EditorSourceProvider source={draftSource}>
         <ContentLoaderProvider loader={loader}>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col" ref={initializeLayout}>
             {workspaceError && (
@@ -341,7 +341,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
             />
           </div>
         </ContentLoaderProvider>
-      </NoteDraftSourceProvider>
+      </EditorSourceProvider>
     </ChatTabSourceProvider>
   );
 }

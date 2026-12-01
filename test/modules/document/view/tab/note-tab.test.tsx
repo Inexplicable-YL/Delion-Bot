@@ -20,17 +20,18 @@ const { read, delion } = vi.hoisted(() => {
   return { read, delion };
 });
 
-import { NoteDraftSourceProvider } from '../../../../../src/modules/document/view/edit/DraftSource';
-import { useNoteDrafts } from '../../../../../src/modules/document/view/edit/drafts';
-import { NoteTab } from '../../../../../src/modules/document/view/tab/NoteTab';
+import { EditorSourceProvider } from '../../../../../src/modules/document/view/edit/EditorSource';
+import { useDocumentDrafts } from '../../../../../src/modules/document/view/edit/drafts';
+import { EditorSurface } from '../../../../../src/modules/document/view/tab/EditorSurface';
 import { useDocumentView } from '../../../../../src/modules/document/view/tab/view-state';
 
 const source = {
   resolveImage: (_entryId: string, src: string) => src,
-  acquire: (entryId: string, force?: boolean) => useNoteDrafts.getState().acquire(entryId, force),
-  edit: (entryId: string, text: string) => useNoteDrafts.getState().edit(entryId, text),
-  save: (entryId: string) => useNoteDrafts.getState().save(entryId),
-  release: (entryId: string) => useNoteDrafts.getState().release(entryId),
+  acquire: (entryId: string, force?: boolean) =>
+    useDocumentDrafts.getState().acquire(entryId, force),
+  edit: (entryId: string, text: string) => useDocumentDrafts.getState().edit(entryId, text),
+  save: (entryId: string) => useDocumentDrafts.getState().save(entryId),
+  release: (entryId: string) => useDocumentDrafts.getState().release(entryId),
 };
 
 let host: HTMLDivElement;
@@ -51,7 +52,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   delete window.delionBot;
-  useNoteDrafts.setState({ drafts: {}, refcounts: {}, loading: {} });
+  useDocumentDrafts.setState({ drafts: {}, refcounts: {}, loading: {} });
   useDocumentView.setState({ modes: {}, scrolls: {} });
   vi.clearAllMocks();
   vi.unstubAllGlobals();
@@ -60,9 +61,9 @@ afterEach(async () => {
 const renderTab = (path = '/repo/a.ts') =>
   act(async () =>
     root.render(
-      <NoteDraftSourceProvider source={source}>
-        <NoteTab groupId="primary" tabId={`document:${path}` as TabId} />
-      </NoteDraftSourceProvider>,
+      <EditorSourceProvider source={source}>
+        <EditorSurface groupId="primary" tabId={`document:${path}` as TabId} />
+      </EditorSourceProvider>,
     ),
   );
 
@@ -146,7 +147,7 @@ it('edits rendered text directly and uses the existing selection toolbar', async
   await input('insertText', '!');
   expect(article.querySelector('strong')?.textContent).toBe('world!');
   expect(article.querySelector('p')?.textContent).toBe('Hello world!.');
-  expect(useNoteDrafts.getState().drafts['/repo/guide.md']?.text).toBe(
+  expect(useDocumentDrafts.getState().drafts['/repo/guide.md']?.text).toBe(
     '# Guide\r\n\r\nHello **world!**.\r\n\r\n## Tail\r\n',
   );
 
@@ -194,7 +195,9 @@ it('recognizes and removes existing bold far into a Markdown document', async ()
   expect(bold.getAttribute('aria-pressed')).toBe('true');
   await act(async () => bold.click());
   expect(host.querySelector('article strong')).toBeNull();
-  expect(useNoteDrafts.getState().drafts[path]?.text).toBe(`${introduction}1. 已有粗体 和正文\n`);
+  expect(useDocumentDrafts.getState().drafts[path]?.text).toBe(
+    `${introduction}1. 已有粗体 和正文\n`,
+  );
   expect(bold.getAttribute('aria-pressed')).toBe('false');
 });
 
@@ -222,7 +225,7 @@ it('toggles a mixed preview selection while retaining its other formatting and s
   expect(document.getSelection()?.toString()).toBe('前面 已有粗体 后面');
   await act(async () => bold.click());
   expect(bold.getAttribute('aria-pressed')).toBe('false');
-  expect(useNoteDrafts.getState().drafts[path]?.text).toBe('*前面 已有粗体 后面*');
+  expect(useDocumentDrafts.getState().drafts[path]?.text).toBe('*前面 已有粗体 后面*');
 });
 
 it('repeatedly toggles a selection ending inside an existing bold span', async () => {
@@ -254,7 +257,7 @@ it('repeatedly toggles a selection ending inside an existing bold span', async (
     await act(async () => bold.click());
     expect(paragraph.textContent).toBe('foo bar baz');
     expect(document.getSelection()?.toString()).toBe('foo b');
-    expect(useNoteDrafts.getState().drafts[path]?.text).toBe(
+    expect(useDocumentDrafts.getState().drafts[path]?.text).toBe(
       cycle % 2 === 0 ? '**foo bar** baz' : 'foo b**ar** baz',
     );
   }
@@ -296,14 +299,14 @@ it('adds a link after focus moves from the preview selection to the address inpu
     input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
   );
   expect(host.querySelector('article a')?.getAttribute('href')).toBe('https://example.com');
-  expect(useNoteDrafts.getState().drafts[path]?.text).toBe(
+  expect(useDocumentDrafts.getState().drafts[path]?.text).toBe(
     '访问 [官网](https://example.com) 后继续。',
   );
   await act(async () =>
     document.querySelector<HTMLButtonElement>('button[aria-label="取消链接"]')!.click(),
   );
   expect(host.querySelector('article a')).toBeNull();
-  expect(useNoteDrafts.getState().drafts[path]?.text).toBe('访问 官网 后继续。');
+  expect(useDocumentDrafts.getState().drafts[path]?.text).toBe('访问 官网 后继续。');
 });
 
 it('renders italicized Chinese text and keeps the formatting control active', async () => {
@@ -325,7 +328,7 @@ it('renders italicized Chinese text and keeps the formatting control active', as
   await act(async () => italic.click());
   expect(host.querySelector('article em')?.textContent).toBe('斜体');
   expect(italic.getAttribute('aria-pressed')).toBe('true');
-  expect(useNoteDrafts.getState().drafts[path]?.text).toBe('中文 *斜体* 示例');
+  expect(useDocumentDrafts.getState().drafts[path]?.text).toBe('中文 *斜体* 示例');
 });
 
 it('preserves typed spaces and commits IME text at the preview caret', async () => {
@@ -375,7 +378,7 @@ it('preserves inline formatting when replacing a selection that crosses it', asy
       }),
     );
   });
-  expect(useNoteDrafts.getState().drafts['/repo/guide.md']?.text).toBe('**BoX**xt');
+  expect(useDocumentDrafts.getState().drafts['/repo/guide.md']?.text).toBe('**BoX**xt');
   expect(article.querySelector('strong')?.textContent).toBe('BoX');
   expect(article.querySelector('p')?.textContent).toBe('BoXxt');
   await act(async () => {
@@ -388,7 +391,7 @@ it('preserves inline formatting when replacing a selection that crosses it', asy
       }),
     );
   });
-  expect(useNoteDrafts.getState().drafts['/repo/guide.md']?.text).toBe('**B**\n\n**oX**xt');
+  expect(useDocumentDrafts.getState().drafts['/repo/guide.md']?.text).toBe('**B**\n\n**oX**xt');
   expect([...article.querySelectorAll('p strong')].map((node) => node.textContent)).toEqual([
     'B',
     'oX',
@@ -410,7 +413,9 @@ it('预览中直接勾选待办并保留原来的 Markdown 文本', async () => 
   expect(checkboxes().map((box) => box.checked)).toEqual([false, true]);
   await act(async () => checkboxes()[0]!.click());
   expect(checkboxes().map((box) => box.checked)).toEqual([true, true]);
-  expect(useNoteDrafts.getState().drafts['/repo/tasks.md']?.text).toBe('- [x] Task\n- [X] Done\n');
+  expect(useDocumentDrafts.getState().drafts['/repo/tasks.md']?.text).toBe(
+    '- [x] Task\n- [X] Done\n',
+  );
 });
 
 it('空白 Markdown 标签页保持编辑状态', async () => {

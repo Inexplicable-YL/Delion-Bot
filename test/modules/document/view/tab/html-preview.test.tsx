@@ -4,7 +4,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { ContentLoaderProvider } from '../../../../../src/modules/document/view/tab/Loader';
-import { PreviewTab } from '../../../../../src/modules/document/view/tab/PreviewTab';
+import { ViewerSurface } from '../../../../../src/modules/document/view/tab/ViewerSurface';
 
 vi.mock('../../../../../src/modules/document/view/viewers/CodeViewer', () => ({
   CodeViewer: ({ value, toolbar }: { value: string; toolbar?: (find: undefined) => ReactNode }) => (
@@ -35,7 +35,7 @@ it('switches a workspace HTML tab between sanitized preview and original source'
           <ContentLoaderProvider
             loader={{ loadDocument, navigate: () => false, openLink: vi.fn() }}
           >
-            <PreviewTab tabId="document:/workspace/report.html" groupId="primary" />
+            <ViewerSurface tabId="document:/workspace/report.html" groupId="primary" />
           </ContentLoaderProvider>
         </QueryClientProvider>,
       ),

@@ -21,7 +21,7 @@ import {
 import { closeTabEverywhere, useWorkbenchLayout } from '../workbench/layout-store';
 import { walkGroups } from '../workbench/layout-schema';
 import { importFromDialog } from '../workspace/entry-actions';
-import { useNoteDrafts } from '../../../modules/document/view';
+import { useDocumentDrafts } from '../../../modules/document/view';
 import { useWorkspaceStore } from '../../../modules/workspace/view';
 import { showToast } from '../../../ui/Toast';
 import { useNavigationStore } from '../navigation/view';
@@ -87,9 +87,9 @@ export function connectAppEvents() {
     if (chat.running) return;
     const store = useWorkspaceStore.getState();
     void store.refresh().catch(console.error);
-    for (const [id, draft] of Object.entries(useNoteDrafts.getState().drafts)) {
+    for (const [id, draft] of Object.entries(useDocumentDrafts.getState().drafts)) {
       if (draft.text === draft.saved)
-        void useNoteDrafts.getState().acquire(id, true).catch(console.error);
+        void useDocumentDrafts.getState().acquire(id, true).catch(console.error);
     }
     const lists = useSessions.getState().lists;
     for (const [pool, list] of Object.entries(lists)) {
@@ -104,7 +104,9 @@ export function connectAppEvents() {
   });
 
   const beforeUnload = (event: BeforeUnloadEvent) => {
-    if (Object.values(useNoteDrafts.getState().drafts).some((draft) => draft.text !== draft.saved))
+    if (
+      Object.values(useDocumentDrafts.getState().drafts).some((draft) => draft.text !== draft.saved)
+    )
       event.preventDefault();
   };
   window.addEventListener('beforeunload', beforeUnload);

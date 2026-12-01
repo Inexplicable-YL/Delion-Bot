@@ -2,11 +2,11 @@ import { create } from 'zustand';
 import { relocateWorkspacePath } from '../../../workspace/contract';
 import { useWorkspaceStore, workspaceClient } from '../../../workspace/view';
 import { readDocument } from '../tab/document-content';
-import type { NoteDraft } from './DraftSource';
+import type { DocumentDraft } from './EditorSource';
 import { errorMessage } from '../../../../core/protocol/contract';
 
 type Store = {
-  drafts: Record<string, NoteDraft>;
+  drafts: Record<string, DocumentDraft>;
   acquire: (key: string, force?: boolean) => Promise<void>;
   release: (key: string) => Promise<boolean>;
   edit: (key: string, text: string, undoRedo?: true) => void;
@@ -20,7 +20,7 @@ type Store = {
 
 type HandleTable = 'loading' | 'saving' | 'scheduledSaves' | 'refcounts';
 
-export const useNoteDrafts = create<Store>((set, get) => {
+export const useDocumentDrafts = create<Store>((set, get) => {
   const setHandle = <Table extends HandleTable>(
     table: Table,
     key: string,
@@ -40,7 +40,7 @@ export const useNoteDrafts = create<Store>((set, get) => {
     scheduledSaves: {},
     refcounts: {},
     relocatePaths: (from, to) => {
-      const drafts: Record<string, NoteDraft> = {};
+      const drafts: Record<string, DocumentDraft> = {};
       for (const [key, draft] of Object.entries(get().drafts)) {
         const next = relocateWorkspacePath(key, from, to);
         drafts[next] =

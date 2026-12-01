@@ -9,7 +9,7 @@ const invoke = vi.hoisted(() => {
   });
   return invoke;
 });
-import { useNoteDrafts } from '../../../../../src/modules/document/view/edit/drafts';
+import { useDocumentDrafts } from '../../../../../src/modules/document/view/edit/drafts';
 
 const content: DocumentContent = { title: 'Note', format: 'markdown', text: 'old', revision: 'r1' };
 
@@ -29,7 +29,7 @@ afterEach(() => {
   vi.clearAllTimers();
   vi.useRealTimers();
   vi.restoreAllMocks();
-  useNoteDrafts.setState({ drafts: {} });
+  useDocumentDrafts.setState({ drafts: {} });
 });
 
 beforeEach(() => vi.useFakeTimers());
@@ -39,9 +39,9 @@ describe('draft relocation', () => {
     const draft = { content, text: 'unsaved', saved: 'old', saving: false, error: null };
     const child = '/repo/a/note\\draft.md';
     const sibling = '/repo/a\\note.md';
-    useNoteDrafts.setState({ drafts: { [child]: draft, [sibling]: draft } });
-    useNoteDrafts.getState().relocatePaths('/repo/a', '/repo/b');
-    expect(useNoteDrafts.getState().drafts).toEqual({
+    useDocumentDrafts.setState({ drafts: { [child]: draft, [sibling]: draft } });
+    useDocumentDrafts.getState().relocatePaths('/repo/a', '/repo/b');
+    expect(useDocumentDrafts.getState().drafts).toEqual({
       '/repo/b/note\\draft.md': { ...draft, content: { ...content, title: 'note\\draft.md' } },
       [sibling]: draft,
     });
@@ -54,7 +54,7 @@ describe('draft debounce', () => {
       async () => ({ ...content }),
       async () => 'r2',
     );
-    const store = useNoteDrafts.getState();
+    const store = useDocumentDrafts.getState();
     await store.acquire('undo');
     store.edit('undo', 'old', true);
     await vi.advanceTimersByTimeAsync(600);
@@ -80,7 +80,7 @@ describe('draft debounce', () => {
       async () => ({ ...content }),
       vi.fn(async () => 'r2'),
     );
-    const store = useNoteDrafts.getState();
+    const store = useDocumentDrafts.getState();
     await store.acquire('debounce');
     store.edit('debounce', 'a');
     await vi.advanceTimersByTimeAsync(599);
@@ -91,7 +91,7 @@ describe('draft debounce', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(saveMock).toHaveBeenCalledTimes(1);
     expect(saveMock).toHaveBeenCalledWith({ id: 'debounce', text: 'b', revision: 'r1' });
-    expect(useNoteDrafts.getState().drafts['debounce']).toMatchObject({
+    expect(useDocumentDrafts.getState().drafts['debounce']).toMatchObject({
       text: 'b',
       saved: 'b',
       saving: false,
@@ -107,7 +107,7 @@ describe('draft save mutex', () => {
       async () => ({ ...content }),
       () => new Promise<string>((resolve) => finishes.push(resolve)),
     );
-    const store = useNoteDrafts.getState();
+    const store = useDocumentDrafts.getState();
     await store.acquire('mutex');
     store.edit('mutex', 'first');
     const first = store.save('mutex');
@@ -120,7 +120,7 @@ describe('draft save mutex', () => {
     await first;
     expect(saveMock).toHaveBeenCalledTimes(2);
     expect(saveMock).toHaveBeenLastCalledWith({ id: 'mutex', text: 'latest', revision: 'r2' });
-    expect(useNoteDrafts.getState().drafts['mutex']).toMatchObject({
+    expect(useDocumentDrafts.getState().drafts['mutex']).toMatchObject({
       text: 'latest',
       saved: 'latest',
       saving: false,
@@ -135,12 +135,12 @@ describe('draft save mutex', () => {
         throw new Error('disk full');
       }),
     );
-    const store = useNoteDrafts.getState();
+    const store = useDocumentDrafts.getState();
     await store.acquire('failed');
     store.edit('failed', 'draft');
     await expect(store.save('failed')).resolves.toBe(false);
     expect(saveMock).toHaveBeenCalledTimes(1);
-    expect(useNoteDrafts.getState().drafts['failed']).toMatchObject({
+    expect(useDocumentDrafts.getState().drafts['failed']).toMatchObject({
       text: 'draft',
       saved: 'old',
       saving: false,
@@ -156,7 +156,7 @@ describe('draft acquire', () => {
       () => new Promise((resolve) => (pending = resolve)),
       vi.fn(async () => 'r2'),
     );
-    const store = useNoteDrafts.getState();
+    const store = useDocumentDrafts.getState();
     const first = store.acquire('load');
     const second = store.acquire('load');
     pending({ ...content });
@@ -172,7 +172,7 @@ describe('draft acquire', () => {
       () => new Promise((resolve) => (finish = resolve)),
       vi.fn(async () => 'r2'),
     );
-    const store = useNoteDrafts.getState();
+    const store = useDocumentDrafts.getState();
     const first = store.acquire('force');
     finish({ ...content });
     await first;
@@ -182,7 +182,7 @@ describe('draft acquire', () => {
     finish({ ...content, text: 'from disk', revision: 'r3' });
     await pending;
     expect(readMock).toHaveBeenCalledTimes(2);
-    expect(useNoteDrafts.getState().drafts['force']).toMatchObject({
+    expect(useDocumentDrafts.getState().drafts['force']).toMatchObject({
       text: 'newer',
       saved: 'old',
     });
@@ -198,7 +198,7 @@ describe('draft acquire', () => {
       },
       () => new Promise<string>((resolve) => finishes.push(resolve)),
     );
-    const store = useNoteDrafts.getState();
+    const store = useDocumentDrafts.getState();
     await store.acquire('reload');
     store.edit('reload', 'draft');
     const saving = store.save('reload');
@@ -206,7 +206,7 @@ describe('draft acquire', () => {
     finishes.shift()!('r2');
     await saving;
     await forcing;
-    expect(useNoteDrafts.getState().drafts['reload']).toMatchObject({
+    expect(useDocumentDrafts.getState().drafts['reload']).toMatchObject({
       text: 'fresh',
       saved: 'fresh',
       error: null,
@@ -220,16 +220,16 @@ describe('draft acquire/release reference counting', () => {
       async () => ({ ...content }),
       vi.fn(async () => 'r2'),
     );
-    const store = useNoteDrafts.getState();
+    const store = useDocumentDrafts.getState();
     await store.acquire('shared');
     await store.acquire('shared');
     store.edit('shared', 'draft');
     await expect(store.release('shared')).resolves.toBe(true);
     expect(saveMock).not.toHaveBeenCalled();
-    expect(useNoteDrafts.getState().drafts['shared']).toMatchObject({ text: 'draft' });
+    expect(useDocumentDrafts.getState().drafts['shared']).toMatchObject({ text: 'draft' });
     await expect(store.release('shared')).resolves.toBe(true);
     expect(saveMock).toHaveBeenCalledTimes(1);
-    expect(useNoteDrafts.getState().drafts['shared']).toBeUndefined();
+    expect(useDocumentDrafts.getState().drafts['shared']).toBeUndefined();
   });
 
   it('returns false and keeps the dirty draft reachable when the release flush fails', async () => {
@@ -239,11 +239,11 @@ describe('draft acquire/release reference counting', () => {
         throw new Error('disk full');
       }),
     );
-    const store = useNoteDrafts.getState();
+    const store = useDocumentDrafts.getState();
     await store.acquire('dirty');
     store.edit('dirty', 'draft');
     await expect(store.release('dirty')).resolves.toBe(false);
-    expect(useNoteDrafts.getState().drafts['dirty']).toMatchObject({
+    expect(useDocumentDrafts.getState().drafts['dirty']).toMatchObject({
       text: 'draft',
       saving: false,
       error: 'disk full',

@@ -29,7 +29,7 @@ import {
   type MarkdownPreviewEditor,
   type MarkdownPreviewSelection,
 } from '../render/MarkdownPreview';
-import { useNoteDraftSource } from '../edit/DraftSource';
+import { useEditorSource } from '../edit/EditorSource';
 import { DocumentToolbarBar } from './DocumentToolbarBar';
 import { parseDocumentTabId } from './tab-id';
 import { lineSeparatorOf, MarkdownEditor, replaceDocument } from '../edit/MarkdownEditor';
@@ -42,7 +42,7 @@ import {
   rememberDocumentScroll,
   useDocumentView,
 } from './view-state';
-import { useNoteDrafts } from '../edit/drafts';
+import { useDocumentDrafts } from '../edit/drafts';
 import { markdownImageInsert, markdownImageReference } from '../edit/markdown-image-insert';
 import { Spinner } from '../../../../ui/Spinner';
 import { ConfirmDialog } from '../../../../ui/Dialog';
@@ -66,12 +66,14 @@ const imageInsert = (entryId: string) =>
 type PreviewEdit = { start: number; before: string; after: string };
 const emptyPreviewHistory = { undo: [] as PreviewEdit[], redo: [] as PreviewEdit[] };
 
-export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
+export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const target = parseDocumentTabId(tabId);
   const entryId = target && 'entryId' in target ? target.entryId : null;
   const scrollKey = `${tabId}:${groupId}`;
-  const source = useNoteDraftSource();
-  const draft = useNoteDrafts((state) => (entryId === null ? undefined : state.drafts[entryId]));
+  const source = useEditorSource();
+  const draft = useDocumentDrafts((state) =>
+    entryId === null ? undefined : state.drafts[entryId],
+  );
   const directory = useWorkspaceStore((state) => state.workspace.directory);
   const [failure, setFailure] = useState<{ entryId: string; message: string } | null>(null);
   const error = failure && failure.entryId === entryId ? failure.message : null;
@@ -96,7 +98,7 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
       .acquire(entryId)
       .catch((cause) => setFailure({ entryId, message: errorMessage(cause) }));
     const onFocus = () => {
-      const current = useNoteDrafts.getState().drafts[entryId];
+      const current = useDocumentDrafts.getState().drafts[entryId];
       if (!current || (!current.saving && current.text === current.saved)) reload(entryId);
     };
     window.addEventListener('focus', onFocus);

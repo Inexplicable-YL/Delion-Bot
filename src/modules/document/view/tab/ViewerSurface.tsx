@@ -34,10 +34,10 @@ const DocxPreview = lazy(() =>
 const SheetPreview = lazy(() =>
   import('../viewers/SheetPreview').then((module) => ({ default: module.SheetPreview })),
 );
-export type PreviewBranch =
+export type ViewerBranch =
   'source' | 'html' | 'pdf' | 'image' | 'docx' | 'xlsx' | 'pptx' | 'text' | 'binary';
 
-function previewBranchOf(doc: LoadedDocument): PreviewBranch {
+function viewerBranchOf(doc: LoadedDocument): ViewerBranch {
   if (doc.source) return 'source';
   const { format } = doc.content;
   if (
@@ -53,7 +53,7 @@ function previewBranchOf(doc: LoadedDocument): PreviewBranch {
   return 'text';
 }
 
-export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
+export function ViewerSurface({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const loader = useContentLoader();
   const rootSize = useRootFontSize();
   const target = parseDocumentTabId(tabId);
@@ -127,7 +127,7 @@ export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }
       </div>
     );
 
-  const branch = previewBranchOf(doc);
+  const branch = viewerBranchOf(doc);
   const SourceDocument = doc.source?.document;
   const exported = content.office?.export;
   const bytes = content.bytes;

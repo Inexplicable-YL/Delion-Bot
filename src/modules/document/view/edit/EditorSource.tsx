@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import type { DocumentContent } from '../../../workspace/contract';
 
-export type NoteDraft = {
+export type DocumentDraft = {
   content: DocumentContent;
   text: string;
   saved: string;
@@ -10,7 +10,7 @@ export type NoteDraft = {
   error: string | null;
 };
 
-export interface NoteDraftSource {
+export interface EditorSource {
   resolveImage(entryId: string, src: string): string;
   acquire(entryId: string, force?: boolean): Promise<void>;
   edit(entryId: string, text: string, undoRedo?: true): void;
@@ -19,22 +19,20 @@ export interface NoteDraftSource {
   saveAsNewNote?(entryId: string, text: string): void;
 }
 
-const NoteDraftSourceContext = createContext<NoteDraftSource | null>(null);
+const EditorSourceContext = createContext<EditorSource | null>(null);
 
-export function NoteDraftSourceProvider({
+export function EditorSourceProvider({
   source,
   children,
 }: {
-  source: NoteDraftSource;
+  source: EditorSource;
   children: ReactNode;
 }) {
-  return (
-    <NoteDraftSourceContext.Provider value={source}>{children}</NoteDraftSourceContext.Provider>
-  );
+  return <EditorSourceContext.Provider value={source}>{children}</EditorSourceContext.Provider>;
 }
 
-export function useNoteDraftSource(): NoteDraftSource {
-  const source = useContext(NoteDraftSourceContext);
-  if (!source) throw new Error('NoteDraftSourceProvider 未挂载');
+export function useEditorSource(): EditorSource {
+  const source = useContext(EditorSourceContext);
+  if (!source) throw new Error('EditorSourceProvider 未挂载');
   return source;
 }
