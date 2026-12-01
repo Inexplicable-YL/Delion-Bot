@@ -14,6 +14,8 @@ export { PreviewTab, type PreviewBranch } from './tab/PreviewTab';
 export { DocumentTab } from './tab/DocumentTab';
 export type { DocumentSurface, DocumentTabTarget } from './tab/tab-id';
 export { documentSurfaceOf, documentTabId, parseDocumentTabId } from './tab/tab-id';
+
+export { readDocument } from './tab/document-content';
 export {
   NoteDraftSourceProvider,
   useNoteDraftSource,

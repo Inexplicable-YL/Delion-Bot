@@ -39,11 +39,11 @@ import { selectionFormat, type MarkdownFormatEditor } from '../edit/markdown-for
 import { SelectionToolbar } from '../edit/SelectionToolbar';
 import { ExportMenu } from '../export/ExportMenu';
 import {
-  noteScrollOf,
-  rememberNoteMode,
-  rememberNoteScroll,
-  useNoteViewMemory,
-} from './view-memory';
+  documentScrollOf,
+  rememberDocumentMode,
+  rememberDocumentScroll,
+  useDocumentView,
+} from './view-state';
 import { useNoteDrafts } from '../edit/drafts';
 import { markdownImageInsert, markdownImageReference } from '../edit/markdown-image-insert';
 import { Spinner } from '../../../../ui/Spinner';
@@ -83,7 +83,7 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const previewEditor = useRef<MarkdownPreviewEditor | null>(null);
   const formatToolbar = useRef<HTMLDivElement | null>(null);
   const [previewHistory, setPreviewHistory] = useState(emptyPreviewHistory);
-  const savedMode = useNoteViewMemory((state) => state.modes[entryId ?? '']);
+  const savedMode = useDocumentView((state) => state.modes[entryId ?? '']);
   const findKey = findKeyOf(groupId, tabId);
   const findSession = useFindStore((state) => state.sessions[findKey]);
   const findSearch = useFindStore((state) => state.search);
@@ -216,7 +216,7 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
     );
   };
   const changePreview = (next: string) => {
-    if (savedMode === undefined) rememberNoteMode(entryId, 'live');
+    if (savedMode === undefined) rememberDocumentMode(entryId, 'live');
     const { from, to, insert } = replaceDocument(draft.text, next);
     recordPreviewEdit(from, draft.text.slice(from, to), insert);
     source.edit(entryId, next);
@@ -341,7 +341,7 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
           markdown
             ? (next) => {
                 setSelection(null);
-                rememberNoteMode(entryId, next);
+                rememberDocumentMode(entryId, next);
               }
             : undefined
         }
@@ -434,8 +434,8 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
             <MarkdownPreview
               text={draft.text}
               resolveImage={(src) => source.resolveImage(entryId, src)}
-              initialScroll={() => noteScrollOf(previewScrollKey)}
-              onScroll={(top) => rememberNoteScroll(previewScrollKey, top)}
+              initialScroll={() => documentScrollOf(previewScrollKey)}
+              onScroll={(top) => rememberDocumentScroll(previewScrollKey, top)}
               findMatch={
                 liveMatch && {
                   start: liveMatch.from,
@@ -506,17 +506,17 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
           filename={draft.content.title}
           editorStateKey={`document:${entryId}:${groupId}:${markdown ? mode : 'code'}`}
           findKey={findKey}
-          initialScroll={() => noteScrollOf(scrollKey)}
+          initialScroll={() => documentScrollOf(scrollKey)}
           readOnly={readOnly}
           extensions={markdown && !readOnly ? [imageInsert(entryId)] : []}
           onChange={(...change) => {
-            if (markdown && savedMode === undefined) rememberNoteMode(entryId, 'source');
+            if (markdown && savedMode === undefined) rememberDocumentMode(entryId, 'source');
             if (previewHistory.undo.length || previewHistory.redo.length)
               setPreviewHistory(emptyPreviewHistory);
             source.edit(entryId, ...change);
           }}
           onSave={() => void source.save(entryId)}
-          onScroll={(top) => rememberNoteScroll(scrollKey, top)}
+          onScroll={(top) => rememberDocumentScroll(scrollKey, top)}
         />
       )}
       <ConfirmDialog

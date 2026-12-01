@@ -23,7 +23,7 @@ const { read, delion } = vi.hoisted(() => {
 import { NoteDraftSourceProvider } from '../../../../../src/modules/document/view/edit/DraftSource';
 import { useNoteDrafts } from '../../../../../src/modules/document/view/edit/drafts';
 import { NoteTab } from '../../../../../src/modules/document/view/tab/NoteTab';
-import { useNoteViewMemory } from '../../../../../src/modules/document/view/tab/view-memory';
+import { useDocumentView } from '../../../../../src/modules/document/view/tab/view-state';
 
 const source = {
   resolveImage: (_entryId: string, src: string) => src,
@@ -52,7 +52,7 @@ afterEach(async () => {
   host.remove();
   delete window.delionBot;
   useNoteDrafts.setState({ drafts: {}, refcounts: {}, loading: {} });
-  useNoteViewMemory.setState({ modes: {}, scrolls: {} });
+  useDocumentView.setState({ modes: {}, scrolls: {} });
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });

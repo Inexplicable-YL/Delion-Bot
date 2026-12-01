@@ -23,7 +23,12 @@ import { CodeViewer } from '../viewers/CodeViewer';
 import { findKeyOf } from '../find/find';
 import { useContentLoader, type LoadedDocument } from './Loader';
 import { OfficeExportBanner, OfficePromptCard } from '../viewers/OfficePrompt';
-import { previewScrollOf, rememberPreviewScroll, useHtmlPreviewModes } from './scroll-memory';
+import {
+  documentScrollOf,
+  rememberDocumentMode,
+  rememberDocumentScroll,
+  useDocumentView,
+} from './view-state';
 import { parseDocumentTabId } from './tab-id';
 import { Spinner } from '../../../../ui/Spinner';
 import { errorMessage } from '../../../../core/protocol/contract';
@@ -64,7 +69,7 @@ export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }
   const entryId = target && 'entryId' in target ? target.entryId : null;
   const entries = useWorkspaceStore((state) => state.workspace.entries);
   const directory = useWorkspaceStore((state) => state.workspace.directory);
-  const htmlMode = useHtmlPreviewModes((modes) => modes[tabId] ?? 'live');
+  const htmlMode = useDocumentView((state) => state.modes[tabId] ?? 'live');
   const query = useQuery({
     queryKey: ['preview', tabId, rootSize],
     queryFn: async () => {
@@ -85,8 +90,8 @@ export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }
   const doc = query.data?.doc;
   const error = query.isError && !doc && !query.isFetching ? errorMessage(query.error) : null;
   const scrollKey = `${tabId}:${groupId}`;
-  const initialScroll = () => previewScrollOf(scrollKey);
-  const onScroll = (top: number) => rememberPreviewScroll(scrollKey, top);
+  const initialScroll = () => documentScrollOf(scrollKey);
+  const onScroll = (top: number) => rememberDocumentScroll(scrollKey, top);
   const sourceScrollKey = `${scrollKey}:source`;
 
   const load = () =>
@@ -162,7 +167,7 @@ export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }
       path={path.length ? path : [content.title]}
       {...(branch === 'html' && {
         mode: htmlMode,
-        onModeChange: (mode: DocumentMode) => useHtmlPreviewModes.setState({ [tabId]: mode }),
+        onModeChange: (mode: DocumentMode) => rememberDocumentMode(tabId, mode),
         previewLabel: '返回安全预览',
       })}
       onOpenInFolder={openInFolder}
@@ -203,8 +208,8 @@ export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }
         <CodeViewer
           value={content.text ?? ''}
           filename={content.title}
-          initialScroll={() => previewScrollOf(sourceScrollKey)}
-          onScroll={(top) => rememberPreviewScroll(sourceScrollKey, top)}
+          initialScroll={() => documentScrollOf(sourceScrollKey)}
+          onScroll={(top) => rememberDocumentScroll(sourceScrollKey, top)}
           findKey={findKey}
           toolbar={(find) => toolbar(undefined, find)}
         />

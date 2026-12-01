@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  type DocumentContent,
   type WorkspaceEntry,
   type TabId,
   decodeAssetPath,
@@ -28,6 +27,7 @@ import {
   ContentLoaderProvider,
   documentTabId,
   parseDocumentTabId,
+  readDocument,
   type ContentLoader,
   type LoadedDocument,
 } from '../../../modules/document/view';
@@ -252,27 +252,12 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
     readHtmlAsset: (documentId, path) => workspaceClient.readHtmlAsset({ documentId, path }),
     loadDocument: async (tabKey: TabId): Promise<LoadedDocument> => {
       const target = parseDocumentTabId(tabKey);
-      if (!target) throw new Error('无效的预览标签');
+      if (!target) throw new Error('无效的文档标签');
       if (!window.delionBot) throw new Error('文件预览仅在桌面端可用');
-      const entries = useWorkspaceStore.getState().workspace.entries;
-      let sourceId: string | null = null;
-      let entry: WorkspaceEntry | undefined;
-      let entryId: string | null = null;
-      if ('sourceId' in target) sourceId = target.sourceId;
-      else {
-        entryId = target.entryId;
-        const remote = parseRemoteNodeId(entryId);
-        if (remote)
-          return {
-            content: await workspaceClient.readRemoteDocument(remote),
-            watchesDisk: false,
-          };
-        entry = entries.find((e) => e.id === entryId);
-        sourceId = entry?.sourceId ?? null;
-      }
-      const content: DocumentContent = sourceId
-        ? await workspaceClient.readSource(sourceId)
-        : await workspaceClient.read(entryId!);
+      const { content, entry, sourceId, watchesDisk } = await readDocument(
+        target,
+        useWorkspaceStore.getState().workspace.entries,
+      );
       const document = sourceId ? sourceOf(sourceId)?.document : undefined;
       const officeRef: ResourceRef | undefined =
         content.format === 'pptx'
@@ -286,7 +271,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
         content,
         source: sourceId && document ? { id: sourceId, document } : undefined,
         officeRef,
-        watchesDisk: entry?.kind === 'file',
+        watchesDisk,
       };
     },
     openLink: (url) => {

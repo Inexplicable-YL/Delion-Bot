@@ -1,6 +1,7 @@
 import { create } from 'zustand';
-import { parseRemoteNodeId, relocateWorkspacePath } from '../../../workspace/contract';
-import { workspaceClient } from '../../../workspace/view';
+import { relocateWorkspacePath } from '../../../workspace/contract';
+import { useWorkspaceStore, workspaceClient } from '../../../workspace/view';
+import { readDocument } from '../tab/document-content';
 import type { NoteDraft } from './DraftSource';
 import { errorMessage } from '../../../../core/protocol/contract';
 
@@ -66,13 +67,10 @@ export const useNoteDrafts = create<Store>((set, get) => {
       if (pending) return pending;
       const started = get().drafts[key];
       const work = (async () => {
-        const sourceId = key.startsWith('source:') ? key.slice(7) : null;
-        const remote = parseRemoteNodeId(key);
-        const content = remote
-          ? await workspaceClient.readRemoteDocument(remote)
-          : sourceId
-            ? await workspaceClient.readSource(sourceId)
-            : await workspaceClient.read(key);
+        const { content } = await readDocument(
+          key.startsWith('source:') ? { sourceId: key.slice(7) } : { entryId: key },
+          useWorkspaceStore.getState().workspace.entries,
+        );
         const current = get().drafts[key];
         if (
           started &&
