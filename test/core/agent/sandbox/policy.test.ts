@@ -67,7 +67,7 @@ import * as publicWeb from '../../../../src/core/capabilities/public-web-fetch';
 import { saveWebSearchEntry } from '../../../../src/core/capabilities/web-search';
 import { launchPlan, scopedDirectories } from '../../../../src/core/agent/sandbox/mode';
 import { referenceFilePath } from '../../../../src/modules/chat/main/reference-file';
-import { fileLinkKey } from '../../../../src/modules/chat/view/reference-tokens';
+import { fileLinkKey } from '../../../../src/modules/chat/view/composer/reference-tokens';
 import { hostPorts, type Approval, type ApprovalRequest } from '../../../../src/core/ports';
 import { provideTestHostPorts } from '../../host-mock';
 import {

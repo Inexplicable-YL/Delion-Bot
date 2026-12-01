@@ -7,19 +7,17 @@ export {
   onPermissionRequestOpened,
   onWebSearchChanged,
 } from './client';
-export { ArchivedSection } from './ArchivedSection';
-export { ChatHome, type HomeChatRequest } from './ChatHome';
-export { ChatTab } from './ChatTab';
 export {
   ChatTabSourceProvider,
   type ChatTabSource,
   type ReferenceEntry,
   type ReferenceSource,
 } from './ChatSource';
-export { registerChatAttachmentCheck, saveChatDrafts, useChatDrafts } from './drafts';
-export { referenceEntryCandidates } from './reference-tokens';
-export { PermissionNotices } from './PermissionNotices';
-export { runBadge, useRuns, useSessionRunStatus } from './runs';
+export { registerChatAttachmentCheck, saveChatDrafts, useChatDrafts } from './composer/drafts';
+export { referenceEntryCandidates } from './composer/reference-tokens';
+export { PermissionNotices } from './permission/PermissionNotices';
+export { ArchivedSection } from './session/ArchivedSection';
+export { runBadge, useRuns, useSessionRunStatus } from './session/runs';
 export {
   exportSessionArchive,
   moveSession,
@@ -27,4 +25,6 @@ export {
   renameSession,
   updateSession,
   useSessions,
-} from './sessions';
+} from './session/sessions';
+export { ChatHome, type HomeChatRequest } from './tab/ChatHome';
+export { ChatTab } from './tab/ChatTab';

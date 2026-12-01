@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceChat } from '../../../../src/core/protocol/agent';
 import type { LocalCommandReply } from '../../../../src/modules/chat/contract';
-import { useSidechats } from '../../../../src/modules/chat/view/sidechat-store';
+import { useSidechats } from '../../../../src/modules/chat/view/session/sidechat-store';
 
 const { api, delion } = vi.hoisted(() => {
   const api: Record<string, (input: never) => unknown> = {};
@@ -30,7 +30,7 @@ import {
   useSessions,
 } from '../../../../src/modules/chat/view';
 
-vi.mock('../../../../src/modules/chat/view/ChatComposer', () => ({
+vi.mock('../../../../src/modules/chat/view/composer/ChatComposer', () => ({
   ChatComposer: ({
     value,
     onChange,
@@ -60,7 +60,7 @@ vi.mock('../../../../src/modules/chat/view/ChatComposer', () => ({
     </>
   ),
 }));
-vi.mock('../../../../src/modules/chat/view/ChatThread', () => ({
+vi.mock('../../../../src/modules/chat/view/thread/ChatThread', () => ({
   ChatThread: ({
     chat,
     commandReplies = [],
