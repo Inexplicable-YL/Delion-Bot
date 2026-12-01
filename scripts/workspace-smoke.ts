@@ -309,6 +309,10 @@ app
             `return location.href + ' ' + document.getElementById('root')?.innerHTML.slice(0, 300) + ' ' + document.documentElement.outerHTML.slice(0, 300);`,
           ),
     );
+    assert.ok(
+      (await invoke('return window.innerWidth')) >= 1024,
+      '冒烟窗口至少要 1024 CSS 像素宽，否则界面会进入窄布局',
+    );
     writeFileSync(
       join(process.cwd(), '.tools', 'agent-home.png'),
       (await win.webContents.capturePage()).toPNG(),
