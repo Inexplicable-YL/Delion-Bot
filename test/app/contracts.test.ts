@@ -1,11 +1,17 @@
 import { expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock('electron', () => ({ ipcRenderer: { invoke: state.invoke } }));
+const state = vi.hoisted(() => ({
+  invoke: vi.fn(async () => undefined),
+  on: vi.fn(),
+  removeListener: vi.fn(),
+}));
+vi.mock('electron', () => ({
+  ipcRenderer: { invoke: state.invoke, on: state.on, removeListener: state.removeListener },
+}));
 
 import { agentContract } from '../../src/core/protocol/agent';
 import { capabilitiesContract } from '../../src/core/protocol/capabilities';
-import { channelsOf } from '../../src/core/protocol/contract';
+import { channelsOf, eventChannelsOf } from '../../src/core/protocol/contract';
 import { llmContract } from '../../src/core/protocol/llm';
 import { bridge } from '../../src/app/preload/bridge';
 import { contracts } from '../../src/app/contracts';
@@ -25,4 +31,18 @@ it('preload 只转发已登记的通道', async () => {
   await bridge.invoke(channel!, 'x');
   expect(state.invoke).toHaveBeenCalledWith(channel, 'x');
   await expect(bridge.invoke('legacy:unregistered', null)).rejects.toThrow('未启用');
+});
+
+it('preload 只放行已登记的事件，并在取消订阅时移除同一个监听器', () => {
+  const [channel] = contracts.flatMap(eventChannelsOf);
+  const listener = vi.fn();
+  const unsubscribe = bridge.subscribe(channel!, listener);
+  expect(state.invoke).toHaveBeenCalledWith('contract:subscribe');
+  const [registered, handler] = state.on.mock.calls[0]!;
+  expect(registered).toBe(channel);
+  handler({}, { payload: 1 });
+  expect(listener).toHaveBeenCalledWith({ payload: 1 });
+  unsubscribe();
+  expect(state.removeListener).toHaveBeenCalledWith(channel, handler);
+  expect(() => bridge.subscribe('legacy:event', () => {})).toThrow('未登记的事件');
 });
