@@ -21,7 +21,7 @@ chat 模块同时装着三件事：会话界面、轮次文件版本与撤销、
 3. 标签描述符增加可选的 `label` 与 `wide`：`TabBar` 只按 kind 渲染，不再认识 `review:`。外壳判断「哪个文件该高亮」改调 `reviewedProjectPath`，不再自己解析审阅目标。
 4. 契约域名从 `chat` 改为 `review`，查询键同步；标签 id 的格式一个字都不改，已存布局继续有效。
 5. chat 的 `view/` 按关注点分目录（`tab`、`composer`、`thread`、`reply`、`session`、`permission`），入口层（`client`、`ChatSource`、`index`）留在根上。
-6. 泛用的 Agent 客户端仍留在 chat。它们是 chat 与设置页共用的 IPC 客户端；上移要么新造一个只有出口的空模块，要么让 `app/module.ts` 从纯类型文件变成运行时单例，成本大于收益。审阅不复制它们，只建自己需要的那一个。
+6. 契约的客户端由使用它的模块自己建。`createClient(contract, bridge)` 是纯函数包装，多建一个实例没有代价；把通用客户端挂在 chat 上，会让 settings 与 onboarding 为了调 Agent 而依赖 chat 整个模块。所以每个模块的 `view/client.ts` 只声明自己要调的那几个，`app/module.ts` 不承载运行时——它在主进程侧被引用，没有 DOM。
 
 ## 后果
 
