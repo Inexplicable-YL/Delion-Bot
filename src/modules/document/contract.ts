@@ -1,9 +1,8 @@
 import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
-import type { ResourceRef } from '../workspace/contract';
+import { resourceRefSchema, type ResourceRef } from '../workspace/contract';
 
 const title = z.string().trim().min(1).max(200);
-const resourceRef = z.custom<ResourceRef>();
 
 export interface OfficeExportProgress {
   phase: 'preparing' | 'converting' | 'writing';
@@ -29,7 +28,7 @@ export const documentContract = defineContract(
       ]),
       output: z.string().nullable(),
     },
-    exportOfficePdf: { input: resourceRef, output: z.void() },
+    exportOfficePdf: { input: resourceRefSchema, output: z.void() },
   },
   {
     officeExportProgress: z.custom<OfficeExportEvent>(),
