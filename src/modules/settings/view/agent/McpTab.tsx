@@ -12,7 +12,7 @@ import { CollapsibleSection } from '../../../../ui/Collapse';
 import { Switch } from '../../../../ui/Switch';
 import { cn } from '../../../../ui/cn';
 import { showToast } from '../../../../ui/Toast';
-import { SettingsGroup } from '../SettingsGroup';
+import { SettingsGroup } from '../../../../ui/SettingsGroup';
 import { mcpStatusBadge } from './mcp-logic';
 import { McpFormDialog, type McpEditState } from './McpFormDialog';
 import { ConfirmDialog } from '../../../../ui/Dialog';

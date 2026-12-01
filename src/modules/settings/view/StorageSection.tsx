@@ -1,7 +1,7 @@
 import type { ViewDefinition } from '../../../app/module';
 import { CacheUsage } from './CacheUsage';
-import { SectionHeader } from './SectionHeader';
-import { SettingsGroup } from './SettingsGroup';
+import { SectionHeader } from '../../../ui/SectionHeader';
+import { SettingsGroup } from '../../../ui/SettingsGroup';
 
 export function StorageSection({ views }: { views: ViewDefinition[] }) {
   return (

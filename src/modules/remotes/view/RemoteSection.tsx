@@ -7,7 +7,9 @@ import { cn } from '../../../ui/cn';
 import { remoteAccent } from './remote-color';
 import { ConnectionForm } from './ConnectionForm';
 import { channelDot, remoteConnectionsQuery, useRemoteChannels } from './remote-state';
-import { SectionHeader, SettingRow, SettingsGroup } from '../../settings/view';
+import { SectionHeader } from '../../../ui/SectionHeader';
+import { SettingRow } from '../../../ui/SettingRow';
+import { SettingsGroup } from '../../../ui/SettingsGroup';
 
 type Editing = { connection?: RemoteConnection } | null;
 

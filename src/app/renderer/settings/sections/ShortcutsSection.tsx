@@ -12,7 +12,8 @@ import {
   type ShortcutActionId,
 } from '../../../../modules/settings/contract';
 import { useShortcuts } from '../../shell/shortcuts';
-import { SectionHeader, SettingsGroup } from '../../../../modules/settings/view';
+import { SectionHeader } from '../../../../ui/SectionHeader';
+import { SettingsGroup } from '../../../../ui/SettingsGroup';
 import { showToast } from '../../../../ui/Toast';
 import { ErrorText } from '../../../../ui/Alert';
 import { errorMessage } from '../../../../core/protocol/contract';

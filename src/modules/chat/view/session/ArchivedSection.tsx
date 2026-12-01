@@ -19,7 +19,8 @@ import {
 import { useWorkspaceStore } from '../../../workspace/view';
 import { showToast } from '../../../../ui/Toast';
 import { refreshSessionLists, useSessions, updateSession } from './sessions';
-import { SectionHeader, SettingsGroup } from '../../../settings/view';
+import { SectionHeader } from '../../../../ui/SectionHeader';
+import { SettingsGroup } from '../../../../ui/SettingsGroup';
 import { Callout, ErrorText } from '../../../../ui/Alert';
 import { errorMessage } from '../../../../core/protocol/contract';
 

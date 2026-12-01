@@ -21,8 +21,8 @@ import { SegmentedControl } from '../../../../ui/SegmentedControl';
 import { useWorkspaceStore } from '../../../workspace/view';
 import { showToast } from '../../../../ui/Toast';
 import { cn } from '../../../../ui/cn';
-import { SectionHeader } from '../SectionHeader';
-import { SettingsGroup } from '../SettingsGroup';
+import { SectionHeader } from '../../../../ui/SectionHeader';
+import { SettingsGroup } from '../../../../ui/SettingsGroup';
 import { ErrorText } from '../../../../ui/Alert';
 import { Spinner } from '../../../../ui/Spinner';
 import {

@@ -38,8 +38,8 @@ import {
   LLM_DEFAULT_CONTEXT_WINDOW,
   LLM_DEFAULT_OUTPUT_TOKENS,
 } from '../../../../core/protocol/llm-models';
-import { SectionHeader } from '../SectionHeader';
-import { SettingsGroup } from '../SettingsGroup';
+import { SectionHeader } from '../../../../ui/SectionHeader';
+import { SettingsGroup } from '../../../../ui/SettingsGroup';
 import { showToast } from '../../../../ui/Toast';
 import { ErrorText } from '../../../../ui/Alert';
 import { Spinner } from '../../../../ui/Spinner';

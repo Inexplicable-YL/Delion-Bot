@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Switch } from '../../../ui/Switch';
-import { SectionHeader } from './SectionHeader';
-import { SettingRow } from './SettingRow';
-import { SettingsGroup } from './SettingsGroup';
+import { SectionHeader } from '../../../ui/SectionHeader';
+import { SettingRow } from '../../../ui/SettingRow';
+import { SettingsGroup } from '../../../ui/SettingsGroup';
 import { settingsClient } from './client';
 import { showToast } from '../../../ui/Toast';
 import { UpdateControl } from '../../update/view';

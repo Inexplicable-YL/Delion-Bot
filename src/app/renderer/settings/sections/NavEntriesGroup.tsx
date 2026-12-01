@@ -1,5 +1,6 @@
 import { Switch } from '../../../../ui/Switch';
-import { SettingRow, SettingsGroup } from '../../../../modules/settings/view';
+import { SettingRow } from '../../../../ui/SettingRow';
+import { SettingsGroup } from '../../../../ui/SettingsGroup';
 import { usePreferences } from '../../shell/preferences';
 import { navEntries } from '../../navigation/entries';
 
