@@ -7,7 +7,7 @@ import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 const profile = vi.hoisted(() => ({ root: '' }));
 profile.root = mkdtempSync(join(tmpdir(), 'delion-document-resource-'));
 vi.mock('electron', () => ({ app: { getPath: () => profile.root } }));
-vi.mock('../../../../src/modules/preview', () => ({
+vi.mock('../../../../src/modules/document', () => ({
   DOCUMENT_SKILL: 'document-reading',
   assertDocumentDependency: vi.fn(),
   documentPython: () => 'component/python.exe',
@@ -35,7 +35,7 @@ import {
   workspaceResourceResolver,
 } from '../../../../src/modules/workspace/main/read-resource';
 import { registerResourceResolver } from '../../../../src/core/capabilities/resources';
-import { assertDocumentDependency } from '../../../../src/modules/preview';
+import { assertDocumentDependency } from '../../../../src/modules/document';
 
 const readResourceTool = resourceDomain.commands.read_resource;
 registerResourceResolver('workspace', workspaceResourceResolver);

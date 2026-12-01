@@ -38,8 +38,8 @@ function notifyCapacityLimit() {
   showToast({ variant: 'error', title: CAPACITY_LIMIT_REACHED });
 }
 
-export function previewable(tabId: TabId): boolean {
-  return tabId.startsWith('note:') || tabId.startsWith('preview:');
+export function isFileTab(tabId: TabId): boolean {
+  return tabId.startsWith('document:');
 }
 
 type Store = {
@@ -142,7 +142,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
 
   relocatePaths: (from, to) => {
     const remapTab = (tab: TabId): TabId => {
-      if (!tab.startsWith('note:') && !tab.startsWith('preview:')) return tab;
+      if (!tab.startsWith('document:')) return tab;
       const colon = tab.indexOf(':');
       return `${tab.slice(0, colon)}:${relocateWorkspacePath(tab.slice(colon + 1), from, to)}` as TabId;
     };
@@ -160,7 +160,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
 
   reveal: (tabId, projectId, keep = false, afterReveal) => {
     if (get().ready && get().projectId === projectId) {
-      get().openTab(tabId, undefined, { preview: previewable(tabId) && projectId !== null });
+      get().openTab(tabId, undefined, { preview: isFileTab(tabId) && projectId !== null });
       if (keep) get().keepTab(tabId);
       afterReveal?.();
       return;

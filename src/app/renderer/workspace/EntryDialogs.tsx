@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
-import { useNoteDrafts } from '../../../modules/note/view';
+import { useDocumentDrafts } from '../../../modules/document/view';
 import { updateEntry, type EntryAction } from './entry-actions';
 import { NewRemoteProjectDialog } from './remote/NewRemoteProjectDialog';
 import { ErrorText } from '../../../ui/Alert';
@@ -43,7 +43,7 @@ export function titleOf(key: string, client: QueryClient): string {
   return (
     workspace.entries.find((e) => e.id === key)?.name ??
     (key.startsWith('source:') ? sourceTitle(key.slice(7), client) : undefined) ??
-    useNoteDrafts.getState().drafts[key]?.content.title ??
+    useDocumentDrafts.getState().drafts[key]?.content.title ??
     (/[\\/]/.test(key)
       ? key.slice(Math.max(key.lastIndexOf('/'), key.lastIndexOf('\\')) + 1) || key
       : '资料')

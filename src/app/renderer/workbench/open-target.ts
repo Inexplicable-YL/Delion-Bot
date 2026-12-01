@@ -1,6 +1,6 @@
 import type { TabId } from '../../../modules/workspace/contract';
 import { findGroup, walkGroups } from './layout-schema';
-import { previewable, useWorkbenchLayout } from './layout-store';
+import { isFileTab, useWorkbenchLayout } from './layout-store';
 
 function groupRightOfFocus(): string | null {
   const { root, focus } = useWorkbenchLayout.getState();
@@ -11,12 +11,12 @@ function groupRightOfFocus(): string | null {
 
 export function openTarget(tabId: TabId, options: { aside?: boolean } = {}): void {
   const store = useWorkbenchLayout.getState();
-  const preview = previewable(tabId) && store.projectId !== null;
+  const preview = isFileTab(tabId) && store.projectId !== null;
   if (!options.aside) {
     store.openTab(tabId, undefined, { preview });
     return;
   }
-  if (!previewable(tabId) && walkGroups(store.root).some((group) => group.tabs.includes(tabId))) {
+  if (!isFileTab(tabId) && walkGroups(store.root).some((group) => group.tabs.includes(tabId))) {
     store.openTab(tabId);
     return;
   }

@@ -311,20 +311,20 @@
                 "message": "view 只能引用 core/protocol、app/module、模块契约与 src/ui。"
               },
               {
-                "group": [
-                  "..",
-                  "../index",
-                  "../main/**",
-                  "../data/**",
-                  "../../main/**",
-                  "../../*",
-                  "../../*/index",
-                  "../../*/main/**",
-                  "../../*/data/**",
-                  "../../*/view/*",
-                  "@/**"
-                ],
-                "message": "view 不能引用本模块主进程侧，也只能经 contract.ts 或 view/index.ts 引用其他模块。"
+                "regex": "^(\\.\\./)+[a-z0-9-]+/(main|data)/",
+                "message": "模块之间只通过对方的 contract.ts 或 view/index.ts 引用：不能引用对方的主进程侧。"
+              },
+              {
+                "regex": "^(\\.\\./)+(main|data)/",
+                "message": "view 不能引用本模块主进程侧：宿主能力经端口注入。"
+              },
+              {
+                "regex": "^(\\.\\./)+[a-z0-9-]+/view/.+",
+                "message": "模块之间只通过对方的 contract.ts 或 view/index.ts 引用：不能引用对方 view 里的具体文件。"
+              },
+              {
+                "group": ["@/**"],
+                "message": "模块不能引用 app/renderer：外壳不是模块的依赖。"
               }
             ]
           }

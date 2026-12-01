@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { MarkdownPreviewArticle } from '../../../preview/view';
+import { MarkdownPreviewArticle } from '../../../document/view';
 import { renderMarkdownDiff } from './markdown-diff';
 import { synchronizeMarkdownScroll } from './markdown-scroll';
 import './markdown-diff.css';

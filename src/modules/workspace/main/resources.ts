@@ -13,7 +13,7 @@ import {
   isTextContent,
 } from '../../../core/protocol/files';
 import { hostPorts } from '../../../core/ports';
-import { DOCUMENT_SKILL, assertDocumentDependency, documentPython } from '../../preview';
+import { DOCUMENT_SKILL, assertDocumentDependency, documentPython } from '../../document';
 
 export interface ResourceContent {
   title: string;

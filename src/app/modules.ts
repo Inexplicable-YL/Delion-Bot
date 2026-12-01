@@ -1,10 +1,9 @@
 import type { ModuleDefinition } from './module';
 import { chatModule } from '../modules/chat';
 import { connectorsModule } from '../modules/connectors';
-import { noteModule } from '../modules/note';
+import { documentModule } from '../modules/document';
 import { notificationsModule } from '../modules/notifications';
 import { onboardingModule } from '../modules/onboarding';
-import { previewModule } from '../modules/preview';
 import { remotesModule } from '../modules/remotes';
 import { searchModule } from '../modules/search';
 import { settingsModule } from '../modules/settings';
@@ -15,8 +14,7 @@ import { workspaceModule } from '../modules/workspace';
 
 export const modules: ModuleDefinition[] = [
   workspaceModule,
-  previewModule,
-  noteModule,
+  documentModule,
   remotesModule,
   terminalModule,
   chatModule,

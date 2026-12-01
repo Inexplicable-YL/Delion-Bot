@@ -16,7 +16,7 @@ import {
   MagnifyingGlassIcon as Search,
 } from '@heroicons/react/24/outline';
 import { Sheet, SheetContent, SheetTrigger } from '../../../ui/Sheet';
-import { useEditorSettings } from '../../../modules/preview/view';
+import { useEditorSettings } from '../../../modules/document/view';
 import { usePreferences } from './preferences';
 import { showToast, Toaster } from '../../../ui/Toast';
 import { DelionBotBrand } from '../../../modules/settings/view';

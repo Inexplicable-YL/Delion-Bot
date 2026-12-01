@@ -14,7 +14,7 @@ import { File, FileDiff, useVirtualizer, Virtualizer } from '@pierre/diffs/react
 import { ToolCard } from '../../../../ui/agent/ToolCard';
 import { FileIcon } from '../../../../ui/FileIcon';
 import { useRootFontSize } from '../../../../ui/root-font-size';
-import { codeLayout, useEditorSettings } from '../../../preview/view';
+import { codeLayout, useEditorSettings } from '../../../document/view';
 import { ReviewDiffRenderer } from './review-diff-renderer';
 
 const tokenStyle = {

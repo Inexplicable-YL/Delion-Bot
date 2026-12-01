@@ -22,7 +22,7 @@ import {
 } from '../../../../ui/DocumentToolbar';
 import { Resizer } from '../../../../ui/Resizer';
 import { Spinner } from '../../../../ui/Spinner';
-import { CodeScrollbar, CodeViewer, ImagePreview } from '../../../preview/view';
+import { CodeScrollbar, CodeViewer, ImagePreview } from '../../../document/view';
 import type { FileChangeDetail } from '../../../../core/protocol/agent';
 import { imageMimeOf, isTextContent } from '../../../../core/protocol/files';
 import { agentClient, chatClient } from '../client';

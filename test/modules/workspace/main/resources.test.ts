@@ -5,7 +5,7 @@ import { provideTestHostPorts } from '../../../core/host-mock';
 import { workspaceResourceResolver } from '../../../../src/modules/workspace/main/read-resource';
 import { registerResourceResolver } from '../../../../src/core/capabilities/resources';
 
-vi.mock('../../../../src/modules/preview', () => ({
+vi.mock('../../../../src/modules/document', () => ({
   DOCUMENT_SKILL: 'document-reading',
   assertDocumentDependency: vi.fn(),
   documentPython: () => 'component/python.exe',

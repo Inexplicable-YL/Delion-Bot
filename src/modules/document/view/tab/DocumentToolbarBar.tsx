@@ -1,0 +1,68 @@
+import type { ReactNode } from 'react';
+import {
+  DocumentToolbar,
+  type DocumentFind,
+  type DocumentMode,
+} from '../../../../ui/DocumentToolbar';
+import { showToast } from '../../../../ui/Toast';
+import { errorMessage } from '../../../../core/protocol/contract';
+import { parseRemoteNodeId, type DocumentContent } from '../../../workspace/contract';
+import {
+  isChatStoragePath,
+  useWorkspaceStore,
+  workspaceClient,
+  workspaceEntryPath,
+} from '../../../workspace/view';
+
+export function DocumentToolbarBar({
+  content,
+  entryId,
+  mode,
+  onModeChange,
+  previewLabel,
+  onReload,
+  controls,
+  actions,
+  find,
+}: {
+  content: DocumentContent;
+  entryId: string | null;
+  mode?: DocumentMode;
+  onModeChange?: (mode: DocumentMode) => void;
+  previewLabel?: string;
+  onReload: () => void;
+  controls?: ReactNode;
+  actions?: ReactNode;
+  find?: DocumentFind;
+}) {
+  const entries = useWorkspaceStore((state) => state.workspace.entries);
+  const directory = useWorkspaceStore((state) => state.workspace.directory);
+  const path = entryId ? workspaceEntryPath(entries, entryId) : [];
+  const openInFolder =
+    entryId && !parseRemoteNodeId(entryId) && !isChatStoragePath(directory, entryId)
+      ? () => {
+          if (window.delionBot)
+            void workspaceClient.openLocal(entryId).catch((cause) =>
+              showToast({
+                variant: 'error',
+                title: '打开所在文件夹失败',
+                description: errorMessage(cause),
+              }),
+            );
+        }
+      : undefined;
+
+  return (
+    <DocumentToolbar
+      path={path.length ? path : [content.title]}
+      {...(mode === undefined ? {} : { mode })}
+      onModeChange={onModeChange}
+      previewLabel={previewLabel}
+      onOpenInFolder={openInFolder}
+      onReload={onReload}
+      controls={controls}
+      actions={actions}
+      find={find}
+    />
+  );
+}

@@ -1,5 +1,5 @@
 import { VirtualizedFileDiff, type HunkExpansionRegion, type SelectionSide } from '@pierre/diffs';
-import { connectCodeScrollbars } from '../../../preview/view';
+import { connectCodeScrollbars } from '../../../document/view';
 
 export type ChangeDirection = 'previous' | 'next';
 

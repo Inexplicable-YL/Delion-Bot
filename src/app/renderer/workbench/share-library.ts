@@ -1,4 +1,5 @@
 import { isTimelineReview, parseReviewTabId } from '../../../modules/chat/view/review/tab-id';
+import { parseDocumentTabId } from '../../../modules/document/view/tab/tab-id';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { storageJoin } from '../../../modules/workspace/view';
 
@@ -32,7 +33,8 @@ export function shareTarget(
       };
     }
   }
-  const payload = /^(?:note|preview|review):/.test(tab) ? tab.slice(tab.indexOf(':') + 1) : tab;
+  const document = parseDocumentTabId(tab);
+  const payload = document && 'entryId' in document ? document.entryId : tab;
   if (!/^(?:[a-z]:[\\/]|\\\\|\/)/i.test(payload)) return null;
   const root = storageJoin(directory, 'chat-share').replaceAll('\\', '/').replace(/\/$/, '');
   const path = payload.replaceAll('\\', '/');

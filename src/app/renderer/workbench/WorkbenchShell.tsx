@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  type DocumentContent,
   type WorkspaceEntry,
   type TabId,
   decodeAssetPath,
@@ -20,16 +19,16 @@ import {
   referenceEntryCandidates,
 } from '../../../modules/chat/view';
 import {
-  NoteDraftSourceProvider,
-  useNoteDrafts,
-  type NoteDraftSource,
-} from '../../../modules/note/view';
+  DocumentHostProvider,
+  useDocumentDrafts,
+  type DocumentHost,
+} from '../../../modules/document/view';
 import {
-  ContentLoaderProvider,
-  parsePreviewTabId,
-  type ContentLoader,
+  documentTabId,
+  parseDocumentTabId,
+  readDocument,
   type LoadedDocument,
-} from '../../../modules/preview/view';
+} from '../../../modules/document/view';
 import { closeTabEverywhere, useWorkbenchLayout } from './layout-store';
 import { useShortcuts } from '../shell/shortcuts';
 import { walkGroups } from './layout-schema';
@@ -41,7 +40,7 @@ import { useEntryDialog } from '../workspace/entry-dialog-store';
 import { prefillNoteText, type EntryAction } from '../workspace/entry-actions';
 import { ancestorChainOf, useTreeState } from '../navigation/store';
 import { useLocalReferences, useRemoteReferences } from '../navigation/remote-references';
-import { documentTabId, useNavigationStore } from '../navigation/view';
+import { useNavigationStore } from '../navigation/view';
 import { showToast } from '../../../ui/Toast';
 import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
 import { openTarget } from './open-target';
@@ -54,8 +53,7 @@ import { errorMessage } from '../../../core/protocol/contract';
 
 function tabDocumentKey(tabId: TabId | null): string | null {
   if (!tabId) return null;
-  if (tabId.startsWith('preview:')) return tabId.slice('preview:'.length);
-  if (tabId.startsWith('note:')) return tabId.slice('note:'.length);
+  if (tabId.startsWith('document:')) return tabId.slice('document:'.length);
   return null;
 }
 
@@ -110,13 +108,16 @@ function ReferenceEntries({
 const referenceSource: ReferenceSource = {
   Entries: ReferenceEntries,
   flushReference: async (key) => {
-    if (!(await useNoteDrafts.getState().save(key)))
+    if (!(await useDocumentDrafts.getState().save(key)))
       throw new Error('引用的笔记尚未保存成功，请先保存或移除该引用');
   },
 };
 
-const draftBase: Omit<NoteDraftSource, 'saveAsNewNote'> = {
-  resolveImage: (entryId, src) => {
+const editorHost: Omit<
+  DocumentHost,
+  'loadDocument' | 'readHtmlAsset' | 'openLink' | 'navigate' | 'onExported'
+> = {
+  resolveImage: (entryId: string, src: string) => {
     if (!isRelativeAssetPath(src)) return src;
     const remote = parseRemoteNodeId(entryId);
     if (!remote) return noteAssetUrl(entryId, decodeAssetPath(src));
@@ -125,13 +126,13 @@ const draftBase: Omit<NoteDraftSource, 'saveAsNewNote'> = {
       '/';
     return remoteAssetUrl(remote.projectId, root, remote.path, src);
   },
-  acquire: (key, force) => useNoteDrafts.getState().acquire(key, force),
-  release: (key) => useNoteDrafts.getState().release(key),
-  edit: (key, text, undoRedo) => {
-    useWorkbenchLayout.getState().keepTab(`note:${key}`);
-    useNoteDrafts.getState().edit(key, text, undoRedo);
+  acquire: (key, force) => useDocumentDrafts.getState().acquire(key, force),
+  release: (key) => useDocumentDrafts.getState().release(key),
+  edit: (key, value, undoRedo) => {
+    useWorkbenchLayout.getState().keepTab(`document:${key}`);
+    useDocumentDrafts.getState().edit(key, value, undoRedo);
   },
-  save: (key) => useNoteDrafts.getState().save(key),
+  save: (key) => useDocumentDrafts.getState().save(key),
 };
 
 export function WorkbenchShell({ home }: { home?: boolean }) {
@@ -238,41 +239,23 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
       ),
   };
 
-  const draftSource: NoteDraftSource = {
-    ...draftBase,
-    saveAsNewNote: (entryId, text) =>
+  const host: DocumentHost = {
+    ...editorHost,
+    saveAsNewNote: (entryId, value) =>
       openDialog(
         'note',
         currentContainerOf(useTreeState.getState().selected ?? activeDocKey, rootId),
-        prefillNoteText(entryId, text, queryClient),
+        prefillNoteText(entryId, value, queryClient),
       ),
-  };
-
-  const loader: ContentLoader = {
     readHtmlAsset: (documentId, path) => workspaceClient.readHtmlAsset({ documentId, path }),
     loadDocument: async (tabKey: TabId): Promise<LoadedDocument> => {
-      const target = parsePreviewTabId(tabKey);
-      if (!target) throw new Error('无效的预览标签');
+      const target = parseDocumentTabId(tabKey);
+      if (!target) throw new Error('无效的文档标签');
       if (!window.delionBot) throw new Error('文件预览仅在桌面端可用');
-      const entries = useWorkspaceStore.getState().workspace.entries;
-      let sourceId: string | null = null;
-      let entry: WorkspaceEntry | undefined;
-      let entryId: string | null = null;
-      if ('sourceId' in target) sourceId = target.sourceId;
-      else {
-        entryId = target.entryId;
-        const remote = parseRemoteNodeId(entryId);
-        if (remote)
-          return {
-            content: await workspaceClient.readRemoteDocument(remote),
-            watchesDisk: false,
-          };
-        entry = entries.find((e) => e.id === entryId);
-        sourceId = entry?.sourceId ?? null;
-      }
-      const content: DocumentContent = sourceId
-        ? await workspaceClient.readSource(sourceId)
-        : await workspaceClient.read(entryId!);
+      const { content, entry, sourceId, watchesDisk } = await readDocument(
+        target,
+        useWorkspaceStore.getState().workspace.entries,
+      );
       const document = sourceId ? sourceOf(sourceId)?.document : undefined;
       const officeRef: ResourceRef | undefined =
         content.format === 'pptx'
@@ -286,7 +269,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
         content,
         source: sourceId && document ? { id: sourceId, document } : undefined,
         officeRef,
-        watchesDisk: entry?.kind === 'file',
+        watchesDisk,
       };
     },
     openLink: (url) => {
@@ -314,49 +297,47 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
 
   return (
     <ChatTabSourceProvider source={chatSource}>
-      <NoteDraftSourceProvider source={draftSource}>
-        <ContentLoaderProvider loader={loader}>
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col" ref={initializeLayout}>
-            {workspaceError && (
-              <ErrorText size="sm" className="px-4 py-2">
-                {workspaceError}
-              </ErrorText>
+      <DocumentHostProvider host={host}>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col" ref={initializeLayout}>
+          {workspaceError && (
+            <ErrorText size="sm" className="px-4 py-2">
+              {workspaceError}
+            </ErrorText>
+          )}
+          <div
+            data-workbench-surface={useSurface ? 'surface' : 'page'}
+            className={cn(
+              'relative isolate flex min-h-0 flex-1 bg-page before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-surface before:transition-opacity before:duration-base before:ease-in-out motion-reduce:before:transition-none',
+              useSurface ? 'before:opacity-100' : 'before:opacity-0',
             )}
-            <div
-              data-workbench-surface={useSurface ? 'surface' : 'page'}
-              className={cn(
-                'relative isolate flex min-h-0 flex-1 bg-page before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-surface before:transition-opacity before:duration-base before:ease-in-out motion-reduce:before:transition-none',
-                useSurface ? 'before:opacity-100' : 'before:opacity-0',
-              )}
-            >
-              {home ? (
-                <ChatHome request={generalChat} />
-              ) : (
-                <>
-                  <WorkbenchExplorer
-                    key={projectId}
-                    activeDocKey={activeDocKey}
-                    activeTab={activeTab}
-                    onAction={openDialog}
-                    onCreated={onCreated}
-                    onOpenDocument={(key) => void useNavigationStore.getState().openDocument(key)}
-                    onOpenToSide={(key) => openWorkbenchTarget(documentTabId(key), { aside: true })}
-                    projectId={projectId}
-                  />
-                  <Workbench bindings={bindings} onNewChat={newChatInCurrentPool} />
-                </>
-              )}
-            </div>
-            <EntryDialogs
-              onClose={() => useEntryDialog.getState().close()}
-              onCreated={onCreated}
-              onOpenProject={(id) => void useNavigationStore.getState().openProject(id)}
-              onRemoved={onRemoved}
-              request={dialog}
-            />
+          >
+            {home ? (
+              <ChatHome request={generalChat} />
+            ) : (
+              <>
+                <WorkbenchExplorer
+                  key={projectId}
+                  activeDocKey={activeDocKey}
+                  activeTab={activeTab}
+                  onAction={openDialog}
+                  onCreated={onCreated}
+                  onOpenDocument={(key) => void useNavigationStore.getState().openDocument(key)}
+                  onOpenToSide={(key) => openWorkbenchTarget(documentTabId(key), { aside: true })}
+                  projectId={projectId}
+                />
+                <Workbench bindings={bindings} onNewChat={newChatInCurrentPool} />
+              </>
+            )}
           </div>
-        </ContentLoaderProvider>
-      </NoteDraftSourceProvider>
+          <EntryDialogs
+            onClose={() => useEntryDialog.getState().close()}
+            onCreated={onCreated}
+            onOpenProject={(id) => void useNavigationStore.getState().openProject(id)}
+            onRemoved={onRemoved}
+            request={dialog}
+          />
+        </div>
+      </DocumentHostProvider>
     </ChatTabSourceProvider>
   );
 }

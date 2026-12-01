@@ -1,7 +1,7 @@
 import { type KeyboardEvent } from 'react';
 import type { KeybindingMap } from '../../../modules/settings/contract';
 import { digitFromEvent, matchShortcut } from '../../../modules/settings/contract';
-import { findKeyOf, useFindStore } from '../../../modules/preview/view';
+import { findKeyOf, useFindStore } from '../../../modules/document/view';
 import { useWorkbenchLayout } from './layout-store';
 import { kindOf } from './registry';
 import { findGroup, walkGroups } from './layout-schema';
@@ -30,7 +30,7 @@ export function Workbench({
       const { root, focus } = useWorkbenchLayout.getState();
       const group = findGroup(root, focus);
       const active = group?.active;
-      if (!group || !active || !['note', 'preview'].includes(kindOf(active))) return;
+      if (!group || !active || kindOf(active) !== 'document') return;
       event.preventDefault();
       useFindStore.getState().show(findKeyOf(group.id, active));
       return;

@@ -5,7 +5,7 @@ import {
   updateSession,
   useSessions,
 } from '../../../modules/chat/view';
-import { previewable, useWorkbenchLayout } from '../workbench/layout-store';
+import { isFileTab, useWorkbenchLayout } from '../workbench/layout-store';
 import { openTarget } from '../workbench/open-target';
 import { explorerSqueezesTabs } from '../workbench/explorer-width';
 import { walkGroups } from '../workbench/layout-schema';
@@ -15,8 +15,7 @@ import type { SettingsSectionId } from '../../../modules/settings/contract';
 import { hiddenWorkspaceNames, type TabId } from '../../../modules/workspace/contract';
 import { useWorkspaceStore, workspaceClient } from '../../../modules/workspace/view';
 import { chatSharePath, visibleLeafSessions } from '../workbench/share-library';
-import { formatByName, isHtmlFile, opensInEditor } from '../../../core/protocol/files';
-import { parseRemoteNodeId } from '../../../modules/remotes/contract';
+import { documentTabId } from '../../../modules/document/view/tab/tab-id';
 import { showToast } from '../../../ui/Toast';
 import type { NavTarget, NavTargets } from '../../module';
 import { pageOf, views } from '../../views';
@@ -114,17 +113,6 @@ function currentProjectLive(): boolean {
   );
 }
 
-export function documentTabId(key: string): TabId {
-  if (key.startsWith('source:')) return `preview:${key}`;
-  const remote = parseRemoteNodeId(key);
-  if (remote) return formatByName(remote.path) === 'markdown' ? `note:${key}` : `preview:${key}`;
-  const entry = useWorkspaceStore.getState().workspace.entries.find((e) => e.id === key);
-  return (entry?.kind === 'file' || (!entry && /^(?:[a-z]:[\\/]|\/)/i.test(key))) &&
-    opensInEditor(entry?.name ?? key)
-    ? `note:${key}`
-    : `preview:${key}`;
-}
-
 function openExistingReplyFile(key: string): boolean {
   const layout = useWorkbenchLayout.getState();
   if (!layout.ready) return false;
@@ -136,12 +124,7 @@ function openExistingReplyFile(key: string): boolean {
   const identity = fileIdentity(key);
   const existing = walkGroups(layout.root)
     .flatMap((group) => group.tabs)
-    .find(
-      (tab) =>
-        previewable(tab) &&
-        (!isHtmlFile(identity) || tab.startsWith('preview:')) &&
-        fileIdentity(tab.slice(tab.indexOf(':') + 1)) === identity,
-    );
+    .find((tab) => isFileTab(tab) && fileIdentity(tab.slice(tab.indexOf(':') + 1)) === identity);
   if (!existing) return false;
   layout.openTab(existing);
   if (layout.maximized && useWorkbenchLayout.getState().focus !== layout.maximized)
