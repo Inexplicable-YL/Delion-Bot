@@ -7,12 +7,12 @@ import {
 } from '@heroicons/react/24/outline';
 import { Button } from '../../../../ui/Button';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '../../../../ui/HoverCard';
-import type { chatClient } from '../client';
-import { projectCommitQuery, projectCommitUrlQuery } from './review-queries';
+import type { reviewClient } from '../client';
+import { projectCommitQuery, projectCommitUrlQuery } from '../queries';
 import { relativeTime } from './TimelineSection';
 
 type Commit = NonNullable<
-  Awaited<ReturnType<typeof chatClient.projectTimeline>>['git']
+  Awaited<ReturnType<typeof reviewClient.projectTimeline>>['git']
 >['commits'][number];
 
 const commitTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long', timeStyle: 'short' });

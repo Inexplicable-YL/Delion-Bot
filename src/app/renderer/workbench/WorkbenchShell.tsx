@@ -29,6 +29,7 @@ import {
   readDocument,
   type LoadedDocument,
 } from '../../../modules/document/view';
+import { ReviewHostProvider } from '../../../modules/review/view';
 import { closeTabEverywhere, useWorkbenchLayout } from './layout-store';
 import { useShortcuts } from '../shell/shortcuts';
 import { walkGroups } from './layout-schema';
@@ -297,47 +298,49 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
 
   return (
     <ChatTabSourceProvider source={chatSource}>
-      <DocumentHostProvider host={host}>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col" ref={initializeLayout}>
-          {workspaceError && (
-            <ErrorText size="sm" className="px-4 py-2">
-              {workspaceError}
-            </ErrorText>
-          )}
-          <div
-            data-workbench-surface={useSurface ? 'surface' : 'page'}
-            className={cn(
-              'relative isolate flex min-h-0 flex-1 bg-page before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-surface before:transition-opacity before:duration-base before:ease-in-out motion-reduce:before:transition-none',
-              useSurface ? 'before:opacity-100' : 'before:opacity-0',
+      <ReviewHostProvider host={chatSource.workbench}>
+        <DocumentHostProvider host={host}>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col" ref={initializeLayout}>
+            {workspaceError && (
+              <ErrorText size="sm" className="px-4 py-2">
+                {workspaceError}
+              </ErrorText>
             )}
-          >
-            {home ? (
-              <ChatHome request={generalChat} />
-            ) : (
-              <>
-                <WorkbenchExplorer
-                  key={projectId}
-                  activeDocKey={activeDocKey}
-                  activeTab={activeTab}
-                  onAction={openDialog}
-                  onCreated={onCreated}
-                  onOpenDocument={(key) => void useNavigationStore.getState().openDocument(key)}
-                  onOpenToSide={(key) => openWorkbenchTarget(documentTabId(key), { aside: true })}
-                  projectId={projectId}
-                />
-                <Workbench bindings={bindings} onNewChat={newChatInCurrentPool} />
-              </>
-            )}
+            <div
+              data-workbench-surface={useSurface ? 'surface' : 'page'}
+              className={cn(
+                'relative isolate flex min-h-0 flex-1 bg-page before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-surface before:transition-opacity before:duration-base before:ease-in-out motion-reduce:before:transition-none',
+                useSurface ? 'before:opacity-100' : 'before:opacity-0',
+              )}
+            >
+              {home ? (
+                <ChatHome request={generalChat} />
+              ) : (
+                <>
+                  <WorkbenchExplorer
+                    key={projectId}
+                    activeDocKey={activeDocKey}
+                    activeTab={activeTab}
+                    onAction={openDialog}
+                    onCreated={onCreated}
+                    onOpenDocument={(key) => void useNavigationStore.getState().openDocument(key)}
+                    onOpenToSide={(key) => openWorkbenchTarget(documentTabId(key), { aside: true })}
+                    projectId={projectId}
+                  />
+                  <Workbench bindings={bindings} onNewChat={newChatInCurrentPool} />
+                </>
+              )}
+            </div>
+            <EntryDialogs
+              onClose={() => useEntryDialog.getState().close()}
+              onCreated={onCreated}
+              onOpenProject={(id) => void useNavigationStore.getState().openProject(id)}
+              onRemoved={onRemoved}
+              request={dialog}
+            />
           </div>
-          <EntryDialogs
-            onClose={() => useEntryDialog.getState().close()}
-            onCreated={onCreated}
-            onOpenProject={(id) => void useNavigationStore.getState().openProject(id)}
-            onRemoved={onRemoved}
-            request={dialog}
-          />
-        </div>
-      </DocumentHostProvider>
+        </DocumentHostProvider>
+      </ReviewHostProvider>
     </ChatTabSourceProvider>
   );
 }

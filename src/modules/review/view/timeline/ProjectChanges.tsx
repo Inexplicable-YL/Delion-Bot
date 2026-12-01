@@ -7,9 +7,9 @@ import { cn } from '../../../../ui/cn';
 import { IconButton } from '../../../../ui/IconButton';
 import { SearchInput } from '../../../../ui/SearchInput';
 import { fileIconUrl, storageJoin } from '../../../workspace/view';
-import { projectChangesQuery } from './review-queries';
-import { reviewTabId } from './tab-id';
-import { STATUS_TEXT, basenameOf, dirnameOf } from './ViewUtils';
+import { projectChangesQuery } from '../queries';
+import { reviewTabId } from '../tab/tab-id';
+import { STATUS_TEXT, basenameOf, dirnameOf } from '../file-paths';
 
 const STATUS_MARK = {
   added: { letter: 'U', color: 'text-success' },
@@ -77,7 +77,7 @@ export function ProjectChanges({
             onClick={() => {
               void changes.refetch();
               void queryClient.invalidateQueries({
-                queryKey: ['chat', 'uncommitted-file', projectId],
+                queryKey: ['review', 'uncommitted-file', projectId],
               });
             }}
             size="xs"

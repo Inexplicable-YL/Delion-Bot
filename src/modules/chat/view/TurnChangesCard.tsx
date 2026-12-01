@@ -13,8 +13,7 @@ import { showToast } from '../../../ui/Toast';
 import { agentClient, chatClient } from './client';
 import { errorMessage } from '../../../core/protocol/contract';
 import { useChatTabSource } from './ChatSource';
-import { reviewTabId } from './review/tab-id';
-import { basenameOf, dirnameOf } from './review/ViewUtils';
+import { basenameOf, dirnameOf, reviewClient, reviewTabId } from '../../review/view';
 
 const fileManagerName = window.delionBot?.platform === 'darwin' ? 'Finder' : '资源管理器';
 
@@ -80,12 +79,12 @@ function TurnRevertAction({
   const queryKey = ['chat', 'turn-revert', sessionId, turnId];
   const { data: state } = useQuery({
     queryKey,
-    queryFn: () => chatClient.turnRevertState({ sessionId, turnId }),
+    queryFn: () => reviewClient.turnRevertState({ sessionId, turnId }),
     enabled: Boolean(window.delionBot),
   });
   const [confirming, setConfirming] = useState(false);
   const revert = useMutation({
-    mutationFn: () => chatClient.revertTurn({ sessionId, turnId }),
+    mutationFn: () => reviewClient.revertTurn({ sessionId, turnId }),
     onSuccess: () => queryClient.setQueryData(queryKey, 'reverted'),
     onError: (cause) =>
       showToast({ variant: 'error', title: '撤销失败', description: errorMessage(cause) }),

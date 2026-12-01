@@ -5,11 +5,12 @@ import { Button } from '../../../../ui/Button';
 import { cn } from '../../../../ui/cn';
 import { Spinner } from '../../../../ui/Spinner';
 import { fileIconUrl } from '../../../workspace/view';
-import { useChatTabSource } from '../ChatSource';
-import { projectCommitQuery } from './review-queries';
-import { reviewTabId } from './tab-id';
+import { Centered } from '../centered';
+import { basenameOf, dirnameOf } from '../file-paths';
+import { projectCommitQuery } from '../queries';
+import { useReviewHost } from '../ReviewHost';
+import { reviewTabId } from '../tab/tab-id';
 import { timelineTimeFormat } from './TimelineSection';
-import { basenameOf, Centered, dirnameOf } from './ViewUtils';
 
 const STATUS_MARK = {
   added: { letter: 'A', label: '新增', color: 'text-success' },
@@ -19,7 +20,7 @@ const STATUS_MARK = {
 } as const;
 
 export function CommitReview({ projectId, hash }: { projectId: string; hash: string }) {
-  const { workbench } = useChatTabSource();
+  const { open } = useReviewHost();
   const { data, error, refetch } = useQuery(projectCommitQuery(projectId, hash));
   if (error)
     return (
@@ -74,7 +75,7 @@ export function CommitReview({ projectId, hash }: { projectId: string; hash: str
                 <button
                   className="flex h-7 w-full min-w-0 cursor-default items-center gap-1.5 rounded-chip px-2 text-left text-ui-body text-ink-2 outline-none transition-colors hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-accent"
                   onClick={() =>
-                    workbench.open(
+                    open(
                       reviewTabId({
                         kind: 'commit-file',
                         projectId,

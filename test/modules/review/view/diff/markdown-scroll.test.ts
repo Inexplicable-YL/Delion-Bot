@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
-import { synchronizeMarkdownScroll } from '../../../../../src/modules/chat/view/review/markdown-scroll';
+import { synchronizeMarkdownScroll } from '../../../../../src/modules/review/view/diff/markdown-scroll';
 
 afterEach(() => vi.unstubAllGlobals());
 

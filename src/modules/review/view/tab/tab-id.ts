@@ -1,10 +1,12 @@
 import type { TabId } from '../../../../app/module';
-import type { chatClient } from '../client';
+import type { reviewClient } from '../client';
 
-export type ProjectVersionRef = Parameters<typeof chatClient.compareProjectFileVersions>[0]['from'];
+export type ProjectVersionRef = Parameters<
+  typeof reviewClient.compareProjectFileVersions
+>[0]['from'];
 
 type FileTimelineEntry = NonNullable<
-  Awaited<ReturnType<typeof chatClient.fileTimeline>>
+  Awaited<ReturnType<typeof reviewClient.fileTimeline>>
 >['entries'][number];
 
 export type TimelineReviewTarget =
@@ -193,6 +195,12 @@ export function parseReviewTabId(tabId: string): ReviewTabTarget | null {
   return uncommitted
     ? { kind: 'uncommitted', projectId: uncommitted[1]!, path: uncommitted[2]! }
     : null;
+}
+
+export function reviewedProjectPath(tabId: TabId | null, projectId: string | null): string | null {
+  const target = tabId ? parseReviewTabId(tabId) : null;
+  if (!target || !isProjectTimelineReview(target) || target.projectId !== projectId) return null;
+  return target.kind === 'commit-file' ? (target.file ?? null) : target.path;
 }
 
 export function reviewTabTitle(tabId: TabId): string {

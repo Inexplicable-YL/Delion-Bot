@@ -21,22 +21,22 @@ import {
 } from '../../../../ui/DropdownMenu';
 import { IconButton } from '../../../../ui/IconButton';
 import { showToast } from '../../../../ui/Toast';
-import { chatClient } from '../client';
+import { reviewClient } from '../client';
 import { CommitHoverCard } from './CommitHoverCard';
-import { PROJECT_TIMELINE_PAGE_SIZE, projectTimelineQuery } from './review-queries';
+import { PROJECT_TIMELINE_PAGE_SIZE, projectTimelineQuery } from '../queries';
 import {
   reviewTabId,
   timelineEntryName,
   type ProjectVersionRef,
   type ReviewTabTarget,
-} from './tab-id';
+} from '../tab/tab-id';
 import {
   relativeTime,
   TimelineRenameDialog,
   TimelineRow,
   TimelineSection,
 } from './TimelineSection';
-import { basenameOf } from './ViewUtils';
+import { basenameOf } from '../file-paths';
 
 const sources = [
   { id: 'local', label: '本地历史记录' },
@@ -44,7 +44,7 @@ const sources = [
 ] as const;
 
 type Source = (typeof sources)[number]['id'];
-type Timeline = Awaited<ReturnType<typeof chatClient.projectTimeline>>;
+type Timeline = Awaited<ReturnType<typeof reviewClient.projectTimeline>>;
 type LocalEntry = Timeline['local'][number];
 type Commit = NonNullable<Timeline['git']>['commits'][number];
 type Item = { kind: 'local'; entry: LocalEntry } | { kind: 'git'; commit: Commit };
@@ -96,8 +96,8 @@ export function ProjectTimeline({
     mutationFn: (request: LocalAction) => {
       const version = { projectId, path: path!, eventId: request.eventId };
       return request.kind === 'restore'
-        ? chatClient.restoreProjectFileVersion(version)
-        : chatClient.editProjectFileTimeline({
+        ? reviewClient.restoreProjectFileVersion(version)
+        : reviewClient.editProjectFileTimeline({
             ...version,
             name: request.kind === 'rename' ? draft.trim() : null,
           });
@@ -119,7 +119,7 @@ export function ProjectTimeline({
   const compare = (from: ProjectVersionRef, to: ProjectVersionRef | null) => {
     const target = { kind: 'project-comparison' as const, projectId, path: path!, from, to };
     if (to === null)
-      void queryClient.invalidateQueries({ queryKey: ['chat', 'project-review', target] });
+      void queryClient.invalidateQueries({ queryKey: ['review', 'project-review', target] });
     openTarget(target);
   };
   const copy = (text: string, title: string) =>
@@ -130,7 +130,7 @@ export function ProjectTimeline({
     );
   const openUrl = (url: string) => window.open(url, '_blank', 'noopener,noreferrer');
   const openOnGitHub = (hash: string) =>
-    chatClient.projectCommitUrl({ projectId, hash }).then(
+    reviewClient.projectCommitUrl({ projectId, hash }).then(
       (url) =>
         url ? openUrl(url) : showToast({ variant: 'error', title: '没有找到 GitHub 远程仓库' }),
       (cause: unknown) =>

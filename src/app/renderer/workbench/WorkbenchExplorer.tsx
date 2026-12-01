@@ -14,11 +14,10 @@ import {
 import type { TabId } from '../../module';
 import {
   FileTimeline,
-  isProjectTimelineReview,
-  parseReviewTabId,
   ProjectChanges,
   ProjectTimeline,
-} from '../../../modules/chat/view';
+  reviewedProjectPath,
+} from '../../../modules/review/view';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { Button } from '../../../ui/Button';
@@ -177,14 +176,8 @@ export function WorkbenchExplorer({
   const timelineId = shareMarked.length > 1 ? null : (shareMarked[0] ?? shareSelected);
   const timelineFile =
     share?.entries.find((entry) => entry.id === timelineId && entry.kind === 'file') ?? null;
-  const activeReview = activeTab ? parseReviewTabId(activeTab) : null;
-  const reviewedFile =
-    isProjectTimelineReview(activeReview) && activeReview.projectId === changesProjectId
-      ? activeReview.kind === 'commit-file'
-        ? (activeReview.file ?? null)
-        : activeReview.path
-      : null;
-  const projectTimelineKey = changesProjectId ? (activeDocKey ?? reviewedFile ?? selected) : null;
+  const reviewedPath = reviewedProjectPath(activeTab, changesProjectId);
+  const projectTimelineKey = changesProjectId ? (activeDocKey ?? reviewedPath ?? selected) : null;
   const projectTimelineEntry = entries.find((entry) => entry.id === projectTimelineKey);
   const projectTimelinePath =
     projectTimelineEntry?.kind === 'file'

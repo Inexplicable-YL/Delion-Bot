@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { connectQueryEvents } from '../../../../src/app/renderer/shell/query-events';
 import { chatContract } from '../../../../src/modules/chat/contract';
+import { reviewContract } from '../../../../src/modules/review/contract';
 import {
   type GroupNode,
   type WorkspaceEntry,
@@ -105,7 +106,7 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   queryClient = new QueryClient();
-  connectQueryEvents(queryClient, [chatContract], desktop.bridge);
+  connectQueryEvents(queryClient, [chatContract, reviewContract], desktop.bridge);
   delete window.delionBot;
   for (const name of Object.keys(api)) delete api[name];
   useWorkspaceStore.setState({
@@ -505,7 +506,7 @@ it('keeps loading the pinned timeline when another file is selected and opens it
   await waitForRead(first!.path);
 
   const version = `review:${sessionId}:version:${eventId}:${eventId}:share/${first!.name}`;
-  const { parseReviewTabId } = await import('../../../../src/modules/chat/view/review/tab-id');
+  const { parseReviewTabId } = await import('../../../../src/modules/review/view/tab/tab-id');
   await act(async () =>
     container.querySelector<HTMLButtonElement>('ul[aria-label="文件时间线"] button')!.click(),
   );
@@ -535,7 +536,7 @@ it('keeps loading the pinned timeline when another file is selected and opens it
     at: new Date().toISOString(),
   });
   await act(async () => {
-    events.get('chat:fileTimeline')!(undefined);
+    events.get('review:fileTimeline')!(undefined);
     await vi.advanceTimersByTimeAsync(1);
   });
   expect(loadTimeline).toHaveBeenLastCalledWith({ path: second!.path });

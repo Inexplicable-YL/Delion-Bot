@@ -1,4 +1,4 @@
-import { isTimelineReview, parseReviewTabId } from '../../../modules/chat/view/review/tab-id';
+import { isTimelineReview, parseReviewTabId } from '../../../modules/review/view/tab/tab-id';
 import { parseDocumentTabId } from '../../../modules/document/view/tab/tab-id';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { storageJoin } from '../../../modules/workspace/view';

@@ -5,10 +5,10 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import type { FileChangeDetail } from '../../../../../src/core/protocol/agent';
-import { ReviewTab } from '../../../../../src/modules/chat/view/review/ReviewTab';
-import { reviewTabId } from '../../../../../src/modules/chat/view/review/tab-id';
+import { ReviewTab } from '../../../../../src/modules/review/view/tab/ReviewTab';
+import { reviewTabId } from '../../../../../src/modules/review/view/tab/tab-id';
 
-vi.mock('../../../../../src/modules/chat/view/review/PierreDiff', () => ({
+vi.mock('../../../../../src/modules/review/view/diff/PierreDiff', () => ({
   DiffScroller: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   PatchDiffView: ({ patch }: { patch: string }) => <code>{patch}</code>,
 }));
@@ -44,8 +44,8 @@ it('opens Markdown reviews in rendered preview and keeps the pane width across m
       afterBytes: after.length,
       note: null,
     };
-    client.setQueryData(['chat', 'turn-file-change', sessionId, turnId, path], detail);
-    await import('../../../../../src/modules/chat/view/review/MarkdownDiff');
+    client.setQueryData(['review', 'turn-file-change', sessionId, turnId, path], detail);
+    await import('../../../../../src/modules/review/view/diff/MarkdownDiff');
     await act(async () =>
       root.render(
         <QueryClientProvider client={client}>

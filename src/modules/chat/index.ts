@@ -1,32 +1,8 @@
 import { defineModule } from '../../app/module';
 import { statSync } from 'node:fs';
 import { isAbsolute, normalize } from 'node:path';
-import { readUncommittedChanges, readUncommittedFileChange } from '../../core/agent/changes';
 import { deleteChatCommand, saveChatCommand } from '../../core/agent/chat-commands';
-import {
-  chatTurnReverted,
-  compareChatFileVersions,
-  editChatFileHistory,
-  listChatFileHistory,
-  readChatFileSnapshot,
-  restoreChatFileVersion,
-  revertChatTurn,
-  watchChatFiles,
-} from '../../core/agent/chat-files';
 import { getProjectChatContext, setProjectChatContext } from '../../core/agent/instruction';
-import {
-  compareProjectFileVersions,
-  editProjectFileTimeline,
-  projectCommitUrl,
-  readProjectCommit,
-  readProjectCommitFile,
-  readProjectFileSnapshot,
-  readProjectFileVersion,
-  projectTurnRevertState,
-  restoreProjectFileVersion,
-  revertProjectTurn,
-  watchProjectHistory,
-} from '../../core/agent/project-history';
 import {
   archiveProjectSessions,
   deleteSession,
@@ -35,11 +11,8 @@ import {
   updateSessionVisibility,
 } from '../../core/agent/session/commands';
 import {
-  chatFileTimeline,
   locateSessionFile,
-  projectFileTimeline,
   openSessionFile,
-  readChatFileVersionChange,
   revealSessionFile,
 } from '../../core/agent/session/files';
 import {
@@ -56,7 +29,7 @@ import {
   projectCompactionHistory,
 } from '../../core/agent/session/projection';
 import { exportSession } from '../../core/agent/session-export';
-import { emit, hostPorts } from '../../core/ports';
+import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
 import { hasVsCode, registerPreviewHost, workspaceFilePath } from '../workspace';
 import { chatContract } from './contract';
@@ -92,14 +65,6 @@ function updateProjectContext(
   const context = setProjectChatContext(projectId, patch);
   invalidateSessions();
   return context;
-}
-
-function localProjectDirectory(projectId: string): string {
-  const projects = hostPorts().projects;
-  const directory = projects.find(projectId)?.path;
-  if (!directory) throw new Error('项目目录不存在');
-  if (projects.remoteOf(projectId)) throw new Error('远程项目暂不支持变更审阅');
-  return directory;
 }
 
 export { chatContract };
@@ -189,93 +154,5 @@ export const chatModule = defineModule({
     imagePreview: readImagePreview,
     stageReplyImage: ({ sessionId, image }) => stageReplyImage(sessionId, image),
     saveChatImage: ({ id, name }) => saveChatImage(id, name),
-    readUncommittedChanges: (projectId) => readUncommittedChanges(localProjectDirectory(projectId)),
-    readUncommittedFileChange: ({ projectId, path }) =>
-      readUncommittedFileChange(localProjectDirectory(projectId), path),
-    fileTimeline: ({ path }) => chatFileTimeline(path),
-    fileTimelineFiles: async () => {
-      const sessions = hostPorts()
-        .database()
-        .prepare('SELECT id, title FROM sessions WHERE project_id IS NULL AND parent_id IS NULL')
-        .all() as { id: string; title: string }[];
-      const titles = new Map(sessions.map(({ id, title }) => [id, title]));
-      const files = await listChatFileHistory(new Set(titles.keys()));
-      return files.map(({ sessionId, path, file, deleted }) => ({
-        path,
-        file,
-        deleted,
-        title: titles.get(sessionId) || '新对话',
-      }));
-    },
-    editFileTimeline: ({ sessionId, path, eventId, name }) => {
-      row(sessionId);
-      return editChatFileHistory(sessionId, path, eventId, name);
-    },
-    restoreFileVersion: ({ sessionId, path, eventId }) => {
-      row(sessionId);
-      return restoreChatFileVersion(sessionId, path, eventId);
-    },
-    turnRevertState: async ({ sessionId, turnId }) => {
-      const meta = row(sessionId);
-      if (meta.parent_id) return 'unsupported';
-      if (meta.project_id === null)
-        return (await chatTurnReverted(sessionId, turnId)) ? 'reverted' : 'available';
-      if (hostPorts().projects.remoteOf(meta.project_id)) return 'unsupported';
-      return projectTurnRevertState(meta.project_id, turnId);
-    },
-    revertTurn: ({ sessionId, turnId }) => {
-      const meta = row(sessionId);
-      if (meta.parent_id) throw new Error('子会话不支持撤销改动');
-      if (live.get(sessionId)?.run) throw new Error('请等待当前回答完成后再撤销');
-      return meta.project_id === null
-        ? revertChatTurn(sessionId, turnId)
-        : revertProjectTurn(meta.project_id, turnId);
-    },
-    readFileSnapshot: ({ sessionId, path, eventId }) => {
-      row(sessionId);
-      return readChatFileSnapshot(sessionId, path, eventId);
-    },
-    compareFileVersions: ({ sessionId, path, eventId, toEventId }) => {
-      row(sessionId);
-      return compareChatFileVersions(sessionId, path, eventId, toEventId);
-    },
-    readFileVersion: ({ sessionId, fromEventId, toEventId, path }) =>
-      readChatFileVersionChange(sessionId, fromEventId, toEventId, path),
-    projectTimeline: ({ projectId, path, limit }) => projectFileTimeline(projectId, path, limit),
-    readProjectFileVersion: ({ projectId, path, fromEventId, toEventId }) =>
-      readProjectFileVersion(projectId, path, fromEventId, toEventId),
-    readProjectFileSnapshot: ({ projectId, path, eventId }) =>
-      readProjectFileSnapshot(projectId, path, eventId),
-    compareProjectFileVersions: ({ projectId, path, from, to }) =>
-      compareProjectFileVersions(projectId, path, from, to),
-    restoreProjectFileVersion: ({ projectId, path, eventId }) =>
-      restoreProjectFileVersion(projectId, path, eventId),
-    editProjectFileTimeline: ({ projectId, path, eventId, name }) =>
-      editProjectFileTimeline(projectId, path, eventId, name),
-    readProjectCommit: ({ projectId, hash }) => readProjectCommit(projectId, hash),
-    readProjectCommitFile: ({ projectId, hash, path, oldPath }) =>
-      readProjectCommitFile(projectId, hash, path, oldPath),
-    projectCommitUrl: ({ projectId, hash }) => projectCommitUrl(projectId, hash),
   }),
-  start: () => {
-    const stopChatFiles = watchChatFiles(
-      (id) =>
-        Boolean(
-          hostPorts()
-            .database()
-            .prepare(
-              'SELECT 1 FROM sessions WHERE id=? AND project_id IS NULL AND parent_id IS NULL',
-            )
-            .get(id),
-        ),
-      () => emit(chatContract, 'fileTimeline', undefined),
-    );
-    const stopProjectHistory = watchProjectHistory(() =>
-      emit(chatContract, 'projectTimeline', undefined),
-    );
-    return () => {
-      stopChatFiles();
-      stopProjectHistory();
-    };
-  },
 });

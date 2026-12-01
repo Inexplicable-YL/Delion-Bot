@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import type { AgentToolResult, SubagentDetails } from '../../../core/protocol/agent';
 import {
   CodeBracketIcon as CodeXml,
@@ -7,18 +7,12 @@ import {
 import { PlainLines, ToolCard } from '../../../ui/agent/ToolCard';
 import { openLightbox } from '../../../ui/Lightbox';
 import { SubagentCard } from '../../../ui/agent/Task';
+import { CodeFileCard, EditDiffCard } from '../../review/view';
 import { agentClient } from './client';
 import type { Navigate } from '../../../app/module';
 import { useChatTabSource } from './ChatSource';
 import { useSessions } from './sessions';
 import { ChatMarkdown } from './Markdown';
-
-const EditDiffCard = lazy(() =>
-  import('./review/PierreDiff').then((module) => ({ default: module.EditDiffCard })),
-);
-const CodeFileCard = lazy(() =>
-  import('./review/PierreDiff').then((module) => ({ default: module.CodeFileCard })),
-);
 
 function Caption({ children }: { children: React.ReactNode }) {
   return <p className="text-ui-subhead text-ink-2">{children}</p>;

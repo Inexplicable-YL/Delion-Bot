@@ -19,10 +19,10 @@ const { api, delion } = vi.hoisted(() => {
     ),
     'chat:openInVsCode': vi.fn(async () => {}),
     'chat:revealFile': vi.fn(async () => {}),
-    'chat:turnRevertState': vi.fn<
+    'review:turnRevertState': vi.fn<
       (input: { sessionId: string; turnId: string }) => Promise<string>
     >(async () => 'unsupported'),
-    'chat:revertTurn': vi.fn<(input: { sessionId: string; turnId: string }) => Promise<void>>(
+    'review:revertTurn': vi.fn<(input: { sessionId: string; turnId: string }) => Promise<void>>(
       async () => {},
     ),
   };
@@ -133,19 +133,19 @@ it('审阅与打开按解析出的标签键落位，已删除文件不提供审�
 it('确认后撤销本轮改动，并显示已撤销', async () => {
   const turn = turnFixture();
   api['agent:read-turn-changes'].mockResolvedValue(turn);
-  api['chat:turnRevertState'].mockResolvedValue('available');
+  api['review:turnRevertState'].mockResolvedValue('available');
   await renderCard(sessionId, turn.turnId);
   await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 
   const undo = [...host.querySelectorAll('button')].find((button) => button.textContent === '撤销');
   await act(async () => undo!.click());
-  expect(api['chat:revertTurn']).not.toHaveBeenCalled();
+  expect(api['review:revertTurn']).not.toHaveBeenCalled();
   const confirm = [...document.querySelectorAll('[role="alertdialog"] button')].find(
     (button) => button.textContent === '撤销',
   );
   await act(async () => (confirm as HTMLButtonElement).click());
 
-  expect(api['chat:revertTurn']).toHaveBeenCalledWith({ sessionId, turnId: turn.turnId });
+  expect(api['review:revertTurn']).toHaveBeenCalledWith({ sessionId, turnId: turn.turnId });
   expect(host.textContent).toContain('已撤销');
 });
 

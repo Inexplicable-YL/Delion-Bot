@@ -3,8 +3,8 @@ import { act, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { FileChangeDetail } from '../../../../src/core/protocol/agent';
-import type { UncommittedChanges } from '../../../../src/core/protocol/changes';
+import type { FileChangeDetail } from '../../../../../src/core/protocol/agent';
+import type { UncommittedChanges } from '../../../../../src/core/protocol/changes';
 
 const { api, delion } = vi.hoisted(() => {
   const api = {
@@ -15,18 +15,18 @@ const { api, delion } = vi.hoisted(() => {
   const delion = {
     bridge: {
       invoke: (channel: string, input: never) =>
-        api[channel.slice('chat:'.length) as keyof typeof api](input),
+        api[channel.slice('review:'.length) as keyof typeof api](input),
       subscribe: () => () => {},
     },
   } as unknown as NonNullable<typeof window.delionBot>;
   window.delionBot = delion;
   return { api, delion };
 });
-import { ProjectChanges } from '../../../../src/modules/chat/view/review/ProjectChanges';
-import { ReviewTab } from '../../../../src/modules/chat/view/review/ReviewTab';
-import { reviewTabId } from '../../../../src/modules/chat/view/review/tab-id';
+import { ProjectChanges } from '../../../../../src/modules/review/view/timeline/ProjectChanges';
+import { ReviewTab } from '../../../../../src/modules/review/view/tab/ReviewTab';
+import { reviewTabId } from '../../../../../src/modules/review/view/tab/tab-id';
 
-vi.mock('../../../../src/modules/chat/view/review/PierreDiff', () => ({
+vi.mock('../../../../../src/modules/review/view/diff/PierreDiff', () => ({
   DiffScroller: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   PatchDiffView: () => null,
 }));

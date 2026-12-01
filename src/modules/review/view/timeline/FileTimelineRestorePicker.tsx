@@ -9,12 +9,12 @@ import { FileIcon } from '../../../../ui/FileIcon';
 import { IconButton } from '../../../../ui/IconButton';
 import { SearchInput } from '../../../../ui/SearchInput';
 import { Spinner } from '../../../../ui/Spinner';
-import type { chatClient } from '../client';
-import { fileTimelineFilesQuery, fileTimelineQuery } from './review-queries';
-import { timelineEntryName, timelineEntryTime } from './tab-id';
-import { basenameOf } from './ViewUtils';
+import type { reviewClient } from '../client';
+import { fileTimelineFilesQuery, fileTimelineQuery } from '../queries';
+import { timelineEntryName, timelineEntryTime } from '../tab/tab-id';
+import { basenameOf } from '../file-paths';
 
-type HistoryFile = Awaited<ReturnType<typeof chatClient.fileTimelineFiles>>[number];
+type HistoryFile = Awaited<ReturnType<typeof reviewClient.fileTimelineFiles>>[number];
 
 type Option = {
   id: string;

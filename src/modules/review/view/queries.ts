@@ -1,10 +1,10 @@
 import { queryOptions, skipToken } from '@tanstack/react-query';
-import { chatClient } from '../client';
+import { reviewClient } from './client';
 
 export function projectChangesQuery(projectId: string) {
   return queryOptions({
-    queryKey: ['chat', 'uncommitted', projectId],
-    queryFn: () => chatClient.readUncommittedChanges(projectId),
+    queryKey: ['review', 'uncommitted', projectId],
+    queryFn: () => reviewClient.readUncommittedChanges(projectId),
     enabled: Boolean(window.delionBot),
     staleTime: 10_000,
   });
@@ -12,8 +12,8 @@ export function projectChangesQuery(projectId: string) {
 
 export function fileTimelineQuery(path: string | null, enabled = true) {
   return queryOptions({
-    queryKey: ['chat', 'fileTimeline', path],
-    queryFn: path === null ? skipToken : () => chatClient.fileTimeline({ path }),
+    queryKey: ['review', 'fileTimeline', path],
+    queryFn: path === null ? skipToken : () => reviewClient.fileTimeline({ path }),
     enabled: enabled && path !== null && Boolean(window.delionBot),
     refetchInterval: 10_000,
   });
@@ -21,8 +21,8 @@ export function fileTimelineQuery(path: string | null, enabled = true) {
 
 export function fileTimelineFilesQuery() {
   return queryOptions({
-    queryKey: ['chat', 'fileTimeline', 'files'],
-    queryFn: () => chatClient.fileTimelineFiles(),
+    queryKey: ['review', 'fileTimeline', 'files'],
+    queryFn: () => reviewClient.fileTimelineFiles(),
     enabled: Boolean(window.delionBot),
   });
 }
@@ -36,8 +36,8 @@ export function projectTimelineQuery(
   enabled: boolean,
 ) {
   return queryOptions({
-    queryKey: ['chat', 'projectTimeline', projectId, path, limit],
-    queryFn: () => chatClient.projectTimeline({ projectId, path, limit }),
+    queryKey: ['review', 'projectTimeline', projectId, path, limit],
+    queryFn: () => reviewClient.projectTimeline({ projectId, path, limit }),
     enabled: enabled && Boolean(window.delionBot),
     refetchInterval: 10_000,
     placeholderData: (previous, query) =>
@@ -47,8 +47,8 @@ export function projectTimelineQuery(
 
 export function projectCommitQuery(projectId: string, hash: string, enabled = true) {
   return queryOptions({
-    queryKey: ['chat', 'project-review', { kind: 'commit', projectId, hash }],
-    queryFn: () => chatClient.readProjectCommit({ projectId, hash }),
+    queryKey: ['review', 'project-review', { kind: 'commit', projectId, hash }],
+    queryFn: () => reviewClient.readProjectCommit({ projectId, hash }),
     enabled: enabled && Boolean(window.delionBot),
     staleTime: Infinity,
   });
@@ -56,8 +56,8 @@ export function projectCommitQuery(projectId: string, hash: string, enabled = tr
 
 export function projectCommitUrlQuery(projectId: string, hash: string, enabled: boolean) {
   return queryOptions({
-    queryKey: ['chat', 'projectCommitUrl', projectId, hash],
-    queryFn: () => chatClient.projectCommitUrl({ projectId, hash }),
+    queryKey: ['review', 'projectCommitUrl', projectId, hash],
+    queryFn: () => reviewClient.projectCommitUrl({ projectId, hash }),
     enabled: enabled && Boolean(window.delionBot),
     staleTime: Infinity,
   });

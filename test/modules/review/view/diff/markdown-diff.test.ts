@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createTwoFilesPatch } from 'diff';
 import { expect, it } from 'vitest';
-import { renderMarkdownDiff } from '../../../../../src/modules/chat/view/review/markdown-diff';
+import { renderMarkdownDiff } from '../../../../../src/modules/review/view/diff/markdown-diff';
 import { renderMarkdownPreview } from '../../../../../src/modules/document/view/render/markdown-preview';
 
 function render(before: string | null, after: string | null) {

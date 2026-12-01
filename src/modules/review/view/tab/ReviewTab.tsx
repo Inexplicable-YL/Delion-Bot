@@ -25,18 +25,19 @@ import { Spinner } from '../../../../ui/Spinner';
 import { CodeScrollbar, CodeViewer, ImagePreview } from '../../../document/view';
 import type { FileChangeDetail } from '../../../../core/protocol/agent';
 import { imageMimeOf, isTextContent } from '../../../../core/protocol/files';
-import { agentClient, chatClient } from '../client';
-import { CommitReview } from './CommitReview';
+import { agentClient, reviewClient } from '../client';
+import { Centered } from '../centered';
+import { CommitReview } from '../timeline/CommitReview';
 import {
   isTimelineReview,
   parseReviewTabId,
   type ProjectTimelineReviewTarget,
   type TimelineReviewTarget,
 } from './tab-id';
-import { basenameOf, Centered, STATUS_TEXT } from './ViewUtils';
-import { DiffScroller, PatchDiffView } from './PierreDiff';
-import type { ChangeDirection, ReviewDiffRenderer } from './review-diff-renderer';
-import type { synchronizeMarkdownScroll } from './markdown-scroll';
+import { basenameOf, STATUS_TEXT } from '../file-paths';
+import { DiffScroller, PatchDiffView } from '../diff/PierreDiff';
+import type { ChangeDirection, ReviewDiffRenderer } from '../diff/review-diff-renderer';
+import type { synchronizeMarkdownScroll } from '../diff/markdown-scroll';
 import { errorMessage } from '../../../../core/protocol/contract';
 
 export function ReviewTab({ tabId }: { tabId: TabId; groupId: string }) {
@@ -74,7 +75,7 @@ function TurnFileReview({
     error,
     refetch,
   } = useQuery({
-    queryKey: ['chat', 'turn-file-change', sessionId, turnId, path],
+    queryKey: ['review', 'turn-file-change', sessionId, turnId, path],
     queryFn: () => agentClient['read-turn-file-change']({ sessionId, turnId, path }),
     staleTime: Infinity,
   });
@@ -93,16 +94,16 @@ function TimelineFileReview({
     error,
     refetch,
   } = useQuery({
-    queryKey: ['chat', 'timeline-review', target],
+    queryKey: ['review', 'timeline-review', target],
     queryFn: () => {
       if (target.kind === 'comparison')
-        return chatClient.compareFileVersions({
+        return reviewClient.compareFileVersions({
           sessionId,
           path,
           eventId: target.fromEventId,
           toEventId: target.toEventId,
         });
-      return chatClient.readFileVersion({
+      return reviewClient.readFileVersion({
         sessionId,
         path,
         fromEventId: target.fromEventId,
@@ -122,8 +123,8 @@ function SnapshotFileReview({
 }) {
   const { sessionId, path, eventId } = target;
   const query = useQuery({
-    queryKey: ['chat', 'timeline-review', target],
-    queryFn: () => chatClient.readFileSnapshot({ sessionId, path, eventId }),
+    queryKey: ['review', 'timeline-review', target],
+    queryFn: () => reviewClient.readFileSnapshot({ sessionId, path, eventId }),
     staleTime: Infinity,
   });
   return <SnapshotReview {...query} eventId={eventId} path={path} root />;
@@ -139,24 +140,24 @@ function ProjectFileReview({
     error,
     refetch,
   } = useQuery({
-    queryKey: ['chat', 'project-review', target],
+    queryKey: ['review', 'project-review', target],
     queryFn: () => {
       const { projectId, path } = target;
       if (target.kind === 'commit-file')
-        return chatClient.readProjectCommitFile({
+        return reviewClient.readProjectCommitFile({
           projectId,
           hash: target.hash,
           path,
           ...(target.oldPath && { oldPath: target.oldPath }),
         });
       if (target.kind === 'project-comparison')
-        return chatClient.compareProjectFileVersions({
+        return reviewClient.compareProjectFileVersions({
           projectId,
           path,
           from: target.from,
           to: target.to,
         });
-      return chatClient.readProjectFileVersion({
+      return reviewClient.readProjectFileVersion({
         projectId,
         path,
         fromEventId: target.fromEventId,
@@ -175,8 +176,8 @@ function ProjectSnapshotReview({
 }) {
   const { projectId, path, eventId } = target;
   const query = useQuery({
-    queryKey: ['chat', 'project-review', target],
-    queryFn: () => chatClient.readProjectFileSnapshot({ projectId, path, eventId }),
+    queryKey: ['review', 'project-review', target],
+    queryFn: () => reviewClient.readProjectFileSnapshot({ projectId, path, eventId }),
     staleTime: Infinity,
   });
   return <SnapshotReview {...query} eventId={eventId} path={path} root={false} />;
@@ -237,8 +238,8 @@ function UncommittedFileReview({ projectId, path }: { projectId: string; path: s
     error,
     refetch,
   } = useQuery({
-    queryKey: ['chat', 'uncommitted-file', projectId, path],
-    queryFn: () => chatClient.readUncommittedFileChange({ projectId, path }),
+    queryKey: ['review', 'uncommitted-file', projectId, path],
+    queryFn: () => reviewClient.readUncommittedFileChange({ projectId, path }),
     gcTime: 0,
   });
   return <FileReview detail={detail} error={error} onReload={() => void refetch()} />;
@@ -251,7 +252,7 @@ const diffLayoutLabels = { auto: '自动', unified: '内联', split: '并排' } 
 type DiffLayout = (typeof diffLayouts)[number];
 
 const MarkdownDiff = lazy(() =>
-  import('./MarkdownDiff').then((module) => ({ default: module.MarkdownDiff })),
+  import('../diff/MarkdownDiff').then((module) => ({ default: module.MarkdownDiff })),
 );
 
 function FileReview({

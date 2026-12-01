@@ -6,7 +6,8 @@ import {
   DocumentTextIcon as FileText,
 } from '@heroicons/react/24/outline';
 import type { TabId, TabKind } from '../../../modules/workspace/contract';
-import { ChatTab, ReviewTab, reviewTabTitle, useSessions } from '../../../modules/chat/view';
+import { ChatTab, useSessions } from '../../../modules/chat/view';
+import { ReviewTab, ReviewTabLabel, reviewTabTitle } from '../../../modules/review/view';
 import { titleOf as entryTitleOf } from '../workspace/EntryDialogs';
 import { DocumentTab } from '../../../modules/document/view';
 import { TerminalTab } from '../../../modules/terminal/view';
@@ -16,11 +17,19 @@ export interface TabComponentProps {
   groupId: string;
 }
 
+export interface TabLabelProps {
+  tabId: TabId;
+  className: string;
+  preview: boolean;
+}
+
 export interface TabDescriptor {
   component: ComponentType<TabComponentProps>;
   icon: ComponentType<{ className?: string }>;
   title: (tabId: TabId, client: QueryClient) => string;
   file?: true;
+  label?: ComponentType<TabLabelProps>;
+  wide?: true;
 }
 
 function chatTitleOf(sessionId: string): string {
@@ -47,7 +56,14 @@ export const registry: Record<TabKind, TabDescriptor> = {
     title: (tabId, client) => entryTitleOf(payloadOf(tabId), client),
     file: true,
   },
-  review: { component: ReviewTab, icon: FileText, title: reviewTabTitle, file: true },
+  review: {
+    component: ReviewTab,
+    icon: FileText,
+    label: ReviewTabLabel,
+    title: reviewTabTitle,
+    file: true,
+    wide: true,
+  },
   terminal: { component: TerminalTab, icon: SquareTerminal, title: () => 'Terminal' },
 };
 

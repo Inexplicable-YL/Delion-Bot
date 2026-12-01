@@ -10,7 +10,7 @@ import {
   projectChangesQuery,
   projectCommitQuery,
   projectTimelineQuery,
-} from './review-queries';
+} from '../queries';
 import {
   isProjectTimelineReview,
   isTimelineReview,

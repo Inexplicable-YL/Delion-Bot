@@ -5,7 +5,7 @@ import {
   timelineEntryName,
   timelineReviewSides,
   timelineSnapshotTitle,
-} from '../../../../src/modules/chat/view/review/tab-id';
+} from '../../../../../src/modules/review/view/tab/tab-id';
 
 const sessionId = '0197d5a2-7b1e-7cc2-9f3a-5e6d1c2b3a4d';
 const turnId = '0197d5a2-7b1e-7cc2-9f3a-5e6d1c2b3a4e';

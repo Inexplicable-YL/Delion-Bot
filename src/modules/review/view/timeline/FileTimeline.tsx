@@ -21,17 +21,17 @@ import {
 } from '../../../../ui/DropdownMenu';
 import { IconButton } from '../../../../ui/IconButton';
 import { showToast } from '../../../../ui/Toast';
-import { chatClient } from '../client';
+import { reviewClient } from '../client';
 import { FileTimelineRestorePicker } from './FileTimelineRestorePicker';
-import { fileTimelineQuery } from './review-queries';
-import { reviewTabId, timelineEntryName } from './tab-id';
+import { fileTimelineQuery } from '../queries';
+import { reviewTabId, timelineEntryName } from '../tab/tab-id';
 import {
   relativeTime,
   TimelineRenameDialog,
   TimelineRow,
   TimelineSection,
 } from './TimelineSection';
-import { basenameOf } from './ViewUtils';
+import { basenameOf } from '../file-paths';
 
 type Version = { sessionId: string; path: string; eventId: string };
 type TimelineAction = {
@@ -69,8 +69,8 @@ export function FileTimeline({
   const mutation = useMutation({
     mutationFn: (request: TimelineAction) =>
       request.kind === 'restore'
-        ? chatClient.restoreFileVersion(request.version)
-        : chatClient.editFileTimeline({
+        ? reviewClient.restoreFileVersion(request.version)
+        : reviewClient.editFileTimeline({
             ...request.version,
             name: request.kind === 'rename' ? draft.trim() : null,
           }),
@@ -177,7 +177,7 @@ export function FileTimeline({
               const target = { ...file, kind: 'comparison' as const, fromEventId, toEventId };
               if (toEventId === null)
                 void queryClient.invalidateQueries({
-                  queryKey: ['chat', 'timeline-review', target],
+                  queryKey: ['review', 'timeline-review', target],
                 });
               onOpen(reviewTabId(target));
             };

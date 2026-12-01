@@ -1,5 +1,3 @@
-import { lazy } from 'react';
-
 export {
   agentClient,
   capabilitiesClient,
@@ -21,16 +19,6 @@ export {
 export { registerChatAttachmentCheck, saveChatDrafts, useChatDrafts } from './drafts';
 export { referenceEntryCandidates } from './reference-tokens';
 export { PermissionNotices } from './PermissionNotices';
-export { FileTimeline } from './review/FileTimeline';
-export { ProjectChanges } from './review/ProjectChanges';
-export { ProjectTimeline } from './review/ProjectTimeline';
-export { ReviewTabLabel } from './review/ReviewTabLabel';
-export {
-  isProjectTimelineReview,
-  isTimelineReview,
-  parseReviewTabId,
-  reviewTabTitle,
-} from './review/tab-id';
 export { runBadge, useRuns, useSessionRunStatus } from './runs';
 export {
   exportSessionArchive,
@@ -40,7 +28,3 @@ export {
   updateSession,
   useSessions,
 } from './sessions';
-
-export const ReviewTab = lazy(() =>
-  import('./review/ReviewTab').then((module) => ({ default: module.ReviewTab })),
-);
