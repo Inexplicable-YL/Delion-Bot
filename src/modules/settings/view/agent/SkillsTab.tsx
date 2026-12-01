@@ -32,7 +32,7 @@ import {
   DialogFooter,
   DialogTitle,
 } from '../../../../ui/Dialog';
-import { capabilitiesClient } from '../../../chat/view';
+import { capabilitiesClient } from '../client';
 import { errorMessage } from '../../../../core/protocol/contract';
 
 const ORIGINS = ['builtin', 'user', 'project'] as const;

@@ -3,7 +3,7 @@ import {
   mcpUpdatePatch,
   parseEnvText,
   parseMcpForm,
-} from '../../../../src/modules/settings/view/agent/mcp-logic';
+} from '../../../../src/modules/connectors/view/mcp-logic';
 
 describe('parseEnvText', () => {
   it('env 每行 KEY=VALUE：允许空值与空行，以第一个 = 切开，重复键取后者', () => {

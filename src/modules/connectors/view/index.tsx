@@ -4,7 +4,7 @@ import { SquaresPlusIcon as Blocks } from '@heroicons/react/24/outline';
 import { defineView } from '../../../app/module';
 import { errorMessage } from '../../../core/protocol/contract';
 import { ErrorText } from '../../../ui/Alert';
-import { McpTab } from '../../settings/view';
+import { McpTab } from './McpTab';
 import { SectionHeader } from '../../../ui/SectionHeader';
 import { providers } from '../contract';
 import { ConnectorProvider } from './ConnectorProvider';

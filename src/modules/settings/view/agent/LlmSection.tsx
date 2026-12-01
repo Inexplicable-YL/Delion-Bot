@@ -52,7 +52,7 @@ import {
   DialogTitle,
 } from '../../../../ui/Dialog';
 import { Field } from '../../../../ui/Field';
-import { llmClient } from '../../../chat/view';
+import { llmClient } from '../client';
 import { errorMessage } from '../../../../core/protocol/contract';
 
 type Detail = { mode: 'create' } | { mode: 'edit'; id: string };

@@ -1,12 +1,4 @@
-export {
-  agentClient,
-  capabilitiesClient,
-  chatClient,
-  llmClient,
-  onAgentEvent,
-  onPermissionRequestOpened,
-  onWebSearchChanged,
-} from './client';
+export { agentClient, chatClient, onAgentEvent, onPermissionRequestOpened } from './client';
 export {
   ChatTabSourceProvider,
   type ChatTabSource,

@@ -7,7 +7,7 @@ import { Button } from '../../../ui/Button';
 import { DownloadProgressRow } from '../../../ui/DownloadProgress';
 import { StepButton } from './StepControls';
 import { ErrorText } from '../../../ui/Alert';
-import { capabilitiesClient } from '../../chat/view';
+import { capabilitiesClient } from './client';
 import { errorMessage } from '../../../core/protocol/contract';
 
 const skillsQueryKey = ['onboarding', 'skills'];

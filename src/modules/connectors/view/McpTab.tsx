@@ -6,20 +6,20 @@ import {
   PlusIcon as Plus,
   TrashIcon as Trash2,
 } from '@heroicons/react/24/outline';
-import type { McpServerView } from '../../../../core/protocol/capabilities';
-import { Button } from '../../../../ui/Button';
-import { CollapsibleSection } from '../../../../ui/Collapse';
-import { Switch } from '../../../../ui/Switch';
-import { cn } from '../../../../ui/cn';
-import { showToast } from '../../../../ui/Toast';
-import { SettingsGroup } from '../../../../ui/SettingsGroup';
+import type { McpServerView } from '../../../core/protocol/capabilities';
+import { Button } from '../../../ui/Button';
+import { CollapsibleSection } from '../../../ui/Collapse';
+import { Switch } from '../../../ui/Switch';
+import { cn } from '../../../ui/cn';
+import { showToast } from '../../../ui/Toast';
+import { SettingsGroup } from '../../../ui/SettingsGroup';
 import { mcpStatusBadge } from './mcp-logic';
 import { McpFormDialog, type McpEditState } from './McpFormDialog';
-import { ConfirmDialog } from '../../../../ui/Dialog';
-import { ErrorText } from '../../../../ui/Alert';
-import { Spinner } from '../../../../ui/Spinner';
-import { capabilitiesClient } from '../../../chat/view';
-import { errorMessage } from '../../../../core/protocol/contract';
+import { ConfirmDialog } from '../../../ui/Dialog';
+import { ErrorText } from '../../../ui/Alert';
+import { Spinner } from '../../../ui/Spinner';
+import { capabilitiesClient } from './client';
+import { errorMessage } from '../../../core/protocol/contract';
 
 export function McpTab() {
   const queryClient = useQueryClient();

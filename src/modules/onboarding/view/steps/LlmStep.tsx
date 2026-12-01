@@ -21,7 +21,7 @@ import { IconButton } from '../../../../ui/IconButton';
 import { Button } from '../../../../ui/Button';
 import { Collapse } from '../../../../ui/Collapse';
 import { Input } from '../../../../ui/Input';
-import { llmClient } from '../../../chat/view';
+import { llmClient } from '../client';
 import { errorMessage } from '../../../../core/protocol/contract';
 
 const CUSTOM = 'custom';

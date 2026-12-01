@@ -1,19 +1,13 @@
 import { useRef, useState } from 'react';
 import { PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
-import { Button } from '../../../../ui/Button';
-import { IconButton } from '../../../../ui/IconButton';
-import { Input } from '../../../../ui/Input';
-import { Textarea } from '../../../../ui/Textarea';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../../../../ui/Select';
-import type { McpServerView, McpTransportConfig } from '../../../../core/protocol/capabilities';
+import { Button } from '../../../ui/Button';
+import { IconButton } from '../../../ui/IconButton';
+import { Input } from '../../../ui/Input';
+import { Textarea } from '../../../ui/Textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/Select';
+import type { McpServerView, McpTransportConfig } from '../../../core/protocol/capabilities';
 import { mcpUpdatePatch, parseMcpForm } from './mcp-logic';
-import { ErrorText } from '../../../../ui/Alert';
+import { ErrorText } from '../../../ui/Alert';
 import {
   Dialog,
   DialogClose,
@@ -22,10 +16,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '../../../../ui/Dialog';
-import { Field } from '../../../../ui/Field';
-import { capabilitiesClient } from '../../../chat/view';
-import { errorMessage } from '../../../../core/protocol/contract';
+} from '../../../ui/Dialog';
+import { Field } from '../../../ui/Field';
+import { capabilitiesClient } from './client';
+import { errorMessage } from '../../../core/protocol/contract';
 
 export type McpEditState = { mode: 'create' } | { mode: 'edit'; server: McpServerView } | null;
 

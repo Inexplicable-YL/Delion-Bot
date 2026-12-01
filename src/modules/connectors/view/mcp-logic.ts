@@ -3,7 +3,7 @@ import type {
   McpServerInput,
   McpServerPatch,
   McpTransportConfig,
-} from '../../../../core/protocol/capabilities';
+} from '../../../core/protocol/capabilities';
 
 function parseArgsText(text: string): string[] {
   return text

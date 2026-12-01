@@ -14,7 +14,7 @@ import { showToast } from '../../../../ui/Toast';
 import { SearchConfigDialog } from './SearchConfigDialog';
 import { ErrorText } from '../../../../ui/Alert';
 import { Spinner } from '../../../../ui/Spinner';
-import { capabilitiesClient, onWebSearchChanged } from '../../../chat/view';
+import { capabilitiesClient, onWebSearchChanged } from '../client';
 import { errorMessage } from '../../../../core/protocol/contract';
 
 function groupByDomain(capabilities: AgentCapabilityView[]) {

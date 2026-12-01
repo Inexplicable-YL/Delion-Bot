@@ -6,7 +6,7 @@ import {
   PlusIcon as Plus,
   TrashIcon as Trash2,
 } from '@heroicons/react/24/outline';
-import { agentClient, chatClient } from '../../../chat/view';
+import { agentClient, chatClient } from '../client';
 import { Button } from '../../../../ui/Button';
 import { Input } from '../../../../ui/Input';
 import type { ChatCommandView } from '../../../../core/protocol/agent';
