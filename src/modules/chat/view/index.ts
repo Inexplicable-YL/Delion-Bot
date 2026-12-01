@@ -13,7 +13,12 @@ export {
   type ReferenceEntry,
   type ReferenceSource,
 } from './ChatSource';
-export { registerChatAttachmentCheck, saveChatDrafts, useChatDrafts } from './composer/drafts';
+export {
+  appendChatComment,
+  registerChatAttachmentCheck,
+  saveChatDrafts,
+  useChatDrafts,
+} from './composer/drafts';
 export { referenceEntryCandidates } from './composer/reference-tokens';
 export { PermissionNotices } from './permission/PermissionNotices';
 export { ArchivedSection } from './session/ArchivedSection';

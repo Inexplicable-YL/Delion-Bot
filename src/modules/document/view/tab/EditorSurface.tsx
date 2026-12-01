@@ -10,7 +10,7 @@ import {
 import { Button } from '../../../../ui/Button';
 import { showToast } from '../../../../ui/Toast';
 import { parseRemoteNodeId, type TabId } from '../../../workspace/contract';
-import { useChatDrafts } from '../../../chat/view';
+
 import {
   chatStorageSessionId,
   DownloadFileButton,
@@ -270,20 +270,14 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
     if (!selection || !requestSessionId) return;
     const from = selection.start + selectedSource.length - selectedSource.trimStart().length;
     const lineOf = (offset: number) => draft.text.slice(0, offset).split('\n').length;
-    const { drafts, update } = useChatDrafts.getState();
-    update(requestSessionId, {
-      comments: [
-        ...(drafts[requestSessionId]?.comments ?? []),
-        {
-          quote: requestQuote,
-          comment: '',
-          file: {
-            path: entryId,
-            startLine: lineOf(from),
-            endLine: lineOf(from + requestQuote.length),
-          },
-        },
-      ],
+    host.quoteToChat?.(requestSessionId, {
+      quote: requestQuote,
+      comment: '',
+      file: {
+        path: entryId,
+        startLine: lineOf(from),
+        endLine: lineOf(from + requestQuote.length),
+      },
     });
     setSelection(null);
   };

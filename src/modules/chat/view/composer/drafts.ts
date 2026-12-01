@@ -21,6 +21,13 @@ export function registerChatAttachmentCheck(check: () => boolean): () => void {
     }));
 }
 
+export function appendChatComment(sessionId: string, comment: ChatComment): void {
+  const { drafts, update } = useChatDrafts.getState();
+  update(sessionId, {
+    comments: [...(drafts[sessionId]?.comments ?? []), comment],
+  });
+}
+
 export function saveChatDrafts(): void {
   const { drafts, attachmentChecks } = useChatDrafts.getState();
   if (

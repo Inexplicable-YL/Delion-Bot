@@ -10,6 +10,7 @@ import {
 } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId, remoteAssetUrl } from '../../../modules/remotes/contract';
 import {
+  appendChatComment,
   ChatTabSourceProvider,
   type ChatTabSource,
   type ReferenceEntry,
@@ -279,6 +280,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
       else window.open(url, '_blank', 'noopener,noreferrer');
     },
     navigate: (target) => useNavigationStore.getState().navigate(target),
+    quoteToChat: appendChatComment,
     onExported: () => {
       void useWorkspaceStore
         .getState()

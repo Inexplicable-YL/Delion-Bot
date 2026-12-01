@@ -1,4 +1,5 @@
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
+import type { ChatComment } from '../../../../core/protocol/agent';
 import type { Navigate, SourceDocumentProps } from '../../../../app/module';
 import type { DocumentContent, ResourceRef, TabId } from '../../../workspace/contract';
 
@@ -33,6 +34,7 @@ export interface DocumentHost {
   openLink(url: string): void;
   navigate: Navigate;
   onExported?(tabKey: TabId): void;
+  quoteToChat?(sessionId: string, comment: ChatComment): void;
 }
 
 const DocumentHostContext = createContext<DocumentHost | null>(null);
