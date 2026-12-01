@@ -26,7 +26,7 @@ import { CodeScrollbar, CodeViewer, ImagePreview } from '../../../document/view'
 import type { FileChangeDetail } from '../../../../core/protocol/agent';
 import { imageMimeOf, isTextContent } from '../../../../core/protocol/files';
 import { agentClient, reviewClient } from '../client';
-import { Centered } from '../centered';
+import { Centered } from '../Centered';
 import { CommitReview } from '../timeline/CommitReview';
 import {
   isTimelineReview,

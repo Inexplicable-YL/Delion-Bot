@@ -5,7 +5,7 @@ import { Button } from '../../../../ui/Button';
 import { cn } from '../../../../ui/cn';
 import { Spinner } from '../../../../ui/Spinner';
 import { fileIconUrl } from '../../../workspace/view';
-import { Centered } from '../centered';
+import { Centered } from '../Centered';
 import { basenameOf, dirnameOf } from '../file-paths';
 import { projectCommitQuery } from '../queries';
 import { useReviewHost } from '../ReviewHost';
