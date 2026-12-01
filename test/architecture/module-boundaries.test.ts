@@ -44,6 +44,10 @@ function violation(importer: string, target: string): string | null {
     return 'core 不认识具体业务：在 core/capabilities 开注册表，由模块注册进来';
   }
 
+  if (importer.startsWith('src/ui/') && /^src\/(modules|core|app)\//.test(target)) {
+    return 'ui 是零业务依赖的设计系统：业务组件放在模块的 view/ 里';
+  }
+
   if (!importer.startsWith(`${modulesRoot}/`)) return null;
 
   const fromView = /^src\/modules\/[^/]+\/view\//.test(importer);
