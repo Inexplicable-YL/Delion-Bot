@@ -153,6 +153,11 @@ function CommitLabel({
   return <Label {...props} title={subject ? `${name} - ${subject}` : name} />;
 }
 
+export function reviewTabWide(tabId: TabId): boolean {
+  const target = parseReviewTabId(tabId);
+  return isTimelineReview(target) || isProjectTimelineReview(target);
+}
+
 export function ReviewTabLabel({ tabId, ...props }: LabelProps & { tabId: TabId }) {
   const target = parseReviewTabId(tabId);
   const name = reviewTabTitle(tabId);

@@ -7,7 +7,12 @@ import {
 } from '@heroicons/react/24/outline';
 import type { TabId, TabKind } from '../../../modules/workspace/contract';
 import { ChatTab, useSessions } from '../../../modules/chat/view';
-import { ReviewTab, ReviewTabLabel, reviewTabTitle } from '../../../modules/review/view';
+import {
+  ReviewTab,
+  ReviewTabLabel,
+  reviewTabTitle,
+  reviewTabWide,
+} from '../../../modules/review/view';
 import { titleOf as entryTitleOf } from '../workspace/EntryDialogs';
 import { DocumentTab } from '../../../modules/document/view';
 import { TerminalTab } from '../../../modules/terminal/view';
@@ -29,7 +34,7 @@ export interface TabDescriptor {
   title: (tabId: TabId, client: QueryClient) => string;
   file?: true;
   label?: ComponentType<TabLabelProps>;
-  wide?: true;
+  wide?: (tabId: TabId) => boolean;
 }
 
 function chatTitleOf(sessionId: string): string {
@@ -62,7 +67,7 @@ export const registry: Record<TabKind, TabDescriptor> = {
     label: ReviewTabLabel,
     title: reviewTabTitle,
     file: true,
-    wide: true,
+    wide: reviewTabWide,
   },
   terminal: { component: TerminalTab, icon: SquareTerminal, title: () => 'Terminal' },
 };

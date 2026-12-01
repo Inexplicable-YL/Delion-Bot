@@ -139,6 +139,7 @@ export function TabBar({
           const isPinned = group.pinned?.includes(tab) ?? false;
           const isPreview = group.preview === tab;
           const { icon: Icon, file, label: Label, wide } = registry[kindOf(tab)];
+          const isWide = wide?.(tab) ?? false;
           const title = titleOf(tab, queryClient);
           const fileIcon = file ? fileIconUrl(title) : null;
           const labelClass = cn(
@@ -161,7 +162,7 @@ export function TabBar({
                   tabIndex={active ? 0 : -1}
                   className={cn(
                     'group/tab relative flex min-h-control-sm touch:min-h-control-lg min-w-32 max-w-56 shrink-0 select-none items-center gap-1.5 px-1.5 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-ink',
-                    wide && '@lg:max-w-lg',
+                    isWide && '@lg:max-w-lg',
                     'rounded-full',
                     active ? 'bg-surface text-ink shadow-hairline' : 'text-ink-2 hover:bg-hover',
                   )}
