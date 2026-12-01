@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { ContentLoaderProvider } from '../../../../../src/modules/document/view/tab/Loader';
+import { DocumentHostProvider } from '../../../../../src/modules/document/view/tab/DocumentHost';
 import { ViewerSurface } from '../../../../../src/modules/document/view/tab/ViewerSurface';
 
 vi.mock('../../../../../src/modules/document/view/viewers/CodeViewer', () => ({
@@ -32,11 +32,20 @@ it('switches a workspace HTML tab between sanitized preview and original source'
     await act(async () =>
       root.render(
         <QueryClientProvider client={client}>
-          <ContentLoaderProvider
-            loader={{ loadDocument, navigate: () => false, openLink: vi.fn() }}
+          <DocumentHostProvider
+            host={{
+              loadDocument,
+              navigate: () => false,
+              openLink: vi.fn(),
+              resolveImage: (_entryId, src) => src,
+              acquire: async () => {},
+              edit: () => {},
+              save: async () => true,
+              release: async () => true,
+            }}
           >
             <ViewerSurface tabId="document:/workspace/report.html" groupId="primary" />
-          </ContentLoaderProvider>
+          </DocumentHostProvider>
         </QueryClientProvider>,
       ),
     );

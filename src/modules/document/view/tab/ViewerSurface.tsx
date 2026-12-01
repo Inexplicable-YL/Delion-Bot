@@ -11,7 +11,7 @@ import type { TabId } from '../../../workspace/contract';
 import { DownloadFileButton } from '../../../workspace/view';
 import { CodeViewer } from '../viewers/CodeViewer';
 import { findKeyOf } from '../find/find';
-import { useContentLoader, type LoadedDocument } from './Loader';
+import { useDocumentHost, type LoadedDocument } from './DocumentHost';
 import { OfficeExportBanner, OfficePromptCard } from '../viewers/OfficePrompt';
 import {
   documentScrollOf,
@@ -54,7 +54,7 @@ function viewerBranchOf(doc: LoadedDocument): ViewerBranch {
 }
 
 export function ViewerSurface({ tabId, groupId }: { tabId: TabId; groupId: string }) {
-  const loader = useContentLoader();
+  const host = useDocumentHost();
   const rootSize = useRootFontSize();
   const target = parseDocumentTabId(tabId);
   const entryId = target && 'entryId' in target ? target.entryId : null;
@@ -62,9 +62,9 @@ export function ViewerSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
   const query = useQuery({
     queryKey: ['preview', tabId, rootSize],
     queryFn: async () => {
-      const doc = await loader.loadDocument(tabId);
+      const doc = await host.loadDocument(tabId);
       if (doc.content.format !== 'html' || doc.source) return { doc, html: '' };
-      const readAsset = loader.readHtmlAsset;
+      const readAsset = host.readHtmlAsset;
       const html =
         target && 'entryId' in target && readAsset
           ? await sanitizeHtmlWithAssets(doc.content.text, rootSize, (path) =>
@@ -131,10 +131,10 @@ export function ViewerSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
   const SourceDocument = doc.source?.document;
   const exported = content.office?.export;
   const bytes = content.bytes;
-  const openLink = (url: string) => loader.openLink(url);
+  const openLink = (url: string) => host.openLink(url);
   const onOfficeRefresh = () => {
     load();
-    loader.onExported?.(tabId);
+    host.onExported?.(tabId);
   };
   const toolbar = (controls?: ReactNode, find?: DocumentFind) => (
     <DocumentToolbarBar
@@ -173,7 +173,7 @@ export function ViewerSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
       {SourceDocument && (
         <SourceDocument
           content={content}
-          navigate={loader.navigate}
+          navigate={host.navigate}
           onReload={load}
           sourceId={doc.source!.id}
         />

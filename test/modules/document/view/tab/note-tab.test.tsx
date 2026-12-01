@@ -20,18 +20,23 @@ const { read, delion } = vi.hoisted(() => {
   return { read, delion };
 });
 
-import { EditorSourceProvider } from '../../../../../src/modules/document/view/edit/EditorSource';
+import { DocumentHostProvider } from '../../../../../src/modules/document/view/tab/DocumentHost';
 import { useDocumentDrafts } from '../../../../../src/modules/document/view/edit/drafts';
 import { EditorSurface } from '../../../../../src/modules/document/view/tab/EditorSurface';
 import { useDocumentView } from '../../../../../src/modules/document/view/tab/view-state';
 
-const source = {
+const documentHost = {
   resolveImage: (_entryId: string, src: string) => src,
   acquire: (entryId: string, force?: boolean) =>
     useDocumentDrafts.getState().acquire(entryId, force),
   edit: (entryId: string, text: string) => useDocumentDrafts.getState().edit(entryId, text),
   save: (entryId: string) => useDocumentDrafts.getState().save(entryId),
   release: (entryId: string) => useDocumentDrafts.getState().release(entryId),
+  loadDocument: async () => {
+    throw new Error('编辑器不使用 loadDocument');
+  },
+  navigate: () => false,
+  openLink: () => {},
 };
 
 let host: HTMLDivElement;
@@ -61,9 +66,9 @@ afterEach(async () => {
 const renderTab = (path = '/repo/a.ts') =>
   act(async () =>
     root.render(
-      <EditorSourceProvider source={source}>
+      <DocumentHostProvider host={documentHost}>
         <EditorSurface groupId="primary" tabId={`document:${path}` as TabId} />
-      </EditorSourceProvider>,
+      </DocumentHostProvider>,
     ),
   );
 

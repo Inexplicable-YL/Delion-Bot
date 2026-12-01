@@ -29,7 +29,7 @@ import {
   type MarkdownPreviewEditor,
   type MarkdownPreviewSelection,
 } from '../render/MarkdownPreview';
-import { useEditorSource } from '../edit/EditorSource';
+import { useDocumentHost } from './DocumentHost';
 import { DocumentToolbarBar } from './DocumentToolbarBar';
 import { parseDocumentTabId } from './tab-id';
 import { lineSeparatorOf, MarkdownEditor, replaceDocument } from '../edit/MarkdownEditor';
@@ -70,7 +70,7 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
   const target = parseDocumentTabId(tabId);
   const entryId = target && 'entryId' in target ? target.entryId : null;
   const scrollKey = `${tabId}:${groupId}`;
-  const source = useEditorSource();
+  const host = useDocumentHost();
   const draft = useDocumentDrafts((state) =>
     entryId === null ? undefined : state.drafts[entryId],
   );
@@ -88,13 +88,13 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
   const findSearch = useFindStore((state) => state.search);
   const reload = (id: string) => {
     setFailure(null);
-    void source
+    void host
       .acquire(id, true)
       .catch((cause) => setFailure({ entryId: id, message: errorMessage(cause) }));
   };
   const [attachDraft] = useState(() => (element: HTMLElement | null) => {
     if (!element || entryId === null) return;
-    void source
+    void host
       .acquire(entryId)
       .catch((cause) => setFailure({ entryId, message: errorMessage(cause) }));
     const onFocus = () => {
@@ -104,7 +104,7 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
     window.addEventListener('focus', onFocus);
     return () => {
       window.removeEventListener('focus', onFocus);
-      void source.release(entryId);
+      void host.release(entryId);
     };
   });
 
@@ -194,9 +194,9 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
     const position = edit.start + to.length;
     if (previewEditor.current)
       previewEditor.current.commit(next, { start: position, end: position }, (value) =>
-        source.edit(entryId, value, true),
+        host.edit(entryId, value, true),
       );
-    else source.edit(entryId, next, true);
+    else host.edit(entryId, next, true);
     setPreviewHistory(
       action === 'undo'
         ? { undo: previewHistory.undo.slice(0, -1), redo: [...previewHistory.redo, edit] }
@@ -207,7 +207,7 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
     if (savedMode === undefined) rememberDocumentMode(entryId, 'live');
     const { from, to, insert } = replaceDocument(draft.text, next);
     recordPreviewEdit(from, draft.text.slice(from, to), insert);
-    source.edit(entryId, next);
+    host.edit(entryId, next);
   };
   const liveFind = preview
     ? documentFind(findKey, findSession, findSearch, draft.text, {
@@ -340,7 +340,7 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
             <ExportMenu
               filename={draft.content.title}
               text={draft.text}
-              resolveImage={(src) => source.resolveImage(entryId, src)}
+              resolveImage={(src) => host.resolveImage(entryId, src)}
             />
           ) : (
             <DownloadFileButton entryId={entryId} />
@@ -364,13 +364,13 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
           )}
           {draft.error && (
             <>
-              <button className="ml-3 underline" onClick={() => void source.save(entryId)}>
+              <button className="ml-3 underline" onClick={() => void host.save(entryId)}>
                 重试保存
               </button>
-              {source.saveAsNewNote && (
+              {host.saveAsNewNote && (
                 <button
                   className="ml-3 underline"
-                  onClick={() => source.saveAsNewNote?.(entryId, draft.text)}
+                  onClick={() => host.saveAsNewNote?.(entryId, draft.text)}
                 >
                   另存为新笔记
                 </button>
@@ -401,7 +401,7 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
           applyPreviewHistory(event.shiftKey || event.key.toLowerCase() === 'y' ? 'redo' : 'undo');
         } else if (event.key.toLowerCase() === 's') {
           event.preventDefault();
-          void source.save(entryId);
+          void host.save(entryId);
         }
       }}
     >
@@ -417,7 +417,7 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
           >
             <MarkdownPreview
               text={draft.text}
-              resolveImage={(src) => source.resolveImage(entryId, src)}
+              resolveImage={(src) => host.resolveImage(entryId, src)}
               initialScroll={() => documentScrollOf(previewScrollKey)}
               onScroll={(top) => rememberDocumentScroll(previewScrollKey, top)}
               findMatch={
@@ -461,7 +461,7 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
                       const previous = draft.text[marker]!;
                       const next = checked ? 'x' : ' ';
                       recordPreviewEdit(marker, previous, next);
-                      source.edit(
+                      host.edit(
                         entryId,
                         draft.text.slice(0, marker) + next + draft.text.slice(marker + 1),
                       );
@@ -497,9 +497,9 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
             if (markdown && savedMode === undefined) rememberDocumentMode(entryId, 'source');
             if (previewHistory.undo.length || previewHistory.redo.length)
               setPreviewHistory(emptyPreviewHistory);
-            source.edit(entryId, ...change);
+            host.edit(entryId, ...change);
           }}
-          onSave={() => void source.save(entryId)}
+          onSave={() => void host.save(entryId)}
           onScroll={(top) => rememberDocumentScroll(scrollKey, top)}
         />
       )}

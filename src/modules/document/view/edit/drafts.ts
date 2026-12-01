@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { relocateWorkspacePath } from '../../../workspace/contract';
 import { useWorkspaceStore, workspaceClient } from '../../../workspace/view';
 import { readDocument } from '../tab/document-content';
-import type { DocumentDraft } from './EditorSource';
+import type { DocumentDraft } from '../tab/DocumentHost';
 import { errorMessage } from '../../../../core/protocol/contract';
 
 type Store = {
