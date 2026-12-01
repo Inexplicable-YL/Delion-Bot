@@ -16,7 +16,7 @@ type Editing = { connection?: RemoteConnection } | null;
 export function RemoteSection({
   NewProjectDialog,
   onOpenProject,
-  projectsOf,
+  useProjects,
   onProjectsRemoved,
 }: {
   NewProjectDialog: ComponentType<{
@@ -26,13 +26,14 @@ export function RemoteSection({
     open: boolean;
   }>;
   onOpenProject: (projectId: string) => void;
-  projectsOf: (connectionId: string) => readonly ConnectionProject[];
+  useProjects: (connectionId: string | undefined) => readonly ConnectionProject[];
   onProjectsRemoved: () => Promise<void> | void;
 }) {
   const connections = useQuery(remoteConnectionsQuery).data ?? null;
   const channels = useRemoteChannels();
   const [editing, setEditing] = useState<Editing>(null);
   const [projectFor, setProjectFor] = useState<string | null>(null);
+  const projects = useProjects(editing?.connection?.id);
 
   if (editing)
     return (
@@ -41,7 +42,7 @@ export function RemoteSection({
           connection={editing.connection}
           onBack={() => setEditing(null)}
           onOpenProject={onOpenProject}
-          projects={editing.connection ? projectsOf(editing.connection.id) : []}
+          projects={projects}
           onProjectsRemoved={onProjectsRemoved}
           onRemoved={() => setEditing(null)}
           onSaved={() => setEditing(null)}

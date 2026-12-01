@@ -36,7 +36,7 @@ import {
   useRemoteState,
 } from '../../../../modules/remotes/view';
 import { useNavigationStore } from '../../navigation/view';
-import { forgetRemoteProjects, remoteProjectsOf } from './connection-projects';
+import { forgetRemoteProjects, projectsOfConnection } from './connection-projects';
 import { ErrorText } from '../../../../ui/Alert';
 import { Spinner } from '../../../../ui/Spinner';
 import { Dialog, DialogContent, DialogTitle } from '../../../../ui/Dialog';
@@ -247,7 +247,7 @@ function NewRemoteProjectPanel({
           initial={mode.initial}
           onBack={() => setMode({ kind: 'browse' })}
           onOpenProject={(id) => useNavigationStore.getState().openProject(id)}
-          projects={mode.connection ? remoteProjectsOf(mode.connection.id) : []}
+          projects={projectsOfConnection(projects, mode.connection?.id)}
           onProjectsRemoved={forgetRemoteProjects}
           onRemoved={(id) => {
             setMode({ kind: 'browse' });

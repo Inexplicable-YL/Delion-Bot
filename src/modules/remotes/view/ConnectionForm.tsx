@@ -90,7 +90,7 @@ export function ConnectionForm({
     try {
       await remotesClient.remove(connection.id);
       await refreshRemoteConnections(queryClient);
-      if (projects.length) await onProjectsRemoved?.();
+      await onProjectsRemoved?.();
       if (onRemoved) onRemoved(connection.id);
     } catch (cause) {
       setError(errorMessage(cause));
