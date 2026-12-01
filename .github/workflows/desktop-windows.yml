@@ -76,9 +76,9 @@ jobs:
       - name: Smoke test runtime
         run: pnpm smoke:runtime
       - name: Smoke test desktop behavior
-        run: node scripts/ci-smoke.ts "Desktop behavior" pnpm smoke:desktop
+        run: pnpm smoke:desktop
       - name: Smoke test workspace behavior
-        run: node scripts/ci-smoke.ts "Workspace behavior" pnpm smoke:workspace
+        run: pnpm smoke:workspace
       - name: Package application directory
         if: ${{ !inputs.archives }}
         run: pnpm exec electron-builder --dir --win --x64 --publish never
