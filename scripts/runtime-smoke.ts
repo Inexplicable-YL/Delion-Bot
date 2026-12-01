@@ -12,7 +12,7 @@ import { COMMAND_BRIDGE } from '../src/core/capabilities/command-server';
 import { closeDatabase } from '../src/app/main/database';
 import { provideHostPorts } from '../src/core/ports';
 import { electronPorts } from '../src/app/main/host-electron';
-import { previewModule } from '../src/modules/preview';
+import { documentModule } from '../src/modules/document';
 import { todoModule } from '../src/modules/todo';
 import { workspaceModule } from '../src/modules/workspace';
 
@@ -38,7 +38,7 @@ app.whenReady().then(async () => {
     provideHostPorts(electronPorts);
     todoModule.register?.();
     workspaceModule.register?.();
-    previewModule.register?.();
+    documentModule.register?.();
     prependRuntimePath();
     const tools = join(
       root,

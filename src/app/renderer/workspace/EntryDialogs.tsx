@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
-import { useNoteDrafts } from '../../../modules/note/view';
+import { useNoteDrafts } from '../../../modules/document/view';
 import { updateEntry, type EntryAction } from './entry-actions';
 import { NewRemoteProjectDialog } from './remote/NewRemoteProjectDialog';
 import { ErrorText } from '../../../ui/Alert';

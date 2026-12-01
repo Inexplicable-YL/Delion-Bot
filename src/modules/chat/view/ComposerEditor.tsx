@@ -30,7 +30,7 @@ import {
 import { cn } from '../../../ui/cn';
 import { FileIcon } from '../../../ui/FileIcon';
 import type { ConnectorApp } from '../../connectors/view';
-import { codeHighlightStyle, markdownHighlightStyle } from '../../preview/view';
+import { codeHighlightStyle, markdownHighlightStyle } from '../../document/view';
 import type { ChatReference } from './drafts';
 import { matchReferenceTokens } from './reference-tokens';
 import { matchConnectorPrompts } from './connector-tokens';

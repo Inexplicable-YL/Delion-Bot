@@ -15,7 +15,7 @@ import {
   documentPython,
   documentRuntimeDirectory,
   installDocumentDependency,
-} from '../src/modules/preview';
+} from '../src/modules/document';
 import { prepareDocumentFile, releaseDocumentResource } from '../src/modules/workspace';
 
 const exec = promisify(execFile);

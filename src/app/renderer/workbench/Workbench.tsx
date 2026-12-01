@@ -1,7 +1,7 @@
 import { type KeyboardEvent } from 'react';
 import type { KeybindingMap } from '../../../modules/settings/contract';
 import { digitFromEvent, matchShortcut } from '../../../modules/settings/contract';
-import { findKeyOf, useFindStore } from '../../../modules/preview/view';
+import { findKeyOf, useFindStore } from '../../../modules/document/view';
 import { useWorkbenchLayout } from './layout-store';
 import { kindOf } from './registry';
 import { findGroup, walkGroups } from './layout-schema';

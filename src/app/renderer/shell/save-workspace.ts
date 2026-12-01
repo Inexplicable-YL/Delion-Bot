@@ -1,4 +1,4 @@
-import { useNoteDrafts } from '../../../modules/note/view';
+import { useNoteDrafts } from '../../../modules/document/view';
 import { saveChatDrafts, runBadge, useRuns } from '../../../modules/chat/view';
 import { saveWorkbenchLayout } from '../workbench/layout-store';
 

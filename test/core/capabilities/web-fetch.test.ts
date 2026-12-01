@@ -13,7 +13,7 @@ import { registerDocumentReader } from '../../../src/core/capabilities/documents
 
 const profile = vi.hoisted(() => ({ root: '' }));
 profile.root = mkdtempSync(join(tmpdir(), 'delion-web-document-'));
-vi.mock('../../../src/modules/preview', () => ({
+vi.mock('../../../src/modules/document', () => ({
   DOCUMENT_SKILL: 'document-reading',
   assertDocumentDependency: vi.fn(),
   documentPython: () => 'component/python.exe',

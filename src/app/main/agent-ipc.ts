@@ -38,7 +38,7 @@ import {
   DOCUMENT_SKILL,
   cancelDocumentInstallation,
   installDocumentDependency,
-} from '../../modules/preview';
+} from '../../modules/document';
 import { remoteById, targetOf } from '../../modules/remotes';
 import { uploadSkillToRemote } from '../../core/remote/context';
 import { remoteProjectOf } from '../../modules/workspace';

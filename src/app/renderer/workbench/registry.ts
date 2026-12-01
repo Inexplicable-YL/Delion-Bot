@@ -9,8 +9,8 @@ import {
 import type { TabId, TabKind } from '../../../modules/workspace/contract';
 import { ChatTab, ReviewTab, reviewTabTitle, useSessions } from '../../../modules/chat/view';
 import { titleOf as entryTitleOf } from '../workspace/EntryDialogs';
-import { NoteTab } from '../../../modules/note/view';
-import { PreviewTab } from '../../../modules/preview/view';
+import { NoteTab } from '../../../modules/document/view';
+import { PreviewTab } from '../../../modules/document/view';
 import { TerminalTab } from '../../../modules/terminal/view';
 
 export interface TabComponentProps {

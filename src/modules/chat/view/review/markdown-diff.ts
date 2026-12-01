@@ -1,5 +1,5 @@
 import { diffWordsWithSpace, parsePatch } from 'diff';
-import { renderMarkdownPreview } from '../../../preview/view';
+import { renderMarkdownPreview } from '../../../document/view';
 
 export function renderMarkdownDiff(before: string | null, after: string | null, patch: string) {
   const changes = [new Map<number, number>(), new Map<number, number>()] as const;

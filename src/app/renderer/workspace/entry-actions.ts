@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { type WorkspaceEntry, relocateWorkspacePath } from '../../../modules/workspace/contract';
 import { sourceTitle } from '../../views';
-import { useNoteDrafts } from '../../../modules/note/view';
+import { useNoteDrafts } from '../../../modules/document/view';
 import { useWorkbenchLayout } from '../workbench/layout-store';
 import { useTreeState } from '../navigation/store';
 import { localPathsOf, workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';

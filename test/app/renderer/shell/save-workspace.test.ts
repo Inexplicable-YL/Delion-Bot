@@ -9,7 +9,7 @@ const invoke = vi.hoisted(() => {
   } as unknown as NonNullable<typeof window.delionBot>;
   return invoke;
 });
-import { useNoteDrafts } from '../../../../src/modules/note/view';
+import { useNoteDrafts } from '../../../../src/modules/document/view';
 import { runUpdateAction, useUpdateState } from '../../../../src/modules/update/view';
 import { chatImageToken } from '../../../../src/core/protocol/chat-input';
 import {

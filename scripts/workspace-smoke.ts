@@ -28,7 +28,7 @@ import {
 import { registerModuleIpc } from '../src/app/main/ipc';
 import { chatModule } from '../src/modules/chat';
 import { notificationsModule } from '../src/modules/notifications';
-import { previewModule } from '../src/modules/preview';
+import { documentModule } from '../src/modules/document';
 import { remotesModule } from '../src/modules/remotes';
 import { connectorsModule } from '../src/modules/connectors';
 import { toolkit } from '../src/modules/connectors/contract';
@@ -221,7 +221,7 @@ app
     });
 
     registerAgentIpc();
-    previewModule.register?.();
+    documentModule.register?.();
     workspaceModule.register?.();
     ipcMain.handle('window:get-state', () => ({ maximized: false }));
     registerModuleIpc([

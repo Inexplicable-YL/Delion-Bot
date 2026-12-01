@@ -40,7 +40,7 @@ import {
   composerCardLayout,
   composerCardText,
 } from '../../../ui/agent/ComposerCard';
-import { FileThumbnail } from '../../preview/view';
+import { FileThumbnail } from '../../document/view';
 import { formatDuration } from './ToolTimeline';
 import { openSubagent } from './ToolViews';
 import { BackgroundTasks } from '../../../ui/agent/BackgroundTasks';

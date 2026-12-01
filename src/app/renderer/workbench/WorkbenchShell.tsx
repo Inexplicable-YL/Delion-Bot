@@ -23,13 +23,13 @@ import {
   NoteDraftSourceProvider,
   useNoteDrafts,
   type NoteDraftSource,
-} from '../../../modules/note/view';
+} from '../../../modules/document/view';
 import {
   ContentLoaderProvider,
   parsePreviewTabId,
   type ContentLoader,
   type LoadedDocument,
-} from '../../../modules/preview/view';
+} from '../../../modules/document/view';
 import { closeTabEverywhere, useWorkbenchLayout } from './layout-store';
 import { useShortcuts } from '../shell/shortcuts';
 import { walkGroups } from './layout-schema';

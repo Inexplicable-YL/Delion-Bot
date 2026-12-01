@@ -19,7 +19,7 @@ import { cn } from '../../../ui/cn';
 import { FileIcon } from '../../../ui/FileIcon';
 import { LibraryIcon } from '../../../ui/LibraryIcon';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '../../../ui/ContextMenu';
-import { mermaidConfig, renderMermaid } from '../../preview/view';
+import { mermaidConfig, renderMermaid } from '../../document/view';
 import { useChatTabSource } from './ChatSource';
 import type { ChatReference } from './drafts';
 import { matchReferenceTokens } from './reference-tokens';
