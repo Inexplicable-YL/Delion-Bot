@@ -25,6 +25,7 @@
 | [0024](0024-chat-file-versions.md)     | 非项目聊天的文件版本记录                         | 已取代   |
 | [0025](0025-chat-file-versions-git.md) | 非项目聊天的文件版本以 Git 存储                  | 已取代   |
 | [0026](0026-chat-local-history.md)     | 非项目聊天使用本地文件历史                       | 已接受   |
+| [0027](0027-document-module.md)        | 笔记与预览合并为 document 模块，一文件一标签     | 提议     |
 
 新记录沿用下面的格式，控制在一屏以内：
 
