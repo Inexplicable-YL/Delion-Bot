@@ -4,7 +4,7 @@ extend-exclude = [
   "node_modules/",
   ".tools/",
   "build/installer.nsh",
-  "src/modules/preview/main/runtime-licenses.txt",
+  "src/modules/document/main/runtime-licenses.txt",
 ]
 
 [default.extend-words]
