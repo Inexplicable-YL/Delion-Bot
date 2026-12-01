@@ -91,8 +91,110 @@ const parseRef = (id: string): ProjectVersionRef | null =>
       ? { kind: 'local', eventId: id.slice(1) }
       : { kind: 'git', hash: id.slice(1) };
 
-function projectReviewTabId(target: ReviewTabTarget): TabId | null {
+const decoders: readonly {
+  pattern: RegExp;
+  decode(match: RegExpExecArray): ReviewTabTarget;
+}[] = [
+  {
+    pattern: COMMIT_PAYLOAD,
+    decode: ([, projectId, hash]) => ({ kind: 'commit', projectId: projectId!, hash: hash! }),
+  },
+  {
+    pattern: COMMIT_FILE_PAYLOAD,
+    decode: ([, projectId, hash, oldPath, file, path]) => ({
+      kind: 'commit-file',
+      projectId: projectId!,
+      hash: hash!,
+      ...(oldPath && { oldPath: decodeURIComponent(oldPath) }),
+      ...(file && { file: decodeURIComponent(file) }),
+      path: path!,
+    }),
+  },
+  {
+    pattern: PROJECT_VERSION_PAYLOAD,
+    decode: ([, projectId, fromEventId, toEventId, path]) => ({
+      kind: 'project-version',
+      projectId: projectId!,
+      fromEventId: fromEventId!,
+      toEventId: toEventId!,
+      path: path!,
+    }),
+  },
+  {
+    pattern: PROJECT_SNAPSHOT_PAYLOAD,
+    decode: ([, projectId, eventId, path]) => ({
+      kind: 'project-snapshot',
+      projectId: projectId!,
+      eventId: eventId!,
+      path: path!,
+    }),
+  },
+  {
+    pattern: PROJECT_COMPARISON_PAYLOAD,
+    decode: ([, projectId, from, to, path]) => ({
+      kind: 'project-comparison',
+      projectId: projectId!,
+      from: parseRef(from!)!,
+      to: parseRef(to!),
+      path: path!,
+    }),
+  },
+  {
+    pattern: SNAPSHOT_PAYLOAD,
+    decode: ([, sessionId, eventId, path]) => ({
+      kind: 'snapshot',
+      sessionId: sessionId!,
+      eventId: eventId!,
+      path: path!,
+    }),
+  },
+  {
+    pattern: COMPARISON_PAYLOAD,
+    decode: ([, sessionId, fromEventId, toEventId, path]) => ({
+      kind: 'comparison',
+      sessionId: sessionId!,
+      fromEventId: fromEventId!,
+      toEventId: toEventId === 'current' ? null : toEventId!,
+      path: path!,
+    }),
+  },
+  {
+    pattern: VERSION_PAYLOAD,
+    decode: ([, sessionId, fromEventId, toEventId, path]) => ({
+      kind: 'version',
+      sessionId: sessionId!,
+      fromEventId: fromEventId!,
+      toEventId: toEventId!,
+      path: path!,
+    }),
+  },
+  {
+    pattern: UNCOMMITTED_PAYLOAD,
+    decode: ([, projectId, path]) => ({ kind: 'uncommitted', projectId: projectId!, path: path! }),
+  },
+  {
+    pattern: TURN_PAYLOAD,
+    decode: ([, sessionId, turnId, path]) => ({
+      kind: 'turn',
+      sessionId: sessionId!,
+      turnId: turnId!,
+      path: path!,
+    }),
+  },
+];
+
+export function reviewTabId(target: ReviewTabTarget): TabId {
   switch (target.kind) {
+    case 'turn':
+      return `review:${target.sessionId}:${target.turnId}:${target.path}`;
+    case 'version':
+      return `review:${target.sessionId}:version:${target.fromEventId}:${target.toEventId}:${target.path}`;
+    case 'snapshot':
+      return `review:${target.sessionId}:snapshot:${target.eventId}:${target.path}`;
+    case 'comparison':
+      return `review:${target.sessionId}:comparison:${target.fromEventId}:${target.toEventId ?? 'current'}:${target.path}`;
+    case 'uncommitted':
+      return `review:${target.projectId}:uncommitted:${target.path}`;
     case 'project-version':
       return `review:${target.projectId}:project-version:${target.fromEventId}:${target.toEventId}:${target.path}`;
     case 'project-snapshot':
@@ -103,98 +205,21 @@ function projectReviewTabId(target: ReviewTabTarget): TabId | null {
       return `review:${target.projectId}:commit-file:${target.hash}:${encodeURIComponent(target.oldPath ?? '')}:${encodeURIComponent(target.file ?? '')}:${target.path}`;
     case 'commit':
       return `review:${target.projectId}:commit:${target.hash}`;
-    default:
-      return null;
+    default: {
+      const unhandled: never = target;
+      throw new Error(`无效的审阅标签：${String(unhandled)}`);
+    }
   }
-}
-
-function parseProjectReview(payload: string): ReviewTabTarget | null {
-  const version = PROJECT_VERSION_PAYLOAD.exec(payload);
-  if (version)
-    return {
-      kind: 'project-version',
-      projectId: version[1]!,
-      fromEventId: version[2]!,
-      toEventId: version[3]!,
-      path: version[4]!,
-    };
-  const snapshot = PROJECT_SNAPSHOT_PAYLOAD.exec(payload);
-  if (snapshot)
-    return {
-      kind: 'project-snapshot',
-      projectId: snapshot[1]!,
-      eventId: snapshot[2]!,
-      path: snapshot[3]!,
-    };
-  const comparison = PROJECT_COMPARISON_PAYLOAD.exec(payload);
-  if (comparison)
-    return {
-      kind: 'project-comparison',
-      projectId: comparison[1]!,
-      from: parseRef(comparison[2]!)!,
-      to: parseRef(comparison[3]!),
-      path: comparison[4]!,
-    };
-  const file = COMMIT_FILE_PAYLOAD.exec(payload);
-  if (file)
-    return {
-      kind: 'commit-file',
-      projectId: file[1]!,
-      hash: file[2]!,
-      ...(file[3] && { oldPath: decodeURIComponent(file[3]) }),
-      ...(file[4] && { file: decodeURIComponent(file[4]) }),
-      path: file[5]!,
-    };
-  const commit = COMMIT_PAYLOAD.exec(payload);
-  return commit ? { kind: 'commit', projectId: commit[1]!, hash: commit[2]! } : null;
-}
-
-export function reviewTabId(target: ReviewTabTarget): TabId {
-  const project = projectReviewTabId(target);
-  if (project) return project;
-  if (target.kind === 'turn') return `review:${target.sessionId}:${target.turnId}:${target.path}`;
-  if (target.kind === 'version')
-    return `review:${target.sessionId}:version:${target.fromEventId}:${target.toEventId}:${target.path}`;
-  if (target.kind === 'snapshot')
-    return `review:${target.sessionId}:snapshot:${target.eventId}:${target.path}`;
-  if (target.kind === 'comparison')
-    return `review:${target.sessionId}:comparison:${target.fromEventId}:${target.toEventId ?? 'current'}:${target.path}`;
-  if (target.kind === 'uncommitted') return `review:${target.projectId}:uncommitted:${target.path}`;
-  throw new Error('无效的审阅标签');
 }
 
 export function parseReviewTabId(tabId: string): ReviewTabTarget | null {
   if (!tabId.startsWith('review:')) return null;
   const payload = tabId.slice('review:'.length);
-  const project = parseProjectReview(payload);
-  if (project) return project;
-  const snapshot = SNAPSHOT_PAYLOAD.exec(payload);
-  if (snapshot)
-    return { kind: 'snapshot', sessionId: snapshot[1]!, eventId: snapshot[2]!, path: snapshot[3]! };
-  const comparison = COMPARISON_PAYLOAD.exec(payload);
-  if (comparison)
-    return {
-      kind: 'comparison',
-      sessionId: comparison[1]!,
-      fromEventId: comparison[2]!,
-      toEventId: comparison[3] === 'current' ? null : comparison[3]!,
-      path: comparison[4]!,
-    };
-  const turn = TURN_PAYLOAD.exec(payload);
-  if (turn) return { kind: 'turn', sessionId: turn[1]!, turnId: turn[2]!, path: turn[3]! };
-  const version = VERSION_PAYLOAD.exec(payload);
-  if (version)
-    return {
-      kind: 'version',
-      sessionId: version[1]!,
-      fromEventId: version[2]!,
-      toEventId: version[3]!,
-      path: version[4]!,
-    };
-  const uncommitted = UNCOMMITTED_PAYLOAD.exec(payload);
-  return uncommitted
-    ? { kind: 'uncommitted', projectId: uncommitted[1]!, path: uncommitted[2]! }
-    : null;
+  for (const { pattern, decode } of decoders) {
+    const match = pattern.exec(payload);
+    if (match) return decode(match);
+  }
+  return null;
 }
 
 export function reviewedProjectPath(tabId: TabId | null, projectId: string | null): string | null {
