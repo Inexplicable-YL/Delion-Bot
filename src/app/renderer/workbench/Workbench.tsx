@@ -30,7 +30,7 @@ export function Workbench({
       const { root, focus } = useWorkbenchLayout.getState();
       const group = findGroup(root, focus);
       const active = group?.active;
-      if (!group || !active || !['note', 'preview'].includes(kindOf(active))) return;
+      if (!group || !active || kindOf(active) !== 'document') return;
       event.preventDefault();
       useFindStore.getState().show(findKeyOf(group.id, active));
       return;

@@ -33,6 +33,7 @@ import {
   type MarkdownPreviewSelection,
 } from '../render/MarkdownPreview';
 import { useNoteDraftSource } from '../edit/DraftSource';
+import { parseDocumentTabId } from './tab-id';
 import { lineSeparatorOf, MarkdownEditor, replaceDocument } from '../edit/MarkdownEditor';
 import { selectionFormat, type MarkdownFormatEditor } from '../edit/markdown-format';
 import { SelectionToolbar } from '../edit/SelectionToolbar';
@@ -67,14 +68,9 @@ const imageInsert = (entryId: string) =>
 type PreviewEdit = { start: number; before: string; after: string };
 const emptyPreviewHistory = { undo: [] as PreviewEdit[], redo: [] as PreviewEdit[] };
 
-export function parseNoteTabId(tabId: string): string | null {
-  if (!tabId.startsWith('note:')) return null;
-  const entryId = tabId.slice('note:'.length);
-  return entryId || null;
-}
-
 export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
-  const entryId = parseNoteTabId(tabId);
+  const target = parseDocumentTabId(tabId);
+  const entryId = target && 'entryId' in target ? target.entryId : null;
   const scrollKey = `${tabId}:${groupId}`;
   const source = useNoteDraftSource();
   const draft = useNoteDrafts((state) => (entryId === null ? undefined : state.drafts[entryId]));
@@ -119,7 +115,7 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
         ref={attachDraft}
         className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-ui-body text-ink-2"
       >
-        无效的笔记标签：{tabId}
+        无效的文档标签：{tabId}
       </section>
     );
   if (!draft)

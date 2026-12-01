@@ -24,7 +24,7 @@ import { findKeyOf } from '../find/find';
 import { useContentLoader, type LoadedDocument } from './Loader';
 import { OfficeExportBanner, OfficePromptCard } from '../viewers/OfficePrompt';
 import { previewScrollOf, rememberPreviewScroll, useHtmlPreviewModes } from './scroll-memory';
-import { parsePreviewTabId } from './tab-id';
+import { parseDocumentTabId } from './tab-id';
 import { Spinner } from '../../../../ui/Spinner';
 import { errorMessage } from '../../../../core/protocol/contract';
 import { ImagePreview } from '../viewers/ImagePreview';
@@ -60,7 +60,7 @@ function previewBranchOf(doc: LoadedDocument): PreviewBranch {
 export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const loader = useContentLoader();
   const rootSize = useRootFontSize();
-  const target = parsePreviewTabId(tabId);
+  const target = parseDocumentTabId(tabId);
   const entryId = target && 'entryId' in target ? target.entryId : null;
   const entries = useWorkspaceStore((state) => state.workspace.entries);
   const directory = useWorkspaceStore((state) => state.workspace.directory);
@@ -111,7 +111,7 @@ export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }
   if (!target)
     return (
       <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-ui-body text-ink-2">
-        无效的预览标签：{tabId}
+        无效的文档标签：{tabId}
       </div>
     );
   if (!doc || !content)

@@ -4,13 +4,11 @@ import {
   ChatBubbleLeftIcon as MessageSquare,
   CommandLineIcon as SquareTerminal,
   DocumentTextIcon as FileText,
-  EyeIcon as Eye,
 } from '@heroicons/react/24/outline';
 import type { TabId, TabKind } from '../../../modules/workspace/contract';
 import { ChatTab, ReviewTab, reviewTabTitle, useSessions } from '../../../modules/chat/view';
 import { titleOf as entryTitleOf } from '../workspace/EntryDialogs';
-import { NoteTab } from '../../../modules/document/view';
-import { PreviewTab } from '../../../modules/document/view';
+import { DocumentTab } from '../../../modules/document/view';
 import { TerminalTab } from '../../../modules/terminal/view';
 
 export interface TabComponentProps {
@@ -43,15 +41,9 @@ export const registry: Record<TabKind, TabDescriptor> = {
     icon: MessageSquare,
     title: (tabId) => chatTitleOf(payloadOf(tabId)),
   },
-  note: {
-    component: NoteTab,
+  document: {
+    component: DocumentTab,
     icon: FileText,
-    title: (tabId, client) => entryTitleOf(payloadOf(tabId), client),
-    file: true,
-  },
-  preview: {
-    component: PreviewTab,
-    icon: Eye,
     title: (tabId, client) => entryTitleOf(payloadOf(tabId), client),
     file: true,
   },

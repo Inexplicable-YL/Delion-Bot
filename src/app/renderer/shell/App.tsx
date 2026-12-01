@@ -173,7 +173,7 @@ export default function App() {
     const layout = useWorkbenchLayout.getState();
     const docTab = walkGroups(layout.root)
       .flatMap((group) => group.tabs)
-      .find((tab) => tab.startsWith('note:') || tab.startsWith('preview:'));
+      .find((tab) => tab.startsWith('document:'));
     if (docTab) layout.openTab(docTab);
   };
 

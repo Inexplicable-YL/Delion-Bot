@@ -35,7 +35,7 @@ it('switches a workspace HTML tab between sanitized preview and original source'
           <ContentLoaderProvider
             loader={{ loadDocument, navigate: () => false, openLink: vi.fn() }}
           >
-            <PreviewTab tabId="preview:/workspace/report.html" groupId="primary" />
+            <PreviewTab tabId="document:/workspace/report.html" groupId="primary" />
           </ContentLoaderProvider>
         </QueryClientProvider>,
       ),

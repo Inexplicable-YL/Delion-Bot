@@ -10,9 +10,10 @@ export type {
 } from './render/MarkdownPreview';
 export { MarkdownPreviewArticle } from './render/MarkdownPreviewArticle';
 export { renderMarkdownPreview } from './render/markdown-preview';
-export { NoteTab, parseNoteTabId } from './tab/NoteTab';
 export { PreviewTab, type PreviewBranch } from './tab/PreviewTab';
-export { parsePreviewTabId, type PreviewTabTarget } from './tab/tab-id';
+export { DocumentTab } from './tab/DocumentTab';
+export type { DocumentSurface, DocumentTabTarget } from './tab/tab-id';
+export { documentSurfaceOf, documentTabId, parseDocumentTabId } from './tab/tab-id';
 export {
   NoteDraftSourceProvider,
   useNoteDraftSource,

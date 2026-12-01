@@ -37,7 +37,7 @@ beforeEach(() => {
 
 describe('打开回复引用的文件', () => {
   const path = 'D:/code/readme.md';
-  const fileTab = `note:${path}`;
+  const fileTab = `document:${path}`;
   const groups = () => walkGroups(useWorkbenchLayout.getState().root);
 
   beforeEach(() => {
@@ -88,14 +88,15 @@ describe('打开回复引用的文件', () => {
     expect(useWorkbenchLayout.getState().explorerAutoCollapsed).toBe(false);
   });
 
-  it('opens HTML references in a preview tab even when a source tab already exists', async () => {
+  it('HTML 引用复用同一个文档标签，不另开一个', async () => {
     seed('workbench', null);
     await useWorkbenchLayout.getState().init(null);
     const html = 'D:/code/report.HTML';
-    useWorkbenchLayout.getState().openTab(`note:${html}`);
+    useWorkbenchLayout.getState().openTab(`document:${html}`);
 
     expect(useNavigationStore.getState().openReplyFile(html, 'session', null)).toBe(true);
-    expect(groups()[0]?.active).toBe(`preview:${html}`);
+    expect(groups()[0]?.tabs).toEqual([`document:${html}`]);
+    expect(groups()[0]?.active).toBe(`document:${html}`);
   });
 
   it('从首页打开改动审阅时进入工作台，会话与审阅分到两组', async () => {
@@ -125,10 +126,10 @@ describe('打开回复引用的文件', () => {
       },
     });
     await useWorkbenchLayout.getState().init(null);
-    useWorkbenchLayout.getState().openTab('note:saved-file');
+    useWorkbenchLayout.getState().openTab('document:saved-file');
     useNavigationStore.getState().openReplyFile(path, 'session', null);
-    expect(groups().map((group) => group.tabs)).toEqual([['note:saved-file', 'chat:session']]);
-    expect(groups()[0]?.active).toBe('note:saved-file');
+    expect(groups().map((group) => group.tabs)).toEqual([['document:saved-file', 'chat:session']]);
+    expect(groups()[0]?.active).toBe('document:saved-file');
   });
 });
 

@@ -26,7 +26,8 @@ import {
 } from '../../../modules/document/view';
 import {
   ContentLoaderProvider,
-  parsePreviewTabId,
+  documentTabId,
+  parseDocumentTabId,
   type ContentLoader,
   type LoadedDocument,
 } from '../../../modules/document/view';
@@ -41,7 +42,7 @@ import { useEntryDialog } from '../workspace/entry-dialog-store';
 import { prefillNoteText, type EntryAction } from '../workspace/entry-actions';
 import { ancestorChainOf, useTreeState } from '../navigation/store';
 import { useLocalReferences, useRemoteReferences } from '../navigation/remote-references';
-import { documentTabId, useNavigationStore } from '../navigation/view';
+import { useNavigationStore } from '../navigation/view';
 import { showToast } from '../../../ui/Toast';
 import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
 import { openTarget } from './open-target';
@@ -54,8 +55,7 @@ import { errorMessage } from '../../../core/protocol/contract';
 
 function tabDocumentKey(tabId: TabId | null): string | null {
   if (!tabId) return null;
-  if (tabId.startsWith('preview:')) return tabId.slice('preview:'.length);
-  if (tabId.startsWith('note:')) return tabId.slice('note:'.length);
+  if (tabId.startsWith('document:')) return tabId.slice('document:'.length);
   return null;
 }
 
@@ -128,7 +128,7 @@ const draftBase: Omit<NoteDraftSource, 'saveAsNewNote'> = {
   acquire: (key, force) => useNoteDrafts.getState().acquire(key, force),
   release: (key) => useNoteDrafts.getState().release(key),
   edit: (key, text, undoRedo) => {
-    useWorkbenchLayout.getState().keepTab(`note:${key}`);
+    useWorkbenchLayout.getState().keepTab(`document:${key}`);
     useNoteDrafts.getState().edit(key, text, undoRedo);
   },
   save: (key) => useNoteDrafts.getState().save(key),
@@ -251,7 +251,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
   const loader: ContentLoader = {
     readHtmlAsset: (documentId, path) => workspaceClient.readHtmlAsset({ documentId, path }),
     loadDocument: async (tabKey: TabId): Promise<LoadedDocument> => {
-      const target = parsePreviewTabId(tabKey);
+      const target = parseDocumentTabId(tabKey);
       if (!target) throw new Error('无效的预览标签');
       if (!window.delionBot) throw new Error('文件预览仅在桌面端可用');
       const entries = useWorkspaceStore.getState().workspace.entries;

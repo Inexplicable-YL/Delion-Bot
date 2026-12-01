@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const tabKinds = ['chat', 'note', 'preview', 'review', 'terminal'] as const;
+const tabKinds = ['chat', 'document', 'review', 'terminal'] as const;
 export type TabKind = (typeof tabKinds)[number];
 export type TabId = `${TabKind}:${string}`;
 

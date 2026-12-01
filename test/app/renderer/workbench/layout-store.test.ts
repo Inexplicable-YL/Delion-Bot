@@ -82,7 +82,7 @@ describe('init', () => {
         orientation: 'horizontal',
         ratio: 0.6,
         children: [
-          { type: 'group', id: 'primary', tabs: ['note:a'], active: 'note:a' },
+          { type: 'group', id: 'primary', tabs: ['document:a'], active: 'document:a' },
           { type: 'group', id: 'secondary', tabs: [], active: null },
         ],
       },
@@ -99,8 +99,8 @@ describe('init', () => {
     expect(state().root).toEqual({
       type: 'group',
       id: 'primary',
-      tabs: ['note:a'],
-      active: 'note:a',
+      tabs: ['document:a'],
+      active: 'document:a',
     });
     expect(state().focus).toBe('primary');
     expect(state().ready).toBe(true);
@@ -150,18 +150,18 @@ describe('relocatePaths', () => {
       root: {
         type: 'group',
         id: 'primary',
-        tabs: ['note:/repo/a/note.md', 'preview:/repo/a\\sibling.md'],
-        active: 'note:/repo/a/note.md',
-        pinned: ['preview:/repo/a\\sibling.md'],
+        tabs: ['document:/repo/a/note.md', 'document:/repo/a\\sibling.md'],
+        active: 'document:/repo/a/note.md',
+        pinned: ['document:/repo/a\\sibling.md'],
       },
     });
     state().relocatePaths('/repo/a', '/repo/b');
     expect(groups()[0]).toEqual({
       type: 'group',
       id: 'primary',
-      tabs: ['note:/repo/b/note.md', 'preview:/repo/a\\sibling.md'],
-      active: 'note:/repo/b/note.md',
-      pinned: ['preview:/repo/a\\sibling.md'],
+      tabs: ['document:/repo/b/note.md', 'document:/repo/a\\sibling.md'],
+      active: 'document:/repo/b/note.md',
+      pinned: ['document:/repo/a\\sibling.md'],
     });
   });
 });
@@ -189,37 +189,37 @@ describe('moveTab / moveTabToEdge', () => {
   beforeEach(() => installLayoutApi(() => null));
 
   it('跨组移动去重：目标组已有同 id 标签时合并为一个', () => {
-    state().openTab('note:a');
-    state().openTab('note:b');
+    state().openTab('document:a');
+    state().openTab('document:b');
     state().splitGroup('primary', 'vertical');
     const side = groups()[1]!;
-    state().moveTab('note:b', 'primary', side.id, 0);
-    expect(side.tabs).toEqual(['note:b']);
-    expect(findGroup(state().root, 'primary')?.tabs).toEqual(['note:a']);
+    state().moveTab('document:b', 'primary', side.id, 0);
+    expect(side.tabs).toEqual(['document:b']);
+    expect(findGroup(state().root, 'primary')?.tabs).toEqual(['document:a']);
     expect(state().focus).toBe(side.id);
-    expect(side.active).toBe('note:b');
+    expect(side.active).toBe('document:b');
   });
 
   it('边缘拖放在目标侧创建新组并移入（左缘 → 新组在前）', () => {
-    state().openTab('note:a');
-    state().openTab('note:b');
-    state().moveTabToEdge('note:a', 'primary', 'primary', 'left');
+    state().openTab('document:a');
+    state().openTab('document:b');
+    state().moveTabToEdge('document:a', 'primary', 'primary', 'left');
     const root = state().root;
     expect(root.type).toBe('split');
     if (root.type !== 'split') return;
     expect(root.orientation).toBe('vertical');
-    expect(root.children[0]).toMatchObject({ type: 'group', tabs: ['note:a'] });
-    expect(root.children[1]).toMatchObject({ type: 'group', id: 'primary', tabs: ['note:b'] });
-    expect(walkGroups(root).flatMap((g) => g.tabs)).toEqual(['note:a', 'note:b']);
+    expect(root.children[0]).toMatchObject({ type: 'group', tabs: ['document:a'] });
+    expect(root.children[1]).toMatchObject({ type: 'group', id: 'primary', tabs: ['document:b'] });
+    expect(walkGroups(root).flatMap((g) => g.tabs)).toEqual(['document:a', 'document:b']);
   });
 
   it('移走最后一个标签时移除来源组，保留目标的内容与焦点', () => {
-    state().openTab('note:a');
+    state().openTab('document:a');
     state().splitGroup('primary', 'vertical');
     const side = groups()[1]!;
-    state().moveTab('note:a', 'primary', side.id, 0);
+    state().moveTab('document:a', 'primary', side.id, 0);
     expect(groups()).toHaveLength(1);
-    expect(state().root).toMatchObject({ id: side.id, tabs: ['note:a'] });
+    expect(state().root).toMatchObject({ id: side.id, tabs: ['document:a'] });
     expect(state().focus).toBe(side.id);
   });
 });
@@ -228,13 +228,13 @@ describe('splitGroup / setMaximized / setRatio', () => {
   beforeEach(() => installLayoutApi(() => null));
 
   it('split 包裹目标组、复制活动标签、焦点落到新组', () => {
-    state().openTab('note:a');
+    state().openTab('document:a');
     state().splitGroup('primary', 'vertical');
     const root = state().root;
     expect(root.type).toBe('split');
     expect(splitDepth(root)).toBe(1);
     const side = groups()[1]!;
-    expect(side.tabs).toEqual(['note:a']);
+    expect(side.tabs).toEqual(['document:a']);
     expect(state().focus).toBe(side.id);
   });
 });
@@ -243,15 +243,20 @@ describe('持久化', () => {
   it('变更防抖 800ms 合并为一次 layout:save（按当前项目键控）', async () => {
     const { save } = installLayoutApi(() => null);
     await state().init(uuid);
-    state().openTab('note:z');
-    state().openTab('note:w');
+    state().openTab('document:z');
+    state().openTab('document:w');
     expect(save).not.toHaveBeenCalled();
     vi.advanceTimersByTime(800);
     expect(save).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalledWith({
       projectId: uuid,
       layout: {
-        root: { type: 'group', id: 'primary', tabs: ['note:z', 'note:w'], active: 'note:w' },
+        root: {
+          type: 'group',
+          id: 'primary',
+          tabs: ['document:z', 'document:w'],
+          active: 'document:w',
+        },
         focus: 'primary',
         maximized: null,
       },
@@ -264,13 +269,13 @@ describe('持久化', () => {
     await state().init(uuid);
     await vi.advanceTimersByTimeAsync(800);
     expect(save).toHaveBeenCalledTimes(1);
-    state().openTab('note:z');
+    state().openTab('document:z');
     await state().init(other);
     expect(save).toHaveBeenCalledTimes(2);
     expect(save).toHaveBeenNthCalledWith(2, {
       projectId: uuid,
       layout: {
-        root: { type: 'group', id: 'primary', tabs: ['note:z'], active: 'note:z' },
+        root: { type: 'group', id: 'primary', tabs: ['document:z'], active: 'document:z' },
         focus: 'primary',
         maximized: null,
       },
@@ -292,32 +297,36 @@ describe('togglePin / 固定区', () => {
   beforeEach(() => installLayoutApi(() => null));
 
   it('批量关闭跳过固定标签，固定标签只能显式逐个关闭', () => {
-    for (const tab of ['note:a', 'note:b', 'note:c'] as const) state().openTab(tab);
-    state().togglePin('note:a', 'primary');
+    for (const tab of ['document:a', 'document:b', 'document:c'] as const) state().openTab(tab);
+    state().togglePin('document:a', 'primary');
 
-    state().closeTabs('primary', 'right', 'note:a');
-    expect(findGroup(state().root, 'primary')?.tabs).toEqual(['note:a']);
+    state().closeTabs('primary', 'right', 'document:a');
+    expect(findGroup(state().root, 'primary')?.tabs).toEqual(['document:a']);
 
-    state().openTab('note:b');
-    state().togglePin('note:b', 'primary');
-    state().openTab('note:c');
-    state().closeTabs('primary', 'others', 'note:c');
-    expect(findGroup(state().root, 'primary')?.tabs).toEqual(['note:a', 'note:b', 'note:c']);
+    state().openTab('document:b');
+    state().togglePin('document:b', 'primary');
+    state().openTab('document:c');
+    state().closeTabs('primary', 'others', 'document:c');
+    expect(findGroup(state().root, 'primary')?.tabs).toEqual([
+      'document:a',
+      'document:b',
+      'document:c',
+    ]);
     state().closeTabs('primary', 'all');
-    expect(findGroup(state().root, 'primary')?.tabs).toEqual(['note:a', 'note:b']);
+    expect(findGroup(state().root, 'primary')?.tabs).toEqual(['document:a', 'document:b']);
   });
 
   it('跨组移动保留固定状态（仿 VS Code），源组固定记录同步清理', () => {
-    state().openTab('note:a');
-    state().openTab('note:b');
-    state().togglePin('note:a', 'primary');
+    state().openTab('document:a');
+    state().openTab('document:b');
+    state().togglePin('document:a', 'primary');
     state().splitGroup('primary', 'vertical', true);
     const side = groups()[1]!;
-    state().moveTab('note:a', 'primary', side.id);
-    expect(findGroup(state().root, 'primary')?.tabs).toEqual(['note:b']);
+    state().moveTab('document:a', 'primary', side.id);
+    expect(findGroup(state().root, 'primary')?.tabs).toEqual(['document:b']);
     expect(findGroup(state().root, 'primary')?.pinned).toBeUndefined();
-    expect(findGroup(state().root, side.id)?.tabs).toEqual(['note:a']);
-    expect(findGroup(state().root, side.id)?.pinned).toEqual(['note:a']);
+    expect(findGroup(state().root, side.id)?.tabs).toEqual(['document:a']);
+    expect(findGroup(state().root, side.id)?.pinned).toEqual(['document:a']);
   });
 });
 

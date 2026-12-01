@@ -61,7 +61,7 @@ const renderTab = (path = '/repo/a.ts') =>
   act(async () =>
     root.render(
       <NoteDraftSourceProvider source={source}>
-        <NoteTab groupId="primary" tabId={`note:${path}` as TabId} />
+        <NoteTab groupId="primary" tabId={`document:${path}` as TabId} />
       </NoteDraftSourceProvider>,
     ),
   );

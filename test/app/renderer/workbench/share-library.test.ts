@@ -46,7 +46,7 @@ describe('资料区只跟随可见会话', () => {
   });
 
   it('同一面板里未激活的标签不进入资料', () => {
-    const shown = library([{ id: 'primary', active: `note:readme` }]);
+    const shown = library([{ id: 'primary', active: `document:readme` }]);
     expect(shown.mode).toBe('empty');
     const activeHidden = visibleLeafSessions(
       '/data/Delion Bot',
@@ -142,7 +142,7 @@ describe('资料区只跟随可见会话', () => {
 
   it('单个可见的文件标签打开共享文件时，直接进入该目录并定位到文件', () => {
     const file = `/data/Delion Bot/chat-share/${alpha}/资料/报告.md`;
-    const shown = library([{ id: 'primary', active: `note:${file}` }]);
+    const shown = library([{ id: 'primary', active: `document:${file}` }]);
     expect(shown.mode).toBe('flat');
     expect(shown.sectionTitle).toBe('周报');
     expect(shown.sectionTitle).not.toContain(alpha);
@@ -160,7 +160,7 @@ describe('资料区只跟随可见会话', () => {
     const shown = library(
       [
         { id: 'left', active: `chat:${alpha}` },
-        { id: 'right', active: `preview:${file}` },
+        { id: 'right', active: `document:${file}` },
       ],
       { focus: 'right' },
     );
@@ -178,7 +178,7 @@ describe('资料区只跟随可见会话', () => {
     const renamed = library(
       [
         { id: 'left', active: `chat:${alpha}` },
-        { id: 'right', active: `preview:${file}` },
+        { id: 'right', active: `document:${file}` },
       ],
       { focus: 'right', names: { ...titles, [beta]: '三月周报' } },
     );
@@ -190,7 +190,7 @@ describe('资料区只跟随可见会话', () => {
     const shown = library(
       [
         { id: 'left', active: `chat:${alpha}` },
-        { id: 'right', active: `note:${file}` },
+        { id: 'right', active: `document:${file}` },
       ],
       { maximized: 'right', focus: 'right' },
     );
@@ -201,7 +201,9 @@ describe('资料区只跟随可见会话', () => {
   });
 
   it('打开 workspace 里的文件不会进入共享目录', () => {
-    const shown = library([{ id: 'primary', active: 'note:/data/Delion Bot/workspace/旧笔记.md' }]);
+    const shown = library([
+      { id: 'primary', active: 'document:/data/Delion Bot/workspace/旧笔记.md' },
+    ]);
     expect(shown.mode).toBe('empty');
   });
 });
