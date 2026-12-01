@@ -60,20 +60,36 @@ it('重试与创建对话分支收在回复的更多操作菜单里', async () =
   await act(async () =>
     root.render(<ChatThread chat={chat} onEditLast={onEditLast} onFork={onFork} />),
   );
-  const open = () =>
-    act(async () =>
+  const item = (label: string) =>
+    [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find(
+      (element) => element.textContent === label && element.closest('[data-state="open"]') !== null,
+    )!;
+  const openMenu = () =>
+    vi.waitFor(async () => {
+      await act(async () => {});
+      expect(item('重试')).toBeTruthy();
+    });
+  const closeMenu = () =>
+    vi.waitFor(async () => {
+      await act(async () => {});
+      const open = [...document.querySelectorAll('[role=menuitem]')].filter(
+        (element) => element.closest('[data-state="open"]') !== null,
+      );
+      expect(open).toHaveLength(0);
+    });
+  const open = async () => {
+    await act(async () =>
       host
         .querySelector('[aria-label="更多操作"]')!
         .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })),
     );
-  const item = (label: string) =>
-    [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find(
-      (element) => element.textContent === label,
-    )!;
+    await openMenu();
+  };
 
   await open();
   await act(async () => item('创建对话分支').click());
   expect(onFork).toHaveBeenCalledWith('entry-1');
+  await closeMenu();
 
   await open();
   await act(async () => item('重试').click());

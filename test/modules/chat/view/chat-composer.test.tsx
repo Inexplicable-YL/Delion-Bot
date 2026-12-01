@@ -246,11 +246,17 @@ it('附件添加完成前显示加载卡片并拦截发送，相同内容不会�
   expect(onSend).not.toHaveBeenCalled();
   expect(host.textContent).toContain('附件仍在添加');
 
-  await act(() => vi.waitFor(() => expect(stageMedia).toHaveBeenCalled()));
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    expect(stageMedia).toHaveBeenCalled();
+  });
   await act(async () => finishStage());
   expect(host.querySelector('[aria-busy="true"]')).toBeNull();
   await addFile('copy.txt');
-  await act(() => vi.waitFor(() => expect(host.textContent).toContain('已添加相同内容的附件')));
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    expect(host.textContent).toContain('已添加相同内容的附件');
+  });
   expect(stageMedia).toHaveBeenCalledTimes(1);
   act(() => send().click());
   expect(onSend).toHaveBeenCalledTimes(1);
