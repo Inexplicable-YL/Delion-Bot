@@ -256,8 +256,9 @@ app
     assert.equal(rendererRange.status, 206);
     assert.equal(rendererRange.text, '%PDF-');
     assert.match(rendererRange.range, /^bytes 0-4\//);
+    const tab = `document:${moved.id}`;
     const layout = {
-      root: { type: 'group', id: 'g1', tabs: [`note:${moved.id}`], active: `note:${moved.id}` },
+      root: { type: 'group', id: 'g1', tabs: [tab], active: tab },
       focus: 'g1',
       maximized: null,
     };
