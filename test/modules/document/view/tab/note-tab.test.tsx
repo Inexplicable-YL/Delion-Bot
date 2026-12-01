@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { DocumentContent, TabId } from '../../../../src/modules/workspace/contract';
+import type { DocumentContent, TabId } from '../../../../../src/modules/workspace/contract';
 
 const { read, delion } = vi.hoisted(() => {
   const read = vi.fn<(id: string) => Promise<DocumentContent>>();
@@ -20,10 +20,10 @@ const { read, delion } = vi.hoisted(() => {
   return { read, delion };
 });
 
-import { NoteDraftSourceProvider } from '../../../../src/modules/document/view/DraftSource';
-import { useNoteDrafts } from '../../../../src/modules/document/view/drafts';
-import { NoteTab } from '../../../../src/modules/document/view/NoteTab';
-import { useNoteViewMemory } from '../../../../src/modules/document/view/view-memory';
+import { NoteDraftSourceProvider } from '../../../../../src/modules/document/view/edit/DraftSource';
+import { useNoteDrafts } from '../../../../../src/modules/document/view/edit/drafts';
+import { NoteTab } from '../../../../../src/modules/document/view/tab/NoteTab';
+import { useNoteViewMemory } from '../../../../../src/modules/document/view/tab/view-memory';
 
 const source = {
   resolveImage: (_entryId: string, src: string) => src,
@@ -104,7 +104,7 @@ it('Markdown 标签页可预览当前文档并返回编辑', async () => {
     text: '# Guide\n\n| Name |\n| --- |\n| Map |',
     revision: 'r1',
   });
-  await import('../../../../src/modules/document/view/MarkdownPreview');
+  await import('../../../../../src/modules/document/view/render/MarkdownPreview');
   await renderTab('/repo/guide.md');
   expect(host.querySelector('article h1')?.textContent).toBe('Guide');
   expect(host.querySelector('article table td')?.textContent).toBe('Map');
@@ -127,7 +127,7 @@ it('edits rendered text directly and uses the existing selection toolbar', async
     text: '# Guide\r\n\r\nHello **world**.\r\n\r\n## Tail\r\n',
     revision: 'r1',
   });
-  await import('../../../../src/modules/document/view/MarkdownPreview');
+  await import('../../../../../src/modules/document/view/render/MarkdownPreview');
   await renderTab('/repo/guide.md');
   const article = host.querySelector('article')!;
   const select = (node: Node, start: number, end = start) =>
@@ -181,7 +181,7 @@ it('recognizes and removes existing bold far into a Markdown document', async ()
     text: `${introduction}1. **已有粗体** 和正文\n`,
     revision: 'r1',
   });
-  await import('../../../../src/modules/document/view/MarkdownPreview');
+  await import('../../../../../src/modules/document/view/render/MarkdownPreview');
   await renderTab(path);
   const strong = host.querySelector('article strong')!;
   await act(async () => {
@@ -206,7 +206,7 @@ it('toggles a mixed preview selection while retaining its other formatting and s
     text: '*前面 **已有粗体** 后面*',
     revision: 'r1',
   });
-  await import('../../../../src/modules/document/view/MarkdownPreview');
+  await import('../../../../../src/modules/document/view/render/MarkdownPreview');
   await renderTab(path);
   const preview = host.querySelector('article em')!;
   await act(async () => {
@@ -233,7 +233,7 @@ it('repeatedly toggles a selection ending inside an existing bold span', async (
     text: 'foo **bar** baz',
     revision: 'r1',
   });
-  await import('../../../../src/modules/document/view/MarkdownPreview');
+  await import('../../../../../src/modules/document/view/render/MarkdownPreview');
   await renderTab(path);
   const paragraph = host.querySelector('article p')!;
   await act(async () => {
@@ -268,7 +268,7 @@ it('adds a link after focus moves from the preview selection to the address inpu
     text: '访问 官网 后继续。',
     revision: 'r1',
   });
-  await import('../../../../src/modules/document/view/MarkdownPreview');
+  await import('../../../../../src/modules/document/view/render/MarkdownPreview');
   await renderTab(path);
   const text = host.querySelector('article p')!.firstChild!;
   await act(async () => {
@@ -314,7 +314,7 @@ it('renders italicized Chinese text and keeps the formatting control active', as
     text: '中文 斜体 示例',
     revision: 'r1',
   });
-  await import('../../../../src/modules/document/view/MarkdownPreview');
+  await import('../../../../../src/modules/document/view/render/MarkdownPreview');
   await renderTab(path);
   const text = host.querySelector('article p')!.firstChild!;
   await act(async () => {
@@ -330,7 +330,7 @@ it('renders italicized Chinese text and keeps the formatting control active', as
 
 it('preserves typed spaces and commits IME text at the preview caret', async () => {
   read.mockResolvedValue({ title: 'guide.md', format: 'markdown', text: 'Hello', revision: 'r1' });
-  await import('../../../../src/modules/document/view/MarkdownPreview');
+  await import('../../../../../src/modules/document/view/render/MarkdownPreview');
   await renderTab('/repo/guide.md');
   const article = host.querySelector('article')!;
   await act(async () => {
@@ -358,7 +358,7 @@ it('preserves inline formatting when replacing a selection that crosses it', asy
     text: '**Bold** text',
     revision: 'r1',
   });
-  await import('../../../../src/modules/document/view/MarkdownPreview');
+  await import('../../../../../src/modules/document/view/render/MarkdownPreview');
   await renderTab('/repo/guide.md');
   const article = host.querySelector('article')!;
   const paragraph = article.querySelector('p')!;
@@ -402,7 +402,7 @@ it('预览中直接勾选待办并保留原来的 Markdown 文本', async () => 
     text: '- [ ] Task\n- [X] Done\n',
     revision: 'r1',
   });
-  await import('../../../../src/modules/document/view/MarkdownPreview');
+  await import('../../../../../src/modules/document/view/render/MarkdownPreview');
   await renderTab('/repo/tasks.md');
   const checkboxes = () => [
     ...host.querySelectorAll<HTMLInputElement>('article input[type="checkbox"]'),

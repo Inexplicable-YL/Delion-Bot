@@ -7,7 +7,7 @@ import { redo, undo } from '@codemirror/commands';
 import {
   MarkdownEditor,
   lineSeparatorOf,
-} from '../../../../src/modules/document/view/MarkdownEditor';
+} from '../../../../../src/modules/document/view/edit/MarkdownEditor';
 
 let root: Root;
 let container: HTMLDivElement;

@@ -20,26 +20,31 @@ import { languages } from '@codemirror/language-data';
 import { Annotation, Compartment, EditorState, Facet, Transaction } from '@codemirror/state';
 import type { Extension } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view';
-import { CodeScrollbar } from './CodeScrollbar';
-import { connectCodeScrollbars } from './code-scrollbars';
-import { useEditorSettings } from './editor-settings';
-import { documentFind } from './FindBubble';
-import { useFindStore, type FindTarget } from './find';
-import { editorFindTarget, editorSearchKeymap, findHighlights, syncFind } from './find-highlight';
+import { CodeScrollbar } from '../viewers/CodeScrollbar';
+import { connectCodeScrollbars } from '../viewers/code-scrollbars';
+import { useEditorSettings } from '../viewers/editor-settings';
+import { documentFind } from '../find/FindBubble';
+import { useFindStore, type FindTarget } from '../find/find';
+import {
+  editorFindTarget,
+  editorSearchKeymap,
+  findHighlights,
+  syncFind,
+} from '../find/find-highlight';
 import {
   codeHighlightStyle,
   codeIndentGuides,
   codeLayout,
   markdownHighlightStyle,
-} from './syntax-highlight';
-import { formatByName } from '../../../core/protocol/files';
-import { errorMessage } from '../../../core/protocol/contract';
+} from '../render/syntax-highlight';
+import { formatByName } from '../../../../core/protocol/files';
+import { errorMessage } from '../../../../core/protocol/contract';
 import {
   DocumentToolbarButton,
   DocumentToolbarDivider,
   type DocumentFind,
-} from '../../../ui/DocumentToolbar';
-import { showToast } from '../../../ui/Toast';
+} from '../../../../ui/DocumentToolbar';
+import { showToast } from '../../../../ui/Toast';
 
 const editorTheme = EditorView.theme({
   '&': {

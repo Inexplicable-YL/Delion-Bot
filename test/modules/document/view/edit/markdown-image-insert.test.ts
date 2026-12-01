@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { markdown } from '@codemirror/lang-markdown';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { markdownImageInsert } from '../../../../src/modules/document/view/markdown-image-insert';
+import { markdownImageInsert } from '../../../../../src/modules/document/view/edit/markdown-image-insert';
 
 let view: EditorView | null = null;
 

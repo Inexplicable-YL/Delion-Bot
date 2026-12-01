@@ -4,7 +4,7 @@ import {
   replacementOf,
   resolveFind,
   type FindSearch,
-} from '../../../../src/modules/document/view/find';
+} from '../../../../../src/modules/document/view/find/find';
 
 const search = (query: string, options: Partial<FindSearch> = {}): FindSearch => ({
   query,

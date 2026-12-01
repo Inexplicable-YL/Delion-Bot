@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   parsePreviewTabId,
   type PreviewTabTarget,
-} from '../../../../src/modules/document/view/tab-id';
+} from '../../../../../src/modules/document/view/tab/tab-id';
 
 describe('parsePreviewTabId', () => {
   it('工作区条目：preview:{entryId}', () => {

@@ -7,10 +7,10 @@ import {
   ChevronRightIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
-import { Button } from '../../../ui/Button';
-import { cn } from '../../../ui/cn';
-import { DocumentToolbarButton, type DocumentFind } from '../../../ui/DocumentToolbar';
-import { IconButton } from '../../../ui/IconButton';
+import { Button } from '../../../../ui/Button';
+import { cn } from '../../../../ui/cn';
+import { DocumentToolbarButton, type DocumentFind } from '../../../../ui/DocumentToolbar';
+import { IconButton } from '../../../../ui/IconButton';
 import {
   findMatches,
   replacementOf,

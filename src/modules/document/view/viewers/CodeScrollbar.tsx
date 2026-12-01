@@ -1,5 +1,5 @@
 import type { CSSProperties, Ref } from 'react';
-import { cn } from '../../../ui/cn';
+import { cn } from '../../../../ui/cn';
 
 export function CodeScrollbar({
   ref,

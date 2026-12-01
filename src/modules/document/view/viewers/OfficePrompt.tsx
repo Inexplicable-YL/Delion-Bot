@@ -5,20 +5,20 @@ import {
   DocumentArrowDownIcon as FileDown,
   PresentationChartBarIcon as Presentation,
 } from '@heroicons/react/24/outline';
-import { Button } from '../../../ui/Button';
-import { useNow } from '../../../ui/use-now';
-import { EmptyState } from '../../../ui/EmptyState';
-import { showToast } from '../../../ui/Toast';
-import { onWorkspaceEvent, workspaceClient } from '../../workspace/view';
+import { Button } from '../../../../ui/Button';
+import { useNow } from '../../../../ui/use-now';
+import { EmptyState } from '../../../../ui/EmptyState';
+import { showToast } from '../../../../ui/Toast';
+import { onWorkspaceEvent, workspaceClient } from '../../../workspace/view';
 import type {
   OfficeExportEvent,
   OfficeExportInfo,
   OfficeExportProgress,
   ResourceRef,
-} from '../../workspace/contract';
-import { ErrorText } from '../../../ui/Alert';
-import { Spinner } from '../../../ui/Spinner';
-import { errorMessage } from '../../../core/protocol/contract';
+} from '../../../workspace/contract';
+import { ErrorText } from '../../../../ui/Alert';
+import { Spinner } from '../../../../ui/Spinner';
+import { errorMessage } from '../../../../core/protocol/contract';
 
 function progressText(progress: OfficeExportProgress | null, opening = false): string {
   if (opening) return '导出完成，正在打开…';

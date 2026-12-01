@@ -7,10 +7,10 @@ import {
   DocumentDuplicateIcon,
 } from '@heroicons/react/24/outline';
 
-import { Button } from '../../../ui/Button';
-import { showToast } from '../../../ui/Toast';
-import { parseRemoteNodeId, type TabId } from '../../workspace/contract';
-import { useChatDrafts } from '../../chat/view';
+import { Button } from '../../../../ui/Button';
+import { showToast } from '../../../../ui/Toast';
+import { parseRemoteNodeId, type TabId } from '../../../workspace/contract';
+import { useChatDrafts } from '../../../chat/view';
 import {
   chatStorageSessionId,
   DownloadFileButton,
@@ -18,36 +18,36 @@ import {
   useWorkspaceStore,
   workspaceClient,
   workspaceEntryPath,
-} from '../../workspace/view';
+} from '../../../workspace/view';
 import {
   DocumentToolbar,
   DocumentToolbarButton,
   DocumentToolbarDivider,
   type DocumentFind,
-} from '../../../ui/DocumentToolbar';
-import { documentFind } from './FindBubble';
-import { findKeyOf, useFindStore } from './find';
+} from '../../../../ui/DocumentToolbar';
+import { documentFind } from '../find/FindBubble';
+import { findKeyOf, useFindStore } from '../find/find';
 import {
   MarkdownPreview,
   type MarkdownPreviewEditor,
   type MarkdownPreviewSelection,
-} from './MarkdownPreview';
-import { useNoteDraftSource } from './DraftSource';
-import { lineSeparatorOf, MarkdownEditor, replaceDocument } from './MarkdownEditor';
-import { selectionFormat, type MarkdownFormatEditor } from './markdown-format';
-import { SelectionToolbar } from './SelectionToolbar';
-import { ExportMenu } from './ExportMenu';
+} from '../render/MarkdownPreview';
+import { useNoteDraftSource } from '../edit/DraftSource';
+import { lineSeparatorOf, MarkdownEditor, replaceDocument } from '../edit/MarkdownEditor';
+import { selectionFormat, type MarkdownFormatEditor } from '../edit/markdown-format';
+import { SelectionToolbar } from '../edit/SelectionToolbar';
+import { ExportMenu } from '../export/ExportMenu';
 import {
   noteScrollOf,
   rememberNoteMode,
   rememberNoteScroll,
   useNoteViewMemory,
 } from './view-memory';
-import { useNoteDrafts } from './drafts';
-import { markdownImageInsert, markdownImageReference } from './markdown-image-insert';
-import { Spinner } from '../../../ui/Spinner';
-import { ConfirmDialog } from '../../../ui/Dialog';
-import { errorMessage } from '../../../core/protocol/contract';
+import { useNoteDrafts } from '../edit/drafts';
+import { markdownImageInsert, markdownImageReference } from '../edit/markdown-image-insert';
+import { Spinner } from '../../../../ui/Spinner';
+import { ConfirmDialog } from '../../../../ui/Dialog';
+import { errorMessage } from '../../../../core/protocol/contract';
 
 const saveImage = async (entryId: string, file: File) => {
   if (!window.delionBot) throw new Error('仅桌面应用支持插入本地图片');

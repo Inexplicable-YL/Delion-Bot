@@ -10,7 +10,7 @@ import {
   setBlockType,
   setLink,
   toggleInline,
-} from '../../../../src/modules/document/view/markdown-format';
+} from '../../../../../src/modules/document/view/edit/markdown-format';
 
 let view: EditorView | null = null;
 

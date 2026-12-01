@@ -1,10 +1,10 @@
 import { renderAsync } from 'docx-preview';
 import { useState, type ReactNode } from 'react';
-import { DocumentZoomControls } from '../../../ui/DocumentToolbar';
+import { DocumentZoomControls } from '../../../../ui/DocumentToolbar';
 import { pinchZoomRef } from './use-pinch-zoom';
 import { fitPageScale } from './page-fit';
-import { ErrorText } from '../../../ui/Alert';
-import { errorMessage } from '../../../core/protocol/contract';
+import { ErrorText } from '../../../../ui/Alert';
+import { errorMessage } from '../../../../core/protocol/contract';
 
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 3;

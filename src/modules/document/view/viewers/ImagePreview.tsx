@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ZoomableImage } from '../../../ui/ZoomableImage';
+import { ZoomableImage } from '../../../../ui/ZoomableImage';
 
 export function ImagePreview({
   bytes,

@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import type { DocumentContent } from '../../workspace/contract';
+import type { DocumentContent } from '../../../workspace/contract';
 
 export type NoteDraft = {
   content: DocumentContent;

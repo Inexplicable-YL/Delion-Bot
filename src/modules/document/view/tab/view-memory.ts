@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { DocumentMode } from '../../../ui/DocumentToolbar';
+import type { DocumentMode } from '../../../../ui/DocumentToolbar';
 
 export const useNoteViewMemory = create<{
   modes: Record<string, DocumentMode>;

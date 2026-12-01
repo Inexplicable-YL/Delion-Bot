@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { formatByName } from '../../../core/protocol/files';
-import { cn } from '../../../ui/cn';
-import type { ThumbnailKind } from './thumbnail-render';
+import { formatByName } from '../../../../core/protocol/files';
+import { cn } from '../../../../ui/cn';
+import type { ThumbnailKind } from '../render/thumbnail-render';
 
 const LAYOUT_WIDTH = 400;
 const IDLE_TIMEOUT_MS = 2000;
@@ -54,7 +54,7 @@ export function FileThumbnail({
     retry: false,
     queryFn: async ({ signal }) => {
       await whenIdle(signal);
-      const { renderThumbnail } = await import('./thumbnail-render');
+      const { renderThumbnail } = await import('../render/thumbnail-render');
       return renderThumbnail(url, kind!, signal);
     },
   });

@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import * as XLSX from 'xlsx';
-import { Button } from '../../../ui/Button';
-import { DocumentZoomControls } from '../../../ui/DocumentToolbar';
+import { Button } from '../../../../ui/Button';
+import { DocumentZoomControls } from '../../../../ui/DocumentToolbar';
 import { pinchZoomRef } from './use-pinch-zoom';
-import { ErrorText } from '../../../ui/Alert';
-import { errorMessage } from '../../../core/protocol/contract';
+import { ErrorText } from '../../../../ui/Alert';
+import { errorMessage } from '../../../../core/protocol/contract';
 
 const SHEET_ROW_LIMIT = 2000;
 const MIN_ZOOM = 0.5;

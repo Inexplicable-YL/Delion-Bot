@@ -1,6 +1,6 @@
-import { isTextContent, SNIFF_BYTES } from '../../../core/protocol/files';
+import { isTextContent, SNIFF_BYTES } from '../../../../core/protocol/files';
 import { renderMarkdownPreview } from './markdown-preview';
-import { loadRangedPdf } from './pdf-source';
+import { loadRangedPdf } from '../viewers/pdf-source';
 import './markdown-preview.css';
 
 export type ThumbnailKind = 'pdf' | 'docx' | 'xlsx' | 'markdown' | 'text';
@@ -81,7 +81,10 @@ async function docxThumbnail(url: string, signal: AbortSignal): Promise<Thumbnai
 }
 
 async function sheetThumbnail(url: string, signal: AbortSignal): Promise<Thumbnail | null> {
-  const [XLSX, { tableHtml }] = await Promise.all([import('xlsx'), import('./SheetPreview')]);
+  const [XLSX, { tableHtml }] = await Promise.all([
+    import('xlsx'),
+    import('../viewers/SheetPreview'),
+  ]);
   const book = XLSX.read(await fetchBytes(url, signal), {
     type: 'array',
     cellHTML: false,

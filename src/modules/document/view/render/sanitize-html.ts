@@ -1,5 +1,5 @@
 import DOMPurify from 'dompurify';
-import { isRelativeAssetPath } from '../../workspace/contract';
+import { isRelativeAssetPath } from '../../../workspace/contract';
 import { renderPreviewHtml } from './preview-html';
 
 function sanitizedDocument(

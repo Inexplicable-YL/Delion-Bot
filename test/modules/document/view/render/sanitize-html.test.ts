@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   sanitizeHtml,
   sanitizeHtmlWithAssets,
-} from '../../../../src/modules/document/view/sanitize-html';
+} from '../../../../../src/modules/document/view/render/sanitize-html';
 
 const body = (html: string) =>
   new DOMParser().parseFromString(sanitizeHtml(html, 'https://example.com/', 14), 'text/html').body;

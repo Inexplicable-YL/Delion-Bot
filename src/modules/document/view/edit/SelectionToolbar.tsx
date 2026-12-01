@@ -7,16 +7,16 @@ import {
   ItalicIcon as Italic,
   LinkIcon as Link,
 } from '@heroicons/react/24/outline';
-import { Button } from '../../../ui/Button';
-import { DocumentToolbarButton, DocumentToolbarDivider } from '../../../ui/DocumentToolbar';
-import { IconButton } from '../../../ui/IconButton';
+import { Button } from '../../../../ui/Button';
+import { DocumentToolbarButton, DocumentToolbarDivider } from '../../../../ui/DocumentToolbar';
+import { IconButton } from '../../../../ui/IconButton';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '../../../ui/DropdownMenu';
-import { Popover, PopoverAnchor, PopoverContent } from '../../../ui/Popover';
+} from '../../../../ui/DropdownMenu';
+import { Popover, PopoverAnchor, PopoverContent } from '../../../../ui/Popover';
 import {
   removeLink,
   setBlockType,

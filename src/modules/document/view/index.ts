@@ -1,46 +1,51 @@
 import { lazy } from 'react';
 
 export const MarkdownPreview = lazy(() =>
-  import('./MarkdownPreview').then((module) => ({ default: module.MarkdownPreview })),
+  import('./render/MarkdownPreview').then((module) => ({ default: module.MarkdownPreview })),
 );
 export type {
   MarkdownPreviewEditor,
   MarkdownPreviewSelection,
   MarkdownSelection,
-} from './MarkdownPreview';
-export { MarkdownPreviewArticle } from './MarkdownPreviewArticle';
-export { renderMarkdownPreview } from './markdown-preview';
-export { NoteTab, parseNoteTabId } from './NoteTab';
-export { PreviewTab, type PreviewBranch } from './PreviewTab';
-export { parsePreviewTabId, type PreviewTabTarget } from './tab-id';
+} from './render/MarkdownPreview';
+export { MarkdownPreviewArticle } from './render/MarkdownPreviewArticle';
+export { renderMarkdownPreview } from './render/markdown-preview';
+export { NoteTab, parseNoteTabId } from './tab/NoteTab';
+export { PreviewTab, type PreviewBranch } from './tab/PreviewTab';
+export { parsePreviewTabId, type PreviewTabTarget } from './tab/tab-id';
 export {
   NoteDraftSourceProvider,
   useNoteDraftSource,
   type NoteDraft,
   type NoteDraftSource,
-} from './DraftSource';
-export { useNoteDrafts } from './drafts';
-export { MarkdownEditor } from './MarkdownEditor';
+} from './edit/DraftSource';
+export { useNoteDrafts } from './edit/drafts';
+export { MarkdownEditor } from './edit/MarkdownEditor';
 export {
   ContentLoaderProvider,
   useContentLoader,
   type ContentLoader,
   type LoadedDocument,
-} from './Loader';
-export { useEditorSettings } from './editor-settings';
-export { CodeScrollbar } from './CodeScrollbar';
-export { CodeViewer } from './CodeViewer';
-export { FileThumbnail } from './FileThumbnail';
-export { ImagePreview } from './ImagePreview';
-export { connectCodeScrollbars } from './code-scrollbars';
-export { findKeyOf, useFindStore } from './find';
-export { editorFindTarget, editorSearchKeymap, findHighlights, syncFind } from './find-highlight';
-export type { FindTarget } from './find';
-export { documentFind } from './FindBubble';
-export { mermaidConfig, renderMermaid } from './mermaid';
+} from './tab/Loader';
+export { useEditorSettings } from './viewers/editor-settings';
+export { CodeScrollbar } from './viewers/CodeScrollbar';
+export { CodeViewer } from './viewers/CodeViewer';
+export { FileThumbnail } from './viewers/FileThumbnail';
+export { ImagePreview } from './viewers/ImagePreview';
+export { connectCodeScrollbars } from './viewers/code-scrollbars';
+export { findKeyOf, useFindStore } from './find/find';
+export {
+  editorFindTarget,
+  editorSearchKeymap,
+  findHighlights,
+  syncFind,
+} from './find/find-highlight';
+export type { FindTarget } from './find/find';
+export { documentFind } from './find/FindBubble';
+export { mermaidConfig, renderMermaid } from './render/mermaid';
 export {
   codeHighlightStyle,
   codeIndentGuides,
   codeLayout,
   markdownHighlightStyle,
-} from './syntax-highlight';
+} from './render/syntax-highlight';

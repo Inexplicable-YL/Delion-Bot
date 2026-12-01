@@ -3,10 +3,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { ContentLoaderProvider } from '../../../../src/modules/document/view/Loader';
-import { PreviewTab } from '../../../../src/modules/document/view/PreviewTab';
+import { ContentLoaderProvider } from '../../../../../src/modules/document/view/tab/Loader';
+import { PreviewTab } from '../../../../../src/modules/document/view/tab/PreviewTab';
 
-vi.mock('../../../../src/modules/document/view/CodeViewer', () => ({
+vi.mock('../../../../../src/modules/document/view/viewers/CodeViewer', () => ({
   CodeViewer: ({ value, toolbar }: { value: string; toolbar?: (find: undefined) => ReactNode }) => (
     <>
       {toolbar?.(undefined)}

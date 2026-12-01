@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest';
-import { renderMarkdownPreview } from '../../../../src/modules/document/view/markdown-preview';
+import { renderMarkdownPreview } from '../../../../../src/modules/document/view/render/markdown-preview';
 
 it('renders a README alert with a heading and retains its formatted body', () => {
   const preview = renderMarkdownPreview(

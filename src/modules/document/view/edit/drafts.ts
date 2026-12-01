@@ -1,8 +1,8 @@
 import { create } from 'zustand';
-import { parseRemoteNodeId, relocateWorkspacePath } from '../../workspace/contract';
-import { workspaceClient } from '../../workspace/view';
+import { parseRemoteNodeId, relocateWorkspacePath } from '../../../workspace/contract';
+import { workspaceClient } from '../../../workspace/view';
 import type { NoteDraft } from './DraftSource';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '../../../../core/protocol/contract';
 
 type Store = {
   drafts: Record<string, NoteDraft>;

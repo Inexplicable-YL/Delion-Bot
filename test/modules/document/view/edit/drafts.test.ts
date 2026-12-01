@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DocumentContent } from '../../../../src/modules/workspace/contract';
+import type { DocumentContent } from '../../../../../src/modules/workspace/contract';
 
 const invoke = vi.hoisted(() => {
   const invoke = vi.fn();
@@ -9,7 +9,7 @@ const invoke = vi.hoisted(() => {
   });
   return invoke;
 });
-import { useNoteDrafts } from '../../../../src/modules/document/view/drafts';
+import { useNoteDrafts } from '../../../../../src/modules/document/view/edit/drafts';
 
 const content: DocumentContent = { title: 'Note', format: 'markdown', text: 'old', revision: 'r1' };
 

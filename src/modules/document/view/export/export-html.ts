@@ -2,9 +2,9 @@ import type { Code, Image, Root } from 'mdast';
 import rehypeStringify from 'rehype-stringify';
 import remarkRehype, { defaultHandlers, type Options } from 'remark-rehype';
 import { unified } from 'unified';
-import { mermaidConfig, renderMermaid } from './mermaid';
+import { mermaidConfig, renderMermaid } from '../render/mermaid';
 import { loadImages, nodesOf, type ImageLoader } from './export-source';
-import { renderMath } from './math';
+import { renderMath } from '../render/math';
 
 const printStyle = `
 @page { size: A4; margin: 20mm 18mm; }

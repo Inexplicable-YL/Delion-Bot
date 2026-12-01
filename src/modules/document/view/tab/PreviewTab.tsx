@@ -1,38 +1,42 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
-import { Button } from '../../../ui/Button';
-import { Card } from '../../../ui/Card';
-import { DocumentToolbar, type DocumentFind, type DocumentMode } from '../../../ui/DocumentToolbar';
-import { useRootFontSize } from '../../../ui/root-font-size';
-import { sanitizeHtml, sanitizeHtmlWithAssets } from './sanitize-html';
-import { showToast } from '../../../ui/Toast';
-import { parseRemoteNodeId, type TabId } from '../../workspace/contract';
+import { Button } from '../../../../ui/Button';
+import { Card } from '../../../../ui/Card';
+import {
+  DocumentToolbar,
+  type DocumentFind,
+  type DocumentMode,
+} from '../../../../ui/DocumentToolbar';
+import { useRootFontSize } from '../../../../ui/root-font-size';
+import { sanitizeHtml, sanitizeHtmlWithAssets } from '../render/sanitize-html';
+import { showToast } from '../../../../ui/Toast';
+import { parseRemoteNodeId, type TabId } from '../../../workspace/contract';
 import {
   DownloadFileButton,
   isChatStoragePath,
   useWorkspaceStore,
   workspaceClient,
   workspaceEntryPath,
-} from '../../workspace/view';
-import { CodeViewer } from './CodeViewer';
-import { findKeyOf } from './find';
+} from '../../../workspace/view';
+import { CodeViewer } from '../viewers/CodeViewer';
+import { findKeyOf } from '../find/find';
 import { useContentLoader, type LoadedDocument } from './Loader';
-import { OfficeExportBanner, OfficePromptCard } from './OfficePrompt';
+import { OfficeExportBanner, OfficePromptCard } from '../viewers/OfficePrompt';
 import { previewScrollOf, rememberPreviewScroll, useHtmlPreviewModes } from './scroll-memory';
 import { parsePreviewTabId } from './tab-id';
-import { Spinner } from '../../../ui/Spinner';
-import { errorMessage } from '../../../core/protocol/contract';
-import { ImagePreview } from './ImagePreview';
+import { Spinner } from '../../../../ui/Spinner';
+import { errorMessage } from '../../../../core/protocol/contract';
+import { ImagePreview } from '../viewers/ImagePreview';
 
 const PdfReader = lazy(() =>
-  import('./PdfReader').then((module) => ({ default: module.PdfReader })),
+  import('../viewers/PdfReader').then((module) => ({ default: module.PdfReader })),
 );
 const DocxPreview = lazy(() =>
-  import('./DocxPreview').then((module) => ({ default: module.DocxPreview })),
+  import('../viewers/DocxPreview').then((module) => ({ default: module.DocxPreview })),
 );
 const SheetPreview = lazy(() =>
-  import('./SheetPreview').then((module) => ({ default: module.SheetPreview })),
+  import('../viewers/SheetPreview').then((module) => ({ default: module.SheetPreview })),
 );
 export type PreviewBranch =
   'source' | 'html' | 'pdf' | 'image' | 'docx' | 'xlsx' | 'pptx' | 'text' | 'binary';

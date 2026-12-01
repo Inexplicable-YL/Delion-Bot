@@ -9,10 +9,10 @@ import {
   DocumentToolbarButton,
   DocumentToolbarDivider,
   DocumentZoomControls,
-} from '../../../ui/DocumentToolbar';
+} from '../../../../ui/DocumentToolbar';
 import 'pdfjs-dist/web/pdf_viewer.css';
-import { ErrorText } from '../../../ui/Alert';
-import { errorMessage } from '../../../core/protocol/contract';
+import { ErrorText } from '../../../../ui/Alert';
+import { errorMessage } from '../../../../core/protocol/contract';
 import { fitPageScale } from './page-fit';
 import { wheelZoomFactor } from './use-pinch-zoom';
 import { loadRangedPdf } from './pdf-source';

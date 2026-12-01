@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { sanitizeTableHtml } from '../../../../src/modules/document/view/SheetPreview';
+import { sanitizeTableHtml } from '../../../../../src/modules/document/view/viewers/SheetPreview';
 
 describe('sanitizeTableHtml', () => {
   it('keeps ordinary tables intact', () => {

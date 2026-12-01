@@ -4,14 +4,19 @@ import { LanguageDescription, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
-import type { DocumentFind } from '../../../ui/DocumentToolbar';
+import type { DocumentFind } from '../../../../ui/DocumentToolbar';
 import { useEditorSettings } from './editor-settings';
-import { codeHighlightStyle, codeIndentGuides, codeLayout } from './syntax-highlight';
+import { codeHighlightStyle, codeIndentGuides, codeLayout } from '../render/syntax-highlight';
 import { CodeScrollbar } from './CodeScrollbar';
 import { connectCodeScrollbars } from './code-scrollbars';
-import { useFindStore, type FindTarget } from './find';
-import { editorFindTarget, editorSearchKeymap, findHighlights, syncFind } from './find-highlight';
-import { documentFind } from './FindBubble';
+import { useFindStore, type FindTarget } from '../find/find';
+import {
+  editorFindTarget,
+  editorSearchKeymap,
+  findHighlights,
+  syncFind,
+} from '../find/find-highlight';
+import { documentFind } from '../find/FindBubble';
 
 const viewerTheme = EditorView.theme({
   '&': {

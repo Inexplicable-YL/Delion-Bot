@@ -5,18 +5,18 @@ import {
   DocumentTextIcon as DocumentText,
   HashtagIcon as Hashtag,
 } from '@heroicons/react/24/outline';
-import { DocumentToolbarButton } from '../../../ui/DocumentToolbar';
+import { DocumentToolbarButton } from '../../../../ui/DocumentToolbar';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
-} from '../../../ui/DropdownMenu';
-import { Spinner } from '../../../ui/Spinner';
-import { showToast } from '../../../ui/Toast';
-import { createClient, errorMessage } from '../../../core/protocol/contract';
-import { documentContract } from '../contract';
+} from '../../../../ui/DropdownMenu';
+import { Spinner } from '../../../../ui/Spinner';
+import { showToast } from '../../../../ui/Toast';
+import { createClient, errorMessage } from '../../../../core/protocol/contract';
+import { documentContract } from '../../contract';
 
 const documentClient = createClient(documentContract, window.delionBot?.bridge);
 

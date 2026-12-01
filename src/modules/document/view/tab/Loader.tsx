@@ -1,6 +1,6 @@
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
-import type { Navigate, SourceDocumentProps } from '../../../app/module';
-import type { DocumentContent, ResourceRef, TabId } from '../../workspace/contract';
+import type { Navigate, SourceDocumentProps } from '../../../../app/module';
+import type { DocumentContent, ResourceRef, TabId } from '../../../workspace/contract';
 
 export interface LoadedDocument {
   content: DocumentContent;
