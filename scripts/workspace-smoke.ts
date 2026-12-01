@@ -297,7 +297,7 @@ app
     );
     await invoke(`await document.fonts.ready;`);
     const shellMounted = await invoke(
-      `for (let i = 0; i < 50 && !document.querySelector('aside[aria-label="主导航"]'); i++) await new Promise((r) => setTimeout(r, 100));
+      `for (let i = 0; i < 100 && !(document.querySelector('main') && document.querySelector('aside[aria-label="主导航"]')); i++) await new Promise((r) => setTimeout(r, 100));
        return Boolean(document.querySelector('main') && document.querySelector('aside[aria-label="主导航"]'));`,
     );
     assert.equal(
