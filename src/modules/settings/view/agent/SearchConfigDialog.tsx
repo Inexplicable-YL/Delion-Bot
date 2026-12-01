@@ -25,7 +25,7 @@ import { Switch } from '../../../../ui/Switch';
 import { ErrorText } from '../../../../ui/Alert';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../../../../ui/Dialog';
 import { Field } from '../../../../ui/Field';
-import { capabilitiesClient } from '../../../chat/view';
+import { capabilitiesClient } from '../client';
 import { errorMessage } from '../../../../core/protocol/contract';
 
 const webSearchProviderLabels: Record<WebSearchEntry['provider'], string> = {

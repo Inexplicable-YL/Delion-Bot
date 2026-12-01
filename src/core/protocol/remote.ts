@@ -29,3 +29,27 @@ export interface RemoteTask {
   durationMs: number;
   output: number;
 }
+
+export interface RemotePortEntry {
+  port: number;
+  pid?: number;
+  process?: string;
+}
+
+export interface RemotePortTunnel {
+  remotePort: number;
+  localPort: number;
+}
+
+export interface RemotePortsState {
+  ports: RemotePortEntry[];
+  tunnels: RemotePortTunnel[];
+}
+
+export interface RemoteDirectoryEntry {
+  name: string;
+  path: string;
+  directory: boolean;
+  size: number | null;
+  modifiedAt: number | null;
+}

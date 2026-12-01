@@ -22,7 +22,8 @@ import { deleteProjectHistory } from '../../../core/agent/project-history';
 import { chatShareDirectory } from '../../../core/agent/session/store';
 import { collectWorkspaceSources, workspaceSource, type WorkspaceSource } from './sources';
 import { availablePath, diskName } from './disk-name';
-import { officeExportPreviewInfo, officeZipMime, readOfficeExportLink } from '../../document';
+import { officeZipMime } from '../../../core/protocol/files';
+import { officeExportPreviewInfo, readOfficeExportLink } from './office-links';
 import {
   workspaceEntryIdSchema,
   type WorkspaceEntryUpdate,

@@ -3,7 +3,7 @@ import { RemoteSection } from '../../../modules/remotes/view';
 import type { ThemePreference, ZoomPreference } from '../../../modules/settings/contract';
 import { SettingsView } from '../../../modules/settings/view';
 import { useNavigationStore } from '../navigation/view';
-import { purgeRemovedEntries } from '../workbench/removed-cleanup';
+import { forgetRemoteProjects, useRemoteProjects } from '../workspace/remote/connection-projects';
 import { NewRemoteProjectDialog } from '../workspace/remote/NewRemoteProjectDialog';
 import { ArchivedSection } from '../../../modules/chat/view';
 import { NavEntriesGroup } from './sections/NavEntriesGroup';
@@ -37,7 +37,8 @@ export function SettingsPage(props: {
           <RemoteSection
             NewProjectDialog={NewRemoteProjectDialog}
             onOpenProject={openProject}
-            onProjectsRemoved={purgeRemovedEntries}
+            onProjectsRemoved={forgetRemoteProjects}
+            useProjects={useRemoteProjects}
           />
         ),
       }}

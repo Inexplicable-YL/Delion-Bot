@@ -7,10 +7,16 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('node:child_process', () => ({ spawn: vi.fn() }));
-vi.mock('../../../../src/modules/workspace', () => ({
-  createWorkspaceEntry: vi.fn(),
-  availablePath: (parent: string, name: string) => join(parent, name),
-}));
+vi.mock('../../../../src/modules/workspace', async () => {
+  const { readOfficeExportLink, writeOfficeExportLink } =
+    await import('../../../../src/modules/workspace/main/office-links');
+  return {
+    availablePath: (parent: string, name: string) => join(parent, name),
+    createWorkspaceEntry: vi.fn(),
+    readOfficeExportLink,
+    writeOfficeExportLink,
+  };
+});
 vi.mock('../../../../src/modules/document/main/office-parse', () => ({
   classifyOfficeFile: vi.fn(async () => 'pptx'),
 }));
@@ -18,7 +24,7 @@ import { provideTestHostPorts } from '../../../core/host-mock';
 import { createWorkspaceEntry } from '../../../../src/modules/workspace';
 import { registerResourceResolver } from '../../../../src/core/capabilities/resources';
 import { exportOfficePdf } from '../../../../src/modules/document/main/office-export';
-import { readOfficeExportLink } from '../../../../src/modules/document/main/office-links';
+import { readOfficeExportLink } from '../../../../src/modules/workspace/main/office-links';
 
 const workspacePath = vi.fn<() => Promise<string>>();
 registerResourceResolver('workspace', { read: vi.fn(), path: workspacePath });

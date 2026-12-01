@@ -9,7 +9,7 @@ import {
   type SocialLink,
   type SocialLinkKind,
 } from './credits';
-import { SectionHeader } from './SectionHeader';
+import { SectionHeader } from '../../../ui/SectionHeader';
 
 function GithubMark() {
   return (

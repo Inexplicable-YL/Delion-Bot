@@ -5,15 +5,18 @@ import type { RemoteConnection } from '../contract';
 import { Button } from '../../../ui/Button';
 import { cn } from '../../../ui/cn';
 import { remoteAccent } from './remote-color';
-import { ConnectionForm } from './ConnectionForm';
+import { ConnectionForm, type ConnectionProject } from './ConnectionForm';
 import { channelDot, remoteConnectionsQuery, useRemoteChannels } from './remote-state';
-import { SectionHeader, SettingRow, SettingsGroup } from '../../settings/view';
+import { SectionHeader } from '../../../ui/SectionHeader';
+import { SettingRow } from '../../../ui/SettingRow';
+import { SettingsGroup } from '../../../ui/SettingsGroup';
 
 type Editing = { connection?: RemoteConnection } | null;
 
 export function RemoteSection({
   NewProjectDialog,
   onOpenProject,
+  useProjects,
   onProjectsRemoved,
 }: {
   NewProjectDialog: ComponentType<{
@@ -23,12 +26,14 @@ export function RemoteSection({
     open: boolean;
   }>;
   onOpenProject: (projectId: string) => void;
-  onProjectsRemoved: (liveIds: Set<string>) => void;
+  useProjects: (connectionId: string | undefined) => readonly ConnectionProject[];
+  onProjectsRemoved: () => Promise<void> | void;
 }) {
   const connections = useQuery(remoteConnectionsQuery).data ?? null;
   const channels = useRemoteChannels();
   const [editing, setEditing] = useState<Editing>(null);
   const [projectFor, setProjectFor] = useState<string | null>(null);
+  const projects = useProjects(editing?.connection?.id);
 
   if (editing)
     return (
@@ -37,6 +42,7 @@ export function RemoteSection({
           connection={editing.connection}
           onBack={() => setEditing(null)}
           onOpenProject={onOpenProject}
+          projects={projects}
           onProjectsRemoved={onProjectsRemoved}
           onRemoved={() => setEditing(null)}
           onSaved={() => setEditing(null)}

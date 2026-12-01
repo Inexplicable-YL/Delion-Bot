@@ -6,12 +6,12 @@ import {
   PlusIcon as Plus,
   TrashIcon as Trash2,
 } from '@heroicons/react/24/outline';
-import { agentClient, chatClient } from '../../../chat/view';
+import { agentClient, chatClient } from '../client';
 import { Button } from '../../../../ui/Button';
 import { Input } from '../../../../ui/Input';
 import type { ChatCommandView } from '../../../../core/protocol/agent';
-import { SectionHeader } from '../SectionHeader';
-import { SettingsGroup, SettingsGroupLabel } from '../SettingsGroup';
+import { SectionHeader } from '../../../../ui/SectionHeader';
+import { SettingsGroup, SettingsGroupLabel } from '../../../../ui/SettingsGroup';
 import { settingsClient } from '../client';
 import { showToast } from '../../../../ui/Toast';
 import { ErrorText } from '../../../../ui/Alert';

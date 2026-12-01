@@ -244,6 +244,13 @@ app
         nodeIntegration: false,
       },
     });
+    win.webContents.setBackgroundThrottling(false);
+    win.webContents.on('did-fail-load', (_event, code, description, url) =>
+      console.error('did-fail-load', code, description, url),
+    );
+    win.webContents.on('render-process-gone', (_event, details) =>
+      console.error('render-process-gone', details.reason),
+    );
     await win.loadFile(join(process.cwd(), 'out/renderer/index.html'), {
       query: { 'smoke-test': '1' },
     });
@@ -289,12 +296,22 @@ app
       { active: null, configured: { composio: false, pipedream: false } },
     );
     await invoke(`await document.fonts.ready;`);
+    const shellMounted = await invoke(
+      `for (let i = 0; i < 100 && !(document.querySelector('main') && document.querySelector('aside[aria-label="主导航"]')); i++) await new Promise((r) => setTimeout(r, 100));
+       return Boolean(document.querySelector('main') && document.querySelector('aside[aria-label="主导航"]'));`,
+    );
     assert.equal(
-      await invoke(
-        `for (let i = 0; i < 50 && !document.querySelector('aside[aria-label="主导航"]'); i++) await new Promise((r) => setTimeout(r, 100));
-         return Boolean(document.querySelector('main') && document.querySelector('aside[aria-label="主导航"]'));`,
-      ),
+      shellMounted,
       true,
+      shellMounted
+        ? undefined
+        : await invoke(
+            `return location.href + ' ' + document.getElementById('root')?.innerHTML.slice(0, 300) + ' ' + document.documentElement.outerHTML.slice(0, 300);`,
+          ),
+    );
+    assert.ok(
+      (await invoke('return window.innerWidth')) >= 1024,
+      '冒烟窗口至少要 1024 CSS 像素宽，否则界面会进入窄布局',
     );
     writeFileSync(
       join(process.cwd(), '.tools', 'agent-home.png'),

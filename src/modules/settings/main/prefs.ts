@@ -110,12 +110,3 @@ export function resetKeybindingOverrides(): KeybindingOverrides {
   writeSetting('keybindings', JSON.stringify(keybindingOverridesDefaults));
   return { ...keybindingOverridesDefaults };
 }
-
-export function savedPendingInstall(): boolean {
-  return readSetting('pending-install') === '1';
-}
-
-export function setPendingInstall(pending: boolean): boolean {
-  writeSetting('pending-install', pending ? '1' : '0');
-  return pending;
-}

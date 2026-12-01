@@ -16,7 +16,7 @@ import {
   documentRuntimeDirectory,
   installDocumentDependency,
 } from '../src/modules/document';
-import { prepareDocumentFile, releaseDocumentResource } from '../src/modules/workspace';
+import { prepareDocumentFile, releaseDocumentResource } from '../src/modules/document';
 
 const exec = promisify(execFile);
 const profile = mkdtempSync(join(tmpdir(), 'delion-document-中文 '));

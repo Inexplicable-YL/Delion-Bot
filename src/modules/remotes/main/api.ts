@@ -24,6 +24,8 @@ interface RemoteRow {
   created_at: string;
 }
 
+let removeRemoteProject: ((projectId: string) => Promise<void> | void) | null = null;
+
 const fromRow = (row: RemoteRow): RemoteConnection => ({
   id: row.id,
   label: row.label,
@@ -79,16 +81,19 @@ export function saveRemote(draft: RemoteDraft & { id?: string | null }): RemoteC
   return remoteById(id);
 }
 
+export function registerRemoteProjectCleanup(
+  cleanup: (projectId: string) => Promise<void> | void,
+): void {
+  removeRemoteProject = cleanup;
+}
+
 export async function removeRemote(id: string): Promise<void> {
   remoteById(id);
   const projects = hostPorts()
     .database()
     .prepare(`SELECT id FROM workspace_entries WHERE remote_id=? AND kind='project'`)
     .all(id) as { id: string }[];
-  if (projects.length) {
-    const { removeWorkspaceEntry } = await import('../../workspace');
-    for (const project of projects) await removeWorkspaceEntry(project.id);
-  }
+  if (removeRemoteProject) for (const project of projects) await removeRemoteProject(project.id);
   hostPorts().database().prepare('DELETE FROM remotes WHERE id=?').run(id);
 }
 

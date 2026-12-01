@@ -33,6 +33,8 @@ jobs:
         run: pnpm format:check
       - name: Check file names
         run: pnpm check:names
+      - name: Check module dependencies
+        run: pnpm check:deps
       - name: Audit production dependencies
         run: pnpm audit --prod --audit-level=critical
       - name: Install static analysis tools

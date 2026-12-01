@@ -5,13 +5,14 @@ import { basename, extname } from 'node:path';
 import { hostPorts } from '../../../core/ports';
 import { resourceResolver } from '../../../core/capabilities/resources';
 import { availablePath, createWorkspaceEntry } from '../../workspace';
-import { readOfficeExportLink, writeOfficeExportLink, type OfficeExportLink } from './office-links';
-import { classifyOfficeFile } from './office-parse';
 import {
-  resourceRefSchema,
-  type ResourceRef,
-  type OfficeExportProgress,
-} from '../../workspace/contract';
+  readOfficeExportLink,
+  writeOfficeExportLink,
+  type OfficeExportLink,
+} from '../../workspace';
+import { classifyOfficeFile } from './office-parse';
+import { resourceRefSchema, type ResourceRef } from '../../workspace/contract';
+import type { OfficeExportProgress } from '../contract';
 
 const EXPORT_FOLDER_NAME = '预览导出';
 const EXPORT_FOLDER_SETTING = 'preview-export-folder';

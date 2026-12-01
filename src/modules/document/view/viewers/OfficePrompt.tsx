@@ -9,13 +9,10 @@ import { Button } from '../../../../ui/Button';
 import { useNow } from '../../../../ui/use-now';
 import { EmptyState } from '../../../../ui/EmptyState';
 import { showToast } from '../../../../ui/Toast';
-import { onWorkspaceEvent, workspaceClient } from '../../../workspace/view';
-import type {
-  OfficeExportEvent,
-  OfficeExportInfo,
-  OfficeExportProgress,
-  ResourceRef,
-} from '../../../workspace/contract';
+import { workspaceClient } from '../../../workspace/view';
+import type { OfficeExportEvent, OfficeExportProgress } from '../../contract';
+import type { OfficeExportInfo, ResourceRef } from '../../../workspace/contract';
+import { documentClient, onDocumentEvent } from '../client';
 import { ErrorText } from '../../../../ui/Alert';
 import { Spinner } from '../../../../ui/Spinner';
 import { errorMessage } from '../../../../core/protocol/contract';
@@ -57,7 +54,7 @@ const useOfficeExports = create<{
         [key]: { progress: null, startedAt: Date.now(), opening: false, error: '' },
       },
     }));
-    workspaceClient.exportOfficePdf(ref).then(
+    documentClient.exportOfficePdf(ref).then(
       async () => {
         set((state) => {
           const run = state.runs[key];
@@ -86,7 +83,7 @@ const useOfficeExports = create<{
 }));
 
 if (typeof window !== 'undefined' && window.delionBot)
-  onWorkspaceEvent('officeExportProgress', (event: OfficeExportEvent) => {
+  onDocumentEvent('officeExportProgress', (event: OfficeExportEvent) => {
     const key = exportKey(event.ref);
     useOfficeExports.setState((state) => {
       const run = state.runs[key];

@@ -1,4 +1,4 @@
-import { SectionHeader } from './SectionHeader';
+import { SectionHeader } from '../../../ui/SectionHeader';
 import { SystemNotifications } from './SystemNotifications';
 
 export function NotificationsSection() {

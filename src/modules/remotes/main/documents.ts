@@ -1,4 +1,4 @@
-import type { DocumentContent } from '../../workspace/contract';
+import type { DocumentContent } from '../../../core/protocol/files';
 import {
   TEXT_EDIT_MAX_BYTES,
   TEXT_PREVIEW_MAX_BYTES,

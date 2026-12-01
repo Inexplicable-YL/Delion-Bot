@@ -1,37 +1,20 @@
-import { lazy } from 'react';
-
-export {
-  agentClient,
-  capabilitiesClient,
-  chatClient,
-  llmClient,
-  onAgentEvent,
-  onPermissionRequestOpened,
-  onWebSearchChanged,
-} from './client';
-export { ArchivedSection } from './ArchivedSection';
-export { ChatHome, type HomeChatRequest } from './ChatHome';
-export { ChatTab } from './ChatTab';
+export { agentClient, chatClient, onAgentEvent, onPermissionRequestOpened } from './client';
 export {
   ChatTabSourceProvider,
   type ChatTabSource,
   type ReferenceEntry,
   type ReferenceSource,
 } from './ChatSource';
-export { registerChatAttachmentCheck, saveChatDrafts, useChatDrafts } from './drafts';
-export { referenceEntryCandidates } from './reference-tokens';
-export { PermissionNotices } from './PermissionNotices';
-export { FileTimeline } from './review/FileTimeline';
-export { ProjectChanges } from './review/ProjectChanges';
-export { ProjectTimeline } from './review/ProjectTimeline';
-export { ReviewTabLabel } from './review/ReviewTabLabel';
 export {
-  isProjectTimelineReview,
-  isTimelineReview,
-  parseReviewTabId,
-  reviewTabTitle,
-} from './review/tab-id';
-export { runBadge, useRuns, useSessionRunStatus } from './runs';
+  appendChatComment,
+  registerChatAttachmentCheck,
+  saveChatDrafts,
+  useChatDrafts,
+} from './composer/drafts';
+export { referenceEntryCandidates } from './composer/reference-tokens';
+export { PermissionNotices } from './permission/PermissionNotices';
+export { ArchivedSection } from './session/ArchivedSection';
+export { runBadge, useRuns, useSessionRunStatus } from './session/runs';
 export {
   exportSessionArchive,
   moveSession,
@@ -39,8 +22,6 @@ export {
   renameSession,
   updateSession,
   useSessions,
-} from './sessions';
-
-export const ReviewTab = lazy(() =>
-  import('./review/ReviewTab').then((module) => ({ default: module.ReviewTab })),
-);
+} from './session/sessions';
+export { ChatHome, type HomeChatRequest } from './tab/ChatHome';
+export { ChatTab } from './tab/ChatTab';

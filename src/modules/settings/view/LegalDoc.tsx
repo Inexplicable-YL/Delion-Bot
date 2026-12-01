@@ -1,5 +1,5 @@
 import { LegalMarkdown } from './LegalMarkdown';
-import { SectionHeader } from './SectionHeader';
+import { SectionHeader } from '../../../ui/SectionHeader';
 
 const articleClass = 'max-w-168 text-ui-body text-ink-2';
 

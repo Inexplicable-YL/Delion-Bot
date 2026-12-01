@@ -5,7 +5,6 @@ import { Button } from '../../../ui/Button';
 import { Card } from '../../../ui/Card';
 import { Input } from '../../../ui/Input';
 import type { RemoteConnection, RemoteDraft } from '../contract';
-import { useWorkspaceStore } from '../../workspace/view';
 import { remotesClient } from './client';
 import { refreshRemoteConnections } from './remote-state';
 import { Callout, ErrorText } from '../../../ui/Alert';
@@ -15,6 +14,8 @@ import { errorMessage } from '../../../core/protocol/contract';
 
 const MAX_PORT = 65535;
 
+export type ConnectionProject = { id: string; name: string; path?: string };
+
 export function ConnectionForm({
   connection,
   initial,
@@ -22,6 +23,7 @@ export function ConnectionForm({
   onSaved,
   onRemoved,
   onOpenProject,
+  projects = [],
   onProjectsRemoved,
 }: {
   connection?: RemoteConnection;
@@ -30,7 +32,8 @@ export function ConnectionForm({
   onSaved: (connection: RemoteConnection) => void;
   onRemoved?: (id: string) => void;
   onOpenProject: (projectId: string) => void;
-  onProjectsRemoved: (liveIds: Set<string>) => void;
+  projects?: readonly ConnectionProject[];
+  onProjectsRemoved?: () => Promise<void> | void;
 }) {
   const queryClient = useQueryClient();
   const start = connection ?? initial;
@@ -41,10 +44,6 @@ export function ConnectionForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [removeConfirm, setRemoveConfirm] = useState(false);
-  const entries = useWorkspaceStore((state) => state.workspace.entries);
-  const projects = connection
-    ? entries.filter((entry) => entry.kind === 'project' && entry.remoteId === connection.id)
-    : [];
 
   const problem = () => {
     if (!host.trim()) return '请输入 SSH 目的地';
@@ -91,12 +90,7 @@ export function ConnectionForm({
     try {
       await remotesClient.remove(connection.id);
       await refreshRemoteConnections(queryClient);
-      if (projects.length) {
-        await useWorkspaceStore.getState().refresh();
-        onProjectsRemoved(
-          new Set(useWorkspaceStore.getState().workspace.entries.map((entry) => entry.id)),
-        );
-      }
+      await onProjectsRemoved?.();
       if (onRemoved) onRemoved(connection.id);
     } catch (cause) {
       setError(errorMessage(cause));

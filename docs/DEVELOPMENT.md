@@ -200,6 +200,8 @@ node-pty + xterm.js。本地终端跟随用户自己的 shell：Windows 优先 P
 
 边界约定：界面代码不导入主进程代码、不访问凭据和数据库；不引入 Manager/Service/Factory 等抽象层级，出现真实重复前不做提取；打包白名单只含 `out/**/*`、`package.json` 与品牌图——文档、凭据与 `.tools/` 都不进安装包。
 
+模块之间不得双向引用：`pnpm check:deps` 用强连通分量检查整张图，动态 `import()` 与类型引用一并计入。反向需求走注册表、契约或外壳 props；共享的形状放 `core/protocol`。决策见 ADR [0030](adr/0030-acyclic-modules.md)。
+
 ### 9.1 模块结构示例
 
 全局搜索（`src/modules/search`）提供模块结构示例。设计理由见 ADR [0009](adr/0009-renderer-state.md)、[0011](adr/0011-module-contracts.md)、[0012](adr/0012-nav-targets.md)。
@@ -215,9 +217,9 @@ node-pty + xterm.js。本地终端跟随用户自己的 shell：Windows 优先 P
 
 模块通过公开入口注册命令、通知来源和搜索能力。
 
-Agent 协议（`core/protocol/agent.ts`）是另一种契约：桌面界面和移动端共用，只能新增，不兼容的改动要升 `AGENT_PROTOCOL_VERSION`。协议里的会话类型由 schema 推导。属于桌面便利功能的通道不进协议，仍是 `session:*`、`chat:*`。生成的 JSON Schema 提交在 `core/protocol/agent.schema.json`，协议一变测试就失败：只新增时用 `pnpm test -u` 更新，删改字段要先升版本。决策见 ADR [0004](adr/0004-agent-protocol.md)、[0015](adr/0015-agent-protocol-v1.md)。
+Agent 协议（`core/protocol/agent.ts`）是另一种契约：桌面界面和移动端共用，只能新增，不兼容的改动要升 `AGENT_PROTOCOL_VERSION`。协议里的会话类型由 schema 推导。属于桌面便利功能的通道不进协议，仍是 `session:*`、`chat:*`、`review:*`。生成的 JSON Schema 提交在 `core/protocol/agent.schema.json`，协议一变测试就失败：只新增时用 `pnpm test -u` 更新，删改字段要先升版本。决策见 ADR [0004](adr/0004-agent-protocol.md)、[0015](adr/0015-agent-protocol-v1.md)。
 
-依赖边界由 oxlint 检查，报错信息里写明正确的引用方式。`view/` 只能引用 `core/protocol`、`app/module`、模块契约与 `src/ui`。renderer 的 Vite root 是 `src/app/renderer`，`src/` 下新增界面目录时要在 `globals.css` 加 `@source`，否则只在那里出现的类名不会生成。
+依赖边界由 oxlint 检查，报错信息里写明正确的引用方式；深度不敏感的部分由 `test/architecture/module-boundaries.test.ts` 按解析后的真实文件复核，模块之间是否成环由 `test/architecture/module-cycles.test.ts`（`pnpm check:deps`）判定。`view/` 只能引用 `core/protocol`、`app/module`、模块契约与 `src/ui`。renderer 的 Vite root 是 `src/app/renderer`，`src/` 下新增界面目录时要在 `globals.css` 加 `@source`，否则只在那里出现的类名不会生成。
 
 ## 10. 工具链与启动
 
@@ -249,26 +251,27 @@ Apple Silicon 则把校验后的官方 Node 解压到 `.tools/`，保留原目�
 
 ## 11. 常用命令
 
-| 命令                                | 用途                                                              |
-| ----------------------------------- | ----------------------------------------------------------------- |
-| `pnpm dev`                          | 开发服务器 + 窗口，监听主进程 / preload 变更                      |
-| `pnpm typecheck`                    | 五组 tsconfig（core / main / preload / renderer / scripts）       |
-| `pnpm build`                        | 类型检查 + 三个入口生产构建                                       |
-| `pnpm build:bundle`                 | 仅三个入口生产构建，供已单独检查类型的 CI 任务使用                |
-| `pnpm lint`                         | oxlint（含依赖边界）+ `scripts/lint-styles.ts` 样式 token 检查    |
-| `pnpm check`                        | `format:check` + `lint` + `build` + `test`                        |
-| `pnpm test`                         | Vitest 单元测试（不含真机远程套件）                               |
-| `pnpm test:remote`                  | 真机远程回归：需 `DELION_REMOTE_HOST`，CI 不跑，必须串行          |
-| `pnpm smoke`                        | Electron 冒烟：SQLite、React 渲染、Pi runtime 与 preload 隔离     |
-| `pnpm smoke:runtime`                | 离线执行 Pi Bash/grep/find、真实 delion help 桥与平台工具定位     |
-| `pnpm smoke:desktop`                | 原生菜单、关闭/恢复、取消退出后终端仍存活                         |
-| `pnpm smoke:workspace`              | 工作区、模型配置与邮件草稿附件回归（macOS CI 运行）               |
-| `pnpm smoke:documents`              | Apple Silicon 文档组件真实安装与读取（显式联网、隔离数据）        |
-| `pnpm smoke:pdf`                    | PDF.js 阅读器                                                     |
-| `pnpm smoke:remote`                 | 真窗口远程冒烟：需 `DELION_REMOTE_HOST`，可选 `DELION_REMOTE_KEY` |
-| `pnpm build:helper`                 | 重建远端 helper 静态二进制（`--all` 含 arm64）                    |
-| `pnpm fetch:remote-rg`              | 下载上传给远端的 Linux rg 到 `.build/remote-rg`（不入库）         |
-| `pnpm package:dir` / `package:dist` | 未安装的可执行目录 / 当前平台安装产物                             |
+| 命令                                | 用途                                                                                      |
+| ----------------------------------- | ----------------------------------------------------------------------------------------- |
+| `pnpm dev`                          | 开发服务器 + 窗口，监听主进程 / preload 变更                                              |
+| `pnpm typecheck`                    | 六组 tsconfig（core / main / preload / renderer / scripts / test）                        |
+| `pnpm build`                        | 类型检查 + 三个入口生产构建                                                               |
+| `pnpm build:bundle`                 | 仅三个入口生产构建，供已单独检查类型的 CI 任务使用                                        |
+| `pnpm lint`                         | oxlint（含依赖边界）+ `scripts/lint-styles.ts` 样式 token 检查                            |
+| `pnpm check:deps`                   | 模块边界与依赖图：判环 + 跨模块出口，跑 test/architecture                                 |
+| `pnpm check`                        | `format:check` + `lint` + `lint:eslint` + `check:names` + `check:deps` + `build` + `test` |
+| `pnpm test`                         | Vitest 单元测试（不含真机远程套件）                                                       |
+| `pnpm test:coverage`                | 单元测试 + 覆盖率摘要，只报告不设阈值                                                     |
+| `pnpm smoke`                        | Electron 冒烟：SQLite、React 渲染、Pi runtime 与 preload 隔离                             |
+| `pnpm smoke:runtime`                | 离线执行 Pi Bash/grep/find、真实 delion help 桥与平台工具定位                             |
+| `pnpm smoke:desktop`                | 原生菜单、关闭/恢复、取消退出后终端仍存活                                                 |
+| `pnpm smoke:workspace`              | 工作区、模型配置与邮件草稿附件回归（macOS CI 运行）                                       |
+| `pnpm smoke:documents`              | Apple Silicon 文档组件真实安装与读取（显式联网、隔离数据）                                |
+| `pnpm smoke:pdf`                    | PDF.js 阅读器                                                                             |
+| `pnpm smoke:remote`                 | 真窗口远程冒烟：需 `DELION_REMOTE_HOST`，可选 `DELION_REMOTE_KEY`                         |
+| `pnpm build:helper`                 | 重建远端 helper 静态二进制（`--all` 含 arm64）                                            |
+| `pnpm fetch:remote-rg`              | 下载上传给远端的 Linux rg 到 `.build/remote-rg`（不入库）                                 |
+| `pnpm package:dir` / `package:dist` | 未安装的可执行目录 / 当前平台安装产物                                                     |
 
 `pnpm smoke` 之外的冒烟脚本、打包后目录的 `--smoke-test`、终端与 agent 冒烟的具体跑法，直接看 `package.json` 的 `scripts`——那里是权威。冒烟使用独立测试目录与脱敏数据，除显式标注联网的（`agent-smoke`、`smoke:documents`）外不发送真实请求。
 
@@ -277,6 +280,9 @@ Apple Silicon 则把校验后的官方 Node 解压到 `.tools/`，保留原目�
 ```sh
 pnpm format:check
 pnpm lint
+pnpm lint:eslint
+pnpm check:names
+pnpm check:deps
 pnpm build
 pnpm test
 ```
@@ -293,13 +299,13 @@ pnpm test
 
 CI 在 PR 创建、提交更新、重新打开、编辑及推送到 `main` 时运行。
 
-| Workflow              | 职责                                           |
-| --------------------- | ---------------------------------------------- |
-| `quality.yml`         | 格式检查，按需执行 lint、类型检查与 actionlint |
-| `test.yml`            | Windows 应用构建与单元测试，上传 out 产物      |
-| `helper.yml`          | Go vet/test、双架构构建，供 CI 与 Release 共用 |
-| `desktop-windows.yml` | Windows 冒烟、目录包与安装包验证               |
-| `desktop-macos.yml`   | macOS 冒烟、目录包与安装包验证                 |
+| Workflow              | 职责                                                         |
+| --------------------- | ------------------------------------------------------------ |
+| `quality.yml`         | 格式检查，按需执行 lint、模块依赖判环、类型检查与 actionlint |
+| `test.yml`            | Windows 应用构建与单元测试（含覆盖率摘要），上传 out 产物    |
+| `helper.yml`          | Go vet/test、双架构构建，供 CI 与 Release 共用               |
+| `desktop-windows.yml` | Windows 冒烟、目录包与安装包验证                             |
+| `desktop-macos.yml`   | macOS 冒烟、目录包与安装包验证                               |
 
 - 分流按改动路径：纯文档不构建应用，workflow 改动额外跑 actionlint，应用源码与内置 Markdown 资源触发完整检查。精确规则以 `ci.yml` 的 filters 为准。
 - 类型检查由 quality 执行一次；Windows 与 macOS 用 `build:bundle` 构建并分别运行测试，Windows 打包复用 test 的 out 产物。本地 `build`、`check` 与打包命令仍包含类型检查。

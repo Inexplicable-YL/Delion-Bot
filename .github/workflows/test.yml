@@ -37,8 +37,8 @@ jobs:
         run: |
           pnpm build:scopedfs
           pnpm build:bundle
-      - name: Unit tests
-        run: pnpm test
+      - name: Unit tests with coverage (report only)
+        run: pnpm test:coverage
       - name: Smoke test Electron
         run: pnpm smoke
       - uses: actions/upload-artifact@v6

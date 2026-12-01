@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
 import type {
   RemoteChannelState,
+  RemoteDirectoryEntry,
   RemoteSetupProgress,
   RemoteTask,
 } from '../../core/protocol/remote';
@@ -9,6 +10,10 @@ import type {
 export type {
   RemoteChannelState,
   RemoteChannelStatus,
+  RemoteDirectoryEntry,
+  RemotePortEntry,
+  RemotePortsState,
+  RemotePortTunnel,
   RemoteSetupProgress,
   RemoteSetupStep,
   RemoteTask,
@@ -46,30 +51,6 @@ export interface RemotePrepare {
   ok: boolean;
   message: string;
   home: string | null;
-}
-
-export interface RemotePortEntry {
-  port: number;
-  pid?: number;
-  process?: string;
-}
-
-export interface RemotePortTunnel {
-  remotePort: number;
-  localPort: number;
-}
-
-export interface RemotePortsState {
-  ports: RemotePortEntry[];
-  tunnels: RemotePortTunnel[];
-}
-
-export interface RemoteDirectoryEntry {
-  name: string;
-  path: string;
-  directory: boolean;
-  size: number | null;
-  modifiedAt: number | null;
 }
 
 export function remoteNodeId(projectId: string, path: string): string {

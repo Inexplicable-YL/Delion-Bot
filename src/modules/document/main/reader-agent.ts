@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { CommandDomain } from '../../../core/capabilities/commands';
 import { tool } from '../../../core/capabilities/domain-tools';
-import { prepareDocumentResource, releaseDocumentResource } from '../../workspace';
+import { prepareDocumentResource, releaseDocumentResource } from './resource-job';
 import { resourceRefSchema } from '../../workspace/contract';
 import { DOCUMENT_SKILL } from './reader-runtime';
 import skill from './skill/SKILL.md?raw';

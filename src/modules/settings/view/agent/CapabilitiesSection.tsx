@@ -8,13 +8,13 @@ import type { AgentCapabilityView } from '../../../../core/protocol/capabilities
 import { Button } from '../../../../ui/Button';
 import { Input } from '../../../../ui/Input';
 import { Switch } from '../../../../ui/Switch';
-import { SectionHeader } from '../SectionHeader';
-import { SettingsGroup } from '../SettingsGroup';
+import { SectionHeader } from '../../../../ui/SectionHeader';
+import { SettingsGroup } from '../../../../ui/SettingsGroup';
 import { showToast } from '../../../../ui/Toast';
 import { SearchConfigDialog } from './SearchConfigDialog';
 import { ErrorText } from '../../../../ui/Alert';
 import { Spinner } from '../../../../ui/Spinner';
-import { capabilitiesClient, onWebSearchChanged } from '../../../chat/view';
+import { capabilitiesClient, onWebSearchChanged } from '../client';
 import { errorMessage } from '../../../../core/protocol/contract';
 
 function groupByDomain(capabilities: AgentCapabilityView[]) {

@@ -75,6 +75,13 @@ jobs:
           pnpm fetch:remote-rg
       - name: Smoke test runtime
         run: pnpm smoke:runtime
+      - name: Widen the runner display for layout smokes
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: Smoke test desktop behavior
+        run: pnpm smoke:desktop
+      - name: Smoke test workspace behavior
+        run: pnpm smoke:workspace
       - name: Package application directory
         if: ${{ !inputs.archives }}
         run: pnpm exec electron-builder --dir --win --x64 --publish never

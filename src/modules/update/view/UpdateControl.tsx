@@ -1,6 +1,7 @@
 import { Button } from '../../../ui/Button';
 import { DownloadProgressRow } from '../../../ui/DownloadProgress';
-import { SettingRow, SettingsGroup } from '../../settings/view';
+import { SettingRow } from '../../../ui/SettingRow';
+import { SettingsGroup } from '../../../ui/SettingsGroup';
 import { useUpdateState, runUpdateAction, updateView } from './update';
 
 export function UpdateControl() {

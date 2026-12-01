@@ -1,5 +1,4 @@
 import { prepareStorage, entry, projectLocation, remoteProjectOf, workspaceFilePath } from './api';
-import { exportOfficePdf } from '../../document';
 import {
   downloadRemoteFile,
   remoteById,
@@ -12,7 +11,7 @@ import { listRemoteDirectory, remoteFileIndex } from '../../../core/remote/opera
 import { notifyRemoteChange } from '../../../core/remote/events';
 import { watchRemoteProject } from '../../../core/remote/watch';
 import { getLocalWorkspaceState, searchLocalWorkspace } from './local-tree';
-import { resourceRefSchema, workspaceContract, type WorkspaceState } from '../contract';
+import { workspaceContract, type WorkspaceState } from '../contract';
 import { dialog, shell } from 'electron';
 import { emit, hostPorts } from '../../../core/ports';
 import { constants, mkdirSync, watch, type FSWatcher } from 'node:fs';
@@ -117,13 +116,6 @@ export async function searchLocal(rootId: string | null, query: string) {
   } finally {
     if (searches.get(key) === controller) searches.delete(key);
   }
-}
-
-export function exportOfficePdfOf(ref: unknown) {
-  const parsed = resourceRefSchema.parse(ref);
-  return exportOfficePdf(parsed, (progress) =>
-    emit(workspaceContract, 'officeExportProgress', { ...progress, ref: parsed }),
-  );
 }
 
 export async function pickImportFiles(): Promise<string[]> {
