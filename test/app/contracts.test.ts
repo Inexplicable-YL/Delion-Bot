@@ -1,4 +1,7 @@
 import { expect, it, vi } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const state = vi.hoisted(() => ({
   invoke: vi.fn(async () => undefined),
@@ -16,6 +19,8 @@ import { llmContract } from '../../src/core/protocol/llm';
 import { bridge } from '../../src/app/preload/bridge';
 import { contracts } from '../../src/app/contracts';
 import { modules } from '../../src/app/modules';
+
+const scriptsRoot = fileURLToPath(new URL('../../scripts', import.meta.url));
 
 it('preload 放行的契约与主进程注册的模块契约一一对应', () => {
   expect(contracts).toEqual([
@@ -45,4 +50,16 @@ it('preload 只放行已登记的事件，并在取消订阅时移除同一个�
   unsubscribe();
   expect(state.removeListener).toHaveBeenCalledWith(channel, handler);
   expect(() => bridge.subscribe('legacy:event', () => {})).toThrow('未登记的事件');
+});
+
+it('冒烟脚本只调用已登记的通道', () => {
+  const registered = new Set(contracts.flatMap(channelsOf));
+  const called = readdirSync(scriptsRoot, { encoding: 'utf8', recursive: true })
+    .filter((name) => name.endsWith('.cjs') || name.endsWith('.ts'))
+    .flatMap((name) =>
+      [...readFileSync(join(scriptsRoot, name), 'utf8').matchAll(/invoke\('([^']+)'/g)].map(
+        (match) => match[1]!,
+      ),
+    );
+  expect(called.filter((channel) => !registered.has(channel))).toEqual([]);
 });

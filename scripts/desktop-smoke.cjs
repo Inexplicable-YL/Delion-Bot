@@ -212,7 +212,7 @@ async function run(window) {
       '[EXPECTED] macOS PPTX export must reject the request. Electron will log the IPC error; the assertion below checks it.',
     );
     const exportError = await js(
-      "window.delionBot.bridge.invoke('workspace:exportOfficePdf', { type: 'workspace', id: '00000000-0000-4000-8000-000000000001' }).then(() => '', error => error.message)",
+      "window.delionBot.bridge.invoke('document:exportOfficePdf', { type: 'workspace', id: '00000000-0000-4000-8000-000000000001' }).then(() => '', error => error.message)",
     );
     assert.match(exportError, /当前平台暂不支持 PPTX 转 PDF/);
     assert.deepEqual(await js("window.delionBot.bridge.invoke('workspace:state')"), workspace);
