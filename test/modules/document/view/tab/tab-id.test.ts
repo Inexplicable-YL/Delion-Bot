@@ -69,4 +69,9 @@ describe('文档表面：编辑还是查看', () => {
     expect(documentSurfaceOf(remote, [])).toBe('editor');
     expect(documentSurfaceOf(remote.slice(0, -3) + '.txt', [])).toBe('viewer');
   });
+
+  it('构造与解析互为逆运算', () => {
+    for (const key of ['file-1', 'D:/code/a.md', '/tmp/x', 'C:\\Users\\a', 'a:b'])
+      expect(parseDocumentTabId(documentTabId(key))).toEqual({ entryId: key });
+  });
 });

@@ -144,4 +144,21 @@ describe('载入旧布局：笔记与预览标签归一为 document', () => {
       parseWorkbenchLayout({ root: group('a', ['unknown:1']), focus: 'a', maximized: null }),
     ).toBeNull();
   });
+
+  it('迁移后的布局再次载入保持不变', () => {
+    const first = parseWorkbenchLayout({
+      root: {
+        type: 'group',
+        id: 'a',
+        tabs: ['note:1', 'preview:2', 'chat:s1'],
+        active: 'preview:2',
+        pinned: ['note:1'],
+        preview: 'preview:2',
+      },
+      focus: 'a',
+      maximized: null,
+    });
+    expect(first).not.toBeNull();
+    expect(parseWorkbenchLayout(first)).toEqual(first);
+  });
 });
