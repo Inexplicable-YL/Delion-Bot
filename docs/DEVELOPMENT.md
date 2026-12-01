@@ -200,6 +200,8 @@ node-pty + xterm.js。本地终端跟随用户自己的 shell：Windows 优先 P
 
 边界约定：界面代码不导入主进程代码、不访问凭据和数据库；不引入 Manager/Service/Factory 等抽象层级，出现真实重复前不做提取；打包白名单只含 `out/**/*`、`package.json` 与品牌图——文档、凭据与 `.tools/` 都不进安装包。
 
+模块之间不得双向引用：`pnpm check:deps` 用强连通分量检查整张图，动态 `import()` 与类型引用一并计入。反向需求走注册表、契约或外壳 props；共享的形状放 `core/protocol`。决策见 ADR [0030](adr/0030-acyclic-modules.md)。
+
 ### 9.1 模块结构示例
 
 全局搜索（`src/modules/search`）提供模块结构示例。设计理由见 ADR [0009](adr/0009-renderer-state.md)、[0011](adr/0011-module-contracts.md)、[0012](adr/0012-nav-targets.md)。
@@ -277,6 +279,7 @@ Apple Silicon 则把校验后的官方 Node 解压到 `.tools/`，保留原目�
 ```sh
 pnpm format:check
 pnpm lint
+pnpm check:deps
 pnpm build
 pnpm test
 ```
