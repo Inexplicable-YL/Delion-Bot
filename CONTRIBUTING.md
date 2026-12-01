@@ -79,11 +79,14 @@ pnpm dev
 ```sh
 pnpm format:check
 pnpm lint
+pnpm lint:eslint
+pnpm check:names
+pnpm check:deps
 pnpm build
 pnpm test
 ```
 
-以上四项组合为 `pnpm check`。`pnpm build` 已包含四组 tsconfig 的类型检查（main / preload / renderer / scripts），也可单独执行 `pnpm typecheck`。
+以上七项依次组合为 `pnpm check`。`pnpm build` 已包含四组 tsconfig 的类型检查（main / preload / renderer / scripts），也可单独执行 `pnpm typecheck`。`pnpm check:deps` 检查模块依赖图有没有环，几秒内跑完。
 
 根据改动范围补充相应的冒烟或真机测试：
 
@@ -99,7 +102,7 @@ pnpm test
 
 - 修改 `src/core/remote/`、`src/modules/remotes/`、`helper/` 或远端路径与上下文镜像时，必须通过 `pnpm test:remote` 在真机上执行回归；该套件在默认测试与 CI 中均会跳过。
 - 冒烟脚本使用独立测试目录与脱敏数据。除显式联网的 `agent-smoke` 与 `smoke:documents` 外，不应向真实服务发送请求。
-- CI 入口为 `.github/workflows/ci.yml`，在 PR 变更及推送到 `main` 时运行，按变更范围调用 quality、test、helper、desktop-windows 和 desktop-macos workflow，并由 `CI required` 汇总结果。quality 每次都检查格式、拼写、workflow 审计、oxlint、ESLint、文件名与类型，其余 workflow 按变更范围调用。CI 分步执行命令，并检查冻结锁文件安装、打包布局与打包后启动；本地 `pnpm check` 通过不代表 CI 一定通过。
+- CI 入口为 `.github/workflows/ci.yml`，在 PR 变更及推送到 `main` 时运行，按变更范围调用 quality、test、helper、desktop-windows 和 desktop-macos workflow，并由 `CI required` 汇总结果。quality 每次都检查格式、拼写、workflow 审计、oxlint、ESLint、文件名、模块依赖与类型，其余 workflow 按变更范围调用。CI 分步执行命令，并检查冻结锁文件安装、打包布局与打包后启动；本地 `pnpm check` 通过不代表 CI 一定通过。
 - 修改 `helper/` 后应执行 `pnpm build:helper --all`，重建 amd64 与 arm64 产物并一并提交；仅重建 amd64 会导致入库的 arm64 产物停留在旧版本。
 
 ## 架构总览
@@ -130,6 +133,7 @@ pnpm test
 - **内核冻结**：`@earendil-works/pi-coding-agent` 的 `createAgentSession` 就是 agent 内核。会话树、多轮工具上下文、自动压缩、重试、skills 发现与渐进加载均由 Pi 承担，Delion Bot 不另写执行循环、上下文组装或压缩。
 - **领域能力外置**：模块能力通过 `delion` 命令和 Skills 提供给内核。`delion` 是应用生命周期内的本机 HTTP 桥，经 `shellCommandPrefix` 注入 Agent 的 Bash（终端不注入）；Skills 提供领域知识与工具使用指引，不是硬编码的执行分支。
 - **单向分层**：依赖方向自下而上为 Pi 内核 → `delion` 命令 → Skills → GUI。GUI 只消费同一套领域实现，不复制业务逻辑。
+- **模块无环**：模块之间只经 `index.ts`、`contract.ts` 或 `view/index.ts` 引用，且任意两个模块不得双向依赖；判定与失败信息由 `pnpm check:deps` 给出（见 [ADR 0030](docs/adr/0030-acyclic-modules.md)）。反向需求走注册表、契约或外壳 props。
 - **进程边界**：renderer 不导入 main，不直接访问文件系统、数据库或凭据；所有能力均经 preload 暴露的有限 API 通信；v3 迁移后的模块只经按契约白名单放行的 `bridge`（见 [ADR 0011](docs/adr/0011-module-contracts.md)）。
 - **单应用、单 package**：仓库不是 monorepo。仅在出现真实重复与多个调用方后提取抽象，不预建 Manager、Service、Factory 层级。
 - **远程项目**：本地内核与远程执行分离。内核、模型密钥、会话 JSONL、Skills 与系统提示均在本地；工具执行、终端、目录读取与文件预览落到 SSH 远端。传输仅使用一次性 `ssh` 与 helper 隧道，不引入 SFTP。
@@ -150,8 +154,8 @@ delion-bot/
 │  │  ├─ remote/              远程执行后端与 helper 通道
 │  │  └─ ports.ts             宿主端口（HostPorts）
 │  ├─ ui/                     Design System（fork 自 beautiful-ui），零业务依赖
-│  ├─ modules/                通用模块（chat、mail、note、notifications、onboarding、preview、
-│  │                          remotes、search、settings、terminal、todo、update、workspace）
+│  ├─ modules/                通用模块（chat、connectors、document、notifications、onboarding、
+│  │                          remotes、review、search、settings、terminal、todo、update、workspace）
 │  └─ app/                    宿主与外壳
 │     ├─ module.ts            模块与视图定义，模块唯一可引用的 app 文件
 │     ├─ modules.ts           主进程模块清单
@@ -170,7 +174,7 @@ delion-bot/
    └─ openssh/                Windows 兜底 OpenSSH
 ```
 
-每个模块由 `index.ts`（模块定义与唯一出口）、`contract.ts`（main 与 view 之间的契约）、`main/`、`view/` 组成，依赖规则见 [AGENTS.md](AGENTS.md)，由 oxlint 检查。TypeScript 测试放在根目录的 `test/` 下，按源码目录组织；Go 测试留在 `helper/` 的对应包内。
+每个模块由 `index.ts`（模块定义与唯一出口）、`contract.ts`（main 与 view 之间的契约）、`main/`、`view/` 组成，依赖规则见 [AGENTS.md](AGENTS.md)：出口边界由 oxlint 与 `test/architecture/module-boundaries.test.ts` 检查，模块依赖无环由 `pnpm check:deps` 检查。TypeScript 测试放在根目录的 `test/` 下，按源码目录组织；Go 测试留在 `helper/` 的对应包内。
 
 硬性约束：
 
@@ -188,7 +192,7 @@ delion-bot/
 - 命名、缩进、注释密度与错误处理方式应与周围代码保持一致。请勿顺带修改相邻代码、重构没有问题的文件或统一格式。
 - 只修改必要内容。每一行改动都应对应正在解决的问题；因改动而不再使用的 import、变量与函数应一并清理。
 - TypeScript 与 JavaScript 不写注释，唯一例外是测试文件的 `@vitest-environment` 指令；不要用注释掩盖可能在边界情况下出错的代码，也不要内联关闭规则，应改代码或明确说出取舍。
-- 类型检查、格式检查与 lint 必须通过：`pnpm typecheck`、`pnpm format:check`、`pnpm lint`、`pnpm lint:eslint`；文件名规范用 `pnpm check:names`。
+- 类型检查、格式检查、lint 与模块依赖必须通过：`pnpm typecheck`、`pnpm format:check`、`pnpm lint`、`pnpm lint:eslint`、`pnpm check:deps`；文件名规范用 `pnpm check:names`。
 - 应区分已验证事实、待验证能力与产品设想。不得以占位结果宣称功能完成，也不得将模拟验证描述为实机验收。
 - 重要改动应同步更新 [CHANGELOG.md](CHANGELOG.md)；面向用户的变化应更新 [README.md](README.md)；架构与流程变化应更新 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
