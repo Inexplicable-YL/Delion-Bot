@@ -13,6 +13,13 @@ export default defineConfig({
     // 限制并发，避免慢用例在满载时超过默认 5s 超时。
     maxWorkers: 4,
     setupFiles: ['test/core/host-mock.ts'],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text-summary', 'json-summary'],
+      reportsDirectory: 'coverage',
+      include: ['src/**/*.{ts,tsx}'],
+      reportOnFailure: true,
+    },
     // 单元测试不启动 Electron，也需能找到应用随包分发的搜索工具。
     env: {
       PATH: [

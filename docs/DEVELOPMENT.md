@@ -254,14 +254,14 @@ Apple Silicon 则把校验后的官方 Node 解压到 `.tools/`，保留原目�
 | 命令                                | 用途                                                                                      |
 | ----------------------------------- | ----------------------------------------------------------------------------------------- |
 | `pnpm dev`                          | 开发服务器 + 窗口，监听主进程 / preload 变更                                              |
-| `pnpm typecheck`                    | 六组 tsconfig（core / main / preload / renderer / scripts / test）                               |
+| `pnpm typecheck`                    | 六组 tsconfig（core / main / preload / renderer / scripts / test）                        |
 | `pnpm build`                        | 类型检查 + 三个入口生产构建                                                               |
 | `pnpm build:bundle`                 | 仅三个入口生产构建，供已单独检查类型的 CI 任务使用                                        |
 | `pnpm lint`                         | oxlint（含依赖边界）+ `scripts/lint-styles.ts` 样式 token 检查                            |
-| `pnpm check:deps`                   | 模块依赖图判环，强连通分量，失败时打印环路                                                |
+| `pnpm check:deps`                   | 模块边界与依赖图：判环 + 跨模块出口，跑 test/architecture                                 |
 | `pnpm check`                        | `format:check` + `lint` + `lint:eslint` + `check:names` + `check:deps` + `build` + `test` |
 | `pnpm test`                         | Vitest 单元测试（不含真机远程套件）                                                       |
-| `pnpm test:remote`                  | 真机远程回归：需 `DELION_REMOTE_HOST`，CI 不跑，必须串行                                  |
+| `pnpm test:coverage`                | 单元测试 + 覆盖率摘要，只报告不设阈值                                                     |
 | `pnpm smoke`                        | Electron 冒烟：SQLite、React 渲染、Pi runtime 与 preload 隔离                             |
 | `pnpm smoke:runtime`                | 离线执行 Pi Bash/grep/find、真实 delion help 桥与平台工具定位                             |
 | `pnpm smoke:desktop`                | 原生菜单、关闭/恢复、取消退出后终端仍存活                                                 |
@@ -302,7 +302,7 @@ CI 在 PR 创建、提交更新、重新打开、编辑及推送到 `main` 时�
 | Workflow              | 职责                                                         |
 | --------------------- | ------------------------------------------------------------ |
 | `quality.yml`         | 格式检查，按需执行 lint、模块依赖判环、类型检查与 actionlint |
-| `test.yml`            | Windows 应用构建与单元测试，上传 out 产物                    |
+| `test.yml`            | Windows 应用构建与单元测试（含覆盖率摘要），上传 out 产物    |
 | `helper.yml`          | Go vet/test、双架构构建，供 CI 与 Release 共用               |
 | `desktop-windows.yml` | Windows 冒烟、目录包与安装包验证                             |
 | `desktop-macos.yml`   | macOS 冒烟、目录包与安装包验证                               |

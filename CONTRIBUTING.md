@@ -86,7 +86,7 @@ pnpm build
 pnpm test
 ```
 
-以上七项依次组合为 `pnpm check`。`pnpm build` 已包含四组 tsconfig 的类型检查（main / preload / renderer / scripts），也可单独执行 `pnpm typecheck`。`pnpm check:deps` 检查模块依赖图有没有环，几秒内跑完。
+以上七项依次组合为 `pnpm check`。`pnpm build` 已包含四组 tsconfig 的类型检查（main / preload / renderer / scripts），也可单独执行 `pnpm typecheck`。`pnpm check:deps` 跑 `test/architecture`，检查模块边界与依赖图有没有环，几秒内跑完。`pnpm test:coverage` 额外产出覆盖率摘要；CI 在 Windows 任务里跑它，只报告不设门槛。
 
 根据改动范围补充相应的冒烟或真机测试：
 
