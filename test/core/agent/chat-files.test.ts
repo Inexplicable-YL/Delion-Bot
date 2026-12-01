@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import {
   beginChatTool,
   branchChatFiles,
@@ -386,6 +386,8 @@ it('重启后从版本库读回归属与历史，大文件只记录元数据', a
 });
 
 it('一批写入失败时保留版本和归属，恢复写入后可撤销', async () => {
+  const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+  onTestFinished(() => reported.mockRestore());
   const id = randomUUID();
   const turnId = randomUUID();
   write(id, 'a.md', 'v1');
@@ -402,6 +404,12 @@ it('一批写入失败时保留版本和归属，恢复写入后可撤销', asyn
   await runCommand(id, agent(id, turnId), () => write(id, 'a.md', 'model'));
   expect(await sources(id, 'a.md')).toEqual(['user']);
   expect(hasPendingChatFiles()).toBe(true);
+  await vi.waitFor(() =>
+    expect(reported).toHaveBeenCalledWith(
+      '保存聊天文件版本失败',
+      expect.objectContaining({ code: 'EISDIR' }),
+    ),
+  );
   rmdirSync(pendingEntries);
 
   expect(await sources(id, 'a.md')).toEqual(['user', `agent:${id}`]);
