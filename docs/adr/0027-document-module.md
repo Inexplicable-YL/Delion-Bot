@@ -26,6 +26,7 @@ note 与 preview 是同一件事的两半。文件模型上笔记就是 `.md` �
 
 ## 后果
 
+- 0020 留下的「note、preview 的上下文以后改到时换用同一接口」由此完成：两个上下文合成一个 `DocumentHost`。
 - note 对 `preview/view` 的整模块单向依赖消失；chat 经 `document/view` 取 markdown 渲染与文件缩略图，这是有意的共享。
 - `view/` 与 `main/` 保持扁平。依赖 lint 按固定相对深度匹配，实测多一层目录就不再报错，所以分类靠命名而不靠子目录；要分目录得先重写 lint 规则。
 - 模块约 6.5k 行，仅次于 chat。GUI 预览与 Agent 文档读取仍住在同一个模块里，边界靠命名维持。
