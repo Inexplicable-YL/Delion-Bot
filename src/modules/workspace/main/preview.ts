@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs';
 import { stat as fileStat } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { Readable } from 'node:stream';
-import { officeZipMime } from '../../document';
+import { officeZipMime } from '../../../core/protocol/files';
 import { remoteById, remoteDocumentMime, targetOf, withinRemoteRoot } from '../../remotes';
 import { readRemoteRange, statRemoteFile } from '../../../core/remote/operations';
 import { projectLocation, resolveWorkspaceAsset, workspacePreviewPath } from './api';

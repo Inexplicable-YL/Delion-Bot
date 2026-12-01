@@ -1,5 +1,5 @@
-import type { FileFormat } from '../../core/protocol/files';
-import type { RemoteDirectoryEntry, RemotePortsState } from '../remotes/contract';
+import type { DocumentContent } from '../../core/protocol/files';
+import type { RemoteDirectoryEntry, RemotePortsState } from '../../core/protocol/remote';
 import { workbenchLayoutSchema, type WorkbenchLayout } from './layout';
 import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
@@ -24,35 +24,7 @@ export const resourceRefSchema = z
 
 export type ResourceRef = z.infer<typeof resourceRefSchema>;
 
-export interface DocumentContent {
-  title: string;
-  format: FileFormat | 'html';
-  text?: string;
-  readOnly?: boolean;
-  truncated?: boolean;
-  bytes?: Uint8Array;
-  previewUrl?: string;
-  mime?: string;
-  url?: string;
-  updatedAt?: string | null;
-  revision?: string;
-  office?: { export?: OfficeExportInfo };
-}
-
-export interface OfficeExportInfo {
-  previewUrl: string;
-  title: string;
-  stale: boolean;
-}
-
-export interface OfficeExportProgress {
-  phase: 'preparing' | 'converting' | 'writing';
-  bytes?: number;
-}
-
-export interface OfficeExportEvent extends OfficeExportProgress {
-  ref: ResourceRef;
-}
+export type { DocumentContent, OfficeExportInfo } from '../../core/protocol/files';
 
 export interface WorkspaceEntryUpdate {
   id: string;
@@ -171,7 +143,6 @@ export const workspaceContract = defineContract(
       }),
       output: z.void(),
     },
-    exportOfficePdf: { input: resourceRef, output: z.void() },
     openResourceFile: { input: resourceRef, output: z.void() },
     importFiles: { input: entryId.nullable(), output: z.void() },
     importDroppedFiles: {
@@ -221,7 +192,6 @@ export const workspaceContract = defineContract(
   },
   {
     changed: z.custom<string[]>(),
-    officeExportProgress: z.custom<OfficeExportEvent>(),
     remoteChange: z.string(),
   },
 );

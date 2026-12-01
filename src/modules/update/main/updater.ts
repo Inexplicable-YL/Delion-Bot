@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { autoUpdater } from 'electron-updater';
 import { emit } from '../../../core/ports';
-import { savedPendingInstall, setPendingInstall } from '../../settings';
+import { savedPendingInstall, setPendingInstall } from './pending-install';
 import {
   updateContract,
   type UpdateReason,

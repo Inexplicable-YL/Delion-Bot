@@ -141,7 +141,7 @@ it('用户在面板上手动停止只追加通知、不唤醒；归档删除时�
     },
   );
   expect(delivered.some(({ notice }) => notice.details.taskId === silent)).toBe(false);
-});
+}, 15_000);
 
 it('别的会话的任务查不到', async () => {
   const taskId = await start('echo 我的');

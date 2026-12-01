@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -7,8 +7,8 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 const sourceRoot = join(root, 'src');
 
 const modulesRoot = 'src/modules';
-const viewEntry = ['contract', 'contract.ts', 'view', 'view/index.ts', 'view/index.tsx'];
-const moduleEntry = ['', 'index', 'index.ts', 'contract', 'contract.ts'];
+const viewEntry = ['contract.ts', 'view/index.ts', 'view/index.tsx'];
+const moduleEntry = ['index.ts', 'contract.ts'];
 
 function sourceFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -34,7 +34,16 @@ function targetOf(file: string, specifier: string): string | null {
       ? resolve(dirname(file), specifier)
       : null;
   if (!path) return null;
-  return relative(root, path).split(sep).join('/');
+  for (const candidate of [
+    `${path}.ts`,
+    `${path}.tsx`,
+    join(path, 'index.ts'),
+    join(path, 'index.tsx'),
+  ]) {
+    if (existsSync(candidate) && statSync(candidate).isFile())
+      return relative(root, candidate).replaceAll('\\', '/');
+  }
+  return null;
 }
 
 function violation(importer: string, target: string): string | null {
@@ -54,10 +63,10 @@ function violation(importer: string, target: string): string | null {
   const owner = importer.slice(modulesRoot.length + 1).split('/')[0];
 
   if (target.startsWith('src/app/')) {
-    return target === 'src/app/module' ? null : '模块只能引用 app/module.ts';
+    return target === 'src/app/module.ts' ? null : '模块只能引用 app/module.ts';
   }
 
-  if (target.startsWith('src/core/') && fromView && !target.startsWith('src/core/protocol')) {
+  if (target.startsWith('src/core/') && fromView && !target.startsWith('src/core/protocol/')) {
     return 'view 只能引用 core/protocol';
   }
 
@@ -67,8 +76,10 @@ function violation(importer: string, target: string): string | null {
   const inner = path.join('/');
   if (other === owner) {
     if (fromView)
-      return /^(main|data)/.test(inner) ? 'view 不能引用本模块主进程侧：宿主能力经端口注入' : null;
-    return /^view/.test(inner) ? '主进程侧不能引用 view：界面只在 renderer 里装配' : null;
+      return /^(main|data)\//.test(inner)
+        ? 'view 不能引用本模块主进程侧：宿主能力经端口注入'
+        : null;
+    return /^view\//.test(inner) ? '主进程侧不能引用 view：界面只在 renderer 里装配' : null;
   }
 
   if ((fromView ? viewEntry : moduleEntry).includes(inner)) return null;
@@ -80,7 +91,7 @@ function violation(importer: string, target: string): string | null {
 describe('模块边界', () => {
   it('没有跨模块绕过公开出口的引用', () => {
     const violations = sourceFiles(sourceRoot).flatMap((file) => {
-      const importer = relative(root, file).split(sep).join('/');
+      const importer = relative(root, file).replaceAll('\\', '/');
       return specifiersOf(file).flatMap((specifier) => {
         const target = targetOf(file, specifier);
         const message = target && violation(importer, target);

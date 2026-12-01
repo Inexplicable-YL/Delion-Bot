@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs';
 import { basename } from 'node:path';
 import { hostPorts } from '../../../core/ports';
-import type { OfficeExportInfo } from '../../workspace/contract';
+import type { OfficeExportInfo } from '../contract';
 
 export interface OfficeExportLink {
   entryId: string;

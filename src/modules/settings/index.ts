@@ -21,15 +21,7 @@ import {
 } from './main/prefs';
 import { openAtLogin, setOpenAtLogin, setTheme, setZoom } from './main/system';
 
-export {
-  readSetting,
-  savedIcon,
-  savedPendingInstall,
-  savedTheme,
-  savedZoom,
-  setPendingInstall,
-  writeSetting,
-} from './main/prefs';
+export { readSetting, savedIcon, savedTheme, savedZoom, writeSetting } from './main/prefs';
 export { applyTheme } from './main/system';
 export { settingsSearch } from './main/search';
 export { notifyRunFinished } from './main/task-notify';

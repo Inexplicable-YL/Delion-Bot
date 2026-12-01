@@ -9,7 +9,7 @@ import {
   readOfficeExportLink,
   writeOfficeExportLink,
   type OfficeExportLink,
-} from '../../../../src/modules/document/main/office-links';
+} from '../../../../src/modules/workspace/main/office-links';
 
 vi.mock('electron', () => ({ app: { getPath: vi.fn(() => tmpdir()) } }));
 

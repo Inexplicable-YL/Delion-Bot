@@ -35,6 +35,14 @@ export function imageMimeOf(name: string): string | undefined {
   return imageMime[extensionOf(name)];
 }
 
+export type OfficeZipKind = 'docx' | 'pptx' | 'xlsx';
+
+export const officeZipMime: Record<OfficeZipKind, string> = {
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+};
+
 export function isHtmlFile(name: string): boolean {
   const extension = extensionOf(name);
   return extension === '.html' || extension === '.htm';
@@ -71,4 +79,25 @@ export function opensInEditor(name: string): boolean {
 
 export function fileFormatOf(name: string, head: Uint8Array, truncated = false): FileFormat {
   return formatByName(name) ?? (isTextContent(head, truncated) ? 'text' : 'binary');
+}
+
+export interface OfficeExportInfo {
+  previewUrl: string;
+  title: string;
+  stale: boolean;
+}
+
+export interface DocumentContent {
+  title: string;
+  format: FileFormat | 'html';
+  text?: string;
+  readOnly?: boolean;
+  truncated?: boolean;
+  bytes?: Uint8Array;
+  previewUrl?: string;
+  mime?: string;
+  url?: string;
+  updatedAt?: string | null;
+  revision?: string;
+  office?: { export?: OfficeExportInfo };
 }

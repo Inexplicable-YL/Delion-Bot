@@ -17,6 +17,7 @@ vi.mock('../../../../src/core/remote/operations', async (importOriginal) => ({
 
 import {
   withinRemoteRoot,
+  registerRemoteProjectCleanup,
   removeRemote,
   listRemotes,
 } from '../../../../src/modules/remotes/main/api';
@@ -32,6 +33,8 @@ import {
   workspaceProjects,
 } from '../../../../src/modules/workspace/main/api';
 import { provideTestHostPorts } from '../../../core/host-mock';
+
+registerRemoteProjectCleanup(removeWorkspaceEntry);
 
 const remoteId = '11111111-1111-4111-8111-111111111111';
 

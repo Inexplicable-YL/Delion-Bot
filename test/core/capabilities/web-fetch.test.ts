@@ -7,13 +7,13 @@ import { fetchWebPage } from '../../../src/core/capabilities/web-fetch';
 import {
   prepareDocumentFile,
   releaseDocumentResource,
-} from '../../../src/modules/workspace/main/resources';
+} from '../../../src/modules/document/main/resource-job';
 import { provideTestHostPorts } from '../host-mock';
 import { registerDocumentReader } from '../../../src/core/capabilities/documents';
 
 const profile = vi.hoisted(() => ({ root: '' }));
 profile.root = mkdtempSync(join(tmpdir(), 'delion-web-document-'));
-vi.mock('../../../src/modules/document', () => ({
+vi.mock('../../../src/modules/document/main/reader-runtime', () => ({
   DOCUMENT_SKILL: 'document-reading',
   assertDocumentDependency: vi.fn(),
   documentPython: () => 'component/python.exe',

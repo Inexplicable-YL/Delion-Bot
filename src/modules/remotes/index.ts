@@ -17,6 +17,7 @@ import {
   targetOf,
 } from './main/api';
 
+export { registerRemoteProjectCleanup } from './main/api';
 export { remoteById, remoteJoin, targetOf, withinRemoteRoot } from './main/api';
 export { readRemoteDocument, remoteDocumentMime } from './main/documents';
 export {

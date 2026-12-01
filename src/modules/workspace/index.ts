@@ -11,6 +11,7 @@ import {
   openRemoteFile,
   openRemotePort,
   readRemoteDocument,
+  registerRemoteProjectCleanup,
   remotePortsState,
 } from '../remotes';
 import { resourceRefSchema, workspaceContract } from './contract';
@@ -20,7 +21,6 @@ import {
   downloadFile,
   downloadFiles,
   downloadRemote,
-  exportOfficePdfOf,
   listRemote,
   openFile,
   openLocal,
@@ -83,14 +83,13 @@ export {
   resourceDomain,
   workspaceResourceResolver,
 } from './main/read-resource';
+export { readWorkspaceResource, withResourceFile, type ResourceContent } from './main/resources';
 export {
-  prepareDocumentFile,
-  prepareDocumentResource,
-  readWorkspaceResource,
-  releaseDocumentResource,
-  withResourceFile,
-  type ResourceContent,
-} from './main/resources';
+  officeExportPreviewInfo,
+  readOfficeExportLink,
+  writeOfficeExportLink,
+  type OfficeExportLink,
+} from './main/office-links';
 export { attachContextMenu } from './main/context-menu';
 export { availablePath, diskName } from './main/disk-name';
 export { localFileFormat, textRevision } from './main/files';
@@ -131,7 +130,6 @@ export const workspaceModule = defineModule({
     projectBranch: projectGitBranch,
     projectBranches: projectGitBranches,
     switchProjectBranch: ({ id, branch }) => projectGitCheckout(id, branch),
-    exportOfficePdf: exportOfficePdfOf,
     openResourceFile: (ref) => openResourceFile(resourceRefSchema.parse(ref)),
     importFiles: async (parentId) => {
       const paths = await pickImportFiles();
@@ -188,6 +186,7 @@ export const workspaceModule = defineModule({
     });
     registerSearchProvider(projectSearch);
     registerSearchProvider(chatSearch);
+    registerRemoteProjectCleanup(removeWorkspaceEntry);
     onRemoteChange((path) => emit(workspaceContract, 'remoteChange', path));
   },
 });
