@@ -14,13 +14,10 @@ import { useChatDrafts } from '../../../chat/view';
 import {
   chatStorageSessionId,
   DownloadFileButton,
-  isChatStoragePath,
   useWorkspaceStore,
   workspaceClient,
-  workspaceEntryPath,
 } from '../../../workspace/view';
 import {
-  DocumentToolbar,
   DocumentToolbarButton,
   DocumentToolbarDivider,
   type DocumentFind,
@@ -33,6 +30,7 @@ import {
   type MarkdownPreviewSelection,
 } from '../render/MarkdownPreview';
 import { useNoteDraftSource } from '../edit/DraftSource';
+import { DocumentToolbarBar } from './DocumentToolbarBar';
 import { parseDocumentTabId } from './tab-id';
 import { lineSeparatorOf, MarkdownEditor, replaceDocument } from '../edit/MarkdownEditor';
 import { selectionFormat, type MarkdownFormatEditor } from '../edit/markdown-format';
@@ -74,7 +72,6 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const scrollKey = `${tabId}:${groupId}`;
   const source = useNoteDraftSource();
   const draft = useNoteDrafts((state) => (entryId === null ? undefined : state.drafts[entryId]));
-  const entries = useWorkspaceStore((state) => state.workspace.entries);
   const directory = useWorkspaceStore((state) => state.workspace.directory);
   const [failure, setFailure] = useState<{ entryId: string; message: string } | null>(null);
   const error = failure && failure.entryId === entryId ? failure.message : null;
@@ -163,7 +160,6 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
         </Button>
       </section>
     );
-  const path = workspaceEntryPath(entries, entryId);
   const markdown = draft.content.format === 'markdown';
   const readOnly = draft.content.readOnly === true;
   const dirty = draft.text !== draft.saved;
@@ -171,16 +167,6 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
     setSelection(null);
     setPreviewHistory(emptyPreviewHistory);
     reload(entryId);
-  };
-  const openInFolder = () => {
-    if (window.delionBot)
-      void workspaceClient.openLocal(entryId).catch((cause) =>
-        showToast({
-          variant: 'error',
-          title: '打开所在文件夹失败',
-          description: errorMessage(cause),
-        }),
-      );
   };
 
   const mode = savedMode ?? (markdown && draft.text.trim() ? 'live' : 'source');
@@ -332,10 +318,11 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   );
   const toolbar = (controls?: ReactNode, find?: DocumentFind) => (
     <>
-      <DocumentToolbar
+      <DocumentToolbarBar
+        content={draft.content}
+        entryId={entryId}
         find={find}
         controls={markdown || !readOnly ? controls : undefined}
-        path={path.length ? path : [draft.content.title]}
         mode={mode}
         onModeChange={
           markdown
@@ -346,11 +333,6 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
             : undefined
         }
         previewLabel="预览 Markdown"
-        onOpenInFolder={
-          parseRemoteNodeId(entryId) || isChatStoragePath(directory, entryId)
-            ? undefined
-            : openInFolder
-        }
         actions={
           markdown ? (
             <ExportMenu

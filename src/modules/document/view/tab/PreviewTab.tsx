@@ -3,22 +3,12 @@ import { useQuery } from '@tanstack/react-query';
 
 import { Button } from '../../../../ui/Button';
 import { Card } from '../../../../ui/Card';
-import {
-  DocumentToolbar,
-  type DocumentFind,
-  type DocumentMode,
-} from '../../../../ui/DocumentToolbar';
+import { type DocumentFind, type DocumentMode } from '../../../../ui/DocumentToolbar';
 import { useRootFontSize } from '../../../../ui/root-font-size';
 import { sanitizeHtml, sanitizeHtmlWithAssets } from '../render/sanitize-html';
 import { showToast } from '../../../../ui/Toast';
-import { parseRemoteNodeId, type TabId } from '../../../workspace/contract';
-import {
-  DownloadFileButton,
-  isChatStoragePath,
-  useWorkspaceStore,
-  workspaceClient,
-  workspaceEntryPath,
-} from '../../../workspace/view';
+import type { TabId } from '../../../workspace/contract';
+import { DownloadFileButton } from '../../../workspace/view';
 import { CodeViewer } from '../viewers/CodeViewer';
 import { findKeyOf } from '../find/find';
 import { useContentLoader, type LoadedDocument } from './Loader';
@@ -29,6 +19,7 @@ import {
   rememberDocumentScroll,
   useDocumentView,
 } from './view-state';
+import { DocumentToolbarBar } from './DocumentToolbarBar';
 import { parseDocumentTabId } from './tab-id';
 import { Spinner } from '../../../../ui/Spinner';
 import { errorMessage } from '../../../../core/protocol/contract';
@@ -67,8 +58,6 @@ export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }
   const rootSize = useRootFontSize();
   const target = parseDocumentTabId(tabId);
   const entryId = target && 'entryId' in target ? target.entryId : null;
-  const entries = useWorkspaceStore((state) => state.workspace.entries);
-  const directory = useWorkspaceStore((state) => state.workspace.directory);
   const htmlMode = useDocumentView((state) => state.modes[tabId] ?? 'live');
   const query = useQuery({
     queryKey: ['preview', tabId, rootSize],
@@ -139,20 +128,6 @@ export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }
     );
 
   const branch = previewBranchOf(doc);
-  const path = entryId ? workspaceEntryPath(entries, entryId) : [];
-  const openInFolder =
-    entryId && !parseRemoteNodeId(entryId) && !isChatStoragePath(directory, entryId)
-      ? () => {
-          if (window.delionBot)
-            void workspaceClient.openLocal(entryId).catch((cause) =>
-              showToast({
-                variant: 'error',
-                title: '打开所在文件夹失败',
-                description: errorMessage(cause),
-              }),
-            );
-        }
-      : undefined;
   const SourceDocument = doc.source?.document;
   const exported = content.office?.export;
   const bytes = content.bytes;
@@ -162,15 +137,15 @@ export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }
     loader.onExported?.(tabId);
   };
   const toolbar = (controls?: ReactNode, find?: DocumentFind) => (
-    <DocumentToolbar
+    <DocumentToolbarBar
+      content={content}
+      entryId={entryId}
       find={find}
-      path={path.length ? path : [content.title]}
       {...(branch === 'html' && {
         mode: htmlMode,
         onModeChange: (mode: DocumentMode) => rememberDocumentMode(tabId, mode),
         previewLabel: '返回安全预览',
       })}
-      onOpenInFolder={openInFolder}
       onReload={load}
       controls={controls}
       actions={entryId ? <DownloadFileButton entryId={entryId} /> : undefined}
