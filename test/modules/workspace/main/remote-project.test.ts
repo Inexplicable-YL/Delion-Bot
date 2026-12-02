@@ -23,15 +23,17 @@ import {
 } from '../../../../src/modules/remotes/main/api';
 import {
   createWorkspaceEntry,
-  entry,
-  getWorkspaceState,
-  importRemoteProject,
   projectDirectory,
-  remoteProjectOf,
   removeWorkspaceEntry,
   updateWorkspaceEntry,
+} from '../../../../src/modules/workspace/main/entries';
+import { entry } from '../../../../src/modules/workspace/main/entry';
+import {
+  importRemoteProject,
+  remoteProjectOf,
   workspaceProjects,
-} from '../../../../src/modules/workspace/main/api';
+} from '../../../../src/modules/workspace/main/remote-projects';
+import { workspaceEntries } from '../../../../src/modules/workspace/main/local-tree';
 import { provideTestHostPorts } from '../../../core/host-mock';
 
 registerRemoteProjectCleanup(removeWorkspaceEntry);
@@ -155,7 +157,7 @@ describe('远程条目的本地入口', () => {
       )
       .run(crypto.randomUUID(), created.id, '', 'now', 'now');
     await removeWorkspaceEntry(created.id);
-    expect(getWorkspaceState().entries.some((item) => item.id === created.id)).toBe(false);
+    expect((await workspaceEntries()).some((item) => item.id === created.id)).toBe(false);
     expect(state.db!.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 0 });
     const reborn = await importRemoteProject(remoteId, '/root/proj');
     expect(reborn.id).not.toBe(created.id);
@@ -170,7 +172,7 @@ describe('远程条目的本地入口', () => {
       .run(crypto.randomUUID(), created.id, '', 'now', 'now');
     await removeRemote(remoteId);
     expect(listRemotes()).toEqual([]);
-    expect(getWorkspaceState().entries.some((item) => item.id === created.id)).toBe(false);
+    expect((await workspaceEntries()).some((item) => item.id === created.id)).toBe(false);
     expect(state.db!.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 0 });
   });
 });

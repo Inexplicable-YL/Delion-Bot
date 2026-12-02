@@ -7,20 +7,22 @@ import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 const profile = vi.hoisted(() => ({ root: '' }));
 profile.root = mkdtempSync(join(tmpdir(), 'delion-document-resource-'));
 vi.mock('electron', () => ({ app: { getPath: () => profile.root } }));
-vi.mock('../../../../src/modules/workspace/main/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../../src/modules/workspace/main/api')>()),
-  workspaceFilePath: vi.fn(),
-  importWorkspaceFiles: vi.fn(),
+vi.mock('../../../../src/modules/workspace/main/entry', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/modules/workspace/main/entry')>()),
   entry: vi.fn(),
+}));
+vi.mock('../../../../src/modules/workspace/main/documents', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/modules/workspace/main/documents')>()),
+  workspaceFilePath: vi.fn(),
   readWorkspaceEntry: vi.fn(() => {
     throw new Error('GUI preview must not be called');
   }),
 }));
+import { entry } from '../../../../src/modules/workspace/main/entry';
 import {
-  entry,
   readWorkspaceEntry,
   workspaceFilePath,
-} from '../../../../src/modules/workspace/main/api';
+} from '../../../../src/modules/workspace/main/documents';
 import {
   resourceDomain,
   workspaceResourceResolver,

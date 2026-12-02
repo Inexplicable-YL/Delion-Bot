@@ -37,16 +37,14 @@ import {
 import { workspaceDomain } from './main/agent';
 import {
   createWorkspaceEntry,
-  importRemoteProject,
   importWorkspaceFiles,
   linkProjectFolder,
-  readWorkspaceEntry,
   removeWorkspaceEntry,
-  saveNoteImage,
-  saveWorkspaceNote,
   updateWorkspaceEntry,
-  workspaceRootDirectory,
-} from './main/api';
+} from './main/entries';
+import { importRemoteProject } from './main/remote-projects';
+import { readWorkspaceEntry, saveNoteImage, saveWorkspaceNote } from './main/documents';
+import { workspaceRootDirectory } from './main/storage';
 import { loadWorkspaceLayout, saveWorkspaceLayout } from './main/layout';
 import { readHtmlAsset } from './main/html-assets';
 import { listLocalDirectory, localEntryAncestors, searchLocalWorkspace } from './main/local-tree';
@@ -57,20 +55,21 @@ import { openResourceFile } from './main/resources';
 
 export {
   createWorkspaceEntry,
-  entry,
-  getWorkspaceState,
-  idSchema,
-  importRemoteProject,
   importWorkspaceFiles,
   projectLocation,
-  readWorkspaceEntry,
-  remoteProjectOf,
   removeWorkspaceEntry,
-  saveWorkspaceNote,
   updateWorkspaceEntry,
-  workspaceFilePath,
-  workspaceProjects,
-} from './main/api';
+} from './main/entries';
+export {
+  listLocalDirectory,
+  localEntryAncestors,
+  searchLocalWorkspace,
+  workspaceEntries,
+} from './main/local-tree';
+export { entry, entryLocalPath } from './main/entry';
+export { idSchema } from './main/fields';
+export { importRemoteProject, remoteProjectOf, workspaceProjects } from './main/remote-projects';
+export { readWorkspaceEntry, saveWorkspaceNote, workspaceFilePath } from './main/documents';
 export {
   documentHint,
   readDocument,

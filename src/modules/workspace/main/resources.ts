@@ -2,7 +2,9 @@ import { readFile, stat } from 'node:fs/promises';
 import { z } from 'zod';
 import { resourceRefSchema, type ResourceRef, workspaceEntryIdSchema } from '../contract';
 import { resourceResolver } from '../../../core/capabilities/resources';
-import { entry, importWorkspaceFiles, workspaceFilePath } from './api';
+import { entry } from './entry';
+import { importWorkspaceFiles } from './entries';
+import { workspaceFilePath } from './documents';
 import { localFileFormat, textRevision } from './files';
 import {
   TEXT_PREVIEW_MAX_BYTES,

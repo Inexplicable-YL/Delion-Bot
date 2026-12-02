@@ -6,7 +6,8 @@ import { Readable } from 'node:stream';
 import { officeZipMime } from '../../../core/protocol/files';
 import { remoteById, remoteDocumentMime, targetOf, withinRemoteRoot } from '../../remotes';
 import { readRemoteRange, statRemoteFile } from '../../../core/remote/operations';
-import { projectLocation, resolveWorkspaceAsset, workspacePreviewPath } from './api';
+import { projectLocation } from './entries';
+import { resolveWorkspaceAsset, workspacePreviewPath } from './documents';
 
 const previewScheme = 'delion-resource';
 

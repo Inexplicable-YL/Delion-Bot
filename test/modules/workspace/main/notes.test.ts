@@ -24,15 +24,18 @@ import { chatFileTimeline } from '../../../../src/core/agent/session/files';
 import {
   createWorkspaceEntry,
   linkProjectFolder,
-  readWorkspaceEntry,
   removeWorkspaceEntry,
+  updateWorkspaceEntry,
+} from '../../../../src/modules/workspace/main/entries';
+import { entry } from '../../../../src/modules/workspace/main/entry';
+import {
+  readWorkspaceEntry,
   resolveWorkspaceAsset,
   saveNoteImage,
   saveWorkspaceNote,
-  updateWorkspaceEntry,
-  getWorkspaceState,
-  entry,
-} from '../../../../src/modules/workspace/main/api';
+} from '../../../../src/modules/workspace/main/documents';
+import { workspaceEntries } from '../../../../src/modules/workspace/main/local-tree';
+import { prepareStorage } from '../../../../src/modules/workspace/main/storage';
 import { readHtmlAsset } from '../../../../src/modules/workspace/main/html-assets';
 import { provideTestHostPorts } from '../../../core/host-mock';
 import {
@@ -243,7 +246,7 @@ describe('磁盘工作区', () => {
     mkdirSync(folder);
     const path = join(folder, 'shell.md');
     writeFileSync(path, '# shell');
-    expect(getWorkspaceState().entries.find((item) => item.id === path)).toMatchObject({
+    expect((await workspaceEntries()).find((item) => item.id === path)).toMatchObject({
       parentId: folder,
       kind: 'file',
     });
@@ -355,7 +358,7 @@ describe('移动中断后的恢复', () => {
     const to = join(localPathOf(project.id), '新位置');
     mkdirSync(to);
     pending(from, to);
-    expect(() => getWorkspaceState()).not.toThrow();
+    expect(() => prepareStorage()).not.toThrow();
     expect(pendingMove()).toBeUndefined();
   });
 
@@ -364,7 +367,7 @@ describe('移动中断后的恢复', () => {
     const from = join(localPathOf(project.id), '旧位置');
     mkdirSync(from);
     pending(from, join(localPathOf(project.id), '新位置'));
-    getWorkspaceState();
+    prepareStorage();
     expect(pendingMove()).toBeUndefined();
     expect(existsSync(from)).toBe(true);
   });
@@ -376,7 +379,7 @@ describe('移动中断后的恢复', () => {
     mkdirSync(from);
     mkdirSync(to);
     pending(from, to);
-    expect(() => getWorkspaceState()).toThrow(/文件移动尚未恢复/);
+    expect(() => prepareStorage()).toThrow(/文件移动尚未恢复/);
   });
 });
 
@@ -595,7 +598,7 @@ describe('导入已有文件夹作为项目', () => {
     writeFileSync(join(external(), 'README.md'), '# 我的代码');
   });
 
-  it('目录留在原处，登记为项目并连同子文件出现在工作区状态里', () => {
+  it('目录留在原处，登记为项目并连同子文件出现在工作区状态里', async () => {
     const project = linkProjectFolder(external());
     expect(project).toMatchObject({
       name: '我的代码',
@@ -607,7 +610,7 @@ describe('导入已有文件夹作为项目', () => {
     expect(
       db.prepare('SELECT local_path AS path FROM workspace_entries WHERE id=?').get(project.id),
     ).toEqual({ path: external() });
-    const entries = getWorkspaceState().entries;
+    const entries = await workspaceEntries();
     expect(entries.find((item) => item.id === project.id)).toMatchObject({ kind: 'project' });
     expect(entries.find((item) => item.id === join(external(), 'README.md'))).toMatchObject({
       parentId: project.id,

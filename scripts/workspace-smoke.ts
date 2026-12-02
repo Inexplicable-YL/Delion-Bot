@@ -16,13 +16,14 @@ import { electronPorts } from '../src/app/main/host-electron';
 import { closeDatabase, getDatabase } from '../src/app/main/database';
 import {
   createWorkspaceEntry,
-  getWorkspaceState,
+  entry,
   importWorkspaceFiles,
   readWorkspaceEntry,
   registerPreviewProtocol,
   registerPreviewScheme,
   saveWorkspaceNote,
   updateWorkspaceEntry,
+  workspaceEntries,
   workspaceModule,
 } from '../src/modules/workspace';
 import { registerModuleIpc } from '../src/app/main/ipc';
@@ -136,10 +137,7 @@ app
     );
     assert.equal((await readWorkspaceEntry(imported!.id)).text, '原文件');
     const promoted = updateWorkspaceEntry(folder.id, { kind: 'project' });
-    assert.equal(
-      getWorkspaceState().entries.find((entry) => entry.id === promoted.id)?.kind,
-      'project',
-    );
+    assert.equal(entry(promoted.id).kind, 'project');
     assert.throws(() => updateWorkspaceEntry(folder.id, { parentId: child.id }), /子文件夹/);
     const note = createWorkspaceEntry({
       name: '笔记.md',
@@ -195,7 +193,7 @@ app
     );
     renameSync(moveFrom, moveTo);
     closeDatabase();
-    getWorkspaceState();
+    await workspaceEntries();
     assert(existsSync(join(moveTo, '笔记 (2).md')));
     assert.throws(
       () => createWorkspaceEntry({ name: '../CON', kind: 'file', parentId: folder.id }),

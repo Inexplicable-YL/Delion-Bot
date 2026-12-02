@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { remoteById } from '../../remotes';
 import { workspaceEntryIdSchema } from '../contract';
 import { hostPorts } from '../../../core/ports';
-import { projectDirectory, remoteProjectOf } from './api';
+import { projectDirectory } from './entries';
+import { remoteProjectOf } from './remote-projects';
 
 const remoteSshHint =
   '远端项目还需在 VS Code 中安装 Remote - SSH 扩展，并把该主机配置进 ssh config。';

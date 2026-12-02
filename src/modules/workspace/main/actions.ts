@@ -1,4 +1,8 @@
-import { prepareStorage, entry, projectLocation, remoteProjectOf, workspaceFilePath } from './api';
+import { entry } from './entry';
+import { prepareStorage } from './storage';
+import { projectLocation } from './entries';
+import { remoteProjectOf } from './remote-projects';
+import { workspaceFilePath } from './documents';
 import {
   downloadRemoteFile,
   remoteById,

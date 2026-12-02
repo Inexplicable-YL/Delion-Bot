@@ -2,7 +2,9 @@ import { mkdir, readdir, stat } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { basename, dirname, join, relative, resolve, isAbsolute, sep } from 'node:path';
 import { hostPorts } from '../../../core/ports';
-import { entry, prepareStorage, remoteProjectOf } from './api';
+import { entry } from './entry';
+import { prepareStorage } from './storage';
+import { remoteProjectOf } from './remote-projects';
 import { hiddenWorkspaceNames, type WorkspaceEntry, type WorkspaceState } from '../contract';
 
 function storedEntries(): WorkspaceEntry[] {
@@ -181,11 +183,11 @@ export async function getLocalWorkspaceState(): Promise<WorkspaceState> {
   };
 }
 
-export async function searchLocalWorkspace(
+async function walkWorkspace(
   rootId: string | null,
   query: string,
   signal?: AbortSignal,
-): Promise<WorkspaceEntry[]> {
+): Promise<{ found: WorkspaceEntry[]; roots: WorkspaceEntry[]; stored: WorkspaceEntry[] }> {
   const stored = storedEntries();
   const roots = rootId ? [entry(rootId)] : (await getLocalWorkspaceState()).entries;
   const found = new Map<string, WorkspaceEntry>();
@@ -193,15 +195,16 @@ export async function searchLocalWorkspace(
   const pending = roots.map((item) => ({ item, ancestors: [] as WorkspaceEntry[] }));
   const needle = query.toLocaleLowerCase();
   while (pending.length) {
-    if (signal?.aborted) return [];
+    if (signal?.aborted) return { found: [], roots, stored };
     const { item, ancestors } = pending.pop()!;
-    if (seen.has(item.id) || item.remoteId || hiddenWorkspaceNames.has(item.name)) continue;
+    if (seen.has(item.id) || hiddenWorkspaceNames.has(item.name)) continue;
     seen.add(item.id);
     if (item.name.toLocaleLowerCase().includes(needle)) {
       for (const parent of ancestors) found.set(parent.id, parent);
       found.set(item.id, item);
     }
     if (
+      item.remoteId ||
       !item.path ||
       !['folder', 'project'].includes(item.kind) ||
       ['.git', 'node_modules'].includes(item.name)
@@ -214,7 +217,19 @@ export async function searchLocalWorkspace(
       if (!['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
     }
   }
-  const results = [...found.values()];
+  return { found: [...found.values()], roots, stored };
+}
+
+export async function workspaceEntries(): Promise<WorkspaceEntry[]> {
+  return (await walkWorkspace(null, '')).found;
+}
+
+export async function searchLocalWorkspace(
+  rootId: string | null,
+  query: string,
+  signal?: AbortSignal,
+): Promise<WorkspaceEntry[]> {
+  const { found: results, roots, stored } = await walkWorkspace(rootId, query, signal);
   if (!query.trim()) return results;
   const directories = rootId
     ? roots
