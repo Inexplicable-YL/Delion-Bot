@@ -10,6 +10,7 @@ import {
 import { LanguageDescription, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import {
+  getChunks,
   getOriginalDoc,
   MergeView,
   originalDocChangeEffect,
@@ -21,10 +22,13 @@ import {
   Compartment,
   EditorState,
   Facet,
+  RangeSet,
+  StateField,
   Transaction,
   type Extension,
+  type Text,
 } from '@codemirror/state';
-import { EditorView, keymap, lineNumbers } from '@codemirror/view';
+import { EditorView, gutterLineClass, GutterMarker, keymap, lineNumbers } from '@codemirror/view';
 import {
   codeHighlightStyle,
   codeIndentGuides,
@@ -40,9 +44,14 @@ import {
   type FindTarget,
 } from '../../../document/view';
 import { basenameOf } from '../file-paths';
-import { revertGutter } from './revert-gutter';
+import { contextExpanded, diffGutter, foldsChanged } from './diff-gutter';
 
-export type DiffEditorState = { canUndo: boolean; canRedo: boolean; findTarget: FindTarget };
+export type DiffEditorState = {
+  canUndo: boolean;
+  canRedo: boolean;
+  contextExpanded: boolean;
+  findTarget: FindTarget;
+};
 
 type DiffCallbacks = {
   onChange?: (text: string, undoRedo?: true) => void;
@@ -58,16 +67,48 @@ const languageConf = new Compartment();
 const wrappingConf = new Compartment();
 const unifiedConf = new Compartment();
 const externalSync = Annotation.define<boolean>();
-const collapse = { margin: 3, minSize: 4 };
 
 const normalized = (text: string) => text.replace(/\r\n?/g, '\n');
 
-const unified = (original: string, expanded: boolean) =>
-  unifiedMergeView({
-    original,
-    mergeControls: false,
-    collapseUnchanged: expanded ? undefined : collapse,
-  });
+const unified = (original: string | Text) =>
+  unifiedMergeView({ original, mergeControls: false, gutter: false });
+
+class SignMarker extends GutterMarker {
+  constructor(override readonly elementClass: string) {
+    super();
+  }
+}
+
+const insertedSign = new SignMarker('cm-diffInserted');
+const removedSign = new SignMarker('cm-diffRemoved');
+
+function changeSigns(state: EditorState) {
+  const info = getChunks(state);
+  if (!info) return RangeSet.empty;
+  const original = info.side === 'a';
+  const marker = original ? removedSign : insertedSign;
+  const ranges = [];
+  for (const chunk of info.chunks) {
+    const end = Math.min(original ? chunk.toA : chunk.toB, state.doc.length + 1);
+    for (let position = original ? chunk.fromA : chunk.fromB; position < end;) {
+      const line = state.doc.lineAt(position);
+      ranges.push(marker.range(line.from));
+      position = line.to + 1;
+    }
+  }
+  return RangeSet.of(ranges);
+}
+
+const diffSigns = StateField.define<RangeSet<GutterMarker>>({
+  create: changeSigns,
+  update: (signs, transaction) =>
+    getChunks(transaction.state)?.chunks === getChunks(transaction.startState)?.chunks
+      ? signs
+      : changeSigns(transaction.state),
+  provide: (field) => gutterLineClass.from(field),
+});
+
+const signWidth = `calc(${codeLayout.lineNumberPaddingEnd}rem + 1ch)`;
 
 const diffTheme = EditorView.theme({
   '&': { fontSize: `${codeLayout.fontSize}rem`, backgroundColor: 'transparent' },
@@ -78,7 +119,8 @@ const diffTheme = EditorView.theme({
   },
   '.cm-content': {
     caretColor: 'var(--syntax-caret)',
-    paddingBlock: `${codeLayout.contentBlockPadding}px`,
+    paddingTop: '0',
+    paddingBottom: `calc(${codeLayout.inset}rem + ${codeLayout.contentBlockPadding}px)`,
     paddingRight: `${codeLayout.inset}rem`,
   },
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--syntax-caret)' },
@@ -86,12 +128,20 @@ const diffTheme = EditorView.theme({
     border: 'none',
     backgroundColor: 'var(--workbench-surface, var(--page))',
     color: 'var(--ink-3)',
-    paddingLeft: `${codeLayout.inset}rem`,
   },
   '.cm-lineNumbers .cm-gutterElement': {
+    position: 'relative',
     minWidth: codeLayout.lineNumberWidth,
-    padding: `0 ${codeLayout.lineNumberPaddingEnd}rem 0 ${codeLayout.lineNumberPaddingStart}rem`,
+    padding: `0 ${signWidth} 0 ${codeLayout.lineNumberPaddingStart}rem`,
   },
+  '.cm-lineNumbers .cm-diffInserted::after, .cm-lineNumbers .cm-diffRemoved::after': {
+    position: 'absolute',
+    insetInlineEnd: '0',
+    width: signWidth,
+    textAlign: 'center',
+  },
+  '.cm-lineNumbers .cm-diffInserted::after': { content: '"+"', color: 'var(--success)' },
+  '.cm-lineNumbers .cm-diffRemoved::after': { content: '"−"', color: 'var(--danger)' },
   '&.cm-merge-a.cm-editor .cm-changedLine, &.cm-editor .cm-deletedChunk': {
     backgroundColor: 'var(--diff-removed-line)',
   },
@@ -99,26 +149,19 @@ const diffTheme = EditorView.theme({
   '&.cm-merge-a.cm-editor .cm-line .cm-changedText, &.cm-editor .cm-content .cm-deletedChunk .cm-deletedText':
     { background: 'var(--diff-removed-word)' },
   '&.cm-merge-b.cm-editor .cm-line .cm-changedText': { background: 'var(--diff-added-word)' },
-  '&.cm-merge-a.cm-editor .cm-gutters .cm-changedLineGutter, &.cm-editor .cm-gutters .cm-deletedLineGutter':
-    { background: 'var(--danger)' },
-  '&.cm-merge-b.cm-editor .cm-gutters .cm-changedLineGutter': { background: 'var(--success)' },
-  '&.cm-editor .cm-content .cm-collapsedLines': {
-    color: 'var(--ink-2)',
-    background: 'var(--field)',
-  },
-  '&.cm-editor .cm-content .cm-collapsedLines:hover': {
-    color: 'var(--ink)',
-    background: 'var(--hover)',
+  '&.cm-editor .cm-content .cm-deletedChunk': { paddingLeft: '0' },
+  '&.cm-editor .cm-content .cm-mergeSpacer': {
+    backgroundImage:
+      'repeating-linear-gradient(-45deg, transparent 0 4px, var(--line-strong) 4px 5px)',
   },
 });
-
-const diffPhrases = EditorState.phrases.of({ '$ unchanged lines': '$ 个隐藏的行' });
 
 function reportState(view: EditorView, editable: boolean) {
   const { selection, focus, replace } = editorFindTarget(view);
   view.state.facet(diffCallbacks).onState({
     canUndo: undoDepth(view.state) > 0,
     canRedo: redoDepth(view.state) > 0,
+    contextExpanded: contextExpanded(view.state),
     findTarget: editable ? { selection, focus, replace } : { selection, focus },
   });
 }
@@ -127,7 +170,7 @@ type MountedDiff = {
   a: EditorView | null;
   b: EditorView;
   merge: MergeView | null;
-  options: { before: string; expanded: boolean; wordWrap: boolean };
+  options: { before: string; wordWrap: boolean };
 };
 
 export function MergeDiff({
@@ -136,7 +179,6 @@ export function MergeDiff({
   after,
   split,
   editable,
-  expanded,
   find,
   onChange,
   onSave,
@@ -149,7 +191,6 @@ export function MergeDiff({
   after: string;
   split: boolean;
   editable: boolean;
-  expanded: boolean;
   find: Parameters<typeof syncFind>[1];
   onChange?: DiffCallbacks['onChange'];
   onSave?: () => void;
@@ -164,11 +205,10 @@ export function MergeDiff({
     if (!element) return;
     const shared: Extension[] = [
       languageConf.of([]),
-      lineNumbers(),
+      diffSigns,
       codeIndentGuides,
       wrappingConf.of(wordWrap ? EditorView.lineWrapping : []),
       diffTheme,
-      diffPhrases,
       syntaxHighlighting(codeHighlightStyle),
       EditorView.contentAttributes.of({ spellcheck: 'false' }),
     ];
@@ -177,7 +217,7 @@ export function MergeDiff({
       EditorState.readOnly.of(!editable),
       callbacksConf.of(diffCallbacks.of(callbacks)),
       findHighlights,
-      ...(editable ? [history(), revertGutter] : []),
+      ...(editable ? [history()] : []),
       keymap.of([
         ...(editable
           ? [
@@ -209,7 +249,12 @@ export function MergeDiff({
           if (undoRedo) onChange?.(update.state.sliceDoc(), true);
           else onChange?.(update.state.sliceDoc());
         }
-        if (update.docChanged || update.selectionSet) reportState(update.view, editable);
+        if (
+          update.docChanged ||
+          update.selectionSet ||
+          foldsChanged(update.startState, update.state)
+        )
+          reportState(update.view, editable);
       }),
       EditorView.domEventHandlers({
         blur: (_, view) => {
@@ -223,10 +268,21 @@ export function MergeDiff({
     let merge: MergeView | null = null;
     if (split) {
       merge = new MergeView({
-        a: { doc: before, extensions: [...shared, EditorState.readOnly.of(true)] },
-        b: { doc: after, extensions: [...shared, ...current] },
+        a: {
+          doc: before,
+          extensions: [
+            diffGutter({ editable: false, split }),
+            lineNumbers(),
+            ...shared,
+            EditorState.readOnly.of(true),
+          ],
+        },
+        b: {
+          doc: after,
+          extensions: [diffGutter({ editable, split }), lineNumbers(), ...shared, ...current],
+        },
         parent: element,
-        collapseUnchanged: expanded ? undefined : collapse,
+        gutter: false,
       });
       merge.a.dom.parentElement!.style.flex = '0 0 var(--review-split)';
       a = merge.a;
@@ -236,11 +292,17 @@ export function MergeDiff({
         parent: element,
         state: EditorState.create({
           doc: after,
-          extensions: [...shared, ...current, unifiedConf.of(unified(before, expanded))],
+          extensions: [
+            diffGutter({ editable, split }),
+            lineNumbers(),
+            ...shared,
+            ...current,
+            unifiedConf.of(unified(before)),
+          ],
         }),
       });
     }
-    mounted.current = { a, b, merge, options: { before, expanded, wordWrap } };
+    mounted.current = { a, b, merge, options: { before, wordWrap } };
     editorRef.current = b;
     const scrollbars = connectCodeScrollbars(
       [a, b].flatMap((view) => (view ? [view.scrollDOM] : [])),
@@ -255,7 +317,13 @@ export function MergeDiff({
       ?.load()
       .then((support) => {
         if (destroyed) return;
-        for (const view of [a, b]) view?.dispatch({ effects: languageConf.reconfigure(support) });
+        if (a) a.dispatch({ effects: languageConf.reconfigure(support) });
+        b.dispatch({
+          effects: [
+            languageConf.reconfigure(support),
+            ...(a ? [] : [unifiedConf.reconfigure(unified(getOriginalDoc(b.state)))]),
+          ],
+        });
       });
     reportState(b, editable);
     return () => {
@@ -270,8 +338,8 @@ export function MergeDiff({
   const sync = (element: HTMLDivElement | null) => {
     const current = mounted.current;
     if (!element || !current) return;
-    const { a, b, merge, options } = current;
-    current.options = { before, expanded, wordWrap };
+    const { a, b, options } = current;
+    current.options = { before, wordWrap };
     if (b.state.facet(diffCallbacks) !== callbacks)
       b.dispatch({ effects: callbacksConf.reconfigure(diffCallbacks.of(callbacks)) });
     if (options.wordWrap !== wordWrap)
@@ -279,10 +347,6 @@ export function MergeDiff({
         view?.dispatch({
           effects: wrappingConf.reconfigure(wordWrap ? EditorView.lineWrapping : []),
         });
-    if (options.expanded !== expanded) {
-      if (merge) merge.reconfigure({ collapseUnchanged: expanded ? undefined : collapse });
-      else b.dispatch({ effects: unifiedConf.reconfigure(unified(before, expanded)) });
-    }
     if (options.before !== before) {
       if (a)
         a.dispatch({

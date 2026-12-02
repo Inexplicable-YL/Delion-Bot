@@ -33,7 +33,7 @@ import { Spinner } from '../../../../ui/Spinner';
 import { showToast } from '../../../../ui/Toast';
 import {
   CodeScrollbar,
-  CodeViewer,
+  DocumentEditor,
   documentFind,
   findKeyOf,
   ImagePreview,
@@ -47,7 +47,7 @@ import {
   workspaceClient,
 } from '../../../workspace/view';
 import type { FileChangeDetail } from '../../../../core/protocol/agent';
-import { imageMimeOf, isTextContent } from '../../../../core/protocol/files';
+import { formatByName, imageMimeOf, isTextContent } from '../../../../core/protocol/files';
 import { agentClient, reviewClient } from '../client';
 import { Centered } from '../Centered';
 import { projectChangesQuery } from '../queries';
@@ -60,6 +60,7 @@ import {
   type TimelineReviewTarget,
 } from './tab-id';
 import { basenameOf, STATUS_TEXT } from '../file-paths';
+import { toggleAllContext } from '../diff/diff-gutter';
 import { MergeDiff, type DiffEditorState } from '../diff/MergeDiff';
 import type { ChangeDirection, synchronizeMarkdownScroll } from '../diff/markdown-scroll';
 import { errorMessage } from '../../../../core/protocol/contract';
@@ -80,9 +81,11 @@ export function ReviewTab({ tabId, groupId }: { tabId: TabId; groupId: string })
         turnId={target.turnId}
       />
     );
-  if (target?.kind === 'snapshot') return <SnapshotFileReview target={target} />;
+  if (target?.kind === 'snapshot')
+    return <SnapshotFileReview groupId={groupId} tabId={tabId} target={target} />;
   if (isTimelineReview(target)) return <TimelineFileReview findKey={findKey} target={target} />;
-  if (target?.kind === 'project-snapshot') return <ProjectSnapshotReview target={target} />;
+  if (target?.kind === 'project-snapshot')
+    return <ProjectSnapshotReview groupId={groupId} tabId={tabId} target={target} />;
   if (target?.kind === 'commit')
     return <CommitReview hash={target.hash} projectId={target.projectId} />;
   if (target) return <ProjectFileReview findKey={findKey} target={target} />;
@@ -175,16 +178,31 @@ function TimelineFileReview({
 
 function SnapshotFileReview({
   target,
+  tabId,
+  groupId,
 }: {
   target: Extract<TimelineReviewTarget, { kind: 'snapshot' }>;
+  tabId: TabId;
+  groupId: string;
 }) {
   const { sessionId, path, eventId } = target;
+  const directory = useWorkspaceStore((state) => state.workspace.directory);
   const query = useQuery({
     queryKey: ['review', 'timeline-review', target],
     queryFn: () => reviewClient.readFileSnapshot({ sessionId, path, eventId }),
     staleTime: Infinity,
   });
-  return <SnapshotReview {...query} eventId={eventId} path={path} root />;
+  return (
+    <SnapshotReview
+      {...query}
+      entryId={chatStoragePath(directory, sessionId, path) ?? path}
+      eventId={eventId}
+      groupId={groupId}
+      path={path}
+      root
+      tabId={tabId}
+    />
+  );
 }
 
 function ProjectFileReview({
@@ -238,8 +256,12 @@ function ProjectFileReview({
 
 function ProjectSnapshotReview({
   target,
+  tabId,
+  groupId,
 }: {
   target: Extract<ProjectTimelineReviewTarget, { kind: 'project-snapshot' }>;
+  tabId: TabId;
+  groupId: string;
 }) {
   const { projectId, path, eventId } = target;
   const query = useQuery({
@@ -247,42 +269,74 @@ function ProjectSnapshotReview({
     queryFn: () => reviewClient.readProjectFileSnapshot({ projectId, path, eventId }),
     staleTime: Infinity,
   });
-  return <SnapshotReview {...query} eventId={eventId} path={path} root={false} />;
+  return (
+    <SnapshotReview
+      {...query}
+      entryId={path}
+      eventId={eventId}
+      groupId={groupId}
+      path={path}
+      root={false}
+      tabId={tabId}
+    />
+  );
 }
 
 function SnapshotReview({
   data,
   error,
   refetch,
+  entryId,
   eventId,
   path,
   root,
+  tabId,
+  groupId,
 }: {
   data: { bytes: Uint8Array | null; exists: boolean } | undefined;
   error: Error | null;
   refetch: () => unknown;
+  entryId: string;
   eventId: string;
   path: string;
   root: boolean;
+  tabId: TabId;
+  groupId: string;
 }) {
   if (!data || error) return <LoadState error={error} onReload={() => void refetch()} />;
   const { bytes, exists } = data;
   const mime = imageMimeOf(path);
   const name = basenameOf(path);
+  if (bytes && !mime && isTextContent(bytes)) {
+    const text = new TextDecoder().decode(bytes);
+    return (
+      <DocumentEditor
+        key={eventId}
+        tabId={tabId}
+        groupId={groupId}
+        entryId={entryId}
+        draft={{
+          content: {
+            title: name,
+            format: formatByName(name) === 'markdown' ? 'markdown' : 'text',
+            text,
+            readOnly: true,
+          },
+          text,
+          saved: text,
+          saving: false,
+          error: null,
+        }}
+        error={null}
+        onReload={() => void refetch()}
+        downloadable={false}
+      />
+    );
+  }
   let content: ReactNode;
   if (!bytes)
     content = <Centered>{exists ? '此版本未保存文件内容' : '此版本中文件已删除'}</Centered>;
   else if (mime) content = <ImagePreview key={eventId} bytes={bytes} mime={mime} title={name} />;
-  else if (isTextContent(bytes))
-    content = (
-      <CodeViewer
-        key={eventId}
-        filename={name}
-        value={new TextDecoder().decode(bytes)}
-        initialScroll={() => 0}
-        onScroll={() => {}}
-      />
-    );
   else content = <Centered>此文件格式无法预览</Centered>;
   return (
     <Shell label="历史文件">
@@ -475,7 +529,6 @@ function DiffReview({
 }) {
   const [layout, setLayout] = useState<DiffLayout>('auto');
   const [mode, setMode] = useState<DocumentMode>('live');
-  const [expanded, setExpanded] = useState(false);
   const [width, setWidth] = useState(0);
   const [splitRatio, setSplitRatio] = useState(0.5);
   const [editorState, setEditorState] = useState<DiffEditorState | null>(null);
@@ -548,7 +601,6 @@ function DiffReview({
           canPreview
             ? (next) => {
                 setMode(next);
-                setExpanded(false);
               }
             : undefined
         }
@@ -623,9 +675,13 @@ function DiffReview({
               </DocumentToolbarButton>
               {!preview && detail.before !== null && after !== null && (
                 <DocumentToolbarButton
-                  label={expanded ? '收起所有未修改的代码' : '展开所有未修改的代码'}
-                  aria-pressed={expanded}
-                  onClick={() => setExpanded(!expanded)}
+                  label={
+                    editorState?.contextExpanded ? '收起所有未修改的代码' : '展开所有未修改的代码'
+                  }
+                  aria-pressed={editorState?.contextExpanded ?? false}
+                  onClick={() => {
+                    if (editor.current) toggleAllContext(editor.current);
+                  }}
                 >
                   <ArrowsUpDownIcon />
                 </DocumentToolbarButton>
@@ -699,7 +755,6 @@ function DiffReview({
                 after={after ?? ''}
                 split={split}
                 editable={Boolean(file)}
-                expanded={expanded}
                 find={find?.resolved ?? null}
                 onChange={file?.onChange}
                 onSave={file?.onSave}

@@ -26,7 +26,7 @@ import {
   type MarkdownPreviewEditor,
   type MarkdownPreviewSelection,
 } from '../render/MarkdownPreview';
-import { useDocumentHost } from './DocumentHost';
+import { useDocumentHost, type DocumentDraft } from './DocumentHost';
 import { DocumentToolbarBar } from './DocumentToolbarBar';
 import { parseDocumentTabId } from './tab-id';
 import { lineSeparatorOf, MarkdownEditor, replaceDocument } from '../edit/MarkdownEditor';
@@ -66,23 +66,12 @@ const emptyPreviewHistory = { undo: [] as PreviewEdit[], redo: [] as PreviewEdit
 export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const target = parseDocumentTabId(tabId);
   const entryId = target && 'entryId' in target ? target.entryId : null;
-  const scrollKey = `${tabId}:${groupId}`;
   const host = useDocumentHost();
   const draft = useDocumentDrafts((state) =>
     entryId === null ? undefined : state.drafts[entryId],
   );
-  const directory = useWorkspaceStore((state) => state.workspace.directory);
   const [failure, setFailure] = useState<{ entryId: string; message: string } | null>(null);
   const error = failure && failure.entryId === entryId ? failure.message : null;
-  const [confirmReload, setConfirmReload] = useState(false);
-  const [selection, setSelection] = useState<MarkdownPreviewSelection | null>(null);
-  const previewEditor = useRef<MarkdownPreviewEditor | null>(null);
-  const formatToolbar = useRef<HTMLDivElement | null>(null);
-  const [previewHistory, setPreviewHistory] = useState(emptyPreviewHistory);
-  const savedMode = useDocumentView((state) => state.modes[entryId ?? '']);
-  const findKey = findKeyOf(groupId, tabId);
-  const findSession = useFindStore((state) => state.sessions[findKey]);
-  const findSearch = useFindStore((state) => state.search);
   const reload = (id: string) => {
     setFailure(null);
     void host
@@ -107,41 +96,76 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
 
   if (entryId === null)
     return (
-      <section
-        ref={attachDraft}
-        className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-ui-body text-ink-2"
-      >
+      <section className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-ui-body text-ink-2">
         无效的文档标签：{tabId}
       </section>
     );
-  if (!draft)
-    return (
-      <section
-        ref={attachDraft}
-        className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-ui-body text-ink-2"
-      >
-        {error ? (
-          <div role="alert" className="min-w-0">
-            <p className="break-words">{error}</p>
-            <Button variant="ghost" onClick={() => reload(entryId)}>
-              重试
-            </Button>
-          </div>
-        ) : (
-          <>
-            <Spinner className="mr-2" />
-            正在打开…
-          </>
-        )}
-      </section>
-    );
+  return (
+    <div ref={attachDraft} className="contents">
+      {draft ? (
+        <DocumentEditor
+          tabId={tabId}
+          groupId={groupId}
+          entryId={entryId}
+          draft={draft}
+          error={error}
+          onReload={() => reload(entryId)}
+          downloadable
+        />
+      ) : (
+        <section className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-ui-body text-ink-2">
+          {error ? (
+            <div role="alert" className="min-w-0">
+              <p className="break-words">{error}</p>
+              <Button variant="ghost" onClick={() => reload(entryId)}>
+                重试
+              </Button>
+            </div>
+          ) : (
+            <>
+              <Spinner className="mr-2" />
+              正在打开…
+            </>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
+
+export function DocumentEditor({
+  tabId,
+  groupId,
+  entryId,
+  draft,
+  error,
+  onReload,
+  downloadable,
+}: {
+  tabId: TabId;
+  groupId: string;
+  entryId: string;
+  draft: DocumentDraft;
+  error: string | null;
+  onReload: () => void;
+  downloadable: boolean;
+}) {
+  const scrollKey = `${tabId}:${groupId}`;
+  const host = useDocumentHost();
+  const directory = useWorkspaceStore((state) => state.workspace.directory);
+  const [confirmReload, setConfirmReload] = useState(false);
+  const [selection, setSelection] = useState<MarkdownPreviewSelection | null>(null);
+  const previewEditor = useRef<MarkdownPreviewEditor | null>(null);
+  const formatToolbar = useRef<HTMLDivElement | null>(null);
+  const [previewHistory, setPreviewHistory] = useState(emptyPreviewHistory);
+  const savedMode = useDocumentView((state) => state.modes[entryId]);
+  const findKey = findKeyOf(groupId, tabId);
+  const findSession = useFindStore((state) => state.sessions[findKey]);
+  const findSearch = useFindStore((state) => state.search);
 
   if (draft.content.format !== 'markdown' && draft.content.format !== 'text')
     return (
-      <section
-        ref={attachDraft}
-        className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-ui-body text-ink-2"
-      >
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-ui-body text-ink-2">
         <p>“{draft.content.title}”不是 UTF-8 文本，或超过 50 MB，无法在应用内打开。</p>
         <Button
           variant="secondary"
@@ -165,7 +189,7 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
   const runReload = () => {
     setSelection(null);
     setPreviewHistory(emptyPreviewHistory);
-    reload(entryId);
+    onReload();
   };
 
   const mode = savedMode ?? (markdown && draft.text.trim() ? 'live' : 'source');
@@ -292,21 +316,25 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
       >
         <DocumentDuplicateIcon />
       </DocumentToolbarButton>
-      <DocumentToolbarDivider />
-      <DocumentToolbarButton
-        label="撤销"
-        disabled={readOnly || !previewHistory.undo.length}
-        onClick={() => applyPreviewHistory('undo')}
-      >
-        <ArrowUturnLeftIcon />
-      </DocumentToolbarButton>
-      <DocumentToolbarButton
-        label="重做"
-        disabled={readOnly || !previewHistory.redo.length}
-        onClick={() => applyPreviewHistory('redo')}
-      >
-        <ArrowUturnRightIcon />
-      </DocumentToolbarButton>
+      {!readOnly && (
+        <>
+          <DocumentToolbarDivider />
+          <DocumentToolbarButton
+            label="撤销"
+            disabled={!previewHistory.undo.length}
+            onClick={() => applyPreviewHistory('undo')}
+          >
+            <ArrowUturnLeftIcon />
+          </DocumentToolbarButton>
+          <DocumentToolbarButton
+            label="重做"
+            disabled={!previewHistory.redo.length}
+            onClick={() => applyPreviewHistory('redo')}
+          >
+            <ArrowUturnRightIcon />
+          </DocumentToolbarButton>
+        </>
+      )}
     </>
   );
   const toolbar = (controls?: ReactNode, find?: DocumentFind) => (
@@ -334,7 +362,7 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
               resolveImage={(src) => host.resolveImage(entryId, src)}
             />
           ) : (
-            <DownloadFileButton entryId={entryId} />
+            downloadable && <DownloadFileButton entryId={entryId} />
           )
         }
         onReload={() => {
@@ -380,7 +408,6 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
 
   return (
     <section
-      ref={attachDraft}
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       aria-label={`文件：${draft.content.title}`}
       onKeyDown={(event) => {
@@ -479,7 +506,7 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
           key={markdown ? mode : 'code'}
           value={draft.text}
           filename={draft.content.title}
-          editorStateKey={`document:${entryId}:${groupId}:${markdown ? mode : 'code'}`}
+          editorStateKey={`${tabId}:${groupId}:${markdown ? mode : 'code'}`}
           findKey={findKey}
           initialScroll={() => documentScrollOf(scrollKey)}
           readOnly={readOnly}
@@ -490,7 +517,9 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
               setPreviewHistory(emptyPreviewHistory);
             host.edit(entryId, ...change);
           }}
-          onSave={() => void host.save(entryId)}
+          onSave={() => {
+            if (!readOnly) void host.save(entryId);
+          }}
           onScroll={(top) => rememberDocumentScroll(scrollKey, top)}
         />
       )}

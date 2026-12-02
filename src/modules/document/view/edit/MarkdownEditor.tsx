@@ -446,21 +446,25 @@ export function MarkdownEditor({
           <DocumentToolbarButton label="复制全文" onClick={copy}>
             <Copy />
           </DocumentToolbarButton>
-          <DocumentToolbarDivider />
-          <DocumentToolbarButton
-            label="撤销"
-            disabled={readOnly || !snapshot?.canUndo}
-            onClick={() => run(undo)}
-          >
-            <Undo />
-          </DocumentToolbarButton>
-          <DocumentToolbarButton
-            label="重做"
-            disabled={readOnly || !snapshot?.canRedo}
-            onClick={() => run(redo)}
-          >
-            <Redo />
-          </DocumentToolbarButton>
+          {!readOnly && (
+            <>
+              <DocumentToolbarDivider />
+              <DocumentToolbarButton
+                label="撤销"
+                disabled={!snapshot?.canUndo}
+                onClick={() => run(undo)}
+              >
+                <Undo />
+              </DocumentToolbarButton>
+              <DocumentToolbarButton
+                label="重做"
+                disabled={!snapshot?.canRedo}
+                onClick={() => run(redo)}
+              >
+                <Redo />
+              </DocumentToolbarButton>
+            </>
+          )}
         </>,
         find ? find.toolbar : undefined,
       )}
