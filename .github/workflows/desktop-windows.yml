@@ -37,15 +37,15 @@ jobs:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       DELION_REMOTE_HOST: ''
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         if: inputs.helper
         with:
           name: helper-linux-amd64
           path: vendor/delion-helper
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         if: inputs.helper
         with:
           name: helper-linux-arm64
@@ -63,7 +63,7 @@ jobs:
           cache: true
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: windows-build
           path: out
@@ -102,7 +102,7 @@ jobs:
       - name: Upload unsigned installer
         if: inputs.upload-installer
         id: upload-installer
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: unsigned-windows-installer
           path: dist/Delion-Bot-*-win-x64.exe
