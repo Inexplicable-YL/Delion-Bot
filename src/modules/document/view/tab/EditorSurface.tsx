@@ -29,6 +29,7 @@ import {
 import { useDocumentHost, type DocumentDraft } from './DocumentHost';
 import { DocumentToolbarBar } from './DocumentToolbarBar';
 import { parseDocumentTabId } from './tab-id';
+import { ReloadDraftButton } from './ReloadDraftButton';
 import { lineSeparatorOf, MarkdownEditor, replaceDocument } from '../edit/MarkdownEditor';
 import { selectionFormat, type MarkdownFormatEditor } from '../edit/markdown-format';
 import { SelectionToolbar } from '../edit/SelectionToolbar';
@@ -140,6 +141,7 @@ export function DocumentEditor({
   error,
   onRetry,
   downloadable,
+  sourceOnly = false,
 }: {
   tabId: TabId;
   groupId: string;
@@ -148,6 +150,7 @@ export function DocumentEditor({
   error: string | null;
   onRetry?: () => void;
   downloadable: boolean;
+  sourceOnly?: boolean;
 }) {
   const scrollKey = `${tabId}:${groupId}`;
   const host = useDocumentHost();
@@ -189,7 +192,9 @@ export function DocumentEditor({
     onRetry?.();
   };
 
-  const mode = savedMode ?? (markdown && draft.text.trim() ? 'live' : 'source');
+  const mode = sourceOnly
+    ? 'source'
+    : (savedMode ?? (markdown && draft.text.trim() ? 'live' : 'source'));
   const preview = markdown && mode === 'live';
   const previewScrollKey = `${scrollKey}:preview`;
   const recordPreviewEdit = (start: number, before: string, after: string) => {
@@ -343,7 +348,7 @@ export function DocumentEditor({
         controls={markdown || !readOnly ? controls : undefined}
         mode={mode}
         onModeChange={
-          markdown
+          markdown && !sourceOnly
             ? (next) => {
                 setSelection(null);
                 rememberDocumentMode(entryId, next);
@@ -352,7 +357,7 @@ export function DocumentEditor({
         }
         previewLabel="预览 Markdown"
         actions={
-          markdown ? (
+          markdown && !sourceOnly ? (
             <ExportMenu
               filename={draft.content.title}
               text={draft.text}
@@ -379,6 +384,9 @@ export function DocumentEditor({
               <button className="ml-3 underline" onClick={() => void host.save(entryId)}>
                 重试保存
               </button>
+              {onRetry && !draft.saving && draft.text !== draft.saved && (
+                <ReloadDraftButton onReload={retryRead} />
+              )}
               {host.saveAsNewNote && (
                 <button
                   className="ml-3 underline"

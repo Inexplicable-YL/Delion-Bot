@@ -6,19 +6,21 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DocumentContent } from '../../../../../src/modules/workspace/contract';
 import type { TabId } from '../../../../../src/core/protocol/workbench';
 
-const { read, delion } = vi.hoisted(() => {
+const { read, save, delion } = vi.hoisted(() => {
   const read = vi.fn<(id: string) => Promise<DocumentContent>>();
+  const save = vi.fn<() => Promise<string>>();
   const delion = {
     bridge: {
       invoke: (channel: string, input: never) => {
         if (channel === 'document:read') return read(input);
-        return Promise.resolve(channel === 'document:saveNote' ? 'r2' : null);
+        if (channel === 'document:saveNote') return save();
+        return Promise.resolve(null);
       },
       subscribe: () => () => {},
     },
   } as unknown as NonNullable<typeof window.delionBot>;
   window.delionBot = delion;
-  return { read, delion };
+  return { read, save, delion };
 });
 
 import { DocumentHostProvider } from '../../../../../src/modules/document/view/tab/DocumentHost';
@@ -48,6 +50,7 @@ beforeEach(() => {
   Range.prototype.getClientRects ??= () => Object.assign([], { item: () => null });
   Range.prototype.getBoundingClientRect ??= () => new DOMRect();
   read.mockResolvedValue({ title: 'a.ts', format: 'text', text: 'hello', revision: 'r1' });
+  save.mockResolvedValue('r2');
   window.delionBot = delion;
   host = document.createElement('div');
   document.body.append(host);
@@ -80,6 +83,33 @@ it('载入草稿后重新渲染不会释放并重新读取文件', async () => {
 
   expect(editor().state.sliceDoc()).toBe('hello');
   expect(read).toHaveBeenCalledOnce();
+});
+
+it('保存冲突后仅在确认丢弃草稿时重新载入磁盘版本', async () => {
+  await renderTab();
+  save.mockRejectedValueOnce(new Error('文件已在外部修改，无法保存。你的草稿仍在。'));
+  await act(async () => {
+    editor().dispatch({ changes: { from: 5, insert: ' draft' } });
+    await useDocumentDrafts.getState().save('/repo/a.ts');
+  });
+  read.mockResolvedValue({ title: 'a.ts', format: 'text', text: 'on disk', revision: 'r3' });
+  const button = (container: ParentNode, label: string) =>
+    [...container.querySelectorAll('button')].find((node) => node.textContent === label)!;
+  const open = () =>
+    act(async () => button(host.querySelector('[role="alert"]')!, '重新载入磁盘版本').click());
+  await open();
+  await act(async () => button(document, '取消').click());
+  expect(editor().state.sliceDoc()).toBe('hello draft');
+  expect(read).toHaveBeenCalledOnce();
+
+  await open();
+  await act(async () => button(document, '丢弃草稿并重新载入').click());
+  expect(editor().state.sliceDoc()).toBe('on disk');
+  expect(useDocumentDrafts.getState().drafts['/repo/a.ts']).toMatchObject({
+    saved: 'on disk',
+    content: { revision: 'r3' },
+    error: null,
+  });
 });
 
 it('代码文件可从顶部工具栏复制当前全文、撤销和重做', async () => {

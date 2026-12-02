@@ -7,10 +7,67 @@ import { expect, it, vi } from 'vitest';
 import type { FileChangeDetail } from '../../../../../src/core/protocol/agent';
 import { ReviewTab } from '../../../../../src/modules/review/view/tab/ReviewTab';
 import { reviewTabId } from '../../../../../src/modules/review/view/tab/tab-id';
+import { DocumentHostProvider } from '../../../../../src/modules/document/view';
+import { EditorView } from '@codemirror/view';
 
 vi.mock('../../../../../src/modules/review/view/diff/MergeDiff', () => ({
   MergeDiff: ({ after }: { after: string }) => <code>{after}</code>,
 }));
+
+it('历史 Markdown 使用快照源码且不解析当前磁盘图片', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  Range.prototype.getClientRects ??= () => Object.assign([], { item: () => null });
+  Range.prototype.getBoundingClientRect ??= () => new DOMRect();
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  const client = new QueryClient();
+  const target = {
+    kind: 'project-snapshot',
+    projectId: '00000000-0000-0000-0000-000000000001',
+    path: '/repo/guide.md',
+    eventId: 'a'.repeat(40),
+  } as const;
+  const text = '# Historical\n\n![Chart](assets/chart.png)';
+  client.setQueryData(['review', 'project-review', target], {
+    exists: true,
+    bytes: new TextEncoder().encode(text),
+  });
+  const resolveImage = vi.fn(() => 'delion-resource://note-asset/current.png');
+  try {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <DocumentHostProvider
+            host={{
+              resolveImage,
+              acquire: async () => {},
+              release: async () => true,
+              edit: () => {},
+              save: async () => true,
+              loadDocument: async () => {
+                throw new Error('应从快照加载正文');
+              },
+              openLink: () => {},
+              navigate: () => false,
+            }}
+          >
+            <ReviewTab groupId="primary" tabId={reviewTabId(target)} />
+          </DocumentHostProvider>
+        </QueryClientProvider>,
+      ),
+    );
+    const editor = EditorView.findFromDOM(host.querySelector<HTMLElement>('.cm-editor')!);
+    expect(editor?.state.sliceDoc()).toBe(text);
+    expect(editor?.state.readOnly).toBe(true);
+    expect(resolveImage).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    client.clear();
+    vi.unstubAllGlobals();
+  }
+});
 
 it('opens Markdown reviews in rendered preview and keeps the pane width across mode changes', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

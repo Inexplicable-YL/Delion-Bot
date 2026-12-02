@@ -37,6 +37,7 @@ import {
   documentFind,
   findKeyOf,
   ImagePreview,
+  ReloadDraftButton,
   useDocumentDrafts,
   useFindStore,
 } from '../../../document/view';
@@ -308,6 +309,7 @@ function SnapshotReview({
         }}
         error={null}
         downloadable={false}
+        sourceOnly
       />
     );
   }
@@ -419,6 +421,7 @@ type EditableFile = {
   error: string | null;
   onChange: (text: string, undoRedo?: true) => void;
   onSave: () => void;
+  onReload?: () => void;
 };
 
 function CurrentFileReview({
@@ -459,13 +462,15 @@ function CurrentFileReview({
   });
   const { format, readOnly, truncated } = draft?.content ?? {};
   const file: EditableFile | undefined =
-    draft && (format === 'markdown' || format === 'text') && !readOnly && !truncated
+    draft && !loadFailure && (format === 'markdown' || format === 'text') && !readOnly && !truncated
       ? {
           entryId,
           text: draft.text,
           error: draft.error,
           onChange: (text, undoRedo) => useDocumentDrafts.getState().edit(entryId, text, undoRedo),
           onSave: () => void useDocumentDrafts.getState().save(entryId),
+          onReload:
+            !draft.saving && draft.text !== draft.saved ? () => void reloadDraft() : undefined,
         }
       : undefined;
   const draftFailure = loadError
@@ -493,11 +498,7 @@ const SPLIT_MIN_WIDTH = 900;
 const MIN_PANE_RATIO = 0.25;
 const diffLayouts = ['auto', 'unified', 'split'] as const;
 type DiffLayout = (typeof diffLayouts)[number];
-const diffLayoutOptions = {
-  auto: { label: '自动', description: '根据可用宽度切换布局' },
-  unified: { label: '内联', description: '在同一列中显示增删' },
-  split: { label: '并排', description: '左右对照修改前后' },
-} satisfies Record<DiffLayout, { label: string; description: string }>;
+const diffLayoutLabels = { auto: '自动', unified: '内联', split: '并排' };
 
 const MarkdownDiff = lazy(() =>
   import('../diff/MarkdownDiff').then((module) => ({ default: module.MarkdownDiff })),
@@ -634,7 +635,7 @@ function DiffReview({
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button aria-label="差异布局" size="sm" variant="outline">
-                      {diffLayoutOptions[layout].label}
+                      {diffLayoutLabels[layout]}
                       <ChevronDownIcon className="size-3.5" />
                     </Button>
                   </DropdownMenuTrigger>
@@ -645,17 +646,9 @@ function DiffReview({
                           className="py-1.5 pr-3 data-[state=checked]:bg-selected"
                           key={option}
                           onSelect={() => setLayout(option)}
-                          textValue={diffLayoutOptions[option].label}
                           value={option}
                         >
-                          <span className="flex min-w-0 flex-col">
-                            <span className="text-ui-callout font-medium">
-                              {diffLayoutOptions[option].label}
-                            </span>
-                            <span className="text-ui-caption text-ink-2">
-                              {diffLayoutOptions[option].description}
-                            </span>
-                          </span>
+                          {diffLayoutLabels[option]}
                         </DropdownMenuRadioItem>
                       ))}
                     </DropdownMenuRadioGroup>
@@ -710,6 +703,7 @@ function DiffReview({
           <button className="ml-3 underline" onClick={file.onSave}>
             重试保存
           </button>
+          {file.onReload && <ReloadDraftButton onReload={file.onReload} />}
         </div>
       )}
       {!preview && textDiff && (
@@ -763,6 +757,7 @@ function DiffReview({
                 after={after ?? ''}
                 split={split}
                 editable={Boolean(file)}
+                initialContextExpanded={editorState?.contextExpanded ?? false}
                 find={find?.resolved ?? null}
                 onChange={file?.onChange}
                 onSave={file?.onSave}

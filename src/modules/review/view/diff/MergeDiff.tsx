@@ -44,7 +44,13 @@ import {
   type FindTarget,
 } from '../../../document/view';
 import { basenameOf } from '../file-paths';
-import { contextExpanded, diffGutter, foldsChanged, toggleContextAt } from './diff-gutter';
+import {
+  contextExpanded,
+  diffGutter,
+  foldsChanged,
+  toggleAllContext,
+  toggleContextAt,
+} from './diff-gutter';
 
 export type DiffEditorState = {
   canUndo: boolean;
@@ -179,6 +185,7 @@ export function MergeDiff({
   after,
   split,
   editable,
+  initialContextExpanded = false,
   find,
   onChange,
   onSave,
@@ -191,6 +198,7 @@ export function MergeDiff({
   after: string;
   split: boolean;
   editable: boolean;
+  initialContextExpanded?: boolean;
   find: Parameters<typeof syncFind>[1];
   onChange?: DiffCallbacks['onChange'];
   onSave?: () => void;
@@ -304,6 +312,7 @@ export function MergeDiff({
     }
     mounted.current = { a, b, merge, options: { before, wordWrap } };
     editorRef.current = b;
+    if (initialContextExpanded) toggleAllContext(b);
     const scrollbars = connectCodeScrollbars(
       [a, b].flatMap((view) => (view ? [view.scrollDOM] : [])),
       Array.from(

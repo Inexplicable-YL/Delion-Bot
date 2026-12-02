@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
+import { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { FileChangeDetail } from '../../../../../src/core/protocol/agent';
 import type { UncommittedChanges } from '../../../../../src/core/protocol/changes';
@@ -32,10 +33,6 @@ import { useDocumentDrafts } from '../../../../../src/modules/document/view';
 import { ProjectChanges } from '../../../../../src/modules/review/view/timeline/ProjectChanges';
 import { ReviewTab } from '../../../../../src/modules/review/view/tab/ReviewTab';
 import { reviewTabId } from '../../../../../src/modules/review/view/tab/tab-id';
-
-vi.mock('../../../../../src/modules/review/view/diff/MergeDiff', () => ({
-  MergeDiff: ({ after }: { after: string }) => <pre>{after}</pre>,
-}));
 
 const projectId = '0197d5a2-7b1e-7cc2-9f3a-5e6d1c2b3a4d';
 
@@ -73,6 +70,10 @@ let root: Root;
 let queryClient: QueryClient;
 
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+const diffEditor = () => {
+  const element = host.querySelector<HTMLElement>('.cm-editor:last-child');
+  return element ? EditorView.findFromDOM(element) : null;
+};
 
 const onOpen = vi.fn();
 const onOpenFile = vi.fn();
@@ -105,6 +106,8 @@ beforeEach(() => {
   });
   api.saveNote.mockResolvedValue('r2');
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  Range.prototype.getClientRects ??= () => Object.assign([], { item: () => null });
+  Range.prototype.getBoundingClientRect ??= () => new DOMRect();
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -171,7 +174,7 @@ it('切回工作树 diff 时先显示缓存，再应用后台读取的新内容'
         </QueryClientProvider>,
       ),
     );
-  const shown = () => host.querySelector('pre')?.textContent;
+  const shown = () => diffEditor()?.state.sliceDoc();
   await showDiff();
   await vi.waitFor(() => expect(useDocumentDrafts.getState().drafts[entryId]).toBeDefined());
   expect(shown()).toBe('新\n');
@@ -193,6 +196,69 @@ it('切回工作树 diff 时先显示缓存，再应用后台读取的新内容'
     file.resolve({ title: 'app.ts', format: 'text', text: '外部修改\n', revision: 'r2' });
   });
   await vi.waitFor(() => expect(shown()).toBe('外部修改\n'));
+});
+
+it('刷新发现文件已无未提交改动后，旧差异不可还原或编辑', async () => {
+  const tabId = reviewTabId({ kind: 'uncommitted', projectId, path: 'src/app.ts' });
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <ReviewTab groupId="primary" tabId={tabId} />
+      </QueryClientProvider>,
+    ),
+  );
+  await vi.waitFor(() => expect(diffEditor()?.state.readOnly).toBe(false));
+  expect(host.querySelector('button[aria-label="还原块"]')).not.toBeNull();
+
+  api.readUncommittedFileChange.mockRejectedValue(new Error('此文件当前没有未提交改动'));
+  await act(async () => {
+    await queryClient.invalidateQueries({ queryKey: ['review', 'uncommitted-file', projectId] });
+  });
+  await vi.waitFor(() => expect(diffEditor()?.state.readOnly).toBe(true));
+  expect(diffEditor()?.state.sliceDoc()).toBe('新\n');
+  expect(host.querySelector('button[aria-label="还原块"]')).toBeNull();
+  expect(api.saveNote).not.toHaveBeenCalled();
+});
+
+it('切换内联和并排布局时保留展开全部的状态', async () => {
+  const path = 'fixture';
+  const tabId = reviewTabId({ kind: 'uncommitted', projectId, path });
+  const tail = Array.from({ length: 12 }, (_, index) => `line ${index}`).join('\n');
+  api.readUncommittedFileChange.mockResolvedValue({
+    ...detailOf(path),
+    before: `before\n${tail}`,
+    after: `after\n${tail}`,
+  });
+  api.readDocument.mockResolvedValue({ title: path, format: 'text', text: `after\n${tail}` });
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <ReviewTab groupId="primary" tabId={tabId} />
+      </QueryClientProvider>,
+    ),
+  );
+  await vi.waitFor(() => expect(diffEditor()?.state.readOnly).toBe(false));
+  const button = (label: string) =>
+    host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+  await act(async () => button('展开所有未修改的代码').click());
+  const select = async (layout: string) => {
+    await act(async () =>
+      button('差异布局').dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+      ),
+    );
+    const option = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+      (item) => item.textContent?.startsWith(layout),
+    )!;
+    await act(async () => option.click());
+  };
+
+  await select('并排');
+  expect(host.querySelectorAll('[role="textbox"]')).toHaveLength(2);
+  expect(button('收起所有未修改的代码')?.getAttribute('aria-pressed')).toBe('true');
+  await select('内联');
+  expect(host.querySelectorAll('[role="textbox"]')).toHaveLength(1);
+  expect(button('收起所有未修改的代码')?.getAttribute('aria-pressed')).toBe('true');
 });
 
 it('非 Git 目录不读取文件详情', async () => {
