@@ -4,7 +4,7 @@ import { basename, dirname, join, relative, resolve, isAbsolute, sep } from 'nod
 import { hostPorts } from '../../../core/ports';
 import { entry } from './entry';
 import { prepareStorage } from './storage';
-import { remoteProjectOf } from './remote-projects';
+import { remoteProjectOf } from '../../remotes';
 import { hiddenWorkspaceNames, type WorkspaceEntry, type WorkspaceState } from '../contract';
 
 function storedEntries(): WorkspaceEntry[] {

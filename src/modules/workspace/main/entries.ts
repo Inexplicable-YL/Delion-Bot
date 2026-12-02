@@ -18,7 +18,7 @@ import { availablePath, diskName } from './disk-name';
 import { localFileFormat } from './files';
 import { entry, entryLocalPath, fileEntry } from './entry';
 import { entryColumns, nameSchema } from './fields';
-import { remoteProjectOf } from './remote-projects';
+import { remoteProjectOf } from '../../remotes';
 import {
   containerPath,
   managedPath,

@@ -8,7 +8,7 @@ import { useRootFontSize } from '../../../../ui/root-font-size';
 import { sanitizeHtml, sanitizeHtmlWithAssets } from '../render/sanitize-html';
 import { showToast } from '../../../../ui/Toast';
 import type { TabId } from '../../../../core/protocol/workbench';
-import { DownloadFileButton } from '../../../workspace/view';
+import { DownloadFileButton } from './DownloadFileButton';
 import { CodeViewer } from '../viewers/CodeViewer';
 import { findKeyOf } from '../find/find';
 import { useDocumentHost, type LoadedDocument } from './DocumentHost';

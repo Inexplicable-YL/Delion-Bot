@@ -4,7 +4,7 @@ import { hostPorts } from '../../../core/ports';
 import { chatShareDirectory } from '../../../core/agent/session/store';
 import { workspaceEntryIdSchema, type WorkspaceEntry } from '../contract';
 import { idSchema, entryColumns } from './fields';
-import { remoteProjectOf } from './remote-projects';
+import { remoteProjectOf } from '../../remotes';
 
 export function entryLocalPath(item: WorkspaceEntry): string {
   if (item.path) return item.path;

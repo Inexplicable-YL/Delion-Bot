@@ -53,7 +53,7 @@ function createDb(): Database.Database {
   db.exec(`
     CREATE TABLE workspace_entries (
       id TEXT PRIMARY KEY, parent_id TEXT REFERENCES workspace_entries(id) ON DELETE CASCADE,
-      name TEXT NOT NULL, kind TEXT NOT NULL, source_id TEXT, local_path TEXT, remote_id TEXT,
+      name TEXT NOT NULL, kind TEXT NOT NULL, local_path TEXT, remote_id TEXT,
       updated_at TEXT NOT NULL
     );
     CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -86,7 +86,7 @@ function createDb(): Database.Database {
 function insertFileEntry(db: Database.Database, path: string, kind: 'file') {
   const id = crypto.randomUUID();
   db.prepare(
-    'INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, remote_id, updated_at) VALUES (?, NULL, ?, ?, NULL, ?, NULL, ?)',
+    'INSERT INTO workspace_entries (id, parent_id, name, kind, local_path, remote_id, updated_at) VALUES (?, NULL, ?, ?, ?, NULL, ?)',
   ).run(id, path.split(/[\\/]/).pop()!, kind, path, new Date().toISOString());
   return id;
 }

@@ -29,7 +29,7 @@ const entry = (over: Partial<WorkspaceEntry> & { id: string }): WorkspaceEntry =
 function install() {
   invoke.mockImplementation(async (channel: string) => {
     if (channel === 'document:read') return content;
-    if (channel === 'workspace:readRemoteDocument') return { ...content, title: 'remote' };
+    if (channel === 'remotes:readDocument') return { ...content, title: 'remote' };
     return null;
   });
   return invoke;
@@ -59,7 +59,7 @@ describe('统一的内容读取', () => {
     const id = '00000000-0000-4000-8000-000000000002:/src/readme.md';
     const loaded = await readDocument({ entryId: id }, []);
 
-    expect(call).toHaveBeenCalledWith('workspace:readRemoteDocument', {
+    expect(call).toHaveBeenCalledWith('remotes:readDocument', {
       projectId: '00000000-0000-4000-8000-000000000002',
       path: '/src/readme.md',
     });

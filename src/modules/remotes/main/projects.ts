@@ -3,12 +3,12 @@ import { posix } from 'node:path';
 import { z } from 'zod';
 import { hostPorts, type Projects } from '../../../core/ports';
 import { locateRemote } from '../../../core/remote/operations';
-import { remoteById, targetOf } from '../../remotes';
-import { parseRemoteNodeId } from '../../remotes/contract';
-import type { WorkspaceEntry } from '../contract';
-import { entryColumns, nameSchema } from './fields';
+import { parseRemoteNodeId, type RemoteProject } from '../../../core/protocol/remote';
+import { remoteById, targetOf } from './api';
 
-type RemoteRoot = { id: string; path: string; remoteId: string };
+export type RemoteRoot = { id: string; path: string; remoteId: string };
+
+const projectColumns = 'id, name, local_path AS path, remote_id AS remoteId';
 
 function remoteRoots(): RemoteRoot[] {
   return hostPorts()
@@ -40,7 +40,7 @@ export function remoteProjectOf(id: string): RemoteRoot | null {
   return matches[0] ?? null;
 }
 
-export const workspaceProjects: Projects = {
+export const projectsPort: Projects = {
   find: (id) =>
     (hostPorts()
       .database()
@@ -67,7 +67,7 @@ export async function importRemoteProject(
   remoteId: unknown,
   path: unknown,
   name?: unknown,
-): Promise<WorkspaceEntry> {
+): Promise<RemoteProject> {
   const connection = remoteById(z.string().uuid().parse(remoteId));
   const remotePath = z
     .string()
@@ -78,31 +78,29 @@ export async function importRemoteProject(
     })
     .parse(path)
     .replace(/\/+$/, '');
-  const projectName = nameSchema.optional().parse(name || undefined);
+  const projectName = z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .optional()
+    .parse(name || undefined);
   const location = await locateRemote(targetOf(connection), remotePath);
   if (location.kind !== 'directory') throw new Error(`远端目录不存在：${remotePath}`);
   const database = hostPorts().database();
-  const columns = `${entryColumns}, local_path AS path`;
   const existing = database
     .prepare(
-      `SELECT ${columns} FROM workspace_entries WHERE remote_id=? AND local_path=? AND kind='project'`,
+      `SELECT ${projectColumns} FROM workspace_entries WHERE remote_id=? AND local_path=? AND kind='project'`,
     )
-    .get(connection.id, remotePath) as WorkspaceEntry | undefined;
+    .get(connection.id, remotePath) as RemoteProject | undefined;
   if (existing) return existing;
   const id = randomUUID();
+  const label = projectName ?? (posix.basename(remotePath) || remotePath);
   database
     .prepare(
       `INSERT INTO workspace_entries (id, parent_id, name, kind, local_path, remote_id, updated_at)
        VALUES (?, NULL, ?, 'project', ?, ?, ?)`,
     )
-    .run(
-      id,
-      projectName ?? (posix.basename(remotePath) || remotePath),
-      remotePath,
-      connection.id,
-      new Date().toISOString(),
-    );
-  return database
-    .prepare(`SELECT ${columns} FROM workspace_entries WHERE id=?`)
-    .get(id) as WorkspaceEntry;
+    .run(id, label, remotePath, connection.id, new Date().toISOString());
+  return { id, name: label };
 }

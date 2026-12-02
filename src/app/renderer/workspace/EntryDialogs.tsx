@@ -270,11 +270,10 @@ export function EntryDialogs({
       <NewRemoteProjectDialog
         open={wizard}
         onClose={() => setWizard(false)}
-        onImported={(entry) => {
+        onImported={(projectId) => {
           setWizard(false);
           onClose();
-          onOpenProject?.(entry.id);
-          onCreated?.(entry);
+          onOpenProject?.(projectId);
         }}
       />
     </Dialog>

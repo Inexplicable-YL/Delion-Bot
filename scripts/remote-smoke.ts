@@ -216,7 +216,7 @@ app
     await evaluate(closeMenu);
 
     const references = await evaluate(
-      `(async () => (await window.delionBot.bridge.invoke('workspace:remoteReferences', ${JSON.stringify(entry.id)})).map(r => r.title ?? r.key))()`,
+      `(async () => (await window.delionBot.bridge.invoke('remotes:references', ${JSON.stringify(entry.id)})).map(r => r.title ?? r.key))()`,
     );
     assert.ok(references.includes('a b.txt'), `@ 候选缺少远端文件：${JSON.stringify(references)}`);
     assert.ok(

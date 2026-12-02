@@ -3,7 +3,8 @@ import { useQueries, useQueryClient, type QueryClient } from '@tanstack/react-qu
 import { type WorkspaceEntry, hiddenWorkspaceNames } from '../../../modules/workspace/contract';
 import type { RemoteDirectoryEntry } from '../../../modules/remotes/contract';
 import { remoteNodeId } from '../../../modules/remotes/contract';
-import { onWorkspaceEvent, workspaceClient } from '../../../modules/workspace/view';
+import { onWorkspaceEvent } from '../../../modules/workspace/view';
+import { remotesClient } from '../../../modules/remotes/view';
 import { remoteAccent, useRemoteChannels } from '../../../modules/remotes/view';
 import type { ExplorerItem } from '../../../ui/Explorer';
 import { useRemoteActivity } from './remote-activity';
@@ -16,7 +17,7 @@ const CHANGE_DEBOUNCE_MS = 300;
 
 const WATCH_DEBOUNCE_MS = 150;
 
-const directoryQueries = ['workspace', 'listRemoteDirectory'];
+const directoryQueries = ['remotes', 'listDirectory'];
 
 const withinChange = (path: string, changed: string) =>
   path === changed || path.startsWith(`${changed}/`);
@@ -55,7 +56,7 @@ function createRemoteWatcher() {
       const serialized = paths.join('\n');
       if (reported.get(projectId) === serialized) continue;
       reported.set(projectId, serialized);
-      void workspaceClient.watchRemoteDirectories({ projectId, paths }).catch((error: unknown) => {
+      void remotesClient.watchDirectories({ projectId, paths }).catch((error: unknown) => {
         console.warn('[workspace] 上报远端监视目录失败', error);
         reported.delete(projectId);
       });
@@ -76,7 +77,7 @@ function createRemoteWatcher() {
       timer = undefined;
       wanted = new Map();
       for (const projectId of reported.keys())
-        void workspaceClient.watchRemoteDirectories({ projectId, paths: [] }).catch(() => {});
+        void remotesClient.watchDirectories({ projectId, paths: [] }).catch(() => {});
       reported.clear();
     },
   };
@@ -145,7 +146,7 @@ export function useRemoteTree(
       queryFn: async ({ signal }: { signal: AbortSignal }) => {
         if (root) setPhase(projectId, 'connecting');
         try {
-          const items = await workspaceClient.listRemoteDirectory({ projectId, path });
+          const items = await remotesClient.listDirectory({ projectId, path });
           if (root) if (!signal.aborted) setPhase(projectId, 'ready');
           return items;
         } catch (cause) {

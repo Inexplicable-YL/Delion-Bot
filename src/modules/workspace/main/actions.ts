@@ -1,19 +1,7 @@
 import { entry } from './entry';
 import { prepareStorage } from './storage';
-import { projectLocation } from './entries';
-import { remoteProjectOf } from './remote-projects';
+import { remoteProjectOf } from '../../remotes';
 import { workspaceFilePath } from './documents';
-import {
-  downloadRemoteFile,
-  remoteById,
-  remoteJoin,
-  targetOf,
-  uploadLocalFile,
-  withinRemoteRoot,
-} from '../../remotes';
-import { listRemoteDirectory, remoteFileIndex } from '../../../core/remote/operations';
-import { notifyRemoteChange } from '../../../core/remote/events';
-import { watchRemoteProject } from '../../../core/remote/watch';
 import { getLocalWorkspaceState, searchLocalWorkspace } from './local-tree';
 import { workspaceContract, type WorkspaceState } from '../contract';
 import { dialog, shell } from 'electron';
@@ -25,7 +13,6 @@ import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 const watchers = new Map<string, FSWatcher>();
 let changedTimer: ReturnType<typeof setTimeout> | undefined;
 const changedPaths = new Set<string>();
-const REMOTE_REFERENCE_LIMIT = 3000;
 
 function watchWorkspace(state: WorkspaceState) {
   const shareRoot = join(state.directory, 'chat-share');
@@ -137,84 +124,6 @@ export async function pickProjectFolder(): Promise<string | null> {
   });
   const path = picked.filePaths[0];
   return picked.canceled || !path ? null : path;
-}
-
-export function remoteTargetOf(projectId: string) {
-  const location = projectLocation(projectId);
-  if (location.kind !== 'remote') throw new Error('该项目不是远程项目');
-  return {
-    target: targetOf(remoteById(location.remoteId)),
-    root: location.path.replace(/\/+$/, '') || '/',
-  };
-}
-
-export function remotePathIn(root: string, value: string) {
-  const path = value.replace(/\/+$/, '') || '/';
-  if (!withinRemoteRoot(root, path)) throw new Error('只能访问远程项目目录之内的路径');
-  return path;
-}
-
-export async function listRemote(projectId: string, path: string) {
-  const { target, root } = remoteTargetOf(projectId);
-  const wanted = remotePathIn(root, path);
-  const entries = await listRemoteDirectory(target, wanted);
-  return entries
-    .map((entry) => ({ ...entry, path: remoteJoin(wanted, entry.name) }))
-    .sort((left, right) =>
-      left.directory === right.directory
-        ? left.name.localeCompare(right.name)
-        : Number(right.directory) - Number(left.directory),
-    );
-}
-
-export async function downloadRemote(projectId: string, path: string) {
-  const { target, root } = remoteTargetOf(projectId);
-  const wanted = remotePathIn(root, path);
-  const result = await dialog.showSaveDialog({
-    title: '下载到本地',
-    defaultPath: basename(wanted),
-  });
-  if (result.canceled || !result.filePath) return null;
-  await downloadRemoteFile(target, wanted, result.filePath);
-  shell.showItemInFolder(result.filePath);
-  return result.filePath;
-}
-
-export async function uploadRemote(projectId: string, directory: string, paths: string[] | null) {
-  const { target, root } = remoteTargetOf(projectId);
-  const wanted = remotePathIn(root, directory);
-  const chosen =
-    paths ??
-    (
-      await dialog.showOpenDialog({
-        title: '上传到远端',
-        properties: ['openFile', 'multiSelections'],
-      })
-    ).filePaths;
-  if (!chosen.length) return [];
-  const written: string[] = [];
-  for (const local of chosen) written.push(await uploadLocalFile(target, local, wanted));
-  notifyRemoteChange(wanted);
-  return written;
-}
-
-export function watchRemote(projectId: string, paths: string[]) {
-  const { target, root } = remoteTargetOf(projectId);
-  const wanted = paths
-    .map((path) => path.replace(/\/+$/, '') || '/')
-    .filter((path) => withinRemoteRoot(root, path));
-  return watchRemoteProject({
-    projectId,
-    target,
-    root,
-    paths: wanted.includes(root) ? wanted : [root, ...wanted],
-  });
-}
-
-export async function remoteReferences(projectId: string) {
-  const { target, root } = remoteTargetOf(projectId);
-  const files = await remoteFileIndex(target, root, REMOTE_REFERENCE_LIMIT);
-  return files.map((file) => ({ key: remoteJoin(root, file), title: file }));
 }
 
 export async function openLocal(id: string) {

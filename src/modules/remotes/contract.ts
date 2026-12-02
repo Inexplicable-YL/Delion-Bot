@@ -1,8 +1,11 @@
 import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
+import type { DocumentContent } from '../../core/protocol/files';
 import type {
   RemoteChannelState,
   RemoteDirectoryEntry,
+  RemotePortsState,
+  RemoteProject,
   RemoteSetupProgress,
   RemoteTask,
 } from '../../core/protocol/remote';
@@ -76,9 +79,6 @@ export function remoteAssetUrl(
   return `delion-resource://remote-raw/${encodeURIComponent(projectId)}?path=${encodeURIComponent(target)}`;
 }
 
-const remoteNodeIdPattern =
-  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):(\/.+)$/i;
-
 export interface RemoteBrowseResult {
   path: string;
   parent: string | null;
@@ -104,6 +104,10 @@ export const remoteDraftSchema = z.object({
 const draft = remoteDraftSchema;
 const remoteId = z.string().uuid();
 const directory = z.string().min(1).max(4096).startsWith('/');
+const projectId = z.string().uuid();
+const remotePath = z.string().min(1).max(4096);
+const localPaths = z.array(z.string().min(1).max(32_767)).max(100);
+const port = z.number().int().min(1).max(65535);
 
 export const remotesContract = defineContract(
   'remotes',
@@ -145,6 +149,38 @@ export const remotesContract = defineContract(
       output: z.void(),
     },
     retry: { input: remoteId, output: z.custom<RemoteChannelState>() },
+    importProject: {
+      input: z.object({ remoteId: z.string(), path: z.string(), name: z.string().optional() }),
+      output: z.custom<RemoteProject>(),
+    },
+    listDirectory: {
+      input: z.object({ projectId, path: remotePath }),
+      output: z.custom<RemoteDirectoryEntry[]>(),
+    },
+    readDocument: {
+      input: z.object({ projectId, path: remotePath }),
+      output: z.custom<DocumentContent>(),
+    },
+    downloadFile: {
+      input: z.object({ projectId, path: remotePath }),
+      output: z.custom<string | null>(),
+    },
+    openFile: { input: z.object({ projectId, path: remotePath }), output: z.void() },
+    uploadFiles: {
+      input: z.object({ projectId, directory: remotePath, paths: localPaths.nullable() }),
+      output: z.custom<string[]>(),
+    },
+    ports: { input: projectId, output: z.custom<RemotePortsState>() },
+    openPort: {
+      input: z.object({ projectId, port }),
+      output: z.custom<{ localPort: number }>(),
+    },
+    closePort: { input: z.object({ projectId, port }), output: z.void() },
+    watchDirectories: {
+      input: z.object({ projectId, paths: z.array(remotePath).max(4096) }),
+      output: z.custom<{ watching: number }>(),
+    },
+    references: { input: projectId, output: z.custom<{ key: string; title: string }[]>() },
   },
   {
     setupProgress: z.custom<RemoteSetupProgress>(),

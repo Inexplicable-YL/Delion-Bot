@@ -61,6 +61,7 @@ beforeEach(() => {
   );
   for (const name of Object.keys(workspace.handlers)) delete workspace.handlers[name];
   workspace.remotes.list = async () => [];
+  workspace.remotes.watchDirectories = async () => ({ watching: 0 });
   workspace.remotes.helperStates = async () => [];
   useRemoteState.setState({ pushedChannels: null });
   useRemoteActivity.setState({ byProject: {} });
@@ -194,7 +195,8 @@ it('keeps two connections on the same remote path apart', async () => {
   );
   window.delionBot = { bridge: workspace.bridge } as unknown as DelionBotApi;
   workspace.remotes.list = async () => [];
-  workspace.handlers.listRemoteDirectory = listRemoteDirectory;
+  workspace.remotes.watchDirectories = async () => ({ watching: 0 });
+  workspace.remotes.listDirectory = listRemoteDirectory;
   const onExpand = vi.fn();
 
   await act(async () =>
@@ -230,7 +232,8 @@ it('refreshes a remote directory after the tools changed it', async () => {
   );
   window.delionBot = { bridge: workspace.bridge } as unknown as DelionBotApi;
   workspace.remotes.list = async () => [];
-  workspace.handlers.listRemoteDirectory = listRemoteDirectory;
+  workspace.remotes.watchDirectories = async () => ({ watching: 0 });
+  workspace.remotes.listDirectory = listRemoteDirectory;
 
   await renderTree(['p-remote', 'p-remote:/home/u/proj/src']);
   expect(listRemoteDirectory).toHaveBeenCalledTimes(2);

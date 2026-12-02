@@ -12,12 +12,8 @@ import { showToast } from '../../../../ui/Toast';
 import { parseRemoteNodeId } from '../../../workspace/contract';
 import type { TabId } from '../../../../core/protocol/workbench';
 import { documentClient } from '../client';
-import {
-  chatStorageSessionId,
-  DownloadFileButton,
-  useWorkspaceStore,
-  workspaceClient,
-} from '../../../workspace/view';
+import { chatStorageSessionId, useWorkspaceStore, workspaceClient } from '../../../workspace/view';
+import { DownloadFileButton } from './DownloadFileButton';
 import {
   DocumentToolbarButton,
   DocumentToolbarDivider,

@@ -16,10 +16,25 @@ import {
   saveRemote,
   targetOf,
 } from './main/api';
+import { readRemoteDocument } from './main/documents';
+import { importRemoteProject } from './main/projects';
+import {
+  downloadRemote,
+  listRemote,
+  openRemote,
+  remotePathIn,
+  remoteReferences,
+  remoteTargetOf,
+  uploadRemote,
+  watchRemote,
+} from './main/project-files';
+import { closeRemotePort, openRemotePort, remotePortsState } from './main/ports';
 
 export { registerRemoteProjectCleanup } from './main/api';
 export { remoteById, remoteJoin, targetOf, withinRemoteRoot } from './main/api';
 export { readRemoteDocument, remoteDocumentMime } from './main/documents';
+export { importRemoteProject, projectsPort, remoteProjectOf } from './main/projects';
+export { remotePathIn, remoteTargetOf } from './main/project-files';
 export {
   closeAllPortTunnels,
   closeRemotePort,
@@ -52,6 +67,22 @@ export const remotesModule = defineModule({
     tasks: (id) => helperSession(targetById(id)).listTasks(),
     cancelTask: ({ remoteId, taskId }) => helperSession(targetById(remoteId)).cancelTask(taskId),
     retry: (id) => retryHelper(targetById(id)),
+    importProject: ({ remoteId, path, name }) => importRemoteProject(remoteId, path, name),
+    listDirectory: ({ projectId, path }) => listRemote(projectId, path),
+    readDocument: ({ projectId, path }) => {
+      const { target, root } = remoteTargetOf(projectId);
+      return readRemoteDocument(projectId, target, remotePathIn(root, path));
+    },
+    downloadFile: ({ projectId, path }) => downloadRemote(projectId, path),
+    openFile: ({ projectId, path }) => openRemote(projectId, path),
+    uploadFiles: ({ projectId, directory, paths }) => uploadRemote(projectId, directory, paths),
+    ports: (projectId) => remotePortsState(remoteTargetOf(projectId).target),
+    openPort: async ({ projectId, port }) => ({
+      localPort: await openRemotePort(remoteTargetOf(projectId).target, port),
+    }),
+    closePort: ({ projectId, port }) => closeRemotePort(remoteTargetOf(projectId).target, port),
+    watchDirectories: ({ projectId, paths }) => watchRemote(projectId, paths),
+    references: remoteReferences,
   }),
   register() {
     onHelperState((states) => emit(remotesContract, 'helperState', states));

@@ -23,7 +23,8 @@ import {
   remoteFileIndex,
   writeRemoteFile,
 } from '../../../../src/core/remote/operations';
-import { importRemoteProject, projectLocation } from '../../../../src/modules/workspace';
+import { projectLocation } from '../../../../src/modules/workspace';
+import { importRemoteProject } from '../../../../src/modules/remotes/main/projects';
 import { parentOf, targetOf } from '../../../../src/modules/remotes/main/api';
 
 const host = process.env.DELION_REMOTE_HOST!;
@@ -36,7 +37,7 @@ function createDb(): Database.Database {
   db.exec(`
     CREATE TABLE workspace_entries (
       id TEXT PRIMARY KEY, parent_id TEXT REFERENCES workspace_entries(id) ON DELETE CASCADE,
-      name TEXT NOT NULL, kind TEXT NOT NULL, source_id TEXT, local_path TEXT, remote_id TEXT,
+      name TEXT NOT NULL, kind TEXT NOT NULL, local_path TEXT, remote_id TEXT,
       updated_at TEXT NOT NULL);
     CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE remotes (id TEXT PRIMARY KEY, label TEXT NOT NULL, host TEXT NOT NULL,
@@ -93,7 +94,7 @@ describe('远程项目主进程链路（真机）', () => {
 
   it('登记远端项目、列一层目录、生成 @ 候选索引', async () => {
     const project = await importRemoteProject(connectionId, testRoot, '接口测试');
-    expect(project).toMatchObject({ kind: 'project', name: '接口测试', path: testRoot });
+    expect(project).toMatchObject({ name: '接口测试' });
     expect(projectLocation(project.id)).toEqual({
       kind: 'remote',
       remoteId: connectionId,
@@ -111,8 +112,9 @@ describe('远程项目主进程链路（真机）', () => {
   }, 90_000);
 
   it('同一目录重复登记返回同一个项目', async () => {
+    const first = await importRemoteProject(connectionId, testRoot);
     const again = await importRemoteProject(connectionId, testRoot);
-    expect(again.path).toBe(testRoot);
+    expect(again.id).toBe(first.id);
     const count = state
       .db!.prepare("SELECT count(*) AS n FROM workspace_entries WHERE kind='project'")
       .get();

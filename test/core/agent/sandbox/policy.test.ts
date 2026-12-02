@@ -117,7 +117,7 @@ function database(approveFileChange?: ApprovalHandler<'file'>) {
     CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE workspace_entries (
       id TEXT PRIMARY KEY, parent_id TEXT, name TEXT NOT NULL, kind TEXT NOT NULL,
-      source_id TEXT, local_path TEXT, remote_id TEXT, updated_at TEXT NOT NULL
+      local_path TEXT, remote_id TEXT, updated_at TEXT NOT NULL
     );
   `);
   provideTestHostPorts({

@@ -1,5 +1,4 @@
 export { onWorkspaceEvent, workspaceClient } from './client';
-export { DownloadFileButton } from './DownloadFileButton';
 export { useWorkspaceStore } from './store';
 export {
   chatStorageSessionId,

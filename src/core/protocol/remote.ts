@@ -54,6 +54,11 @@ export interface RemoteDirectoryEntry {
   modifiedAt: number | null;
 }
 
+export interface RemoteProject {
+  id: string;
+  name: string;
+}
+
 const remoteNodeIdPattern =
   /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):(\/.+)$/i;
 

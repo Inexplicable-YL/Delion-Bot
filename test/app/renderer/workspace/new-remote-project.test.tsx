@@ -174,9 +174,9 @@ it('connects the first saved server and browses from its home directory', async 
 });
 
 it('selects on click, enters on double click, and imports under a custom name', async () => {
-  const importRemoteProject = vi.fn(async () => created);
+  const importProject = vi.fn(async () => ({ id: created.id, name: created.name }));
   const state = vi.fn(async () => ({ ...emptyState, entries: [created] }));
-  const { remotes } = api({}, { importRemoteProject, state });
+  const { remotes } = api({ importProject }, { state });
   const onImported = await render();
 
   const row = () => [...document.querySelectorAll<HTMLButtonElement>('[role="option"] button')][0]!;
@@ -193,12 +193,12 @@ it('selects on click, enters on double click, and imports under a custom name', 
   expect(input('项目名称').value).toBe('我的实验');
 
   await act(async () => button('添加项目').click());
-  expect(importRemoteProject).toHaveBeenCalledWith({
+  expect(importProject).toHaveBeenCalledWith({
     remoteId: 'r-1',
     path: '/home/u/proj',
     name: '我的实验',
   });
-  expect(onImported).toHaveBeenCalledWith(created);
+  expect(onImported).toHaveBeenCalledWith(created.id);
   expect(usePreferences.getState().remoteLastDirectory['gpu-box']).toBe('/home/u/proj');
 });
 

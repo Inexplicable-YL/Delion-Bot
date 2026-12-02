@@ -65,6 +65,7 @@ import { overlayFade } from '../../../ui/motion';
 import { IconButton } from '../../../ui/IconButton';
 import { draggedEntryIds, explorerDragType } from '../../../ui/Explorer';
 import { localPathsOf, workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
+import { remotesClient } from '../../../modules/remotes/view';
 import { errorMessage } from '../../../core/protocol/contract';
 
 const SIDEBAR_MIN_WIDTH = 160;
@@ -246,7 +247,7 @@ export function WorkbenchExplorer({
     if (!projectId || !directory) return importDropped(files, targetId);
     if (targetId) expand(targetId, true);
     void runEntryWork(async () => {
-      await workspaceClient.uploadRemoteFiles({ projectId, directory, paths: localPathsOf(files) });
+      await remotesClient.uploadFiles({ projectId, directory, paths: localPathsOf(files) });
     });
   };
   const [portsForProject, setPortsForProject] = useState<string | null>(null);
@@ -254,10 +255,10 @@ export function WorkbenchExplorer({
     const remote = parseRemoteNodeId(id);
     if (!remote) return;
     void runEntryWork(async () => {
-      if (action === 'download') await workspaceClient.downloadRemoteFile(remote);
-      else if (action === 'open') await workspaceClient.openRemoteFile(remote);
+      if (action === 'download') await remotesClient.downloadFile(remote);
+      else if (action === 'open') await remotesClient.openFile(remote);
       else
-        await workspaceClient.uploadRemoteFiles({
+        await remotesClient.uploadFiles({
           projectId: remote.projectId,
           directory: remote.path,
           paths: null,
@@ -424,7 +425,7 @@ export function WorkbenchExplorer({
                       const directory = root?.path;
                       if (!directory) return;
                       void runEntryWork(async () => {
-                        await workspaceClient.uploadRemoteFiles({
+                        await remotesClient.uploadFiles({
                           projectId: rootId,
                           directory,
                           paths: null,

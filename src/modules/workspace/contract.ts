@@ -1,5 +1,3 @@
-import type { DocumentContent } from '../../core/protocol/files';
-import type { RemoteDirectoryEntry, RemotePortsState } from '../../core/protocol/remote';
 import { workbenchLayoutSchema, type WorkbenchLayout } from '../../core/protocol/workbench';
 import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
@@ -66,11 +64,8 @@ export interface WorkspaceCreateInput {
 
 const entryId = workspaceEntryIdSchema;
 const projectId = workspaceEntryIdSchema;
-const remotePath = z.string().min(1).max(4096);
 const localPaths = z.array(z.string().min(1).max(32_767)).max(100);
-const port = z.number().int().min(1).max(65535);
 const entries = z.custom<WorkspaceEntry[]>();
-const document = z.custom<DocumentContent>();
 
 export const workspaceContract = defineContract(
   'workspace',
@@ -102,35 +97,6 @@ export const workspaceContract = defineContract(
       output: z.void(),
     },
     importProjectFolder: { input: z.undefined(), output: z.custom<WorkspaceEntry | null>() },
-    importRemoteProject: {
-      input: z.object({ remoteId: z.string(), path: z.string(), name: z.string().optional() }),
-      output: z.custom<WorkspaceEntry>(),
-    },
-    listRemoteDirectory: {
-      input: z.object({ projectId, path: remotePath }),
-      output: z.custom<RemoteDirectoryEntry[]>(),
-    },
-    readRemoteDocument: { input: z.object({ projectId, path: remotePath }), output: document },
-    downloadRemoteFile: {
-      input: z.object({ projectId, path: remotePath }),
-      output: z.custom<string | null>(),
-    },
-    openRemoteFile: { input: z.object({ projectId, path: remotePath }), output: z.void() },
-    uploadRemoteFiles: {
-      input: z.object({ projectId, directory: remotePath, paths: localPaths.nullable() }),
-      output: z.custom<string[]>(),
-    },
-    remotePorts: { input: projectId, output: z.custom<RemotePortsState>() },
-    openRemotePort: {
-      input: z.object({ projectId, port }),
-      output: z.custom<{ localPort: number }>(),
-    },
-    closeRemotePort: { input: z.object({ projectId, port }), output: z.void() },
-    watchRemoteDirectories: {
-      input: z.object({ projectId, paths: z.array(remotePath).max(4096) }),
-      output: z.custom<{ watching: number }>(),
-    },
-    remoteReferences: { input: projectId, output: z.custom<{ key: string; title: string }[]>() },
     openLocal: { input: entryId, output: z.void() },
     openFile: { input: entryId, output: z.void() },
     downloadFile: { input: entryId, output: z.custom<string | null>() },

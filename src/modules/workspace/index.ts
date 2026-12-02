@@ -6,32 +6,18 @@ import { onRemoteChange } from '../../core/remote/events';
 import { emit } from '../../core/ports';
 import { registerContextDirectory } from '../../core/agent/context-directories';
 import { implement } from '../../core/protocol/contract';
-import {
-  closeRemotePort,
-  openRemoteFile,
-  openRemotePort,
-  readRemoteDocument,
-  registerRemoteProjectCleanup,
-  remotePortsState,
-} from '../remotes';
+import { registerRemoteProjectCleanup } from '../remotes';
 import { workspaceContract } from './contract';
 import { registerSearchProvider } from '../search';
 import {
   chooseDirectory,
   downloadFile,
   downloadFiles,
-  downloadRemote,
-  listRemote,
   openFile,
   openLocal,
   pickImportFiles,
   pickProjectFolder,
-  remotePathIn,
-  remoteReferences,
-  remoteTargetOf,
   searchLocal,
-  uploadRemote,
-  watchRemote,
   workspaceState,
 } from './main/actions';
 import { workspaceDomain } from './main/agent';
@@ -42,7 +28,6 @@ import {
   removeWorkspaceEntry,
   updateWorkspaceEntry,
 } from './main/entries';
-import { importRemoteProject } from './main/remote-projects';
 import { workspaceRootDirectory } from './main/storage';
 import { loadWorkspaceLayout, saveWorkspaceLayout } from './main/layout';
 import { listLocalDirectory, localEntryAncestors, searchLocalWorkspace } from './main/local-tree';
@@ -65,7 +50,6 @@ export {
 } from './main/local-tree';
 export { entry, entryLocalPath } from './main/entry';
 export { idSchema } from './main/fields';
-export { importRemoteProject, remoteProjectOf, workspaceProjects } from './main/remote-projects';
 export {
   readWorkspaceEntry,
   saveNoteImage,
@@ -129,31 +113,6 @@ export const workspaceModule = defineModule({
       const path = await pickProjectFolder();
       return path ? linkProjectFolder(path) : null;
     },
-    importRemoteProject: async ({ remoteId, path, name }) => {
-      const created = await importRemoteProject(remoteId, path, name);
-      invalidateSessions();
-      return created;
-    },
-    listRemoteDirectory: ({ projectId, path }) => listRemote(projectId, path),
-    readRemoteDocument: ({ projectId, path }) => {
-      const { target, root } = remoteTargetOf(projectId);
-      return readRemoteDocument(projectId, target, remotePathIn(root, path));
-    },
-    downloadRemoteFile: ({ projectId, path }) => downloadRemote(projectId, path),
-    openRemoteFile: async ({ projectId, path }) => {
-      const { target, root } = remoteTargetOf(projectId);
-      await openRemoteFile(target, remotePathIn(root, path));
-    },
-    uploadRemoteFiles: ({ projectId, directory, paths }) =>
-      uploadRemote(projectId, directory, paths),
-    remotePorts: (projectId) => remotePortsState(remoteTargetOf(projectId).target),
-    openRemotePort: async ({ projectId, port }) => ({
-      localPort: await openRemotePort(remoteTargetOf(projectId).target, port),
-    }),
-    closeRemotePort: ({ projectId, port }) =>
-      closeRemotePort(remoteTargetOf(projectId).target, port),
-    watchRemoteDirectories: ({ projectId, paths }) => watchRemote(projectId, paths),
-    remoteReferences,
     openLocal,
     openFile,
     downloadFile,
