@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
 
 export * from './note-files';
-export { parseRemoteNodeId } from '../remotes/contract';
+export { parseRemoteNodeId } from '../../core/protocol/remote';
 
 export const workspaceEntryIdSchema = z
   .string()

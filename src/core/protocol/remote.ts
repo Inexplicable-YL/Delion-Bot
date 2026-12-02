@@ -53,3 +53,16 @@ export interface RemoteDirectoryEntry {
   size: number | null;
   modifiedAt: number | null;
 }
+
+const remoteNodeIdPattern =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):(\/.+)$/i;
+
+export function remoteNodeId(projectId: string, path: string): string {
+  return `${projectId}:${path}`;
+}
+
+export function parseRemoteNodeId(id: string): { projectId: string; path: string } | null {
+  const [, projectId, path] = remoteNodeIdPattern.exec(id) ?? [];
+  if (!projectId || !path) return null;
+  return { projectId, path };
+}

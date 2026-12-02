@@ -18,6 +18,7 @@ export type {
   RemoteSetupStep,
   RemoteTask,
 } from '../../core/protocol/remote';
+export { parseRemoteNodeId, remoteNodeId } from '../../core/protocol/remote';
 
 export interface RemoteConnection {
   id: string;
@@ -53,10 +54,6 @@ export interface RemotePrepare {
   home: string | null;
 }
 
-export function remoteNodeId(projectId: string, path: string): string {
-  return `${projectId}:${path}`;
-}
-
 export function withinRemotePath(root: string, path: string): boolean {
   return path === root || path.startsWith(root === '/' ? '/' : `${root}/`);
 }
@@ -81,12 +78,6 @@ export function remoteAssetUrl(
 
 const remoteNodeIdPattern =
   /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):(\/.+)$/i;
-
-export function parseRemoteNodeId(id: string): { projectId: string; path: string } | null {
-  const [, projectId, path] = remoteNodeIdPattern.exec(id) ?? [];
-  if (!projectId || !path) return null;
-  return { projectId, path };
-}
 
 export interface RemoteBrowseResult {
   path: string;
