@@ -45,8 +45,7 @@ export interface WorkspaceEntry {
   id: string;
   parentId: string | null;
   name: string;
-  kind: 'folder' | 'project' | 'file' | 'source';
-  sourceId: string | null;
+  kind: 'folder' | 'project' | 'file';
   path?: string;
   remoteId?: string | null;
   updatedAt: string;
@@ -62,8 +61,7 @@ export interface WorkspaceState {
 export interface WorkspaceCreateInput {
   parentId: string | null;
   name: string;
-  kind: 'folder' | 'project' | 'file' | 'source';
-  sourceId?: string;
+  kind: 'folder' | 'project' | 'file';
   text?: string;
 }
 
@@ -104,7 +102,6 @@ export const workspaceContract = defineContract(
       }),
       output: z.object({ mime: z.string(), content: z.string() }).nullable(),
     },
-    readSource: { input: z.string().max(512), output: document },
     saveNote: {
       input: z.object({
         id: entryId,
@@ -186,6 +183,5 @@ export const workspaceContract = defineContract(
 declare module '../../app/module' {
   interface NavTargets {
     projects: { entryId: string };
-    sources: { sourceId: string };
   }
 }

@@ -118,7 +118,7 @@ export function WorkbenchExplorer({
   projectId: string | null;
   activeDocKey: string | null;
   activeTab: TabId | null;
-  onAction: (action: EntryAction | 'link', id: string | null) => void;
+  onAction: (action: EntryAction, id: string | null) => void;
   onOpenDocument: (key: string) => void;
   onOpenToSide: (key: string) => void;
   onCreated: (entry: WorkspaceEntry) => void;

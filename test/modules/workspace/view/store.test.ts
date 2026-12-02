@@ -53,7 +53,6 @@ describe('workspace store mirror', () => {
       kind,
       name: id,
       path: id,
-      sourceId: null,
       updatedAt: '',
     });
     const left = item('C:/left', null, 'project');
@@ -90,7 +89,6 @@ describe('workspace store mirror', () => {
       kind: 'file',
       name: '报告.md',
       path: `${share}/报告.md`,
-      sourceId: null,
       updatedAt: '',
     };
     installDela({ workspace: async () => workspaceState });

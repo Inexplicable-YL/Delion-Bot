@@ -34,11 +34,9 @@ const DocxPreview = lazy(() =>
 const SheetPreview = lazy(() =>
   import('../viewers/SheetPreview').then((module) => ({ default: module.SheetPreview })),
 );
-export type ViewerBranch =
-  'source' | 'html' | 'pdf' | 'image' | 'docx' | 'xlsx' | 'pptx' | 'text' | 'binary';
+export type ViewerBranch = 'html' | 'pdf' | 'image' | 'docx' | 'xlsx' | 'pptx' | 'text' | 'binary';
 
 function viewerBranchOf(doc: LoadedDocument): ViewerBranch {
-  if (doc.source) return 'source';
   const { format } = doc.content;
   if (
     format === 'html' ||
@@ -63,7 +61,7 @@ export function ViewerSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
     queryKey: ['preview', tabId, rootSize],
     queryFn: async () => {
       const doc = await host.loadDocument(tabId);
-      if (doc.content.format !== 'html' || doc.source) return { doc, html: '' };
+      if (doc.content.format !== 'html') return { doc, html: '' };
       const readAsset = host.readHtmlAsset;
       const html =
         target && 'entryId' in target && readAsset
@@ -128,7 +126,6 @@ export function ViewerSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
     );
 
   const branch = viewerBranchOf(doc);
-  const SourceDocument = doc.source?.document;
   const exported = content.office?.export;
   const bytes = content.bytes;
   const openLink = (url: string) => host.openLink(url);
@@ -170,15 +167,7 @@ export function ViewerSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       aria-label={`文档：${content.title}`}
     >
-      {SourceDocument && (
-        <SourceDocument
-          content={content}
-          navigate={host.navigate}
-          onReload={load}
-          sourceId={doc.source!.id}
-        />
-      )}
-      {branch !== 'source' && !viewerOwnsToolbar && toolbar()}
+      {!viewerOwnsToolbar && toolbar()}
       {branch === 'html' && htmlMode === 'source' && (
         <CodeViewer
           value={content.text ?? ''}

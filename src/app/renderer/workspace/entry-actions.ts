@@ -1,6 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query';
 import { type WorkspaceEntry, relocateWorkspacePath } from '../../../modules/workspace/contract';
-import { sourceTitle } from '../../views';
 import { useDocumentDrafts } from '../../../modules/document/view';
 import { useWorkbenchLayout } from '../workbench/layout-store';
 import { useTreeState } from '../navigation/store';
@@ -105,21 +103,4 @@ export function promoteEntry(id: string, onOpenProject: (id: string) => void) {
     await useWorkspaceStore.getState().refresh();
     onOpenProject(result.id);
   });
-}
-
-export function prefillNoteText(
-  activeKey: string | null,
-  text: string,
-  client: QueryClient,
-): string {
-  const entries = useWorkspaceStore.getState().workspace.entries;
-  const sourceId = activeKey?.startsWith('source:')
-    ? activeKey.slice(7)
-    : (entries.find((e) => e.id === activeKey)?.sourceId ?? null);
-  const name = sourceId ? sourceTitle(sourceId, client) : undefined;
-  const originalUrl = activeKey
-    ? useDocumentDrafts.getState().drafts[activeKey]?.content.url
-    : undefined;
-  const header = name ? `来源：${originalUrl ? `[${name}](${originalUrl})` : name}\n\n` : '';
-  return text || header;
 }

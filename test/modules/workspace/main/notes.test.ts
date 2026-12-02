@@ -32,10 +32,8 @@ import {
   updateWorkspaceEntry,
   getWorkspaceState,
   entry,
-  workspaceFilePath,
 } from '../../../../src/modules/workspace/main/api';
 import { readHtmlAsset } from '../../../../src/modules/workspace/main/html-assets';
-import { registerWorkspaceSource } from '../../../../src/modules/workspace/main/sources';
 import { provideTestHostPorts } from '../../../core/host-mock';
 import {
   getLocalWorkspaceState,
@@ -427,47 +425,6 @@ describe('createWorkspaceEntry', () => {
     expect(() => createWorkspaceEntry({ parentId: null, name: 'a.md/b', kind: 'file' })).toThrow(
       '不是文件夹',
     );
-  });
-
-  it('source 引用行的 local_path 是容器目录去重键，不改变该目录的条目身份', () => {
-    const folder = createWorkspaceEntry({ parentId: null, name: '资料夹', kind: 'folder' });
-    db.prepare(
-      "INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, remote_id, updated_at) VALUES (?, NULL, '项目说明', 'source', 'external:4', ?, NULL, ?)",
-    ).run(crypto.randomUUID(), folder.id, new Date().toISOString());
-    expect(entry(folder.id).kind).toBe('folder');
-    const note = createWorkspaceEntry({
-      parentId: folder.id,
-      name: '笔记.md',
-      kind: 'file',
-      text: '',
-    });
-    expect(isAbsolute(note.id)).toBe(true);
-  });
-});
-
-describe('资料来源条目', () => {
-  const fake = {
-    owns: (sourceId: string) => sourceId.startsWith('fake:'),
-    validate: vi.fn((sourceId: string) => {
-      if (sourceId === 'fake:missing') throw new Error('资料不存在');
-    }),
-    added: vi.fn(),
-    collect: vi.fn(async () => {}),
-    preview: vi.fn(async () => ({ title: '来源', format: 'text' as const, text: '正文' })),
-    read: vi.fn(),
-  };
-  registerWorkspaceSource(fake);
-
-  it('没有模块认领的来源给出产品错误', async () => {
-    expect(() =>
-      createWorkspaceEntry({ parentId: null, name: '文档', kind: 'source', sourceId: 'file:1' }),
-    ).toThrow('该资料来源暂不可用');
-    const id = crypto.randomUUID();
-    db.prepare(
-      "INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, remote_id, updated_at) VALUES (?, NULL, '文档', 'source', 'file:1', ?, NULL, 'now')",
-    ).run(id, workspaceRoot());
-    await expect(readWorkspaceEntry(id)).rejects.toThrow('该资料来源暂不可用');
-    await expect(workspaceFilePath(id)).rejects.toThrow('该资料来源暂不可用');
   });
 });
 

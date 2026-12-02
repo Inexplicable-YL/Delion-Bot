@@ -20,7 +20,6 @@ import { userChatWrite } from '../../../core/agent/chat-files';
 import { userProjectWrite } from '../../../core/agent/project-capture';
 import { deleteProjectHistory } from '../../../core/agent/project-history';
 import { chatShareDirectory } from '../../../core/agent/session/store';
-import { collectWorkspaceSources, workspaceSource, type WorkspaceSource } from './sources';
 import { availablePath, diskName } from './disk-name';
 import { officeZipMime } from '../../../core/protocol/files';
 import { officeExportPreviewInfo, readOfficeExportLink } from './office-links';
@@ -50,7 +49,7 @@ function userFileWrite<T>(
 export const idSchema = z.string().uuid();
 const nameSchema = z.string().trim().min(1).max(200);
 const entryColumns =
-  'id, parent_id AS parentId, name, kind, source_id AS sourceId, remote_id AS remoteId, updated_at AS updatedAt';
+  'id, parent_id AS parentId, name, kind, remote_id AS remoteId, updated_at AS updatedAt';
 
 const NOTE_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 const IMAGE_READ_MAX_BYTES = 50 * 1024 * 1024;
@@ -149,8 +148,8 @@ export async function importRemoteProject(
   const id = randomUUID();
   database
     .prepare(
-      `INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, remote_id, updated_at)
-       VALUES (?, NULL, ?, 'project', NULL, ?, ?, ?)`,
+      `INSERT INTO workspace_entries (id, parent_id, name, kind, local_path, remote_id, updated_at)
+       VALUES (?, NULL, ?, 'project', ?, ?, ?)`,
     )
     .run(
       id,
@@ -256,7 +255,7 @@ function containerPath(parentId: string | null): string {
 
 function managedPath(item: WorkspaceEntry): string | null {
   if (item.path) return item.path;
-  if (item.kind !== 'project' && item.kind !== 'source') return null;
+  if (item.kind !== 'project') return null;
   const stored = hostPorts()
     .database()
     .prepare('SELECT local_path AS path FROM workspace_entries WHERE id=?')
@@ -357,19 +356,10 @@ export function getWorkspaceState(): WorkspaceState {
   for (const child of readdirSync(root, { withFileTypes: true }))
     if (!child.isSymbolicLink()) scan(join(root, child.name), null);
   for (const item of stored)
-    if (item.kind !== 'source' && item.path && !item.remoteId && !visited.has(resolve(item.path)))
-      scan(item.path, null);
+    if (item.path && !item.remoteId && !visited.has(resolve(item.path))) scan(item.path, null);
   for (const item of stored)
     if (item.remoteId)
       entries.push({ ...item, parentId: null, path: item.path, updatedAt: item.updatedAt });
-  const parentOf = (item: WorkspaceEntry): string | null => {
-    const path =
-      item.path ??
-      (item.parentId ? stored.find((parent) => parent.id === item.parentId)?.path : undefined);
-    return path ? (entries.find((parent) => parent.path === path)?.id ?? null) : null;
-  };
-  for (const item of stored.filter((item) => item.kind === 'source'))
-    entries.push({ ...item, path: undefined, parentId: parentOf(item) });
   return {
     entries,
     directory: hostPorts().paths.storage(),
@@ -383,7 +373,7 @@ export function entry(id: string): WorkspaceEntry {
     const stored = hostPorts()
       .database()
       .prepare(
-        `SELECT ${entryColumns}, local_path AS path FROM workspace_entries WHERE local_path=? AND kind != 'source' AND remote_id IS NULL`,
+        `SELECT ${entryColumns}, local_path AS path FROM workspace_entries WHERE local_path=? AND remote_id IS NULL`,
       )
       .get(resolve(id)) as WorkspaceEntry | undefined;
     return fileEntry(resolve(id), stored?.parentId ?? null, stored);
@@ -420,7 +410,6 @@ function fileEntry(
     parentId,
     name: basename(path),
     kind: stats.isDirectory() ? (stored?.kind ?? 'folder') : 'file',
-    sourceId: null,
     path,
     updatedAt: stats.mtime.toISOString(),
   };
@@ -481,8 +470,7 @@ export function createWorkspaceEntry(input: WorkspaceCreateInput): WorkspaceEntr
     .object({
       parentId: workspaceEntryIdSchema.nullable(),
       name: nameSchema,
-      kind: z.enum(['folder', 'project', 'file', 'source']),
-      sourceId: z.string().max(512).optional(),
+      kind: z.enum(['folder', 'project', 'file']),
       text: z.string().max(2_000_000).optional(),
     })
     .parse(input);
@@ -490,44 +478,24 @@ export function createWorkspaceEntry(input: WorkspaceCreateInput): WorkspaceEntr
   prepareStorage();
   if (parsed.parentId && remoteProjectOf(parsed.parentId))
     throw new Error('远程项目内暂不支持新建文件与文件夹');
-  const db = hostPorts().database();
-  let source: WorkspaceSource | null = null;
-  if (parsed.kind === 'source') {
-    if (!parsed.sourceId) throw new Error('请指定资料来源');
-    source = workspaceSource(parsed.sourceId);
-    source.validate(parsed.sourceId);
-    const duplicate = db
-      .prepare(
-        `SELECT ${entryColumns} FROM workspace_entries WHERE (local_path=? OR (local_path IS NULL AND parent_id IS ?)) AND source_id=? AND kind='source'`,
-      )
-      .get(containerPath(parsed.parentId), parsed.parentId, parsed.sourceId) as
-      WorkspaceEntry | undefined;
-    if (duplicate) return duplicate;
-  }
   if (parsed.kind === 'folder' || parsed.kind === 'file')
     return createAtPath(parsed.parentId, parsed.name, parsed.kind, parsed.text);
+  const db = hostPorts().database();
   const id = randomUUID();
-  let path: string | null = null;
-  if (parsed.kind === 'project') {
-    path = availablePath(containerPath(parsed.parentId), parsed.name, true);
-    parsed.name = basename(path);
-    mkdirSync(path);
-  }
-  db.transaction(() => {
-    db.prepare(
-      `INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      id,
-      parsed.parentId && !isAbsolute(parsed.parentId) ? parsed.parentId : null,
-      parsed.name,
-      parsed.kind,
-      parsed.sourceId ?? null,
-      parsed.kind === 'source' ? containerPath(parsed.parentId) : path,
-      new Date().toISOString(),
-    );
-  })();
-  source?.added?.(parsed.sourceId!);
+  const path = availablePath(containerPath(parsed.parentId), parsed.name, true);
+  parsed.name = basename(path);
+  mkdirSync(path);
+  db.prepare(
+    `INSERT INTO workspace_entries (id, parent_id, name, kind, local_path, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(
+    id,
+    parsed.parentId && !isAbsolute(parsed.parentId) ? parsed.parentId : null,
+    parsed.name,
+    parsed.kind,
+    path,
+    new Date().toISOString(),
+  );
   return entry(id);
 }
 
@@ -547,17 +515,9 @@ export function linkProjectFolder(path: unknown): WorkspaceEntry {
   if (existing) return existing;
   const id = randomUUID();
   db.prepare(
-    `INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
-    id,
-    null,
-    basename(resolved) || resolved,
-    'project',
-    null,
-    resolved,
-    new Date().toISOString(),
-  );
+    `INSERT INTO workspace_entries (id, parent_id, name, kind, local_path, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(id, null, basename(resolved) || resolved, 'project', resolved, new Date().toISOString());
   return entry(id);
 }
 
@@ -581,27 +541,10 @@ export function updateWorkspaceEntry(id: string, input: unknown): WorkspaceEntry
         .run(parsed.name, new Date().toISOString(), id);
     return { id };
   }
-  if (parsed.parentId !== undefined)
-    checkParent(parsed.parentId, current.kind === 'source' ? undefined : id);
+  if (parsed.parentId !== undefined) checkParent(parsed.parentId, id);
   if (parsed.kind && current.kind !== 'folder' && current.kind !== 'project')
     throw new Error('只有文件夹可以作为项目开展');
   if (parsed.kind === 'folder' && current.kind === 'project') assertNoChildProjects(current.id);
-  if (current.kind === 'source') {
-    hostPorts()
-      .database()
-      .prepare(
-        'UPDATE workspace_entries SET name=?, parent_id=NULL, local_path=?, updated_at=? WHERE id=?',
-      )
-      .run(
-        parsed.name ?? current.name,
-        parsed.parentId === undefined
-          ? (current.path ?? containerPath(current.parentId))
-          : containerPath(parsed.parentId),
-        new Date().toISOString(),
-        id,
-      );
-    return { id };
-  }
   const from = managedPath(current)!;
   const name = parsed.name ?? current.name;
   const parentId = parsed.parentId === undefined ? current.parentId : parsed.parentId;
@@ -667,7 +610,6 @@ export function updateWorkspaceEntry(id: string, input: unknown): WorkspaceEntry
     }
   } else if (parsed.kind === 'folder' && current.kind === 'project') {
     hostPorts().database().prepare('DELETE FROM workspace_entries WHERE id=?').run(current.id);
-    void collectWorkspaceSources();
     nextId = to;
   }
   return { id: nextId, ...(from !== to ? { fromPath: from, toPath: to } : {}) };
@@ -707,11 +649,6 @@ export function workspacePreviewPath(id: string): string {
 export async function workspaceFilePath(id: string): Promise<string> {
   prepareStorage();
   const item = entry(workspaceEntryIdSchema.parse(id));
-  if (item.kind === 'source' && item.sourceId) {
-    const { filePath } = workspaceSource(item.sourceId);
-    if (!filePath) throw new Error('条目不是文件');
-    return filePath(item.sourceId);
-  }
   if (item.kind !== 'file') throw new Error('条目不是文件');
   const path = entryLocalPath(item);
   if (!statSync(path).isFile()) throw new Error('文件不存在');
@@ -721,8 +658,6 @@ export async function workspaceFilePath(id: string): Promise<string> {
 export async function readWorkspaceEntry(id: string): Promise<DocumentContent> {
   prepareStorage();
   const item = entry(id);
-  if (item.kind === 'source' && item.sourceId)
-    return workspaceSource(item.sourceId).preview(item.sourceId);
   if (item.kind !== 'file') throw new Error('请选择要打开的文档');
   const path = entryLocalPath(item);
   const format = localFileFormat(path);
@@ -818,12 +753,6 @@ export async function removeWorkspaceEntry(value: unknown): Promise<void> {
     invalidateSessions();
     hostPorts().database().prepare('DELETE FROM workspace_entries WHERE id=?').run(item.id);
     await deleteProjectHistory(item.id);
-    await collectWorkspaceSources();
-    return;
-  }
-  if (item.kind === 'source') {
-    hostPorts().database().prepare('DELETE FROM workspace_entries WHERE id=?').run(id);
-    await collectWorkspaceSources();
     return;
   }
   const path = entryLocalPath(item);

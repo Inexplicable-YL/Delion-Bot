@@ -10,7 +10,6 @@ const entry = (over: Partial<WorkspaceEntry> & { id: string }): WorkspaceEntry =
   parentId: null,
   name: 'a.md',
   kind: 'file',
-  sourceId: null,
   updatedAt: '',
   ...over,
 });
@@ -21,17 +20,15 @@ describe('document 标签 id', () => {
   it('一个文件只有一个 id，与用哪种方式打开无关', () => {
     expect(documentTabId('file-1')).toBe('document:file-1');
     expect(documentTabId('/abs/note.md')).toBe('document:/abs/note.md');
-    expect(documentTabId('source:mail:1')).toBe('document:source:mail:1');
   });
 
-  it('解析工作区条目与资料引用', () => {
+  it('解析工作区条目', () => {
     expect(parseDocumentTabId('document:file-1')).toEqual({ entryId: 'file-1' });
-    expect(parseDocumentTabId('document:source:mail:1')).toEqual({ sourceId: 'mail:1' });
+    expect(parseDocumentTabId('document:D:/code/a.md')).toEqual({ entryId: 'D:/code/a.md' });
   });
 
   it('拒绝空载荷、别的模块与本工具合并前的旧 id', () => {
     expect(parseDocumentTabId('document:')).toBeNull();
-    expect(parseDocumentTabId('document:source:')).toBeNull();
     expect(parseDocumentTabId('chat:s1')).toBeNull();
     expect(parseDocumentTabId('note:file-1')).toBeNull();
     expect(parseDocumentTabId('preview:file-1')).toBeNull();

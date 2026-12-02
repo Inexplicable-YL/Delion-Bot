@@ -27,7 +27,6 @@ const schema: string[] = [
     parent_id TEXT REFERENCES workspace_entries(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     kind TEXT NOT NULL,
-    source_id TEXT,
     local_path TEXT,
     remote_id TEXT REFERENCES remotes(id) ON DELETE RESTRICT,
     updated_at TEXT NOT NULL
@@ -101,7 +100,7 @@ const createConsentRecords = `CREATE TABLE IF NOT EXISTS consent_records (
   accepted_at TEXT NOT NULL
 )`;
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export function getDatabase(): Database.Database {
   if (database) return database;
@@ -110,7 +109,7 @@ export function getDatabase(): Database.Database {
   const db = new Database(join(dir, 'delion.db'));
   try {
     const version = db.pragma('user_version', { simple: true }) as number;
-    if (version !== 0 && version !== 1 && version !== SCHEMA_VERSION)
+    if (version > SCHEMA_VERSION)
       throw new Error('数据库格式不受支持，请使用当前版本创建的数据目录');
     db.pragma('journal_mode = WAL');
     db.pragma('foreign_keys = ON');
@@ -118,6 +117,10 @@ export function getDatabase(): Database.Database {
       if (version === 1) {
         db.exec('ALTER TABLE sessions ADD COLUMN title_temporary INTEGER NOT NULL DEFAULT 0');
         db.exec("UPDATE sessions SET title_temporary=1 WHERE message_count=0 AND title='新对话'");
+      }
+      if (version > 0 && version < 3) {
+        db.exec("DELETE FROM workspace_entries WHERE kind='source'");
+        db.exec('ALTER TABLE workspace_entries DROP COLUMN source_id');
       }
       for (const statement of schema) db.exec(statement);
       db.exec(prunePermissionDecisions);

@@ -58,7 +58,7 @@ export const registry: Record<TabKind, TabDescriptor> = {
   document: {
     component: DocumentTab,
     icon: FileText,
-    title: (tabId, client) => entryTitleOf(payloadOf(tabId), client),
+    title: (tabId) => entryTitleOf(payloadOf(tabId)),
     file: true,
   },
   review: {

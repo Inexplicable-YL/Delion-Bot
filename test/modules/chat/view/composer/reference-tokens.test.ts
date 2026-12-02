@@ -68,13 +68,12 @@ describe('referenceCandidates（@ 候选范围）', () => {
   const entry = (
     id: string,
     path: string,
-    kind: WorkspaceEntry['kind'] = 'source',
+    kind: WorkspaceEntry['kind'] = 'file',
   ): WorkspaceEntry => ({
     id,
     parentId: null,
     name: path.split('/').pop()!,
     kind,
-    sourceId: null,
     path,
     updatedAt: '2026-10-09T00:00:00.000Z',
   });
@@ -139,7 +138,6 @@ describe('referenceEntryCandidates（随聊只提供 /share）', () => {
     parentId: null,
     name: path.split('/').pop()!,
     kind: 'file',
-    sourceId: null,
     path,
     updatedAt: '2026-10-09T00:00:00.000Z',
   });

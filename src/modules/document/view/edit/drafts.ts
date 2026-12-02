@@ -68,7 +68,7 @@ export const useDocumentDrafts = create<Store>((set, get) => {
       const started = get().drafts[key];
       const work = (async () => {
         const { content } = await readDocument(
-          key.startsWith('source:') ? { sourceId: key.slice(7) } : { entryId: key },
+          { entryId: key },
           useWorkspaceStore.getState().workspace.entries,
         );
         const current = get().drafts[key];

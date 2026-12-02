@@ -41,7 +41,6 @@ it('returns a skill hint for office documents without opening the file or queryi
     name,
     kind: 'file',
     parentId: null,
-    sourceId: null,
     updatedAt: '',
   });
   const result = await readResourceTool.execute({ ref: { type: 'workspace', id } });
@@ -71,7 +70,6 @@ it('classifies extensionless and dotfiles by content: text is readable, binary g
       name,
       kind: 'file',
       parentId: null,
-      sourceId: null,
       updatedAt: '',
     });
     vi.mocked(workspaceFilePath).mockResolvedValue(path);
@@ -90,7 +88,6 @@ it('reads and paginates a note with its revision without querying GUI', async ()
     name: 'note.md',
     kind: 'file',
     parentId: null,
-    sourceId: null,
     updatedAt: '',
   });
   vi.mocked(workspaceFilePath).mockResolvedValue(id);

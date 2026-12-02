@@ -54,7 +54,6 @@ import { openProjectDirectory } from './main/project';
 import { chatSearch, projectSearch } from './main/search';
 import { resourceDomain, workspaceResourceResolver } from './main/read-resource';
 import { openResourceFile } from './main/resources';
-import { workspaceSource } from './main/sources';
 
 export {
   createWorkspaceEntry,
@@ -95,7 +94,6 @@ export {
   registerPreviewProtocol,
   registerPreviewScheme,
 } from './main/preview';
-export { registerWorkspaceSource, workspaceSource, type WorkspaceSource } from './main/sources';
 
 export const workspaceModule = defineModule({
   id: 'workspace',
@@ -118,7 +116,6 @@ export const workspaceModule = defineModule({
     },
     read: readWorkspaceEntry,
     readHtmlAsset: ({ documentId, path }) => readHtmlAsset(documentId, path),
-    readSource: (id) => workspaceSource(id).preview(id),
     saveNote: ({ id, text, revision, undoRedo }) => saveWorkspaceNote(id, text, revision, undoRedo),
     saveNoteImage: ({ id, name, bytes }) => saveNoteImage(id, name, bytes),
     openProjectDirectory: ({ id, target }) => openProjectDirectory(id, target),

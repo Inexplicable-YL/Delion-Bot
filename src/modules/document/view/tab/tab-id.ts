@@ -2,7 +2,7 @@ import { formatByName, opensInEditor } from '../../../../core/protocol/files';
 import type { TabId, WorkspaceEntry } from '../../../workspace/contract';
 import { parseRemoteNodeId } from '../../../workspace/contract';
 
-export type DocumentTabTarget = { entryId: string } | { sourceId: string };
+export type DocumentTabTarget = { entryId: string };
 
 export type DocumentSurface = 'editor' | 'viewer';
 
@@ -15,10 +15,6 @@ export function documentTabId(key: string): TabId {
 export function parseDocumentTabId(tabId: string): DocumentTabTarget | null {
   if (!tabId.startsWith('document:')) return null;
   const payload = tabId.slice('document:'.length);
-  if (payload.startsWith('source:')) {
-    const sourceId = payload.slice('source:'.length);
-    return sourceId ? { sourceId } : null;
-  }
   return payload ? { entryId: payload } : null;
 }
 

@@ -190,7 +190,6 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
           void get().newChat(next.projectId);
           return true;
         }
-        if (next.page === 'sources') return get().openDocument(`source:${next.sourceId}`);
         if (next.page === 'settings') return get().openSettings(next.section);
       }
       const view = typeof next === 'string' ? next : next.page;
