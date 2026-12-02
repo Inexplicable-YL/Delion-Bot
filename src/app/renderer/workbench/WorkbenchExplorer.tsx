@@ -38,7 +38,7 @@ import { useSessions } from '../../../modules/chat/view';
 import { shareLibrary } from './share-library';
 import { walkGroups } from './layout-schema';
 import { useWorkbenchLayout } from './layout-store';
-import type { ExplorerPending } from '../../../modules/workspace/view';
+import type { ExplorerPending } from '../../../ui/Explorer';
 import { useRemoteActivity } from '../navigation/remote-activity';
 import { RemoteConnectionTip } from '../navigation/RemoteConnectionTip';
 import { useRemoteConnections } from '../navigation/remote-connections';
@@ -63,13 +63,8 @@ import { useViewportWidth } from '../../../ui/use-viewport-width';
 import { cn } from '../../../ui/cn';
 import { overlayFade } from '../../../ui/motion';
 import { IconButton } from '../../../ui/IconButton';
-import {
-  draggedEntryIds,
-  explorerDragType,
-  localPathsOf,
-  workspaceClient,
-  useWorkspaceStore,
-} from '../../../modules/workspace/view';
+import { draggedEntryIds, explorerDragType } from '../../../ui/Explorer';
+import { localPathsOf, workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { errorMessage } from '../../../core/protocol/contract';
 
 const SIDEBAR_MIN_WIDTH = 160;

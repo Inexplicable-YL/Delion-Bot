@@ -20,13 +20,8 @@ import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useDebounce } from 'use-debounce';
 import { type WorkspaceEntry, hiddenWorkspaceNames } from '../../../modules/workspace/contract';
-import {
-  Explorer,
-  type ExplorerItem,
-  type ExplorerPending,
-  isChatStoragePath,
-  useWorkspaceStore,
-} from '../../../modules/workspace/view';
+import { Explorer, type ExplorerItem, type ExplorerPending } from '../../../ui/Explorer';
+import { isChatStoragePath, useWorkspaceStore } from '../../../modules/workspace/view';
 import {
   DropdownMenu,
   DropdownMenuContent,

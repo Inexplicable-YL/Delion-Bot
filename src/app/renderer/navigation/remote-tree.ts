@@ -5,7 +5,7 @@ import type { RemoteDirectoryEntry } from '../../../modules/remotes/contract';
 import { remoteNodeId } from '../../../modules/remotes/contract';
 import { onWorkspaceEvent, workspaceClient } from '../../../modules/workspace/view';
 import { remoteAccent, useRemoteChannels } from '../../../modules/remotes/view';
-import type { ExplorerItem } from '../../../modules/workspace/view';
+import type { ExplorerItem } from '../../../ui/Explorer';
 import { useRemoteActivity } from './remote-activity';
 import { useRemoteConnections } from './remote-connections';
 import { errorMessage } from '../../../core/protocol/contract';

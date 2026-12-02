@@ -12,7 +12,7 @@ import { cn } from '../../../ui/cn';
 import { horizontalWheelRef } from '../../../ui/use-horizontal-wheel';
 import { useWorkbenchLayout } from './layout-store';
 import { kindOf, registry, titleOf } from './registry';
-import { fileIconUrl } from '../../../modules/workspace/view';
+import { fileIconUrl } from '../../../ui/file-icon-url';
 import { ExplorerRevealButton } from './ExplorerState';
 import { encodeTabDrag, hasTabDrag, parseTabDrag, setCurrentTabDrag, tabDragType } from './tab-dnd';
 import { GroupToolbar } from './GroupToolbar';
