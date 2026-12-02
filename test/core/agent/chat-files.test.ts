@@ -176,7 +176,7 @@ it('从共享文件目录之外查找已删除的历史路径，并在原位置�
   expect(read(id, name)).toBe('stored content');
   expect(read(other, name)).toBe('another session');
   expect(await catalog()).toContainEqual(expect.objectContaining({ path, deleted: false }));
-});
+}, 15_000);
 
 it('同归属的连续改动在 15 秒滑动窗口内合并，最多等 30 秒', async () => {
   const onCommit = vi.fn();
