@@ -95,7 +95,7 @@ class FoldWidget extends WidgetType {
     const row = document.createElement('div');
     row.className = 'cm-foldedLines';
     row.textContent = `${this.lines} 个隐藏的行`;
-    row.onclick = () => toggleRegionAt(view, view.posAtDOM(row), true);
+    row.onclick = () => toggleContextAt(view, view.posAtDOM(row), true);
     return row;
   }
 
@@ -109,35 +109,31 @@ const foldOf = (region: Region) =>
     region.from,
     region.to,
   );
-const expandedMark = Decoration.mark({});
 const expandedLine = Decoration.line({ class: 'cm-expandedLine' });
 
-type Folds = { collapsed: DecorationSet; expanded: DecorationSet; tint: DecorationSet };
+type Folds = { collapsed: DecorationSet; expanded: Region[]; tint: DecorationSet };
 
 const toggleRegion = StateEffect.define<{ index: number; expand: boolean }>();
 const setAllRegions = StateEffect.define<boolean>();
 
-function tintOf(state: EditorState, expanded: DecorationSet) {
-  const lines = [];
-  for (let iterator = expanded.iter(); iterator.value; iterator.next())
-    for (let position = iterator.from; position <= iterator.to;) {
+function buildFolds(state: EditorState, collapsed: DecorationSet, expanded: Region[]): Folds {
+  const tint = [];
+  for (const { from, to } of expanded)
+    for (let position = from; position <= to;) {
       const line = state.doc.lineAt(position);
-      lines.push(expandedLine.range(line.from));
+      tint.push(expandedLine.range(line.from));
       position = line.to + 1;
     }
-  return Decoration.set(lines);
+  return { collapsed, expanded, tint: Decoration.set(tint) };
 }
 
 function allFolds(state: EditorState, expand: boolean): Folds {
   const regions = regionsOf(state);
-  const expanded = expand
-    ? Decoration.set(regions.map((region) => expandedMark.range(region.from, region.to)))
-    : Decoration.none;
-  return {
-    collapsed: expand ? Decoration.none : Decoration.set(regions.map(foldOf)),
-    expanded,
-    tint: tintOf(state, expanded),
-  };
+  return buildFolds(
+    state,
+    expand ? Decoration.none : Decoration.set(regions.map(foldOf)),
+    expand ? regions : [],
+  );
 }
 
 const folds = StateField.define<Folds>({
@@ -145,34 +141,30 @@ const folds = StateField.define<Folds>({
   update(value, transaction) {
     const { state, startState } = transaction;
     const info = getChunks(state);
-    if (info && !getChunks(startState)) return allFolds(state, false);
-    let collapsed = value.collapsed.map(transaction.changes);
-    let expanded = value.expanded.map(transaction.changes);
-    if (info && info.chunks !== getChunks(startState)?.chunks) {
-      const original = info.side === 'a';
-      collapsed = collapsed.update({
-        filter: (from, to) =>
-          !info.chunks.some((chunk) =>
-            original
-              ? chunk.fromA <= to && chunk.toA >= from
-              : chunk.fromB <= to && chunk.toB >= from,
-          ),
-      });
+    const previous = getChunks(startState);
+    if (info && !previous) return allFolds(state, false);
+    const mapped = value.collapsed.map(transaction.changes);
+    const toggle = transaction.effects.find((effect) => effect.is(toggleRegion));
+    const all = transaction.effects.find((effect) => effect.is(setAllRegions));
+    if (all?.is(setAllRegions)) return allFolds(state, all.value);
+    if (info?.chunks === previous?.chunks && !toggle) {
+      return transaction.docChanged
+        ? { ...value, collapsed: mapped, tint: value.tint.map(transaction.changes) }
+        : value;
     }
-    for (const effect of transaction.effects) {
-      if (effect.is(setAllRegions)) return allFolds(state, effect.value);
-      if (!effect.is(toggleRegion)) continue;
-      const region = regionsOf(state).find(({ index }) => index === effect.value.index);
-      if (!region) continue;
-      const outside = (from: number, to: number) => to < region.from || from > region.to;
-      collapsed = collapsed.update({ filter: outside });
-      expanded = expanded.update({ filter: outside });
-      if (effect.value.expand)
-        expanded = expanded.update({ add: [expandedMark.range(region.from, region.to)] });
-      else collapsed = collapsed.update({ add: [foldOf(region)] });
+    const collapsed = [];
+    const expanded = [];
+    const fold = mapped.iter();
+    for (const region of regionsOf(state)) {
+      while (fold.value && fold.from < region.from) fold.next();
+      const hidden =
+        toggle?.is(toggleRegion) && toggle.value.index === region.index
+          ? !toggle.value.expand
+          : fold.value && fold.from === region.from && fold.to === region.to;
+      if (hidden) collapsed.push(foldOf(region));
+      else expanded.push(region);
     }
-    if (collapsed === value.collapsed && expanded === value.expanded) return value;
-    return { collapsed, expanded, tint: tintOf(state, expanded) };
+    return buildFolds(state, Decoration.set(collapsed), expanded);
   },
   provide: (field) => [
     EditorView.decorations.from(field, (value) => value.collapsed),
@@ -186,13 +178,19 @@ function dispatchToSides(view: EditorView, effect: StateEffect<unknown>) {
     target.dispatch({ effects: effect });
 }
 
-function toggleRegionAt(view: EditorView, position: number, expand: boolean) {
+export function toggleContextAt(view: EditorView, position: number, expand: boolean) {
   const region = regionsOf(view.state).find(({ from, to }) => from <= position && position <= to);
+  if (
+    region &&
+    view.state.field(folds).expanded.some(({ index }) => index === region.index) === expand
+  )
+    return;
   if (region) dispatchToSides(view, toggleRegion.of({ index: region.index, expand }));
 }
 
 export function contextExpanded(state: EditorState) {
-  return regionsOf(state).length > 0 && state.field(folds).collapsed.size === 0;
+  const { collapsed, expanded } = state.field(folds);
+  return expanded.length > 0 && collapsed.size === 0;
 }
 
 export function toggleAllContext(view: EditorView) {
@@ -203,25 +201,26 @@ export const foldsChanged = (startState: EditorState, state: EditorState) =>
   startState.field(folds, false) !== state.field(folds, false);
 
 class FoldMarker extends GutterMarker {
-  constructor(private readonly expand: number | null) {
+  constructor(
+    private readonly from: number,
+    private readonly lines: number | null,
+  ) {
     super();
   }
 
   override eq(other: FoldMarker) {
-    return other.expand === this.expand;
+    return other.from === this.from && other.lines === this.lines;
   }
 
   override toDOM(view: EditorView) {
     const button =
-      this.expand === null
+      this.lines === null
         ? iconButton('cm-foldButton', '收起这段未修改的代码', 'collapse')
-        : iconButton('cm-foldButton', `展开 ${this.expand} 个隐藏的行`, 'expand');
-    button.onclick = () => toggleRegionAt(view, view.posAtDOM(button), this.expand !== null);
+        : iconButton('cm-foldButton', `展开 ${this.lines} 个隐藏的行`, 'expand');
+    button.onclick = () => toggleContextAt(view, this.from, this.lines !== null);
     return button;
   }
 }
-
-const collapseMarker = new FoldMarker(null);
 
 const foldRow = new (class extends GutterMarker {
   override elementClass = 'cm-foldRow';
@@ -491,17 +490,13 @@ export function diffGutter({ editable, split }: { editable: boolean; split: bool
       class: 'cm-diffGutter',
       markers: (view) => {
         const markers: Range<GutterMarker>[] = [];
-        for (
-          let iterator = view.state.field(folds).expanded.iter();
-          iterator.value;
-          iterator.next()
-        )
-          markers.push(collapseMarker.range(iterator.from));
+        for (const { from } of view.state.field(folds).expanded)
+          markers.push(new FoldMarker(from, null).range(from));
         if (editable) markers.push(...hunkMarkers(view, split));
         return RangeSet.of(markers, true);
       },
-      widgetMarker: (_, widget) =>
-        widget instanceof FoldWidget ? new FoldMarker(widget.lines) : null,
+      widgetMarker: (_, widget, block) =>
+        widget instanceof FoldWidget ? new FoldMarker(block.from, widget.lines) : null,
     }),
     lineNumberWidgetMarker.of((view, _, block) => {
       if (split) return null;

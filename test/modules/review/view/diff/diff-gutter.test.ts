@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { history, undo } from '@codemirror/commands';
-import { unifiedMergeView } from '@codemirror/merge';
+import { MergeView, unifiedMergeView } from '@codemirror/merge';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { afterEach, expect, it } from 'vitest';
@@ -11,8 +11,14 @@ import {
 } from '../../../../../src/modules/review/view/diff/diff-gutter';
 
 let view: EditorView | undefined;
+let merge: MergeView | undefined;
 
-afterEach(() => view?.destroy());
+afterEach(() => {
+  view?.destroy();
+  merge?.destroy();
+  view = undefined;
+  merge = undefined;
+});
 
 function mount(original: string, doc: string, selection?: { anchor: number; head: number }) {
   view = new EditorView({
@@ -72,4 +78,45 @@ it('collapses unchanged lines beyond three lines of context and expands them bac
   expect(contextExpanded(editor.state)).toBe(true);
   toggleAllContext(editor);
   expect(folded()).toHaveLength(2);
+});
+
+it('toggles the clicked context region on both sides of a split diff', () => {
+  const lines = Array.from({ length: 25 }, (_, index) => `line ${index + 1}`);
+  const extensions = diffGutter({ editable: false, split: true });
+  merge = new MergeView({
+    a: { doc: lines.join('\n'), extensions },
+    b: {
+      doc: [...lines.slice(0, 10), 'inserted', ...lines.slice(10)].join('\n'),
+      extensions,
+    },
+    parent: document.body,
+  });
+  const [left, right] = [merge.a, merge.b];
+  const folded = (editor: EditorView) =>
+    [...editor.dom.querySelectorAll('.cm-foldedLines')].map((row) => row.textContent);
+  expect(folded(right)).toEqual(['7 个隐藏的行', '12 个隐藏的行']);
+  right.dom.querySelectorAll<HTMLButtonElement>('.cm-foldButton')[1]!.click();
+  expect(folded(left)).toEqual(['7 个隐藏的行']);
+  expect(folded(right)).toEqual(['7 个隐藏的行']);
+  left.dom.querySelectorAll<HTMLButtonElement>('.cm-foldButton')[1]!.click();
+  expect(folded(left)).toEqual(['7 个隐藏的行', '12 个隐藏的行']);
+  expect(folded(right)).toEqual(folded(left));
+
+  const edited = right.state.doc.line(18);
+  right.dispatch({ changes: { from: edited.from, to: edited.to, insert: 'changed' } });
+  expect(folded(right)).toEqual(['7 个隐藏的行']);
+  expect(folded(left)).toEqual(folded(right));
+  right.dom.querySelectorAll<HTMLButtonElement>('.cm-foldButton')[1]!.click();
+  expect(folded(right)).toEqual(['7 个隐藏的行', '5 个隐藏的行']);
+  expect(folded(left)).toEqual(folded(right));
+});
+
+it('expands a single empty context line and lets it be collapsed again', () => {
+  const editor = mount('\na\nb\nc\nd', '\na\nb\nc\nD');
+  const fold = () => editor.dom.querySelector<HTMLElement>('.cm-foldedLines');
+  expect(fold()).not.toBeNull();
+  fold()!.click();
+  expect(fold()).toBeNull();
+  editor.dom.querySelector<HTMLButtonElement>('.cm-foldButton')!.click();
+  expect(fold()).not.toBeNull();
 });

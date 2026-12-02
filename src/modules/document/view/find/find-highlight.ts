@@ -46,13 +46,18 @@ export const findHighlights = [
   }),
 ];
 
-export function syncFind(view: EditorView, find: ResolvedFind | null) {
+export function syncFind(
+  view: EditorView,
+  find: ResolvedFind | null,
+  reveal?: (position: number) => void,
+) {
   const previous = view.state.field(findField).find;
   if (previous === find) return;
   const match =
     find && find.current >= 0 && find.reveal !== previous?.reveal
       ? find.matches[find.current]
       : undefined;
+  if (match) reveal?.(match.from);
   view.dispatch({
     effects: match
       ? [setFind.of(find), EditorView.scrollIntoView(match.from, { y: 'center' })]

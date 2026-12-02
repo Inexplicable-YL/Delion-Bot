@@ -24,9 +24,9 @@ import {
   Facet,
   RangeSet,
   StateField,
+  Text,
   Transaction,
   type Extension,
-  type Text,
 } from '@codemirror/state';
 import { EditorView, gutterLineClass, GutterMarker, keymap, lineNumbers } from '@codemirror/view';
 import {
@@ -44,7 +44,7 @@ import {
   type FindTarget,
 } from '../../../document/view';
 import { basenameOf } from '../file-paths';
-import { contextExpanded, diffGutter, foldsChanged } from './diff-gutter';
+import { contextExpanded, diffGutter, foldsChanged, toggleContextAt } from './diff-gutter';
 
 export type DiffEditorState = {
   canUndo: boolean;
@@ -363,12 +363,14 @@ export function MergeDiff({
       }
     }
     const text = b.state.doc.toString();
-    if (text !== normalized(after))
+    if (text !== normalized(after)) {
+      const changes = replaceDocument(text, normalized(after));
       b.dispatch({
-        changes: replaceDocument(text, normalized(after)),
+        changes: { ...changes, insert: Text.of(changes.insert.split('\n')) },
         annotations: [externalSync.of(true), Transaction.addToHistory.of(false)],
       });
-    syncFind(b, find);
+    }
+    syncFind(b, find, (position) => toggleContextAt(b, position, true));
   };
   return (
     <div ref={sync}>

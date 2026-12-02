@@ -454,21 +454,23 @@ function CurrentFileReview({
   onReload: () => void;
 }) {
   const draft = useDocumentDrafts((state) => state.drafts[entryId]);
-  const [failed, setFailed] = useState(false);
-  const reloadDraft = () =>
-    void useDocumentDrafts
+  const [loadError, setLoadError] = useState<Error | null>(null);
+  const reloadDraft = () => {
+    setLoadError(null);
+    return useDocumentDrafts
       .getState()
       .acquire(entryId, true)
-      .catch(() => setFailed(true));
+      .catch((cause) => setLoadError(new Error(errorMessage(cause))));
+  };
   const [lease] = useState(() => (element: HTMLElement | null) => {
     if (!element) return;
     void useDocumentDrafts
       .getState()
       .acquire(entryId)
-      .catch(() => setFailed(true));
+      .catch((cause) => setLoadError(new Error(errorMessage(cause))));
     const onFocus = () => {
       const current = useDocumentDrafts.getState().drafts[entryId];
-      if (!current || (!current.saving && current.text === current.saved)) reloadDraft();
+      if (!current || (!current.saving && current.text === current.saved)) void reloadDraft();
     };
     window.addEventListener('focus', onFocus);
     return () => {
@@ -489,18 +491,20 @@ function CurrentFileReview({
       : undefined;
   return (
     <div ref={lease} className="contents">
-      {draft || failed ? (
+      {draft || loadError ? (
         <DiffReview
           detail={detail}
           file={file}
           findKey={findKey}
-          onReload={() => {
-            if (file) void useDocumentDrafts.getState().save(entryId).then(reloadDraft);
+          loadError={loadError}
+          onReload={async () => {
+            if (file && !(await useDocumentDrafts.getState().save(entryId))) return;
+            await reloadDraft();
             onReload();
           }}
         />
       ) : (
-        <LoadState error={null} onReload={onReload} />
+        <LoadState error={null} onReload={() => void reloadDraft()} />
       )}
     </div>
   );
@@ -520,11 +524,13 @@ function DiffReview({
   detail,
   file,
   findKey,
+  loadError,
   onReload,
 }: {
   detail: FileChangeDetail;
   file?: EditableFile;
   findKey: string;
+  loadError?: Error | null;
   onReload: () => void;
 }) {
   const [layout, setLayout] = useState<DiffLayout>('auto');
@@ -692,6 +698,14 @@ function DiffReview({
       />
       {detail.note && (
         <p className="shrink-0 border-b px-4 py-2 text-ui-subhead text-ink-2">{detail.note}</p>
+      )}
+      {loadError && (
+        <p
+          role="alert"
+          className="shrink-0 break-words border-b px-4 py-2 text-ui-subhead text-danger"
+        >
+          {loadError.message}
+        </p>
       )}
       {file?.error && (
         <div

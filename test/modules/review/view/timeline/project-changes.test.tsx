@@ -5,23 +5,30 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { FileChangeDetail } from '../../../../../src/core/protocol/agent';
 import type { UncommittedChanges } from '../../../../../src/core/protocol/changes';
+import type { DocumentContent } from '../../../../../src/modules/workspace/contract';
 
 const { api, delion } = vi.hoisted(() => {
   const api = {
     readUncommittedChanges: vi.fn<(projectId: string) => Promise<UncommittedChanges>>(),
     readUncommittedFileChange:
       vi.fn<(input: { projectId: string; path: string }) => Promise<FileChangeDetail>>(),
+    readDocument: vi.fn<(id: string) => Promise<DocumentContent>>(),
+    saveNote: vi.fn<(input: { id: string; text: string; revision: string }) => Promise<string>>(),
   };
   const delion = {
     bridge: {
-      invoke: (channel: string, input: never) =>
-        api[channel.slice('review:'.length) as keyof typeof api](input),
+      invoke: (channel: string, input: never) => {
+        if (channel === 'document:read') return api.readDocument(input);
+        if (channel === 'document:saveNote') return api.saveNote(input);
+        return api[channel.slice('review:'.length) as keyof typeof api](input);
+      },
       subscribe: () => () => {},
     },
   } as unknown as NonNullable<typeof window.delionBot>;
   window.delionBot = delion;
   return { api, delion };
 });
+import { useDocumentDrafts } from '../../../../../src/modules/document/view';
 import { ProjectChanges } from '../../../../../src/modules/review/view/timeline/ProjectChanges';
 import { ReviewTab } from '../../../../../src/modules/review/view/tab/ReviewTab';
 import { reviewTabId } from '../../../../../src/modules/review/view/tab/tab-id';
@@ -90,6 +97,13 @@ async function render() {
 beforeEach(() => {
   api.readUncommittedChanges.mockImplementation(async () => summaryFixture());
   api.readUncommittedFileChange.mockImplementation(async ({ path }) => detailOf(path));
+  api.readDocument.mockResolvedValue({
+    title: 'app.ts',
+    format: 'text',
+    text: '新\n',
+    revision: 'r1',
+  });
+  api.saveNote.mockResolvedValue('r2');
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal(
     'ResizeObserver',
@@ -109,7 +123,47 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   delete window.delionBot;
+  queryClient.clear();
+  useDocumentDrafts.setState({ drafts: {} });
   vi.clearAllMocks();
+});
+
+it('保留保存失败的 diff 草稿，重试保存成功后重新载入', async () => {
+  const entryId = 'E:\\workspace\\Test\\src\\app.ts';
+  const tabId = reviewTabId({ kind: 'uncommitted', projectId, path: 'src/app.ts' });
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <ReviewTab groupId="primary" tabId={tabId} />
+      </QueryClientProvider>,
+    ),
+  );
+  await vi.waitFor(() => expect(useDocumentDrafts.getState().drafts[entryId]).toBeDefined());
+  const reload = () =>
+    act(async () => host.querySelector<HTMLButtonElement>('[aria-label="重新载入"]')!.click());
+  api.saveNote.mockRejectedValueOnce(new Error('保存冲突'));
+  await act(async () => useDocumentDrafts.getState().edit(entryId, '尚未保存'));
+  await reload();
+  expect(useDocumentDrafts.getState().drafts[entryId]).toMatchObject({
+    text: '尚未保存',
+    error: '保存冲突',
+  });
+  expect(api.readDocument).toHaveBeenCalledTimes(1);
+  expect(api.readUncommittedFileChange).toHaveBeenCalledTimes(1);
+
+  api.readDocument.mockResolvedValueOnce({
+    title: 'app.ts',
+    format: 'text',
+    text: '尚未保存',
+    revision: 'r2',
+  });
+  await reload();
+  expect(api.saveNote).toHaveBeenLastCalledWith({ id: entryId, text: '尚未保存', revision: 'r1' });
+  expect(useDocumentDrafts.getState().drafts[entryId]).toMatchObject({
+    saved: '尚未保存',
+    error: null,
+  });
+  expect(api.readUncommittedFileChange).toHaveBeenCalledTimes(2);
 });
 
 it('非 Git 目录不读取文件详情', async () => {
