@@ -29,6 +29,7 @@
 | [0028](0028-review-module.md)          | 从 chat 模块拆出 review 模块                     | 已接受   |
 | [0029](0029-dependency-direction.md)   | 跨模块依赖按「动作或渲染」区分，渲染端不再有环   | 已接受   |
 | [0030](0030-acyclic-modules.md)        | 模块依赖无环，由校验守住                         | 已接受   |
+| [0031](0031-workspace-module.md)       | 按职责拆分 workspace 模块                        | 提议     |
 
 新记录沿用下面的格式，控制在一屏以内：
 
