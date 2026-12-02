@@ -19,15 +19,11 @@ import {
 import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useDebounce } from 'use-debounce';
-import { type WorkspaceEntry, hiddenWorkspaceNames } from '../../../modules/workspace/contract';
-import {
-  Explorer,
-  type ExplorerItem,
-  type ExplorerPending,
-  isChatStoragePath,
-  useWorkspaceStore,
-} from '../../../modules/workspace/view';
-import { sourceOf } from '../../views';
+import { type WorkspaceEntry, hiddenWorkspaceNames } from '../contract';
+import { Explorer, type ExplorerItem, type ExplorerPending } from '../../../ui/Explorer';
+import { isChatStoragePath } from './entry-path';
+import { useWorkspaceStore } from './store';
+import { workspaceClient } from './client';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,12 +31,11 @@ import {
   DropdownMenuTrigger,
   useAfterMenuClose,
 } from '../../../ui/DropdownMenu';
-import type { EntryAction } from '../workspace/entry-actions';
-import { libraryEntriesOf } from '../workspace/library-entries';
-import { remoteAccent } from '../../../modules/remotes/view';
-import { remoteTitle, useRemoteTree } from './remote-tree';
+import type { EntryAction } from './entry-actions';
+import { libraryEntriesOf } from './library-entries';
+import { remoteAccent } from '../../remotes/view';
+import { remoteTitle, useRemoteTree } from '../../remotes/view';
 import { showToast } from '../../../ui/Toast';
-import { workspaceClient } from '../../../modules/workspace/view';
 import { cn } from '../../../ui/cn';
 import { ErrorText } from '../../../ui/Alert';
 import { Spinner } from '../../../ui/Spinner';
@@ -223,16 +218,13 @@ export function ProjectFileTree({
   };
   const nodes: ExplorerItem[] = visible.map((e) => {
     const accent = e.remoteId ? remoteAccent(e.remoteId, 'text') : undefined;
-    const source = e.kind === 'source' && e.sourceId ? sourceOf(e.sourceId) : undefined;
-    const Badge = source?.badge;
     return {
       id: e.id,
       parentId: e.parentId === rootId ? null : e.parentId,
       name: e.name,
       project: e.kind === 'project',
       container: e.kind === 'folder' || e.kind === 'project',
-      icon: source?.icon ?? (e.remoteId ? Cloud : undefined),
-      badge: Badge && <Badge sourceId={e.sourceId!} />,
+      icon: e.remoteId ? Cloud : undefined,
       title:
         e.remoteId && e.path ? remoteTitle(remote.destinations[e.remoteId], e.path) : undefined,
       readOnly: Boolean(e.remoteId),

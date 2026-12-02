@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { resourceRefSchema, type ResourceRef } from '../contract';
-import { workspaceFilePath } from './api';
+import { workspaceFilePath } from './documents';
 import { readWorkspaceResource, type ResourceContent } from './resources';
 import type { CommandDomain } from '../../../core/capabilities/commands';
 import { resourceResolver, type ResourceResolver } from '../../../core/capabilities/resources';

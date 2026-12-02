@@ -1,5 +1,5 @@
 import { hostPorts } from '../../../core/ports';
-import { workbenchLayoutSchema, type WorkbenchLayout } from '../contract';
+import { workbenchLayoutSchema, type WorkbenchLayout } from '../../../core/protocol/workbench';
 
 const layoutKey = (projectId: string | null) => `layout:${projectId ?? '_general'}`;
 

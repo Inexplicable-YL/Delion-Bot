@@ -135,7 +135,8 @@ import { listSessions, writePermissionMode } from '../../../src/core/agent/sessi
 import { readChatAttachment, stageChatMedia } from '../../../src/core/agent/media';
 import { loadPi, summarizeSessionTitle } from '../../../src/core/agent/pi';
 import * as chatFiles from '../../../src/core/agent/chat-files';
-import { removeWorkspaceEntry, workspaceProjects } from '../../../src/modules/workspace';
+import { removeWorkspaceEntry } from '../../../src/modules/workspace';
+import { projectsPort } from '../../../src/modules/remotes';
 import { provideTestHostPorts } from '../host-mock';
 import { registerDocumentReader } from '../../../src/core/capabilities/documents';
 
@@ -183,13 +184,13 @@ beforeEach(() => {
       storage: () => join(state.root, 'Delion Bot'),
     },
     database: () => state.db!,
-    projects: workspaceProjects,
+    projects: projectsPort,
   });
   state.db = new Database(':memory:');
   state.db.pragma('foreign_keys = ON');
   state.db.exec(`
     CREATE TABLE workspace_entries (id TEXT PRIMARY KEY, parent_id TEXT, name TEXT NOT NULL,
-      kind TEXT NOT NULL, source_id TEXT, local_path TEXT, remote_id TEXT,
+      kind TEXT NOT NULL, local_path TEXT, remote_id TEXT,
       updated_at TEXT NOT NULL);
     CREATE TABLE sessions (id TEXT PRIMARY KEY,
       project_id TEXT REFERENCES workspace_entries(id) ON DELETE SET NULL, file TEXT NOT NULL,
@@ -311,7 +312,7 @@ it('远程会话的轮次改动快照标记为不可用', async () => {
     .run();
   state
     .db!.prepare(
-      "INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, remote_id, updated_at) VALUES ('remote-project', NULL, '远程', 'project', NULL, '/remote/project', 'remote-id', 'x')",
+      "INSERT INTO workspace_entries (id, parent_id, name, kind, local_path, remote_id, updated_at) VALUES ('remote-project', NULL, '远程', 'project', '/remote/project', 'remote-id', 'x')",
     )
     .run();
   const chat = await newSession('remote-project');
@@ -443,7 +444,7 @@ it('文档附件按会话归属判断远程：本地路径落在远程项目根�
     .run();
   state
     .db!.prepare(
-      "INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, remote_id, updated_at) VALUES ('remote-project', NULL, '远程', 'project', NULL, ?, 'remote-id', 'x')",
+      "INSERT INTO workspace_entries (id, parent_id, name, kind, local_path, remote_id, updated_at) VALUES ('remote-project', NULL, '远程', 'project', ?, 'remote-id', 'x')",
     )
     .run(state.root.replace(/\\/g, '/'));
   const ask = (sessionId: string) => {
@@ -603,7 +604,7 @@ describe('会话归属与 cwd', () => {
   it('项目会话的 cwd 是项目目录；空会话入口每个项目只有一个', async () => {
     state
       .db!.prepare(
-        "INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, remote_id, updated_at) VALUES ('p1', NULL, '课题', 'project', NULL, ?, NULL, 'x')",
+        "INSERT INTO workspace_entries (id, parent_id, name, kind, local_path, remote_id, updated_at) VALUES ('p1', NULL, '课题', 'project', ?, NULL, 'x')",
       )
       .run(state.root);
     const first = await newSession('p1');
@@ -638,7 +639,7 @@ describe('会话归属与 cwd', () => {
   it('新项目会话的 cwd 仍解析到项目目录，库里的 cwd 保持 NULL', async () => {
     state
       .db!.prepare(
-        "INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, remote_id, updated_at) VALUES ('p1', NULL, '课题', 'project', NULL, ?, NULL, 'x')",
+        "INSERT INTO workspace_entries (id, parent_id, name, kind, local_path, remote_id, updated_at) VALUES ('p1', NULL, '课题', 'project', ?, NULL, 'x')",
       )
       .run(state.root);
     const session = await newSession('p1');
@@ -651,7 +652,7 @@ describe('会话归属与 cwd', () => {
   it('cwd 为 NULL 时项目会话取项目目录，通用会话（如项目降格后）取工作区根', () => {
     state
       .db!.prepare(
-        "INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, remote_id, updated_at) VALUES ('p1', NULL, '课题', 'project', NULL, ?, NULL, 'x')",
+        "INSERT INTO workspace_entries (id, parent_id, name, kind, local_path, remote_id, updated_at) VALUES ('p1', NULL, '课题', 'project', ?, NULL, 'x')",
       )
       .run(state.root);
     state
@@ -668,7 +669,7 @@ describe('会话归属与 cwd', () => {
     state.configured = true;
     state
       .db!.prepare(
-        "INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, remote_id, updated_at) VALUES ('p1', NULL, '课题', 'project', NULL, ?, NULL, 'x')",
+        "INSERT INTO workspace_entries (id, parent_id, name, kind, local_path, remote_id, updated_at) VALUES ('p1', NULL, '课题', 'project', ?, NULL, 'x')",
       )
       .run(state.root);
     const id = (await newSession(null)).sessionId!;
@@ -693,7 +694,7 @@ describe('会话归属与 cwd', () => {
   it('项目目录不存在时拒绝新建会话，不回退到其他目录', async () => {
     state
       .db!.prepare(
-        "INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, remote_id, updated_at) VALUES ('p2', NULL, '丢失', 'project', NULL, ?, NULL, 'x')",
+        "INSERT INTO workspace_entries (id, parent_id, name, kind, local_path, remote_id, updated_at) VALUES ('p2', NULL, '丢失', 'project', ?, NULL, 'x')",
       )
       .run(join(state.root, 'missing'));
     await expect(newSession('p2')).rejects.toThrow('项目目录不存在');

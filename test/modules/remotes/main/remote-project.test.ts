@@ -23,15 +23,17 @@ import {
 } from '../../../../src/modules/remotes/main/api';
 import {
   createWorkspaceEntry,
-  entry,
-  getWorkspaceState,
-  importRemoteProject,
   projectDirectory,
-  remoteProjectOf,
   removeWorkspaceEntry,
   updateWorkspaceEntry,
-  workspaceProjects,
-} from '../../../../src/modules/workspace/main/api';
+} from '../../../../src/modules/workspace/main/entries';
+import { entry } from '../../../../src/modules/workspace/main/entry';
+import {
+  importRemoteProject,
+  projectsPort,
+  remoteProjectOf,
+} from '../../../../src/modules/remotes/main/projects';
+import { workspaceEntries } from '../../../../src/modules/workspace/main/local-tree';
 import { provideTestHostPorts } from '../../../core/host-mock';
 
 registerRemoteProjectCleanup(removeWorkspaceEntry);
@@ -44,7 +46,7 @@ function createDb(): Database.Database {
   db.exec(`
     CREATE TABLE workspace_entries (
       id TEXT PRIMARY KEY, parent_id TEXT REFERENCES workspace_entries(id) ON DELETE CASCADE,
-      name TEXT NOT NULL, kind TEXT NOT NULL, source_id TEXT, local_path TEXT, remote_id TEXT,
+      name TEXT NOT NULL, kind TEXT NOT NULL, local_path TEXT, remote_id TEXT,
       updated_at TEXT NOT NULL);
     CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE remotes (id TEXT PRIMARY KEY, label TEXT NOT NULL, host TEXT NOT NULL,
@@ -71,7 +73,7 @@ function createDb(): Database.Database {
 beforeEach(() => {
   state.root = mkdtempSync(join(tmpdir(), 'delion-remote-'));
   state.db = createDb();
-  provideTestHostPorts({ database: () => state.db!, projects: workspaceProjects });
+  provideTestHostPorts({ database: () => state.db!, projects: projectsPort });
   state.locate.mockReset();
   state.locate.mockResolvedValue({ path: '/root/proj', kind: 'directory', entries: [] });
   state
@@ -92,7 +94,7 @@ describe('远端路径归属', () => {
 describe('远程项目登记', () => {
   it('登记后是项目条目，路径为远端 POSIX 路径', async () => {
     const created = await importRemoteProject(remoteId, '/root/proj/');
-    expect(created).toMatchObject({
+    expect(entry(created.id)).toMatchObject({
       kind: 'project',
       name: 'proj',
       path: '/root/proj',
@@ -155,7 +157,7 @@ describe('远程条目的本地入口', () => {
       )
       .run(crypto.randomUUID(), created.id, '', 'now', 'now');
     await removeWorkspaceEntry(created.id);
-    expect(getWorkspaceState().entries.some((item) => item.id === created.id)).toBe(false);
+    expect((await workspaceEntries()).some((item) => item.id === created.id)).toBe(false);
     expect(state.db!.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 0 });
     const reborn = await importRemoteProject(remoteId, '/root/proj');
     expect(reborn.id).not.toBe(created.id);
@@ -170,7 +172,7 @@ describe('远程条目的本地入口', () => {
       .run(crypto.randomUUID(), created.id, '', 'now', 'now');
     await removeRemote(remoteId);
     expect(listRemotes()).toEqual([]);
-    expect(getWorkspaceState().entries.some((item) => item.id === created.id)).toBe(false);
+    expect((await workspaceEntries()).some((item) => item.id === created.id)).toBe(false);
     expect(state.db!.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 0 });
   });
 });

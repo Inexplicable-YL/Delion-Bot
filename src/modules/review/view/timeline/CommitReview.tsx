@@ -4,7 +4,7 @@ import { errorMessage } from '../../../../core/protocol/contract';
 import { Button } from '../../../../ui/Button';
 import { cn } from '../../../../ui/cn';
 import { Spinner } from '../../../../ui/Spinner';
-import { fileIconUrl } from '../../../workspace/view';
+import { fileIconUrl } from '../../../../ui/file-icon-url';
 import { Centered } from '../Centered';
 import { basenameOf, dirnameOf } from '../file-paths';
 import { projectCommitQuery } from '../queries';

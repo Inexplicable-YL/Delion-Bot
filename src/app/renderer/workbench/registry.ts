@@ -5,7 +5,7 @@ import {
   CommandLineIcon as SquareTerminal,
   DocumentTextIcon as FileText,
 } from '@heroicons/react/24/outline';
-import type { TabId, TabKind } from '../../../modules/workspace/contract';
+import type { TabId, TabKind } from '../../../core/protocol/workbench';
 import { ChatTab, useSessions } from '../../../modules/chat/view';
 import {
   ReviewTab,
@@ -13,8 +13,8 @@ import {
   reviewTabTitle,
   reviewTabWide,
 } from '../../../modules/review/view';
-import { titleOf as entryTitleOf } from '../workspace/EntryDialogs';
-import { DocumentTab } from '../../../modules/document/view';
+import { workspaceEntryTitle } from '../../../modules/workspace/view';
+import { useDocumentDrafts, DocumentTab } from '../../../modules/document/view';
 import { TerminalTab } from '../../../modules/terminal/view';
 
 export interface TabComponentProps {
@@ -49,6 +49,10 @@ function chatTitleOf(sessionId: string): string {
 
 const payloadOf = (tabId: TabId) => tabId.slice(tabId.indexOf(':') + 1);
 
+function entryTitleOf(key: string): string {
+  return workspaceEntryTitle(key, useDocumentDrafts.getState().drafts[key]?.content.title);
+}
+
 export const registry: Record<TabKind, TabDescriptor> = {
   chat: {
     component: ChatTab,
@@ -58,7 +62,7 @@ export const registry: Record<TabKind, TabDescriptor> = {
   document: {
     component: DocumentTab,
     icon: FileText,
-    title: (tabId, client) => entryTitleOf(payloadOf(tabId), client),
+    title: (tabId) => entryTitleOf(payloadOf(tabId)),
     file: true,
   },
   review: {

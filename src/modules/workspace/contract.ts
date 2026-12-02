@@ -1,12 +1,9 @@
-import type { DocumentContent } from '../../core/protocol/files';
-import type { RemoteDirectoryEntry, RemotePortsState } from '../../core/protocol/remote';
-import { workbenchLayoutSchema, type WorkbenchLayout } from './layout';
+import { workbenchLayoutSchema, type WorkbenchLayout } from '../../core/protocol/workbench';
 import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
 
-export * from './layout';
 export * from './note-files';
-export { parseRemoteNodeId } from '../remotes/contract';
+export { parseRemoteNodeId } from '../../core/protocol/remote';
 
 export const workspaceEntryIdSchema = z
   .string()
@@ -45,14 +42,13 @@ export interface WorkspaceEntry {
   id: string;
   parentId: string | null;
   name: string;
-  kind: 'folder' | 'project' | 'file' | 'source';
-  sourceId: string | null;
+  kind: 'folder' | 'project' | 'file';
   path?: string;
   remoteId?: string | null;
   updatedAt: string;
 }
 
-export const hiddenWorkspaceNames = new Set(['.git', '.svn', '.hg', '.DS_Store', 'Thumbs.db']);
+export { hiddenWorkspaceNames } from '../../core/protocol/files';
 
 export interface WorkspaceState {
   entries: WorkspaceEntry[];
@@ -62,19 +58,14 @@ export interface WorkspaceState {
 export interface WorkspaceCreateInput {
   parentId: string | null;
   name: string;
-  kind: 'folder' | 'project' | 'file' | 'source';
-  sourceId?: string;
+  kind: 'folder' | 'project' | 'file';
   text?: string;
 }
 
 const entryId = workspaceEntryIdSchema;
 const projectId = workspaceEntryIdSchema;
-const remotePath = z.string().min(1).max(4096);
 const localPaths = z.array(z.string().min(1).max(32_767)).max(100);
-const port = z.number().int().min(1).max(65535);
 const entries = z.custom<WorkspaceEntry[]>();
-const document = z.custom<DocumentContent>();
-const resourceRef = z.custom<ResourceRef>();
 
 export const workspaceContract = defineContract(
   'workspace',
@@ -96,89 +87,16 @@ export const workspaceContract = defineContract(
       output: z.custom<WorkspaceEntryUpdate>(),
     },
     remove: { input: entryId, output: z.void() },
-    read: { input: entryId, output: document },
-    readHtmlAsset: {
-      input: z.object({
-        documentId: z.string().min(1).max(32_767),
-        path: z.string().min(1).max(4096),
-      }),
-      output: z.object({ mime: z.string(), content: z.string() }).nullable(),
-    },
-    readSource: { input: z.string().max(512), output: document },
-    saveNote: {
-      input: z.object({
-        id: entryId,
-        text: z.string().max(2_000_000),
-        revision: z.string().length(64),
-        undoRedo: z.literal(true).optional(),
-      }),
-      output: z.string(),
-    },
-    saveNoteImage: {
-      input: z.object({
-        id: entryId,
-        name: z
-          .string()
-          .min(1)
-          .max(200)
-          .refine((value) => !value.includes('/') && !value.includes('\\')),
-        bytes: z.instanceof(Uint8Array).refine((value) => value.byteLength > 0),
-      }),
-      output: z.string(),
-    },
     openProjectDirectory: {
       input: z.object({ id: projectId, target: z.enum(['vscode', 'explorer']) }),
       output: z.void(),
     },
-    projectBranch: { input: projectId, output: z.custom<string | null>() },
-    projectBranches: { input: projectId, output: z.custom<string[]>() },
-    switchProjectBranch: {
-      input: z.object({
-        id: projectId,
-        branch: z
-          .string()
-          .min(1)
-          .max(255)
-          .refine((value) => !value.startsWith('-')),
-      }),
-      output: z.void(),
-    },
-    openResourceFile: { input: resourceRef, output: z.void() },
     importFiles: { input: entryId.nullable(), output: z.void() },
     importDroppedFiles: {
       input: z.object({ parentId: entryId.nullable(), paths: localPaths.min(1) }),
       output: z.void(),
     },
     importProjectFolder: { input: z.undefined(), output: z.custom<WorkspaceEntry | null>() },
-    importRemoteProject: {
-      input: z.object({ remoteId: z.string(), path: z.string(), name: z.string().optional() }),
-      output: z.custom<WorkspaceEntry>(),
-    },
-    listRemoteDirectory: {
-      input: z.object({ projectId, path: remotePath }),
-      output: z.custom<RemoteDirectoryEntry[]>(),
-    },
-    readRemoteDocument: { input: z.object({ projectId, path: remotePath }), output: document },
-    downloadRemoteFile: {
-      input: z.object({ projectId, path: remotePath }),
-      output: z.custom<string | null>(),
-    },
-    openRemoteFile: { input: z.object({ projectId, path: remotePath }), output: z.void() },
-    uploadRemoteFiles: {
-      input: z.object({ projectId, directory: remotePath, paths: localPaths.nullable() }),
-      output: z.custom<string[]>(),
-    },
-    remotePorts: { input: projectId, output: z.custom<RemotePortsState>() },
-    openRemotePort: {
-      input: z.object({ projectId, port }),
-      output: z.custom<{ localPort: number }>(),
-    },
-    closeRemotePort: { input: z.object({ projectId, port }), output: z.void() },
-    watchRemoteDirectories: {
-      input: z.object({ projectId, paths: z.array(remotePath).max(4096) }),
-      output: z.custom<{ watching: number }>(),
-    },
-    remoteReferences: { input: projectId, output: z.custom<{ key: string; title: string }[]>() },
     openLocal: { input: entryId, output: z.void() },
     openFile: { input: entryId, output: z.void() },
     downloadFile: { input: entryId, output: z.custom<string | null>() },
@@ -192,13 +110,11 @@ export const workspaceContract = defineContract(
   },
   {
     changed: z.custom<string[]>(),
-    remoteChange: z.string(),
   },
 );
 
 declare module '../../app/module' {
   interface NavTargets {
     projects: { entryId: string };
-    sources: { sourceId: string };
   }
 }

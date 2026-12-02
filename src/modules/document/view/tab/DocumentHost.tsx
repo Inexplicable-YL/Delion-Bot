@@ -1,7 +1,8 @@
-import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import type { ChatComment } from '../../../../core/protocol/agent';
-import type { Navigate, SourceDocumentProps } from '../../../../app/module';
-import type { DocumentContent, ResourceRef, TabId } from '../../../workspace/contract';
+import type { Navigate } from '../../../../app/module';
+import type { DocumentContent, ResourceRef } from '../../../workspace/contract';
+import type { TabId } from '../../../../core/protocol/workbench';
 
 export type DocumentDraft = {
   content: DocumentContent;
@@ -14,7 +15,6 @@ export type DocumentDraft = {
 
 export interface LoadedDocument {
   content: DocumentContent;
-  source?: { id: string; document: ComponentType<SourceDocumentProps> };
   officeRef?: ResourceRef;
   watchesDisk?: boolean;
 }

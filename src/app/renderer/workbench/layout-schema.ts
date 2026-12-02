@@ -5,23 +5,7 @@ import {
   type GroupNode,
   type LayoutNode,
   type WorkbenchLayout,
-} from '../../../modules/workspace/contract';
-
-export type {
-  GroupNode,
-  LayoutNode,
-  SplitNode,
-  SplitOrientation,
-  TabId,
-  TabKind,
-  WorkbenchLayout,
-} from '../../../modules/workspace/contract';
-export {
-  maxLayoutNodes,
-  maxTabsPerGroup,
-  ratioMax,
-  ratioMin,
-} from '../../../modules/workspace/contract';
+} from '../../../core/protocol/workbench';
 
 function normalizeGroup(group: GroupNode): GroupNode {
   const tabs = group.tabs.filter((tab) => !/^review:[0-9a-f-]{36}:uncommitted$/.test(tab));

@@ -7,7 +7,7 @@ import {
   StopIcon as Square,
 } from '@heroicons/react/24/outline';
 import { Button } from '../../../ui/Button';
-import { workspaceClient } from '../../../modules/workspace/view';
+import { remotesClient } from './client';
 import { ErrorText } from '../../../ui/Alert';
 import { Spinner } from '../../../ui/Spinner';
 import {
@@ -31,7 +31,7 @@ export function RemotePortsDialog({
   const queryClient = useQueryClient();
   const ports = useQuery({
     queryKey: ['workspace', 'remote-ports', projectId],
-    queryFn: () => workspaceClient.remotePorts(projectId),
+    queryFn: () => remotesClient.ports(projectId),
     enabled: open && Boolean(window.delionBot),
     gcTime: 0,
   });
@@ -50,7 +50,7 @@ export function RemotePortsDialog({
     if (!window.delionBot || busyPort !== null) return;
     setBusyPort(port);
     try {
-      await workspaceClient.openRemotePort({ projectId, port });
+      await remotesClient.openPort({ projectId, port });
       await reload();
     } catch (cause) {
       setActionError(errorMessage(cause));
@@ -62,7 +62,7 @@ export function RemotePortsDialog({
     if (!window.delionBot || busyPort !== null) return;
     setBusyPort(port);
     try {
-      await workspaceClient.closeRemotePort({ projectId, port });
+      await remotesClient.closePort({ projectId, port });
       await reload();
     } catch (cause) {
       setActionError(errorMessage(cause));

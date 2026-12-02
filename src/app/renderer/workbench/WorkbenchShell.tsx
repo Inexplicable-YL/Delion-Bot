@@ -1,13 +1,12 @@
 import type { ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import {
   type WorkspaceEntry,
-  type TabId,
   decodeAssetPath,
   isRelativeAssetPath,
   noteAssetUrl,
   type ResourceRef,
 } from '../../../modules/workspace/contract';
+import type { TabId } from '../../../core/protocol/workbench';
 import { parseRemoteNodeId, remoteAssetUrl } from '../../../modules/remotes/contract';
 import {
   appendChatComment,
@@ -25,6 +24,7 @@ import {
   type DocumentHost,
 } from '../../../modules/document/view';
 import {
+  documentClient,
   documentTabId,
   parseDocumentTabId,
   readDocument,
@@ -37,19 +37,18 @@ import { walkGroups } from './layout-schema';
 import { purgeRemovedEntries } from './removed-cleanup';
 import { chatSharePath } from './share-library';
 import { Workbench } from './Workbench';
-import { EntryDialogs } from '../workspace/EntryDialogs';
-import { useEntryDialog } from '../workspace/entry-dialog-store';
-import { prefillNoteText, type EntryAction } from '../workspace/entry-actions';
+import { EntryDialogs, useEntryDialog, type EntryAction } from '../../../modules/workspace/view';
 import { ancestorChainOf, useTreeState } from '../navigation/store';
 import { useLocalReferences, useRemoteReferences } from '../navigation/remote-references';
 import { useNavigationStore } from '../navigation/view';
 import { showToast } from '../../../ui/Toast';
 import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
+import { NewRemoteProjectDialog } from '../workspace/remote/NewRemoteProjectDialog';
 import { openTarget } from './open-target';
 import { ErrorText } from '../../../ui/Alert';
 import { cn } from '../../../ui/cn';
 import { showExplorer, useExplorerVisible } from './ExplorerState';
-import { officeRefOf, opensInApp, sourceOf, sourceOfLink } from '../../views';
+import { opensInApp } from '../../views';
 import { storageJoin, workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { errorMessage } from '../../../core/protocol/contract';
 
@@ -147,7 +146,6 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
   useWorkspaceStore((s) => s.workspace.entries);
   useSessions((s) => s.lists);
   const dialog = useEntryDialog((s) => s.request);
-  const queryClient = useQueryClient();
 
   const activeTab = useWorkbenchLayout((s) => {
     const group = walkGroups(s.root).find((node) => node.id === s.focus);
@@ -158,13 +156,13 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
     s.workspace.entries.some((entry) => entry.id === projectId) ? projectId : null,
   );
 
-  const openDialog = (action: EntryAction | 'link', id: string | null, text?: string) =>
+  const openDialog = (action: EntryAction, id: string | null, text?: string) =>
     useEntryDialog.getState().open({
       action,
       id,
       text,
       initialTarget:
-        action === 'move' || action === 'link'
+        action === 'move'
           ? (currentContainerOf(useTreeState.getState().selected ?? activeDocKey, rootId) ?? '')
           : undefined,
     });
@@ -237,7 +235,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
       openDialog(
         'note',
         currentContainerOf(useTreeState.getState().selected ?? activeDocKey, rootId),
-        prefillNoteText(activeDocKey, text, queryClient),
+        text,
       ),
   };
 
@@ -247,37 +245,25 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
       openDialog(
         'note',
         currentContainerOf(useTreeState.getState().selected ?? activeDocKey, rootId),
-        prefillNoteText(entryId, value, queryClient),
+        value,
       ),
-    readHtmlAsset: (documentId, path) => workspaceClient.readHtmlAsset({ documentId, path }),
+    readHtmlAsset: (documentId, path) => documentClient.readHtmlAsset({ documentId, path }),
     loadDocument: async (tabKey: TabId): Promise<LoadedDocument> => {
       const target = parseDocumentTabId(tabKey);
       if (!target) throw new Error('无效的文档标签');
       if (!window.delionBot) throw new Error('文件预览仅在桌面端可用');
-      const { content, entry, sourceId, watchesDisk } = await readDocument(
+      const { content, entry, watchesDisk } = await readDocument(
         target,
         useWorkspaceStore.getState().workspace.entries,
       );
-      const document = sourceId ? sourceOf(sourceId)?.document : undefined;
       const officeRef: ResourceRef | undefined =
-        content.format === 'pptx'
-          ? sourceId && !document
-            ? officeRefOf(sourceId)
-            : entry?.kind === 'file'
-              ? { type: 'workspace', id: entry.id }
-              : undefined
+        content.format === 'pptx' && entry?.kind === 'file'
+          ? { type: 'workspace', id: entry.id }
           : undefined;
-      return {
-        content,
-        source: sourceId && document ? { id: sourceId, document } : undefined,
-        officeRef,
-        watchesDisk,
-      };
+      return { content, officeRef, watchesDisk };
     },
     openLink: (url) => {
-      const sourceId = sourceOfLink(url, queryClient);
-      if (sourceId) void useNavigationStore.getState().openDocument(`source:${sourceId}`);
-      else window.open(url, '_blank', 'noopener,noreferrer');
+      window.open(url, '_blank', 'noopener,noreferrer');
     },
     navigate: (target) => useNavigationStore.getState().navigate(target),
     quoteToChat: appendChatComment,
@@ -338,6 +324,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
               onCreated={onCreated}
               onOpenProject={(id) => void useNavigationStore.getState().openProject(id)}
               onRemoved={onRemoved}
+              remoteProjectDialog={NewRemoteProjectDialog}
               request={dialog}
             />
           </div>

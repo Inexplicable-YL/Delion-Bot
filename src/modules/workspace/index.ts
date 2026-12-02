@@ -2,81 +2,60 @@ import { defineModule } from '../../app/module';
 import { invalidateSessions } from '../../core/agent/session/run';
 import { registerCommandDomain } from '../../core/capabilities/commands';
 import { registerResourceResolver } from '../../core/capabilities/resources';
-import { onRemoteChange } from '../../core/remote/events';
-import { emit } from '../../core/ports';
 import { registerContextDirectory } from '../../core/agent/context-directories';
 import { implement } from '../../core/protocol/contract';
-import {
-  closeRemotePort,
-  openRemoteFile,
-  openRemotePort,
-  readRemoteDocument,
-  registerRemoteProjectCleanup,
-  remotePortsState,
-} from '../remotes';
-import { resourceRefSchema, workspaceContract } from './contract';
+import { registerRemoteProjectCleanup } from '../remotes';
+import { workspaceContract } from './contract';
 import { registerSearchProvider } from '../search';
 import {
   chooseDirectory,
   downloadFile,
   downloadFiles,
-  downloadRemote,
-  listRemote,
   openFile,
   openLocal,
   pickImportFiles,
   pickProjectFolder,
-  remotePathIn,
-  remoteReferences,
-  remoteTargetOf,
   searchLocal,
-  uploadRemote,
-  watchRemote,
   workspaceState,
 } from './main/actions';
 import { workspaceDomain } from './main/agent';
 import {
   createWorkspaceEntry,
-  importRemoteProject,
   importWorkspaceFiles,
   linkProjectFolder,
-  readWorkspaceEntry,
   removeWorkspaceEntry,
-  saveNoteImage,
-  saveWorkspaceNote,
   updateWorkspaceEntry,
-  workspaceRootDirectory,
-} from './main/api';
+} from './main/entries';
+import { workspaceRootDirectory } from './main/storage';
 import { loadWorkspaceLayout, saveWorkspaceLayout } from './main/layout';
-import { readHtmlAsset } from './main/html-assets';
 import { listLocalDirectory, localEntryAncestors, searchLocalWorkspace } from './main/local-tree';
-import {
-  openProjectDirectory,
-  projectGitBranch,
-  projectGitBranches,
-  projectGitCheckout,
-} from './main/project';
+import { openProjectDirectory } from './main/project';
 import { chatSearch, projectSearch } from './main/search';
 import { resourceDomain, workspaceResourceResolver } from './main/read-resource';
-import { openResourceFile } from './main/resources';
-import { workspaceSource } from './main/sources';
 
 export {
   createWorkspaceEntry,
-  entry,
-  getWorkspaceState,
-  idSchema,
-  importRemoteProject,
   importWorkspaceFiles,
   projectLocation,
-  readWorkspaceEntry,
-  remoteProjectOf,
   removeWorkspaceEntry,
-  saveWorkspaceNote,
   updateWorkspaceEntry,
+} from './main/entries';
+export {
+  listLocalDirectory,
+  localEntryAncestors,
+  searchLocalWorkspace,
+  workspaceEntries,
+} from './main/local-tree';
+export { entry, entryLocalPath } from './main/entry';
+export { idSchema } from './main/fields';
+export {
+  readWorkspaceEntry,
+  saveNoteImage,
+  saveWorkspaceNote,
   workspaceFilePath,
-  workspaceProjects,
-} from './main/api';
+} from './main/documents';
+export { readHtmlAsset } from './main/html-assets';
+export { openResourceFile } from './main/resources';
 export {
   documentHint,
   readDocument,
@@ -100,7 +79,6 @@ export {
   registerPreviewProtocol,
   registerPreviewScheme,
 } from './main/preview';
-export { registerWorkspaceSource, workspaceSource, type WorkspaceSource } from './main/sources';
 
 export const workspaceModule = defineModule({
   id: 'workspace',
@@ -121,16 +99,7 @@ export const workspaceModule = defineModule({
       await removeWorkspaceEntry(id);
       invalidateSessions();
     },
-    read: readWorkspaceEntry,
-    readHtmlAsset: ({ documentId, path }) => readHtmlAsset(documentId, path),
-    readSource: (id) => workspaceSource(id).preview(id),
-    saveNote: ({ id, text, revision, undoRedo }) => saveWorkspaceNote(id, text, revision, undoRedo),
-    saveNoteImage: ({ id, name, bytes }) => saveNoteImage(id, name, bytes),
     openProjectDirectory: ({ id, target }) => openProjectDirectory(id, target),
-    projectBranch: projectGitBranch,
-    projectBranches: projectGitBranches,
-    switchProjectBranch: ({ id, branch }) => projectGitCheckout(id, branch),
-    openResourceFile: (ref) => openResourceFile(resourceRefSchema.parse(ref)),
     importFiles: async (parentId) => {
       const paths = await pickImportFiles();
       if (paths.length) importWorkspaceFiles(parentId, paths);
@@ -142,31 +111,6 @@ export const workspaceModule = defineModule({
       const path = await pickProjectFolder();
       return path ? linkProjectFolder(path) : null;
     },
-    importRemoteProject: async ({ remoteId, path, name }) => {
-      const created = await importRemoteProject(remoteId, path, name);
-      invalidateSessions();
-      return created;
-    },
-    listRemoteDirectory: ({ projectId, path }) => listRemote(projectId, path),
-    readRemoteDocument: ({ projectId, path }) => {
-      const { target, root } = remoteTargetOf(projectId);
-      return readRemoteDocument(projectId, target, remotePathIn(root, path));
-    },
-    downloadRemoteFile: ({ projectId, path }) => downloadRemote(projectId, path),
-    openRemoteFile: async ({ projectId, path }) => {
-      const { target, root } = remoteTargetOf(projectId);
-      await openRemoteFile(target, remotePathIn(root, path));
-    },
-    uploadRemoteFiles: ({ projectId, directory, paths }) =>
-      uploadRemote(projectId, directory, paths),
-    remotePorts: (projectId) => remotePortsState(remoteTargetOf(projectId).target),
-    openRemotePort: async ({ projectId, port }) => ({
-      localPort: await openRemotePort(remoteTargetOf(projectId).target, port),
-    }),
-    closeRemotePort: ({ projectId, port }) =>
-      closeRemotePort(remoteTargetOf(projectId).target, port),
-    watchRemoteDirectories: ({ projectId, paths }) => watchRemote(projectId, paths),
-    remoteReferences,
     openLocal,
     openFile,
     downloadFile,
@@ -187,6 +131,5 @@ export const workspaceModule = defineModule({
     registerSearchProvider(projectSearch);
     registerSearchProvider(chatSearch);
     registerRemoteProjectCleanup(removeWorkspaceEntry);
-    onRemoteChange((path) => emit(workspaceContract, 'remoteChange', path));
   },
 });

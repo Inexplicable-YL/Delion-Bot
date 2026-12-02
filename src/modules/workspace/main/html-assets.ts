@@ -10,8 +10,8 @@ import {
 import { readRemoteRange, remoteBackend, statRemoteFile } from '../../../core/remote/operations';
 import { shellQuote } from '../../../core/remote/transport';
 import { isRelativeAssetPath, parseRemoteNodeId } from '../contract';
-import { remotePathIn, remoteTargetOf } from './actions';
-import { workspaceFilePath } from './api';
+import { remotePathIn, remoteTargetOf } from '../../remotes';
+import { workspaceFilePath } from './documents';
 
 const staticTypes: Record<string, string> = {
   '.css': 'text/css',

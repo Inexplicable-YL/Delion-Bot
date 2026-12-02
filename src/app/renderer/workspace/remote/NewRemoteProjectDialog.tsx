@@ -14,14 +14,13 @@ import {
   SelectValue,
 } from '../../../../ui/Select';
 import { cn } from '../../../../ui/cn';
-import type { WorkspaceEntry } from '../../../../modules/workspace/contract';
 import type {
   RemoteConnection,
   RemoteDraft,
   SshConfigHost,
 } from '../../../../modules/remotes/contract';
 import { usePreferences } from '../../shell/preferences';
-import { workspaceClient, useWorkspaceStore } from '../../../../modules/workspace/view';
+import { useWorkspaceStore } from '../../../../modules/workspace/view';
 import {
   ConnectionForm,
   DirectoryBrowser,
@@ -76,7 +75,7 @@ export function NewRemoteProjectDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  onImported: (entry: WorkspaceEntry) => void;
+  onImported: (projectId: string) => void;
   initialConnectionId?: string;
 }) {
   const [importing, setImporting] = useState(false);
@@ -117,7 +116,7 @@ function NewRemoteProjectPanel({
   importing: boolean;
   initialConnectionId?: string;
   onClose: () => void;
-  onImported: (entry: WorkspaceEntry) => void;
+  onImported: (projectId: string) => void;
   onImportingChange: (importing: boolean) => void;
 }) {
   const queryClient = useQueryClient();
@@ -220,14 +219,14 @@ function NewRemoteProjectPanel({
     const projectName = name.trim() || undefined;
     const rememberedPath = path ?? target;
     try {
-      const created = await workspaceClient.importRemoteProject({
+      const created = await remotesClient.importProject({
         remoteId: connectionId,
         path: target,
         name: projectName,
       });
       rememberDirectory(destination, rememberedPath);
       await useWorkspaceStore.getState().refresh();
-      onImported(created);
+      onImported(created.id);
     } catch (cause) {
       setError(errorMessage(cause));
     }

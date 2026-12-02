@@ -3,6 +3,13 @@ import { registerCommandDomain } from '../../core/capabilities/commands';
 import { registerDocumentReader } from '../../core/capabilities/documents';
 import { emit } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
+import {
+  readWorkspaceEntry,
+  readHtmlAsset,
+  saveNoteImage,
+  saveWorkspaceNote,
+  openResourceFile,
+} from '../workspace';
 import { prepareDocumentFile } from './main/resource-job';
 import { documentContract } from './contract';
 import { exportDocument } from './main/export';
@@ -26,6 +33,11 @@ export {
 export const documentModule = defineModule({
   id: 'document',
   ipc: implement(documentContract, {
+    read: readWorkspaceEntry,
+    readHtmlAsset: ({ documentId, path }) => readHtmlAsset(documentId, path),
+    saveNote: ({ id, text, revision, undoRedo }) => saveWorkspaceNote(id, text, revision, undoRedo),
+    saveNoteImage: ({ id, name, bytes }) => saveNoteImage(id, name, bytes),
+    openResourceFile,
     exportDocument,
     exportOfficePdf: (ref) =>
       exportOfficePdf(ref, (progress) =>

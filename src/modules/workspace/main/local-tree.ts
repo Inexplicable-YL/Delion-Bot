@@ -2,7 +2,9 @@ import { mkdir, readdir, stat } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { basename, dirname, join, relative, resolve, isAbsolute, sep } from 'node:path';
 import { hostPorts } from '../../../core/ports';
-import { entry, prepareStorage, remoteProjectOf } from './api';
+import { entry } from './entry';
+import { prepareStorage } from './storage';
+import { remoteProjectOf } from '../../remotes';
 import { hiddenWorkspaceNames, type WorkspaceEntry, type WorkspaceState } from '../contract';
 
 function storedEntries(): WorkspaceEntry[] {
@@ -10,7 +12,7 @@ function storedEntries(): WorkspaceEntry[] {
     .database()
     .prepare(
       `SELECT id, parent_id AS parentId, name, kind,
-    source_id AS sourceId, local_path AS path, remote_id AS remoteId,
+    local_path AS path, remote_id AS remoteId,
     updated_at AS updatedAt FROM workspace_entries`,
     )
     .all() as WorkspaceEntry[];
@@ -22,7 +24,7 @@ function within(root: string, path: string) {
 }
 
 async function markGitIgnored(entries: WorkspaceEntry[], cwd: string) {
-  const files = entries.filter((item) => item.path && !item.remoteId && item.kind !== 'source');
+  const files = entries.filter((item) => item.path && !item.remoteId);
   if (!files.length) return entries;
   const input = files.map((item) => item.path!.replaceAll('\\', '/')).join('\0') + '\0';
   const ignored = await new Promise<Set<string>>((done) => {
@@ -58,9 +60,7 @@ async function markGitIgnored(entries: WorkspaceEntry[], cwd: string) {
 
 async function readDirectory(path: string, parentId: string | null, stored: WorkspaceEntry[]) {
   const identities = new Map(
-    stored
-      .filter((item) => item.path && item.kind !== 'source' && !item.remoteId)
-      .map((item) => [resolve(item.path!), item]),
+    stored.filter((item) => item.path && !item.remoteId).map((item) => [resolve(item.path!), item]),
   );
   const children = await readdir(path, { withFileTypes: true });
   const entries: WorkspaceEntry[] = [];
@@ -74,16 +74,9 @@ async function readDirectory(path: string, parentId: string | null, stored: Work
       parentId,
       name: child.name,
       kind: child.isDirectory() ? (identity?.kind ?? 'folder') : 'file',
-      sourceId: null,
       path: file,
       updatedAt: identity?.updatedAt ?? '',
     });
-  }
-  for (const item of stored) {
-    if (item.kind !== 'source') continue;
-    const container = item.path ?? stored.find((parent) => parent.id === item.parentId)?.path;
-    if ((container && resolve(container) === path) || (!container && item.parentId === parentId))
-      entries.push({ ...item, path: undefined, parentId });
   }
   return entries;
 }
@@ -141,9 +134,7 @@ export async function getLocalWorkspaceState(): Promise<WorkspaceState> {
     entries.filter((item) => item.path).map((item) => [resolve(item.path!), item]),
   );
   const identities = new Map(
-    stored
-      .filter((item) => item.path && item.kind !== 'source' && !item.remoteId)
-      .map((item) => [resolve(item.path!), item]),
+    stored.filter((item) => item.path && !item.remoteId).map((item) => [resolve(item.path!), item]),
   );
   const add = async (path: string): Promise<WorkspaceEntry | null> => {
     path = resolve(path);
@@ -172,7 +163,6 @@ export async function getLocalWorkspaceState(): Promise<WorkspaceState> {
       parentId: parent?.id ?? null,
       name: basename(path),
       kind: info.isDirectory() ? (identity?.kind ?? 'folder') : 'file',
-      sourceId: null,
       path,
       updatedAt: identity?.updatedAt ?? '',
     };
@@ -185,7 +175,7 @@ export async function getLocalWorkspaceState(): Promise<WorkspaceState> {
       entries.push({ ...item, parentId: null });
       continue;
     }
-    if (item.path && item.kind !== 'source') await add(item.path);
+    if (item.path) await add(item.path);
   }
   return {
     entries,
@@ -193,11 +183,11 @@ export async function getLocalWorkspaceState(): Promise<WorkspaceState> {
   };
 }
 
-export async function searchLocalWorkspace(
+async function walkWorkspace(
   rootId: string | null,
   query: string,
   signal?: AbortSignal,
-): Promise<WorkspaceEntry[]> {
+): Promise<{ found: WorkspaceEntry[]; roots: WorkspaceEntry[]; stored: WorkspaceEntry[] }> {
   const stored = storedEntries();
   const roots = rootId ? [entry(rootId)] : (await getLocalWorkspaceState()).entries;
   const found = new Map<string, WorkspaceEntry>();
@@ -205,15 +195,16 @@ export async function searchLocalWorkspace(
   const pending = roots.map((item) => ({ item, ancestors: [] as WorkspaceEntry[] }));
   const needle = query.toLocaleLowerCase();
   while (pending.length) {
-    if (signal?.aborted) return [];
+    if (signal?.aborted) return { found: [], roots, stored };
     const { item, ancestors } = pending.pop()!;
-    if (seen.has(item.id) || item.remoteId || hiddenWorkspaceNames.has(item.name)) continue;
+    if (seen.has(item.id) || hiddenWorkspaceNames.has(item.name)) continue;
     seen.add(item.id);
     if (item.name.toLocaleLowerCase().includes(needle)) {
       for (const parent of ancestors) found.set(parent.id, parent);
       found.set(item.id, item);
     }
     if (
+      item.remoteId ||
       !item.path ||
       !['folder', 'project'].includes(item.kind) ||
       ['.git', 'node_modules'].includes(item.name)
@@ -226,7 +217,19 @@ export async function searchLocalWorkspace(
       if (!['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
     }
   }
-  const results = [...found.values()];
+  return { found: [...found.values()], roots, stored };
+}
+
+export async function workspaceEntries(): Promise<WorkspaceEntry[]> {
+  return (await walkWorkspace(null, '')).found;
+}
+
+export async function searchLocalWorkspace(
+  rootId: string | null,
+  query: string,
+  signal?: AbortSignal,
+): Promise<WorkspaceEntry[]> {
+  const { found: results, roots, stored } = await walkWorkspace(rootId, query, signal);
   if (!query.trim()) return results;
   const directories = rootId
     ? roots

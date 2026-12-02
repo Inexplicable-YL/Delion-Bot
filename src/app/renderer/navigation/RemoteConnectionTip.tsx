@@ -1,7 +1,7 @@
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import type { RemoteConnection } from '../../../modules/remotes/contract';
-import type { RemoteActivity } from './remote-activity';
-import { remoteDestination } from './remote-connections';
+import type { RemoteActivity } from '../../../modules/remotes/view';
+import { remoteDestination } from '../../../modules/remotes/view';
 
 export function RemoteConnectionTip({
   project,

@@ -1,37 +1,22 @@
-import type { QueryClient } from '@tanstack/react-query';
-import { type WorkspaceEntry, relocateWorkspacePath } from '../../../modules/workspace/contract';
-import { sourceTitle } from '../../views';
-import { useDocumentDrafts } from '../../../modules/document/view';
-import { useWorkbenchLayout } from '../workbench/layout-store';
-import { useTreeState } from '../navigation/store';
-import { localPathsOf, workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
+import { type WorkspaceEntry } from '../contract';
+import { workspaceClient } from './client';
+import { useWorkspaceStore } from './store';
+import { localPathsOf } from './local-paths';
 import { showToast } from '../../../ui/Toast';
 import { errorMessage } from '../../../core/protocol/contract';
+import type { WorkspaceHost } from './WorkspaceHost';
 
 export async function updateEntry(
   id: string,
   input: { name?: string; parentId?: string | null; kind?: 'folder' | 'project' },
+  host: WorkspaceHost,
 ) {
   const item = useWorkspaceStore.getState().workspace.entries.find((entry) => entry.id === id);
   const from = item?.path ?? id;
-  for (const key of Object.keys(useDocumentDrafts.getState().drafts))
-    if (key === from || relocateWorkspacePath(key, from, '') !== key)
-      if (!(await useDocumentDrafts.getState().save(key)))
-        throw new Error('文件尚未保存成功，请先保存后再移动或重命名');
+  if (!(await host.saveEditedFiles(from)))
+    throw new Error('文件尚未保存成功，请先保存后再移动或重命名');
   const result = await workspaceClient.update({ id, patch: input });
-  if (result?.fromPath && result.toPath) {
-    useDocumentDrafts.getState().relocatePaths(result.fromPath, result.toPath);
-    useWorkbenchLayout.getState().relocatePaths(result.fromPath, result.toPath);
-    const tree = useTreeState.getState();
-    useTreeState.setState({
-      selected: tree.selected
-        ? relocateWorkspacePath(tree.selected, result.fromPath, result.toPath)
-        : null,
-      expanded: tree.expanded.map((path) =>
-        relocateWorkspacePath(path, result.fromPath!, result.toPath!),
-      ),
-    });
-  }
+  if (result?.fromPath && result.toPath) host.relocatePaths(result.fromPath, result.toPath);
   return result;
 }
 
@@ -59,6 +44,7 @@ export function moveEntries(
   ids: string[],
   targetId: string | null,
   rootId: string | null,
+  host: WorkspaceHost,
   onMoved?: (targetId: string | null) => void,
 ) {
   const entries = useWorkspaceStore.getState().workspace.entries;
@@ -69,7 +55,7 @@ export function moveEntries(
   if (!moving.length) return;
   void runEntryWork(async () => {
     try {
-      for (const id of moving) await updateEntry(id, { parentId });
+      for (const id of moving) await updateEntry(id, { parentId }, host);
     } finally {
       await useWorkspaceStore.getState().refresh();
     }
@@ -99,27 +85,10 @@ export function importFromDialog(parentId: string | null) {
   });
 }
 
-export function promoteEntry(id: string, onOpenProject: (id: string) => void) {
+export function promoteEntry(id: string, host: WorkspaceHost, onOpenProject: (id: string) => void) {
   void runEntryWork(async () => {
-    const result = await updateEntry(id, { kind: 'project' });
+    const result = await updateEntry(id, { kind: 'project' }, host);
     await useWorkspaceStore.getState().refresh();
     onOpenProject(result.id);
   });
-}
-
-export function prefillNoteText(
-  activeKey: string | null,
-  text: string,
-  client: QueryClient,
-): string {
-  const entries = useWorkspaceStore.getState().workspace.entries;
-  const sourceId = activeKey?.startsWith('source:')
-    ? activeKey.slice(7)
-    : (entries.find((e) => e.id === activeKey)?.sourceId ?? null);
-  const name = sourceId ? sourceTitle(sourceId, client) : undefined;
-  const originalUrl = activeKey
-    ? useDocumentDrafts.getState().drafts[activeKey]?.content.url
-    : undefined;
-  const header = name ? `来源：${originalUrl ? `[${name}](${originalUrl})` : name}\n\n` : '';
-  return text || header;
 }

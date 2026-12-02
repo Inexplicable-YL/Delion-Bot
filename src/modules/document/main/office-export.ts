@@ -155,8 +155,8 @@ function registerExportEntry(
   }
   const id = randomUUID();
   db.prepare(
-    `INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, updated_at)
-     VALUES (?, ?, ?, 'file', NULL, ?, ?)`,
+    `INSERT INTO workspace_entries (id, parent_id, name, kind, local_path, updated_at)
+     VALUES (?, ?, ?, 'file', ?, ?)`,
   ).run(id, folderId, basename(path), path, now);
   return id;
 }

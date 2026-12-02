@@ -7,20 +7,22 @@ import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 const profile = vi.hoisted(() => ({ root: '' }));
 profile.root = mkdtempSync(join(tmpdir(), 'delion-document-resource-'));
 vi.mock('electron', () => ({ app: { getPath: () => profile.root } }));
-vi.mock('../../../../src/modules/workspace/main/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../../src/modules/workspace/main/api')>()),
-  workspaceFilePath: vi.fn(),
-  importWorkspaceFiles: vi.fn(),
+vi.mock('../../../../src/modules/workspace/main/entry', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/modules/workspace/main/entry')>()),
   entry: vi.fn(),
+}));
+vi.mock('../../../../src/modules/workspace/main/documents', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/modules/workspace/main/documents')>()),
+  workspaceFilePath: vi.fn(),
   readWorkspaceEntry: vi.fn(() => {
     throw new Error('GUI preview must not be called');
   }),
 }));
+import { entry } from '../../../../src/modules/workspace/main/entry';
 import {
-  entry,
   readWorkspaceEntry,
   workspaceFilePath,
-} from '../../../../src/modules/workspace/main/api';
+} from '../../../../src/modules/workspace/main/documents';
 import {
   resourceDomain,
   workspaceResourceResolver,
@@ -41,7 +43,6 @@ it('returns a skill hint for office documents without opening the file or queryi
     name,
     kind: 'file',
     parentId: null,
-    sourceId: null,
     updatedAt: '',
   });
   const result = await readResourceTool.execute({ ref: { type: 'workspace', id } });
@@ -71,7 +72,6 @@ it('classifies extensionless and dotfiles by content: text is readable, binary g
       name,
       kind: 'file',
       parentId: null,
-      sourceId: null,
       updatedAt: '',
     });
     vi.mocked(workspaceFilePath).mockResolvedValue(path);
@@ -90,7 +90,6 @@ it('reads and paginates a note with its revision without querying GUI', async ()
     name: 'note.md',
     kind: 'file',
     parentId: null,
-    sourceId: null,
     updatedAt: '',
   });
   vi.mocked(workspaceFilePath).mockResolvedValue(id);

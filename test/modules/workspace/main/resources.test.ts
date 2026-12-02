@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { workspaceFilePath } from '../../../../src/modules/workspace/main/api';
+import { workspaceFilePath } from '../../../../src/modules/workspace/main/documents';
 import { copyResourceToProject } from '../../../../src/modules/workspace/main/resources';
 import { provideTestHostPorts } from '../../../core/host-mock';
 import { workspaceResourceResolver } from '../../../../src/modules/workspace/main/read-resource';
@@ -11,10 +11,13 @@ vi.mock('../../../../src/modules/document', () => ({
   documentPython: () => 'component/python.exe',
 }));
 vi.mock('node:fs/promises', () => ({ mkdtemp: vi.fn(), rm: vi.fn() }));
-vi.mock('../../../../src/modules/workspace/main/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../../src/modules/workspace/main/api')>()),
-  importWorkspaceFiles: vi.fn(),
+vi.mock('../../../../src/modules/workspace/main/documents', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/modules/workspace/main/documents')>()),
   workspaceFilePath: vi.fn(),
+}));
+vi.mock('../../../../src/modules/workspace/main/entries', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/modules/workspace/main/entries')>()),
+  importWorkspaceFiles: vi.fn(),
 }));
 
 registerResourceResolver('workspace', workspaceResourceResolver);

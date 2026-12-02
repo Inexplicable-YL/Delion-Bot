@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowsRightLeftIcon } from '@heroicons/react/24/outline';
 import type { ReactNode } from 'react';
-import type { TabId } from '../../../../app/module';
+import type { TabId } from '../../../../core/protocol/workbench';
 import { cn } from '../../../../ui/cn';
 import { storageJoin, useWorkspaceStore } from '../../../workspace/view';
 import {

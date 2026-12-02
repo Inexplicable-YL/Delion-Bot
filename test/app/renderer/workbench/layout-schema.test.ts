@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GroupNode, LayoutNode } from '../../../../src/modules/workspace/contract';
+import type { GroupNode, LayoutNode } from '../../../../src/core/protocol/workbench';
 import {
   countNodes,
   createDefaultLayout,

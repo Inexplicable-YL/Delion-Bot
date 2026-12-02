@@ -1,7 +1,7 @@
 import { useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { XMarkIcon as X } from '@heroicons/react/24/outline';
-import type { GroupNode, TabId } from '../../../modules/workspace/contract';
+import type { GroupNode, TabId } from '../../../core/protocol/workbench';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -12,7 +12,7 @@ import { cn } from '../../../ui/cn';
 import { horizontalWheelRef } from '../../../ui/use-horizontal-wheel';
 import { useWorkbenchLayout } from './layout-store';
 import { kindOf, registry, titleOf } from './registry';
-import { fileIconUrl } from '../../../modules/workspace/view';
+import { fileIconUrl } from '../../../ui/file-icon-url';
 import { ExplorerRevealButton } from './ExplorerState';
 import { encodeTabDrag, hasTabDrag, parseTabDrag, setCurrentTabDrag, tabDragType } from './tab-dnd';
 import { GroupToolbar } from './GroupToolbar';

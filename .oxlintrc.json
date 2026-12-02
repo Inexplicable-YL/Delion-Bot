@@ -147,12 +147,14 @@
                   "!radix-ui/**",
                   "!class-variance-authority",
                   "!@heroicons/react/**",
+                  "!@tanstack/react-virtual",
+                  "!material-icon-theme/**",
                   "!clsx",
                   "!tailwind-merge",
                   "!vitest",
                   "!./*"
                 ],
-                "message": "ui 只依赖 react、radix、cva、Heroicons 与样式工具，零业务依赖：业务组件放在模块的 view/ 里，ui 只引用 src/ui 内的 ./ 文件。"
+                "message": "ui 只依赖通用界面库（react、radix、cva、Heroicons、TanStack Virtual、图标主题）与样式工具，零业务依赖：业务组件放在模块的 view/ 里，ui 只引用 src/ui 内的 ./ 文件。"
               }
             ]
           }
@@ -390,7 +392,7 @@
       }
     },
     {
-      "files": ["src/modules/workspace/view/Explorer.tsx"],
+      "files": ["src/ui/Explorer.tsx"],
       "rules": {
         "react/incompatible-library": "off"
       }

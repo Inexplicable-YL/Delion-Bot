@@ -1,4 +1,4 @@
-import type { TabId } from '../../../workspace/contract';
+import type { TabId } from '../../../../core/protocol/workbench';
 import { useWorkspaceStore } from '../../../workspace/view';
 import { EditorSurface } from './EditorSurface';
 import { ViewerSurface } from './ViewerSurface';

@@ -5,7 +5,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DelionBotApi } from '../../../../src/app/preload/api';
 import type { WorkspaceEntry } from '../../../../src/modules/workspace/contract';
-
 const workspace = vi.hoisted(() => {
   const handlers: Record<string, (input: never) => unknown> = {};
   const remotes: Record<string, (input: never) => unknown> = {};
@@ -23,10 +22,9 @@ const workspace = vi.hoisted(() => {
   window.delionBot = { bridge } as unknown as NonNullable<typeof window.delionBot>;
   return { handlers, remotes, listeners, bridge };
 });
-import { ProjectFileTree } from '../../../../src/app/renderer/navigation/ProjectFileTree';
+import { ProjectFileTree, useWorkspaceStore } from '../../../../src/modules/workspace/view';
 import { useRemoteState } from '../../../../src/modules/remotes/view';
-import { useRemoteActivity } from '../../../../src/app/renderer/navigation/remote-activity';
-import { useWorkspaceStore } from '../../../../src/modules/workspace/view';
+import { useRemoteActivity } from '../../../../src/modules/remotes/view/remote-activity';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -40,7 +38,6 @@ const remoteProject: WorkspaceEntry = {
   parentId: null,
   name: 'proj',
   kind: 'project',
-  sourceId: null,
   path: '/home/u/proj',
   remoteId: 'r-1',
   updatedAt: '2026-10-09T00:00:00.000Z',
@@ -62,6 +59,7 @@ beforeEach(() => {
   );
   for (const name of Object.keys(workspace.handlers)) delete workspace.handlers[name];
   workspace.remotes.list = async () => [];
+  workspace.remotes.watchDirectories = async () => ({ watching: 0 });
   workspace.remotes.helperStates = async () => [];
   useRemoteState.setState({ pushedChannels: null });
   useRemoteActivity.setState({ byProject: {} });
@@ -195,7 +193,8 @@ it('keeps two connections on the same remote path apart', async () => {
   );
   window.delionBot = { bridge: workspace.bridge } as unknown as DelionBotApi;
   workspace.remotes.list = async () => [];
-  workspace.handlers.listRemoteDirectory = listRemoteDirectory;
+  workspace.remotes.watchDirectories = async () => ({ watching: 0 });
+  workspace.remotes.listDirectory = listRemoteDirectory;
   const onExpand = vi.fn();
 
   await act(async () =>
@@ -231,7 +230,8 @@ it('refreshes a remote directory after the tools changed it', async () => {
   );
   window.delionBot = { bridge: workspace.bridge } as unknown as DelionBotApi;
   workspace.remotes.list = async () => [];
-  workspace.handlers.listRemoteDirectory = listRemoteDirectory;
+  workspace.remotes.watchDirectories = async () => ({ watching: 0 });
+  workspace.remotes.listDirectory = listRemoteDirectory;
 
   await renderTree(['p-remote', 'p-remote:/home/u/proj/src']);
   expect(listRemoteDirectory).toHaveBeenCalledTimes(2);
@@ -241,13 +241,13 @@ it('refreshes a remote directory after the tools changed it', async () => {
   });
 
   await act(async () => {
-    workspace.listeners.get('workspace:remoteChange')!('/elsewhere/dir');
+    workspace.listeners.get('remotes:changed')!('/elsewhere/dir');
     await new Promise((resolve) => setTimeout(resolve, 350));
   });
   expect(listRemoteDirectory).toHaveBeenCalledTimes(2);
 
   await act(async () => {
-    workspace.listeners.get('workspace:remoteChange')!('/home/u/proj/src');
+    workspace.listeners.get('remotes:changed')!('/home/u/proj/src');
     await new Promise((resolve) => setTimeout(resolve, 350));
   });
   expect(listRemoteDirectory).toHaveBeenCalledTimes(3);
@@ -257,7 +257,7 @@ it('refreshes a remote directory after the tools changed it', async () => {
   });
 
   await act(async () => {
-    workspace.listeners.get('workspace:remoteChange')!('/home/u/proj');
+    workspace.listeners.get('remotes:changed')!('/home/u/proj');
     await new Promise((resolve) => setTimeout(resolve, 350));
   });
   expect(listRemoteDirectory).toHaveBeenCalledWith({ projectId: 'p-remote', path: '/home/u/proj' });

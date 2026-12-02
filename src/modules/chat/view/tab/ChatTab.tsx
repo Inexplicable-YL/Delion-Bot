@@ -7,7 +7,7 @@ import {
   PencilSquareIcon as SquarePen,
   QuestionMarkCircleIcon as MessageCircleQuestion,
 } from '@heroicons/react/24/outline';
-import type { TabId } from '../../../../app/module';
+import type { TabId } from '../../../../core/protocol/workbench';
 import type {
   ChatComment,
   ChatSessionSummary,

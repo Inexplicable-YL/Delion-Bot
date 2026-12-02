@@ -89,7 +89,6 @@ function folder(directory: string, session: { id: string; title: string }): Work
     parentId: null,
     name: session.title || '新对话',
     kind: 'folder',
-    sourceId: null,
     path,
     updatedAt: '',
   };

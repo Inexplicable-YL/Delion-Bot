@@ -1,4 +1,4 @@
-import type { TabId } from '../../../modules/workspace/contract';
+import type { TabId } from '../../../core/protocol/workbench';
 import { findGroup, walkGroups } from './layout-schema';
 import { isFileTab, useWorkbenchLayout } from './layout-store';
 

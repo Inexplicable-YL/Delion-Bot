@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { WorkbenchLayout } from '../../../../src/modules/workspace/contract';
+import type { WorkbenchLayout } from '../../../../src/core/protocol/workbench';
 import {
   createDefaultLayout,
   findGroup,

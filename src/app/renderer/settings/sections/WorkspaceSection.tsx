@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { FolderIcon as Folder } from '@heroicons/react/24/outline';
-import type { WorkbenchLayout } from '../../../../modules/workspace/contract';
+import type { WorkbenchLayout } from '../../../../core/protocol/workbench';
 import { Button } from '../../../../ui/Button';
 import { SectionHeader } from '../../../../ui/SectionHeader';
 import { SettingRow } from '../../../../ui/SettingRow';

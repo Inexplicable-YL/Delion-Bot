@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { useQueries, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { type WorkspaceEntry, hiddenWorkspaceNames } from '../../../modules/workspace/contract';
-import type { RemoteDirectoryEntry } from '../../../modules/remotes/contract';
-import { remoteNodeId } from '../../../modules/remotes/contract';
-import { onWorkspaceEvent, workspaceClient } from '../../../modules/workspace/view';
-import { remoteAccent, useRemoteChannels } from '../../../modules/remotes/view';
-import type { ExplorerItem } from '../../../modules/workspace/view';
+import { hiddenWorkspaceNames } from '../../../core/protocol/files';
+import type { RemoteProjectEntry } from '../../../core/protocol/remote';
+import type { RemoteDirectoryEntry } from '../contract';
+import { remoteNodeId } from '../contract';
+import { onRemotesEvent } from './client';
+import { remotesClient } from './client';
+import { remoteAccent } from './remote-color';
+import { useRemoteChannels } from './remote-state';
+import type { ExplorerItem } from '../../../ui/Explorer';
 import { useRemoteActivity } from './remote-activity';
 import { useRemoteConnections } from './remote-connections';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -16,7 +19,7 @@ const CHANGE_DEBOUNCE_MS = 300;
 
 const WATCH_DEBOUNCE_MS = 150;
 
-const directoryQueries = ['workspace', 'listRemoteDirectory'];
+const directoryQueries = ['remotes', 'listDirectory'];
 
 const withinChange = (path: string, changed: string) =>
   path === changed || path.startsWith(`${changed}/`);
@@ -24,7 +27,7 @@ const withinChange = (path: string, changed: string) =>
 function connectRemoteDirectoryEvents(queryClient: QueryClient) {
   const changed = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const unsubscribe = onWorkspaceEvent('remoteChange', (path) => {
+  const unsubscribe = onRemotesEvent('changed', (path) => {
     changed.add(trimSlash(path));
     if (timer !== undefined) return;
     timer = setTimeout(() => {
@@ -55,7 +58,7 @@ function createRemoteWatcher() {
       const serialized = paths.join('\n');
       if (reported.get(projectId) === serialized) continue;
       reported.set(projectId, serialized);
-      void workspaceClient.watchRemoteDirectories({ projectId, paths }).catch((error: unknown) => {
+      void remotesClient.watchDirectories({ projectId, paths }).catch((error: unknown) => {
         console.warn('[workspace] 上报远端监视目录失败', error);
         reported.delete(projectId);
       });
@@ -76,7 +79,7 @@ function createRemoteWatcher() {
       timer = undefined;
       wanted = new Map();
       for (const projectId of reported.keys())
-        void workspaceClient.watchRemoteDirectories({ projectId, paths: [] }).catch(() => {});
+        void remotesClient.watchDirectories({ projectId, paths: [] }).catch(() => {});
       reported.clear();
     },
   };
@@ -96,7 +99,7 @@ export interface RemoteTree {
 }
 
 export function useRemoteTree(
-  entries: WorkspaceEntry[],
+  entries: RemoteProjectEntry[],
   expanded: string[],
   rootId: string | null,
 ): RemoteTree {
@@ -121,11 +124,11 @@ export function useRemoteTree(
     (entry) => entry.kind === 'project' && entry.remoteId && entry.path,
   );
   const channels = Object.values(useRemoteChannels(projects.length > 0));
-  const keyOf = (project: WorkspaceEntry, path: string) =>
+  const keyOf = (project: RemoteProjectEntry, path: string) =>
     trimSlash(project.path!) === path ? project.id : remoteNodeId(project.id, path);
 
   const openDirectories: { key: string; projectId: string; path: string; root: boolean }[] = [];
-  const visit = (project: WorkspaceEntry, path: string, key: string) => {
+  const visit = (project: RemoteProjectEntry, path: string, key: string) => {
     if (!isOpen(key)) return;
     openDirectories.push({ key, projectId: project.id, path, root: key === project.id });
     const listing = queryClient.getQueryData<RemoteDirectoryEntry[]>([
@@ -145,7 +148,7 @@ export function useRemoteTree(
       queryFn: async ({ signal }: { signal: AbortSignal }) => {
         if (root) setPhase(projectId, 'connecting');
         try {
-          const items = await workspaceClient.listRemoteDirectory({ projectId, path });
+          const items = await remotesClient.listDirectory({ projectId, path });
           if (root) if (!signal.aborted) setPhase(projectId, 'ready');
           return items;
         } catch (cause) {

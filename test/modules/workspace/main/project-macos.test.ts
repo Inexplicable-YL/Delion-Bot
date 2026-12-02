@@ -10,11 +10,13 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock('node:child_process', () => ({ execFile: state.execFile, spawn: state.spawn }));
 vi.mock('node:fs', () => ({ existsSync: state.exists }));
-vi.mock('../../../../src/modules/workspace/main/api', () => ({
+vi.mock('../../../../src/modules/workspace/main/entries', () => ({
   projectDirectory: () => '/projects/项目 ; & 中文',
+}));
+vi.mock('../../../../src/modules/remotes', () => ({
+  remoteById: () => ({ host: 'gpu-box' }),
   remoteProjectOf: () => (state.remote ? { remoteId: 'remote', path: '/srv/项目 ; & 中文' } : null),
 }));
-vi.mock('../../../../src/modules/remotes', () => ({ remoteById: () => ({ host: 'gpu-box' }) }));
 
 import { hasVsCode, openProjectDirectory } from '../../../../src/modules/workspace/main/project';
 import { provideTestHostPorts } from '../../../core/host-mock';

@@ -9,10 +9,11 @@ import { isFileTab, useWorkbenchLayout } from '../workbench/layout-store';
 import { openTarget } from '../workbench/open-target';
 import { explorerSqueezesTabs } from '../workbench/explorer-width';
 import { walkGroups } from '../workbench/layout-schema';
-import { useEntryDialog } from '../workspace/entry-dialog-store';
+import { useEntryDialog } from '../../../modules/workspace/view';
 import { useMobileDrawer } from '../shell/mobile-drawer';
 import type { SettingsSectionId } from '../../../modules/settings/contract';
-import { hiddenWorkspaceNames, type TabId } from '../../../modules/workspace/contract';
+import { hiddenWorkspaceNames } from '../../../modules/workspace/contract';
+import type { TabId } from '../../../core/protocol/workbench';
 import { useWorkspaceStore, workspaceClient } from '../../../modules/workspace/view';
 import { chatSharePath, visibleLeafSessions } from '../workbench/share-library';
 import { documentTabId } from '../../../modules/document/view/tab/tab-id';
@@ -190,7 +191,6 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
           void get().newChat(next.projectId);
           return true;
         }
-        if (next.page === 'sources') return get().openDocument(`source:${next.sourceId}`);
         if (next.page === 'settings') return get().openSettings(next.section);
       }
       const view = typeof next === 'string' ? next : next.page;

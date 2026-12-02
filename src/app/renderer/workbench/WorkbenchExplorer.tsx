@@ -11,7 +11,7 @@ import {
   GlobeAltIcon as Globe,
   PlusIcon as Plus,
 } from '@heroicons/react/24/outline';
-import type { TabId } from '../../module';
+import type { TabId } from '../../../core/protocol/workbench';
 import {
   FileTimeline,
   ProjectChanges,
@@ -33,15 +33,15 @@ import {
   DropdownMenuTrigger,
   useAfterMenuClose,
 } from '../../../ui/DropdownMenu';
-import { ProjectFileTree, type EntryAction } from '../navigation/ProjectFileTree';
+import { ProjectFileTree, type EntryAction } from '../../../modules/workspace/view';
 import { useSessions } from '../../../modules/chat/view';
 import { shareLibrary } from './share-library';
 import { walkGroups } from './layout-schema';
 import { useWorkbenchLayout } from './layout-store';
-import type { ExplorerPending } from '../../../modules/workspace/view';
-import { useRemoteActivity } from '../navigation/remote-activity';
+import type { ExplorerPending } from '../../../ui/Explorer';
+import { useRemoteActivity } from '../../../modules/remotes/view';
 import { RemoteConnectionTip } from '../navigation/RemoteConnectionTip';
-import { useRemoteConnections } from '../navigation/remote-connections';
+import { useRemoteConnections } from '../../../modules/remotes/view';
 import { ancestorChainOf, useTreeState } from '../navigation/store';
 import { useNavigationStore as useAppNavigation } from '../navigation/view';
 import {
@@ -51,11 +51,12 @@ import {
   moveEntries,
   promoteEntry,
   runEntryWork,
-} from '../workspace/entry-actions';
-import { useEntryDialog } from '../workspace/entry-dialog-store';
+  useEntryDialog,
+  useWorkspaceHost,
+} from '../../../modules/workspace/view';
 import { usePreferenceWidth, usePreferences } from '../shell/preferences';
 import { useMobileDrawer } from '../shell/mobile-drawer';
-import { RemotePortsDialog } from '../workspace/RemotePortsDialog';
+import { RemotePortsDialog } from '../../../modules/remotes/view';
 import { openTarget } from './open-target';
 import { useExplorerState, useExplorerVisible } from './ExplorerState';
 import { explorerWidth } from './explorer-width';
@@ -63,13 +64,9 @@ import { useViewportWidth } from '../../../ui/use-viewport-width';
 import { cn } from '../../../ui/cn';
 import { overlayFade } from '../../../ui/motion';
 import { IconButton } from '../../../ui/IconButton';
-import {
-  draggedEntryIds,
-  explorerDragType,
-  localPathsOf,
-  workspaceClient,
-  useWorkspaceStore,
-} from '../../../modules/workspace/view';
+import { draggedEntryIds, explorerDragType } from '../../../ui/Explorer';
+import { localPathsOf, workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
+import { remotesClient } from '../../../modules/remotes/view';
 import { errorMessage } from '../../../core/protocol/contract';
 
 const SIDEBAR_MIN_WIDTH = 160;
@@ -118,12 +115,13 @@ export function WorkbenchExplorer({
   projectId: string | null;
   activeDocKey: string | null;
   activeTab: TabId | null;
-  onAction: (action: EntryAction | 'link', id: string | null) => void;
+  onAction: (action: EntryAction, id: string | null) => void;
   onOpenDocument: (key: string) => void;
   onOpenToSide: (key: string) => void;
   onCreated: (entry: WorkspaceEntry) => void;
 }) {
   const entries = useWorkspaceStore((s) => s.workspace.entries);
+  const host = useWorkspaceHost();
   const storageDirectory = useWorkspaceStore((s) => s.workspace.directory);
   const libraryRoot = storageDirectory ? `${storageDirectory}/workspace` : undefined;
   const layoutRoot = useWorkbenchLayout((s) => s.root);
@@ -237,7 +235,7 @@ export function WorkbenchExplorer({
   const openProject = (id: string) => void useAppNavigation.getState().openProject(id);
 
   const move = (dragIds: string[], targetId: string | null) =>
-    moveEntries(dragIds, targetId, rootId, (target) => {
+    moveEntries(dragIds, targetId, rootId, host, (target) => {
       if (target) expand(target, true);
     });
   const importDropped = (files: File[], targetId: string | null) =>
@@ -251,7 +249,7 @@ export function WorkbenchExplorer({
     if (!projectId || !directory) return importDropped(files, targetId);
     if (targetId) expand(targetId, true);
     void runEntryWork(async () => {
-      await workspaceClient.uploadRemoteFiles({ projectId, directory, paths: localPathsOf(files) });
+      await remotesClient.uploadFiles({ projectId, directory, paths: localPathsOf(files) });
     });
   };
   const [portsForProject, setPortsForProject] = useState<string | null>(null);
@@ -259,10 +257,10 @@ export function WorkbenchExplorer({
     const remote = parseRemoteNodeId(id);
     if (!remote) return;
     void runEntryWork(async () => {
-      if (action === 'download') await workspaceClient.downloadRemoteFile(remote);
-      else if (action === 'open') await workspaceClient.openRemoteFile(remote);
+      if (action === 'download') await remotesClient.downloadFile(remote);
+      else if (action === 'open') await remotesClient.openFile(remote);
       else
-        await workspaceClient.uploadRemoteFiles({
+        await remotesClient.uploadFiles({
           projectId: remote.projectId,
           directory: remote.path,
           paths: null,
@@ -301,7 +299,7 @@ export function WorkbenchExplorer({
     else if (action === 'folder') startCreate('folder', id);
     else if (action === 'import') importFromDialog(id);
     else if (action === 'promote' && id)
-      promoteEntry(id, (pid) => void useAppNavigation.getState().openProject(pid));
+      promoteEntry(id, host, (pid) => void useAppNavigation.getState().openProject(pid));
     else onAction(action, id);
   };
   const batchAction = (action: 'move' | 'remove', ids: string[]) => {
@@ -429,7 +427,7 @@ export function WorkbenchExplorer({
                       const directory = root?.path;
                       if (!directory) return;
                       void runEntryWork(async () => {
-                        await workspaceClient.uploadRemoteFiles({
+                        await remotesClient.uploadFiles({
                           projectId: rootId,
                           directory,
                           paths: null,

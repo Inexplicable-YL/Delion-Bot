@@ -6,11 +6,8 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { connectQueryEvents } from '../../../../src/app/renderer/shell/query-events';
 import { chatContract } from '../../../../src/modules/chat/contract';
 import { reviewContract } from '../../../../src/modules/review/contract';
-import {
-  type GroupNode,
-  type WorkspaceEntry,
-  type WorkspaceState,
-} from '../../../../src/modules/workspace/contract';
+import type { GroupNode } from '../../../../src/core/protocol/workbench';
+import type { WorkspaceEntry, WorkspaceState } from '../../../../src/modules/workspace/contract';
 
 const { api, desktop, events } = vi.hoisted(() => {
   const handlers: Record<string, (input: never) => unknown> = {};
@@ -65,7 +62,6 @@ const remoteProject: WorkspaceEntry = {
   parentId: null,
   name: '远端项目',
   kind: 'project',
-  sourceId: null,
   path: '/home/u/proj',
   remoteId: 'r-1',
   updatedAt: '2026-10-09T00:00:00.000Z',
@@ -76,7 +72,6 @@ const localProject: WorkspaceEntry = {
   parentId: null,
   name: '本地项目',
   kind: 'project',
-  sourceId: null,
   path: 'D:/delion/workspace/本地项目',
   remoteId: null,
   updatedAt: '2026-10-09T00:00:00.000Z',
@@ -87,7 +82,6 @@ const localFolder: WorkspaceEntry = {
   parentId: localProject.id,
   name: '资料',
   kind: 'folder',
-  sourceId: null,
   path: 'D:/delion/workspace/本地项目/资料',
   remoteId: null,
   updatedAt: '2026-10-09T00:00:00.000Z',

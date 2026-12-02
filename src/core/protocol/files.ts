@@ -5,6 +5,8 @@ export const TEXT_EDIT_MAX_BYTES = 1024 * 1024;
 export const TEXT_PREVIEW_MAX_BYTES = 50 * 1024 * 1024;
 export const SNIFF_BYTES = 8000;
 
+export const hiddenWorkspaceNames = new Set(['.git', '.svn', '.hg', '.DS_Store', 'Thumbs.db']);
+
 const imageMime: Record<string, string> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',

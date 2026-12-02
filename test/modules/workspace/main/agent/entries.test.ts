@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../../../src/modules/workspace/main/api', () => ({
-  getWorkspaceState: vi.fn(),
+vi.mock('../../../../../src/modules/workspace/main/entries', () => ({
   removeWorkspaceEntry: vi.fn(),
 }));
+vi.mock('../../../../../src/modules/workspace/main/local-tree', () => ({
+  workspaceEntries: vi.fn(),
+}));
 
-import {
-  getWorkspaceState,
-  removeWorkspaceEntry,
-} from '../../../../../src/modules/workspace/main/api';
+import { removeWorkspaceEntry } from '../../../../../src/modules/workspace/main/entries';
+import { workspaceEntries } from '../../../../../src/modules/workspace/main/local-tree';
 import { removeEntryTool } from '../../../../../src/modules/workspace/main/agent/entries';
 import { listWorkspaceEntriesTool } from '../../../../../src/modules/workspace/main/agent/list-entries';
 
@@ -43,27 +43,22 @@ describe('remove_entry', () => {
 
 describe('list_workspace_entries', () => {
   it('空 query 即浏览，parentId 限定直接子条目，结果带 ref 与分页', async () => {
-    vi.mocked(getWorkspaceState).mockReturnValue({
-      entries: [
-        {
-          id,
-          parentId: null,
-          name: '项目A',
-          kind: 'project',
-          sourceId: null,
-          updatedAt: '2026-01-01T00:00:00Z',
-        },
-        {
-          id: childId,
-          parentId: id,
-          name: '笔记B',
-          kind: 'file',
-          sourceId: null,
-          updatedAt: '2026-01-01T00:00:00Z',
-        },
-      ],
-      directory: 'D:/ws',
-    });
+    vi.mocked(workspaceEntries).mockResolvedValue([
+      {
+        id,
+        parentId: null,
+        name: '项目A',
+        kind: 'project',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+      {
+        id: childId,
+        parentId: id,
+        name: '笔记B',
+        kind: 'file',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+    ]);
     await expect(listWorkspaceEntriesTool.execute({ parentId: id })).resolves.toEqual({
       items: [expect.objectContaining({ name: '笔记B', ref: { type: 'workspace', id: childId } })],
       total: 1,

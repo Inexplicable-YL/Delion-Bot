@@ -24,18 +24,19 @@ import { chatFileTimeline } from '../../../../src/core/agent/session/files';
 import {
   createWorkspaceEntry,
   linkProjectFolder,
-  readWorkspaceEntry,
   removeWorkspaceEntry,
+  updateWorkspaceEntry,
+} from '../../../../src/modules/workspace/main/entries';
+import { entry } from '../../../../src/modules/workspace/main/entry';
+import {
+  readWorkspaceEntry,
   resolveWorkspaceAsset,
   saveNoteImage,
   saveWorkspaceNote,
-  updateWorkspaceEntry,
-  getWorkspaceState,
-  entry,
-  workspaceFilePath,
-} from '../../../../src/modules/workspace/main/api';
+} from '../../../../src/modules/workspace/main/documents';
+import { workspaceEntries } from '../../../../src/modules/workspace/main/local-tree';
+import { prepareStorage } from '../../../../src/modules/workspace/main/storage';
 import { readHtmlAsset } from '../../../../src/modules/workspace/main/html-assets';
-import { registerWorkspaceSource } from '../../../../src/modules/workspace/main/sources';
 import { provideTestHostPorts } from '../../../core/host-mock';
 import {
   getLocalWorkspaceState,
@@ -52,7 +53,7 @@ function createDb(): Database.Database {
   db.exec(`
     CREATE TABLE workspace_entries (
       id TEXT PRIMARY KEY, parent_id TEXT REFERENCES workspace_entries(id) ON DELETE CASCADE,
-      name TEXT NOT NULL, kind TEXT NOT NULL, source_id TEXT, local_path TEXT, remote_id TEXT,
+      name TEXT NOT NULL, kind TEXT NOT NULL, local_path TEXT, remote_id TEXT,
       updated_at TEXT NOT NULL
     );
     CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -85,7 +86,7 @@ function createDb(): Database.Database {
 function insertFileEntry(db: Database.Database, path: string, kind: 'file') {
   const id = crypto.randomUUID();
   db.prepare(
-    'INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, remote_id, updated_at) VALUES (?, NULL, ?, ?, NULL, ?, NULL, ?)',
+    'INSERT INTO workspace_entries (id, parent_id, name, kind, local_path, remote_id, updated_at) VALUES (?, NULL, ?, ?, ?, NULL, ?)',
   ).run(id, path.split(/[\\/]/).pop()!, kind, path, new Date().toISOString());
   return id;
 }
@@ -245,7 +246,7 @@ describe('磁盘工作区', () => {
     mkdirSync(folder);
     const path = join(folder, 'shell.md');
     writeFileSync(path, '# shell');
-    expect(getWorkspaceState().entries.find((item) => item.id === path)).toMatchObject({
+    expect((await workspaceEntries()).find((item) => item.id === path)).toMatchObject({
       parentId: folder,
       kind: 'file',
     });
@@ -357,7 +358,7 @@ describe('移动中断后的恢复', () => {
     const to = join(localPathOf(project.id), '新位置');
     mkdirSync(to);
     pending(from, to);
-    expect(() => getWorkspaceState()).not.toThrow();
+    expect(() => prepareStorage()).not.toThrow();
     expect(pendingMove()).toBeUndefined();
   });
 
@@ -366,7 +367,7 @@ describe('移动中断后的恢复', () => {
     const from = join(localPathOf(project.id), '旧位置');
     mkdirSync(from);
     pending(from, join(localPathOf(project.id), '新位置'));
-    getWorkspaceState();
+    prepareStorage();
     expect(pendingMove()).toBeUndefined();
     expect(existsSync(from)).toBe(true);
   });
@@ -378,7 +379,7 @@ describe('移动中断后的恢复', () => {
     mkdirSync(from);
     mkdirSync(to);
     pending(from, to);
-    expect(() => getWorkspaceState()).toThrow(/文件移动尚未恢复/);
+    expect(() => prepareStorage()).toThrow(/文件移动尚未恢复/);
   });
 });
 
@@ -427,47 +428,6 @@ describe('createWorkspaceEntry', () => {
     expect(() => createWorkspaceEntry({ parentId: null, name: 'a.md/b', kind: 'file' })).toThrow(
       '不是文件夹',
     );
-  });
-
-  it('source 引用行的 local_path 是容器目录去重键，不改变该目录的条目身份', () => {
-    const folder = createWorkspaceEntry({ parentId: null, name: '资料夹', kind: 'folder' });
-    db.prepare(
-      "INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, remote_id, updated_at) VALUES (?, NULL, '项目说明', 'source', 'external:4', ?, NULL, ?)",
-    ).run(crypto.randomUUID(), folder.id, new Date().toISOString());
-    expect(entry(folder.id).kind).toBe('folder');
-    const note = createWorkspaceEntry({
-      parentId: folder.id,
-      name: '笔记.md',
-      kind: 'file',
-      text: '',
-    });
-    expect(isAbsolute(note.id)).toBe(true);
-  });
-});
-
-describe('资料来源条目', () => {
-  const fake = {
-    owns: (sourceId: string) => sourceId.startsWith('fake:'),
-    validate: vi.fn((sourceId: string) => {
-      if (sourceId === 'fake:missing') throw new Error('资料不存在');
-    }),
-    added: vi.fn(),
-    collect: vi.fn(async () => {}),
-    preview: vi.fn(async () => ({ title: '来源', format: 'text' as const, text: '正文' })),
-    read: vi.fn(),
-  };
-  registerWorkspaceSource(fake);
-
-  it('没有模块认领的来源给出产品错误', async () => {
-    expect(() =>
-      createWorkspaceEntry({ parentId: null, name: '文档', kind: 'source', sourceId: 'file:1' }),
-    ).toThrow('该资料来源暂不可用');
-    const id = crypto.randomUUID();
-    db.prepare(
-      "INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, remote_id, updated_at) VALUES (?, NULL, '文档', 'source', 'file:1', ?, NULL, 'now')",
-    ).run(id, workspaceRoot());
-    await expect(readWorkspaceEntry(id)).rejects.toThrow('该资料来源暂不可用');
-    await expect(workspaceFilePath(id)).rejects.toThrow('该资料来源暂不可用');
   });
 });
 
@@ -638,7 +598,7 @@ describe('导入已有文件夹作为项目', () => {
     writeFileSync(join(external(), 'README.md'), '# 我的代码');
   });
 
-  it('目录留在原处，登记为项目并连同子文件出现在工作区状态里', () => {
+  it('目录留在原处，登记为项目并连同子文件出现在工作区状态里', async () => {
     const project = linkProjectFolder(external());
     expect(project).toMatchObject({
       name: '我的代码',
@@ -650,7 +610,7 @@ describe('导入已有文件夹作为项目', () => {
     expect(
       db.prepare('SELECT local_path AS path FROM workspace_entries WHERE id=?').get(project.id),
     ).toEqual({ path: external() });
-    const entries = getWorkspaceState().entries;
+    const entries = await workspaceEntries();
     expect(entries.find((item) => item.id === project.id)).toMatchObject({ kind: 'project' });
     expect(entries.find((item) => item.id === join(external(), 'README.md'))).toMatchObject({
       parentId: project.id,

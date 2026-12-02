@@ -15,10 +15,10 @@ import {
   FolderIcon as Folder,
   FolderIcon as FolderKanban,
 } from '@heroicons/react/24/outline';
-import { cn } from '../../../ui/cn';
-import { CollapseChevron } from '../../../ui/Collapse';
-import { fileIconUrl } from './file-icons';
-import { ErrorText } from '../../../ui/Alert';
+import { cn } from './cn';
+import { CollapseChevron } from './Collapse';
+import { fileIconUrl } from './file-icon-url';
+import { ErrorText } from './Alert';
 
 export interface ExplorerItem {
   gitIgnored?: boolean;

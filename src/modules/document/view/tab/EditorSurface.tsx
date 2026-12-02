@@ -9,14 +9,11 @@ import {
 
 import { Button } from '../../../../ui/Button';
 import { showToast } from '../../../../ui/Toast';
-import { parseRemoteNodeId, type TabId } from '../../../workspace/contract';
-
-import {
-  chatStorageSessionId,
-  DownloadFileButton,
-  useWorkspaceStore,
-  workspaceClient,
-} from '../../../workspace/view';
+import { parseRemoteNodeId } from '../../../workspace/contract';
+import type { TabId } from '../../../../core/protocol/workbench';
+import { documentClient } from '../client';
+import { chatStorageSessionId, useWorkspaceStore, workspaceClient } from '../../../workspace/view';
+import { DownloadFileButton } from './DownloadFileButton';
 import {
   DocumentToolbarButton,
   DocumentToolbarDivider,
@@ -50,7 +47,7 @@ import { errorMessage } from '../../../../core/protocol/contract';
 
 const saveImage = async (entryId: string, file: File) => {
   if (!window.delionBot) throw new Error('仅桌面应用支持插入本地图片');
-  return workspaceClient.saveNoteImage({
+  return documentClient.saveNoteImage({
     id: entryId,
     name: file.name,
     bytes: new Uint8Array(await file.arrayBuffer()),

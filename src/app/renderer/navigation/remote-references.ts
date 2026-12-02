@@ -1,6 +1,7 @@
 import { skipToken, useQuery, type QueryClient } from '@tanstack/react-query';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { onWorkspaceEvent, workspaceClient } from '../../../modules/workspace/view';
+import { remotesClient } from '../../../modules/remotes/view';
 
 export interface RemoteReference {
   key: string;
@@ -59,8 +60,8 @@ export function useLocalReferences(cwd: string | null): WorkspaceEntry[] {
 export function useRemoteReferences(projectId: string | null): RemoteReference[] {
   return (
     useQuery({
-      queryKey: ['workspace', 'remoteReferences', projectId],
-      queryFn: projectId ? () => workspaceClient.remoteReferences(projectId) : skipToken,
+      queryKey: ['remotes', 'remoteReferences', projectId],
+      queryFn: projectId ? () => remotesClient.references(projectId) : skipToken,
       staleTime: Infinity,
       gcTime: Infinity,
     }).data ?? noRemoteReferences

@@ -41,7 +41,7 @@ import { workspaceWindow } from './window';
 import { notifyRunFinished } from '../../modules/settings';
 import { storageDirectory } from './storage';
 import { locateBash } from '../../modules/terminal';
-import { workspaceProjects } from '../../modules/workspace';
+import { projectsPort } from '../../modules/remotes';
 
 const secretPath = (namespace: SecretNamespace) =>
   join(app.getPath('userData'), `${namespace}.bin`);
@@ -301,5 +301,5 @@ export const electronPorts: HostPorts = {
   network: { fetch: (url, init) => net.fetch(url, init) },
   database: getDatabase,
   workspaceClient: () => workspaceWindow()?.webContents ?? null,
-  projects: workspaceProjects,
+  projects: projectsPort,
 };

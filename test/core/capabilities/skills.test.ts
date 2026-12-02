@@ -10,7 +10,7 @@ let database: DatabaseSync;
 vi.mock('electron', () => ({ app: { getPath: () => home }, shell: {} }));
 
 import { provideTestHostPorts } from '../host-mock';
-import { workspaceProjects } from '../../../src/modules/workspace';
+import { projectsPort } from '../../../src/modules/remotes';
 import { registerCommandDomain } from '../../../src/core/capabilities/commands';
 import { registerDocumentReader } from '../../../src/core/capabilities/documents';
 import { scopedSkillTool } from '../../../src/core/agent/sandbox/skill-tool';
@@ -71,7 +71,7 @@ beforeEach(() => {
   provideTestHostPorts({
     paths: { userData: () => home, home: () => home },
     database: () => database as never,
-    projects: workspaceProjects,
+    projects: projectsPort,
   });
   database = new DatabaseSync(':memory:');
   database.exec(`
@@ -156,7 +156,7 @@ it('restores user-edited builtin skills to the bundled version', async () => {
   provideAfterReset({
     paths: { userData: () => home, home: () => home },
     database: () => database as never,
-    projects: workspaceProjects,
+    projects: projectsPort,
   });
   registerBuiltins((await import('../../../src/core/capabilities/commands')).registerCommandDomain);
   (await import('../../../src/core/capabilities/skills')).ensureBuiltinSkills();

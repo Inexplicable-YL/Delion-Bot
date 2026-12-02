@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import type { RemoteConnection } from '../../../modules/remotes/contract';
-import { remoteConnectionsQuery } from '../../../modules/remotes/view';
+import type { RemoteConnection } from '../contract';
+import { remoteConnectionsQuery } from './remote-state';
 
 const byId = (list: RemoteConnection[]) => Object.fromEntries(list.map((item) => [item.id, item]));
 const noConnections: Record<string, RemoteConnection> = {};

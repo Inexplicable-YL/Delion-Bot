@@ -1,10 +1,6 @@
 import { z } from 'zod';
-import {
-  createWorkspaceEntry,
-  getWorkspaceState,
-  removeWorkspaceEntry,
-  updateWorkspaceEntry,
-} from '../api';
+import { createWorkspaceEntry, removeWorkspaceEntry, updateWorkspaceEntry } from '../entries';
+import { workspaceEntries } from '../local-tree';
 import { workspaceEntryIdSchema } from '../../contract';
 import { name, tool, toolError } from '../../../../core/capabilities/domain-tools';
 
@@ -39,13 +35,13 @@ export const updateEntryTool = tool(
     return {
       ref: { type: 'workspace', id: update.id },
       ...(update.fromPath ? { fromPath: update.fromPath, toPath: update.toPath } : {}),
-      entry: getWorkspaceState().entries.find((e) => e.id === update.id),
+      entry: (await workspaceEntries()).find((e) => e.id === update.id),
     };
   },
 );
 
 export const removeEntryTool = tool(
-  'Remove a local workspace entry. Ordinary files and folders go to the system trash. Removing a project deletes all its sessions, including archived ones, and preserves its directory and files. Removing a source reference only unlinks it.',
+  'Remove a local workspace entry. Ordinary files and folders go to the system trash. Removing a project deletes all its sessions, including archived ones, and preserves its directory and files.',
   z.object({ id: workspaceEntryIdSchema }).strict(),
   async ({ id }) => {
     try {

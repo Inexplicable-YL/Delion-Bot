@@ -12,15 +12,15 @@ vi.mock('../../../../src/modules/document/main/reader-runtime', () => ({
   assertDocumentDependency: vi.fn(),
   documentPython: () => 'component/python.exe',
 }));
-vi.mock('../../../../src/modules/workspace/main/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../../src/modules/workspace/main/api')>()),
+vi.mock('../../../../src/modules/workspace/main/documents', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/modules/workspace/main/documents')>()),
   workspaceFilePath: vi.fn(),
 }));
 import {
   prepareDocumentResource,
   releaseDocumentResource,
 } from '../../../../src/modules/document/main/resource-job';
-import { workspaceFilePath } from '../../../../src/modules/workspace/main/api';
+import { workspaceFilePath } from '../../../../src/modules/workspace/main/documents';
 import { workspaceResourceResolver } from '../../../../src/modules/workspace/main/read-resource';
 import { registerResourceResolver } from '../../../../src/core/capabilities/resources';
 import { assertDocumentDependency } from '../../../../src/modules/document/main/reader-runtime';

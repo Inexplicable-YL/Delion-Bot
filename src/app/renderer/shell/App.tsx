@@ -20,9 +20,15 @@ import {
 } from '../../../modules/chat/view';
 import { closeTabEverywhere, useWorkbenchLayout } from '../workbench/layout-store';
 import { walkGroups } from '../workbench/layout-schema';
-import { importFromDialog } from '../workspace/entry-actions';
+import {
+  WorkspaceHostProvider,
+  importFromDialog,
+  type WorkspaceHost,
+} from '../../../modules/workspace/view';
+import { relocateWorkspacePath } from '../../../modules/workspace/contract';
 import { useDocumentDrafts } from '../../../modules/document/view';
 import { useWorkspaceStore } from '../../../modules/workspace/view';
+import { useTreeState } from '../navigation/store';
 import { showToast } from '../../../ui/Toast';
 import { useNavigationStore } from '../navigation/view';
 import { RestoreDialog } from '../navigation/RestoreDialog';
@@ -122,6 +128,25 @@ export function connectAppEvents() {
 }
 
 export default function App() {
+  const workspaceHost: WorkspaceHost = {
+    saveEditedFiles: async (path) => {
+      const { drafts, save } = useDocumentDrafts.getState();
+      for (const key of Object.keys(drafts)) {
+        if (key !== path && relocateWorkspacePath(key, path, '') === key) continue;
+        if (!(await save(key))) return false;
+      }
+      return true;
+    },
+    relocatePaths: (from, to) => {
+      useDocumentDrafts.getState().relocatePaths(from, to);
+      useWorkbenchLayout.getState().relocatePaths(from, to);
+      const tree = useTreeState.getState();
+      useTreeState.setState({
+        selected: tree.selected ? relocateWorkspacePath(tree.selected, from, to) : null,
+        expanded: tree.expanded.map((path) => relocateWorkspacePath(path, from, to)),
+      });
+    },
+  };
   const [searchOpen, setSearchOpen] = useState(false);
   const [drawerSlot, setDrawerSlot] = useState<HTMLElement | null>(null);
   const mobileDrawer = useMobileDrawer((state) => state.drawer);
@@ -188,7 +213,7 @@ export default function App() {
   };
 
   return (
-    <>
+    <WorkspaceHostProvider host={workspaceHost}>
       {appVisible && (
         <AppShell
           canBack={canBack}
@@ -297,6 +322,6 @@ export default function App() {
 
       {appVisible && <UpdatePrompt />}
       {appVisible && !isSmokeTest && <ReleaseNotesDialog />}
-    </>
+    </WorkspaceHostProvider>
   );
 }

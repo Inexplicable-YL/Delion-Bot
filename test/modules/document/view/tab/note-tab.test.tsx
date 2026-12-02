@@ -3,15 +3,16 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { DocumentContent, TabId } from '../../../../../src/modules/workspace/contract';
+import type { DocumentContent } from '../../../../../src/modules/workspace/contract';
+import type { TabId } from '../../../../../src/core/protocol/workbench';
 
 const { read, delion } = vi.hoisted(() => {
   const read = vi.fn<(id: string) => Promise<DocumentContent>>();
   const delion = {
     bridge: {
       invoke: (channel: string, input: never) => {
-        if (channel === 'workspace:read') return read(input);
-        return Promise.resolve(channel === 'workspace:saveNote' ? 'r2' : null);
+        if (channel === 'document:read') return read(input);
+        return Promise.resolve(channel === 'document:saveNote' ? 'r2' : null);
       },
       subscribe: () => () => {},
     },

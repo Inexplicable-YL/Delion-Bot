@@ -6,7 +6,7 @@ import {
   ViewColumnsIcon as Columns2,
   XMarkIcon as X,
 } from '@heroicons/react/24/outline';
-import type { GroupNode } from '../../../modules/workspace/contract';
+import type { GroupNode } from '../../../core/protocol/workbench';
 import { Button } from '../../../ui/Button';
 import {
   DropdownMenu,

@@ -1,9 +1,6 @@
 import type { Implementation } from '../core/protocol/contract';
-import type { QueryClient } from '@tanstack/react-query';
 import type { ComponentType } from 'react';
-import type { DocumentContent, ResourceRef, TabId } from '../modules/workspace/contract';
-
-export type { TabId };
+import type { TabId } from '../core/protocol/workbench';
 
 export interface NavTargets {}
 
@@ -56,26 +53,8 @@ export interface ViewDefinition {
     storage?: ComponentType;
   };
   onboarding?: ComponentType<{ onDone: () => void }>;
-  sources?: SourceDefinition;
   leaveGuard?(proceed: () => void): boolean;
   opensLink?(url: string): boolean;
-  sourceTitle?(sourceId: string, client: QueryClient): string | undefined;
-  sourceOfLink?(url: string, client: QueryClient): string | undefined;
-  officeRef?(sourceId: string): ResourceRef | undefined;
-}
-
-export interface SourceDefinition {
-  prefix: string;
-  icon: ComponentType<{ className?: string; strokeWidth?: number }>;
-  badge?: ComponentType<{ sourceId: string }>;
-  document?: ComponentType<SourceDocumentProps>;
-}
-
-export interface SourceDocumentProps {
-  sourceId: string;
-  content: DocumentContent;
-  navigate: Navigate;
-  onReload: () => void;
 }
 
 export interface NoticeKind {

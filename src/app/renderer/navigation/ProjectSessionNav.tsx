@@ -27,7 +27,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '../../../ui/DropdownMenu';
-import { EntryDialogs, type EntryDialogRequest } from '../workspace/EntryDialogs';
+import { EntryDialogs, type EntryDialogRequest } from '../../../modules/workspace/view';
 import { cn } from '../../../ui/cn';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { remoteAccent } from '../../../modules/remotes/view';
@@ -49,9 +49,9 @@ import { Input } from '../../../ui/Input';
 import { purgeRemovedEntries } from '../workbench/removed-cleanup';
 import { navIcon, navRow, navSectionTitle, rowActions, rowEndInset } from './nav-styles';
 import { NewChatIcon } from './NewChatIcon';
-import { useRemoteActivity } from './remote-activity';
+import { useRemoteActivity } from '../../../modules/remotes/view';
 import { RemoteConnectionTip } from './RemoteConnectionTip';
-import { useRemoteConnections } from './remote-connections';
+import { useRemoteConnections } from '../../../modules/remotes/view';
 import { IconButton } from '../../../ui/IconButton';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import {
