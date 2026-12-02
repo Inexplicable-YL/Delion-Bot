@@ -57,6 +57,7 @@ import {
   isTimelineReview,
   parseReviewTabId,
   type ProjectTimelineReviewTarget,
+  type SnapshotReviewTarget,
   type TimelineReviewTarget,
 } from './tab-id';
 import { basenameOf, STATUS_TEXT } from '../file-paths';
@@ -67,12 +68,23 @@ import { errorMessage } from '../../../../core/protocol/contract';
 
 export function ReviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const target = parseReviewTabId(tabId);
+  if (!target)
+    return (
+      <Shell>
+        <Centered>无效的审阅标签</Centered>
+      </Shell>
+    );
+  if (target.kind === 'commit')
+    return <CommitReview hash={target.hash} projectId={target.projectId} />;
+  if (target.kind === 'snapshot' || target.kind === 'project-snapshot')
+    return <SnapshotFileReview groupId={groupId} tabId={tabId} target={target} />;
+
   const findKey = findKeyOf(groupId, tabId);
-  if (target?.kind === 'uncommitted')
+  if (target.kind === 'uncommitted')
     return (
       <UncommittedFileReview findKey={findKey} projectId={target.projectId} path={target.path} />
     );
-  if (target?.kind === 'turn')
+  if (target.kind === 'turn')
     return (
       <TurnFileReview
         findKey={findKey}
@@ -81,19 +93,8 @@ export function ReviewTab({ tabId, groupId }: { tabId: TabId; groupId: string })
         turnId={target.turnId}
       />
     );
-  if (target?.kind === 'snapshot')
-    return <SnapshotFileReview groupId={groupId} tabId={tabId} target={target} />;
   if (isTimelineReview(target)) return <TimelineFileReview findKey={findKey} target={target} />;
-  if (target?.kind === 'project-snapshot')
-    return <ProjectSnapshotReview groupId={groupId} tabId={tabId} target={target} />;
-  if (target?.kind === 'commit')
-    return <CommitReview hash={target.hash} projectId={target.projectId} />;
-  if (target) return <ProjectFileReview findKey={findKey} target={target} />;
-  return (
-    <Shell>
-      <Centered>无效的审阅标签</Centered>
-    </Shell>
-  );
+  return <ProjectFileReview findKey={findKey} target={target} />;
 }
 
 function TurnFileReview({
@@ -132,7 +133,7 @@ function TimelineFileReview({
   target,
   findKey,
 }: {
-  target: Exclude<TimelineReviewTarget, { kind: 'snapshot' }>;
+  target: Exclude<TimelineReviewTarget, SnapshotReviewTarget>;
   findKey: string;
 }) {
   const { path, sessionId } = target;
@@ -181,25 +182,31 @@ function SnapshotFileReview({
   tabId,
   groupId,
 }: {
-  target: Extract<TimelineReviewTarget, { kind: 'snapshot' }>;
+  target: SnapshotReviewTarget;
   tabId: TabId;
   groupId: string;
 }) {
-  const { sessionId, path, eventId } = target;
+  const { path, eventId } = target;
+  const sessionSnapshot = target.kind === 'snapshot';
   const directory = useWorkspaceStore((state) => state.workspace.directory);
   const query = useQuery({
-    queryKey: ['review', 'timeline-review', target],
-    queryFn: () => reviewClient.readFileSnapshot({ sessionId, path, eventId }),
+    queryKey: ['review', sessionSnapshot ? 'timeline-review' : 'project-review', target],
+    queryFn: () =>
+      sessionSnapshot
+        ? reviewClient.readFileSnapshot({ sessionId: target.sessionId, path, eventId })
+        : reviewClient.readProjectFileSnapshot({ projectId: target.projectId, path, eventId }),
     staleTime: Infinity,
   });
   return (
     <SnapshotReview
       {...query}
-      entryId={chatStoragePath(directory, sessionId, path) ?? path}
+      entryId={
+        sessionSnapshot ? (chatStoragePath(directory, target.sessionId, path) ?? path) : path
+      }
       eventId={eventId}
       groupId={groupId}
       path={path}
-      root
+      root={sessionSnapshot}
       tabId={tabId}
     />
   );
@@ -209,7 +216,7 @@ function ProjectFileReview({
   target,
   findKey,
 }: {
-  target: Exclude<ProjectTimelineReviewTarget, { kind: 'project-snapshot' }>;
+  target: Exclude<ProjectTimelineReviewTarget, SnapshotReviewTarget>;
   findKey: string;
 }) {
   const {
@@ -250,34 +257,6 @@ function ProjectFileReview({
       error={error}
       findKey={findKey}
       onReload={() => void refetch()}
-    />
-  );
-}
-
-function ProjectSnapshotReview({
-  target,
-  tabId,
-  groupId,
-}: {
-  target: Extract<ProjectTimelineReviewTarget, { kind: 'project-snapshot' }>;
-  tabId: TabId;
-  groupId: string;
-}) {
-  const { projectId, path, eventId } = target;
-  const query = useQuery({
-    queryKey: ['review', 'project-review', target],
-    queryFn: () => reviewClient.readProjectFileSnapshot({ projectId, path, eventId }),
-    staleTime: Infinity,
-  });
-  return (
-    <SnapshotReview
-      {...query}
-      entryId={path}
-      eventId={eventId}
-      groupId={groupId}
-      path={path}
-      root={false}
-      tabId={tabId}
     />
   );
 }
@@ -513,8 +492,12 @@ function CurrentFileReview({
 const SPLIT_MIN_WIDTH = 900;
 const MIN_PANE_RATIO = 0.25;
 const diffLayouts = ['auto', 'unified', 'split'] as const;
-const diffLayoutLabels = { auto: '自动', unified: '内联', split: '并排' } as const;
 type DiffLayout = (typeof diffLayouts)[number];
+const diffLayoutOptions = {
+  auto: { label: '自动', description: '根据可用宽度切换布局' },
+  unified: { label: '内联', description: '在同一列中显示增删' },
+  split: { label: '并排', description: '左右对照修改前后' },
+} satisfies Record<DiffLayout, { label: string; description: string }>;
 
 const MarkdownDiff = lazy(() =>
   import('../diff/MarkdownDiff').then((module) => ({ default: module.MarkdownDiff })),
@@ -653,20 +636,29 @@ function DiffReview({
               {!preview && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button aria-label="差异布局" size="sm" variant="ghost">
-                      {diffLayoutLabels[layout]}
+                    <Button aria-label="差异布局" size="sm" variant="outline">
+                      {diffLayoutOptions[layout].label}
                       <ChevronDownIcon className="size-3.5" />
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="min-w-28">
+                  <DropdownMenuContent align="end">
                     <DropdownMenuRadioGroup value={layout}>
                       {diffLayouts.map((option) => (
                         <DropdownMenuRadioItem
+                          className="py-1.5 pr-3 data-[state=checked]:bg-selected"
                           key={option}
                           onSelect={() => setLayout(option)}
+                          textValue={diffLayoutOptions[option].label}
                           value={option}
                         >
-                          {diffLayoutLabels[option]}
+                          <span className="flex min-w-0 flex-col">
+                            <span className="text-ui-callout font-medium">
+                              {diffLayoutOptions[option].label}
+                            </span>
+                            <span className="text-ui-caption text-ink-2">
+                              {diffLayoutOptions[option].description}
+                            </span>
+                          </span>
                         </DropdownMenuRadioItem>
                       ))}
                     </DropdownMenuRadioGroup>

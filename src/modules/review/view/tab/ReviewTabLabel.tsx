@@ -29,11 +29,11 @@ type LabelProps = { className: string; preview: boolean };
 function Label({
   title,
   deleted,
-  locked,
+  readOnly,
   className,
   preview,
   children = title,
-}: LabelProps & { title: string; deleted?: boolean; locked: boolean; children?: ReactNode }) {
+}: LabelProps & { title: string; deleted?: boolean; readOnly: boolean; children?: ReactNode }) {
   return (
     <>
       <span
@@ -42,7 +42,7 @@ function Label({
       >
         {children}
       </span>
-      {locked && (
+      {readOnly && (
         <LockClosedIcon role="img" aria-label="只读" className="size-3 shrink-0 text-ink-2" />
       )}
     </>
@@ -63,7 +63,7 @@ function ProjectChangeLabel({
     <Label
       {...props}
       deleted={deleted}
-      locked={deleted}
+      readOnly={deleted}
       title={`${name}（${deleted ? '已删除' : '工作树'}）`}
     />
   );
@@ -85,7 +85,7 @@ function FileVersionLabel({
       entries.find((entry) => entry.toEventId === id),
     );
   if (target.kind === 'snapshot')
-    return <Label {...props} locked title={snapshotTitle(target.eventId)} />;
+    return <Label {...props} readOnly title={snapshotTitle(target.eventId)} />;
   const [left, right] =
     target.kind === 'version'
       ? timelineReviewSides(name, target, entries)
@@ -98,7 +98,7 @@ function FileVersionLabel({
       {...props}
       left={left}
       right={right}
-      locked={target.kind !== 'comparison' || target.toEventId !== null}
+      readOnly={target.kind !== 'comparison' || target.toEventId !== null}
     />
   );
 }
@@ -107,7 +107,7 @@ function PairLabel({
   left,
   right,
   ...props
-}: LabelProps & { left: string; right: string; locked: boolean }) {
+}: LabelProps & { left: string; right: string; readOnly: boolean }) {
   return (
     <Label {...props} title={`${left} ↔ ${right}`}>
       {left}
@@ -143,11 +143,11 @@ function ProjectVersionLabel({
   if (target.kind === 'commit-file') {
     const short = target.hash.slice(0, 8);
     return (
-      <PairLabel {...props} locked left={`${name} (${short}^)`} right={`${name} (${short})`} />
+      <PairLabel {...props} readOnly left={`${name} (${short}^)`} right={`${name} (${short})`} />
     );
   }
   if (target.kind === 'project-snapshot')
-    return <Label {...props} locked title={localTitle(target.eventId)} />;
+    return <Label {...props} readOnly title={localTitle(target.eventId)} />;
   const [left, right] =
     target.kind === 'project-version'
       ? timelineReviewSides(name, target, entries)
@@ -163,7 +163,7 @@ function ProjectVersionLabel({
       {...props}
       left={left!}
       right={right!}
-      locked={target.kind !== 'project-comparison' || target.to !== null}
+      readOnly={target.kind !== 'project-comparison' || target.to !== null}
     />
   );
 }
@@ -175,7 +175,7 @@ function CommitLabel({
 }: LabelProps & { target: Extract<ReviewTabTarget, { kind: 'commit' }>; name: string }) {
   const { data } = useQuery(projectCommitQuery(target.projectId, target.hash));
   const subject = data?.commit.message.split('\n', 1)[0];
-  return <Label {...props} locked={false} title={subject ? `${name} - ${subject}` : name} />;
+  return <Label {...props} readOnly={false} title={subject ? `${name} - ${subject}` : name} />;
 }
 
 export function reviewTabWide(tabId: TabId): boolean {
@@ -192,5 +192,5 @@ export function ReviewTabLabel({ tabId, ...props }: LabelProps & { tabId: TabId 
   if (isProjectTimelineReview(target))
     return <ProjectVersionLabel {...props} target={target} name={name} />;
   if (target?.kind === 'commit') return <CommitLabel {...props} target={target} name={name} />;
-  return <Label {...props} locked={target?.kind === 'turn'} title={name} />;
+  return <Label {...props} readOnly={target?.kind === 'turn'} title={name} />;
 }

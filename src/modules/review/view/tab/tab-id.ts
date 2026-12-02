@@ -45,12 +45,20 @@ export type ProjectTimelineReviewTarget =
       path: string;
     };
 
-export type ReviewTabTarget =
-  | TimelineReviewTarget
-  | ProjectTimelineReviewTarget
-  | { kind: 'commit'; projectId: string; hash: string }
+type FileHistoryTarget = TimelineReviewTarget | ProjectTimelineReviewTarget;
+
+export type SnapshotReviewTarget = Extract<
+  FileHistoryTarget,
+  { kind: 'snapshot' | 'project-snapshot' }
+>;
+
+type DiffReviewTarget =
+  | Exclude<FileHistoryTarget, SnapshotReviewTarget>
   | { kind: 'turn'; sessionId: string; turnId: string; path: string }
   | { kind: 'uncommitted'; projectId: string; path: string };
+
+export type ReviewTabTarget =
+  SnapshotReviewTarget | DiffReviewTarget | { kind: 'commit'; projectId: string; hash: string };
 
 export function isTimelineReview(target: ReviewTabTarget | null): target is TimelineReviewTarget {
   return target?.kind === 'version' || target?.kind === 'snapshot' || target?.kind === 'comparison';

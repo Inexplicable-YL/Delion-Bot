@@ -161,7 +161,7 @@ export function TabBar({
                   role="tab"
                   tabIndex={active ? 0 : -1}
                   className={cn(
-                    'group/tab relative flex min-h-control-sm touch:min-h-control-lg min-w-32 max-w-56 shrink-0 select-none items-center gap-1.5 px-1.5 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-ink',
+                    'group/tab relative flex min-h-control-sm touch:min-h-control-lg min-w-32 max-w-64 shrink-0 select-none items-center gap-1.5 px-1.5 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-ink',
                     isWide && '@lg:max-w-lg',
                     'rounded-full',
                     active ? 'bg-surface text-ink shadow-hairline' : 'text-ink-2 hover:bg-hover',
