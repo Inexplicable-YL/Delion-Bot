@@ -1,7 +1,3 @@
-// delion-helper 是 Delion Bot 在远端运行的常驻 runtime：远程项目的全部工具调用都经它执行。只绑回环地址，
-// 由 Delion Bot 经 `ssh -L` 隧道访问，每个请求带 token。它的生命周期不随隧道：断线期间任务照跑，
-// Delion Bot 重连后复用同一个实例并接回任务；连续一段时间没有任何请求才退出。
-// 受限会话走独立的文件和命令接口。协议见 helper/README.md。
 package main
 
 import (
@@ -58,7 +54,6 @@ func (s *server) idleFor() time.Duration {
 	return time.Since(s.lastSeen)
 }
 
-// auth：token 只放在 0600 文件里，不从命令行读（命令行会出现在 ps 里）。
 func (s *server) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -88,8 +83,6 @@ func (s *server) register(mux *http.ServeMux) {
 	mux.HandleFunc("/v1/tasks/", s.auth(s.handleTaskAction))
 }
 
-// hello 说握手需要的东西（版本对不上就不该继续用这条通道），外加主目录：
-// 目录选择器从这里起步，省掉一次单独的 ssh 往返。
 func (s *server) handleHello(w http.ResponseWriter, r *http.Request) {
 	home, _ := os.UserHomeDir()
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -122,8 +115,6 @@ func (s *server) stop(reason string) {
 	}
 }
 
-// idleLoop 的空闲判定用的是「最后一次收到请求」：Delion Bot 开着就有心跳，所以计时等于从最后一个
-// 客户端断开算起。在跑的任务不续命——跑偏的任务不该把 helper 一直挂在服务器上。
 func (s *server) idleLoop() {
 	ticker := time.NewTicker(idleTick)
 	defer ticker.Stop()
@@ -152,8 +143,6 @@ func main() {
 		return
 	}
 
-	// 锁要在读 token 之前拿：两个 Delion Bot 同时连上来时，没抢到锁的那个直接退出（退出码 3），
-	// 启动脚本据此改为复用已在跑的实例。锁随进程退出由内核释放。
 	if *lockFile != "" {
 		if err := acquireLock(*lockFile); err != nil {
 			logger.Printf("已有实例在运行：%v", err)
@@ -188,7 +177,7 @@ func main() {
 		}
 		defer os.Remove(*runFile)
 	}
-	// Delion Bot 读这一行拿到端口：格式固定，改动必须同步 Delion Bot 侧的解析。
+
 	fmt.Printf("DELION-HELPER port=%d pid=%d version=%s\n", bound, os.Getpid(), helperVersion)
 
 	signals := make(chan os.Signal, 1)
@@ -210,7 +199,6 @@ type runState struct {
 	Version string `json:"version"`
 }
 
-// acquireLock 用 flock 独占加锁，不阻塞；fd 故意不关，进程活着锁就在。
 func acquireLock(path string) error {
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {

@@ -8,23 +8,19 @@ import (
 )
 
 const (
-	// 合并窗口：npm install / git checkout 会在几百毫秒里造出上万次结构变化，
-	// 窗口太小会把它们打成碎片发给 Delion Bot。
 	watchMergeWindow = 200 * time.Millisecond
-	// 单条 change 最多带这么多目录。再多就不值得逐条列：让调用方整块重读更便宜。
+
 	watchMaxChangePaths = 256
-	// 每个订阅者的队列长度。进程内订阅者数量不设限（Delion Bot 侧自己管），但队列必须有界。
+
 	watchSubscriberQueue = 256
 )
 
-// change = 这些目录的直接子项可能变了，reset = 这些内容都要重读；reason 仅供调用方排查。
 const (
-	watchReasonOverflow = "overflow"         // 内核队列溢出：所有 id 都得重读
-	watchReasonTooMany  = "too-many-changes" // 单批路径超过 watchMaxChangePaths
-	watchReasonSlowSub  = "subscriber-slow"  // 某个订阅者读得太慢，它的队列被丢弃
+	watchReasonOverflow = "overflow"
+	watchReasonTooMany  = "too-many-changes"
+	watchReasonSlowSub  = "subscriber-slow"
 )
 
-// watchEvent 是 SSE 里 data: 后面的 JSON，形状由 Delion Bot 侧定死。
 type watchEvent struct {
 	Type   string   `json:"type"`
 	ID     string   `json:"id"`
@@ -32,10 +28,9 @@ type watchEvent struct {
 	Reason string   `json:"reason,omitempty"`
 }
 
-// 纯集合运算，不碰 inotify，单测可以直接喂；并发安全由调用方（watchHub 的 mu）负责。
 type watchBatch struct {
 	pending map[string]*watchPending
-	global  string // 非空 = 所有 id 都要重读（内核溢出）
+	global  string
 }
 
 type watchPending struct {
@@ -47,7 +42,6 @@ func newWatchBatch() watchBatch {
 	return watchBatch{pending: map[string]*watchPending{}}
 }
 
-// 明细长度天然有界：只在这个 id 正被监视的目录上调用，目录数由 watch.go 的 watchMaxPaths 封顶。
 func (b *watchBatch) note(id, path string) {
 	p := b.pending[id]
 	if p == nil {
@@ -60,13 +54,11 @@ func (b *watchBatch) note(id, path string) {
 	p.paths[path] = true
 }
 
-// overflow 处理内核队列溢出：溢出之后哪条事件丢了是不知道的，所以明细一律作废。
 func (b *watchBatch) overflow() {
 	b.pending = map[string]*watchPending{}
 	b.global = watchReasonOverflow
 }
 
-// 一个 id 一轮最多一条事件：reset 优先于 change。
 func (b *watchBatch) take() []watchEvent {
 	pending := b.pending
 	b.pending = map[string]*watchPending{}
@@ -79,7 +71,7 @@ func (b *watchBatch) take() []watchEvent {
 	for id := range pending {
 		ids = append(ids, id)
 	}
-	sort.Strings(ids) // 顺序固定，日志和单测都好读
+	sort.Strings(ids)
 	for _, id := range ids {
 		event, ok := pending[id].event(id)
 		if ok {
@@ -107,7 +99,6 @@ func (p *watchPending) event(id string) (watchEvent, bool) {
 	return watchEvent{Type: "change", ID: id, Paths: paths}, true
 }
 
-// 发布绝不阻塞：读得慢的订阅者只丢自己的事件，补一条 reset 顶替——它错过了哪几条已算不出来。
 type watchFanout struct {
 	logger *log.Logger
 
@@ -141,7 +132,7 @@ func (f *watchFanout) publish(events []watchEvent) {
 	if len(events) == 0 {
 		return
 	}
-	// 锁里只做非阻塞发送：所有通道写都在同一把锁下，订阅者不会被并发写。
+
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for sub := range f.subs {
@@ -157,7 +148,7 @@ func (f *watchFanout) send(sub *watchSubscriber, event watchEvent) {
 		return
 	default:
 	}
-	// 队列满：整个丢掉，换成一条 reset。排空之后队列必然有空位，这条 reset 一定放得进去。
+
 	dropped := 0
 drain:
 	for {

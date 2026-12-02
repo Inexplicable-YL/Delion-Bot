@@ -2,8 +2,6 @@
 
 package main
 
-// 这些用例要真的内核 inotify 与真的 SSE 连接，只能在 Linux 上跑（helper 本身也只支持 Linux）。
-
 import (
 	"bufio"
 	"context"
@@ -70,7 +68,6 @@ func TestWatchHubRealInotify(t *testing.T) {
 		t.Fatalf("新建文件的事件不对：%+v", event)
 	}
 
-	// 只改内容（覆盖写已有文件）不该刷新：远端树只显示名字与类型
 	drainEvents(sub)
 	if err := os.WriteFile(file, []byte("yyyy"), 0o644); err != nil {
 		t.Fatal(err)
@@ -120,7 +117,6 @@ func TestWatchHubRealInotify(t *testing.T) {
 	case <-time.After(watchMergeWindow*2 + 100*time.Millisecond):
 	}
 
-	// 同一个目录被两个 id 看时只加一次内核 watch；一个 id 走掉不能影响另一个
 	if _, _, err := hub.set("t1", []string{dir}); err != nil {
 		t.Fatal(err)
 	}
@@ -170,8 +166,7 @@ func TestWatchHTTPStream(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	// 响应头必须马上到：加超时是为了让「响应头被 net/http 攒着不发」这种回归快速失败，
-	// 而不是挂到 go test 的 10 分钟总超时。
+
 	requestCtx, stopWaiting := context.WithTimeout(ctx, 30*time.Second)
 	defer stopWaiting()
 	request, err := http.NewRequestWithContext(requestCtx, http.MethodGet, endpoint.URL+"/v1/watch", nil)

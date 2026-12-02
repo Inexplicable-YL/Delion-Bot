@@ -192,7 +192,7 @@ delion-bot/
 - 命名、缩进、注释密度与错误处理方式应与周围代码保持一致。请勿顺带修改相邻代码、重构没有问题的文件或统一格式。
 - 只修改必要内容。每一行改动都应对应正在解决的问题；因改动而不再使用的 import、变量与函数应一并清理。
 - TypeScript 与 JavaScript 不写注释，唯一例外是测试文件的 `@vitest-environment` 指令；不要用注释掩盖可能在边界情况下出错的代码，也不要内联关闭规则，应改代码或明确说出取舍。
-- 类型检查、格式检查、lint 与模块依赖必须通过：`pnpm typecheck`、`pnpm format:check`、`pnpm lint`、`pnpm lint:eslint`、`pnpm check:deps`；文件名规范用 `pnpm check:names`。
+- 提交前运行 `pnpm check`，它包含类型、格式、lint、模块依赖、构建和测试检查。单独检查 Go 可运行 `pnpm lint:go`。
 - 应区分已验证事实、待验证能力与产品设想。不得以占位结果宣称功能完成，也不得将模拟验证描述为实机验收。
 - 重要改动应同步更新 [CHANGELOG.md](CHANGELOG.md)；面向用户的变化应更新 [README.md](README.md)；架构与流程变化应更新 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 

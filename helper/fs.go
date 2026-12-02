@@ -16,7 +16,7 @@ import (
 const (
 	statBatchLimit = 512
 	bodyLimit      = 1 << 20
-	// access(2) 的 R_OK；syscall 包没有导出这个常量。
+
 	accessRead = 4
 )
 
@@ -32,13 +32,12 @@ type statEntry struct {
 	Path      string `json:"path"`
 	Exists    bool   `json:"exists"`
 	Directory bool   `json:"directory"`
-	// Readable：当前用户能否打开它（文件可读、目录可列），替代 `test -r`。
+
 	Readable   bool  `json:"readable"`
 	Size       int64 `json:"size"`
 	ModifiedAt int64 `json:"modifiedAt"`
 }
 
-// 只接受绝对路径：远端工具的 cwd 语义由调用方（Delion Bot）自己保证，helper 不猜相对路径。
 func requireAbsPath(raw string) (string, error) {
 	path := strings.TrimSpace(raw)
 	if path == "" {
@@ -73,9 +72,6 @@ func queryInt(r *http.Request, name string, fallback int64) (int64, error) {
 	return value, nil
 }
 
-// 列一层：用 os.ReadDir 的 lstat 语义（符号链接算文件）。
-// 带 `"locate": true` 时路径不是目录也不报错，而是回答它是什么（kind: directory/file/missing）：
-// 向导的目录选择器一次请求就要知道「存在吗、是目录吗、里面有什么」。
 func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Path   string `json:"path"`
@@ -117,7 +113,7 @@ func listEntries(path string) ([]dirEntry, error) {
 	for _, item := range items {
 		info, err := item.Info()
 		if err != nil {
-			continue // 单条读不到不该让整层失败
+			continue
 		}
 		entries = append(entries, dirEntry{
 			Name:       info.Name(),
@@ -169,7 +165,6 @@ func (s *server) handleStat(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
-// 片段读取：offset/length 都是可选的，length 省略或为 0 表示读到结尾。
 func (s *server) handleRead(w http.ResponseWriter, r *http.Request) {
 	path, err := requireAbsPath(r.URL.Query().Get("path"))
 	if err != nil {
@@ -226,8 +221,6 @@ func (s *server) handleRead(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// 原子写：同目录临时文件 + rename，避免 Delion Bot 读到写了一半的文件。
-// `parents=1` 时先建缺失的父目录：agent 的 write 工具要 mkdir -p 语义，省一次往返。
 func (s *server) handleWrite(w http.ResponseWriter, r *http.Request) {
 	path, err := requireAbsPath(r.URL.Query().Get("path"))
 	if err != nil {

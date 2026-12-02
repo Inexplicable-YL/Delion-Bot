@@ -80,7 +80,6 @@ type frame struct {
 	Code   int    `json:"code"`
 }
 
-// readStream 读帧直到 exit 或 stop 返回 true；ctx 取消即断开连接。
 func readStream(ctx context.Context, t *testing.T, endpoint *httptest.Server, id string, offset int64, stop func(frame) bool) []frame {
 	t.Helper()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet,
@@ -143,7 +142,6 @@ func TestTaskCreateIsIdempotent(t *testing.T) {
 	}
 }
 
-// 断开输出流不能取消任务：这是「重连后接回」的前提。
 func TestTaskSurvivesStreamDisconnect(t *testing.T) {
 	_, endpoint := newTestServer(t)
 	call(t, endpoint, http.MethodPost, "/v1/tasks",
@@ -168,10 +166,10 @@ func TestTaskSurvivesStreamDisconnect(t *testing.T) {
 
 func TestTaskStreamReportsGap(t *testing.T) {
 	_, endpoint := newTestServer(t)
-	// 输出超过缓冲容量：从 0 续读时最旧的部分已经被覆盖。
+
 	command := fmt.Sprintf("head -c %d /dev/zero | tr '\\0' a; printf END", taskBufferBytes+1000)
 	call(t, endpoint, http.MethodPost, "/v1/tasks", fmt.Sprintf(`{"id":"big","command":%q,"cwd":"/"}`, command))
-	// 第一次读只为等任务结束（边读边写时不一定有 gap），结束后再从头读才必然被覆盖。
+
 	readStream(context.Background(), t, endpoint, "big", 0, nil)
 	frames := readStream(context.Background(), t, endpoint, "big", 0, nil)
 	if frames[0].Type != "gap" || frames[0].Bytes != 1003 {
@@ -183,7 +181,6 @@ func TestTaskStreamReportsGap(t *testing.T) {
 	}
 }
 
-// 连着的时候输出不能丢：缓冲只兜断线，读者在场时生产者等读者。
 func TestTaskStreamIsLosslessWhileAttached(t *testing.T) {
 	_, endpoint := newTestServer(t)
 	size := 3*taskBufferBytes + 12345
@@ -200,7 +197,6 @@ func TestTaskStreamIsLosslessWhileAttached(t *testing.T) {
 	}
 }
 
-// 创建响应与第一条流之间隔着一次往返：这段时间没有读者，也不能覆盖输出。
 func TestTaskWaitsForFirstStream(t *testing.T) {
 	_, endpoint := newTestServer(t)
 	size := 2*taskBufferBytes + 999
@@ -240,7 +236,7 @@ func TestTaskCancelKillsProcessGroup(t *testing.T) {
 	if exit := frames[len(frames)-1]; exit.State != "cancelled" {
 		t.Fatalf("取消后的状态 %+v", exit)
 	}
-	// 孙进程被 bash 留下后由 init 回收：信号到了也要一小会儿才从 /proc 消失，期间可能是僵尸。
+
 	deadline = time.Now().Add(3 * time.Second)
 	for {
 		status, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", child))
@@ -310,7 +306,7 @@ func TestAcquireLockIsExclusive(t *testing.T) {
 	if err := acquireLock(lock); err != nil {
 		t.Fatal(err)
 	}
-	// flock 按打开的文件描述，同进程里再开一次也会冲突。
+
 	if err := acquireLock(lock); err == nil {
 		t.Fatal("第二次加锁应当失败")
 	}

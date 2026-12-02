@@ -14,22 +14,17 @@ import (
 	"time"
 )
 
-// 任务与请求连接解耦：隧道断了任务照跑，Delion Bot 重连后按字节偏移续读输出。
-// 只有显式取消、任务自己的超时、或 helper 退出（空闲到期）才会终止进程组。
 const (
-	// 每个任务的输出缓冲（stdout/stderr 交织写入同一个缓冲）。有流在读时它只是背压窗口，一个字节都不丢；
-	// 断线期间没人读才会写满并覆盖最旧的部分——Pi 的 bash 工具截断时留的也是尾部。
 	taskBufferBytes = 8 << 20
-	// 已结束任务的保留：条数与时长都设上限，先到先清。1 小时与 helper 的空闲上限一致——
-	// Delion Bot 断线最久就是这么长，再久没人回来接，结果也没人看了。
+
 	taskRetention    = 100
 	taskRetentionAge = time.Hour
 	taskMaxIDLength  = 128
 	killGracePeriod  = 5 * time.Second
-	// 创建后替还没接上的第一条流占住偏移 0，Delion Bot 迟迟不来才退回断线时的覆盖语义。
+
 	taskAttachGrace = 30 * time.Second
 	pumpBufferSize  = 32 * 1024
-	// 流上安静时的保活：Delion Bot 侧以「多久没有字节」判断隧道半死。
+
 	taskKeepAlive = 30 * time.Second
 )
 
@@ -42,11 +37,9 @@ const (
 	stateTimeout   taskState = "timeout"
 )
 
-// outputRing 是一段只追加的字节流的尾部窗口：total 是写入过的总字节数（流的绝对偏移），
-// 缓冲里只留最后 cap 字节。读者按绝对偏移读，读到已被覆盖的部分就报 gap。
 type outputRing struct {
 	data  []byte
-	start int // data 里最旧字节的下标（环形）
+	start int
 	size  int
 	total int64
 }
@@ -73,8 +66,6 @@ func (r *outputRing) write(chunk []byte) {
 	}
 }
 
-// readFrom 返回从绝对偏移 offset 开始的已有内容；offset 早于窗口时 gap 是被丢掉的字节数，
-// 内容从窗口开头给起。offset 超过 total 视为 total（没有新内容）。
 func (r *outputRing) readFrom(offset int64) (chunk []byte, next int64, gap int64) {
 	oldest := r.total - int64(r.size)
 	if offset < oldest {
@@ -107,15 +98,14 @@ type task struct {
 	signal   string
 	finished time.Time
 	output   *outputRing
-	// changed 在每次有新输出或结束时被关闭并换新：流的读者在它上面等，不用轮询。
+
 	changed chan struct{}
 	done    chan struct{}
-	// readers 是正在读的流各自已发出的偏移。有人在读时生产者不超过最慢的读者一个缓冲：
-	// 连着的时候一个字节都不丢，只有断线（没人读）期间才覆盖最旧的输出。
+
 	readers map[*int64]struct{}
-	// awaiting 是创建时替第一条流占的读者位，第一条流登记或宽限期到了就撤掉。
+
 	awaiting *int64
-	// drained 在读者推进或离开时被关闭并换新：被背压挡住的 pump 在它上面等。
+
 	drained chan struct{}
 }
 
@@ -129,7 +119,7 @@ type taskView struct {
 	Signal     string `json:"signal,omitempty"`
 	StartedAt  int64  `json:"startedAt"`
 	DurationMs int64  `json:"durationMs"`
-	// Output 是写入过的总字节数：续读时的偏移上限。
+
 	Output int64 `json:"output"`
 }
 
@@ -163,7 +153,6 @@ func (t *task) notifyLocked() {
 	t.changed = make(chan struct{})
 }
 
-// append 在最慢的读者落后超过一个缓冲时阻塞（背压一直传到命令的 stdout 管道）。
 func (t *task) append(chunk []byte) {
 	t.mu.Lock()
 	for t.behindLocked(int64(len(chunk))) {
@@ -201,7 +190,6 @@ func (t *task) drainedLocked() {
 	t.drained = make(chan struct{})
 }
 
-// finish 只生效一次：取消/超时先改了 state 的，退出码照记，state 不被覆盖。
 func (t *task) finish(code int, signal string) {
 	t.mu.Lock()
 	if t.state == stateRunning {
@@ -221,7 +209,6 @@ func (t *task) running() bool {
 	return t.state == stateRunning
 }
 
-// cancel 终止整个进程组：Go 默认只杀直接子进程，构建工具的子孙会留下来。
 func (t *task) cancel(state taskState) {
 	t.mu.Lock()
 	if t.state != stateRunning {
@@ -256,8 +243,6 @@ type taskRequest struct {
 	Env       []string `json:"env"`
 }
 
-// startTask 按客户端给的 id 去重：同一个 id 再来只返回已有任务（created=false），不会再执行一遍。
-// 重连时 Delion Bot 不知道上一次创建请求有没有落地，就靠这一条保证 `git push` 不跑两遍。
 func (s *server) startTask(req taskRequest) (*task, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -268,15 +253,13 @@ func (s *server) startTask(req taskRequest) (*task, bool, error) {
 		return nil, false, errors.New("helper 正在退出")
 	}
 
-	// bash -lc 与 `ssh <host> "cd … && 命令"` 的语义一致：登录 shell（PATH 里有 nvm、conda），
-	// 工作目录交给 cmd.Dir，不在命令里拼 cd。
 	cmd := exec.Command("bash", "-lc", req.Command)
 	cmd.Dir = req.Cwd
 	if len(req.Env) > 0 {
 		cmd.Env = append(os.Environ(), req.Env...)
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	// stdout 与 stderr 进同一根管道：交织顺序与终端里看到的一致，也只需要一个缓冲。
+
 	reader, writer, err := os.Pipe()
 	if err != nil {
 		return nil, false, err
@@ -333,7 +316,6 @@ func (s *server) startTask(req taskRequest) (*task, bool, error) {
 	return t, true, nil
 }
 
-// pruneTasksLocked 只清已结束的：在跑的任务无论多老都留着，否则重连后就找不到它了。
 func (s *server) pruneTasksLocked() {
 	cutoff := time.Now().Add(-taskRetentionAge)
 	kept := make([]string, 0, len(s.order))
@@ -352,7 +334,7 @@ func (s *server) pruneTasksLocked() {
 		}
 		kept = append(kept, t.id)
 	}
-	// 倒序收集的，翻回时间顺序。
+
 	for i, j := 0, len(kept)-1; i < j; i, j = i+1, j-1 {
 		kept[i], kept[j] = kept[j], kept[i]
 	}
@@ -411,7 +393,6 @@ func exitStatus(err error) (int, string) {
 	return 1, ""
 }
 
-// /v1/tasks：GET 列出，POST 创建（幂等）。
 func (s *server) handleTasks(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
@@ -465,7 +446,6 @@ func (s *server) createTask(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"task": t.snapshot(), "created": created})
 }
 
-// /v1/tasks/{id}、/v1/tasks/{id}/stream、/v1/tasks/{id}/cancel。
 func (s *server) handleTaskAction(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/v1/tasks/")
 	id, action, _ := strings.Cut(rest, "/")
@@ -492,19 +472,16 @@ func (s *server) handleTaskAction(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// stream 从 offset 推输出直到任务结束；连接断开只结束这条流，不碰任务。
-// 帧：output{offset,data(base64)}，gap{offset,bytes}，exit{state,code,signal,durationMs,output}。
-// output 帧的 offset 是这段数据起点的绝对偏移，客户端记 offset+len 作为续读位置。
 func (t *task) stream(w http.ResponseWriter, r *http.Request, offset int64) {
 	stream := openStream(w)
 	if stream == nil {
 		return
 	}
-	// 立刻刷出响应头：任务可能很久没有输出，客户端要先知道流已建立。
+
 	stream.flusher.Flush()
 	keepAlive := time.NewTicker(taskKeepAlive)
 	defer keepAlive.Stop()
-	// 登记成读者：sent 是这条流已经写进连接的偏移，生产者据此背压。离开时注销并放行生产者。
+
 	sent := offset
 	t.mu.Lock()
 	t.readers[&sent] = struct{}{}
