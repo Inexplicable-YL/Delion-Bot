@@ -106,13 +106,13 @@ Existing violations are capped in `eslint-suppressions.json`; a file's cap may o
 
 Delion Bot is a local-first personal agent. The first release uses its own data directory, imports no legacy data, and keeps no compatibility layer for the previous version. See `docs/adr/` for design decisions.
 
-Feature modules live in `src/modules/`. Export the module definition and cross-module interfaces through `index.ts`, declare IPC contracts in `contract.ts` where needed, and put implementations in `main/`, `view/`, or `data/`. Register main-process modules in `src/app/modules.ts`.
+Feature modules live in `src/modules/`. Export the module definition and cross-module interfaces through `index.ts`, declare IPC contracts in `contract.ts` where needed, and put implementations in `main/`, `view/`, or `data/`. Group `view/` by surface (`tab/`, `composer/`, `timeline/`) once it outgrows a few files. Register main-process modules in `src/app/modules.ts`.
 
 Dependency rules (checked by CI):
 
-1. `core` depends only on Pi and Node; `core/protocol` depends only on zod.
-2. `ui` depends only on react, radix, cva, and lucide.
-3. Modules reference each other only through the other module's `index.ts`; `view/` may reference only `core/protocol`, not other parts of core, and not `main/`.
+1. `core` depends only on Pi and Node; `core/protocol` depends only on zod. Cross-module vocabulary (shared types, ids, path conventions) lives in `core/protocol`.
+2. `ui` depends only on react, radix, cva, Heroicons, TanStack Virtual, the icon theme, and style utilities; `ui` imports nothing from `core`, `modules`, or `app`.
+3. Modules reference each other only through the other module's `index.ts`, `contract.ts`, or `view/index.ts`; a module's `view/` may reference only another module's `contract.ts` or `view/index.ts`. `view/` may reference only `core/protocol` from core, and never `main/`.
 4. Modules may reference only `app/module.ts`, not other parts of app.
 
 When you receive a requirement, first decide where the change belongs:
@@ -127,6 +127,8 @@ When you receive a requirement, first decide where the change belongs:
 | Change the Agent protocol                | `core/protocol`; **confirm the versioning strategy with the user first**        |
 | Introduce a new cross-module concept     | `core` or `app/module.ts`; **write an ADR and obtain the user's consent first** |
 
+A module's `view/` reaches the shell through a host interface the shell implements (`DocumentHost`, `ReviewHost`, `WorkspaceHost`, `ChatTabSource`), not by importing shell stores.
+
 # File directory
 
 Before making changes, locate the relevant module and read its contract and implementation.
@@ -135,14 +137,14 @@ Before making changes, locate the relevant module and read its contract and impl
 delion-bot/
 ├─ src/
 │  ├─ core/                   Agent kernel; depends only on Pi and Node
-│  │  ├─ protocol/            Agent protocol, module contract utilities, and desktop-private view types (depends only on zod)
+│  │  ├─ protocol/            Agent protocol, contract utilities, shared vocabulary (files, remote, workbench), desktop-private view types
 │  │  ├─ agent/               Pi integration, sessions, sidechats, subagents, and background tasks
 │  │  ├─ capabilities/        Tools, Skills, MCP, web access, and the registry
 │  │  ├─ remote/              Remote execution backend and helper channel
 │  │  └─ ports.ts             Host ports (HostPorts)
-│  ├─ ui/                     Design System (forked from beautiful-ui), zero business dependencies
-│  ├─ modules/                General modules (chat, mail, note, notifications, onboarding, preview,
-│  │                          remotes, search, settings, terminal, todo, update, workspace)
+│  ├─ ui/                     Design System (forked from beautiful-ui): controls, tree, file icons, zero business dependencies
+│  ├─ modules/                Feature modules (chat, connectors, document, notifications, onboarding,
+│  │                          remotes, review, search, settings, terminal, todo, update, workspace)
 │  └─ app/                    Host and shell
 │     ├─ module.ts            Module and view definitions; the only app file modules may reference
 │     ├─ modules.ts           Main-process module list
@@ -150,11 +152,11 @@ delion-bot/
 │     ├─ views.ts             Renderer view list
 │     ├─ main/                Electron entry, database, IPC registration, and host port implementations
 │     ├─ preload/             contextBridge and bridges allowlisted by contract
-│     └─ renderer/            Shell UI: shell, workbench, navigation, workspace, settings, styles
-├─ test/                      TypeScript tests, grouped by app, core, modules, and ui
+│     └─ renderer/            Shell UI: shell, workbench, navigation, settings, tray menu, remote project wizard, styles
+├─ test/                      TypeScript tests mirroring src/ (app, core, modules, ui), plus architecture checks
 ├─ helper/                    Go remote helper and in-package tests
 ├─ scripts/                   Development, smoke, packaging, and validation scripts
-├─ docs/                      Development docs, terms of use, and interface references
+├─ docs/                      Development docs, terms of use, ADRs, and interface references
 ├─ vendor/                    Vendored helper, search tools, and OpenSSH
 ├─ assets/                    Icons and brand assets
 └─ build/                     Build resources such as packaging icons
