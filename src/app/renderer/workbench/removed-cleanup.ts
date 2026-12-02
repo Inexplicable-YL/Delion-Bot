@@ -1,4 +1,4 @@
-import type { TabId } from '../../../modules/workspace/contract';
+import type { TabId } from '../../../core/protocol/workbench';
 import { useNavigationStore } from '../navigation/view';
 import { useWorkbenchLayout } from './layout-store';
 import { walkGroups } from './layout-schema';

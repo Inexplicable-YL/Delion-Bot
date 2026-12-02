@@ -3,7 +3,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { DocumentContent, TabId } from '../../../../../src/modules/workspace/contract';
+import type { DocumentContent } from '../../../../../src/modules/workspace/contract';
+import type { TabId } from '../../../../../src/core/protocol/workbench';
 
 const { read, delion } = vi.hoisted(() => {
   const read = vi.fn<(id: string) => Promise<DocumentContent>>();

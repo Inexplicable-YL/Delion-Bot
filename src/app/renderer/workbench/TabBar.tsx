@@ -1,7 +1,7 @@
 import { useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { XMarkIcon as X } from '@heroicons/react/24/outline';
-import type { GroupNode, TabId } from '../../../modules/workspace/contract';
+import type { GroupNode, TabId } from '../../../core/protocol/workbench';
 import {
   ContextMenu,
   ContextMenuContent,

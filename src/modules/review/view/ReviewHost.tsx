@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import type { TabId } from '../../../app/module';
+import type { TabId } from '../../../core/protocol/workbench';
 
 export interface ReviewHost {
   open(tab: TabId): void;

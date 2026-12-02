@@ -1,4 +1,4 @@
-import type { TabId } from '../../../modules/workspace/contract';
+import type { TabId } from '../../../core/protocol/workbench';
 
 export const tabDragType = 'application/x-delion-tab';
 

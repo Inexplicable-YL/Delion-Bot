@@ -6,7 +6,7 @@ import {
   ArrowUpIcon,
   ChevronDownIcon,
 } from '@heroicons/react/24/outline';
-import type { TabId } from '../../../../app/module';
+import type { TabId } from '../../../../core/protocol/workbench';
 import { Button } from '../../../../ui/Button';
 import {
   DropdownMenu,

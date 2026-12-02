@@ -1,10 +1,9 @@
 import type { DocumentContent } from '../../core/protocol/files';
 import type { RemoteDirectoryEntry, RemotePortsState } from '../../core/protocol/remote';
-import { workbenchLayoutSchema, type WorkbenchLayout } from './layout';
+import { workbenchLayoutSchema, type WorkbenchLayout } from '../../core/protocol/workbench';
 import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
 
-export * from './layout';
 export * from './note-files';
 export { parseRemoteNodeId } from '../remotes/contract';
 

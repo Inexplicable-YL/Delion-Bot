@@ -9,7 +9,8 @@ import {
 
 import { Button } from '../../../../ui/Button';
 import { showToast } from '../../../../ui/Toast';
-import { parseRemoteNodeId, type TabId } from '../../../workspace/contract';
+import { parseRemoteNodeId } from '../../../workspace/contract';
+import type { TabId } from '../../../../core/protocol/workbench';
 
 import {
   chatStorageSessionId,

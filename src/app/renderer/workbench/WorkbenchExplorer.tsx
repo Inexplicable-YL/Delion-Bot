@@ -11,7 +11,7 @@ import {
   GlobeAltIcon as Globe,
   PlusIcon as Plus,
 } from '@heroicons/react/24/outline';
-import type { TabId } from '../../module';
+import type { TabId } from '../../../core/protocol/workbench';
 import {
   FileTimeline,
   ProjectChanges,

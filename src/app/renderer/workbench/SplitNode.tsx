@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { LayoutNode } from '../../../modules/workspace/contract';
+import type { LayoutNode } from '../../../core/protocol/workbench';
 import { Resizer } from '../../../ui/Resizer';
 import { cn } from '../../../ui/cn';
 import { useWorkbenchLayout } from './layout-store';

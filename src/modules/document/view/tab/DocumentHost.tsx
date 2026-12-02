@@ -1,7 +1,8 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import type { ChatComment } from '../../../../core/protocol/agent';
 import type { Navigate } from '../../../../app/module';
-import type { DocumentContent, ResourceRef, TabId } from '../../../workspace/contract';
+import type { DocumentContent, ResourceRef } from '../../../workspace/contract';
+import type { TabId } from '../../../../core/protocol/workbench';
 
 export type DocumentDraft = {
   content: DocumentContent;

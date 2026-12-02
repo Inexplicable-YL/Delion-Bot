@@ -5,7 +5,7 @@ import {
   CommandLineIcon as SquareTerminal,
   DocumentTextIcon as FileText,
 } from '@heroicons/react/24/outline';
-import type { TabId, TabKind } from '../../../modules/workspace/contract';
+import type { TabId, TabKind } from '../../../core/protocol/workbench';
 import { ChatTab, useSessions } from '../../../modules/chat/view';
 import {
   ReviewTab,

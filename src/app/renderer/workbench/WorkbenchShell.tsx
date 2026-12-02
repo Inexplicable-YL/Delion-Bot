@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 import {
   type WorkspaceEntry,
-  type TabId,
   decodeAssetPath,
   isRelativeAssetPath,
   noteAssetUrl,
   type ResourceRef,
 } from '../../../modules/workspace/contract';
+import type { TabId } from '../../../core/protocol/workbench';
 import { parseRemoteNodeId, remoteAssetUrl } from '../../../modules/remotes/contract';
 import {
   appendChatComment,

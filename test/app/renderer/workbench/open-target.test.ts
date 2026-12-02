@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LayoutNode } from '../../../../src/modules/workspace/contract';
+import type { LayoutNode } from '../../../../src/core/protocol/workbench';
 import {
   createDefaultLayout,
   findGroup,

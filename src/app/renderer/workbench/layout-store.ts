@@ -5,16 +5,16 @@ import {
   type SplitOrientation,
   type TabId,
   type WorkbenchLayout,
-  relocateWorkspacePath,
-} from '../../../modules/workspace/contract';
+  maxLayoutNodes,
+  maxTabsPerGroup,
+} from '../../../core/protocol/workbench';
+import { relocateWorkspacePath } from '../../../modules/workspace/contract';
 import {
   clampRatio,
   collapseEmptyGroups,
   countNodes,
   createDefaultLayout,
   findGroup,
-  maxLayoutNodes,
-  maxTabsPerGroup,
   nextGroupId,
   nodeAtPath,
   parseWorkbenchLayout,

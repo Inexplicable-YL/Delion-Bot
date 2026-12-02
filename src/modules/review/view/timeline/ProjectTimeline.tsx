@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowPathIcon, BookmarkIcon, FunnelIcon } from '@heroicons/react/24/outline';
 import { BookmarkIcon as BookmarkSolidIcon } from '@heroicons/react/24/solid';
-import type { TabId } from '../../../../app/module';
+import type { TabId } from '../../../../core/protocol/workbench';
 import { errorMessage } from '../../../../core/protocol/contract';
 import {
   ContextMenu,

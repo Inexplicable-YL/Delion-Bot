@@ -1,8 +1,6 @@
 import type { Implementation } from '../core/protocol/contract';
 import type { ComponentType } from 'react';
-import type { TabId } from '../modules/workspace/contract';
-
-export type { TabId };
+import type { TabId } from '../core/protocol/workbench';
 
 export interface NavTargets {}
 

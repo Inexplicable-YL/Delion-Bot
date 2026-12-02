@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowPathIcon, DocumentIcon } from '@heroicons/react/24/outline';
-import type { TabId } from '../../../../app/module';
+import type { TabId } from '../../../../core/protocol/workbench';
 import { errorMessage } from '../../../../core/protocol/contract';
 import { cn } from '../../../../ui/cn';
 import { IconButton } from '../../../../ui/IconButton';

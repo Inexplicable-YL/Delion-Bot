@@ -1,6 +1,6 @@
 import { Suspense, useRef, useState, type DragEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { GroupNode, TabId } from '../../../modules/workspace/contract';
+import type { GroupNode, TabId } from '../../../core/protocol/workbench';
 import { ErrorBoundary } from '../shell/ErrorBoundary';
 import { cn } from '../../../ui/cn';
 import { GroupEmptyState } from './GroupEmptyState';

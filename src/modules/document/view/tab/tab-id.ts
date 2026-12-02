@@ -1,5 +1,6 @@
 import { formatByName, opensInEditor } from '../../../../core/protocol/files';
-import type { TabId, WorkspaceEntry } from '../../../workspace/contract';
+import type { WorkspaceEntry } from '../../../workspace/contract';
+import type { TabId } from '../../../../core/protocol/workbench';
 import { parseRemoteNodeId } from '../../../workspace/contract';
 
 export type DocumentTabTarget = { entryId: string };
