@@ -50,12 +50,7 @@ import {
 import { loadWorkspaceLayout, saveWorkspaceLayout } from './main/layout';
 import { readHtmlAsset } from './main/html-assets';
 import { listLocalDirectory, localEntryAncestors, searchLocalWorkspace } from './main/local-tree';
-import {
-  openProjectDirectory,
-  projectGitBranch,
-  projectGitBranches,
-  projectGitCheckout,
-} from './main/project';
+import { openProjectDirectory } from './main/project';
 import { chatSearch, projectSearch } from './main/search';
 import { resourceDomain, workspaceResourceResolver } from './main/read-resource';
 import { openResourceFile } from './main/resources';
@@ -127,9 +122,6 @@ export const workspaceModule = defineModule({
     saveNote: ({ id, text, revision, undoRedo }) => saveWorkspaceNote(id, text, revision, undoRedo),
     saveNoteImage: ({ id, name, bytes }) => saveNoteImage(id, name, bytes),
     openProjectDirectory: ({ id, target }) => openProjectDirectory(id, target),
-    projectBranch: projectGitBranch,
-    projectBranches: projectGitBranches,
-    switchProjectBranch: ({ id, branch }) => projectGitCheckout(id, branch),
     openResourceFile: (ref) => openResourceFile(resourceRefSchema.parse(ref)),
     importFiles: async (parentId) => {
       const paths = await pickImportFiles();

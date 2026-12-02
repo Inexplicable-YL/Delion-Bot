@@ -130,19 +130,6 @@ export const workspaceContract = defineContract(
       input: z.object({ id: projectId, target: z.enum(['vscode', 'explorer']) }),
       output: z.void(),
     },
-    projectBranch: { input: projectId, output: z.custom<string | null>() },
-    projectBranches: { input: projectId, output: z.custom<string[]>() },
-    switchProjectBranch: {
-      input: z.object({
-        id: projectId,
-        branch: z
-          .string()
-          .min(1)
-          .max(255)
-          .refine((value) => !value.startsWith('-')),
-      }),
-      output: z.void(),
-    },
     openResourceFile: { input: resourceRef, output: z.void() },
     importFiles: { input: entryId.nullable(), output: z.void() },
     importDroppedFiles: {

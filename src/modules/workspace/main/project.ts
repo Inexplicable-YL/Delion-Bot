@@ -5,65 +5,7 @@ import { z } from 'zod';
 import { remoteById } from '../../remotes';
 import { workspaceEntryIdSchema } from '../contract';
 import { hostPorts } from '../../../core/ports';
-import { projectDirectory, projectLocation, remoteProjectOf } from './api';
-
-export async function gitBranchOf(directory: string): Promise<string | null> {
-  return new Promise<string | null>((resolve) => {
-    execFile(
-      'git',
-      ['symbolic-ref', '--short', 'HEAD'],
-      { cwd: directory, timeout: 3000, windowsHide: true },
-      (error, stdout) => resolve(error ? null : stdout.trim() || null),
-    );
-  });
-}
-
-export function projectGitBranch(id: unknown): Promise<string | null> {
-  const location = projectLocation(id);
-  return location.kind === 'local' ? gitBranchOf(location.path) : Promise.resolve(null);
-}
-
-export async function gitBranchesOf(directory: string): Promise<string[]> {
-  return new Promise<string[]>((resolve) => {
-    execFile(
-      'git',
-      ['branch', '--format=%(refname:short)', '--sort=refname'],
-      { cwd: directory, timeout: 3000, windowsHide: true },
-      (error, stdout) =>
-        resolve(
-          error
-            ? []
-            : stdout
-                .split('\n')
-                .map((line) => line.trim())
-                .filter(Boolean),
-        ),
-    );
-  });
-}
-
-export async function gitCheckout(directory: string, branch: string): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
-    execFile(
-      'git',
-      ['checkout', branch],
-      { cwd: directory, timeout: 10000, windowsHide: true },
-      (error, _stdout, stderr) =>
-        error ? reject(new Error(stderr.trim() || error.message)) : resolve(),
-    );
-  });
-}
-
-export function projectGitBranches(id: unknown): Promise<string[]> {
-  const location = projectLocation(id);
-  return location.kind === 'local' ? gitBranchesOf(location.path) : Promise.resolve([]);
-}
-
-export function projectGitCheckout(id: unknown, branch: string): Promise<void> {
-  const location = projectLocation(id);
-  if (location.kind === 'remote') return Promise.reject(new Error('远程项目的分支需要在远端切换'));
-  return gitCheckout(location.path, branch);
-}
+import { projectDirectory, remoteProjectOf } from './api';
 
 const remoteSshHint =
   '远端项目还需在 VS Code 中安装 Remote - SSH 扩展，并把该主机配置进 ssh config。';
