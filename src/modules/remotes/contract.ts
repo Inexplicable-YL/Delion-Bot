@@ -185,5 +185,6 @@ export const remotesContract = defineContract(
   {
     setupProgress: z.custom<RemoteSetupProgress>(),
     helperState: z.custom<RemoteChannelState[]>(),
+    changed: z.string(),
   },
 );

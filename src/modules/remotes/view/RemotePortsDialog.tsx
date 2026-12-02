@@ -7,7 +7,7 @@ import {
   StopIcon as Square,
 } from '@heroicons/react/24/outline';
 import { Button } from '../../../ui/Button';
-import { remotesClient } from '../../../modules/remotes/view';
+import { remotesClient } from './client';
 import { ErrorText } from '../../../ui/Alert';
 import { Spinner } from '../../../ui/Spinner';
 import {

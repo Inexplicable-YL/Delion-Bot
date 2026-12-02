@@ -9,7 +9,7 @@ import { isFileTab, useWorkbenchLayout } from '../workbench/layout-store';
 import { openTarget } from '../workbench/open-target';
 import { explorerSqueezesTabs } from '../workbench/explorer-width';
 import { walkGroups } from '../workbench/layout-schema';
-import { useEntryDialog } from '../workspace/entry-dialog-store';
+import { useEntryDialog } from '../../../modules/workspace/view';
 import { useMobileDrawer } from '../shell/mobile-drawer';
 import type { SettingsSectionId } from '../../../modules/settings/contract';
 import { hiddenWorkspaceNames } from '../../../modules/workspace/contract';

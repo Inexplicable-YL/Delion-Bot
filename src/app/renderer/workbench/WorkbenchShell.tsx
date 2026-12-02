@@ -37,14 +37,13 @@ import { walkGroups } from './layout-schema';
 import { purgeRemovedEntries } from './removed-cleanup';
 import { chatSharePath } from './share-library';
 import { Workbench } from './Workbench';
-import { EntryDialogs } from '../workspace/EntryDialogs';
-import { useEntryDialog } from '../workspace/entry-dialog-store';
-import { type EntryAction } from '../workspace/entry-actions';
+import { EntryDialogs, useEntryDialog, type EntryAction } from '../../../modules/workspace/view';
 import { ancestorChainOf, useTreeState } from '../navigation/store';
 import { useLocalReferences, useRemoteReferences } from '../navigation/remote-references';
 import { useNavigationStore } from '../navigation/view';
 import { showToast } from '../../../ui/Toast';
 import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
+import { NewRemoteProjectDialog } from '../workspace/remote/NewRemoteProjectDialog';
 import { openTarget } from './open-target';
 import { ErrorText } from '../../../ui/Alert';
 import { cn } from '../../../ui/cn';
@@ -325,6 +324,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
               onCreated={onCreated}
               onOpenProject={(id) => void useNavigationStore.getState().openProject(id)}
               onRemoved={onRemoved}
+              remoteProjectDialog={NewRemoteProjectDialog}
               request={dialog}
             />
           </div>

@@ -1,5 +1,6 @@
 import { defineModule } from '../../app/module';
 import { helperSession, helperStates, onHelperState, retryHelper } from '../../core/remote/helper';
+import { onRemoteChange } from '../../core/remote/events';
 import { emit } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
 import { remotesContract } from './contract';
@@ -86,5 +87,6 @@ export const remotesModule = defineModule({
   }),
   register() {
     onHelperState((states) => emit(remotesContract, 'helperState', states));
+    onRemoteChange((path) => emit(remotesContract, 'changed', path));
   },
 });

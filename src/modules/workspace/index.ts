@@ -2,8 +2,6 @@ import { defineModule } from '../../app/module';
 import { invalidateSessions } from '../../core/agent/session/run';
 import { registerCommandDomain } from '../../core/capabilities/commands';
 import { registerResourceResolver } from '../../core/capabilities/resources';
-import { onRemoteChange } from '../../core/remote/events';
-import { emit } from '../../core/ports';
 import { registerContextDirectory } from '../../core/agent/context-directories';
 import { implement } from '../../core/protocol/contract';
 import { registerRemoteProjectCleanup } from '../remotes';
@@ -133,6 +131,5 @@ export const workspaceModule = defineModule({
     registerSearchProvider(projectSearch);
     registerSearchProvider(chatSearch);
     registerRemoteProjectCleanup(removeWorkspaceEntry);
-    onRemoteChange((path) => emit(workspaceContract, 'remoteChange', path));
   },
 });

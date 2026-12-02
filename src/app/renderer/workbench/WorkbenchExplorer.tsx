@@ -33,15 +33,15 @@ import {
   DropdownMenuTrigger,
   useAfterMenuClose,
 } from '../../../ui/DropdownMenu';
-import { ProjectFileTree, type EntryAction } from '../navigation/ProjectFileTree';
+import { ProjectFileTree, type EntryAction } from '../../../modules/workspace/view';
 import { useSessions } from '../../../modules/chat/view';
 import { shareLibrary } from './share-library';
 import { walkGroups } from './layout-schema';
 import { useWorkbenchLayout } from './layout-store';
 import type { ExplorerPending } from '../../../ui/Explorer';
-import { useRemoteActivity } from '../navigation/remote-activity';
+import { useRemoteActivity } from '../../../modules/remotes/view';
 import { RemoteConnectionTip } from '../navigation/RemoteConnectionTip';
-import { useRemoteConnections } from '../navigation/remote-connections';
+import { useRemoteConnections } from '../../../modules/remotes/view';
 import { ancestorChainOf, useTreeState } from '../navigation/store';
 import { useNavigationStore as useAppNavigation } from '../navigation/view';
 import {
@@ -51,11 +51,12 @@ import {
   moveEntries,
   promoteEntry,
   runEntryWork,
-} from '../workspace/entry-actions';
-import { useEntryDialog } from '../workspace/entry-dialog-store';
+  useEntryDialog,
+  useWorkspaceHost,
+} from '../../../modules/workspace/view';
 import { usePreferenceWidth, usePreferences } from '../shell/preferences';
 import { useMobileDrawer } from '../shell/mobile-drawer';
-import { RemotePortsDialog } from '../workspace/RemotePortsDialog';
+import { RemotePortsDialog } from '../../../modules/remotes/view';
 import { openTarget } from './open-target';
 import { useExplorerState, useExplorerVisible } from './ExplorerState';
 import { explorerWidth } from './explorer-width';
@@ -120,6 +121,7 @@ export function WorkbenchExplorer({
   onCreated: (entry: WorkspaceEntry) => void;
 }) {
   const entries = useWorkspaceStore((s) => s.workspace.entries);
+  const host = useWorkspaceHost();
   const storageDirectory = useWorkspaceStore((s) => s.workspace.directory);
   const libraryRoot = storageDirectory ? `${storageDirectory}/workspace` : undefined;
   const layoutRoot = useWorkbenchLayout((s) => s.root);
@@ -233,7 +235,7 @@ export function WorkbenchExplorer({
   const openProject = (id: string) => void useAppNavigation.getState().openProject(id);
 
   const move = (dragIds: string[], targetId: string | null) =>
-    moveEntries(dragIds, targetId, rootId, (target) => {
+    moveEntries(dragIds, targetId, rootId, host, (target) => {
       if (target) expand(target, true);
     });
   const importDropped = (files: File[], targetId: string | null) =>
@@ -297,7 +299,7 @@ export function WorkbenchExplorer({
     else if (action === 'folder') startCreate('folder', id);
     else if (action === 'import') importFromDialog(id);
     else if (action === 'promote' && id)
-      promoteEntry(id, (pid) => void useAppNavigation.getState().openProject(pid));
+      promoteEntry(id, host, (pid) => void useAppNavigation.getState().openProject(pid));
     else onAction(action, id);
   };
   const batchAction = (action: 'move' | 'remove', ids: string[]) => {

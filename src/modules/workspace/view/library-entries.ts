@@ -1,4 +1,4 @@
-import type { WorkspaceEntry } from '../../../modules/workspace/contract';
+import type { WorkspaceEntry } from '../contract';
 
 function isInside(path: string, base: string): boolean {
   const windows = /^(?:[a-z]:[\\/]|\\\\)/i.test(base);

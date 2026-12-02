@@ -1,18 +1,24 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type ComponentType, type FormEvent } from 'react';
 import { CloudIcon as Cloud, FolderOpenIcon as FolderOpen } from '@heroicons/react/24/outline';
 import { Button } from '../../../ui/Button';
 import { Input } from '../../../ui/Input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/Select';
-import type { WorkspaceEntry } from '../../../modules/workspace/contract';
-import { parseRemoteNodeId } from '../../../modules/remotes/contract';
-import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
-import { useDocumentDrafts } from '../../../modules/document/view';
+import type { WorkspaceEntry } from '../contract';
+import { parseRemoteNodeId } from '../../../core/protocol/remote';
+import { workspaceClient } from './client';
+import { useWorkspaceStore } from './store';
 import { updateEntry, type EntryAction } from './entry-actions';
-import { NewRemoteProjectDialog } from './remote/NewRemoteProjectDialog';
+import { useWorkspaceHost } from './WorkspaceHost';
 import { ErrorText } from '../../../ui/Alert';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../../../ui/Dialog';
 import { Field } from '../../../ui/Field';
 import { errorMessage } from '../../../core/protocol/contract';
+
+export interface RemoteProjectDialogProps {
+  open: boolean;
+  onClose: () => void;
+  onImported: (projectId: string) => void;
+}
 
 const ROOT_SELECT_VALUE = '__root__';
 
@@ -33,13 +39,13 @@ const titles: Partial<Record<EntryDialogRequest['action'], string>> = {
   remove: '移除内容',
 };
 
-export function titleOf(key: string): string {
+export function workspaceEntryTitle(key: string, draftTitle?: string): string {
   const { workspace } = useWorkspaceStore.getState();
   const remote = parseRemoteNodeId(key);
   if (remote) return remote.path.slice(remote.path.lastIndexOf('/') + 1);
   return (
     workspace.entries.find((e) => e.id === key)?.name ??
-    useDocumentDrafts.getState().drafts[key]?.content.title ??
+    draftTitle ??
     (/[\\/]/.test(key)
       ? key.slice(Math.max(key.lastIndexOf('/'), key.lastIndexOf('\\')) + 1) || key
       : '资料')
@@ -52,13 +58,16 @@ export function EntryDialogs({
   onCreated,
   onRemoved,
   onOpenProject,
+  remoteProjectDialog: RemoteProjectDialog,
 }: {
   request: EntryDialogRequest | null;
   onClose: () => void;
   onCreated?: (entry: WorkspaceEntry) => void;
   onRemoved?: (liveIds: Set<string>) => void;
   onOpenProject?: (id: string) => void;
+  remoteProjectDialog?: ComponentType<RemoteProjectDialogProps>;
 }) {
+  const host = useWorkspaceHost();
   const workspace = useWorkspaceStore((s) => s.workspace);
   const nameOf = (next: EntryDialogRequest | null) =>
     next?.action === 'rename'
@@ -119,9 +128,9 @@ export function EntryDialogs({
     setModalError(null);
     const save = async () => {
       let created: WorkspaceEntry | undefined;
-      if (request.action === 'rename') await updateEntry(request.id!, { name });
+      if (request.action === 'rename') await updateEntry(request.id!, { name }, host);
       else if (request.action === 'move')
-        for (const id of subjects) await updateEntry(id, { parentId: target || null });
+        for (const id of subjects) await updateEntry(id, { parentId: target || null }, host);
       else if (request.action === 'remove') {
         for (const id of subjects) await workspaceClient.remove(id);
         const remaining = (await workspaceClient.state()).entries;
@@ -267,15 +276,17 @@ export function EntryDialogs({
           </div>
         </form>
       </DialogContent>
-      <NewRemoteProjectDialog
-        open={wizard}
-        onClose={() => setWizard(false)}
-        onImported={(projectId) => {
-          setWizard(false);
-          onClose();
-          onOpenProject?.(projectId);
-        }}
-      />
+      {RemoteProjectDialog && (
+        <RemoteProjectDialog
+          open={wizard}
+          onClose={() => setWizard(false)}
+          onImported={(projectId) => {
+            setWizard(false);
+            onClose();
+            onOpenProject?.(projectId);
+          }}
+        />
+      )}
     </Dialog>
   );
 }

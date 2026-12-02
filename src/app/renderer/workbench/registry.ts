@@ -13,8 +13,8 @@ import {
   reviewTabTitle,
   reviewTabWide,
 } from '../../../modules/review/view';
-import { titleOf as entryTitleOf } from '../workspace/EntryDialogs';
-import { DocumentTab } from '../../../modules/document/view';
+import { workspaceEntryTitle } from '../../../modules/workspace/view';
+import { useDocumentDrafts, DocumentTab } from '../../../modules/document/view';
 import { TerminalTab } from '../../../modules/terminal/view';
 
 export interface TabComponentProps {
@@ -48,6 +48,10 @@ function chatTitleOf(sessionId: string): string {
 }
 
 const payloadOf = (tabId: TabId) => tabId.slice(tabId.indexOf(':') + 1);
+
+function entryTitleOf(key: string): string {
+  return workspaceEntryTitle(key, useDocumentDrafts.getState().drafts[key]?.content.title);
+}
 
 export const registry: Record<TabKind, TabDescriptor> = {
   chat: {

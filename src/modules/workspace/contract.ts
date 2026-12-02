@@ -48,7 +48,7 @@ export interface WorkspaceEntry {
   updatedAt: string;
 }
 
-export const hiddenWorkspaceNames = new Set(['.git', '.svn', '.hg', '.DS_Store', 'Thumbs.db']);
+export { hiddenWorkspaceNames } from '../../core/protocol/files';
 
 export interface WorkspaceState {
   entries: WorkspaceEntry[];
@@ -110,7 +110,6 @@ export const workspaceContract = defineContract(
   },
   {
     changed: z.custom<string[]>(),
-    remoteChange: z.string(),
   },
 );
 

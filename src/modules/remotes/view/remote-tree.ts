@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { useQueries, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { type WorkspaceEntry, hiddenWorkspaceNames } from '../../../modules/workspace/contract';
-import type { RemoteDirectoryEntry } from '../../../modules/remotes/contract';
-import { remoteNodeId } from '../../../modules/remotes/contract';
-import { onWorkspaceEvent } from '../../../modules/workspace/view';
-import { remotesClient } from '../../../modules/remotes/view';
-import { remoteAccent, useRemoteChannels } from '../../../modules/remotes/view';
+import { hiddenWorkspaceNames } from '../../../core/protocol/files';
+import type { RemoteProjectEntry } from '../../../core/protocol/remote';
+import type { RemoteDirectoryEntry } from '../contract';
+import { remoteNodeId } from '../contract';
+import { onRemotesEvent } from './client';
+import { remotesClient } from './client';
+import { remoteAccent } from './remote-color';
+import { useRemoteChannels } from './remote-state';
 import type { ExplorerItem } from '../../../ui/Explorer';
 import { useRemoteActivity } from './remote-activity';
 import { useRemoteConnections } from './remote-connections';
@@ -25,7 +27,7 @@ const withinChange = (path: string, changed: string) =>
 function connectRemoteDirectoryEvents(queryClient: QueryClient) {
   const changed = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const unsubscribe = onWorkspaceEvent('remoteChange', (path) => {
+  const unsubscribe = onRemotesEvent('changed', (path) => {
     changed.add(trimSlash(path));
     if (timer !== undefined) return;
     timer = setTimeout(() => {
@@ -97,7 +99,7 @@ export interface RemoteTree {
 }
 
 export function useRemoteTree(
-  entries: WorkspaceEntry[],
+  entries: RemoteProjectEntry[],
   expanded: string[],
   rootId: string | null,
 ): RemoteTree {
@@ -122,11 +124,11 @@ export function useRemoteTree(
     (entry) => entry.kind === 'project' && entry.remoteId && entry.path,
   );
   const channels = Object.values(useRemoteChannels(projects.length > 0));
-  const keyOf = (project: WorkspaceEntry, path: string) =>
+  const keyOf = (project: RemoteProjectEntry, path: string) =>
     trimSlash(project.path!) === path ? project.id : remoteNodeId(project.id, path);
 
   const openDirectories: { key: string; projectId: string; path: string; root: boolean }[] = [];
-  const visit = (project: WorkspaceEntry, path: string, key: string) => {
+  const visit = (project: RemoteProjectEntry, path: string, key: string) => {
     if (!isOpen(key)) return;
     openDirectories.push({ key, projectId: project.id, path, root: key === project.id });
     const listing = queryClient.getQueryData<RemoteDirectoryEntry[]>([
