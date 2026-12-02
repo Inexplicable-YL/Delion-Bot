@@ -55,7 +55,7 @@ export function writeLocalText(path: string, text: string, revision: string): st
   if (statSync(path).size > TEXT_EDIT_MAX_BYTES) throw new Error('文件超过 1 MB，只能只读查看');
   const disk = readFileSync(path, 'utf8');
   if (textRevision(disk) !== revision)
-    throw new Error('文件已在外部修改。你的草稿仍在，请另存或重新载入后编辑。');
+    throw new Error('文件已在外部修改，无法保存。你的草稿仍在。');
   writeFileSync(path, text);
   return textRevision(text);
 }

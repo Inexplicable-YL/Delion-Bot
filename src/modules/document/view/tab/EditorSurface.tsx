@@ -42,7 +42,6 @@ import {
 import { useDocumentDrafts } from '../edit/drafts';
 import { markdownImageInsert, markdownImageReference } from '../edit/markdown-image-insert';
 import { Spinner } from '../../../../ui/Spinner';
-import { ConfirmDialog } from '../../../../ui/Dialog';
 import { errorMessage } from '../../../../core/protocol/contract';
 
 const saveImage = async (entryId: string, file: File) => {
@@ -109,7 +108,7 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
           entryId={entryId}
           draft={draft}
           error={error}
-          onReload={() => reload(entryId)}
+          onRetry={() => reload(entryId)}
           downloadable
         />
       ) : (
@@ -139,7 +138,7 @@ export function DocumentEditor({
   entryId,
   draft,
   error,
-  onReload,
+  onRetry,
   downloadable,
 }: {
   tabId: TabId;
@@ -147,13 +146,12 @@ export function DocumentEditor({
   entryId: string;
   draft: DocumentDraft;
   error: string | null;
-  onReload: () => void;
+  onRetry?: () => void;
   downloadable: boolean;
 }) {
   const scrollKey = `${tabId}:${groupId}`;
   const host = useDocumentHost();
   const directory = useWorkspaceStore((state) => state.workspace.directory);
-  const [confirmReload, setConfirmReload] = useState(false);
   const [selection, setSelection] = useState<MarkdownPreviewSelection | null>(null);
   const previewEditor = useRef<MarkdownPreviewEditor | null>(null);
   const formatToolbar = useRef<HTMLDivElement | null>(null);
@@ -185,11 +183,10 @@ export function DocumentEditor({
     );
   const markdown = draft.content.format === 'markdown';
   const readOnly = draft.content.readOnly === true;
-  const dirty = draft.text !== draft.saved;
-  const runReload = () => {
+  const retryRead = () => {
     setSelection(null);
     setPreviewHistory(emptyPreviewHistory);
-    onReload();
+    onRetry?.();
   };
 
   const mode = savedMode ?? (markdown && draft.text.trim() ? 'live' : 'source');
@@ -365,10 +362,6 @@ export function DocumentEditor({
             downloadable && <DownloadFileButton entryId={entryId} />
           )
         }
-        onReload={() => {
-          if (dirty) setConfirmReload(true);
-          else runReload();
-        }}
       />
       {(error || draft.error) && (
         <div
@@ -377,7 +370,7 @@ export function DocumentEditor({
         >
           {error ?? draft.error}
           {error && (
-            <button className="ml-3 underline" onClick={runReload}>
+            <button className="ml-3 underline" onClick={retryRead}>
               重试
             </button>
           )}
@@ -523,18 +516,6 @@ export function DocumentEditor({
           onScroll={(top) => rememberDocumentScroll(scrollKey, top)}
         />
       )}
-      <ConfirmDialog
-        confirmLabel="重新载入"
-        description="重新载入会抛弃当前未保存的草稿，是否继续？"
-        destructive
-        onConfirm={() => {
-          setConfirmReload(false);
-          runReload();
-        }}
-        onOpenChange={setConfirmReload}
-        open={confirmReload}
-        title="重新载入"
-      />
     </section>
   );
 }

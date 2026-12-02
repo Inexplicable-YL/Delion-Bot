@@ -143,7 +143,6 @@ export function ViewerSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
         onModeChange: (mode: DocumentMode) => rememberDocumentMode(tabId, mode),
         previewLabel: '返回安全预览',
       })}
-      onReload={load}
       controls={controls}
       actions={entryId ? <DownloadFileButton entryId={entryId} /> : undefined}
     />

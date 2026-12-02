@@ -124,7 +124,7 @@ function TurnFileReview({
       detail={detail}
       error={error}
       findKey={findKey}
-      onReload={() => void refetch()}
+      onRetry={() => void refetch()}
     />
   );
 }
@@ -172,7 +172,7 @@ function TimelineFileReview({
       detail={detail}
       error={error}
       findKey={findKey}
-      onReload={() => void refetch()}
+      onRetry={() => void refetch()}
     />
   );
 }
@@ -256,7 +256,7 @@ function ProjectFileReview({
       detail={detail}
       error={error}
       findKey={findKey}
-      onReload={() => void refetch()}
+      onRetry={() => void refetch()}
     />
   );
 }
@@ -282,7 +282,7 @@ function SnapshotReview({
   tabId: TabId;
   groupId: string;
 }) {
-  if (!data || error) return <LoadState error={error} onReload={() => void refetch()} />;
+  if (!data || error) return <LoadState error={error} onRetry={() => void refetch()} />;
   const { bytes, exists } = data;
   const mime = imageMimeOf(path);
   const name = basenameOf(path);
@@ -307,7 +307,6 @@ function SnapshotReview({
           error: null,
         }}
         error={null}
-        onReload={() => void refetch()}
         downloadable={false}
       />
     );
@@ -324,7 +323,6 @@ function SnapshotReview({
           .split(/[/\\]+/)
           .filter(Boolean)
           .slice(root ? 1 : 0)}
-        onReload={() => void refetch()}
       />
       {content}
     </Shell>
@@ -347,7 +345,6 @@ function UncommittedFileReview({
   } = useQuery({
     queryKey: ['review', 'uncommitted-file', projectId, path],
     queryFn: () => reviewClient.readUncommittedFileChange({ projectId, path }),
-    gcTime: 0,
   });
   const { data: cwd } = useQuery({
     ...projectChangesQuery(projectId),
@@ -359,19 +356,19 @@ function UncommittedFileReview({
       detail={detail}
       error={error}
       findKey={findKey}
-      onReload={() => void refetch()}
+      onRetry={() => void refetch()}
     />
   );
 }
 
-function LoadState({ error, onReload }: { error: Error | null; onReload: () => void }) {
+function LoadState({ error, onRetry }: { error: Error | null; onRetry: () => void }) {
   return (
     <Shell>
       {error ? (
         <Centered role="alert">
           <div className="min-w-0 text-left">
             <p className="break-words">{errorMessage(error)}</p>
-            <Button variant="ghost" onClick={onReload}>
+            <Button variant="ghost" onClick={onRetry}>
               重试
             </Button>
           </div>
@@ -386,20 +383,23 @@ function LoadState({ error, onReload }: { error: Error | null; onReload: () => v
   );
 }
 
+type LoadFailure = { error: Error; retry?: () => void };
+
 function FileReview({
   detail,
   error,
-  onReload,
+  onRetry,
   currentFile,
   findKey,
 }: {
   detail: FileChangeDetail | undefined;
   error: Error | null;
-  onReload: () => void;
+  onRetry: () => void;
   currentFile: string | null;
   findKey: string;
 }) {
-  if (error || !detail) return <LoadState error={error} onReload={onReload} />;
+  if (!detail) return <LoadState error={error} onRetry={onRetry} />;
+  const loadFailure = error ? { error, retry: onRetry } : undefined;
   if (currentFile && detail.after !== null)
     return (
       <CurrentFileReview
@@ -407,10 +407,10 @@ function FileReview({
         detail={detail}
         entryId={currentFile}
         findKey={findKey}
-        onReload={onReload}
+        loadFailure={loadFailure}
       />
     );
-  return <DiffReview detail={detail} findKey={findKey} onReload={onReload} />;
+  return <DiffReview detail={detail} findKey={findKey} loadFailure={loadFailure} />;
 }
 
 type EditableFile = {
@@ -425,12 +425,12 @@ function CurrentFileReview({
   entryId,
   detail,
   findKey,
-  onReload,
+  loadFailure,
 }: {
   entryId: string;
   detail: FileChangeDetail;
   findKey: string;
-  onReload: () => void;
+  loadFailure?: LoadFailure;
 }) {
   const draft = useDocumentDrafts((state) => state.drafts[entryId]);
   const [loadError, setLoadError] = useState<Error | null>(null);
@@ -468,23 +468,23 @@ function CurrentFileReview({
           onSave: () => void useDocumentDrafts.getState().save(entryId),
         }
       : undefined;
+  const draftFailure = loadError
+    ? {
+        error: loadError,
+        retry:
+          !draft || (!draft.saving && draft.text === draft.saved)
+            ? () => void reloadDraft()
+            : undefined,
+      }
+    : undefined;
   return (
     <div ref={lease} className="contents">
-      {draft || loadError ? (
-        <DiffReview
-          detail={detail}
-          file={file}
-          findKey={findKey}
-          loadError={loadError}
-          onReload={async () => {
-            if (file && !(await useDocumentDrafts.getState().save(entryId))) return;
-            await reloadDraft();
-            onReload();
-          }}
-        />
-      ) : (
-        <LoadState error={null} onReload={() => void reloadDraft()} />
-      )}
+      <DiffReview
+        detail={detail}
+        file={file}
+        findKey={findKey}
+        loadFailure={draftFailure ?? loadFailure}
+      />
     </div>
   );
 }
@@ -507,14 +507,12 @@ function DiffReview({
   detail,
   file,
   findKey,
-  loadError,
-  onReload,
+  loadFailure,
 }: {
   detail: FileChangeDetail;
   file?: EditableFile;
   findKey: string;
-  loadError?: Error | null;
-  onReload: () => void;
+  loadFailure?: LoadFailure;
 }) {
   const [layout, setLayout] = useState<DiffLayout>('auto');
   const [mode, setMode] = useState<DocumentMode>('live');
@@ -584,7 +582,6 @@ function DiffReview({
     <Shell label={`改动审阅：${STATUS_TEXT[detail.status]} ${detail.path}`}>
       <DocumentToolbar
         path={detail.path.split(/[/\\]+/).filter(Boolean)}
-        onReload={onReload}
         mode={mode}
         onModeChange={
           canPreview
@@ -691,12 +688,17 @@ function DiffReview({
       {detail.note && (
         <p className="shrink-0 border-b px-4 py-2 text-ui-subhead text-ink-2">{detail.note}</p>
       )}
-      {loadError && (
+      {loadFailure && (
         <p
           role="alert"
           className="shrink-0 break-words border-b px-4 py-2 text-ui-subhead text-danger"
         >
-          {loadError.message}
+          {errorMessage(loadFailure.error)}
+          {loadFailure.retry && (
+            <button className="ml-3 underline" onClick={loadFailure.retry}>
+              重试
+            </button>
+          )}
         </p>
       )}
       {file?.error && (

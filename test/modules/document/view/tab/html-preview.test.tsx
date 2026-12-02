@@ -26,6 +26,7 @@ it('switches a workspace HTML tab between sanitized preview and original source'
     host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
   const loadDocument = vi.fn(async () => ({
     content: { title: 'report.html', format: 'html' as const, text },
+    watchesDisk: true,
   }));
 
   try {
@@ -57,7 +58,7 @@ it('switches a workspace HTML tab between sanitized preview and original source'
     await act(async () => button('源码模式')!.click());
     expect(host.querySelector('iframe')).toBeNull();
     expect(host.querySelector('pre')?.textContent).toBe(text);
-    await act(async () => button('重新载入')!.click());
+    await act(async () => window.dispatchEvent(new Event('focus')));
     expect(loadDocument).toHaveBeenCalledTimes(2);
     await act(async () => button('返回安全预览')!.click());
     expect(host.querySelector('iframe')?.getAttribute('srcdoc')).toContain('<p>Report</p>');

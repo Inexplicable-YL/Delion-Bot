@@ -1,5 +1,4 @@
 import {
-  ArrowPathIcon as RefreshCw,
   CodeBracketIcon as Code,
   EyeIcon as Eye,
   FolderOpenIcon as FolderOpen,
@@ -92,7 +91,6 @@ export function DocumentToolbar({
   onModeChange,
   previewLabel = '返回即时渲染',
   onOpenInFolder,
-  onReload,
   controls,
   actions,
   find,
@@ -102,7 +100,6 @@ export function DocumentToolbar({
   onModeChange?: (mode: DocumentMode) => void;
   previewLabel?: string;
   onOpenInFolder?: () => void;
-  onReload: () => void;
   controls?: ReactNode;
   actions?: ReactNode;
   find?: DocumentFind;
@@ -110,6 +107,7 @@ export function DocumentToolbar({
   const name = path.at(-1) ?? '';
   const directories = path.slice(0, -1);
   const source = mode === 'source';
+  const hasTools = find || onModeChange || onOpenInFolder;
   const [showDirectories, setShowDirectories] = useState(false);
   const fitPath = (nav: HTMLElement | null) => {
     if (!nav || directories.length === 0) return;
@@ -168,41 +166,32 @@ export function DocumentToolbar({
             </ol>
           </nav>
         </div>
-        <div className="glass flex shrink-0 items-center gap-1 rounded-pill px-1 py-0.5 dark:[--glass-rim:transparent]">
-          {controls && (
-            <>
-              {controls}
-              <DocumentToolbarDivider />
-            </>
-          )}
-          {find && (
-            <DocumentToolbarButton label="查找" aria-pressed={find.open} onClick={find.onToggle}>
-              <Search />
-            </DocumentToolbarButton>
-          )}
-          {onModeChange && (
-            <DocumentToolbarButton
-              label={source ? previewLabel : '源码模式'}
-              onClick={() => onModeChange(source ? 'live' : 'source')}
-            >
-              {source ? <Code /> : <Eye />}
-            </DocumentToolbarButton>
-          )}
-          {onOpenInFolder && (
-            <DocumentToolbarButton label="在文件夹中显示" onClick={onOpenInFolder}>
-              <FolderOpen />
-            </DocumentToolbarButton>
-          )}
-          <DocumentToolbarButton label="重新载入" onClick={onReload}>
-            <RefreshCw />
-          </DocumentToolbarButton>
-          {actions && (
-            <>
-              <DocumentToolbarDivider />
-              {actions}
-            </>
-          )}
-        </div>
+        {(controls || hasTools || actions) && (
+          <div className="glass flex shrink-0 items-center gap-1 rounded-pill px-1 py-0.5 dark:[--glass-rim:transparent]">
+            {controls}
+            {controls && (hasTools || actions) && <DocumentToolbarDivider />}
+            {find && (
+              <DocumentToolbarButton label="查找" aria-pressed={find.open} onClick={find.onToggle}>
+                <Search />
+              </DocumentToolbarButton>
+            )}
+            {onModeChange && (
+              <DocumentToolbarButton
+                label={source ? previewLabel : '源码模式'}
+                onClick={() => onModeChange(source ? 'live' : 'source')}
+              >
+                {source ? <Code /> : <Eye />}
+              </DocumentToolbarButton>
+            )}
+            {onOpenInFolder && (
+              <DocumentToolbarButton label="在文件夹中显示" onClick={onOpenInFolder}>
+                <FolderOpen />
+              </DocumentToolbarButton>
+            )}
+            {hasTools && actions && <DocumentToolbarDivider />}
+            {actions}
+          </div>
+        )}
       </div>
       {find?.bubble && (
         <div className="flex min-w-0 shrink-0 justify-end px-app pb-1.5">{find.bubble}</div>

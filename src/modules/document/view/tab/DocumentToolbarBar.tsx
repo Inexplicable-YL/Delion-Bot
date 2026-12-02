@@ -20,7 +20,6 @@ export function DocumentToolbarBar({
   mode,
   onModeChange,
   previewLabel,
-  onReload,
   controls,
   actions,
   find,
@@ -30,7 +29,6 @@ export function DocumentToolbarBar({
   mode?: DocumentMode;
   onModeChange?: (mode: DocumentMode) => void;
   previewLabel?: string;
-  onReload: () => void;
   controls?: ReactNode;
   actions?: ReactNode;
   find?: DocumentFind;
@@ -59,7 +57,6 @@ export function DocumentToolbarBar({
       onModeChange={onModeChange}
       previewLabel={previewLabel}
       onOpenInFolder={openInFolder}
-      onReload={onReload}
       controls={controls}
       actions={actions}
       find={find}
