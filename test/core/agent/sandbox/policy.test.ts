@@ -5,7 +5,6 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
-  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -20,7 +19,6 @@ const state = vi.hoisted(() => ({
   scopedFile: vi.fn(),
   executeDomain: vi.fn(async () => ({})),
   remoteExec: vi.fn(),
-  writeRemoteFile: vi.fn(),
   disabledTools: vi.fn(() => new Set<string>()),
   globalSkills: [] as { name: string; description: string; enabled: boolean; path: string }[],
   mcpDefinitions:
@@ -58,7 +56,6 @@ vi.mock('../../../../src/core/remote/helper', async (original) => ({
     scopedCommand: state.scopedCommand,
     scopedFile: state.scopedFile,
     exec: state.remoteExec,
-    writeFile: state.writeRemoteFile,
   }),
 }));
 
@@ -143,7 +140,6 @@ afterEach(() => {
   state.scopedCommand.mockReset();
   state.scopedFile.mockReset();
   state.remoteExec.mockReset();
-  state.writeRemoteFile.mockReset();
   state.mcpDefinitions.mockReset();
   state.disabledTools.mockReset();
   vi.restoreAllMocks();
@@ -162,7 +158,66 @@ describe('路径契约', () => {
   });
 });
 
-it('远程命令获批后以 SSH 账户权限运行并接收项目文件副本', async () => {
+it.skipIf(
+  !existsSync(
+    join('.build', 'scopedfs', process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs'),
+  ),
+)('完全访问的文件工具可以操作普通文件并跳过受保护文件', async () => {
+  database();
+  const id = insertSession(null);
+  writePermissionMode(id, 'full');
+  const cwd = chatShareDirectory(id);
+  writeFileSync(join(cwd, '.env'), 'same term confidential');
+  const { customTools } = await agentEnvironment().sessionOptions(null, cwd, { sessionId: id });
+  const run = async (name: string, args: object) =>
+    customTools
+      .find((tool) => tool.name === name)!
+      .execute('call', args, undefined, undefined, { cwd } as never);
+  await run('write', { path: 'ordinary.txt', content: 'same term public' });
+  expect(await run('read', { path: 'ordinary.txt' })).toMatchObject({
+    content: [{ text: 'same term public' }],
+  });
+  await expect(run('read', { path: '.env' })).rejects.toThrow();
+  await expect(run('write', { path: '.env', content: 'replacement' })).rejects.toThrow();
+  expect(readFileSync(join(cwd, '.env'), 'utf8')).toBe('same term confidential');
+  const matches = JSON.stringify(await run('grep', { pattern: 'same term' }));
+  expect(matches).toContain('same term public');
+  expect(matches).not.toContain('same term confidential');
+});
+
+it.skipIf(
+  !existsSync(
+    join('.build', 'scopedfs', process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs'),
+  ),
+)('子目录指令进入下一次模型请求后才允许操作该目录', async () => {
+  database();
+  const id = insertSession('p1');
+  writePermissionMode(id, 'auto-approval');
+  const dir = join(root, 'project', 'nested');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'AGENTS.override.md'), 'Nested instructions');
+  const options = await agentEnvironment().sessionOptions('p1', '/project', { sessionId: id });
+  const write = options.customTools.find(({ name }) => name === 'write')!;
+  const execute = async () =>
+    write.execute(
+      'call',
+      { path: '/project/nested/note.txt', content: 'note' },
+      undefined,
+      undefined,
+      {} as never,
+    );
+  await expect(execute()).rejects.toThrow(/instructions/);
+  await expect(execute()).rejects.toThrow(/instructions/);
+  expect(existsSync(join(dir, 'note.txt'))).toBe(false);
+  expect(options.projectInstructions?.()).toContainEqual({
+    path: '/project/nested/AGENTS.override.md',
+    content: 'Nested instructions',
+  });
+  await execute();
+  expect(readFileSync(join(dir, 'note.txt'), 'utf8')).toBe('note');
+});
+
+it('远程命令获批后进入 SSH 隔离器并接收项目文件副本', async () => {
   database();
   const approveSandboxCommand = vi
     .fn()
@@ -185,12 +240,7 @@ it('远程命令获批后以 SSH 账户权限运行并接收项目文件副本',
     },
   });
   state.scopedFile.mockResolvedValue({ data: Buffer.from('staged').toString('base64') });
-  const scratch = '/tmp/delion-command.a1B2c3D4e5';
-  state.remoteExec.mockImplementation(async (command, { onData }) => {
-    if (command.startsWith('mktemp')) onData(Buffer.from(scratch + '\n'));
-    if (command === 'exec /bin/cat inputs/1') onData(Buffer.from('staged'));
-    return { code: 0, state: 'exited', lost: 0 };
-  });
+  state.scopedCommand.mockResolvedValue({ exitCode: 0, output: 'staged' });
   const id = insertSession('p1');
   writePermissionMode(id, 'approval');
   const { customTools } = await agentEnvironment().sessionOptions('p1', '/project', {
@@ -201,7 +251,8 @@ it('远程命令获批后以 SSH 账户权限运行并接收项目文件副本',
   const params = { command: 'exec /bin/cat inputs/1', files: ['/project/note.txt'] };
   const execute = () => tool.execute('call', params, undefined, undefined, {} as never);
   expect(await execute()).toMatchObject({ isError: true });
-  expect(state.scopedFile).not.toHaveBeenCalled();
+  expect(state.scopedFile.mock.calls.some(([, request]) => request.action === 'read')).toBe(false);
+  expect(state.scopedCommand).not.toHaveBeenCalled();
   expect(state.remoteExec).not.toHaveBeenCalled();
   expect(await execute()).toMatchObject({
     content: [{ text: JSON.stringify({ exitCode: 0, output: 'staged' }) }],
@@ -212,22 +263,18 @@ it('远程命令获批后以 SSH 账户权限运行并接收项目文件副本',
     remote: target.host,
     session: id,
     signal: expect.any(AbortSignal),
-    grant: {
-      keys: ['host-command:' + JSON.stringify(['user@remote||', '/srv/project', '/bin/cat'])],
-      label: '运行 /bin/cat 命令',
-    },
   });
   expect(state.scopedFile).toHaveBeenCalledWith(
     '/srv/project',
     expect.objectContaining({ action: 'read', path: 'note.txt' }),
     expect.any(AbortSignal),
   );
-  expect(state.writeRemoteFile).toHaveBeenCalledWith(`${scratch}/inputs/1`, Buffer.from('staged'));
-  expect(state.remoteExec).toHaveBeenCalledWith(
+  expect(state.scopedCommand).toHaveBeenCalledExactlyOnceWith(
     params.command,
-    expect.objectContaining({ cwd: scratch, signal: expect.any(AbortSignal) }),
+    [Buffer.from('staged')],
+    expect.any(AbortSignal),
   );
-  expect(state.scopedCommand).not.toHaveBeenCalled();
+  expect(state.remoteExec).not.toHaveBeenCalled();
 });
 
 it.each(['auto-approval', 'read-only'] as const)('%s 直接运行只读命令并拦截写入', async (mode) => {
@@ -295,21 +342,14 @@ it.each(['auto-approval', 'read-only'] as const)('%s 直接运行只读命令并
   expect(await execute('git diff --output=report.txt')).toMatchObject({ isError: true });
   if (mode === 'auto-approval') {
     expect(approveSandboxCommand).toHaveBeenCalledWith(
-      expect.objectContaining({
-        grant: {
-          keys: [
-            'host-command:' + JSON.stringify(['user@remote||', '/srv/project', 'gh pr merge']),
-          ],
-          label: '运行 gh pr merge 命令',
-        },
-      }),
+      expect.objectContaining({ command: 'gh pr merge 123' }),
     );
     expect(approveSandboxCommand).toHaveBeenCalledTimes(3);
   } else {
     expect(approveSandboxCommand).not.toHaveBeenCalled();
   }
   expect(state.remoteExec).toHaveBeenCalledTimes(2);
-  expect(state.scopedFile).toHaveBeenCalledExactlyOnceWith(
+  expect(state.scopedFile).toHaveBeenCalledWith(
     '/srv/project',
     expect.objectContaining({ action: 'grep', path: 'src' }),
     expect.any(AbortSignal),
@@ -554,7 +594,6 @@ it('请求批准提供联网和连接器，拒绝和取消均不调用连接器'
   const prompt = appendSystemPrompt.join('\n');
   expect(prompt).toContain('Mode: request approval');
   expect(prompt).toContain('approval, including read commands');
-  expect(prompt).toContain('After approval, supported commands use scoped execution');
   expect(customTools.map((tool) => tool.name)).toEqual(
     expect.arrayContaining(['download_file', 'web_search', 'web_fetch', 'mail_send', 'delion']),
   );
@@ -833,11 +872,11 @@ it.each(['auto-approval', 'approval'] as const)(
         }),
       );
     }
-    expect(state.scopedFile).toHaveBeenCalledExactlyOnceWith(
-      '/srv/project',
-      expect.objectContaining({ action: 'ls' }),
-      expect.any(AbortSignal),
-    );
+    expect(
+      state.scopedFile.mock.calls.filter(([, request]) => request.action !== 'instructions'),
+    ).toEqual([
+      ['/srv/project', expect.objectContaining({ action: 'ls' }), expect.any(AbortSignal)],
+    ]);
   },
 );
 
@@ -986,17 +1025,16 @@ describe('受限普通对话', () => {
     expect(scopedDirectories(row(child))).toEqual(parentRoots);
   });
 
-  it('Delion 命令里的 /privacy 引用换成本会话的宿主路径', async () => {
+  it('受限 Delion 命令不能通过资源引用读取宿主文件', async () => {
     database();
     const id = insertSession(null);
     writePermissionMode(id, 'read-only');
     const { customTools } = await agentEnvironment().sessionOptions(null, '/privacy', {
       sessionId: id,
     });
-    mkdirSync(join(chatSessionDirectory(id), 'uploads'));
-    writeFileSync(join(chatSessionDirectory(id), 'uploads', '汇报.pdf'), '');
-    const ref = { type: 'workspace', id: '/privacy/uploads/汇报.pdf' };
-    await customTools
+    state.executeDomain.mockClear();
+    const ref = { type: 'workspace', id: join(root, 'host-file.txt') };
+    const result = await customTools
       .find(({ name }) => name === 'delion')!
       .execute(
         'call',
@@ -1005,9 +1043,8 @@ describe('受限普通对话', () => {
         undefined,
         {} as never,
       );
-    expect(state.executeDomain).toHaveBeenCalledWith('read_resource', {
-      ref: { ...ref, id: join(realpathSync(chatSessionDirectory(id)), 'uploads', '汇报.pdf') },
-    });
+    expect(result).toMatchObject({ isError: true });
+    expect(state.executeDomain).not.toHaveBeenCalled();
   });
 
   it('只读模式提供读取工具并保持会话路径虚拟化', async () => {
@@ -1164,7 +1201,7 @@ describe('受限普通对话', () => {
     !existsSync(
       join('.build', 'scopedfs', process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs'),
     ),
-  )('命令获批后可运行子进程并读取会话输入副本', async () => {
+  )('命令获批后在隔离器中读取会话输入副本', async () => {
     database();
     const approveSandboxCommand = vi
       .fn()
@@ -1185,7 +1222,7 @@ describe('受限普通对话', () => {
     ).customTools;
     const command = tools.find(({ name }) => name === 'sandbox_command')!;
     const params = {
-      command: process.platform === 'win32' ? 'cmd.exe /D /C type inputs\\1' : '/bin/cat inputs/1',
+      command: process.platform === 'win32' ? '@type inputs\\1' : 'exec /bin/cat inputs/1',
       files: ['/share/input.txt'],
     };
     const execute = () => command.execute('call', params, undefined, undefined, {} as never);
@@ -1196,7 +1233,7 @@ describe('受限普通对话', () => {
     expect(approveSandboxCommand).toHaveBeenCalledTimes(2);
   });
 
-  it('拒绝时不运行宿主命令，批准后可按原样列出宿主目录', async () => {
+  it('命令审批不允许列出受保护目录', async () => {
     database();
     const approveSandboxCommand = vi
       .fn()
@@ -1210,7 +1247,8 @@ describe('受限普通对话', () => {
     });
     const id = insertSession(null);
     writePermissionMode(id, 'approval');
-    const directory = mkdtempSync(join(root, 'approved command '));
+    const directory = host.paths.userData();
+    mkdirSync(directory, { recursive: true });
     writeFileSync(join(directory, 'listed.txt'), '');
     const { customTools } = await agentEnvironment().sessionOptions(null, '/privacy', {
       sessionId: id,
@@ -1221,14 +1259,13 @@ describe('受限普通对话', () => {
     const execute = () => tool.execute('call', { command }, undefined, undefined, {} as never);
     expect(await execute()).toMatchObject({ isError: true });
     const result = await execute();
-    expect(result).toMatchObject({
-      content: [{ type: 'text', text: expect.stringMatching(/"exitCode":0.*listed\.txt/) }],
-    });
+    expect(result).toMatchObject({ isError: true });
+    expect(JSON.stringify(result)).not.toContain('listed.txt');
     expect(await execute()).toMatchObject({ isError: true });
     expect(approveSandboxCommand).toHaveBeenCalledTimes(3);
   });
 
-  it('获批命令能在两个虚拟目录间复制文件并从子进程读取', async () => {
+  it('获批复合命令不能写入会话目录', async () => {
     database();
     const approveSandboxCommand = vi.fn().mockResolvedValue({ approved: true });
     const host = hostPorts();
@@ -1245,7 +1282,6 @@ describe('受限普通对话', () => {
     const { customTools } = await agentEnvironment().sessionOptions(null, '/privacy', {
       sessionId: id,
     });
-    renameSync(privacy, join(root, `moved-${id}`));
     const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
     const copy =
       process.platform === 'win32'
@@ -1253,13 +1289,9 @@ describe('受限普通对话', () => {
         : `cp "/share/${input}" "/privacy/${output}"`;
     const command = `${copy} && "${process.execPath}" -e "const fs=require('node:fs');process.stdout.write(fs.readFileSync('/privacy/${output}','utf8')+' '+fs.realpathSync('/privacy'))"`;
     const result = await tool.execute('call', { command }, undefined, undefined, {} as never);
-    expect(result).toMatchObject({
-      content: [
-        { type: 'text', text: JSON.stringify({ exitCode: 0, output: 'shared content /privacy' }) },
-      ],
-    });
+    expect(result).toMatchObject({ isError: true });
     expect(approveSandboxCommand).toHaveBeenCalledWith(expect.objectContaining({ command }));
-    expect(readFileSync(join(privacy, output), 'utf8')).toBe('shared content');
+    expect(existsSync(join(privacy, output))).toBe(false);
     expect(readFileSync(join(share, input), 'utf8')).toBe('shared content');
   });
 

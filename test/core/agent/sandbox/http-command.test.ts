@@ -3,7 +3,6 @@ import {
   commandPlan,
   commandPlanPermissions,
 } from '../../../../src/core/agent/sandbox/command-plan';
-import { commandNames } from '../../../../src/core/agent/sandbox/command-names';
 import { parseHttpCommand } from '../../../../src/core/agent/sandbox/http-command';
 
 const directories = [
@@ -71,6 +70,5 @@ it('下载只能自动写入会话范围，可重复审批的网络写入绑定�
     write + ' | head -n 1',
   ]) {
     expect(plan(command), command).toBeNull();
-    expect(commandNames(command, 'bash'), command).toBeNull();
   }
 });

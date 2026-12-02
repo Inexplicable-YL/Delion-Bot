@@ -10,16 +10,6 @@ const state = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({ app: { getPath: () => 'C:\\data' } }));
 vi.mock('../../../../src/core/remote/operations', () => ({ remoteBackend: () => ({}) }));
-vi.mock('../../../../src/core/agent/remote-tools', () => ({
-  remoteTools: async (_cwd: string, _backend: unknown): Promise<ToolDefinition[]> =>
-    ['read', 'write', 'edit', 'bash', 'ls', 'find', 'grep'].map((name) => ({
-      name,
-      label: name,
-      description: `${name}（远端）`,
-      parameters: { type: 'object' } as unknown as ToolDefinition['parameters'],
-      execute: async () => ({ content: [], details: undefined }),
-    })),
-}));
 vi.mock('../../../../src/core/remote/context', () => ({
   syncRemoteContext: async () => ({
     skillPaths: [
@@ -113,7 +103,7 @@ describe('远程会话环境', () => {
     expect(options.commandPrefix).toBeUndefined();
     const prompt = options.appendSystemPrompt.join('\n');
     expect(prompt).toContain('Remote project directory: /root/proj');
-    expect(prompt).toContain('$HOME/.delion-bot/chat-sessions/remote-chat');
+    expect(prompt).toContain('/tmp/delion-chat-remote-chat');
     expect(prompt).not.toContain(hostPorts().paths.storage());
     expect(prompt).not.toContain('delion help');
   });
@@ -137,16 +127,22 @@ describe('远程会话环境', () => {
 });
 
 describe('本地会话环境', () => {
-  it('保留 delion 命令桥与内置工具，不给远程工具', async () => {
+  it('保留本地 Delion 命令桥并使用受保护文件工具', async () => {
     state.remote = false;
     const options = await agentEnvironment().sessionOptions('p-local', 'E:\\proj', {
       sessionId: 'local-chat',
     });
     expect(names(options.customTools)).toEqual([
+      'edit',
+      'find',
+      'grep',
+      'ls',
+      'read',
       'session_read',
       'session_search',
       'web_fetch',
       'web_search',
+      'write',
     ]);
     expect(options.commandPrefix).toContain('DELION_COMMAND_URL');
     const storage = hostPorts().paths.storage();

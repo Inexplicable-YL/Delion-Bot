@@ -34,7 +34,9 @@
 
 ### 2.1 内核＝Pi Coding Agent（冻结）
 
-`@earendil-works/pi-coding-agent` 的 `createAgentSession` 就是 agent 内核。会话树（JSONL）、多轮工具上下文、自动压缩、重试、`AGENTS.md` 上下文文件、skills 发现与渐进加载都由 Pi 承担，Delion Bot 不另写执行循环、上下文组装或压缩。
+`@earendil-works/pi-coding-agent` 的 `createAgentSession` 是 Agent 内核。Pi 管理会话树、工具上下文、压缩、重试和 Skills。Delion 在压缩后补充当前项目指令、Git 状态和少量文件预览，并向模型提供上下文余量估计。受限项目在首次操作子目录前自动加载该路径的目录指令。
+
+常规压缩沿用 Pi 的进度和后续步骤摘要。遇到上下文溢出时，Delion 保留最新上下文并裁剪较早的内容。也可用 `/compact --trim` 手动裁剪。原始记录仍保存在会话树中，可以打开新对话并引用原会话。
 
 工具来源分三类：Pi 内置（read / write / edit / bash / grep / find / ls）、Delion Bot 自写（web_search / web_fetch / session_search / session_read / task / task_output / task_stop，以及同名覆盖 bash 加上 background 参数）、MCP（stdio 与 Streamable HTTP 服务器，配置整份加密保存在 `mcp-servers.bin`）。read/write/edit/bash 常驻不可关。
 

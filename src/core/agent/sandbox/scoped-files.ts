@@ -30,12 +30,12 @@ type FileRequest = {
   newText?: string;
   pattern?: string;
 };
-type Action = Exclude<ScopedFileOperation['action'], 'stat' | 'create' | 'read'>;
+type Action = Exclude<ScopedFileOperation['action'], 'stat' | 'create' | 'read' | 'instructions'>;
 
 const virtualRoot = /^\/(privacy|share|project|command-output)(?:\/|$)/;
 const commandOutputPath = /^\/command-output\/([a-f0-9-]{36}\.log)$/;
 export const windowsDevice = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i;
-const sensitiveName =
+export const sensitiveName =
   /^(?:\.git|git~\d+|\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.config|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.password-store|\.vault-token|\.env(?:\..*)?|\.delion-bot|appdata|\$recycle\.bin|system volume information|ntuser\.dat(?:[.{].*)?|delion-command[-.].*|.*\.(?:key|pem|pfx|p12|kdbx))$/i;
 
 function absoluteLocalPath(input: string) {
@@ -141,6 +141,59 @@ export async function scopedProjectInstructions(project: ScopedDirectory) {
   return [];
 }
 
+export type CheckProjectInstructions = (paths: string[], signal: AbortSignal) => Promise<void>;
+
+export function projectInstructionGate(project: ScopedDirectory) {
+  const ready = new Map<string, string>();
+  const pending = new Map<string, string>();
+  return {
+    async check(paths: string[], signal: AbortSignal) {
+      const keys = new Set<string>();
+      for (let input of paths) {
+        if (!project.remote && absoluteLocalPath(input)) {
+          try {
+            input = realpathSync(input);
+          } catch {}
+          const key = relative(project.host, input);
+          if (isAbsolute(key) || key === '..' || key.startsWith(`..${sep}`)) continue;
+          input = `/project/${key}`;
+        }
+        let target: ReturnType<typeof targetPath>;
+        try {
+          target = targetPath(input, [project]);
+        } catch {
+          continue;
+        }
+        if (target.key !== '.') keys.add(target.key);
+      }
+      let changed = false;
+      for (const key of keys) {
+        const { instructions = [], error } = await runFileAction(
+          project,
+          { action: 'instructions', path: key },
+          signal,
+        );
+        if (error) throw new Error(error);
+        for (const { path, content } of instructions) {
+          const visible = `/project/${path}`;
+          if (ready.get(visible) === content) continue;
+          pending.set(visible, content);
+          changed = true;
+        }
+      }
+      if (changed)
+        throw new Error(
+          'Project instructions for this path have been loaded. Apply them and retry the operation.',
+        );
+    },
+    context() {
+      for (const [path, content] of pending) ready.set(path, content);
+      pending.clear();
+      return [...ready].map(([path, content]) => ({ path, content }));
+    },
+  };
+}
+
 function targetPath(input: string, directories: ScopedDirectory[]) {
   const path = input.replaceAll('\\', '/');
   const match = virtualRoot.exec(path);
@@ -155,7 +208,7 @@ function targetPath(input: string, directories: ScopedDirectory[]) {
         segment === '..' ||
         /[:<>|?*"\p{Cc}\p{Cf}]/u.test(segment) ||
         /[. ]$/.test(segment) ||
-        /^\.git$|^git~\d+$/i.test(segment) ||
+        sensitiveName.test(segment) ||
         windowsDevice.test(segment),
     )
   )
@@ -225,18 +278,21 @@ async function runFileAction(
   );
 }
 
-function runLocalFileAction(
+export function scopedFileBroker() {
+  return join(
+    hostPorts().paths.bundled('scopedfs'),
+    process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs',
+  );
+}
+
+export function runLocalFileAction(
   directory: string,
   request: ScopedFileOperation,
   signal: AbortSignal,
 ): Promise<ScopedFileResponse> {
-  const binary = join(
-    hostPorts().paths.bundled('scopedfs'),
-    process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs',
-  );
   return new Promise((resolve) => {
     const child = execFile(
-      binary,
+      scopedFileBroker(),
       [directory],
       { env: {}, windowsHide: true, signal, timeout: 10_000, maxBuffer: 8 * 1024 * 1024 },
       (error, output) => {
@@ -275,7 +331,7 @@ export async function readScopedReference(
 
 export type CommandInspection = Pick<
   ScopedFileOperation,
-  'pattern' | 'glob' | 'maxDepth' | 'filesOnly' | 'skipHidden' | 'limit'
+  'pattern' | 'glob' | 'maxDepth' | 'filesOnly' | 'skipHidden' | 'limit' | 'byteOffset'
 > & { action: 'read' | 'ls' | 'find' | 'grep' };
 
 export function inspectCommandPath(
@@ -442,7 +498,10 @@ async function externalChange(
   return result.error ? textResult(result.error, true) : textResult(path);
 }
 
-export function downloadTool(meta: SessionRow): ToolDefinition | null {
+export function downloadTool(
+  meta: SessionRow,
+  checkInstructions?: CheckProjectInstructions,
+): ToolDefinition | null {
   const automatic = executionMode(meta) === 'auto-approval';
   const directories = scopedDirectories(meta);
   if (!directories.length) return null;
@@ -481,6 +540,7 @@ export function downloadTool(meta: SessionRow): ToolDefinition | null {
         ...(signal ? [signal] : []),
         AbortSignal.timeout(15_000),
       ]);
+      await checkInstructions?.([input.path], cancellation);
       try {
         const options: RequestInit = {
           credentials: 'omit',
@@ -544,6 +604,7 @@ export function downloadTool(meta: SessionRow): ToolDefinition | null {
 export function scopedFileTools(
   meta: SessionRow,
   pi: Awaited<ReturnType<typeof loadPi>>,
+  checkInstructions?: CheckProjectInstructions,
 ): ToolDefinition[] {
   const mode = executionMode(meta);
   const owner = ownerRow(meta);
@@ -621,20 +682,23 @@ export function scopedFileTools(
         } catch {
           return textResult('This session has no such command output file.', true);
         }
-      } else if (directories.length && !directories[0]?.remote && absoluteLocalPath(params.path)) {
-        result = await externalRead(params.path, 'read', limit, cancellation, range);
       } else {
-        let target: ReturnType<typeof targetPath>;
-        try {
-          target = targetPath(params.path, directories);
-        } catch {
-          return textResult('The path is outside the chat directories.', true);
+        await checkInstructions?.([params.path], cancellation);
+        if (directories.length && !directories[0]?.remote && absoluteLocalPath(params.path)) {
+          result = await externalRead(params.path, 'read', limit, cancellation, range);
+        } else {
+          let target: ReturnType<typeof targetPath>;
+          try {
+            target = targetPath(params.path, directories);
+          } catch {
+            return textResult('The path is outside the chat directories.', true);
+          }
+          result = await runFileAction(
+            target.root,
+            { action: 'read', path: target.key, limit, ...range },
+            cancellation,
+          );
         }
-        result = await runFileAction(
-          target.root,
-          { action: 'read', path: target.key, limit, ...range },
-          cancellation,
-        );
       }
       if (result.error) return textResult(result.error, true);
       if (image) {
@@ -663,6 +727,7 @@ export function scopedFileTools(
     async execute(_id, params: FileRequest, signal) {
       const cancellation = signal ?? new AbortController().signal;
       if (cancellation.aborted) return textResult('The operation was cancelled.', true);
+      await checkInstructions?.([params.path ?? '.'], cancellation);
       if (
         params.path &&
         !directories[0]?.remote &&

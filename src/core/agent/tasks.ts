@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import {
   createWriteStream,
   mkdirSync,
@@ -56,7 +55,6 @@ const tasks = new Map<string, BackgroundTask>();
 const TAIL_CHARS = 4000;
 const NOTICE_LINES = 20;
 const OUTPUT_LIMIT = 50 * 1024;
-const EXIT_GRACE_MS = 100;
 
 let logDirectory: string | undefined;
 function logDir() {
@@ -195,74 +193,6 @@ export function localBash(
         error: message.startsWith('timeout:') ? `Timed out (${options.timeout}s).` : message,
       };
     }
-  };
-}
-
-export function localCmd(cwd: string, verifiedRead: boolean, env?: NodeJS.ProcessEnv): BashRunner {
-  const system = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32');
-  const args = ['/D', '/Q', '/S', ...(verifiedRead ? ['/V:OFF'] : []), '/C'];
-  return (command, { signal, timeout, onData }) => {
-    if (signal.aborted) return Promise.resolve({ status: 'stopped' });
-    const child = spawn(join(system, 'cmd.exe'), [...args, `"${command}"`], {
-      cwd,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-      windowsVerbatimArguments: true,
-      env,
-    });
-    let timedOut = false;
-    let aborted = false;
-    let finished = false;
-    const forward = (chunk: Buffer) => {
-      if (!finished) onData(chunk);
-    };
-    child.stdout?.on('data', forward);
-    child.stderr?.on('data', forward);
-    const stop = () => {
-      if (!child.pid) return;
-      const killer = spawn(join(system, 'taskkill.exe'), ['/F', '/T', '/PID', String(child.pid)], {
-        stdio: 'ignore',
-        windowsHide: true,
-      });
-      killer.once('error', () => {});
-    };
-    const onAbort = () => {
-      aborted = true;
-      stop();
-    };
-    signal.addEventListener('abort', onAbort, { once: true });
-    const timer = timeout
-      ? setTimeout(() => ((timedOut = true), stop()), timeout * 1000)
-      : undefined;
-    return new Promise<TaskOutcome>((resolve) => {
-      let exitCode: number | null = null;
-      let idle: NodeJS.Timeout | undefined;
-      const finish = (outcome?: TaskOutcome) => {
-        if (finished) return;
-        finished = true;
-        clearTimeout(timer);
-        clearTimeout(idle);
-        signal.removeEventListener('abort', onAbort);
-        child.stdout?.destroy();
-        child.stderr?.destroy();
-        if (outcome) resolve(outcome);
-        else if (timedOut) resolve({ status: 'failed', error: `超时（${timeout} 秒）` });
-        else if (aborted) resolve({ status: 'stopped', exitCode });
-        else resolve({ status: exitCode === 0 ? 'completed' : 'failed', exitCode });
-      };
-      const settle = () => {
-        clearTimeout(idle);
-        idle = setTimeout(() => finish(), EXIT_GRACE_MS);
-      };
-      child.once('error', (error) => finish({ status: 'failed', error: error.message }));
-      child.once('exit', (code) => {
-        exitCode = code;
-        settle();
-        child.stdout?.on('data', settle);
-        child.stderr?.on('data', settle);
-      });
-      child.once('close', () => finish());
-    });
   };
 }
 

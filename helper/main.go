@@ -25,7 +25,7 @@ import (
 
 const (
 	protocolVersion = 2
-	helperVersion   = "0.3.7"
+	helperVersion   = "0.3.8"
 	idleTick        = 10 * time.Second
 	minTokenLength  = 16
 )
@@ -35,8 +35,7 @@ type server struct {
 	idle   time.Duration
 	logger *log.Logger
 	http   *http.Server
-	// bound：自己监听的端口。端口发现要把它从清单里排除（用户要预览的是别的服务）。
-	bound int
+	bound  int
 
 	watch *watchHub
 
