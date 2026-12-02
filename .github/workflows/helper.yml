@@ -51,7 +51,9 @@ jobs:
           DELION_REQUIRE_LINUX_SANDBOX_TEST: '1'
         run: go test -count=1 -timeout=2m ./...
       - name: Build helper
-        run: node scripts/build-helper.ts --all
+        env:
+          HELPER_ARCH: ${{ matrix.arch }}
+        run: node scripts/build-helper.ts --arch "$HELPER_ARCH"
       - name: Smoke test helper executable
         env:
           HELPER_ARCH: ${{ matrix.arch }}

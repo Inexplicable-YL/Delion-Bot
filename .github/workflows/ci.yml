@@ -25,6 +25,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
+      workflows: ${{ steps.filter.outputs.workflows }}
       app: ${{ steps.filter.outputs.app == 'true' || steps.filter.outputs.common == 'true' || steps.filter.outputs.windows == 'true' || steps.filter.outputs.helper == 'true' }}
       helper: ${{ steps.filter.outputs.helper == 'true' || steps.filter.outputs.common == 'true' }}
       windows: ${{ steps.filter.outputs.common == 'true' || steps.filter.outputs.runtime == 'true' || steps.filter.outputs.helper == 'true' || steps.filter.outputs.windows == 'true' }}
@@ -40,6 +41,9 @@ jobs:
         with:
           base: ${{ github.event_name == 'push' && github.ref || '' }}
           filters: |
+            workflows:
+              - '.github/workflows/**'
+              - '.github/dependabot.yml'
             app:
               - 'src/**'
               - 'test/**'
@@ -54,6 +58,9 @@ jobs:
               - 'oxlint.config.*'
               - '.prettierignore'
               - '.prettierrc*'
+              - 'eslint.config.*'
+              - 'eslint-suppressions.json'
+              - 'skills-lock.json'
               - 'vitest*.config.*'
               - 'tsconfig*.json'
             common:
@@ -97,6 +104,9 @@ jobs:
   quality:
     needs: changes
     uses: ./.github/workflows/quality.yml
+    with:
+      workflows: ${{ needs.changes.outputs.workflows == 'true' }}
+      app: ${{ needs.changes.outputs.app == 'true' }}
 
   test:
     needs: changes

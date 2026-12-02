@@ -299,15 +299,15 @@ pnpm test
 
 CI 在 PR 创建、提交更新、重新打开、编辑及推送到 `main` 时运行。
 
-| Workflow              | 职责                                                         |
-| --------------------- | ------------------------------------------------------------ |
-| `quality.yml`         | 格式检查，按需执行 lint、模块依赖判环、类型检查与 actionlint |
-| `test.yml`            | Windows 应用构建与单元测试（含覆盖率摘要），上传 out 产物    |
-| `helper.yml`          | Go vet/test、双架构构建，供 CI 与 Release 共用               |
-| `desktop-windows.yml` | Windows 冒烟、目录包与安装包验证                             |
-| `desktop-macos.yml`   | macOS 冒烟、目录包与安装包验证                               |
+| Workflow              | 职责                                                                                                                  |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `quality.yml`         | 格式与拼写检查；应用改动另跑 lint、ESLint、命名、模块判环、依赖审计与类型检查；workflow 改动另跑 zizmor 与 actionlint |
+| `test.yml`            | Windows 应用构建与单元测试（含覆盖率摘要），上传 out 产物                                                             |
+| `helper.yml`          | Go vet/test、双架构构建，供 CI 与 Release 共用                                                                        |
+| `desktop-windows.yml` | Windows 冒烟、目录包与安装包验证                                                                                      |
+| `desktop-macos.yml`   | macOS 冒烟、目录包与安装包验证                                                                                        |
 
-- 分流按改动路径：纯文档不构建应用，workflow 改动额外跑 actionlint，应用源码与内置 Markdown 资源触发完整检查。精确规则以 `ci.yml` 的 filters 为准。
+- 分流按改动路径：纯文档不构建应用，workflow 改动额外跑 zizmor 与 actionlint，应用源码与内置 Markdown 资源触发完整检查。精确规则以 `ci.yml` 的 filters 为准。
 - 类型检查由 quality 执行一次；Windows 与 macOS 用 `build:bundle` 构建并分别运行测试，Windows 打包复用 test 的 out 产物。本地 `build`、`check` 与打包命令仍包含类型检查。
 - 普通 CI 缓存 pnpm store，依赖安装仍使用 `--frozen-lockfile`；发布任务不使用依赖缓存。
 - helper 被选中时平台任务必须等它成功并下载当次产物；**不能因为 helper 合理跳过就跳过平台任务**。

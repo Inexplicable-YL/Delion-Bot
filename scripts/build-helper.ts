@@ -6,12 +6,20 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = join(root, 'vendor', 'delion-helper');
-const targets = process.argv.includes('--all')
-  ? [
-      ['linux', 'amd64'],
-      ['linux', 'arm64'],
-    ]
-  : [['linux', 'amd64']];
+const archFlag = process.argv.indexOf('--arch') + 1;
+const arch = archFlag > 0 ? process.argv[archFlag] : null;
+if (arch && arch !== 'amd64' && arch !== 'arm64') {
+  console.error(`未知架构：${arch}；只支持 amd64 与 arm64。`);
+  process.exit(1);
+}
+const targets = arch
+  ? [['linux', arch]]
+  : process.argv.includes('--all')
+    ? [
+        ['linux', 'amd64'],
+        ['linux', 'arm64'],
+      ]
+    : [['linux', 'amd64']];
 
 const probe = spawnSync('go', ['version'], { encoding: 'utf8' });
 if (probe.status !== 0) {

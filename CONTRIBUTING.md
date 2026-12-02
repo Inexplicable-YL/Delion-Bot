@@ -41,7 +41,7 @@
 | Node.js         | `.node-version`                    | 总是                     |
 | pnpm            | `package.json` 的 `packageManager` | 总是                     |
 | Git for Windows | 不固定                             | Windows 上 Agent 的 Bash |
-| Go              | `go.mod` 声明 1.22，CI 固定 1.27.2 | 只在改动 `helper/` 时    |
+| Go              | `go.mod` 声明 1.25，CI 固定 1.27.2 | 只在改动 `helper/` 时    |
 
 CI 使用上述固定版本，本地推荐与 CI 一致。`package.json` 的 `engines` 声明兼容范围，`engineStrict` 拒绝范围之外的版本。
 

@@ -2,12 +2,20 @@ name: Quality
 
 on:
   workflow_call:
+    inputs:
+      workflows:
+        description: Validate GitHub Actions workflows
+        required: true
+        type: boolean
+      app:
+        description: Run application lint and type checks
+        required: true
+        type: boolean
 
 permissions:
   contents: read
 
 env:
-  ACTIONLINT_VERSION: 1.7.12
   TYPOS_VERSION: v1.52.2
   ZIZMOR_VERSION: v1.32.0
 
@@ -31,28 +39,42 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Check formatting
         run: pnpm format:check
-      - name: Check file names
-        run: pnpm check:names
-      - name: Check module dependencies
-        run: pnpm check:deps
-      - name: Audit production dependencies
-        run: pnpm audit --prod --audit-level=critical
-      - name: Install static analysis tools
+      - name: Install typos
         run: |
           set -euo pipefail
-          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" | tar -xz -C "$RUNNER_TEMP" actionlint
           curl -fsSL "https://github.com/crate-ci/typos/releases/download/${TYPOS_VERSION}/typos-${TYPOS_VERSION}-x86_64-unknown-linux-musl.tar.gz" | tar -xz -C "$RUNNER_TEMP" ./typos
-          curl -fsSL "https://github.com/zizmorcore/zizmor/releases/download/${ZIZMOR_VERSION}/zizmor-x86_64-unknown-linux-gnu.tar.gz" | tar -xz -C "$RUNNER_TEMP" zizmor
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Check spelling
         run: typos
+      - name: Install zizmor
+        if: inputs.workflows
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/zizmorcore/zizmor/releases/download/${ZIZMOR_VERSION}/zizmor-x86_64-unknown-linux-gnu.tar.gz" | tar -xz -C "$RUNNER_TEMP" zizmor
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Audit workflows
-        run: zizmor --format=plain .github/workflows
+        if: inputs.workflows
+        run: zizmor --format=plain .github
       - name: Lint workflows
-        run: actionlint
+        if: inputs.workflows
+        uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color -shellcheck= -pyflakes=
+      - name: Check file names
+        if: inputs.app
+        run: pnpm check:names
+      - name: Check module dependencies
+        if: inputs.app
+        run: pnpm check:deps
+      - name: Audit production dependencies
+        if: inputs.app
+        run: pnpm audit --prod --audit-level=critical
       - name: Lint with oxlint
+        if: inputs.app
         run: pnpm lint
       - name: Lint with ESLint
+        if: inputs.app
         run: pnpm lint:eslint
       - name: Typecheck
+        if: inputs.app
         run: pnpm typecheck

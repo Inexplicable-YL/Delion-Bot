@@ -10,7 +10,7 @@ PR 标题使用英文，并遵循 Conventional Commits，例如：fix(chat): sto
 
 ## 验证
 
-- [ ] `pnpm check` 通过（format:check / lint / lint:eslint / check:names / build / test）
+- [ ] `pnpm check` 通过（format:check / lint / lint:eslint / check:names / check:deps / build / test）
 - [ ] 已完成与改动相关的冒烟或真机测试；未执行时在下方写明原因与影响
 
 <!-- 列出实际执行的命令与结果；未执行的检查不要标记为通过，平台相关问题注明验证过的平台。 -->
