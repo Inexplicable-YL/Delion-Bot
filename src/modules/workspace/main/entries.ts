@@ -1,9 +1,11 @@
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
+  closeSync,
   constants,
   copyFileSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
   renameSync,
   statSync,
@@ -207,9 +209,7 @@ export function updateWorkspaceEntry(id: string, input: unknown): WorkspaceEntry
       .run(JSON.stringify(move));
     try {
       const noteText =
-        current.kind === 'file' && localFileFormat(from) === 'markdown'
-          ? readFileSync(from, 'utf8')
-          : null;
+        current.kind === 'file' && localFileFormat(from) === 'markdown' ? readNoteText(from) : null;
       if (from !== to)
         userFileWrite(
           [from, to],
@@ -272,6 +272,15 @@ export function importWorkspaceFiles(parentId: string | null, paths: string[]): 
     for (const item of imported)
       if (existsSync(item.path)) userFileWrite([item.path], () => unlinkSync(item.path));
     throw error;
+  }
+}
+
+function readNoteText(path: string): string {
+  const fd = openSync(path, 'r');
+  try {
+    return readFileSync(fd, 'utf8');
+  } finally {
+    closeSync(fd);
   }
 }
 

@@ -1,9 +1,12 @@
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import {
+  closeSync,
   constants,
   copyFileSync,
   existsSync,
+  fstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
   statSync,
   writeFileSync,
@@ -133,14 +136,23 @@ export async function readWorkspaceEntry(id: string): Promise<DocumentContent> {
       office: exported ? { export: exported } : undefined,
     };
   }
-  if (stats.size > IMAGE_READ_MAX_BYTES) throw new Error('图片较大，请在外部应用中打开');
   return {
     title: item.name,
     format,
-    bytes: new Uint8Array(readFileSync(path)),
+    bytes: readImage(path),
     mime: imageMimeOf(path),
     revision: version,
   };
+}
+
+function readImage(path: string): Uint8Array {
+  const fd = openSync(path, 'r');
+  try {
+    if (fstatSync(fd).size > IMAGE_READ_MAX_BYTES) throw new Error('图片较大，请在外部应用中打开');
+    return new Uint8Array(readFileSync(fd));
+  } finally {
+    closeSync(fd);
+  }
 }
 
 export function saveWorkspaceNote(

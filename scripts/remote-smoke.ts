@@ -12,6 +12,7 @@ import { registerAgentIpc } from '../src/app/main/agent-ipc';
 import { remoteBackend } from '../src/core/remote/operations';
 import { exec, probeRemote } from '../src/core/remote/transport';
 import { registerPreviewProtocol, registerPreviewScheme } from '../src/modules/workspace';
+import { remoteReferences } from '../src/modules/remotes';
 
 const host = process.env.DELION_REMOTE_HOST;
 if (!host) {
@@ -215,9 +216,7 @@ app
     assert.ok(!dirMenu.includes('新建文件夹'), `远端目录菜单不该出现本地动作：${dirMenu}`);
     await evaluate(closeMenu);
 
-    const references = await evaluate(
-      `(async () => (await window.delionBot.bridge.invoke('remotes:references', ${JSON.stringify(entry.id)})).map(r => r.title ?? r.key))()`,
-    );
+    const references = (await remoteReferences(entry.id)).map((item) => item.title);
     assert.ok(references.includes('a b.txt'), `@ 候选缺少远端文件：${JSON.stringify(references)}`);
     assert.ok(
       references.includes('sub/nested.md'),

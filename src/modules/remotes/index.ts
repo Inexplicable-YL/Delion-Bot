@@ -35,7 +35,7 @@ export { registerRemoteProjectCleanup } from './main/api';
 export { remoteById, remoteJoin, targetOf, withinRemoteRoot } from './main/api';
 export { readRemoteDocument, remoteDocumentMime } from './main/documents';
 export { importRemoteProject, projectsPort, remoteProjectOf } from './main/projects';
-export { remotePathIn, remoteTargetOf } from './main/project-files';
+export { remotePathIn, remoteReferences, remoteTargetOf } from './main/project-files';
 export {
   closeAllPortTunnels,
   closeRemotePort,
