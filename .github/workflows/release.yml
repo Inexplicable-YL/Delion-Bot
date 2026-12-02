@@ -31,15 +31,15 @@ jobs:
     env:
       DELION_REMOTE_HOST: ''
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.prepare.outputs.sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: helper-linux-amd64
           path: vendor/delion-helper
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: helper-linux-arm64
           path: vendor/delion-helper
@@ -115,7 +115,7 @@ jobs:
           cd dist
           shasum -a 256 Delion-Bot-*-mac-arm64.dmg Delion-Bot-*-mac-arm64.zip > SHA256SUMS-mac-arm64
           git rev-parse HEAD > source-commit-mac-arm64.txt
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: installer-mac-arm64
           path: |
@@ -136,7 +136,7 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
       sha: ${{ steps.version.outputs.sha }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ inputs.tag || github.ref_name }}
           fetch-depth: 0
@@ -194,15 +194,15 @@ jobs:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       DELION_REMOTE_HOST: ''
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.prepare.outputs.sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: helper-linux-amd64
           path: vendor/delion-helper
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: helper-linux-arm64
           path: vendor/delion-helper
@@ -245,7 +245,7 @@ jobs:
         env:
           PACKAGED_EXECUTABLE: 'dist/win-unpacked/Delion Bot.exe'
         run: '"$PACKAGED_EXECUTABLE" --smoke-test'
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: installer-win-x64
           path: |
@@ -264,16 +264,16 @@ jobs:
       GH_REPO: ${{ github.repository }}
       RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.prepare.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: installer-win-x64
           path: installers
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: installer-mac-arm64
           path: installers-macos
