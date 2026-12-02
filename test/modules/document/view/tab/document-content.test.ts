@@ -28,7 +28,7 @@ const entry = (over: Partial<WorkspaceEntry> & { id: string }): WorkspaceEntry =
 
 function install() {
   invoke.mockImplementation(async (channel: string) => {
-    if (channel === 'workspace:read') return content;
+    if (channel === 'document:read') return content;
     if (channel === 'workspace:readRemoteDocument') return { ...content, title: 'remote' };
     return null;
   });
@@ -49,7 +49,7 @@ describe('统一的内容读取', () => {
     const entries = [entry({ id: 'file-1' })];
     const loaded = await readDocument({ entryId: 'file-1' }, entries);
 
-    expect(call).toHaveBeenCalledWith('workspace:read', 'file-1');
+    expect(call).toHaveBeenCalledWith('document:read', 'file-1');
     expect(loaded).toMatchObject({ watchesDisk: true });
     expect(loaded.entry?.id).toBe('file-1');
   });
@@ -70,7 +70,7 @@ describe('统一的内容读取', () => {
     const call = install();
     await readDocument({ entryId: 'gone' }, []);
 
-    expect(call).toHaveBeenCalledWith('workspace:read', 'gone');
+    expect(call).toHaveBeenCalledWith('document:read', 'gone');
   });
 
   it('store 里已经有条目时与传入的条目等价', async () => {

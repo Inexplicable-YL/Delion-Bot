@@ -24,6 +24,7 @@ import {
   type DocumentHost,
 } from '../../../modules/document/view';
 import {
+  documentClient,
   documentTabId,
   parseDocumentTabId,
   readDocument,
@@ -247,7 +248,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
         currentContainerOf(useTreeState.getState().selected ?? activeDocKey, rootId),
         value,
       ),
-    readHtmlAsset: (documentId, path) => workspaceClient.readHtmlAsset({ documentId, path }),
+    readHtmlAsset: (documentId, path) => documentClient.readHtmlAsset({ documentId, path }),
     loadDocument: async (tabKey: TabId): Promise<LoadedDocument> => {
       const target = parseDocumentTabId(tabKey);
       if (!target) throw new Error('无效的文档标签');

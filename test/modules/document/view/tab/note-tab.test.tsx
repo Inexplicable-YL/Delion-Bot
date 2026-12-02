@@ -11,8 +11,8 @@ const { read, delion } = vi.hoisted(() => {
   const delion = {
     bridge: {
       invoke: (channel: string, input: never) => {
-        if (channel === 'workspace:read') return read(input);
-        return Promise.resolve(channel === 'workspace:saveNote' ? 'r2' : null);
+        if (channel === 'document:read') return read(input);
+        return Promise.resolve(channel === 'document:saveNote' ? 'r2' : null);
       },
       subscribe: () => () => {},
     },

@@ -1,6 +1,7 @@
 import type { DocumentContent, WorkspaceEntry } from '../../../workspace/contract';
 import { parseRemoteNodeId } from '../../../workspace/contract';
 import { workspaceClient } from '../../../workspace/view';
+import { documentClient } from '../client';
 import type { DocumentTabTarget } from './tab-id';
 
 export interface ReadDocument {
@@ -23,7 +24,7 @@ export async function readDocument(
 
   const entry = entries.find((item) => item.id === target.entryId);
   return {
-    content: await workspaceClient.read(target.entryId),
+    content: await documentClient.read(target.entryId),
     entry,
     watchesDisk: entry?.kind === 'file',
   };

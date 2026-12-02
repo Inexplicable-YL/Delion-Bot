@@ -9,7 +9,6 @@ import { Button } from '../../../../ui/Button';
 import { useNow } from '../../../../ui/use-now';
 import { EmptyState } from '../../../../ui/EmptyState';
 import { showToast } from '../../../../ui/Toast';
-import { workspaceClient } from '../../../workspace/view';
 import type { OfficeExportEvent, OfficeExportProgress } from '../../contract';
 import type { OfficeExportInfo, ResourceRef } from '../../../workspace/contract';
 import { documentClient, onDocumentEvent } from '../client';
@@ -125,7 +124,7 @@ export function OfficePromptCard({ title, officeRef, onExported }: OfficePromptP
   );
   const openExternally = () => {
     if (!officeRef) return;
-    workspaceClient.openResourceFile(officeRef).catch((cause) =>
+    documentClient.openResourceFile(officeRef).catch((cause) =>
       showToast({
         variant: 'error',
         title: '打开失败',

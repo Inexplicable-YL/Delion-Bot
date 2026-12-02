@@ -1,6 +1,7 @@
 export { DocumentTab } from './tab/DocumentTab';
 export { documentTabId, parseDocumentTabId } from './tab/tab-id';
 export { readDocument } from './tab/document-content';
+export { documentClient, onDocumentEvent } from './client';
 export { DocumentHostProvider, type DocumentHost, type LoadedDocument } from './tab/DocumentHost';
 export { useDocumentDrafts } from './edit/drafts';
 export { useEditorSettings } from './viewers/editor-settings';

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { relocateWorkspacePath } from '../../../workspace/contract';
-import { useWorkspaceStore, workspaceClient } from '../../../workspace/view';
+import { useWorkspaceStore } from '../../../workspace/view';
+import { documentClient } from '../client';
 import { readDocument } from '../tab/document-content';
 import type { DocumentDraft } from '../tab/DocumentHost';
 import { errorMessage } from '../../../../core/protocol/contract';
@@ -168,7 +169,7 @@ export const useDocumentDrafts = create<Store>((set, get) => {
               : s.drafts,
           }));
           try {
-            const revision = await workspaceClient.saveNote({
+            const revision = await documentClient.saveNote({
               id: key,
               text,
               revision: draft.content.revision,

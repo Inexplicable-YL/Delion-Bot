@@ -20,7 +20,7 @@ function installDela(
   const readMock = vi.fn(read);
   const saveMock = vi.fn(saveNote);
   invoke.mockImplementation((channel: string, input: never) =>
-    channel === 'workspace:read' ? readMock(input) : saveMock(input),
+    channel === 'document:read' ? readMock(input) : saveMock(input),
   );
   return { readMock, saveMock };
 }

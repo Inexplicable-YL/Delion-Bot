@@ -14,7 +14,7 @@ import {
   registerRemoteProjectCleanup,
   remotePortsState,
 } from '../remotes';
-import { resourceRefSchema, workspaceContract } from './contract';
+import { workspaceContract } from './contract';
 import { registerSearchProvider } from '../search';
 import {
   chooseDirectory,
@@ -43,15 +43,12 @@ import {
   updateWorkspaceEntry,
 } from './main/entries';
 import { importRemoteProject } from './main/remote-projects';
-import { readWorkspaceEntry, saveNoteImage, saveWorkspaceNote } from './main/documents';
 import { workspaceRootDirectory } from './main/storage';
 import { loadWorkspaceLayout, saveWorkspaceLayout } from './main/layout';
-import { readHtmlAsset } from './main/html-assets';
 import { listLocalDirectory, localEntryAncestors, searchLocalWorkspace } from './main/local-tree';
 import { openProjectDirectory } from './main/project';
 import { chatSearch, projectSearch } from './main/search';
 import { resourceDomain, workspaceResourceResolver } from './main/read-resource';
-import { openResourceFile } from './main/resources';
 
 export {
   createWorkspaceEntry,
@@ -69,7 +66,14 @@ export {
 export { entry, entryLocalPath } from './main/entry';
 export { idSchema } from './main/fields';
 export { importRemoteProject, remoteProjectOf, workspaceProjects } from './main/remote-projects';
-export { readWorkspaceEntry, saveWorkspaceNote, workspaceFilePath } from './main/documents';
+export {
+  readWorkspaceEntry,
+  saveNoteImage,
+  saveWorkspaceNote,
+  workspaceFilePath,
+} from './main/documents';
+export { readHtmlAsset } from './main/html-assets';
+export { openResourceFile } from './main/resources';
 export {
   documentHint,
   readDocument,
@@ -113,12 +117,7 @@ export const workspaceModule = defineModule({
       await removeWorkspaceEntry(id);
       invalidateSessions();
     },
-    read: readWorkspaceEntry,
-    readHtmlAsset: ({ documentId, path }) => readHtmlAsset(documentId, path),
-    saveNote: ({ id, text, revision, undoRedo }) => saveWorkspaceNote(id, text, revision, undoRedo),
-    saveNoteImage: ({ id, name, bytes }) => saveNoteImage(id, name, bytes),
     openProjectDirectory: ({ id, target }) => openProjectDirectory(id, target),
-    openResourceFile: (ref) => openResourceFile(resourceRefSchema.parse(ref)),
     importFiles: async (parentId) => {
       const paths = await pickImportFiles();
       if (paths.length) importWorkspaceFiles(parentId, paths);
