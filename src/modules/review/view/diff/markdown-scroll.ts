@@ -1,4 +1,4 @@
-import type { ChangeDirection } from './review-diff-renderer';
+export type ChangeDirection = 'previous' | 'next';
 
 export function synchronizeMarkdownScroll(container: HTMLElement) {
   const [before, after] = container.querySelectorAll<HTMLElement>('[data-markdown-pane]');

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, type ReactNode } from 'react';
+import { act } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -26,9 +26,8 @@ import { ProjectChanges } from '../../../../../src/modules/review/view/timeline/
 import { ReviewTab } from '../../../../../src/modules/review/view/tab/ReviewTab';
 import { reviewTabId } from '../../../../../src/modules/review/view/tab/tab-id';
 
-vi.mock('../../../../../src/modules/review/view/diff/PierreDiff', () => ({
-  DiffScroller: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  PatchDiffView: () => null,
+vi.mock('../../../../../src/modules/review/view/diff/MergeDiff', () => ({
+  MergeDiff: () => null,
 }));
 
 const projectId = '0197d5a2-7b1e-7cc2-9f3a-5e6d1c2b3a4d';

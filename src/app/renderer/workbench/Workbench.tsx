@@ -30,7 +30,8 @@ export function Workbench({
       const { root, focus } = useWorkbenchLayout.getState();
       const group = findGroup(root, focus);
       const active = group?.active;
-      if (!group || !active || kindOf(active) !== 'document') return;
+      const kind = active && kindOf(active);
+      if (!group || !active || (kind !== 'document' && kind !== 'review')) return;
       event.preventDefault();
       useFindStore.getState().show(findKeyOf(group.id, active));
       return;

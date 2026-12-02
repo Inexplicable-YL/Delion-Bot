@@ -4,8 +4,15 @@ import {
   ArrowDownIcon,
   ArrowsUpDownIcon,
   ArrowUpIcon,
+  ArrowUturnLeftIcon,
+  ArrowUturnRightIcon,
   ChevronDownIcon,
+  DocumentDuplicateIcon,
 } from '@heroicons/react/24/outline';
+import { redo, undo } from '@codemirror/commands';
+import { goToNextChunk, goToPreviousChunk } from '@codemirror/merge';
+import type { EditorView } from '@codemirror/view';
+import { createTwoFilesPatch } from 'diff';
 import type { TabId } from '../../../../core/protocol/workbench';
 import { Button } from '../../../../ui/Button';
 import {
@@ -18,16 +25,34 @@ import {
 import {
   DocumentToolbar,
   DocumentToolbarButton,
+  DocumentToolbarDivider,
   type DocumentMode,
 } from '../../../../ui/DocumentToolbar';
 import { Resizer } from '../../../../ui/Resizer';
 import { Spinner } from '../../../../ui/Spinner';
-import { CodeScrollbar, CodeViewer, ImagePreview } from '../../../document/view';
+import { showToast } from '../../../../ui/Toast';
+import {
+  CodeScrollbar,
+  CodeViewer,
+  documentFind,
+  findKeyOf,
+  ImagePreview,
+  useDocumentDrafts,
+  useFindStore,
+} from '../../../document/view';
+import {
+  isChatStoragePath,
+  storageJoin,
+  useWorkspaceStore,
+  workspaceClient,
+} from '../../../workspace/view';
 import type { FileChangeDetail } from '../../../../core/protocol/agent';
 import { imageMimeOf, isTextContent } from '../../../../core/protocol/files';
 import { agentClient, reviewClient } from '../client';
 import { Centered } from '../Centered';
+import { projectChangesQuery } from '../queries';
 import { CommitReview } from '../timeline/CommitReview';
+import { chatStoragePath } from './chat-storage-path';
 import {
   isTimelineReview,
   parseReviewTabId,
@@ -35,25 +60,32 @@ import {
   type TimelineReviewTarget,
 } from './tab-id';
 import { basenameOf, STATUS_TEXT } from '../file-paths';
-import { DiffScroller, PatchDiffView } from '../diff/PierreDiff';
-import type { ChangeDirection, ReviewDiffRenderer } from '../diff/review-diff-renderer';
-import type { synchronizeMarkdownScroll } from '../diff/markdown-scroll';
+import { MergeDiff, type DiffEditorState } from '../diff/MergeDiff';
+import type { ChangeDirection, synchronizeMarkdownScroll } from '../diff/markdown-scroll';
 import { errorMessage } from '../../../../core/protocol/contract';
 
-export function ReviewTab({ tabId }: { tabId: TabId; groupId: string }) {
+export function ReviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const target = parseReviewTabId(tabId);
+  const findKey = findKeyOf(groupId, tabId);
   if (target?.kind === 'uncommitted')
-    return <UncommittedFileReview projectId={target.projectId} path={target.path} />;
+    return (
+      <UncommittedFileReview findKey={findKey} projectId={target.projectId} path={target.path} />
+    );
   if (target?.kind === 'turn')
     return (
-      <TurnFileReview path={target.path} sessionId={target.sessionId} turnId={target.turnId} />
+      <TurnFileReview
+        findKey={findKey}
+        path={target.path}
+        sessionId={target.sessionId}
+        turnId={target.turnId}
+      />
     );
   if (target?.kind === 'snapshot') return <SnapshotFileReview target={target} />;
-  if (isTimelineReview(target)) return <TimelineFileReview target={target} />;
+  if (isTimelineReview(target)) return <TimelineFileReview findKey={findKey} target={target} />;
   if (target?.kind === 'project-snapshot') return <ProjectSnapshotReview target={target} />;
   if (target?.kind === 'commit')
     return <CommitReview hash={target.hash} projectId={target.projectId} />;
-  if (target) return <ProjectFileReview target={target} />;
+  if (target) return <ProjectFileReview findKey={findKey} target={target} />;
   return (
     <Shell>
       <Centered>无效的审阅标签</Centered>
@@ -65,10 +97,12 @@ function TurnFileReview({
   sessionId,
   turnId,
   path,
+  findKey,
 }: {
   sessionId: string;
   turnId: string;
   path: string;
+  findKey: string;
 }) {
   const {
     data: detail,
@@ -80,15 +114,26 @@ function TurnFileReview({
     staleTime: Infinity,
   });
 
-  return <FileReview detail={detail} error={error} onReload={() => void refetch()} />;
+  return (
+    <FileReview
+      currentFile={null}
+      detail={detail}
+      error={error}
+      findKey={findKey}
+      onReload={() => void refetch()}
+    />
+  );
 }
 
 function TimelineFileReview({
   target,
+  findKey,
 }: {
   target: Exclude<TimelineReviewTarget, { kind: 'snapshot' }>;
+  findKey: string;
 }) {
   const { path, sessionId } = target;
+  const directory = useWorkspaceStore((state) => state.workspace.directory);
   const {
     data: detail,
     error,
@@ -113,7 +158,19 @@ function TimelineFileReview({
     staleTime: target.kind === 'comparison' && target.toEventId === null ? 0 : Infinity,
   });
 
-  return <FileReview detail={detail} error={error} onReload={() => void refetch()} />;
+  return (
+    <FileReview
+      currentFile={
+        target.kind === 'comparison' && target.toEventId === null
+          ? chatStoragePath(directory, sessionId, path)
+          : null
+      }
+      detail={detail}
+      error={error}
+      findKey={findKey}
+      onReload={() => void refetch()}
+    />
+  );
 }
 
 function SnapshotFileReview({
@@ -132,8 +189,10 @@ function SnapshotFileReview({
 
 function ProjectFileReview({
   target,
+  findKey,
 }: {
   target: Exclude<ProjectTimelineReviewTarget, { kind: 'project-snapshot' }>;
+  findKey: string;
 }) {
   const {
     data: detail,
@@ -166,7 +225,15 @@ function ProjectFileReview({
     },
     staleTime: target.kind === 'project-comparison' && target.to === null ? 0 : Infinity,
   });
-  return <FileReview detail={detail} error={error} onReload={() => void refetch()} />;
+  return (
+    <FileReview
+      currentFile={target.kind === 'project-comparison' && target.to === null ? target.path : null}
+      detail={detail}
+      error={error}
+      findKey={findKey}
+      onReload={() => void refetch()}
+    />
+  );
 }
 
 function ProjectSnapshotReview({
@@ -198,8 +265,7 @@ function SnapshotReview({
   path: string;
   root: boolean;
 }) {
-  if (!data || error)
-    return <FileReview detail={undefined} error={error} onReload={() => void refetch()} />;
+  if (!data || error) return <LoadState error={error} onReload={() => void refetch()} />;
   const { bytes, exists } = data;
   const mime = imageMimeOf(path);
   const name = basenameOf(path);
@@ -232,7 +298,15 @@ function SnapshotReview({
   );
 }
 
-function UncommittedFileReview({ projectId, path }: { projectId: string; path: string }) {
+function UncommittedFileReview({
+  projectId,
+  path,
+  findKey,
+}: {
+  projectId: string;
+  path: string;
+  findKey: string;
+}) {
   const {
     data: detail,
     error,
@@ -242,7 +316,140 @@ function UncommittedFileReview({ projectId, path }: { projectId: string; path: s
     queryFn: () => reviewClient.readUncommittedFileChange({ projectId, path }),
     gcTime: 0,
   });
-  return <FileReview detail={detail} error={error} onReload={() => void refetch()} />;
+  const { data: cwd } = useQuery({
+    ...projectChangesQuery(projectId),
+    select: (summary) => summary.cwd,
+  });
+  return (
+    <FileReview
+      currentFile={cwd ? storageJoin(cwd, ...path.split('/')) : null}
+      detail={detail}
+      error={error}
+      findKey={findKey}
+      onReload={() => void refetch()}
+    />
+  );
+}
+
+function LoadState({ error, onReload }: { error: Error | null; onReload: () => void }) {
+  return (
+    <Shell>
+      {error ? (
+        <Centered role="alert">
+          <div className="min-w-0 text-left">
+            <p className="break-words">{errorMessage(error)}</p>
+            <Button variant="ghost" onClick={onReload}>
+              重试
+            </Button>
+          </div>
+        </Centered>
+      ) : (
+        <Centered role="status">
+          <Spinner className="mr-2" />
+          正在打开…
+        </Centered>
+      )}
+    </Shell>
+  );
+}
+
+function FileReview({
+  detail,
+  error,
+  onReload,
+  currentFile,
+  findKey,
+}: {
+  detail: FileChangeDetail | undefined;
+  error: Error | null;
+  onReload: () => void;
+  currentFile: string | null;
+  findKey: string;
+}) {
+  if (error || !detail) return <LoadState error={error} onReload={onReload} />;
+  if (currentFile && detail.after !== null)
+    return (
+      <CurrentFileReview
+        key={currentFile}
+        detail={detail}
+        entryId={currentFile}
+        findKey={findKey}
+        onReload={onReload}
+      />
+    );
+  return <DiffReview detail={detail} findKey={findKey} onReload={onReload} />;
+}
+
+type EditableFile = {
+  entryId: string;
+  text: string;
+  error: string | null;
+  onChange: (text: string, undoRedo?: true) => void;
+  onSave: () => void;
+};
+
+function CurrentFileReview({
+  entryId,
+  detail,
+  findKey,
+  onReload,
+}: {
+  entryId: string;
+  detail: FileChangeDetail;
+  findKey: string;
+  onReload: () => void;
+}) {
+  const draft = useDocumentDrafts((state) => state.drafts[entryId]);
+  const [failed, setFailed] = useState(false);
+  const reloadDraft = () =>
+    void useDocumentDrafts
+      .getState()
+      .acquire(entryId, true)
+      .catch(() => setFailed(true));
+  const [lease] = useState(() => (element: HTMLElement | null) => {
+    if (!element) return;
+    void useDocumentDrafts
+      .getState()
+      .acquire(entryId)
+      .catch(() => setFailed(true));
+    const onFocus = () => {
+      const current = useDocumentDrafts.getState().drafts[entryId];
+      if (!current || (!current.saving && current.text === current.saved)) reloadDraft();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      void useDocumentDrafts.getState().release(entryId);
+    };
+  });
+  const { format, readOnly, truncated } = draft?.content ?? {};
+  const file: EditableFile | undefined =
+    draft && (format === 'markdown' || format === 'text') && !readOnly && !truncated
+      ? {
+          entryId,
+          text: draft.text,
+          error: draft.error,
+          onChange: (text, undoRedo) => useDocumentDrafts.getState().edit(entryId, text, undoRedo),
+          onSave: () => void useDocumentDrafts.getState().save(entryId),
+        }
+      : undefined;
+  return (
+    <div ref={lease} className="contents">
+      {draft || failed ? (
+        <DiffReview
+          detail={detail}
+          file={file}
+          findKey={findKey}
+          onReload={() => {
+            if (file) void useDocumentDrafts.getState().save(entryId).then(reloadDraft);
+            onReload();
+          }}
+        />
+      ) : (
+        <LoadState error={null} onReload={onReload} />
+      )}
+    </div>
+  );
 }
 
 const SPLIT_MIN_WIDTH = 900;
@@ -255,23 +462,29 @@ const MarkdownDiff = lazy(() =>
   import('../diff/MarkdownDiff').then((module) => ({ default: module.MarkdownDiff })),
 );
 
-function FileReview({
+function DiffReview({
   detail,
-  error,
+  file,
+  findKey,
   onReload,
 }: {
-  detail: FileChangeDetail | undefined;
-  error: Error | null;
+  detail: FileChangeDetail;
+  file?: EditableFile;
+  findKey: string;
   onReload: () => void;
 }) {
   const [layout, setLayout] = useState<DiffLayout>('auto');
   const [mode, setMode] = useState<DocumentMode>('live');
-  const [expandedPatch, setExpandedPatch] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const [width, setWidth] = useState(0);
   const [splitRatio, setSplitRatio] = useState(0.5);
-  const renderer = useRef<ReviewDiffRenderer | null>(null);
+  const [editorState, setEditorState] = useState<DiffEditorState | null>(null);
+  const editor = useRef<EditorView | null>(null);
   const markdownRenderer = useRef<ReturnType<typeof synchronizeMarkdownScroll>>(null);
   const scrollbarsRef = useRef<HTMLDivElement | null>(null);
+  const findSession = useFindStore((state) => state.sessions[findKey]);
+  const findSearch = useFindStore((state) => state.search);
+  const directory = useWorkspaceStore((state) => state.workspace.directory);
 
   const observeWidth = (element: HTMLDivElement | null) => {
     const viewport = element?.firstElementChild;
@@ -283,45 +496,48 @@ function FileReview({
     return () => observer.disconnect();
   };
 
-  if (error)
-    return (
-      <Shell>
-        <Centered role="alert">
-          <div className="min-w-0 text-left">
-            <p className="break-words">{errorMessage(error)}</p>
-            <Button variant="ghost" onClick={onReload}>
-              重试
-            </Button>
-          </div>
-        </Centered>
-      </Shell>
-    );
-  if (!detail)
-    return (
-      <Shell>
-        <Centered role="status">
-          <Spinner className="mr-2" />
-          正在打开…
-        </Centered>
-      </Shell>
-    );
-
-  const oldFile = detail.before !== null ? { name: detail.path, contents: detail.before } : null;
-  const newFile = detail.after !== null ? { name: detail.path, contents: detail.after } : null;
+  const after = file ? file.text : detail.after;
+  const textDiff = detail.textDiff && (detail.before !== null || after !== null);
   const diffStyle = layout === 'auto' ? (width >= SPLIT_MIN_WIDTH ? 'split' : 'unified') : layout;
   const split = diffStyle === 'split' && detail.status === 'modified';
-  const expandUnchanged = detail.patch !== null && expandedPatch === detail.patch;
   const canPreview = Boolean(
     detail.patch &&
-    detail.textDiff &&
-    (oldFile || newFile) &&
+    textDiff &&
     /\.(?:md|markdown|mdown|mkd|mkdn|mdwn|mdtxt|mdtext|workbook)$/i.test(detail.path),
   );
   const preview = canPreview && mode === 'live';
-  const jumpToChange = (direction: ChangeDirection) =>
-    (preview ? markdownRenderer.current : renderer.current)?.jumpToChange(direction);
-  const onContextExpansionChange = (expanded: boolean) =>
-    setExpandedPatch(expanded ? detail.patch : null);
+  const previewPatch =
+    preview && after !== detail.after
+      ? createTwoFilesPatch(detail.path, detail.path, detail.before ?? '', after ?? '')
+      : detail.patch;
+  const find =
+    textDiff && !preview
+      ? documentFind(
+          findKey,
+          findSession,
+          findSearch,
+          (after ?? '').replace(/\r\n?/g, '\n'),
+          editorState?.findTarget ?? null,
+        )
+      : undefined;
+  const editing = file && !preview;
+  const jumpToChange = (direction: ChangeDirection) => {
+    if (preview) markdownRenderer.current?.jumpToChange(direction);
+    else if (editor.current)
+      (direction === 'next' ? goToNextChunk : goToPreviousChunk)(editor.current);
+  };
+  const runHistory = (command: typeof undo) => {
+    const view = editor.current;
+    if (!view) return;
+    view.focus();
+    command(view);
+  };
+  const copy = () =>
+    void navigator.clipboard
+      .writeText(after ?? '')
+      .catch((cause) =>
+        showToast({ variant: 'error', title: '复制失败', description: errorMessage(cause) }),
+      );
   return (
     <Shell label={`改动审阅：${STATUS_TEXT[detail.status]} ${detail.path}`}>
       <DocumentToolbar
@@ -332,14 +548,50 @@ function FileReview({
           canPreview
             ? (next) => {
                 setMode(next);
-                setExpandedPatch(null);
+                setExpanded(false);
               }
             : undefined
         }
         previewLabel="预览 Markdown 差异"
+        onOpenInFolder={
+          file && !isChatStoragePath(directory, file.entryId)
+            ? () =>
+                void workspaceClient.openLocal(file.entryId).catch((cause) =>
+                  showToast({
+                    variant: 'error',
+                    title: '打开所在文件夹失败',
+                    description: errorMessage(cause),
+                  }),
+                )
+            : undefined
+        }
+        find={find?.toolbar}
         controls={
-          detail.patch && (
+          textDiff && (
             <>
+              <DocumentToolbarButton label="复制全文" onClick={copy}>
+                <DocumentDuplicateIcon />
+              </DocumentToolbarButton>
+              {editing && (
+                <>
+                  <DocumentToolbarDivider />
+                  <DocumentToolbarButton
+                    label="撤销"
+                    disabled={!editorState?.canUndo}
+                    onClick={() => runHistory(undo)}
+                  >
+                    <ArrowUturnLeftIcon />
+                  </DocumentToolbarButton>
+                  <DocumentToolbarButton
+                    label="重做"
+                    disabled={!editorState?.canRedo}
+                    onClick={() => runHistory(redo)}
+                  >
+                    <ArrowUturnRightIcon />
+                  </DocumentToolbarButton>
+                </>
+              )}
+              <DocumentToolbarDivider />
               {!preview && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -369,14 +621,11 @@ function FileReview({
               <DocumentToolbarButton label="下一个改动" onClick={() => jumpToChange('next')}>
                 <ArrowDownIcon />
               </DocumentToolbarButton>
-              {!preview && oldFile && newFile && (
+              {!preview && detail.before !== null && after !== null && (
                 <DocumentToolbarButton
-                  label={expandUnchanged ? '收起所有未修改的代码' : '展开所有未修改的代码'}
-                  aria-pressed={expandUnchanged}
-                  onClick={() => {
-                    if (renderer.current)
-                      onContextExpansionChange(renderer.current.toggleAllContext());
-                  }}
+                  label={expanded ? '收起所有未修改的代码' : '展开所有未修改的代码'}
+                  aria-pressed={expanded}
+                  onClick={() => setExpanded(!expanded)}
                 >
                   <ArrowsUpDownIcon />
                 </DocumentToolbarButton>
@@ -388,7 +637,18 @@ function FileReview({
       {detail.note && (
         <p className="shrink-0 border-b px-4 py-2 text-ui-subhead text-ink-2">{detail.note}</p>
       )}
-      {!preview && detail.patch && (
+      {file?.error && (
+        <div
+          role="alert"
+          className="shrink-0 break-words border-b px-4 py-2 text-ui-subhead text-danger"
+        >
+          {file.error}
+          <button className="ml-3 underline" onClick={file.onSave}>
+            重试保存
+          </button>
+        </div>
+      )}
+      {!preview && textDiff && (
         <div
           ref={scrollbarsRef}
           className="pointer-events-none absolute inset-x-0 bottom-0 z-sticky grid min-w-0"
@@ -407,7 +667,7 @@ function FileReview({
           ))}
         </div>
       )}
-      {detail.patch ? (
+      {textDiff ? (
         <div
           className="relative flex min-h-0 min-w-0 flex-1 flex-col"
           ref={observeWidth}
@@ -424,25 +684,30 @@ function FileReview({
               >
                 <MarkdownDiff
                   before={detail.before}
-                  after={detail.after}
-                  patch={detail.patch}
+                  after={after}
+                  patch={previewPatch!}
                   rendererRef={markdownRenderer}
                 />
               </Suspense>
             </div>
           ) : (
-            <DiffScroller>
-              <PatchDiffView
-                key={detail.patch}
-                diffStyle={diffStyle}
-                newFile={newFile}
-                oldFile={oldFile}
-                onContextExpansionChange={onContextExpansionChange}
-                patch={detail.patch}
-                rendererRef={renderer}
+            <div className="min-h-0 min-w-0 flex-1 overflow-auto [overflow-anchor:none] [scrollbar-gutter:stable]">
+              <MergeDiff
+                key={`${split}:${Boolean(file)}`}
+                path={detail.path}
+                before={detail.before ?? ''}
+                after={after ?? ''}
+                split={split}
+                editable={Boolean(file)}
+                expanded={expanded}
+                find={find?.resolved ?? null}
+                onChange={file?.onChange}
+                onSave={file?.onSave}
+                onState={setEditorState}
+                editorRef={editor}
                 scrollbarsRef={scrollbarsRef}
               />
-            </DiffScroller>
+            </div>
           )}
           {(preview || split) && width > 0 && (
             <div className="absolute inset-y-0 z-raised w-px" style={{ left: width * splitRatio }}>

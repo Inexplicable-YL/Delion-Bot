@@ -1,16 +1,15 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createTwoFilesPatch } from 'diff';
-import { act, type ReactNode } from 'react';
+import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import type { FileChangeDetail } from '../../../../../src/core/protocol/agent';
 import { ReviewTab } from '../../../../../src/modules/review/view/tab/ReviewTab';
 import { reviewTabId } from '../../../../../src/modules/review/view/tab/tab-id';
 
-vi.mock('../../../../../src/modules/review/view/diff/PierreDiff', () => ({
-  DiffScroller: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  PatchDiffView: ({ patch }: { patch: string }) => <code>{patch}</code>,
+vi.mock('../../../../../src/modules/review/view/diff/MergeDiff', () => ({
+  MergeDiff: ({ after }: { after: string }) => <code>{after}</code>,
 }));
 
 it('opens Markdown reviews in rendered preview and keeps the pane width across mode changes', async () => {
@@ -96,7 +95,7 @@ it('opens Markdown reviews in rendered preview and keeps the pane width across m
     await click('上一个改动');
     expect([...panes].map((pane) => pane.scrollTop)).toEqual([150, 150]);
     await click('源码模式');
-    expect(host.querySelector('code')?.textContent).toBe(detail.patch);
+    expect(host.querySelector('code')?.textContent).toBe(after);
     expect(separator().getAttribute('aria-valuenow')).toBe(resized);
     await click('预览 Markdown 差异');
     expect(host.querySelectorAll('article')).toHaveLength(2);
