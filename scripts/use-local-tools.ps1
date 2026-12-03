@@ -8,3 +8,9 @@ if (!(Test-Path (Join-Path $delionNodeDir 'node.exe')) -or !(Test-Path (Join-Pat
   throw "Local tools are missing. Install Node.js $delionNodeVersion and $delionPackageManager or follow README.md."
 }
 $env:PATH = "$delionNodeDir;$delionPnpmDir;" + $env:PATH
+$delionGoDir = Join-Path $delionRoot '.tools/go/bin'
+if (Test-Path (Join-Path $delionGoDir 'go.exe')) {
+  $env:PATH = "$delionGoDir;" + $env:PATH
+} elseif (!(Get-Command go -ErrorAction SilentlyContinue)) {
+  Write-Warning "No Go toolchain found: install Go 1.25 or newer and put go on PATH, or extract one into .tools/go."
+}

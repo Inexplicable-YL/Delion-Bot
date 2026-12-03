@@ -78,7 +78,7 @@ Delion Bot Harness 基于 Pi 构建，可以作为一款通用 agent 产品使�
 
 推荐使用 [`.node-version`](.node-version) 指定的 Node.js 与 [`package.json`](package.json) 的 `packageManager` 指定的 pnpm，兼容范围见 `engines`（本机可用 `. ./scripts/use-local-tools.ps1` 启用仓库内固定版本）：
 
-本地开发及打包需要 Go 1.25 或更高版本来构建文件隔离程序。
+本地开发及打包需要 Go 1.25 或更高版本来构建文件隔离程序（CI 固定 1.27.2）。工具链放在 `.tools/go` 时，同一个脚本也会把它的 `bin` 前插 `PATH`；否则 `go` 与 `gofmt` 要在 `PATH` 上。
 
 ```sh
 pnpm install

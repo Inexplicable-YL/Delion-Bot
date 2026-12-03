@@ -227,13 +227,15 @@ Agent 协议（`core/protocol/agent.ts`）是另一种契约：桌面界面和�
 | ------- | ---------------------------------- | -------------------- |
 | Node.js | `.node-version`                    | 总是                 |
 | pnpm    | `package.json` 的 `packageManager` | 总是                 |
-| Go      | `go.mod` 声明 1.22，CI 固定 1.27.2 | 只在改远端 helper 时 |
+| Go      | `go.mod` 声明 1.25，CI 固定 1.27.2 | 只在改远端 helper 时 |
 
 CI 从上述文件读取固定版本，本地推荐与 CI 一致；`engines` 声明兼容范围，`engineStrict` 拒绝范围之外的版本。仓库本机把工具装在被 Git 忽略的 `.tools/` 中，当前会话启用：
 
 ```powershell
 . ./scripts/use-local-tools.ps1
 ```
+
+`.tools/go` 里有工具链时，脚本同时把它的 `bin` 前插 `PATH`；Go 既不在 `.tools/go` 也不在 `PATH` 上时会告警。
 
 Apple Silicon 则把校验后的官方 Node 解压到 `.tools/`，保留原目录名，并将其 `bin` 目录前插 PATH，版本取自 `.node-version`。
 

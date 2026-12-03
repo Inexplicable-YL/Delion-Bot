@@ -27,7 +27,7 @@ Delion Bot 在远端 Linux 主机上运行的常驻 runtime：远程项目的全
 
 ## 构建
 
-需要 Go 工具链（本仓库用 1.27.2 验证过，`go.mod` 要求 1.22 以上）。
+需要 Go 工具链（本仓库用 1.27.2 验证过，`go.mod` 要求 1.25 以上）。
 
 ```powershell
 pnpm build:helper          # linux/amd64，产物在 vendor/delion-helper/
