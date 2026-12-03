@@ -3,15 +3,37 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
+import type { Schema } from '../../../src/core/ports';
 
 const state = vi.hoisted(() => ({ root: '' }));
-import { closeDatabase, getDatabase, SCHEMA_VERSION } from '../../../src/app/main/database';
+import { closeDatabase, openDatabase, SCHEMA_VERSION } from '../../../src/app/main/database';
+import { workspaceSchema } from '../../../src/modules/workspace/data/schema';
+import { remotesSchema } from '../../../src/modules/remotes/data/schema';
 import { provideTestHostPorts } from '../../core/host-mock';
+
+const probe: Schema = {
+  tables: ['CREATE TABLE IF NOT EXISTS probe (id TEXT PRIMARY KEY)'],
+};
+const upgradedProbe: Schema = {
+  tables: ['CREATE TABLE IF NOT EXISTS probe (id TEXT PRIMARY KEY, note TEXT)'],
+  migrations: {
+    '20260101-add-note': (db) => {
+      db.exec('ALTER TABLE probe ADD COLUMN note TEXT');
+    },
+  },
+};
 
 function freshRoot(): string {
   state.root = mkdtempSync(join(tmpdir(), 'delion-db-'));
   provideTestHostPorts({ paths: { userData: () => state.root } });
   return state.root;
+}
+
+function openWorkspace() {
+  return openDatabase([
+    { id: 'workspace', schema: workspaceSchema },
+    { id: 'remotes', schema: remotesSchema },
+  ]);
 }
 
 afterEach(() => {
@@ -22,19 +44,69 @@ afterEach(() => {
 describe('current database format', () => {
   it('creates and reopens the current database without losing data', () => {
     freshRoot();
-    const db = getDatabase();
+    const db = openWorkspace();
     expect(db.pragma('user_version', { simple: true })).toBe(SCHEMA_VERSION);
     expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
     db.prepare('INSERT INTO workspace_settings VALUES (?, ?)').run('test', 'value');
     closeDatabase();
     expect(
-      getDatabase().prepare("SELECT value FROM workspace_settings WHERE key='test'").get(),
+      openWorkspace().prepare("SELECT value FROM workspace_settings WHERE key='test'").get(),
     ).toEqual({ value: 'value' });
+  });
+
+  it('records the baseline of every owner and skips its migrations on a new database', () => {
+    freshRoot();
+    const db = openDatabase([{ id: 'probe', schema: upgradedProbe }]);
+    expect(
+      db.prepare('SELECT module, name FROM schema_migrations ORDER BY module, name').all(),
+    ).toEqual([
+      { module: 'app', name: 'baseline' },
+      { module: 'core', name: 'baseline' },
+      { module: 'probe', name: '20260101-add-note' },
+      { module: 'probe', name: 'baseline' },
+    ]);
+    expect(
+      db
+        .prepare("SELECT COUNT(*) AS columns FROM pragma_table_info('probe') WHERE name='note'")
+        .get(),
+    ).toEqual({ columns: 1 });
+  });
+
+  it('runs a migration once for a database that predates it', () => {
+    freshRoot();
+    const db = openDatabase([{ id: 'probe', schema: probe }]);
+    db.prepare('INSERT INTO probe VALUES (?)').run('kept');
+    expect(
+      db
+        .prepare("SELECT COUNT(*) AS columns FROM pragma_table_info('probe') WHERE name='note'")
+        .get(),
+    ).toEqual({ columns: 0 });
+    closeDatabase();
+
+    const upgraded = openDatabase([{ id: 'probe', schema: upgradedProbe }]);
+    expect(upgraded.prepare('SELECT id, note FROM probe').all()).toEqual([
+      { id: 'kept', note: null },
+    ]);
+    closeDatabase();
+
+    const again = openDatabase([{ id: 'probe', schema: upgradedProbe }]);
+    expect(again.prepare('SELECT id, note FROM probe').all()).toEqual([{ id: 'kept', note: null }]);
+  });
+
+  it('refuses a database whose ledger has a migration this version does not know', () => {
+    freshRoot();
+    openDatabase([{ id: 'probe', schema: probe }])
+      .prepare("INSERT INTO schema_migrations VALUES ('probe', '20270101-future', 'now')")
+      .run();
+    closeDatabase();
+    expect(() => openDatabase([{ id: 'probe', schema: probe }])).toThrow(
+      '数据库由更新版本的 Delion Bot 创建',
+    );
   });
 
   it('preserves existing titles when adding temporary title tracking', () => {
     freshRoot();
-    const db = getDatabase();
+    const db = openWorkspace();
     db.exec('ALTER TABLE sessions DROP COLUMN title_temporary');
     db.exec('ALTER TABLE workspace_entries ADD COLUMN source_id TEXT');
     db.pragma('user_version = 1');
@@ -45,7 +117,7 @@ describe('current database format', () => {
     closeDatabase();
 
     expect(
-      getDatabase().prepare('SELECT title, title_temporary FROM sessions ORDER BY id').all(),
+      openWorkspace().prepare('SELECT title, title_temporary FROM sessions ORDER BY id').all(),
     ).toEqual([
       { title: '新对话', title_temporary: 1 },
       { title: '我的标题', title_temporary: 0 },
@@ -54,7 +126,7 @@ describe('current database format', () => {
 
   it('drops the source references of the previous format', () => {
     freshRoot();
-    const db = getDatabase();
+    const db = openWorkspace();
     db.exec('ALTER TABLE workspace_entries ADD COLUMN source_id TEXT');
     db.pragma('user_version = 2');
     db.exec(
@@ -64,7 +136,7 @@ describe('current database format', () => {
     );
     closeDatabase();
 
-    const reopened = getDatabase();
+    const reopened = openWorkspace();
     expect(reopened.prepare('SELECT id FROM workspace_entries').all()).toEqual([{ id: 'keep' }]);
     expect(
       reopened
@@ -77,7 +149,7 @@ describe('current database format', () => {
 
   it('keeps at most 10,000 approval decisions and purges expired rows on write and reopen', () => {
     freshRoot();
-    const db = getDatabase();
+    const db = openWorkspace();
     const insert = db.prepare(
       `INSERT INTO permission_decisions VALUES (?, 'session', NULL, 'tool', 'Approve', 'once', 'once', '[]', ?)`,
     );
@@ -105,7 +177,7 @@ describe('current database format', () => {
     closeDatabase();
 
     expect(
-      getDatabase().prepare('SELECT COUNT(*) AS count FROM permission_decisions').get(),
+      openWorkspace().prepare('SELECT COUNT(*) AS count FROM permission_decisions').get(),
     ).toEqual({
       count: 9999,
     });
@@ -118,7 +190,7 @@ describe('current database format', () => {
     db.exec("INSERT INTO sample VALUES ('keep')");
     db.pragma(`user_version = ${SCHEMA_VERSION + 1}`);
     db.close();
-    expect(() => getDatabase()).toThrow('数据库格式不受支持');
+    expect(() => openWorkspace()).toThrow('数据库格式不受支持');
     const stored = new Database(join(root, 'delion.db'));
     expect(stored.prepare('SELECT value FROM sample').get()).toEqual({ value: 'keep' });
     stored.close();

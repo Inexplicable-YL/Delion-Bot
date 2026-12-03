@@ -1,0 +1,47 @@
+import type { Schema } from '../ports';
+
+export const prunePermissionDecisions = `
+  DELETE FROM permission_decisions
+  WHERE decided_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-90 days');
+  DELETE FROM permission_decisions
+  WHERE rowid <= (SELECT MAX(rowid) FROM permission_decisions) - 10000;
+`;
+
+export const coreSchema: Schema = {
+  tables: [
+    `CREATE TABLE IF NOT EXISTS sessions (
+      id TEXT PRIMARY KEY,
+      project_id TEXT REFERENCES workspace_entries(id) ON DELETE SET NULL,
+      cwd TEXT,
+      file TEXT NOT NULL,
+      title TEXT NOT NULL DEFAULT '新对话',
+      title_temporary INTEGER NOT NULL DEFAULT 0,
+      message_count INTEGER NOT NULL DEFAULT 0,
+      archived INTEGER NOT NULL DEFAULT 0,
+      pinned INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      provider_id TEXT,
+      model TEXT,
+      effort TEXT,
+      parent_id TEXT
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_sessions_visibility ON sessions(project_id, archived, pinned, updated_at DESC)`,
+    `CREATE TABLE IF NOT EXISTS permission_decisions (
+      request_id TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL,
+      project_id TEXT,
+      capability TEXT NOT NULL,
+      title TEXT NOT NULL,
+      decision TEXT NOT NULL,
+      scope TEXT NOT NULL,
+      grant_fingerprints TEXT NOT NULL,
+      decided_at TEXT NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS permission_decisions_by_time ON permission_decisions(decided_at)`,
+    `CREATE TRIGGER IF NOT EXISTS prune_permission_decisions AFTER INSERT ON permission_decisions
+      BEGIN
+        ${prunePermissionDecisions}
+      END`,
+  ],
+};

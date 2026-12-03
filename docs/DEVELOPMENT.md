@@ -215,7 +215,9 @@ node-pty + xterm.js。本地终端跟随用户自己的 shell：Windows 优先 P
 5. **跳转**：页面参数通过 `NavTargets` 接口合并登记。
 6. **测试**：主进程查询对着 `database.ts` 建出的真实表跑，不写影子 schema；UI 不写快照和样式断言。
 
-`ModuleDefinition` 除 `ipc` 外还有三个钩子：`register()` 在窗口创建前登记命令域、Skill 与各类注册口（冒烟测试同样调用）；`start()` 启动后台同步并返回停止函数；`openLink(url)` 让模块在应用内接管外部链接。
+`ModuleDefinition` 除 `ipc` 外还可以声明 `schema`，另有三个钩子：`register()` 在窗口创建前登记命令域、Skill 与各类注册口（冒烟测试同样调用）；`start()` 启动后台同步并返回停止函数；`openLink(url)` 让模块在应用内接管外部链接。
+
+`schema` 是这个模块自己的表和结构改动（`data/schema.ts`）：`tables` 只在这一方第一次出现时执行，之后的改动写成 `migrations`，键为 `YYYYMMDD-简述`，由宿主按日期补跑并记账。模块因此不必再改 `app/main/database.ts`。决策见 ADR [0032](adr/0032-schema-ownership.md)。
 
 模块通过公开入口注册命令、通知来源和搜索能力。
 
@@ -259,7 +261,7 @@ Apple Silicon 则把校验后的官方 Node 解压到 `.tools/`，保留原目�
 | `pnpm typecheck`                    | 六组 tsconfig（core / main / preload / renderer / scripts / test）                        |
 | `pnpm build`                        | 类型检查 + 三个入口生产构建                                                               |
 | `pnpm build:bundle`                 | 仅三个入口生产构建，供已单独检查类型的 CI 任务使用                                        |
-| `pnpm lint`                         | oxlint（含依赖边界）+ `scripts/lint-styles.ts` 样式 token 检查                            |
+| `pnpm lint`                         | oxlint（含依赖边界）+ 样式 token、数据表归属、内嵌网页三组检查                            |
 | `pnpm check:deps`                   | 模块边界与依赖图：判环 + 跨模块出口，跑 test/architecture                                 |
 | `pnpm check`                        | `format:check` + `lint` + `lint:eslint` + `check:names` + `check:deps` + `build` + `test` |
 | `pnpm test`                         | Vitest 单元测试（不含真机远程套件）                                                       |

@@ -6,6 +6,7 @@ import { registerContextDirectory } from '../../core/agent/context-directories';
 import { implement } from '../../core/protocol/contract';
 import { registerRemoteProjectCleanup } from '../remotes';
 import { workspaceContract } from './contract';
+import { workspaceSchema } from './data/schema';
 import { registerSearchProvider } from '../search';
 import {
   chooseDirectory,
@@ -82,6 +83,7 @@ export {
 
 export const workspaceModule = defineModule({
   id: 'workspace',
+  schema: workspaceSchema,
   ipc: implement(workspaceContract, {
     state: workspaceState,
     listLocalDirectory,

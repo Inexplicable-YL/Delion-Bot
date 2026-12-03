@@ -14,7 +14,7 @@ import {
 import { join } from 'node:path';
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { closeDatabase, getDatabase } from './database';
+import { closeDatabase, openDatabase } from './database';
 import { checkWorkspaceSender } from './window';
 import type { TrayAction } from '../preload/api';
 import {
@@ -178,7 +178,7 @@ const initialized = app.whenReady().then(() => {
     );
     if (app.isPackaged && !smokeTest) startHidden ||= app.getLoginItemSettings().wasOpenedAtLogin;
   } else Menu.setApplicationMenu(null);
-  getDatabase();
+  openDatabase(modules);
   prependRuntimePath();
   registerPreviewProtocol();
   applyTheme(savedTheme());

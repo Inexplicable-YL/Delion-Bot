@@ -10,7 +10,9 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../todo', () => ({ getTodoState: () => ({ items: [] }) }));
 
-import { closeDatabase, getDatabase } from '../../../src/app/main/database';
+import { closeDatabase, getDatabase, openDatabase } from '../../../src/app/main/database';
+import { workspaceSchema } from '../../../src/modules/workspace/data/schema';
+import { remotesSchema } from '../../../src/modules/remotes/data/schema';
 import type { SearchGroup } from '../../../src/modules/search/contract';
 import { searchModule } from '../../../src/modules/search';
 import { workspaceModule } from '../../../src/modules/workspace';
@@ -28,6 +30,10 @@ const hitsOf = (query: string, group: string) =>
 beforeAll(() => {
   state.root = mkdtempSync(join(tmpdir(), 'delion-search-'));
   provideTestHostPorts({ database: getDatabase });
+  openDatabase([
+    { id: 'workspace', schema: workspaceSchema },
+    { id: 'remotes', schema: remotesSchema },
+  ]);
   workspaceModule.register?.();
 });
 afterAll(() => {
