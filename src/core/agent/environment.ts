@@ -1,7 +1,6 @@
 import { join } from 'node:path';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { hostPorts } from '../ports';
-import { remoteBackend } from '../remote/operations';
 import { syncRemoteContext } from '../remote/context';
 import {
   COMMAND_BRIDGE,
@@ -27,8 +26,8 @@ import { readDisabledTools } from '../capabilities/tools';
 import { readWebSearchConfig, webSearch } from '../capabilities/web-search';
 import { fetchWebPage } from '../capabilities/web-fetch';
 import { fetchPublicWebPage } from '../capabilities/public-web-fetch';
-import { remoteTools } from './remote-tools';
 import { sessionTools } from './session-read';
+import { remoteTools } from './remote-tools';
 import {
   executionMode,
   ownerRow,
@@ -39,12 +38,19 @@ import {
 import { redactModelPaths, virtualizeModelPaths } from './sandbox/model-paths';
 import { CHAT_REFERENCE_RULE, permissionPrompt } from './sandbox/permission-prompt';
 import { approveNonPublicRead, approveTool, deniedMessage } from './sandbox/approve-tool';
-import { downloadTool, scopedFileTools, scopedProjectInstructions } from './sandbox/scoped-files';
+import {
+  downloadTool,
+  projectInstructionGate,
+  scopedFileTools,
+  scopedProjectInstructions,
+  type CheckProjectInstructions,
+} from './sandbox/scoped-files';
 import { sandboxCommandTool } from './sandbox/local-command';
+import { fullFileTools } from './sandbox/full-files';
 import { scopedProjectSkills, scopedSkillTool } from './sandbox/skill-tool';
 import { CommandOutput } from './sandbox/command-output';
-import { chatReferencePath } from './session/files';
 import { chatSessionDirectory, chatShareDirectory, row, workspaceRoot } from './session/store';
+import { recoverProjectContext } from './session/recovery';
 
 let bridge: ReturnType<typeof startDomainBridge> | undefined;
 export function domainBridge() {
@@ -127,6 +133,7 @@ export function agentEnvironment() {
         const owner = ownerRow(meta);
         const directories = scopedDirectories(meta);
         const project = directories.find(({ name }) => name === '/project');
+        const instructions = project && projectInstructionGate(project);
         const disabled = readDisabledTools();
         const skillToolEnabled = !disabled.has('read_skill');
         const [pi, agentsFiles, skills] = await Promise.all([
@@ -153,13 +160,13 @@ export function agentEnvironment() {
             ]
           : [];
         const skillPrompt = pi.formatSkillsForPrompt(advertisedSkills, 'indirect').trim();
-        const fileTools = scopedFileTools(meta, pi);
-        const command = sandboxCommandTool(meta, fileTools);
+        const { tools: fileTools, fileKey } = scopedFileTools(meta, pi, instructions?.check);
+        const command = sandboxCommandTool(meta, fileTools, instructions?.check);
         const customTools = [
           ...fileTools,
           ...(command ? [command] : []),
           scopedSkillTool(project, skills),
-          ...(await restrictedTools(meta, owner.id, mode, directories)),
+          ...(await restrictedTools(meta, owner.id, mode, directories, instructions?.check)),
         ];
         const available = new Set(
           customTools.map(({ name }) => name).filter((name) => !disabled.has(name)),
@@ -180,6 +187,11 @@ export function agentEnvironment() {
               : '',
           },
           transformModelContext: virtualizeModelPaths(directories),
+          fileKey,
+          projectInstructions: instructions?.context,
+          ...(project && {
+            recoverContext: (details, signal) => recoverProjectContext(project, details, signal),
+          }),
           shellPath: '',
           skillPaths: [],
           globalSkillDirs: [],
@@ -217,7 +229,7 @@ export function agentEnvironment() {
             AGENT_PROMPT,
             ...permissionPrompt(mode, true),
             DELION_REMOTE_PROMPT,
-            `## File placement directories\nAssigned session directory: $HOME/.delion-bot/chat-sessions/${sessionId}\nResolve $HOME on the remote host and create the assigned directory on first use. Use its absolute path for tools.\nWorkspace directory for remote deliverables: ${cwd}`,
+            `## File placement directories\nAssigned session directory: /tmp/delion-chat-${sessionId}\nCreate the assigned directory on first use.\nWorkspace directory for remote deliverables: ${cwd}`,
             `Remote connection: ${remote.label} (${target.host})\nRemote project directory: ${cwd}`,
             ...shared,
           ],
@@ -239,8 +251,10 @@ export function agentEnvironment() {
             ...webTools,
             ...(await mcpTools()),
             ...sessionTools(projectId),
-            ...(await remoteTools(cwd, remoteBackend(target))),
+            ...(await remoteTools(cwd, target)),
           ],
+          recoverContext: (details, signal) =>
+            recoverProjectContext({ name: '/project', host: cwd, remote: target }, details, signal),
           disabledSkillPaths,
         };
       }
@@ -276,11 +290,26 @@ export function agentEnvironment() {
         globalSkillDirs: [...globalSkillDirectories(), join(piAgentDir(), 'skills')],
         disabledSkills: effectiveDisabledSkills(),
         disabledTools: [...readDisabledTools()],
-        customTools: [...webTools, ...(await mcpTools()), ...sessionTools(projectId)],
+        customTools: [
+          ...webTools,
+          ...(await mcpTools()),
+          ...sessionTools(projectId),
+          ...(await fullFileTools(cwd, undefined, [
+            chatSessionDirectory(sessionId),
+            ...(projectId === null
+              ? [chatShareDirectory(ownerRow(meta).id), chatSessionDirectory(ownerRow(meta).id)]
+              : []),
+            workspaceRoot(),
+          ])),
+        ],
         agentsFilesOverride: (base: { agentsFiles: { path: string; content: string }[] }) => ({
           agentsFiles: [...globalContextFiles(), ...base.agentsFiles],
         }),
         disabledSkillPaths,
+        ...(projectId && {
+          recoverContext: (details, signal) =>
+            recoverProjectContext({ name: '/project', host: cwd }, details, signal),
+        }),
       };
     },
   };
@@ -296,12 +325,13 @@ async function restrictedTools(
   session: string,
   mode: Exclude<ExecutionMode, 'full'>,
   directories: ScopedDirectory[],
+  checkInstructions?: CheckProjectInstructions,
 ) {
   const readOnly = mode === 'read-only';
   const automatic = mode === 'auto-approval';
   const directReads = automatic || readOnly;
   const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
-  const download = readOnly ? null : downloadTool(meta);
+  const download = readOnly ? null : downloadTool(meta, checkInstructions);
   const delion = domainTool(session, readOnly, directories);
   return [
     ...(download
@@ -336,12 +366,8 @@ async function restrictedTools(
   ];
 }
 
-const readOnlyDomainCommands = new Set([
-  'help',
-  'query_todos',
-  'list_workspace_entries',
-  'read_resource',
-]);
+const readOnlyDomainCommands = new Set(['help', 'query_todos', 'list_workspace_entries']);
+const restrictedDomainCommands = new Set([...readOnlyDomainCommands, 'save_todo', 'remove_todo']);
 
 function domainTool(
   session: string,
@@ -352,7 +378,7 @@ function domainTool(
     name: 'delion',
     label: 'Delion',
     description: readOnly
-      ? 'Read Delion data using query_todos, list_workspace_entries, or read_resource.'
+      ? 'Read Delion data using query_todos or list_workspace_entries. Use read for files.'
       : 'Call a Delion app command. Call help to list enabled commands and their parameters.',
     parameters: {
       type: 'object',
@@ -360,32 +386,21 @@ function domainTool(
       required: ['command'],
     } as unknown as ToolDefinition['parameters'],
     async execute(_id, { command, input = {} }: { command: string; input?: object }) {
-      if (readOnly && !readOnlyDomainCommands.has(command))
+      const allowed = readOnly ? readOnlyDomainCommands : restrictedDomainCommands;
+      if (!allowed.has(command))
         return {
           content: [
             {
               type: 'text',
-              text: 'Read-only mode only runs Delion operations verified to make no changes.',
+              text: 'This Delion command is unavailable in the current permission mode. Use read for files or delion help for available commands.',
             },
           ],
           details: undefined,
           isError: true,
         };
-      const ref = (input as { ref?: { type?: unknown; id?: unknown } }).ref;
-      const chatPath =
-        ref?.type === 'workspace' && typeof ref.id === 'string'
-          ? chatReferencePath(row(session), ref.id)
-          : null;
       const capture = new CommandOutput(session);
       capture.append(
-        Buffer.from(
-          JSON.stringify(
-            await executeDomainCommand(
-              command,
-              chatPath ? { ...input, ref: { ...ref, id: chatPath } } : input,
-            ),
-          ),
-        ),
+        Buffer.from(JSON.stringify(await executeDomainCommand(command, input, allowed))),
       );
       const { output, ...metadata } = await capture.result(redactModelPaths(directories));
       return metadata.full_output_path || metadata.output_truncated
@@ -475,7 +490,7 @@ async function mcpTools(
   approvalSession?: string,
   mode?: Exclude<ExecutionMode, 'full'>,
 ): Promise<ToolDefinition[]> {
-  const definitions = (await mcpToolDefinitions()).filter(
+  const definitions = (await mcpToolDefinitions(Boolean(mode))).filter(
     ({ readOnly }) => mode !== 'read-only' || readOnly === true,
   );
   return definitions.map(({ function: definition, source, approvalKey, execute, readOnly }) => {

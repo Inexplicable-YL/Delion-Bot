@@ -1,30 +1,32 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, isAbsolute, join, posix } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { hostPorts } from '../../ports';
 import { helperSession, type ScopedCommandResult } from '../../remote/helper';
-import { shellQuote, targetKey } from '../../remote/transport';
-import { notifyRemoteChange } from '../../remote/events';
 import type { SessionRow } from '../session/store';
-import { loadPi } from '../pi';
-import { localBash, localCmd } from '../tasks';
+import { targetKey } from '../../remote/transport';
 import { deniedMessage } from './approve-tool';
-import { commandNames, literalCommands, readOnlyCommand } from './command-names';
-import { commandPlan, commandPlanPermissions, executeCommandPlan } from './command-plan';
+import { literalCommands, readOnlyCommand } from './command-names';
+import {
+  commandPlan,
+  commandPlanPaths,
+  commandPlanPermissions,
+  executeCommandPlan,
+} from './command-plan';
 import { CommandOutput } from './command-output';
 import { macosSandboxLauncher, runMacosCommand } from './macos-command';
 import { redactModelPaths } from './model-paths';
+import { executionMode, ownerRow, scopedDirectories, type ScopedDirectory } from './mode';
 import {
-  executionMode,
-  launchPlan,
-  ownerRow,
-  scopedDirectories,
-  type ScopedDirectory,
-} from './mode';
-import { commandCopyTarget, copyCommandFile, readScopedReference } from './scoped-files';
+  commandCopyTarget,
+  copyCommandFile,
+  readScopedReference,
+  scopedFileBroker,
+  type CheckProjectInstructions,
+} from './scoped-files';
 
 const commandResult = (value: object, isError = false) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(value) }],
@@ -90,139 +92,6 @@ async function stageLocalInputs(directory: string, copies: readonly Buffer[]) {
     await writeFile(join(inputs, String(index + 1)), bytes, { flag: 'wx', mode: 0o400 });
 }
 
-async function runApprovedCommand(
-  root: ScopedDirectory,
-  directories: ScopedDirectory[],
-  command: string,
-  copies: readonly Buffer[],
-  signal: AbortSignal,
-  capture: CommandOutput,
-  verifiedRead = false,
-): Promise<ScopedCommandResult> {
-  const onData = (chunk: Buffer) => capture.append(chunk);
-  const timeout = 120;
-  if (root.remote) {
-    const helper = helperSession(root.remote);
-    let scratch: string | undefined;
-    try {
-      signal.throwIfAborted();
-      if (copies.length) {
-        let path = '';
-        const prepared = await helper.exec('mktemp -d /tmp/delion-command.XXXXXXXXXX', {
-          cwd: root.host,
-          signal,
-          timeoutMs: 10_000,
-          onData: (chunk) => (path += chunk.toString('utf8')),
-        });
-        path = path.trim();
-        if (prepared.code !== 0 || !/^\/tmp\/delion-command\.[a-zA-Z0-9]{10}$/.test(path))
-          throw new Error('Unable to create the remote command scratch directory.');
-        scratch = path;
-        const inputs = await helper.exec('mkdir -m 700 inputs', {
-          cwd: scratch,
-          signal,
-          timeoutMs: 10_000,
-          onData: () => {},
-        });
-        if (inputs.code !== 0)
-          throw new Error('Unable to create the remote command input directory.');
-        for (const [index, data] of copies.entries()) {
-          signal.throwIfAborted();
-          await helper.writeFile(`${scratch}/inputs/${index + 1}`, data);
-        }
-      }
-      signal.throwIfAborted();
-      const result = await helper.exec(
-        verifiedRead
-          ? `/usr/bin/env -i PATH=/usr/bin:/bin /bin/bash --noprofile --norc -c ${shellQuote(command)}`
-          : command,
-        {
-          cwd: scratch ?? root.host,
-          signal,
-          timeoutMs: timeout * 1000,
-          onData,
-          ...(verifiedRead && { env: { BASH_ENV: '' } }),
-        },
-      );
-      signal.throwIfAborted();
-      return {
-        ...(result.state === 'timeout'
-          ? { exitCode: null, error: 'Command timed out.' }
-          : { exitCode: result.code }),
-        ...(await capture.result(
-          (text) => (scratch ? text.replaceAll(scratch, '.') : text),
-          !result.lost,
-        )),
-        ...(result.lost && { error: `SSH transfer lost ${result.lost} bytes of output.` }),
-      };
-    } finally {
-      if (scratch)
-        await helper
-          .exec(`rm -rf -- ${shellQuote(scratch)}`, {
-            cwd: root.host,
-            timeoutMs: 10_000,
-            onData: () => {},
-          })
-          .catch(() => {});
-      if (!verifiedRead) notifyRemoteChange(root.host);
-    }
-  }
-
-  const windows = process.platform === 'win32';
-  const system = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32');
-  const scratch =
-    root.name !== '/project' || copies.length
-      ? await mkdtemp(join(await realpath(tmpdir()), 'delion-command-'))
-      : undefined;
-  try {
-    if (scratch && copies.length) await stageLocalInputs(scratch, copies);
-    const chatDirectories = root.name === '/privacy' ? directories : [];
-    if (scratch && chatDirectories.length) {
-      for (const { name, host } of chatDirectories)
-        await symlink(host, join(scratch, name.slice(1)), windows ? 'junction' : 'dir');
-      command = command.replace(
-        /(^|[\s"'=(,;<>|&])\/(privacy|share)(?=$|[\\/\s"'),;<>|&])/g,
-        '$1$2',
-      );
-    }
-    const environment = verifiedRead
-      ? {
-          ...(windows
-            ? {
-                SystemRoot: process.env.SystemRoot ?? 'C:\\Windows',
-                PATH: [system, join(system, '..')].join(delimiter),
-                PATHEXT: '.COM;.EXE',
-                NoDefaultCurrentDirectoryInExePath: '1',
-              }
-            : { PATH: '/usr/bin:/bin', LANG: process.env.LANG }),
-        }
-      : undefined;
-    const cwd = scratch ?? root.host;
-    const run = windows
-      ? localCmd(cwd, verifiedRead, environment)
-      : localBash(
-          (await loadPi()).createLocalBashOperations({ shellPath: '/bin/bash' }),
-          cwd,
-          undefined,
-          environment,
-        );
-    const result = await run(command, {
-      signal,
-      timeout,
-      onData,
-    });
-    signal.throwIfAborted();
-    const redact = redactModelPaths(chatDirectories);
-    return {
-      exitCode: result.exitCode ?? null,
-      ...(await capture.result((text) => redact(scratch ? text.replaceAll(scratch, '.') : text))),
-      ...(result.error && { error: result.error }),
-    };
-  } finally {
-    if (scratch) await rm(scratch, { recursive: true, force: true });
-  }
-}
-
 export function runWindowsCommand(
   broker: string,
   command: string,
@@ -273,16 +142,7 @@ function analyzeCommand(
     const windows = shell === 'cmd';
     const file = brokerCommand(command, windows);
     const plan = commandPlan(command, shell, directories, hasInputs);
-    if (file) {
-      const path = file.params.path;
-      const hostPath = Boolean(
-        path &&
-        (root.remote ? posix.isAbsolute(path) : isAbsolute(path)) &&
-        !/^\/(?:project|privacy|share)(?:[\\/]|$)/.test(path) &&
-        (!windows || /^\s*(?:"(?:dir|type)"|dir|type)\s/i.test(command)),
-      );
-      return { kind: 'file' as const, file, plan, hostPath, readOnly: file.action !== 'mkdir' };
-    }
+    if (file) return { kind: 'file' as const, file, plan, readOnly: file.action !== 'mkdir' };
     if (!hasInputs && !root.remote) {
       const commands = literalCommands(command, shell);
       const [name, ...args] = commands?.length === 1 ? commands[0]! : [];
@@ -316,24 +176,23 @@ function analyzeCommand(
 export function sandboxCommandTool(
   meta: SessionRow,
   fileTools: ToolDefinition[],
+  checkInstructions?: CheckProjectInstructions,
 ): ToolDefinition | null {
   const mode = executionMode(meta);
   if (mode === 'full') return null;
   const automatic = mode === 'auto-approval';
-  const approvalMode = mode === 'approval' || automatic;
   const directories = scopedDirectories(meta);
   const owner = ownerRow(meta);
-  const root: ScopedDirectory | undefined =
-    directories[0] ??
-    (approvalMode && owner.project_id
-      ? { name: '/project', host: launchPlan(meta).hostCwd }
-      : undefined);
+  const root = directories[0];
   if (!root) return null;
   const remote = root.remote;
   const windows = !remote && process.platform === 'win32';
   const shell = windows ? 'cmd' : 'bash';
   const isolated =
-    Boolean(remote) || (process.platform === 'darwin' && existsSync(macosSandboxLauncher));
+    Boolean(remote) ||
+    (windows
+      ? existsSync(scopedFileBroker())
+      : process.platform === 'darwin' && existsSync(macosSandboxLauncher));
   const { id: session } = owner;
   return {
     name: 'sandbox_command',
@@ -372,17 +231,29 @@ export function sandboxCommandTool(
           { error: 'Read-only mode only runs commands verified to make no changes.' },
           true,
         );
-      const approvedHostFile = mode === 'approval' && analysis.kind === 'file' && analysis.hostPath;
+      const file = analysis.kind === 'file' ? analysis.file : undefined;
+      const externalFile =
+        file?.params.path &&
+        !remote &&
+        (windows ? /^[a-z]:[\\/]/i.test(file.params.path) : isAbsolute(file.params.path)) &&
+        !/^\/(?:project|privacy|share)(?:\/|$)/.test(file.params.path);
       const plan =
-        analysis.kind === 'plan' || (analysis.kind === 'file' && !approvedHostFile)
+        analysis.kind === 'plan' ||
+        (analysis.kind === 'file' && !externalFile && mode === 'approval')
           ? analysis.plan
           : null;
       const delegatedMkdir =
         analysis.kind === 'file' &&
         analysis.file.action === 'mkdir' &&
-        !approvedHostFile &&
         !plan &&
         fileTools.some(({ name }) => name === 'mkdir');
+      if (plan) await checkInstructions?.(commandPlanPaths(plan, files), cancellation);
+      else if (analysis.kind === 'copy')
+        await checkInstructions?.(
+          [analysis.source, `${analysis.target.root.name}/${analysis.target.key}`],
+          cancellation,
+        );
+      else if (analysis.kind === 'shell') await checkInstructions?.(files, cancellation);
       if (
         (mode === 'approval' && !delegatedMkdir) ||
         (automatic && (plan?.requiresApproval || (analysis.kind === 'shell' && !analysis.readOnly)))
@@ -397,7 +268,6 @@ export function sandboxCommandTool(
                 },
               ]
             : [];
-        const names = permissions.length ? null : commandNames(command, shell);
         const grant = permissions.length
           ? {
               keys: [
@@ -411,16 +281,7 @@ export function sandboxCommandTool(
               ],
               label: [...new Set(permissions.map(({ label }) => label))].join('、'),
             }
-          : names
-            ? {
-                keys: names.map(
-                  (name) =>
-                    'host-command:' +
-                    JSON.stringify([remote ? targetKey(remote) : 'local', root.host, name]),
-                ),
-                label: `运行 ${names.join('、')} 命令`,
-              }
-            : undefined;
+          : undefined;
         const approval = await hostPorts().desktop.approve?.({
           kind: 'command',
           session,
@@ -433,8 +294,8 @@ export function sandboxCommandTool(
         if (!approval?.approved || cancellation.aborted)
           return commandResult({ error: deniedMessage('Command not approved', approval) }, true);
       }
-      if (analysis.kind === 'file' && !approvedHostFile && (mode !== 'approval' || !plan)) {
-        const operation = analysis.file;
+      if (file && !plan) {
+        const operation = file;
         const tool = fileTools.find(({ name }) => name === operation.action);
         if (tool) {
           const input =
@@ -443,8 +304,7 @@ export function sandboxCommandTool(
           if (!input || path)
             return tool.execute(id, { ...operation.params, path }, cancellation, onUpdate, context);
         }
-        if (!plan && mode !== 'approval')
-          return commandResult({ error: 'Unable to read the file required by the command.' }, true);
+        return commandResult({ error: 'Unable to access the file required by the command.' }, true);
       }
       if (analysis.kind === 'copy') {
         try {
@@ -493,7 +353,8 @@ export function sandboxCommandTool(
           );
         }
       }
-      const verifiedRead = mode !== 'approval' && analysis.kind === 'shell' && analysis.readOnly;
+      if (!isolated)
+        return commandResult({ error: 'The command isolation backend is unavailable.' }, true);
       let directory: string | undefined;
       try {
         const runDirectories = root.name === '/privacy' ? scopedDirectories(meta) : directories;
@@ -515,21 +376,9 @@ export function sandboxCommandTool(
           copies.push(bytes);
         }
         cancellation.throwIfAborted();
-        if (approvalMode || verifiedRead) {
-          const script =
-            verifiedRead && root.name === '/project'
-              ? command.replace(/(^|[\s"'=])\/project(?=$|[\\/\s"'])/g, '$1.')
-              : command;
-          const output = await runApprovedCommand(
-            root,
-            runDirectories,
-            script,
-            copies,
-            cancellation,
-            capture,
-            verifiedRead,
-          );
-          return commandResult(output, output.exitCode !== 0 || Boolean(output.error));
+        if (windows) {
+          const output = await runWindowsCommand(scopedFileBroker(), command, copies, cancellation);
+          return commandResult(output, output.exitCode !== 0);
         }
         if (remote) {
           const output = await helperSession(remote).scopedCommand(command, copies, cancellation);

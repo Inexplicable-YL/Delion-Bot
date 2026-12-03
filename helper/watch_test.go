@@ -15,7 +15,6 @@ import (
 
 func testLogger() *log.Logger { return log.New(io.Discard, "", 0) }
 
-// 按内核 struct inotify_event 布局拼事件：名字按 4 字节补齐。
 func packInotifyEvent(buffer []byte, wd int32, mask uint32, name string) []byte {
 	nameLen := len(name)
 	if pad := nameLen % 4; pad != 0 {
@@ -75,7 +74,7 @@ func TestSplitInotifyEvents(t *testing.T) {
 			t.Errorf("第 %d 条事件是 %+v，想要 %+v", i, got[i], want[i])
 		}
 	}
-	// 半条事件（缓冲区被切开）只能丢掉，不能越界
+
 	if tail := splitInotifyEvents(buffer[:len(buffer)-1]); len(tail) != 2 {
 		t.Errorf("截断的缓冲区解析出 %d 条事件，想要 2 条", len(tail))
 	}
@@ -104,7 +103,7 @@ func TestWatchBatchMergeAndDedupe(t *testing.T) {
 }
 
 func TestWatchBatchChangePathLimitAndReset(t *testing.T) {
-	// 正好达到上限仍发 change，超过才 reset。
+
 	batch := newWatchBatch()
 	for i := 0; i < watchMaxChangePaths; i++ {
 		batch.note("a", pathN(i))
@@ -114,7 +113,6 @@ func TestWatchBatchChangePathLimitAndReset(t *testing.T) {
 		t.Fatalf("%d 个路径应该是 change，得到 %+v", watchMaxChangePaths, events)
 	}
 
-	// 超过上限换成 reset：逐条列不如让调用方重读。
 	batch = newWatchBatch()
 	for i := 0; i <= watchMaxChangePaths; i++ {
 		batch.note("a", pathN(i))
@@ -126,7 +124,7 @@ func TestWatchBatchChangePathLimitAndReset(t *testing.T) {
 		events[0].Reason != watchReasonTooMany || events[1].ID != "b" {
 		t.Fatalf("%d 个路径应该是 reset(%s)、b 照常 change，得到 %+v", watchMaxChangePaths+1, watchReasonTooMany, events)
 	}
-	// reset 是一次性的：它已经让调用方重读该 id 的全部内容，下一轮的新变化照常发 change
+
 	batch.note("a", "/late")
 	events = batch.take()
 	if len(events) != 1 || events[0].Type != "change" || strings.Join(events[0].Paths, ",") != "/late" {
@@ -188,7 +186,7 @@ func TestWatchFanoutSlowSubscriber(t *testing.T) {
 	fanout := newWatchFanout(testLogger())
 	slow := fanout.subscribe()
 	fast := fanout.subscribe()
-	// 只读 fast，把 slow 的队列灌满。发布方一次都不能被卡住。
+
 	for i := 0; i < watchSubscriberQueue+1; i++ {
 		fanout.publish([]watchEvent{{Type: "change", ID: "a", Paths: []string{"/x"}}})
 		<-fast.ch
@@ -287,7 +285,6 @@ func TestWatchSetValidation(t *testing.T) {
 		t.Errorf("PUT 的状态码 %d，想要 405", recorder.Code)
 	}
 
-	// DELETE 幂等：没监视过的 id 也是 200 {"ok":true}，而且不该去建 inotify
 	recorder = httptest.NewRecorder()
 	s.handleWatch(recorder, httptest.NewRequest(http.MethodDelete, "/v1/watch?id=nobody", nil))
 	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"ok":true`) {

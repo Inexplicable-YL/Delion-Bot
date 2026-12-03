@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { provideHostPorts } from '../src/core/ports';
 import { electronPorts } from '../src/app/main/host-electron';
-import { closeDatabase, getDatabase } from '../src/app/main/database';
+import { closeDatabase, openDatabase } from '../src/app/main/database';
 import { registerModuleIpc } from '../src/app/main/ipc';
 import { modules } from '../src/app/modules';
 import { registerAgentIpc } from '../src/app/main/agent-ipc';
@@ -35,7 +35,7 @@ app
   .then(async () => {
     provideHostPorts(electronPorts);
     closeDatabase();
-    getDatabase();
+    openDatabase(modules);
 
     const home = (await probeRemote(target)).home;
     const root = `${home}/delion-gui-smoke`;

@@ -1,73 +1,5 @@
 const separators = new Set(['|', '&', ';', '\n']);
 const substitution = /`|\$\(|[<>]\(/;
-const launchers = new Set([
-  'sh',
-  'bash',
-  'zsh',
-  'dash',
-  'env',
-  'xargs',
-  'eval',
-  'source',
-  '.',
-  'command',
-  'builtin',
-  'sudo',
-  'nohup',
-  'nice',
-  'timeout',
-  'powershell',
-  'pwsh',
-]);
-const deletions = new Set(['rm', 'rmdir', 'unlink', 'shred', 'del', 'erase', 'rd']);
-const targetSensitive = new Set([
-  'cp',
-  'copy',
-  'xcopy',
-  'robocopy',
-  'mv',
-  'move',
-  'ren',
-  'rename',
-  'ln',
-  'mklink',
-  'chmod',
-  'chown',
-  'curl',
-  'wget',
-  'http',
-  'https',
-  'httpie',
-  'aria2c',
-  'wcurl',
-  'fetch',
-  'invoke-webrequest',
-  'invoke-restmethod',
-  'iwr',
-  'irm',
-  'rsync',
-  'scp',
-  'sftp',
-  'tee',
-]);
-const scripts = new Set(['npm', 'pnpm', 'yarn', 'bun']);
-const subcommandPrograms = new Set([
-  'git',
-  'npm',
-  'npx',
-  'pnpm',
-  'yarn',
-  'bun',
-  'cargo',
-  'go',
-  'docker',
-  'gh',
-  'pip',
-  'pip3',
-  'uv',
-  'dotnet',
-  'kubectl',
-]);
 const shells = {
   bash: {
     quotes: new Set(['"', "'"]),
@@ -106,21 +38,6 @@ const shells = {
     ]),
     discardedOutput: /^\d?>(&\d|\/dev\/null)$/,
     absolutePath: /^[/~]/,
-    skipped: new Set([
-      'exec',
-      'time',
-      '!',
-      'if',
-      'then',
-      'else',
-      'elif',
-      'while',
-      'until',
-      'do',
-      'fi',
-      'done',
-    ]),
-    compound: /^(for|case|select|function|coproc|[({]|\[\[?)$|\(\)$/,
   },
   cmd: {
     quotes: new Set(['"']),
@@ -130,8 +47,6 @@ const shells = {
     readOnly: new Set(['dir', 'type', 'find', 'findstr', 'where', 'tree', 'echo']),
     discardedOutput: /^\d?>(&\d|nul)$/i,
     absolutePath: /^\\|:|^\/(?![a-z?]$)/i,
-    skipped: new Set<string>(),
-    compound: /^(if|for|call|start|cmd)$|^[({@]/i,
   },
 };
 const findActions = new Set([
@@ -145,25 +60,6 @@ const findActions = new Set([
   '-fprintf',
   '-fls',
 ]);
-const ghGroups = new Set([
-  'alias',
-  'auth',
-  'cache',
-  'config',
-  'discussion',
-  'issue',
-  'gist',
-  'label',
-  'pr',
-  'release',
-  'repo',
-  'run',
-  'search',
-  'secret',
-  'variable',
-  'workflow',
-]);
-
 type Shell = keyof typeof shells;
 interface Word {
   text: string;
@@ -234,90 +130,6 @@ function commandWords(command: string, shell: Shell, operators?: ('&&' | '|')[])
   if (quote || escaped) return null;
   finishWord();
   return segments;
-}
-
-export function commandNames(command: string, shell: Shell): string[] | null {
-  const segments = commandWords(command, shell);
-  if (!segments) return null;
-  const { skipped, compound, discardedOutput } = shells[shell];
-  const name = ({ text }: Word) => (shell === 'cmd' ? text.toLowerCase() : text);
-  const names = new Set<string>();
-  for (const words of segments) {
-    const start = words.findIndex(
-      (word) =>
-        !word.plain || !(/^[A-Za-z_][A-Za-z0-9_]*=/.test(name(word)) || skipped.has(name(word))),
-    );
-    if (start === -1) continue;
-    const program = words[start]!;
-    const executable = name(program);
-    const base = executable
-      .split(/[\\/]/)
-      .at(-1)!
-      .replace(/\.(?:exe|cmd|bat|ps1)$/i, '');
-    const current = subcommandPrograms.has(base) && !/[\\/]/.test(executable) ? base : executable;
-    if (
-      !current ||
-      (program.plain && compound.test(current)) ||
-      /[$%<>(){}!]/.test(current) ||
-      launchers.has(base) ||
-      deletions.has(base) ||
-      targetSensitive.has(base)
-    )
-      return null;
-    if (
-      words.some(({ text, special }) => special && /[<>]/.test(text) && !discardedOutput.test(text))
-    )
-      return null;
-    if (!subcommandPrograms.has(current)) {
-      names.add(current);
-      continue;
-    }
-    const subcommand = words[start + 1];
-    if (!subcommand?.plain || !/^[a-z][\w:-]*$/i.test(subcommand.text)) return null;
-    const sub = name(subcommand);
-    if (scripts.has(current) && (sub === 'run' || sub === 'run-script')) {
-      const script = words[start + 2];
-      if (!script?.plain || !/^[a-z0-9][\w:.-]*$/i.test(script.text)) return null;
-      names.add(`${current} run ${script.text}`);
-      continue;
-    }
-    if (
-      current === 'git' &&
-      ([
-        'branch',
-        'tag',
-        'remote',
-        'config',
-        'clean',
-        'rm',
-        'diff',
-        'show',
-        'log',
-        'checkout',
-        'restore',
-        'reset',
-        'stash',
-      ].includes(sub) ||
-        (sub === 'push' &&
-          words
-            .slice(start + 2)
-            .some(({ text }) => /^(?:-d$|-f$|--delete|--force|:|\+)/.test(text))))
-    )
-      return null;
-    if (current === 'gh' && ghGroups.has(sub)) {
-      const operation = words[start + 2];
-      if (!operation?.plain || !/^[a-z][\w-]*$/i.test(operation.text)) return null;
-      const action = name(operation);
-      if (
-        action === 'delete' ||
-        words.some(({ text }) => /^(?:--(?:delete-branch|jq|template)(?:=|$)|-[qt])/.test(text))
-      )
-        return null;
-      names.add(`${current} ${sub} ${action}`);
-    } else if (current === 'gh') return null;
-    else names.add(`${current} ${sub}`);
-  }
-  return names.size ? [...names] : null;
 }
 
 export function readOnlyCommand(

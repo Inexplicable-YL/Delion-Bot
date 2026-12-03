@@ -17,7 +17,7 @@ import {
   type RemoteTarget,
 } from './transport';
 
-export const HELPER_VERSION = '0.3.7';
+export const HELPER_VERSION = '0.3.8';
 const PROTOCOL_VERSION = 2;
 const HEARTBEAT_MS = 30_000;
 const IDLE_TIMEOUT = '1h';
@@ -222,8 +222,19 @@ export interface PortTunnel {
 }
 
 export interface ScopedFileOperation {
+  full?: boolean;
   action:
-    'read' | 'ls' | 'write' | 'create' | 'edit' | 'mkdir' | 'delete' | 'find' | 'grep' | 'stat';
+    | 'read'
+    | 'ls'
+    | 'write'
+    | 'create'
+    | 'edit'
+    | 'mkdir'
+    | 'delete'
+    | 'find'
+    | 'grep'
+    | 'stat'
+    | 'instructions';
   path: string;
   content?: string;
   data?: string;
@@ -233,6 +244,7 @@ export interface ScopedFileOperation {
   maxDepth?: number;
   filesOnly?: boolean;
   skipHidden?: boolean;
+  context?: number;
   limit?: number;
   lineOffset?: number;
   lineLimit?: number;
@@ -241,10 +253,16 @@ export interface ScopedFileOperation {
 }
 
 export interface ScopedFileResponse {
+  instructions?: { path: string; content: string }[];
   data?: string;
   entries?: string[];
   kind?: 'file' | 'directory';
-  matches?: { path: string; line: number; text: string }[];
+  matches?: {
+    path: string;
+    line: number;
+    text: string;
+    context?: { line: number; text: string }[];
+  }[];
   limited?: boolean;
   skippedFiles?: number;
   nextOffset?: number;

@@ -1,6 +1,7 @@
 import { defineModule } from '../../app/module';
 import { implement } from '../../core/protocol/contract';
 import { notificationsContract } from './contract';
+import { notificationsSchema } from './data/schema';
 import {
   markAllNotificationsRead,
   markNotificationRead,
@@ -32,6 +33,7 @@ function refreshInBackground() {
 
 export const notificationsModule = defineModule({
   id: 'notifications',
+  schema: notificationsSchema,
   ipc: implement(notificationsContract, {
     state: notificationState,
     refresh: () => refreshNotifications(true),

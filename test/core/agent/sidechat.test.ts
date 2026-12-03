@@ -103,8 +103,13 @@ it('旁问沿用主会话的系统提示与历史，不写文件、不进数据�
     'side answer',
   ]);
   const mainSent = sent(main.requests[0]!);
-  expect(sent(side.requests[0]!).slice(0, mainSent.length)).toEqual(mainSent);
-  expect(sent(side.requests[0]!).join('')).toContain('main answer');
+  const sideSent = sent(side.requests[0]!);
+  const sameInstructions = (message: string) =>
+    message.replace(/Approximate context: \d+ of \d+ tokens remain/, 'Approximate context');
+  expect(sideSent.slice(0, mainSent.length).map(sameInstructions)).toEqual(
+    mainSent.map(sameInstructions),
+  );
+  expect(sideSent.join('')).toContain('main answer');
 
   expect(readFileSync(fileOf(parent), 'utf8')).toBe(before);
   expect(sessionFiles()).toBe(files);

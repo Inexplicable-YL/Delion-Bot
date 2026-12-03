@@ -18,6 +18,7 @@ func coversPath(parent, child string) bool {
 func (s *server) handleScopedFile(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Directory string
+		Full      bool
 		scope.Request
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32*1024*1024)).Decode(&input); err != nil {
@@ -38,7 +39,7 @@ func (s *server) handleScopedFile(w http.ResponseWriter, r *http.Request) {
 		helperDir = canonical
 	}
 	for _, denied := range []string{helperDir, "/dev", "/proc", "/sys", "/run"} {
-		if coversPath(denied, root) || coversPath(root, denied) {
+		if coversPath(denied, root) || (!input.Full && coversPath(root, denied)) {
 			writeJSON(w, http.StatusOK, scope.Response{Error: "远程授权目录不可用"})
 			return
 		}

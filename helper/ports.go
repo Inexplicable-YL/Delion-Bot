@@ -1,5 +1,3 @@
-// 端口发现只读 /proc：不引入依赖、不需要 root；别的用户的进程看不到 pid 与名字，
-// 端口本身仍可见。只报回环与通配地址——`ssh -L` 转发到回环，只绑外网地址的端口够不着。
 package main
 
 import (
@@ -11,7 +9,6 @@ import (
 	"strings"
 )
 
-// portsLimit 只是防御：一台机器上监听几百个端口时别把响应撑爆。
 const portsLimit = 256
 
 type portEntry struct {
@@ -28,7 +25,6 @@ func (s *server) handlePorts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ports": listeningPorts(s.bound)})
 }
 
-// 只报回环与通配地址；selfPort 是 helper 自己的监听端口，用户要预览的是别的服务。
 func listeningPorts(selfPort int) []portEntry {
 	inodeToPort := listenInodes()
 	if len(inodeToPort) == 0 {
@@ -64,11 +60,10 @@ func listeningPorts(selfPort int) []portEntry {
 	return ports
 }
 
-// 只收回环与通配地址；inode=0 的行是内核占位，跳过。
 func listenInodes() map[string]int {
 	loopbacks := map[string]bool{
-		"0100007F":                         true, // 127.0.0.1（/proc 按 little-endian 打印）
-		"00000000000000000000000001000000": true, // ::1
+		"0100007F":                         true,
+		"00000000000000000000000001000000": true,
 	}
 	result := map[string]int{}
 	for _, name := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
@@ -99,7 +94,6 @@ func listenInodes() map[string]int {
 	return result
 }
 
-// 读不动的 pid（别的用户）自然跳过：不假装知道看不清的归属。
 func inodeOwners() map[string]int {
 	result := map[string]int{}
 	entries, err := os.ReadDir("/proc")
@@ -133,7 +127,6 @@ func inodeOwners() map[string]int {
 	return result
 }
 
-// /proc/<pid>/comm 里内核截到 15 字节。
 func commOf(pid int) string {
 	body, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "comm"))
 	if err != nil {

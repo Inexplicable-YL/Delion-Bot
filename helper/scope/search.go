@@ -14,9 +14,22 @@ import (
 const maxSearchFileBytes = 200_000
 
 type Match struct {
-	Path string `json:"path"`
+	Path    string      `json:"path"`
+	Line    int         `json:"line"`
+	Text    string      `json:"text"`
+	Context []MatchLine `json:"context,omitempty"`
+}
+
+type MatchLine struct {
 	Line int    `json:"line"`
 	Text string `json:"text"`
+}
+
+func searchLimit(input Request) int {
+	if input.Limit <= 0 {
+		return 200
+	}
+	return int(min(input.Limit, 200))
 }
 
 func grepFile(ctx context.Context, root *os.Root, name string, input Request) Response {
@@ -43,29 +56,38 @@ func grepFile(ctx context.Context, root *os.Root, name string, input Request) Re
 		return Response{Error: "Operation cancelled."}
 	}
 	var reply Response
-	appendMatches(&reply, expression, input.Path, data)
+	appendMatches(&reply, expression, input.Path, data, input)
 	return reply
 }
 
-func appendMatches(reply *Response, expression *regexp.Regexp, name string, data []byte) {
+func appendMatches(reply *Response, expression *regexp.Regexp, name string, data []byte, input Request) {
 	if bytes.ContainsRune(data, '\x00') {
 		return
 	}
-	lineNumber := 0
-	for line := range bytes.SplitSeq(data, []byte{'\n'}) {
-		lineNumber++
+	lines := bytes.Split(data, []byte{'\n'})
+	contextLines := max(0, min(input.Context, 20))
+	for index, line := range lines {
 		if !expression.Match(line) {
 			continue
 		}
-		reply.Matches = append(reply.Matches, Match{
-			Path: name,
-			Line: lineNumber,
-			Text: string(line[:min(len(line), 512)]),
-		})
-		if len(reply.Matches) == 200 {
+		if len(reply.Matches) == searchLimit(input) {
 			reply.Limited = true
 			return
 		}
+		match := Match{
+			Path: name,
+			Line: index + 1,
+			Text: string(line[:min(len(line), 512)]),
+		}
+		if contextLines > 0 {
+			for other := max(0, index-contextLines); other < min(len(lines), index+contextLines+1); other++ {
+				if other != index {
+					text := lines[other]
+					match.Context = append(match.Context, MatchLine{Line: other + 1, Text: string(text[:min(len(text), 512)])})
+				}
+			}
+		}
+		reply.Matches = append(reply.Matches, match)
 	}
 }
 
@@ -94,7 +116,7 @@ func search(ctx context.Context, root *os.Root, input Request) Response {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if visited >= 10_000 || remaining <= 0 || len(reply.Entries)+len(reply.Matches) >= 200 {
+		if visited >= 10_000 || remaining <= 0 || len(reply.Entries)+len(reply.Matches) >= searchLimit(input) {
 			reply.Limited = true
 			return fs.SkipAll
 		}
@@ -110,7 +132,8 @@ func search(ctx context.Context, root *os.Root, input Request) Response {
 			return nil
 		}
 		depth := strings.Count(name, "/") + 1
-		if internalName(entry.Name()) || (input.SkipHidden && strings.HasPrefix(entry.Name(), ".")) ||
+		if internalName(entry.Name()) || (root.Name() == "/" && depth == 1 && systemDirectoryName(entry.Name())) ||
+			(input.SkipHidden && strings.HasPrefix(entry.Name(), ".")) ||
 			(input.MaxDepth != nil && depth > *input.MaxDepth) {
 			if entry.IsDir() {
 				return fs.SkipDir
@@ -122,7 +145,11 @@ func search(ctx context.Context, root *os.Root, input Request) Response {
 		}
 		visible := path.Join(input.Path, name)
 		if expression == nil {
-			if match, _ := path.Match(input.Pattern, entry.Name()); match && (!input.FilesOnly || !entry.IsDir()) {
+			candidate := entry.Name()
+			if strings.Contains(input.Pattern, "/") {
+				candidate = name
+			}
+			if match, _ := path.Match(input.Pattern, candidate); match && (!input.FilesOnly || !entry.IsDir()) {
 				reply.Entries = append(reply.Entries, visible)
 			}
 			return nil
@@ -146,8 +173,8 @@ func search(ctx context.Context, root *os.Root, input Request) Response {
 			reply.SkippedFiles++
 			return nil
 		}
-		appendMatches(&reply, expression, visible, data)
-		if len(reply.Matches) == 200 {
+		appendMatches(&reply, expression, visible, data, input)
+		if reply.Limited {
 			return fs.SkipAll
 		}
 		return nil

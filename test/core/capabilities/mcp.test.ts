@@ -70,6 +70,7 @@ describe('MCP 连接与工具发现', () => {
       error: null,
     });
     const definitions = await mcpToolDefinitions();
+    expect(await mcpToolDefinitions(true)).toHaveLength(0);
     expect(definitions.map(({ function: fn }) => fn.name).sort()).toEqual([
       'mcp_echo_srv_die',
       'mcp_echo_srv_echo',

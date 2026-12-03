@@ -302,6 +302,28 @@ export function commandPlanPermissions(plan: NonNullable<ReturnType<typeof comma
   });
 }
 
+export function commandPlanPaths(
+  plan: NonNullable<ReturnType<typeof commandPlan>>,
+  files: string[],
+) {
+  return plan.steps
+    .flat()
+    .flatMap((stage) => {
+      if ('paths' in stage) return stage.paths;
+      if ('path' in stage) return stage.path ? [stage.path] : [];
+      if (stage.kind === 'http' && stage.request.path) return [stage.request.path];
+      if (stage.kind === 'vcs' && stage.read.program === 'git') {
+        const separator = stage.read.args.indexOf('--');
+        return separator < 0 ? [] : stage.read.args.slice(separator + 1);
+      }
+      return [];
+    })
+    .map((path) => {
+      const input = /^inputs[\\/](\d+)$/.exec(path);
+      return input ? (files[Number(input[1]) - 1] ?? path) : path;
+    });
+}
+
 function textOutput(stage: Extract<Stage, { kind: 'text' }>, data: string): string {
   const { command, option = '', count = 10 } = stage;
   const lines = data.match(/[^\n]*\n|[^\n]+$/g) ?? [];

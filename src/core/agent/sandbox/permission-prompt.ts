@@ -19,7 +19,7 @@ const modeInstructions = {
   approval: [
     'Mode: request approval (请求批准).',
     'Commands submitted for execution require approval, including read commands. Choose direct file tools for reads they can perform. File writes, binary downloads, web access, and connector calls use their own approval checks. The application displays the request and waits for the decision. Submit only the exact operation needed, with its intended target and narrowest arguments.',
-    'After approval, supported commands use scoped execution. Other approved commands can run as the current local or SSH account, with its file, network, and subprocess privileges. Keep those commands within the requested task. Approval permits the attempt. Read its result to verify the outcome.',
+    'Approval authorizes an operation within the current mode. General commands run in isolation. Use dedicated tools for operations that need project files, the network, or connected services.',
   ],
   'auto-approval': [
     'Mode: automatic approval (自动批准).',
@@ -48,6 +48,7 @@ export function permissionPrompt(
         'Mode: full access (完全访问).',
         'Execution host: ' + executionHost + '.',
         '- The shell and file tools use the current execution account and are subject to its OS or SSH permissions. Delion does not request per-operation approval in this mode. Tool availability and connected account permissions still apply.',
+        '- Dedicated file tools protect Git internals and credential paths. Keep those paths out of shell commands unless the user explicitly requests work on them.',
         '- Use the supplied working and file placement directories. Prefer the available file tools for file reads and edits, Bash for commands, and the available web or connector tools for queries. Keep writes and network actions within the user’s request.',
       ].join('\n'),
       recovery,
@@ -89,7 +90,7 @@ export function permissionPrompt(
           ' for listing a directory, reading a file, or searching names and contents. Pass a directory separately from the glob or search pattern.'
         : '',
       root === '/project' && tools.has('read')
-        ? '- Before working in a project subdirectory, check each directory along its path below /project for AGENTS.override.md, AGENTS.md, or CLAUDE.md and use the first one found. Apply each file to its directory and descendants.'
+        ? '- Project tools load directory instructions as needed. If a tool reports that instructions were loaded, apply them to that directory and retry the operation.'
         : '',
       tools.has('read') && (hasCommand || tools.has('delion'))
         ? '- Pass full_output_path to read to open a saved tool result. If output_truncated is true, the available output is incomplete.'
@@ -163,16 +164,11 @@ export function permissionPrompt(
           root
             ? '- Supported reads can be combined with | and &&. Use short commands and keep output on stdout. A shell wrapper, file redirection, arbitrary script, command substitution, or unsupported flags can change the operation’s permission decision.'
             : '',
-          mode !== 'read-only'
-            ? chat
-              ? '- An approved native shell in ordinary chat starts in a temporary directory. Use /privacy and /share in command arguments. With cmd.exe built-ins, use backslashes after the virtual root, such as /share\\report.txt. For paths computed inside an approved script, use the relative aliases privacy and share. Do not run cd /privacy or cd /share.'
-              : '- An approved native project shell starts in the real project directory when files is empty. Use project-relative paths in native project commands.' +
-                (root ? ' Use /project with scoped tools or parsed commands.' : '')
-            : '',
+          '- Native commands start in a disposable directory with no access to the project or chat directories. Use fixed brokered commands or the file tools to work with those directories.',
           root
             ? '- Supply files only when the command needs explicit input copies. List the authorized file paths in order and refer to them as inputs/1, inputs/2, and so on.' +
               (windows ? ' For native cmd.exe built-ins, write inputs\\1 and inputs\\2.' : '') +
-              ' Native commands with input copies start in a temporary directory. Copy input is limited to eight files and 8 MiB total for native commands.'
+              ' Native commands accept up to eight copies and 8 MiB total.'
             : '',
         ]
           .filter(Boolean)
@@ -199,7 +195,7 @@ export function permissionPrompt(
             : '',
           tools.has('delion')
             ? mode === 'read-only'
-              ? '- Use delion help to inspect parameters. Read-only app commands include query_todos, list_workspace_entries, and read_resource when enabled.'
+              ? '- Use delion help to inspect parameters for query_todos and list_workspace_entries. Use the file tools for file contents.'
               : '- Use delion help to inspect app command parameters. The app checks approval for each operation that needs it.'
             : '',
         ]

@@ -6,6 +6,7 @@ import { registerContextDirectory } from '../../core/agent/context-directories';
 import { implement } from '../../core/protocol/contract';
 import { registerRemoteProjectCleanup } from '../remotes';
 import { workspaceContract } from './contract';
+import { workspaceSchema } from './data/schema';
 import { registerSearchProvider } from '../search';
 import {
   chooseDirectory,
@@ -29,7 +30,12 @@ import {
 import { workspaceRootDirectory } from './main/storage';
 import { loadWorkspaceLayout, saveWorkspaceLayout } from './main/layout';
 import { listLocalDirectory, localEntryAncestors, searchLocalWorkspace } from './main/local-tree';
-import { openProjectDirectory } from './main/project';
+import {
+  openProjectDirectory,
+  projectBranch,
+  projectBranches,
+  switchProjectBranch,
+} from './main/project';
 import { chatSearch, projectSearch } from './main/search';
 import { resourceDomain, workspaceResourceResolver } from './main/read-resource';
 
@@ -82,6 +88,7 @@ export {
 
 export const workspaceModule = defineModule({
   id: 'workspace',
+  schema: workspaceSchema,
   ipc: implement(workspaceContract, {
     state: workspaceState,
     listLocalDirectory,
@@ -100,6 +107,9 @@ export const workspaceModule = defineModule({
       invalidateSessions();
     },
     openProjectDirectory: ({ id, target }) => openProjectDirectory(id, target),
+    projectBranch,
+    projectBranches,
+    switchProjectBranch: ({ id, branch }) => switchProjectBranch(id, branch),
     importFiles: async (parentId) => {
       const paths = await pickImportFiles();
       if (paths.length) importWorkspaceFiles(parentId, paths);

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Button } from '../../../../ui/Button';
 import { Card } from '../../../../ui/Card';
 import { type DocumentFind, type DocumentMode } from '../../../../ui/DocumentToolbar';
+import { FrameView } from '../../../../ui/FrameView';
 import { useRootFontSize } from '../../../../ui/root-font-size';
 import { sanitizeHtml, sanitizeHtmlWithAssets } from '../render/sanitize-html';
 import { showToast } from '../../../../ui/Toast';
@@ -179,29 +180,12 @@ export function ViewerSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
       )}
       {branch === 'html' && htmlMode === 'live' && (
         <Card className="min-h-0 flex-1">
-          <iframe
+          <FrameView
             title={content.title}
-            className="size-full border-0 bg-paper"
-            sandbox="allow-same-origin"
-            referrerPolicy="no-referrer"
-            srcDoc={query.data?.html}
-            onLoad={(event) => {
-              const frame = event.currentTarget;
-              const frameDoc = frame.contentDocument;
-              if (!frameDoc) return;
-              frame.contentWindow?.scrollTo(0, initialScroll());
-              frameDoc.addEventListener('click', (e) => {
-                const target = (e.target as Element).closest?.('a[data-preview-href]');
-                const href = target?.getAttribute('data-preview-href');
-                if (href) {
-                  e.preventDefault();
-                  openLink(href);
-                }
-              });
-              frame.contentWindow?.addEventListener('scroll', () =>
-                onScroll(frame.contentWindow?.scrollY ?? 0),
-              );
-            }}
+            html={query.data?.html}
+            initialScroll={initialScroll}
+            onScroll={onScroll}
+            onLink={openLink}
           />
         </Card>
       )}

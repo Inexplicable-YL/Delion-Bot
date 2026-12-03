@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -27,6 +28,7 @@ type Request struct {
 	MaxDepth   *int
 	FilesOnly  bool
 	SkipHidden bool
+	Context    int
 	Limit      int64
 	LineOffset int64
 	LineLimit  int64
@@ -35,15 +37,21 @@ type Request struct {
 }
 
 type Response struct {
-	Data           []byte   `json:"data,omitempty"`
-	NextOffset     int64    `json:"nextOffset,omitempty"`
-	NextByteOffset int64    `json:"nextByteOffset,omitempty"`
-	SkippedFiles   int      `json:"skippedFiles,omitempty"`
-	Entries        []string `json:"entries,omitempty"`
-	Kind           string   `json:"kind,omitempty"`
-	Matches        []Match  `json:"matches,omitempty"`
-	Limited        bool     `json:"limited,omitempty"`
-	Error          string   `json:"error,omitempty"`
+	Data           []byte        `json:"data,omitempty"`
+	NextOffset     int64         `json:"nextOffset,omitempty"`
+	NextByteOffset int64         `json:"nextByteOffset,omitempty"`
+	SkippedFiles   int           `json:"skippedFiles,omitempty"`
+	Entries        []string      `json:"entries,omitempty"`
+	Kind           string        `json:"kind,omitempty"`
+	Matches        []Match       `json:"matches,omitempty"`
+	Limited        bool          `json:"limited,omitempty"`
+	Error          string        `json:"error,omitempty"`
+	Instructions   []Instruction `json:"instructions,omitempty"`
+}
+
+type Instruction struct {
+	Path    string `json:"path"`
+	Content string `json:"content"`
 }
 
 func Run(ctx context.Context, directory string, input Request) Response {
@@ -52,6 +60,9 @@ func Run(ctx context.Context, directory string, input Request) Response {
 	}
 	if !filepath.IsAbs(directory) {
 		return Response{Error: "The authorized directory is unavailable."}
+	}
+	if runtime.GOOS == "darwin" && (strings.HasPrefix(directory, "/var/") || strings.HasPrefix(directory, "/tmp/")) {
+		directory = "/private" + directory
 	}
 	before, err := os.Lstat(directory)
 	if err != nil || !before.IsDir() {
@@ -72,7 +83,14 @@ func Run(ctx context.Context, directory string, input Request) Response {
 	if err != nil || !os.SameFile(before, opened) {
 		return Response{Error: "The authorized directory is unavailable."}
 	}
+	if directory == "/" && systemDirectoryName(strings.Split(input.Path, "/")[0]) {
+		return Response{Error: "The path is outside the authorized directory."}
+	}
 	return execute(ctx, root, input)
+}
+
+func systemDirectoryName(name string) bool {
+	return name == "dev" || name == "proc" || name == "sys" || name == "run"
 }
 
 func execute(ctx context.Context, root *os.Root, input Request) Response {
@@ -83,6 +101,9 @@ func execute(ctx context.Context, root *os.Root, input Request) Response {
 		if internalName(segment) {
 			return Response{Error: "The path is outside the authorized directory."}
 		}
+	}
+	if input.Action == "instructions" {
+		return projectInstructions(ctx, root, input.Path)
 	}
 	writes := input.Action == "write" || input.Action == "create" || input.Action == "edit" || input.Action == "mkdir" || input.Action == "delete"
 	if writes && (!input.Writable || input.Path == ".") {
@@ -153,7 +174,7 @@ func execute(ctx context.Context, root *os.Root, input Request) Response {
 				return Response{Error: "Unable to list the directory."}
 			}
 			for _, name := range names {
-				if !internalName(name) {
+				if !internalName(name) && !(dir.Name() == "/" && systemDirectoryName(name)) {
 					entries = append(entries, name)
 				}
 			}
@@ -211,9 +232,67 @@ func execute(ctx context.Context, root *os.Root, input Request) Response {
 	}
 }
 
+func projectInstructions(ctx context.Context, root *os.Root, key string) Response {
+	var reply Response
+	var total int
+	var directory string
+	for _, segment := range strings.Split(key, "/") {
+		if segment == "." {
+			break
+		}
+		if ctx.Err() != nil {
+			return Response{Error: "Operation cancelled."}
+		}
+		directory = path.Join(directory, segment)
+		dir, err := openDirectory(root, directory, false)
+		if err != nil {
+			break
+		}
+		for _, name := range []string{"AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"} {
+			info, err := dir.Lstat(name)
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil || !info.Mode().IsRegular() {
+				dir.Close()
+				return Response{Error: "Unable to verify project instructions."}
+			}
+			data, err := readFile(dir, name, 200_000)
+			if err != nil {
+				dir.Close()
+				return Response{Error: "Unable to read project instructions."}
+			}
+			total += len(data)
+			if total > 200_000 {
+				dir.Close()
+				return Response{Error: "Project instructions exceed 200 KB along this path."}
+			}
+			reply.Instructions = append(reply.Instructions, Instruction{
+				Path: path.Join(directory, name), Content: strings.TrimPrefix(string(data), "\ufeff"),
+			})
+			break
+		}
+		dir.Close()
+	}
+	return reply
+}
+
 func internalName(name string) bool {
 	folded := strings.ToLower(strings.TrimRight(name, " ."))
-	return folded == ".git" || (strings.HasPrefix(folded, "git~") && !strings.Contains(folded, "."))
+	switch folded {
+	case ".git", ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".config", ".netrc", ".npmrc",
+		".pypirc", ".git-credentials", ".password-store", ".vault-token", ".env", ".delion-bot", "appdata",
+		"$recycle.bin", "system volume information", "ntuser.dat":
+		return true
+	}
+	switch path.Ext(folded) {
+	case ".key", ".pem", ".pfx", ".p12", ".kdbx":
+		return true
+	}
+	return strings.HasPrefix(folded, ".env.") || strings.HasPrefix(folded, "ntuser.dat.") ||
+		strings.HasPrefix(folded, "ntuser.dat{") || strings.HasPrefix(folded, "delion-command-") ||
+		strings.HasPrefix(folded, "delion-command.") ||
+		(strings.HasPrefix(folded, "git~") && !strings.Contains(folded, "."))
 }
 
 func openDirectory(root *os.Root, name string, create bool) (*os.Root, error) {

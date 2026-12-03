@@ -7,7 +7,6 @@ import (
 	"sync"
 )
 
-// sseWriter 串行化同一条流上的多个写者：同一个 ResponseWriter 不能并发写。
 type sseWriter struct {
 	mu      sync.Mutex
 	w       http.ResponseWriter
@@ -32,14 +31,12 @@ func (s *sseWriter) send(value any) {
 	s.flusher.Flush()
 }
 
-// 长驻的流靠它早一步发现连接已坏。
 func (s *sseWriter) failed() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.broken
 }
 
-// SSE 注释帧（客户端忽略），用于安静连接上的保活。
 func (s *sseWriter) comment(text string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -53,7 +50,6 @@ func (s *sseWriter) comment(text string) {
 	s.flusher.Flush()
 }
 
-// openStream 写好 SSE 响应头；连接不支持流式时已经写了错误，返回 nil。
 func openStream(w http.ResponseWriter) *sseWriter {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
