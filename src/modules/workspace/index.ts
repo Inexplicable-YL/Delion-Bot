@@ -30,7 +30,12 @@ import {
 import { workspaceRootDirectory } from './main/storage';
 import { loadWorkspaceLayout, saveWorkspaceLayout } from './main/layout';
 import { listLocalDirectory, localEntryAncestors, searchLocalWorkspace } from './main/local-tree';
-import { openProjectDirectory } from './main/project';
+import {
+  openProjectDirectory,
+  projectBranch,
+  projectBranches,
+  switchProjectBranch,
+} from './main/project';
 import { chatSearch, projectSearch } from './main/search';
 import { resourceDomain, workspaceResourceResolver } from './main/read-resource';
 
@@ -102,6 +107,9 @@ export const workspaceModule = defineModule({
       invalidateSessions();
     },
     openProjectDirectory: ({ id, target }) => openProjectDirectory(id, target),
+    projectBranch,
+    projectBranches,
+    switchProjectBranch: ({ id, branch }) => switchProjectBranch(id, branch),
     importFiles: async (parentId) => {
       const paths = await pickImportFiles();
       if (paths.length) importWorkspaceFiles(parentId, paths);

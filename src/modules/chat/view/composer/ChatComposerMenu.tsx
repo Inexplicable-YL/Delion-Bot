@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   AdjustmentsHorizontalIcon,
   CheckIcon,
   CloudIcon,
+  CodeBracketIcon,
   DocumentPlusIcon,
   DocumentTextIcon,
   FolderIcon,
@@ -32,9 +33,11 @@ import { Input } from '../../../../ui/Input';
 import type { WebSearchEntrySummary } from '../../../../core/protocol/capabilities';
 import type { PermissionMode } from '../../../../core/protocol/agent';
 import { ConnectorAppIcon, type ConnectorApp } from '../../../connectors/view';
-import { useWorkspaceStore } from '../../../workspace/view';
+import { useWorkspaceStore, workspaceClient } from '../../../workspace/view';
 import { useChatTabSource } from '../ChatSource';
 import { capabilitiesClient } from '../client';
+import { errorMessage } from '../../../../core/protocol/contract';
+import { showToast } from '../../../../ui/Toast';
 
 export function ChatComposerMenu({
   className = '',
@@ -84,6 +87,29 @@ export function ChatComposerMenu({
     (entry) => entry.kind === 'project' && entry.name.toLowerCase().includes(projectKeyword),
   );
   const showGeneral = '随聊'.includes(projectKeyword);
+  const project = entries.find((entry) => entry.id === projectId) ?? null;
+  const localProject = project !== null && !project.remoteId;
+  const branchQuery = useQuery({
+    queryKey: ['workspace', 'branch', projectId],
+    queryFn: () => (projectId ? workspaceClient.projectBranch(projectId) : null),
+    enabled: localProject && Boolean(window.delionBot),
+  });
+  const [branchesOpen, setBranchesOpen] = useState(false);
+  const branchesQuery = useQuery({
+    queryKey: ['workspace', 'branches', projectId],
+    queryFn: () => (projectId ? workspaceClient.projectBranches(projectId) : []),
+    enabled: localProject && branchesOpen && Boolean(window.delionBot),
+  });
+  const switchBranch = useMutation({
+    mutationFn: async (name: string) => {
+      if (projectId) await workspaceClient.switchProjectBranch({ id: projectId, branch: name });
+    },
+    onSuccess: () => {
+      void branchQuery.refetch();
+    },
+    onError: (cause: unknown) =>
+      showToast({ variant: 'error', title: '切换分支失败', description: errorMessage(cause) }),
+  });
   const [skillsOpen, setSkillsOpen] = useState(false);
   const { data: skills, isError } = useQuery({
     queryKey: ['capabilities', 'skills'],
@@ -187,6 +213,34 @@ export function ChatComposerMenu({
                     <FolderPlusIcon /> 创建项目
                   </DropdownMenuItem>
                 </>
+              )}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        )}
+        {localProject && (
+          <DropdownMenuSub onOpenChange={setBranchesOpen}>
+            <DropdownMenuSubTrigger disabled={branchQuery.isLoading}>
+              <CodeBracketIcon /> 分支
+              <span className="ml-auto truncate text-ui-callout text-ink-2">
+                {branchQuery.data ?? '—'}
+              </span>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="max-h-64 w-56 overflow-y-auto rounded-panel">
+              {branchesQuery.data?.length ? (
+                branchesQuery.data.map((name) => (
+                  <DropdownMenuItem
+                    key={name}
+                    disabled={switchBranch.isPending}
+                    onSelect={() => switchBranch.mutate(name)}
+                  >
+                    <span className="truncate">{name}</span>
+                    {name === branchQuery.data && <CheckIcon className="ml-auto" />}
+                  </DropdownMenuItem>
+                ))
+              ) : (
+                <p className="px-2 py-2 text-ui-callout text-ink-2" role="status">
+                  {branchesQuery.isFetching ? '读取分支…' : '没有可切换的分支'}
+                </p>
               )}
             </DropdownMenuSubContent>
           </DropdownMenuSub>

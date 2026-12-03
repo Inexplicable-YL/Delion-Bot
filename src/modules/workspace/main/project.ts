@@ -26,6 +26,50 @@ export async function openProjectDirectory(id: unknown, target: unknown): Promis
       throw new Error(`无法打开项目目录：${error.message}`);
     });
 }
+function gitOutput(directory: string, args: string[], timeout: number): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile('git', args, { cwd: directory, timeout, windowsHide: true }, (error, stdout) =>
+      resolve(error ? null : stdout),
+    );
+  });
+}
+
+export async function projectBranch(id: unknown): Promise<string | null> {
+  if (remoteProjectOf(workspaceEntryIdSchema.parse(id))) return null;
+  const output = await gitOutput(projectDirectory(id), ['symbolic-ref', '--short', 'HEAD'], 3000);
+  return output?.trim() || null;
+}
+
+export async function projectBranches(id: unknown): Promise<string[]> {
+  if (remoteProjectOf(workspaceEntryIdSchema.parse(id))) return [];
+  const output = await gitOutput(
+    projectDirectory(id),
+    ['branch', '--format=%(refname:short)', '--sort=refname'],
+    3000,
+  );
+  return output
+    ? output
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+    : [];
+}
+
+export async function switchProjectBranch(id: unknown, branch: unknown): Promise<void> {
+  const name = z.string().min(1).parse(branch);
+  if (remoteProjectOf(workspaceEntryIdSchema.parse(id)))
+    throw new Error('远程项目的分支需要在远端切换');
+  await new Promise<void>((resolve, reject) => {
+    execFile(
+      'git',
+      ['checkout', name],
+      { cwd: projectDirectory(id), timeout: 10_000, windowsHide: true },
+      (error, _stdout, stderr) =>
+        error ? reject(new Error(stderr.trim() || error.message)) : resolve(),
+    );
+  });
+}
+
 async function findVsCode(): Promise<string | undefined> {
   const windows = process.platform === 'win32';
   const commands = await new Promise<string[]>((resolve) => {
