@@ -5,25 +5,25 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
 
-func TestRunResolvesSymlinkedPaths(t *testing.T) {
-	base := t.TempDir()
-	real := filepath.Join(base, "real")
-	if err := os.MkdirAll(real, 0700); err != nil {
+func TestRunAcceptsMacOSTempAlias(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("Requires macOS temporary directory aliases")
+	}
+	directory, err := os.MkdirTemp("/tmp", "delion-scope-")
+	if err != nil {
 		t.Fatal(err)
 	}
-	link := filepath.Join(base, "link")
-	if err := os.Symlink(real, link); err != nil {
-		t.Skip(err)
-	}
-	response := Run(context.Background(), link, Request{Action: "write", Path: "note.txt", Content: "kept", Writable: true})
+	t.Cleanup(func() { _ = os.RemoveAll(directory) })
+	response := Run(context.Background(), directory, Request{Action: "write", Path: "note.txt", Content: "kept", Writable: true})
 	if response.Error != "" {
 		t.Fatalf("symlinked directory rejected: %q", response.Error)
 	}
-	stored, err := os.ReadFile(filepath.Join(real, "note.txt"))
+	stored, err := os.ReadFile(filepath.Join(directory, "note.txt"))
 	if err != nil || string(stored) != "kept" {
 		t.Fatalf("content = %q, %v", stored, err)
 	}

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -60,21 +61,20 @@ func Run(ctx context.Context, directory string, input Request) Response {
 	if !filepath.IsAbs(directory) {
 		return Response{Error: "The authorized directory is unavailable."}
 	}
-	canonical, err := filepath.EvalSymlinks(directory)
-	if err != nil {
-		return Response{Error: "The authorized directory is unavailable."}
+	if runtime.GOOS == "darwin" && (strings.HasPrefix(directory, "/var/") || strings.HasPrefix(directory, "/tmp/")) {
+		directory = "/private" + directory
 	}
-	before, err := os.Lstat(canonical)
+	before, err := os.Lstat(directory)
 	if err != nil || !before.IsDir() {
 		return Response{Error: "The authorized directory is unavailable."}
 	}
-	for child, parent := canonical, filepath.Dir(canonical); child != parent; child, parent = parent, filepath.Dir(parent) {
+	for child, parent := directory, filepath.Dir(directory); child != parent; child, parent = parent, filepath.Dir(parent) {
 		info, err := os.Lstat(parent)
 		if err != nil || !info.IsDir() {
 			return Response{Error: "The authorized directory is unavailable."}
 		}
 	}
-	root, err := os.OpenRoot(canonical)
+	root, err := os.OpenRoot(directory)
 	if err != nil {
 		return Response{Error: "The authorized directory is unavailable."}
 	}
@@ -83,7 +83,7 @@ func Run(ctx context.Context, directory string, input Request) Response {
 	if err != nil || !os.SameFile(before, opened) {
 		return Response{Error: "The authorized directory is unavailable."}
 	}
-	if canonical == "/" && systemDirectoryName(strings.Split(input.Path, "/")[0]) {
+	if directory == "/" && systemDirectoryName(strings.Split(input.Path, "/")[0]) {
 		return Response{Error: "The path is outside the authorized directory."}
 	}
 	return execute(ctx, root, input)
