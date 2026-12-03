@@ -36,6 +36,7 @@ function seed(view: AppView, projectId: string | null, sessionId: string | null 
     sessionId,
     backStack: [],
     forwardStack: [],
+    sessionExplorers: {},
   });
   localStorage.clear();
 }
@@ -178,23 +179,10 @@ describe('进入会话或项目时的目录折叠', () => {
     expect(enterProject(1400, 'chat')).toBe(false);
   });
 
-  async function enterSession(shared: WorkspaceEntry[]) {
-    const list = vi.spyOn(workspaceClient, 'listLocalDirectory').mockResolvedValue(shared);
-    seed('settings', null);
-    usePreferences.setState({ workspaceSidebarCollapsed: false, workspaceSidebarWidth: 300 });
-    Object.defineProperty(surface, 'clientWidth', { configurable: true, value: 1400 });
-    useNavigationStore.getState().openChat('s1', null);
-    await vi.waitFor(() =>
-      expect(list).toHaveBeenCalledWith(`${workspace.directory}/chat-share/s1`),
-    );
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    return useWorkbenchLayout.getState().explorerAutoCollapsed;
-  }
-
-  it('会话没有共享文件时折叠资料侧栏，有文件时保留', async () => {
+  async function cacheChat(sessionId: string) {
     const { useSessions } = await import('../../../../src/modules/chat/view');
-    useSessions.getState().putChat('s1', {
-      sessionId: 's1',
+    useSessions.getState().putChat(sessionId, {
+      sessionId,
       projectId: null,
       cwd: null,
       configured: true,
@@ -206,8 +194,79 @@ describe('进入会话或项目时的目录折叠', () => {
       effort: null,
       messages: [],
     });
-    expect(await enterSession([])).toBe(true);
+  }
+
+  it('只在首次进入时检查文件，再次进入时恢复各会话上次的状态', async () => {
     const file = { ...project, id: 'f', kind: 'file' as const, name: 'report.md' };
-    expect(await enterSession([file])).toBe(false);
+    const shared = vi
+      .spyOn(workspaceClient, 'listLocalDirectory')
+      .mockImplementation(async (path) => (path?.endsWith('/shared') ? [file] : []));
+    const attachments = vi
+      .spyOn(workspaceClient, 'localReferenceFiles')
+      .mockImplementation(async (path) => (path.endsWith('/uploaded/uploads') ? [file] : []));
+    seed('settings', null);
+    Object.defineProperty(surface, 'clientWidth', { configurable: true, value: 1400 });
+    await Promise.all(['empty', 'shared', 'uploaded'].map(cacheChat));
+
+    const navigation = useNavigationStore.getState();
+    const collapsed = (sessionId: string) =>
+      useNavigationStore.getState().sessionExplorers[sessionId]?.collapsed;
+    for (const [id, expected] of [
+      ['empty', true],
+      ['shared', false],
+      ['uploaded', false],
+    ] as const) {
+      navigation.openChat(id, null);
+      await vi.waitFor(() => expect(collapsed(id)).toBe(expected));
+    }
+    expect(attachments).toHaveBeenCalledWith(
+      `${workspace.directory}/chat-sessions/uploaded/uploads`,
+    );
+    navigation.setSessionExplorerCollapsed('uploaded', true);
+    navigation.openChat('empty', null);
+    expect(collapsed('empty')).toBe(true);
+    navigation.setSessionExplorerCollapsed('empty', false);
+    navigation.goBack();
+    expect(collapsed('uploaded')).toBe(true);
+    navigation.goForward();
+    expect(collapsed('empty')).toBe(false);
+    expect(shared).toHaveBeenCalledTimes(3);
+    expect(attachments).toHaveBeenCalledTimes(3);
+  });
+
+  it('首次进入时按阅读宽度折叠，手动展开后再次进入时保持展开', async () => {
+    const file = { ...project, id: 'f', kind: 'file' as const, name: 'report.md' };
+    vi.spyOn(workspaceClient, 'listLocalDirectory').mockResolvedValue([]);
+    vi.spyOn(workspaceClient, 'localReferenceFiles').mockResolvedValue([file]);
+    seed('settings', null);
+    usePreferences.setState({ workspaceSidebarCollapsed: true, workspaceSidebarWidth: 300 });
+    Object.defineProperty(surface, 'clientWidth', { configurable: true, value: 900 });
+    await cacheChat('tight');
+
+    const navigation = useNavigationStore.getState();
+    navigation.openChat('tight', null);
+    expect(useNavigationStore.getState().sessionExplorers.tight?.collapsed).toBe(true);
+    navigation.setSessionExplorerCollapsed('tight', false);
+    navigation.navigate('settings');
+    navigation.openChat('tight', null);
+    expect(useNavigationStore.getState().sessionExplorers.tight?.collapsed).toBe(false);
+  });
+
+  it('切回会话时恢复窄屏目录抽屉', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    vi.spyOn(workspaceClient, 'listLocalDirectory').mockResolvedValue([]);
+    vi.spyOn(workspaceClient, 'localReferenceFiles').mockResolvedValue([]);
+    seed('settings', null);
+    await Promise.all(['mobile-a', 'mobile-b'].map(cacheChat));
+
+    const navigation = useNavigationStore.getState();
+    navigation.openChat('mobile-a', null);
+    useMobileDrawer.getState().setDrawer('explorer');
+    navigation.openChat('mobile-a', null);
+    expect(useMobileDrawer.getState().drawer).toBe('explorer');
+    navigation.openChat('mobile-b', null);
+    expect(useMobileDrawer.getState().drawer).toBeNull();
+    navigation.openChat('mobile-a', null);
+    expect(useMobileDrawer.getState().drawer).toBe('explorer');
   });
 });

@@ -42,19 +42,15 @@ export function connectLocalWorkspaceQueries(queryClient: QueryClient) {
   });
 }
 
-export function useLocalReferences(cwd: string | null): WorkspaceEntry[] {
-  const files = useQuery({
+export function useLocalReferenceFiles(cwd: string | null) {
+  return useQuery({
     queryKey: localReferencesKey(cwd),
-    queryFn: cwd
-      ? () =>
-          workspaceClient.localReferenceFiles(cwd).catch((error: unknown) => {
-            console.error('[workspace] 读取引用候选失败', error);
-            throw error;
-          })
-      : skipToken,
+    queryFn: cwd && window.delionBot ? () => workspaceClient.localReferenceFiles(cwd) : skipToken,
   });
+}
 
-  return files.data ?? noLocalFiles;
+export function useLocalReferences(cwd: string | null): WorkspaceEntry[] {
+  return useLocalReferenceFiles(cwd).data ?? noLocalFiles;
 }
 
 export function useRemoteReferences(projectId: string | null): RemoteReference[] {

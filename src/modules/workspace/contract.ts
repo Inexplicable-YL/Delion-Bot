@@ -41,6 +41,18 @@ export function relocateWorkspacePath(path: string, from: string, to: string): s
   return path;
 }
 
+export function isChatUploadPath(directory: string, path: string): boolean {
+  if (!directory) return false;
+  const windows = /^(?:[a-z]:[\\/]|\\\\)/i.test(directory);
+  const comparable = (value: string) =>
+    windows ? value.replaceAll('\\', '/').toLowerCase() : value;
+  const root = `${comparable(directory).replace(/\/+$/, '')}/chat-sessions/`;
+  const target = comparable(path);
+  if (!target.startsWith(root)) return false;
+  const [sessionId, folder, file] = target.slice(root.length).split('/');
+  return Boolean(sessionId && folder === 'uploads' && file);
+}
+
 export interface WorkspaceEntry {
   gitIgnored?: boolean;
   id: string;

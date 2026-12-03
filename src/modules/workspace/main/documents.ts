@@ -14,6 +14,7 @@ import {
 import { hostPorts } from '../../../core/ports';
 import {
   decodeAssetPath,
+  isChatUploadPath,
   isRelativeAssetPath,
   matchMarkdownImageRefs,
   type DocumentContent,
@@ -29,6 +30,10 @@ import { userFileWrite } from './user-write';
 const NOTE_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 const IMAGE_READ_MAX_BYTES = 50 * 1024 * 1024;
 const streamedFormats = new Set(['pdf', 'docx', 'xlsx', 'pptx']);
+
+function assertEditable(path: string) {
+  if (isChatUploadPath(hostPorts().paths.storage(), path)) throw new Error('会话附件为只读文件');
+}
 
 export function resolveWorkspaceAsset(id: string, ref: string): { path: string; mime: string } {
   const item = entry(id);
@@ -47,9 +52,11 @@ export function resolveWorkspaceAsset(id: string, ref: string): { path: string; 
 export function saveNoteImage(id: string, name: string, bytes: Uint8Array): string {
   prepareStorage();
   const item = entry(id);
-  if (item.kind !== 'file' || localFileFormat(entryLocalPath(item)) !== 'markdown')
+  const file = item.kind === 'file' ? entryLocalPath(item) : null;
+  if (!file || localFileFormat(file) !== 'markdown')
     throw new Error('只有 Markdown 文件可以插入图片');
-  const noteDir = dirname(entryLocalPath(item));
+  assertEditable(file);
+  const noteDir = dirname(file);
   if (bytes.byteLength > NOTE_IMAGE_MAX_BYTES) throw new Error('图片超过 20MB，无法保存');
   if (!imageMimeOf(name)) throw new Error('不支持的图片格式');
   const assets = join(noteDir, 'assets');
@@ -110,11 +117,12 @@ export async function readWorkspaceEntry(id: string): Promise<DocumentContent> {
   if (format === 'markdown' || format === 'text') {
     const read = readLocalText(path, format);
     if (read.kind === 'binary') return { title: item.name, format: 'binary', revision: version };
+    const readOnly = read.readOnly || isChatUploadPath(hostPorts().paths.storage(), path);
     return {
       title: item.name,
       format: isHtmlFile(path) ? 'html' : read.format,
       text: read.text,
-      readOnly: read.readOnly || undefined,
+      readOnly: readOnly || undefined,
       truncated: read.truncated || undefined,
       revision: read.readOnly ? version : textRevision(read.text),
     };
@@ -165,6 +173,7 @@ export function saveWorkspaceNote(
   const item = entry(id);
   if (item.kind !== 'file') throw new Error('只有文本文件可以编辑');
   const path = entryLocalPath(item);
+  assertEditable(path);
   const format = localFileFormat(path);
   if (format !== 'markdown' && format !== 'text') throw new Error('只有文本文件可以编辑');
   const next = userFileWrite(

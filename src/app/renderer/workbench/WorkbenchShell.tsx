@@ -35,7 +35,7 @@ import { closeTabEverywhere, useWorkbenchLayout } from './layout-store';
 import { useShortcuts } from '../shell/shortcuts';
 import { walkGroups } from './layout-schema';
 import { purgeRemovedEntries } from './removed-cleanup';
-import { chatSharePath } from './share-library';
+import { chatSharePath, chatUploadsPath } from './share-library';
 import { Workbench } from './Workbench';
 import { EntryDialogs, useEntryDialog, type EntryAction } from '../../../modules/workspace/view';
 import { ancestorChainOf, useTreeState } from '../navigation/store';
@@ -103,7 +103,7 @@ function useReferenceEntries(
       : cwd;
   const privacy = chat && storageJoin(chat.directory, 'chat-sessions', chat.sessionId);
   const localFiles = useLocalReferences(remote ? null : root);
-  const uploads = useLocalReferences(privacy && storageJoin(privacy, 'uploads'));
+  const uploads = useLocalReferences(chat && chatUploadsPath(chat.directory, chat.sessionId));
   return [
     ...referenceEntryCandidates(
       [...new Map([...entries, ...localFiles].map((item) => [item.id, item])).values()],

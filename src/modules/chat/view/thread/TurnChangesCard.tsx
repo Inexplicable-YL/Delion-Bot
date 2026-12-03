@@ -147,13 +147,6 @@ export function TurnChangesCard({
       counts={total}
       defaultOpen={defaultOpen}
       fileCount={record.files.length}
-      warning={
-        record.state === 'partial' && record.warnings.length > 0
-          ? `部分内容未能记录：${record.warnings[0]}${
-              record.warnings.length > 1 ? ` 等 ${record.warnings.length} 项` : ''
-            }`
-          : undefined
-      }
     >
       {record.files.map((file) => (
         <TurnFileRow file={file} key={file.path} sessionId={sessionId} turnId={turnId} />

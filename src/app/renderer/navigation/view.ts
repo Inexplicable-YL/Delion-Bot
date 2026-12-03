@@ -5,9 +5,10 @@ import { isFileTab, useWorkbenchLayout } from '../workbench/layout-store';
 import { openTarget } from '../workbench/open-target';
 import { explorerSqueezesTabs } from '../workbench/explorer-width';
 import { walkGroups } from '../workbench/layout-schema';
-import { chatSharePath } from '../workbench/share-library';
+import { chatSharePath, chatUploadsPath } from '../workbench/share-library';
 import { useEntryDialog } from '../../../modules/workspace/view';
-import { useMobileDrawer } from '../shell/mobile-drawer';
+import { NARROW_WINDOW_QUERY, useMobileDrawer } from '../shell/mobile-drawer';
+import { usePreferences } from '../shell/preferences';
 import type { SettingsSectionId } from '../../../modules/settings/contract';
 import { hiddenWorkspaceNames } from '../../../modules/workspace/contract';
 import {
@@ -50,6 +51,8 @@ interface NavigationState extends NavigationRoute {
   forwardStack: NavigationRoute[];
   settingsSection: SettingsSectionId;
   restoreRequest: RestoreRequest | null;
+  sessionExplorers: Partial<Record<string, { collapsed?: boolean; drawerOpen?: boolean }>>;
+  setSessionExplorerCollapsed(sessionId: string, collapsed: boolean): void;
   requestChatRestore(
     sessionId: string,
     projectId: string | null,
@@ -101,22 +104,14 @@ function hasTab(root: LayoutNode, tabId: TabId): boolean {
   return walkGroups(root).some((group) => group.tabs.includes(tabId));
 }
 
-async function collapseEmptyShare(sessionId: string): Promise<void> {
+async function sessionExplorerIsEmpty(sessionId: string): Promise<boolean> {
   await useWorkspaceStore.getState().load();
   const { directory } = useWorkspaceStore.getState().workspace;
-  const items = await workspaceClient
-    .listLocalDirectory(chatSharePath(directory, sessionId))
-    .catch(() => []);
-  const { view, sessionId: current } = useNavigationStore.getState();
-  if (view !== 'chat' || current !== sessionId) return;
-  if (items.every((item) => hiddenWorkspaceNames.has(item.name)))
-    useWorkbenchLayout.setState({ explorerAutoCollapsed: true });
-}
-
-function settleExplorer(route: NavigationRoute): void {
-  const owner = ownerOf(route);
-  useWorkbenchLayout.setState({ explorerAutoCollapsed: owner !== null && explorerSqueezesTabs() });
-  if (owner?.kind === 'session') void collapseEmptyShare(owner.id);
+  const [items, attachments] = await Promise.all([
+    workspaceClient.listLocalDirectory(chatSharePath(directory, sessionId)).catch(() => []),
+    workspaceClient.localReferenceFiles(chatUploadsPath(directory, sessionId)).catch(() => []),
+  ]);
+  return !attachments.length && items.every((item) => hiddenWorkspaceNames.has(item.name));
 }
 
 function revealOwnChat(route: NavigationRoute, afterReveal?: () => void): void {
@@ -181,16 +176,52 @@ function openBesideChat(tabId: TabId): void {
 export const useNavigationStore = create<NavigationState>((set, get) => {
   const go = (next: NavigationRoute, mode: 'push' | 'replace' | 'skip') => {
     const state = get();
-    useMobileDrawer.getState().setDrawer(null);
-    if (state.view !== next.view || !sameOwner(ownerOf(state), ownerOf(next))) settleExplorer(next);
+    const previousOwner = ownerOf(state);
+    const nextOwner = ownerOf(next);
+    const leaving = !sameOwner(previousOwner, nextOwner);
+    const drawers = useMobileDrawer.getState();
+    const sessionExplorers = { ...state.sessionExplorers };
+    if (leaving && previousOwner?.kind === 'session') {
+      sessionExplorers[previousOwner.id] = {
+        ...sessionExplorers[previousOwner.id],
+        drawerOpen: drawers.drawer === 'explorer',
+      };
+    }
+    const enteringSession = leaving && nextOwner?.kind === 'session' ? nextOwner.id : null;
+    const firstSessionVisit = enteringSession !== null && !sessionExplorers[enteringSession];
+    const collapsesForWidth = firstSessionVisit && explorerSqueezesTabs();
+    if (firstSessionVisit)
+      sessionExplorers[enteringSession] = collapsesForWidth ? { collapsed: true } : {};
+    if (leaving) {
+      useWorkbenchLayout.setState({
+        explorerAutoCollapsed:
+          nextOwner?.kind === 'project' &&
+          !usePreferences.getState().workspaceSidebarCollapsed &&
+          explorerSqueezesTabs(),
+      });
+    }
+    drawers.setDrawer(
+      enteringSession &&
+        sessionExplorers[enteringSession]?.drawerOpen &&
+        window.matchMedia?.(NARROW_WINDOW_QUERY).matches
+        ? 'explorer'
+        : null,
+    );
     if (next.view === 'workbench' && next.projectId) rememberProject(next.projectId);
     set({
       ...next,
+      sessionExplorers,
       ...(mode === 'push'
         ? { backStack: [...state.backStack, routeOf(state)], forwardStack: [] }
         : {}),
       settingsSection: 'general',
     });
+    if (firstSessionVisit && !collapsesForWidth) {
+      void sessionExplorerIsEmpty(enteringSession).then((collapsed) => {
+        if (get().sessionExplorers[enteringSession]?.collapsed === undefined)
+          get().setSessionExplorerCollapsed(enteringSession, collapsed);
+      });
+    }
   };
 
   const openSession = (sessionId: string, afterReveal?: () => void): boolean => {
@@ -202,7 +233,10 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
         { ...routeOf(state), view: 'chat', target: null, sessionId },
         landing ? 'replace' : 'push',
       );
-    } else useMobileDrawer.getState().setDrawer(null);
+    } else {
+      const drawers = useMobileDrawer.getState();
+      if (drawers.drawer !== 'explorer') drawers.setDrawer(null);
+    }
     revealOwnChat(get(), afterReveal);
     return true;
   };
@@ -235,6 +269,14 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
     forwardStack: [],
     settingsSection: 'general',
     restoreRequest: null,
+    sessionExplorers: {},
+    setSessionExplorerCollapsed: (sessionId, collapsed) =>
+      set((state) => ({
+        sessionExplorers: {
+          ...state.sessionExplorers,
+          [sessionId]: { ...state.sessionExplorers[sessionId], collapsed },
+        },
+      })),
 
     requestChatRestore: (sessionId, projectId, title, open) => {
       set({

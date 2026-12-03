@@ -68,7 +68,10 @@ export function ProjectChanges({
         placeholder="筛选改动…"
         value={filter}
       />
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+      <div
+        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
+        data-slot="project-changes-content"
+      >
         <div className="flex items-center justify-between pt-3 pr-1 pb-1 pl-3 text-ui-subhead text-ink-2">
           <span>改动</span>
           <IconButton

@@ -114,6 +114,25 @@ afterEach(() => {
 });
 
 describe('磁盘工作区', () => {
+  it('会话附件可预览，保存正文或插入图片都不能修改附件', async () => {
+    const path = join(
+      state.root,
+      'Delion Bot',
+      'chat-sessions',
+      crypto.randomUUID(),
+      'uploads',
+      '原稿.md',
+    );
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, '原稿');
+
+    const content = await readWorkspaceEntry(path);
+    expect(content).toMatchObject({ format: 'markdown', text: '原稿', readOnly: true });
+    expect(() => saveWorkspaceNote(path, '修改', content.revision!)).toThrow('只读');
+    expect(() => saveNoteImage(path, 'image.png', PNG)).toThrow('只读');
+    expect(readFileSync(path, 'utf8')).toBe('原稿');
+  });
+
   it('普通聊天的创建、保存、撤销后保存、改名和移动带有对应的时间线来源', async () => {
     const sessionId = crypto.randomUUID();
     db.prepare('INSERT INTO sessions (id, file, created_at, updated_at) VALUES (?, ?, ?, ?)').run(

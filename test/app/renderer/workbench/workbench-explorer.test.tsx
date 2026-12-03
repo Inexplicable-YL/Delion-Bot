@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { connectQueryEvents } from '../../../../src/app/renderer/shell/query-events';
 import { chatContract } from '../../../../src/modules/chat/contract';
+import { useChatDrafts, useSessions } from '../../../../src/modules/chat/view';
 import { reviewContract } from '../../../../src/modules/review/contract';
 import type { GroupNode } from '../../../../src/core/protocol/workbench';
 import type { WorkspaceEntry, WorkspaceState } from '../../../../src/modules/workspace/contract';
@@ -103,6 +104,7 @@ beforeEach(() => {
   connectQueryEvents(queryClient, [chatContract, reviewContract], desktop.bridge);
   delete window.delionBot;
   for (const name of Object.keys(api)) delete api[name];
+  api.sessionTitle = () => '新对话';
   useWorkspaceStore.setState({
     workspace,
     overview: null,
@@ -111,6 +113,7 @@ beforeEach(() => {
     error: null,
   });
   useNavigationStore.setState({ view: 'chat', projectId: null, sessionId: null });
+  useSessions.setState({ lists: {} });
   useWorkbenchLayout.setState({ ...createDefaultLayout(), owner: null, ready: false });
   useTreeState.setState({
     expanded: [],
@@ -130,7 +133,7 @@ afterEach(async () => {
 
 const newButton = () => document.querySelector<HTMLElement>('[aria-label="新建"]');
 const collapseButton = () => document.querySelector('[aria-label="全部收起"]');
-const blank = () => document.querySelector<HTMLElement>('#workspace-explorer .overflow-y-auto')!;
+const blank = () => document.querySelector<HTMLElement>('#workspace-explorer [aria-label="文件"]')!;
 
 const nameInput = () => document.querySelector<HTMLInputElement>('[aria-label="新文件名称"]');
 
@@ -183,6 +186,84 @@ it('shows only the session share in a chat, never workspace projects', async () 
   await render(null, 'active-document');
   expect(treeRow('资料')).toBeUndefined();
   expect(treeRow('本地项目')).toBeUndefined();
+});
+
+it('shows the current session title and opens uploads from its attachment tree', async () => {
+  const sessionId = crypto.randomUUID();
+  const folder = `${workspace.directory}/chat-sessions/${sessionId}/uploads`;
+  const path = `${folder}/原稿.md`;
+  const title = '本周报告';
+  const at = '2026-11-29T01:03:00Z';
+  useSessions.setState({
+    lists: {
+      general: [
+        { id: sessionId, title, projectId: null, pinned: false, createdAt: at, updatedAt: at },
+      ],
+    },
+  });
+  useNavigationStore.setState({ sessionId, sessionExplorers: { [sessionId]: {} } });
+  useWorkbenchLayout.setState({
+    ...createDefaultLayout(),
+    owner: { kind: 'session', id: sessionId },
+    ready: true,
+  });
+  const upload = vi.fn(() => 1);
+  api.uploadAttachments = upload;
+  const download = vi.fn();
+  api.downloadFile = download;
+  const staged = {
+    id: crypto.randomUUID(),
+    kind: 'attachment',
+    name: '原稿.md',
+    size: 5,
+    previewUrl: null,
+  };
+  api.stageUpload = vi.fn(() => staged);
+  api.localReferenceFiles = vi.fn(() =>
+    upload.mock.calls.length
+      ? [{ id: path, parentId: folder, path, name: '原稿.md', kind: 'file', updatedAt: at }]
+      : [],
+  );
+  window.delionBot = desktop;
+  await render(null, null, sessionId);
+
+  const explorerToggle = container.querySelector('[aria-controls="workspace-explorer"]');
+  expect(explorerToggle?.getAttribute('aria-expanded')).toBe('false');
+  await act(async () =>
+    useNavigationStore.getState().setSessionExplorerCollapsed(sessionId, false),
+  );
+  expect(explorerToggle?.getAttribute('aria-expanded')).toBe('true');
+  expect(container.querySelector('button[title="本周报告"]')).toBeTruthy();
+  expect([...container.querySelectorAll('h2')].slice(0, 2).map((h) => h.textContent)).toEqual([
+    '附件',
+    '文件',
+  ]);
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>('button[aria-label="上传附件"]')!.click(),
+  );
+  expect(upload).toHaveBeenCalledWith(sessionId);
+  expect(api.localReferenceFiles).toHaveBeenLastCalledWith(folder);
+  await vi.waitFor(() => expect(treeRow('原稿.md')).toBeTruthy());
+  const chooseAction = async (label: string) => {
+    const menu = container.querySelector<HTMLButtonElement>('button[aria-label="原稿.md 的操作"]')!;
+    await act(async () => {
+      menu.focus();
+      menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    });
+    const actions = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    await act(async () => actions.find((action) => action.textContent === label)!.click());
+  };
+  await chooseAction('下载');
+  expect(download).toHaveBeenCalledWith(path);
+  await act(async () => (treeRow('原稿.md') as HTMLElement).click());
+  expect(useWorkbenchLayout.getState().root).toMatchObject({ active: `document:${path}` });
+  await chooseAction('添加到对话');
+  await vi.waitFor(() => {
+    expect(api.stageUpload).toHaveBeenCalledWith({ sessionId, path });
+    expect(useChatDrafts.getState().attachments[sessionId]).toEqual([staged]);
+    expect(useWorkbenchLayout.getState().root).toMatchObject({ active: `chat:${sessionId}` });
+  });
+  useChatDrafts.getState().setAttachments(sessionId, []);
 });
 
 function type(input: HTMLInputElement, value: string) {

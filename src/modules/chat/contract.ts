@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ChatCommandView, ChatMediaView, ChatSessionSummary } from '../../core/protocol/agent';
-import { agentContract, chatMessageSchema } from '../../core/protocol/agent';
+import { agentContract, chatMediaViewSchema, chatMessageSchema } from '../../core/protocol/agent';
 import { defineContract } from '../../core/protocol/contract';
 
 const sessionId = z.uuid();
@@ -66,6 +66,7 @@ export type LocalCommandReply = z.infer<typeof localCommandReply>;
 
 const procedures = {
   listSessions: agentContract.procedures['list-sessions'],
+  sessionTitle: { input: sessionId, output: z.string() },
   permissionRequests: { input: sessionId, output: z.array(permissionRequest) },
   decidePermissionRequest: {
     input: z.object({
@@ -119,6 +120,8 @@ const procedures = {
   move: { input: z.object({ id: sessionId, projectId: z.uuid().nullable() }), output: z.void() },
   archiveProject: { input: z.uuid().nullable(), output: z.custom<string[]>() },
   export: { input: sessionId, output: z.custom<{ saved: boolean; missing: string[] }>() },
+  uploadAttachments: { input: sessionId, output: z.number().int().nonnegative() },
+  stageUpload: { input: sessionFile, output: chatMediaViewSchema },
   remove: { input: sessionId, output: z.void() },
   saveCommand: {
     input: z.custom<{ id?: string; name: string; prompt: string }>(),

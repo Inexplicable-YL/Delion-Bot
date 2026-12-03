@@ -1,8 +1,11 @@
 import { defineModule } from '../../app/module';
-import { statSync } from 'node:fs';
-import { isAbsolute, normalize } from 'node:path';
+import { lstatSync, mkdirSync, statSync } from 'node:fs';
+import { open, realpath } from 'node:fs/promises';
+import { basename, isAbsolute, join, normalize, relative, sep } from 'node:path';
 import { deleteChatCommand, saveChatCommand } from '../../core/agent/chat-commands';
 import { getProjectChatContext, setProjectChatContext } from '../../core/agent/instruction';
+import { stageChatMedia } from '../../core/agent/media';
+import { CHAT_DOCUMENT_MAX_BYTES } from '../../core/protocol/chat-input';
 import {
   archiveProjectSessions,
   deleteSession,
@@ -17,6 +20,7 @@ import {
 } from '../../core/agent/session/files';
 import {
   archivedSessions,
+  chatSessionDirectory,
   listSessions,
   localCommandReplies,
   preloadPi,
@@ -34,6 +38,7 @@ import { implement } from '../../core/protocol/contract';
 import {
   deleteSessionLayout,
   hasVsCode,
+  importWorkspaceFiles,
   registerPreviewHost,
   workspaceFilePath,
 } from '../workspace';
@@ -72,6 +77,14 @@ function updateProjectContext(
   return context;
 }
 
+function sessionUploads(id: string) {
+  const session = row(id);
+  if (session.project_id || session.parent_id) throw new Error('此会话不支持上传附件');
+  const directory = chatSessionDirectory(id);
+  if (!lstatSync(directory).isDirectory()) throw new Error('附件目录不可用');
+  return join(directory, 'uploads');
+}
+
 export { chatContract };
 export { requestChatPermission } from './main/permission-requests';
 export { notifyAwaitingAnswer } from './main/awaiting-answer';
@@ -91,6 +104,7 @@ export const chatModule = defineModule({
   },
   ipc: implement(chatContract, {
     listSessions: ({ projectId, query }) => listSessions(projectId, query, true),
+    sessionTitle: (id) => row(id).title,
     permissionRequests,
     decidePermissionRequest,
     localCommandReplies: (id) => {
@@ -139,6 +153,32 @@ export const chatModule = defineModule({
     move: withPi(({ id, projectId }) => moveSession(id, projectId)),
     archiveProject: withPi(archiveProjectSessions),
     export: (id) => exportSession(id, hostPorts().workspaceClient()),
+    uploadAttachments: async (id) => {
+      const uploads = sessionUploads(id);
+      const owner = hostPorts().workspaceClient();
+      const paths = owner ? await hostPorts().desktop.pickFiles(owner) : [];
+      if (!paths.length) return 0;
+      mkdirSync(uploads, { recursive: true });
+      if (!lstatSync(uploads).isDirectory()) throw new Error('附件目录不可用');
+      return importWorkspaceFiles(uploads, paths).length;
+    },
+    stageUpload: async ({ sessionId, path }) => {
+      const uploads = sessionUploads(sessionId);
+      if (!lstatSync(uploads).isDirectory()) throw new Error('附件目录不可用');
+      const [root, source] = await Promise.all([realpath(uploads), realpath(path)]);
+      const within = relative(root, source);
+      if (!within || isAbsolute(within) || within === '..' || within.startsWith(`..${sep}`))
+        throw new Error('请选择当前会话的附件');
+      const file = await open(source, 'r');
+      try {
+        const info = await file.stat();
+        if (!info.isFile()) throw new Error('请选择文件');
+        if (info.size > CHAT_DOCUMENT_MAX_BYTES) throw new Error('附件超过 128 MiB 上限');
+        return stageChatMedia(basename(path), await file.readFile());
+      } finally {
+        await file.close();
+      }
+    },
     remove: withPi(async (id) => {
       if (!archivedSessions().some((session) => session.id === id))
         throw new Error('请先归档，再从设置中永久删除');

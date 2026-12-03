@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import {
   ArrowsRightLeftIcon,
   ArrowUpTrayIcon as Upload,
@@ -34,8 +35,9 @@ import {
   useAfterMenuClose,
 } from '../../../ui/DropdownMenu';
 import { ProjectFileTree, type EntryAction } from '../../../modules/workspace/view';
-import { useSessions } from '../../../modules/chat/view';
-import { sessionShare } from './share-library';
+import { chatClient, useSessions } from '../../../modules/chat/view';
+import { chatUploadsPath, sessionShare } from './share-library';
+import { SessionAttachments } from './SessionAttachments';
 import type { ExplorerPending } from '../../../ui/Explorer';
 import { useRemoteActivity } from '../../../modules/remotes/view';
 import { RemoteConnectionTip } from '../navigation/RemoteConnectionTip';
@@ -52,11 +54,13 @@ import {
   useEntryDialog,
   useWorkspaceHost,
 } from '../../../modules/workspace/view';
-import { usePreferenceWidth, usePreferences } from '../shell/preferences';
+import { usePreferenceWidth } from '../shell/preferences';
 import { useMobileDrawer } from '../shell/mobile-drawer';
 import { RemotePortsDialog } from '../../../modules/remotes/view';
 import { openTarget } from './open-target';
-import { useExplorerState, useExplorerVisible } from './ExplorerState';
+import { useWorkbenchLayout } from './layout-store';
+import { findGroup } from './layout-schema';
+import { setExplorerVisible, useExplorerState, useExplorerVisible } from './ExplorerState';
 import { explorerWidth } from './explorer-width';
 import { useViewportWidth } from '../../../ui/use-viewport-width';
 import { cn } from '../../../ui/cn';
@@ -123,21 +127,29 @@ export function WorkbenchExplorer({
   const entries = useWorkspaceStore((s) => s.workspace.entries);
   const host = useWorkspaceHost();
   const storageDirectory = useWorkspaceStore((s) => s.workspace.directory);
-  const sessionTitle = useSessions(
-    (s) => s.lists.general?.find((item) => item.id === sessionId)?.title ?? '',
+  const listedTitle = useSessions(
+    (s) => s.lists.general?.find((item) => item.id === sessionId)?.title,
   );
+  const { data: storedTitle } = useQuery({
+    queryKey: ['chat', 'sessionTitle', sessionId],
+    queryFn:
+      sessionId && listedTitle === undefined && window.delionBot
+        ? () => chatClient.sessionTitle(sessionId)
+        : skipToken,
+  });
   const share =
     sessionId && storageDirectory
       ? sessionShare({
           directory: storageDirectory,
           sessionId,
-          title: sessionTitle,
+          title: listedTitle ?? storedTitle ?? '',
           focusedTab: activeTab,
           loaded: entries,
         })
       : null;
   const rootId = entries.some((entry) => entry.id === projectId) ? projectId : null;
   const root = entries.find((e) => e.id === rootId);
+  const title = projectId ? (root?.name ?? '项目与文件夹') : (share?.title ?? '新对话');
   const remoteRoot = Boolean(root?.remoteId);
   const connections = useRemoteConnections();
   const activity = useRemoteActivity((s) => s.byProject);
@@ -291,6 +303,7 @@ export function WorkbenchExplorer({
   const effectiveWidth = explorerWidth(width, viewportWidth);
   const wrapHeaderActions = !narrow && changesProjectId !== null && effectiveWidth < 220;
   const eyebrowClass = 'px-3 pt-3 pb-1 text-ui-subhead text-ink-2';
+  const filterLabel = share ? '筛选附件和文件' : '筛选已同步内容';
 
   return (
     <>
@@ -331,11 +344,7 @@ export function WorkbenchExplorer({
               aria-controls="workspace-explorer"
               aria-expanded={visible}
               aria-label={visible ? '收起目录' : '展开目录'}
-
-              onClick={() => {
-                if (narrow) useMobileDrawer.getState().setDrawer(null);
-                else usePreferences.getState().setPreference('workspaceSidebarCollapsed', true);
-              }}
+              onClick={() => setExplorerVisible(false)}
               title={visible ? '收起目录' : '展开目录'}
             >
               <PanelLeftClose />
@@ -343,14 +352,12 @@ export function WorkbenchExplorer({
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
-                  className="min-w-0 truncate text-left text-ui-subhead font-semibold uppercase text-ink"
+                  className="flex min-h-control-xs min-w-0 items-center text-left text-ui-workbench-title text-ink"
                   onClick={() => useTreeState.getState().select(rootId)}
-                  title={
-                    remoteRoot ? undefined : projectId ? (root?.name ?? '项目与文件夹') : '资料'
-                  }
+                  title={remoteRoot ? undefined : title}
                   type="button"
                 >
-                  {projectId ? (root?.name ?? '项目与文件夹') : '资料'}
+                  <span className="translate-y-workbench-title-offset truncate">{title}</span>
                 </button>
               </TooltipTrigger>
               {remoteRoot && root && (
@@ -489,70 +496,106 @@ export function WorkbenchExplorer({
 
             <div className="flex min-h-0 flex-1 flex-col" hidden={showChanges}>
               <SearchInput
-                aria-label="筛选已同步内容"
+                aria-label={filterLabel}
                 className="mx-2 mb-1"
                 onChange={(e) => useTreeState.getState().setQuery(e.target.value)}
-                placeholder="筛选已同步内容…"
+                placeholder={`${filterLabel}…`}
                 value={query}
               />
               <div
-                className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
-                onClick={(event) => {
-                  if (event.target === event.currentTarget) useTreeState.getState().select(rootId);
-                }}
-                onDoubleClick={(event) => {
-                  if (remoteRoot) return;
-                  if (event.target === event.currentTarget) startCreate('file', container());
-                }}
-                onDragOver={(event) => {
-                  if (event.dataTransfer.types.includes('Files')) {
-                    event.preventDefault();
-                    event.dataTransfer.dropEffect = 'copy';
-                    return;
-                  }
-                  if (event.target !== event.currentTarget) return;
-                  if (!event.dataTransfer.types.includes('application/x-delion-entry')) return;
-                  event.preventDefault();
-                  event.dataTransfer.dropEffect = 'move';
-                }}
-                onDrop={(event) => {
-                  if (event.dataTransfer.types.includes('Files')) {
-                    if (event.defaultPrevented) return;
-                    event.preventDefault();
-                    importDroppedAnywhere(Array.from(event.dataTransfer.files), null);
-                    return;
-                  }
-                  if (event.target !== event.currentTarget) return;
-                  event.preventDefault();
-                  const drag = draggedEntryIds(event.dataTransfer);
-                  if (drag.length) move(drag, null);
-                }}
+                className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden"
+                data-slot="workbench-explorer-content"
               >
-                <div className={eyebrowClass}>
-                  {share?.title ? `文件 > ${share.title}` : '文件'}
-                </div>
-                {visible && (
-                  <ProjectFileTree
-                    canDrop={(dragId, targetId) => !isDescendant(entries, targetId, dragId)}
-                    entries={share ? share.entries : entries}
-                    expanded={share ? [...new Set([...expanded, ...share.expandedIds])] : expanded}
-                    pending={pending}
-                    onAction={treeAction}
-                    onBatchAction={batchAction}
-                    onExpand={expand}
-                    onImportFiles={share || rootId ? importDroppedAnywhere : undefined}
-                    onMove={remoteRoot ? undefined : move}
-                    onOpenProject={openProject}
-                    onOpenToSide={openToSide}
+                {sessionId && share && visible && (
+                  <SessionAttachments
+                    directory={chatUploadsPath(storageDirectory, sessionId)}
                     onActivate={keepDocument}
-                    onRemoteAction={remoteAction}
-                    onSelect={selectEntry}
+                    onAddedToChat={() => {
+                      const layout = useWorkbenchLayout.getState();
+                      if (layout.owner?.kind !== 'session' || layout.owner.id !== sessionId) return;
+                      const tab = `chat:${sessionId}` as const;
+                      if (
+                        layout.maximized &&
+                        !findGroup(layout.root, layout.maximized)?.tabs.includes(tab)
+                      )
+                        layout.setMaximized(null);
+                      openTarget(tab);
+                      if (narrow) useMobileDrawer.getState().setDrawer(null);
+                    }}
+                    onOpenToSide={(key) => {
+                      onOpenToSide(key);
+                      if (narrow) useMobileDrawer.getState().setDrawer(null);
+                    }}
+                    onSelect={(key) => {
+                      onOpenDocument(key);
+                      if (narrow) useMobileDrawer.getState().setDrawer(null);
+                    }}
                     query={query}
-                    rootId={share ? share.rootId : rootId}
-                    onMarkedChange={share ? setMarked : undefined}
-                    selected={share ? shareSelected : activeDocKey || selected}
+                    selected={activeDocKey}
+                    sessionId={sessionId}
                   />
                 )}
+                <section
+                  aria-label="文件"
+                  className="flex-1"
+                  onClick={(event) => {
+                    if (event.target === event.currentTarget)
+                      useTreeState.getState().select(rootId);
+                  }}
+                  onDoubleClick={(event) => {
+                    if (remoteRoot) return;
+                    if (event.target === event.currentTarget) startCreate('file', container());
+                  }}
+                  onDragOver={(event) => {
+                    if (event.dataTransfer.types.includes('Files')) {
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = 'copy';
+                      return;
+                    }
+                    if (event.target !== event.currentTarget) return;
+                    if (!event.dataTransfer.types.includes('application/x-delion-entry')) return;
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = 'move';
+                  }}
+                  onDrop={(event) => {
+                    if (event.dataTransfer.types.includes('Files')) {
+                      if (event.defaultPrevented) return;
+                      event.preventDefault();
+                      importDroppedAnywhere(Array.from(event.dataTransfer.files), null);
+                      return;
+                    }
+                    if (event.target !== event.currentTarget) return;
+                    event.preventDefault();
+                    const drag = draggedEntryIds(event.dataTransfer);
+                    if (drag.length) move(drag, null);
+                  }}
+                >
+                  <h2 className={eyebrowClass}>文件</h2>
+                  {visible && (
+                    <ProjectFileTree
+                      canDrop={(dragId, targetId) => !isDescendant(entries, targetId, dragId)}
+                      entries={share ? share.entries : entries}
+                      expanded={
+                        share ? [...new Set([...expanded, ...share.expandedIds])] : expanded
+                      }
+                      pending={pending}
+                      onAction={treeAction}
+                      onBatchAction={batchAction}
+                      onExpand={expand}
+                      onImportFiles={share || rootId ? importDroppedAnywhere : undefined}
+                      onMove={remoteRoot ? undefined : move}
+                      onOpenProject={openProject}
+                      onOpenToSide={openToSide}
+                      onActivate={keepDocument}
+                      onRemoteAction={remoteAction}
+                      onSelect={selectEntry}
+                      query={query}
+                      rootId={share ? share.rootId : rootId}
+                      onMarkedChange={share ? setMarked : undefined}
+                      selected={share ? shareSelected : activeDocKey || selected}
+                    />
+                  )}
+                </section>
               </div>
               {share && (
                 <FileTimeline

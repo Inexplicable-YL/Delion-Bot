@@ -7,9 +7,8 @@ export function explorerWidth(preferred: number, viewportWidth: number): number 
 
 export function explorerSqueezesTabs(): boolean {
   const surface = document.getElementById('app-main');
-  const { workspaceSidebarCollapsed, workspaceSidebarWidth } = usePreferences.getState();
-  if (!surface || workspaceSidebarCollapsed || window.matchMedia(NARROW_WINDOW_QUERY).matches)
-    return false;
+  if (!surface || window.matchMedia(NARROW_WINDOW_QUERY).matches) return false;
+  const { workspaceSidebarWidth } = usePreferences.getState();
   const root = getComputedStyle(document.documentElement);
   const readingWidth =
     parseFloat(root.getPropertyValue('--container-reading')) * parseFloat(root.fontSize);

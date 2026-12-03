@@ -94,8 +94,14 @@ export const workspaceModule = defineModule({
     state: workspaceState,
     listLocalDirectory,
     searchLocal: ({ rootId, query }) => searchLocal(rootId, query),
-    localReferenceFiles: async (cwd) =>
-      (await searchLocalWorkspace(cwd, '')).filter((item) => item.kind === 'file'),
+    localReferenceFiles: async (cwd) => {
+      try {
+        return (await searchLocalWorkspace(cwd, '')).filter((item) => item.kind === 'file');
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+        throw error;
+      }
+    },
     localAncestors: localEntryAncestors,
     create: createWorkspaceEntry,
     update: ({ id, patch }) => {

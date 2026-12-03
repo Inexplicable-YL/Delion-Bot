@@ -4,6 +4,7 @@ import { usePreferences } from '../shell/preferences';
 import { NARROW_WINDOW_QUERY, useMobileDrawer } from '../shell/mobile-drawer';
 import { IconButton } from '../../../ui/IconButton';
 import { useWorkbenchLayout } from './layout-store';
+import { useNavigationStore } from '../navigation/view';
 
 type Store = {
   narrow: boolean;
@@ -27,21 +28,35 @@ export function useExplorerVisible(): boolean {
   const autoCollapsed = useWorkbenchLayout((s) => s.explorerAutoCollapsed);
   const mobileOpen = useMobileDrawer((s) => s.drawer === 'explorer');
   const collapsed = usePreferences((s) => s.workspaceSidebarCollapsed);
-  return narrow ? mobileOpen : !collapsed && !autoCollapsed;
+  const sessionCollapsed = useNavigationStore((s) =>
+    s.view === 'chat' && s.sessionId ? (s.sessionExplorers[s.sessionId]?.collapsed ?? true) : null,
+  );
+  return narrow ? mobileOpen : !(sessionCollapsed ?? (collapsed || autoCollapsed));
 }
 
-export function showExplorer() {
-  if (useExplorerState.getState().narrow) useMobileDrawer.getState().setDrawer('explorer');
-  else {
-    useWorkbenchLayout.setState({ explorerAutoCollapsed: false });
-    usePreferences.getState().setPreference('workspaceSidebarCollapsed', false);
+export function setExplorerVisible(visible: boolean) {
+  if (useExplorerState.getState().narrow) {
+    useMobileDrawer.getState().setDrawer(visible ? 'explorer' : null);
+    return;
   }
+  const navigation = useNavigationStore.getState();
+  if (navigation.view === 'chat' && navigation.sessionId) {
+    navigation.setSessionExplorerCollapsed(navigation.sessionId, !visible);
+    return;
+  }
+  if (visible) useWorkbenchLayout.setState({ explorerAutoCollapsed: false });
+  usePreferences.getState().setPreference('workspaceSidebarCollapsed', !visible);
 }
 
 export function ExplorerRevealButton({ className }: { className?: string }) {
   if (useExplorerVisible()) return null;
   return (
-    <IconButton aria-label="展开目录" className={className} onClick={showExplorer} title="展开目录">
+    <IconButton
+      aria-label="展开目录"
+      className={className}
+      onClick={() => setExplorerVisible(true)}
+      title="展开目录"
+    >
       <PanelLeft />
     </IconButton>
   );

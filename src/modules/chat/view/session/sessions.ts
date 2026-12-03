@@ -5,6 +5,9 @@ import type {
   WorkspaceChat,
 } from '../../../../core/protocol/agent';
 import { showToast } from '../../../../ui/Toast';
+import { matchChatImageTokens } from '../../../../core/protocol/chat-input';
+import { useChatDrafts } from '../composer/drafts';
+import { releaseChatMedia } from '../reply/media';
 import {
   agentClient,
   chatClient,
@@ -66,7 +69,14 @@ export const useSessions = create<SessionsState>((set, get) => {
       if ((previous?.messages.length ?? 0) !== chat.messages.length)
         scheduleListRefresh(chat.projectId);
     },
-    forgetSession: (sessionId) =>
+    forgetSession: (sessionId) => {
+      const { attachments, drafts, clear, setAttachments } = useChatDrafts.getState();
+      releaseChatMedia([
+        ...(attachments[sessionId] ?? []).map((item) => item.id),
+        ...matchChatImageTokens(drafts[sessionId]?.prompt ?? '').map((token) => token[2]!),
+      ]);
+      setAttachments(sessionId, []);
+      clear(sessionId);
       set((state) => {
         const chats = { ...state.chats };
         delete chats[sessionId];
@@ -78,7 +88,8 @@ export const useSessions = create<SessionsState>((set, get) => {
         for (const [key, list] of Object.entries(state.lists))
           lists[key] = list.filter((item) => item.id !== sessionId);
         return { chats, compacted, lists, permissions };
-      }),
+      });
+    },
   };
 });
 

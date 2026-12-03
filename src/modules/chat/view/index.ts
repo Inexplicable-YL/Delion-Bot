@@ -6,6 +6,7 @@ export {
   type ReferenceSource,
 } from './ChatSource';
 export {
+  addChatUploadToDraft,
   appendChatComment,
   registerChatAttachmentCheck,
   saveChatDrafts,

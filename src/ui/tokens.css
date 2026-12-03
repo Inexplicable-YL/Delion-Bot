@@ -296,6 +296,9 @@
   --text-ui-subhead--line-height: 1rem;
   --text-ui-subhead--font-weight: 500;
   --text-ui-subhead--letter-spacing: 0em;
+  --text-ui-workbench-title: calc(var(--text-ui-subhead) + 0.5px);
+  --text-ui-workbench-title--line-height: var(--text-ui-subhead--line-height);
+  --text-ui-workbench-title--font-weight: 600;
   --text-ui-caption: 0.6875rem;
   --text-ui-caption--line-height: 0.875rem;
   --text-ui-caption--font-weight: 500;
@@ -316,6 +319,8 @@
   --spacing-card-ui: 1.25rem;
   --spacing-app-inset: 0.5rem;
   --spacing-control-xs: 1.75rem;
+  --spacing-workbench-title-offset: 0px;
+  --spacing-workbench-upload: calc(var(--spacing-control-xs) - 2px);
   --spacing-control-sm: 2rem;
   --spacing-control-md: 2.25rem;
   --spacing-control-lg: 2.75rem;

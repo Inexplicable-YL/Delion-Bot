@@ -12,7 +12,6 @@ import type { LlmProviderView } from '../../../../core/protocol/llm';
 import { llmModelSettings } from '../../../../core/protocol/llm-models';
 import { parseSessionCommand } from '../../../../core/protocol/agent';
 import {
-  CHAT_ATTACHMENT_MAX,
   hasChatImages,
   parseChatBlocks,
   stripChatImageTokens,
@@ -23,14 +22,14 @@ import { useChatTabSource } from '../ChatSource';
 import { useSessions } from '../session/sessions';
 import { isSessionViewed, useRuns } from '../session/runs';
 import {
+  addChatAttachment,
+  emptyAttachments,
   emptyDraft,
-  registerChatAttachmentCheck,
   useChatDrafts,
   type ChatReference,
 } from '../composer/drafts';
 import type { ReferenceSource } from '../ChatSource';
 import { releaseChatMedia } from '../reply/media';
-import { useChatAttachments } from '../composer/use-chat-attachments';
 import { openSidechat } from '../session/sidechat-store';
 import { errorMessage } from '../../../../core/protocol/contract';
 
@@ -93,7 +92,9 @@ export function useChat(
   const storedChat = useSessions((state) => state.chats[sessionId] ?? null);
   const [sent, setSent] = useState<ChatMessage | null>(null);
   const chat = showSentMessage(storedChat, sent);
-  const { attachments, update: setAttachments, hasAttachments, release } = useChatAttachments();
+  const attachments = useChatDrafts((state) => state.attachments[sessionId] ?? emptyAttachments);
+  const setAttachments = (items: ChatMediaView[]) =>
+    useChatDrafts.getState().setAttachments(sessionId, items);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(0);
   const updateDraft = useChatDrafts((state) => state.update);
@@ -103,12 +104,7 @@ export function useChat(
   const [attachSession] = useState(() => (element: HTMLDivElement | null) => {
     if (!element) return;
     useRuns.getState().startViewing(sessionId);
-    const stopCheckingAttachments = registerChatAttachmentCheck(hasAttachments);
-    return () => {
-      useRuns.getState().stopViewing(sessionId);
-      stopCheckingAttachments();
-      release();
-    };
+    return () => useRuns.getState().stopViewing(sessionId);
   });
 
   useQuery({
@@ -131,16 +127,9 @@ export function useChat(
   };
   const setComments = (comments: ChatComment[]) => updateDraft(sessionId, { comments });
 
-  const addAttachmentView = (view: ChatMediaView) => {
-    if (attachments.length >= CHAT_ATTACHMENT_MAX)
-      throw new Error(`附件最多 ${CHAT_ATTACHMENT_MAX} 个`);
-    setAttachments((current) =>
-      current.some((item) => item.id === view.id) ? current : [...current, view],
-    );
-  };
-
   const removeAttachment = (id: string) => {
-    setAttachments((current) => current.filter((item) => item.id !== id));
+    const current = useChatDrafts.getState().attachments[sessionId] ?? emptyAttachments;
+    setAttachments(current.filter((item) => item.id !== id));
     releaseChatMedia([id]);
   };
 
@@ -291,8 +280,10 @@ export function useChat(
       prompt: [queued.text, current.prompt].filter((text) => text.trim()).join('\n\n'),
       comments: [...queued.comments, ...(current.comments ?? [])],
     });
-    if (isSessionViewed(requested)) setAttachments((list) => [...queued.attachments, ...list]);
-    else releaseChatMedia(queued.attachments.map(({ id }) => id));
+    if (isSessionViewed(requested)) {
+      const list = useChatDrafts.getState().attachments[requested] ?? emptyAttachments;
+      setAttachments([...queued.attachments, ...list]);
+    } else releaseChatMedia(queued.attachments.map(({ id }) => id));
   };
 
   const stop = () => {
@@ -439,7 +430,7 @@ export function useChat(
       setPrompt,
       setComments,
       attachments,
-      addAttachmentView,
+      addAttachmentView: (view: ChatMediaView) => addChatAttachment(sessionId, view),
       removeAttachment,
       error,
       clearError: () => setError(null),

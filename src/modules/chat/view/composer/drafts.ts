@@ -1,12 +1,21 @@
 import { create } from 'zustand';
-import type { ChatComment } from '../../../../core/protocol/agent';
-import { hasChatImages } from '../../../../core/protocol/chat-input';
+import type { ChatComment, ChatMediaView } from '../../../../core/protocol/agent';
+import {
+  CHAT_ATTACHMENT_MAX,
+  INLINE_IMAGE_MAX,
+  chatImageToken,
+  hasChatImages,
+  matchChatImageTokens,
+} from '../../../../core/protocol/chat-input';
+import { chatClient } from '../client';
+import { releaseChatMedia, setChatMediaPreview } from '../reply/media';
 
 export type ChatReference = { key: string; title: string; session?: true };
 
 type ChatDraft = { prompt: string; comments?: ChatComment[] };
 
 export const emptyDraft: ChatDraft = { prompt: '' };
+export const emptyAttachments: ChatMediaView[] = [];
 
 const STORAGE_KEY = 'delion.session.drafts';
 const MAX_SESSIONS = 30;
@@ -28,10 +37,38 @@ export function appendChatComment(sessionId: string, comment: ChatComment): void
   });
 }
 
+export function addChatAttachment(sessionId: string, attachment: ChatMediaView): void {
+  const { attachments, setAttachments } = useChatDrafts.getState();
+  const current = attachments[sessionId] ?? emptyAttachments;
+  if (current.some((item) => item.id === attachment.id)) return;
+  if (current.length >= CHAT_ATTACHMENT_MAX) throw new Error(`附件最多 ${CHAT_ATTACHMENT_MAX} 个`);
+  setAttachments(sessionId, [...current, attachment]);
+}
+
+export async function addChatUploadToDraft(sessionId: string, path: string): Promise<void> {
+  const attachment = await chatClient.stageUpload({ sessionId, path });
+  try {
+    if (attachment.kind === 'attachment') {
+      addChatAttachment(sessionId, attachment);
+      return;
+    }
+    const { drafts, update } = useChatDrafts.getState();
+    const prompt = drafts[sessionId]?.prompt ?? '';
+    if (matchChatImageTokens(prompt).length >= INLINE_IMAGE_MAX)
+      throw new Error(`最多添加 ${INLINE_IMAGE_MAX} 张图片`);
+    setChatMediaPreview(attachment.id, attachment.previewUrl);
+    update(sessionId, { prompt: prompt + chatImageToken(attachment.id, attachment.name) });
+  } catch (error) {
+    releaseChatMedia([attachment.id]);
+    throw error;
+  }
+}
+
 export function saveChatDrafts(): void {
-  const { drafts, attachmentChecks } = useChatDrafts.getState();
+  const { drafts, attachments, attachmentChecks } = useChatDrafts.getState();
   if (
     [...attachmentChecks].some((check) => check()) ||
+    Object.values(attachments).some((items) => items.length > 0) ||
     Object.values(drafts).some((draft) => hasChatImages(draft.prompt))
   ) {
     throw new Error('聊天中有尚未发送的附件或图片，请先发送或移除，再安装更新。');
@@ -89,12 +126,22 @@ function prune(drafts: Record<string, ChatDraft>): Record<string, ChatDraft> {
 
 export const useChatDrafts = create<{
   drafts: Record<string, ChatDraft>;
+  attachments: Record<string, ChatMediaView[]>;
   attachmentChecks: ReadonlySet<() => boolean>;
+  setAttachments: (sessionId: string, items: ChatMediaView[]) => void;
   update: (sessionId: string, patch: Partial<ChatDraft>) => void;
   clear: (sessionId: string) => void;
 }>((set) => ({
   drafts: loadStored(),
+  attachments: {},
   attachmentChecks: new Set(),
+  setAttachments: (sessionId, items) =>
+    set((state) => {
+      const attachments = { ...state.attachments };
+      if (items.length) attachments[sessionId] = items;
+      else delete attachments[sessionId];
+      return { attachments };
+    }),
   update: (sessionId, patch) =>
     set((state) => {
       const drafts = prune({

@@ -7,6 +7,10 @@ export function chatSharePath(directory: string, sessionId: string): string {
   return storageJoin(directory, 'chat-share', sessionId);
 }
 
+export function chatUploadsPath(directory: string, sessionId: string): string {
+  return storageJoin(directory, 'chat-sessions', sessionId, 'uploads');
+}
+
 export function shareTarget(
   directory: string,
   tab: string | null,

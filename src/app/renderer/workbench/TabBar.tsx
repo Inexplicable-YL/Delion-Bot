@@ -1,6 +1,6 @@
 import { useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { XMarkIcon as X } from '@heroicons/react/24/outline';
+import { LockClosedIcon, XMarkIcon as X } from '@heroicons/react/24/outline';
 import type { GroupNode, TabId } from '../../../core/protocol/workbench';
 import {
   ContextMenu,
@@ -18,6 +18,9 @@ import { encodeTabDrag, hasTabDrag, parseTabDrag, setCurrentTabDrag, tabDragType
 import { GroupToolbar } from './GroupToolbar';
 import { IconButton } from '../../../ui/IconButton';
 import { acceptsSessionDrop, openDroppedSession } from '../navigation/session-dnd';
+import { isChatUploadPath } from '../../../modules/workspace/contract';
+import { useWorkspaceStore } from '../../../modules/workspace/view';
+import { parseDocumentTabId } from '../../../modules/document/view';
 
 export function TabBar({
   group,
@@ -29,6 +32,7 @@ export function TabBar({
   showReveal: boolean;
 }) {
   const queryClient = useQueryClient();
+  const directory = useWorkspaceStore((s) => s.workspace.directory);
   const openTab = useWorkbenchLayout((s) => s.openTab);
   const closeTab = useWorkbenchLayout((s) => s.closeTab);
   const closeTabs = useWorkbenchLayout((s) => s.closeTabs);
@@ -141,6 +145,8 @@ export function TabBar({
           const isWide = wide?.(tab) ?? false;
           const title = titleOf(tab, queryClient);
           const fileIcon = file ? fileIconUrl(title) : null;
+          const document = parseDocumentTabId(tab);
+          const readOnly = document !== null && isChatUploadPath(directory, document.entryId);
           const labelClass = cn(
             'min-w-0 truncate px-0.5 text-left text-ui-subhead',
             isPreview && 'italic',
@@ -197,6 +203,12 @@ export function TabBar({
                         title={isPreview ? `${title}（预览，双击保留）` : title}
                       >
                         {title}
+                      </span>
+                    )}
+                    {readOnly && (
+                      <span className="shrink-0 text-ink-2" title="只读附件">
+                        <LockClosedIcon aria-hidden="true" className="size-4" />
+                        <span className="sr-only">（只读附件）</span>
                       </span>
                     )}
                   </div>
