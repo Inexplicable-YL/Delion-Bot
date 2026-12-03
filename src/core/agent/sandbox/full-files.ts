@@ -5,9 +5,8 @@ import { helperSession, type ScopedFileOperation } from '../../remote/helper';
 import { notifyRemoteChange } from '../../remote/events';
 import { remotePath } from '../../remote/operations';
 import type { RemoteTarget } from '../../remote/transport';
-import { imageMimeOf } from '../../protocol/files';
-import { loadPi } from '../pi';
-import { runLocalFileAction, sensitiveName, windowsDevice } from './scoped-files';
+import { loadPi, toolFilePath } from '../pi';
+import { pagedReadTool, runLocalFileAction, sensitiveName, windowsDevice } from './scoped-files';
 
 export async function fullFileTools(
   cwd: string,
@@ -79,13 +78,12 @@ export async function fullFileTools(
   const find = pi.createFindToolDefinition(cwd);
   const grep = pi.createGrepToolDefinition(cwd);
   return [
-    pi.createReadToolDefinition(cwd, {
-      operations: {
-        access,
-        readFile,
-        detectImageMimeType: async (path) => imageMimeOf(path) ?? null,
-      },
-    }),
+    pagedReadTool(
+      pi,
+      cwd,
+      'Read permitted text files or images. Use offset and limit for line pages or byteOffset for byte pages.',
+      (path, request, signal, base) => run(toolFilePath(path, base), request, signal),
+    ),
     pi.createEditToolDefinition(cwd, { operations: { access, readFile, writeFile } }),
     pi.createWriteToolDefinition(cwd, { operations: { mkdir: async () => {}, writeFile } }),
     pi.createLsToolDefinition(cwd, {

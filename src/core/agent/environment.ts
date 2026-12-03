@@ -160,7 +160,7 @@ export function agentEnvironment() {
             ]
           : [];
         const skillPrompt = pi.formatSkillsForPrompt(advertisedSkills, 'indirect').trim();
-        const fileTools = scopedFileTools(meta, pi, instructions?.check);
+        const { tools: fileTools, fileKey } = scopedFileTools(meta, pi, instructions?.check);
         const command = sandboxCommandTool(meta, fileTools, instructions?.check);
         const customTools = [
           ...fileTools,
@@ -187,6 +187,7 @@ export function agentEnvironment() {
               : '',
           },
           transformModelContext: virtualizeModelPaths(directories),
+          fileKey,
           projectInstructions: instructions?.context,
           ...(project && {
             recoverContext: (details, signal) => recoverProjectContext(project, details, signal),

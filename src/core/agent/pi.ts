@@ -211,6 +211,7 @@ export interface OpenSessionInput {
   afterTool?: (toolCallId: string) => Promise<void>;
   transformReply?: (text: string) => string;
   transformModelContext?: (messages: AgentMessage[]) => AgentMessage[];
+  fileKey?: (path: string) => string | null;
   projectInstructions?: () => { path: string; content: string }[];
   recoverContext?: (
     details: unknown,
@@ -218,7 +219,7 @@ export interface OpenSessionInput {
   ) => Promise<Record<string, string | null>>;
 }
 
-function toolFilePath(input: string, cwd: string): string {
+export function toolFilePath(input: string, cwd: string): string {
   let path = input.replace(/^@/, '').replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, ' ');
   if (process.platform === 'win32' && !path.includes('\\'))
     path = path.replace(/^\/(?:mnt\/|cygdrive\/)?([a-z])(?:\/|$)/i, '$1:/');
@@ -259,16 +260,16 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       (api) => {
         const { beforeTool, afterTool, transformReply } = input;
         const readFiles = new Set<string>();
-        const fileKey = (path: string) => toolFilePath(path, input.cwd);
+        const fileKey = input.fileKey ?? ((path: string) => toolFilePath(path, input.cwd));
         api.on('session_compact', () => readFiles.clear());
         api.on('session_tree', () => readFiles.clear());
-        api.on('session_before_compact', ({ reason, customInstructions, preparation }) => {
-          if (reason !== 'overflow' && customInstructions?.trim() !== '--trim') return;
+        api.on('session_before_compact', ({ customInstructions, preparation }) => {
+          if (customInstructions?.trim() !== '--trim') return;
           const { fileOps, tokensBefore, firstKeptEntryId, turnPrefixMessages, previousSummary } =
             preparation;
           const request =
             turnPrefixMessages.findLast((message) => message.role === 'user') ??
-            preparation.messagesToSummarize.find((message) => message.role === 'user');
+            preparation.messagesToSummarize.findLast((message) => message.role === 'user');
           const text =
             typeof request?.content === 'string'
               ? request.content
@@ -295,12 +296,11 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         });
         api.on('tool_call', async ({ toolName, toolCallId, parentToolCallId, input: args }) => {
           if (parentToolCallId) return;
-          if (
-            toolName === 'edit' &&
-            typeof args.path === 'string' &&
-            !readFiles.has(fileKey(args.path))
-          )
-            return { block: true, reason: '修改文件前需要先读取它' };
+          if (toolName === 'edit' && typeof args.path === 'string') {
+            const key = fileKey(args.path);
+            if (key === null || !readFiles.has(key))
+              return { block: true, reason: '修改文件前需要先读取它' };
+          }
           const reason = await beforeTool?.({ toolName, toolCallId, input: args });
           return reason ? { block: true, reason } : undefined;
         });
@@ -308,8 +308,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           'tool_result',
           async ({ toolName, toolCallId, parentToolCallId, input: args, isError }) => {
             if (parentToolCallId) return;
-            if (toolName === 'read' && !isError && typeof args.path === 'string')
-              readFiles.add(fileKey(args.path));
+            if (toolName === 'read' && !isError && typeof args.path === 'string') {
+              const key = fileKey(args.path);
+              if (key !== null) readFiles.add(key);
+            }
             await afterTool?.(toolCallId);
           },
         );

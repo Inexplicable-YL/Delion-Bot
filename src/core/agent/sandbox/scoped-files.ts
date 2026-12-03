@@ -601,22 +601,21 @@ export function downloadTool(
   };
 }
 
-export function scopedFileTools(
-  meta: SessionRow,
+export function pagedReadTool(
   pi: Awaited<ReturnType<typeof loadPi>>,
-  checkInstructions?: CheckProjectInstructions,
-): ToolDefinition[] {
-  const mode = executionMode(meta);
-  const owner = ownerRow(meta);
-  const directories = scopedDirectories(owner);
-  if (mode === 'full') return [];
-  const cwd = directories[0]?.name ?? '/command-output';
+  cwd: string,
+  description: string,
+  readFile: (
+    path: string,
+    request: Omit<ScopedFileOperation, 'path'> & { action: 'read'; limit: number },
+    signal: AbortSignal,
+    cwd: string,
+  ) => Promise<ScopedFileResponse>,
+): ToolDefinition {
   const nativeRead = pi.createReadToolDefinition(cwd);
-  const read = {
+  return {
     ...nativeRead,
-    description: directories.length
-      ? 'Read text, an image, or a command output file. Each text page contains up to 200 KB. Use offset and limit to read text by line. Local sessions also accept absolute paths for ordinary external files.'
-      : 'Read a command output file from this session using its full_output_path. Each text page contains up to 200 KB.',
+    description,
     outputSchema: {
       anyOf: [
         {
@@ -670,36 +669,12 @@ export function scopedFileTools(
           : { byteOffset: params.byteOffset }
         : undefined;
       const limit = image ? MAX_IMAGE_BYTES : MAX_READ_BYTES;
-      const commandOutput = commandOutputPath.exec(params.path);
-      let result: ScopedFileResponse;
-      if (commandOutput) {
-        try {
-          result = await runLocalFileAction(
-            realpathSync(commandOutputDirectory(owner.id)),
-            { action: 'read', path: commandOutput[1]!, limit, ...range },
-            cancellation,
-          );
-        } catch {
-          return textResult('This session has no such command output file.', true);
-        }
-      } else {
-        await checkInstructions?.([params.path], cancellation);
-        if (directories.length && !directories[0]?.remote && absoluteLocalPath(params.path)) {
-          result = await externalRead(params.path, 'read', limit, cancellation, range);
-        } else {
-          let target: ReturnType<typeof targetPath>;
-          try {
-            target = targetPath(params.path, directories);
-          } catch {
-            return textResult('The path is outside the chat directories.', true);
-          }
-          result = await runFileAction(
-            target.root,
-            { action: 'read', path: target.key, limit, ...range },
-            cancellation,
-          );
-        }
-      }
+      const result = await readFile(
+        params.path,
+        { action: 'read', limit, ...range },
+        cancellation,
+        context?.cwd || cwd,
+      );
       if (result.error) return textResult(result.error, true);
       if (image) {
         const imageReader = pi.createReadToolDefinition(cwd, {
@@ -714,7 +689,60 @@ export function scopedFileTools(
       return readPageResult(result);
     },
   } as ToolDefinition;
-  if (!directories.length) return [read];
+}
+
+export function scopedFileTools(
+  meta: SessionRow,
+  pi: Awaited<ReturnType<typeof loadPi>>,
+  checkInstructions?: CheckProjectInstructions,
+) {
+  const mode = executionMode(meta);
+  const owner = ownerRow(meta);
+  const directories = scopedDirectories(owner);
+  const cwd = directories[0]?.name ?? '/command-output';
+  const fileKey = (path: string) => {
+    try {
+      if (directories.length && !directories[0]?.remote && absoluteLocalPath(path))
+        return realpathSync.native(path);
+      const { root, key } = targetPath(path, directories);
+      return root.remote ? posix.join(root.host, key) : realpathSync.native(join(root.host, key));
+    } catch {
+      return null;
+    }
+  };
+  if (mode === 'full') return { tools: [], fileKey };
+  const read = pagedReadTool(
+    pi,
+    cwd,
+    directories.length
+      ? 'Read text, an image, or a command output file. Each text page contains up to 200 KB. Use offset and limit to read text by line. Local sessions also accept absolute paths for ordinary external files.'
+      : 'Read a command output file from this session using its full_output_path. Each text page contains up to 200 KB.',
+    async (path, request, signal) => {
+      const commandOutput = commandOutputPath.exec(path);
+      if (commandOutput) {
+        try {
+          return await runLocalFileAction(
+            realpathSync(commandOutputDirectory(owner.id)),
+            { ...request, path: commandOutput[1]! },
+            signal,
+          );
+        } catch {
+          return { error: 'This session has no such command output file.' };
+        }
+      }
+      await checkInstructions?.([path], signal);
+      if (directories.length && !directories[0]?.remote && absoluteLocalPath(path))
+        return externalRead(path, 'read', request.limit, signal, request);
+      let target: ReturnType<typeof targetPath>;
+      try {
+        target = targetPath(path, directories);
+      } catch {
+        return { error: 'The path is outside the chat directories.' };
+      }
+      return runFileAction(target.root, { ...request, path: target.key }, signal);
+    },
+  );
+  if (!directories.length) return { tools: [read], fileKey };
   const createTool = (
     action: Action,
     description: string,
@@ -875,5 +903,5 @@ export function scopedFileTools(
       createTool('delete', 'Delete one file after approval.', parameters({ path }, ['path'])),
     );
   }
-  return tools;
+  return { tools, fileKey };
 }

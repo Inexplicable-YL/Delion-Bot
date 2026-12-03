@@ -189,6 +189,43 @@ it.skipIf(
   !existsSync(
     join('.build', 'scopedfs', process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs'),
   ),
+)('完全访问可分页读取大文件', async () => {
+  database();
+  const id = insertSession(null);
+  writePermissionMode(id, 'full');
+  const cwd = chatShareDirectory(id);
+  writeFileSync(join(cwd, 'large.txt'), 'first\nsecond\n' + 'record\n'.repeat(800_000));
+  const { customTools } = await agentEnvironment().sessionOptions(null, cwd, { sessionId: id });
+  const read = customTools.find(({ name }) => name === 'read')!;
+  const page = (range: object) =>
+    read.execute('call', { path: 'large.txt', ...range }, undefined, undefined, {} as never);
+  await expect(page({ limit: 1 })).resolves.toMatchObject({
+    structuredContent: { output: 'first\n', next: { offset: 2 } },
+  });
+  await expect(page({ offset: 2, limit: 1 })).resolves.toMatchObject({
+    structuredContent: { output: 'second\n', next: { offset: 3 } },
+  });
+});
+
+it('受限项目按同一身份识别绝对路径和虚拟路径', async () => {
+  database();
+  const id = insertSession('p1');
+  writePermissionMode(id, 'auto-approval');
+  const dir = join(root, 'project');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, 'same.txt');
+  writeFileSync(file, 'original');
+  const { fileKey } = await agentEnvironment().sessionOptions('p1', '/project', { sessionId: id });
+  const key = fileKey!(file);
+  expect(key).not.toBeNull();
+  expect(fileKey!('/project/same.txt')).toBe(key);
+  expect(fileKey!('same.txt')).toBe(key);
+});
+
+it.skipIf(
+  !existsSync(
+    join('.build', 'scopedfs', process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs'),
+  ),
 )('子目录指令进入下一次模型请求后才允许操作该目录', async () => {
   database();
   const id = insertSession('p1');
