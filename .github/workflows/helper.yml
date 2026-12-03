@@ -37,9 +37,8 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - name: Vet helper
-        working-directory: helper
-        run: go vet ./...
+      - name: Lint Go
+        run: node scripts/lint-go.ts
       - name: Install Bubblewrap for isolation tests
         run: |
           sudo apt-get update -qq

@@ -12,7 +12,7 @@ import {
   remoteBackend,
   statRemoteFile,
 } from '../../../src/core/remote/operations';
-import { remoteGrepTool } from '../../../src/core/agent/remote-tools';
+import { remoteTools } from '../../../src/core/agent/remote-tools';
 import { onRemoteChange } from '../../../src/core/remote/events';
 import { exec, shellQuote, type RemoteTarget } from '../../../src/core/remote/transport';
 
@@ -116,7 +116,7 @@ describe('远程工具（真机）', () => {
   });
 
   it('grep 工具在远端搜索并给出 file:line 结果', async () => {
-    const tool = await remoteGrepTool(root, ops);
+    const tool = (await remoteTools(root, target)).find(({ name }) => name === 'grep')!;
     const result = (await tool.execute!(
       'call-1',
       { pattern: 'remote', path: mangled(root) },
@@ -130,7 +130,7 @@ describe('远程工具（真机）', () => {
   }, 60_000);
 
   it('grep 工具在无匹配时返回 No matches found', async () => {
-    const tool = await remoteGrepTool(root, ops);
+    const tool = (await remoteTools(root, target)).find(({ name }) => name === 'grep')!;
     const result = (await tool.execute!(
       'call-2',
       { pattern: '不可能出现的字符串9f3a', path: mangled(root) },

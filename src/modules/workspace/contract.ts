@@ -91,6 +91,19 @@ export const workspaceContract = defineContract(
       input: z.object({ id: projectId, target: z.enum(['vscode', 'explorer']) }),
       output: z.void(),
     },
+    projectBranch: { input: projectId, output: z.string().nullable() },
+    projectBranches: { input: projectId, output: z.array(z.string()) },
+    switchProjectBranch: {
+      input: z.object({
+        id: projectId,
+        branch: z
+          .string()
+          .min(1)
+          .max(255)
+          .refine((value) => !value.startsWith('-'), { message: '分支名不能以 - 开头' }),
+      }),
+      output: z.void(),
+    },
     importFiles: { input: entryId.nullable(), output: z.void() },
     importDroppedFiles: {
       input: z.object({ parentId: entryId.nullable(), paths: localPaths.min(1) }),

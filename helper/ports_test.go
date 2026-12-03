@@ -1,8 +1,5 @@
 package main
 
-// 端口发现的回归：起真监听套接字，断言端口被发现、归属对得上、helper 自己的端口被排除。
-// 这个包只能在 Linux 编译（syscall 直连 inotify），跑测试同样要在 Linux 里（CI 或 WSL）。
-
 import (
 	"net"
 	"os"

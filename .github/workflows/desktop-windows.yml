@@ -69,6 +69,7 @@ jobs:
           path: out
       - name: Prepare bundled runtime
         run: |
+          pnpm lint:go
           (cd helper && go test -count=1 ./scope ./scopedfs)
           pnpm build:scopedfs
           pnpm prepare:runtime

@@ -14,7 +14,7 @@ import {
 import { join } from 'node:path';
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { closeDatabase, getDatabase } from './database';
+import { closeDatabase, openDatabase } from './database';
 import { checkWorkspaceSender } from './window';
 import type { TrayAction } from '../preload/api';
 import {
@@ -136,78 +136,67 @@ if (smokeTest) {
   ).unref();
 }
 
-app
-  .whenReady()
-  .then(() => {
-    if (!hasSingleInstanceLock) return;
-    provideHostPorts(electronPorts);
-    if (process.platform === 'win32') app.setAppUserModelId('io.delionbot.desktop');
-    if (process.platform === 'darwin') {
-      const action = (value: TrayAction) => () => {
-        if (!mainWindow || mainWindow.isDestroyed()) return;
-        showMainWindow(mainWindow);
-        mainWindow.webContents.send('window:tray-action', value);
-      };
-      Menu.setApplicationMenu(
-        Menu.buildFromTemplate([
-          {
-            label: 'Delion Bot',
-            submenu: [
-              { role: 'about' },
-              { label: '设置…', click: action('open-settings') },
-              { type: 'separator' },
-              { role: 'services' },
-              { type: 'separator' },
-              { role: 'hide' },
-              { role: 'hideOthers' },
-              { role: 'unhide' },
-              { type: 'separator' },
-              { role: 'quit' },
-            ],
-          },
-          {
-            label: '文件',
-            submenu: [
-              { label: '新建对话', click: action('new-chat') },
-              { label: '新建项目', click: action('new-project') },
-              { label: '关闭窗口', click: (_item, window) => window?.close() },
-            ],
-          },
-          { role: 'editMenu', label: '编辑' },
-          { label: '视图', submenu: [{ role: 'togglefullscreen' }] },
-          { role: 'windowMenu', label: '窗口' },
-        ]),
-      );
-      if (app.isPackaged && !smokeTest) startHidden ||= app.getLoginItemSettings().wasOpenedAtLogin;
-    } else Menu.setApplicationMenu(null);
-    getDatabase();
-    prependRuntimePath();
-    registerPreviewProtocol();
-    applyTheme(savedTheme());
-    if (process.platform === 'darwin') {
-      app.dock?.setIcon(
-        nativeImage.createFromPath(join(__dirname, 'icons', `DelionBot_${savedIcon()}_bg.png`)),
-      );
-    }
-    registerAgentIpc();
-    registerModuleIpc(modules);
-    for (const module of modules) module.register?.();
-    registerSearchProvider(settingsSearch);
-    gcChatMedia();
-    if (!smokeTest) {
-      stopModules = modules.flatMap((module) => module.start?.() ?? []);
-    }
-  })
-  .catch((error: unknown) => {
-    console.error(error);
-    if (!smokeTest) {
-      dialog.showErrorBox(
-        'Delion Bot 无法启动',
-        error instanceof Error ? error.message : String(error),
-      );
-    }
-    app.exit(1);
-  });
+const initialized = app.whenReady().then(() => {
+  if (!hasSingleInstanceLock) return false;
+  provideHostPorts(electronPorts);
+  if (process.platform === 'win32') app.setAppUserModelId('io.delionbot.desktop');
+  if (process.platform === 'darwin') {
+    const action = (value: TrayAction) => () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      showMainWindow(mainWindow);
+      mainWindow.webContents.send('window:tray-action', value);
+    };
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate([
+        {
+          label: 'Delion Bot',
+          submenu: [
+            { role: 'about' },
+            { label: '设置…', click: action('open-settings') },
+            { type: 'separator' },
+            { role: 'services' },
+            { type: 'separator' },
+            { role: 'hide' },
+            { role: 'hideOthers' },
+            { role: 'unhide' },
+            { type: 'separator' },
+            { role: 'quit' },
+          ],
+        },
+        {
+          label: '文件',
+          submenu: [
+            { label: '新建对话', click: action('new-chat') },
+            { label: '新建项目', click: action('new-project') },
+            { label: '关闭窗口', click: (_item, window) => window?.close() },
+          ],
+        },
+        { role: 'editMenu', label: '编辑' },
+        { label: '视图', submenu: [{ role: 'togglefullscreen' }] },
+        { role: 'windowMenu', label: '窗口' },
+      ]),
+    );
+    if (app.isPackaged && !smokeTest) startHidden ||= app.getLoginItemSettings().wasOpenedAtLogin;
+  } else Menu.setApplicationMenu(null);
+  openDatabase(modules);
+  prependRuntimePath();
+  registerPreviewProtocol();
+  applyTheme(savedTheme());
+  if (process.platform === 'darwin') {
+    app.dock?.setIcon(
+      nativeImage.createFromPath(join(__dirname, 'icons', `DelionBot_${savedIcon()}_bg.png`)),
+    );
+  }
+  registerAgentIpc();
+  registerModuleIpc(modules);
+  for (const module of modules) module.register?.();
+  registerSearchProvider(settingsSearch);
+  gcChatMedia();
+  if (!smokeTest) {
+    stopModules = modules.flatMap((module) => module.start?.() ?? []);
+  }
+  return true;
+});
 
 function openExternalUrl(url: string): void {
   try {
@@ -503,11 +492,16 @@ ipcMain.on('tray-menu:resize', (event, size: unknown) => {
   trayMenu.setContentSize(Math.ceil(width), Math.ceil(height));
 });
 
-app
-  .whenReady()
-  .then(createWindow)
+initialized
+  .then((ready) => (ready ? createWindow() : undefined))
   .catch((error: unknown) => {
     console.error(error);
+    if (!smokeTest) {
+      dialog.showErrorBox(
+        'Delion Bot 无法启动',
+        error instanceof Error ? error.message : String(error),
+      );
+    }
     app.exit(1);
   });
 app.on('window-all-closed', () => {

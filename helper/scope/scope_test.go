@@ -5,9 +5,29 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
+
+func TestRunAcceptsMacOSTempAlias(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("Requires macOS temporary directory aliases")
+	}
+	directory, err := os.MkdirTemp("/tmp", "delion-scope-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(directory) })
+	response := Run(context.Background(), directory, Request{Action: "write", Path: "note.txt", Content: "kept", Writable: true})
+	if response.Error != "" {
+		t.Fatalf("symlinked directory rejected: %q", response.Error)
+	}
+	stored, err := os.ReadFile(filepath.Join(directory, "note.txt"))
+	if err != nil || string(stored) != "kept" {
+		t.Fatalf("content = %q, %v", stored, err)
+	}
+}
 
 func TestListMarksOnlyIncompleteListings(t *testing.T) {
 	root, err := os.OpenRoot(t.TempDir())

@@ -39,7 +39,7 @@ import {
 import { withoutToolImages } from '../../core/agent/session/projection';
 import { workspaceWindow } from './window';
 import { notifyRunFinished } from '../../modules/settings';
-import { storageDirectory } from './storage';
+import { storageDirectory, writeStorage } from './storage';
 import { locateBash } from '../../modules/terminal';
 import { projectsPort } from '../../modules/remotes';
 
@@ -199,6 +199,7 @@ export const electronPorts: HostPorts = {
     documents: () => app.getPath('documents'),
     temp: () => app.getPath('temp'),
     storage: storageDirectory,
+    setStorage: writeStorage,
     applicationCode: () => {
       if (!app.isPackaged) return app.getAppPath();
       const directory = dirname(process.execPath);

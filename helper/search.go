@@ -1,9 +1,5 @@
 package main
 
-// 文件查找与内容搜索：agent 的 find / grep 工具。有 ripgrep 就交给它（快、懂 .gitignore），
-// 没有就在 Go 里遍历——两条路返回同一种结构，Delion Bot 不需要知道远端装没装 rg。
-// 两条路的忽略规则不完全一样：rg 额外遵守 .gitignore，Go 遍历只跳过 .git 与 node_modules。
-
 import (
 	"bufio"
 	"bytes"
@@ -23,23 +19,20 @@ import (
 )
 
 const (
-	// 单次请求的上限：模型一次看不了更多，给大仓库兜底。
 	globMaxLimit   = 5000
 	searchMaxLimit = 1000
 	searchMaxCtx   = 20
-	// 单行文本上限：压缩过的 js 一行几 MB，原样回传会撑爆响应。
+
 	searchLineLimit = 500
-	// 跳过超过这个大小的文件（Go 遍历时）：rg 默认也不会把它们当文本看。
+
 	searchFileLimit = 16 << 20
 	searchTimeout   = 60 * time.Second
 )
 
 var skippedDirs = map[string]bool{".git": true, "node_modules": true}
 
-// bundledRg 是 Delion Bot 随 helper 上传的 rg（--rg）：远端没装 rg 也能按 .gitignore 搜索。
 var bundledRg string
 
-// rgPath 在每次请求时查：随包的 rg 被删了就退回 PATH，远端用户也可能中途装上 rg，helper 又会常驻一小时。
 func rgPath() string {
 	for _, name := range []string{bundledRg, "rg"} {
 		if name == "" {
@@ -52,7 +45,6 @@ func rgPath() string {
 	return ""
 }
 
-// globPattern 与 Pi 的 find 语义一致：不含 `/` 的模式匹配任意深度的文件名。
 func globPattern(pattern string) string {
 	pattern = strings.TrimPrefix(strings.TrimSpace(pattern), "/")
 	if !strings.Contains(pattern, "/") {
@@ -61,7 +53,6 @@ func globPattern(pattern string) string {
 	return pattern
 }
 
-// matchGlob 支持 `**`（任意层，含零层）、`*`、`?` 与 `[...]`，`*` 不跨目录。
 func matchGlob(pattern, name string) bool {
 	return matchSegments(strings.Split(pattern, "/"), strings.Split(name, "/"))
 }
@@ -169,19 +160,18 @@ func rgFiles(ctx context.Context, rg, root, pattern string, limit int) ([]string
 	}
 	_ = cmd.Process.Kill()
 	waitErr := cmd.Wait()
-	// rg 没有匹配时退出码 1；被我们提前杀掉也会报错。只有「什么都没读到且启动参数有误」才算失败。
+
 	if len(files) == 0 && waitErr != nil && exitCodeOf(waitErr) > 1 {
 		return nil, false, waitErr
 	}
 	return files, truncated, nil
 }
 
-// walkFiles 按字典序遍历普通文件（不跟随符号链接），visit 返回 false 立即停止。
 func walkFiles(ctx context.Context, root string, visit func(rel string, entry fs.DirEntry) bool) error {
 	stop := errors.New("stop")
 	err := filepath.WalkDir(root, func(full string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			return nil // 读不了的子目录跳过，不让整次查找失败
+			return nil
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -214,7 +204,7 @@ type searchMatch struct {
 	Path string `json:"path"`
 	Line int    `json:"line"`
 	Text string `json:"text"`
-	// Context 是匹配行前后的上下文行（不含匹配行本身），按行号升序。
+
 	Context []searchLine `json:"context,omitempty"`
 }
 
@@ -271,7 +261,6 @@ func searchFiles(ctx context.Context, root string, req searchRequest) (searchRes
 	return walkSearch(ctx, root, req)
 }
 
-// rgSearch 读 `rg --json`：结构化输出，文件名里有冒号也不会解析错。
 func rgSearch(ctx context.Context, rg, root string, req searchRequest) (searchResult, error) {
 	args := []string{"--json", "--hidden", "--no-messages", "-g", "!.git", "-g", "!node_modules"}
 	if req.IgnoreCase {
@@ -334,7 +323,7 @@ func rgSearch(ctx context.Context, rg, root string, req searchRequest) (searchRe
 	}
 	_ = cmd.Process.Kill()
 	waitErr := cmd.Wait()
-	// 退出码 2 是 rg 自己报错（正则写错最常见）：把它的原话带回去，模型才知道改哪里。
+
 	if !result.Truncated && waitErr != nil && exitCodeOf(waitErr) == 2 && len(result.Matches) == 0 {
 		message := strings.TrimSpace(stderr.String())
 		if message == "" {
@@ -345,7 +334,6 @@ func rgSearch(ctx context.Context, rg, root string, req searchRequest) (searchRe
 	return result, nil
 }
 
-// contextCollector 把上下文行挂到最近的匹配上：匹配之前的行先攒着，匹配之后的行追加到它身上。
 type contextCollector struct {
 	size        int
 	pending     []searchLine
@@ -391,7 +379,6 @@ func (c *contextCollector) match(result *searchResult, file string, line int, te
 	c.after = 0
 }
 
-// walkSearch 是没有 rg 时的退路：RE2 不支持反向引用与环视，写了会在编译正则时报错。
 func walkSearch(ctx context.Context, root string, req searchRequest) (searchResult, error) {
 	source := req.Pattern
 	if req.Literal {
@@ -418,11 +405,10 @@ func walkSearch(ctx context.Context, root string, req searchRequest) (searchResu
 	return result, err
 }
 
-// searchFile 返回 false 表示已经到上限，调用方停止遍历。
 func searchFile(full, rel string, pattern *regexp.Regexp, req searchRequest, result *searchResult) bool {
 	body, err := os.ReadFile(full)
 	if err != nil || bytes.IndexByte(body[:min(len(body), 8000)], 0) >= 0 {
-		return true // 读不了或是二进制：跳过
+		return true
 	}
 	lines := strings.Split(strings.TrimSuffix(string(body), "\n"), "\n")
 	collector := newContextCollector(req.Context)
@@ -436,7 +422,7 @@ func searchFile(full, rel string, pattern *regexp.Regexp, req searchRequest, res
 			return false
 		}
 		number := index + 1
-		// 与 rg 一致：上下文不重复输出已经报过的行。
+
 		for before := max(number-req.Context, lastEmitted+1); before < number; before++ {
 			collector.context(result, rel, before, trimLine(lines[before-1]))
 		}
@@ -456,7 +442,7 @@ func searchFile(full, rel string, pattern *regexp.Regexp, req searchRequest, res
 func trimLine(text string) string {
 	text = strings.TrimRight(text, "\r\n")
 	if len(text) > searchLineLimit {
-		// 按 rune 截：不把一个汉字切成两半。
+
 		cut := searchLineLimit
 		for cut > 0 && !utf8RuneStart(text[cut]) {
 			cut--

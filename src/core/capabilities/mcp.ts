@@ -302,26 +302,35 @@ function findServer(id: string): ManagedServer {
   return entry;
 }
 
-export async function mcpToolDefinitions(): Promise<DynamicToolDefinition[]> {
+export async function mcpToolDefinitions(managedOnly = false): Promise<DynamicToolDefinition[]> {
   let managedIds: Set<string>;
   try {
     managedIds = await syncFromConfigs();
     await Promise.all(
       [...managedIds]
         .map(findServer)
-        .filter((entry) => entry.status !== 'connected')
+        .filter(
+          (entry) =>
+            entry.status !== 'connected' && (!managedOnly || entry.config.transport === 'http'),
+        )
         .map(connectServer),
     );
   } catch {
     return [];
   }
   for (const entry of servers.values())
-    if (entry.config.enabled && entry.status === 'disconnected' && !entry.connecting)
+    if (
+      !managedOnly &&
+      entry.config.enabled &&
+      entry.status === 'disconnected' &&
+      !entry.connecting
+    )
       void connectServer(entry).catch(() => {});
   const definitions: DynamicToolDefinition[] = [];
   for (const entry of servers.values()) {
     if (!entry.config.enabled || entry.status !== 'connected') continue;
     const config = entry.config;
+    if (managedOnly && (!managedIds.has(config.id) || config.transport !== 'http')) continue;
     const approvalId =
       config.approvalId ?? createHash('sha256').update(JSON.stringify(config)).digest('hex');
     for (const { namespaced, tool } of entry.tools) {

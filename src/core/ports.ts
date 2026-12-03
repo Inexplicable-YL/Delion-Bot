@@ -22,6 +22,7 @@ export interface Paths {
   documents(): string;
   temp(): string;
   storage(): string;
+  setStorage(path: string): void;
   applicationCode?(): string;
   bundled(name: BundledResource): string;
   bash(): string;
@@ -41,6 +42,11 @@ export interface SqlDatabase {
   transaction<Args extends unknown[], Result>(
     fn: (...args: Args) => Result,
   ): (...args: Args) => Result;
+}
+
+export interface Schema {
+  tables: string[];
+  migrations?: Record<string, (db: SqlDatabase) => void>;
 }
 
 export interface RemoteProject {

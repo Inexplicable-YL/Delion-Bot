@@ -5,6 +5,7 @@ import { vi } from 'vitest';
 import { provideHostPorts, type BundledResource, type HostPorts } from '../../src/core/ports';
 
 const scratch = mkdtempSync(join(tmpdir(), 'delion-test-'));
+let storageOverride: string | null = null;
 const secrets = new Map<string, string>();
 const bundledInRepo: Record<BundledResource, string> = {
   'delion-helper': 'vendor/delion-helper',
@@ -19,7 +20,10 @@ const testPorts: HostPorts = {
     home: () => scratch,
     documents: () => scratch,
     temp: () => scratch,
-    storage: () => scratch,
+    storage: () => storageOverride ?? scratch,
+    setStorage: (path) => {
+      storageOverride = path;
+    },
     bundled: (name) => resolve(bundledInRepo[name]),
     bash: () => 'bash',
   },

@@ -60,6 +60,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build and test
         run: |
+          pnpm lint:go
           (cd helper && go test -count=1 ./scope)
           pnpm build:scopedfs
           pnpm build:bundle

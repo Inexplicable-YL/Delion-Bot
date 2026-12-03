@@ -1,4 +1,6 @@
 import { isAbsolute, join, relative, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { writeFileSync } from 'node:fs';
 import type {
   AgentSession,
@@ -209,6 +211,26 @@ export interface OpenSessionInput {
   afterTool?: (toolCallId: string) => Promise<void>;
   transformReply?: (text: string) => string;
   transformModelContext?: (messages: AgentMessage[]) => AgentMessage[];
+  fileKey?: (path: string) => string | null;
+  projectInstructions?: () => { path: string; content: string }[];
+  recoverContext?: (
+    details: unknown,
+    signal?: AbortSignal,
+  ) => Promise<Record<string, string | null>>;
+}
+
+export function toolFilePath(input: string, cwd: string): string {
+  let path = input.replace(/^@/, '').replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, ' ');
+  if (process.platform === 'win32' && !path.includes('\\'))
+    path = path.replace(/^\/(?:mnt\/|cygdrive\/)?([a-z])(?:\/|$)/i, '$1:/');
+  if (
+    path === '~' ||
+    path.startsWith('~/') ||
+    (process.platform === 'win32' && path.startsWith('~\\'))
+  )
+    path = join(homedir(), path.slice(2));
+  if (path.startsWith('file://')) path = fileURLToPath(path);
+  return isAbsolute(path) ? resolve(path) : resolve(cwd, path);
 }
 
 export async function openPiSession(input: OpenSessionInput): Promise<AgentSession> {
@@ -237,16 +259,62 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     extensionFactories: [
       (api) => {
         const { beforeTool, afterTool, transformReply } = input;
-        if (beforeTool)
-          api.on('tool_call', async ({ toolName, toolCallId, parentToolCallId, input: args }) => {
+        const readFiles = new Set<string>();
+        const fileKey = input.fileKey ?? ((path: string) => toolFilePath(path, input.cwd));
+        api.on('session_compact', () => readFiles.clear());
+        api.on('session_tree', () => readFiles.clear());
+        api.on('session_before_compact', ({ customInstructions, preparation }) => {
+          if (customInstructions?.trim() !== '--trim') return;
+          const { fileOps, tokensBefore, firstKeptEntryId, turnPrefixMessages, previousSummary } =
+            preparation;
+          const request =
+            turnPrefixMessages.findLast((message) => message.role === 'user') ??
+            preparation.messagesToSummarize.findLast((message) => message.role === 'user');
+          const text =
+            typeof request?.content === 'string'
+              ? request.content
+              : request?.content
+                  .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+                  .join('\n');
+          return {
+            compaction: {
+              summary: [
+                'The oldest context was trimmed. Earlier details are available in the saved conversation.',
+                previousSummary?.slice(0, 4_096),
+                text && 'User request from the trimmed context:\n' + text.slice(0, 4_096),
+              ]
+                .filter(Boolean)
+                .join('\n\n'),
+              tokensBefore,
+              firstKeptEntryId,
+              details: {
+                modifiedFiles: [...new Set([...fileOps.written, ...fileOps.edited])],
+                readFiles: [...fileOps.read],
+              },
+            },
+          };
+        });
+        api.on('tool_call', async ({ toolName, toolCallId, parentToolCallId, input: args }) => {
+          if (parentToolCallId) return;
+          if (toolName === 'edit' && typeof args.path === 'string') {
+            const key = fileKey(args.path);
+            if (key === null || !readFiles.has(key))
+              return { block: true, reason: '修改文件前需要先读取它' };
+          }
+          const reason = await beforeTool?.({ toolName, toolCallId, input: args });
+          return reason ? { block: true, reason } : undefined;
+        });
+        api.on(
+          'tool_result',
+          async ({ toolName, toolCallId, parentToolCallId, input: args, isError }) => {
             if (parentToolCallId) return;
-            const reason = await beforeTool({ toolName, toolCallId, input: args });
-            return reason ? { block: true, reason } : undefined;
-          });
-        if (afterTool)
-          api.on('tool_result', async ({ toolCallId, parentToolCallId }) => {
-            if (!parentToolCallId) await afterTool(toolCallId);
-          });
+            if (toolName === 'read' && !isError && typeof args.path === 'string') {
+              const key = fileKey(args.path);
+              if (key !== null) readFiles.add(key);
+            }
+            await afterTool?.(toolCallId);
+          },
+        );
         if (transformReply)
           api.on('message_end', ({ message }) =>
             message.role === 'assistant'
@@ -305,24 +373,60 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       : {}),
     excludeTools: input.disabledTools,
   });
-  const { transformModelContext } = input;
-  if (transformModelContext) {
-    const previous = session.agent.transformContext;
-    session.agent.transformContext = async (messages, signal) => {
-      const context = previous ? await previous(messages, signal) : messages;
-      return transformModelContext(context).map((message) => {
-        if (message.role !== 'system' || !message.sections) return message;
-        return {
-          ...message,
-          sections: {
-            ...message.sections,
-            docs: null,
-            ...('cwd' in message.sections && { cwd: `<cwd>\n${input.cwd}\n</cwd>` }),
-          },
-        };
-      });
+  const { transformModelContext, recoverContext, projectInstructions } = input;
+  const previous = session.agent.transformContext;
+  let recovered: { id: string; sections: Record<string, string | null> } | undefined;
+  session.agent.transformContext = async (messages, signal) => {
+    const context = previous ? await previous(messages, signal) : messages;
+    const compaction =
+      recoverContext &&
+      session.sessionManager.getBranch().findLast(({ type }) => type === 'compaction');
+    if (compaction?.type === 'compaction' && recovered?.id !== compaction.id && recoverContext) {
+      const sections = await recoverContext(compaction.details, signal);
+      signal?.throwIfAborted();
+      recovered = { id: compaction.id, sections };
+    }
+    const nested = projectInstructions?.()
+      .map(
+        ({ path, content }) =>
+          `<project_instructions path="${path}">\n${content}\n</project_instructions>`,
+      )
+      .join('\n\n');
+    const sections = {
+      ...(compaction && recovered?.id === compaction.id && recovered.sections),
+      ...(projectInstructions && { scoped_directory_instructions: nested || null }),
     };
-  }
+    const limit = session.model?.contextWindow ?? model.contextWindow;
+    const estimated =
+      context.reduce((tokens, message) => tokens + pi.estimateTokens(message), 0) +
+      Math.ceil(JSON.stringify(sections).length / 4);
+    const known = session.getContextUsage()?.tokens ?? 0;
+    const remaining = Math.max(0, limit - Math.max(estimated, known));
+    const enriched: AgentMessage[] = [
+      ...context,
+      {
+        role: 'system',
+        content: '',
+        timestamp: Date.now(),
+        sections: {
+          ...sections,
+          context_budget: `Approximate context: ${remaining} of ${limit} tokens remain before accounting for the next response. Keep tool reads and output proportionate to this budget.`,
+        },
+      },
+    ];
+    if (!transformModelContext) return enriched;
+    return transformModelContext(enriched).map((message) => {
+      if (message.role !== 'system' || !message.sections) return message;
+      return {
+        ...message,
+        sections: {
+          ...message.sections,
+          docs: null,
+          ...('cwd' in message.sections && { cwd: `<cwd>\n${input.cwd}\n</cwd>` }),
+        },
+      };
+    });
+  };
   return session;
 }
 

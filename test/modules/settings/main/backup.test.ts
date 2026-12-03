@@ -45,7 +45,13 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 import type { BackupResult } from '../../../../src/modules/settings/contract';
 import { exportUserData } from '../../../../src/modules/settings/main/backup';
 import { provideTestHostPorts } from '../../../core/host-mock';
-import { closeDatabase, getDatabase, SCHEMA_VERSION } from '../../../../src/app/main/database';
+import {
+  closeDatabase,
+  getDatabase,
+  openDatabase,
+  SCHEMA_VERSION,
+} from '../../../../src/app/main/database';
+import { settingsSchema } from '../../../../src/modules/settings/data/schema';
 
 let base: string;
 let userData: string;
@@ -95,6 +101,7 @@ beforeEach(() => {
     },
     database: getDatabase,
   });
+  openDatabase([{ id: 'settings', schema: settingsSchema }]);
   mkdirSync(join(state.home, '.delion-bot', 'skills', 'mine'), { recursive: true });
   writeFileSync(join(state.home, '.delion-bot', 'skills', 'mine', 'SKILL.md'), 'keep');
 });

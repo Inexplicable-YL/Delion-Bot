@@ -12,7 +12,11 @@ function availableCommands() {
   );
 }
 
-export async function executeDomainCommand(name: string, input: unknown) {
+export async function executeDomainCommand(
+  name: string,
+  input: unknown,
+  allowed?: ReadonlySet<string>,
+) {
   const commands = availableCommands();
   if (name === 'help') {
     const selected =
@@ -20,14 +24,14 @@ export async function executeDomainCommand(name: string, input: unknown) {
         ? String(input.command)
         : '';
     return [...commands]
-      .filter(([name]) => !selected || name === selected)
+      .filter(([name]) => (!allowed || allowed.has(name)) && (!selected || name === selected))
       .map(([name, command]) => ({
         name,
         description: command.description,
         parameters: z.toJSONSchema(command.schema, { io: 'input' }),
       }));
   }
-  const command = commands.get(name);
+  const command = !allowed || allowed.has(name) ? commands.get(name) : undefined;
   if (!command) throw new Error(`命令不存在或所属 Skill 已停用：${name}，请使用 delion help`);
   return command.execute(input);
 }

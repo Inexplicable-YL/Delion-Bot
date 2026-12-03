@@ -8,3 +8,9 @@ export function storageDirectory() {
     .get() as { value: string } | undefined;
   return row?.value ?? join(hostPorts().paths.documents(), 'Delion Bot');
 }
+
+export function writeStorage(path: string): void {
+  getDatabase()
+    .prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('directory', ?)")
+    .run(path);
+}

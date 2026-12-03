@@ -1,5 +1,6 @@
 import type { Implementation } from '../core/protocol/contract';
 import type { ComponentType } from 'react';
+import type { Schema } from '../core/ports';
 import type { TabId } from '../core/protocol/workbench';
 
 export interface NavTargets {}
@@ -11,6 +12,7 @@ export type NavTarget = {
 export interface ModuleDefinition {
   id: string;
   ipc?: Implementation;
+  schema?: Schema;
   register?(): void;
   start?(): (() => void) | void;
   openLink?(url: string): boolean;
