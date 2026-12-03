@@ -23,7 +23,11 @@ export function PromptInput({
   className,
   children,
   ...props
-}: ComponentProps<'div'> & { dragging?: boolean; dropHint: string; material?: 'solid' | 'glass' }) {
+}: ComponentProps<'div'> & {
+  dragging?: boolean;
+  dropHint: string;
+  material?: 'solid' | 'glass' | 'embedded';
+}) {
   const radius = material === 'glass' ? 'rounded-window' : 'rounded-card';
   return (
     <div
@@ -32,10 +36,11 @@ export function PromptInput({
         radius,
         material === 'glass'
           ? 'glass outline-line-strong focus-within:outline-1'
-          : cn(
-              'border border-line bg-surface shadow-card transition-colors duration-base focus-within:border-line-strong',
-              dragging && 'border-transparent',
-            ),
+          : material === 'solid' &&
+              cn(
+                'border border-line bg-surface shadow-card transition-colors duration-base focus-within:border-line-strong',
+                dragging && 'border-transparent',
+              ),
         className,
       )}
       {...props}
@@ -102,17 +107,19 @@ export function PromptInputSubmit({
   stoppable,
   sendable,
   sendTitle,
+  size = 'icon-lg',
   onSend,
   onStop,
 }: {
   stoppable: boolean;
   sendable: boolean;
   sendTitle: string;
+  size?: 'icon' | 'icon-lg';
   onSend: () => void;
   onStop: () => void;
 }) {
   return stoppable ? (
-    <Button aria-label="停止执行" onClick={onStop} title="停止执行" size="icon-lg">
+    <Button aria-label="停止执行" onClick={onStop} title="停止执行" size={size}>
       <Square />
     </Button>
   ) : (
@@ -121,7 +128,7 @@ export function PromptInputSubmit({
       disabled={!sendable}
       onClick={onSend}
       title={sendTitle}
-      size="icon-lg"
+      size={size}
       variant={sendable ? 'accent' : 'secondary'}
     >
       <ArrowUp />

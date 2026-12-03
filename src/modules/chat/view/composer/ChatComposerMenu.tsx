@@ -41,6 +41,7 @@ import { showToast } from '../../../../ui/Toast';
 
 export function ChatComposerMenu({
   className = '',
+  size = 'lg',
   allowProjectSwitch,
   projectId,
   onSelectProject,
@@ -60,6 +61,7 @@ export function ChatComposerMenu({
   permissionMode = null,
 }: {
   className?: string;
+  size?: 'md' | 'lg';
   allowProjectSwitch: boolean;
   projectId: string | null;
   onSelectProject?: (projectId: string | null) => void;
@@ -135,7 +137,7 @@ export function ChatComposerMenu({
           aria-label="添加到对话"
           className={`rounded-pill bg-hover hover:bg-hover-strong aria-expanded:bg-hover-strong ${className}`}
           data-slot="composer-add"
-          size="lg"
+          size={size}
         >
           <PlusIcon />
         </IconButton>

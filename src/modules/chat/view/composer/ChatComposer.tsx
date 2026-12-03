@@ -256,6 +256,7 @@ export function ChatComposer({
   onSelectProject,
   projectSwitching = false,
   hideAgentActions = false,
+  embedded = false,
   sidechat = false,
   queued = [],
   onWithdrawQueued,
@@ -275,6 +276,7 @@ export function ChatComposer({
   onSelectProject?: (projectId: string | null) => void;
   projectSwitching?: boolean;
   hideAgentActions?: boolean;
+  embedded?: boolean;
   notice?: string | null;
   onDismissNotice?: () => void;
   value: string;
@@ -648,10 +650,13 @@ export function ChatComposer({
       />
       <PromptInput
         ref={mountPrompt}
-        className="flex flex-wrap items-center gap-2 px-2 py-2.5"
+        className={cn(
+          'flex flex-wrap items-center gap-2 px-2',
+          embedded ? 'py-1.5 touch:py-0' : 'py-2.5',
+        )}
         dragging={dragging}
         dropHint="松开以添加图片或附件"
-        material="glass"
+        material={embedded ? 'embedded' : 'glass'}
         onDragOver={(event) => {
           if (event.dataTransfer.types.includes('Files')) {
             event.preventDefault();
@@ -765,6 +770,7 @@ export function ChatComposer({
         />
         <ChatComposerMenu
           className={expanded ? '' : '-order-1 @max-sm:order-none'}
+          size={embedded ? 'md' : 'lg'}
           allowProjectSwitch={hero}
           projectId={context?.projectId ?? null}
           onSelectProject={onSelectProject}
@@ -819,6 +825,7 @@ export function ChatComposer({
             onStop={onStop}
             sendable={sendable}
             sendTitle={modelUnavailable ? '这个会话的模型已停用，请先另选模型' : '发送'}
+            size={embedded ? 'icon' : 'icon-lg'}
             stoppable={stoppable}
           />
         </PromptInputToolbar>

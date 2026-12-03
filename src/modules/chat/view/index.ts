@@ -23,5 +23,6 @@ export {
   renameSession,
   updateSession,
   useSessions,
+  useSessionTitle,
 } from './session/sessions';
 export { ChatTab } from './tab/ChatTab';

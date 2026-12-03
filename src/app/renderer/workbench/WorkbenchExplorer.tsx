@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { skipToken, useQuery } from '@tanstack/react-query';
 import {
   ArrowsRightLeftIcon,
   ArrowUpTrayIcon as Upload,
@@ -35,7 +34,7 @@ import {
   useAfterMenuClose,
 } from '../../../ui/DropdownMenu';
 import { ProjectFileTree, type EntryAction } from '../../../modules/workspace/view';
-import { chatClient, useSessions } from '../../../modules/chat/view';
+import { useSessionTitle } from '../../../modules/chat/view';
 import { chatUploadsPath, sessionShare } from './share-library';
 import { SessionAttachments } from './SessionAttachments';
 import type { ExplorerPending } from '../../../ui/Explorer';
@@ -127,22 +126,13 @@ export function WorkbenchExplorer({
   const entries = useWorkspaceStore((s) => s.workspace.entries);
   const host = useWorkspaceHost();
   const storageDirectory = useWorkspaceStore((s) => s.workspace.directory);
-  const listedTitle = useSessions(
-    (s) => s.lists.general?.find((item) => item.id === sessionId)?.title,
-  );
-  const { data: storedTitle } = useQuery({
-    queryKey: ['chat', 'sessionTitle', sessionId],
-    queryFn:
-      sessionId && listedTitle === undefined && window.delionBot
-        ? () => chatClient.sessionTitle(sessionId)
-        : skipToken,
-  });
+  const sessionTitle = useSessionTitle(sessionId);
   const share =
     sessionId && storageDirectory
       ? sessionShare({
           directory: storageDirectory,
           sessionId,
-          title: listedTitle ?? storedTitle ?? '',
+          title: sessionTitle ?? '',
           focusedTab: activeTab,
           loaded: entries,
         })

@@ -327,6 +327,8 @@
   --spacing-row-compact: 2.25rem;
   --spacing-row-regular: 2.75rem;
   --spacing-row-comfy: 3.25rem;
+  --spacing-floating-chat-row: 3rem;
+  --spacing-floating-chat-height: min(36rem, 75%);
   --spacing-sidebar: 15.5rem;
   --spacing-sidebar-collapsed: 3.25rem;
   --spacing-tab-button: 4rem;
@@ -351,6 +353,7 @@
   --container-sheet: calc(100% - var(--spacing-app-inset) * 2);
   --container-message: 85%;
   --container-reading: 45rem;
+  --container-floating-chat: calc(var(--container-reading) * 4 / 5);
   --container-markdown: 48rem;
   --container-todo: 60rem;
   --container-measure: 60ch;

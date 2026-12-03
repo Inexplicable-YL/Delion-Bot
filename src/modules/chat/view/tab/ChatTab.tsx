@@ -1,9 +1,12 @@
 import { cn } from '../../../../ui/cn';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   ArrowDownTrayIcon as Download,
+  ChatBubbleLeftIcon,
   ClockIcon as History,
+  EllipsisHorizontalIcon,
+  MinusIcon,
   PencilSquareIcon as SquarePen,
   QuestionMarkCircleIcon as MessageCircleQuestion,
 } from '@heroicons/react/24/outline';
@@ -16,6 +19,12 @@ import type {
 import { agentClient, chatClient, commandRepliesKey } from '../client';
 import { Button } from '../../../../ui/Button';
 import { IconButton } from '../../../../ui/IconButton';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../../../../ui/DropdownMenu';
 import { ChatComposer } from '../composer/ChatComposer';
 import { ChatPermissionRequest } from '../permission/ChatPermissionRequest';
 import { AskCard } from '../../../../ui/agent/AskCard';
@@ -32,7 +41,13 @@ import {
 } from '../ChatSource';
 import { useChat, useChatDraft, type ChatReference } from './use-chat';
 import { referenceContext, sessionReferences } from '../composer/reference-tokens';
-import { exportSessionArchive, poolKey, updateSession, useSessions } from '../session/sessions';
+import {
+  exportSessionArchive,
+  poolKey,
+  updateSession,
+  useSessions,
+  useSessionTitle,
+} from '../session/sessions';
 import { useWorkspaceStore } from '../../../workspace/view';
 import { showToast } from '../../../../ui/Toast';
 import { SidechatPanel } from '../session/SidechatPanel';
@@ -52,7 +67,14 @@ function parseChatTabId(tabId: string): string | null {
   return sessionId || null;
 }
 
-export function ChatTab({ tabId }: { tabId: TabId; groupId: string }) {
+export function ChatTab({
+  tabId,
+  floating = false,
+}: {
+  tabId: TabId;
+  groupId: string;
+  floating?: boolean;
+}) {
   const sessionId = parseChatTabId(tabId);
   const source = useChatTabSource();
   const projectId = useSessions((state) =>
@@ -71,6 +93,7 @@ export function ChatTab({ tabId }: { tabId: TabId; groupId: string }) {
     <ChatSessionView
       key={sessionId}
       active={sessionId}
+      floating={floating}
       onSaveNote={source.onSaveNote}
       projectId={projectId}
       referenceSource={referenceSource}
@@ -86,6 +109,7 @@ function ChatComposerArea({
   sessionId,
   hero = false,
   hideAgentActions = false,
+  embedded = false,
 }: {
   chat: WorkspaceChat | null;
   chatState: ReturnType<typeof useChat>[1];
@@ -94,6 +118,7 @@ function ChatComposerArea({
   sessionId: string;
   hero?: boolean;
   hideAgentActions?: boolean;
+  embedded?: boolean;
 }) {
   const { navigate, workbench } = useChatTabSource();
   const { prompt, comments = noComments } = useChatDraft(sessionId);
@@ -158,6 +183,7 @@ function ChatComposerArea({
       )}
       <ChatComposer
         hero={hero}
+        embedded={embedded}
         hideAgentActions={hideAgentActions}
         attachments={chatState.attachments}
         comments={comments}
@@ -215,11 +241,13 @@ function useReferenceOptions(files: ReferenceEntry[], chat: WorkspaceChat | null
 
 function ChatSessionView({
   active,
+  floating,
   projectId,
   referenceSource,
   onSaveNote,
 }: {
   active: string;
+  floating: boolean;
   projectId: string | null;
   referenceSource?: ReferenceSource;
   onSaveNote?: (text: string) => void;
@@ -243,6 +271,10 @@ function ChatSessionView({
   );
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [floatingMode, setFloatingMode] = useState<'compact' | 'expanded' | 'minimized'>('compact');
+  const bubbleRef = useRef<HTMLButtonElement>(null);
+  const sessionTitle = useSessionTitle(floating ? active : null);
+  const floatingExpanded = floatingMode === 'expanded';
   const sidechatOpen = useSidechats((state) => Boolean(state.views[active]));
   const sidechatFromQuote = (quote: string) => void openSidechat(active, { quote });
   const subagent = chat?.subagent;
@@ -260,7 +292,8 @@ function ChatSessionView({
   const conversation =
     chat &&
     (busy || chat.messages.length > 0 || commandReplies?.length || chat.running || subagent);
-  const showProjectSetup = chat && project?.kind === 'project' && !conversation;
+  const floatingTitle = sessionTitle || subagent?.description || (conversation ? '对话' : '新对话');
+  const showProjectSetup = !floating && chat && project?.kind === 'project' && !conversation;
 
   const saveConversation = async () => {
     if (!window.delionBot) return;
@@ -292,6 +325,7 @@ function ChatSessionView({
         files={files}
         sessionId={active}
         hero={hero}
+        embedded={floating}
         hideAgentActions={Boolean(showProjectSetup)}
       />
     ));
@@ -309,42 +343,92 @@ function ChatSessionView({
     </div>
   );
 
-  return (
+  const panel = (
     <div
       ref={attachSession}
-      aria-label="对话"
-      className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col @container')}
+      role={floating ? 'region' : undefined}
+      aria-label={floating ? `悬浮对话：${floatingTitle}` : '对话'}
+      className={cn(
+        'flex min-h-0 min-w-0 flex-col @container',
+        floating
+          ? 'absolute inset-x-app-inset bottom-app-inset z-drawer mx-auto max-w-floating-chat rounded-window bg-surface shadow-raised'
+          : 'relative flex-1',
+        floating && floatingExpanded && 'h-floating-chat-height',
+        floating && floatingMode === 'minimized' && 'hidden',
+      )}
     >
-      <div className="flex min-h-toolbar shrink-0 items-center gap-1 px-app">
-        <IconButton aria-label="历史对话" onClick={() => setSessionsOpen(true)} title="历史对话">
-          <History />
-        </IconButton>
-        <IconButton aria-label="新对话" onClick={startNewChat} title="新对话">
-          <SquarePen />
-        </IconButton>
-        <div className="flex-1" />
-        {chat && chat.messages.length > 0 && (
+      {floating ? (
+        <header className="flex min-h-floating-chat-row shrink-0 items-center gap-2 px-2">
           <IconButton
-            aria-label="导出会话"
-            disabled={busy || chat.running || chat.compacting || exporting}
-            onClick={() => void saveConversation()}
-            title="导出会话 ZIP"
+            aria-expanded={floatingExpanded}
+            aria-label={floatingExpanded ? '收起会话记录' : '展开会话记录'}
+            className="rounded-pill hover:bg-hover-strong"
+            title={floatingExpanded ? '收起会话记录' : '展开会话记录'}
+            onClick={() => setFloatingMode(floatingExpanded ? 'compact' : 'expanded')}
           >
-            <Download />
+            <MinusIcon />
           </IconButton>
-        )}
-        {conversation && !sidechatOpen && !subagent && (
-          <IconButton
-            aria-label="旁问"
-            onClick={() => void openSidechat(active)}
-            title="旁问：带着当前对话顺便问一句（/btw）"
+          <span
+            className="min-w-0 flex-1 truncate text-ui-body text-ink-2 touch:text-ui-input-touch"
+            title={floatingTitle}
           >
-            <MessageCircleQuestion />
+            {floatingTitle}
+          </span>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton aria-label="悬浮对话选项" title="悬浮对话选项">
+                <EllipsisHorizontalIcon />
+              </IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="end"
+              side="top"
+              onCloseAutoFocus={(event) => {
+                const bubble = bubbleRef.current;
+                if (!bubble) return;
+                event.preventDefault();
+                bubble.focus();
+              }}
+            >
+              <DropdownMenuItem onSelect={() => setFloatingMode('minimized')}>
+                <MinusIcon />
+                最小化悬浮对话
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </header>
+      ) : (
+        <div className="flex min-h-toolbar shrink-0 items-center gap-1 px-app">
+          <IconButton aria-label="历史对话" onClick={() => setSessionsOpen(true)} title="历史对话">
+            <History />
           </IconButton>
-        )}
-      </div>
-      {conversation && modelSetup}
-      {conversation ? (
+          <IconButton aria-label="新对话" onClick={startNewChat} title="新对话">
+            <SquarePen />
+          </IconButton>
+          <div className="flex-1" />
+          {chat && chat.messages.length > 0 && (
+            <IconButton
+              aria-label="导出会话"
+              disabled={busy || chat.running || chat.compacting || exporting}
+              onClick={() => void saveConversation()}
+              title="导出会话 ZIP"
+            >
+              <Download />
+            </IconButton>
+          )}
+          {conversation && !sidechatOpen && !subagent && (
+            <IconButton
+              aria-label="旁问"
+              onClick={() => void openSidechat(active)}
+              title="旁问：带着当前对话顺便问一句（/btw）"
+            >
+              <MessageCircleQuestion />
+            </IconButton>
+          )}
+        </div>
+      )}
+      {!floating && conversation && modelSetup}
+      {conversation && (!floating || floatingExpanded) && (
         <ChatThread
           chat={chat}
           commandReplies={commandReplies}
@@ -358,7 +442,9 @@ function ChatSessionView({
           onOpenSession={openSession}
           onSaveNote={onSaveNote}
         />
-      ) : (
+      )}
+      {!conversation && floatingExpanded && <div className="flex-1" />}
+      {!conversation && !floating && (
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-app py-app">
           <div className="mx-auto my-auto grid w-full max-w-reading shrink-0 gap-6">
             <h1 className="wrap-anywhere text-center text-ui-large-title text-ink">
@@ -379,6 +465,16 @@ function ChatSessionView({
             回到父会话
           </Button>
         </div>
+      ) : floating ? (
+        <div
+          className="flex min-h-floating-chat-row shrink-0 flex-col justify-center border-t border-line"
+          onFocus={(event) => {
+            if (event.target.matches('[contenteditable="true"]')) setFloatingMode('expanded');
+          }}
+        >
+          {modelSetup && <div className="px-app pt-2">{modelSetup}</div>}
+          {composer(false)}
+        </div>
       ) : (
         conversation && <div className="shrink-0 px-app pb-app">{composer(false)}</div>
       )}
@@ -391,22 +487,46 @@ function ChatSessionView({
             flushReference={referenceSource?.flushReference}
           />
         ))}
-      <ChatSessions
-        currentSessionId={active}
-        onDeleteSession={(id) => {
-          void updateSession(id, { archived: true })
-            .then(() => {
-              workbench.close(`chat:${id}`);
-            })
-            .catch((error) => {
-              showToast({ variant: 'error', title: '归档失败', description: errorMessage(error) });
-            });
-        }}
-        onOpenChange={setSessionsOpen}
-        onOpenSession={openSession}
-        open={sessionsOpen}
-        projectId={projectId}
-      />
+      {!floating && (
+        <ChatSessions
+          currentSessionId={active}
+          onDeleteSession={(id) => {
+            void updateSession(id, { archived: true })
+              .then(() => {
+                workbench.close(`chat:${id}`);
+              })
+              .catch((error) => {
+                showToast({
+                  variant: 'error',
+                  title: '归档失败',
+                  description: errorMessage(error),
+                });
+              });
+          }}
+          onOpenChange={setSessionsOpen}
+          onOpenSession={openSession}
+          open={sessionsOpen}
+          projectId={projectId}
+        />
+      )}
     </div>
+  );
+
+  return (
+    <>
+      {panel}
+      {floating && floatingMode === 'minimized' && (
+        <IconButton
+          ref={bubbleRef}
+          size="lg"
+          className="glass absolute bottom-app-inset right-app-inset z-drawer size-control-lg rounded-full"
+          aria-label="恢复悬浮对话"
+          title={floatingTitle}
+          onClick={() => setFloatingMode('compact')}
+        >
+          <ChatBubbleLeftIcon />
+        </IconButton>
+      )}
+    </>
   );
 }

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import type {
   AgentToolOutput,
   ChatSessionSummary,
@@ -31,6 +32,25 @@ interface SessionsState {
   refresh: (projectId: string | null) => Promise<void>;
   putChat: (sessionId: string, chat: WorkspaceChat) => void;
   forgetSession: (sessionId: string) => void;
+}
+
+export function useSessionTitle(sessionId: string | null) {
+  const listedTitle = useSessions((state) => {
+    if (!sessionId) return undefined;
+    for (const list of Object.values(state.lists)) {
+      const session = list.find((item) => item.id === sessionId);
+      if (session) return session.title;
+    }
+    return undefined;
+  });
+  const { data: storedTitle } = useQuery({
+    queryKey: ['chat', 'sessionTitle', sessionId],
+    queryFn:
+      sessionId && listedTitle === undefined && window.delionBot
+        ? () => chatClient.sessionTitle(sessionId)
+        : skipToken,
+  });
+  return listedTitle ?? storedTitle;
 }
 
 const listRefreshDelayMs = 300;
