@@ -23,5 +23,4 @@ export {
   updateSession,
   useSessions,
 } from './session/sessions';
-export { ChatHome, type HomeChatRequest } from './tab/ChatHome';
 export { ChatTab } from './tab/ChatTab';

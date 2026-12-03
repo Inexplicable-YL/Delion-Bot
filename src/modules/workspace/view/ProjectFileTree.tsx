@@ -32,7 +32,6 @@ import {
   useAfterMenuClose,
 } from '../../../ui/DropdownMenu';
 import type { EntryAction } from './entry-actions';
-import { libraryEntriesOf } from './library-entries';
 import { remoteAccent } from '../../remotes/view';
 import { remoteTitle, useRemoteTree } from '../../remotes/view';
 import { showToast } from '../../../ui/Toast';
@@ -73,7 +72,6 @@ export function ProjectFileTree({
   entries: baseEntries,
   rootId,
   selected,
-  folderReveal,
   expanded,
   onExpand,
   onSelect,
@@ -85,7 +83,6 @@ export function ProjectFileTree({
   onOpenToSide,
   onOpenProject,
   onRemoteAction,
-  libraryRoot,
   query,
   excludeIds = emptyExcludedIds,
   pending,
@@ -95,7 +92,6 @@ export function ProjectFileTree({
   entries: WorkspaceEntry[];
   rootId: string | null;
   selected: string | null;
-  folderReveal?: { id: string; key: string } | null;
   expanded: string[];
   onExpand: (id: string, open: boolean) => void;
   onSelect: (id: string) => void;
@@ -107,7 +103,6 @@ export function ProjectFileTree({
   onOpenToSide?: (id: string) => void;
   onOpenProject?: (id: string) => void;
   onRemoteAction?: (action: 'download' | 'open' | 'upload', id: string) => void;
-  libraryRoot?: string;
   query: string;
   excludeIds?: string[];
   pending?: ExplorerPending | null;
@@ -132,10 +127,9 @@ export function ProjectFileTree({
   });
   const searching = trimmedQuery !== '';
   const searchEntries = search.data && term === trimmedQuery ? search.data : [];
-  const merged = searchEntries.length
+  const entries = searchEntries.length
     ? [...new Map([...baseEntries, ...searchEntries].map((item) => [item.id, item])).values()]
     : baseEntries;
-  const entries = libraryRoot ? libraryEntriesOf(merged, libraryRoot) : merged;
   const ids = new Set(expanded);
   if (rootId) ids.add(rootId);
   const parents = new Map(entries.map((item) => [item.id, item.parentId]));
@@ -413,7 +407,6 @@ export function ProjectFileTree({
       )}
       {remote.connecting && <ConnectingHint />}
       <Explorer
-        folderReveal={folderReveal}
         onTreeCommit={updateTree}
         onMarkedChange={onMarkedChange}
         label="我的内容"

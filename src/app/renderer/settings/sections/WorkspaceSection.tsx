@@ -36,11 +36,16 @@ export function WorkspaceSection() {
       );
   };
 
+  const projectId = currentProjectId();
+
   const resetLayout = async () => {
-    if (!window.delionBot || busy) return;
+    if (!window.delionBot || busy || !projectId) return;
     setBusy(true);
     try {
-      await workspaceClient.saveLayout({ projectId: currentProjectId(), layout: defaultLayout });
+      await workspaceClient.saveLayout({
+        owner: { kind: 'project', id: projectId },
+        layout: defaultLayout,
+      });
       setResetConfirm(false);
       showToast({ variant: 'success', title: '布局已重置', description: '下次进入该项目时生效。' });
     } catch (cause) {
@@ -82,7 +87,7 @@ export function WorkspaceSection() {
               </div>
             ) : (
               <Button
-                disabled={busy || !window.delionBot}
+                disabled={busy || !window.delionBot || !projectId}
                 onClick={() => {
                   setResetConfirm(true);
                 }}

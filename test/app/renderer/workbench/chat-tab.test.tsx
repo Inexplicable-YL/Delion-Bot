@@ -20,10 +20,8 @@ const { api, delion } = vi.hoisted(() => {
 });
 import { useNavigationStore } from '../../../../src/app/renderer/navigation/view';
 import { useWorkbenchLayout } from '../../../../src/app/renderer/workbench/layout-store';
-import { walkGroups } from '../../../../src/app/renderer/workbench/layout-schema';
 import { useWorkspaceStore } from '../../../../src/modules/workspace/view';
 import {
-  ChatHome,
   ChatTab,
   ChatTabSourceProvider,
   useChatDrafts,
@@ -83,22 +81,22 @@ let host: HTMLDivElement;
 let root: Root;
 let queryClient: QueryClient;
 
-const noChatTab = () =>
-  !walkGroups(useWorkbenchLayout.getState().root).some((group) =>
-    group.tabs.some((tab) => tab.startsWith('chat:')),
-  );
+const closed: string[] = [];
 
-function Home() {
-  const request = useNavigationStore((state) => state.generalChat);
+function Session() {
   const source = {
     navigate: useNavigationStore.getState().navigate,
-    workbench: { open: () => {}, openDocument: () => {}, close: () => {} },
+    workbench: {
+      open: () => {},
+      openDocument: () => {},
+      close: (tab: string) => void closed.push(tab),
+    },
     opensLink: () => false,
   };
   return (
     <QueryClientProvider client={queryClient}>
       <ChatTabSourceProvider source={source}>
-        <ChatHome request={request} />
+        <ChatTab tabId="chat:first" groupId="primary" />
       </ChatTabSourceProvider>
     </QueryClientProvider>
   );
@@ -123,14 +121,15 @@ function emptyChat(sessionId: string): WorkspaceChat {
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   useNavigationStore.setState({
-    view: 'home',
+    view: 'chat',
     projectId: null,
-    generalChat: null,
+    sessionId: 'first',
     backStack: [],
     forwardStack: [],
   });
   useWorkbenchLayout.setState({ pendingReveal: null });
-  useSessions.setState({ chats: {}, lists: {}, homeSessionId: null });
+  useSessions.setState({ chats: { first: emptyChat('first') }, lists: {} });
+  closed.length = 0;
   useWorkspaceStore.setState({ workspace: { directory: '', entries: [] } });
   useChatDrafts.setState({ drafts: {} });
   useSidechats.setState({ views: {}, collapsed: {}, entered: {} });
@@ -162,7 +161,7 @@ it('/btw 打开旁问后直接发送问题正文', async () => {
   api['agent:open-sidechat'] = vi.fn(async () => side);
   api['agent:ask-sidechat'] = vi.fn(async () => side);
   const ask = vi.spyOn(api, 'agent:ask');
-  await act(async () => root.render(<Home />));
+  await act(async () => root.render(<Session />));
   await act(async () => useChatDrafts.getState().update('first', { prompt: '/btw 隔壁的问题' }));
   await act(async () => {
     [...host.querySelectorAll('button')].find((button) => button.textContent === '发送')!.click();
@@ -187,8 +186,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it('随聊发送首条消息后保持首页聊天，继续显示同一会话的回复', async () => {
-  await act(async () => root.render(<Home />));
+it('随聊发送首条消息后继续在同一会话里显示回复', async () => {
+  await act(async () => root.render(<Session />));
   await act(async () => useChatDrafts.getState().update('first', { prompt: '测试随聊' }));
   await act(async () =>
     host.querySelectorAll('button').forEach((button) => {
@@ -196,12 +195,10 @@ it('随聊发送首条消息后保持首页聊天，继续显示同一会话的�
     }),
   );
   expect(host.querySelector('[aria-label="对话消息"]')?.textContent).toBe('测试随聊\n回答');
-  expect(useNavigationStore.getState().view).toBe('home');
-  expect(useWorkbenchLayout.getState().pendingReveal).toBeNull();
-  expect(noChatTab()).toBe(true);
+  expect(useNavigationStore.getState()).toMatchObject({ view: 'chat', sessionId: 'first' });
 });
 
-it('首页新对话切换归属后在原处显示项目名并发送同一份草稿', async () => {
+it('空会话切换归属后跟随到项目工作台，草稿保留并可发送', async () => {
   const cwd = 'D:/workspace/project';
   const moved = { ...emptyChat('first'), projectId: 'project', cwd };
   useWorkspaceStore.setState({
@@ -234,7 +231,7 @@ it('首页新对话切换归属后在原处显示项目名并发送同一份草�
   api['agent:ask'] = ask;
   const button = (text: string) =>
     [...host.querySelectorAll('button')].find((node) => node.textContent === text)!;
-  await act(async () => root.render(<Home />));
+  await act(async () => root.render(<Session />));
   await act(async () => useChatDrafts.getState().update('first', { prompt: '已有草稿' }));
   await act(async () => button('选择项目').click());
   expect(api['chat:move']).toHaveBeenCalledWith({ id: 'first', projectId: 'project' });
@@ -249,9 +246,9 @@ it('首页新对话切换归属后在原处显示项目名并发送同一份草�
   expect(ask).toHaveBeenCalledWith(
     expect.objectContaining({ sessionId: 'first', text: '已有草稿' }),
   );
-  expect(useNavigationStore.getState().view).toBe('home');
-  expect(useSessions.getState().homeSessionId).toBe('first');
-  expect(noChatTab()).toBe(true);
+  expect(useNavigationStore.getState()).toMatchObject({ view: 'workbench', projectId: 'project' });
+  expect(useWorkbenchLayout.getState().pendingReveal?.tabId).toBe('chat:first');
+  expect(closed).toEqual([]);
 });
 
 it('项目新会话始终显示项目面板，近期只打开当前项目的历史会话', async () => {
@@ -319,56 +316,6 @@ it('项目新会话始终显示项目面板，近期只打开当前项目的历�
   expect(useWorkbenchLayout.getState().pendingReveal?.tabId).toBe('chat:latest');
 });
 
-it('回到首页接着上次会话，清空运行内存（重启）后才是新对话', async () => {
-  await act(async () => root.render(<Home />));
-  await act(async () =>
-    useSessions.getState().putChat('first', {
-      ...emptyChat('first'),
-      messages: [{ role: 'assistant' as const, content: '上次的回复' }],
-    }),
-  );
-  const create = vi.spyOn(api, 'agent:create-session');
-  await act(async () => useNavigationStore.getState().openGeneralChat(false));
-  expect(host.querySelector('[aria-label="对话消息"]')?.textContent).toBe('上次的回复');
-  expect(create).not.toHaveBeenCalled();
-  await act(async () => useSessions.setState({ homeSessionId: null }));
-  await act(async () => useNavigationStore.getState().openGeneralChat(false));
-  expect(create).toHaveBeenCalledTimes(1);
-  expect(create).toHaveBeenCalledWith({ projectId: null });
-});
-
-it('历史快速切换时延迟返回不能覆盖最新会话，项目历史仍进入项目工作台', async () => {
-  await act(async () => root.render(<Home />));
-  let resolveOld!: (chat: WorkspaceChat) => void;
-  const latest = {
-    ...emptyChat('latest'),
-    messages: [{ role: 'assistant' as const, content: '最新选中的历史' }],
-  };
-  useSessions.getState().putChat('latest', latest);
-  api['agent:open-session'] = ({ sessionId }: { sessionId: string }) =>
-    sessionId === 'slow'
-      ? new Promise((resolve) => {
-          resolveOld = resolve;
-        })
-      : Promise.resolve(latest);
-  await act(async () => useNavigationStore.getState().openChat('slow', null));
-  expect(host.querySelector('[aria-label="消息输入"]')).toBeNull();
-  await act(async () => useNavigationStore.getState().openChat('latest', null));
-  await act(async () =>
-    resolveOld({
-      ...emptyChat('slow'),
-      messages: [{ role: 'assistant', content: '较早选中的历史' }],
-    }),
-  );
-  expect(host.textContent).toContain('最新选中的历史');
-  expect(host.textContent).not.toContain('较早选中的历史');
-  expect(useNavigationStore.getState().view).toBe('home');
-  await act(async () => useNavigationStore.getState().openChat('project-history', 'project'));
-  expect(useNavigationStore.getState().view).toBe('workbench');
-  expect(useNavigationStore.getState().projectId).toBe('project');
-  expect(useWorkbenchLayout.getState().pendingReveal?.tabId).toBe('chat:project-history');
-});
-
 describe('会话命令', () => {
   const sendText = async (text: string) => {
     await act(async () => useChatDrafts.getState().update('first', { prompt: text }));
@@ -385,7 +332,7 @@ describe('会话命令', () => {
     ]);
     api['chat:runLocalCommand'] = runCommand;
     const ask = vi.spyOn(api, 'agent:ask');
-    await act(async () => root.render(<Home />));
+    await act(async () => root.render(<Session />));
     const list = vi.spyOn(api, 'chat:listSessions');
     await sendText('  /name  课程周报  ');
     expect(runCommand).toHaveBeenCalledWith({
@@ -410,7 +357,7 @@ describe('会话命令', () => {
         repliedAt: 2,
       },
     ]);
-    await act(async () => root.render(<Home />));
+    await act(async () => root.render(<Session />));
     await sendText('/compact 保留结论');
     expect(host.querySelector('[aria-label="对话消息"]')?.textContent).toContain(
       '对话还太短，没有可压缩的内容',
@@ -421,7 +368,7 @@ describe('会话命令', () => {
     const runCommand = vi.fn();
     api['chat:runLocalCommand'] = runCommand;
     const ask = vi.spyOn(api, 'agent:ask');
-    await act(async () => root.render(<Home />));
+    await act(async () => root.render(<Session />));
     await sendText('/compactor 是什么');
     expect(ask).toHaveBeenCalledWith(
       expect.objectContaining({ sessionId: 'first', text: '/compactor 是什么' }),

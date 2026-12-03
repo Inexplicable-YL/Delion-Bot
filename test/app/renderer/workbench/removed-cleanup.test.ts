@@ -14,11 +14,12 @@ import { purgeRemovedEntries } from '../../../../src/app/renderer/workbench/remo
 const tabs = () => walkGroups(useWorkbenchLayout.getState().root).flatMap((group) => group.tabs);
 
 beforeEach(() => {
-  useWorkbenchLayout.setState({ ...createDefaultLayout(), projectId: null, ready: false });
+  useWorkbenchLayout.setState({ ...createDefaultLayout(), owner: null, ready: false });
   useNavigationStore.setState({
     view: 'settings',
     target: null,
     projectId: null,
+    sessionId: null,
     backStack: [],
     forwardStack: [],
   });

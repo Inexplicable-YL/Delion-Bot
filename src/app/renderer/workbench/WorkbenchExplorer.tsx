@@ -21,7 +21,6 @@ import {
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { Button } from '../../../ui/Button';
-import { EmptyState } from '../../../ui/EmptyState';
 import { PanelHeader } from '../../../ui/PanelHeader';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { SearchInput } from '../../../ui/SearchInput';
@@ -36,9 +35,7 @@ import {
 } from '../../../ui/DropdownMenu';
 import { ProjectFileTree, type EntryAction } from '../../../modules/workspace/view';
 import { useSessions } from '../../../modules/chat/view';
-import { shareLibrary } from './share-library';
-import { walkGroups } from './layout-schema';
-import { useWorkbenchLayout } from './layout-store';
+import { sessionShare } from './share-library';
 import type { ExplorerPending } from '../../../ui/Explorer';
 import { useRemoteActivity } from '../../../modules/remotes/view';
 import { RemoteConnectionTip } from '../navigation/RemoteConnectionTip';
@@ -106,6 +103,7 @@ function withinDirectory(directory: string, path: string): string | null {
 
 export function WorkbenchExplorer({
   projectId,
+  sessionId,
   activeDocKey,
   activeTab,
   onAction,
@@ -114,6 +112,7 @@ export function WorkbenchExplorer({
   onCreated,
 }: {
   projectId: string | null;
+  sessionId: string | null;
   activeDocKey: string | null;
   activeTab: TabId | null;
   onAction: (action: EntryAction, id: string | null) => void;
@@ -124,38 +123,25 @@ export function WorkbenchExplorer({
   const entries = useWorkspaceStore((s) => s.workspace.entries);
   const host = useWorkspaceHost();
   const storageDirectory = useWorkspaceStore((s) => s.workspace.directory);
-  const libraryRoot = storageDirectory ? `${storageDirectory}/workspace` : undefined;
-  const layoutRoot = useWorkbenchLayout((s) => s.root);
-  const maximizedGroupId = useWorkbenchLayout((s) => s.maximized);
-  const focusedGroupId = useWorkbenchLayout((s) => s.focus);
-  const sessionTitles = useSessions((s) => s.lists.general);
+  const sessionTitle = useSessions(
+    (s) => s.lists.general?.find((item) => item.id === sessionId)?.title ?? '',
+  );
   const share =
-    projectId !== null
-      ? null
-      : storageDirectory
-        ? shareLibrary({
-            directory: storageDirectory,
-            groups: walkGroups(layoutRoot),
-            maximizedGroupId,
-            focusedGroupId,
-            titles: Object.fromEntries((sessionTitles ?? []).map((item) => [item.id, item.title])),
-            loaded: entries,
-          })
-        : {
-            mode: 'empty' as const,
-            rootId: null,
-            selectedId: null,
-            expandedIds: [],
-            entries: [],
-            sectionTitle: null,
-          };
+    sessionId && storageDirectory
+      ? sessionShare({
+          directory: storageDirectory,
+          sessionId,
+          title: sessionTitle,
+          focusedTab: activeTab,
+          loaded: entries,
+        })
+      : null;
   const rootId = entries.some((entry) => entry.id === projectId) ? projectId : null;
   const root = entries.find((e) => e.id === rootId);
   const remoteRoot = Boolean(root?.remoteId);
   const connections = useRemoteConnections();
   const activity = useRemoteActivity((s) => s.byProject);
   const selected = useTreeState((s) => s.selected);
-  const folderReveal = useTreeState((s) => s.folderReveal);
   const expanded = useTreeState((s) => s.expanded);
   const query = useTreeState((s) => s.query);
   const pendingCreate = useTreeState((s) => s.pendingCreate);
@@ -197,17 +183,7 @@ export function WorkbenchExplorer({
   };
 
   const expand = (id: string, open: boolean) => useTreeState.getState().expand(id, open);
-  const container = () => {
-    if (share?.mode === 'flat') return share.rootId;
-    if (share?.mode === 'grouped') {
-      const key = selected ?? activeDocKey ?? share.selectedId;
-      const hit = share.entries.find((entry) => entry.id === key);
-      if (hit?.kind === 'folder' || hit?.kind === 'project') return hit.id;
-      if (hit?.parentId) return hit.parentId;
-      return share.selectedId;
-    }
-    return currentContainerOf(selected ?? activeDocKey, rootId);
-  };
+  const container = () => share?.rootId ?? currentContainerOf(selected ?? activeDocKey, rootId);
 
   const selectEntry = (id: string) => {
     const item = useWorkspaceStore.getState().workspace.entries.find((entry) => entry.id === id);
@@ -218,10 +194,7 @@ export function WorkbenchExplorer({
     if (item.kind === 'folder' || item.kind === 'project') {
       useTreeState.getState().select(id);
       expand(id, !expanded.includes(id));
-    } else {
-      if (folderReveal) useTreeState.getState().select(null);
-      onOpenDocument(id);
-    }
+    } else onOpenDocument(id);
   };
 
   const openToSide = (key: string) => {
@@ -556,16 +529,13 @@ export function WorkbenchExplorer({
                 }}
               >
                 <div className={eyebrowClass}>
-                  {share?.mode === 'flat' && share.sectionTitle
-                    ? `文件 > ${share.sectionTitle}`
-                    : '文件'}
+                  {share?.title ? `文件 > ${share.title}` : '文件'}
                 </div>
                 {visible && (
                   <ProjectFileTree
                     canDrop={(dragId, targetId) => !isDescendant(entries, targetId, dragId)}
                     entries={share ? share.entries : entries}
                     expanded={share ? [...new Set([...expanded, ...share.expandedIds])] : expanded}
-                    folderReveal={share ? null : projectId === null ? folderReveal : null}
                     pending={pending}
                     onAction={treeAction}
                     onBatchAction={batchAction}
@@ -575,17 +545,12 @@ export function WorkbenchExplorer({
                     onOpenProject={openProject}
                     onOpenToSide={openToSide}
                     onActivate={keepDocument}
-                    libraryRoot={share ? undefined : projectId === null ? libraryRoot : undefined}
                     onRemoteAction={remoteAction}
                     onSelect={selectEntry}
                     query={query}
                     rootId={share ? share.rootId : rootId}
                     onMarkedChange={share ? setMarked : undefined}
-                    selected={
-                      share
-                        ? shareSelected
-                        : (projectId === null && folderReveal?.id) || activeDocKey || selected
-                    }
+                    selected={share ? shareSelected : activeDocKey || selected}
                   />
                 )}
               </div>

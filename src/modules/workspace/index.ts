@@ -53,6 +53,7 @@ export {
   workspaceEntries,
 } from './main/local-tree';
 export { entry, entryLocalPath } from './main/entry';
+export { deleteSessionLayout } from './main/layout';
 export { idSchema } from './main/fields';
 export {
   readWorkspaceEntry,
@@ -127,7 +128,7 @@ export const workspaceModule = defineModule({
     downloadFiles,
     chooseDirectory,
     layout: loadWorkspaceLayout,
-    saveLayout: ({ projectId, layout }) => saveWorkspaceLayout(projectId, layout),
+    saveLayout: ({ owner, layout }) => saveWorkspaceLayout(owner, layout),
   }),
   register() {
     registerCommandDomain(resourceDomain);

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   type WorkspaceEntry,
   decodeAssetPath,
@@ -6,7 +7,7 @@ import {
   noteAssetUrl,
   type ResourceRef,
 } from '../../../modules/workspace/contract';
-import type { TabId } from '../../../core/protocol/workbench';
+import type { TabId, WorkbenchOwner } from '../../../core/protocol/workbench';
 import { parseRemoteNodeId, remoteAssetUrl } from '../../../modules/remotes/contract';
 import {
   appendChatComment,
@@ -15,7 +16,6 @@ import {
   type ReferenceEntry,
   type ReferenceSource,
   useSessions,
-  ChatHome,
   referenceEntryCandidates,
 } from '../../../modules/chat/view';
 import {
@@ -40,14 +40,14 @@ import { Workbench } from './Workbench';
 import { EntryDialogs, useEntryDialog, type EntryAction } from '../../../modules/workspace/view';
 import { ancestorChainOf, useTreeState } from '../navigation/store';
 import { useLocalReferences, useRemoteReferences } from '../navigation/remote-references';
-import { useNavigationStore } from '../navigation/view';
+import { ownerOf, useNavigationStore } from '../navigation/view';
 import { showToast } from '../../../ui/Toast';
 import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
 import { NewRemoteProjectDialog } from '../workspace/remote/NewRemoteProjectDialog';
 import { openTarget } from './open-target';
 import { ErrorText } from '../../../ui/Alert';
 import { cn } from '../../../ui/cn';
-import { showExplorer, useExplorerVisible } from './ExplorerState';
+import { useExplorerVisible } from './ExplorerState';
 import { opensInApp } from '../../views';
 import { storageJoin, workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -58,8 +58,32 @@ function tabDocumentKey(tabId: TabId | null): string | null {
   return null;
 }
 
-function newChatInCurrentPool() {
-  void useNavigationStore.getState().newChat(useWorkbenchLayout.getState().projectId);
+function newChatForOwner() {
+  const { owner } = useWorkbenchLayout.getState();
+  void useNavigationStore.getState().newChat(owner?.kind === 'project' ? owner.id : null);
+}
+
+function NewChatLanding() {
+  const { error } = useQuery({
+    queryKey: ['chat', 'landing'],
+    queryFn: () =>
+      useNavigationStore
+        .getState()
+        .settleLanding()
+        .then(() => null),
+    enabled: Boolean(window.delionBot),
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+  });
+  return (
+    <div
+      className="flex flex-1 items-center justify-center p-6 text-ui-body text-ink-2"
+      role="status"
+    >
+      {error ? errorMessage(error) : '正在打开对话…'}
+    </div>
+  );
 }
 
 function useReferenceEntries(
@@ -136,10 +160,15 @@ const editorHost: Omit<
   save: (key) => useDocumentDrafts.getState().save(key),
 };
 
-export function WorkbenchShell({ home }: { home?: boolean }) {
-  const useSurface = useExplorerVisible() && !home;
-  const projectId = useNavigationStore((s) => (home ? null : s.projectId));
-  const generalChat = useNavigationStore((s) => s.generalChat);
+export function WorkbenchShell() {
+  const ownerKind = useNavigationStore((s) => ownerOf(s)?.kind ?? null);
+  const ownerId = useNavigationStore((s) => ownerOf(s)?.id ?? null);
+  const owner: WorkbenchOwner | null =
+    ownerKind && ownerId ? { kind: ownerKind, id: ownerId } : null;
+  const projectId = owner?.kind === 'project' ? owner.id : null;
+  const sessionId = owner?.kind === 'session' ? owner.id : null;
+  const directory = useWorkspaceStore((s) => s.workspace.directory);
+  const useSurface = useExplorerVisible() && owner !== null;
   const loaded = useWorkspaceStore((s) => s.loaded);
   const bindings = useShortcuts((s) => s.bindings);
   const workspaceError = useWorkspaceStore((s) => s.error);
@@ -155,6 +184,11 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
   const rootId = useWorkspaceStore((s) =>
     s.workspace.entries.some((entry) => entry.id === projectId) ? projectId : null,
   );
+
+  const noteContainer = () =>
+    sessionId && directory
+      ? chatSharePath(directory, sessionId)
+      : currentContainerOf(useTreeState.getState().selected ?? activeDocKey, rootId);
 
   const openDialog = (action: EntryAction, id: string | null, text?: string) =>
     useEntryDialog.getState().open({
@@ -189,15 +223,11 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
   const onRemoved = (liveIds: Set<string>) => purgeRemovedEntries(liveIds);
 
   const initializeLayout = (element: HTMLDivElement | null) => {
-    if (element && loaded) void useWorkbenchLayout.getState().init(projectId);
+    if (element && loaded && owner) void useWorkbenchLayout.getState().init(owner);
   };
 
-  const openWorkbenchTarget = (tab: TabId, options?: { aside?: boolean }) => {
-    const homeSessionId = useSessions.getState().homeSessionId;
-    if (home && homeSessionId)
-      useNavigationStore.getState().openBesideChat(tab, homeSessionId, null);
-    else openTarget(tab, options);
-  };
+  const openWorkbenchTarget = (tab: TabId, options?: { aside?: boolean }) =>
+    openTarget(tab, { aside: options?.aside || sessionId !== null });
 
   const chatSource: ChatTabSource = {
     referenceSource,
@@ -206,7 +236,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
     workbench: {
       open: openWorkbenchTarget,
       openDocument: (key, options) =>
-        options?.aside
+        options?.aside || sessionId !== null
           ? openWorkbenchTarget(documentTabId(key), { aside: true })
           : void useNavigationStore.getState().openDocument(key),
       close: closeTabEverywhere,
@@ -214,39 +244,12 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
     opensLink: opensInApp,
     openReplyFile: (key, sessionId, projectId) =>
       void useNavigationStore.getState().openReplyFile(key, sessionId, projectId),
-    revealWorkspaceFolder: async (path, sessionId) => {
-      const ancestors = await workspaceClient.localAncestors(path);
-      const folder = ancestors.at(-1);
-      if (folder?.kind !== 'folder' && folder?.kind !== 'project')
-        throw new Error('资料文件夹不存在');
-      const navigation = useNavigationStore.getState();
-      if (navigation.view === 'home' && navigation.projectId === null) {
-        if (!navigation.openChatTab(sessionId, null)) return;
-      } else if (
-        (navigation.view !== 'workbench' || navigation.projectId !== null) &&
-        !navigation.openProject('')
-      )
-        return;
-      useWorkspaceStore.getState().rememberEntries(ancestors);
-      useTreeState.getState().revealFolder(ancestors.map(({ id }) => id));
-      showExplorer();
-    },
-    onSaveNote: (text) =>
-      openDialog(
-        'note',
-        currentContainerOf(useTreeState.getState().selected ?? activeDocKey, rootId),
-        text,
-      ),
+    onSaveNote: (text) => openDialog('note', noteContainer(), text),
   };
 
   const host: DocumentHost = {
     ...editorHost,
-    saveAsNewNote: (entryId, value) =>
-      openDialog(
-        'note',
-        currentContainerOf(useTreeState.getState().selected ?? activeDocKey, rootId),
-        value,
-      ),
+    saveAsNewNote: (entryId, value) => openDialog('note', noteContainer(), value),
     readHtmlAsset: (documentId, path) => documentClient.readHtmlAsset({ documentId, path }),
     loadDocument: async (tabKey: TabId): Promise<LoadedDocument> => {
       const target = parseDocumentTabId(tabKey);
@@ -281,7 +284,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
     },
   };
 
-  if (!home && !loaded && workspaceError === null && window.delionBot)
+  if (owner && !loaded && workspaceError === null && window.delionBot)
     return <div className="min-h-0 flex-1 bg-page" />;
 
   return (
@@ -301,22 +304,23 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
                 useSurface ? 'before:opacity-100' : 'before:opacity-0',
               )}
             >
-              {home ? (
-                <ChatHome request={generalChat} />
-              ) : (
+              {owner ? (
                 <>
                   <WorkbenchExplorer
-                    key={projectId}
+                    key={`${owner.kind}:${owner.id}`}
                     activeDocKey={activeDocKey}
                     activeTab={activeTab}
                     onAction={openDialog}
                     onCreated={onCreated}
                     onOpenDocument={(key) => void useNavigationStore.getState().openDocument(key)}
-                    onOpenToSide={(key) => openWorkbenchTarget(documentTabId(key), { aside: true })}
+                    onOpenToSide={(key) => openTarget(documentTabId(key), { aside: true })}
                     projectId={projectId}
+                    sessionId={sessionId}
                   />
-                  <Workbench bindings={bindings} onNewChat={newChatInCurrentPool} />
+                  <Workbench bindings={bindings} onNewChat={newChatForOwner} />
                 </>
+              ) : (
+                <NewChatLanding />
               )}
             </div>
             <EntryDialogs

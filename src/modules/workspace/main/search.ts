@@ -32,7 +32,7 @@ export const chatSearch: SearchProvider = {
       .database()
       .prepare(
         `SELECT sessions.id, sessions.project_id AS projectId, sessions.title, sessions.archived,
-           coalesce(project.name, '首页') AS projectName
+           coalesce(project.name, '聊天') AS projectName
          FROM sessions LEFT JOIN workspace_entries AS project
            ON project.id=sessions.project_id AND project.kind='project'
          WHERE sessions.parent_id IS NULL ${filter}

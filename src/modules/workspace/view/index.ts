@@ -24,6 +24,5 @@ export {
   updateEntry,
   type EntryAction,
 } from './entry-actions';
-export { libraryEntriesOf } from './library-entries';
 export { ProjectFileTree } from './ProjectFileTree';
 export { WorkspaceHostProvider, useWorkspaceHost, type WorkspaceHost } from './WorkspaceHost';

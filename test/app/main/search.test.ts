@@ -72,7 +72,7 @@ describe('global search', () => {
         subtitle: '毕业设计',
         target: { page: 'chat', projectId: 'p1', sessionId: 'in-project' },
       }),
-      expect.objectContaining({ id: 'home', subtitle: '首页' }),
+      expect.objectContaining({ id: 'home', subtitle: '聊天' }),
     ]);
     expect(hitsOf('', 'chat').map((hit) => hit.id)).not.toContain('child');
   });

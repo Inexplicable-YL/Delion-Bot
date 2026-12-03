@@ -120,12 +120,14 @@ export function SessionMenu({
             <Copy />
             复制对话 ID
           </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={() => useNavigationStore.getState().openChatTab(session.id, projectId)}
-          >
-            <OpenTab />
-            在新标签页中打开
-          </DropdownMenuItem>
+          {projectId !== null && (
+            <DropdownMenuItem
+              onSelect={() => useNavigationStore.getState().openChatTab(session.id, projectId)}
+            >
+              <OpenTab />
+              在新标签页中打开
+            </DropdownMenuItem>
+          )}
           {onDelete && (
             <DropdownMenuItem
               variant="destructive"

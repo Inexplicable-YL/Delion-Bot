@@ -3,11 +3,6 @@ import { parseDocumentTabId } from '../../../modules/document/view/tab/tab-id';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { storageJoin } from '../../../modules/workspace/view';
 
-export interface VisibleLeaf {
-  id: string;
-  active: string | null;
-}
-
 export function chatSharePath(directory: string, sessionId: string): string {
   return storageJoin(directory, 'chat-share', sessionId);
 }
@@ -47,21 +42,6 @@ export function shareTarget(
   const sessionId = cut === -1 ? rest : rest.slice(0, cut);
   if (!sessionId || sessionId === '.' || sessionId === '..') return null;
   return { sessionId, file: cut === -1 ? null : payload };
-}
-
-export function visibleLeafSessions(
-  directory: string,
-  groups: readonly VisibleLeaf[],
-  maximizedGroupId: string | null,
-): string[] {
-  const maximized = maximizedGroupId ? groups.filter((group) => group.id === maximizedGroupId) : [];
-  const leaves = maximized.length ? maximized : groups;
-  const ids: string[] = [];
-  for (const leaf of leaves) {
-    const id = shareTarget(directory, leaf.active)?.sessionId;
-    if (id && !ids.includes(id)) ids.push(id);
-  }
-  return ids;
 }
 
 function expandedShareIds(directory: string, sessionId: string, file: string | null): string[] {
@@ -111,76 +91,29 @@ export function shareEntriesWithChildren(
   return [...kept.values()];
 }
 
-export interface ShareLibrary {
-  mode: 'empty' | 'flat' | 'grouped';
-  rootId: string | null;
+export interface SessionShare {
+  rootId: string;
   selectedId: string | null;
   expandedIds: string[];
   entries: WorkspaceEntry[];
-  sectionTitle: string | null;
+  title: string;
 }
 
-export function shareLibrary(input: {
+export function sessionShare(input: {
   directory: string;
-  groups: readonly VisibleLeaf[];
-  maximizedGroupId: string | null;
-  focusedGroupId: string | null;
-  titles: Readonly<Record<string, string>>;
+  sessionId: string;
+  title: string;
+  focusedTab: string | null;
   loaded: readonly WorkspaceEntry[];
-}): ShareLibrary {
-  const ids = visibleLeafSessions(input.directory, input.groups, input.maximizedGroupId);
-  const sessions = ids.map((id) => ({ id, title: input.titles[id] || '新对话' }));
-  if (sessions.length === 0)
-    return {
-      mode: 'empty',
-      rootId: null,
-      selectedId: null,
-      expandedIds: [],
-      entries: [],
-      sectionTitle: null,
-    };
-  const visibleGroups = input.maximizedGroupId
-    ? input.groups.filter((group) => group.id === input.maximizedGroupId)
-    : input.groups;
-  const focused =
-    visibleGroups.find((group) => group.id === input.focusedGroupId) ?? visibleGroups[0];
-  const focusedTarget = shareTarget(input.directory, focused?.active ?? null);
-  const focusedFile =
-    focusedTarget && ids.includes(focusedTarget.sessionId) ? focusedTarget.file : null;
-  const expandedIds = [
-    ...new Set(
-      sessions.flatMap((session) =>
-        expandedShareIds(
-          input.directory,
-          session.id,
-          focusedTarget?.sessionId === session.id ? focusedFile : null,
-        ),
-      ),
-    ),
-  ];
-  if (sessions.length === 1) {
-    const root = folder(input.directory, sessions[0]!);
-    return {
-      mode: 'flat',
-      rootId: root.id,
-      selectedId: focusedFile,
-      expandedIds,
-      entries: shareEntriesWithChildren([root], input.loaded),
-      sectionTitle: sessions[0]!.title,
-    };
-  }
-  const roots = sessions.map((session) => folder(input.directory, session));
-  const selectedFolder = roots.find(
-    (entry) =>
-      focusedTarget !== null &&
-      entry.path === chatSharePath(input.directory, focusedTarget.sessionId),
-  );
+}): SessionShare {
+  const root = folder(input.directory, { id: input.sessionId, title: input.title });
+  const focused = shareTarget(input.directory, input.focusedTab);
+  const file = focused?.sessionId === input.sessionId ? focused.file : null;
   return {
-    mode: 'grouped',
-    rootId: null,
-    selectedId: focusedFile ?? selectedFolder?.id ?? roots[0]!.id,
-    expandedIds,
-    entries: shareEntriesWithChildren(roots, input.loaded),
-    sectionTitle: null,
+    rootId: root.id,
+    selectedId: file,
+    expandedIds: expandedShareIds(input.directory, input.sessionId, file),
+    entries: shareEntriesWithChildren([root], input.loaded),
+    title: root.name,
   };
 }

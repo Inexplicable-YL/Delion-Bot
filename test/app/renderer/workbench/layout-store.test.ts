@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { WorkbenchLayout } from '../../../../src/core/protocol/workbench';
+import type { WorkbenchLayout, WorkbenchOwner } from '../../../../src/core/protocol/workbench';
 import {
   createDefaultLayout,
   findGroup,
@@ -18,10 +18,12 @@ const bridge = vi.hoisted(() => {
 import { useWorkbenchLayout } from '../../../../src/app/renderer/workbench/layout-store';
 
 const uuid = '00000000-0000-4000-8000-000000000002';
+const project = (id: string): WorkbenchOwner => ({ kind: 'project', id });
+const session = (id: string): WorkbenchOwner => ({ kind: 'session', id });
 
-function installLayoutApi(get: (projectId: string | null) => WorkbenchLayout | null) {
-  const layout = vi.fn(async (projectId: string | null) => get(projectId));
-  const save = vi.fn(async (_input: { projectId: string | null; layout: WorkbenchLayout }) => {});
+function installLayoutApi(get: (owner: WorkbenchOwner) => WorkbenchLayout | null) {
+  const layout = vi.fn(async (owner: WorkbenchOwner) => get(owner));
+  const save = vi.fn(async (_input: { owner: WorkbenchOwner; layout: WorkbenchLayout }) => {});
   bridge.invoke.mockImplementation((channel: string, input: never) =>
     channel === 'workspace:layout' ? layout(input) : save(input),
   );
@@ -34,7 +36,7 @@ function installLayoutApi(get: (projectId: string | null) => WorkbenchLayout | n
 
 function resetStore() {
   useWorkbenchLayout.setState({
-    projectId: null,
+    owner: null,
     root: createDefaultLayout().root,
     focus: 'primary',
     maximized: null,
@@ -67,12 +69,12 @@ describe('init', () => {
       finish = resolve;
     });
     layout.mockReturnValue(pending);
-    const loading = state().init(uuid);
+    const loading = state().init(project(uuid));
     expect(state().ready).toBe(false);
     finish(null);
     await loading;
     expect(state().ready).toBe(true);
-    expect(state().projectId).toBe(uuid);
+    expect(state().owner).toEqual(project(uuid));
   });
 
   it('按项目恢复有内容的标签，合并旧空组并修复焦点', async () => {
@@ -89,13 +91,13 @@ describe('init', () => {
       focus: 'secondary',
       maximized: null,
     };
-    const seen: (string | null)[] = [];
-    installLayoutApi((projectId) => {
-      seen.push(projectId);
+    const seen: WorkbenchOwner[] = [];
+    installLayoutApi((owner) => {
+      seen.push(owner);
       return saved;
     });
-    await state().init(uuid);
-    expect(seen).toEqual([uuid]);
+    await state().init(project(uuid));
+    expect(seen).toEqual([project(uuid)]);
     expect(state().root).toEqual({
       type: 'group',
       id: 'primary',
@@ -111,7 +113,7 @@ describe('init', () => {
       () =>
         ({ root: groupOf('broken'), focus: 'nope', maximized: 'x' }) as unknown as WorkbenchLayout,
     );
-    await state().init(uuid);
+    await state().init(project(uuid));
     expect(groups()).toHaveLength(1);
     expect(findGroup(state().root, 'primary')).toEqual({
       type: 'group',
@@ -135,7 +137,7 @@ describe('init', () => {
       focus: 'secondary',
       maximized: 'secondary',
     }));
-    await state().init(uuid);
+    await state().init(project(uuid));
     expect(groups()).toHaveLength(1);
     expect(groups()[0]!.tabs).toEqual([]);
     expect(state().focus).toBe('primary');
@@ -242,14 +244,14 @@ describe('splitGroup / setMaximized / setRatio', () => {
 describe('持久化', () => {
   it('变更防抖 800ms 合并为一次 layout:save（按当前项目键控）', async () => {
     const { save } = installLayoutApi(() => null);
-    await state().init(uuid);
+    await state().init(project(uuid));
     state().openTab('document:z');
     state().openTab('document:w');
     expect(save).not.toHaveBeenCalled();
     vi.advanceTimersByTime(800);
     expect(save).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalledWith({
-      projectId: uuid,
+      owner: project(uuid),
       layout: {
         root: {
           type: 'group',
@@ -263,17 +265,17 @@ describe('持久化', () => {
     });
   });
 
-  it('800ms 去抖窗口内切换项目：init 冲刷在途保存并按旧项目键控', async () => {
+  it('800ms 去抖窗口内从项目切到会话：init 冲刷在途保存并按旧归属键控', async () => {
     const other = '00000000-0000-4000-8000-000000000003';
     const { save } = installLayoutApi(() => null);
-    await state().init(uuid);
+    await state().init(project(uuid));
     await vi.advanceTimersByTimeAsync(800);
     expect(save).toHaveBeenCalledTimes(1);
     state().openTab('document:z');
-    await state().init(other);
+    await state().init(session(other));
     expect(save).toHaveBeenCalledTimes(2);
     expect(save).toHaveBeenNthCalledWith(2, {
-      projectId: uuid,
+      owner: project(uuid),
       layout: {
         root: { type: 'group', id: 'primary', tabs: ['document:z'], active: 'document:z' },
         focus: 'primary',
@@ -283,7 +285,7 @@ describe('持久化', () => {
     await vi.advanceTimersByTimeAsync(800);
     expect(save).toHaveBeenCalledTimes(3);
     expect(save).toHaveBeenNthCalledWith(3, {
-      projectId: other,
+      owner: session(other),
       layout: {
         root: { type: 'group', id: 'primary', tabs: [], active: null },
         focus: 'primary',

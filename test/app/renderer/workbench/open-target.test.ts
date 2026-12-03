@@ -10,9 +10,9 @@ import { openTarget } from '../../../../src/app/renderer/workbench/open-target';
 
 const project = '00000000-0000-4000-8000-000000000002';
 
-function setLayout(projectId: string | null, root: LayoutNode = createDefaultLayout().root) {
+function setLayout(projectId: string, root: LayoutNode = createDefaultLayout().root) {
   useWorkbenchLayout.setState({
-    projectId,
+    owner: { kind: 'project', id: projectId },
     root,
     focus: walkGroups(root)[0]!.id,
     maximized: null,

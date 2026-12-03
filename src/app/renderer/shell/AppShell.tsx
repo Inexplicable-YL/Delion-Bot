@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Bars3Icon as Menu,
   BellIcon as Bell,
-  ChatBubbleLeftEllipsisIcon as MessageCirclePlus,
   CheckIcon as Check,
   ChevronDownIcon as ChevronDown,
   ChevronLeftIcon as ChevronLeft,
@@ -23,7 +22,7 @@ import { DelionBotBrand } from '../../../modules/settings/view';
 import { cn } from '../../../ui/cn';
 import { useMediaQuery } from '../../../ui/use-media-query';
 import type { NavTarget } from '../../module';
-import { useNavigationStore, type AppView, type ShellView } from '../navigation/view';
+import { useNavigationStore, type AppView, type ShellPage } from '../navigation/view';
 import { NARROW_WINDOW_QUERY, type MobileDrawer } from './mobile-drawer';
 import { useShortcuts } from './shortcuts';
 import {
@@ -111,7 +110,7 @@ function WindowControls() {
 
 type AppShellProps = {
   view: AppView;
-  onNavigate: (next: ShellView | NavTarget) => void;
+  onNavigate: (next: ShellPage | NavTarget) => void;
   mobileDrawer?: MobileDrawer | null;
   onMobileDrawerChange?: (drawer: MobileDrawer | null) => void;
   onDrawerSlot: (element: HTMLElement | null) => void;
@@ -184,7 +183,7 @@ export function AppShell({
   const vscodeOpenLabel = projectIsRemote ? '在 VS Code 中打开（SSH）' : '在 VS Code 打开项目';
 
   const visibleEntries = useVisibleNavEntries();
-  const sourcesActive = view === 'workbench' && projectId === null;
+  const sourcesActive = view === 'sources';
 
   const openProjectDirectory = (target: 'vscode' | 'explorer') => {
     if (view !== 'workbench' || !projectId || !window.delionBot) return;
@@ -201,7 +200,7 @@ export function AppShell({
       });
   };
 
-  const navigate = (next: ShellView | NavTarget) => {
+  const navigate = (next: ShellPage | NavTarget) => {
     onNavigate(next);
     if (narrow)
       onMobileDrawerChange?.(typeof next !== 'string' && pageHasDrawer(next.page) ? 'page' : null);
@@ -493,16 +492,6 @@ export function AppShell({
                   <SquareTerminal />
                 </IconButton>
               </div>
-            )}
-            {view === 'workbench' && projectId === null && window.delionBot && (
-              <IconButton
-                aria-label="新聊天"
-                className="[-webkit-app-region:no-drag] mr-1"
-                onClick={() => void useNavigationStore.getState().newChat(null)}
-                title="新聊天"
-              >
-                <MessageCirclePlus />
-              </IconButton>
             )}
             <WindowControls />
           </div>

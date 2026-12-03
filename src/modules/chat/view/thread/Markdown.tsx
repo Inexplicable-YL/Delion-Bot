@@ -17,7 +17,6 @@ import {
 } from 'streamdown';
 import { cn } from '../../../../ui/cn';
 import { FileIcon } from '../../../../ui/FileIcon';
-import { LibraryIcon } from '../../../../ui/LibraryIcon';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '../../../../ui/ContextMenu';
 import { mermaidConfig, renderMermaid } from '../../../document/view';
 import { useChatTabSource } from '../ChatSource';
@@ -319,7 +318,7 @@ function FileReference({
   const label = children ?? path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
   const [lead, ...rest] = typeof label === 'string' ? Array.from(label) : [label];
   const open = (key = path) => references?.onOpen(key);
-  const link = (activate: () => void, kind: 'file' | 'folder' | 'workspace' = 'file') => (
+  const link = (activate: () => void, kind: 'file' | 'folder' = 'file') => (
     <span
       className={cn(
         'cursor-pointer font-semibold text-accent-ink',
@@ -336,9 +335,7 @@ function FileReference({
       title={path}
     >
       <span className="whitespace-nowrap">
-        {kind === 'workspace' ? (
-          <LibraryIcon className="mr-0.5 ml-0.5 inline size-4 align-text-bottom" />
-        ) : kind === 'folder' ? (
+        {kind === 'folder' ? (
           <FolderIcon className="mr-0.5 ml-0.5 inline size-4 align-text-bottom" />
         ) : (
           <FileIcon
@@ -369,9 +366,8 @@ function ReplyReference({
 }: NonNullable<MarkdownReferences['fileMenu']> & {
   path: string;
   onOpenFile: (key: string) => void;
-  children: (open: () => void, kind: 'file' | 'folder' | 'workspace') => ReactElement;
+  children: (open: () => void, kind: 'file' | 'folder') => ReactElement;
 }) {
-  const { revealWorkspaceFolder } = useChatTabSource();
   const file = { sessionId, path };
   const options = {
     queryKey: ['chat', 'reference-file-info', sessionId, path],
@@ -387,8 +383,7 @@ function ReplyReference({
         onOpenFile(current.path);
         return;
       }
-      if (current.workspaceFolder) await revealWorkspaceFolder?.(current.path, sessionId);
-      else await chatClient.openReferenceDirectory(file);
+      await chatClient.openReferenceDirectory(file);
     } catch (cause) {
       showToast({ variant: 'error', title: '打开失败', description: errorMessage(cause) });
     }
@@ -396,10 +391,7 @@ function ReplyReference({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        {children(
-          () => void open(),
-          info?.workspaceFolder ? 'workspace' : directory ? 'folder' : 'file',
-        )}
+        {children(() => void open(), directory ? 'folder' : 'file')}
       </ContextMenuTrigger>
       <ContextMenuContent>
         <ReplyFileMenu directory={directory} path={path} remote={remote} sessionId={sessionId} />

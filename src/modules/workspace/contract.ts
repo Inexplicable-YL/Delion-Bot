@@ -1,4 +1,8 @@
-import { workbenchLayoutSchema, type WorkbenchLayout } from '../../core/protocol/workbench';
+import {
+  workbenchLayoutSchema,
+  workbenchOwnerSchema,
+  type WorkbenchLayout,
+} from '../../core/protocol/workbench';
 import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
 
@@ -115,9 +119,9 @@ export const workspaceContract = defineContract(
     downloadFile: { input: entryId, output: z.custom<string | null>() },
     downloadFiles: { input: z.array(entryId).min(1).max(1000), output: z.custom<string | null>() },
     chooseDirectory: { input: z.undefined(), output: z.string() },
-    layout: { input: z.uuid().nullable(), output: z.custom<WorkbenchLayout | null>() },
+    layout: { input: workbenchOwnerSchema, output: z.custom<WorkbenchLayout | null>() },
     saveLayout: {
-      input: z.object({ projectId: z.uuid().nullable(), layout: workbenchLayoutSchema }),
+      input: z.object({ owner: workbenchOwnerSchema, layout: workbenchLayoutSchema }),
       output: z.void(),
     },
   },

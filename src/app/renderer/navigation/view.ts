@@ -1,18 +1,21 @@
 import { create } from 'zustand';
-import {
-  agentClient,
-  type HomeChatRequest,
-  updateSession,
-  useSessions,
-} from '../../../modules/chat/view';
+import { agentClient, updateSession, useSessions } from '../../../modules/chat/view';
+import type { WorkspaceChat } from '../../../core/protocol/agent';
 import { isFileTab, useWorkbenchLayout } from '../workbench/layout-store';
 import { openTarget } from '../workbench/open-target';
 import { explorerSqueezesTabs } from '../workbench/explorer-width';
-import { parseWorkbenchLayout, walkGroups } from '../workbench/layout-schema';
+import { walkGroups } from '../workbench/layout-schema';
+import { chatSharePath } from '../workbench/share-library';
 import { useEntryDialog } from '../../../modules/workspace/view';
 import { useMobileDrawer } from '../shell/mobile-drawer';
 import type { SettingsSectionId } from '../../../modules/settings/contract';
-import type { LayoutNode, TabId } from '../../../core/protocol/workbench';
+import { hiddenWorkspaceNames } from '../../../modules/workspace/contract';
+import {
+  sameOwner,
+  type LayoutNode,
+  type TabId,
+  type WorkbenchOwner,
+} from '../../../core/protocol/workbench';
 import { useWorkspaceStore, workspaceClient } from '../../../modules/workspace/view';
 import { documentTabId } from '../../../modules/document/view/tab/tab-id';
 import { showToast } from '../../../ui/Toast';
@@ -20,7 +23,9 @@ import type { NavTarget, NavTargets } from '../../module';
 import { pageOf, views } from '../../views';
 import { errorMessage } from '../../../core/protocol/contract';
 
-export type ShellView = 'home' | 'workbench' | 'settings';
+export type ShellView = 'chat' | 'workbench' | 'sources' | 'settings';
+
+export type ShellPage = Exclude<ShellView, 'chat' | 'workbench'>;
 
 type ShellTarget = 'projects' | 'chat' | 'sources' | 'settings';
 
@@ -33,15 +38,17 @@ type RestoreRequest = {
   restore: () => Promise<() => void>;
 };
 
-interface NavigationState {
+interface NavigationRoute {
   view: AppView;
   target: NavTarget | null;
   projectId: string | null;
+  sessionId: string | null;
+}
+
+interface NavigationState extends NavigationRoute {
   backStack: NavigationRoute[];
   forwardStack: NavigationRoute[];
   settingsSection: SettingsSectionId;
-  generalChat: HomeChatRequest | null;
-  homeSeq: number;
   restoreRequest: RestoreRequest | null;
   requestChatRestore(
     sessionId: string,
@@ -49,60 +56,101 @@ interface NavigationState {
     title: string,
     open?: () => void,
   ): void;
-  navigate(next: ShellView | NavTarget): boolean;
+  navigate(next: ShellPage | NavTarget): boolean;
   goBack(): boolean;
   goForward(): boolean;
   openProject(id: string): boolean;
-  openGeneralChat(create: boolean): boolean;
+  openSources(): boolean;
   newChat(projectId: string | null): Promise<string | null>;
+  settleLanding(): Promise<void>;
   openChat(sessionId: string, projectId: string | null): boolean;
-  openChatTab(sessionId: string, projectId: string | null): boolean;
+  openChatTab(sessionId: string, projectId: string): boolean;
   openDocument(key: string, options?: { keep?: boolean }): boolean;
   openReplyFile(key: string, sessionId: string, projectId: string | null): boolean;
-  openBesideChat(tabId: TabId, sessionId: string, projectId: string | null): boolean;
   openTerminal(projectId: string): boolean;
   openSettings(section?: SettingsSectionId): boolean;
   newProject(): boolean;
 }
 
-interface NavigationRoute {
-  view: AppView;
-  target: NavTarget | null;
-  projectId: string | null;
-}
-
 const leaveViews = (proceed: () => void) =>
   views.every((view) => view.leaveGuard?.(proceed) ?? true);
 
-function routeOf(state: NavigationState): NavigationRoute {
-  return { view: state.view, target: state.target, projectId: state.projectId };
+function routeOf(state: NavigationRoute): NavigationRoute {
+  return {
+    view: state.view,
+    target: state.target,
+    projectId: state.projectId,
+    sessionId: state.sessionId,
+  };
 }
 
-function rememberProject(id: string | null): void {
+export function ownerOf(route: NavigationRoute): WorkbenchOwner | null {
+  if (route.view === 'chat' && route.sessionId) return { kind: 'session', id: route.sessionId };
+  if (route.view === 'workbench' && route.projectId)
+    return { kind: 'project', id: route.projectId };
+  return null;
+}
+
+function rememberProject(id: string): void {
   try {
-    localStorage.setItem(projectStorageKey, id ?? '');
+    localStorage.setItem(projectStorageKey, id);
   } catch {}
-}
-
-function explorerCollapsedOn(view: AppView): boolean {
-  return view === 'workbench' && explorerSqueezesTabs();
 }
 
 function hasTab(root: LayoutNode, tabId: TabId): boolean {
   return walkGroups(root).some((group) => group.tabs.includes(tabId));
 }
 
-async function savedLibraryHasTab(tabId: TabId): Promise<boolean> {
-  const saved = parseWorkbenchLayout(await workspaceClient.layout(null).catch(() => null));
-  return saved !== null && hasTab(saved.root, tabId);
+async function collapseEmptyShare(sessionId: string): Promise<void> {
+  await useWorkspaceStore.getState().load();
+  const { directory } = useWorkspaceStore.getState().workspace;
+  const items = await workspaceClient
+    .listLocalDirectory(chatSharePath(directory, sessionId))
+    .catch(() => []);
+  const { view, sessionId: current } = useNavigationStore.getState();
+  if (view !== 'chat' || current !== sessionId) return;
+  if (items.every((item) => hiddenWorkspaceNames.has(item.name)))
+    useWorkbenchLayout.setState({ explorerAutoCollapsed: true });
 }
 
-function currentProjectLive(): boolean {
-  const { projectId } = useNavigationStore.getState();
+function settleExplorer(route: NavigationRoute): void {
+  const owner = ownerOf(route);
+  useWorkbenchLayout.setState({ explorerAutoCollapsed: owner !== null && explorerSqueezesTabs() });
+  if (owner?.kind === 'session') void collapseEmptyShare(owner.id);
+}
+
+function revealOwnChat(route: NavigationRoute, afterReveal?: () => void): void {
+  const owner = ownerOf(route);
+  if (owner?.kind === 'session')
+    useWorkbenchLayout.getState().reveal(`chat:${owner.id}`, owner, false, afterReveal);
+}
+
+function liveProject(route: NavigationRoute): boolean {
   return (
-    projectId === null ||
-    useWorkspaceStore.getState().workspace.entries.some((entry) => entry.id === projectId)
+    route.view !== 'workbench' ||
+    useWorkspaceStore.getState().workspace.entries.some((entry) => entry.id === route.projectId)
   );
+}
+
+function rootSessionOf(sessionId: string): string {
+  const { chats } = useSessions.getState();
+  let root = sessionId;
+  for (let parent = chats[root]?.subagent?.parentId; parent;) {
+    root = parent;
+    parent = chats[root]?.subagent?.parentId;
+  }
+  return root;
+}
+
+async function createSession(projectId: string | null): Promise<string> {
+  const chat = await agentClient['create-session']({ projectId });
+  if (!chat.sessionId) throw new Error('会话创建失败');
+  useSessions.getState().putChat(chat.sessionId, chat);
+  void useSessions
+    .getState()
+    .refresh(projectId)
+    .catch(() => {});
+  return chat.sessionId;
 }
 
 function openExistingReplyFile(key: string): boolean {
@@ -124,41 +172,68 @@ function openExistingReplyFile(key: string): boolean {
   return true;
 }
 
+function openBesideChat(tabId: TabId): void {
+  const layout = useWorkbenchLayout.getState();
+  if (layout.maximized) layout.setMaximized(null);
+  openTarget(tabId, { aside: true });
+}
+
 export const useNavigationStore = create<NavigationState>((set, get) => {
+  const go = (next: NavigationRoute, mode: 'push' | 'replace' | 'skip') => {
+    const state = get();
+    useMobileDrawer.getState().setDrawer(null);
+    if (state.view !== next.view || !sameOwner(ownerOf(state), ownerOf(next))) settleExplorer(next);
+    if (next.view === 'workbench' && next.projectId) rememberProject(next.projectId);
+    set({
+      ...next,
+      ...(mode === 'push'
+        ? { backStack: [...state.backStack, routeOf(state)], forwardStack: [] }
+        : {}),
+      settingsSection: 'general',
+    });
+  };
+
+  const openSession = (sessionId: string, afterReveal?: () => void): boolean => {
+    const state = get();
+    if (state.view !== 'chat' || state.sessionId !== sessionId) {
+      if (!leaveViews(() => openSession(sessionId, afterReveal))) return false;
+      const landing = state.view === 'chat' && state.sessionId === null;
+      go(
+        { ...routeOf(state), view: 'chat', target: null, sessionId },
+        landing ? 'replace' : 'push',
+      );
+    } else useMobileDrawer.getState().setDrawer(null);
+    revealOwnChat(get(), afterReveal);
+    return true;
+  };
+
   const revealInProject = (
     tabId: TabId,
-    projectId: string | null,
+    projectId: string,
     keep = false,
     afterReveal?: () => void,
   ): boolean => {
-    if (projectId !== get().projectId) {
-      if (!get().openProject(projectId ?? '')) return false;
-    } else if (!get().navigate('workbench')) return false;
-    useWorkbenchLayout.getState().reveal(tabId, projectId, keep, afterReveal);
+    if (!get().openProject(projectId)) return false;
+    useWorkbenchLayout
+      .getState()
+      .reveal(tabId, { kind: 'project', id: projectId }, keep, afterReveal);
     return true;
   };
-  const revealBesideChat = (
-    sessionId: string,
-    projectId: string | null,
-    openBeside: () => void,
-  ): boolean => {
-    const opened = revealInProject(`chat:${sessionId}`, projectId, false, () => {
-      const layout = useWorkbenchLayout.getState();
-      if (layout.maximized) layout.setMaximized(null);
-      openBeside();
-    });
-    if (opened) useWorkbenchLayout.setState({ explorerAutoCollapsed: true });
-    return opened;
+
+  const openGeneralChat = (chat: WorkspaceChat, sessionId: string): boolean => {
+    if (!chat.subagent) return openSession(sessionId);
+    if (chat.projectId !== null) return revealInProject(`chat:${sessionId}`, chat.projectId);
+    return openSession(rootSessionOf(sessionId), () => openBesideChat(`chat:${sessionId}`));
   };
+
   return {
-    view: 'home',
+    view: 'chat',
     target: null,
     projectId: null,
+    sessionId: null,
     backStack: [],
     forwardStack: [],
     settingsSection: 'general',
-    generalChat: null,
-    homeSeq: 0,
     restoreRequest: null,
 
     requestChatRestore: (sessionId, projectId, title, open) => {
@@ -178,7 +253,6 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
         if (next.page === 'projects') return get().openProject(next.entryId);
         if (next.page === 'chat') {
           if (next.sessionId) return get().openChat(next.sessionId, next.projectId);
-          if (next.projectId === null && get().view === 'home') return get().openGeneralChat(true);
           void get().newChat(next.projectId);
           return true;
         }
@@ -195,39 +269,21 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       if (!leaveViews(() => get().navigate(next))) return false;
       if (view === state.view) {
         if (target) set({ target });
-      } else {
-        useMobileDrawer.getState().setDrawer(null);
-        useWorkbenchLayout.setState({ explorerAutoCollapsed: explorerCollapsedOn(view) });
-        set({
-          view,
-          target,
-          ...(view === 'home' ? { projectId: null } : {}),
-          backStack: [...state.backStack, routeOf(state)],
-          forwardStack: [],
-          settingsSection: 'general',
-          generalChat: null,
-        });
-      }
+      } else go({ ...routeOf(state), view, target }, liveProject(state) ? 'push' : 'skip');
       if (target) page?.open?.(target);
       return true;
     },
 
     goBack: () => {
       const state = get();
-      const prev = state.backStack[state.backStack.length - 1];
+      const prev = state.backStack.at(-1);
       if (prev === undefined || !leaveViews(() => get().goBack())) return false;
-      rememberProject(prev.projectId);
-      useMobileDrawer.getState().setDrawer(null);
-      useWorkbenchLayout.setState({ explorerAutoCollapsed: explorerCollapsedOn(prev.view) });
+      go(prev, 'skip');
       set({
-        view: prev.view,
-        target: prev.target,
-        projectId: prev.projectId,
         backStack: state.backStack.slice(0, -1),
         forwardStack: [routeOf(state), ...state.forwardStack],
-        settingsSection: 'general',
-        generalChat: null,
       });
+      revealOwnChat(prev);
       return true;
     },
 
@@ -235,99 +291,91 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       const state = get();
       const next = state.forwardStack[0];
       if (next === undefined || !leaveViews(() => get().goForward())) return false;
-      rememberProject(next.projectId);
-      useMobileDrawer.getState().setDrawer(null);
-      useWorkbenchLayout.setState({ explorerAutoCollapsed: explorerCollapsedOn(next.view) });
+      go(next, 'skip');
       set({
-        view: next.view,
-        target: next.target,
-        projectId: next.projectId,
         backStack: [...state.backStack, routeOf(state)],
         forwardStack: state.forwardStack.slice(1),
-        settingsSection: 'general',
-        generalChat: null,
       });
+      revealOwnChat(next);
       return true;
     },
 
     openProject: (id) => {
-      const next = id || null;
-      const fromWorkbench = get().view === 'workbench';
-      if (!get().navigate('workbench')) return false;
-      useMobileDrawer.getState().setDrawer(null);
-      if (get().projectId !== next) {
-        if (fromWorkbench)
-          useWorkbenchLayout.setState({ explorerAutoCollapsed: explorerSqueezesTabs() });
-        if (fromWorkbench && currentProjectLive()) {
-          set((state) => ({ backStack: [...state.backStack, routeOf(state)], forwardStack: [] }));
-        }
-        set({ projectId: next });
+      const state = get();
+      if (state.view === 'workbench' && state.projectId === id) {
+        useMobileDrawer.getState().setDrawer(null);
+        return true;
       }
-      rememberProject(id);
-      set({ generalChat: null });
+      if (!leaveViews(() => get().openProject(id))) return false;
+      go(
+        { ...routeOf(state), view: 'workbench', target: null, projectId: id },
+        liveProject(state) ? 'push' : 'skip',
+      );
       return true;
     },
 
-    openGeneralChat: (create) => {
-      if (!get().navigate('home')) return false;
-      const seq = get().homeSeq + 1;
-      set({ projectId: null, homeSeq: seq, generalChat: { create, seq } });
-      return true;
-    },
+    openSources: () => get().navigate('sources'),
 
     newChat: async (projectId) => {
-      const onHome = projectId === null && get().view !== 'workbench';
-      if (!window.delionBot || !get().navigate(onHome ? 'home' : 'workbench')) return null;
+      if (!window.delionBot) return null;
       try {
-        const chat = await agentClient['create-session']({ projectId });
-        if (!chat.sessionId) throw new Error('会话创建失败');
-        useSessions.getState().putChat(chat.sessionId, chat);
-        void useSessions
-          .getState()
-          .refresh(projectId)
-          .catch(() => {});
-        if (onHome) get().openChat(chat.sessionId, null);
-        else revealInProject(`chat:${chat.sessionId}`, projectId);
-        return chat.sessionId;
+        const sessionId = await createSession(projectId);
+        if (projectId === null) openSession(sessionId);
+        else revealInProject(`chat:${sessionId}`, projectId);
+        return sessionId;
       } catch (cause) {
         showToast({ variant: 'error', title: '新建会话失败', description: errorMessage(cause) });
         return null;
       }
     },
 
+    settleLanding: async () => {
+      const sessionId = await createSession(null);
+      const { view, sessionId: current } = get();
+      if (view === 'chat' && current === null) openSession(sessionId);
+    },
+
     openChat: (sessionId, projectId) => {
-      const tabId: TabId = `chat:${sessionId}`;
-      if (projectId !== null) return revealInProject(tabId, projectId);
-      const openOnHome = () => {
-        if (!get().navigate('home')) return false;
-        const seq = get().homeSeq + 1;
-        set({ projectId: null, homeSeq: seq, generalChat: { create: false, sessionId, seq } });
-        return true;
-      };
-      const layout = useWorkbenchLayout.getState();
-      if (layout.projectId === null)
-        return hasTab(layout.root, tabId) ? revealInProject(tabId, null) : openOnHome();
-      void savedLibraryHasTab(tabId).then((inLibrary) =>
-        inLibrary ? revealInProject(tabId, null) : openOnHome(),
-      );
+      if (projectId !== null) return revealInProject(`chat:${sessionId}`, projectId);
+      const cached = useSessions.getState().chats[sessionId];
+      if (cached) return openGeneralChat(cached, sessionId);
+      void agentClient['open-session']({ sessionId })
+        .then((chat) => {
+          useSessions.getState().putChat(sessionId, chat);
+          openGeneralChat(chat, sessionId);
+        })
+        .catch((cause) =>
+          showToast({ variant: 'error', title: '打开会话失败', description: errorMessage(cause) }),
+        );
       return true;
     },
 
     openChatTab: (sessionId, projectId) => revealInProject(`chat:${sessionId}`, projectId),
 
-    openDocument: (key, options) =>
-      revealInProject(documentTabId(key), get().projectId, options?.keep),
-
-    openReplyFile: (key, sessionId, projectId) => {
-      if (get().view === 'workbench')
-        return openExistingReplyFile(key) || revealInProject(documentTabId(key), get().projectId);
-      return revealBesideChat(sessionId, projectId, () => {
-        if (!openExistingReplyFile(key)) openTarget(documentTabId(key), { aside: true });
-      });
+    openDocument: (key, options) => {
+      const owner = ownerOf(get());
+      if (!owner) return false;
+      useWorkbenchLayout.getState().reveal(documentTabId(key), owner, options?.keep);
+      return true;
     },
 
-    openBesideChat: (tabId, sessionId, projectId) =>
-      revealBesideChat(sessionId, projectId, () => openTarget(tabId, { aside: true })),
+    openReplyFile: (key, sessionId, projectId) => {
+      const state = get();
+      if (state.view === 'workbench' && state.projectId)
+        return openExistingReplyFile(key) || revealInProject(documentTabId(key), state.projectId);
+      const besideChat = () => {
+        const layout = useWorkbenchLayout.getState();
+        if (layout.maximized) layout.setMaximized(null);
+        if (!openExistingReplyFile(key)) openTarget(documentTabId(key), { aside: true });
+      };
+      if (state.view === 'chat' && state.sessionId) {
+        besideChat();
+        return true;
+      }
+      if (projectId !== null) return revealInProject(documentTabId(key), projectId);
+      return openSession(rootSessionOf(sessionId), besideChat);
+    },
+
     openTerminal: (projectId) => revealInProject(`terminal:${projectId}`, projectId),
 
     openSettings: (section) => {
@@ -337,9 +385,25 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
     },
 
     newProject: () => {
-      if (!get().navigate('workbench')) return false;
+      const state = get();
+      if (ownerOf(state) === null) {
+        if (state.sessionId) {
+          if (!openSession(state.sessionId)) return false;
+        } else void get().newChat(null);
+      }
       useEntryDialog.getState().open({ action: 'project', id: null });
       return true;
     },
   };
+});
+
+useWorkbenchLayout.subscribe((layout, previous) => {
+  const { owner } = layout;
+  if (owner?.kind !== 'session' || !layout.ready || !previous.ready) return;
+  if (!sameOwner(owner, previous.owner)) return;
+  const chatTab: TabId = `chat:${owner.id}`;
+  if (!hasTab(previous.root, chatTab) || hasTab(layout.root, chatTab)) return;
+  const navigation = useNavigationStore.getState();
+  if (navigation.view === 'chat' && navigation.sessionId === owner.id)
+    void navigation.newChat(null);
 });

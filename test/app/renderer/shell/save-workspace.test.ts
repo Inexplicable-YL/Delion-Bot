@@ -37,7 +37,7 @@ beforeEach(() => {
   });
   useDocumentDrafts.setState({ drafts: {} });
   useChatDrafts.setState({ drafts: { session: { prompt: '未发送文字' } } });
-  useWorkbenchLayout.setState({ ready: false });
+  useWorkbenchLayout.setState({ ready: false, owner: null });
   useUpdateState.setState({ preparingInstall: false, beforeInstall: saveWorkspace });
   useRuns.setState({ bySession: {} });
 });
@@ -69,7 +69,7 @@ it('保存所有文件草稿和邮件、写入聊天与布局后才安装', asyn
       return true;
     },
   });
-  useWorkbenchLayout.setState({ ready: true });
+  useWorkbenchLayout.setState({ ready: true, owner: { kind: 'session', id: 's1' } });
   install = vi.fn(async () => {
     expect(useUpdateState.getState().preparingInstall).toBe(true);
     expect(JSON.parse(localStorage.getItem('delion.session.drafts')!)).toEqual({
@@ -88,7 +88,7 @@ it.each(['layout', 'storage', 'attachment', 'image', 'run'])(
   '%s 未能安全保存时不安装，并解除编辑锁',
   async (failure) => {
     if (failure === 'layout') {
-      useWorkbenchLayout.setState({ ready: true });
+      useWorkbenchLayout.setState({ ready: true, owner: { kind: 'session', id: 's1' } });
       saveLayout = async () => {
         throw new Error('disk');
       };

@@ -44,7 +44,7 @@ import {
 import { activitySince, NavListHeader, type NavListOptions } from './NavListHeader';
 import { useTreeState } from './store';
 import { refreshSessionLists, chatClient, moveSession } from '../../../modules/chat/view';
-import { closeTabEverywhere } from '../workbench/layout-store';
+import { closeTabEverywhere, useWorkbenchLayout } from '../workbench/layout-store';
 import { Input } from '../../../ui/Input';
 import { purgeRemovedEntries } from '../workbench/removed-cleanup';
 import { navIcon, navRow, navSectionTitle, rowActions, rowEndInset } from './nav-styles';
@@ -210,7 +210,8 @@ export function ProjectSessionNav({
     void runAction('移动对话失败', async () => {
       await moveSession(sessionId, projectId);
       await queryClient.invalidateQueries({ queryKey: ['chat', 'archived'] });
-      closeTabEverywhere(`chat:${sessionId}`);
+      if (useWorkbenchLayout.getState().owner?.kind === 'project')
+        closeTabEverywhere(`chat:${sessionId}`);
       if (projectId) toggleProject(projectId, true);
       if (sessionId === activeSessionId) onOpenSession(sessionId);
     });

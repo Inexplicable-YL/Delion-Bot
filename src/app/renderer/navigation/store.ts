@@ -22,8 +22,6 @@ type Store = {
   expanded: string[];
   expand: (id: string, open: boolean) => void;
   reveal: (chain: string[]) => void;
-  folderReveal: { id: string; key: string } | null;
-  revealFolder: (chain: string[]) => void;
   collapseAll: () => void;
   selected: string | null;
   select: (id: string | null) => void;
@@ -54,22 +52,10 @@ export const useTreeState = create<Store>((set) => ({
     set((s) => ({
       expanded: [...new Set([...s.expanded, ...chain])],
       selected: chain.at(-1) ?? null,
-      folderReveal: null,
     })),
-  folderReveal: null,
-  revealFolder: (chain) => {
-    const id = chain.at(-1);
-    if (!id) return;
-    set((s) => ({
-      expanded: [...new Set([...s.expanded, ...chain])],
-      selected: id,
-      query: '',
-      folderReveal: { id, key: crypto.randomUUID() },
-    }));
-  },
-  collapseAll: () => set({ expanded: [], folderReveal: null }),
+  collapseAll: () => set({ expanded: [] }),
   selected: null,
-  select: (selected) => set({ selected, folderReveal: null }),
+  select: (selected) => set({ selected }),
   openProjects: ['general'],
   toggleProject: (id, open) =>
     set((s) => ({

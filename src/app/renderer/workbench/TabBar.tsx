@@ -17,7 +17,7 @@ import { ExplorerRevealButton } from './ExplorerState';
 import { encodeTabDrag, hasTabDrag, parseTabDrag, setCurrentTabDrag, tabDragType } from './tab-dnd';
 import { GroupToolbar } from './GroupToolbar';
 import { IconButton } from '../../../ui/IconButton';
-import { openDroppedSession, sessionDragType } from '../navigation/session-dnd';
+import { acceptsSessionDrop, openDroppedSession } from '../navigation/session-dnd';
 
 export function TabBar({
   group,
@@ -90,14 +90,13 @@ export function TabBar({
   };
 
   const onDragOver = (event: DragEvent<HTMLDivElement>) => {
-    if (!hasTabDrag(event.dataTransfer) && !event.dataTransfer.types.includes(sessionDragType))
-      return;
+    if (!hasTabDrag(event.dataTransfer) && !acceptsSessionDrop(event.dataTransfer.types)) return;
     event.preventDefault();
     event.stopPropagation();
     event.dataTransfer.dropEffect = 'move';
   };
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
-    const fromSidebar = event.dataTransfer.types.includes(sessionDragType);
+    const fromSidebar = acceptsSessionDrop(event.dataTransfer.types);
     if (!fromSidebar && !hasTabDrag(event.dataTransfer)) return;
     if (event.defaultPrevented) return;
     event.preventDefault();

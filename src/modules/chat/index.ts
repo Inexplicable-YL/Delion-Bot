@@ -31,7 +31,12 @@ import {
 import { exportSession } from '../../core/agent/session-export';
 import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
-import { hasVsCode, registerPreviewHost, workspaceFilePath } from '../workspace';
+import {
+  deleteSessionLayout,
+  hasVsCode,
+  registerPreviewHost,
+  workspaceFilePath,
+} from '../workspace';
 import { chatContract } from './contract';
 import { decidePermissionRequest, permissionRequests } from './main/permission-requests';
 import {
@@ -138,6 +143,7 @@ export const chatModule = defineModule({
       if (!archivedSessions().some((session) => session.id === id))
         throw new Error('请先归档，再从设置中永久删除');
       await deleteSession(id);
+      deleteSessionLayout(id);
     }),
     saveCommand: saveChatCommand,
     deleteCommand: deleteChatCommand,

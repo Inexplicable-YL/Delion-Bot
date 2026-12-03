@@ -30,6 +30,16 @@ export interface WorkbenchLayout {
   maximized: string | null;
 }
 
+export const workbenchOwnerSchema = z.object({
+  kind: z.enum(['project', 'session']),
+  id: z.uuid(),
+});
+export type WorkbenchOwner = z.infer<typeof workbenchOwnerSchema>;
+
+export function sameOwner(a: WorkbenchOwner | null, b: WorkbenchOwner | null): boolean {
+  return a?.kind === b?.kind && a?.id === b?.id;
+}
+
 export const ratioMin = 0.05;
 export const ratioMax = 0.95;
 export const maxLayoutNodes = 31;

@@ -9,7 +9,7 @@ import { walkGroups } from './layout-schema';
 import { useWorkbenchLayout } from './layout-store';
 import { kindOf, registry, titleOf } from './registry';
 import { TabBar } from './TabBar';
-import { openDroppedSession, sessionDragType } from '../navigation/session-dnd';
+import { acceptsSessionDrop, openDroppedSession } from '../navigation/session-dnd';
 import {
   getCurrentTabDrag,
   hasTabDrag,
@@ -77,7 +77,7 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
   };
 
   const onDragOver = (event: DragEvent<HTMLElement>) => {
-    const fromSidebar = event.dataTransfer.types.includes(sessionDragType);
+    const fromSidebar = acceptsSessionDrop(event.dataTransfer.types);
     if (!hasTabDrag(event.dataTransfer) && !(fromSidebar && !group.tabs.length)) return;
     if (!contentRef.current?.contains(event.target as Node)) {
       clearDropPreview();
@@ -106,7 +106,7 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
     }
   };
   const onDrop = (event: DragEvent<HTMLElement>) => {
-    const fromSidebar = event.dataTransfer.types.includes(sessionDragType);
+    const fromSidebar = acceptsSessionDrop(event.dataTransfer.types);
     if (!hasTabDrag(event.dataTransfer) && !(fromSidebar && !group.tabs.length)) return;
     if (!contentRef.current?.contains(event.target as Node)) return;
     event.preventDefault();

@@ -5,6 +5,8 @@ import {
   type SplitOrientation,
   type TabId,
   type WorkbenchLayout,
+  type WorkbenchOwner,
+  sameOwner,
   maxLayoutNodes,
   maxTabsPerGroup,
 } from '../../../core/protocol/workbench';
@@ -43,7 +45,7 @@ export function isFileTab(tabId: TabId): boolean {
 }
 
 type Store = {
-  projectId: string | null;
+  owner: WorkbenchOwner | null;
   root: LayoutNode;
   focus: string;
   maximized: string | null;
@@ -52,12 +54,12 @@ type Store = {
   ready: boolean;
   pendingReveal: {
     tabId: TabId;
-    projectId: string | null;
+    owner: WorkbenchOwner;
     keep: boolean;
     afterReveal?: () => void;
   } | null;
-  init(projectId: string | null): Promise<void>;
-  reveal(tabId: TabId, projectId: string | null, keep?: boolean, afterReveal?: () => void): void;
+  init(owner: WorkbenchOwner): Promise<void>;
+  reveal(tabId: TabId, owner: WorkbenchOwner, keep?: boolean, afterReveal?: () => void): void;
   openTab(
     tabId: TabId,
     targetGroupId?: string,
@@ -81,9 +83,10 @@ type Store = {
 
 function saveLayoutNow() {
   if (typeof window === 'undefined' || !window.delionBot) return Promise.resolve(false);
-  const { projectId, root, focus, maximized } = useWorkbenchLayout.getState();
+  const { owner, root, focus, maximized } = useWorkbenchLayout.getState();
+  if (!owner) return Promise.resolve(true);
   const pending = workspaceClient
-    .saveLayout({ projectId, layout: { root, focus, maximized } })
+    .saveLayout({ owner, layout: { root, focus, maximized } })
     .then(() => true)
     .catch(() => false);
   useWorkbenchLayout.setState((state) => ({ pendingSaves: [...state.pendingSaves, pending] }));
@@ -130,7 +133,7 @@ function flushPersist() {
 }
 
 export const useWorkbenchLayout = create<Store>((set, get) => ({
-  projectId: null,
+  owner: null,
   root: createDefaultLayout().root,
   focus: 'primary',
   maximized: null,
@@ -160,18 +163,18 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
     schedulePersist();
   },
 
-  reveal: (tabId, projectId, keep = false, afterReveal) => {
-    if (get().ready && get().projectId === projectId) {
+  reveal: (tabId, owner, keep = false, afterReveal) => {
+    if (get().ready && sameOwner(get().owner, owner)) {
       get().openTab(tabId, undefined, { preview: isFileTab(tabId) });
       if (keep) get().keepTab(tabId);
       afterReveal?.();
       return;
     }
-    set({ pendingReveal: { tabId, projectId, keep, afterReveal } });
+    set({ pendingReveal: { tabId, owner, keep, afterReveal } });
   },
 
-  init: async (projectId) => {
-    if (get().ready && get().projectId === projectId) return;
+  init: async (owner) => {
+    if (get().ready && sameOwner(get().owner, owner)) return;
     flushPersist();
     const token = get().initToken + 1;
     set({ initToken: token, ready: false });
@@ -179,7 +182,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
     let loadFailed = false;
     if (typeof window !== 'undefined' && window.delionBot) {
       try {
-        saved = await workspaceClient.layout(projectId);
+        saved = await workspaceClient.layout(owner);
       } catch (cause) {
         loadFailed = true;
         showToast({ variant: 'error', title: '布局载入失败', description: errorMessage(cause) });
@@ -189,7 +192,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
     const layout = parseWorkbenchLayout(saved);
     const next = collapseEmptyGroups(layout ?? createDefaultLayout());
     set({
-      projectId,
+      owner,
       root: next.root,
       focus: next.focus,
       maximized: next.maximized,
@@ -199,8 +202,8 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
     const { pendingReveal } = get();
     if (pendingReveal) {
       set({ pendingReveal: null });
-      if (pendingReveal.projectId === projectId)
-        get().reveal(pendingReveal.tabId, projectId, pendingReveal.keep, pendingReveal.afterReveal);
+      if (sameOwner(pendingReveal.owner, owner))
+        get().reveal(pendingReveal.tabId, owner, pendingReveal.keep, pendingReveal.afterReveal);
     }
     if (!loadFailed) schedulePersist();
   },

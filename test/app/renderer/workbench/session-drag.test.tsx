@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SessionRow } from '../../../../src/app/renderer/navigation/SessionRow';
 import { useNavigationStore } from '../../../../src/app/renderer/navigation/view';
+import { useSessions } from '../../../../src/modules/chat/view';
 import { TabGroup } from '../../../../src/app/renderer/workbench/TabGroup';
 import {
   createDefaultLayout,
@@ -39,7 +40,7 @@ function Fixture({ archived }: { archived: boolean }) {
       <SessionRow
         onMove={() => {}}
         onOpen={() => {}}
-        projectId="another-project"
+        projectId="current-project"
         session={{ id: 'sidebar', title: '侧栏会话', updatedAt: '', createdAt: '', archived }}
       />
       <TabGroup group={group} onNewChat={() => {}} />
@@ -56,9 +57,11 @@ beforeEach(() => {
   useNavigationStore.setState({ restoreRequest: null });
   useWorkbenchLayout.setState({
     ...createDefaultLayout(),
-    projectId: 'current-project',
+    owner: { kind: 'project', id: 'current-project' },
     ready: true,
   });
+  const sidebar = { id: 'sidebar', title: '侧栏会话', updatedAt: '', createdAt: '', pinned: false };
+  useSessions.setState({ lists: { 'current-project': [sidebar] } });
 });
 
 afterEach(async () => {
@@ -78,7 +81,7 @@ async function render(archived = false) {
   );
 }
 
-async function dragTo(target: Element) {
+async function dragTo(target: Element, accepted = true) {
   const payload = new Map<string, string>();
   const transfer = {
     get types() {
@@ -95,7 +98,7 @@ async function dragTo(target: Element) {
   };
   await act(async () => {
     dispatch(host.querySelector('[draggable]')!, 'dragstart');
-    expect(dispatch(target, 'dragover').defaultPrevented).toBe(true);
+    expect(dispatch(target, 'dragover').defaultPrevented).toBe(accepted);
     dispatch(target, 'drop');
   });
 }
@@ -112,7 +115,22 @@ it('侧栏会话可落在当前工作台的指定标签位，重复拖入会聚�
   expect(group().active).toBe('chat:sidebar');
   await dragTo(target);
   expect(group().tabs).toEqual(['chat:existing', 'chat:sidebar', 'chat:last']);
-  expect(useWorkbenchLayout.getState().projectId).toBe('current-project');
+});
+
+it('会话页的标签栏不接收侧栏会话，其他项目的会话也不进当前项目', async () => {
+  useWorkbenchLayout.getState().openTab('chat:last');
+  useWorkbenchLayout.setState({
+    owner: { kind: 'session', id: '00000000-0000-4000-8000-000000000001' },
+  });
+  await render();
+  await dragTo(host.querySelector('[data-tab="chat:last"]')!, false);
+  expect(group().tabs).toEqual(['chat:last']);
+
+  useWorkbenchLayout.setState({ owner: { kind: 'project', id: 'current-project' } });
+  useSessions.setState({ lists: { 'current-project': [] } });
+  await render();
+  await dragTo(host.querySelector('[data-tab="chat:last"]')!);
+  expect(group().tabs).toEqual(['chat:last']);
 });
 
 it('空工作组可接收首个会话，归档会话先请求恢复', async () => {

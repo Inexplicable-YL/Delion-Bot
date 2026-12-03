@@ -52,7 +52,7 @@ function parseChatTabId(tabId: string): string | null {
   return sessionId || null;
 }
 
-export function ChatTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
+export function ChatTab({ tabId }: { tabId: TabId; groupId: string }) {
   const sessionId = parseChatTabId(tabId);
   const source = useChatTabSource();
   const projectId = useSessions((state) =>
@@ -71,7 +71,6 @@ export function ChatTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
     <ChatSessionView
       key={sessionId}
       active={sessionId}
-      home={groupId === 'home'}
       onSaveNote={source.onSaveNote}
       projectId={projectId}
       referenceSource={referenceSource}
@@ -86,7 +85,6 @@ function ChatComposerArea({
   files,
   sessionId,
   hero = false,
-  home = false,
   hideAgentActions = false,
 }: {
   chat: WorkspaceChat | null;
@@ -95,9 +93,9 @@ function ChatComposerArea({
   files: ReferenceEntry[];
   sessionId: string;
   hero?: boolean;
-  home?: boolean;
   hideAgentActions?: boolean;
 }) {
+  const { navigate, workbench } = useChatTabSource();
   const { prompt, comments = noComments } = useChatDraft(sessionId);
   const pushed = useSessions((state) => state.permissions[sessionId]);
   const { data: initialRequests } = useQuery({
@@ -130,6 +128,8 @@ function ChatComposerArea({
         sessions.refresh(previousProjectId),
         sessions.refresh(moved.projectId),
       ]).catch(() => {});
+      if (previousProjectId !== null) workbench.close(`chat:${sessionId}`);
+      navigate({ page: 'chat', projectId: moved.projectId, sessionId });
     },
     onError: (cause) =>
       showToast({ variant: 'error', title: '切换项目失败', description: errorMessage(cause) }),
@@ -177,7 +177,7 @@ function ChatComposerArea({
         onRemoveAttachment={chatState.removeAttachment}
         contextUsage={chat?.contextUsage ?? null}
         onSelectProject={
-          home && context
+          context && !chat?.subagent
             ? (nextProjectId) =>
                 switchProject.mutate({ previousProjectId: context.projectId, nextProjectId })
             : undefined
@@ -217,18 +217,16 @@ function ChatSessionView({
   active,
   projectId,
   referenceSource,
-  home,
   onSaveNote,
 }: {
   active: string;
   projectId: string | null;
   referenceSource?: ReferenceSource;
-  home: boolean;
   onSaveNote?: (text: string) => void;
 }) {
   const { navigate, workbench } = useChatTabSource();
   const onOpenSource = (key: string) => workbench.openDocument(key);
-  const startNewChat = () => navigate({ page: 'chat', projectId: home ? null : projectId });
+  const startNewChat = () => navigate({ page: 'chat', projectId });
   const openSession = (id: string) => navigate({ page: 'chat', projectId, sessionId: id });
   const [attachSession, chatState] = useChat(active, referenceSource, startNewChat);
   const { chat, busy, editLast, fork, askAbout } = chatState;
@@ -294,7 +292,6 @@ function ChatSessionView({
         files={files}
         sessionId={active}
         hero={hero}
-        home={home}
         hideAgentActions={Boolean(showProjectSetup)}
       />
     ));
@@ -400,8 +397,6 @@ function ChatSessionView({
           void updateSession(id, { archived: true })
             .then(() => {
               workbench.close(`chat:${id}`);
-              if (home && useSessions.getState().homeSessionId === id)
-                navigate({ page: 'chat', projectId: null });
             })
             .catch((error) => {
               showToast({ variant: 'error', title: '归档失败', description: errorMessage(error) });

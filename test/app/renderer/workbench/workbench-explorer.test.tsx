@@ -110,14 +110,13 @@ beforeEach(() => {
     loaded: true,
     error: null,
   });
-  useNavigationStore.setState({ view: 'home', projectId: null });
-  useWorkbenchLayout.setState({ ...createDefaultLayout(), projectId: null, ready: false });
+  useNavigationStore.setState({ view: 'chat', projectId: null, sessionId: null });
+  useWorkbenchLayout.setState({ ...createDefaultLayout(), owner: null, ready: false });
   useTreeState.setState({
     expanded: [],
     query: '',
     selected: null,
     pendingCreate: null,
-    folderReveal: null,
   });
 });
 
@@ -135,7 +134,11 @@ const blank = () => document.querySelector<HTMLElement>('#workspace-explorer .ov
 
 const nameInput = () => document.querySelector<HTMLInputElement>('[aria-label="新文件名称"]');
 
-async function render(projectId: string | null, activeDocKey: string | null = null) {
+async function render(
+  projectId: string | null,
+  activeDocKey: string | null = null,
+  sessionId: string | null = projectId ? null : crypto.randomUUID(),
+) {
   const onAction = vi.fn();
   const onCreated = vi.fn();
   await act(async () =>
@@ -149,6 +152,7 @@ async function render(projectId: string | null, activeDocKey: string | null = nu
           onOpenDocument={(key) => void useNavigationStore.getState().openDocument(key)}
           onOpenToSide={() => {}}
           projectId={projectId}
+          sessionId={sessionId}
         />
       </QueryClientProvider>,
     ),
@@ -166,14 +170,19 @@ it('hides the write entries while a remote project is open', async () => {
   expect(nameInput()).toBeNull();
 });
 
-it('does not surface workspace folders in ordinary chat materials', async () => {
+const treeRow = (label: string) =>
+  [...document.querySelectorAll('[role="treeitem"]')].find(
+    (el) => el.getAttribute('aria-label') === label,
+  );
+
+it('shows only the session share in a chat, never workspace projects', async () => {
   useWorkspaceStore.setState({
     workspace: { ...workspace, entries: [...workspace.entries, localFolder] },
   });
+  useTreeState.setState({ expanded: [localProject.id] });
   await render(null, 'active-document');
-  await act(async () => useTreeState.getState().revealFolder([localProject.id, localFolder.id]));
-  expect(container.querySelector('[aria-label="资料"]')).toBeNull();
-  expect(container.querySelector('[aria-label="本地项目"]')).toBeNull();
+  expect(treeRow('资料')).toBeUndefined();
+  expect(treeRow('本地项目')).toBeUndefined();
 });
 
 function type(input: HTMLInputElement, value: string) {
@@ -218,43 +227,6 @@ it('falls back to the current project root when the selection belongs to another
   expect(currentContainerOf(localFolder.id, localProject.id)).toBe(localFolder.id);
   expect(currentContainerOf(null, localProject.id)).toBe(localProject.id);
   expect(currentContainerOf(localProject.id, null)).toBe(localProject.id);
-});
-
-const treeRow = (label: string) =>
-  [...document.querySelectorAll('[role="treeitem"]')].find(
-    (el) => el.getAttribute('aria-label') === label,
-  );
-
-it('hides remote and external projects from the library tree', async () => {
-  const externalProject: WorkspaceEntry = {
-    ...localProject,
-    id: 'p-external',
-    name: '外部项目',
-    path: 'D:/code/外部项目',
-  };
-  const externalFolder: WorkspaceEntry = {
-    ...localFolder,
-    id: 'f-external',
-    name: '外部资料',
-    parentId: externalProject.id,
-    path: 'D:/code/外部项目/外部资料',
-  };
-  useWorkspaceStore.setState({
-    workspace: { ...workspace, entries: [...workspace.entries, externalProject, externalFolder] },
-    loaded: true,
-    error: null,
-  });
-  useTreeState.setState({ expanded: [externalProject.id] });
-  await render(null);
-  expect(treeRow('本地项目')).toBeUndefined();
-  expect(treeRow('远端项目')).toBeUndefined();
-  expect(treeRow('外部项目')).toBeUndefined();
-  expect(treeRow('外部资料')).toBeUndefined();
-  expect(
-    [...document.querySelectorAll('button')].some(
-      (element) => element.textContent?.trim() === '归档',
-    ),
-  ).toBe(false);
 });
 
 it('switches the project sidebar and reuses the diff tab for the same file', async () => {
@@ -338,7 +310,7 @@ it('restores a searchable deleted file from a saved timeline version without a s
 
   const search = () => document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
   const options = () => Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'));
-  await render(null, null);
+  await render(null, null, sessionId);
   await act(async () =>
     container.querySelector<HTMLButtonElement>('section[aria-label="时间线"] h2 button')!.click(),
   );
@@ -484,7 +456,7 @@ it('keeps loading the pinned timeline when another file is selected and opens it
     });
   const button = (label: string) =>
     container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
-  await render(null, first!.id);
+  await render(null, first!.id, sessionId);
   await act(async () =>
     container
       .querySelector<HTMLButtonElement>(
@@ -494,7 +466,7 @@ it('keeps loading the pinned timeline when another file is selected and opens it
   );
   await waitForRead(first!.path);
   await act(async () => button('固定时间线').click());
-  await render(null, second!.id);
+  await render(null, second!.id, sessionId);
   loadTimeline.mockClear();
   await act(async () => button('刷新时间线').click());
   await waitForRead(first!.path);

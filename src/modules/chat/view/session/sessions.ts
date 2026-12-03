@@ -24,7 +24,6 @@ interface SessionsState {
   chats: Record<string, WorkspaceChat>;
   compacted: Record<string, { entryId: string; messages: ChatMessage[] }>;
   permissions: Partial<Record<string, PermissionRequest[]>>;
-  homeSessionId: string | null;
   refreshTimers: Record<string, ReturnType<typeof setTimeout>>;
   refresh: (projectId: string | null) => Promise<void>;
   putChat: (sessionId: string, chat: WorkspaceChat) => void;
@@ -55,7 +54,6 @@ export const useSessions = create<SessionsState>((set, get) => {
     chats: {},
     compacted: {},
     permissions: {},
-    homeSessionId: null,
     refreshTimers: {},
     refresh: async (projectId) => {
       if (typeof window === 'undefined' || !window.delionBot) return;
@@ -180,8 +178,6 @@ export async function updateSession(
 export async function moveSession(sessionId: string, projectId: string | null): Promise<void> {
   if (!window.delionBot) throw new Error('会话管理仅在桌面端可用');
   await chatClient.move({ id: sessionId, projectId });
-  if (projectId !== null && useSessions.getState().homeSessionId === sessionId)
-    useSessions.setState({ homeSessionId: null });
   await refreshSessionLists();
 }
 

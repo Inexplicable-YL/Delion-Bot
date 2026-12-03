@@ -18,9 +18,9 @@
 | [0016](0016-core-host-boundary.md)     | 数据库与项目由宿主持有，core 经端口使用          | 已接受   |
 | [0017](0017-contract-events.md)        | 契约声明推送事件，状态快照进查询缓存             | 已接受   |
 | [0018](0018-design-token-freeze.md)    | Design token 的名字定稿并冻结                    | 已接受   |
-| [0019](0019-view-manifest.md)          | 渲染端按清单装配模块的页面                       | 已接受   |
-| [0020](0020-workbench-port.md)         | 模块经工作台端口打开标签                         | 已接受   |
-| [0021](0021-context-directories.md)    | 通用会话经辅助目录看到资料                       | 已接受   |
+| [0019](0019-view-manifest.md)          | 渲染端按清单装配模块的页面                       | 部分取代 |
+| [0020](0020-workbench-port.md)         | 模块经工作台端口打开标签                         | 部分取代 |
+| [0021](0021-context-directories.md)    | 通用会话经辅助目录看到资料                       | 部分取代 |
 | [0022](0022-app-connectors.md)         | 外部应用连接器                                   | 已接受   |
 | [0024](0024-chat-file-versions.md)     | 非项目聊天的文件版本记录                         | 已取代   |
 | [0025](0025-chat-file-versions-git.md) | 非项目聊天的文件版本以 Git 存储                  | 已取代   |
@@ -31,6 +31,7 @@
 | [0030](0030-acyclic-modules.md)        | 模块依赖无环，由校验守住                         | 已接受   |
 | [0031](0031-workspace-module.md)       | 按职责拆分 workspace 模块                        | 已接受   |
 | [0032](0032-schema-ownership.md)       | 数据表按方登记，迁移按日期记账                   | 已接受   |
+| [0033](0033-owned-tab-bars.md)         | 标签栏只属于一个项目或一个随聊会话               | 已接受   |
 
 新记录沿用下面的格式，控制在一屏以内：
 

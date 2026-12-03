@@ -13,4 +13,9 @@ export const workspaceSchema: Schema = {
     )`,
     `CREATE INDEX IF NOT EXISTS workspace_parent ON workspace_entries(parent_id)`,
   ],
+  migrations: {
+    '20261203-drop-general-layout': (db) => {
+      db.exec(`DELETE FROM workspace_settings WHERE key = 'layout:_general'`);
+    },
+  },
 };

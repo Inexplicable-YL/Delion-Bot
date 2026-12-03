@@ -36,6 +36,8 @@ import { useMobileDrawer } from './mobile-drawer';
 import { useNotificationCounts } from '../../../modules/notifications/view';
 import { useAppearance } from './theme';
 import { WorkbenchShell } from '../workbench/WorkbenchShell';
+import { chatSharePath } from '../workbench/share-library';
+import { EmptyState } from '../../../ui/EmptyState';
 import { errorMessage } from '../../../core/protocol/contract';
 
 function useSessionNavData(): {
@@ -121,7 +123,7 @@ export function connectAppEvents() {
   );
   window.delionBot?.window.onTrayAction((action) => {
     const navigation = useNavigationStore.getState();
-    if (action === 'new-chat') navigation.openGeneralChat(true);
+    if (action === 'new-chat') void navigation.newChat(null);
     else if (action === 'new-project') navigation.newProject();
     else if (action === 'open-settings') navigation.navigate('settings');
   });
@@ -161,6 +163,7 @@ export default function App() {
 
   const view = useNavigationStore((state) => state.view);
   const projectId = useNavigationStore((state) => state.projectId);
+  const sessionId = useNavigationStore((state) => state.sessionId);
   const canBack = useNavigationStore((state) => state.backStack.length > 0);
   const canForward = useNavigationStore((state) => state.forwardStack.length > 0);
   const target = useNavigationStore((state) => state.target);
@@ -168,14 +171,13 @@ export default function App() {
   const { theme, zoom, fontSize, changeTheme, changeZoom, changeFontSize } = useAppearance();
   const notifications = useNotificationCounts();
   const { sessionsByProject, generalSessions } = useSessionNavData();
-  const homeSessionId = useSessions((state) => state.homeSessionId);
   const workbenchSessionId = useWorkbenchLayout((state) => {
     const group = walkGroups(state.root).find((node) => node.id === state.focus);
     const active = group?.active;
     return active?.startsWith('chat:') ? active.slice('chat:'.length) : null;
   });
   const activeSessionId =
-    view === 'home' ? homeSessionId : view === 'workbench' ? workbenchSessionId : null;
+    view === 'chat' ? sessionId : view === 'workbench' ? workbenchSessionId : null;
 
   const openSearch = () => {
     setMobileDrawer(null);
@@ -183,22 +185,10 @@ export default function App() {
   };
 
   const importFiles = () => {
-    importFromDialog(view === 'workbench' ? useNavigationStore.getState().projectId : null);
-  };
-
-  const openSources = () => {
-    const navigation = useNavigationStore.getState();
-    if (navigation.view !== 'workbench' || navigation.projectId !== null) {
-      void navigation.openProject('');
-      return;
-    }
-    setMobileDrawer(null);
-    const layout = useWorkbenchLayout.getState();
-    const tabs = walkGroups(layout.root).flatMap((group) => group.tabs);
-    const docTab =
-      (layout.lastFileTab && tabs.includes(layout.lastFileTab) ? layout.lastFileTab : null) ??
-      tabs.find((tab) => tab.startsWith('document:'));
-    if (docTab) layout.openTab(docTab);
+    const { directory } = useWorkspaceStore.getState().workspace;
+    if (view === 'workbench' && projectId) importFromDialog(projectId);
+    else if (view === 'chat' && sessionId && directory)
+      importFromDialog(chatSharePath(directory, sessionId));
   };
 
   const openSearchResult = (result: SearchHit) => {
@@ -237,7 +227,7 @@ export default function App() {
           onNewProject={() => void useNavigationStore.getState().newProject()}
           onImportFiles={importFiles}
           onSearch={openSearch}
-          onOpenSources={openSources}
+          onOpenSources={() => void useNavigationStore.getState().openSources()}
           notificationCount={notifications.count}
           todoUnreadCount={notifications.todoUnread}
           sessionsByProject={sessionsByProject}
@@ -258,20 +248,19 @@ export default function App() {
             }
             void useNavigationStore.getState().openChat(sessionId, owner);
           }}
-          onNewGeneralChat={() => void useNavigationStore.getState().openGeneralChat(true)}
+          onNewGeneralChat={() => void useNavigationStore.getState().newChat(null)}
           onNavigateBusiness={(id) =>
             void useNavigationStore.getState().navigate({ page: id } as NavTarget)
           }
         >
           <div
             className="flex min-h-0 flex-1 animate-view-in flex-col motion-reduce:animate-none"
-            key={view === 'home' || view === 'workbench' ? 'workspace' : view}
-            ref={view !== 'home' || homeSessionId ? prewarmAgentAfterPaint : undefined}
+            key={view === 'chat' || view === 'workbench' ? 'workspace' : view}
+            ref={view !== 'chat' || sessionId ? prewarmAgentAfterPaint : undefined}
           >
             <ErrorBoundary title="此视图遇到错误">
-              {(view === 'workbench' || view === 'home') && (
-                <WorkbenchShell home={view === 'home'} />
-              )}
+              {(view === 'workbench' || view === 'chat') && <WorkbenchShell />}
+              {view === 'sources' && <EmptyState className="min-h-0 flex-1" title="资料" />}
               {target && (
                 <ModulePage
                   drawer={
