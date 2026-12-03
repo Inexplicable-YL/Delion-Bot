@@ -1,4 +1,6 @@
 import { isAbsolute, join, relative, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { writeFileSync } from 'node:fs';
 import type {
   AgentSession,
@@ -216,6 +218,20 @@ export interface OpenSessionInput {
   ) => Promise<Record<string, string | null>>;
 }
 
+function toolFilePath(input: string, cwd: string): string {
+  let path = input.replace(/^@/, '').replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, ' ');
+  if (process.platform === 'win32' && !path.includes('\\'))
+    path = path.replace(/^\/(?:mnt\/|cygdrive\/)?([a-z])(?:\/|$)/i, '$1:/');
+  if (
+    path === '~' ||
+    path.startsWith('~/') ||
+    (process.platform === 'win32' && path.startsWith('~\\'))
+  )
+    path = join(homedir(), path.slice(2));
+  if (path.startsWith('file://')) path = fileURLToPath(path);
+  return isAbsolute(path) ? resolve(path) : resolve(cwd, path);
+}
+
 export async function openPiSession(input: OpenSessionInput): Promise<AgentSession> {
   const pi = await loadPi();
   const runtime = await modelRuntime();
@@ -242,6 +258,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     extensionFactories: [
       (api) => {
         const { beforeTool, afterTool, transformReply } = input;
+        const readFiles = new Set<string>();
+        const fileKey = (path: string) => toolFilePath(path, input.cwd);
+        api.on('session_compact', () => readFiles.clear());
+        api.on('session_tree', () => readFiles.clear());
         api.on('session_before_compact', ({ reason, customInstructions, preparation }) => {
           if (reason !== 'overflow' && customInstructions?.trim() !== '--trim') return;
           const { fileOps, tokensBefore, firstKeptEntryId, turnPrefixMessages, previousSummary } =
@@ -273,16 +293,26 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             },
           };
         });
-        if (beforeTool)
-          api.on('tool_call', async ({ toolName, toolCallId, parentToolCallId, input: args }) => {
+        api.on('tool_call', async ({ toolName, toolCallId, parentToolCallId, input: args }) => {
+          if (parentToolCallId) return;
+          if (
+            toolName === 'edit' &&
+            typeof args.path === 'string' &&
+            !readFiles.has(fileKey(args.path))
+          )
+            return { block: true, reason: '修改文件前需要先读取它' };
+          const reason = await beforeTool?.({ toolName, toolCallId, input: args });
+          return reason ? { block: true, reason } : undefined;
+        });
+        api.on(
+          'tool_result',
+          async ({ toolName, toolCallId, parentToolCallId, input: args, isError }) => {
             if (parentToolCallId) return;
-            const reason = await beforeTool({ toolName, toolCallId, input: args });
-            return reason ? { block: true, reason } : undefined;
-          });
-        if (afterTool)
-          api.on('tool_result', async ({ toolCallId, parentToolCallId }) => {
-            if (!parentToolCallId) await afterTool(toolCallId);
-          });
+            if (toolName === 'read' && !isError && typeof args.path === 'string')
+              readFiles.add(fileKey(args.path));
+            await afterTool?.(toolCallId);
+          },
+        );
         if (transformReply)
           api.on('message_end', ({ message }) =>
             message.role === 'assistant'
