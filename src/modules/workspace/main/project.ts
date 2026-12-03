@@ -36,15 +36,15 @@ function gitOutput(directory: string, args: string[], timeout: number): Promise<
 
 export async function projectBranch(id: unknown): Promise<string | null> {
   if (remoteProjectOf(workspaceEntryIdSchema.parse(id))) return null;
-  const output = await gitOutput(projectDirectory(id), ['symbolic-ref', '--short', 'HEAD'], 3000);
-  return output?.trim() || null;
+  const ref = await gitOutput(projectDirectory(id), ['symbolic-ref', 'HEAD'], 3000);
+  return ref?.trim().match(/^refs\/heads\/(.+)$/)?.[1] ?? null;
 }
 
 export async function projectBranches(id: unknown): Promise<string[]> {
   if (remoteProjectOf(workspaceEntryIdSchema.parse(id))) return [];
   const output = await gitOutput(
     projectDirectory(id),
-    ['branch', '--format=%(refname:short)', '--sort=refname'],
+    ['for-each-ref', '--format=%(refname:lstrip=2)', '--sort=refname', 'refs/heads/'],
     3000,
   );
   return output
@@ -59,11 +59,21 @@ export async function switchProjectBranch(id: unknown, branch: unknown): Promise
   const name = z.string().min(1).parse(branch);
   if (remoteProjectOf(workspaceEntryIdSchema.parse(id)))
     throw new Error('远程项目的分支需要在远端切换');
+  const directory = projectDirectory(id);
+  if (
+    name.startsWith('-') ||
+    (await gitOutput(
+      directory,
+      ['show-ref', '--verify', '--quiet', `refs/heads/${name}`],
+      3000,
+    )) === null
+  )
+    throw new Error('请选择已有的本地分支');
   await new Promise<void>((resolve, reject) => {
     execFile(
       'git',
-      ['checkout', name],
-      { cwd: projectDirectory(id), timeout: 10_000, windowsHide: true },
+      ['switch', '--no-guess', '--', name],
+      { cwd: directory, timeout: 10_000, windowsHide: true },
       (error, _stdout, stderr) =>
         error ? reject(new Error(stderr.trim() || error.message)) : resolve(),
     );
