@@ -89,10 +89,34 @@ export function renderMarkdownPreview(
     resolveImage?: (src: string) => string;
     decorate?: (tokens: ReturnType<MarkdownIt['parse']>) => void;
     editableTasks?: boolean;
+    mapSource?: boolean;
   },
 ) {
   const env = {};
   const tokens = markdownPreviewEngine.parse(text, env);
+  if (options?.mapSource) {
+    for (const [index, token] of tokens.entries()) {
+      if (!token.map || token.hidden || token.nesting < 0 || token.type === 'inline') continue;
+      const next = tokens[index + 1];
+      if (
+        token.nesting === 1 &&
+        next?.map &&
+        !next.hidden &&
+        next.nesting === 1 &&
+        token.type !== 'tr_open'
+      )
+        continue;
+      const data = (next?.hidden && next.map ? next.map : token.map).join(':');
+      if (token.type === 'html_block') {
+        token.content = token.content.replace(
+          /^(\s*<[a-z][\w-]*)(?=[\s/>])/i,
+          `$1 data-markdown-source="${data}"`,
+        );
+      } else {
+        token.attrSet('data-markdown-source', data);
+      }
+    }
+  }
   options?.decorate?.(tokens);
   const html = markdownPreviewEngine.renderer.render(tokens, markdownPreviewEngine.options, env);
   const preview = DOMPurify.sanitize(html, {
@@ -103,6 +127,7 @@ export function renderMarkdownPreview(
     ALLOW_DATA_ATTR: false,
     ADD_ATTR: [
       ...(options?.attributes ?? []),
+      ...(options?.mapSource ? ['data-markdown-source'] : []),
       'data-markdown-task-line',
       'data-markdown-task-checked',
     ],

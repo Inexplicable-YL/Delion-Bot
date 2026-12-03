@@ -1,8 +1,18 @@
 import { diffWordsWithSpace, parsePatch } from 'diff';
 import { renderMarkdownPreview } from '../../../document/view';
 
-export function renderMarkdownDiff(before: string | null, after: string | null, patch: string) {
+export function renderMarkdownDiff(
+  before: string | null,
+  after: string | null,
+  patch: string,
+  options?: {
+    mapSourceSide?: 0 | 1;
+    editable?: boolean;
+    resolveImage?: (src: string) => string;
+  },
+) {
   const changes = [new Map<number, number>(), new Map<number, number>()] as const;
+  const ranges = new Map<number, { before: [number, number]; after: [number, number] }>();
   const offsets = [{ line: 0, offset: 0 }];
   const recordOffset = (oldLine: number, newLine: number) => {
     const offset = oldLine - newLine;
@@ -22,11 +32,21 @@ export function renderMarkdownDiff(before: string | null, after: string | null, 
             group++;
             break;
           case '-':
-            changes[0].set(oldLine++, group);
+          case '+': {
+            const range = ranges.get(group) ?? {
+              before: [oldLine, oldLine],
+              after: [newLine, newLine],
+            };
+            if (line[0] === '-') {
+              changes[0].set(oldLine++, group);
+              range.before[1] = oldLine;
+            } else {
+              changes[1].set(newLine++, group);
+              range.after[1] = newLine;
+            }
+            ranges.set(group, range);
             break;
-          case '+':
-            changes[1].set(newLine++, group);
-            break;
+          }
         }
       }
       recordOffset(oldLine, newLine);
@@ -38,6 +58,9 @@ export function renderMarkdownDiff(before: string | null, after: string | null, 
     const pane = document.createElement('div');
     pane.append(
       renderMarkdownPreview(source ?? '', {
+        mapSource: side === options?.mapSourceSide,
+        editableTasks: options?.editable && side === 1,
+        resolveImage: side === 1 ? options?.resolveImage : undefined,
         attributes: ['data-markdown-change', 'data-markdown-anchor'],
         decorate: (tokens) => {
           let offsetIndex = 0;
@@ -151,5 +174,5 @@ export function renderMarkdownDiff(before: string | null, after: string | null, 
     }
   }
 
-  return panes.map((pane) => pane.innerHTML);
+  return { html: panes.map((pane) => pane.innerHTML), ranges };
 }

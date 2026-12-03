@@ -1,4 +1,14 @@
-import { useRef, useState, type RefObject } from 'react';
+import { useRef, useState, type ComponentPropsWithoutRef, type RefObject } from 'react';
+import { EditorState, type TransactionSpec } from '@codemirror/state';
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { lineSeparatorOf } from '../edit/MarkdownEditor';
+import {
+  markdownImageError,
+  markdownImageReference,
+  saveMarkdownImage,
+} from '../edit/markdown-image-insert';
+import { selectionFormat, type MarkdownFormatEditor } from '../edit/markdown-format';
+import { SelectionToolbar } from '../edit/SelectionToolbar';
 import { MarkdownPreviewArticle } from './MarkdownPreviewArticle';
 import { renderMarkdownPreview } from './markdown-preview';
 import { replaceMarkdownSelection } from './markdown-source-edit';
@@ -17,50 +27,35 @@ export function MarkdownPreview({
   onScroll,
   onChange,
   onSelection,
-  onToggleTask,
-  onInsertImages,
+  entryId,
   editorRef,
   findMatch,
+  rendered,
+  paneProps,
+  onRequestChange,
 }: {
   text: string;
-  resolveImage: (src: string) => string;
-  initialScroll: () => number;
-  onScroll: (top: number) => void;
+  resolveImage?: (src: string) => string;
+  initialScroll?: () => number;
+  onScroll?: (top: number) => void;
   onChange?: (text: string) => void;
   onSelection?: (selection: MarkdownPreviewSelection | null) => void;
-  onToggleTask?: (marker: number, checked: boolean) => void;
-  onInsertImages?: (files: File[]) => Promise<string>;
+  entryId?: string;
   editorRef?: RefObject<MarkdownPreviewEditor | null>;
   findMatch?: (MarkdownSelection & { reveal: number }) | null;
+  rendered?: string;
+  paneProps?: ComponentPropsWithoutRef<'div'> & { [attribute: `data-${string}`]: string };
+  onRequestChange?: (selection: MarkdownSelection) => void;
 }) {
   const findStart = findMatch?.start;
   const findEnd = findMatch?.end;
   const findReveal = findMatch?.reveal;
   const pane = document.createElement('div');
-  pane.append(
-    renderMarkdownPreview(text, {
-      resolveImage,
-      editableTasks: !!onToggleTask,
-      attributes: ['data-markdown-source'],
-      decorate: (tokens) => {
-        for (const [index, token] of tokens.entries()) {
-          if (!token.map || token.hidden || token.nesting < 0 || token.type === 'inline') continue;
-          const next = tokens[index + 1];
-          if (next?.map && !next.hidden && next.nesting === 1 && token.type !== 'tr_open') continue;
-          const map = next?.hidden && next.map ? next.map : token.map;
-          const data = map.join(':');
-          if (token.type === 'html_block') {
-            token.content = token.content.replace(
-              /^(\s*<[a-z][\w-]*)(?=[\s/>])/i,
-              `$1 data-markdown-source="${data}"`,
-            );
-          } else {
-            token.attrSet('data-markdown-source', data);
-          }
-        }
-      },
-    }),
-  );
+  if (rendered === undefined)
+    pane.append(
+      renderMarkdownPreview(text, { resolveImage, editableTasks: !!onChange, mapSource: true }),
+    );
+  else pane.innerHTML = rendered;
   if (onChange) {
     for (const node of pane.querySelectorAll(
       'input, math, summary, .markdown-alert-title, .markdown-mermaid-source',
@@ -73,6 +68,54 @@ export function MarkdownPreview({
     }
   }
   const html = pane.innerHTML;
+  const localEditor = useRef<MarkdownPreviewEditor | null>(null);
+  const formatToolbar = useRef<HTMLDivElement | null>(null);
+  const [selection, setSelection] = useState<MarkdownPreviewSelection | null>(null);
+  const canRequestChange = !!(
+    onRequestChange &&
+    selection &&
+    text.slice(selection.start, selection.end).trim()
+  );
+  const formatState =
+    onChange &&
+    selection &&
+    EditorState.create({
+      doc: text,
+      extensions: [
+        markdown({ base: markdownLanguage }),
+        EditorState.lineSeparator.of(lineSeparatorOf(text)),
+      ],
+      selection: {
+        anchor: text.slice(0, selection.start).replace(/\r\n/g, '\n').length,
+        head: text.slice(0, selection.end).replace(/\r\n/g, '\n').length,
+      },
+    });
+  const select = (next: MarkdownPreviewSelection | null) => {
+    if (!next && formatToolbar.current?.hasAttribute('data-link-editing')) return;
+    setSelection(next);
+    onSelection?.(next);
+  };
+  const runFormat = (command?: (editor: MarkdownFormatEditor) => void) => {
+    if (!selection || !formatState) return;
+    if (!command) {
+      localEditor.current?.commit(text, selection);
+      return;
+    }
+    command({
+      state: formatState,
+      dispatch: (spec: TransactionSpec) => {
+        const transaction = formatState.update(spec);
+        if (!transaction.docChanged) return;
+        const { from, to } = formatState.selection.main;
+        const start = transaction.state.sliceDoc(0, transaction.changes.mapPos(from, 1)).length;
+        const end = transaction.state.sliceDoc(0, transaction.changes.mapPos(to, -1)).length;
+        localEditor.current?.commit(transaction.state.sliceDoc(), {
+          start,
+          end: Math.max(start, end),
+        });
+      },
+    });
+  };
   const attachedEditor = useRef({
     pending: null as { text: string; selection: MarkdownSelection } | null,
     composition: null as { selection: MarkdownSelection | undefined } | null,
@@ -82,17 +125,18 @@ export function MarkdownPreview({
     findReveal,
   });
   const [restoreScroll] = useState(() => (element: HTMLDivElement | null) => {
-    if (element) element.scrollTop = initialScroll();
+    if (element && initialScroll) element.scrollTop = initialScroll();
   });
 
   return (
     <div
+      {...paneProps}
       ref={restoreScroll}
       className="min-h-0 flex-1 overflow-auto"
-      onScroll={(event) => onScroll(event.currentTarget.scrollTop)}
+      onScroll={(event) => onScroll?.(event.currentTarget.scrollTop)}
       onClick={(event) => {
         const box = event.target;
-        if (!onToggleTask || !(box instanceof HTMLInputElement)) return;
+        if (!onChange || !(box instanceof HTMLInputElement)) return;
         if (box.dataset.markdownTaskLine === undefined) return;
         const line = Number(box.dataset.markdownTaskLine);
         const start = [
@@ -103,7 +147,10 @@ export function MarkdownPreview({
         const marker = /^(?:[ \t]*>[ \t]?)*[ \t]*(?:[-+*]|\d+[.)])[ \t]+\[[ xX]\]/.exec(
           text.slice(start),
         );
-        if (marker) onToggleTask(start + marker[0].length - 2, box.checked);
+        if (marker) {
+          const offset = start + marker[0].length - 2;
+          onChange(text.slice(0, offset) + (box.checked ? 'x' : ' ') + text.slice(offset + 1));
+        }
       }}
     >
       <MarkdownPreviewArticle
@@ -131,7 +178,7 @@ export function MarkdownPreview({
                 pane.scrollTop += box.top - view.top - view.height / 2;
             }
           }
-          if (!onChange) return clearFind;
+          if (!onChange && !onRequestChange && !onSelection) return clearFind;
           const events = new AbortController();
           const options = { signal: events.signal };
           editor.source = text;
@@ -148,8 +195,30 @@ export function MarkdownPreview({
             if (editor.composition || editor.pending || editor.selecting) return;
             const range = domRange();
             const selection = range && !range.collapsed && map().selection(range);
-            onSelection?.(selection && range ? { ...selection, range } : null);
+            select(selection && range ? { ...selection, range } : null);
           };
+          document.addEventListener('selectionchange', updateSelection, options);
+          article.addEventListener(
+            'pointerdown',
+            () => {
+              editor.caret = null;
+              editor.selecting = true;
+              select(null);
+            },
+            options,
+          );
+          const endSelection = () => {
+            if (!editor.selecting) return;
+            editor.selecting = false;
+            updateSelection();
+          };
+          document.addEventListener('pointerup', endSelection, options);
+          document.addEventListener('pointercancel', endSelection, options);
+          if (!onChange)
+            return () => {
+              clearFind?.();
+              events.abort();
+            };
           const readSelection = (range: AbstractRange) => {
             const caret = editor.caret;
             if (
@@ -183,29 +252,13 @@ export function MarkdownPreview({
             const next = replaceMarkdownSelection(text, selection, insert, splitBlock);
             commit(next.text, next.selection);
           };
+          localEditor.current = { commit };
           if (editorRef) editorRef.current = { commit };
           const pending = editor.pending;
           if (pending?.text === text) {
             editor.pending = null;
             restore(pending.selection);
           }
-          document.addEventListener('selectionchange', updateSelection, options);
-          article.addEventListener(
-            'pointerdown',
-            () => {
-              editor.caret = null;
-              editor.selecting = true;
-              onSelection?.(null);
-            },
-            options,
-          );
-          const endSelection = () => {
-            if (!editor.selecting) return;
-            editor.selecting = false;
-            updateSelection();
-          };
-          document.addEventListener('pointerup', endSelection, options);
-          document.addEventListener('pointercancel', endSelection, options);
           article.addEventListener(
             'keydown',
             (event) => {
@@ -303,14 +356,25 @@ export function MarkdownPreview({
             const selection = range && readSelection(range);
             if (!transfer || !selection) return;
             const images = [...transfer.files].filter((file) => file.type.startsWith('image/'));
-            if (!onInsertImages || !images.length) {
+            if (!entryId || !images.length) {
               replace(selection, transfer.getData('text/plain'));
               return;
             }
-            void onInsertImages(images).then((markup) => {
+            void (async () => {
+              const references = [];
+              for (const file of images) {
+                try {
+                  references.push(
+                    markdownImageReference(file.name, await saveMarkdownImage(entryId, file)),
+                  );
+                } catch (error) {
+                  markdownImageError(error);
+                }
+              }
+              const markup = references.join('\n');
               if (markup && editor.source === text && article.isConnected)
                 replace(selection, markup);
-            });
+            })();
           };
           article.addEventListener(
             'paste',
@@ -336,10 +400,30 @@ export function MarkdownPreview({
           return () => {
             clearFind?.();
             events.abort();
+            localEditor.current = null;
             if (editorRef) editorRef.current = null;
           };
         }}
       />
+      {selection && (formatState || canRequestChange) && (
+        <SelectionToolbar
+          toolbarRef={formatToolbar}
+          anchor={{
+            current: { getBoundingClientRect: () => selection.range.getBoundingClientRect() },
+          }}
+          format={formatState ? selectionFormat(formatState) : undefined}
+          visible
+          run={runFormat}
+          onRequestChange={
+            canRequestChange
+              ? () => {
+                  onRequestChange?.(selection);
+                  select(null);
+                }
+              : undefined
+          }
+        />
+      )}
     </div>
   );
 }

@@ -28,10 +28,21 @@ section:first-child > [data-markdown-pane] {
   --markdown-diff-word: var(--diff-removed-word);
 }
 
-section:last-child > [data-markdown-pane] {
+.markdown-diff > section:nth-child(2) > [data-markdown-pane] {
   --markdown-diff-line: var(--diff-added-line);
   --markdown-diff-word: var(--diff-added-word);
 }
 .markdown-diff {
   grid-template-columns: minmax(0, var(--review-split, 50%)) minmax(0, 1fr);
+}
+
+.markdown-diff-reverts {
+  left: var(--review-split, 50%);
+}
+
+.markdown-diff:has(> .markdown-diff-reverts) .markdown-preview {
+  padding-inline: max(
+    calc(var(--spacing-control-xs) / 2 + var(--spacing)),
+    min(calc(var(--spacing) * 6), 6%)
+  );
 }

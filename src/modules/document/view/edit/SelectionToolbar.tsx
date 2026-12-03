@@ -61,7 +61,7 @@ export function SelectionToolbar({
 }: {
   anchor: SelectionAnchor;
   toolbarRef: Ref<HTMLDivElement>;
-  format: SelectionFormat;
+  format?: SelectionFormat;
   visible: boolean;
   run: (command?: (view: MarkdownFormatEditor) => void) => void;
   onRequestChange?: () => void;
@@ -84,7 +84,7 @@ export function SelectionToolbar({
         side="top"
         updatePositionStrategy="always"
         hideWhenDetached
-        aria-label="文本格式"
+        aria-label={format ? '文本格式' : '选中文本'}
         role="toolbar"
         className="flex min-w-0 items-center gap-1 rounded-full px-1 py-0.5 data-link-editing:py-1"
         onOpenAutoFocus={(event) => event.preventDefault()}
@@ -100,58 +100,62 @@ export function SelectionToolbar({
                 <Button variant="ghost" size="sm" onClick={onRequestChange}>
                   提出修改请求
                 </Button>
-                <DocumentToolbarDivider />
+                {format && <DocumentToolbarDivider />}
               </>
             )}
-            <DocumentToolbarButton
-              label={format.link ? '取消链接' : '添加链接'}
-              aria-pressed={format.link}
-              disabled={!format.link && !format.singleLine}
-              onClick={() => (format.link ? run(removeLink) : setLinkDraft(''))}
-            >
-              <Link />
-            </DocumentToolbarButton>
-            <DocumentToolbarButton
-              label="粗体"
-              aria-pressed={format.bold}
-              onClick={() => run((view) => toggleInline(view, 'StrongEmphasis'))}
-            >
-              <Bold />
-            </DocumentToolbarButton>
-            <DocumentToolbarButton
-              label="斜体"
-              aria-pressed={format.italic}
-              onClick={() => run((view) => toggleInline(view, 'Emphasis'))}
-            >
-              <Italic />
-            </DocumentToolbarButton>
-            <DocumentToolbarDivider />
-            <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" className="gap-1 pr-2">
-                  {blockLabels[format.block]}
-                  <ChevronDown className="size-3.5" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="start"
-                className="w-44"
-                onCloseAutoFocus={(event) => {
-                  event.preventDefault();
-                  run();
-                }}
-              >
-                {blockMenu.map((type) => (
-                  <DropdownMenuItem
-                    key={type}
-                    onSelect={() => run((view) => setBlockType(view, type))}
+            {format && (
+              <>
+                <DocumentToolbarButton
+                  label={format.link ? '取消链接' : '添加链接'}
+                  aria-pressed={format.link}
+                  disabled={!format.link && !format.singleLine}
+                  onClick={() => (format.link ? run(removeLink) : setLinkDraft(''))}
+                >
+                  <Link />
+                </DocumentToolbarButton>
+                <DocumentToolbarButton
+                  label="粗体"
+                  aria-pressed={format.bold}
+                  onClick={() => run((view) => toggleInline(view, 'StrongEmphasis'))}
+                >
+                  <Bold />
+                </DocumentToolbarButton>
+                <DocumentToolbarButton
+                  label="斜体"
+                  aria-pressed={format.italic}
+                  onClick={() => run((view) => toggleInline(view, 'Emphasis'))}
+                >
+                  <Italic />
+                </DocumentToolbarButton>
+                <DocumentToolbarDivider />
+                <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="sm" className="gap-1 pr-2">
+                      {blockLabels[format.block]}
+                      <ChevronDown className="size-3.5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="start"
+                    className="w-44"
+                    onCloseAutoFocus={(event) => {
+                      event.preventDefault();
+                      run();
+                    }}
                   >
-                    {blockLabels[type]}
-                    {format.block === type && <Check className="ml-auto text-ink" />}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                    {blockMenu.map((type) => (
+                      <DropdownMenuItem
+                        key={type}
+                        onSelect={() => run((view) => setBlockType(view, type))}
+                      >
+                        {blockLabels[type]}
+                        {format.block === type && <Check className="ml-auto text-ink" />}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </>
+            )}
           </>
         ) : (
           <form

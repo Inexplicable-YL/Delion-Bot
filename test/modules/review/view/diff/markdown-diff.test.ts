@@ -6,7 +6,7 @@ import { renderMarkdownPreview } from '../../../../../src/modules/document/view/
 
 function render(before: string | null, after: string | null) {
   const patch = createTwoFilesPatch('a/README.md', 'b/README.md', before ?? '', after ?? '');
-  return renderMarkdownDiff(before, after, patch).map((html) => {
+  return renderMarkdownDiff(before, after, patch).html.map((html) => {
     const container = document.createElement('div');
     container.innerHTML = html;
     return container;

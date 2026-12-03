@@ -1,6 +1,4 @@
-import { Suspense, useRef, useState, type ReactNode } from 'react';
-import { EditorState, type TransactionSpec } from '@codemirror/state';
-import { markdown as markdownSupport, markdownLanguage } from '@codemirror/lang-markdown';
+import { Suspense, useState, type ReactNode } from 'react';
 import {
   ArrowUturnLeftIcon,
   ArrowUturnRightIcon,
@@ -9,10 +7,8 @@ import {
 
 import { Button } from '../../../../ui/Button';
 import { showToast } from '../../../../ui/Toast';
-import { parseRemoteNodeId } from '../../../workspace/contract';
 import type { TabId } from '../../../../core/protocol/workbench';
-import { documentClient } from '../client';
-import { chatStorageSessionId, useWorkspaceStore, workspaceClient } from '../../../workspace/view';
+import { workspaceClient } from '../../../workspace/view';
 import { DownloadFileButton } from './DownloadFileButton';
 import {
   DocumentToolbarButton,
@@ -21,18 +17,13 @@ import {
 } from '../../../../ui/DocumentToolbar';
 import { documentFind } from '../find/FindBubble';
 import { findKeyOf, useFindStore } from '../find/find';
-import {
-  MarkdownPreview,
-  type MarkdownPreviewEditor,
-  type MarkdownPreviewSelection,
-} from '../render/MarkdownPreview';
-import { useDocumentHost, type DocumentDraft } from './DocumentHost';
+import { MarkdownPreview, type MarkdownPreviewSelection } from '../render/MarkdownPreview';
+import { useDocumentHost, useMarkdownChangeRequest, type DocumentDraft } from './DocumentHost';
 import { DocumentToolbarBar } from './DocumentToolbarBar';
 import { parseDocumentTabId } from './tab-id';
 import { ReloadDraftButton } from './ReloadDraftButton';
-import { lineSeparatorOf, MarkdownEditor, replaceDocument } from '../edit/MarkdownEditor';
-import { selectionFormat, type MarkdownFormatEditor } from '../edit/markdown-format';
-import { SelectionToolbar } from '../edit/SelectionToolbar';
+import { MarkdownEditor } from '../edit/MarkdownEditor';
+import { useMarkdownPreviewHistory } from '../edit/preview-history';
 import { ExportMenu } from '../export/ExportMenu';
 import {
   documentScrollOf,
@@ -41,27 +32,16 @@ import {
   useDocumentView,
 } from './view-state';
 import { useDocumentDrafts } from '../edit/drafts';
-import { markdownImageInsert, markdownImageReference } from '../edit/markdown-image-insert';
+import {
+  markdownImageError,
+  markdownImageInsert,
+  saveMarkdownImage,
+} from '../edit/markdown-image-insert';
 import { Spinner } from '../../../../ui/Spinner';
 import { errorMessage } from '../../../../core/protocol/contract';
 
-const saveImage = async (entryId: string, file: File) => {
-  if (!window.delionBot) throw new Error('仅桌面应用支持插入本地图片');
-  return documentClient.saveNoteImage({
-    id: entryId,
-    name: file.name,
-    bytes: new Uint8Array(await file.arrayBuffer()),
-  });
-};
-
-const imageError = (cause: unknown) =>
-  showToast({ variant: 'error', title: '插入图片失败', description: errorMessage(cause) });
-
 const imageInsert = (entryId: string) =>
-  markdownImageInsert((file) => saveImage(entryId, file), imageError);
-
-type PreviewEdit = { start: number; before: string; after: string };
-const emptyPreviewHistory = { undo: [] as PreviewEdit[], redo: [] as PreviewEdit[] };
+  markdownImageInsert((file) => saveMarkdownImage(entryId, file), markdownImageError);
 
 export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const target = parseDocumentTabId(tabId);
@@ -141,7 +121,7 @@ export function DocumentEditor({
   error,
   onRetry,
   downloadable,
-  sourceOnly = false,
+  snapshot = false,
 }: {
   tabId: TabId;
   groupId: string;
@@ -150,19 +130,25 @@ export function DocumentEditor({
   error: string | null;
   onRetry?: () => void;
   downloadable: boolean;
-  sourceOnly?: boolean;
+  snapshot?: boolean;
 }) {
   const scrollKey = `${tabId}:${groupId}`;
   const host = useDocumentHost();
-  const directory = useWorkspaceStore((state) => state.workspace.directory);
   const [selection, setSelection] = useState<MarkdownPreviewSelection | null>(null);
-  const previewEditor = useRef<MarkdownPreviewEditor | null>(null);
-  const formatToolbar = useRef<HTMLDivElement | null>(null);
-  const [previewHistory, setPreviewHistory] = useState(emptyPreviewHistory);
-  const savedMode = useDocumentView((state) => state.modes[entryId]);
+  const readOnly = draft.content.readOnly === true;
+  const save = () => void host.save(entryId);
+  const previewHistory = useMarkdownPreviewHistory(
+    draft.text,
+    readOnly ? undefined : (text, undoRedo) => host.edit(entryId, text, undoRedo),
+    save,
+  );
+  const modeKey = snapshot ? tabId : entryId;
+  const savedMode = useDocumentView((state) => state.modes[modeKey]);
   const findKey = findKeyOf(groupId, tabId);
   const findSession = useFindStore((state) => state.sessions[findKey]);
   const findSearch = useFindStore((state) => state.search);
+  const requestChange = useMarkdownChangeRequest(entryId, draft.text);
+  const resolveImage = (src: string) => (snapshot ? src : host.resolveImage(entryId, src));
 
   if (draft.content.format !== 'markdown' && draft.content.format !== 'text')
     return (
@@ -185,52 +171,18 @@ export function DocumentEditor({
       </section>
     );
   const markdown = draft.content.format === 'markdown';
-  const readOnly = draft.content.readOnly === true;
   const retryRead = () => {
     setSelection(null);
-    setPreviewHistory(emptyPreviewHistory);
+    previewHistory.clear();
     onRetry?.();
   };
 
-  const mode = sourceOnly
-    ? 'source'
-    : (savedMode ?? (markdown && draft.text.trim() ? 'live' : 'source'));
+  const mode = savedMode ?? (markdown && draft.text.trim() ? 'live' : 'source');
   const preview = markdown && mode === 'live';
   const previewScrollKey = `${scrollKey}:preview`;
-  const recordPreviewEdit = (start: number, before: string, after: string) => {
-    if (before !== after)
-      setPreviewHistory((history) => ({
-        undo: [...history.undo, { start, before, after }],
-        redo: [],
-      }));
-  };
-  const applyPreviewHistory = (action: 'undo' | 'redo') => {
-    const edit = previewHistory[action].at(-1);
-    if (!edit) return;
-    const from = action === 'undo' ? edit.after : edit.before;
-    const to = action === 'undo' ? edit.before : edit.after;
-    if (draft.text.slice(edit.start, edit.start + from.length) !== from) {
-      setPreviewHistory(emptyPreviewHistory);
-      return;
-    }
-    const next = draft.text.slice(0, edit.start) + to + draft.text.slice(edit.start + from.length);
-    const position = edit.start + to.length;
-    if (previewEditor.current)
-      previewEditor.current.commit(next, { start: position, end: position }, (value) =>
-        host.edit(entryId, value, true),
-      );
-    else host.edit(entryId, next, true);
-    setPreviewHistory(
-      action === 'undo'
-        ? { undo: previewHistory.undo.slice(0, -1), redo: [...previewHistory.redo, edit] }
-        : { redo: previewHistory.redo.slice(0, -1), undo: [...previewHistory.undo, edit] },
-    );
-  };
   const changePreview = (next: string) => {
-    if (savedMode === undefined) rememberDocumentMode(entryId, 'live');
-    const { from, to, insert } = replaceDocument(draft.text, next);
-    recordPreviewEdit(from, draft.text.slice(from, to), insert);
-    host.edit(entryId, next);
+    if (savedMode === undefined) rememberDocumentMode(modeKey, 'live');
+    previewHistory.change(next);
   };
   const liveFind = preview
     ? documentFind(findKey, findSession, findSearch, draft.text, {
@@ -250,60 +202,6 @@ export function DocumentEditor({
       })
     : undefined;
   const liveMatch = liveFind?.resolved?.matches[liveFind.resolved.current];
-  const formatState =
-    selection &&
-    EditorState.create({
-      doc: draft.text,
-      extensions: [
-        markdownSupport({ base: markdownLanguage }),
-        EditorState.lineSeparator.of(lineSeparatorOf(draft.text)),
-      ],
-      selection: {
-        anchor: draft.text.slice(0, selection.start).replace(/\r\n/g, '\n').length,
-        head: draft.text.slice(0, selection.end).replace(/\r\n/g, '\n').length,
-      },
-    });
-  const runFormat = (command?: (editor: MarkdownFormatEditor) => void) => {
-    if (!selection || !formatState) return;
-    if (!command) {
-      previewEditor.current?.commit(draft.text, selection);
-      return;
-    }
-    command({
-      state: formatState,
-      dispatch: (spec: TransactionSpec) => {
-        const transaction = formatState.update(spec);
-        if (!transaction.docChanged) return;
-        const { from, to } = formatState.selection.main;
-        const start = transaction.state.sliceDoc(0, transaction.changes.mapPos(from, 1)).length;
-        const end = transaction.state.sliceDoc(0, transaction.changes.mapPos(to, -1)).length;
-        previewEditor.current?.commit(transaction.state.sliceDoc(), {
-          start,
-          end: Math.max(start, end),
-        });
-      },
-    });
-  };
-  const requestSessionId = parseRemoteNodeId(entryId)
-    ? null
-    : chatStorageSessionId(directory, entryId);
-  const selectedSource = selection ? draft.text.slice(selection.start, selection.end) : '';
-  const requestQuote = selectedSource.trim();
-  const requestChange = () => {
-    if (!selection || !requestSessionId) return;
-    const from = selection.start + selectedSource.length - selectedSource.trimStart().length;
-    const lineOf = (offset: number) => draft.text.slice(0, offset).split('\n').length;
-    host.quoteToChat?.(requestSessionId, {
-      quote: requestQuote,
-      comment: '',
-      file: {
-        path: entryId,
-        startLine: lineOf(from),
-        endLine: lineOf(from + requestQuote.length),
-      },
-    });
-    setSelection(null);
-  };
   const previewControls = (
     <>
       <DocumentToolbarButton
@@ -323,15 +221,15 @@ export function DocumentEditor({
           <DocumentToolbarDivider />
           <DocumentToolbarButton
             label="撤销"
-            disabled={!previewHistory.undo.length}
-            onClick={() => applyPreviewHistory('undo')}
+            disabled={!previewHistory.canUndo}
+            onClick={() => previewHistory.run('undo')}
           >
             <ArrowUturnLeftIcon />
           </DocumentToolbarButton>
           <DocumentToolbarButton
             label="重做"
-            disabled={!previewHistory.redo.length}
-            onClick={() => applyPreviewHistory('redo')}
+            disabled={!previewHistory.canRedo}
+            onClick={() => previewHistory.run('redo')}
           >
             <ArrowUturnRightIcon />
           </DocumentToolbarButton>
@@ -348,20 +246,20 @@ export function DocumentEditor({
         controls={markdown || !readOnly ? controls : undefined}
         mode={mode}
         onModeChange={
-          markdown && !sourceOnly
+          markdown
             ? (next) => {
                 setSelection(null);
-                rememberDocumentMode(entryId, next);
+                rememberDocumentMode(modeKey, next);
               }
             : undefined
         }
         previewLabel="预览 Markdown"
         actions={
-          markdown && !sourceOnly ? (
+          markdown ? (
             <ExportMenu
               filename={draft.content.title}
               text={draft.text}
-              resolveImage={(src) => host.resolveImage(entryId, src)}
+              resolveImage={resolveImage}
             />
           ) : (
             downloadable && <DownloadFileButton entryId={entryId} />
@@ -411,18 +309,7 @@ export function DocumentEditor({
     <section
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       aria-label={`文件：${draft.content.title}`}
-      onKeyDown={(event) => {
-        if (!preview || readOnly || !(event.metaKey || event.ctrlKey)) return;
-        if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
-          return;
-        if (event.key.toLowerCase() === 'z' || event.key.toLowerCase() === 'y') {
-          event.preventDefault();
-          applyPreviewHistory(event.shiftKey || event.key.toLowerCase() === 'y' ? 'redo' : 'undo');
-        } else if (event.key.toLowerCase() === 's') {
-          event.preventDefault();
-          void host.save(entryId);
-        }
-      }}
+      onKeyDown={preview ? previewHistory.onKeyDown : undefined}
     >
       {preview ? (
         <>
@@ -436,7 +323,7 @@ export function DocumentEditor({
           >
             <MarkdownPreview
               text={draft.text}
-              resolveImage={(src) => host.resolveImage(entryId, src)}
+              resolveImage={resolveImage}
               initialScroll={() => documentScrollOf(previewScrollKey)}
               onScroll={(top) => rememberDocumentScroll(previewScrollKey, top)}
               findMatch={
@@ -447,58 +334,11 @@ export function DocumentEditor({
                 }
               }
               onChange={readOnly ? undefined : changePreview}
-              onSelection={
-                readOnly
-                  ? undefined
-                  : (next) => {
-                      if (next || !formatToolbar.current?.hasAttribute('data-link-editing'))
-                        setSelection(next);
-                    }
-              }
-              editorRef={previewEditor}
-              onInsertImages={
-                readOnly
-                  ? undefined
-                  : async (files) => {
-                      const references = [];
-                      for (const file of files) {
-                        try {
-                          references.push(
-                            markdownImageReference(file.name, await saveImage(entryId, file)),
-                          );
-                        } catch (error) {
-                          imageError(error);
-                        }
-                      }
-                      return references.join('\n');
-                    }
-              }
-              onToggleTask={
-                readOnly
-                  ? undefined
-                  : (marker, checked) => {
-                      const previous = draft.text[marker]!;
-                      const next = checked ? 'x' : ' ';
-                      recordPreviewEdit(marker, previous, next);
-                      host.edit(
-                        entryId,
-                        draft.text.slice(0, marker) + next + draft.text.slice(marker + 1),
-                      );
-                    }
-              }
+              onSelection={setSelection}
+              editorRef={previewHistory.editor}
+              entryId={entryId}
+              onRequestChange={requestChange}
             />
-            {selection && formatState && !readOnly && (
-              <SelectionToolbar
-                toolbarRef={formatToolbar}
-                anchor={{
-                  current: { getBoundingClientRect: () => selection.range.getBoundingClientRect() },
-                }}
-                format={selectionFormat(formatState)}
-                visible
-                run={runFormat}
-                onRequestChange={requestSessionId && requestQuote ? requestChange : undefined}
-              />
-            )}
           </Suspense>
         </>
       ) : (
@@ -513,9 +353,8 @@ export function DocumentEditor({
           readOnly={readOnly}
           extensions={markdown && !readOnly ? [imageInsert(entryId)] : []}
           onChange={(...change) => {
-            if (markdown && savedMode === undefined) rememberDocumentMode(entryId, 'source');
-            if (previewHistory.undo.length || previewHistory.redo.length)
-              setPreviewHistory(emptyPreviewHistory);
+            if (markdown && savedMode === undefined) rememberDocumentMode(modeKey, 'source');
+            if (previewHistory.canUndo || previewHistory.canRedo) previewHistory.clear();
             host.edit(entryId, ...change);
           }}
           onSave={() => {

@@ -6,7 +6,7 @@ export function explorerWidth(preferred: number, viewportWidth: number): number 
 }
 
 export function explorerSqueezesTabs(): boolean {
-  const surface = document.querySelector('[data-workbench-surface]');
+  const surface = document.getElementById('app-main');
   const { workspaceSidebarCollapsed, workspaceSidebarWidth } = usePreferences.getState();
   if (!surface || workspaceSidebarCollapsed || window.matchMedia(NARROW_WINDOW_QUERY).matches)
     return false;

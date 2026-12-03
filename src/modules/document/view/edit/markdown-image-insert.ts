@@ -1,5 +1,20 @@
 import { EditorView } from '@codemirror/view';
 import type { Extension } from '@codemirror/state';
+import { errorMessage } from '../../../../core/protocol/contract';
+import { showToast } from '../../../../ui/Toast';
+import { documentClient } from '../client';
+
+export async function saveMarkdownImage(entryId: string, file: File) {
+  if (!window.delionBot) throw new Error('仅桌面应用支持插入本地图片');
+  return documentClient.saveNoteImage({
+    id: entryId,
+    name: file.name,
+    bytes: new Uint8Array(await file.arrayBuffer()),
+  });
+}
+
+export const markdownImageError = (cause: unknown) =>
+  showToast({ variant: 'error', title: '插入图片失败', description: errorMessage(cause) });
 
 export function markdownImageReference(name: string, ref: string) {
   const target = encodeURI(ref).replace(/\(/g, '%28').replace(/\)/g, '%29');

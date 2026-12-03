@@ -136,7 +136,6 @@ type AppShellProps = {
   onDeleteSession?: (sessionId: string) => void;
   onNewGeneralChat: () => void;
   onOpenSources: () => void;
-  activeTabIsChat: boolean;
   onNavigateBusiness: (id: BusinessNavId) => void;
 };
 
@@ -167,7 +166,6 @@ export function AppShell({
   onDeleteSession,
   onNewGeneralChat,
   onOpenSources,
-  activeTabIsChat,
   onNavigateBusiness,
 }: AppShellProps) {
   const bindings = useShortcuts((state) => state.bindings);
@@ -186,7 +184,7 @@ export function AppShell({
   const vscodeOpenLabel = projectIsRemote ? '在 VS Code 中打开（SSH）' : '在 VS Code 打开项目';
 
   const visibleEntries = useVisibleNavEntries();
-  const sourcesActive = view === 'workbench' && projectId === null && !activeTabIsChat;
+  const sourcesActive = view === 'workbench' && projectId === null;
 
   const openProjectDirectory = (target: 'vscode' | 'explorer') => {
     if (view !== 'workbench' || !projectId || !window.delionBot) return;

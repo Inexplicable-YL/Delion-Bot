@@ -48,6 +48,7 @@ type Store = {
   focus: string;
   maximized: string | null;
   explorerAutoCollapsed: boolean;
+  lastFileTab: TabId | null;
   ready: boolean;
   pendingReveal: {
     tabId: TabId;
@@ -134,6 +135,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
   focus: 'primary',
   maximized: null,
   explorerAutoCollapsed: false,
+  lastFileTab: null,
   ready: false,
   pendingReveal: null,
   persistTimer: null,
@@ -160,7 +162,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
 
   reveal: (tabId, projectId, keep = false, afterReveal) => {
     if (get().ready && get().projectId === projectId) {
-      get().openTab(tabId, undefined, { preview: isFileTab(tabId) && projectId !== null });
+      get().openTab(tabId, undefined, { preview: isFileTab(tabId) });
       if (keep) get().keepTab(tabId);
       afterReveal?.();
       return;
@@ -186,7 +188,14 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
     if (token !== get().initToken) return;
     const layout = parseWorkbenchLayout(saved);
     const next = collapseEmptyGroups(layout ?? createDefaultLayout());
-    set({ projectId, root: next.root, focus: next.focus, maximized: next.maximized, ready: true });
+    set({
+      projectId,
+      root: next.root,
+      focus: next.focus,
+      maximized: next.maximized,
+      lastFileTab: null,
+      ready: true,
+    });
     const { pendingReveal } = get();
     if (pendingReveal) {
       set({ pendingReveal: null });
@@ -197,6 +206,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
   },
 
   openTab: (tabId, targetGroupId, options) => {
+    if (isFileTab(tabId)) set({ lastFileTab: tabId });
     const { root, focus } = get();
     if (!targetGroupId) {
       const existing = walkGroups(root).find((group) => group.tabs.includes(tabId));

@@ -5,7 +5,13 @@ export type { DocumentDraft } from './tab/DocumentHost';
 export { documentTabId, parseDocumentTabId } from './tab/tab-id';
 export { readDocument } from './tab/document-content';
 export { documentClient, onDocumentEvent } from './client';
-export { DocumentHostProvider, type DocumentHost, type LoadedDocument } from './tab/DocumentHost';
+export {
+  DocumentHostProvider,
+  useDocumentImageResolver,
+  useMarkdownChangeRequest,
+  type DocumentHost,
+  type LoadedDocument,
+} from './tab/DocumentHost';
 export { useDocumentDrafts } from './edit/drafts';
 export { useEditorSettings } from './viewers/editor-settings';
 export { CodeScrollbar } from './viewers/CodeScrollbar';
@@ -23,6 +29,8 @@ export {
 } from './find/find-highlight';
 export { lineSeparatorOf, replaceDocument } from './edit/MarkdownEditor';
 export { MarkdownPreviewArticle } from './render/MarkdownPreviewArticle';
+export { MarkdownPreview, type MarkdownPreviewEditor } from './render/MarkdownPreview';
+export { useMarkdownPreviewHistory } from './edit/preview-history';
 export { renderMarkdownPreview } from './render/markdown-preview';
 export { mermaidConfig, renderMermaid } from './render/mermaid';
 export {

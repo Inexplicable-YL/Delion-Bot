@@ -8,14 +8,12 @@ import {
 import { isFileTab, useWorkbenchLayout } from '../workbench/layout-store';
 import { openTarget } from '../workbench/open-target';
 import { explorerSqueezesTabs } from '../workbench/explorer-width';
-import { walkGroups } from '../workbench/layout-schema';
+import { parseWorkbenchLayout, walkGroups } from '../workbench/layout-schema';
 import { useEntryDialog } from '../../../modules/workspace/view';
 import { useMobileDrawer } from '../shell/mobile-drawer';
 import type { SettingsSectionId } from '../../../modules/settings/contract';
-import { hiddenWorkspaceNames } from '../../../modules/workspace/contract';
-import type { TabId } from '../../../core/protocol/workbench';
+import type { LayoutNode, TabId } from '../../../core/protocol/workbench';
 import { useWorkspaceStore, workspaceClient } from '../../../modules/workspace/view';
-import { chatSharePath, visibleLeafSessions } from '../workbench/share-library';
 import { documentTabId } from '../../../modules/document/view/tab/tab-id';
 import { showToast } from '../../../ui/Toast';
 import type { NavTarget, NavTargets } from '../../module';
@@ -86,24 +84,17 @@ function rememberProject(id: string | null): void {
   } catch {}
 }
 
-function enteringWorkbenchFromHome(from: AppView, to: AppView): boolean {
-  return from === 'home' && to === 'workbench' && explorerSqueezesTabs();
+function explorerCollapsedOn(view: AppView): boolean {
+  return view === 'workbench' && explorerSqueezesTabs();
 }
 
-async function collapseEmptyLibrary(): Promise<void> {
-  await useWorkspaceStore.getState().load();
-  const { directory } = useWorkspaceStore.getState().workspace;
-  const layout = useWorkbenchLayout.getState();
-  const sessions = visibleLeafSessions(directory, walkGroups(layout.root), layout.maximized);
-  const listings = await Promise.all(
-    sessions.map((id) =>
-      workspaceClient.listLocalDirectory(chatSharePath(directory, id)).catch(() => []),
-    ),
-  );
-  const { view, projectId } = useNavigationStore.getState();
-  if (view !== 'workbench' || projectId !== null) return;
-  if (listings.every((items) => items.every((item) => hiddenWorkspaceNames.has(item.name))))
-    useWorkbenchLayout.setState({ explorerAutoCollapsed: true });
+function hasTab(root: LayoutNode, tabId: TabId): boolean {
+  return walkGroups(root).some((group) => group.tabs.includes(tabId));
+}
+
+async function savedLibraryHasTab(tabId: TabId): Promise<boolean> {
+  const saved = parseWorkbenchLayout(await workspaceClient.layout(null).catch(() => null));
+  return saved !== null && hasTab(saved.root, tabId);
 }
 
 function currentProjectLive(): boolean {
@@ -206,9 +197,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
         if (target) set({ target });
       } else {
         useMobileDrawer.getState().setDrawer(null);
-        useWorkbenchLayout.setState({
-          explorerAutoCollapsed: enteringWorkbenchFromHome(state.view, view),
-        });
+        useWorkbenchLayout.setState({ explorerAutoCollapsed: explorerCollapsedOn(view) });
         set({
           view,
           target,
@@ -229,9 +218,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       if (prev === undefined || !leaveViews(() => get().goBack())) return false;
       rememberProject(prev.projectId);
       useMobileDrawer.getState().setDrawer(null);
-      useWorkbenchLayout.setState({
-        explorerAutoCollapsed: enteringWorkbenchFromHome(state.view, prev.view),
-      });
+      useWorkbenchLayout.setState({ explorerAutoCollapsed: explorerCollapsedOn(prev.view) });
       set({
         view: prev.view,
         target: prev.target,
@@ -241,8 +228,6 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
         settingsSection: 'general',
         generalChat: null,
       });
-      if (state.view === 'home' && prev.view === 'workbench' && prev.projectId === null)
-        void collapseEmptyLibrary();
       return true;
     },
 
@@ -252,9 +237,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       if (next === undefined || !leaveViews(() => get().goForward())) return false;
       rememberProject(next.projectId);
       useMobileDrawer.getState().setDrawer(null);
-      useWorkbenchLayout.setState({
-        explorerAutoCollapsed: enteringWorkbenchFromHome(state.view, next.view),
-      });
+      useWorkbenchLayout.setState({ explorerAutoCollapsed: explorerCollapsedOn(next.view) });
       set({
         view: next.view,
         target: next.target,
@@ -264,19 +247,17 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
         settingsSection: 'general',
         generalChat: null,
       });
-      if (state.view === 'home' && next.view === 'workbench' && next.projectId === null)
-        void collapseEmptyLibrary();
       return true;
     },
 
     openProject: (id) => {
       const next = id || null;
-      const fromHome = get().view === 'home';
       const fromWorkbench = get().view === 'workbench';
       if (!get().navigate('workbench')) return false;
       useMobileDrawer.getState().setDrawer(null);
       if (get().projectId !== next) {
-        if (fromWorkbench) useWorkbenchLayout.setState({ explorerAutoCollapsed: false });
+        if (fromWorkbench)
+          useWorkbenchLayout.setState({ explorerAutoCollapsed: explorerSqueezesTabs() });
         if (fromWorkbench && currentProjectLive()) {
           set((state) => ({ backStack: [...state.backStack, routeOf(state)], forwardStack: [] }));
         }
@@ -284,7 +265,6 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       }
       rememberProject(id);
       set({ generalChat: null });
-      if (fromHome && next === null) void collapseEmptyLibrary();
       return true;
     },
 
@@ -316,12 +296,20 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
     },
 
     openChat: (sessionId, projectId) => {
-      if (projectId === null && get().view === 'workbench' && get().projectId === null)
-        return revealInProject(`chat:${sessionId}`, null);
-      if (projectId !== null) return revealInProject(`chat:${sessionId}`, projectId);
-      if (!get().navigate('home')) return false;
-      const seq = get().homeSeq + 1;
-      set({ projectId: null, homeSeq: seq, generalChat: { create: false, sessionId, seq } });
+      const tabId: TabId = `chat:${sessionId}`;
+      if (projectId !== null) return revealInProject(tabId, projectId);
+      const openOnHome = () => {
+        if (!get().navigate('home')) return false;
+        const seq = get().homeSeq + 1;
+        set({ projectId: null, homeSeq: seq, generalChat: { create: false, sessionId, seq } });
+        return true;
+      };
+      const layout = useWorkbenchLayout.getState();
+      if (layout.projectId === null)
+        return hasTab(layout.root, tabId) ? revealInProject(tabId, null) : openOnHome();
+      void savedLibraryHasTab(tabId).then((inLibrary) =>
+        inLibrary ? revealInProject(tabId, null) : openOnHome(),
+      );
       return true;
     },
 

@@ -2,9 +2,11 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { WorkspaceChat } from '../../../../src/core/protocol/agent';
 
-const creates = vi.hoisted(() => {
+const { creates, savedLibraryLayout } = vi.hoisted(() => {
   const creates: Array<{ projectId: string | null }> = [];
+  const savedLibraryLayout: { current: unknown } = { current: null };
   const handlers: Record<string, (input: never) => unknown> = {
+    'workspace:layout': () => savedLibraryLayout.current,
     'agent:create-session': (input: { projectId: string | null }) => {
       creates.push(input);
       return emptyChat('new');
@@ -19,7 +21,7 @@ const creates = vi.hoisted(() => {
       subscribe: () => () => {},
     },
   } as unknown as NonNullable<typeof window.delionBot>;
-  return creates;
+  return { creates, savedLibraryLayout };
 });
 import { useSessions } from '../../../../src/modules/chat/view';
 import {
@@ -101,21 +103,45 @@ it('首页新建对话仍落在首页聊天', async () => {
   expect(groups().some((group) => group.tabs.some((tab) => tab.startsWith('chat:')))).toBe(false);
 });
 
-it('资料工作台里打开随聊历史：留在工作台开标签，不跳回首页', () => {
-  useNavigationStore.setState({ view: 'workbench', projectId: null });
+it('随聊已在资料标签中：从首页打开也切到资料里的那个标签', () => {
+  useWorkbenchLayout.getState().openTab('chat:old');
+  useWorkbenchLayout.getState().openTab('document:a');
 
   useNavigationStore.getState().openChat('old', null);
 
-  expect(useNavigationStore.getState().view).toBe('workbench');
+  expect(useNavigationStore.getState()).toMatchObject({ view: 'workbench', projectId: null });
   expect(isActiveTab('chat:old')).toBe(true);
   expect(useNavigationStore.getState().generalChat).toBeNull();
 });
 
-it('在首页或项目工作台打开随聊：回首页聊天', () => {
-  useNavigationStore.setState({ view: 'workbench', projectId: 'p1' });
+it('随聊不在资料标签中：即使身处资料也回首页聊天', () => {
+  useNavigationStore.setState({ view: 'workbench', projectId: null });
 
   useNavigationStore.getState().openChat('old', null);
 
   expect(useNavigationStore.getState().view).toBe('home');
   expect(useNavigationStore.getState().generalChat?.sessionId).toBe('old');
+  expect(groups().some((group) => group.tabs.includes('chat:old'))).toBe(false);
+});
+
+it('在项目工作台打开随聊时按已保存的资料布局决定去向', async () => {
+  useNavigationStore.setState({ view: 'workbench', projectId: 'p1' });
+  useWorkbenchLayout.setState({ projectId: 'p1' });
+  savedLibraryLayout.current = {
+    root: { type: 'group', id: 'primary', tabs: ['chat:old'], active: 'chat:old' },
+    focus: 'primary',
+    maximized: null,
+  };
+
+  useNavigationStore.getState().openChat('old', null);
+  await vi.waitFor(() =>
+    expect(useNavigationStore.getState()).toMatchObject({ view: 'workbench', projectId: null }),
+  );
+
+  savedLibraryLayout.current = null;
+  useNavigationStore.setState({ view: 'workbench', projectId: 'p1' });
+  useWorkbenchLayout.setState({ projectId: 'p1' });
+  useNavigationStore.getState().openChat('other', null);
+  await vi.waitFor(() => expect(useNavigationStore.getState().view).toBe('home'));
+  expect(useNavigationStore.getState().generalChat?.sessionId).toBe('other');
 });

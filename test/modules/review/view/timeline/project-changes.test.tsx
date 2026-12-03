@@ -3,6 +3,7 @@ import { act } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { EditorView } from '@codemirror/view';
+import { createTwoFilesPatch } from 'diff';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { FileChangeDetail } from '../../../../../src/core/protocol/agent';
 import type { UncommittedChanges } from '../../../../../src/core/protocol/changes';
@@ -159,6 +160,80 @@ it('保留保存失败的 diff 草稿，并从错误提示重试保存', async (
   expect(useDocumentDrafts.getState().drafts[entryId]).toMatchObject({
     saved: '尚未保存',
     error: null,
+  });
+});
+
+it('直接编辑 Markdown 差异预览，还原独立改动块，并将撤销后的正文保存到工作树', async () => {
+  const path = 'guide.md';
+  const entryId = 'E:\\workspace\\Test\\guide.md';
+  const before = '**old**\r\n\r\nKeep\r\n\r\nRemoved\r\n\r\nEnd';
+  const after = '**new**\r\n\r\nKeep\r\n\r\nEnd';
+  const edited = after.replace('new', 'new!');
+  const tabId = reviewTabId({ kind: 'uncommitted', projectId, path });
+  api.readUncommittedFileChange.mockResolvedValue({
+    ...detailOf(path),
+    before,
+    after,
+    patch: createTwoFilesPatch(path, path, before, after),
+  });
+  api.readDocument.mockResolvedValue({
+    title: path,
+    format: 'markdown',
+    text: after,
+    revision: 'r1',
+  });
+  await import('../../../../../src/modules/review/view/diff/MarkdownDiff');
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <ReviewTab groupId="primary" tabId={tabId} />
+      </QueryClientProvider>,
+    ),
+  );
+  const editable = () => host.querySelector<HTMLElement>('article[contenteditable="true"]');
+  await vi.waitFor(() => expect(editable()).not.toBeNull());
+  expect(host.querySelectorAll('article[contenteditable="true"]')).toHaveLength(1);
+  const draftText = () => useDocumentDrafts.getState().drafts[entryId]?.text;
+  const buttons = (label: string) =>
+    host.querySelectorAll<HTMLButtonElement>(`button[aria-label="${label}"]`);
+  const shortcut = (key: string) =>
+    act(async () =>
+      editable()!.dispatchEvent(
+        new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true }),
+      ),
+    );
+
+  await act(async () => {
+    const word = editable()!.querySelector('strong mark')!.firstChild!;
+    document.getSelection()!.collapse(word, 3);
+    editable()!.dispatchEvent(
+      new InputEvent('beforeinput', {
+        bubbles: true,
+        cancelable: true,
+        inputType: 'insertText',
+        data: '!',
+      }),
+    );
+  });
+  expect(editable()!.querySelector('strong')?.textContent).toBe('new!');
+  expect(draftText()).toBe(edited);
+  await shortcut('z');
+  expect(draftText()).toBe(after);
+  await act(async () => buttons('重做')[0]!.click());
+  expect(draftText()).toBe(edited);
+
+  expect(buttons('还原块')).toHaveLength(2);
+  await act(async () => buttons('还原块')[0]!.click());
+  expect(draftText()).toBe(after.replace('new', 'old'));
+  await act(async () => buttons('还原块')[0]!.click());
+  expect(draftText()).toBe(before);
+  await act(async () => buttons('撤销')[0]!.click());
+  await shortcut('s');
+  expect(api.saveNote).toHaveBeenLastCalledWith({
+    id: entryId,
+    text: after.replace('new', 'old'),
+    revision: 'r1',
+    undoRedo: true,
   });
 });
 

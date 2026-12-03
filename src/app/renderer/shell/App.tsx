@@ -176,10 +176,6 @@ export default function App() {
   });
   const activeSessionId =
     view === 'home' ? homeSessionId : view === 'workbench' ? workbenchSessionId : null;
-  const activeTabIsChat = useWorkbenchLayout((state) => {
-    const group = walkGroups(state.root).find((node) => node.id === state.focus);
-    return group?.active?.startsWith('chat:') ?? false;
-  });
 
   const openSearch = () => {
     setMobileDrawer(null);
@@ -198,9 +194,10 @@ export default function App() {
     }
     setMobileDrawer(null);
     const layout = useWorkbenchLayout.getState();
-    const docTab = walkGroups(layout.root)
-      .flatMap((group) => group.tabs)
-      .find((tab) => tab.startsWith('document:'));
+    const tabs = walkGroups(layout.root).flatMap((group) => group.tabs);
+    const docTab =
+      (layout.lastFileTab && tabs.includes(layout.lastFileTab) ? layout.lastFileTab : null) ??
+      tabs.find((tab) => tab.startsWith('document:'));
     if (docTab) layout.openTab(docTab);
   };
 
@@ -241,7 +238,6 @@ export default function App() {
           onImportFiles={importFiles}
           onSearch={openSearch}
           onOpenSources={openSources}
-          activeTabIsChat={activeTabIsChat}
           notificationCount={notifications.count}
           todoUnreadCount={notifications.todoUnread}
           sessionsByProject={sessionsByProject}

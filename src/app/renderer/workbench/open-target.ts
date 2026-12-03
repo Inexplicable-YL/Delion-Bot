@@ -11,7 +11,7 @@ function groupRightOfFocus(): string | null {
 
 export function openTarget(tabId: TabId, options: { aside?: boolean } = {}): void {
   const store = useWorkbenchLayout.getState();
-  const preview = isFileTab(tabId) && store.projectId !== null;
+  const preview = isFileTab(tabId);
   if (!options.aside) {
     store.openTab(tabId, undefined, { preview });
     return;

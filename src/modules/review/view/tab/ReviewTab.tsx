@@ -1,4 +1,12 @@
-import { lazy, Suspense, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  lazy,
+  Suspense,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEventHandler,
+  type ReactNode,
+} from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowDownIcon,
@@ -39,7 +47,10 @@ import {
   ImagePreview,
   ReloadDraftButton,
   useDocumentDrafts,
+  useDocumentImageResolver,
   useFindStore,
+  useMarkdownChangeRequest,
+  useMarkdownPreviewHistory,
 } from '../../../document/view';
 import {
   isChatStoragePath,
@@ -139,6 +150,7 @@ function TimelineFileReview({
 }) {
   const { path, sessionId } = target;
   const directory = useWorkspaceStore((state) => state.workspace.directory);
+  const storagePath = chatStoragePath(directory, sessionId, path);
   const {
     data: detail,
     error,
@@ -165,11 +177,8 @@ function TimelineFileReview({
 
   return (
     <FileReview
-      currentFile={
-        target.kind === 'comparison' && target.toEventId === null
-          ? chatStoragePath(directory, sessionId, path)
-          : null
-      }
+      currentFile={target.kind === 'comparison' && target.toEventId === null ? storagePath : null}
+      entryId={storagePath ?? path}
       detail={detail}
       error={error}
       findKey={findKey}
@@ -254,6 +263,7 @@ function ProjectFileReview({
   return (
     <FileReview
       currentFile={target.kind === 'project-comparison' && target.to === null ? target.path : null}
+      entryId={target.path}
       detail={detail}
       error={error}
       findKey={findKey}
@@ -309,7 +319,7 @@ function SnapshotReview({
         }}
         error={null}
         downloadable={false}
-        sourceOnly
+        snapshot
       />
     );
   }
@@ -393,12 +403,14 @@ function FileReview({
   onRetry,
   currentFile,
   findKey,
+  entryId,
 }: {
   detail: FileChangeDetail | undefined;
   error: Error | null;
   onRetry: () => void;
   currentFile: string | null;
   findKey: string;
+  entryId?: string;
 }) {
   if (!detail) return <LoadState error={error} onRetry={onRetry} />;
   const loadFailure = error ? { error, retry: onRetry } : undefined;
@@ -412,13 +424,21 @@ function FileReview({
         loadFailure={loadFailure}
       />
     );
-  return <DiffReview detail={detail} findKey={findKey} loadFailure={loadFailure} />;
+  return (
+    <DiffReview
+      detail={detail}
+      entryId={entryId ?? currentFile ?? detail.path}
+      findKey={findKey}
+      loadFailure={loadFailure}
+    />
+  );
 }
 
 type EditableFile = {
   entryId: string;
   text: string;
   error: string | null;
+  resolveImage?: (src: string) => string;
   onChange: (text: string, undoRedo?: true) => void;
   onSave: () => void;
   onReload?: () => void;
@@ -435,6 +455,7 @@ function CurrentFileReview({
   findKey: string;
   loadFailure?: LoadFailure;
 }) {
+  const resolveImage = useDocumentImageResolver();
   const draft = useDocumentDrafts((state) => state.drafts[entryId]);
   const [loadError, setLoadError] = useState<Error | null>(null);
   const reloadDraft = () => {
@@ -467,6 +488,7 @@ function CurrentFileReview({
           entryId,
           text: draft.text,
           error: draft.error,
+          resolveImage: resolveImage && ((src) => resolveImage(entryId, src)),
           onChange: (text, undoRedo) => useDocumentDrafts.getState().edit(entryId, text, undoRedo),
           onSave: () => void useDocumentDrafts.getState().save(entryId),
           onReload:
@@ -486,6 +508,7 @@ function CurrentFileReview({
     <div ref={lease} className="contents">
       <DiffReview
         detail={detail}
+        entryId={entryId}
         file={file}
         findKey={findKey}
         loadFailure={draftFailure ?? loadFailure}
@@ -506,11 +529,13 @@ const MarkdownDiff = lazy(() =>
 
 function DiffReview({
   detail,
+  entryId,
   file,
   findKey,
   loadFailure,
 }: {
   detail: FileChangeDetail;
+  entryId: string;
   file?: EditableFile;
   findKey: string;
   loadFailure?: LoadFailure;
@@ -538,6 +563,8 @@ function DiffReview({
   };
 
   const after = file ? file.text : detail.after;
+  const requestChange = useMarkdownChangeRequest(entryId, after ?? detail.before ?? '');
+  const previewHistory = useMarkdownPreviewHistory(after ?? '', file?.onChange, file?.onSave);
   const textDiff = detail.textDiff && (detail.before !== null || after !== null);
   const diffStyle = layout === 'auto' ? (width >= SPLIT_MIN_WIDTH ? 'split' : 'unified') : layout;
   const split = diffStyle === 'split' && detail.status === 'modified';
@@ -548,7 +575,7 @@ function DiffReview({
   );
   const preview = canPreview && mode === 'live';
   const previewPatch =
-    preview && after !== detail.after
+    preview && file
       ? createTwoFilesPatch(detail.path, detail.path, detail.before ?? '', after ?? '')
       : detail.patch;
   const find =
@@ -561,7 +588,6 @@ function DiffReview({
           editorState?.findTarget ?? null,
         )
       : undefined;
-  const editing = file && !preview;
   const jumpToChange = (direction: ChangeDirection) => {
     if (preview) markdownRenderer.current?.jumpToChange(direction);
     else if (editor.current)
@@ -580,7 +606,10 @@ function DiffReview({
         showToast({ variant: 'error', title: '复制失败', description: errorMessage(cause) }),
       );
   return (
-    <Shell label={`改动审阅：${STATUS_TEXT[detail.status]} ${detail.path}`}>
+    <Shell
+      label={`改动审阅：${STATUS_TEXT[detail.status]} ${detail.path}`}
+      onKeyDown={preview ? previewHistory.onKeyDown : undefined}
+    >
       <DocumentToolbar
         path={detail.path.split(/[/\\]+/).filter(Boolean)}
         mode={mode}
@@ -611,20 +640,20 @@ function DiffReview({
               <DocumentToolbarButton label="复制全文" onClick={copy}>
                 <DocumentDuplicateIcon />
               </DocumentToolbarButton>
-              {editing && (
+              {file && (
                 <>
                   <DocumentToolbarDivider />
                   <DocumentToolbarButton
                     label="撤销"
-                    disabled={!editorState?.canUndo}
-                    onClick={() => runHistory(undo)}
+                    disabled={preview ? !previewHistory.canUndo : !editorState?.canUndo}
+                    onClick={() => (preview ? previewHistory.run('undo') : runHistory(undo))}
                   >
                     <ArrowUturnLeftIcon />
                   </DocumentToolbarButton>
                   <DocumentToolbarButton
                     label="重做"
-                    disabled={!editorState?.canRedo}
-                    onClick={() => runHistory(redo)}
+                    disabled={preview ? !previewHistory.canRedo : !editorState?.canRedo}
+                    onClick={() => (preview ? previewHistory.run('redo') : runHistory(redo))}
                   >
                     <ArrowUturnRightIcon />
                   </DocumentToolbarButton>
@@ -745,6 +774,15 @@ function DiffReview({
                   after={after}
                   patch={previewPatch!}
                   rendererRef={markdownRenderer}
+                  onRequestChange={requestChange}
+                  edit={
+                    file && {
+                      entryId: file.entryId,
+                      resolveImage: file.resolveImage,
+                      onChange: previewHistory.change,
+                      editorRef: previewHistory.editor,
+                    }
+                  }
                 />
               </Suspense>
             </div>
@@ -759,7 +797,13 @@ function DiffReview({
                 editable={Boolean(file)}
                 initialContextExpanded={editorState?.contextExpanded ?? false}
                 find={find?.resolved ?? null}
-                onChange={file?.onChange}
+                onChange={
+                  file &&
+                  ((text, undoRedo) => {
+                    if (previewHistory.canUndo || previewHistory.canRedo) previewHistory.clear();
+                    file.onChange(text, undoRedo);
+                  })
+                }
                 onSave={file?.onSave}
                 onState={setEditorState}
                 editorRef={editor}
@@ -788,10 +832,19 @@ function DiffReview({
   );
 }
 
-function Shell({ children, label = '改动审阅' }: { children: ReactNode; label?: string }) {
+function Shell({
+  children,
+  label = '改动审阅',
+  onKeyDown,
+}: {
+  children: ReactNode;
+  label?: string;
+  onKeyDown?: KeyboardEventHandler<HTMLElement>;
+}) {
   return (
     <section
       aria-label={label}
+      onKeyDown={onKeyDown}
       data-code-scroll-surface=""
       className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     >

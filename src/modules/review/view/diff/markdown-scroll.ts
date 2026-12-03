@@ -31,6 +31,51 @@ export function synchronizeMarkdownScroll(container: HTMLElement) {
     }
   }
   const changes = [...groups].sort(([left], [right]) => left - right).map(([, blocks]) => blocks);
+  const revertButtons = Array.from(
+    container.querySelectorAll<HTMLButtonElement>('[data-markdown-revert]'),
+  );
+  const sourceBlocks = revertButtons.length
+    ? Array.from(after.querySelectorAll<HTMLElement>('[data-markdown-source]'), (block) => ({
+        block,
+        line: Number(block.dataset.markdownSource!.split(':')[0]),
+      }))
+    : [];
+  const reverts = revertButtons.map((button) => {
+    const [left, right] = groups.get(Number(button.dataset.markdownRevert)) ?? [];
+    const changed = right ?? left;
+    if (changed) return { button, block: changed, atEnd: false };
+    const nearby = sourceBlocks.find(({ line }) => line >= Number(button.dataset.markdownLine));
+    return {
+      button,
+      block: nearby?.block ?? after.firstElementChild,
+      atEnd: !nearby,
+    };
+  });
+  const positionReverts = () => {
+    if (!reverts.length) return;
+    const viewport = container.getBoundingClientRect();
+    const positions = reverts.map(({ button, block, atEnd }) => {
+      const bounds = block?.getBoundingClientRect();
+      const height = button.offsetHeight;
+      const visible = bounds && bounds.height > 0 && bounds.bottom > viewport.top;
+      return {
+        button,
+        height,
+        top: visible
+          ? Math.max(0, (atEnd ? bounds.bottom - height : bounds.top) - viewport.top)
+          : Infinity,
+      };
+    });
+    let bottom = 0;
+    for (const { button, height, top } of positions.sort((a, b) => a.top - b.top)) {
+      const y = Math.max(top, bottom);
+      const visible = y + height <= viewport.height;
+      button.style.visibility = visible ? 'visible' : 'hidden';
+      if (!visible) continue;
+      button.style.top = `${y}px`;
+      bottom = y + height;
+    }
+  };
   const scrollPane = (pane: HTMLElement, top: number) => {
     const previous = pane.scrollTop;
     pane.scrollTop = top;
@@ -59,6 +104,7 @@ export function synchronizeMarkdownScroll(container: HTMLElement) {
   const observer = new ResizeObserver(() => {
     positions = undefined;
     synchronizeCurrentPane?.();
+    positionReverts();
   });
 
   const synchronizers = panes.map((source, side) => {
@@ -94,14 +140,17 @@ export function synchronizeMarkdownScroll(container: HTMLElement) {
       () => {
         const expectedTop = expected.get(source);
         expected.delete(source);
-        if (source.scrollTop === expectedTop) return;
-        synchronizeCurrentPane = synchronize;
-        synchronize();
+        if (source.scrollTop !== expectedTop) {
+          synchronizeCurrentPane = synchronize;
+          synchronize();
+        }
+        positionReverts();
       },
       { passive: true, signal: listeners.signal },
     );
     return synchronize;
   });
+  positionReverts();
 
   return {
     jumpToChange(direction: ChangeDirection) {
@@ -144,6 +193,7 @@ export function synchronizeMarkdownScroll(container: HTMLElement) {
         synchronizeCurrentPane?.();
       }
       lastJump = { index, before: before.scrollTop, after: after.scrollTop };
+      positionReverts();
     },
     disconnect() {
       observer.disconnect();
