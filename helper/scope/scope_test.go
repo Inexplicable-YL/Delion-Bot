@@ -9,6 +9,26 @@ import (
 	"testing"
 )
 
+func TestRunResolvesSymlinkedPaths(t *testing.T) {
+	base := t.TempDir()
+	real := filepath.Join(base, "real")
+	if err := os.MkdirAll(real, 0700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(base, "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip(err)
+	}
+	response := Run(context.Background(), link, Request{Action: "write", Path: "note.txt", Content: "kept", Writable: true})
+	if response.Error != "" {
+		t.Fatalf("symlinked directory rejected: %q", response.Error)
+	}
+	stored, err := os.ReadFile(filepath.Join(real, "note.txt"))
+	if err != nil || string(stored) != "kept" {
+		t.Fatalf("content = %q, %v", stored, err)
+	}
+}
+
 func TestListMarksOnlyIncompleteListings(t *testing.T) {
 	root, err := os.OpenRoot(t.TempDir())
 	if err != nil {
