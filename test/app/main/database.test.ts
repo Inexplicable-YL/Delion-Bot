@@ -104,6 +104,14 @@ describe('current database format', () => {
     );
   });
 
+  it('refuses a database with migrations for a module this version does not know', () => {
+    freshRoot();
+    openDatabase([{ id: 'probe', schema: upgradedProbe }]);
+    closeDatabase();
+
+    expect(() => openDatabase([])).toThrow('数据库由更新版本的 Delion Bot 创建');
+  });
+
   it('preserves existing titles when adding temporary title tracking', () => {
     freshRoot();
     const db = openWorkspace();

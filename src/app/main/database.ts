@@ -84,6 +84,14 @@ function applySchemas(db: Database.Database, owners: Owner[]): void {
     module: string;
     name: string;
   }[];
+  const schemas = new Map(owners.map((schema) => [schema.owner, schema]));
+  if (
+    applied.some(
+      ({ module, name }) =>
+        name !== baseline && !Object.hasOwn(schemas.get(module)?.migrations ?? {}, name),
+    )
+  )
+    throw new Error('数据库由更新版本的 Delion Bot 创建，请升级到最新版本');
   const record = db.prepare(
     'INSERT INTO schema_migrations (module, name, applied_at) VALUES (?, ?, ?)',
   );
@@ -98,8 +106,6 @@ function applySchemas(db: Database.Database, owners: Owner[]): void {
         record.run(schema.owner, name, now);
       continue;
     }
-    if (done.some((name) => name !== baseline && !migrations.some(([known]) => known === name)))
-      throw new Error('数据库由更新版本的 Delion Bot 创建，请升级到最新版本');
     for (const [name, run] of migrations)
       if (!done.includes(name)) pending.push({ owner: schema.owner, name, run });
   }
