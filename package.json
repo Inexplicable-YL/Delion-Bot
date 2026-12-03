@@ -33,7 +33,7 @@
     "start": "electron .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint": "oxlint --deny-warnings src scripts test && node scripts/lint-styles.ts && node scripts/lint-tables.ts",
+    "lint": "oxlint --deny-warnings src scripts test && node scripts/lint-styles.ts && node scripts/lint-tables.ts && node scripts/lint-frames.ts",
     "lint:eslint": "eslint src scripts test --max-warnings 0",
     "lint:go": "node scripts/lint-go.ts",
     "check:names": "node scripts/check-file-names.ts",
