@@ -8,6 +8,7 @@ import {
 import { Button } from '../../../../ui/Button';
 import { showToast } from '../../../../ui/Toast';
 import type { TabId } from '../../../../core/protocol/workbench';
+import { parseRemoteNodeId, type DocumentContent } from '../../../workspace/contract';
 import { workspaceClient } from '../../../workspace/view';
 import { DownloadFileButton } from './DownloadFileButton';
 import {
@@ -18,7 +19,12 @@ import {
 import { documentFind } from '../find/FindBubble';
 import { findKeyOf, useFindStore } from '../find/find';
 import { MarkdownPreview, type MarkdownPreviewSelection } from '../render/MarkdownPreview';
-import { useDocumentHost, useMarkdownChangeRequest, type DocumentDraft } from './DocumentHost';
+import {
+  useDocumentHost,
+  useDocumentChangeRequest,
+  type DocumentDraft,
+  type QuoteDocumentSelection,
+} from './DocumentHost';
 import { DocumentToolbarBar } from './DocumentToolbarBar';
 import { parseDocumentTabId } from './tab-id';
 import { ReloadDraftButton } from './ReloadDraftButton';
@@ -39,11 +45,21 @@ import {
 } from '../edit/markdown-image-insert';
 import { Spinner } from '../../../../ui/Spinner';
 import { errorMessage } from '../../../../core/protocol/contract';
+import { HtmlPreview } from '../viewers/HtmlPreview';
+import { ImagePreview } from '../viewers/ImagePreview';
 
 const imageInsert = (entryId: string) =>
   markdownImageInsert((file) => saveMarkdownImage(entryId, file), markdownImageError);
 
-export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: string }) {
+export function EditorSurface({
+  tabId,
+  groupId,
+  initialContent,
+}: {
+  tabId: TabId;
+  groupId: string;
+  initialContent?: DocumentContent;
+}) {
   const target = parseDocumentTabId(tabId);
   const entryId = target && 'entryId' in target ? target.entryId : null;
   const host = useDocumentHost();
@@ -61,7 +77,7 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
   const [attachDraft] = useState(() => (element: HTMLElement | null) => {
     if (!element || entryId === null) return;
     void host
-      .acquire(entryId)
+      .acquire(entryId, false, initialContent)
       .catch((cause) => setFailure({ entryId, message: errorMessage(cause) }));
     const onFocus = () => {
       const current = useDocumentDrafts.getState().drafts[entryId];
@@ -80,18 +96,30 @@ export function EditorSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
         无效的文档标签：{tabId}
       </section>
     );
+  const editor = (onQuote?: QuoteDocumentSelection) =>
+    draft && (
+      <DocumentEditor
+        tabId={tabId}
+        groupId={groupId}
+        entryId={entryId}
+        draft={draft}
+        error={error}
+        onRetry={() => reload(entryId)}
+        onQuote={onQuote}
+        downloadable
+      />
+    );
+  const Chat = host.Chat;
   return (
     <div ref={attachDraft} className="contents">
       {draft ? (
-        <DocumentEditor
-          tabId={tabId}
-          groupId={groupId}
-          entryId={entryId}
-          draft={draft}
-          error={error}
-          onRetry={() => reload(entryId)}
-          downloadable
-        />
+        Chat && draft.content.text !== undefined && !draft.content.readOnly ? (
+          <Chat entryId={entryId} groupId={groupId}>
+            {editor}
+          </Chat>
+        ) : (
+          editor()
+        )
       ) : (
         <section className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-ui-body text-ink-2">
           {error ? (
@@ -122,6 +150,7 @@ export function DocumentEditor({
   onRetry,
   downloadable,
   snapshot = false,
+  onQuote,
 }: {
   tabId: TabId;
   groupId: string;
@@ -131,6 +160,7 @@ export function DocumentEditor({
   onRetry?: () => void;
   downloadable: boolean;
   snapshot?: boolean;
+  onQuote?: QuoteDocumentSelection;
 }) {
   const scrollKey = `${tabId}:${groupId}`;
   const host = useDocumentHost();
@@ -147,10 +177,10 @@ export function DocumentEditor({
   const findKey = findKeyOf(groupId, tabId);
   const findSession = useFindStore((state) => state.sessions[findKey]);
   const findSearch = useFindStore((state) => state.search);
-  const requestChange = useMarkdownChangeRequest(entryId, draft.text);
+  const requestChange = useDocumentChangeRequest(entryId, draft.text, onQuote);
   const resolveImage = (src: string) => (snapshot ? src : host.resolveImage(entryId, src));
 
-  if (draft.content.format !== 'markdown' && draft.content.format !== 'text')
+  if (draft.content.text === undefined)
     return (
       <section className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-ui-body text-ink-2">
         <p>“{draft.content.title}”不是 UTF-8 文本，或超过 50 MB，无法在应用内打开。</p>
@@ -171,36 +201,41 @@ export function DocumentEditor({
       </section>
     );
   const markdown = draft.content.format === 'markdown';
+  const html = draft.content.format === 'html';
+  const svg = draft.content.format === 'image';
+  const hasPreview = markdown || html || svg;
+  const canInsertImage = markdown && !readOnly && !parseRemoteNodeId(entryId);
   const retryRead = () => {
     setSelection(null);
     previewHistory.clear();
     onRetry?.();
   };
 
-  const mode = savedMode ?? (markdown && draft.text.trim() ? 'live' : 'source');
-  const preview = markdown && mode === 'live';
+  const mode = savedMode ?? (hasPreview && draft.text.trim() ? 'live' : 'source');
+  const preview = hasPreview && mode === 'live';
   const previewScrollKey = `${scrollKey}:preview`;
   const changePreview = (next: string) => {
     if (savedMode === undefined) rememberDocumentMode(modeKey, 'live');
     previewHistory.change(next);
   };
-  const liveFind = preview
-    ? documentFind(findKey, findSession, findSearch, draft.text, {
-        selection: () =>
-          selection ? { from: selection.start, to: selection.end } : { from: 0, to: 0 },
-        replace: readOnly
-          ? undefined
-          : (changes) =>
-              changePreview(
-                changes
-                  .map(
-                    (change, index) =>
-                      draft.text.slice(changes[index - 1]?.to ?? 0, change.from) + change.insert,
-                  )
-                  .join('') + draft.text.slice(changes.at(-1)!.to),
-              ),
-      })
-    : undefined;
+  const liveFind =
+    markdown && preview
+      ? documentFind(findKey, findSession, findSearch, draft.text, {
+          selection: () =>
+            selection ? { from: selection.start, to: selection.end } : { from: 0, to: 0 },
+          replace: readOnly
+            ? undefined
+            : (changes) =>
+                changePreview(
+                  changes
+                    .map(
+                      (change, index) =>
+                        draft.text.slice(changes[index - 1]?.to ?? 0, change.from) + change.insert,
+                    )
+                    .join('') + draft.text.slice(changes.at(-1)!.to),
+                ),
+        })
+      : undefined;
   const liveMatch = liveFind?.resolved?.matches[liveFind.resolved.current];
   const previewControls = (
     <>
@@ -246,14 +281,14 @@ export function DocumentEditor({
         controls={markdown || !readOnly ? controls : undefined}
         mode={mode}
         onModeChange={
-          markdown
+          hasPreview
             ? (next) => {
                 setSelection(null);
                 rememberDocumentMode(modeKey, next);
               }
             : undefined
         }
-        previewLabel="预览 Markdown"
+        previewLabel={markdown ? '预览 Markdown' : html ? '返回安全预览' : '预览图片'}
         actions={
           markdown ? (
             <ExportMenu
@@ -309,37 +344,54 @@ export function DocumentEditor({
     <section
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       aria-label={`文件：${draft.content.title}`}
-      onKeyDown={preview ? previewHistory.onKeyDown : undefined}
+      onKeyDown={markdown && preview ? previewHistory.onKeyDown : undefined}
     >
       {preview ? (
         <>
-          {toolbar(previewControls, liveFind?.toolbar)}
-          <Suspense
-            fallback={
-              <div role="status" className="grid flex-1 place-items-center">
-                <Spinner />
-              </div>
-            }
-          >
-            <MarkdownPreview
+          {toolbar(markdown ? previewControls : undefined, liveFind?.toolbar)}
+          {html ? (
+            <HtmlPreview
+              entryId={entryId}
+              title={draft.content.title}
               text={draft.text}
-              resolveImage={resolveImage}
               initialScroll={() => documentScrollOf(previewScrollKey)}
               onScroll={(top) => rememberDocumentScroll(previewScrollKey, top)}
-              findMatch={
-                liveMatch && {
-                  start: liveMatch.from,
-                  end: liveMatch.to,
-                  reveal: liveFind!.resolved!.reveal,
-                }
-              }
-              onChange={readOnly ? undefined : changePreview}
-              onSelection={setSelection}
-              editorRef={previewHistory.editor}
-              entryId={entryId}
-              onRequestChange={requestChange}
             />
-          </Suspense>
+          ) : svg ? (
+            <ImagePreview
+              key={draft.content.truncated ? draft.content.revision : draft.text}
+              bytes={draft.content.bytes ?? new TextEncoder().encode(draft.text)}
+              mime={draft.content.mime}
+              title={draft.content.title}
+            />
+          ) : (
+            <Suspense
+              fallback={
+                <div role="status" className="grid flex-1 place-items-center">
+                  <Spinner />
+                </div>
+              }
+            >
+              <MarkdownPreview
+                text={draft.text}
+                resolveImage={resolveImage}
+                initialScroll={() => documentScrollOf(previewScrollKey)}
+                onScroll={(top) => rememberDocumentScroll(previewScrollKey, top)}
+                findMatch={
+                  liveMatch && {
+                    start: liveMatch.from,
+                    end: liveMatch.to,
+                    reveal: liveFind!.resolved!.reveal,
+                  }
+                }
+                onChange={readOnly ? undefined : changePreview}
+                onSelection={setSelection}
+                editorRef={previewHistory.editor}
+                entryId={canInsertImage ? entryId : undefined}
+                onRequestChange={requestChange}
+              />
+            </Suspense>
+          )}
         </>
       ) : (
         <MarkdownEditor
@@ -351,7 +403,8 @@ export function DocumentEditor({
           findKey={findKey}
           initialScroll={() => documentScrollOf(scrollKey)}
           readOnly={readOnly}
-          extensions={markdown && !readOnly ? [imageInsert(entryId)] : []}
+          extensions={canInsertImage ? [imageInsert(entryId)] : []}
+          onRequestChange={readOnly && !snapshot ? undefined : requestChange}
           onChange={(...change) => {
             if (markdown && savedMode === undefined) rememberDocumentMode(modeKey, 'source');
             if (previewHistory.canUndo || previewHistory.canRedo) previewHistory.clear();

@@ -1,10 +1,6 @@
 import { Suspense, useRef, useState, type DragEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { GroupNode, TabId } from '../../../core/protocol/workbench';
-import { formatByName } from '../../../core/protocol/files';
-import { ChatTab } from '../../../modules/chat/view';
-import { parseDocumentTabId } from '../../../modules/document/view';
-import { chatStorageSessionId, useWorkspaceStore } from '../../../modules/workspace/view';
 import { ErrorBoundary } from '../shell/ErrorBoundary';
 import { cn } from '../../../ui/cn';
 import { GroupEmptyState } from './GroupEmptyState';
@@ -47,16 +43,6 @@ const dropPreviewClass: Record<EdgeZone | 'center', string> = {
 
 export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: () => void }) {
   const active = group.active;
-  const entryId = active && parseDocumentTabId(active)?.entryId;
-  const fillsWorkbench = useWorkbenchLayout(
-    (s) => s.maximized === group.id || s.root.type === 'group',
-  );
-  const floatingSessionId = useWorkspaceStore(({ workspace: { directory, entries } }) => {
-    if (!fillsWorkbench || !entryId || !directory) return null;
-    const entry = entries.find((item) => item.id === entryId);
-    if (formatByName(entry?.name ?? entryId) !== 'markdown') return null;
-    return chatStorageSessionId(directory, entry?.path ?? entryId);
-  });
   const unfocused = useWorkbenchLayout((s) => s.maximized === null && s.focus !== group.id);
   const revealAnchor = useWorkbenchLayout(
     (s) => (s.maximized ?? walkGroups(s.root)[0]?.id ?? null) === group.id,
@@ -171,12 +157,6 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
           </div>
         ) : (
           <GroupEmptyState onNewChat={onNewChat} />
-        )}
-
-        {floatingSessionId && (
-          <ErrorBoundary key={active} title="悬浮对话遇到错误">
-            <ChatTab tabId={`chat:${floatingSessionId}`} groupId={group.id} floating />
-          </ErrorBoundary>
         )}
 
         <div

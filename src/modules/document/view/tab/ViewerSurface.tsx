@@ -1,29 +1,12 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
-
-import { Button } from '../../../../ui/Button';
-import { Card } from '../../../../ui/Card';
-import { type DocumentFind, type DocumentMode } from '../../../../ui/DocumentToolbar';
-import { FrameView } from '../../../../ui/FrameView';
-import { useRootFontSize } from '../../../../ui/root-font-size';
-import { sanitizeHtml, sanitizeHtmlWithAssets } from '../render/sanitize-html';
-import { showToast } from '../../../../ui/Toast';
+import type { DocumentFind } from '../../../../ui/DocumentToolbar';
 import type { TabId } from '../../../../core/protocol/workbench';
 import { DownloadFileButton } from './DownloadFileButton';
-import { CodeViewer } from '../viewers/CodeViewer';
-import { findKeyOf } from '../find/find';
 import { useDocumentHost, type LoadedDocument } from './DocumentHost';
 import { OfficeExportBanner, OfficePromptCard } from '../viewers/OfficePrompt';
-import {
-  documentScrollOf,
-  rememberDocumentMode,
-  rememberDocumentScroll,
-  useDocumentView,
-} from './view-state';
+import { documentScrollOf, rememberDocumentScroll } from './view-state';
 import { DocumentToolbarBar } from './DocumentToolbarBar';
 import { parseDocumentTabId } from './tab-id';
-import { Spinner } from '../../../../ui/Spinner';
-import { errorMessage } from '../../../../core/protocol/contract';
 import { ImagePreview } from '../viewers/ImagePreview';
 
 const PdfReader = lazy(() =>
@@ -35,103 +18,34 @@ const DocxPreview = lazy(() =>
 const SheetPreview = lazy(() =>
   import('../viewers/SheetPreview').then((module) => ({ default: module.SheetPreview })),
 );
-export type ViewerBranch = 'html' | 'pdf' | 'image' | 'docx' | 'xlsx' | 'pptx' | 'text' | 'binary';
-
-function viewerBranchOf(doc: LoadedDocument): ViewerBranch {
-  const { format } = doc.content;
-  if (
-    format === 'html' ||
-    format === 'pdf' ||
-    format === 'image' ||
-    format === 'docx' ||
-    format === 'xlsx' ||
-    format === 'pptx' ||
-    format === 'binary'
-  )
-    return format;
-  return 'text';
-}
-
-export function ViewerSurface({ tabId, groupId }: { tabId: TabId; groupId: string }) {
+export function ViewerSurface({
+  tabId,
+  groupId,
+  doc,
+  onRefresh,
+}: {
+  tabId: TabId;
+  groupId: string;
+  doc: LoadedDocument;
+  onRefresh: () => void;
+}) {
   const host = useDocumentHost();
-  const rootSize = useRootFontSize();
-  const target = parseDocumentTabId(tabId);
-  const entryId = target && 'entryId' in target ? target.entryId : null;
-  const htmlMode = useDocumentView((state) => state.modes[tabId] ?? 'live');
-  const query = useQuery({
-    queryKey: ['preview', tabId, rootSize],
-    queryFn: async () => {
-      const doc = await host.loadDocument(tabId);
-      if (doc.content.format !== 'html') return { doc, html: '' };
-      const readAsset = host.readHtmlAsset;
-      const html =
-        target && 'entryId' in target && readAsset
-          ? await sanitizeHtmlWithAssets(doc.content.text, rootSize, (path) =>
-              readAsset(target.entryId, path),
-            )
-          : sanitizeHtml(doc.content.text, '', rootSize, 'auto');
-      return { doc, html };
-    },
-    enabled: target !== null,
-    gcTime: 0,
-  });
-  const doc = query.data?.doc;
-  const error = query.isError && !doc && !query.isFetching ? errorMessage(query.error) : null;
+  const entryId = parseDocumentTabId(tabId)?.entryId ?? null;
   const scrollKey = `${tabId}:${groupId}`;
   const initialScroll = () => documentScrollOf(scrollKey);
   const onScroll = (top: number) => rememberDocumentScroll(scrollKey, top);
-  const sourceScrollKey = `${scrollKey}:source`;
-
-  const load = () =>
-    void query.refetch().then((result) => {
-      if (result.isError && result.data)
-        showToast({
-          variant: 'error',
-          title: '重新读取文件失败',
-          description: errorMessage(result.error),
-        });
-    });
-
-  const watchesDisk = doc?.watchesDisk === true;
   const watchDisk = (element: HTMLElement | null) => {
-    if (!element || !watchesDisk) return;
-    const onFocus = () => load();
-    window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
+    if (!element || !doc.watchesDisk) return;
+    window.addEventListener('focus', onRefresh);
+    return () => window.removeEventListener('focus', onRefresh);
   };
 
-  const content = doc?.content;
-  if (!target)
-    return (
-      <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-ui-body text-ink-2">
-        无效的文档标签：{tabId}
-      </div>
-    );
-  if (!doc || !content)
-    return (
-      <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-ui-body text-ink-2">
-        {error ? (
-          <div role="alert" className="min-w-0">
-            <p className="break-words">{error}</p>
-            <Button variant="ghost" onClick={() => load()}>
-              重试
-            </Button>
-          </div>
-        ) : (
-          <>
-            <Spinner className="mr-2" />
-            正在打开…
-          </>
-        )}
-      </div>
-    );
-
-  const branch = viewerBranchOf(doc);
+  const { content } = doc;
+  const branch = content.format;
   const exported = content.office?.export;
   const bytes = content.bytes;
-  const openLink = (url: string) => host.openLink(url);
   const onOfficeRefresh = () => {
-    load();
+    onRefresh();
     host.onExported?.(tabId);
   };
   const toolbar = (controls?: ReactNode, find?: DocumentFind) => (
@@ -139,26 +53,13 @@ export function ViewerSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
       content={content}
       entryId={entryId}
       find={find}
-      {...(branch === 'html' && {
-        mode: htmlMode,
-        onModeChange: (mode: DocumentMode) => rememberDocumentMode(tabId, mode),
-        previewLabel: '返回安全预览',
-      })}
       controls={controls}
       actions={entryId ? <DownloadFileButton entryId={entryId} /> : undefined}
     />
   );
-  const codeSource = branch === 'text' || (branch === 'html' && htmlMode === 'source');
   const viewerOwnsToolbar =
-    codeSource ||
     ((branch === 'pdf' || branch === 'docx' || branch === 'xlsx') && !!content.previewUrl) ||
     (branch === 'pptx' && !!exported?.previewUrl);
-  const findKey = findKeyOf(groupId, tabId);
-  const truncatedNotice = (
-    <p className="shrink-0 border-b px-4 py-2 text-ui-subhead text-ink-2">
-      文件超过 1 MB，这里只显示开头部分。
-    </p>
-  );
 
   return (
     <section
@@ -168,27 +69,6 @@ export function ViewerSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
       aria-label={`文档：${content.title}`}
     >
       {!viewerOwnsToolbar && toolbar()}
-      {branch === 'html' && htmlMode === 'source' && (
-        <CodeViewer
-          value={content.text ?? ''}
-          filename={content.title}
-          initialScroll={() => documentScrollOf(sourceScrollKey)}
-          onScroll={(top) => rememberDocumentScroll(sourceScrollKey, top)}
-          findKey={findKey}
-          toolbar={(find) => toolbar(undefined, find)}
-        />
-      )}
-      {branch === 'html' && htmlMode === 'live' && (
-        <Card className="min-h-0 flex-1">
-          <FrameView
-            title={content.title}
-            html={query.data?.html}
-            initialScroll={initialScroll}
-            onScroll={onScroll}
-            onLink={openLink}
-          />
-        </Card>
-      )}
       {branch === 'pdf' &&
         (content.previewUrl ? (
           <Suspense fallback={<p className="p-4 text-ui-body text-ink-2">正在加载阅读器…</p>}>
@@ -257,22 +137,6 @@ export function ViewerSurface({ tabId, groupId }: { tabId: TabId; groupId: strin
         <p className="p-6 text-ui-body text-ink-2">
           这个文件不是 UTF-8 文本或体积过大，无法内嵌预览，请下载文件或用默认程序打开。
         </p>
-      )}
-      {content.truncated && branch === 'html' && truncatedNotice}
-      {branch === 'text' && (
-        <CodeViewer
-          value={content.text ?? ''}
-          filename={content.title}
-          initialScroll={initialScroll}
-          onScroll={onScroll}
-          findKey={findKey}
-          toolbar={(find) => (
-            <>
-              {toolbar(undefined, find)}
-              {content.truncated && truncatedNotice}
-            </>
-          )}
-        />
       )}
     </section>
   );

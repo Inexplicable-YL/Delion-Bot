@@ -51,6 +51,7 @@ import { useExplorerVisible } from './ExplorerState';
 import { opensInApp } from '../../views';
 import { storageJoin, workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { errorMessage } from '../../../core/protocol/contract';
+import { DocumentChat } from './DocumentChat';
 
 function tabDocumentKey(tabId: TabId | null): string | null {
   if (!tabId) return null;
@@ -151,7 +152,8 @@ const editorHost: Omit<
       '/';
     return remoteAssetUrl(remote.projectId, root, remote.path, src);
   },
-  acquire: (key, force) => useDocumentDrafts.getState().acquire(key, force),
+  acquire: (key, force, initialContent) =>
+    useDocumentDrafts.getState().acquire(key, force, initialContent),
   release: (key) => useDocumentDrafts.getState().release(key),
   edit: (key, value, undoRedo) => {
     useWorkbenchLayout.getState().keepTab(`document:${key}`);
@@ -270,6 +272,7 @@ export function WorkbenchShell() {
     },
     navigate: (target) => useNavigationStore.getState().navigate(target),
     quoteToChat: appendChatComment,
+    Chat: DocumentChat,
     onExported: () => {
       void useWorkspaceStore
         .getState()

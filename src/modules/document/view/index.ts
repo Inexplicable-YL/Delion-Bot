@@ -8,9 +8,10 @@ export { documentClient, onDocumentEvent } from './client';
 export {
   DocumentHostProvider,
   useDocumentImageResolver,
-  useMarkdownChangeRequest,
+  useDocumentChangeRequest,
   type DocumentHost,
   type LoadedDocument,
+  type QuoteDocumentSelection,
 } from './tab/DocumentHost';
 export { useDocumentDrafts } from './edit/drafts';
 export { useEditorSettings } from './viewers/editor-settings';

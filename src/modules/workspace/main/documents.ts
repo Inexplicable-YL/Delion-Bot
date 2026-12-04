@@ -114,18 +114,24 @@ export async function readWorkspaceEntry(id: string): Promise<DocumentContent> {
   const format = localFileFormat(path);
   const stats = statSync(path);
   const version = `${stats.mtimeMs}-${stats.size}`;
-  if (format === 'markdown' || format === 'text') {
-    const read = readLocalText(path, format);
-    if (read.kind === 'binary') return { title: item.name, format: 'binary', revision: version };
-    const readOnly = read.readOnly || isChatUploadPath(hostPorts().paths.storage(), path);
-    return {
-      title: item.name,
-      format: isHtmlFile(path) ? 'html' : read.format,
-      text: read.text,
-      readOnly: readOnly || undefined,
-      truncated: read.truncated || undefined,
-      revision: read.readOnly ? version : textRevision(read.text),
-    };
+  const mime = imageMimeOf(path);
+  const svg = mime === 'image/svg+xml';
+  if (format === 'markdown' || format === 'text' || svg) {
+    const read = readLocalText(path, format === 'markdown' ? 'markdown' : 'text');
+    if (read.kind === 'text') {
+      const readOnly = read.readOnly || isChatUploadPath(hostPorts().paths.storage(), path);
+      return {
+        title: item.name,
+        format: svg ? 'image' : isHtmlFile(path) ? 'html' : read.format,
+        mime,
+        text: read.text,
+        bytes: svg && read.truncated ? readImage(path) : undefined,
+        readOnly: readOnly || undefined,
+        truncated: read.truncated || undefined,
+        revision: read.readOnly ? version : textRevision(read.text),
+      };
+    }
+    if (!svg) return { title: item.name, format: 'binary', revision: version };
   }
   if (format === 'binary') return { title: item.name, format, revision: version };
   if (streamedFormats.has(format)) {
@@ -148,7 +154,7 @@ export async function readWorkspaceEntry(id: string): Promise<DocumentContent> {
     title: item.name,
     format,
     bytes: readImage(path),
-    mime: imageMimeOf(path),
+    mime,
     revision: version,
   };
 }
@@ -175,7 +181,12 @@ export function saveWorkspaceNote(
   const path = entryLocalPath(item);
   assertEditable(path);
   const format = localFileFormat(path);
-  if (format !== 'markdown' && format !== 'text') throw new Error('只有文本文件可以编辑');
+  if (
+    format !== 'markdown' &&
+    format !== 'text' &&
+    !(imageMimeOf(path) === 'image/svg+xml' && readLocalText(path, 'text').kind === 'text')
+  )
+    throw new Error('只有文本文件可以编辑');
   const next = userFileWrite(
     [path],
     () => writeLocalText(path, text, revision),

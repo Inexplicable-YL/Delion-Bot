@@ -70,10 +70,12 @@ function parseChatTabId(tabId: string): string | null {
 export function ChatTab({
   tabId,
   floating = false,
+  reveal,
 }: {
   tabId: TabId;
   groupId: string;
   floating?: boolean;
+  reveal?: ChatComment;
 }) {
   const sessionId = parseChatTabId(tabId);
   const source = useChatTabSource();
@@ -94,6 +96,7 @@ export function ChatTab({
       key={sessionId}
       active={sessionId}
       floating={floating}
+      reveal={reveal}
       onSaveNote={source.onSaveNote}
       projectId={projectId}
       referenceSource={referenceSource}
@@ -242,12 +245,14 @@ function useReferenceOptions(files: ReferenceEntry[], chat: WorkspaceChat | null
 function ChatSessionView({
   active,
   floating,
+  reveal,
   projectId,
   referenceSource,
   onSaveNote,
 }: {
   active: string;
   floating: boolean;
+  reveal?: ChatComment;
   projectId: string | null;
   referenceSource?: ReferenceSource;
   onSaveNote?: (text: string) => void;
@@ -272,6 +277,11 @@ function ChatSessionView({
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [floatingMode, setFloatingMode] = useState<'compact' | 'expanded' | 'minimized'>('compact');
+  const [lastReveal, setLastReveal] = useState(reveal);
+  if (reveal !== lastReveal) {
+    setLastReveal(reveal);
+    if (reveal && floatingMode === 'minimized') setFloatingMode('compact');
+  }
   const bubbleRef = useRef<HTMLButtonElement>(null);
   const sessionTitle = useSessionTitle(floating ? active : null);
   const floatingExpanded = floatingMode === 'expanded';

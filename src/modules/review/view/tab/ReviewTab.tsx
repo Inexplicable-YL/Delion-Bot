@@ -49,7 +49,7 @@ import {
   useDocumentDrafts,
   useDocumentImageResolver,
   useFindStore,
-  useMarkdownChangeRequest,
+  useDocumentChangeRequest,
   useMarkdownPreviewHistory,
 } from '../../../document/view';
 import {
@@ -563,7 +563,7 @@ function DiffReview({
   };
 
   const after = file ? file.text : detail.after;
-  const requestChange = useMarkdownChangeRequest(entryId, after ?? detail.before ?? '');
+  const requestChange = useDocumentChangeRequest(entryId, after ?? detail.before ?? '');
   const previewHistory = useMarkdownPreviewHistory(after ?? '', file?.onChange, file?.onSave);
   const textDiff = detail.textDiff && (detail.before !== null || after !== null);
   const diffStyle = layout === 'auto' ? (width >= SPLIT_MIN_WIDTH ? 'split' : 'unified') : layout;

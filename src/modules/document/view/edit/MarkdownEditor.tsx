@@ -45,6 +45,8 @@ import {
   type DocumentFind,
 } from '../../../../ui/DocumentToolbar';
 import { showToast } from '../../../../ui/Toast';
+import { SelectionToolbar } from './SelectionToolbar';
+import type { MarkdownSelection } from '../render/markdown-source-map';
 
 const editorTheme = EditorView.theme({
   '&': {
@@ -122,14 +124,33 @@ type EditorHandlers = {
 type EditorSnapshot = {
   canUndo: boolean;
   canRedo: boolean;
+  selection: { view: EditorView; from: number; to: number } | null;
 };
 
 function snapshotOf(view: EditorView): EditorSnapshot {
   const { state } = view;
+  const { from, to } = state.selection.main;
   return {
     canUndo: undoDepth(state) > 0,
     canRedo: redoDepth(state) > 0,
+    selection:
+      view.hasFocus && from < to && state.doc.sliceString(from, to).trim()
+        ? { view, from, to }
+        : null,
   };
+}
+
+function selectionBounds({ view, from, to }: NonNullable<EditorSnapshot['selection']>): DOMRect {
+  const visible = view.visibleRanges;
+  const first = visible.find((range) => range.to > from);
+  const last = visible.findLast((range) => range.from < to);
+  if (!first || !last || first.from >= to) return new DOMRect(-1, -1);
+  const start = view.domAtPos(Math.max(from, first.from), 1);
+  const end = view.domAtPos(Math.min(to, last.to), -1);
+  const range = view.dom.ownerDocument.createRange();
+  range.setStart(start.node, start.offset);
+  range.setEnd(end.node, end.offset);
+  return range.getBoundingClientRect();
 }
 
 type EditorSession = { state: EditorState; scrollTop: number };
@@ -179,6 +200,7 @@ export function MarkdownEditor({
   alwaysWrap = false,
   toolbar,
   findKey,
+  onRequestChange,
 }: {
   value: string;
   filename?: string;
@@ -196,6 +218,7 @@ export function MarkdownEditor({
   alwaysWrap?: boolean;
   toolbar?: (controls: ReactNode, find: DocumentFind | undefined) => ReactNode;
   findKey?: string;
+  onRequestChange?: (selection: MarkdownSelection) => void;
 }) {
   const scrollbarRef = useRef<HTMLDivElement | null>(null);
   const editor = useRef<{
@@ -434,6 +457,7 @@ export function MarkdownEditor({
         showToast({ variant: 'error', title: '复制失败', description: errorMessage(cause) }),
       );
   };
+  const selection = snapshot?.selection;
   return (
     <div
       ref={syncEditor}
@@ -469,6 +493,24 @@ export function MarkdownEditor({
         find ? find.toolbar : undefined,
       )}
       <div ref={attachEditor} className="min-h-0 w-full flex-1 overflow-hidden" />
+      {selection && onRequestChange && (
+        <SelectionToolbar
+          anchor={{
+            current: { getBoundingClientRect: () => selectionBounds(selection) },
+          }}
+          visible
+          onRequestChange={() => {
+            const {
+              view: { state },
+              from,
+              to,
+            } = selection;
+            const start = state.sliceDoc(0, from).length;
+            onRequestChange({ start, end: start + state.sliceDoc(from, to).length });
+            setSnapshot((previous) => previous && { ...previous, selection: null });
+          }}
+        />
+      )}
     </div>
   );
 }

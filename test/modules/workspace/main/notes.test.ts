@@ -325,12 +325,16 @@ describe('按内容判定格式（无扩展名白名单）', () => {
     expect(() => saveWorkspaceNote(big, 'x', content.revision!)).toThrow('只能只读查看');
   });
 
-  it('serves HTML as document text for the preview renderer', async () => {
-    const text = '<p>Report</p>';
-    expect(await readWorkspaceEntry(write('Report.HTML', text))).toMatchObject({
-      format: 'html',
-      text,
-    });
+  it.each([
+    ['Report.HTML', 'html', '<p>Report</p>'],
+    ['logo.svg', 'image', '<svg xmlns="http://www.w3.org/2000/svg"/>'],
+  ])('preserves the preview format and can save the source of %s', async (name, format, text) => {
+    const path = write(name, text);
+    const content = await readWorkspaceEntry(path);
+    expect(content).toMatchObject({ format, text });
+    const edited = text + '\n';
+    const revision = saveWorkspaceNote(path, edited, content.revision!);
+    expect(await readWorkspaceEntry(path)).toMatchObject({ format, text: edited, revision });
   });
 
   it('loads HTML assets from the document folder and rejects paths outside it', async () => {

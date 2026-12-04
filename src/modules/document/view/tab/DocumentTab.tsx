@@ -1,17 +1,57 @@
+import { useQuery } from '@tanstack/react-query';
+import { errorMessage } from '../../../../core/protocol/contract';
 import type { TabId } from '../../../../core/protocol/workbench';
-import { useWorkspaceStore } from '../../../workspace/view';
+import { Button } from '../../../../ui/Button';
+import { Spinner } from '../../../../ui/Spinner';
+import { showToast } from '../../../../ui/Toast';
+import { useDocumentDrafts } from '../edit/drafts';
+import { useDocumentHost } from './DocumentHost';
 import { EditorSurface } from './EditorSurface';
 import { ViewerSurface } from './ViewerSurface';
-import { documentSurfaceOf, parseDocumentTabId } from './tab-id';
+import { parseDocumentTabId } from './tab-id';
 
 export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
-  const entries = useWorkspaceStore((state) => state.workspace.entries);
-  const target = parseDocumentTabId(tabId);
-  const key = target && 'entryId' in target ? target.entryId : null;
-  if (key === null) return <ViewerSurface tabId={tabId} groupId={groupId} />;
-  return documentSurfaceOf(key, entries) === 'editor' ? (
-    <EditorSurface tabId={tabId} groupId={groupId} />
-  ) : (
-    <ViewerSurface tabId={tabId} groupId={groupId} />
+  const host = useDocumentHost();
+  const entryId = parseDocumentTabId(tabId)?.entryId;
+  const hasDraft = useDocumentDrafts((state) => !!(entryId && state.drafts[entryId]));
+  const query = useQuery({
+    queryKey: ['preview', tabId],
+    queryFn: () => host.loadDocument(tabId),
+    networkMode: 'always',
+    enabled: !!entryId && !hasDraft,
+    refetchOnWindowFocus: false,
+    gcTime: 0,
+  });
+  const retry = () =>
+    void query.refetch().then((result) => {
+      if (result.isError && result.data)
+        showToast({
+          variant: 'error',
+          title: '重新读取文件失败',
+          description: errorMessage(result.error),
+        });
+    });
+  const doc = query.data;
+  if (hasDraft || doc?.content.text !== undefined)
+    return <EditorSurface tabId={tabId} groupId={groupId} initialContent={doc?.content} />;
+  if (doc) return <ViewerSurface tabId={tabId} groupId={groupId} doc={doc} onRefresh={retry} />;
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-ui-body text-ink-2">
+      {!entryId ? (
+        <>无效的文档标签：{tabId}</>
+      ) : query.isError && !query.isFetching ? (
+        <div role="alert" className="min-w-0">
+          <p className="break-words">{errorMessage(query.error)}</p>
+          <Button variant="ghost" onClick={retry}>
+            重试
+          </Button>
+        </div>
+      ) : (
+        <>
+          <Spinner className="mr-2" />
+          正在打开…
+        </>
+      )}
+    </div>
   );
 }

@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { defineModule } from '../../app/module';
 import { helperSession, helperStates, onHelperState, retryHelper } from '../../core/remote/helper';
 import { onRemoteChange } from '../../core/remote/events';
@@ -18,7 +19,7 @@ import {
   saveRemote,
   targetOf,
 } from './main/api';
-import { readRemoteDocument } from './main/documents';
+import { readRemoteDocument, saveRemoteDocument } from './main/documents';
 import { importRemoteProject } from './main/projects';
 import {
   downloadRemote,
@@ -75,6 +76,17 @@ export const remotesModule = defineModule({
     readDocument: ({ projectId, path }) => {
       const { target, root } = remoteTargetOf(projectId);
       return readRemoteDocument(projectId, target, remotePathIn(root, path));
+    },
+    saveDocument: ({ projectId, path, text, revision }) => {
+      const { target, root } = remoteTargetOf(projectId);
+      return saveRemoteDocument(
+        projectId,
+        target,
+        root,
+        remotePathIn(root, posix.normalize(path)),
+        text,
+        revision,
+      );
     },
     downloadFile: ({ projectId, path }) => downloadRemote(projectId, path),
     openFile: ({ projectId, path }) => openRemote(projectId, path),

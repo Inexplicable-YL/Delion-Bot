@@ -60,6 +60,7 @@ export function SheetPreview({
   const [zoom, setZoom] = useState(1);
   const workbook = useQuery({
     queryKey: ['preview', 'sheet', url],
+    networkMode: 'always',
     queryFn: async ({ signal }): Promise<SheetTab[]> => {
       const response = await fetch(url, { signal });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);

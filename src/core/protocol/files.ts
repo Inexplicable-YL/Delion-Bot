@@ -74,11 +74,6 @@ export function isTextContent(head: Uint8Array, truncated = false): boolean {
   }
 }
 
-export function opensInEditor(name: string): boolean {
-  const format = formatByName(name);
-  return format === 'markdown' || (format === null && !isHtmlFile(name));
-}
-
 export function fileFormatOf(name: string, head: Uint8Array, truncated = false): FileFormat {
   return formatByName(name) ?? (isTextContent(head, truncated) ? 'text' : 'binary');
 }

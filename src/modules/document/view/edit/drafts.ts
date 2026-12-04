@@ -1,6 +1,11 @@
 import { create } from 'zustand';
-import { relocateWorkspacePath } from '../../../workspace/contract';
+import {
+  parseRemoteNodeId,
+  relocateWorkspacePath,
+  type DocumentContent,
+} from '../../../workspace/contract';
 import { useWorkspaceStore } from '../../../workspace/view';
+import { remotesClient } from '../../../remotes/view';
 import { documentClient } from '../client';
 import { readDocument } from '../tab/document-content';
 import type { DocumentDraft } from '../tab/DocumentHost';
@@ -8,7 +13,7 @@ import { errorMessage } from '../../../../core/protocol/contract';
 
 type Store = {
   drafts: Record<string, DocumentDraft>;
-  acquire: (key: string, force?: boolean) => Promise<void>;
+  acquire: (key: string, force?: boolean, initialContent?: DocumentContent) => Promise<void>;
   release: (key: string) => Promise<boolean>;
   edit: (key: string, text: string, undoRedo?: true) => void;
   save: (key: string) => Promise<boolean>;
@@ -57,7 +62,7 @@ export const useDocumentDrafts = create<Store>((set, get) => {
       }
       set({ drafts });
     },
-    acquire: async (key, force = false) => {
+    acquire: async (key, force = false, initialContent) => {
       if (!force) setHandle('refcounts', key, (get().refcounts[key] ?? 0) + 1);
       if (!window.delionBot || (!force && get().drafts[key])) return;
       if (force && get().drafts[key]?.saving) {
@@ -67,11 +72,7 @@ export const useDocumentDrafts = create<Store>((set, get) => {
       const pending = get().loading[key];
       if (pending) return pending;
       const started = get().drafts[key];
-      const work = (async () => {
-        const { content } = await readDocument(
-          { entryId: key },
-          useWorkspaceStore.getState().workspace.entries,
-        );
+      const loadDraft = (content: DocumentContent) => {
         const current = get().drafts[key];
         if (
           started &&
@@ -93,7 +94,14 @@ export const useDocumentDrafts = create<Store>((set, get) => {
             },
           },
         }));
-      })().finally(() => setHandle('loading', key, undefined));
+      };
+      if (initialContent) {
+        loadDraft(initialContent);
+        return;
+      }
+      const work = readDocument({ entryId: key }, useWorkspaceStore.getState().workspace.entries)
+        .then(({ content }) => loadDraft(content))
+        .finally(() => setHandle('loading', key, undefined));
       setHandle('loading', key, work);
       return work;
     },
@@ -169,12 +177,19 @@ export const useDocumentDrafts = create<Store>((set, get) => {
               : s.drafts,
           }));
           try {
-            const revision = await documentClient.saveNote({
-              id: key,
-              text,
-              revision: draft.content.revision,
-              ...(draft.undoRedo && { undoRedo: draft.undoRedo }),
-            });
+            const remote = parseRemoteNodeId(key);
+            const revision = remote
+              ? await remotesClient.saveDocument({
+                  ...remote,
+                  text,
+                  revision: draft.content.revision,
+                })
+              : await documentClient.saveNote({
+                  id: key,
+                  text,
+                  revision: draft.content.revision,
+                  ...(draft.undoRedo && { undoRedo: draft.undoRedo }),
+                });
             set((s) => {
               const current = s.drafts[key];
               if (!current) return s;

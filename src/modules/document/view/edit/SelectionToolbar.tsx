@@ -60,10 +60,10 @@ export function SelectionToolbar({
   onRequestChange,
 }: {
   anchor: SelectionAnchor;
-  toolbarRef: Ref<HTMLDivElement>;
+  toolbarRef?: Ref<HTMLDivElement>;
   format?: SelectionFormat;
   visible: boolean;
-  run: (command?: (view: MarkdownFormatEditor) => void) => void;
+  run?: (command?: (view: MarkdownFormatEditor) => void) => void;
   onRequestChange?: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -109,21 +109,21 @@ export function SelectionToolbar({
                   label={format.link ? '取消链接' : '添加链接'}
                   aria-pressed={format.link}
                   disabled={!format.link && !format.singleLine}
-                  onClick={() => (format.link ? run(removeLink) : setLinkDraft(''))}
+                  onClick={() => (format.link ? run?.(removeLink) : setLinkDraft(''))}
                 >
                   <Link />
                 </DocumentToolbarButton>
                 <DocumentToolbarButton
                   label="粗体"
                   aria-pressed={format.bold}
-                  onClick={() => run((view) => toggleInline(view, 'StrongEmphasis'))}
+                  onClick={() => run?.((view) => toggleInline(view, 'StrongEmphasis'))}
                 >
                   <Bold />
                 </DocumentToolbarButton>
                 <DocumentToolbarButton
                   label="斜体"
                   aria-pressed={format.italic}
-                  onClick={() => run((view) => toggleInline(view, 'Emphasis'))}
+                  onClick={() => run?.((view) => toggleInline(view, 'Emphasis'))}
                 >
                   <Italic />
                 </DocumentToolbarButton>
@@ -140,13 +140,13 @@ export function SelectionToolbar({
                     className="w-44"
                     onCloseAutoFocus={(event) => {
                       event.preventDefault();
-                      run();
+                      run?.();
                     }}
                   >
                     {blockMenu.map((type) => (
                       <DropdownMenuItem
                         key={type}
-                        onSelect={() => run((view) => setBlockType(view, type))}
+                        onSelect={() => run?.((view) => setBlockType(view, type))}
                       >
                         {blockLabels[type]}
                         {format.block === type && <Check className="ml-auto text-ink" />}
@@ -164,7 +164,7 @@ export function SelectionToolbar({
               event.preventDefault();
               const url = linkDraft.trim();
               setLinkDraft(null);
-              run(url ? (view) => setLink(view, url) : undefined);
+              run?.(url ? (view) => setLink(view, url) : undefined);
             }}
           >
             <input
@@ -179,7 +179,7 @@ export function SelectionToolbar({
                 if (event.key !== 'Escape') return;
                 event.preventDefault();
                 setLinkDraft(null);
-                run();
+                run?.();
               }}
             />
             <IconButton

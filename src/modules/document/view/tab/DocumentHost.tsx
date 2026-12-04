@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
 import type { ChatComment } from '../../../../core/protocol/agent';
 import type { Navigate } from '../../../../app/module';
 import type { DocumentContent, ResourceRef } from '../../../workspace/contract';
@@ -22,9 +22,11 @@ export interface LoadedDocument {
   watchesDisk?: boolean;
 }
 
+export type QuoteDocumentSelection = (comment: ChatComment) => void;
+
 export interface DocumentHost {
   resolveImage(entryId: string, src: string): string;
-  acquire(entryId: string, force?: boolean): Promise<void>;
+  acquire(entryId: string, force?: boolean, initialContent?: DocumentContent): Promise<void>;
   edit(entryId: string, text: string, undoRedo?: true): void;
   save(entryId: string): Promise<boolean>;
   release(entryId: string): Promise<boolean>;
@@ -38,6 +40,11 @@ export interface DocumentHost {
   navigate: Navigate;
   onExported?(tabKey: TabId): void;
   quoteToChat?(sessionId: string, comment: ChatComment): void;
+  Chat?: ComponentType<{
+    entryId: string;
+    groupId: string;
+    children: (onQuote: QuoteDocumentSelection) => ReactNode;
+  }>;
 }
 
 const DocumentHostContext = createContext<DocumentHost | null>(null);
@@ -62,21 +69,38 @@ export function useDocumentImageResolver() {
   return useContext(DocumentHostContext)?.resolveImage;
 }
 
-export function useMarkdownChangeRequest(path: string, text: string) {
+export function useDocumentChangeRequest(
+  entryId: string,
+  text: string,
+  onQuote?: QuoteDocumentSelection,
+) {
   const quoteToChat = useContext(DocumentHostContext)?.quoteToChat;
   const directory = useWorkspaceStore((state) => state.workspace.directory);
-  const sessionId = parseRemoteNodeId(path) ? null : chatStorageSessionId(directory, path);
-  if (!quoteToChat || !sessionId) return undefined;
+  const path = useWorkspaceStore(
+    (state) => state.workspace.entries.find((entry) => entry.id === entryId)?.path ?? entryId,
+  );
+  const sessionId =
+    directory && !parseRemoteNodeId(path) ? chatStorageSessionId(directory, path) : null;
+  const quoteSelection =
+    onQuote ??
+    (quoteToChat && sessionId
+      ? (comment: ChatComment) => quoteToChat(sessionId, comment)
+      : undefined);
+  if (!quoteSelection) return undefined;
   return ({ start, end }: MarkdownSelection) => {
     const selected = text.slice(start, end);
     const quote = selected.trim();
     if (!quote) return;
     const from = start + selected.length - selected.trimStart().length;
     const lineOf = (offset: number) => text.slice(0, offset).split(/\r\n|[\r\n]/).length;
-    quoteToChat(sessionId, {
-      quote,
+    quoteSelection({
+      quote: quote.slice(0, 20_000).trimEnd(),
       comment: '',
-      file: { path, startLine: lineOf(from), endLine: lineOf(from + quote.length) },
+      file: {
+        path: parseRemoteNodeId(path)?.path ?? path,
+        startLine: lineOf(from),
+        endLine: lineOf(from + quote.length),
+      },
     });
   };
 }

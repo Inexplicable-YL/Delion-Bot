@@ -161,6 +161,15 @@ export const remotesContract = defineContract(
       input: z.object({ projectId, path: remotePath }),
       output: z.custom<DocumentContent>(),
     },
+    saveDocument: {
+      input: z.object({
+        projectId,
+        path: remotePath,
+        text: z.string().max(2_000_000),
+        revision: z.string().length(64),
+      }),
+      output: z.string(),
+    },
     downloadFile: {
       input: z.object({ projectId, path: remotePath }),
       output: z.custom<string | null>(),

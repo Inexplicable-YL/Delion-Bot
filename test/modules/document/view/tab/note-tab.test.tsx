@@ -1,19 +1,20 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { EditorView } from '@codemirror/view';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DocumentContent } from '../../../../../src/modules/workspace/contract';
 import type { TabId } from '../../../../../src/core/protocol/workbench';
 
 const { read, save, delion } = vi.hoisted(() => {
   const read = vi.fn<(id: string) => Promise<DocumentContent>>();
-  const save = vi.fn<() => Promise<string>>();
+  const save = vi.fn<(input: { id: string; text: string; revision: string }) => Promise<string>>();
   const delion = {
     bridge: {
       invoke: (channel: string, input: never) => {
         if (channel === 'document:read') return read(input);
-        if (channel === 'document:saveNote') return save();
+        if (channel === 'document:saveNote') return save(input);
         return Promise.resolve(null);
       },
       subscribe: () => () => {},
@@ -23,15 +24,19 @@ const { read, save, delion } = vi.hoisted(() => {
   return { read, save, delion };
 });
 
-import { DocumentHostProvider } from '../../../../../src/modules/document/view/tab/DocumentHost';
+import {
+  DocumentHostProvider,
+  type DocumentHost,
+} from '../../../../../src/modules/document/view/tab/DocumentHost';
 import { useDocumentDrafts } from '../../../../../src/modules/document/view/edit/drafts';
 import { EditorSurface } from '../../../../../src/modules/document/view/tab/EditorSurface';
+import { DocumentTab } from '../../../../../src/modules/document/view/tab/DocumentTab';
 import { useDocumentView } from '../../../../../src/modules/document/view/tab/view-state';
 
-const documentHost = {
+const documentHost: DocumentHost = {
   resolveImage: (_entryId: string, src: string) => src,
-  acquire: (entryId: string, force?: boolean) =>
-    useDocumentDrafts.getState().acquire(entryId, force),
+  acquire: (entryId, force, initialContent) =>
+    useDocumentDrafts.getState().acquire(entryId, force, initialContent),
   edit: (entryId: string, text: string) => useDocumentDrafts.getState().edit(entryId, text),
   save: (entryId: string) => useDocumentDrafts.getState().save(entryId),
   release: (entryId: string) => useDocumentDrafts.getState().release(entryId),
@@ -44,6 +49,7 @@ const documentHost = {
 
 let host: HTMLDivElement;
 let root: Root;
+let client: QueryClient;
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -55,10 +61,12 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  client.clear();
   host.remove();
   delete window.delionBot;
   useDocumentDrafts.setState({ drafts: {}, refcounts: {}, loading: {} });
@@ -83,6 +91,36 @@ it('载入草稿后重新渲染不会释放并重新读取文件', async () => {
 
   expect(editor().state.sliceDoc()).toBe('hello');
   expect(read).toHaveBeenCalledOnce();
+});
+
+it.each(['StrictMode', 'offline'] as const)('opens a text document in %s', async (mode) => {
+  const path = '/repo/initial.txt';
+  const tab = (
+    <QueryClientProvider client={client}>
+      <DocumentHostProvider
+        host={{
+          ...documentHost,
+          loadDocument: async () => ({ content: await read(path), watchesDisk: true }),
+        }}
+      >
+        <DocumentTab tabId={`document:${path}`} groupId="primary" />
+      </DocumentHostProvider>
+    </QueryClientProvider>
+  );
+  if (mode === 'offline') onlineManager.setOnline(false);
+  try {
+    await act(async () =>
+      root.render(mode === 'StrictMode' ? <StrictMode>{tab}</StrictMode> : tab),
+    );
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(host.querySelector('.cm-content')?.textContent).toBe('hello');
+    });
+    expect(read).toHaveBeenCalledOnce();
+  } finally {
+    await act(async () => root.render(null));
+    onlineManager.setOnline(true);
+  }
 });
 
 it('保存冲突后仅在确认丢弃草稿时重新载入磁盘版本', async () => {
@@ -155,6 +193,88 @@ it('Markdown 标签页可预览当前文档并返回编辑', async () => {
   );
   expect(host.querySelector('article h1')?.textContent).toBe('Guide');
   expect(read).toHaveBeenCalledOnce();
+});
+
+it('edits and saves HTML source in the document tab and previews the current draft safely', async () => {
+  const path = '/repo/report.html';
+  const text = '<p>Report</p><script>untrusted()</script>';
+  read.mockResolvedValue({ title: 'report.html', format: 'html', text, revision: 'r1' });
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <DocumentHostProvider
+          host={{
+            ...documentHost,
+            loadDocument: async () => ({ content: await read(path), watchesDisk: true }),
+          }}
+        >
+          <DocumentTab tabId={`document:${path}`} groupId="primary" />
+        </DocumentHostProvider>
+      </QueryClientProvider>,
+    ),
+  );
+  const preview = () => host.querySelector('iframe')?.getAttribute('srcdoc');
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    expect(preview()).toContain('<p>Report</p>');
+  });
+  expect(preview()).not.toContain('untrusted()');
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('button[aria-label="源码模式"]')!.click(),
+  );
+  expect(editor().state.sliceDoc()).toBe(text);
+  const updated = text.replace('Report', 'Updated');
+  await act(async () => {
+    editor().dispatch({ changes: { from: 3, to: 9, insert: 'Updated' } });
+    await useDocumentDrafts.getState().save(path);
+  });
+  expect(save).toHaveBeenCalledWith({ id: path, text: updated, revision: 'r1' });
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('button[aria-label="返回安全预览"]')!.click(),
+  );
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    expect(preview()).toContain('<p>Updated</p>');
+  });
+  expect(preview()).not.toContain('untrusted()');
+  expect(read).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ['Makefile', 'text'],
+  ['guide.md', 'markdown'],
+] as const)('quotes the selected source and its line numbers in %s', async (name, format) => {
+  const path = `/repo/quote-test/${name}`;
+  read.mockResolvedValue({
+    title: name,
+    format,
+    text: 'intro\r\n  selected\r\nnext',
+    revision: 'r1',
+  });
+  useDocumentView.setState({ modes: { [path]: 'source' } });
+  const quote = vi.fn();
+  const Chat: NonNullable<DocumentHost['Chat']> = ({ children }) => children(quote);
+  await act(async () =>
+    root.render(
+      <DocumentHostProvider host={{ ...documentHost, Chat }}>
+        <EditorSurface tabId={`document:${path}`} groupId="primary" />
+      </DocumentHostProvider>,
+    ),
+  );
+  await act(async () => {
+    editor().focus();
+    const { doc } = editor().state;
+    editor().dispatch({ selection: { anchor: doc.line(2).from, head: doc.length } });
+  });
+  const request = Array.from(document.querySelectorAll('button')).find(
+    (button) => button.textContent === '提出修改请求',
+  );
+  await act(async () => request!.click());
+  expect(quote).toHaveBeenCalledWith({
+    quote: 'selected\r\nnext',
+    comment: '',
+    file: { path, startLine: 2, endLine: 3 },
+  });
 });
 
 it('edits rendered text directly and uses the existing selection toolbar', async () => {

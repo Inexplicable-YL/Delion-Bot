@@ -4,10 +4,17 @@ vi.mock('../../../../src/core/remote/operations', () => ({
   statRemoteFile: vi.fn(),
   readRemoteRange: vi.fn(),
 }));
+vi.mock('../../../../src/core/remote/helper', () => ({
+  helperSession: vi.fn(),
+}));
 
 import { remoteAssetUrl } from '../../../../src/modules/remotes/contract';
-import { readRemoteDocument } from '../../../../src/modules/remotes/main/documents';
+import {
+  readRemoteDocument,
+  saveRemoteDocument,
+} from '../../../../src/modules/remotes/main/documents';
 import { readRemoteRange, statRemoteFile } from '../../../../src/core/remote/operations';
+import { helperSession, type HelperSession } from '../../../../src/core/remote/helper';
 
 const target = { host: 'user@host', port: null, keyPath: null };
 const stat = vi.mocked(statRemoteFile);
@@ -22,7 +29,7 @@ const entry = (size: number, modifiedAt: number | null = 1000) => ({
 describe('远端文件预览', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('文本只读头部：小文件全文，大文件截断并说明', async () => {
+  it('小文本可编辑，大文本截断并只读', async () => {
     stat.mockResolvedValue(entry(5));
     read.mockResolvedValue(Buffer.from('hello'));
     const doc = await readRemoteDocument('p-1', target, '/home/u/proj/a.txt');
@@ -31,8 +38,9 @@ describe('远端文件预览', () => {
       title: 'a.txt',
       format: 'text',
       text: 'hello',
-      revision: '1000-5',
+      revision: expect.stringMatching(/^[a-f0-9]{64}$/),
     });
+    expect(doc.readOnly).toBeUndefined();
 
     stat.mockResolvedValue(entry(9 * 1024 * 1024, 2000));
     read.mockResolvedValue(Buffer.from('head'));
@@ -40,6 +48,31 @@ describe('远端文件预览', () => {
     expect(read).toHaveBeenCalledWith(target, '/home/u/proj/b.txt', 0, 1024 * 1024);
     expect(big).toMatchObject({ text: 'head', readOnly: true, truncated: true });
     expect(big.revision).toBe('2000-9437184');
+  });
+
+  it('远端保存发现同尺寸的外部修改时保留文件，版本匹配时写入', async () => {
+    const root = '/home/u/proj';
+    const path = `${root}/Makefile`;
+    const scopedFile = vi.fn().mockResolvedValue({});
+    vi.mocked(helperSession).mockReturnValue({ scopedFile } as unknown as HelperSession);
+    stat.mockResolvedValue(entry(5));
+    read.mockResolvedValue(Buffer.from('hello'));
+    const initial = await readRemoteDocument('p-1', target, path);
+    read.mockResolvedValue(Buffer.from('other'));
+    await expect(
+      saveRemoteDocument('p-1', target, root, path, 'draft', initial.revision!),
+    ).rejects.toThrow('文件已在远端修改');
+    expect(scopedFile).not.toHaveBeenCalled();
+
+    const current = await readRemoteDocument('p-1', target, path);
+    const saved = await saveRemoteDocument('p-1', target, root, path, 'draft', current.revision!);
+    expect(scopedFile).toHaveBeenCalledWith(
+      root,
+      { action: 'write', path: 'Makefile', content: 'draft', writable: true },
+      expect.any(AbortSignal),
+    );
+    read.mockResolvedValue(Buffer.from('draft'));
+    expect((await readRemoteDocument('p-1', target, path)).revision).toBe(saved);
   });
 
   it('PDF/Office 只给按 Range 分块的地址，字节不拉回本地', async () => {
