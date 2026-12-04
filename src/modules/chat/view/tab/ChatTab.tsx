@@ -4,6 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   ArrowDownTrayIcon as Download,
   ChatBubbleLeftIcon,
+  ChevronDownIcon,
   ClockIcon as History,
   EllipsisHorizontalIcon,
   MinusIcon,
@@ -24,6 +25,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '../../../../ui/DropdownMenu';
 import { ChatComposer } from '../composer/ChatComposer';
@@ -69,15 +72,26 @@ function parseChatTabId(tabId: string): string | null {
   return sessionId || null;
 }
 
+type SessionPicker = {
+  sessions: { id: string; title: string }[];
+  onSelect: (sessionId: string, expanded: boolean) => void;
+};
+
 export function ChatTab({
   tabId,
   floating = false,
   reveal,
+  sessionPicker,
+  initiallyExpanded = false,
+  onCompactInset,
 }: {
   tabId: TabId;
   groupId: string;
   floating?: boolean;
   reveal?: ChatComment;
+  sessionPicker?: SessionPicker;
+  initiallyExpanded?: boolean;
+  onCompactInset?: (height: number) => void;
 }) {
   const sessionId = parseChatTabId(tabId);
   const source = useChatTabSource();
@@ -99,6 +113,9 @@ export function ChatTab({
       active={sessionId}
       floating={floating}
       reveal={reveal}
+      sessionPicker={sessionPicker}
+      initiallyExpanded={initiallyExpanded}
+      onCompactInset={onCompactInset}
       onSaveNote={source.onSaveNote}
       projectId={projectId}
       referenceSource={referenceSource}
@@ -250,6 +267,9 @@ function ChatSessionView({
   active,
   floating,
   reveal,
+  sessionPicker,
+  initiallyExpanded,
+  onCompactInset,
   projectId,
   referenceSource,
   onSaveNote,
@@ -257,6 +277,9 @@ function ChatSessionView({
   active: string;
   floating: boolean;
   reveal?: ChatComment;
+  sessionPicker?: SessionPicker;
+  initiallyExpanded: boolean;
+  onCompactInset?: (height: number) => void;
   projectId: string | null;
   referenceSource?: ReferenceSource;
   onSaveNote?: (text: string) => void;
@@ -285,7 +308,9 @@ function ChatSessionView({
   );
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [floatingMode, setFloatingMode] = useState<'compact' | 'expanded' | 'minimized'>('compact');
+  const [floatingMode, setFloatingMode] = useState<'compact' | 'expanded' | 'minimized'>(
+    initiallyExpanded ? 'expanded' : 'compact',
+  );
   const [lastInput, setLastInput] = useState({ reveal, cardCount });
   const bubbleRef = useRef<HTMLButtonElement>(null);
   const sessionTitle = useSessionTitle(floating ? active : null);
@@ -314,7 +339,11 @@ function ChatSessionView({
       else if (floatingMode === 'minimized') setFloatingMode('compact');
     }
   }
-  const floatingTitle = sessionTitle || subagent?.description || (conversation ? '对话' : '新对话');
+  const floatingTitle =
+    sessionTitle ||
+    sessionPicker?.sessions.find((session) => session.id === active)?.title ||
+    subagent?.description ||
+    (conversation ? '对话' : '新对话');
   const showProjectSetup = !floating && chat && project?.kind === 'project' && !conversation;
 
   const saveConversation = async () => {
@@ -366,9 +395,25 @@ function ChatSessionView({
     </div>
   );
 
+  const measureCompactPanel = (panel: HTMLDivElement | null) => {
+    if (!panel || !onCompactInset || !floating || floatingMode !== 'compact') return;
+    const measure = () => {
+      const bottom = parseFloat(getComputedStyle(panel).bottom) || 0;
+      onCompactInset(Math.ceil(panel.getBoundingClientRect().height + bottom));
+    };
+    measure();
+    const observer =
+      typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
+    observer?.observe(panel);
+    return () => {
+      observer?.disconnect();
+      onCompactInset(0);
+    };
+  };
+
   const panel = (
     <div
-      ref={attachSession}
+      ref={measureCompactPanel}
       role={floating ? 'region' : undefined}
       aria-label={floating ? `悬浮对话：${floatingTitle}` : '对话'}
       className={cn(
@@ -385,18 +430,60 @@ function ChatSessionView({
           <IconButton
             aria-expanded={floatingExpanded}
             aria-label={floatingExpanded ? '收起会话记录' : '展开会话记录'}
-            className="rounded-pill hover:bg-hover-strong"
+            className="rounded-pill"
             title={floatingExpanded ? '收起会话记录' : '展开会话记录'}
             onClick={() => setFloatingMode(floatingExpanded ? 'compact' : 'expanded')}
           >
             <MinusIcon />
           </IconButton>
-          <span
-            className="min-w-0 flex-1 truncate text-ui-body text-ink-2 touch:text-ui-input-touch"
-            title={floatingTitle}
-          >
-            {floatingTitle}
-          </span>
+          {sessionPicker ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  aria-label={`选择会话：${floatingTitle}`}
+                  className="mr-auto min-w-0 shrink justify-start gap-1 text-ui-body touch:text-ui-input-touch"
+                  size="default"
+                  title={floatingTitle}
+                  variant="ghost"
+                >
+                  <span className="min-w-0 truncate">{floatingTitle}</span>
+                  <ChevronDownIcon />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top" align="start" className="w-64 overflow-y-auto">
+                <DropdownMenuRadioGroup value={active}>
+                  {!sessionPicker.sessions.some(({ id }) => id === active) && (
+                    <DropdownMenuRadioItem
+                      value={active}
+                      onSelect={() => sessionPicker.onSelect(active, floatingExpanded)}
+                    >
+                      <span className="truncate" title={floatingTitle}>
+                        {floatingTitle}
+                      </span>
+                    </DropdownMenuRadioItem>
+                  )}
+                  {sessionPicker.sessions.map(({ id, title }) => (
+                    <DropdownMenuRadioItem
+                      key={id}
+                      value={id}
+                      onSelect={() => sessionPicker.onSelect(id, floatingExpanded)}
+                    >
+                      <span className="truncate" title={title || '新对话'}>
+                        {title || '新对话'}
+                      </span>
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <span
+              className="min-w-0 flex-1 truncate text-ui-body text-ink-2 touch:text-ui-input-touch"
+              title={floatingTitle}
+            >
+              {floatingTitle}
+            </span>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton aria-label="悬浮对话选项" title="悬浮对话选项">
@@ -537,13 +624,13 @@ function ChatSessionView({
   );
 
   return (
-    <>
+    <div className="contents" ref={attachSession}>
       {panel}
       {floating && floatingMode === 'minimized' && (
         <IconButton
           ref={bubbleRef}
           size="lg"
-          className="glass absolute bottom-app-inset right-app-inset z-drawer size-control-lg rounded-full"
+          className="glass absolute right-app bottom-3 z-drawer size-control-lg rounded-full"
           aria-label="恢复悬浮对话"
           title={floatingTitle}
           onClick={() => setFloatingMode('compact')}
@@ -551,6 +638,6 @@ function ChatSessionView({
           <ChatBubbleLeftIcon />
         </IconButton>
       )}
-    </>
+    </div>
   );
 }

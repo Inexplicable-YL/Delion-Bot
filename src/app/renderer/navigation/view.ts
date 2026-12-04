@@ -137,7 +137,7 @@ function rootSessionOf(sessionId: string): string {
   return root;
 }
 
-export async function createSession(projectId: string | null): Promise<string> {
+async function createSession(projectId: string | null): Promise<string> {
   const chat = await agentClient['create-session']({ projectId });
   if (!chat.sessionId) throw new Error('会话创建失败');
   useSessions.getState().putChat(chat.sessionId, chat);

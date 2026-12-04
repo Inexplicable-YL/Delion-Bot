@@ -19,6 +19,7 @@ const { api, delion } = vi.hoisted(() => {
   return { api, delion };
 });
 import { useNavigationStore } from '../../../../src/app/renderer/navigation/view';
+import { DocumentChat } from '../../../../src/app/renderer/workbench/DocumentChat';
 import { useWorkbenchLayout } from '../../../../src/app/renderer/workbench/layout-store';
 import { useWorkspaceStore } from '../../../../src/modules/workspace/view';
 import {
@@ -190,6 +191,105 @@ afterEach(async () => {
   vi.useRealTimers();
   delete window.delionBot;
   vi.unstubAllGlobals();
+});
+
+it('starts a file conversation directly and can switch to another project session', async () => {
+  const projectId = crypto.randomUUID();
+  const first = crypto.randomUUID();
+  const second = crypto.randomUUID();
+  const fresh = crypto.randomUUID();
+  const path = '/repo/draft.md';
+  const sessions = [
+    { id: first, title: '自动会话' },
+    { id: second, title: '手动会话' },
+  ];
+  api['chat:projectFileSessions'] = vi.fn(
+    ({ opened, selected }: { opened: string[]; selected?: string }) => ({
+      sessionId: selected ?? opened[0] ?? null,
+      sessions,
+    }),
+  );
+  const create = vi.fn(() => fresh);
+  api['chat:createProjectFileSession'] = create;
+  api['chat:sessionTitle'] = (id: string) =>
+    sessions.find((session) => session.id === id)?.title ?? '新对话';
+  useSessions.setState({
+    chats: {
+      [first]: { ...emptyChat(first), projectId },
+      [second]: { ...emptyChat(second), projectId },
+      [fresh]: { ...emptyChat(fresh), projectId },
+    },
+  });
+  const { owner, root: previousRoot, documentChatSessions } = useWorkbenchLayout.getState();
+  useWorkbenchLayout.setState({
+    owner: { kind: 'project', id: projectId },
+    root: {
+      type: 'group',
+      id: 'primary',
+      active: `document:${path}`,
+      tabs: [`document:${path}`],
+    },
+  });
+  const quote = { quote: '文件选区', comment: '' };
+  const renderFile = () =>
+    act(async () =>
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <DocumentChat entryId={path} groupId="primary">
+            {(onQuote) => <button onClick={() => onQuote(quote)}>提出修改请求</button>}
+          </DocumentChat>
+        </QueryClientProvider>,
+      ),
+    );
+  const menu = () => host.querySelector<HTMLButtonElement>('button[aria-label^="选择会话"]')!;
+  const radio = (title: string) =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+      (item) => item.textContent === title,
+    )!;
+  try {
+    await renderFile();
+    expect(create).toHaveBeenCalledExactlyOnceWith(projectId);
+    expect(menu().getAttribute('aria-label')).toContain('新对话');
+    await act(async () =>
+      useWorkbenchLayout.setState({
+        root: {
+          type: 'group',
+          id: 'primary',
+          active: `document:${path}`,
+          tabs: [`chat:${first}`, `document:${path}`],
+        },
+      }),
+    );
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[aria-label="展开会话记录"]')!.click(),
+    );
+    await act(async () =>
+      menu().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })),
+    );
+    expect(radio('自动会话').getAttribute('aria-checked')).toBe('true');
+    await act(async () => radio('手动会话').click());
+    expect(menu().getAttribute('aria-label')).toContain('手动会话');
+    expect(host.querySelector('[aria-label="收起会话记录"]')?.getAttribute('aria-expanded')).toBe(
+      'true',
+    );
+    await act(async () => root.render(null));
+    await renderFile();
+    await act(async () =>
+      [...host.querySelectorAll('button')]
+        .find((button) => button.textContent === '提出修改请求')!
+        .click(),
+    );
+    expect(useChatDrafts.getState().drafts[second]?.comments).toEqual([quote]);
+    expect(useChatDrafts.getState().drafts[first]).toBeUndefined();
+
+    await act(async () =>
+      menu().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })),
+    );
+    expect(radio('手动会话').getAttribute('aria-checked')).toBe('true');
+  } finally {
+    await act(async () => root.render(null));
+    useWorkbenchLayout.setState({ owner, root: previousRoot, documentChatSessions });
+  }
 });
 
 it('随聊发送首条消息后继续在同一会话里显示回复', async () => {

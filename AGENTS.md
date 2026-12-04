@@ -1,4 +1,4 @@
-- **This file is maintained by humans. Agents may modify it only with the user's explicit authorization.**
+**This file is maintained by humans. Agents may modify it only with the user's explicit authorization.**
 
 # Working core rules
 

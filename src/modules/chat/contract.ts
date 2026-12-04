@@ -67,6 +67,19 @@ export type LocalCommandReply = z.infer<typeof localCommandReply>;
 const procedures = {
   listSessions: agentContract.procedures['list-sessions'],
   sessionTitle: { input: sessionId, output: z.string() },
+  projectFileSessions: {
+    input: z.object({
+      projectId,
+      path: filePath,
+      opened: z.array(sessionId),
+      selected: sessionId.optional(),
+    }),
+    output: z.object({
+      sessionId: sessionId.nullable(),
+      sessions: z.array(z.object({ id: sessionId, title: z.string() })),
+    }),
+  },
+  createProjectFileSession: { input: projectId, output: sessionId },
   permissionRequests: { input: sessionId, output: z.array(permissionRequest) },
   decidePermissionRequest: {
     input: z.object({

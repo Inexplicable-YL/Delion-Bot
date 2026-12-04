@@ -138,6 +138,18 @@ export function projectFileKey(file: string): { projectId: string; resource: str
   return tracked(resource) ? { projectId: owner.id, resource } : null;
 }
 
+export async function projectFileEditors(projectId: string, path: string): Promise<string[]> {
+  const key = isAbsolute(path) && projectFileKey(path);
+  if (!key || key.projectId !== projectId) return [];
+  return serialized(projectId, async (owner) => {
+    const editors = new Set<string>();
+    const entries = owner.histories?.get(key.resource)?.entries ?? [];
+    for (const { source } of entries.toReversed())
+      if (source.kind === 'agent') editors.add(source.sessionId);
+    return [...editors];
+  });
+}
+
 function ownerOf(projectId: string): Owner {
   let owner = owners.get(projectId);
   if (!owner) {

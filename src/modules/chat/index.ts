@@ -21,10 +21,12 @@ import {
 import {
   archivedSessions,
   chatSessionDirectory,
+  insertSession,
   listSessions,
   localCommandReplies,
   preloadPi,
   row,
+  sessionCwd,
 } from '../../core/agent/session/store';
 import { invalidateSessions } from '../../core/agent/session/run';
 import { live, sessionBranch } from '../../core/agent/session/live';
@@ -43,6 +45,7 @@ import {
   workspaceFilePath,
 } from '../workspace';
 import { chatContract } from './contract';
+import { projectFileSessions } from './main/project-file-sessions';
 import { decidePermissionRequest, permissionRequests } from './main/permission-requests';
 import {
   chatMediaResponse,
@@ -105,6 +108,11 @@ export const chatModule = defineModule({
   ipc: implement(chatContract, {
     listSessions: ({ projectId, query }) => listSessions(projectId, query, true),
     sessionTitle: (id) => row(id).title,
+    projectFileSessions,
+    createProjectFileSession: (projectId) => {
+      sessionCwd(projectId, null);
+      return insertSession(projectId);
+    },
     permissionRequests,
     decidePermissionRequest,
     localCommandReplies: (id) => {

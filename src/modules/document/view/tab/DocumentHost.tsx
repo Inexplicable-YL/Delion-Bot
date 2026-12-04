@@ -43,7 +43,7 @@ export interface DocumentHost {
   Chat?: ComponentType<{
     entryId: string;
     groupId: string;
-    children: (onQuote: QuoteDocumentSelection) => ReactNode;
+    children: (onQuote: QuoteDocumentSelection, bottomInset?: number) => ReactNode;
   }>;
 }
 

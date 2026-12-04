@@ -51,6 +51,7 @@ type Store = {
   maximized: string | null;
   explorerAutoCollapsed: boolean;
   lastFileTab: TabId | null;
+  documentChatSessions: Record<string, string>;
   ready: boolean;
   pendingReveal: {
     tabId: TabId;
@@ -139,6 +140,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
   maximized: null,
   explorerAutoCollapsed: false,
   lastFileTab: null,
+  documentChatSessions: {},
   ready: false,
   pendingReveal: null,
   persistTimer: null,

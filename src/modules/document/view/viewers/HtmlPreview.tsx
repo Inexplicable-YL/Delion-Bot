@@ -9,12 +9,14 @@ export function HtmlPreview({
   entryId,
   title,
   text,
+  bottomInset,
   initialScroll,
   onScroll,
 }: {
   entryId: string;
   title: string;
   text: string;
+  bottomInset: number;
   initialScroll: () => number;
   onScroll: (top: number) => void;
 }) {
@@ -35,6 +37,7 @@ export function HtmlPreview({
       <FrameView
         title={title}
         html={data}
+        scrollEndInset={bottomInset}
         initialScroll={initialScroll}
         onScroll={onScroll}
         onLink={openLink}

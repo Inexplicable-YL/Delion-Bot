@@ -66,6 +66,7 @@ const editorTheme = EditorView.theme({
     maxWidth: 'none',
     margin: '0',
     paddingBlock: `${codeLayout.contentBlockPadding}px`,
+    paddingBottom: `calc(${codeLayout.contentBlockPadding}px + var(--document-chat-inset, 0px))`,
     paddingRight: `${codeLayout.inset}rem`,
     textAlign: 'left',
   },

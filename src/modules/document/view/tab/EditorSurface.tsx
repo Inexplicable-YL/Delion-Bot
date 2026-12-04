@@ -1,4 +1,4 @@
-import { Suspense, useState, type ReactNode } from 'react';
+import { Suspense, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   ArrowUturnLeftIcon,
   ArrowUturnRightIcon,
@@ -96,7 +96,7 @@ export function EditorSurface({
         无效的文档标签：{tabId}
       </section>
     );
-  const editor = (onQuote?: QuoteDocumentSelection) =>
+  const editor = (onQuote?: QuoteDocumentSelection, bottomInset?: number) =>
     draft && (
       <DocumentEditor
         tabId={tabId}
@@ -106,6 +106,7 @@ export function EditorSurface({
         error={error}
         onRetry={() => reload(entryId)}
         onQuote={onQuote}
+        bottomInset={bottomInset}
         downloadable
       />
     );
@@ -151,6 +152,7 @@ export function DocumentEditor({
   downloadable,
   snapshot = false,
   onQuote,
+  bottomInset = 0,
 }: {
   tabId: TabId;
   groupId: string;
@@ -161,6 +163,7 @@ export function DocumentEditor({
   downloadable: boolean;
   snapshot?: boolean;
   onQuote?: QuoteDocumentSelection;
+  bottomInset?: number;
 }) {
   const scrollKey = `${tabId}:${groupId}`;
   const host = useDocumentHost();
@@ -343,6 +346,7 @@ export function DocumentEditor({
   return (
     <section
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+      style={{ '--document-chat-inset': `${bottomInset}px` } as CSSProperties}
       aria-label={`文件：${draft.content.title}`}
       onKeyDown={markdown && preview ? previewHistory.onKeyDown : undefined}
     >
@@ -354,6 +358,7 @@ export function DocumentEditor({
               entryId={entryId}
               title={draft.content.title}
               text={draft.text}
+              bottomInset={bottomInset}
               initialScroll={() => documentScrollOf(previewScrollKey)}
               onScroll={(top) => rememberDocumentScroll(previewScrollKey, top)}
             />
@@ -374,6 +379,7 @@ export function DocumentEditor({
             >
               <MarkdownPreview
                 text={draft.text}
+                paneProps={{ style: { paddingBlockEnd: 'var(--document-chat-inset)' } }}
                 resolveImage={resolveImage}
                 initialScroll={() => documentScrollOf(previewScrollKey)}
                 onScroll={(top) => rememberDocumentScroll(previewScrollKey, top)}
