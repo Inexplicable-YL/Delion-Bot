@@ -410,6 +410,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         timestamp: Date.now(),
         sections: {
           ...sections,
+          docs: null,
           context_budget: `Approximate context: ${remaining} of ${limit} tokens remain before accounting for the next response. Keep tool reads and output proportionate to this budget.`,
         },
       },
@@ -421,7 +422,6 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         ...message,
         sections: {
           ...message.sections,
-          docs: null,
           ...('cwd' in message.sections && { cwd: `<cwd>\n${input.cwd}\n</cwd>` }),
         },
       };

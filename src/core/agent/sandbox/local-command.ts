@@ -197,7 +197,7 @@ export function sandboxCommandTool(
   return {
     name: 'sandbox_command',
     label: 'Sandbox command',
-    description: `Run a command under the current session permissions. Native syntax is ${windows ? 'cmd.exe' : 'Bash'}. Use the scoped examples in the permission instructions. Optional files are addressed as inputs/1, inputs/2, and so on. Use stdout for results.`,
+    description: `Run a command under the current session permissions. Native syntax is ${windows ? 'cmd.exe' : 'Bash'}. Use the scoped examples in the permission instructions. Optional files are addressed as inputs/1, inputs/2, and so on. Use stdout for results. A non-zero exit code is a failure: read the output and correct the cause before retrying.`,
     parameters: {
       type: 'object',
       properties: {
