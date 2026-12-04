@@ -153,14 +153,20 @@ export const chatModule = defineModule({
     move: withPi(({ id, projectId }) => moveSession(id, projectId)),
     archiveProject: withPi(archiveProjectSessions),
     export: (id) => exportSession(id, hostPorts().workspaceClient()),
-    uploadAttachments: async (id) => {
-      const uploads = sessionUploads(id);
+    uploadAttachments: async ({ sessionId, paths }) => {
+      const uploads = sessionUploads(sessionId);
       const owner = hostPorts().workspaceClient();
-      const paths = owner ? await hostPorts().desktop.pickFiles(owner) : [];
-      if (!paths.length) return 0;
+      const sources = paths ?? (owner ? await hostPorts().desktop.pickFiles(owner) : []);
+      if (!sources.length) return [];
+      if (
+        sources.some(
+          (path) => !isAbsolute(path) || !statSync(path, { throwIfNoEntry: false })?.isFile(),
+        )
+      )
+        throw new Error('请选择可读取的文件');
       mkdirSync(uploads, { recursive: true });
       if (!lstatSync(uploads).isDirectory()) throw new Error('附件目录不可用');
-      return importWorkspaceFiles(uploads, paths).length;
+      return importWorkspaceFiles(uploads, sources).map(({ id }) => id);
     },
     stageUpload: async ({ sessionId, path }) => {
       const uploads = sessionUploads(sessionId);

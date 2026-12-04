@@ -498,6 +498,7 @@ export function WorkbenchExplorer({
               >
                 {sessionId && share && visible && (
                   <SessionAttachments
+                    key={sessionId}
                     directory={chatUploadsPath(storageDirectory, sessionId)}
                     onActivate={keepDocument}
                     onAddedToChat={() => {

@@ -188,10 +188,11 @@ it('shows only the session share in a chat, never workspace projects', async () 
   expect(treeRow('本地项目')).toBeUndefined();
 });
 
-it('shows the current session title and opens uploads from its attachment tree', async () => {
+it.each(['picker', 'drop'])('adds %s uploads to the chat', async (source) => {
   const sessionId = crypto.randomUUID();
   const folder = `${workspace.directory}/chat-sessions/${sessionId}/uploads`;
   const path = `${folder}/原稿.md`;
+  const oldPath = `${folder}/已有附件.md`;
   const title = '本周报告';
   const at = '2026-11-29T01:03:00Z';
   useSessions.setState({
@@ -207,7 +208,7 @@ it('shows the current session title and opens uploads from its attachment tree',
     owner: { kind: 'session', id: sessionId },
     ready: true,
   });
-  const upload = vi.fn(() => 1);
+  const upload = vi.fn(() => [path]);
   api.uploadAttachments = upload;
   const download = vi.fn();
   api.downloadFile = download;
@@ -218,13 +219,26 @@ it('shows the current session title and opens uploads from its attachment tree',
     size: 5,
     previewUrl: null,
   };
-  api.stageUpload = vi.fn(() => staged);
-  api.localReferenceFiles = vi.fn(() =>
-    upload.mock.calls.length
+  const oldAttachment = { ...staged, id: crypto.randomUUID(), name: '已有附件.md' };
+  const stage = vi.fn((input: { path: string }) => (input.path === path ? staged : oldAttachment));
+  api.stageUpload = stage;
+  api.localReferenceFiles = vi.fn(() => [
+    {
+      id: oldPath,
+      parentId: folder,
+      path: oldPath,
+      name: '已有附件.md',
+      kind: 'file',
+      updatedAt: at,
+    },
+    ...(upload.mock.calls.length
       ? [{ id: path, parentId: folder, path, name: '原稿.md', kind: 'file', updatedAt: at }]
-      : [],
-  );
-  window.delionBot = desktop;
+      : []),
+  ]);
+  const sourcePath = 'D:/Downloads/原稿.md';
+  const file = new File(['draft'], '原稿.md');
+  const pathForFile = vi.fn(() => sourcePath);
+  window.delionBot = { ...desktop, pathForFile };
   await render(null, null, sessionId);
 
   const explorerToggle = container.querySelector('[aria-controls="workspace-explorer"]');
@@ -238,14 +252,35 @@ it('shows the current session title and opens uploads from its attachment tree',
     '附件',
     '文件',
   ]);
-  await act(async () =>
-    container.querySelector<HTMLButtonElement>('button[aria-label="上传附件"]')!.click(),
-  );
-  expect(upload).toHaveBeenCalledWith(sessionId);
-  expect(api.localReferenceFiles).toHaveBeenLastCalledWith(folder);
-  await vi.waitFor(() => expect(treeRow('原稿.md')).toBeTruthy());
-  const chooseAction = async (label: string) => {
-    const menu = container.querySelector<HTMLButtonElement>('button[aria-label="原稿.md 的操作"]')!;
+  const button = container.querySelector<HTMLButtonElement>('button[aria-label="上传附件"]')!;
+  if (source === 'picker') {
+    await act(async () => button.click());
+    expect(upload).toHaveBeenCalledWith({ sessionId, paths: undefined });
+  } else {
+    const dataTransfer = { types: ['Files'], files: [file], dropEffect: 'none' };
+    const send = (type: string) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
+      button.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    };
+    await act(async () => {
+      send('dragover');
+      expect(dataTransfer.dropEffect).toBe('copy');
+      send('drop');
+    });
+    expect(pathForFile).toHaveBeenCalledWith(file);
+    expect(upload).toHaveBeenCalledWith({ sessionId, paths: [sourcePath] });
+  }
+  await vi.waitFor(() => {
+    expect(api.localReferenceFiles).toHaveBeenLastCalledWith(folder);
+    expect(treeRow('原稿.md')).toBeTruthy();
+    expect(stage).toHaveBeenCalledExactlyOnceWith({ sessionId, path });
+    expect(useChatDrafts.getState().attachments[sessionId]).toEqual([staged]);
+    expect(useWorkbenchLayout.getState().root).toMatchObject({ active: `chat:${sessionId}` });
+  });
+  const chooseAction = async (label: string, name: string) => {
+    const menu = container.querySelector<HTMLButtonElement>(`button[aria-label="${name} 的操作"]`)!;
     await act(async () => {
       menu.focus();
       menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
@@ -253,14 +288,14 @@ it('shows the current session title and opens uploads from its attachment tree',
     const actions = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
     await act(async () => actions.find((action) => action.textContent === label)!.click());
   };
-  await chooseAction('下载');
+  await chooseAction('下载', '原稿.md');
   expect(download).toHaveBeenCalledWith(path);
   await act(async () => (treeRow('原稿.md') as HTMLElement).click());
   expect(useWorkbenchLayout.getState().root).toMatchObject({ active: `document:${path}` });
-  await chooseAction('添加到对话');
+  await chooseAction('添加到对话', '已有附件.md');
   await vi.waitFor(() => {
-    expect(api.stageUpload).toHaveBeenCalledWith({ sessionId, path });
-    expect(useChatDrafts.getState().attachments[sessionId]).toEqual([staged]);
+    expect(stage).toHaveBeenLastCalledWith({ sessionId, path: oldPath });
+    expect(useChatDrafts.getState().attachments[sessionId]).toEqual([staged, oldAttachment]);
     expect(useWorkbenchLayout.getState().root).toMatchObject({ active: `chat:${sessionId}` });
   });
   useChatDrafts.getState().setAttachments(sessionId, []);

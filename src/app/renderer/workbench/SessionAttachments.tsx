@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import {
   ArrowDownTrayIcon,
@@ -8,11 +8,12 @@ import {
   PaperClipIcon,
 } from '@heroicons/react/24/outline';
 import { addChatUploadToDraft, chatClient } from '../../../modules/chat/view';
-import { workspaceClient } from '../../../modules/workspace/view';
+import { localPathsOf, workspaceClient } from '../../../modules/workspace/view';
 import { errorMessage } from '../../../core/protocol/contract';
 import { Explorer } from '../../../ui/Explorer';
 import { ErrorText } from '../../../ui/Alert';
 import { Button } from '../../../ui/Button';
+import { cn } from '../../../ui/cn';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -43,11 +44,31 @@ export function SessionAttachments({
   onAddedToChat: () => void;
 }) {
   const titleId = useId();
+  const [dragging, setDragging] = useState(false);
   const files = useLocalReferenceFiles(directory);
   const upload = useMutation({
-    mutationFn: () => chatClient.uploadAttachments(sessionId),
-    onSuccess: async (count) => {
-      if (count) await files.refetch();
+    mutationFn: (paths: string[] | undefined) => chatClient.uploadAttachments({ sessionId, paths }),
+    networkMode: 'always',
+    onSuccess: async (paths) => {
+      if (!paths.length) return;
+      void files.refetch();
+      let added = false;
+      let failure: string | undefined;
+      for (const path of paths) {
+        try {
+          await addChatUploadToDraft(sessionId, path);
+          added = true;
+        } catch (error) {
+          failure ??= errorMessage(error);
+        }
+      }
+      if (added) onAddedToChat();
+      if (failure)
+        showToast({
+          variant: 'error',
+          title: added ? '部分附件未加入对话' : '添加附件失败',
+          description: failure,
+        });
     },
     onError: (error) =>
       showToast({ variant: 'error', title: '上传附件失败', description: errorMessage(error) }),
@@ -85,7 +106,7 @@ export function SessionAttachments({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
                 <DropdownMenuItem
-                  disabled={addToChat.isPending}
+                  disabled={addToChat.isPending || upload.isPending}
                   onSelect={() => addToChat.mutate(item.id)}
                 >
                   <ChatBubbleLeftIcon />
@@ -123,18 +144,41 @@ export function SessionAttachments({
           sortItems
         />
       )}
-      <div className="grid px-1 pb-1">
+      <div
+        className="grid px-1 pb-1"
+        onDragOver={(event) => {
+          if (!event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = upload.isPending ? 'none' : 'copy';
+          setDragging(!upload.isPending);
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+        }}
+        onDrop={(event) => {
+          if (!event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setDragging(false);
+          if (upload.isPending) return;
+          const paths = localPathsOf(Array.from(event.dataTransfer.files));
+          if (paths.length) upload.mutate(paths);
+        }}
+      >
         <Button
           aria-label="上传附件"
-          className="h-workbench-upload justify-start rounded-chip border border-dashed border-line-strong text-ui-body"
-          onClick={() => {
-            if (!upload.isPending) upload.mutate();
-          }}
+          aria-busy={upload.isPending}
+          className={cn(
+            'h-workbench-upload justify-start rounded-chip border border-dashed border-line-strong text-ui-body',
+            dragging && 'border-accent-ink bg-accent-tint text-ink',
+          )}
+          disabled={upload.isPending}
+          onClick={() => upload.mutate(undefined)}
           size="sm"
           variant="ghost"
         >
           <PaperClipIcon />
-          上传附件
+          {upload.isPending ? '正在上传附件…' : '上传附件'}
         </Button>
       </div>
     </section>

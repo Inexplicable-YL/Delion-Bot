@@ -133,7 +133,7 @@ export function useChat(
     releaseChatMedia([id]);
   };
 
-  const send = async (references: ChatReference[]) => {
+  const send = async (references: ChatReference[], onSending?: () => void) => {
     const draft = useChatDrafts.getState().drafts[sessionId] ?? emptyDraft;
     const text = draft.prompt;
     const comments = draft.comments ?? [];
@@ -154,6 +154,7 @@ export function useChat(
       ref.session ? [{ id: ref.key, title: ref.title }] : [],
     );
     const sentAttachments = attachments;
+    onSending?.();
     setPending((count) => count + 1);
     setError(null);
     clearDraft(requested);

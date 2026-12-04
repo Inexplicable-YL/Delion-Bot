@@ -245,6 +245,10 @@
   --radius-card: 1rem;
   --radius-panel: 1.25rem;
   --radius-window: 1.75rem;
+  --radius-floating-chat: calc(var(--spacing-control-sm) / 2 + var(--spacing-floating-chat-inset));
+  --radius-floating-chat-touch: calc(
+    var(--spacing-control-lg) / 2 + var(--spacing-floating-chat-inset-touch)
+  );
   --radius-pill: 9999px;
 
   --font-sans:
@@ -327,6 +331,8 @@
   --spacing-row-compact: 2.25rem;
   --spacing-row-regular: 2.75rem;
   --spacing-row-comfy: 3.25rem;
+  --spacing-floating-chat-inset: calc(var(--spacing) * 1.5);
+  --spacing-floating-chat-inset-touch: var(--spacing);
   --spacing-floating-chat-row: 3rem;
   --spacing-floating-chat-height: min(36rem, 75%);
   --spacing-sidebar: 15.5rem;

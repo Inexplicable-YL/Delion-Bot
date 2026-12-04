@@ -36,6 +36,7 @@ vi.mock('../../../../src/modules/chat/view/composer/ChatComposer', () => ({
     onSelectProject,
     projectSwitching,
     notice,
+    embedded,
   }: {
     value: string;
     onChange: (value: string) => void;
@@ -43,13 +44,18 @@ vi.mock('../../../../src/modules/chat/view/composer/ChatComposer', () => ({
     onSelectProject?: (projectId: string | null) => void;
     projectSwitching?: boolean;
     notice?: string | null;
+    embedded?: boolean;
   }) => (
     <>
-      <input
-        aria-label="消息输入"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      />
+      {embedded ? (
+        <div role="textbox" aria-label="消息输入" contentEditable="true" />
+      ) : (
+        <input
+          aria-label="消息输入"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )}
       <button disabled={projectSwitching} onClick={onSend}>
         发送
       </button>
@@ -83,7 +89,7 @@ let queryClient: QueryClient;
 
 const closed: string[] = [];
 
-function Session() {
+function Session({ floating = false }: { floating?: boolean }) {
   const source = {
     navigate: useNavigationStore.getState().navigate,
     workbench: {
@@ -96,7 +102,7 @@ function Session() {
   return (
     <QueryClientProvider client={queryClient}>
       <ChatTabSourceProvider source={source}>
-        <ChatTab tabId="chat:first" groupId="primary" />
+        <ChatTab tabId="chat:first" groupId="primary" floating={floating} />
       </ChatTabSourceProvider>
     </QueryClientProvider>
   );
@@ -196,6 +202,51 @@ it('随聊发送首条消息后继续在同一会话里显示回复', async () =
   );
   expect(host.querySelector('[aria-label="对话消息"]')?.textContent).toBe('测试随聊\n回答');
   expect(useNavigationStore.getState()).toMatchObject({ view: 'chat', sessionId: 'first' });
+});
+
+it('新悬浮对话在输入时保持收起，发送首条消息时立即显示记录', async () => {
+  const reply = Promise.withResolvers<WorkspaceChat>();
+  api['agent:ask'] = vi.fn(() => reply.promise);
+  await act(async () => root.render(<Session floating />));
+  const input = host.querySelector<HTMLElement>('[role="textbox"]')!;
+  const expanded = () => host.querySelector('header button')?.getAttribute('aria-expanded');
+  await act(async () => {
+    input.focus();
+    useChatDrafts.getState().update('first', {
+      prompt: '从悬浮对话发送',
+      comments: [{ quote: '一条引用', comment: '' }],
+    });
+  });
+  expect(expanded()).toBe('false');
+  expect(host.querySelector('[aria-label="对话消息"]')).toBeNull();
+
+  await act(async () =>
+    [...host.querySelectorAll('button')].find((button) => button.textContent === '发送')!.click(),
+  );
+  expect(expanded()).toBe('true');
+  expect(host.querySelector('[aria-label="对话消息"]')?.textContent).toBe('从悬浮对话发送');
+
+  await act(async () =>
+    reply.resolve({
+      ...emptyChat('first'),
+      messages: [{ role: 'user', content: '从悬浮对话发送' }],
+    }),
+  );
+  await act(async () => {
+    input.blur();
+    host.querySelector<HTMLButtonElement>('button[aria-label="收起会话记录"]')!.click();
+  });
+  expect(expanded()).toBe('false');
+  await act(async () => input.focus());
+  expect(expanded()).toBe('true');
+
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('button[aria-label="收起会话记录"]')!.click(),
+  );
+  await act(async () =>
+    useChatDrafts.getState().update('first', { comments: [{ quote: '新的引用', comment: '' }] }),
+  );
+  expect(expanded()).toBe('true');
 });
 
 it('空会话切换归属后跟随到项目工作台，草稿保留并可发送', async () => {

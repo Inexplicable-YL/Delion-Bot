@@ -651,8 +651,10 @@ export function ChatComposer({
       <PromptInput
         ref={mountPrompt}
         className={cn(
-          'flex flex-wrap items-center gap-2 px-2',
-          embedded ? 'py-1.5 touch:py-0' : 'py-2.5',
+          'flex flex-wrap items-center gap-2',
+          embedded
+            ? 'px-floating-chat-inset py-1.5 touch:px-floating-chat-inset-touch touch:py-0'
+            : 'px-2 py-2.5',
         )}
         dragging={dragging}
         dropHint="松开以添加图片或附件"

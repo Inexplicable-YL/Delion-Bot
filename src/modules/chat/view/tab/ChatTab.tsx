@@ -11,6 +11,7 @@ import {
   QuestionMarkCircleIcon as MessageCircleQuestion,
 } from '@heroicons/react/24/outline';
 import type { TabId } from '../../../../core/protocol/workbench';
+import { matchChatImageTokens } from '../../../../core/protocol/chat-input';
 import type {
   ChatComment,
   ChatSessionSummary,
@@ -26,6 +27,7 @@ import {
   DropdownMenuTrigger,
 } from '../../../../ui/DropdownMenu';
 import { ChatComposer } from '../composer/ChatComposer';
+import { useChatDrafts } from '../composer/drafts';
 import { ChatPermissionRequest } from '../permission/ChatPermissionRequest';
 import { AskCard } from '../../../../ui/agent/AskCard';
 import { formatAskAnswer, pendingAsk } from '../thread/ask-card';
@@ -113,6 +115,7 @@ function ChatComposerArea({
   hero = false,
   hideAgentActions = false,
   embedded = false,
+  onSending,
 }: {
   chat: WorkspaceChat | null;
   chatState: ReturnType<typeof useChat>[1];
@@ -122,6 +125,7 @@ function ChatComposerArea({
   hero?: boolean;
   hideAgentActions?: boolean;
   embedded?: boolean;
+  onSending?: () => void;
 }) {
   const { navigate, workbench } = useChatTabSource();
   const { prompt, comments = noComments } = useChatDraft(sessionId);
@@ -213,7 +217,7 @@ function ChatComposerArea({
         }
         projectSwitching={switchProject.isPending}
         onSend={() => {
-          if (!switchProject.isPending) void chatState.send(references);
+          if (!switchProject.isPending) void chatState.send(references, onSending);
         }}
         onStop={chatState.stop}
         queued={chat?.queued}
@@ -263,6 +267,11 @@ function ChatSessionView({
   const openSession = (id: string) => navigate({ page: 'chat', projectId, sessionId: id });
   const [attachSession, chatState] = useChat(active, referenceSource, startNewChat);
   const { chat, busy, editLast, fork, askAbout } = chatState;
+  const draftCardCount = useChatDrafts(({ drafts }) => {
+    const draft = floating ? drafts[active] : undefined;
+    return draft ? (draft.comments?.length ?? 0) + matchChatImageTokens(draft.prompt).length : 0;
+  });
+  const cardCount = floating ? draftCardCount + chatState.attachments.length : 0;
   const { data: commandReplies } = useQuery({
     queryKey: commandRepliesKey(active),
     queryFn: () => chatClient.localCommandReplies(active),
@@ -277,11 +286,7 @@ function ChatSessionView({
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [floatingMode, setFloatingMode] = useState<'compact' | 'expanded' | 'minimized'>('compact');
-  const [lastReveal, setLastReveal] = useState(reveal);
-  if (reveal !== lastReveal) {
-    setLastReveal(reveal);
-    if (reveal && floatingMode === 'minimized') setFloatingMode('compact');
-  }
+  const [lastInput, setLastInput] = useState({ reveal, cardCount });
   const bubbleRef = useRef<HTMLButtonElement>(null);
   const sessionTitle = useSessionTitle(floating ? active : null);
   const floatingExpanded = floatingMode === 'expanded';
@@ -302,6 +307,13 @@ function ChatSessionView({
   const conversation =
     chat &&
     (busy || chat.messages.length > 0 || commandReplies?.length || chat.running || subagent);
+  if (reveal !== lastInput.reveal || cardCount !== lastInput.cardCount) {
+    setLastInput({ reveal, cardCount });
+    if (floating && (cardCount > lastInput.cardCount || (reveal && reveal !== lastInput.reveal))) {
+      if (conversation) setFloatingMode('expanded');
+      else if (floatingMode === 'minimized') setFloatingMode('compact');
+    }
+  }
   const floatingTitle = sessionTitle || subagent?.description || (conversation ? '对话' : '新对话');
   const showProjectSetup = !floating && chat && project?.kind === 'project' && !conversation;
 
@@ -337,6 +349,7 @@ function ChatSessionView({
         hero={hero}
         embedded={floating}
         hideAgentActions={Boolean(showProjectSetup)}
+        onSending={floating && !conversation ? () => setFloatingMode('expanded') : undefined}
       />
     ));
 
@@ -361,14 +374,14 @@ function ChatSessionView({
       className={cn(
         'flex min-h-0 min-w-0 flex-col @container',
         floating
-          ? 'absolute inset-x-app-inset bottom-app-inset z-drawer mx-auto max-w-floating-chat rounded-window bg-surface shadow-raised'
+          ? 'absolute inset-x-app-inset bottom-app-inset z-drawer mx-auto max-w-floating-chat rounded-floating-chat bg-surface shadow-raised touch:rounded-floating-chat-touch'
           : 'relative flex-1',
         floating && floatingExpanded && 'h-floating-chat-height',
         floating && floatingMode === 'minimized' && 'hidden',
       )}
     >
       {floating ? (
-        <header className="flex min-h-floating-chat-row shrink-0 items-center gap-2 px-2">
+        <header className="flex shrink-0 items-center gap-2 p-floating-chat-inset touch:p-floating-chat-inset-touch">
           <IconButton
             aria-expanded={floatingExpanded}
             aria-label={floatingExpanded ? '收起会话记录' : '展开会话记录'}
@@ -479,7 +492,8 @@ function ChatSessionView({
         <div
           className="flex min-h-floating-chat-row shrink-0 flex-col justify-center border-t border-line"
           onFocus={(event) => {
-            if (event.target.matches('[contenteditable="true"]')) setFloatingMode('expanded');
+            if (conversation && event.target.matches('[contenteditable="true"]'))
+              setFloatingMode('expanded');
           }}
         >
           {modelSetup && <div className="px-app pt-2">{modelSetup}</div>}
