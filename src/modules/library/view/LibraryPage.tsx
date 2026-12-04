@@ -239,15 +239,13 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
           </div>
         </header>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="max-w-full overflow-x-auto">
-            <SegmentedControl
-              aria-label="资料类型"
-              labels={libraryTabLabels}
-              onChange={setTab}
-              options={libraryTabs}
-              value={tab}
-            />
-          </div>
+          <SegmentedControl
+            aria-label="资料类型"
+            labels={libraryTabLabels}
+            onChange={setTab}
+            options={libraryTabs}
+            value={tab}
+          />
           <div className="flex items-center gap-1">
             <FilterMenu
               icon={FunnelIcon}
