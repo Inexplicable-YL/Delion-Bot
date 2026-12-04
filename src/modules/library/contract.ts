@@ -1,0 +1,25 @@
+import { z } from 'zod';
+import { defineContract } from '../../core/protocol/contract';
+
+export const librarySources = ['share', 'upload', 'reply'] as const;
+
+export type LibrarySource = (typeof librarySources)[number];
+
+export interface LibraryItem {
+  path: string;
+  name: string;
+  folder: string;
+  size: number;
+  modifiedAt: string;
+  source: LibrarySource;
+  sessionId: string;
+  sessionTitle: string;
+}
+
+export const libraryContract = defineContract('library', {
+  items: { input: z.undefined(), output: z.custom<LibraryItem[]>() },
+});
+
+export function libraryPreviewUrl(item: Pick<LibraryItem, 'path' | 'modifiedAt' | 'size'>) {
+  return `delion-resource://library/${encodeURIComponent(item.path)}?v=${encodeURIComponent(item.modifiedAt)}-${item.size}`;
+}

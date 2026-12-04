@@ -2,6 +2,7 @@ import type { ModuleDefinition } from './module';
 import { chatModule } from '../modules/chat';
 import { connectorsModule } from '../modules/connectors';
 import { documentModule } from '../modules/document';
+import { libraryModule } from '../modules/library';
 import { notificationsModule } from '../modules/notifications';
 import { onboardingModule } from '../modules/onboarding';
 import { remotesModule } from '../modules/remotes';
@@ -19,6 +20,7 @@ export const modules: ModuleDefinition[] = [
   remotesModule,
   terminalModule,
   chatModule,
+  libraryModule,
   reviewModule,
   connectorsModule,
   settingsModule,

@@ -37,7 +37,7 @@ import { useNotificationCounts } from '../../../modules/notifications/view';
 import { useAppearance } from './theme';
 import { WorkbenchShell } from '../workbench/WorkbenchShell';
 import { chatSharePath } from '../workbench/share-library';
-import { EmptyState } from '../../../ui/EmptyState';
+import { LibraryPage, type LibraryHost } from '../../../modules/library/view';
 import { errorMessage } from '../../../core/protocol/contract';
 
 function useSessionNavData(): {
@@ -191,6 +191,12 @@ export default function App() {
       importFromDialog(chatSharePath(directory, sessionId));
   };
 
+  const libraryHost: LibraryHost = {
+    openFile: (path, sessionId) =>
+      void useNavigationStore.getState().openReplyFile(path, sessionId, null),
+    openChat: (sessionId) => void useNavigationStore.getState().openChat(sessionId, null),
+  };
+
   const openSearchResult = (result: SearchHit) => {
     const navigation = useNavigationStore.getState();
     const { target } = result;
@@ -260,7 +266,7 @@ export default function App() {
           >
             <ErrorBoundary title="此视图遇到错误">
               {(view === 'workbench' || view === 'chat') && <WorkbenchShell />}
-              {view === 'sources' && <EmptyState className="min-h-0 flex-1" title="资料" />}
+              {view === 'sources' && <LibraryPage host={libraryHost} />}
               {target && (
                 <ModulePage
                   drawer={

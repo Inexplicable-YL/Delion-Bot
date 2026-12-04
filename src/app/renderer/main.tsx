@@ -15,6 +15,7 @@ import { connectAppearance } from './shell/theme';
 import { installKeyboardFocus } from './shell/keyboard-focus';
 import { installTitleTooltips } from './shell/title-tooltip';
 import { useWorkspaceStore } from '../../modules/workspace/view';
+import { connectLibraryQueries } from '../../modules/library/view';
 import './styles/globals.css';
 
 const queryClient = new QueryClient({
@@ -29,6 +30,7 @@ void useShortcuts.getState().load();
 connectAppearance(queryClient);
 connectAppEvents();
 connectLocalWorkspaceQueries(queryClient);
+connectLibraryQueries(queryClient);
 window.delionBot?.window.onStateChange((state) =>
   queryClient.setQueryData(['window', 'state'], state),
 );
