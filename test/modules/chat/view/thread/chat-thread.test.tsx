@@ -107,11 +107,94 @@ it('对话过程显示实际命令并隐藏内部命令工具名', async () => {
       </QueryClientProvider>,
     ),
   );
-  const toggle = host.querySelector('button')!;
+  const toggle = [...host.querySelectorAll('[aria-label="对话过程"]')]
+    .at(-1)!
+    .querySelector('button')!;
   expect(toggle.textContent).toContain(command);
   await act(async () => toggle.click());
   expect(host.textContent).toContain('检查工作区');
   expect(host.textContent).not.toContain('sandbox_command');
+});
+
+it('运行中逐段显示中间回复，完成后将过程合并折叠', async () => {
+  const startedAt = Date.now() - 7_000;
+  const parts: NonNullable<WorkspaceChat['messages'][number]['parts']> = [
+    {
+      type: 'reasoning',
+      text: '先定位问题',
+      startedAt,
+      finishedAt: startedAt + 2_000,
+    },
+    { type: 'text', text: '正在检查相关文件。' },
+    {
+      type: 'reasoning',
+      text: '确认现有实现',
+      startedAt: startedAt + 3_000,
+      finishedAt: startedAt + 5_000,
+    },
+    { type: 'text', text: '已找到原因，正在验证。' },
+    { type: 'reasoning', text: '核对结果', startedAt: startedAt + 6_000 },
+    { type: 'text', text: '验证完毕。' },
+  ];
+  const renderTurn = (count: number, running = true) =>
+    act(async () =>
+      root.render(
+        <ChatThread
+          chat={{
+            ...chat,
+            running,
+            messages: [
+              chat.messages[0]!,
+              {
+                role: 'assistant',
+                content: parts
+                  .slice(0, count)
+                  .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+                  .join('\n\n'),
+                startedAt,
+                finishedAt: running ? undefined : startedAt + 7_000,
+                parts: parts.slice(0, count),
+              },
+            ],
+          }}
+        />,
+      ),
+    );
+  const visibleReplies = () => [...host.querySelectorAll('[data-assistant-body]:not([hidden] *)')];
+  const traces = () => [...host.querySelectorAll('[aria-label="对话过程"]')];
+  const toggle = (index: number) => traces()[index]!.querySelector('button')!;
+
+  await renderTurn(2);
+  const firstReply = visibleReplies()[0]!;
+  expect(firstReply.textContent).toBe('正在检查相关文件。');
+  expect(toggle(0).textContent).toBe('思考了 2 秒');
+  expect(toggle(0).getAttribute('aria-expanded')).toBe('false');
+  expect(toggle(1).disabled).toBe(true);
+
+  await renderTurn(3);
+  expect(visibleReplies()[0]).toBe(firstReply);
+  expect(toggle(1).disabled).toBe(false);
+
+  await renderTurn(5);
+  expect(visibleReplies().map((reply) => reply.textContent)).toEqual([
+    '正在检查相关文件。',
+    '已找到原因，正在验证。',
+  ]);
+  expect(toggle(1).textContent).toBe('思考了 3 秒');
+  expect(toggle(1).getAttribute('aria-expanded')).toBe('false');
+  expect(toggle(2).disabled).toBe(false);
+
+  await act(async () => toggle(0).click());
+  expect(toggle(0).getAttribute('aria-expanded')).toBe('true');
+  expect(toggle(1).getAttribute('aria-expanded')).toBe('false');
+
+  await renderTurn(6, false);
+  expect(traces()).toHaveLength(1);
+  expect(toggle(0).textContent).toBe('思考了 7 秒');
+  expect(toggle(0).getAttribute('aria-expanded')).toBe('false');
+  expect(visibleReplies().map((reply) => reply.textContent)).toEqual(['验证完毕。']);
+  await act(async () => toggle(0).click());
+  expect(visibleReplies()).toHaveLength(3);
 });
 
 it('本地命令和回执按时间显示为普通消息', async () => {
@@ -321,7 +404,8 @@ it.each([
   ];
   const traces = () => Array.from(host.querySelectorAll('[aria-label="对话过程"]'));
   await act(async () => root.render(<ChatThread chat={{ ...chat, messages }} />));
-  expect(traces()).toHaveLength(2);
+  expect(traces()[0]?.querySelector('[data-assistant-body]')).toBeNull();
+  expect(traces()[1]?.querySelector('[data-assistant-body]')?.textContent).toBe('检查完毕');
   await act(async () => traces()[0]?.querySelector('button')?.click());
   expect(traces()[0]?.textContent).toContain('第一段推理');
 

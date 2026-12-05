@@ -193,6 +193,7 @@ export interface OpenSessionInput {
   customTools: ToolDefinition[];
   permissions?: {
     owner: string;
+    projectId: string | null;
     mode: ExecutionMode;
     getMode: () => ExecutionMode;
     stableTools: ToolDefinition[];
@@ -477,12 +478,13 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       const latest = messages.findLast(
         (message) => message.role === 'custom' && message.customType === type,
       );
-      if (!latest || latest.role !== 'custom' || latest.details !== loadedMode)
+      const permissionKey = JSON.stringify({ mode: loadedMode, projectId: permissions.projectId });
+      if (!latest || latest.role !== 'custom' || latest.details !== permissionKey)
         sessionManager.appendCustomMessageEntry(
           type,
           permissions.prompt(loadedMode, new Set(available)),
           false,
-          loadedMode,
+          permissionKey,
         );
       const project = projectInstructionText(input.projectInstructions?.() ?? []);
       if (project) {

@@ -13,7 +13,7 @@ import {
   UserGroupIcon,
   WrenchScrewdriverIcon,
 } from '@heroicons/react/24/outline';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type {
   AgentToolResult,
   SubagentDetails,
@@ -29,6 +29,7 @@ import { ToolBody, toolEdits } from './ToolViews';
 
 type ChatParts = NonNullable<WorkspaceChat['messages'][number]['parts']>;
 type Part = ChatParts[number];
+type TraceBlock = { key: number; part: Part };
 
 const verbs: Record<string, { doing: string; done: string; noun: string }> = {
   read: { doing: '正在读取', done: '读取', noun: '个文件' },
@@ -242,9 +243,9 @@ export function ReplyTrace({
   live: boolean;
   startedAt?: number;
   durationMs: number;
-  renderText?: (text: string) => ReactNode;
+  renderText?: (text: string, streaming: boolean) => ReactNode;
 }) {
-  const blocks: { key: number; part: Part }[] = [];
+  const blocks: TraceBlock[] = [];
   parts.forEach((part, index) => {
     if (part.type === 'tools' ? part.results.length === 0 : !part.text.trim()) return;
     const last = blocks.at(-1)?.part;
@@ -255,9 +256,84 @@ export function ReplyTrace({
       };
     } else blocks.push({ key: index, part });
   });
+  const renderReply = (text: string, key: number) => {
+    const last = key === blocks.at(-1)?.key;
+    const reply = last ? text : traceText(text);
+    return (
+      <div
+        data-assistant-body
+        className="my-3 min-w-0 text-ui-chat-body leading-6.5 text-ink first:mt-0 [&_p+p]:mt-5"
+      >
+        {renderText ? (
+          renderText(reply, live && last)
+        ) : (
+          <ChatMarkdown animated={false}>{reply}</ChatMarkdown>
+        )}
+      </div>
+    );
+  };
+  if (!live)
+    return <ReplyTraceSection blocks={blocks} durationMs={durationMs} renderReply={renderReply} />;
+
+  const sections: ReactNode[] = [];
+  let firstBlock = 0;
+  let sectionStartedAt = startedAt;
+  let sectionFinishedAt: number | undefined;
+  for (const [index, { key, part }] of blocks.entries()) {
+    if (part.type === 'text') {
+      sections.push(
+        <ReplyTraceSection
+          key={key}
+          blocks={blocks.slice(firstBlock, index + 1)}
+          durationMs={
+            sectionStartedAt !== undefined && sectionFinishedAt !== undefined
+              ? Math.max(0, sectionFinishedAt - sectionStartedAt)
+              : 0
+          }
+          renderReply={renderReply}
+        />,
+      );
+      firstBlock = index + 1;
+      sectionStartedAt = sectionFinishedAt;
+      sectionFinishedAt = undefined;
+    } else {
+      for (const step of part.type === 'tools' ? part.results : [part]) {
+        sectionStartedAt ??= step.startedAt;
+        if (step.finishedAt !== undefined)
+          sectionFinishedAt = Math.max(sectionFinishedAt ?? step.finishedAt, step.finishedAt);
+      }
+    }
+  }
+  return (
+    <>
+      {sections}
+      <ReplyTraceSection
+        key={`running:${firstBlock}`}
+        blocks={blocks.slice(firstBlock)}
+        live
+        startedAt={sectionStartedAt}
+        renderReply={renderReply}
+      />
+    </>
+  );
+}
+
+function ReplyTraceSection({
+  blocks,
+  durationMs = 0,
+  live = false,
+  startedAt,
+  renderReply,
+}: {
+  blocks: TraceBlock[];
+  durationMs?: number;
+  live?: boolean;
+  startedAt?: number;
+  renderReply: (text: string, key: number) => ReactNode;
+}) {
+  const [mountedAt] = useState(Date.now);
   const lastIndex = blocks.length - 1;
-  const keepLast = blocks[lastIndex]?.part.type === 'text';
-  const current = blocks[keepLast ? lastIndex - 1 : lastIndex]?.part;
+  const current = live ? blocks[lastIndex]?.part : undefined;
   const currentResult = current?.type === 'tools' ? current.results.at(-1) : undefined;
   const reasoningSnippet = useReasoningSnippet(
     live && current?.type === 'reasoning' ? traceText(current.text) : undefined,
@@ -265,26 +341,14 @@ export function ReplyTrace({
   );
   const currentLabel = currentResult ? (
     <CurrentStepLabel result={currentResult} />
-  ) : current?.type === 'text' ? (
-    traceText(current.text).trim().split('\n')[0]!
   ) : reasoningSnippet ? (
     reasoningSnippet
   ) : (
     'Thinking'
   );
-  const renderBlock = ({ part }: (typeof blocks)[number], index: number) => {
+  const renderBlock = ({ part, key }: TraceBlock, index: number) => {
     const blockLive = live && index === lastIndex;
-    if (part.type === 'text') {
-      const text = index === lastIndex ? part.text : traceText(part.text);
-      return (
-        <div
-          data-assistant-body
-          className="my-3 min-w-0 text-ui-chat-body leading-6.5 text-ink first:mt-0 [&_p+p]:mt-5"
-        >
-          {renderText ? renderText(text) : <ChatMarkdown animated={false}>{text}</ChatMarkdown>}
-        </div>
-      );
-    }
+    if (part.type === 'text') return renderReply(part.text, key);
     if (part.type === 'reasoning')
       return (
         <Reasoning
@@ -317,8 +381,13 @@ export function ReplyTrace({
       }))}
       foldLabel={foldable ? foldLabel : undefined}
       running={
-        live && startedAt !== undefined
-          ? { current: currentLabel, startedAt, keepLast, formatElapsed }
+        live
+          ? {
+              current: currentLabel,
+              startedAt: startedAt ?? mountedAt,
+              keepLast: false,
+              formatElapsed,
+            }
           : undefined
       }
     />

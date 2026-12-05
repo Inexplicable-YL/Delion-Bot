@@ -1,8 +1,5 @@
 import type { ExecutionMode, ScopedDirectory } from './mode';
 
-const CHAT_REFERENCE_RULE =
-  '- In every reply, refer to a chat file only by its virtual path under /privacy or /share, such as [report](/share/report.md). Never write a host absolute path, a drive letter, a file:// URL, or a path under another session’s storage in a reply. Host paths belong to one session and point to the wrong files after the chat is branched.';
-
 const recovery = [
   '## When a tool fails',
   '- Read the tool result before choosing the next action. A rejected or cancelled approval is a decision. Respect the user’s note and continue with an allowed alternative or explain the blocker. Do not resubmit the same operation through another command, tool, or subagent.',
@@ -19,7 +16,7 @@ const modeInstructions = {
   approval: [
     'Mode: request approval (请求批准).',
     'Commands submitted for execution require approval, including read commands. Choose direct file tools for reads they can perform. File writes, binary downloads, web access, and connector calls use their own approval checks. The application displays the request and waits for the decision. Submit only the exact operation needed, with its intended target and narrowest arguments.',
-    'Approval authorizes an operation within the current mode. General commands run in isolation. Use dedicated tools for operations that need project files, the network, or connected services.',
+    'Approval authorizes an operation within the current mode. General commands run in isolation. Use dedicated tools for operations that need workspace files, the network, or connected services.',
   ],
   'auto-approval': [
     'Mode: automatic approval (自动批准).',
@@ -58,21 +55,13 @@ export function permissionPrompt(
       '## Current permissions',
       ...modeInstructions[mode],
       'Execution host: ' + executionHost + '.',
-      '- This update replaces any earlier permission instructions. Use the tools supplied to this session. Subagents and background tasks do not expand these permissions.',
+      '- This update replaces earlier permission and workspace instructions in the conversation history. Follow the system instructions for the current workspace. Subagents and background tasks do not expand these permissions.',
     ].join('\n'),
     [
       '## File scope and tool choice',
       root
         ? '- Virtual working directory: ' + root + '. Resolve bare file-tool paths from this root.'
         : '- No scoped file directories are available in this session.',
-      chat
-        ? mode === 'read-only'
-          ? '- Read existing files from /privacy and /share. Look in /share first for files the user provides.'
-          : '- /privacy is private scratch space. Look in /share first for files the user provides. Keep intermediate files in /privacy and finished files in /share. Link to deliverables by their verified virtual paths.'
-        : root === '/project'
-          ? '- /project is the current project root. Use paths such as /project/src/file.ts.'
-          : '',
-      chat ? CHAT_REFERENCE_RULE : '',
       root
         ? '- Use the virtual roots as written, with forward slashes in file-tool arguments. Do not add a drive letter, infer a host path, or use .. to move outside a root.'
         : '',
@@ -90,7 +79,7 @@ export function permissionPrompt(
       root && full
         ? '- Use absolute paths for ordinary files outside the virtual roots on the execution host.'
         : root && !remote && (tools.has('read') || tools.has('ls'))
-          ? '- For an ordinary local file or directory outside these roots, give the available read or ls tool its actual absolute path. Protected paths and other sessions’ private storage are excluded. Use a virtual path for chat files.'
+          ? '- For an ordinary local file or directory outside the workspace, give the available read or ls tool its actual absolute path. Protected paths and other sessions’ private storage are excluded.'
           : '',
       root && remote && !full
         ? '- Scoped file tools operate on the SSH project. Use /project paths. Use a separate local session for local files.'
@@ -109,10 +98,11 @@ export function permissionPrompt(
         ? '- File writes, edits, directory creation, and file deletion require approval. Local sessions may also use absolute paths for ordinary external targets.'
         : '',
       workspace && tools.has('download_file')
-        ? '- Use download_file for the original binary from a public HTTPS URL, up to 5 MiB. Give a file path under ' +
-          workspace +
-          (chat ? ' or /privacy' : '') +
-          '. For a redirect, make a new call with the returned URL and the same intended destination.' +
+        ? '- Use download_file for the original binary from a public HTTPS URL, up to 5 MiB. ' +
+          (chat
+            ? 'Save deliverables under /share and intermediate files under /privacy.'
+            : 'Save downloads under /project.') +
+          ' For a redirect, make a new call with the returned URL and the same intended destination.' +
           (mode === 'approval' || (remote && !full) ? ' The download requires approval.' : '')
         : '',
     ]
@@ -161,7 +151,7 @@ export function permissionPrompt(
             : '',
           full
             ? '- Native commands start in the virtual working directory. Use the virtual roots as path arguments and prefer the file tools for inspection and edits.'
-            : '- Native commands start in a disposable directory with no access to the project or chat directories. Use fixed brokered commands or the file tools to work with those directories.',
+            : '- Native commands start in a disposable directory with no access to the workspace. Use fixed brokered commands or the file tools for workspace files.',
           root
             ? '- Supply files only when the command needs explicit input copies. List the authorized file paths in order and refer to them as inputs/1, inputs/2, and so on.' +
               (windows ? ' For native cmd.exe built-ins, write inputs\\1 and inputs\\2.' : '') +

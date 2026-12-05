@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -40,6 +40,7 @@ vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 import { live, sessionRunning } from '../../../../src/core/agent/session/live';
 import {
   archiveProjectSessions,
+  moveSession,
   setSessionPermissionMode,
   newSession,
   updateSessionVisibility,
@@ -79,6 +80,11 @@ provideTestHostPorts({
     temp: () => join(root, 'tmp'),
     documents: () => root,
     bash: locateBash,
+  },
+  projects: {
+    ...hostPorts().projects,
+    find: (id) =>
+      id === 'workspace-project' ? { name: '课题', path: join(root, 'project') } : null,
   },
 });
 
@@ -155,6 +161,7 @@ it('受限模型收到虚拟目录，现有消息中的宿主路径也会被替�
     const context = JSON.stringify(requests.at(-1)?.body);
     expect(context).toContain('/privacy');
     expect(context).toContain('/share');
+    expect(context).not.toContain('/project');
     expect(context).toContain('Mode: automatic approval');
     expect(context).not.toContain(JSON.stringify(privacy).slice(1, -1));
     expect(context).not.toContain(JSON.stringify(share).slice(1, -1));
@@ -164,6 +171,37 @@ it('受限模型收到虚拟目录，现有消息中的宿主路径也会被替�
   } finally {
     stop();
   }
+});
+
+it('聊天移入项目后使用项目提示，并追加当前项目的权限说明', async () => {
+  const projectId = 'workspace-project';
+  mkdirSync(join(root, 'project'));
+  const id = (await newSession(null)).sessionId!;
+  await setSessionPermissionMode(id, 'auto-approval');
+  server.enqueue(reply('聊天准备就绪。'));
+  await askSession(id, input('准备开始'));
+
+  moveSession(id, projectId);
+  server.enqueue(reply('项目准备就绪。'));
+  await askSession(id, input('继续'));
+
+  const request = server.requests.at(-1)!.body as {
+    messages: { role: string; content: unknown }[];
+    tools: unknown[];
+  };
+  const system = JSON.stringify(request.messages.filter(({ role }) => role === 'system'));
+  expect(system).toContain('## Project workspace');
+  expect(system).toContain('/project/report.md');
+  expect(system).not.toMatch(/\/(share|privacy)\b/);
+  const permission = JSON.stringify(
+    request.messages.findLast(({ content }) =>
+      JSON.stringify(content).includes('## Current permissions'),
+    ),
+  );
+  expect(permission).toContain('Mode: automatic approval');
+  expect(permission).toContain('Virtual working directory: /project');
+  expect(permission).not.toMatch(/\/(share|privacy)\b/);
+  expect(JSON.stringify(request.tools)).not.toMatch(/\/(share|privacy)\b/);
 });
 
 it('降权时停止完全访问的后台命令，保留正在回答的会话', async () => {

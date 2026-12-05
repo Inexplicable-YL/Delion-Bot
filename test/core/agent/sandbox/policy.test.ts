@@ -1102,7 +1102,7 @@ describe('受限普通对话', () => {
         const partialText = partial.content[0]!;
         if (partialText.type !== 'text') throw new Error('Expected a text command result');
         expect(JSON.parse(partialText.text)).toMatchObject({
-          error: expect.stringContaining('outside the chat directories'),
+          error: expect.stringContaining('outside the current workspace'),
           output: 'start\ndetail\n',
         });
       } finally {
@@ -1189,7 +1189,7 @@ describe('受限普通对话', () => {
     const prompt = modelPrompt(options);
     expect(prompt).toContain('/privacy');
     expect(prompt).toContain('/share');
-    expect(prompt).toContain('Read existing files from /privacy and /share');
+    expect(prompt).not.toContain('/project');
     expect(prompt).toContain('Mode: read-only');
     expect(prompt).toContain('Retry only after identifying a concrete correction');
     expect(prompt).not.toContain('Use download_file');
@@ -1535,15 +1535,15 @@ describe('受限普通对话', () => {
     const note = join(root, 'home', 'note.txt');
     writeFileSync(note, 'ext');
     expect(() => referenceFilePath(id, secret)).toThrow(
-      'The path is outside the chat directories.',
+      'The path is outside the current workspace.',
     );
     expect(() => referenceFilePath(id, '/share/outside/delion.db')).toThrow(
-      'The link is outside the chat directories.',
+      'The link is outside the current workspace.',
     );
     expect(() => referenceFilePath(id, '/privacy/../../etc/passwd')).toThrow(
-      'The path is outside the chat directories.',
+      'The path is outside the current workspace.',
     );
-    expect(() => referenceFilePath(id, note)).toThrow('The path is outside the chat directories.');
+    expect(() => referenceFilePath(id, note)).toThrow('The path is outside the current workspace.');
     const shared = join(chatShareDirectory(id), 'shared.txt');
     writeFileSync(shared, 'shared');
     expect(referenceFilePath(id, '/share/shared.txt')).toBe(realpathSync(shared));

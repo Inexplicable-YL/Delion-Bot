@@ -72,6 +72,11 @@ export function DocumentChat({
       : (inference.data?.sessionId ?? (needsDraft ? draft.data : undefined)));
   const [reveal, setReveal] = useState<ChatComment>();
   const [bottomInset, setBottomInset] = useState(0);
+  const groups = walkGroups(root);
+  const docked =
+    sessionId &&
+    groups.some((group) => group.id === groupId) &&
+    groups.some((group) => group.id !== groupId && group.active === `chat:${sessionId}`);
 
   const quote = async (comment: ChatComment) => {
     try {
@@ -89,6 +94,8 @@ export function DocumentChat({
       showToast({ variant: 'error', title: '打开对话失败', description: errorMessage(cause) });
     }
   };
+
+  if (docked) return children((comment) => void quote(comment), 0);
 
   return (
     <>

@@ -73,8 +73,16 @@ ${REPLY_RULES}
 - Display images with Markdown syntax: \`![description](path)\`. Use an authorized virtual path.
 - Refer to existing files with Markdown links: \`[filename](path)\`.`;
 
+const PROJECT_WORKSPACE_PROMPT = `## Project workspace
+- Use paths rooted at /project for project files, edits, downloads, and deliverables, for example /project/src/file.ts.
+- Link to project files by their verified virtual paths, for example [report](/project/report.md).`;
+
+const CHAT_WORKSPACE_PROMPT = `## Chat workspace
+- Look in /share first for files provided by the user. Use /privacy for private work and intermediate files. The file tools resolve relative paths from /privacy.
+- When writes are permitted, save finished files to an explicit /share path. In replies, refer to chat files only by their verified virtual paths, for example [report](/share/report.md). Host paths are specific to one session and break when the conversation is branched.`;
+
 const CHAT_HISTORY_PROMPT = `## Local file history
-Delion automatically records changes to tracked files in /privacy and /share, like VS Code Local History. The user can compare and restore versions of shared files from the file timeline. Nearby edits may be grouped. Files over 5 MiB have metadata only.
+Delion automatically records changes to tracked chat files, like VS Code Local History. The user can compare and restore versions of shared files from the file timeline. Nearby edits may be grouped. Files over 5 MiB have metadata only.
 For routine edits, update the original file directly. Create a separate backup, such as a .bak file or a copied folder, only when the user asks for one. For an operation that needs independent recovery beyond local history, explain the need to the user first.`;
 
 export function agentEnvironment() {
@@ -168,12 +176,18 @@ export function agentEnvironment() {
       return {
         appendSystemPrompt: [
           AGENT_PROMPT,
+          projectId === null
+            ? CHAT_WORKSPACE_PROMPT
+            : project
+              ? PROJECT_WORKSPACE_PROMPT
+              : '## Project workspace\nThe project file root is unavailable in this session.',
           projectId === null ? CHAT_HISTORY_PROMPT : '',
           asks,
           instruction ? `## Additional user instructions\n${instruction}` : '',
         ].filter(Boolean),
         permissions: {
           owner: owner.id,
+          projectId,
           mode,
           getMode: () => readPermissionMode(owner.id),
           stableTools: builtinTools('full'),

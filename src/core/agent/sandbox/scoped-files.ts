@@ -244,7 +244,7 @@ function targetPath(input: string, directories: ScopedDirectory[], full = false)
         windowsDevice.test(segment),
     )
   )
-    throw new Error('The path is outside the chat directories.');
+    throw new Error('The path is outside the current workspace.');
   return { root, key: segments.filter(Boolean).join('/') || '.' };
 }
 
@@ -254,7 +254,7 @@ export function scopedReferencePath(meta: SessionRow, input: string): string {
   const path = join(root.host, key);
   const actual = realpathSync(path);
   if (relative(path, actual) !== '' || !isAbsolute(actual))
-    throw new Error('The link is outside the chat directories.');
+    throw new Error('The link is outside the current workspace.');
   return actual;
 }
 
@@ -558,7 +558,7 @@ export function downloadTool(
     name: 'download_file',
     label: 'Download file',
     description:
-      'Download the original binary from an HTTPS URL to /privacy, /share, or /project. Maximum size is 5 MiB. If the server redirects, call this tool again with the returned URL.',
+      'Download the original binary from an HTTPS URL to a file in the current workspace. Maximum size is 5 MiB. If the server redirects, call this tool again with the returned URL.',
     parameters: {
       type: 'object',
       properties: { url: { type: 'string', maxLength: 8192 }, path: { type: 'string' } },
@@ -582,7 +582,7 @@ export function downloadTool(
           throw new Error();
       } catch {
         return textResult(
-          'Provide a public HTTPS address and a destination inside the available chat directory.',
+          'Provide a public HTTPS address and a destination inside the current workspace.',
           true,
         );
       }
@@ -789,7 +789,7 @@ export function scopedFileTools(
       try {
         target = targetPath(path, directories, full);
       } catch {
-        return { error: 'The path is outside the chat directories.' };
+        return { error: 'The path is outside the current workspace.' };
       }
       return runFileAction(target.root, { ...request, path: target.key }, signal, full);
     },
@@ -838,7 +838,7 @@ export function scopedFileTools(
       try {
         target = targetPath(params.path ?? '.', directories, full);
       } catch {
-        return textResult('The path is outside the chat directories.', true);
+        return textResult('The path is outside the current workspace.', true);
       }
       const { root, key } = target;
       const visible = root.external

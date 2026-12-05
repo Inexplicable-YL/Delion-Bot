@@ -410,11 +410,11 @@ function AssistantMessage({
           parts={parts}
           startedAt={message.startedAt}
           durationMs={foldedTrace?.durationMs ?? replyDuration(message)}
-          renderText={(text) => (
+          renderText={(text, streaming) => (
             <ChatMarkdown
-              mode={live ? 'streaming' : 'static'}
-              isAnimating={live && !activeTool}
-              animated={live && animate && !reduced ? textAnimation : false}
+              mode={streaming ? 'streaming' : 'static'}
+              isAnimating={streaming && !activeTool}
+              animated={streaming && animate && !reduced ? textAnimation : false}
               references={onOpenFile && { onOpen: onOpenFile, fileMenu }}
               replyImages
             >

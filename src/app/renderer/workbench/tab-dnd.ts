@@ -1,4 +1,4 @@
-import type { TabId } from '../../../core/protocol/workbench';
+import { tabIdSchema, type TabId } from '../../../core/protocol/workbench';
 
 export const tabDragType = 'application/x-delion-tab';
 
@@ -6,8 +6,6 @@ export interface TabDragPayload {
   tabId: TabId;
   fromGroup: string;
 }
-
-const tabIdPattern = /^(?:chat|note|preview|review):.+$/;
 
 export function encodeTabDrag(payload: TabDragPayload): string {
   return JSON.stringify(payload);
@@ -17,14 +15,9 @@ export function parseTabDrag(raw: string | null | undefined): TabDragPayload | n
   if (!raw) return null;
   try {
     const value = JSON.parse(raw) as Partial<TabDragPayload>;
-    if (
-      typeof value.tabId !== 'string' ||
-      !tabIdPattern.test(value.tabId) ||
-      typeof value.fromGroup !== 'string' ||
-      !value.fromGroup
-    )
-      return null;
-    return { tabId: value.tabId as TabId, fromGroup: value.fromGroup };
+    const tabId = tabIdSchema.safeParse(value.tabId);
+    if (!tabId.success || typeof value.fromGroup !== 'string' || !value.fromGroup) return null;
+    return { tabId: tabId.data, fromGroup: value.fromGroup };
   } catch {
     return null;
   }
