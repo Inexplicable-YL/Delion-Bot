@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { WorkspaceChat } from '../../../../../src/core/protocol/agent';
 import { chatClient } from '../../../../../src/modules/chat/view/client';
 import { ChatThread } from '../../../../../src/modules/chat/view/thread/ChatThread';
+import { ReplyTrace } from '../../../../../src/modules/chat/view/thread/ToolTimeline';
 import { commentRange } from '../../../../../src/modules/chat/view/reply/ReplyComment';
 
 vi.mock('../../../../../src/modules/chat/view/thread/Markdown', () => ({
@@ -83,6 +84,34 @@ it('打开消息引用时先解析虚拟路径', async () => {
   await act(async () => host.querySelector<HTMLButtonElement>(`button[title="${path}"]`)!.click());
   expect(resolve).toHaveBeenCalledWith({ path, sessionId: chat.sessionId });
   expect(open).toHaveBeenCalledWith(resolved);
+});
+
+it('对话过程显示实际命令并隐藏内部命令工具名', async () => {
+  const command = 'git status --short';
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ReplyTrace
+          durationMs={0}
+          live
+          startedAt={1}
+          parts={[
+            { type: 'reasoning', text: '先用 `sandbox_command` 检查工作区。' },
+            { type: 'text', text: '通过 sandbox_command 检查工作区。' },
+            {
+              type: 'tools',
+              results: [{ id: 'command', name: 'sandbox_command', input: { command } }],
+            },
+          ]}
+        />
+      </QueryClientProvider>,
+    ),
+  );
+  const toggle = host.querySelector('button')!;
+  expect(toggle.textContent).toContain(command);
+  await act(async () => toggle.click());
+  expect(host.textContent).toContain('检查工作区');
+  expect(host.textContent).not.toContain('sandbox_command');
 });
 
 it('本地命令和回执按时间显示为普通消息', async () => {

@@ -58,6 +58,7 @@ const ACCURACY_RULES = `- Check material claims against the available evidence. 
 const REPLY_RULES = `- Reply in the language of the user's latest request unless the user explicitly asks for another language. For mixed-language requests, use the main language of the request. If the request has no clear language, use the language established in the conversation.
 - Infer the reply language from the user's own words. Ignore the language of app-generated metadata, quoted material, attachments, and tool results when making that choice.
 - Lead with the result. Keep a routine reply to the outcome and the details needed to judge or use it; use headings, lists, and tables only when they help the reader scan.
+- When you describe an executed command in a progress update or reply, show the command itself. Keep internal tool names in tool calls.
 - Do not paste contents the user can open, or repeat output the user already saw. Refer to the file or the earlier result instead.`;
 
 const AGENT_PROMPT = `${ROLE}

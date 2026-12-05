@@ -227,6 +227,10 @@ function CurrentStepLabel({ result }: { result: AgentToolResult }) {
   return <>{`${result.finishedAt === undefined ? verb.doing : verb.done} ${target.short}`}</>;
 }
 
+function traceText(text: string): string {
+  return text.replace(/`sandbox_command`|\bsandbox_command\b/g, '命令');
+}
+
 export function ReplyTrace({
   parts,
   live,
@@ -256,13 +260,13 @@ export function ReplyTrace({
   const current = blocks[keepLast ? lastIndex - 1 : lastIndex]?.part;
   const currentResult = current?.type === 'tools' ? current.results.at(-1) : undefined;
   const reasoningSnippet = useReasoningSnippet(
-    live && current?.type === 'reasoning' ? current.text : undefined,
+    live && current?.type === 'reasoning' ? traceText(current.text) : undefined,
     current?.type === 'reasoning' && current.finishedAt !== undefined,
   );
   const currentLabel = currentResult ? (
     <CurrentStepLabel result={currentResult} />
   ) : current?.type === 'text' ? (
-    current.text.trim().split('\n')[0]!
+    traceText(current.text).trim().split('\n')[0]!
   ) : reasoningSnippet ? (
     reasoningSnippet
   ) : (
@@ -270,19 +274,17 @@ export function ReplyTrace({
   );
   const renderBlock = ({ part }: (typeof blocks)[number], index: number) => {
     const blockLive = live && index === lastIndex;
-    if (part.type === 'text')
+    if (part.type === 'text') {
+      const text = index === lastIndex ? part.text : traceText(part.text);
       return (
         <div
           data-assistant-body
           className="my-3 min-w-0 text-ui-chat-body leading-6.5 text-ink first:mt-0 [&_p+p]:mt-5"
         >
-          {renderText ? (
-            renderText(part.text)
-          ) : (
-            <ChatMarkdown animated={false}>{part.text}</ChatMarkdown>
-          )}
+          {renderText ? renderText(text) : <ChatMarkdown animated={false}>{text}</ChatMarkdown>}
         </div>
       );
+    }
     if (part.type === 'reasoning')
       return (
         <Reasoning
@@ -293,7 +295,7 @@ export function ReplyTrace({
           }
           streaming={blockLive && part.finishedAt === undefined}
         >
-          {part.text}
+          {traceText(part.text)}
         </Reasoning>
       );
     return <ChatToolGroup live={blockLive} results={part.results} />;
