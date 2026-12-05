@@ -131,7 +131,7 @@ function ReferenceEntries({
   return children(useReferenceEntries(sessionId, projectId, cwd));
 }
 
-const referenceSource: ReferenceSource = {
+export const referenceSource: ReferenceSource = {
   Entries: ReferenceEntries,
   flushReference: async (key) => {
     if (!(await useDocumentDrafts.getState().save(key)))
@@ -139,10 +139,7 @@ const referenceSource: ReferenceSource = {
   },
 };
 
-const editorHost: Omit<
-  DocumentHost,
-  'loadDocument' | 'readHtmlAsset' | 'openLink' | 'navigate' | 'onExported'
-> = {
+export const documentHost: DocumentHost = {
   resolveImage: (entryId: string, src: string) => {
     if (!isRelativeAssetPath(src)) return src;
     const remote = parseRemoteNodeId(entryId);
@@ -160,6 +157,39 @@ const editorHost: Omit<
     useDocumentDrafts.getState().edit(key, value, undoRedo);
   },
   save: (key) => useDocumentDrafts.getState().save(key),
+  readHtmlAsset: (documentId, path) => documentClient.readHtmlAsset({ documentId, path }),
+  loadDocument: async (tabKey: TabId): Promise<LoadedDocument> => {
+    const target = parseDocumentTabId(tabKey);
+    if (!target) throw new Error('无效的文档标签');
+    if (!window.delionBot) throw new Error('文件预览仅在桌面端可用');
+    const { content, entry, watchesDisk } = await readDocument(
+      target,
+      useWorkspaceStore.getState().workspace.entries,
+    );
+    const officeRef: ResourceRef | undefined =
+      content.format === 'pptx' && entry?.kind === 'file'
+        ? { type: 'workspace', id: entry.id }
+        : undefined;
+    return { content, officeRef, watchesDisk };
+  },
+  openLink: (url) => {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  },
+  navigate: (target) => useNavigationStore.getState().navigate(target),
+  quoteToChat: appendChatComment,
+  Chat: DocumentChat,
+  onExported: () => {
+    void useWorkspaceStore
+      .getState()
+      .refresh()
+      .catch((cause) =>
+        showToast({
+          variant: 'error',
+          title: '刷新目录失败',
+          description: errorMessage(cause),
+        }),
+      );
+  },
 };
 
 export function WorkbenchShell() {
@@ -250,41 +280,8 @@ export function WorkbenchShell() {
   };
 
   const host: DocumentHost = {
-    ...editorHost,
+    ...documentHost,
     saveAsNewNote: (entryId, value) => openDialog('note', noteContainer(), value),
-    readHtmlAsset: (documentId, path) => documentClient.readHtmlAsset({ documentId, path }),
-    loadDocument: async (tabKey: TabId): Promise<LoadedDocument> => {
-      const target = parseDocumentTabId(tabKey);
-      if (!target) throw new Error('无效的文档标签');
-      if (!window.delionBot) throw new Error('文件预览仅在桌面端可用');
-      const { content, entry, watchesDisk } = await readDocument(
-        target,
-        useWorkspaceStore.getState().workspace.entries,
-      );
-      const officeRef: ResourceRef | undefined =
-        content.format === 'pptx' && entry?.kind === 'file'
-          ? { type: 'workspace', id: entry.id }
-          : undefined;
-      return { content, officeRef, watchesDisk };
-    },
-    openLink: (url) => {
-      window.open(url, '_blank', 'noopener,noreferrer');
-    },
-    navigate: (target) => useNavigationStore.getState().navigate(target),
-    quoteToChat: appendChatComment,
-    Chat: DocumentChat,
-    onExported: () => {
-      void useWorkspaceStore
-        .getState()
-        .refresh()
-        .catch((cause) =>
-          showToast({
-            variant: 'error',
-            title: '刷新目录失败',
-            description: errorMessage(cause),
-          }),
-        );
-    },
   };
 
   if (owner && !loaded && workspaceError === null && window.delionBot)

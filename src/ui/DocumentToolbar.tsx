@@ -5,6 +5,7 @@ import {
   MagnifyingGlassIcon as Search,
   MagnifyingGlassMinusIcon as ZoomOut,
   MagnifyingGlassPlusIcon as ZoomIn,
+  XMarkIcon as X,
 } from '@heroicons/react/24/outline';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { cn } from './cn';
@@ -34,6 +35,19 @@ export function DocumentToolbarButton({
 
 export function DocumentToolbarDivider() {
   return <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-line-strong" />;
+}
+
+export function DocumentCloseButton({ onClick }: { onClick: () => void }) {
+  return (
+    <IconButton
+      aria-label="关闭文件"
+      className="glass rounded-pill dark:[--glass-rim:transparent]"
+      onClick={onClick}
+      title="关闭文件"
+    >
+      <X />
+    </IconButton>
+  );
 }
 
 export function DocumentZoomControls({
@@ -94,6 +108,7 @@ export function DocumentToolbar({
   controls,
   actions,
   find,
+  onClose,
 }: {
   path: string[];
   mode?: DocumentMode;
@@ -103,6 +118,7 @@ export function DocumentToolbar({
   controls?: ReactNode;
   actions?: ReactNode;
   find?: DocumentFind;
+  onClose?: () => void;
 }) {
   const name = path.at(-1) ?? '';
   const directories = path.slice(0, -1);
@@ -130,7 +146,10 @@ export function DocumentToolbar({
   return (
     <>
       <div
-        className="flex min-h-row-regular min-w-0 shrink-0 items-center gap-3 px-app text-ui-callout"
+        className={cn(
+          'flex min-h-row-regular min-w-0 shrink-0 items-center gap-3 px-app text-ui-callout',
+          onClose && 'py-3',
+        )}
         role="toolbar"
         aria-label="文件操作"
       >
@@ -192,6 +211,7 @@ export function DocumentToolbar({
             {actions}
           </div>
         )}
+        {onClose && <DocumentCloseButton onClick={onClose} />}
       </div>
       {find?.bubble && (
         <div className="flex min-w-0 shrink-0 justify-end px-app pb-1.5">{find.bubble}</div>

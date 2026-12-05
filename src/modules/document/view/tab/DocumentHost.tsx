@@ -40,6 +40,7 @@ export interface DocumentHost {
   navigate: Navigate;
   onExported?(tabKey: TabId): void;
   quoteToChat?(sessionId: string, comment: ChatComment): void;
+  onClose?(): void;
   Chat?: ComponentType<{
     entryId: string;
     groupId: string;

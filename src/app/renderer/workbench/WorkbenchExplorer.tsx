@@ -531,7 +531,7 @@ export function WorkbenchExplorer({
                 )}
                 <SidebarSection
                   className="flex-1"
-                  headerClassName="px-1 pt-2"
+                  headerClassName="px-1 pt-1"
                   title="文件"
                   onClick={(event) => {
                     if (event.target === event.currentTarget)

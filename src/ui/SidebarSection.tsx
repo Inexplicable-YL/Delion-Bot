@@ -14,7 +14,7 @@ function SidebarSection({ title, headerClassName, children, ...props }: SidebarS
       <h3 className={headerClassName}>
         <button
           aria-expanded={open}
-          className="flex h-control-xs w-full items-center gap-1 rounded-control px-2 text-left text-ui-subhead text-ink-2 transition-colors duration-base hover:text-ink"
+          className="flex h-6 w-full items-center gap-1 rounded-control px-2 text-left text-ui-subhead text-ink-2 transition-colors duration-base hover:text-ink"
           id={id}
           onClick={() => setOpen(!open)}
           type="button"

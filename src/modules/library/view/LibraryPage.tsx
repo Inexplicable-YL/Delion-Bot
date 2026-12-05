@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ComponentType } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowsUpDownIcon,
@@ -60,8 +60,15 @@ import { LibrarySidebar } from './LibrarySidebar';
 import { NameDialog, type NameRequest } from './NameDialog';
 import { useLibraryPreferences, type LibraryLayout } from './preferences';
 
+export interface LibraryFileProps {
+  path: string;
+  sessionId: string;
+  onOpen: (path: string, sessionId: string) => void;
+  onClose: () => void;
+}
+
 export interface LibraryHost {
-  openFile: (path: string, sessionId: string) => void;
+  File: ComponentType<LibraryFileProps>;
   openChat: (sessionId: string) => void;
 }
 
@@ -165,6 +172,8 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
     null,
   );
   const [removing, setRemoving] = useState<LibraryItem | null>(null);
+  const [opened, setOpened] = useState<{ path: string; sessionId: string } | null>(null);
+  const openFile = (path: string, sessionId: string) => setOpened({ path, sessionId });
 
   const create = useMutation({
     mutationFn: createNote,
@@ -172,7 +181,7 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
     onSuccess: ({ path, sessionId }) => {
       setCreating(false);
       void refreshLibrary(queryClient);
-      host.openFile(path, sessionId);
+      openFile(path, sessionId);
     },
   });
   const rename = useMutation({
@@ -202,7 +211,7 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
   });
 
   const actions: LibraryItemActions = {
-    open: (item) => host.openFile(item.path, item.sessionId),
+    open: (item) => openFile(item.path, item.sessionId),
     openChat: (item) => host.openChat(item.sessionId),
     toggleFavorite: (item) => toggleFavorite(item.path),
     rename: (item) => {
@@ -267,6 +276,7 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
             }}
             onSourceChange={(next) => {
               closeDrawer();
+              setOpened(null);
               setSource(next);
             }}
             favorites={favorites}
@@ -287,121 +297,148 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
           value={resize.width}
         />
       )}
-      <div
-        className={cn('min-h-0 flex-1 overflow-y-auto', paneBackground)}
-        onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}
-      >
-        <div className="@container mx-auto grid w-full max-w-library gap-2 px-app pb-8">
-          <div
-            className={cn(
-              'sticky -top-6 z-sticky -mx-app grid gap-4 border-b px-app pt-10 pb-4 transition-colors duration-base',
-              paneBackground,
-              scrolled ? 'border-line' : 'border-transparent',
-            )}
-          >
-            <header className="flex flex-wrap items-center justify-between gap-app-gap">
-              <div className="flex min-w-0 items-center gap-2">
-                {!sidebarVisible && (
-                  <IconButton
-                    aria-controls="library-sidebar"
-                    aria-expanded={false}
-                    aria-label="展开资料侧栏"
-                    onClick={() => setSidebarVisible(true)}
-                    title="展开资料侧栏"
-                  >
-                    <SidebarIcon />
-                  </IconButton>
-                )}
-                <h1 className="min-w-0 truncate text-ui-large-title font-normal">
-                  {source === 'all' ? '全部' : librarySourceLabels[source]}
-                </h1>
-              </div>
-              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                <SearchInput
-                  aria-label="搜索资料"
-                  className="flex-1 sm:w-library-search sm:flex-none"
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="搜索文件名或对话"
-                  type="search"
-                  value={query}
-                />
-                <Button disabled={!window.delionBot} onClick={startCreate} variant="accent">
-                  <PlusIcon />
-                  新建笔记
-                </Button>
-              </div>
-            </header>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <SegmentedControl
-                aria-label="资料类型"
-                labels={libraryTabLabels}
-                onChange={setTab}
-                options={libraryTabs}
-                value={tab}
-              />
-              <div className="flex items-center gap-1">
-                <FilterMenu
-                  icon={ArrowsUpDownIcon}
-                  label="排序"
-                  labels={librarySortLabels}
-                  onChange={(next: LibrarySort) => useLibraryPreferences.setState({ sort: next })}
-                  options={librarySorts}
-                  value={sort}
-                />
+      {opened ? (
+        <div
+          className={cn('flex min-h-0 min-w-0 flex-1', paneBackground)}
+          data-workbench-surface={sidebarVisible && !narrow ? 'surface' : 'page'}
+        >
+          {!sidebarVisible && (
+            <div className="mt-1.5 flex h-row-regular shrink-0 items-center pl-2">
+              <IconButton
+                aria-controls="library-sidebar"
+                aria-expanded={false}
+                aria-label="展开资料侧栏"
+                onClick={() => setSidebarVisible(true)}
+                title="展开资料侧栏"
+              >
+                <SidebarIcon />
+              </IconButton>
+            </div>
+          )}
+          <host.File
+            onClose={() => setOpened(null)}
+            onOpen={openFile}
+            path={opened.path}
+            sessionId={opened.sessionId}
+          />
+        </div>
+      ) : (
+        <div
+          className={cn('min-h-0 flex-1 overflow-y-auto', paneBackground)}
+          onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}
+        >
+          <div className="@container mx-auto grid w-full max-w-library gap-2 px-app pb-8">
+            <div
+              className={cn(
+                'sticky -top-6 z-sticky -mx-app grid gap-4 border-b px-app pt-10 pb-4 transition-colors duration-base',
+                paneBackground,
+                scrolled ? 'border-line' : 'border-transparent',
+              )}
+            >
+              <header className="flex flex-wrap items-center justify-between gap-app-gap">
+                <div className="flex min-w-0 items-center gap-2">
+                  {!sidebarVisible && (
+                    <IconButton
+                      aria-controls="library-sidebar"
+                      aria-expanded={false}
+                      aria-label="展开资料侧栏"
+                      onClick={() => setSidebarVisible(true)}
+                      title="展开资料侧栏"
+                    >
+                      <SidebarIcon />
+                    </IconButton>
+                  )}
+                  <h1 className="min-w-0 truncate text-ui-large-title font-normal">
+                    {source === 'all' ? '全部' : librarySourceLabels[source]}
+                  </h1>
+                </div>
+                <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                  <SearchInput
+                    aria-label="搜索资料"
+                    className="flex-1 sm:w-library-search sm:flex-none"
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="搜索文件名或对话"
+                    type="search"
+                    value={query}
+                  />
+                  <Button disabled={!window.delionBot} onClick={startCreate} variant="accent">
+                    <PlusIcon />
+                    新建笔记
+                  </Button>
+                </div>
+              </header>
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <SegmentedControl
-                  aria-label="资料布局"
-                  compact
-                  icons={{ list: ListBulletIcon, grid: Squares2X2Icon }}
-                  labels={{ list: '列表', grid: '网格' }}
-                  onChange={(next) => useLibraryPreferences.setState({ layout: next })}
-                  options={layouts}
-                  value={layout}
+                  aria-label="资料类型"
+                  labels={libraryTabLabels}
+                  onChange={setTab}
+                  options={libraryTabs}
+                  value={tab}
                 />
+                <div className="flex items-center gap-1">
+                  <FilterMenu
+                    icon={ArrowsUpDownIcon}
+                    label="排序"
+                    labels={librarySortLabels}
+                    onChange={(next: LibrarySort) => useLibraryPreferences.setState({ sort: next })}
+                    options={librarySorts}
+                    value={sort}
+                  />
+                  <SegmentedControl
+                    aria-label="资料布局"
+                    compact
+                    icons={{ list: ListBulletIcon, grid: Squares2X2Icon }}
+                    labels={{ list: '列表', grid: '网格' }}
+                    onChange={(next) => useLibraryPreferences.setState({ layout: next })}
+                    options={layouts}
+                    value={layout}
+                  />
+                </div>
               </div>
             </div>
+            {!window.delionBot ? (
+              <EmptyState title="请在 Delion Bot 桌面端使用资料" />
+            ) : items.isError ? (
+              <ErrorText size="sm">{errorMessage(items.error)}</ErrorText>
+            ) : items.isPending ? (
+              <LoadingList />
+            ) : shown.length ? (
+              <ItemsView actions={actions} favorites={favorites} items={shown} now={now} />
+            ) : filtered ? (
+              <EmptyState
+                action={
+                  <Button
+                    onClick={() => {
+                      setTab('all');
+                      setSource('all');
+                      setQuery('');
+                    }}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    清除筛选
+                  </Button>
+                }
+                description={all.length ? `共 ${all.length} 项资料，换个条件试试。` : undefined}
+                icon={FunnelIcon}
+                title="没有符合条件的资料"
+              />
+            ) : (
+              <EmptyState
+                action={
+                  <Button onClick={startCreate} size="sm" variant="secondary">
+                    <PlusIcon />
+                    新建笔记
+                  </Button>
+                }
+                description="在随聊中让 Agent 生成文件、上传附件，或新建一篇笔记。"
+                icon={RectangleStackIcon}
+                title="还没有资料"
+              />
+            )}
           </div>
-          {!window.delionBot ? (
-            <EmptyState title="请在 Delion Bot 桌面端使用资料" />
-          ) : items.isError ? (
-            <ErrorText size="sm">{errorMessage(items.error)}</ErrorText>
-          ) : items.isPending ? (
-            <LoadingList />
-          ) : shown.length ? (
-            <ItemsView actions={actions} favorites={favorites} items={shown} now={now} />
-          ) : filtered ? (
-            <EmptyState
-              action={
-                <Button
-                  onClick={() => {
-                    setTab('all');
-                    setSource('all');
-                    setQuery('');
-                  }}
-                  size="sm"
-                  variant="secondary"
-                >
-                  清除筛选
-                </Button>
-              }
-              description={all.length ? `共 ${all.length} 项资料，换个条件试试。` : undefined}
-              icon={FunnelIcon}
-              title="没有符合条件的资料"
-            />
-          ) : (
-            <EmptyState
-              action={
-                <Button onClick={startCreate} size="sm" variant="secondary">
-                  <PlusIcon />
-                  新建笔记
-                </Button>
-              }
-              description="在随聊中让 Agent 生成文件、上传附件，或新建一篇笔记。"
-              icon={RectangleStackIcon}
-              title="还没有资料"
-            />
-          )}
         </div>
-      </div>
+      )}
       <NameDialog
         busy={create.isPending}
         error={create.error ? errorMessage(create.error) : null}

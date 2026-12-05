@@ -85,7 +85,7 @@ export function SessionAttachments({
     .map((file) => ({ id: file.path ?? file.id, name: file.name, parentId: null, readOnly: true }));
 
   return (
-    <SidebarSection headerClassName="px-1 pt-2" title="附件">
+    <SidebarSection headerClassName="px-1 pt-1" title="附件">
       {files.isError && <ErrorText className="px-3 py-1">{errorMessage(files.error)}</ErrorText>}
       {files.isLoading && (
         <p className="px-3 py-1 text-ui-subhead text-ink-2" role="status">

@@ -324,7 +324,7 @@
   --spacing-app-inset: 0.5rem;
   --spacing-control-xs: 1.75rem;
   --spacing-workbench-title-offset: 0px;
-  --spacing-workbench-upload: calc(var(--spacing-control-xs) - 2px);
+  --spacing-workbench-upload: calc(var(--spacing-control-sm) - 2px);
   --spacing-control-sm: 2rem;
   --spacing-control-md: 2.25rem;
   --spacing-control-lg: 2.75rem;
