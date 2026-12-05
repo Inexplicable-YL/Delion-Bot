@@ -58,7 +58,7 @@ export function permissionPrompt(
       '## Current permissions',
       ...modeInstructions[mode],
       'Execution host: ' + executionHost + '.',
-      '- Use the tools supplied to this session. Tool availability, not a suggested example or a skill instruction, determines what you can call. Subagents and background tasks do not expand these permissions.',
+      '- This update replaces any earlier permission instructions. Use the tools supplied to this session. Subagents and background tasks do not expand these permissions.',
     ].join('\n'),
     [
       '## File scope and tool choice',

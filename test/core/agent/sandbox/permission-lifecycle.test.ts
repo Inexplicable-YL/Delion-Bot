@@ -166,72 +166,83 @@ it('受限模型收到虚拟目录，现有消息中的宿主路径也会被替�
   }
 });
 
-it('回合中拒绝切换，切到只读后停止完全权限的后台进程', async () => {
-  const parent = (await newSession(null)).sessionId!;
-  writePermissionMode(parent, 'full');
+it('降权时停止完全访问的后台命令，保留正在回答的会话', async () => {
+  const id = (await newSession(null)).sessionId!;
+  writePermissionMode(id, 'full');
   const marker = 'delion-perm-sleep-marker';
-  server.enqueue(reply('先等着', 4000));
-  const first = askSession(parent, input('第一轮'));
-  await vi.waitFor(() => expect(sessionRunning(parent)).toBe(true), { timeout: 10_000 });
-  await expect(setSessionPermissionMode(parent, 'read-only')).rejects.toThrow('请等待当前回答完成');
-  expect(readPermissionMode(parent)).toBe('full');
-  await first;
-
-  const fullRequests: RecordedRequest[] = [];
-  const stopFull = server.onRequest((request) => fullRequests.push(request));
   server.enqueue(backgroundBash(`sleep 20; echo ${marker}`));
-  server.enqueue(reply('后台已起'));
-  await askSession(parent, input('跑后台'));
-  await vi.waitFor(() => expect(runningTasks(parent)).toHaveLength(1), { timeout: 10_000 });
-  const fullTools = JSON.stringify(
-    (fullRequests[0]?.body as { tools?: unknown[] } | undefined)?.tools ?? [],
-  );
-  expect(fullTools).toContain('sandbox_command');
-  expect(fullTools).toContain('web_fetch');
-  expect(fullTools).toContain('session_read');
-  expect(JSON.stringify(fullRequests[0]?.body)).toContain('Mode: full access');
-  stopFull();
-
-  const switched = await setSessionPermissionMode(parent, 'read-only');
-  expect(switched.permissionMode).toBe('read-only');
-  expect(live.get(parent)).toBeUndefined();
-  await vi.waitFor(() => expect(runningTasks(parent)).toEqual([]), { timeout: 10_000 });
+  server.enqueue(reply('后台已起', 1500));
+  const run = askSession(id, input('跑后台'));
+  await vi.waitFor(() => expect(runningTasks(id)).toHaveLength(1), { timeout: 10_000 });
+  const entry = live.get(id);
+  expect((await setSessionPermissionMode(id, 'read-only')).permissionMode).toBe('read-only');
+  expect(live.get(id)).toBe(entry);
+  expect(sessionRunning(id)).toBe(true);
+  await run;
+  await vi.waitFor(() => expect(runningTasks(id)).toEqual([]), { timeout: 10_000 });
   if (process.platform !== 'win32') {
-    await new Promise((resolve) => setTimeout(resolve, 200));
     const ps = spawnSync('ps', ['-eo', 'args='], { encoding: 'utf8' });
     expect(ps.stdout).not.toContain(marker);
   }
+}, 30_000);
 
-  const restrictedRequests: RecordedRequest[] = [];
-  const stopRestricted = server.onRequest((request) => restrictedRequests.push(request));
-  server.enqueue(reply('只读'));
-  await askSession(parent, input('再问'));
-  const names = (
-    (restrictedRequests.at(-1)?.body as { tools?: { function: { name: string } }[] } | undefined)
-      ?.tools ?? []
-  ).map((tool) => tool.function.name);
-  expect(names.sort()).toEqual([
-    'ask_user',
-    'delion',
-    'find',
-    'grep',
-    'ls',
-    'read',
-    'read_skill',
-    'sandbox_command',
-    'session_read',
-    'session_search',
-    'task',
-    'task_output',
-    'task_stop',
-    'web_fetch',
-    'web_search',
-  ]);
-  const restrictedContext = JSON.stringify(restrictedRequests.at(-1)?.body);
-  expect(restrictedContext).toContain('/privacy');
-  expect(restrictedContext).toContain('Mode: read-only');
-  expect(restrictedContext).not.toContain('Mode: full access');
-  stopRestricted();
+it('运行中和回合间切换权限时追加说明，并维持请求前缀', async () => {
+  const id = (await newSession(null)).sessionId!;
+  await setSessionPermissionMode(id, 'approval');
+  const start = server.requests.length;
+  const requests = () =>
+    server.requests
+      .slice(start)
+      .map(
+        ({ body }) => body as { messages: { role: string; content: unknown }[]; tools: unknown[] },
+      );
+  let approvalSignal: AbortSignal | undefined;
+  approveFileChange.mockImplementationOnce(({ signal }) => {
+    approvalSignal = signal;
+    return new Promise((resolve) =>
+      signal.addEventListener('abort', () => resolve({ approved: true }), { once: true }),
+    );
+  });
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'pending-write',
+        name: 'write',
+        arguments: JSON.stringify({ path: '/share/pending.txt', content: 'pending' }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue(reply('当前只读'));
+  const run = askSession(id, input('写入文件'));
+  await vi.waitFor(() => expect(approvalSignal).toBeDefined());
+  const entry = live.get(id);
+  expect((await setSessionPermissionMode(id, 'read-only')).permissionMode).toBe('read-only');
+  expect(approvalSignal?.aborted).toBe(true);
+  await run;
+  expect(existsSync(join(chatShareDirectory(id), 'pending.txt'))).toBe(false);
+  expect(live.get(id)).toBe(entry);
+
+  const [first, second] = requests();
+  expect(JSON.stringify(first!.messages)).toContain('Mode: request approval');
+  expect(second!.messages.slice(0, first!.messages.length)).toEqual(first!.messages);
+  expect(second!.tools).toEqual(first!.tools);
+  expect(JSON.stringify(second!.messages.slice(first!.messages.length))).toContain(
+    'Mode: read-only',
+  );
+
+  await setSessionPermissionMode(id, 'auto-approval');
+  server.enqueue(reply('当前自动批准'));
+  await askSession(id, input('查看状态'));
+  const third = requests().at(-1)!;
+  expect(live.get(id)).toBe(entry);
+  expect(third.messages.slice(0, second!.messages.length)).toEqual(second!.messages);
+  expect(third.tools).toEqual(second!.tools);
+  expect(JSON.stringify(third.messages.slice(second!.messages.length))).toContain(
+    'Mode: automatic approval',
+  );
 }, 30_000);
 
 it.each([

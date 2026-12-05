@@ -22,7 +22,7 @@ import {
 import { CommandOutput } from './command-output';
 import { macosSandboxLauncher, runMacosCommand } from './macos-command';
 import { redactModelPaths } from './model-paths';
-import { executionMode, ownerRow, scopedDirectories, type ScopedDirectory } from './mode';
+import { ownerRow, scopedDirectories, type ExecutionMode, type ScopedDirectory } from './mode';
 import {
   commandCopyTarget,
   copyCommandFile,
@@ -206,10 +206,10 @@ function analyzeCommand(
 export function sandboxCommandTool(
   meta: SessionRow,
   fileTools: ToolDefinition[],
+  mode: ExecutionMode,
   checkInstructions?: CheckProjectInstructions,
   taskParent?: TaskParent,
 ): ToolDefinition | null {
-  const mode = executionMode(meta);
   const full = mode === 'full';
   const automatic = mode === 'auto-approval';
   const directories = scopedDirectories(meta);
@@ -418,6 +418,7 @@ export function sandboxCommandTool(
           ? backend.bash
           : (await loadPi()).createLocalBashOperations({ shellPath: hostPorts().paths.bash() });
         const run = localBash(operations, root.host);
+        cancellation.throwIfAborted();
         if (background && taskParent) {
           const taskId = startBash(taskParent, command, timeout, (_command, options) =>
             backend ? backend.runInBackground(script, root.host, options) : run(script, options),

@@ -12,7 +12,13 @@ import {
 } from '../../remote/helper';
 import { targetKey } from '../../remote/transport';
 import { notifyRemoteChange } from '../../remote/events';
-import { executionMode, ownerRow, scopedDirectories, type ScopedDirectory } from './mode';
+import {
+  executionMode,
+  ownerRow,
+  scopedDirectories,
+  type ExecutionMode,
+  type ScopedDirectory,
+} from './mode';
 import type { SessionRow } from '../session/store';
 import { approveNonPublicRead, deniedMessage } from './approve-tool';
 import { fetchPublicWebPage } from '../../capabilities/public-web-fetch';
@@ -542,16 +548,17 @@ async function externalChange(
 
 export function downloadTool(
   meta: SessionRow,
+  mode: ExecutionMode,
   checkInstructions?: CheckProjectInstructions,
 ): ToolDefinition | null {
-  const mode = executionMode(meta);
   const automatic = mode === 'auto-approval';
   const directories = scopedDirectories(meta);
   if (!directories.length) return null;
   return {
     name: 'download_file',
     label: 'Download file',
-    description: `Download the original binary from an HTTPS URL to /privacy, /share, or /project. Maximum size is 5 MiB. ${mode === 'full' || (automatic && !directories[0]?.remote) ? '' : 'This requires approval. '}If the server redirects, call this tool again with the returned URL.`,
+    description:
+      'Download the original binary from an HTTPS URL to /privacy, /share, or /project. Maximum size is 5 MiB. If the server redirects, call this tool again with the returned URL.',
     parameters: {
       type: 'object',
       properties: { url: { type: 'string', maxLength: 8192 }, path: { type: 'string' } },
@@ -738,14 +745,15 @@ export function pagedReadTool(
 export function scopedFileTools(
   meta: SessionRow,
   pi: Awaited<ReturnType<typeof loadPi>>,
+  mode: ExecutionMode,
   checkInstructions?: CheckProjectInstructions,
 ) {
-  const mode = executionMode(meta);
   const owner = ownerRow(meta);
   const directories = scopedDirectories(owner);
   const full = mode === 'full';
   const cwd = directories[0]?.name ?? '/command-output';
   const fileKey = (path: string) => {
+    const full = executionMode(meta) === 'full';
     try {
       if (!full && directories.length && !directories[0]?.remote && absoluteLocalPath(path))
         return realpathSync.native(path);

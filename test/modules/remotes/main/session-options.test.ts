@@ -105,7 +105,7 @@ describe('远程会话环境', () => {
         'write',
       ].sort(),
     );
-    const prompt = options.appendSystemPrompt.join('\n');
+    const prompt = options.permissions!.prompt('full', new Set(names(options.customTools)));
     expect(prompt).toContain('Virtual working directory: /project');
     expect(prompt).not.toContain('/root/proj');
   });
@@ -121,10 +121,9 @@ describe('远程会话环境', () => {
     const options = await agentEnvironment().sessionOptions('p-remote', '/root/proj', {
       sessionId: 'remote-chat',
     });
-    expect(options.scopedResources?.agentsFiles).toContainEqual({
-      path: '/project/AGENTS.md',
-      content: '暗号：菠萝',
-    });
+    const prompt = options.permissions!.prompt('full', new Set(names(options.customTools)));
+    expect(prompt).toContain('<project_instructions path="/project/AGENTS.md">');
+    expect(prompt).toContain('暗号：菠萝');
   });
 });
 
@@ -144,7 +143,7 @@ describe('本地会话环境', () => {
         'web_search',
       ]),
     );
-    const prompt = options.appendSystemPrompt.join('\n');
+    const prompt = options.permissions!.prompt('full', new Set(names(options.customTools)));
     expect(prompt).toContain('Virtual working directory: /project');
     expect(prompt).not.toContain(localProject);
   });

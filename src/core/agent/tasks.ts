@@ -42,7 +42,7 @@ interface BackgroundTask {
   finishedAt?: number;
   status: TaskStatus;
   outcome?: TaskOutcome;
-  stoppedBy?: 'user' | 'model' | 'session';
+  stoppedBy?: 'user' | 'model' | 'session' | 'permissions';
   stop: () => void;
   settled: Promise<void>;
   log?: string;
@@ -84,7 +84,7 @@ export function trackTask(
         if (entry.stoppedBy === 'session') return;
         entry.parent.publish();
         void entry.parent
-          .deliver(notice(entry), entry.stoppedBy !== 'user')
+          .deliver(notice(entry), entry.stoppedBy !== 'user' && entry.stoppedBy !== 'permissions')
           .catch((error: unknown) => console.error('后台任务通知投递失败', error));
       }),
   };
@@ -105,7 +105,7 @@ export function stopUserTask(parentId: string, id: string) {
   stopTask(id, 'user');
 }
 
-export function stopTask(id: string, by: 'user' | 'model' | 'session') {
+export function stopTask(id: string, by: NonNullable<BackgroundTask['stoppedBy']>) {
   const task = tasks.get(id);
   if (task?.status !== 'running') return;
   task.stoppedBy ??= by;
@@ -114,6 +114,11 @@ export function stopTask(id: string, by: 'user' | 'model' | 'session') {
 
 export function stopSessionTasks(parentId: string) {
   for (const task of tasks.values()) if (task.parent.id === parentId) stopTask(task.id, 'session');
+}
+
+export function stopSessionCommands(parentId: string) {
+  for (const task of tasks.values())
+    if (task.parent.id === parentId && task.kind === 'bash') stopTask(task.id, 'permissions');
 }
 
 export async function stopAllTasks() {
@@ -144,6 +149,9 @@ function notice(task: BackgroundTask): TaskNotice {
     `Duration: ${(durationMs / 1000).toFixed(1)}s`,
     ...(task.stoppedBy === 'user'
       ? ['The user stopped it manually in the background task panel.']
+      : []),
+    ...(task.stoppedBy === 'permissions'
+      ? ['Full access was revoked while the command was running.']
       : []),
     task.kind === 'bash'
       ? tail

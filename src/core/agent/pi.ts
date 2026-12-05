@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { writeFileSync } from 'node:fs';
 import type {
   AgentSession,
+  ExtensionAPI,
   FileEntry,
   SessionManager,
   ToolDefinition,
@@ -18,6 +19,8 @@ import {
   LLM_DEFAULT_OUTPUT_TOKENS,
 } from '../protocol/llm-models';
 import { hostPorts } from '../ports';
+import { bindToolPermissions } from './sandbox/live-permissions';
+import type { ExecutionMode } from './sandbox/mode';
 
 type Sdk = typeof import('@earendil-works/pi-coding-agent');
 
@@ -188,6 +191,14 @@ export interface OpenSessionInput {
   selection: SessionModel;
   appendSystemPrompt: string[];
   customTools: ToolDefinition[];
+  permissions?: {
+    owner: string;
+    mode: ExecutionMode;
+    getMode: () => ExecutionMode;
+    stableTools: ToolDefinition[];
+    loadTools: (mode: ExecutionMode) => Promise<ToolDefinition[]>;
+    prompt: (mode: ExecutionMode, available: ReadonlySet<string>) => string;
+  };
   restricted?: boolean;
   shellPath: string;
   skillPaths: string[];
@@ -232,10 +243,55 @@ export function toolFilePath(input: string, cwd: string): string {
   return isAbsolute(path) ? resolve(path) : resolve(cwd, path);
 }
 
+function projectInstructionText(
+  instructions: ReturnType<NonNullable<OpenSessionInput['projectInstructions']>>,
+) {
+  return instructions
+    .map(
+      ({ path, content }) =>
+        `<project_instructions path="${path}">\n${content}\n</project_instructions>`,
+    )
+    .join('\n\n');
+}
+
 export async function openPiSession(input: OpenSessionInput): Promise<AgentSession> {
   const pi = await loadPi();
   const runtime = await modelRuntime();
   const { model, thinking } = await resolveModel(input.selection);
+  const { permissions } = input;
+  let permissionApi: ExtensionAPI | undefined;
+  const registered = new Set<string>();
+  let executable = new Map<string, ToolDefinition>();
+  const registerPermissions = (api: ExtensionAPI, tools: ToolDefinition[], mode: ExecutionMode) => {
+    if (!permissions) return;
+    executable = new Map(
+      tools.map((tool) => [
+        tool.name,
+        bindToolPermissions(tool, permissions.owner, mode, permissions.getMode),
+      ]),
+    );
+    for (const tool of [...permissions.stableTools, ...tools]) {
+      if (registered.has(tool.name)) continue;
+      registered.add(tool.name);
+      api.registerTool({
+        ...tool,
+        async execute(...args) {
+          return (
+            executable.get(tool.name)?.execute(...args) ?? {
+              content: [
+                {
+                  type: 'text',
+                  text: 'This operation is unavailable under the current session permissions.',
+                },
+              ],
+              details: undefined,
+              isError: true,
+            }
+          );
+        },
+      });
+    }
+  };
   const agentDir = piAgentDir();
   const settingsManager = pi.SettingsManager.inMemory({
     shellPath: input.shellPath,
@@ -256,6 +312,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     noContextFiles: Boolean(scopedResources),
     extensionFactories: [
       (api) => {
+        if (permissions) {
+          permissionApi = api;
+          registerPermissions(api, input.customTools, permissions.mode);
+        }
         const { beforeTool, afterTool, transformReply } = input;
         const readFiles = new Set<string>();
         const fileKey = input.fileKey ?? ((path: string) => toolFilePath(path, input.cwd));
@@ -365,12 +425,79 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     settingsManager,
     resourceLoader,
     sessionManager,
-    customTools: input.customTools,
+    customTools: permissions ? [] : input.customTools,
     ...(input.restricted
-      ? { noTools: 'builtin', tools: input.customTools.map(({ name }) => name) }
+      ? {
+          noTools: 'builtin',
+          ...(!permissions && { tools: input.customTools.map(({ name }) => name) }),
+        }
       : {}),
     excludeTools: input.disabledTools,
   });
+  if (permissions && permissionApi) {
+    const { getCurrentTools, getToolStateChanges, toToolDeclaration } =
+      await import('@earendil-works/pi-ai');
+    const api = permissionApi;
+    const type = 'delion-permissions';
+    const previous = session.agent.prepareRequest;
+    let loadedMode = permissions.mode;
+    let tools = input.customTools;
+    session.agent.prepareRequest = async (request, signal) => {
+      for (
+        let current = permissions.getMode();
+        current !== loadedMode;
+        current = permissions.getMode()
+      ) {
+        const nextTools = await permissions.loadTools(current);
+        signal?.throwIfAborted();
+        if (permissions.getMode() !== current) continue;
+        registerPermissions(api, nextTools, current);
+        loadedMode = current;
+        tools = nextTools;
+      }
+      const available = tools
+        .map(({ name }) => name)
+        .filter((name) => !input.disabledTools.includes(name));
+      const declared = [
+        ...new Set([...permissions.stableTools.map(({ name }) => name), ...available]),
+      ].filter((name) => !input.disabledTools.includes(name));
+      if (api.getActiveTools().join('\0') !== declared.join('\0')) api.setActiveTools(declared);
+      const messages = sessionManager.buildSessionContext().messages;
+      const changes = getToolStateChanges(
+        getCurrentTools(messages),
+        session.agent.state.tools.map(toToolDeclaration),
+      );
+      if (changes.toolsAdded.length || changes.toolsRemoved.length)
+        sessionManager.appendMessage({
+          role: 'system',
+          content: '',
+          timestamp: Date.now(),
+          ...changes,
+        });
+      const latest = messages.findLast(
+        (message) => message.role === 'custom' && message.customType === type,
+      );
+      if (!latest || latest.role !== 'custom' || latest.details !== loadedMode)
+        sessionManager.appendCustomMessageEntry(
+          type,
+          permissions.prompt(loadedMode, new Set(available)),
+          false,
+          loadedMode,
+        );
+      const project = projectInstructionText(input.projectInstructions?.() ?? []);
+      if (project) {
+        const content = `Use the latest instructions for each project directory.\n\n${project}`;
+        const previousInstructions = messages.findLast(
+          (message) =>
+            message.role === 'custom' && message.customType === 'delion-project-instructions',
+        );
+        if (previousInstructions?.role !== 'custom' || previousInstructions.content !== content)
+          sessionManager.appendCustomMessageEntry('delion-project-instructions', content, false);
+      }
+      const result = await previous?.(request, signal);
+      return result || undefined;
+    };
+  }
   const { transformModelContext, recoverContext, projectInstructions } = input;
   const previous = session.agent.transformContext;
   let recovered: { id: string; sections: Record<string, string | null> } | undefined;
@@ -384,15 +511,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       signal?.throwIfAborted();
       recovered = { id: compaction.id, sections };
     }
-    const nested = projectInstructions?.()
-      .map(
-        ({ path, content }) =>
-          `<project_instructions path="${path}">\n${content}\n</project_instructions>`,
-      )
-      .join('\n\n');
+    const nested = permissions ? null : projectInstructionText(projectInstructions?.() ?? []);
     const sections = {
       ...(compaction && recovered?.id === compaction.id && recovered.sections),
-      ...(projectInstructions && { scoped_directory_instructions: nested || null }),
+      ...(!permissions && projectInstructions && { scoped_directory_instructions: nested || null }),
     };
     const limit = session.model?.contextWindow ?? model.contextWindow;
     const estimated =
@@ -409,7 +531,9 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         sections: {
           ...sections,
           docs: null,
-          context_budget: `Approximate context: ${remaining} of ${limit} tokens remain before accounting for the next response. Keep tool reads and output proportionate to this budget.`,
+          context_budget: permissions
+            ? 'Keep tool reads and output proportionate to the context window.'
+            : `Approximate context: ${remaining} of ${limit} tokens remain before accounting for the next response. Keep tool reads and output proportionate to this budget.`,
         },
       },
     ];

@@ -1,6 +1,6 @@
-import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import type { Skill, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { hostPorts } from '../ports';
-import { syncRemoteContext } from '../remote/context';
+import { syncRemoteContext, type RemoteContext } from '../remote/context';
 import { executeDomainCommand } from '../capabilities/command-server';
 import { ASK_USER_PROMPT } from '../capabilities/ask-user';
 import { commandPrompt } from '../capabilities/commands';
@@ -36,7 +36,7 @@ import {
 import { sandboxCommandTool } from './sandbox/local-command';
 import { scopedProjectSkills, scopedSkillTool } from './sandbox/skill-tool';
 import { CommandOutput } from './sandbox/command-output';
-import { row } from './session/store';
+import { readPermissionMode, row } from './session/store';
 import type { TaskParent } from './tasks';
 import { recoverProjectContext } from './session/recovery';
 
@@ -91,89 +91,130 @@ export function agentEnvironment() {
       const owner = ownerRow(meta);
       const directories = scopedDirectories(meta);
       const project = directories.find(({ name }) => name === '/project');
-      const remote = mode === 'full' && projectId ? hostPorts().projects.remoteOf(projectId) : null;
+      const remote = projectId ? hostPorts().projects.remoteOf(projectId) : null;
       const instructions = project && projectInstructionGate(project);
       const disabled = readDisabledTools();
       const skillToolEnabled = !disabled.has('read_skill');
-      const [pi, agentsFiles, skills, remoteContext] = await Promise.all([
+      const [pi, agentsFiles, skills] = await Promise.all([
         loadPi(),
-        project && !remote ? scopedProjectInstructions(project) : [],
+        project ? scopedProjectInstructions(project) : [],
         project && skillToolEnabled ? scopedProjectSkills(project) : undefined,
-        remote && projectId
-          ? syncRemoteContext({
-              target: remote.target,
-              key: `${remote.remoteId}:${projectId}`,
-              remoteId: remote.remoteId,
-              projectId,
-              remoteDir: remote.path,
-              contextFileNames: CONTEXT_FILE_NAMES,
-            })
-          : null,
       ]);
-      const mirroredSkills = new Map(
-        remoteContext
-          ? remoteContext.skillPaths
-              .flatMap((dir) => pi.loadSkillsFromDir({ dir, source: 'user' }).skills)
-              .filter(({ name }) => !effectiveDisabledSkills().has(name) && !skills?.has(name))
-              .map((skill) => [skill.name, skill] as const)
-          : [],
-      );
+      let remoteContext: RemoteContext | undefined;
+      const mirroredSkills = new Map<string, Skill>();
+      const skillReferences = (
+        items: { name: string; description: string; disableModelInvocation?: boolean }[],
+      ) =>
+        items.map(({ name, description, disableModelInvocation = false }) => {
+          const location = `read_skill:${name}`;
+          return {
+            name,
+            description,
+            filePath: location,
+            baseDir: location,
+            sourceInfo: pi.createSyntheticSourceInfo(location, { source: 'user' }),
+            disableModelInvocation,
+          };
+        });
       const advertisedSkills = skillToolEnabled
         ? [
             ...(skills?.values() ?? []),
-            ...[
-              ...mirroredSkills.values(),
-              ...listGlobalSkills().filter(
-                ({ enabled, name }) => enabled && !skills?.has(name) && !mirroredSkills.has(name),
-              ),
-            ].map(({ name, description, ...skill }) => {
-              const location = `read_skill:${name}`;
-              return {
-                name,
-                description,
-                filePath: location,
-                baseDir: location,
-                sourceInfo: pi.createSyntheticSourceInfo(location, { source: 'user' }),
-                disableModelInvocation:
-                  'disableModelInvocation' in skill && skill.disableModelInvocation,
-              };
-            }),
+            ...skillReferences(
+              listGlobalSkills().filter(({ enabled, name }) => enabled && !skills?.has(name)),
+            ),
           ]
         : [];
-      const saved = mode === 'full' && projectId ? getProjectChatContext(projectId) : null;
       const redact = redactModelPaths(directories);
       const skillPrompt = pi.formatSkillsForPrompt(advertisedSkills, 'indirect').trim();
-      const { tools: fileTools, fileKey } = scopedFileTools(meta, pi, instructions?.check);
-      const command = sandboxCommandTool(meta, fileTools, instructions?.check, taskParent);
-      const customTools = [
-        ...fileTools,
-        ...(command ? [command] : []),
-        scopedSkillTool(project, skills, mirroredSkills),
-        ...(await sessionCapabilities(meta, owner.id, mode, directories, instructions?.check)),
-      ];
-      const available = new Set(
-        customTools.map(({ name }) => name).filter((name) => !disabled.has(name)),
-      );
+      const { fileKey } = scopedFileTools(meta, pi, mode, instructions?.check);
+      const builtinTools = (current: ExecutionMode) => {
+        const { tools: fileTools } = scopedFileTools(meta, pi, current, instructions?.check);
+        const command = sandboxCommandTool(
+          meta,
+          fileTools,
+          current,
+          instructions?.check,
+          taskParent,
+        );
+        return [
+          ...fileTools,
+          ...(command ? [command] : []),
+          scopedSkillTool(project, skills, current === 'full' ? mirroredSkills : undefined),
+          ...sessionCapabilities(meta, owner.id, current, directories, instructions?.check),
+        ];
+      };
+      const loadTools = async (current: ExecutionMode) => {
+        if (current === 'full' && remote && projectId && !remoteContext) {
+          remoteContext = await syncRemoteContext({
+            target: remote.target,
+            key: `${remote.remoteId}:${projectId}`,
+            remoteId: remote.remoteId,
+            projectId,
+            remoteDir: remote.path,
+            contextFileNames: CONTEXT_FILE_NAMES,
+          });
+          const disabledSkills = effectiveDisabledSkills();
+          for (const dir of remoteContext.skillPaths)
+            for (const skill of pi.loadSkillsFromDir({ dir, source: 'user' }).skills)
+              if (!disabledSkills.has(skill.name) && !skills?.has(skill.name))
+                mirroredSkills.set(skill.name, skill);
+        }
+        return [
+          ...builtinTools(current),
+          ...(await (current === 'full' ? mcpTools() : mcpTools(owner.id, current))),
+        ];
+      };
+      const customTools = await loadTools(mode);
       return {
         appendSystemPrompt: [
           AGENT_PROMPT,
-          ...permissionPrompt(mode, Boolean(directories[0]?.remote), directories, available),
           projectId === null ? CHAT_HISTORY_PROMPT : '',
           asks,
-          mode === 'full' && !remote ? (commandPrompt(effectiveDisabledSkills()) ?? '') : '',
-          saved?.instruction ? `## User instructions for this project\n${saved.instruction}` : '',
-          !remote && saved?.files.length
-            ? `## Project file references\n${redact(JSON.stringify(saved.files))}`
-            : '',
           instruction ? `## Additional user instructions\n${instruction}` : '',
         ].filter(Boolean),
+        permissions: {
+          owner: owner.id,
+          mode,
+          getMode: () => readPermissionMode(owner.id),
+          stableTools: builtinTools('full'),
+          loadTools,
+          prompt(current, available) {
+            const saved = current === 'full' && projectId ? getProjectChatContext(projectId) : null;
+            return [
+              ...permissionPrompt(current, Boolean(remote), directories, available),
+              current === 'full' && !remote ? commandPrompt(effectiveDisabledSkills()) : '',
+              current === 'full' && remoteContext
+                ? remoteContext.agentsFiles
+                    .filter(({ path }) => !agentsFiles.some((file) => file.path === redact(path)))
+                    .map(
+                      ({ path, content }) => `<project_instructions path="${redact(path)}">
+${redact(content)}
+</project_instructions>`,
+                    )
+                    .join('\n\n')
+                : '',
+              current === 'full' && skillToolEnabled && mirroredSkills.size
+                ? pi
+                    .formatSkillsForPrompt(
+                      skillReferences([...mirroredSkills.values()]),
+                      'indirect',
+                    )
+                    .trim()
+                : '',
+              saved?.instruction
+                ? `## User instructions for this project\n${saved.instruction}`
+                : '',
+              !remote && saved?.files.length
+                ? `## Project file references\n${redact(JSON.stringify(saved.files))}`
+                : '',
+            ]
+              .filter(Boolean)
+              .join('\n\n');
+          },
+        },
         restricted: true,
         scopedResources: {
-          agentsFiles: [
-            ...globalContextFiles(),
-            ...agentsFiles,
-            ...(remoteContext?.agentsFiles ?? []),
-          ].map(({ path, content }) => ({
+          agentsFiles: [...globalContextFiles(), ...agentsFiles].map(({ path, content }) => ({
             path: redact(path),
             content: redact(content),
           })),
@@ -203,7 +244,7 @@ const text = (value: unknown) => ({
   details: undefined,
 });
 
-async function sessionCapabilities(
+function sessionCapabilities(
   meta: ReturnType<typeof row>,
   session: string,
   mode: ExecutionMode,
@@ -214,7 +255,7 @@ async function sessionCapabilities(
   const automatic = mode === 'auto-approval';
   const full = mode === 'full';
   const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
-  const download = readOnly ? null : downloadTool(meta, checkInstructions);
+  const download = readOnly ? null : downloadTool(meta, mode, checkInstructions);
   const delion = domainTool(meta, session, mode, directories);
   return [
     ...(download
@@ -222,7 +263,6 @@ async function sessionCapabilities(
       : []),
     mode === 'approval' ? approveTool(webSearchTool, session, '联网搜索') : webSearchTool,
     webFetchTool(full ? undefined : session, automatic || readOnly),
-    ...(await mcpTools(session, full ? undefined : mode)),
     ...(meta.project_id
       ? sessionTools(meta.project_id)
       : full
@@ -325,8 +365,8 @@ const webSearchTool: ToolDefinition = {
     },
     required: ['query'],
   } as unknown as ToolDefinition['parameters'],
-  execute: async (_id, params: { query: string; count?: number; freshness?: string }) =>
-    text(await webSearch(params.query, params.count, params.freshness)),
+  execute: async (_id, params: { query: string; count?: number; freshness?: string }, signal) =>
+    text(await webSearch(params.query, params.count, params.freshness, signal)),
 };
 
 function webFetchTool(approvalSession?: string, automatic = false): ToolDefinition {

@@ -72,6 +72,16 @@ import {
   writePermissionMode,
 } from '../../../../src/core/agent/session/store';
 
+function modelPrompt(
+  options: Awaited<ReturnType<ReturnType<typeof agentEnvironment>['sessionOptions']>>,
+) {
+  const { permissions, customTools, disabledTools, appendSystemPrompt } = options;
+  const available = new Set(
+    customTools.map(({ name }) => name).filter((name) => !disabledTools.includes(name)),
+  );
+  return [...appendSystemPrompt, permissions!.prompt(permissions!.mode, available)].join('\n');
+}
+
 const root = mkdtempSync(join(tmpdir(), 'delion-sandbox-policy-'));
 const commandTools =
   process.platform === 'darwin' ||
@@ -374,14 +384,11 @@ it.each(['auto-approval', 'read-only'] as const)('%s 直接运行只读命令并
   });
   const id = insertSession('p1');
   writePermissionMode(id, mode);
-  const { customTools, appendSystemPrompt } = await agentEnvironment().sessionOptions(
-    'p1',
-    '/project',
-    {
-      sessionId: id,
-    },
-  );
-  const prompt = appendSystemPrompt.join('\n');
+  const options = await agentEnvironment().sessionOptions('p1', '/project', {
+    sessionId: id,
+  });
+  const { customTools } = options;
+  const prompt = modelPrompt(options);
   state.scopedFile.mockClear();
   expect(prompt).toContain('the SSH project host (Linux)');
   expect(prompt).toContain('Virtual working directory: /project');
@@ -652,14 +659,11 @@ it('请求批准提供联网和连接器，拒绝和取消均不调用连接器'
   ]);
   const id = insertSession(null);
   writePermissionMode(id, 'approval');
-  const { customTools, appendSystemPrompt } = await agentEnvironment().sessionOptions(
-    null,
-    '/privacy',
-    {
-      sessionId: id,
-    },
-  );
-  const prompt = appendSystemPrompt.join('\n');
+  const options = await agentEnvironment().sessionOptions(null, '/privacy', {
+    sessionId: id,
+  });
+  const { customTools } = options;
+  const prompt = modelPrompt(options);
   expect(prompt).toContain('Mode: request approval');
   expect(prompt).toContain('approval, including read commands');
   expect(customTools.map((tool) => tool.name)).toEqual(
@@ -1182,7 +1186,7 @@ describe('受限普通对话', () => {
     await expect(
       delion.execute('call', { command: 'delete_todo' }, undefined, undefined, {} as never),
     ).resolves.toMatchObject({ isError: true });
-    const prompt = options.appendSystemPrompt.join('\n');
+    const prompt = modelPrompt(options);
     expect(prompt).toContain('/privacy');
     expect(prompt).toContain('/share');
     expect(prompt).toContain('Read existing files from /privacy and /share');
@@ -1199,10 +1203,10 @@ describe('受限普通对话', () => {
     state.disabledTools.mockReturnValue(new Set(['sandbox_command', 'web_search']));
     const id = insertSession(null);
     writePermissionMode(id, 'read-only');
-    const { appendSystemPrompt } = await agentEnvironment().sessionOptions(null, '/privacy', {
+    const options = await agentEnvironment().sessionOptions(null, '/privacy', {
       sessionId: id,
     });
-    const prompt = appendSystemPrompt.join('\n');
+    const prompt = modelPrompt(options);
     expect(prompt).toContain('Prefer web_fetch for web queries');
     expect(prompt).not.toContain('web_search');
     expect(prompt).not.toContain('sandbox_command');
@@ -1217,8 +1221,8 @@ describe('受限普通对话', () => {
       sessionId: id,
     });
     expect(launchPlan(row(id)).piCwd).toBe('/privacy');
-    expect(full.appendSystemPrompt.join('\n')).toContain('Virtual working directory: /privacy');
-    expect(full.appendSystemPrompt.join('\n')).not.toContain(row(id).cwd!);
+    expect(modelPrompt(full)).toContain('Virtual working directory: /privacy');
+    expect(modelPrompt(full)).not.toContain(row(id).cwd!);
     const names = full.customTools.map(({ name }) => name);
     expect(names).toEqual(
       expect.arrayContaining(['sandbox_command', 'delion', 'web_search', 'web_fetch']),
@@ -1284,11 +1288,8 @@ describe('受限普通对话', () => {
       });
       const id = insertSession(null);
       writePermissionMode(id, 'approval');
-      const { customTools, appendSystemPrompt } = await agentEnvironment().sessionOptions(
-        null,
-        '/privacy',
-        { sessionId: id },
-      );
+      const options = await agentEnvironment().sessionOptions(null, '/privacy', { sessionId: id });
+      const { customTools } = options;
       const download = customTools.find(({ name }) => name === 'download_file')!;
       const input = { url: 'https://drive.example.test/export', path: '/privacy/原件.docx' };
       const execute = (url = input.url) =>
@@ -1302,7 +1303,7 @@ describe('受限普通对话', () => {
       expect(fetch).toHaveBeenCalledTimes(1);
       expect(await execute(redirected)).toMatchObject({ content: [{ text: input.path }] });
       expect(readFileSync(join(chatSessionDirectory(id), '原件.docx'))).toEqual(Buffer.from(data));
-      expect(appendSystemPrompt.join('\n')).not.toContain(chatSessionDirectory(id));
+      expect(modelPrompt(options)).not.toContain(chatSessionDirectory(id));
     },
   );
 

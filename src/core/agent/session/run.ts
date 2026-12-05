@@ -48,7 +48,7 @@ import {
   THINKING_TIME,
 } from './projection';
 import { composePrompt } from './prompt';
-import { executionMode, launchPlan } from '../sandbox/mode';
+import { executionMode, launchPlan, type ExecutionMode } from '../sandbox/mode';
 import { approveTool } from '../sandbox/approve-tool';
 import {
   isRemoteSession,
@@ -119,28 +119,31 @@ async function openLive(id: string): Promise<Live> {
     sessionId: id,
     ...(delegates && { taskParent: parent }),
   });
-  const delegatesTools = delegates ? taskControls(parent, plan.mode !== 'full') : [];
-  if (delegates)
-    delegatesTools.push(taskTool(parent, cwd, runSubagent, plan.mode !== 'full'), askUserTool);
-  const extraTools =
-    plan.mode === 'approval' || plan.mode === 'auto-approval'
-      ? delegatesTools.map((tool) => {
-          switch (tool.name) {
-            case 'task':
-              return plan.mode === 'approval' ? approveTool(tool, id, '启动子 Agent') : tool;
-            case 'task_stop':
-              return approveTool(tool, id, '停止后台任务');
-            default:
-              return tool;
-          }
-        })
-      : delegatesTools;
+  const extraTools = (mode: ExecutionMode) => {
+    if (!delegates) return [];
+    const tools = taskControls(parent, mode !== 'full');
+    const task = taskTool(parent, cwd, runSubagent, mode !== 'full');
+    tools.push(mode === 'approval' ? approveTool(task, id, '启动子 Agent') : task, askUserTool);
+    return tools.map((tool) =>
+      tool.name === 'task_stop' && (mode === 'approval' || mode === 'auto-approval')
+        ? approveTool(tool, id, '停止后台任务')
+        : tool,
+    );
+  };
+  const { permissions } = options;
   const session = await openPiSession({
     cwd: plan.piCwd,
     file: existsSync(meta.file) ? meta.file : undefined,
     selection,
     ...options,
-    customTools: [...options.customTools, ...extraTools],
+    customTools: [...options.customTools, ...extraTools(permissions?.mode ?? plan.mode)],
+    ...(permissions && {
+      permissions: {
+        ...permissions,
+        stableTools: [...permissions.stableTools, ...extraTools('full')],
+        loadTools: async (mode) => [...(await permissions.loadTools(mode)), ...extraTools(mode)],
+      },
+    }),
     ...(meta.parent_id ? { parentSession: row(meta.parent_id).file } : {}),
     beforeTool: async (call) => {
       if (chatOwner && foreignChatPath(JSON.stringify(call.input), chatOwner))
