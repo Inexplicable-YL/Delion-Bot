@@ -1,3 +1,4 @@
+import { existsSync, realpathSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { generalSessions, preloadPi } from '../../../core/agent/session/store';
@@ -11,8 +12,11 @@ const skippedDirectories = new Set(['node_modules', '.venv', 'venv', '__pycache_
 
 const servedPaths = new Set<string>();
 
-const comparable = (path: string) =>
-  process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path);
+const comparable = (path: string) => {
+  const resolved = resolve(path);
+  const actual = existsSync(resolved) ? realpathSync.native(resolved) : resolved;
+  return process.platform === 'win32' ? actual.toLowerCase() : actual;
+};
 
 async function filesUnder(root: string): Promise<string[]> {
   const found: string[] = [];
