@@ -6,6 +6,7 @@ import { hostPorts, type Schema } from '../../core/ports';
 import type { ModuleDefinition } from '../module';
 
 let database: Database.Database | null = null;
+let openedModules: readonly ModuleDefinition[] = [];
 
 const hostSchema: Schema = {
   tables: [
@@ -49,11 +50,12 @@ export function openDatabase(modules: readonly ModuleDefinition[]): Database.Dat
     throw error;
   }
   database = db;
+  openedModules = modules;
   return db;
 }
 
 export function getDatabase(): Database.Database {
-  database ??= openDatabase([]);
+  database ??= openDatabase(openedModules);
   return database;
 }
 

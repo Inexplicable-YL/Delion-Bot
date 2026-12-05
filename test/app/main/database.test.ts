@@ -6,7 +6,12 @@ import Database from 'better-sqlite3';
 import type { Schema } from '../../../src/core/ports';
 
 const state = vi.hoisted(() => ({ root: '' }));
-import { closeDatabase, openDatabase, SCHEMA_VERSION } from '../../../src/app/main/database';
+import {
+  closeDatabase,
+  getDatabase,
+  openDatabase,
+  SCHEMA_VERSION,
+} from '../../../src/app/main/database';
 import { workspaceSchema } from '../../../src/modules/workspace/data/schema';
 import { remotesSchema } from '../../../src/modules/remotes/data/schema';
 import { provideTestHostPorts } from '../../core/host-mock';
@@ -52,6 +57,15 @@ describe('current database format', () => {
     expect(
       openWorkspace().prepare("SELECT value FROM workspace_settings WHERE key='test'").get(),
     ).toEqual({ value: 'value' });
+  });
+
+  it('reopens through getDatabase with the modules it was opened with', () => {
+    freshRoot();
+    openDatabase([{ id: 'probe', schema: upgradedProbe }]);
+    closeDatabase();
+    expect(getDatabase().prepare('SELECT COUNT(*) AS count FROM probe').get()).toEqual({
+      count: 0,
+    });
   });
 
   it('records the baseline of every owner and skips its migrations on a new database', () => {
