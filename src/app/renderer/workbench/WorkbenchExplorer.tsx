@@ -2,7 +2,6 @@ import { useState } from 'react';
 import {
   ArrowsRightLeftIcon,
   ArrowUpTrayIcon as Upload,
-  ChevronDoubleLeftIcon as PanelLeftClose,
   ChevronDoubleUpIcon as ChevronsDownUp,
   DocumentArrowUpIcon as FileInput,
   DocumentPlusIcon as FilePlus2,
@@ -24,6 +23,8 @@ import { Button } from '../../../ui/Button';
 import { PanelHeader } from '../../../ui/PanelHeader';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { SearchInput } from '../../../ui/SearchInput';
+import { SidebarIcon } from '../../../ui/SidebarIcon';
+import { SidebarSection } from '../../../ui/SidebarSection';
 import { Resizer } from '../../../ui/Resizer';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/Tooltip';
 import {
@@ -292,7 +293,6 @@ export function WorkbenchExplorer({
 
   const effectiveWidth = explorerWidth(width, viewportWidth);
   const wrapHeaderActions = !narrow && changesProjectId !== null && effectiveWidth < 220;
-  const eyebrowClass = 'px-3 pt-3 pb-1 text-ui-subhead text-ink-2';
   const filterLabel = share ? '筛选附件和文件' : '筛选已同步内容';
 
   return (
@@ -329,37 +329,30 @@ export function WorkbenchExplorer({
           )}
           style={narrow ? undefined : { width: effectiveWidth }}
         >
-          <PanelHeader className={cn(wrapHeaderActions && 'flex-wrap')} variant="plain">
-            <IconButton
-              aria-controls="workspace-explorer"
-              aria-expanded={visible}
-              aria-label={visible ? '收起目录' : '展开目录'}
-              onClick={() => setExplorerVisible(false)}
-              title={visible ? '收起目录' : '展开目录'}
-            >
-              <PanelLeftClose />
-            </IconButton>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  className="flex min-h-control-xs min-w-0 items-center text-left text-ui-workbench-title text-ink"
-                  onClick={() => useTreeState.getState().select(rootId)}
-                  title={remoteRoot ? undefined : title}
-                  type="button"
-                >
-                  <span className="translate-y-workbench-title-offset truncate">{title}</span>
-                </button>
-              </TooltipTrigger>
-              {remoteRoot && root && (
-                <TooltipContent className="px-2.5 py-2" side="bottom">
-                  <RemoteConnectionTip
-                    activity={activity[root.id]}
-                    connection={connections[root.remoteId!]}
-                    project={root}
-                  />
-                </TooltipContent>
-              )}
-            </Tooltip>
+          <PanelHeader className={cn('pl-4', wrapHeaderActions && 'flex-wrap')} variant="plain">
+            <h2 className="flex min-w-0">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    className="flex min-h-control-xs min-w-0 items-center text-left text-ui-title-3 text-ink"
+                    onClick={() => useTreeState.getState().select(rootId)}
+                    title={remoteRoot ? undefined : title}
+                    type="button"
+                  >
+                    <span className="truncate">{title}</span>
+                  </button>
+                </TooltipTrigger>
+                {remoteRoot && root && (
+                  <TooltipContent className="px-2.5 py-2" side="bottom">
+                    <RemoteConnectionTip
+                      activity={activity[root.id]}
+                      connection={connections[root.remoteId!]}
+                      project={root}
+                    />
+                  </TooltipContent>
+                )}
+              </Tooltip>
+            </h2>
             {changesProjectId && (
               <SegmentedControl
                 aria-label="项目侧栏内容"
@@ -374,12 +367,11 @@ export function WorkbenchExplorer({
             )}
             <div
               className={cn(
-                'ml-auto shrink-0 items-center gap-0.5',
-                showChanges ? 'hidden' : 'flex',
+                'ml-auto flex shrink-0 items-center gap-0.5',
                 wrapHeaderActions && 'basis-full justify-end pb-1',
               )}
             >
-              {remoteRoot && rootId && (
+              {!showChanges && remoteRoot && rootId && (
                 <>
                   <Button
                     aria-label="预览远端端口"
@@ -413,7 +405,7 @@ export function WorkbenchExplorer({
                   </Button>
                 </>
               )}
-              {!remoteRoot && (
+              {!showChanges && !remoteRoot && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -455,16 +447,27 @@ export function WorkbenchExplorer({
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
-              <Button
-                aria-label="全部收起"
-                className="hover:bg-hover-strong"
-                onClick={() => useTreeState.getState().collapseAll()}
-                size="icon-xs"
-                title="全部收起"
-                variant="ghost"
+              {!showChanges && (
+                <Button
+                  aria-label="全部收起"
+                  className="hover:bg-hover-strong"
+                  onClick={() => useTreeState.getState().collapseAll()}
+                  size="icon-xs"
+                  title="全部收起"
+                  variant="ghost"
+                >
+                  <ChevronsDownUp />
+                </Button>
+              )}
+              <IconButton
+                aria-controls="workspace-explorer"
+                aria-expanded={visible}
+                aria-label={visible ? '收起目录' : '展开目录'}
+                onClick={() => setExplorerVisible(false)}
+                title={visible ? '收起目录' : '展开目录'}
               >
-                <ChevronsDownUp />
-              </Button>
+                <SidebarIcon />
+              </IconButton>
             </div>
           </PanelHeader>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col" id="workspace-explorer">
@@ -526,9 +529,10 @@ export function WorkbenchExplorer({
                     sessionId={sessionId}
                   />
                 )}
-                <section
-                  aria-label="文件"
+                <SidebarSection
                   className="flex-1"
+                  headerClassName="px-1 pt-1"
+                  title="文件"
                   onClick={(event) => {
                     if (event.target === event.currentTarget)
                       useTreeState.getState().select(rootId);
@@ -561,9 +565,9 @@ export function WorkbenchExplorer({
                     if (drag.length) move(drag, null);
                   }}
                 >
-                  <h2 className={eyebrowClass}>文件</h2>
                   {visible && (
                     <ProjectFileTree
+                      comfortable={share !== null}
                       canDrop={(dragId, targetId) => !isDescendant(entries, targetId, dragId)}
                       entries={share ? share.entries : entries}
                       expanded={
@@ -586,7 +590,7 @@ export function WorkbenchExplorer({
                       selected={share ? shareSelected : activeDocKey || selected}
                     />
                   )}
-                </section>
+                </SidebarSection>
               </div>
               {share && (
                 <FileTimeline

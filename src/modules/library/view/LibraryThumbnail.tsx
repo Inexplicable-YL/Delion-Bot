@@ -1,0 +1,34 @@
+import { useState } from 'react';
+import { FileThumbnail } from '../../document/view';
+import { FileIcon } from '../../../ui/FileIcon';
+import { cn } from '../../../ui/cn';
+import { libraryPreviewUrl, type LibraryItem } from '../contract';
+import { libraryKindOf } from './library-filter';
+
+export function LibraryThumbnail({ item, preview }: { item: LibraryItem; preview?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const url = libraryPreviewUrl(item);
+  const fallback = (
+    <span className="flex size-full items-center justify-center">
+      <FileIcon className={preview ? 'size-8' : 'size-5'} path={item.name} />
+    </span>
+  );
+  if (libraryKindOf(item.name) === 'image' && !failed)
+    return (
+      <img
+        alt=""
+        className={cn('size-full', preview ? 'object-contain' : 'object-cover')}
+        decoding="async"
+        draggable={false}
+        loading="lazy"
+        onError={() => setFailed(true)}
+        src={url}
+      />
+    );
+  if (!preview || failed) return fallback;
+  return (
+    <span className="flex size-full items-center justify-center p-3">
+      <FileThumbnail fallback={fallback} name={item.name} size={item.size} url={url} />
+    </span>
+  );
+}

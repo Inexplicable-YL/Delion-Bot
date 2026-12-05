@@ -277,7 +277,7 @@ app
       maximized: null,
     };
     await invoke(
-      `await window.delionBot.bridge.invoke('workspace:saveLayout', { projectId: ${JSON.stringify(promoted.id)}, layout: ${JSON.stringify(layout)} });`,
+      `await window.delionBot.bridge.invoke('workspace:saveLayout', { owner: { kind: 'project', id: ${JSON.stringify(promoted.id)} }, layout: ${JSON.stringify(layout)} });`,
     );
     const provider = await invoke(
       `return await window.delionBot.bridge.invoke('llm:save', { name: '测试模型服务', baseUrl: 'https://models.example.com/api/v1', apiKey: 'test-model-key', models: ['qwen', 'deepseek-chat', 'minimax'] });`,
@@ -446,7 +446,7 @@ app
     closeDatabase();
     assert.deepEqual(
       await invoke(
-        `return await window.delionBot.bridge.invoke('workspace:layout', ${JSON.stringify(promoted.id)});`,
+        `return await window.delionBot.bridge.invoke('workspace:layout', { kind: 'project', id: ${JSON.stringify(promoted.id)} });`,
       ),
       layout,
     );

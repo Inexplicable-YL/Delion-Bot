@@ -324,7 +324,7 @@
   --spacing-app-inset: 0.5rem;
   --spacing-control-xs: 1.75rem;
   --spacing-workbench-title-offset: 0px;
-  --spacing-workbench-upload: calc(var(--spacing-control-xs) - 2px);
+  --spacing-workbench-upload: calc(var(--spacing-control-sm) - 2px);
   --spacing-control-sm: 2rem;
   --spacing-control-md: 2.25rem;
   --spacing-control-lg: 2.75rem;
@@ -354,6 +354,7 @@
   --spacing-sidechat-height: 36rem;
   --spacing-sidechat-width: 26rem;
   --spacing-inspector: 20rem;
+  --spacing-library-search: 16rem;
   --spacing-viewport-min: 20rem;
 
   --container-sheet: calc(100% - var(--spacing-app-inset) * 2);
@@ -362,6 +363,7 @@
   --container-floating-chat: calc(var(--container-reading) * 4 / 5);
   --container-markdown: 48rem;
   --container-todo: 60rem;
+  --container-library: 60rem;
   --container-measure: 60ch;
 
   --z-index-raised: 10;

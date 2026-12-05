@@ -20,6 +20,7 @@ import { documentFind } from '../find/FindBubble';
 import { findKeyOf, useFindStore } from '../find/find';
 import { MarkdownPreview, type MarkdownPreviewSelection } from '../render/MarkdownPreview';
 import {
+  useDocumentLocked,
   useDocumentHost,
   useDocumentChangeRequest,
   type DocumentDraft,
@@ -63,6 +64,7 @@ export function EditorSurface({
   const target = parseDocumentTabId(tabId);
   const entryId = target && 'entryId' in target ? target.entryId : null;
   const host = useDocumentHost();
+  const locked = useDocumentLocked(entryId);
   const draft = useDocumentDrafts((state) =>
     entryId === null ? undefined : state.drafts[entryId],
   );
@@ -114,7 +116,7 @@ export function EditorSurface({
   return (
     <div ref={attachDraft} className="contents">
       {draft ? (
-        Chat && draft.content.text !== undefined && !draft.content.readOnly ? (
+        Chat && !locked ? (
           <Chat entryId={entryId} groupId={groupId}>
             {editor}
           </Chat>

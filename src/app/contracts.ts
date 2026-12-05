@@ -5,6 +5,7 @@ import { llmContract } from '../core/protocol/llm';
 import { chatContract } from '../modules/chat/contract';
 import { connectorsContract } from '../modules/connectors/contract';
 import { documentContract } from '../modules/document/contract';
+import { libraryContract } from '../modules/library/contract';
 import { notificationsContract } from '../modules/notifications/contract';
 import { onboardingContract } from '../modules/onboarding/contract';
 import { remotesContract } from '../modules/remotes/contract';
@@ -25,6 +26,7 @@ export const contracts: Contract[] = [
   remotesContract,
   terminalContract,
   chatContract,
+  libraryContract,
   reviewContract,
   connectorsContract,
   settingsContract,

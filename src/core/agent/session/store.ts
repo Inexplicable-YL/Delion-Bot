@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import type { ChatSessionSummary, PermissionMode } from '../../protocol/agent';
+import { hiddenWorkspaceNames } from '../../protocol/files';
 import { llmModelSettings } from '../../protocol/llm-models';
 import type { StoredLlmProvider } from '../llm-config';
 import { hostPorts } from '../../ports';
@@ -343,18 +344,35 @@ export function archivedSessions(): ChatSessionSummary[] {
     .map((row) => toSummary(row as SummaryRow));
 }
 
+export function generalSessions(): { id: string; title: string }[] {
+  return hostPorts()
+    .database()
+    .prepare(
+      `SELECT id, title FROM sessions WHERE project_id IS NULL AND archived = 0 AND parent_id IS NULL
+       ORDER BY updated_at DESC`,
+    )
+    .all() as { id: string; title: string }[];
+}
+
+function hasSharedFiles(id: string): boolean {
+  const directory = join(hostPorts().paths.storage(), 'chat-share', id);
+  return (
+    existsSync(directory) && readdirSync(directory).some((name) => !hiddenWorkspaceNames.has(name))
+  );
+}
+
 function emptyGeneralSessionId(): string | undefined {
   const privateRoot = join(hostPorts().paths.storage(), 'chat-sessions', sep);
-  const row = hostPorts()
+  const rows = hostPorts()
     .database()
     .prepare(
       `SELECT id FROM sessions WHERE project_id IS NULL AND archived = 0 AND message_count = 0
        AND parent_id IS NULL AND substr(cwd, 1, ?) = ?
        AND NOT EXISTS (SELECT 1 FROM workspace_settings WHERE key='session-commands:' || sessions.id)
-       ORDER BY updated_at DESC LIMIT 1`,
+       ORDER BY updated_at DESC`,
     )
-    .get(privateRoot.length, privateRoot) as { id: string } | undefined;
-  return row?.id;
+    .all(privateRoot.length, privateRoot) as { id: string }[];
+  return rows.find((row) => !hasSharedFiles(row.id))?.id;
 }
 
 export function emptySessionId(projectId: string | null): string | undefined {

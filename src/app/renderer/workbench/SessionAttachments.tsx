@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import {
   ArrowDownTrayIcon,
@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from '../../../ui/DropdownMenu';
 import { IconButton } from '../../../ui/IconButton';
+import { SidebarSection } from '../../../ui/SidebarSection';
 import { showToast } from '../../../ui/Toast';
 import { useLocalReferenceFiles } from '../navigation/remote-references';
 
@@ -43,7 +44,6 @@ export function SessionAttachments({
   onOpenToSide: (key: string) => void;
   onAddedToChat: () => void;
 }) {
-  const titleId = useId();
   const [dragging, setDragging] = useState(false);
   const files = useLocalReferenceFiles(directory);
   const upload = useMutation({
@@ -85,10 +85,7 @@ export function SessionAttachments({
     .map((file) => ({ id: file.path ?? file.id, name: file.name, parentId: null, readOnly: true }));
 
   return (
-    <section aria-labelledby={titleId}>
-      <h2 className="px-3 pt-3 pb-1 text-ui-subhead text-ink-2" id={titleId}>
-        附件
-      </h2>
+    <SidebarSection headerClassName="px-1 pt-1" title="附件">
       {files.isError && <ErrorText className="px-3 py-1">{errorMessage(files.error)}</ErrorText>}
       {files.isLoading && (
         <p className="px-3 py-1 text-ui-subhead text-ink-2" role="status">
@@ -97,6 +94,7 @@ export function SessionAttachments({
       )}
       {items.length > 0 && (
         <Explorer
+          comfortable
           actions={(item) => (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -169,7 +167,7 @@ export function SessionAttachments({
           aria-label="上传附件"
           aria-busy={upload.isPending}
           className={cn(
-            'h-workbench-upload justify-start rounded-chip border border-dashed border-line-strong text-ui-body',
+            'h-workbench-upload justify-start rounded-control border border-dashed border-line-strong text-ui-body',
             dragging && 'border-accent-ink bg-accent-tint text-ink',
           )}
           disabled={upload.isPending}
@@ -181,6 +179,6 @@ export function SessionAttachments({
           {upload.isPending ? '正在上传附件…' : '上传附件'}
         </Button>
       </div>
-    </section>
+    </SidebarSection>
   );
 }

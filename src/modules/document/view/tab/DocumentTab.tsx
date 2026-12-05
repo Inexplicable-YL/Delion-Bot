@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { errorMessage } from '../../../../core/protocol/contract';
 import type { TabId } from '../../../../core/protocol/workbench';
 import { Button } from '../../../../ui/Button';
+import { DocumentCloseButton } from '../../../../ui/DocumentToolbar';
 import { Spinner } from '../../../../ui/Spinner';
 import { showToast } from '../../../../ui/Toast';
 import { useDocumentDrafts } from '../edit/drafts';
@@ -36,22 +37,29 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
     return <EditorSurface tabId={tabId} groupId={groupId} initialContent={doc?.content} />;
   if (doc) return <ViewerSurface tabId={tabId} groupId={groupId} doc={doc} onRefresh={retry} />;
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-ui-body text-ink-2">
-      {!entryId ? (
-        <>无效的文档标签：{tabId}</>
-      ) : query.isError && !query.isFetching ? (
-        <div role="alert" className="min-w-0">
-          <p className="break-words">{errorMessage(query.error)}</p>
-          <Button variant="ghost" onClick={retry}>
-            重试
-          </Button>
+    <>
+      {host.onClose && (
+        <div className="flex min-h-row-regular shrink-0 items-center justify-end px-app py-3">
+          <DocumentCloseButton onClick={host.onClose} />
         </div>
-      ) : (
-        <>
-          <Spinner className="mr-2" />
-          正在打开…
-        </>
       )}
-    </div>
+      <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-ui-body text-ink-2">
+        {!entryId ? (
+          <>无效的文档标签：{tabId}</>
+        ) : query.isError && !query.isFetching ? (
+          <div role="alert" className="min-w-0">
+            <p className="break-words">{errorMessage(query.error)}</p>
+            <Button variant="ghost" onClick={retry}>
+              重试
+            </Button>
+          </div>
+        ) : (
+          <>
+            <Spinner className="mr-2" />
+            正在打开…
+          </>
+        )}
+      </div>
+    </>
   );
 }

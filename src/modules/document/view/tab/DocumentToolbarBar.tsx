@@ -13,6 +13,7 @@ import {
   workspaceClient,
   workspaceEntryPath,
 } from '../../../workspace/view';
+import { useDocumentHost } from './DocumentHost';
 
 export function DocumentToolbarBar({
   content,
@@ -33,6 +34,7 @@ export function DocumentToolbarBar({
   actions?: ReactNode;
   find?: DocumentFind;
 }) {
+  const { onClose } = useDocumentHost();
   const entries = useWorkspaceStore((state) => state.workspace.entries);
   const directory = useWorkspaceStore((state) => state.workspace.directory);
   const path = entryId ? workspaceEntryPath(entries, entryId) : [];
@@ -60,6 +62,7 @@ export function DocumentToolbarBar({
       controls={controls}
       actions={actions}
       find={find}
+      onClose={onClose}
     />
   );
 }

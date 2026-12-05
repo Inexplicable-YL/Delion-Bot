@@ -133,7 +133,10 @@ afterEach(async () => {
 
 const newButton = () => document.querySelector<HTMLElement>('[aria-label="新建"]');
 const collapseButton = () => document.querySelector('[aria-label="全部收起"]');
-const blank = () => document.querySelector<HTMLElement>('#workspace-explorer [aria-label="文件"]')!;
+const blank = () =>
+  [...document.querySelectorAll<HTMLElement>('#workspace-explorer section')].find(
+    (section) => section.querySelector('h3')?.textContent === '文件',
+  )!;
 
 const nameInput = () => document.querySelector<HTMLInputElement>('[aria-label="新文件名称"]');
 
@@ -248,7 +251,7 @@ it.each(['picker', 'drop'])('adds %s uploads to the chat', async (source) => {
   );
   expect(explorerToggle?.getAttribute('aria-expanded')).toBe('true');
   expect(container.querySelector('button[title="本周报告"]')).toBeTruthy();
-  expect([...container.querySelectorAll('h2')].slice(0, 2).map((h) => h.textContent)).toEqual([
+  expect([...container.querySelectorAll('h3')].slice(0, 2).map((h) => h.textContent)).toEqual([
     '附件',
     '文件',
   ]);

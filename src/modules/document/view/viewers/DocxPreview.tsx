@@ -90,6 +90,7 @@ export function DocxPreview({
         <div
           ref={pinchZoomRef(changeZoom, MIN_ZOOM, MAX_ZOOM)}
           className="absolute inset-0 overflow-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable]"
+          style={{ paddingBlockEnd: 'var(--document-chat-inset, 0px)' }}
         >
           <div
             key={run}

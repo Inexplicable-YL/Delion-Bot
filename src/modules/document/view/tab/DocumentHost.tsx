@@ -2,7 +2,7 @@ import { createContext, useContext, type ComponentType, type ReactNode } from 'r
 import type { ChatComment } from '../../../../core/protocol/agent';
 import type { Navigate } from '../../../../app/module';
 import type { DocumentContent, ResourceRef } from '../../../workspace/contract';
-import { parseRemoteNodeId } from '../../../workspace/contract';
+import { isChatUploadPath, parseRemoteNodeId } from '../../../workspace/contract';
 import { chatStorageSessionId, useWorkspaceStore } from '../../../workspace/view';
 import type { TabId } from '../../../../core/protocol/workbench';
 import type { MarkdownSelection } from '../render/markdown-source-map';
@@ -40,6 +40,7 @@ export interface DocumentHost {
   navigate: Navigate;
   onExported?(tabKey: TabId): void;
   quoteToChat?(sessionId: string, comment: ChatComment): void;
+  onClose?(): void;
   Chat?: ComponentType<{
     entryId: string;
     groupId: string;
@@ -67,6 +68,12 @@ export function useDocumentHost(): DocumentHost {
 
 export function useDocumentImageResolver() {
   return useContext(DocumentHostContext)?.resolveImage;
+}
+
+export function useDocumentLocked(entryId: string | null) {
+  return useWorkspaceStore(
+    (state) => entryId !== null && isChatUploadPath(state.workspace.directory, entryId),
+  );
 }
 
 export function useDocumentChangeRequest(
