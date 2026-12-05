@@ -29,11 +29,17 @@ import {
   DropdownMenuTrigger,
 } from '../../../ui/DropdownMenu';
 import { EmptyState } from '../../../ui/EmptyState';
+import { IconButton } from '../../../ui/IconButton';
+import { Resizer, useResizerWidth } from '../../../ui/Resizer';
 import { SearchInput } from '../../../ui/SearchInput';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
+import { SidebarIcon } from '../../../ui/SidebarIcon';
 import { Skeleton } from '../../../ui/Skeleton';
 import { showToast } from '../../../ui/Toast';
+import { useMediaQuery } from '../../../ui/use-media-query';
 import { useNow } from '../../../ui/use-now';
+import { cn } from '../../../ui/cn';
+import { overlayFade } from '../../../ui/motion';
 import type { LibraryItem } from '../contract';
 import { refreshLibrary, useLibraryItems } from './client';
 import { LibraryGrid, LibraryList } from './LibraryItems';
@@ -50,6 +56,7 @@ import {
   type LibrarySourceFilter,
   type LibraryTab,
 } from './library-filter';
+import { LibrarySidebar } from './LibrarySidebar';
 import { NameDialog, type NameRequest } from './NameDialog';
 import { useLibraryPreferences, type LibraryLayout } from './preferences';
 
@@ -59,7 +66,9 @@ export interface LibraryHost {
 }
 
 const layouts = ['list', 'grid'] as const satisfies readonly LibraryLayout[];
-const sourceFilters = ['all', 'share', 'upload', 'reply'] as const;
+const NARROW_WINDOW_QUERY = '(width < 64rem)';
+const SIDEBAR_MIN_WIDTH = 200;
+const SIDEBAR_MAX_WIDTH = 360;
 
 const createRequest: NameRequest = {
   title: '新建笔记',
@@ -138,7 +147,14 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
   const workspaceHost = useWorkspaceHost();
   const now = useNow(60_000);
   const items = useLibraryItems();
-  const { layout, sort, favorites, toggleFavorite } = useLibraryPreferences();
+  const { layout, sort, favorites, toggleFavorite, sidebarCollapsed, sidebarWidth } =
+    useLibraryPreferences();
+  const resize = useResizerWidth(sidebarWidth, (width) =>
+    useLibraryPreferences.setState({ sidebarWidth: width }),
+  );
+  const narrow = useMediaQuery(NARROW_WINDOW_QUERY);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const sidebarVisible = narrow ? drawerOpen : !sidebarCollapsed;
   const [tab, setTab] = useState<LibraryTab>('all');
   const [source, setSource] = useState<LibrarySourceFilter>('all');
   const [query, setQuery] = useState('');
@@ -205,115 +221,178 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
   const shown = filterLibrary(all, { tab, source, query, sort, favorites });
   const filtered = tab !== 'all' || source !== 'all' || query.trim() !== '';
   const ItemsView = layout === 'grid' ? LibraryGrid : LibraryList;
+  const startCreate = () => {
+    create.reset();
+    setCreating(true);
+  };
+  const setSidebarVisible = (visible: boolean) => {
+    if (narrow) setDrawerOpen(visible);
+    else useLibraryPreferences.setState({ sidebarCollapsed: !visible });
+  };
+  const closeDrawer = () => {
+    if (narrow) setDrawerOpen(false);
+  };
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto bg-page">
-      <div className="mx-auto grid w-full max-w-library gap-app-gap p-app">
-        <header className="flex flex-wrap items-start justify-between gap-app-gap">
-          <div className="grid gap-1">
-            <h1 className="text-ui-large-title">资料</h1>
-            <p className="text-ui-callout text-ink-2">
-              随聊中产出的文件、上传的附件和回复里的图片都汇集在这里。
-            </p>
-          </div>
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-            <SearchInput
-              aria-label="搜索资料"
-              className="flex-1 sm:w-library-search sm:flex-none"
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜索文件名或对话"
-              type="search"
-              value={query}
-            />
-            <Button
-              disabled={!window.delionBot}
-              onClick={() => {
-                create.reset();
-                setCreating(true);
-              }}
-              variant="accent"
-            >
-              <PlusIcon />
-              新建笔记
-            </Button>
-          </div>
-        </header>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <SegmentedControl
-            aria-label="资料类型"
-            labels={libraryTabLabels}
-            onChange={setTab}
-            options={libraryTabs}
-            value={tab}
+    <div className="relative isolate flex min-h-0 flex-1 bg-page">
+      {narrow && drawerOpen && (
+        <div
+          aria-hidden="true"
+          className={cn(overlayFade, 'absolute inset-0 z-nav bg-scrim')}
+          onMouseDown={closeDrawer}
+        />
+      )}
+      {sidebarVisible && (
+        <aside
+          aria-label="资料侧栏"
+          id="library-sidebar"
+          className={cn(
+            'flex min-h-0 shrink-0 flex-col bg-page',
+            narrow &&
+              'absolute inset-y-app-inset left-app-inset z-drawer w-sidebar max-w-sheet rounded-panel glass-thick animate-drawer-left',
+          )}
+          style={narrow ? undefined : { width: resize.width }}
+        >
+          <LibrarySidebar
+            onCollapse={() => setSidebarVisible(false)}
+            onCreate={() => {
+              closeDrawer();
+              startCreate();
+            }}
+            onOpen={(item) => {
+              closeDrawer();
+              actions.open(item);
+            }}
+            onSourceChange={(next) => {
+              closeDrawer();
+              setSource(next);
+            }}
+            favorites={favorites}
+            items={all}
+            source={source}
           />
-          <div className="flex items-center gap-1">
-            <FilterMenu
-              icon={FunnelIcon}
-              label="来源"
-              labels={librarySourceLabels}
-              onChange={setSource}
-              options={sourceFilters}
-              value={source}
-            />
-            <FilterMenu
-              icon={ArrowsUpDownIcon}
-              label="排序"
-              labels={librarySortLabels}
-              onChange={(next: LibrarySort) => useLibraryPreferences.setState({ sort: next })}
-              options={librarySorts}
-              value={sort}
-            />
-            <SegmentedControl
-              aria-label="资料布局"
-              compact
-              icons={{ list: ListBulletIcon, grid: Squares2X2Icon }}
-              labels={{ list: '列表', grid: '网格' }}
-              onChange={(next) => useLibraryPreferences.setState({ layout: next })}
-              options={layouts}
-              value={layout}
-            />
-          </div>
-        </div>
-        {!window.delionBot ? (
-          <EmptyState title="请在 Delion Bot 桌面端使用资料" />
-        ) : items.isError ? (
-          <ErrorText size="sm">{errorMessage(items.error)}</ErrorText>
-        ) : items.isPending ? (
-          <LoadingList />
-        ) : shown.length ? (
-          <ItemsView actions={actions} favorites={favorites} items={shown} now={now} />
-        ) : filtered ? (
-          <EmptyState
-            action={
-              <Button
-                onClick={() => {
-                  setTab('all');
-                  setSource('all');
-                  setQuery('');
-                }}
-                size="sm"
-                variant="secondary"
-              >
-                清除筛选
-              </Button>
-            }
-            description={all.length ? `共 ${all.length} 项资料，换个条件试试。` : undefined}
-            icon={FunnelIcon}
-            title="没有符合条件的资料"
-          />
-        ) : (
-          <EmptyState
-            action={
-              <Button onClick={() => setCreating(true)} size="sm" variant="secondary">
+        </aside>
+      )}
+      {sidebarVisible && !narrow && (
+        <Resizer
+          className="bg-transparent"
+          defaultValue={248}
+          label="调整资料侧栏宽度"
+          max={SIDEBAR_MAX_WIDTH}
+          min={SIDEBAR_MIN_WIDTH}
+          onChange={resize.onChange}
+          onResizingChange={resize.onResizingChange}
+          value={resize.width}
+        />
+      )}
+      <div
+        className={cn(
+          'min-h-0 flex-1 overflow-y-auto',
+          sidebarVisible && !narrow ? 'bg-surface' : 'bg-page',
+        )}
+      >
+        <div className="@container mx-auto grid w-full max-w-library gap-6 px-app pt-app pb-8">
+          <header className="flex flex-wrap items-center justify-between gap-app-gap">
+            <div className="flex min-w-0 items-center gap-2">
+              {!sidebarVisible && (
+                <IconButton
+                  aria-controls="library-sidebar"
+                  aria-expanded={false}
+                  aria-label="展开资料侧栏"
+                  onClick={() => setSidebarVisible(true)}
+                  title="展开资料侧栏"
+                >
+                  <SidebarIcon />
+                </IconButton>
+              )}
+              <h1 className="min-w-0 truncate text-ui-large-title">
+                {source === 'all' ? '全部' : librarySourceLabels[source]}
+              </h1>
+            </div>
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <SearchInput
+                aria-label="搜索资料"
+                className="flex-1 sm:w-library-search sm:flex-none"
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="搜索文件名或对话"
+                type="search"
+                value={query}
+              />
+              <Button disabled={!window.delionBot} onClick={startCreate} variant="accent">
                 <PlusIcon />
                 新建笔记
               </Button>
-            }
-            description="在随聊中让 Agent 生成文件、上传附件，或新建一篇笔记。"
-            icon={RectangleStackIcon}
-            title="还没有资料"
-          />
-        )}
+            </div>
+          </header>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <SegmentedControl
+              aria-label="资料类型"
+              labels={libraryTabLabels}
+              onChange={setTab}
+              options={libraryTabs}
+              value={tab}
+            />
+            <div className="flex items-center gap-1">
+              <FilterMenu
+                icon={ArrowsUpDownIcon}
+                label="排序"
+                labels={librarySortLabels}
+                onChange={(next: LibrarySort) => useLibraryPreferences.setState({ sort: next })}
+                options={librarySorts}
+                value={sort}
+              />
+              <SegmentedControl
+                aria-label="资料布局"
+                compact
+                icons={{ list: ListBulletIcon, grid: Squares2X2Icon }}
+                labels={{ list: '列表', grid: '网格' }}
+                onChange={(next) => useLibraryPreferences.setState({ layout: next })}
+                options={layouts}
+                value={layout}
+              />
+            </div>
+          </div>
+          {!window.delionBot ? (
+            <EmptyState title="请在 Delion Bot 桌面端使用资料" />
+          ) : items.isError ? (
+            <ErrorText size="sm">{errorMessage(items.error)}</ErrorText>
+          ) : items.isPending ? (
+            <LoadingList />
+          ) : shown.length ? (
+            <ItemsView actions={actions} favorites={favorites} items={shown} now={now} />
+          ) : filtered ? (
+            <EmptyState
+              action={
+                <Button
+                  onClick={() => {
+                    setTab('all');
+                    setSource('all');
+                    setQuery('');
+                  }}
+                  size="sm"
+                  variant="secondary"
+                >
+                  清除筛选
+                </Button>
+              }
+              description={all.length ? `共 ${all.length} 项资料，换个条件试试。` : undefined}
+              icon={FunnelIcon}
+              title="没有符合条件的资料"
+            />
+          ) : (
+            <EmptyState
+              action={
+                <Button onClick={startCreate} size="sm" variant="secondary">
+                  <PlusIcon />
+                  新建笔记
+                </Button>
+              }
+              description="在随聊中让 Agent 生成文件、上传附件，或新建一篇笔记。"
+              icon={RectangleStackIcon}
+              title="还没有资料"
+            />
+          )}
+        </div>
       </div>
       <NameDialog
         busy={create.isPending}

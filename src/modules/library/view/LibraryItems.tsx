@@ -76,7 +76,7 @@ export function LibraryGrid({ items, favorites, now, actions }: LibraryItemsProp
   return (
     <ul
       aria-label="资料列表"
-      className="grid grid-cols-2 gap-app-gap sm:grid-cols-3 lg:grid-cols-4"
+      className="grid grid-cols-2 gap-app-gap @xl:grid-cols-3 @3xl:grid-cols-4"
     >
       {items.map((item) => (
         <li className="group relative min-w-0" key={item.path}>

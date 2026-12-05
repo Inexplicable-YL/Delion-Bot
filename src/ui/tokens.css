@@ -363,7 +363,7 @@
   --container-floating-chat: calc(var(--container-reading) * 4 / 5);
   --container-markdown: 48rem;
   --container-todo: 60rem;
-  --container-library: 72rem;
+  --container-library: 60rem;
   --container-measure: 60ch;
 
   --z-index-raised: 10;
