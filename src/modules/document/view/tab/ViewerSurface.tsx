@@ -1,8 +1,8 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, type CSSProperties, type ReactNode } from 'react';
 import type { DocumentFind } from '../../../../ui/DocumentToolbar';
 import type { TabId } from '../../../../core/protocol/workbench';
 import { DownloadFileButton } from './DownloadFileButton';
-import { useDocumentHost, type LoadedDocument } from './DocumentHost';
+import { useDocumentHost, useDocumentLocked, type LoadedDocument } from './DocumentHost';
 import { OfficeExportBanner, OfficePromptCard } from '../viewers/OfficePrompt';
 import { documentScrollOf, rememberDocumentScroll } from './view-state';
 import { DocumentToolbarBar } from './DocumentToolbarBar';
@@ -31,6 +31,7 @@ export function ViewerSurface({
 }) {
   const host = useDocumentHost();
   const entryId = parseDocumentTabId(tabId)?.entryId ?? null;
+  const locked = useDocumentLocked(entryId);
   const scrollKey = `${tabId}:${groupId}`;
   const initialScroll = () => documentScrollOf(scrollKey);
   const onScroll = (top: number) => rememberDocumentScroll(scrollKey, top);
@@ -61,11 +62,12 @@ export function ViewerSurface({
     ((branch === 'pdf' || branch === 'docx' || branch === 'xlsx') && !!content.previewUrl) ||
     (branch === 'pptx' && !!exported?.previewUrl);
 
-  return (
+  const surface = (bottomInset = 0) => (
     <section
       ref={watchDisk}
       data-code-scroll-surface=""
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+      style={{ '--document-chat-inset': `${bottomInset}px` } as CSSProperties}
       aria-label={`文档：${content.title}`}
     >
       {!viewerOwnsToolbar && toolbar()}
@@ -139,5 +141,14 @@ export function ViewerSurface({
         </p>
       )}
     </section>
+  );
+
+  const Chat = host.Chat;
+  return Chat && entryId && !locked ? (
+    <Chat entryId={entryId} groupId={groupId}>
+      {(_quote, bottomInset) => surface(bottomInset)}
+    </Chat>
+  ) : (
+    surface()
   );
 }

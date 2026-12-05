@@ -98,6 +98,7 @@ export function SheetPreview({
         <div
           ref={pinchZoomRef(setZoom, MIN_ZOOM, MAX_ZOOM)}
           className="absolute inset-0 overflow-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable]"
+          style={{ paddingBlockEnd: 'var(--document-chat-inset, 0px)' }}
         >
           {loaded && !sheets.length && (
             <p className="p-6 text-ui-body text-ink-2">工作簿没有工作表。</p>

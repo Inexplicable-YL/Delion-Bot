@@ -246,7 +246,10 @@ export function PdfReader({
         </>,
       )}
       <div className="relative min-h-0 flex-1">
-        <div className="absolute inset-0 overflow-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable]">
+        <div
+          className="absolute inset-0 overflow-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable]"
+          style={{ paddingBlockEnd: 'var(--document-chat-inset, 0px)' }}
+        >
           <div
             key={`${url}:${attempt}`}
             ref={attachViewer}
