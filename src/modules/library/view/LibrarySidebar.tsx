@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import {
   ArrowUpTrayIcon,
   ChatBubbleLeftRightIcon,
@@ -8,11 +8,11 @@ import {
   PlusIcon,
   RectangleStackIcon,
 } from '@heroicons/react/24/outline';
-import { Collapse, CollapseChevron } from '../../../ui/Collapse';
 import { FileIcon } from '../../../ui/FileIcon';
 import { IconButton } from '../../../ui/IconButton';
 import { PanelHeader } from '../../../ui/PanelHeader';
 import { SidebarIcon } from '../../../ui/SidebarIcon';
+import { SidebarSection } from '../../../ui/SidebarSection';
 import { formatBytes } from '../../../ui/format-bytes';
 import type { OutlineIcon } from '../../../ui/outline-icon';
 import { cn } from '../../../ui/cn';
@@ -32,37 +32,6 @@ const sources: Array<{ id: LibrarySourceFilter; label: string; icon: OutlineIcon
 const rowClass =
   'flex min-w-0 items-center rounded-control px-2 text-left text-ui-body transition-colors duration-base touch:min-h-row-regular';
 const idleRow = 'text-ink-2 hover:bg-hover hover:text-ink';
-
-function SidebarSection({
-  id,
-  title,
-  children,
-}: {
-  id: string;
-  title: string;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(true);
-  return (
-    <section aria-labelledby={id}>
-      <h3>
-        <button
-          aria-expanded={open}
-          className="flex h-control-xs w-full items-center gap-1 rounded-control px-2 text-left text-ui-subhead text-ink-2 transition-colors duration-base hover:text-ink"
-          id={id}
-          onClick={() => setOpen(!open)}
-          type="button"
-        >
-          <span className="min-w-0 flex-1 truncate">{title}</span>
-          <CollapseChevron open={open} />
-        </button>
-      </h3>
-      <Collapse open={open}>
-        <div className="grid gap-px pt-1">{children}</div>
-      </Collapse>
-    </section>
-  );
-}
 
 function FileRow({ item, onOpen }: { item: LibraryItem; onOpen: (item: LibraryItem) => void }) {
   return (
@@ -155,32 +124,36 @@ export function LibrarySidebar({
           })}
         </nav>
         {favored.length > 0 && (
-          <SidebarSection id="library-favorites" title="收藏">
-            {favored.map((item) => (
-              <FileRow item={item} key={item.path} onOpen={onOpen} />
-            ))}
+          <SidebarSection title="收藏">
+            <div className="grid gap-px">
+              {favored.map((item) => (
+                <FileRow item={item} key={item.path} onOpen={onOpen} />
+              ))}
+            </div>
           </SidebarSection>
         )}
         {recent.length > 0 && (
-          <SidebarSection id="library-recent" title="最近">
-            {recent.map((item) => (
-              <FileRow item={item} key={item.path} onOpen={onOpen} />
-            ))}
-            {items.length > RECENT_COLLAPSED && (
-              <button
-                aria-expanded={expanded}
-                className={cn(rowClass, idleRow, 'h-control-sm gap-2.5')}
-                onClick={() => setExpanded(!expanded)}
-                type="button"
-              >
-                {expanded ? (
-                  <ChevronUpIcon aria-hidden className="size-5 shrink-0" />
-                ) : (
-                  <EllipsisHorizontalIcon aria-hidden className="size-5 shrink-0" />
-                )}
-                <span className="truncate">{expanded ? '收起' : '展开显示'}</span>
-              </button>
-            )}
+          <SidebarSection title="最近">
+            <div className="grid gap-px">
+              {recent.map((item) => (
+                <FileRow item={item} key={item.path} onOpen={onOpen} />
+              ))}
+              {items.length > RECENT_COLLAPSED && (
+                <button
+                  aria-expanded={expanded}
+                  className={cn(rowClass, idleRow, 'h-control-sm gap-2.5')}
+                  onClick={() => setExpanded(!expanded)}
+                  type="button"
+                >
+                  {expanded ? (
+                    <ChevronUpIcon aria-hidden className="size-5 shrink-0" />
+                  ) : (
+                    <EllipsisHorizontalIcon aria-hidden className="size-5 shrink-0" />
+                  )}
+                  <span className="truncate">{expanded ? '收起' : '展开显示'}</span>
+                </button>
+              )}
+            </div>
           </SidebarSection>
         )}
       </div>

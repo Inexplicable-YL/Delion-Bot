@@ -155,6 +155,8 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
   const narrow = useMediaQuery(NARROW_WINDOW_QUERY);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const sidebarVisible = narrow ? drawerOpen : !sidebarCollapsed;
+  const paneBackground = sidebarVisible && !narrow ? 'bg-surface' : 'bg-page';
+  const [scrolled, setScrolled] = useState(false);
   const [tab, setTab] = useState<LibraryTab>('all');
   const [source, setSource] = useState<LibrarySourceFilter>('all');
   const [query, setQuery] = useState('');
@@ -286,70 +288,76 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
         />
       )}
       <div
-        className={cn(
-          'min-h-0 flex-1 overflow-y-auto',
-          sidebarVisible && !narrow ? 'bg-surface' : 'bg-page',
-        )}
+        className={cn('min-h-0 flex-1 overflow-y-auto', paneBackground)}
+        onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}
       >
-        <div className="@container mx-auto grid w-full max-w-library gap-6 px-app pt-app pb-8">
-          <header className="flex flex-wrap items-center justify-between gap-app-gap">
-            <div className="flex min-w-0 items-center gap-2">
-              {!sidebarVisible && (
-                <IconButton
-                  aria-controls="library-sidebar"
-                  aria-expanded={false}
-                  aria-label="展开资料侧栏"
-                  onClick={() => setSidebarVisible(true)}
-                  title="展开资料侧栏"
-                >
-                  <SidebarIcon />
-                </IconButton>
-              )}
-              <h1 className="min-w-0 truncate text-ui-large-title">
-                {source === 'all' ? '全部' : librarySourceLabels[source]}
-              </h1>
-            </div>
-            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-              <SearchInput
-                aria-label="搜索资料"
-                className="flex-1 sm:w-library-search sm:flex-none"
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="搜索文件名或对话"
-                type="search"
-                value={query}
-              />
-              <Button disabled={!window.delionBot} onClick={startCreate} variant="accent">
-                <PlusIcon />
-                新建笔记
-              </Button>
-            </div>
-          </header>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <SegmentedControl
-              aria-label="资料类型"
-              labels={libraryTabLabels}
-              onChange={setTab}
-              options={libraryTabs}
-              value={tab}
-            />
-            <div className="flex items-center gap-1">
-              <FilterMenu
-                icon={ArrowsUpDownIcon}
-                label="排序"
-                labels={librarySortLabels}
-                onChange={(next: LibrarySort) => useLibraryPreferences.setState({ sort: next })}
-                options={librarySorts}
-                value={sort}
-              />
+        <div className="@container mx-auto grid w-full max-w-library gap-2 px-app pb-8">
+          <div
+            className={cn(
+              'sticky -top-6 z-sticky -mx-app grid gap-4 border-b px-app pt-10 pb-4 transition-colors duration-base',
+              paneBackground,
+              scrolled ? 'border-line' : 'border-transparent',
+            )}
+          >
+            <header className="flex flex-wrap items-center justify-between gap-app-gap">
+              <div className="flex min-w-0 items-center gap-2">
+                {!sidebarVisible && (
+                  <IconButton
+                    aria-controls="library-sidebar"
+                    aria-expanded={false}
+                    aria-label="展开资料侧栏"
+                    onClick={() => setSidebarVisible(true)}
+                    title="展开资料侧栏"
+                  >
+                    <SidebarIcon />
+                  </IconButton>
+                )}
+                <h1 className="min-w-0 truncate text-ui-large-title font-normal">
+                  {source === 'all' ? '全部' : librarySourceLabels[source]}
+                </h1>
+              </div>
+              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                <SearchInput
+                  aria-label="搜索资料"
+                  className="flex-1 sm:w-library-search sm:flex-none"
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="搜索文件名或对话"
+                  type="search"
+                  value={query}
+                />
+                <Button disabled={!window.delionBot} onClick={startCreate} variant="accent">
+                  <PlusIcon />
+                  新建笔记
+                </Button>
+              </div>
+            </header>
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <SegmentedControl
-                aria-label="资料布局"
-                compact
-                icons={{ list: ListBulletIcon, grid: Squares2X2Icon }}
-                labels={{ list: '列表', grid: '网格' }}
-                onChange={(next) => useLibraryPreferences.setState({ layout: next })}
-                options={layouts}
-                value={layout}
+                aria-label="资料类型"
+                labels={libraryTabLabels}
+                onChange={setTab}
+                options={libraryTabs}
+                value={tab}
               />
+              <div className="flex items-center gap-1">
+                <FilterMenu
+                  icon={ArrowsUpDownIcon}
+                  label="排序"
+                  labels={librarySortLabels}
+                  onChange={(next: LibrarySort) => useLibraryPreferences.setState({ sort: next })}
+                  options={librarySorts}
+                  value={sort}
+                />
+                <SegmentedControl
+                  aria-label="资料布局"
+                  compact
+                  icons={{ list: ListBulletIcon, grid: Squares2X2Icon }}
+                  labels={{ list: '列表', grid: '网格' }}
+                  onChange={(next) => useLibraryPreferences.setState({ layout: next })}
+                  options={layouts}
+                  value={layout}
+                />
+              </div>
             </div>
           </div>
           {!window.delionBot ? (

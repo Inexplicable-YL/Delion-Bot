@@ -75,6 +75,7 @@ export function Explorer({
   onActivate,
   onTreeCommit,
   onMarkedChange,
+  comfortable = false,
 }: {
   items: ExplorerItem[];
   expanded: string[];
@@ -93,6 +94,7 @@ export function Explorer({
   onActivate?: (id: string) => void;
   onTreeCommit?: () => void;
   onMarkedChange?: (ids: string[]) => void;
+  comfortable?: boolean;
 }) {
   'use no memo';
   const root = useRef<HTMLDivElement>(null);
@@ -187,7 +189,7 @@ export function Explorer({
     const unit = token.endsWith('rem')
       ? Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
       : 1;
-    if (Number.isFinite(spacing)) setRowHeight(spacing * unit * 7);
+    if (Number.isFinite(spacing)) setRowHeight(spacing * unit * (comfortable ? 8 : 7));
     setScrollMargin(
       tree.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop,
     );
@@ -561,7 +563,10 @@ export function Explorer({
                   }
                 }}
                 className={cn(
-                  'group isolate relative flex h-7 min-w-0 cursor-default items-center gap-1.5 rounded-chip pr-1 text-ui-body outline-none before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:bottom-px before:-z-10 before:rounded-chip before:transition-colors focus-visible:ring-2 focus-visible:ring-accent',
+                  'group isolate relative flex min-w-0 cursor-default items-center pr-1 text-ui-body outline-none before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:bottom-px before:-z-10 before:transition-colors focus-visible:ring-2 focus-visible:ring-accent',
+                  comfortable
+                    ? 'h-8 gap-2 rounded-control before:rounded-control'
+                    : 'h-7 gap-1.5 rounded-chip before:rounded-chip',
                   isSelected(item.id)
                     ? 'before:bg-selected text-ink'
                     : 'text-ink-2 hover:text-ink hover:before:bg-hover',
@@ -594,7 +599,10 @@ export function Explorer({
                     type="button"
                     aria-label={`${open.has(item.id) ? '收起' : '展开'} ${item.name}`}
                     tabIndex={-1}
-                    className="grid size-4 shrink-0 place-items-center"
+                    className={cn(
+                      'grid shrink-0 place-items-center',
+                      comfortable ? 'size-5' : 'size-4',
+                    )}
                     onClick={(event) => {
                       event.stopPropagation();
                       onExpand(item.id, !open.has(item.id));
@@ -605,9 +613,17 @@ export function Explorer({
                 )}
                 {showIcon &&
                   (fileIcon ? (
-                    <img alt="" className="size-4 shrink-0" draggable={false} src={fileIcon} />
+                    <img
+                      alt=""
+                      className={cn('shrink-0', comfortable ? 'size-5' : 'size-4')}
+                      draggable={false}
+                      src={fileIcon}
+                    />
                   ) : (
-                    <Icon className="size-4 shrink-0 text-ink-2" style={accent} />
+                    <Icon
+                      className={cn('shrink-0 text-ink-2', comfortable ? 'size-5' : 'size-4')}
+                      style={accent}
+                    />
                   ))}
                 <span
                   className={cn('min-w-0 flex-1 truncate', item.gitIgnored && 'text-ink-2')}
