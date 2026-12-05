@@ -59,7 +59,9 @@ export function LibraryList({ items, favorites, now, actions }: LibraryItemsProp
             <ChatBubbleLeftIcon aria-hidden className="size-4 shrink-0" />
             <span className="truncate">{item.sessionTitle}</span>
           </button>
-          {favorites.includes(item.path) && <FavoriteMark />}
+          <span className="flex size-4 shrink-0">
+            {favorites.includes(item.path) && <FavoriteMark />}
+          </span>
           <LibraryItemMenu
             actions={actions}
             className={revealOnHover}
@@ -99,19 +101,17 @@ export function LibraryGrid({ items, favorites, now, actions }: LibraryItemsProp
               </span>
             </span>
           </button>
-          <div className="absolute top-2 right-2 flex items-center gap-1">
-            {favorites.includes(item.path) && (
-              <span className="glass flex size-control-xs items-center justify-center rounded-control">
-                <FavoriteMark />
-              </span>
-            )}
-            <LibraryItemMenu
-              actions={actions}
-              className={`glass ${revealOnHover}`}
-              favorite={favorites.includes(item.path)}
-              item={item}
-            />
-          </div>
+          {favorites.includes(item.path) && (
+            <span className="glass pointer-events-none absolute top-2 left-2 flex size-control-xs items-center justify-center rounded-control">
+              <FavoriteMark />
+            </span>
+          )}
+          <LibraryItemMenu
+            actions={actions}
+            className={`glass absolute top-2 right-2 ${revealOnHover}`}
+            favorite={favorites.includes(item.path)}
+            item={item}
+          />
         </li>
       ))}
     </ul>
