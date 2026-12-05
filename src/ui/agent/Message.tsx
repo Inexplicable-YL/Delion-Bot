@@ -256,7 +256,7 @@ export function CompactionDivider({
       <span className="h-px flex-1 bg-line" />
     </>
   );
-  const dividerClass = 'flex items-center gap-3 text-ui-subhead text-ink-2';
+  const dividerClass = 'flex items-center gap-3 text-ui-body text-ink-2';
   return children && !pending ? (
     <details className="my-6" onToggle={(event) => setExpanded(event.currentTarget.open)}>
       <summary

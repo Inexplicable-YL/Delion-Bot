@@ -54,15 +54,24 @@ export function shouldRestoreDraft(fresh: WorkspaceChat | null, sentText: string
 
 type ChatMessage = WorkspaceChat['messages'][number];
 
+export type SentTurn = { message: ChatMessage; keptMessages?: number };
+
 export function showSentMessage(
   chat: WorkspaceChat | null,
-  sent: ChatMessage | null,
+  sent: SentTurn | null,
 ): WorkspaceChat | null {
   if (!chat || !sent) return chat;
   const arrived = chat.messages.some(
-    (message) => message.role === 'user' && (message.startedAt ?? 0) >= (sent.startedAt ?? 0),
+    (message) =>
+      message.role === 'user' && (message.startedAt ?? 0) >= (sent.message.startedAt ?? 0),
   );
-  return arrived ? chat : { ...chat, running: true, messages: [...chat.messages, sent] };
+  return arrived
+    ? chat
+    : {
+        ...chat,
+        running: true,
+        messages: [...chat.messages.slice(0, sent.keptMessages), sent.message],
+      };
 }
 
 function sentMessage(text: string, extras: Partial<ChatMessage>): ChatMessage {
@@ -90,7 +99,7 @@ export function useChat(
   const queryClient = useQueryClient();
   const { navigate } = useChatTabSource();
   const storedChat = useSessions((state) => state.chats[sessionId] ?? null);
-  const [sent, setSent] = useState<ChatMessage | null>(null);
+  const [sent, setSent] = useState<SentTurn | null>(null);
   const chat = showSentMessage(storedChat, sent);
   const attachments = useChatDrafts((state) => state.attachments[sessionId] ?? emptyAttachments);
   const setAttachments = (items: ChatMediaView[]) =>
@@ -160,8 +169,8 @@ export function useChat(
     clearDraft(requested);
     setAttachments([]);
     if (!busy)
-      setSent(
-        sentMessage(text, {
+      setSent({
+        message: sentMessage(text, {
           ...(sentReferences.length
             ? { sources: sentReferences.map((ref) => ({ key: ref.key, title: ref.key })) }
             : {}),
@@ -171,7 +180,7 @@ export function useChat(
             : {}),
           ...(comments.length ? { comments } : {}),
         }),
-      );
+      });
     try {
       if (flushReference) {
         for (const ref of sentReferences) {
@@ -314,6 +323,11 @@ export function useChat(
     const requested = sessionId;
     setPending((count) => count + 1);
     setError(null);
+    if (storedChat)
+      setSent({
+        message: sentMessage(text, comments.length ? { comments } : {}),
+        keptMessages: storedChat.messages.findLastIndex((message) => message.role === 'user'),
+      });
     try {
       const result = await agentClient.ask({
         sessionId: requested,
@@ -328,6 +342,7 @@ export function useChat(
       if (isSessionViewed(requested))
         showToast({ variant: 'error', title: '重新生成失败', description: errorMessage(e) });
     } finally {
+      setSent(null);
       setPending((count) => Math.max(0, count - 1));
     }
   };
@@ -338,12 +353,12 @@ export function useChat(
     setPending((count) => count + 1);
     setError(null);
     if (!busy)
-      setSent(
-        sentMessage(
+      setSent({
+        message: sentMessage(
           text,
           context.length ? { sources: context.map((key) => ({ key, title: key })) } : {},
         ),
-      );
+      });
     try {
       const result = await agentClient.ask({
         sessionId: requested,

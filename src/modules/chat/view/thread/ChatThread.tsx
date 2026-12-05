@@ -378,7 +378,9 @@ function AssistantMessage({
   if (message.localCommand) {
     return (
       <AssistantMessageFrame>
-        <p className="whitespace-pre-wrap text-ink">{message.content}</p>
+        <p className="whitespace-pre-wrap text-ui-chat-body leading-6.5 text-ink">
+          {message.content}
+        </p>
       </AssistantMessageFrame>
     );
   }
@@ -405,7 +407,7 @@ function AssistantMessage({
     <AssistantMessageFrame data-reply-live={live || undefined}>
       {!moved && (
         <ReplyTrace
-          key={foldedTrace ? 'continued' : message.startedAt}
+          key={foldedTrace ? 'continued' : live ? 'live' : message.startedAt}
           live={live}
           parts={parts}
           startedAt={message.startedAt}
