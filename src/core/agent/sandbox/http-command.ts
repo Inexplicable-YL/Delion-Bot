@@ -328,7 +328,7 @@ export type HttpCommand = NonNullable<ReturnType<typeof parseHttpCommand>>;
 
 export async function runHttpCommand(
   command: HttpCommand,
-  session: string,
+  session: string | undefined,
   signal: AbortSignal,
   save?: (bytes: Buffer, signal: AbortSignal) => Promise<void>,
 ) {
@@ -348,21 +348,21 @@ export async function runHttpCommand(
   const responseHeaders: string[] = [];
   let url = command.url;
   for (let hops = 0; ; hops++) {
-    const response = await fetchPublicWebPage(
-      url,
-      {
-        method,
-        redirect: 'manual',
-        credentials: 'omit',
-        headers,
-        signal: cancellation,
-        body: write?.body,
-      },
-      (target) => {
-        if (write) throw new Error('Scoped HTTP writes support public addresses only.');
-        return approveNonPublicRead(session, target, cancellation);
-      },
-    );
+    const options: RequestInit = {
+      method,
+      redirect: 'manual',
+      credentials: 'omit',
+      headers,
+      signal: cancellation,
+      body: write?.body,
+    };
+    const response =
+      session === undefined
+        ? await fetch(url, options)
+        : await fetchPublicWebPage(url, options, (target) => {
+            if (write) throw new Error('Scoped HTTP writes support public addresses only.');
+            return approveNonPublicRead(session, target, cancellation);
+          });
     if (showHeaders)
       responseHeaders.push(
         'HTTP ' + response.status,

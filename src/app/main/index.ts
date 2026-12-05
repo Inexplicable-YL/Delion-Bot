@@ -31,7 +31,6 @@ import { registerSearchProvider } from '../../modules/search';
 import { registerModuleIpc } from './ipc';
 import { modules } from '../modules';
 import {
-  closeDomainBridge,
   gcChatMedia,
   hasLiveSessions,
   loadPi,
@@ -517,7 +516,6 @@ app.on('before-quit', (event) => {
   }
 });
 app.on('will-quit', () => {
-  closeDomainBridge();
   tray?.destroy();
   for (const stop of stopModules) stop();
   closeRemoteWatch();

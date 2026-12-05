@@ -24,7 +24,7 @@ function outputText(result: AgentToolResult): string {
   return result.output?.text ?? '';
 }
 
-function BashView({ result, failed }: ViewProps) {
+function CommandView({ result, failed }: ViewProps) {
   const command = (result.input as { command?: string } | null)?.command ?? '';
   const stdout = outputText(result);
   if (!command && !stdout) return null;
@@ -40,7 +40,7 @@ function BashView({ result, failed }: ViewProps) {
         copyText={`${command}${command && stdout ? '\n\n' : ''}${stdout}`}
         failed={failed}
         icon={<Terminal aria-hidden className="size-4 shrink-0 text-ink-2" />}
-        title="bash"
+        title="命令"
       >
         <PlainLines lines={lines} />
       </ToolCard>
@@ -112,14 +112,20 @@ function WriteView({ result, failed }: ViewProps) {
   );
 }
 
-function EditView({ result, failed }: ViewProps) {
+export function toolEdits(result: AgentToolResult) {
   const input = result.input as {
-    path?: string;
+    oldText?: string;
+    newText?: string;
     edits?: { oldText?: string; newText?: string }[];
   } | null;
-  const edits = (input?.edits ?? []).filter(
+  return (input?.edits ?? (input ? [input] : [])).filter(
     (edit) => edit.oldText !== undefined && edit.newText !== undefined,
   );
+}
+
+function EditView({ result, failed }: ViewProps) {
+  const input = result.input as { path?: string } | null;
+  const edits = toolEdits(result);
   if (!edits.length) return null;
   return (
     <Suspense fallback={null}>
@@ -197,7 +203,8 @@ function ToolView({ result, failed }: ViewProps) {
   const str = (key: string) => (typeof input[key] === 'string' ? (input[key] as string) : '');
   switch (result.name) {
     case 'bash':
-      return <BashView failed={failed} result={result} />;
+    case 'sandbox_command':
+      return <CommandView failed={failed} result={result} />;
     case 'write':
       return <WriteView failed={failed} result={result} />;
     case 'edit':

@@ -33,7 +33,7 @@ export function commandPrompt(disabledSkills: ReadonlySet<string>): string | nul
   if (enabled.length === 0) return null;
   return [
     '## Local Delion commands',
-    "Run `delion help` in bash to check available commands and arguments before using `delion <command> '<JSON>'`. Consult the relevant skill for detailed instructions.",
+    'Call the delion tool with command help to inspect available commands and arguments.',
     ...enabled.map((domain) => `- ${domain.name}: ${domain.description}`),
   ].join('\n');
 }

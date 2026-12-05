@@ -38,7 +38,7 @@
 
 常规压缩沿用 Pi 的进度和后续步骤摘要。遇到上下文溢出时，Delion 保留最新上下文并裁剪较早的内容。也可用 `/compact --trim` 手动裁剪。原始记录仍保存在会话树中，可以打开新对话并引用原会话。
 
-工具来源分三类：Pi 内置（read / write / edit / bash / grep / find / ls）、Delion Bot 自写（web_search / web_fetch / session_search / session_read / task / task_output / task_stop，以及同名覆盖 bash 加上 background 参数）、MCP（stdio 与 Streamable HTTP 服务器，配置整份加密保存在 `mcp-servers.bin`）。read/write/edit/bash 常驻不可关。
+各权限模式共用 Delion Bot 的文件、命令和联网工具。文件代理执行读写，`sandbox_command` 按会话权限执行命令，`delion` 提供领域能力。MCP 配置整份加密保存在 `mcp-servers.bin`。
 
 两个容易踩的目录事实：
 
@@ -62,7 +62,7 @@
 
 ### 2.2 delion 命令
 
-领域能力的 CLI 门面。应用生命周期内一个本机 HTTP 桥（`127.0.0.1` 随机端口 + Bearer token），经 Pi 的 `shellCommandPrefix` 注入 Agent 的 bash，终端不注入；`delion help` 列命令与 JSON Schema。
+Agent 通过 `delion` 工具调用领域能力。传入 `command: "help"` 可查看当前权限下启用的命令与参数。
 
 命令域连同对应的内置 Skill 注册进 `core/capabilities` 的注册表，core 不认识具体业务（见 [ADR 0014](adr/0014-core-registries.md)）。系统提示按已启用的命令域生成，停用 Skill 后命令与说明一并消失。资源读取（`ResourceResolver`）与资料库这类共用工作目录的会话作用域（`SessionScope`）也按同样方式注册。
 
@@ -164,7 +164,7 @@ Windows 与 macOS 共用一套：`electron-updater` + `electron-builder` 的 NSI
 
 - 数据保存在本机 SQLite，凭据经 Electron `safeStorage` 加密。
 - renderer 不接触文件系统、数据库与凭据，一切经受控 IPC 通信。
-- 普通聊天和项目聊天默认自动批准。受限工具经文件代理访问 `/privacy`、`/share` 或当前项目的 `/project`。自动批准放行本地会话或项目内的增改，删除和 SSH 写入需要批准。完全访问由宿主弹窗确认。模型读取的内容可发送给配置的模型服务。
+- 普通聊天和项目聊天默认自动批准。各模式共用文件代理和虚拟根目录。随聊使用 `/privacy` 和 `/share`，项目使用 `/project`。自动批准放行本地会话或项目内的增改，删除和 SSH 写入需要批准。完全访问由宿主弹窗确认。模型读取的内容可发送给配置的模型服务。
 - Pi 的 auth / models / sessions / skills 放在 `userData/pi`，与用户的 `~/.pi` 隔离（bin 例外，见 §2.1）。模型密钥只在主进程内注册给 Pi 运行时，不写入 `auth.json`。
 - 应用启动**不读取仓库 `.env`**，凭据只能在应用内配置。
 
@@ -180,9 +180,9 @@ SQLite 在独立的应用数据目录中保存数据。Schema 2 为会话增加�
 
 ## 8. 终端
 
-node-pty + xterm.js。本地终端跟随用户自己的 shell：Windows 优先 PowerShell 7（PATH 上或默认安装目录），没有时用系统自带的 Windows PowerShell 5.1；macOS 以登录模式启动用户的默认 shell（通常是 zsh），加载用户自己的配置。终端不注入 delion 命令桥。
+node-pty + xterm.js。本地终端跟随用户自己的 shell：Windows 优先 PowerShell 7（PATH 上或默认安装目录），没有时用系统自带的 Windows PowerShell 5.1；macOS 以登录模式启动用户的默认 shell（通常是 zsh），加载用户自己的配置。
 
-终端属于项目。Agent 在完全访问模式获得通用 bash 工具，本机命令通过 delion 命令桥获得领域工具。聊天里的受限命令按会话权限判断。已确认的读取在只读和自动批准模式下直接执行。命令按需接收文件副本，通过标准输出返回结果。
+终端属于项目。Agent 的 `sandbox_command` 按会话权限运行。只读和自动批准直接执行已核验的读取，受限原生命令按需接收文件副本。完全访问的原生命令按系统或 SSH 账户权限运行。
 
 - **Git Bash 探测顺序：系统 Git for Windows → 随包 MinGit**，都缺失说明安装包被破坏，Agent 报错提示安装 Git for Windows 后重启，**不回退 PowerShell**。
 - 随包 MinGit 由打包前脚本 `prepare-runtime.ts` 按写死的版本与 SHA256 下载校验，仓库不提交这份约 40MB 的产物。MinGit 只以 `sh.exe` 名义带 bash 本体，脚本要复制出 `bash.exe`——**argv[0] 决定 bash 是否走完整模式**。

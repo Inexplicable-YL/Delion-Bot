@@ -6,8 +6,11 @@ import { isAbsolute, join } from 'node:path';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { hostPorts } from '../../ports';
 import { helperSession, type ScopedCommandResult } from '../../remote/helper';
+import { remoteBackend } from '../../remote/operations';
 import type { SessionRow } from '../session/store';
-import { targetKey } from '../../remote/transport';
+import { loadPi } from '../pi';
+import { localBash, startBash, type TaskParent } from '../tasks';
+import { shellQuote, targetKey } from '../../remote/transport';
 import { deniedMessage } from './approve-tool';
 import { literalCommands, readOnlyCommand } from './command-names';
 import {
@@ -90,6 +93,33 @@ async function stageLocalInputs(directory: string, copies: readonly Buffer[]) {
   await mkdir(inputs, { mode: 0o700 });
   for (const [index, bytes] of copies.entries())
     await writeFile(join(inputs, String(index + 1)), bytes, { flag: 'wx', mode: 0o400 });
+}
+
+function shellCommand(command: string, directories: readonly ScopedDirectory[]) {
+  let quote = '';
+  let escaped = false;
+  let result = '';
+  const roots = /\/(?:privacy|share|project)(?=$|[/\s"'<>|&);])/y;
+  for (let index = 0; index < command.length; index++) {
+    const char = command[index]!;
+    if (!escaped && char === '/' && (index === 0 || /[\s"'=<>|&(;]/.test(command[index - 1]!))) {
+      roots.lastIndex = index;
+      const match = roots.exec(command)?.[0];
+      const directory = match && directories.find(({ name }) => name === match);
+      if (directory) {
+        const host = directory.remote ? directory.host : directory.host.replaceAll('\\', '/');
+        result += quote + shellQuote(host) + quote;
+        index += directory.name.length - 1;
+        continue;
+      }
+    }
+    result += char;
+    if (escaped) escaped = false;
+    else if (char === '\\' && quote !== "'") escaped = true;
+    else if (char === quote) quote = '';
+    else if (!quote && (char === '"' || char === "'")) quote = char;
+  }
+  return result;
 }
 
 export function runWindowsCommand(
@@ -177,9 +207,10 @@ export function sandboxCommandTool(
   meta: SessionRow,
   fileTools: ToolDefinition[],
   checkInstructions?: CheckProjectInstructions,
+  taskParent?: TaskParent,
 ): ToolDefinition | null {
   const mode = executionMode(meta);
-  if (mode === 'full') return null;
+  const full = mode === 'full';
   const automatic = mode === 'auto-approval';
   const directories = scopedDirectories(meta);
   const owner = ownerRow(meta);
@@ -197,18 +228,37 @@ export function sandboxCommandTool(
   return {
     name: 'sandbox_command',
     label: 'Sandbox command',
-    description: `Run a command under the current session permissions. Native syntax is ${windows ? 'cmd.exe' : 'Bash'}. Use the scoped examples in the permission instructions. Optional files are addressed as inputs/1, inputs/2, and so on. Use stdout for results. A non-zero exit code is a failure: read the output and correct the cause before retrying.`,
+    description:
+      'Run a command under the current session permissions. Use the command syntax in the permission instructions. Optional files are addressed as inputs/1, inputs/2, and so on. Use stdout for results. Read the output before retrying a failed command.',
     parameters: {
       type: 'object',
       properties: {
         command: { type: 'string', minLength: 1, maxLength: 2000 },
         files: { type: 'array', items: { type: 'string' }, maxItems: 8 },
+        ...(full && {
+          timeout: {
+            type: 'number',
+            minimum: 1,
+            description: 'Native command timeout in seconds.',
+          },
+          ...(taskParent && {
+            background: {
+              type: 'boolean',
+              description: 'Run a native command in the background and return its task ID.',
+            },
+          }),
+        }),
       },
       required: ['command'],
     } as unknown as ToolDefinition['parameters'],
     async execute(
       id,
-      { command, files = [] }: { command: string; files?: string[] },
+      {
+        command,
+        files = [],
+        timeout,
+        background = false,
+      }: { command: string; files?: string[]; timeout?: number; background?: boolean },
       signal,
       onUpdate,
       context,
@@ -254,6 +304,12 @@ export function sandboxCommandTool(
           cancellation,
         );
       else if (analysis.kind === 'shell') await checkInstructions?.(files, cancellation);
+      const native = full && analysis.kind === 'shell' && !files.length;
+      if (background && (!native || !taskParent))
+        return commandResult(
+          { error: 'Background execution requires a native command without input copies.' },
+          true,
+        );
       if (
         (mode === 'approval' && !delegatedMkdir) ||
         (automatic && (plan?.requiresApproval || (analysis.kind === 'shell' && !analysis.readOnly)))
@@ -313,6 +369,7 @@ export function sandboxCommandTool(
             analysis.source,
             analysis.target,
             cancellation,
+            full,
           );
           return commandResult(
             { exitCode: result.error ? 1 : 0, output: '', ...result },
@@ -332,6 +389,7 @@ export function sandboxCommandTool(
             session,
             cancellation,
             (text) => capture.append(Buffer.from(text)),
+            full,
           );
           return commandResult(
             {
@@ -352,6 +410,34 @@ export function sandboxCommandTool(
             true,
           );
         }
+      }
+      if (native) {
+        const script = shellCommand(command, directories);
+        const backend = remote && remoteBackend(remote);
+        const operations = backend
+          ? backend.bash
+          : (await loadPi()).createLocalBashOperations({ shellPath: hostPorts().paths.bash() });
+        const run = localBash(operations, root.host);
+        if (background && taskParent) {
+          const taskId = startBash(taskParent, command, timeout, (_command, options) =>
+            backend ? backend.runInBackground(script, root.host, options) : run(script, options),
+          );
+          return commandResult({ taskId });
+        }
+        const result = await run(script, {
+          signal: cancellation,
+          timeout,
+          onData: (chunk) => capture.append(chunk),
+        });
+        const redact = redactModelPaths(directories);
+        return commandResult(
+          {
+            exitCode: result.exitCode ?? null,
+            ...(await capture.result(redact, result.exitCode != null)),
+            ...(result.error && { error: redact(result.error) }),
+          },
+          result.status !== 'completed',
+        );
       }
       if (!isolated)
         return commandResult({ error: 'The command isolation backend is unavailable.' }, true);

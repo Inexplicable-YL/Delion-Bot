@@ -12,7 +12,7 @@ import {
   remoteBackend,
   statRemoteFile,
 } from '../../../src/core/remote/operations';
-import { remoteTools } from '../../../src/core/agent/remote-tools';
+import { inspectCommandPath } from '../../../src/core/agent/sandbox/scoped-files';
 import { onRemoteChange } from '../../../src/core/remote/events';
 import { exec, shellQuote, type RemoteTarget } from '../../../src/core/remote/transport';
 
@@ -115,30 +115,21 @@ describe('远程工具（真机）', () => {
     expect((await ops.read.readFile(mangled(path))).toString()).toBe('new\n');
   });
 
-  it('grep 工具在远端搜索并给出 file:line 结果', async () => {
-    const tool = (await remoteTools(root, target)).find(({ name }) => name === 'grep')!;
-    const result = (await tool.execute!(
-      'call-1',
-      { pattern: 'remote', path: mangled(root) },
-      undefined,
-      undefined,
-      { cwd: root } as never,
-    )) as { content: { type: string; text: string }[] };
-    const text = result.content.map((part) => part.text).join('');
-    expect(text).toContain('a b.txt:1:');
-    expect(text).toContain('你好 remote');
-  }, 60_000);
-
-  it('grep 工具在无匹配时返回 No matches found', async () => {
-    const tool = (await remoteTools(root, target)).find(({ name }) => name === 'grep')!;
-    const result = (await tool.execute!(
-      'call-2',
-      { pattern: '不可能出现的字符串9f3a', path: mangled(root) },
-      undefined,
-      undefined,
-      { cwd: root } as never,
-    )) as { content: { type: string; text: string }[] };
-    expect(result.content[0]!.text).toBe('No matches found');
+  it('grep 通过文件代理搜索远端项目', async () => {
+    const directories = [{ name: '/project' as const, host: root, remote: target }];
+    const inspect = (pattern: string) =>
+      inspectCommandPath(
+        directories,
+        '/project',
+        { action: 'grep', pattern },
+        AbortSignal.timeout(10_000),
+      );
+    await expect(inspect('remote')).resolves.toMatchObject({
+      matches: expect.arrayContaining([{ path: 'a b.txt', line: 1, text: '你好 remote' }]),
+    });
+    const unmatched = await inspect('不可能出现的字符串9f3a');
+    expect(unmatched.error).toBeUndefined();
+    expect(unmatched.matches ?? []).toEqual([]);
   }, 60_000);
 
   it('bash 超时映射成 Pi 认的 timeout 前缀', async () => {

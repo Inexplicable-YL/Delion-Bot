@@ -25,7 +25,7 @@ import { Trace } from '../../../../ui/agent/Trace';
 import { useConnectorCatalog, type ConnectorApp } from '../../../connectors/view';
 import { connectorStep, isConnectorTool } from '../composer/connector-steps';
 import { ChatMarkdown } from './Markdown';
-import { ToolBody } from './ToolViews';
+import { ToolBody, toolEdits } from './ToolViews';
 
 type ChatParts = NonNullable<WorkspaceChat['messages'][number]['parts']>;
 type Part = ChatParts[number];
@@ -35,6 +35,7 @@ const verbs: Record<string, { doing: string; done: string; noun: string }> = {
   write: { doing: '正在写入', done: '写入', noun: '个文件' },
   edit: { doing: '正在编辑', done: '编辑', noun: '个文件' },
   bash: { doing: '正在运行', done: '运行', noun: '条命令' },
+  sandbox_command: { doing: '正在运行', done: '运行', noun: '条命令' },
   grep: { doing: '正在搜索', done: '搜索', noun: '次' },
   find: { doing: '正在查找', done: '查找', noun: '次' },
   ls: { doing: '正在查看', done: '查看', noun: '个目录' },
@@ -54,6 +55,7 @@ const icons: Record<string, ReactNode> = {
   write: <DocumentPlusIcon className="size-4" />,
   edit: <PencilSquareIcon className="size-4" />,
   bash: <CommandLineIcon className="size-4" />,
+  sandbox_command: <CommandLineIcon className="size-4" />,
   grep: <MagnifyingGlassIcon className="size-4" />,
   find: <DocumentMagnifyingGlassIcon className="size-4" />,
   ls: <FolderOpenIcon className="size-4" />,
@@ -85,7 +87,8 @@ function stepTarget(result: AgentToolResult): { short: string; full: string } {
       const path = text('path');
       return { short: basename(path) || '.', full: path };
     }
-    case 'bash': {
+    case 'bash':
+    case 'sandbox_command': {
       const command = text('command');
       return { short: command.split('\n')[0]!, full: command };
     }
@@ -103,8 +106,7 @@ function stepTarget(result: AgentToolResult): { short: string; full: string } {
 
 function editStat(result: AgentToolResult): { added: number; deleted: number } | undefined {
   if (result.name !== 'edit') return undefined;
-  const edits = ((result.input as { edits?: { oldText?: string; newText?: string }[] } | null)
-    ?.edits ?? []) as { oldText?: string; newText?: string }[];
+  const edits = toolEdits(result);
   if (!edits.length) return undefined;
   const lines = (value = '') => (value ? value.split('\n').length : 0);
   return edits.reduce(
@@ -169,7 +171,7 @@ function ChatToolStep({ result, live }: { result: AgentToolResult; live: boolean
       target={{
         text: target.short,
         title: target.full,
-        mono: result.name === 'bash' || result.name === 'grep' || result.name === 'find',
+        mono: ['bash', 'sandbox_command', 'grep', 'find'].includes(result.name),
       }}
     >
       <ToolBody failed={failed} result={result} />

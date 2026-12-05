@@ -7,12 +7,15 @@ import { createAssistantMessageEventStream, type AssistantMessage } from '@earen
 const state = vi.hoisted(() => ({ root: '' }));
 vi.mock('electron', () => ({ app: { getPath: () => state.root, isPackaged: false } }));
 
-import { openPiSession } from '../../../../src/core/agent/pi';
-import { remoteTools } from '../../../../src/core/agent/remote-tools';
+import { loadPi, openPiSession } from '../../../../src/core/agent/pi';
+import { sandboxCommandTool } from '../../../../src/core/agent/sandbox/local-command';
+import { scopedFileTools } from '../../../../src/core/agent/sandbox/scoped-files';
+import { row } from '../../../../src/core/agent/session/store';
 import type { StoredLlmProvider } from '../../../../src/core/agent/llm-config';
 import { provideTestHostPorts } from '../../../core/host-mock';
 
 const remotePath = '/root/proj';
+const target = { host: 'root@127.0.0.1', keyPath: null };
 const provider: StoredLlmProvider = {
   id: '11111111-1111-4111-8111-111111111111',
   name: '测试',
@@ -25,17 +28,36 @@ const provider: StoredLlmProvider = {
 
 beforeEach(() => {
   state.root = mkdtempSync(join(tmpdir(), 'delion-remote-session-'));
-  provideTestHostPorts({ paths: { userData: () => state.root } });
+  provideTestHostPorts({
+    paths: { userData: () => state.root },
+    database: () =>
+      ({
+        prepare: (sql: string) => ({
+          get: (id: string) =>
+            sql.includes('FROM sessions')
+              ? { id, project_id: 'remote' }
+              : { value: 'full-confirmed' },
+        }),
+      }) as never,
+    projects: {
+      local: () => [],
+      find: () => null,
+      remoteOf: (id) => ({ id, path: remotePath, remoteId: 'remote', label: 'remote', target }),
+    },
+  });
 });
 afterEach(() => rmSync(state.root, { force: true, recursive: true }));
 
 describe('远程会话接线', () => {
-  it('cwd 用远端路径建会话，七个工具是 Delion Bot 的远程版本且不在本地建目录', async () => {
+  it('使用虚拟 cwd 和远端工具创建 Pi 会话', async () => {
+    const meta = row('session');
+    const { tools: files } = scopedFileTools(meta, await loadPi());
     const session = await openPiSession({
-      cwd: remotePath,
+      cwd: '/project',
       selection: { provider, model: 'test-model', effort: null },
-      appendSystemPrompt: ['远端项目 /root/proj'],
-      customTools: await remoteTools(remotePath, { host: 'root@127.0.0.1', keyPath: null }),
+      appendSystemPrompt: [],
+      restricted: true,
+      customTools: [...files, sandboxCommandTool(meta, files)!],
       shellPath: 'C:\\Program Files\\Git\\bin\\bash.exe',
       skillPaths: [],
       globalSkillDirs: [],
@@ -43,11 +65,11 @@ describe('远程会话接线', () => {
       disabledTools: [],
     });
     const tools = session.getAllTools();
-    for (const name of ['read', 'write', 'edit', 'bash', 'ls', 'find', 'grep']) {
+    for (const name of ['read', 'write', 'edit', 'sandbox_command', 'ls', 'find', 'grep']) {
       expect(tools.find((tool) => tool.name === name)?.sourceInfo.source, name).toBe('sdk');
     }
     expect(session.getActiveToolNames()).toEqual(
-      expect.arrayContaining(['read', 'write', 'edit', 'bash', 'ls', 'find', 'grep']),
+      expect.arrayContaining(['read', 'write', 'edit', 'sandbox_command', 'ls', 'find', 'grep']),
     );
     expect(existsSync(resolveLocal(remotePath))).toBe(false);
     await session.dispose();

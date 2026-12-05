@@ -22,7 +22,17 @@ interface DynamicToolDefinition {
   ): ReturnType<typeof executeMcpTool>;
 }
 
-const builtinToolNames = ['read', 'write', 'edit', 'bash', 'grep', 'find', 'ls'];
+const builtinToolNames = [
+  'read',
+  'write',
+  'edit',
+  'sandbox_command',
+  'grep',
+  'find',
+  'ls',
+  'web_search',
+  'web_fetch',
+];
 
 type McpSdk = typeof import('@earendil-works/pi-mcp');
 let mcpSdk: McpSdk | null = null;

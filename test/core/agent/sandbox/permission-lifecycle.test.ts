@@ -31,10 +31,7 @@ vi.mock('../../../../src/core/capabilities/mcp', () => ({
   mcpToolDefinitions: async () => [],
   executeMcpTool: vi.fn(),
 }));
-vi.mock('../../../../src/core/capabilities/command-server', () => ({
-  COMMAND_BRIDGE: 'delion() { :; }',
-  startDomainBridge: () => ({ url: 'http://127.0.0.1:9/', token: 'bridge-token', close() {} }),
-}));
+vi.mock('../../../../src/core/capabilities/command-server', () => ({}));
 vi.mock('../../../../src/core/capabilities/tools', () => ({
   readDisabledTools: () => new Set<string>(),
 }));
@@ -91,7 +88,7 @@ const backgroundBash = (command: string) => ({
     mockFrames.toolCallDelta({
       index: 0,
       id: `call-${command.length}`,
-      name: 'bash',
+      name: 'sandbox_command',
       arguments: JSON.stringify({ command, background: true }),
     }),
     mockFrames.finishFrame('tool_calls'),
@@ -169,7 +166,7 @@ it('受限模型收到虚拟目录，现有消息中的宿主路径也会被替�
   }
 });
 
-it('回合中拒绝切换；完全权限的后台进程和命令桥在切到受限后不再保留', async () => {
+it('回合中拒绝切换，切到只读后停止完全权限的后台进程', async () => {
   const parent = (await newSession(null)).sessionId!;
   writePermissionMode(parent, 'full');
   const marker = 'delion-perm-sleep-marker';
@@ -189,6 +186,7 @@ it('回合中拒绝切换；完全权限的后台进程和命令桥在切到受�
   const fullTools = JSON.stringify(
     (fullRequests[0]?.body as { tools?: unknown[] } | undefined)?.tools ?? [],
   );
+  expect(fullTools).toContain('sandbox_command');
   expect(fullTools).toContain('web_fetch');
   expect(fullTools).toContain('session_read');
   expect(JSON.stringify(fullRequests[0]?.body)).toContain('Mode: full access');

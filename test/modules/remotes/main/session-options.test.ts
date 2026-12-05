@@ -1,15 +1,17 @@
-import { statSync } from 'node:fs';
-import { join } from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 
 const state = vi.hoisted(() => ({
   remote: true,
-  disabled: new Set<string>(['web_fetch', 'read']),
+  disabled: new Set<string>(['web_fetch']),
 }));
 
 vi.mock('electron', () => ({ app: { getPath: () => 'C:\\data' } }));
-vi.mock('../../../../src/core/remote/operations', () => ({ remoteBackend: () => ({}) }));
+vi.mock('../../../../src/core/remote/helper', () => ({
+  helperSession: () => ({ scopedFile: async () => ({ entries: [] }) }),
+}));
 vi.mock('../../../../src/core/remote/context', () => ({
   syncRemoteContext: async () => ({
     skillPaths: [
@@ -19,10 +21,7 @@ vi.mock('../../../../src/core/remote/context', () => ({
     agentsFiles: [{ path: '/root/proj/AGENTS.md', content: '暗号：菠萝' }],
   }),
 }));
-vi.mock('../../../../src/core/capabilities/command-server', () => ({
-  COMMAND_BRIDGE: 'delion() { :; }',
-  startDomainBridge: () => ({ url: 'http://127.0.0.1:1', token: 'token' }),
-}));
+vi.mock('../../../../src/core/capabilities/command-server', () => ({}));
 vi.mock('../../../../src/core/capabilities/skills', () => ({
   builtinSkillsDirectory: () => 'C:\\skills',
   ensureBuiltinSkills: () => {},
@@ -40,8 +39,10 @@ vi.mock('../../../../src/core/capabilities/tools', () => ({
 }));
 
 import { agentEnvironment } from '../../../../src/core/agent/environment';
-import { hostPorts } from '../../../../src/core/ports';
 import { provideTestHostPorts } from '../../../core/host-mock';
+
+const localProject = mkdtempSync(tmpdir() + '/delion-session-options-');
+afterAll(() => rmSync(localProject, { recursive: true, force: true }));
 
 provideTestHostPorts({
   paths: { bash: () => 'C:\\Git\\bash.exe' },
@@ -58,7 +59,7 @@ provideTestHostPorts({
       }),
     }) as never,
   projects: {
-    find: () => ({ name: '课题', path: null }),
+    find: () => ({ name: '课题', path: localProject }),
     local: () => [],
     remoteOf: (id) =>
       state.remote && id === 'p-remote'
@@ -77,22 +78,26 @@ const names = (tools: ToolDefinition[]) => tools.map((tool) => tool.name).sort()
 
 beforeEach(() => {
   state.remote = true;
-  state.disabled = new Set(['web_fetch', 'read']);
+  state.disabled = new Set(['web_fetch']);
 });
 
 describe('远程会话环境', () => {
-  it('给七个远程工具加本机工具，且不带 delion 命令桥', async () => {
+  it('远程完全访问使用统一命令和项目虚拟路径', async () => {
     const options = await agentEnvironment().sessionOptions('p-remote', '/root/proj', {
       sessionId: 'remote-chat',
     });
     expect(names(options.customTools)).toEqual(
       [
-        'bash',
+        'delete',
+        'download_file',
         'edit',
         'find',
         'grep',
         'ls',
+        'mkdir',
         'read',
+        'read_skill',
+        'sandbox_command',
         'session_read',
         'session_search',
         'web_fetch',
@@ -100,15 +105,12 @@ describe('远程会话环境', () => {
         'write',
       ].sort(),
     );
-    expect(options.commandPrefix).toBeUndefined();
     const prompt = options.appendSystemPrompt.join('\n');
-    expect(prompt).toContain('Remote project directory: /root/proj');
-    expect(prompt).toContain('/tmp/delion-chat-remote-chat');
-    expect(prompt).not.toContain(hostPorts().paths.storage());
-    expect(prompt).not.toContain('delion help');
+    expect(prompt).toContain('Virtual working directory: /project');
+    expect(prompt).not.toContain('/root/proj');
   });
 
-  it('用户关掉的能力名单不会波及七个工具名', async () => {
+  it('远程完全访问沿用用户的联网能力开关', async () => {
     const options = await agentEnvironment().sessionOptions('p-remote', '/root/proj', {
       sessionId: 'remote-chat',
     });
@@ -119,37 +121,31 @@ describe('远程会话环境', () => {
     const options = await agentEnvironment().sessionOptions('p-remote', '/root/proj', {
       sessionId: 'remote-chat',
     });
-    const base = [{ path: 'C:\\data\\AGENTS.md', content: '全局' }];
-    expect(options.agentsFilesOverride!({ agentsFiles: base })).toEqual({
-      agentsFiles: [...base, { path: '/root/proj/AGENTS.md', content: '暗号：菠萝' }],
+    expect(options.scopedResources?.agentsFiles).toContainEqual({
+      path: '/project/AGENTS.md',
+      content: '暗号：菠萝',
     });
   });
 });
 
 describe('本地会话环境', () => {
-  it('保留本地 Delion 命令桥并使用受保护文件工具', async () => {
+  it('本地完全访问在虚拟项目根中使用文件工具和 Delion 命令', async () => {
     state.remote = false;
-    const options = await agentEnvironment().sessionOptions('p-local', 'E:\\proj', {
+    const options = await agentEnvironment().sessionOptions('p-local', '/project', {
       sessionId: 'local-chat',
     });
-    expect(names(options.customTools)).toEqual([
-      'edit',
-      'find',
-      'grep',
-      'ls',
-      'read',
-      'session_read',
-      'session_search',
-      'web_fetch',
-      'web_search',
-      'write',
-    ]);
-    expect(options.commandPrefix).toContain('DELION_COMMAND_URL');
-    const storage = hostPorts().paths.storage();
-    const sessionDirectory = join(storage, 'chat-sessions', 'local-chat');
+    expect(names(options.customTools)).toEqual(
+      expect.arrayContaining([
+        'delion',
+        'sandbox_command',
+        'read',
+        'write',
+        'web_fetch',
+        'web_search',
+      ]),
+    );
     const prompt = options.appendSystemPrompt.join('\n');
-    expect(prompt).toContain(sessionDirectory);
-    expect(prompt).toContain(join(storage, 'workspace'));
-    expect(statSync(sessionDirectory).isDirectory()).toBe(true);
+    expect(prompt).toContain('Virtual working directory: /project');
+    expect(prompt).not.toContain(localProject);
   });
 });

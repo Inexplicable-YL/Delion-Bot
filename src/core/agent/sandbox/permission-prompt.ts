@@ -1,6 +1,6 @@
 import type { ExecutionMode, ScopedDirectory } from './mode';
 
-export const CHAT_REFERENCE_RULE =
+const CHAT_REFERENCE_RULE =
   '- In every reply, refer to a chat file only by its virtual path under /privacy or /share, such as [report](/share/report.md). Never write a host absolute path, a drive letter, a file:// URL, or a path under another session’s storage in a reply. Host paths belong to one session and point to the wrong files after the chat is branched.';
 
 const recovery = [
@@ -25,7 +25,11 @@ const modeInstructions = {
     'Mode: automatic approval (自动批准).',
     'Verified reads, public web queries, and classified read-only connector calls run directly. Unverified shell commands, non-public network access, and unclassified or mutating connector actions require approval. Use the dedicated file tools to let the app check the exact operation and target.',
   ],
-} satisfies Record<Exclude<ExecutionMode, 'full'>, string[]>;
+  full: [
+    'Mode: full access (完全访问).',
+    'Delion runs commands under the current OS or SSH account without per-operation approval. The file proxy protects credential paths such as .env and Git internals. Native scripts run with the account’s permissions. Keep reads, writes, and network actions within the user’s request.',
+  ],
+} satisfies Record<ExecutionMode, string[]>;
 
 export function permissionPrompt(
   mode: ExecutionMode,
@@ -41,19 +45,7 @@ export function permissionPrompt(
       : process.platform === 'darwin'
         ? 'this macOS computer'
         : 'this Linux computer';
-  if (mode === 'full')
-    return [
-      [
-        '## Current permissions',
-        'Mode: full access (完全访问).',
-        'Execution host: ' + executionHost + '.',
-        '- The shell and file tools use the current execution account and are subject to its OS or SSH permissions. Delion does not request per-operation approval in this mode. Tool availability and connected account permissions still apply.',
-        '- Dedicated file tools protect Git internals and credential paths. Keep those paths out of shell commands unless the user explicitly requests work on them.',
-        '- Use the supplied working and file placement directories. Prefer the available file tools for file reads and edits, Bash for commands, and the available web or connector tools for queries. Keep writes and network actions within the user’s request.',
-      ].join('\n'),
-      recovery,
-    ];
-
+  const full = mode === 'full';
   const root = directories[0]?.name;
   const chat = root === '/privacy';
   const workspace = chat ? '/share' : root;
@@ -95,10 +87,12 @@ export function permissionPrompt(
       tools.has('read') && (hasCommand || tools.has('delion'))
         ? '- Pass full_output_path to read to open a saved tool result. If output_truncated is true, the available output is incomplete.'
         : '',
-      root && !remote && (tools.has('read') || tools.has('ls'))
-        ? '- For an ordinary local file or directory outside these roots, give the available read or ls tool its actual absolute path. Protected paths and other sessions’ private storage are excluded. Use a virtual path for chat files.'
-        : '',
-      root && remote
+      root && full
+        ? '- Use absolute paths for ordinary files outside the virtual roots on the execution host.'
+        : root && !remote && (tools.has('read') || tools.has('ls'))
+          ? '- For an ordinary local file or directory outside these roots, give the available read or ls tool its actual absolute path. Protected paths and other sessions’ private storage are excluded. Use a virtual path for chat files.'
+          : '',
+      root && remote && !full
         ? '- Scoped file tools operate on the SSH project. Use /project paths. Use a separate local session for local files.'
         : '',
       fileWriters.length
@@ -119,7 +113,7 @@ export function permissionPrompt(
           workspace +
           (chat ? ' or /privacy' : '') +
           '. For a redirect, make a new call with the returned URL and the same intended destination.' +
-          (mode === 'approval' || remote ? ' The download requires approval.' : '')
+          (mode === 'approval' || (remote && !full) ? ' The download requires approval.' : '')
         : '',
     ]
       .filter(Boolean)
@@ -128,7 +122,7 @@ export function permissionPrompt(
       ? [
           '## Command selection',
           '- sandbox_command accepts command and optional files. ' +
-            (windows
+            (windows && !full
               ? 'Native commands use cmd.exe syntax. The scoped parser also supports Get-Content and Get-ChildItem with optional -LiteralPath for simple reads. Use double quotes around paths or search strings that contain spaces.'
               : 'Native commands use Bash syntax. Quote paths and globs.'),
           workspace
@@ -146,10 +140,11 @@ export function permissionPrompt(
             ? '- For a Git project, try git status --short, git diff --stat, or git log --oneline -10. Use gh pr checks with the actual PR number to inspect CI. A Git or GitHub command may require an installed CLI, a repository, or credentials.'
             : '',
           root && !remote
-            ? '- For public HTTP, use curl -fsSL URL for a GET or curl -sI URL for headers. Quote URLs with query strings. Use curl -G --data-urlencode "q=search term" URL to add a query parameter, or wget -qO- URL for a GET to stdout. The app checks the destination before every followed redirect.' +
+            ? '- For public HTTP, use curl -fsSL URL for a GET or curl -sI URL for headers. Quote URLs with query strings. Use curl -G --data-urlencode "q=search term" URL to add a query parameter, or wget -qO- URL for a GET to stdout. ' +
+              (!full ? ' The app checks the destination before every followed redirect.' : '') +
               (mode === 'read-only'
                 ? ' Keep the result on stdout. Saving a response or sending a request body that changes remote state is prohibited.'
-                : ` For a download up to 5 MiB, use curl -fsSL -o "${workspace}/file.ext" URL, or the available download_file tool. For a remote write, send a separate curl command with the exact method and inline JSON. Remote writes require approval.`)
+                : ` For a download up to 5 MiB, use curl -fsSL -o "${workspace}/file.ext" URL, or the available download_file tool. For a remote write, send a separate curl command with the exact method and inline JSON. ${full ? '' : ' Remote writes require approval.'}`)
             : '',
           remote
             ? '- The scoped HTTP command forms run in local chats and local projects. For public pages in an SSH session, prefer the available web tools. Those requests originate from the application host.'
@@ -164,7 +159,9 @@ export function permissionPrompt(
           root
             ? '- Supported reads can be combined with | and &&. Use short commands and keep output on stdout. A shell wrapper, file redirection, arbitrary script, command substitution, or unsupported flags can change the operation’s permission decision.'
             : '',
-          '- Native commands start in a disposable directory with no access to the project or chat directories. Use fixed brokered commands or the file tools to work with those directories.',
+          full
+            ? '- Native commands start in the virtual working directory. Use the virtual roots as path arguments and prefer the file tools for inspection and edits.'
+            : '- Native commands start in a disposable directory with no access to the project or chat directories. Use fixed brokered commands or the file tools to work with those directories.',
           root
             ? '- Supply files only when the command needs explicit input copies. List the authorized file paths in order and refer to them as inputs/1, inputs/2, and so on.' +
               (windows ? ' For native cmd.exe built-ins, write inputs\\1 and inputs\\2.' : '') +
@@ -180,7 +177,7 @@ export function permissionPrompt(
           web.length
             ? '- Prefer ' +
               web.join(' and ') +
-              ' for web queries. Use a connection’s available read tools for its data. Non-public network access can require separate approval. If the selected web search provider is unavailable, use a known public URL or report that search is unavailable.'
+              ' for web queries. Use a connection’s available read tools for its data. Non-public network access follows the current permission mode. If the selected web search provider is unavailable, use a known public URL or report that search is unavailable.'
             : '',
           web.length && mode === 'approval'
             ? '- The app checks web search and fetch approvals before accessing the provider or target.'
@@ -195,8 +192,8 @@ export function permissionPrompt(
             : '',
           tools.has('delion')
             ? mode === 'read-only'
-              ? '- Use delion help to inspect parameters for query_todos and list_workspace_entries. Use the file tools for file contents.'
-              : '- Use delion help to inspect app command parameters. The app checks approval for each operation that needs it.'
+              ? '- Call the delion tool with command help to inspect parameters for query_todos and list_workspace_entries. Use the file tools for file contents.'
+              : '- Call the delion tool with command help to inspect app command parameters. The app checks approval for each operation that needs it.'
             : '',
         ]
           .filter(Boolean)

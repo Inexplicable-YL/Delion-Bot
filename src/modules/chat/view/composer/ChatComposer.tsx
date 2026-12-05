@@ -380,7 +380,6 @@ export function ChatComposer({
       prompt: todoPrompt,
       available:
         !context?.remote &&
-        capabilities?.some(({ name, enabled }) => name === 'bash' && enabled) &&
         skills?.some(
           ({ name, origin, enabled }) => name === 'todo' && origin === 'builtin' && enabled,
         ),

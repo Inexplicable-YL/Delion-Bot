@@ -12,8 +12,6 @@ import { randomUUID } from 'node:crypto';
 import { finished } from 'node:stream/promises';
 import type { BashOperations, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { BackgroundTaskView, TaskNoticeDetails, TaskStatus } from '../protocol/agent';
-import type { RemoteBackend } from '../remote/operations';
-import { loadPi } from './pi';
 import { hostPorts } from '../ports';
 
 export interface TaskNotice {
@@ -174,16 +172,10 @@ export type BashRunner = (
   options: { signal: AbortSignal; timeout?: number; onData: (chunk: Buffer) => void },
 ) => Promise<TaskOutcome>;
 
-export function localBash(
-  operations: BashOperations,
-  cwd: string,
-  commandPrefix?: string,
-  env: NodeJS.ProcessEnv = process.env,
-): BashRunner {
+export function localBash(operations: BashOperations, cwd: string): BashRunner {
   return async (command, options) => {
     try {
-      const script = commandPrefix ? `${commandPrefix}\n${command}` : command;
-      const { exitCode } = await operations.exec(script, cwd, { ...options, env });
+      const { exitCode } = await operations.exec(command, cwd, { ...options, env: process.env });
       return { status: exitCode === 0 ? 'completed' : 'failed', exitCode };
     } catch (error) {
       if (options.signal.aborted) return { status: 'stopped' };
@@ -196,7 +188,7 @@ export function localBash(
   };
 }
 
-function startBash(
+export function startBash(
   parent: TaskParent,
   command: string,
   timeout: number | undefined,
@@ -317,56 +309,5 @@ export function taskControls(parent: TaskParent, restricted = false): ToolDefini
         return text('Stopped.');
       },
     },
-  ];
-}
-
-export async function backgroundTools(
-  parent: TaskParent,
-  cwd: string,
-  shellPath: string,
-  commandPrefix: string | undefined,
-  remote: RemoteBackend | null,
-): Promise<ToolDefinition[]> {
-  const pi = await loadPi();
-  const bash = remote
-    ? pi.createBashToolDefinition(cwd, { operations: remote.bash })
-    : pi.createBashToolDefinition(cwd, { shellPath, commandPrefix });
-  const schema = bash.parameters as unknown as { properties: Record<string, unknown> };
-  return [
-    {
-      ...bash,
-      parameters: {
-        ...schema,
-        properties: {
-          ...schema.properties,
-          background: {
-            type: 'boolean',
-            description:
-              'Set to true to run in the background and return taskId immediately. Use this for commands you do not need to wait for, such as development servers or long builds. Completion sends a notification. Use task_output to inspect output or task_stop to stop the task.',
-          },
-        },
-      } as unknown as ToolDefinition['parameters'],
-      async execute(
-        toolCallId,
-        params: { command: string; timeout?: number; background?: boolean },
-        signal,
-        onUpdate,
-        ctx,
-      ) {
-        if (!params.background) return bash.execute(toolCallId, params, signal, onUpdate, ctx);
-        const run: BashRunner = remote
-          ? (command, options) => remote.runInBackground(command, cwd, options)
-          : localBash(
-              pi.createLocalBashOperations({ shellPath: pi.getShellConfig(shellPath).shell }),
-              cwd,
-              commandPrefix,
-            );
-        const id = startBash(parent, params.command, params.timeout, run);
-        return text(
-          `Running in the background (taskId: ${id}). You will be notified when it finishes; do not poll.`,
-        );
-      },
-    } as ToolDefinition,
-    ...taskControls(parent),
   ];
 }

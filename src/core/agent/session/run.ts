@@ -12,7 +12,6 @@ import {
 } from '../../protocol/agent';
 import { askUserTool } from '../../capabilities/ask-user';
 import { emit, hostPorts } from '../../ports';
-import { remoteBackend } from '../../remote/operations';
 import * as changes from '../changes';
 import * as chatFiles from '../chat-files';
 import * as projectHistory from '../project-capture';
@@ -21,13 +20,7 @@ import { agentEnvironment } from '../environment';
 import { chatAttachmentView, releaseChatAttachments } from '../media';
 import { openPiSession } from '../pi';
 import { taskTool, type SubagentResult } from '../subagent';
-import {
-  backgroundTools,
-  stopAllTasks,
-  taskControls,
-  type TaskNotice,
-  type TaskParent,
-} from '../tasks';
+import { stopAllTasks, taskControls, type TaskNotice, type TaskParent } from '../tasks';
 import {
   live,
   liveProjection,
@@ -101,9 +94,6 @@ async function openLive(id: string): Promise<Live> {
   if (!choice.stored) storeModel(id, selection.provider.id, selection.model, selection.effort);
   const plan = launchPlan(meta);
   const cwd = plan.hostCwd;
-  const options = await agentEnvironment().sessionOptions(meta.project_id, plan.piCwd, {
-    sessionId: id,
-  });
   const delegates = !meta.parent_id;
   const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
   const chatOwner = meta.project_id === null ? (meta.parent_id ?? id) : null;
@@ -125,17 +115,11 @@ async function openLive(id: string): Promise<Live> {
       },
     }),
   };
-  const delegatesTools = delegates
-    ? plan.mode === 'full'
-      ? await backgroundTools(
-          parent,
-          cwd,
-          options.shellPath,
-          options.commandPrefix,
-          remote && remoteBackend(remote.target),
-        )
-      : taskControls(parent, true)
-    : [];
+  const options = await agentEnvironment().sessionOptions(meta.project_id, plan.piCwd, {
+    sessionId: id,
+    ...(delegates && { taskParent: parent }),
+  });
+  const delegatesTools = delegates ? taskControls(parent, plan.mode !== 'full') : [];
   if (delegates)
     delegatesTools.push(taskTool(parent, cwd, runSubagent, plan.mode !== 'full'), askUserTool);
   const extraTools =
@@ -160,7 +144,7 @@ async function openLive(id: string): Promise<Live> {
     ...(meta.parent_id ? { parentSession: row(meta.parent_id).file } : {}),
     beforeTool: async (call) => {
       if (chatOwner && foreignChatPath(JSON.stringify(call.input), chatOwner))
-        return 'This path belongs to another chat session. Use /privacy or /share, or the host directories listed for this chat.';
+        return 'This path belongs to another chat session. Use /privacy or /share for this chat.';
       await live.get(id)?.run?.captured;
       const actor = (chatOwner || projectOwner) && chatActor(id);
       if (actor && chatOwner) await chatFiles.beginChatTool(chatOwner, actor, call);

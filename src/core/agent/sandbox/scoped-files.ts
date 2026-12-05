@@ -11,6 +11,7 @@ import {
   type ScopedFileResponse,
 } from '../../remote/helper';
 import { targetKey } from '../../remote/transport';
+import { notifyRemoteChange } from '../../remote/events';
 import { executionMode, ownerRow, scopedDirectories, type ScopedDirectory } from './mode';
 import type { SessionRow } from '../session/store';
 import { approveNonPublicRead, deniedMessage } from './approve-tool';
@@ -42,6 +43,11 @@ function absoluteLocalPath(input: string) {
   return process.platform === 'win32'
     ? /^[a-z]:[\\/]/i.test(input)
     : /^\/(?!\/)/.test(input) && !virtualRoot.test(input);
+}
+
+export function isVirtualFilePath(path: string) {
+  const root = virtualRoot.exec(path.replaceAll('\\', '/'));
+  return root !== null && root[1] !== 'command-output';
 }
 
 function externalPathPolicy(writable = false) {
@@ -194,11 +200,31 @@ export function projectInstructionGate(project: ScopedDirectory) {
   };
 }
 
-function targetPath(input: string, directories: ScopedDirectory[]) {
+function targetPath(input: string, directories: ScopedDirectory[], full = false) {
   const path = input.replaceAll('\\', '/');
   const match = virtualRoot.exec(path);
-  const root = match ? directories.find(({ name }) => name === `/${match[1]}`) : directories[0];
-  const suffix = match ? path.slice(match[0].length) : path;
+  let root = match ? directories.find(({ name }) => name === `/${match[1]}`) : directories[0];
+  let suffix = match ? path.slice(match[0].length) : path;
+  if (full && root && !match && (root.remote ? posix.isAbsolute(path) : absoluteLocalPath(path))) {
+    if (path.split('/').includes('..')) throw new Error('This path is protected.');
+    const relativePath = root.remote ? posix.relative : relative;
+    const scoped = directories
+      .flatMap((directory) =>
+        [directory.host, ...(directory.alias ? [directory.alias] : [])].map((host) => ({
+          directory,
+          key: relativePath(host, path).replaceAll('\\', '/'),
+        })),
+      )
+      .find(({ key }) => !isAbsolute(key) && key !== '..' && !key.startsWith('../'));
+    if (scoped) {
+      suffix = scoped.key;
+      root = scoped.directory;
+    } else {
+      const host = root.remote ? '/' : parse(path).root.replaceAll('\\', '/');
+      suffix = path.slice(host.length);
+      root = { ...root, host, external: true };
+    }
+  }
   const segments = suffix.split('/').filter((part) => part !== '.');
   if (
     !root ||
@@ -229,12 +255,12 @@ export function scopedReferencePath(meta: SessionRow, input: string): string {
 export function scopedPromptPath(meta: SessionRow, input: string): string | null {
   try {
     const directories = scopedDirectories(meta);
-    let virtual = input;
+    const source =
+      directories[0]?.remote && meta.project_id && input.startsWith(`${meta.project_id}:`)
+        ? input.slice(meta.project_id.length + 1)
+        : input;
+    let virtual = source;
     for (const { host, name, remote } of directories) {
-      const source =
-        remote && meta.project_id && input.startsWith(`${meta.project_id}:`)
-          ? input.slice(meta.project_id.length + 1)
-          : input;
       const path = remote ? posix : { isAbsolute, relative };
       if (!path.isAbsolute(source)) continue;
       let canonical = source;
@@ -248,7 +274,8 @@ export function scopedPromptPath(meta: SessionRow, input: string): string | null
       virtual = key ? `${name}/${key}` : name;
       break;
     }
-    const { root, key } = targetPath(virtual, directories);
+    const { root, key } = targetPath(virtual, directories, executionMode(meta) === 'full');
+    if (root.external) return virtual;
     return key === '.' ? root.name : `${root.name}/${key}`;
   } catch {
     return null;
@@ -259,11 +286,19 @@ async function runFileAction(
   root: ScopedDirectory,
   request: ScopedFileOperation,
   signal: AbortSignal,
+  full = false,
 ): Promise<ScopedFileResponse> {
   const run = async () => {
     if (root.remote) {
       try {
-        return await helperSession(root.remote).scopedFile(root.host, request, signal);
+        const result = await helperSession(root.remote).scopedFile(
+          root.host,
+          { ...request, ...(full && { full: true }) },
+          signal,
+        );
+        if (request.writable && !result.error)
+          notifyRemoteChange(posix.dirname(posix.join(root.host, request.path)));
+        return result;
       } catch {
         return { error: 'The remote file sandbox could not complete the operation.' };
       }
@@ -319,11 +354,13 @@ export async function readScopedReference(
   signal?: AbortSignal,
   directories = scopedDirectories(meta),
 ) {
-  const { root, key } = targetPath(input, directories);
+  const full = executionMode(meta) === 'full';
+  const { root, key } = targetPath(input, directories, full);
   const result = await runFileAction(
     root,
     { action, path: key, limit: MAX_IMAGE_BYTES },
     signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000),
+    full,
   );
   if (result.error) throw new Error(result.error);
   return result;
@@ -339,15 +376,17 @@ export function inspectCommandPath(
   input: string,
   request: CommandInspection,
   signal: AbortSignal,
+  full = false,
 ): Promise<ScopedFileResponse> {
   if (
+    !full &&
     !directories[0]?.remote &&
     absoluteLocalPath(input) &&
     (request.action === 'read' || request.action === 'ls')
   )
     return externalRead(input, request.action, request.limit ?? MAX_IMAGE_BYTES, signal);
-  const { root, key } = targetPath(input, directories);
-  return runFileAction(root, { limit: MAX_IMAGE_BYTES, ...request, path: key }, signal);
+  const { root, key } = targetPath(input, directories, full);
+  return runFileAction(root, { limit: MAX_IMAGE_BYTES, ...request, path: key }, signal, full);
 }
 
 export function commandCopyTarget(directories: ScopedDirectory[], destination: string) {
@@ -364,8 +403,9 @@ export async function copyCommandFile(
   source: string,
   { root, key }: NonNullable<ReturnType<typeof commandCopyTarget>>,
   signal: AbortSignal,
+  full = false,
 ) {
-  const read = await inspectCommandPath(directories, source, { action: 'read' }, signal);
+  const read = await inspectCommandPath(directories, source, { action: 'read' }, signal, full);
   if (read.error) return read;
   const stat = await runFileAction(root, { action: 'stat', path: key }, signal);
   if (stat.kind === 'directory')
@@ -385,6 +425,7 @@ export function writeCommandFile(
   { root, key }: NonNullable<ReturnType<typeof commandCopyTarget>>,
   bytes: Buffer,
   signal: AbortSignal,
+  full = false,
 ) {
   signal.throwIfAborted();
   return runFileAction(
@@ -396,6 +437,7 @@ export function writeCommandFile(
       writable: true,
     },
     signal,
+    full,
   );
 }
 
@@ -502,13 +544,14 @@ export function downloadTool(
   meta: SessionRow,
   checkInstructions?: CheckProjectInstructions,
 ): ToolDefinition | null {
-  const automatic = executionMode(meta) === 'auto-approval';
+  const mode = executionMode(meta);
+  const automatic = mode === 'auto-approval';
   const directories = scopedDirectories(meta);
   if (!directories.length) return null;
   return {
     name: 'download_file',
     label: 'Download file',
-    description: `Download the original binary from an HTTPS URL to /privacy, /share, or /project. Maximum size is 5 MiB. ${automatic && !directories[0]?.remote ? '' : 'This requires approval. '}If the server redirects, call this tool again with the returned URL.`,
+    description: `Download the original binary from an HTTPS URL to /privacy, /share, or /project. Maximum size is 5 MiB. ${mode === 'full' || (automatic && !directories[0]?.remote) ? '' : 'This requires approval. '}If the server redirects, call this tool again with the returned URL.`,
     parameters: {
       type: 'object',
       properties: { url: { type: 'string', maxLength: 8192 }, path: { type: 'string' } },
@@ -592,6 +635,7 @@ export function downloadTool(
             writable: true,
           },
           cancellation,
+          mode === 'full',
         );
         return result.error ? textResult(result.error, true) : textResult(`${root.name}/${key}`);
       } catch {
@@ -699,18 +743,18 @@ export function scopedFileTools(
   const mode = executionMode(meta);
   const owner = ownerRow(meta);
   const directories = scopedDirectories(owner);
+  const full = mode === 'full';
   const cwd = directories[0]?.name ?? '/command-output';
   const fileKey = (path: string) => {
     try {
-      if (directories.length && !directories[0]?.remote && absoluteLocalPath(path))
+      if (!full && directories.length && !directories[0]?.remote && absoluteLocalPath(path))
         return realpathSync.native(path);
-      const { root, key } = targetPath(path, directories);
+      const { root, key } = targetPath(path, directories, full);
       return root.remote ? posix.join(root.host, key) : realpathSync.native(join(root.host, key));
     } catch {
       return null;
     }
   };
-  if (mode === 'full') return { tools: [], fileKey };
   const read = pagedReadTool(
     pi,
     cwd,
@@ -731,15 +775,15 @@ export function scopedFileTools(
         }
       }
       await checkInstructions?.([path], signal);
-      if (directories.length && !directories[0]?.remote && absoluteLocalPath(path))
+      if (!full && directories.length && !directories[0]?.remote && absoluteLocalPath(path))
         return externalRead(path, 'read', request.limit, signal, request);
       let target: ReturnType<typeof targetPath>;
       try {
-        target = targetPath(path, directories);
+        target = targetPath(path, directories, full);
       } catch {
         return { error: 'The path is outside the chat directories.' };
       }
-      return runFileAction(target.root, { ...request, path: target.key }, signal);
+      return runFileAction(target.root, { ...request, path: target.key }, signal, full);
     },
   );
   if (!directories.length) return { tools: [read], fileKey };
@@ -757,6 +801,7 @@ export function scopedFileTools(
       if (cancellation.aborted) return textResult('The operation was cancelled.', true);
       await checkInstructions?.([params.path ?? '.'], cancellation);
       if (
+        !full &&
         params.path &&
         !directories[0]?.remote &&
         absoluteLocalPath(params.path) &&
@@ -783,12 +828,16 @@ export function scopedFileTools(
       }
       let target: ReturnType<typeof targetPath>;
       try {
-        target = targetPath(params.path ?? '.', directories);
+        target = targetPath(params.path ?? '.', directories, full);
       } catch {
         return textResult('The path is outside the chat directories.', true);
       }
       const { root, key } = target;
-      const visible = key === '.' ? root.name : `${root.name}/${key}`;
+      const visible = root.external
+        ? params.path!
+        : key === '.'
+          ? root.name
+          : `${root.name}/${key}`;
       const writable =
         action === 'write' || action === 'edit' || action === 'mkdir' || action === 'delete';
       const content = action === 'edit' ? params.newText : params.content;
@@ -799,7 +848,7 @@ export function scopedFileTools(
           key === '.')
       )
         return textResult('Choose a named file. Content is limited to 5 MB.', true);
-      if (writable && (mode === 'approval' || root.remote || action === 'delete')) {
+      if (!full && writable && (mode === 'approval' || root.remote || action === 'delete')) {
         const executor = root.remote ? targetKey(root.remote) : 'local';
         const parent = posix.dirname(key);
         const directory = parent === '.' ? root.name : `${root.name}/${parent}`;
@@ -841,16 +890,18 @@ export function scopedFileTools(
           writable,
         },
         cancellation,
+        full,
       );
       if (result.error) return textResult(result.error, true);
       if (writable) return textResult(visible);
       if (action === 'ls') return listResult(result);
+      const prefix = root.external ? root.host.replaceAll('\\', '/').replace(/\/$/, '') : root.name;
       const matches =
         action === 'find'
-          ? (result.entries ?? []).map((path) => `${root.name}/${path}`)
+          ? (result.entries ?? []).map((path) => `${prefix}/${path}`)
           : (result.matches ?? []).map((match) => ({
               ...match,
-              path: `${root.name}/${match.path}`,
+              path: `${prefix}/${match.path}`,
             }));
       return textResult(
         JSON.stringify({
@@ -883,7 +934,7 @@ export function scopedFileTools(
       parameters({ path, pattern: string }, ['pattern']),
     ),
   ];
-  if (mode === 'approval' || mode === 'auto-approval') {
+  if (mode !== 'read-only') {
     const nativeWrite = pi.createWriteToolDefinition(cwd);
     tools.push(
       {

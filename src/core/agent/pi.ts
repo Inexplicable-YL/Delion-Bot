@@ -190,7 +190,6 @@ export interface OpenSessionInput {
   customTools: ToolDefinition[];
   restricted?: boolean;
   shellPath: string;
-  commandPrefix?: string;
   skillPaths: string[];
   scopedResources?: {
     agentsFiles: { path: string; content: string }[];
@@ -240,7 +239,6 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const agentDir = piAgentDir();
   const settingsManager = pi.SettingsManager.inMemory({
     shellPath: input.shellPath,
-    shellCommandPrefix: input.commandPrefix,
     defaultTools: ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls'],
   });
   const scopedResources = input.scopedResources;

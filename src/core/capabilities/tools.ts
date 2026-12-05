@@ -28,12 +28,9 @@ const tools: Omit<AgentCapabilityView, 'enabled'>[] = [
     domainLabel: '基础',
   },
   {
-    name: 'bash',
+    name: 'sandbox_command',
     label: '执行命令',
-    description:
-      process.platform === 'darwin'
-        ? '在 Bash 中执行命令（含 delion 命令）'
-        : '在 Git Bash 中执行命令（含 delion 命令）',
+    description: '按当前会话权限执行命令',
     domain: 'core',
     domainLabel: '基础',
   },
@@ -80,7 +77,7 @@ const tools: Omit<AgentCapabilityView, 'enabled'>[] = [
     domainLabel: '子 Agent',
   },
 ].map((tool) =>
-  ['read', 'write', 'edit', 'bash'].includes(tool.name)
+  ['read', 'write', 'edit', 'sandbox_command'].includes(tool.name)
     ? { ...tool, lockedReason: 'Agent 最小工具集，不可关闭' }
     : tool,
 );

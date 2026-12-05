@@ -18,6 +18,7 @@ export interface ScopedDirectory {
   host: string;
   alias?: string;
   remote?: RemoteTarget;
+  external?: boolean;
 }
 
 export interface LaunchPlan {
@@ -36,10 +37,6 @@ export function executionMode(meta: SessionRow): ExecutionMode {
 
 export function launchPlan(meta: SessionRow): LaunchPlan {
   const mode = executionMode(meta);
-  if (mode === 'full') {
-    const hostCwd = sessionCwd(meta.project_id, meta.cwd);
-    return { mode, piCwd: hostCwd, hostCwd };
-  }
   const owner = ownerRow(meta);
   const hostCwd = owner.project_id
     ? sessionCwd(owner.project_id, null)

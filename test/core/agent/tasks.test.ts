@@ -11,9 +11,12 @@ vi.mock('electron', () => ({
 }));
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 
+import { loadPi } from '../../../src/core/agent/pi';
 import { locateBash } from '../../../src/modules/terminal';
 import {
-  backgroundTools,
+  localBash,
+  startBash,
+  taskControls,
   stopSessionTasks,
   stopTask,
   type TaskNotice,
@@ -30,6 +33,7 @@ const parent = (parentId: string): TaskParent => ({
 
 const shell = locateBash();
 let tools: ToolDefinition[];
+let run: ReturnType<typeof localBash>;
 const tool = (name: string) => tools.find((item) => item.name === name)!;
 const textOf = (result: { content: { type: string; text?: string }[] }) =>
   result.content.map((block) => block.text ?? '').join('');
@@ -37,8 +41,7 @@ const call = async (name: string, params: object) =>
   textOf(
     await tool(name).execute('call', params as never, undefined, undefined, undefined as never),
   );
-const start = async (command: string) =>
-  /taskId: ([\w-]+)/.exec(await call('bash', { command, background: true }))![1]!;
+const start = (command: string) => startBash(parent('parent'), command, undefined, run);
 const noticeOf = async (taskId: string) => {
   await vi.waitFor(
     () => expect(delivered.some(({ notice }) => notice.details.taskId === taskId)).toBe(true),
@@ -49,7 +52,9 @@ const noticeOf = async (taskId: string) => {
 
 beforeEach(async () => {
   delivered.length = 0;
-  tools = await backgroundTools(parent('parent'), root, shell, undefined, null);
+  const pi = await loadPi();
+  run = localBash(pi.createLocalBashOperations({ shellPath: shell }), root);
+  tools = taskControls(parent('parent'));
 });
 
 afterAll(() => {
@@ -57,9 +62,8 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
-it('不带 background 时就是内置 bash；带上时立即返回，结束后投递带输出末尾的通知', async () => {
-  expect(await call('bash', { command: 'echo 前台' })).toContain('前台');
-  const taskId = await start('sleep 0.2; echo 后台完成');
+it('后台命令立即返回，结束后投递带输出末尾的通知', async () => {
+  const taskId = start('sleep 0.2; echo 后台完成');
   expect(delivered).toHaveLength(0);
   const { parentId, notice, wake } = await noticeOf(taskId);
   expect(parentId).toBe('parent');
@@ -74,7 +78,7 @@ it('不带 background 时就是内置 bash；带上时立即返回，结束后�
 });
 
 it('退出码非零记为失败，通知里带退出码', async () => {
-  const taskId = await start('echo 出错了; exit 3');
+  const taskId = start('echo 出错了; exit 3');
   const { notice } = await noticeOf(taskId);
   expect(notice.details).toMatchObject({ status: 'failed', exitCode: 3 });
   expect(notice.text).toContain('exit code 3');
@@ -82,7 +86,7 @@ it('退出码非零记为失败，通知里带退出码', async () => {
 });
 
 it('长输出完整写进日志：通知只带末尾几行，task_output 按 offset 分段读', async () => {
-  const taskId = await start('seq 1 100000');
+  const taskId = start('seq 1 100000');
   const { notice } = await noticeOf(taskId);
   expect(notice.text).toContain('\n100000\n');
   expect(notice.text).not.toContain('\n99900\n');
@@ -100,7 +104,7 @@ it('长输出完整写进日志：通知只带末尾几行，task_output 按 off
 });
 
 it('task_stop 连同子进程一起结束，记为停止并照常投递', async () => {
-  const taskId = await start(
+  const taskId = start(
     `node -e 'console.log("child-pid: " + process.pid); setInterval(() => {}, 1000)'`,
   );
   const pid = await vi.waitFor(
@@ -126,13 +130,13 @@ it('task_stop 连同子进程一起结束，记为停止并照常投递', async 
 }, 15_000);
 
 it('用户在面板上手动停止只追加通知、不唤醒；归档删除时结束任务且不投递', async () => {
-  const manual = await start('sleep 30');
+  const manual = start('sleep 30');
   stopTask(manual, 'user');
   const { notice, wake } = await noticeOf(manual);
   expect(wake).toBe(false);
   expect(notice.text).toContain('stopped it manually');
 
-  const silent = await start('sleep 30');
+  const silent = start('sleep 30');
   stopSessionTasks('parent');
   await vi.waitFor(
     async () => expect(await call('task_output', { taskId: silent })).toContain('stopped'),
@@ -144,33 +148,12 @@ it('用户在面板上手动停止只追加通知、不唤醒；归档删除时�
 }, 15_000);
 
 it('别的会话的任务查不到', async () => {
-  const taskId = await start('echo 我的');
-  const others = await backgroundTools(parent('other'), root, shell, undefined, null);
+  const taskId = start('echo 我的');
+  const others = taskControls(parent('other'));
   await expect(
     others
       .find((item) => item.name === 'task_output')!
       .execute('call', { taskId } as never, undefined, undefined, undefined as never),
   ).rejects.toThrow('No such background task');
   await noticeOf(taskId);
-});
-
-it('只创建工具时不解析 shell，真正跑后台 bash 才要求本机存在 bash', async () => {
-  const missing = await backgroundTools(
-    parent('no-shell'),
-    root,
-    join(root, 'missing-bash'),
-    undefined,
-    null,
-  );
-  await expect(
-    missing
-      .find((item) => item.name === 'bash')!
-      .execute(
-        'call',
-        { command: 'echo 后台', background: true } as never,
-        undefined,
-        undefined,
-        undefined as never,
-      ),
-  ).rejects.toThrow();
 });

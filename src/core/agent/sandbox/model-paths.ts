@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os';
+import { isAbsolute, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { ScopedDirectory } from './mode';
@@ -14,6 +16,9 @@ export function redactModelPaths(directories: ScopedDirectory[]) {
       if (!remote && process.platform === 'win32') {
         aliases.add(slash.replace(/^([a-z]):\//i, '/$1/'));
         aliases.add(path.replace(/^([a-z]:\\)/i, '\\\\?\\$1'));
+        const tempPath = relative(tmpdir(), path).replaceAll('\\', '/');
+        if (tempPath && !isAbsolute(tempPath) && tempPath !== '..' && !tempPath.startsWith('../'))
+          aliases.add('/tmp/' + tempPath);
       }
     }
     return [...aliases].map((path) => ({

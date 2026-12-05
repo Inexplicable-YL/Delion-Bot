@@ -14,7 +14,6 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
-  bridge: vi.fn(() => ({ url: 'http://127.0.0.1:9/', token: 'token', close() {} })),
   scopedCommand: vi.fn(),
   scopedFile: vi.fn(),
   executeDomain: vi.fn(async () => ({})),
@@ -42,8 +41,6 @@ vi.mock('../../../../src/core/capabilities/mcp', () => ({
   mcpToolDefinitions: state.mcpDefinitions,
 }));
 vi.mock('../../../../src/core/capabilities/command-server', () => ({
-  COMMAND_BRIDGE: 'delion() { :; }',
-  startDomainBridge: () => state.bridge(),
   executeDomainCommand: state.executeDomain,
 }));
 vi.mock('../../../../src/core/capabilities/tools', () => ({
@@ -136,7 +133,6 @@ function database(approveFileChange?: ApprovalHandler<'file'>) {
 }
 
 afterEach(() => {
-  state.bridge.mockClear();
   state.scopedCommand.mockReset();
   state.scopedFile.mockReset();
   state.remoteExec.mockReset();
@@ -173,14 +169,22 @@ it.skipIf(
     customTools
       .find((tool) => tool.name === name)!
       .execute('call', args, undefined, undefined, { cwd } as never);
-  await run('write', { path: 'ordinary.txt', content: 'same term public' });
-  expect(await run('read', { path: 'ordinary.txt' })).toMatchObject({
+  await run('write', { path: '/share/ordinary.txt', content: 'same term public' });
+  expect(await run('read', { path: '/share/ordinary.txt' })).toMatchObject({
     content: [{ text: 'same term public' }],
   });
-  await expect(run('read', { path: '.env' })).rejects.toThrow();
-  await expect(run('write', { path: '.env', content: 'replacement' })).rejects.toThrow();
+  await expect(run('read', { path: '/share/.env' })).resolves.toMatchObject({ isError: true });
+  await expect(
+    run('write', { path: '/share/.env', content: 'replacement' }),
+  ).resolves.toMatchObject({ isError: true });
+  await expect(run('sandbox_command', { command: 'cat /share/.env' })).resolves.toMatchObject({
+    isError: true,
+  });
+  const listing = await run('sandbox_command', { command: 'ls -la /share' });
+  expect(JSON.stringify(listing)).toContain('ordinary.txt');
+  expect(JSON.stringify(listing)).not.toContain('.env');
   expect(readFileSync(join(cwd, '.env'), 'utf8')).toBe('same term confidential');
-  const matches = JSON.stringify(await run('grep', { pattern: 'same term' }));
+  const matches = JSON.stringify(await run('grep', { path: '/share', pattern: 'same term' }));
   expect(matches).toContain('same term public');
   expect(matches).not.toContain('same term confidential');
 });
@@ -198,13 +202,40 @@ it.skipIf(
   const { customTools } = await agentEnvironment().sessionOptions(null, cwd, { sessionId: id });
   const read = customTools.find(({ name }) => name === 'read')!;
   const page = (range: object) =>
-    read.execute('call', { path: 'large.txt', ...range }, undefined, undefined, {} as never);
+    read.execute('call', { path: '/share/large.txt', ...range }, undefined, undefined, {} as never);
   await expect(page({ limit: 1 })).resolves.toMatchObject({
     structuredContent: { output: 'first\n', next: { offset: 2 } },
   });
   await expect(page({ offset: 2, limit: 1 })).resolves.toMatchObject({
     structuredContent: { output: 'second\n', next: { offset: 3 } },
   });
+});
+
+it('完全访问的原生命令可通过带引号的虚拟路径写入两个目录', async () => {
+  database();
+  const ports = hostPorts();
+  provideTestHostPorts({ ...ports, paths: { ...ports.paths, bash: () => '' } });
+  const id = insertSession(null);
+  writePermissionMode(id, 'full');
+  const { customTools } = await agentEnvironment().sessionOptions(null, '/privacy', {
+    sessionId: id,
+  });
+  const command = customTools.find(({ name }) => name === 'sandbox_command')!;
+  const result = await command.execute(
+    'call',
+    {
+      command:
+        'printf draft > "/privacy/draft file.txt"; printf final > \'/share/final file.txt\'; pwd',
+    },
+    undefined,
+    undefined,
+    {} as never,
+  );
+  expect(
+    JSON.parse(result.content[0]!.type === 'text' ? result.content[0]!.text : '{}'),
+  ).toMatchObject({ exitCode: 0, output: expect.stringMatching(/^\/privacy\r?\n$/) });
+  expect(readFileSync(join(chatSessionDirectory(id), 'draft file.txt'), 'utf8')).toBe('draft');
+  expect(readFileSync(join(chatShareDirectory(id), 'final file.txt'), 'utf8')).toBe('final');
 });
 
 it('受限项目按同一身份识别绝对路径和虚拟路径', async () => {
@@ -662,6 +693,43 @@ it('请求批准提供联网和连接器，拒绝和取消均不调用连接器'
   expect(approveToolAction.mock.lastCall?.[0].grant?.keys).toEqual(['delion:query_todos']);
 });
 
+it.each(['read-only', 'approval', 'auto-approval', 'full'] as const)(
+  '%s 可以用应用提供的网页搜索和抓取',
+  async (mode) => {
+    database();
+    const host = hostPorts();
+    const approve = vi.fn().mockResolvedValue({ approved: true });
+    provideTestHostPorts({ ...host, desktop: { ...host.desktop, approve } });
+    const page = () => new Response('Test page', { headers: { 'content-type': 'text/plain' } });
+    vi.spyOn(publicWeb, 'fetchPublicWebPage').mockImplementation(async () => page());
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (target: URL | string) =>
+        new URL(target).hostname === 'search.example'
+          ? Response.json({ results: [{ title: 'Search result', url: 'https://page.example/' }] })
+          : page(),
+      ),
+    );
+    saveWebSearchEntry({ name: 'Search', provider: 'custom', url: 'https://search.example/' });
+    const id = insertSession(null);
+    writePermissionMode(id, mode);
+    const { customTools } = await agentEnvironment().sessionOptions(null, '/privacy', {
+      sessionId: id,
+    });
+    const run = (name: string, input: object) =>
+      customTools
+        .find((tool) => tool.name === name)!
+        .execute('call', input, undefined, undefined, {} as never);
+    await expect(run('web_search', { query: 'Delion' })).resolves.toMatchObject({
+      content: [{ text: expect.stringContaining('Search result') }],
+    });
+    await expect(run('web_fetch', { url: 'https://page.example/' })).resolves.toMatchObject({
+      content: [{ text: expect.stringContaining('Test page') }],
+    });
+    expect(approve).toHaveBeenCalledTimes(mode === 'approval' ? 2 : 0);
+  },
+);
+
 it.each(['auto-approval', 'read-only'] as const)(
   '%s 直接联网搜索和调用已分类的读取工具',
   async (mode) => {
@@ -1114,7 +1182,6 @@ describe('受限普通对话', () => {
     await expect(
       delion.execute('call', { command: 'delete_todo' }, undefined, undefined, {} as never),
     ).resolves.toMatchObject({ isError: true });
-    expect(options.commandPrefix).toBeUndefined();
     const prompt = options.appendSystemPrompt.join('\n');
     expect(prompt).toContain('/privacy');
     expect(prompt).toContain('/share');
@@ -1125,7 +1192,6 @@ describe('受限普通对话', () => {
     expect(prompt).not.toContain(id);
     expect(prompt).not.toContain('DELION_COMMAND');
     expect(prompt).not.toContain(join(root, 'storage', 'chat-sessions'));
-    expect(state.bridge).not.toHaveBeenCalled();
   });
 
   it('模型提示只推荐当前启用的命令和联网工具', async () => {
@@ -1143,15 +1209,21 @@ describe('受限普通对话', () => {
     expect(prompt).not.toContain('rg --files');
   });
 
-  it('完全访问保留命令桥，项目默认可直接修改自己的文件', async () => {
+  it('完全访问和项目默认权限共用命令入口和虚拟工作目录', async () => {
     database();
     const id = insertSession(null);
     writePermissionMode(id, 'full');
     const full = await agentEnvironment().sessionOptions(null, row(id).cwd!, {
       sessionId: id,
     });
-    expect(full.commandPrefix).toContain('DELION_COMMAND_TOKEN');
-    expect(full.appendSystemPrompt.join('\n')).toContain(row(id).cwd!);
+    expect(launchPlan(row(id)).piCwd).toBe('/privacy');
+    expect(full.appendSystemPrompt.join('\n')).toContain('Virtual working directory: /privacy');
+    expect(full.appendSystemPrompt.join('\n')).not.toContain(row(id).cwd!);
+    const names = full.customTools.map(({ name }) => name);
+    expect(names).toEqual(
+      expect.arrayContaining(['sandbox_command', 'delion', 'web_search', 'web_fetch']),
+    );
+    expect(names).not.toContain('bash');
     db.prepare(
       `INSERT INTO workspace_entries (id, name, kind, local_path, updated_at) VALUES ('p1', '课题', 'project', ?, 'x')`,
     ).run(join(root, 'project'));
