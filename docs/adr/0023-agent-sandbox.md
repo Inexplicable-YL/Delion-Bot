@@ -13,7 +13,7 @@
 
 计划模式允许读取、公开网页查询、已分类的连接器读取和隔离检查，禁止修改用户文件、远端数据和待办。Agent 通过 `exit_plan_mode` 提交完整计划；用户可批准或继续规划并反馈。批准在下一次模型请求前切换为请求批准，不授权具体实施操作。取消审核保持计划模式。`/plan` 进入，`/plan <需求>` 进入并开始规划，`/plan off` 切换为请求批准。分支会话继承权限，子 Agent 始终受主会话权限约束。
 
-计划提示词沿用 [Codex 计划模板](https://github.com/openai/codex/blob/main/codex-rs/collaboration-mode-templates/templates/plan.md)，退出后注入[默认模板](https://github.com/openai/codex/blob/main/codex-rs/collaboration-mode-templates/templates/default.md)，仅适配工具名、计划审核流程、必要澄清和宿主指令与权限。运行时通过 `<collaboration_mode>` 系统指令切换模式；供应商不支持中途系统消息时，由 Pi 合并到前置系统提示。
+主会话的计划提示词沿用 [Codex 计划模板](https://github.com/openai/codex/blob/main/codex-rs/collaboration-mode-templates/templates/plan.md)，退出计划模式后才注入[默认模板](https://github.com/openai/codex/blob/main/codex-rs/collaboration-mode-templates/templates/default.md)，普通新会话不注入。子 Agent 和旁问只使用探索提示，将发现和未决问题交回主会话，不进入交互审核流程。模板仅适配工具名、计划审核流程、必要澄清和宿主指令与权限。运行时通过 `<collaboration_mode>` 系统指令切换模式；供应商不支持中途系统消息时，由 Pi 合并到前置系统提示。
 
 ## 命令隔离目标
 

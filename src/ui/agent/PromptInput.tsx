@@ -139,12 +139,16 @@ export function PromptInputSubmit({
 export function PromptInputMenu({
   activeIndex,
   itemCount,
+  side = 'top',
   children,
   ...props
-}: ComponentProps<'ul'> & { activeIndex: number; itemCount: number }) {
+}: ComponentProps<'ul'> & { activeIndex: number; itemCount: number; side?: 'top' | 'bottom' }) {
   return (
     <ul
-      className="absolute bottom-full left-0 z-20 mb-2 max-h-64 w-full min-w-56 overflow-auto rounded-card bg-surface p-1 shadow-raised @max-[260px]:min-w-0"
+      className={cn(
+        'absolute left-0 z-20 max-h-64 w-full min-w-56 overflow-auto rounded-card bg-surface p-1 shadow-raised @max-[260px]:min-w-0',
+        side === 'top' ? 'bottom-full mb-2' : 'top-full mt-2',
+      )}
       role="listbox"
       {...props}
     >

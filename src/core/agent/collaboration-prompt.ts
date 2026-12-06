@@ -116,6 +116,11 @@ Only submit one complete plan per review. After feedback, submit a complete repl
 These Plan Mode rules override instructions to finish implementation in this turn or announce an implementation plan before the first tool call. Explore first and share useful findings. Allowed checks remain subject to the actual sandbox permissions; do not bypass them.
 `;
 
+export const PLAN_RESEARCH_PROMPT = `# Planning research
+The main session is in Plan Mode. Perform only non-mutating exploration and analysis under the current permissions. Do not implement changes or update todos, even if the task uses imperative language.
+Return your findings, recommendations, and unresolved questions in your reply. The main session handles clarification and plan approval; do not wait for an interactive review here.
+These restrictions override instructions to carry out the implementation in this turn.`;
+
 export const DEFAULT_PROMPT = `# Collaboration Mode: Default
 
 You are now in Default mode. Any previous instructions for other modes (e.g. Plan mode) are no longer active.

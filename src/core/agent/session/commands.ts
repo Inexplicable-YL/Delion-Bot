@@ -1,16 +1,16 @@
 import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
-import type { WorkspaceChat, MainSessionCommand, PermissionMode } from '../../protocol/agent';
+import type { WorkspaceChat, MainSessionCommand } from '../../protocol/agent';
 import { hostPorts } from '../../ports';
 import * as changes from '../changes';
 import { branchChatFiles, deleteChatFiles } from '../chat-files';
 import { forkSessionFile, loadPi, resolveModel } from '../pi';
 import { usableLlmProviders } from '../providers';
 import { commandOutputDirectory } from '../sandbox/command-output';
-import { cancelPermissionOperations } from '../sandbox/live-permissions';
 import { closeSidechat, sidechatBusy } from '../sidechat';
-import { stopSessionCommands, stopSessionTasks } from '../tasks';
+import { stopSessionTasks } from '../tasks';
 import { live, sessionBranch, type Live } from './live';
+import { cancelFullAccessRequest, setSessionPermissionMode } from './permissions';
 import { COMPACTION_DETAILS, entryTurnId, publish, snapshot } from './projection';
 import { askSession, disposeLive, ensureLive, sessionOpening, stopArchivedRun } from './run';
 import {
@@ -36,39 +36,7 @@ import {
   storeVisibility,
 } from './store';
 
-const fullAccessRequests = new Map<string, AbortController>();
-
-export async function setSessionPermissionMode(
-  id: string,
-  mode: PermissionMode,
-): Promise<WorkspaceChat> {
-  const meta = row(id);
-  if (meta.parent_id) throw new Error('请在主会话切换权限');
-  if (meta.archived) throw new Error('归档会话无法切换权限');
-  const previous = readPermissionMode(id);
-  if (mode === 'full' && previous !== 'full') {
-    if (fullAccessRequests.has(id)) throw new Error('当前会话无法申请完全访问');
-    const request = new AbortController();
-    fullAccessRequests.set(id, request);
-    try {
-      const approval = await hostPorts().desktop.approve?.({
-        kind: 'full',
-        session: id,
-        signal: request.signal,
-      });
-      if (!approval?.approved || request.signal.aborted) return snapshot(id);
-    } finally {
-      fullAccessRequests.delete(id);
-    }
-  } else fullAccessRequests.get(id)?.abort();
-  if (previous !== mode) {
-    writePermissionMode(id, mode);
-    cancelPermissionOperations(id);
-    if (previous === 'full') stopSessionCommands(id);
-    publish(id);
-  }
-  return snapshot(id);
-}
+export { setSessionPermissionMode } from './permissions';
 
 function idleSessionIds(id: string) {
   const ids = [id, ...childSessionIds(id)];
@@ -85,7 +53,7 @@ function idleSessionIds(id: string) {
 
 function closeSessionExecution(id: string) {
   const ids = idleSessionIds(id);
-  fullAccessRequests.get(id)?.abort();
+  cancelFullAccessRequest(id);
   void closeSidechat(id);
   for (const sessionId of ids) {
     stopSessionTasks(sessionId);
@@ -157,7 +125,7 @@ export function updateSessionVisibility(
 }
 
 function stopArchivedSession(id: string) {
-  fullAccessRequests.get(id)?.abort();
+  cancelFullAccessRequest(id);
   stopSessionTasks(id);
   stopArchivedRun(id);
   void closeSidechat(id);
@@ -180,7 +148,7 @@ export function archiveProjectSessions(projectId: string | null): string[] {
 }
 
 export async function deleteSession(id: string) {
-  fullAccessRequests.get(id)?.abort();
+  cancelFullAccessRequest(id);
   await closeSidechat(id);
   stopSessionTasks(id);
   const entry = live.get(id);

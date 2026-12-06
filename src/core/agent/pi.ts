@@ -20,7 +20,7 @@ import {
 } from '../protocol/llm-models';
 import { hostPorts } from '../ports';
 import { bindToolPermissions } from './sandbox/live-permissions';
-import { PLAN_PROMPT, DEFAULT_PROMPT } from './collaboration-prompt';
+import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './collaboration-prompt';
 import type { ExecutionMode } from './sandbox/mode';
 
 type Sdk = typeof import('@earendil-works/pi-coding-agent');
@@ -437,6 +437,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       : {}),
     excludeTools: input.disabledTools,
   });
+  let collaborationPrompt: string | null | undefined;
   if (permissions && permissionApi) {
     const { getCurrentTools, getToolStateChanges, toToolDeclaration } =
       await import('@earendil-works/pi-ai');
@@ -482,7 +483,12 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       const latest = messages.findLast(
         (message) => message.role === 'custom' && message.customType === type,
       );
-      const permissionKey = JSON.stringify({ mode: loadedMode, projectId: permissions.projectId });
+      const canReview = available.includes('exit_plan_mode');
+      const permissionKey = JSON.stringify({
+        mode: loadedMode,
+        projectId: permissions.projectId,
+        canReview,
+      });
       if (!latest || latest.role !== 'custom' || latest.details !== permissionKey) {
         sessionManager.appendCustomMessageEntry(
           type,
@@ -490,15 +496,38 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           false,
           permissionKey,
         );
+      }
+      const collaborationEntry = sessionManager
+        .getBranch()
+        .findLast(
+          (entry) =>
+            entry.type === 'message' &&
+            entry.message.role === 'system' &&
+            entry.message.sections?.collaboration_mode,
+        );
+      const activeCollaboration =
+        collaborationEntry?.type === 'message' && collaborationEntry.message.role === 'system'
+          ? collaborationEntry.message.sections?.collaboration_mode
+          : undefined;
+      const planPrompt = `<collaboration_mode>\n${PLAN_PROMPT}\n</collaboration_mode>`;
+      const researchPrompt = `<collaboration_mode>\n${PLAN_RESEARCH_PROMPT}\n</collaboration_mode>`;
+      collaborationPrompt =
+        loadedMode === 'plan'
+          ? canReview
+            ? planPrompt
+            : researchPrompt
+          : activeCollaboration === planPrompt && canReview
+            ? `<collaboration_mode>\n${DEFAULT_PROMPT}\n</collaboration_mode>`
+            : activeCollaboration === researchPrompt || (!canReview && activeCollaboration)
+              ? null
+              : activeCollaboration;
+      if (collaborationPrompt !== undefined && collaborationPrompt !== activeCollaboration)
         sessionManager.appendMessage({
           role: 'system',
           content: '',
           timestamp: Date.now(),
-          sections: {
-            collaboration_mode: `<collaboration_mode>\n${loadedMode === 'plan' ? PLAN_PROMPT : DEFAULT_PROMPT}\n</collaboration_mode>`,
-          },
+          sections: { collaboration_mode: collaborationPrompt },
         });
-      }
       const project = projectInstructionText(input.projectInstructions?.() ?? []);
       if (project) {
         const content = `Use the latest instructions for each project directory.\n\n${project}`;
@@ -530,6 +559,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     const sections = {
       ...(compaction && recovered?.id === compaction.id && recovered.sections),
       ...(!permissions && projectInstructions && { scoped_directory_instructions: nested || null }),
+      ...(collaborationPrompt !== undefined && { collaboration_mode: collaborationPrompt }),
     };
     const limit = session.model?.contextWindow ?? model.contextWindow;
     const estimated =

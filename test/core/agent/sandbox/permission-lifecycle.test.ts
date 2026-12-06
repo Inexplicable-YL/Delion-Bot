@@ -38,7 +38,11 @@ vi.mock('../../../../src/core/capabilities/tools', () => ({
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 
 import { live, sessionRunning } from '../../../../src/core/agent/session/live';
-import { PLAN_PROMPT, DEFAULT_PROMPT } from '../../../../src/core/agent/collaboration-prompt';
+import {
+  PLAN_PROMPT,
+  PLAN_RESEARCH_PROMPT,
+  DEFAULT_PROMPT,
+} from '../../../../src/core/agent/collaboration-prompt';
 import {
   archiveProjectSessions,
   moveSession,
@@ -47,13 +51,20 @@ import {
   runLocalSessionCommand,
   updateSessionVisibility,
 } from '../../../../src/core/agent/session/commands';
-import { askSession, cancelRun, shutdownSessions } from '../../../../src/core/agent/session/run';
+import {
+  askSession,
+  cancelRun,
+  runSubagent,
+  shutdownSessions,
+} from '../../../../src/core/agent/session/run';
+import { askSidechat, openSidechat, closeSidechat } from '../../../../src/core/agent/sidechat';
 import {
   chatSessionDirectory,
   chatShareDirectory,
   preloadPi,
   readPermissionMode,
   writePermissionMode,
+  insertSubagentSession,
 } from '../../../../src/core/agent/session/store';
 import { runningTasks } from '../../../../src/core/agent/tasks';
 import { locateBash } from '../../../../src/modules/terminal';
@@ -164,6 +175,8 @@ it('受限模型收到虚拟目录，现有消息中的宿主路径也会被替�
       input(`核对 ${join(privacy, 'draft.txt')} 与 ${join(share, 'deliverable.txt')}`),
     );
     const context = JSON.stringify(requests.at(-1)?.body);
+    const request = requests.at(-1)!.body as { messages: { role: string; content: string }[] };
+    expect(request.messages[0]?.content).not.toContain(DEFAULT_PROMPT);
     expect(context).toContain('/privacy');
     expect(context).toContain('/share');
     expect(context).not.toContain('/project');
@@ -269,6 +282,7 @@ it('运行中和回合间切换权限时更新模式指令，并维持对话和�
   expect(live.get(id)).toBe(entry);
 
   const [first, second] = requests();
+  expect(first!.messages[0]?.content).not.toContain(DEFAULT_PROMPT);
   expect(JSON.stringify(first!.messages)).toContain('Mode: request approval');
   expect(second!.messages.slice(1, first!.messages.length)).toEqual(first!.messages.slice(1));
   expect(second!.tools).toEqual(first!.tools);
@@ -287,7 +301,78 @@ it('运行中和回合间切换权限时更新模式指令，并维持对话和�
   expect(JSON.stringify(third.messages.slice(second!.messages.length))).toContain(
     'Mode: automatic approval',
   );
+  await setSessionPermissionMode(id, 'approval');
+  server.enqueue(reply('当前请求批准'));
+  await askSession(id, input('查看权限'));
+  expect(requests().at(-1)!.messages[0]).toEqual(third.messages[0]);
 }, 30_000);
+
+it.each(['subagent', 'sidechat'] as const)(
+  '%s 继承计划权限，只接收探索提示并返回结果',
+  async (kind) => {
+    const id = (await newSession(null)).sessionId!;
+    await setSessionPermissionMode(id, 'plan');
+    server.enqueue(reply('Planning'));
+    await askSession(id, input('Plan a change'));
+    const start = server.requests.length;
+    const target = `${kind}-research.txt`;
+    server.enqueue({
+      kind: 'sse',
+      frames: [
+        mockFrames.toolCallDelta({
+          index: 0,
+          id: `${kind}-write`,
+          name: 'write',
+          arguments: JSON.stringify({ path: `/share/${target}`, content: 'blocked' }),
+        }),
+        mockFrames.finishFrame('tool_calls'),
+      ],
+    });
+    server.enqueue(reply('Research findings'));
+    if (kind === 'subagent') {
+      const child = insertSubagentSession(id, 'Research', chatSessionDirectory(id));
+      const result = await runSubagent(child, 'Inspect the change', undefined, () => {});
+      expect(result.reply).toBe('Research findings');
+    } else {
+      await openSidechat(id);
+      await askSidechat(id, input('Inspect the change'));
+    }
+    expect(readPermissionMode(id)).toBe('plan');
+    expect(existsSync(join(chatShareDirectory(id), target))).toBe(false);
+    const request = server.requests[start]!.body as {
+      messages: { role: string; content: string }[];
+      tools: { function: { name: string } }[];
+    };
+    expect(request.messages[0]?.content).toContain(PLAN_RESEARCH_PROMPT);
+    expect(request.messages[0]?.content).not.toContain(PLAN_PROMPT);
+    expect(request.messages[0]?.content).not.toContain('## Asking the user');
+    const tools = request.tools.map(({ function: tool }) => tool.name);
+    expect(tools).not.toContain('exit_plan_mode');
+    expect(tools).not.toContain('ask_user');
+    const permissions = request.messages.findLast(({ content }) =>
+      JSON.stringify(content).includes('## Current permissions'),
+    );
+    expect(permissions).toBeDefined();
+    expect(JSON.stringify(permissions?.content)).not.toContain('exit_plan_mode');
+    if (kind === 'sidechat') {
+      await setSessionPermissionMode(id, 'approval');
+      server.enqueue(reply('Analysis complete'));
+      await askSidechat(id, input('Summarize the findings'));
+      const resumed = server.requests.at(-1)!.body as { messages: { content: string }[] };
+      expect(resumed.messages[0]?.content).not.toContain(PLAN_RESEARCH_PROMPT);
+      expect(resumed.messages[0]?.content).not.toContain(DEFAULT_PROMPT);
+      await closeSidechat(id);
+      server.enqueue(reply('Main session resumed'));
+      await askSession(id, input('Continue the main session'));
+      await openSidechat(id);
+      server.enqueue(reply('Another side answer'));
+      await askSidechat(id, input('One more question'));
+      const reopened = server.requests.at(-1)!.body as { messages: { content: string }[] };
+      expect(reopened.messages[0]?.content).not.toContain(DEFAULT_PROMPT);
+      await closeSidechat(id);
+    }
+  },
+);
 
 it.each([
   ['归档会话', (id: string) => updateSessionVisibility(id, { archived: true })],
@@ -383,6 +468,9 @@ it('计划批准只在下一步生效，同批写入仍被拒绝，后续写入�
     `<collaboration_mode>\n${PLAN_PROMPT}\n</collaboration_mode>`,
   );
   expect(requests[1]!.messages[0]?.content).toContain(
+    `<collaboration_mode>\n${DEFAULT_PROMPT}\n</collaboration_mode>`,
+  );
+  expect(requests[2]!.messages[0]?.content).toContain(
     `<collaboration_mode>\n${DEFAULT_PROMPT}\n</collaboration_mode>`,
   );
 });

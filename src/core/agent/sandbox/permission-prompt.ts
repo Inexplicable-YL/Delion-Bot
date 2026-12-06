@@ -11,7 +11,7 @@ const recovery = [
 const modeInstructions = {
   plan: [
     'Mode: plan (计划模式).',
-    'Verified file reads, public web queries, and classified read-only connector calls can run directly. Isolated checks may write disposable artifacts but cannot modify user files. Creating, editing, copying, or deleting user files, saving downloads, changing remote state, and updating todos are unavailable. Explore and clarify the task, then submit the complete plan through exit_plan_mode. Plan approval switches to request-approval permissions from the next step.',
+    'Verified file reads, public web queries, and classified read-only connector calls can run directly. Isolated checks may write disposable artifacts but cannot modify user files. Creating, editing, copying, or deleting user files, saving downloads, changing remote state, and updating todos are unavailable.',
   ],
   approval: [
     'Mode: request approval (请求批准).',
@@ -54,6 +54,13 @@ export function permissionPrompt(
     [
       '## Current permissions',
       ...modeInstructions[mode],
+      ...(mode === 'plan'
+        ? [
+            tools.has('exit_plan_mode')
+              ? 'Explore and clarify the task, then submit the complete plan through exit_plan_mode. Plan approval switches to request-approval permissions from the next step.'
+              : 'Return planning findings and unresolved questions in your reply. Plan approval is handled in the main session.',
+          ]
+        : []),
       'Execution host: ' + executionHost + '.',
       '- This update replaces earlier permission and workspace instructions in the conversation history. Follow the system instructions for the current workspace. Subagents and background tasks do not expand these permissions.',
     ].join('\n'),

@@ -839,7 +839,12 @@ export function ChatComposer({
           />
         </PromptInputToolbar>
         {menuOpen && (
-          <PromptInputMenu activeIndex={index} id={menuListId} itemCount={items.length}>
+          <PromptInputMenu
+            activeIndex={index}
+            id={menuListId}
+            itemCount={items.length}
+            side={hero ? 'bottom' : 'top'}
+          >
             {items.map((item, position) => (
               <PromptInputMenuItem
                 icon={

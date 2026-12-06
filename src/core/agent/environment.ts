@@ -126,7 +126,7 @@ export function agentEnvironment() {
     ): Promise<Omit<OpenSessionInput, 'cwd' | 'file' | 'selection'>> {
       const instruction = getAgentInstruction();
       const meta = row(sessionId);
-      const asks = meta.parent_id ? '' : ASK_USER_PROMPT;
+      const asks = taskParent ? ASK_USER_PROMPT : '';
       const mode = executionMode(meta);
       const owner = ownerRow(meta);
       const directories = scopedDirectories(meta);

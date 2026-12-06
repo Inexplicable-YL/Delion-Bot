@@ -1,7 +1,7 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { hostPorts } from '../ports';
 import { readPermissionMode } from './session/store';
-import { setSessionPermissionMode } from './session/commands';
+import { setSessionPermissionMode } from './session/permissions';
 
 export function planReview(session: string) {
   let approved: AbortSignal | undefined;
