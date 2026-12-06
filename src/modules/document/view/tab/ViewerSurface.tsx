@@ -8,6 +8,7 @@ import { documentScrollOf, rememberDocumentScroll } from './view-state';
 import { DocumentToolbarBar } from './DocumentToolbarBar';
 import { parseDocumentTabId } from './tab-id';
 import { ImagePreview } from '../viewers/ImagePreview';
+import { OfficePreview } from '../viewers/OfficePreview';
 
 const PdfReader = lazy(() =>
   import('../viewers/PdfReader').then((module) => ({ default: module.PdfReader })),
@@ -59,7 +60,8 @@ export function ViewerSurface({
     />
   );
   const viewerOwnsToolbar =
-    ((branch === 'pdf' || branch === 'docx' || branch === 'xlsx') && !!content.previewUrl) ||
+    ((branch === 'pdf' || branch === 'docx' || branch === 'xlsx' || branch === 'pptx') &&
+      !!content.previewUrl) ||
     (branch === 'pptx' && !!exported?.previewUrl);
 
   const surface = (bottomInset = 0) => (
@@ -93,47 +95,62 @@ export function ViewerSurface({
           title={content.title}
         />
       )}
-      {(branch === 'docx' || branch === 'xlsx') &&
-        (content.previewUrl ? (
-          <Suspense fallback={<p className="p-4 text-ui-body text-ink-2">正在加载预览…</p>}>
-            {branch === 'docx' ? (
-              <DocxPreview key={content.previewUrl} url={content.previewUrl} toolbar={toolbar} />
-            ) : (
-              <SheetPreview key={content.previewUrl} url={content.previewUrl} toolbar={toolbar} />
-            )}
-          </Suspense>
-        ) : (
-          <p className="p-4 text-ui-body text-ink-2">正在准备预览…</p>
-        ))}
-      {branch === 'pptx' && (
-        <div className="flex min-h-0 flex-1 flex-col">
-          {exported?.previewUrl ? (
-            <Suspense fallback={<p className="p-4 text-ui-body text-ink-2">正在加载阅读器…</p>}>
-              <PdfReader
-                key={exported.previewUrl}
-                url={exported.previewUrl}
-                initialScroll={initialScroll}
-                onScroll={onScroll}
-                toolbar={(controls) => (
-                  <>
-                    {toolbar(controls)}
-                    <OfficeExportBanner
-                      exported={exported}
-                      officeRef={doc.officeRef}
-                      onExported={onOfficeRefresh}
-                    />
-                  </>
+      {(branch === 'docx' || branch === 'xlsx' || branch === 'pptx') && (
+        <OfficePreview key={content.previewUrl} url={content.previewUrl ?? ''} toolbar={toolbar}>
+          {(branch === 'docx' || branch === 'xlsx') &&
+            (content.previewUrl ? (
+              <Suspense fallback={<p className="p-4 text-ui-body text-ink-2">正在加载预览…</p>}>
+                {branch === 'docx' ? (
+                  <DocxPreview
+                    key={content.previewUrl}
+                    url={content.previewUrl}
+                    toolbar={toolbar}
+                  />
+                ) : (
+                  <SheetPreview
+                    key={content.previewUrl}
+                    url={content.previewUrl}
+                    toolbar={toolbar}
+                  />
                 )}
-              />
-            </Suspense>
-          ) : (
-            <OfficePromptCard
-              title={content.title}
-              officeRef={doc.officeRef}
-              onExported={onOfficeRefresh}
-            />
+              </Suspense>
+            ) : (
+              <p className="p-4 text-ui-body text-ink-2">正在准备预览…</p>
+            ))}
+          {branch === 'pptx' && (
+            <div className="flex min-h-0 flex-1 flex-col">
+              {exported?.previewUrl ? (
+                <Suspense fallback={<p className="p-4 text-ui-body text-ink-2">正在加载阅读器…</p>}>
+                  <PdfReader
+                    key={exported.previewUrl}
+                    url={exported.previewUrl}
+                    initialScroll={initialScroll}
+                    onScroll={onScroll}
+                    toolbar={(controls) => (
+                      <>
+                        {toolbar(controls)}
+                        <OfficeExportBanner
+                          exported={exported}
+                          officeRef={doc.officeRef}
+                          onExported={onOfficeRefresh}
+                        />
+                      </>
+                    )}
+                  />
+                </Suspense>
+              ) : (
+                <>
+                  {content.previewUrl && toolbar()}
+                  <OfficePromptCard
+                    title={content.title}
+                    officeRef={doc.officeRef}
+                    onExported={onOfficeRefresh}
+                  />
+                </>
+              )}
+            </div>
           )}
-        </div>
+        </OfficePreview>
       )}
       {branch === 'binary' && (
         <p className="p-6 text-ui-body text-ink-2">

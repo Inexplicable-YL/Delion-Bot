@@ -34,6 +34,8 @@ export function remoteDocumentMime(path: string): string {
     return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   if (formatByName(path) === 'xlsx')
     return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  if (formatByName(path) === 'pptx')
+    return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
   return 'application/octet-stream';
 }
 
@@ -49,7 +51,7 @@ export async function readRemoteDocument(
   const format = formatByName(path);
   const mime = imageMimeOf(path);
   const svg = mime === 'image/svg+xml';
-  if (format === 'pdf' || format === 'docx' || format === 'xlsx')
+  if (format === 'pdf' || format === 'docx' || format === 'xlsx' || format === 'pptx')
     return {
       title,
       format,
@@ -61,8 +63,7 @@ export async function readRemoteDocument(
     throw new Error(
       `图片 ${Math.round(size / 1024 / 1024)} MB，超过应用内预览上限（${IMAGE_LIMIT / 1024 / 1024} MB）`,
     );
-  if (format === 'pptx' || size > TEXT_PREVIEW_MAX_BYTES)
-    return { title, format: 'binary', revision };
+  if (size > TEXT_PREVIEW_MAX_BYTES) return { title, format: 'binary', revision };
   const truncated = size > TEXT_EDIT_MAX_BYTES;
   const bytes = await readRemoteRange(
     target,
