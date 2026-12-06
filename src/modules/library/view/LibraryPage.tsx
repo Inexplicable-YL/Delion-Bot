@@ -10,7 +10,10 @@ import {
   Squares2X2Icon,
 } from '@heroicons/react/24/outline';
 import { errorMessage } from '../../../core/protocol/contract';
-import { agentClient, useSessions } from '../../chat/view';
+import { agentClient, skillPrompt, useChatDrafts, useSessions } from '../../chat/view';
+import { documentClient } from '../../document/view';
+import type { OfficeDocumentFormat } from '../../document/contract';
+import { CreateFileMenu } from './CreateFileMenu';
 import {
   storageJoin,
   updateEntry,
@@ -184,6 +187,17 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
       openFile(path, sessionId);
     },
   });
+  const office = useMutation({
+    mutationFn: (format: OfficeDocumentFormat) => documentClient.createOffice({ format }),
+    networkMode: 'always',
+    onSuccess: ({ path, sessionId }, format) => {
+      useChatDrafts.getState().update(sessionId, { prompt: `${skillPrompt(format)} ` });
+      void refreshLibrary(queryClient);
+      openFile(path, sessionId);
+    },
+    onError: (error) =>
+      showToast({ variant: 'error', title: '创建文件失败', description: errorMessage(error) }),
+  });
   const rename = useMutation({
     mutationFn: async ({ item, name }: { item: LibraryItem; name: string }) => {
       const result = await updateEntry(item.path, { name }, workspaceHost);
@@ -265,6 +279,11 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
           style={narrow ? undefined : { width: resize.width }}
         >
           <LibrarySidebar
+            creating={office.isPending}
+            onCreateOffice={(format) => {
+              closeDrawer();
+              office.mutate(format);
+            }}
             onCollapse={() => setSidebarVisible(false)}
             onCreate={() => {
               closeDrawer();
@@ -361,10 +380,16 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
                     type="search"
                     value={query}
                   />
-                  <Button disabled={!window.delionBot} onClick={startCreate} variant="accent">
-                    <PlusIcon />
-                    新建笔记
-                  </Button>
+                  <CreateFileMenu
+                    busy={office.isPending}
+                    onCreateNote={startCreate}
+                    onCreateOffice={(format) => office.mutate(format)}
+                  >
+                    <Button disabled={!window.delionBot || office.isPending} variant="accent">
+                      <PlusIcon />
+                      创建文件
+                    </Button>
+                  </CreateFileMenu>
                 </div>
               </header>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -426,10 +451,16 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
             ) : (
               <EmptyState
                 action={
-                  <Button onClick={startCreate} size="sm" variant="secondary">
-                    <PlusIcon />
-                    新建笔记
-                  </Button>
+                  <CreateFileMenu
+                    busy={office.isPending}
+                    onCreateNote={startCreate}
+                    onCreateOffice={(format) => office.mutate(format)}
+                  >
+                    <Button disabled={office.isPending} size="sm" variant="secondary">
+                      <PlusIcon />
+                      创建文件
+                    </Button>
+                  </CreateFileMenu>
                 }
                 description="在随聊中让 Agent 生成文件、上传附件，或新建一篇笔记。"
                 icon={RectangleStackIcon}

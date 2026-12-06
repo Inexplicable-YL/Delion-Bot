@@ -3,6 +3,7 @@ import type { OfficeInstance } from 'office-lite';
 import { DocumentZoomControls } from '../../../../ui/DocumentToolbar';
 import { pinchZoomRef } from './use-pinch-zoom';
 import { fitPageScale } from './page-fit';
+import { cn } from '../../../../ui/cn';
 
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 3;
@@ -17,49 +18,15 @@ export function OfficePreview({
   toolbar: (controls?: ReactNode) => ReactNode;
   children: ReactNode;
 }) {
-  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [readyUrl, setReadyUrl] = useState<string | null>(null);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const [pageWidth, setPageWidth] = useState<number | null>(null);
   const [fitZoom, setFitZoom] = useState(1);
   const [manualZoom, setManualZoom] = useState<number | null>(null);
   const zoom = manualZoom ?? fitZoom;
   const changeZoom = (update: (value: number) => number) =>
     setManualZoom((value) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, update(value ?? fitZoom))));
-  const [mountDocument] = useState(() => (container: HTMLDivElement | null) => {
-    if (!container) return;
-    const controller = new AbortController();
-    let instance: OfficeInstance | undefined;
-    void (async () => {
-      try {
-        const { renderOffice } = await import('office-lite');
-        if (controller.signal.aborted) return;
-        instance = await renderOffice(container, url, { signal: controller.signal });
-        if (controller.signal.aborted) {
-          instance.destroy();
-          return;
-        }
-        const page = container.querySelector<HTMLElement>('.pl-slide, .dl-page');
-        const scroller = container.parentElement;
-        const width = page ? parseFloat(page.style.width) : 0;
-        if (scroller && width > 0) {
-          setPageWidth(width);
-          const fit = () => setFitZoom(fitPageScale(scroller.clientWidth, width));
-          fit();
-          const resize = new ResizeObserver(fit);
-          resize.observe(scroller);
-          controller.signal.addEventListener('abort', () => resize.disconnect());
-        }
-        setStatus('ready');
-      } catch {
-        if (!controller.signal.aborted) setStatus('failed');
-      }
-    })();
-    return () => {
-      controller.abort();
-      instance?.destroy();
-    };
-  });
-
-  if (!url || status === 'failed') return children;
+  if (!url || (!readyUrl && failedUrl === url)) return children;
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -80,18 +47,94 @@ export function OfficePreview({
           className="absolute inset-0 overflow-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable]"
           style={{ paddingBlockEnd: 'var(--document-chat-inset, 0px)' }}
         >
-          <div
-            ref={mountDocument}
-            style={{ zoom, width: pageWidth ?? undefined }}
-            className="mx-auto min-h-full"
-          />
+          {[...new Set([readyUrl, url])]
+            .filter((version) => version !== null)
+            .map((version) => (
+              <OfficeVersion
+                key={version}
+                url={version}
+                visible={version === readyUrl}
+                zoom={zoom}
+                pageWidth={pageWidth}
+                onReady={(width) => {
+                  setPageWidth(width || null);
+                  setReadyUrl(version);
+                }}
+                onFitZoom={setFitZoom}
+                onFailed={() => setFailedUrl(version)}
+              />
+            ))}
         </div>
-        {status === 'loading' && (
+        {!readyUrl && (
           <p role="status" className="absolute inset-x-0 top-0 p-3 text-ui-body text-ink-2">
             正在加载文档…
           </p>
         )}
       </div>
     </div>
+  );
+}
+
+function OfficeVersion({
+  url,
+  visible,
+  zoom,
+  pageWidth,
+  onReady,
+  onFitZoom,
+  onFailed,
+}: {
+  url: string;
+  visible: boolean;
+  zoom: number;
+  pageWidth: number | null;
+  onReady: (width: number) => void;
+  onFitZoom: (zoom: number) => void;
+  onFailed: () => void;
+}) {
+  const [mountDocument] = useState(() => (container: HTMLDivElement | null) => {
+    if (!container) return;
+    const controller = new AbortController();
+    let instance: OfficeInstance | undefined;
+    void (async () => {
+      try {
+        const { renderOffice } = await import('office-lite');
+        if (controller.signal.aborted) return;
+        instance = await renderOffice(container, url, { signal: controller.signal });
+        if (controller.signal.aborted) {
+          instance.destroy();
+          return;
+        }
+        const page = container.querySelector<HTMLElement>('.pl-slide, .dl-page');
+        const scroller = container.parentElement;
+        const width = page ? parseFloat(page.style.width) : 0;
+        if (scroller && width > 0) {
+          const fit = () => onFitZoom(fitPageScale(scroller.clientWidth, width));
+          fit();
+          const resize = new ResizeObserver(fit);
+          resize.observe(scroller);
+          controller.signal.addEventListener('abort', () => resize.disconnect());
+        }
+        onReady(width);
+      } catch {
+        if (!controller.signal.aborted) onFailed();
+      }
+    })();
+    return () => {
+      controller.abort();
+      instance?.destroy();
+    };
+  });
+
+  return (
+    <div
+      ref={mountDocument}
+      aria-hidden={!visible}
+      style={{ zoom, width: pageWidth ?? undefined }}
+      className={cn(
+        'mx-auto min-h-full',
+        !visible && 'invisible absolute inset-x-0 top-0 pointer-events-none',
+      )}
+    />
   );
 }

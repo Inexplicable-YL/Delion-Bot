@@ -139,6 +139,7 @@ export const workspaceContract = defineContract(
   },
   {
     changed: z.custom<string[]>(),
+    fileContentsChanged: z.array(z.string()),
   },
 );
 

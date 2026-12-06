@@ -18,6 +18,8 @@ import type { OutlineIcon } from '../../../ui/outline-icon';
 import { cn } from '../../../ui/cn';
 import type { LibraryItem } from '../contract';
 import type { LibrarySourceFilter } from './library-filter';
+import type { OfficeDocumentFormat } from '../../document/contract';
+import { CreateFileMenu } from './CreateFileMenu';
 
 const RECENT_COLLAPSED = 5;
 const RECENT_EXPANDED = 15;
@@ -54,6 +56,8 @@ export function LibrarySidebar({
   favorites,
   onOpen,
   onCreate,
+  onCreateOffice,
+  creating,
   onCollapse,
 }: {
   source: LibrarySourceFilter;
@@ -62,6 +66,8 @@ export function LibrarySidebar({
   favorites: string[];
   onOpen: (item: LibraryItem) => void;
   onCreate: () => void;
+  onCreateOffice: (format: OfficeDocumentFormat) => void;
+  creating: boolean;
   onCollapse: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -83,15 +89,16 @@ export function LibrarySidebar({
         </IconButton>
       </PanelHeader>
       <div className="px-2 pb-3">
-        <button
-          className="flex h-control-md w-full items-center gap-2 rounded-control bg-hover px-3 text-left text-ui-body text-ink transition-colors duration-base hover:bg-hover-strong disabled:pointer-events-none disabled:text-ink-3"
-          disabled={!window.delionBot}
-          onClick={onCreate}
-          type="button"
-        >
-          <PlusIcon aria-hidden className="size-5 shrink-0" />
-          新建笔记
-        </button>
+        <CreateFileMenu busy={creating} onCreateNote={onCreate} onCreateOffice={onCreateOffice}>
+          <button
+            className="flex h-control-md w-full items-center gap-2 rounded-control bg-hover px-3 text-left text-ui-body text-ink transition-colors duration-base hover:bg-hover-strong disabled:pointer-events-none disabled:text-ink-3"
+            disabled={!window.delionBot || creating}
+            type="button"
+          >
+            <PlusIcon aria-hidden className="size-5 shrink-0" />
+            创建文件
+          </button>
+        </CreateFileMenu>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overflow-x-hidden px-2 pb-3">
         <nav aria-label="资料来源" className="grid gap-px">

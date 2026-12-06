@@ -22,6 +22,7 @@ import { documentContract } from './contract';
 import { exportDocument } from './main/export';
 import { exportOfficePdf } from './main/office-export';
 import { documentDomain } from './main/reader-agent';
+import { createOfficeDocument } from './main/create-office';
 import { DOCUMENT_SKILL, documentDependency, verifyDocumentRuntime } from './main/reader-runtime';
 
 export { exportOfficePdf } from './main/office-export';
@@ -40,6 +41,7 @@ export {
 export const documentModule = defineModule({
   id: 'document',
   ipc: implement(documentContract, {
+    createOffice: createOfficeDocument,
     skillsDependency: documentSkillsDependency,
     read: readWorkspaceEntry,
     readHtmlAsset: ({ documentId, path }) => readHtmlAsset(documentId, path),

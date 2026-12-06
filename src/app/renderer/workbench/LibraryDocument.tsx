@@ -1,6 +1,11 @@
 import { Suspense, type KeyboardEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type { Workbench } from '../../module';
-import { ChatTabSourceProvider, type ChatTabSource } from '../../../modules/chat/view';
+import {
+  ChatTabSourceProvider,
+  onAgentEvent,
+  type ChatTabSource,
+} from '../../../modules/chat/view';
 import {
   DocumentHostProvider,
   DocumentTab,
@@ -12,7 +17,11 @@ import {
 import type { LibraryFileProps } from '../../../modules/library/view';
 import { ReviewHostProvider } from '../../../modules/review/view';
 import { matchShortcut } from '../../../modules/settings/contract';
-import { chatStorageSessionId, useWorkspaceStore } from '../../../modules/workspace/view';
+import {
+  chatStorageSessionId,
+  onWorkspaceEvent,
+  useWorkspaceStore,
+} from '../../../modules/workspace/view';
 import { useNavigationStore } from '../navigation/view';
 import { ErrorBoundary } from '../shell/ErrorBoundary';
 import { useShortcuts } from '../shell/shortcuts';
@@ -23,6 +32,7 @@ import { documentHost, referenceSource } from './WorkbenchShell';
 const groupId = 'library';
 
 export function LibraryDocument({ path, sessionId, onOpen, onClose }: LibraryFileProps) {
+  const queryClient = useQueryClient();
   const directory = useWorkspaceStore((state) => state.workspace.directory);
   const bindings = useShortcuts((state) => state.bindings);
   const tabId = documentTabId(path);
@@ -38,6 +48,7 @@ export function LibraryDocument({ path, sessionId, onOpen, onClose }: LibraryFil
     close: closeTabEverywhere,
   };
   const chatSource: ChatTabSource = {
+    document: { key: path, title: path.split(/[\\/]/).pop() ?? path, sessionId },
     referenceSource,
     navigate: (target) => useNavigationStore.getState().navigate(target),
     onCreateProject: () => useNavigationStore.getState().newProject(),
@@ -68,6 +79,28 @@ export function LibraryDocument({ path, sessionId, onOpen, onClose }: LibraryFil
       <ReviewHostProvider host={workbench}>
         <DocumentHostProvider host={{ ...documentHost, onClose }}>
           <div
+            ref={(element) => {
+              if (!element) return;
+              const refreshFile = (paths: string[]) => {
+                const comparable = (value: string) =>
+                  /^(?:[a-z]:[\\/]|\\\\)/i.test(value)
+                    ? value.replaceAll('\\', '/').toLowerCase()
+                    : value;
+                if (paths.some((changed) => comparable(changed) === comparable(path)))
+                  void queryClient.invalidateQueries({ queryKey: ['preview', tabId] });
+              };
+              const stopFile = onWorkspaceEvent('fileContentsChanged', refreshFile);
+              const stopEntries = onWorkspaceEvent('changed', refreshFile);
+              const stopSession = onAgentEvent('session-update', ({ chat }) => {
+                if (chat.sessionId === sessionId && !chat.running)
+                  void queryClient.invalidateQueries({ queryKey: ['preview', tabId] });
+              });
+              return () => {
+                stopFile();
+                stopEntries();
+                stopSession();
+              };
+            }}
             aria-label="资料文件"
             className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden @container"
             onKeyDown={onKeyDown}

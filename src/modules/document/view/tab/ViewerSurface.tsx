@@ -96,7 +96,7 @@ export function ViewerSurface({
         />
       )}
       {(branch === 'docx' || branch === 'xlsx' || branch === 'pptx') && (
-        <OfficePreview key={content.previewUrl} url={content.previewUrl ?? ''} toolbar={toolbar}>
+        <OfficePreview url={content.previewUrl ?? ''} toolbar={toolbar}>
           {(branch === 'docx' || branch === 'xlsx') &&
             (content.previewUrl ? (
               <Suspense fallback={<p className="p-4 text-ui-body text-ink-2">正在加载预览…</p>}>

@@ -25,6 +25,7 @@ export interface ChatTabSource {
   opensLink(url: string): boolean;
   openReplyFile?(key: string, sessionId: string, projectId: string | null): void;
   referenceSource?: ReferenceSource;
+  document?: ReferenceEntry & { sessionId: string };
   LibraryPicker?: ComponentType<LibraryPickerProps>;
   onCreateProject?(): void;
   onSaveNote?(text: string): void;

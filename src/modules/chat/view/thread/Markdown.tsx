@@ -22,6 +22,8 @@ import { mermaidConfig, renderMermaid } from '../../../document/view';
 import { useChatTabSource } from '../ChatSource';
 import type { ChatReference } from '../composer/drafts';
 import { matchReferenceTokens } from '../composer/reference-tokens';
+import { matchSkillPrompts, type SkillOption } from '../composer/skill-tokens';
+import { builtinSkillIcon, skillTokenMarkClass } from '../composer/SkillIcon';
 import { ReplyImages } from '../reply/ReplyImage';
 import { useReplyImageContext } from '../reply/ReplyImageContext';
 import type { ReplyImageItem } from '../reply/reply-images';
@@ -201,6 +203,45 @@ function ReplyImagesTag({ images }: { images?: string }) {
 }
 
 const replyComponents = { ...chatComponents, 'reply-images': ReplyImagesTag } as Components;
+
+function markSkills(node: MarkdownNode, skills: readonly SkillOption[]): void {
+  if (!node.children || node.type === 'link' || node.data?.hName) return;
+  node.children = node.children.flatMap((child) => {
+    markSkills(child, skills);
+    if (child.type !== 'text' || !child.value) return [child];
+    const parts: MarkdownNode[] = [];
+    let last = 0;
+    for (const { from, to, skill } of matchSkillPrompts(child.value)) {
+      if (from > last) parts.push({ type: 'text', value: child.value.slice(last, from) });
+      const origin = skills.find(({ name }) => name === skill.name)?.origin ?? skill.origin;
+      parts.push({
+        type: 'emphasis',
+        children: [{ type: 'text', value: skill.name }],
+        data: { hName: 'chat-skill', hProperties: { name: skill.name, origin } },
+      });
+      last = to;
+    }
+    if (!parts.length) return [child];
+    if (last < child.value.length) parts.push({ type: 'text', value: child.value.slice(last) });
+    return parts;
+  });
+}
+
+function SkillToken(skill: SkillOption) {
+  return (
+    <span
+      role="img"
+      aria-label={`${skill.name} 技能`}
+      title={`${skill.name} 技能`}
+      className="inline-flex items-center gap-1 align-text-bottom font-semibold text-accent-ink"
+    >
+      <span aria-hidden="true" className={skillTokenMarkClass}>
+        {builtinSkillIcon(skill, 'size-3') ?? skill.name.charAt(0).toUpperCase()}
+      </span>
+      {skill.name}
+    </span>
+  );
+}
 
 function splitReferences(node: MarkdownNode, options: ChatReference[]): MarkdownNode[] {
   if (node.type !== 'text' || !node.value) return [node];
@@ -420,26 +461,31 @@ export function ChatMarkdown({
   mode = 'static',
   replyImages = false,
   references,
+  skills,
   ...props
 }: ComponentProps<typeof Streamdown> & {
   replyImages?: boolean;
   references?: MarkdownReferences;
+  skills?: readonly SkillOption[];
 }) {
   const { opensLink } = useChatTabSource();
   const linkSafety: LinkSafetyConfig = { enabled: true, onLinkCheck: opensLink };
   const reply = useReplyImageContext();
   const images = replyImages && reply !== null;
   const remarkPlugins = [
+    ...(skills ? [() => (tree: MarkdownNode) => markSkills(tree, skills)] : []),
     ...(images ? [() => markReplyImages] : []),
     ...(references
       ? [() => (tree: MarkdownNode) => markReferences(tree, references.options ?? [])]
       : []),
   ];
   const allowedTags = {
+    ...(skills ? { 'chat-skill': ['name', 'origin'] } : {}),
     ...(images ? replyImageTags : {}),
     ...(references ? referenceTags : {}),
   };
   const components = {
+    ...(skills ? { 'chat-skill': SkillToken } : {}),
     ...(images ? replyComponents : chatComponents),
     ...(references ? referenceComponents : {}),
   } as Components;

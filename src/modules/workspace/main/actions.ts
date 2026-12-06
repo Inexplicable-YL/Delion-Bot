@@ -13,6 +13,8 @@ import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 const watchers = new Map<string, FSWatcher>();
 let changedTimer: ReturnType<typeof setTimeout> | undefined;
 const changedPaths = new Set<string>();
+let contentsTimer: ReturnType<typeof setTimeout> | undefined;
+const contentsPaths = new Set<string>();
 
 function watchWorkspace(state: WorkspaceState) {
   const shareRoot = join(state.directory, 'chat-share');
@@ -58,7 +60,6 @@ function watchWorkspace(state: WorkspaceState) {
           file &&
           (basename(String(file)) === '.gitignore' ||
             /\.git[\\/]info[\\/]exclude$/.test(String(file)));
-        if (event === 'change' && !ignoreRules) return;
         if (root === privacyRoot && String(file).split(/[\\/]/)[1] !== 'uploads') return;
         if (
           file &&
@@ -68,6 +69,16 @@ function watchWorkspace(state: WorkspaceState) {
             .some((part) => part === '.git' || part === 'node_modules')
         )
           return;
+        if (file && /\.(?:docx|pptx|xlsx)$/i.test(String(file))) {
+          contentsPaths.add(join(root, String(file)));
+          contentsTimer ??= setTimeout(() => {
+            contentsTimer = undefined;
+            const paths = [...contentsPaths];
+            contentsPaths.clear();
+            emit(workspaceContract, 'fileContentsChanged', paths);
+          }, 200);
+        }
+        if (event === 'change' && !ignoreRules) return;
         changedPaths.add(file ? join(root, String(file)) : root);
         clearTimeout(changedTimer);
         changedTimer = setTimeout(() => {

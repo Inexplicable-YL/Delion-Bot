@@ -93,7 +93,7 @@ export function useChatDraft(sessionId: string) {
 
 export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
   const queryClient = useQueryClient();
-  const { navigate } = useChatTabSource();
+  const { navigate, document } = useChatTabSource();
   const storedChat = useSessions((state) => state.chats[sessionId] ?? null);
   const [sent, setSent] = useState<SentTurn | null>(null);
   const chat = showSentMessage(storedChat, sent);
@@ -155,6 +155,8 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       return;
     }
     const sentReferences = references.filter((ref) => !ref.session);
+    if (document && !sentReferences.some((ref) => ref.key === document.key))
+      sentReferences.push({ key: document.key, title: document.title });
     const sentSessions = references.flatMap((ref) =>
       ref.session ? [{ id: ref.key, title: ref.title }] : [],
     );

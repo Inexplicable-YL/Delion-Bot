@@ -12,6 +12,9 @@ const title = z.string().trim().min(1).max(200);
 const entryId = workspaceEntryIdSchema;
 const document = z.custom<DocumentContent>();
 
+export const officeDocumentFormats = ['docx', 'pptx', 'xlsx'] as const;
+export type OfficeDocumentFormat = (typeof officeDocumentFormats)[number];
+
 export interface OfficeExportProgress {
   phase: 'preparing' | 'converting' | 'writing';
   bytes?: number;
@@ -24,6 +27,10 @@ export interface OfficeExportEvent extends OfficeExportProgress {
 export const documentContract = defineContract(
   'document',
   {
+    createOffice: {
+      input: z.object({ format: z.enum(officeDocumentFormats) }),
+      output: z.object({ sessionId: z.uuid(), path: z.string() }),
+    },
     skillsDependency: { input: z.undefined(), output: z.custom<SkillDependency>() },
     read: { input: entryId, output: document },
     readHtmlAsset: {

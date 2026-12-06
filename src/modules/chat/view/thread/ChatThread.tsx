@@ -59,6 +59,7 @@ import { ReplyImageContext, useReplyImageContext } from '../reply/ReplyImageCont
 import { ImageQuestionForm, ImageViewer } from '../reply/ReplyImageViewer';
 import { chatMediaUrl } from '../reply/reply-images';
 import { chatClient } from '../client';
+import type { SkillOption } from '../composer/skill-tokens';
 import { fileLinkKey, matchReferenceTokens, sourceReferences } from '../composer/reference-tokens';
 import { useWorkspaceStore } from '../../../workspace/view';
 
@@ -125,12 +126,14 @@ ${chatImageToken(id, name)}`,
 
 function UserMessage({
   message,
+  skills,
   onOpenSource,
   onOpenSession,
   onEdit,
   editable,
 }: {
   message: ThreadMessage;
+  skills: readonly SkillOption[];
   onOpenSource: ((key: string) => void) | undefined;
   onOpenSession: ((id: string) => void) | undefined;
   onEdit: (text: string) => void;
@@ -186,6 +189,7 @@ function UserMessage({
       {message.content ? (
         <UserBubble>
           <ChatMarkdown
+            skills={skills}
             className="[&_code]:bg-transparent [&_code]:px-0 [&_pre]:bg-transparent [&_[data-streamdown=code-block]]:bg-transparent [&_[data-streamdown=code-block-header]]:bg-transparent"
             mode="static"
             references={
@@ -510,6 +514,7 @@ function TaskNoticeMessage({ content, task }: { content: string; task: TaskNotic
 }
 
 export function ChatThread({
+  skills = [],
   chat,
   onOpenSource,
   onOpenSession,
@@ -525,6 +530,7 @@ export function ChatThread({
   commandReplies,
 }: {
   chat: WorkspaceChat;
+  skills?: readonly SkillOption[];
   commandReplies?: LocalCommandReply[];
   compactionHistory?: CompactionHistoryMessage[];
   messagesAfterCompaction?: WorkspaceChat['messages'];
@@ -758,6 +764,7 @@ export function ChatThread({
                 </ExtensionMessage>
               ) : message.role === 'user' ? (
                 <UserMessage
+                  skills={skills}
                   key={`${chat.sessionId}:${index}`}
                   message={message}
                   onOpenSource={openUserSource}

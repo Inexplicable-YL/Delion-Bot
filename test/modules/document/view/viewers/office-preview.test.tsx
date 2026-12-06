@@ -58,6 +58,43 @@ it('opens the legacy preview when office-lite rejects', async () => {
   expect(host.querySelector('[data-fallback]')).not.toBeNull();
 });
 
+it('keeps the last successful preview while the next version loads or is incomplete', async () => {
+  const oldDestroy = vi.fn();
+  render.mockImplementationOnce(async (container) => {
+    container.textContent = 'previous version';
+    return { warnings: [], destroy: oldDestroy };
+  });
+  await open();
+  const previous = host.querySelector('[aria-hidden="false"]');
+  let finish!: (instance: OfficeInstance) => void;
+  render.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const update = (url: string) =>
+    act(async () =>
+      root.render(
+        <OfficePreview url={url} toolbar={toolbar}>
+          <button data-fallback="">legacy preview</button>
+        </OfficePreview>,
+      ),
+    );
+  await update('delion-resource://workspace/slides?v=2');
+  expect(host.querySelector('[aria-hidden="false"]')).toBe(previous);
+  expect(oldDestroy).not.toHaveBeenCalled();
+  const nextDestroy = vi.fn();
+  await act(async () => finish({ warnings: [], destroy: nextDestroy }));
+  expect(oldDestroy).toHaveBeenCalledOnce();
+  const current = host.querySelector('[aria-hidden="false"]');
+  expect(current).not.toBe(previous);
+  render.mockRejectedValueOnce(new Error('incomplete zip'));
+  await update('delion-resource://workspace/slides?v=3');
+  expect(host.querySelector('[aria-hidden="false"]')).toBe(current);
+  expect(nextDestroy).not.toHaveBeenCalled();
+});
+
 it('destroys a pending instance that resolves after closing', async () => {
   let finish!: (instance: OfficeInstance) => void;
   render.mockReturnValue(

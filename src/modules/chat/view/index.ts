@@ -1,7 +1,9 @@
 export { agentClient, chatClient, onAgentEvent, onPermissionRequestOpened } from './client';
 export { builtinSkillIcon, skillIconSurfaceClass } from './composer/SkillIcon';
+export { skillPrompt } from './composer/skill-tokens';
 export {
   ChatTabSourceProvider,
+  useChatTabSource,
   type ChatTabSource,
   type LibraryPickerProps,
   type ReferenceEntry,

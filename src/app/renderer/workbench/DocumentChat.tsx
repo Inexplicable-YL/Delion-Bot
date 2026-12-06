@@ -2,7 +2,12 @@ import { useState, type ReactNode } from 'react';
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ChatComment } from '../../../core/protocol/agent';
 import { errorMessage } from '../../../core/protocol/contract';
-import { appendChatComment, chatClient, ChatTab } from '../../../modules/chat/view';
+import {
+  appendChatComment,
+  chatClient,
+  ChatTab,
+  useChatTabSource,
+} from '../../../modules/chat/view';
 import { chatStorageSessionId, useWorkspaceStore } from '../../../modules/workspace/view';
 import { Spinner } from '../../../ui/Spinner';
 import { showToast } from '../../../ui/Toast';
@@ -20,12 +25,14 @@ export function DocumentChat({
   children: (onQuote: (comment: ChatComment) => void, bottomInset: number) => ReactNode;
 }) {
   const owner = useWorkbenchLayout((state) => state.owner);
+  const { document } = useChatTabSource();
   const root = useWorkbenchLayout((state) => state.root);
   const directory = useWorkspaceStore((state) => state.workspace.directory);
   const path = useWorkspaceStore(
     (state) => state.workspace.entries.find((entry) => entry.id === entryId)?.path ?? entryId,
   );
-  const linkedSession = directory ? chatStorageSessionId(directory, path) : null;
+  const linkedSession =
+    document?.sessionId ?? (directory ? chatStorageSessionId(directory, path) : null);
   const projectId = !linkedSession && owner?.kind === 'project' ? owner.id : null;
   const opened = projectId
     ? walkGroups(root).flatMap((group) =>

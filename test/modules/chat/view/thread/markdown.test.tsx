@@ -48,6 +48,22 @@ it('static 模式保留未闭合尖括号之后的正文', async () => {
 });
 
 const sessionId = '6f1c2b1e-8a3d-4c1f-9b2e-1d2c3b4a5f60';
+
+it.each([{ skills: [] }, { skills: [{ name: 'docx', origin: 'builtin' as const }] }])(
+  'renders sent skill syntax as a token, including when the skill is no longer installed (%j)',
+  async ({ skills }) => {
+    await act(async () =>
+      root.render(
+        <ChatMarkdown skills={skills}>
+          {'请使用 docx 技能。\n修改标题\n\n`请使用 docx 技能。`'}
+        </ChatMarkdown>,
+      ),
+    );
+    expect(host.querySelectorAll('[role="img"][aria-label="docx 技能"]')).toHaveLength(1);
+    expect(host.querySelector('[role="img"]')?.textContent).toContain('docx');
+    expect(host.querySelector('code')?.textContent).toBe('请使用 docx 技能。');
+  },
+);
 const localSrc = (path: string) =>
   `delion-resource://reply-image/${sessionId}?path=${encodeURIComponent(path)}`;
 
