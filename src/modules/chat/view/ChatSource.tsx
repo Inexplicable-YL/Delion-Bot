@@ -13,12 +13,19 @@ export interface ReferenceSource {
   flushReference?(key: string): Promise<void>;
 }
 
+export interface LibraryPickerProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onPick: (file: File) => void;
+}
+
 export interface ChatTabSource {
   navigate: Navigate;
   workbench: Workbench;
   opensLink(url: string): boolean;
   openReplyFile?(key: string, sessionId: string, projectId: string | null): void;
   referenceSource?: ReferenceSource;
+  LibraryPicker?: ComponentType<LibraryPickerProps>;
   onCreateProject?(): void;
   onSaveNote?(text: string): void;
 }

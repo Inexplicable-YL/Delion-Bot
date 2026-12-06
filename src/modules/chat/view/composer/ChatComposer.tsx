@@ -308,9 +308,10 @@ export function ChatComposer({
   contextUsage?: ContextUsageView | null;
   hero?: boolean;
 }) {
-  const { navigate } = useChatTabSource();
+  const { navigate, LibraryPicker } = useChatTabSource();
   const editorRef = useRef<ComposerEditorHandle | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const { loading, stage, cancel } = useAttachmentStaging();
   const [wrapped, setWrapped] = useState(false);
   const images = matchChatImageTokens(draft);
@@ -665,6 +666,13 @@ export function ChatComposer({
         ref={fileInputRef}
         type="file"
       />
+      {LibraryPicker && (
+        <LibraryPicker
+          onOpenChange={setLibraryOpen}
+          onPick={(file) => void addFiles([file])}
+          open={libraryOpen}
+        />
+      )}
       <PromptInput
         ref={mountPrompt}
         className={cn(
@@ -803,6 +811,7 @@ export function ChatComposer({
           onReference={insertMention}
           onSkill={(name) => insertPromptToken(skillPrompt(name))}
           onUpload={() => fileInputRef.current?.click()}
+          onLibrary={LibraryPicker && (() => setLibraryOpen(true))}
           searchEntries={searchEntries}
           searchFailed={searchFailed}
           searchSelectedId={searchSelectedId}

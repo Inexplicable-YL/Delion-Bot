@@ -30,6 +30,7 @@ import {
   readDocument,
   type LoadedDocument,
 } from '../../../modules/document/view';
+import { LibraryPickerDialog } from '../../../modules/library/view';
 import { ReviewHostProvider } from '../../../modules/review/view';
 import { closeTabEverywhere, useWorkbenchLayout } from './layout-store';
 import { useShortcuts } from '../shell/shortcuts';
@@ -263,6 +264,7 @@ export function WorkbenchShell() {
 
   const chatSource: ChatTabSource = {
     referenceSource,
+    LibraryPicker: LibraryPickerDialog,
     navigate: (target) => useNavigationStore.getState().navigate(target),
     onCreateProject: () => useNavigationStore.getState().newProject(),
     workbench: {

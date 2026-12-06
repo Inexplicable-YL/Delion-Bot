@@ -2,6 +2,7 @@ export { agentClient, chatClient, onAgentEvent, onPermissionRequestOpened } from
 export {
   ChatTabSourceProvider,
   type ChatTabSource,
+  type LibraryPickerProps,
   type ReferenceEntry,
   type ReferenceSource,
 } from './ChatSource';

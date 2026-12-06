@@ -29,6 +29,7 @@ import {
 } from '../../../../ui/DropdownMenu';
 import { IconButton } from '../../../../ui/IconButton';
 import { Input } from '../../../../ui/Input';
+import { LibraryIcon } from '../../../../ui/LibraryIcon';
 import type { SkillView, WebSearchEntrySummary } from '../../../../core/protocol/capabilities';
 import type { PermissionMode } from '../../../../core/protocol/agent';
 import { ConnectorAppIcon, type ConnectorApp } from '../../../connectors/view';
@@ -51,6 +52,7 @@ export function ChatComposerMenu({
   connectorsLoading,
   onConnector,
   onUpload,
+  onLibrary,
   onReference,
   onSkill,
   searchEntries,
@@ -71,6 +73,7 @@ export function ChatComposerMenu({
   connectorsLoading: boolean;
   onConnector: (app: ConnectorApp) => void;
   onUpload: () => void;
+  onLibrary?: () => void;
   onReference: () => void;
   onSkill: (name: string) => void;
   searchEntries: WebSearchEntrySummary[] | null;
@@ -150,6 +153,11 @@ export function ChatComposerMenu({
         <DropdownMenuItem onSelect={onUpload}>
           <DocumentPlusIcon /> 上传文件
         </DropdownMenuItem>
+        {onLibrary && (
+          <DropdownMenuItem onSelect={() => defer(onLibrary)}>
+            <LibraryIcon /> 从资料库添加
+          </DropdownMenuItem>
+        )}
         {allowProjectSwitch && (
           <DropdownMenuSub
             onOpenChange={(open) => {
