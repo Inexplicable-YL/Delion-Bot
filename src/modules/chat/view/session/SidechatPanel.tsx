@@ -243,6 +243,7 @@ export function SidechatPanel({
             model={parent.model}
             modelUnavailable={parent.modelUnavailable}
             notice={error}
+            projectId={parent.projectId}
             onAddAttachmentView={(staged) =>
               setAttachments((current) =>
                 current.some((item) => item.id === staged.id) ? current : [...current, staged],

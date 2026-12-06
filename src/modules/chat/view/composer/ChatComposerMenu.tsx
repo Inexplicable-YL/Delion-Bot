@@ -6,7 +6,6 @@ import {
   CloudIcon,
   CodeBracketIcon,
   DocumentPlusIcon,
-  DocumentTextIcon,
   FolderIcon,
   FolderPlusIcon,
   GlobeAltIcon,
@@ -30,12 +29,13 @@ import {
 } from '../../../../ui/DropdownMenu';
 import { IconButton } from '../../../../ui/IconButton';
 import { Input } from '../../../../ui/Input';
-import type { WebSearchEntrySummary } from '../../../../core/protocol/capabilities';
+import type { SkillView, WebSearchEntrySummary } from '../../../../core/protocol/capabilities';
 import type { PermissionMode } from '../../../../core/protocol/agent';
 import { ConnectorAppIcon, type ConnectorApp } from '../../../connectors/view';
 import { useWorkspaceStore, workspaceClient } from '../../../workspace/view';
 import { useChatTabSource } from '../ChatSource';
 import { capabilitiesClient } from '../client';
+import { SkillIcon } from './SkillIcon';
 import { errorMessage } from '../../../../core/protocol/contract';
 import { showToast } from '../../../../ui/Toast';
 
@@ -118,10 +118,10 @@ export function ChatComposerMenu({
     queryFn: () => capabilitiesClient.listSkills(),
     enabled: skillsOpen && Boolean(window.delionBot),
   });
-  const visibleSkills = new Map<string, string>();
+  const visibleSkills = new Map<string, SkillView>();
   for (const skill of skills ?? []) {
     if (skill.enabled && (!skill.group || skill.group.id === projectId))
-      visibleSkills.set(skill.name, skill.description);
+      visibleSkills.set(skill.name, skill);
   }
   const { defer, onCloseAutoFocus } = useAfterMenuClose();
   const selectProject = (nextProjectId: string | null) => {
@@ -295,14 +295,14 @@ export function ChatComposerMenu({
           <DropdownMenuSubContent className="w-56 rounded-panel">
             <div className="max-h-56 overflow-y-auto">
               {visibleSkills.size ? (
-                Array.from(visibleSkills, ([name, description]) => (
+                Array.from(visibleSkills.values(), (skill) => (
                   <DropdownMenuItem
-                    key={name}
-                    onSelect={() => defer(() => onSkill(name))}
-                    title={description}
+                    key={skill.name}
+                    onSelect={() => defer(() => onSkill(skill.name))}
+                    title={skill.description}
                   >
-                    <DocumentTextIcon />
-                    <span className="truncate">{name}</span>
+                    <SkillIcon skill={skill} />
+                    <span className="truncate">{skill.name}</span>
                   </DropdownMenuItem>
                 ))
               ) : (

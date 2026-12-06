@@ -34,6 +34,8 @@ import { codeHighlightStyle, markdownHighlightStyle } from '../../../document/vi
 import type { ChatReference } from './drafts';
 import { matchReferenceTokens } from './reference-tokens';
 import { matchConnectorPrompts } from './connector-tokens';
+import { matchSkillPrompts, type SkillOption } from './skill-tokens';
+import { builtinSkillIcon, skillTokenMarkClass } from './SkillIcon';
 import { composerLinks, type ComposerLink } from './composer-links';
 import { ComposerLinkMenu } from './ComposerLinkMenu';
 import { WebLinkIcon } from '../thread/WebLinkIcon';
@@ -68,12 +70,17 @@ export type ComposerEditorHandle = {
   selectionStart: () => number;
 };
 
-type ReferenceOptions = { files: ChatReference[]; connectors: readonly ConnectorApp[] };
+type ReferenceOptions = {
+  files: ChatReference[];
+  connectors: readonly ConnectorApp[];
+  skills: readonly SkillOption[];
+};
 
 const noConnectors: readonly ConnectorApp[] = [];
+const noSkills: readonly SkillOption[] = [];
 const setReferenceOptions = StateEffect.define<ReferenceOptions>();
 const referenceField = StateField.define<ReferenceOptions>({
-  create: () => ({ files: [], connectors: noConnectors }),
+  create: () => ({ files: [], connectors: noConnectors, skills: noSkills }),
   update: (value, tr) => {
     for (const effect of tr.effects) if (effect.is(setReferenceOptions)) return effect.value;
     return value;
@@ -138,13 +145,7 @@ class ConnectorWidget extends WidgetType {
   }
 
   toDOM() {
-    const chip = document.createElement('span');
-    chip.className =
-      'delion-connector-token me-1 inline-flex items-center gap-1 align-top font-semibold select-none';
-    chip.title = `${this.app.name} 连接器`;
-    chip.dataset.connectorName = this.app.name;
-    chip.setAttribute('role', 'img');
-    chip.setAttribute('aria-label', chip.title);
+    const chip = promptTokenChip(this.app.name, `${this.app.name} 连接器`);
     const image = document.createElement('img');
     image.className = 'size-4.5 shrink-0 object-contain';
     image.alt = '';
@@ -153,6 +154,41 @@ class ConnectorWidget extends WidgetType {
     chip.append(image);
     return chip;
   }
+}
+
+class SkillWidget extends WidgetType {
+  constructor(readonly skill: SkillOption) {
+    super();
+  }
+
+  eq(other: SkillWidget) {
+    return this.skill.name === other.skill.name && this.skill.origin === other.skill.origin;
+  }
+
+  toDOM() {
+    const chip = promptTokenChip(this.skill.name, `${this.skill.name} 技能`);
+    const mark = document.createElement('span');
+    mark.className = skillTokenMarkClass;
+    const icon = builtinSkillIcon(this.skill, 'size-3');
+    if (icon) mark.innerHTML = renderToStaticMarkup(icon);
+    else {
+      mark.classList.add('delion-skill-initial');
+      mark.dataset.initial = this.skill.name.charAt(0).toUpperCase();
+    }
+    chip.append(mark);
+    return chip;
+  }
+}
+
+function promptTokenChip(label: string, title: string) {
+  const chip = document.createElement('span');
+  chip.className =
+    'delion-prompt-token me-1 inline-flex items-center gap-1 align-top font-semibold select-none';
+  chip.title = title;
+  chip.dataset.tokenLabel = label;
+  chip.setAttribute('role', 'img');
+  chip.setAttribute('aria-label', title);
+  return chip;
 }
 
 const atomicReference = Decoration.mark({});
@@ -189,9 +225,13 @@ function referenceDecorations(view: EditorView): {
   for (const { from, to, app } of connectors) {
     ranges.push(Decoration.replace({ widget: new ConnectorWidget(app) }).range(from, to));
   }
+  const skills = matchSkillPrompts(source, options.skills);
+  for (const { from, to, skill } of skills) {
+    ranges.push(Decoration.replace({ widget: new SkillWidget(skill) }).range(from, to));
+  }
   const taken: [number, number][] = [
     ...references.map(({ start, end }): [number, number] => [start, end]),
-    ...connectors.map(({ from, to }): [number, number] => [from, to]),
+    ...[...connectors, ...skills].map(({ from, to }): [number, number] => [from, to]),
   ];
   const links = composerLinks(view.state, taken);
   const hidden: [number, number][] = [];
@@ -269,8 +309,9 @@ const composerTheme = EditorView.theme({
   },
   '.cm-content': { caretColor: 'inherit', padding: '0' },
   '.cm-line': { padding: '0' },
-  '.delion-connector-token::after': { content: 'attr(data-connector-name)' },
-  '.delion-connector-token::selection, .delion-connector-token img::selection': {
+  '.delion-prompt-token::after': { content: 'attr(data-token-label)' },
+  '.delion-skill-initial::after': { content: 'attr(data-initial)' },
+  '.delion-prompt-token::selection, .delion-prompt-token *::selection': {
     backgroundColor: 'transparent',
     color: 'inherit',
   },
@@ -315,6 +356,7 @@ export function ComposerEditor({
   className,
   referenceOptions,
   connectorApps = noConnectors,
+  skills = noSkills,
 }: {
   value: string;
   onChange: (text: string) => void;
@@ -329,6 +371,7 @@ export function ComposerEditor({
   className?: string;
   referenceOptions: ChatReference[];
   connectorApps?: readonly ConnectorApp[];
+  skills?: readonly SkillOption[];
 }) {
   const view = useRef<EditorView | null>(null);
   const [linkTarget, setLinkTarget] = useState<LinkTarget | null>(null);
@@ -470,9 +513,17 @@ export function ComposerEditor({
     if (!current.compositionStarted && value !== current.state.doc.toString())
       current.dispatch({ changes: { from: 0, to: current.state.doc.length, insert: value } });
     const options = current.state.field(referenceField);
-    if (options.files !== referenceOptions || options.connectors !== connectorApps)
+    if (
+      options.files !== referenceOptions ||
+      options.connectors !== connectorApps ||
+      options.skills !== skills
+    )
       current.dispatch({
-        effects: setReferenceOptions.of({ files: referenceOptions, connectors: connectorApps }),
+        effects: setReferenceOptions.of({
+          files: referenceOptions,
+          connectors: connectorApps,
+          skills,
+        }),
       });
     const content = current.contentDOM;
     content.setAttribute('role', 'combobox');

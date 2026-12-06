@@ -215,6 +215,7 @@ function ChatComposerArea({
         busy={chatState.busy}
         configured={Boolean(chat?.configured)}
         context={context}
+        projectId={projectId}
         effort={chat?.effort ?? null}
         effortLevels={chat?.effortLevels ?? []}
         model={chat?.model ?? ''}

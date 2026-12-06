@@ -79,6 +79,7 @@ import { ComposerEditor, type ComposerEditorHandle } from './ComposerEditor';
 import { ImageViewer } from '../reply/ReplyImageViewer';
 import { chatMediaUrl } from '../reply/reply-images';
 import { connectorPrompt } from './connector-tokens';
+import { skillPrompt } from './skill-tokens';
 import {
   fetchChatMediaPreview,
   getChatMediaPreview,
@@ -253,6 +254,7 @@ export function ChatComposer({
   onDismissNotice,
   hero = false,
   context = null,
+  projectId = null,
   onSelectProject,
   projectSwitching = false,
   hideAgentActions = false,
@@ -273,6 +275,7 @@ export function ChatComposer({
   onPermissionMode?: (mode: PermissionMode) => void;
   sidechat?: boolean;
   context?: ComposerContext | null;
+  projectId?: string | null;
   onSelectProject?: (projectId: string | null) => void;
   projectSwitching?: boolean;
   hideAgentActions?: boolean;
@@ -516,12 +519,15 @@ export function ChatComposer({
     editorRef.current?.focus();
   };
 
-  const insertConnector = (app: ConnectorApp) => {
+  const insertPromptToken = (prompt: string) => {
     const caret = editorRef.current?.selectionStart() ?? value.length;
     const prefix = caret > 0 && !/\s/.test(value[caret - 1]!) ? ' ' : '';
-    if (!connectorProvider) return;
-    editorRef.current?.insertAt(caret, `${prefix}${connectorPrompt(app, connectorProvider)} `);
+    editorRef.current?.insertAt(caret, `${prefix}${prompt} `);
     editorRef.current?.focus();
+  };
+
+  const insertConnector = (app: ConnectorApp) => {
+    if (connectorProvider) insertPromptToken(connectorPrompt(app, connectorProvider));
   };
 
   const appendPrompt = (prompt: string) => {
@@ -767,13 +773,14 @@ export function ChatComposer({
           placeholderText={sidechat ? '顺便问一句…' : '有什么可以帮你？'}
           referenceOptions={referenceOptions}
           connectorApps={connectorCatalog.data}
+          skills={skills}
           value={value}
         />
         <ChatComposerMenu
           className={expanded ? '' : '-order-1 @max-sm:order-none'}
           size={embedded ? 'md' : 'lg'}
           allowProjectSwitch={hero}
-          projectId={context?.projectId ?? null}
+          projectId={projectId}
           onSelectProject={onSelectProject}
           projectSwitching={projectSwitching}
           connectors={availableConnectors}
@@ -781,7 +788,7 @@ export function ChatComposer({
           connectorsLoading={connectorsLoading}
           onConnector={insertConnector}
           onReference={insertMention}
-          onSkill={(name) => appendPrompt(`请使用 ${name} 技能。`)}
+          onSkill={(name) => insertPromptToken(skillPrompt(name))}
           onUpload={() => fileInputRef.current?.click()}
           searchEntries={searchEntries}
           searchFailed={searchFailed}

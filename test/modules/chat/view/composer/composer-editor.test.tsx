@@ -8,6 +8,9 @@ import {
   ComposerEditor,
   type ComposerEditorHandle,
 } from '../../../../../src/modules/chat/view/composer/ComposerEditor';
+import { connectorPrompt } from '../../../../../src/modules/chat/view/composer/connector-tokens';
+import { skillPrompt } from '../../../../../src/modules/chat/view/composer/skill-tokens';
+import type { ConnectorApp } from '../../../../../src/modules/connectors/view';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -33,10 +36,14 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+const gmail: ConnectorApp = { slug: 'gmail', name: 'Gmail', logo: 'data:image/png;base64,' };
+
 function Harness({ initial, onChange }: { initial: string; onChange: (text: string) => void }) {
   const [value, setValue] = useState(initial);
   return (
     <ComposerEditor
+      connectorApps={[gmail]}
+      skills={[{ name: 'pdf', origin: 'user' }]}
       handleRef={createRef<ComposerEditorHandle>()}
       menu={{ onKey: () => false }}
       onCaret={() => {}}
@@ -67,6 +74,19 @@ it('退格一次删除整个 @ 文件引用', async () => {
   });
   expect(view.state.doc.toString()).toBe('看 ');
   expect(onChange).toHaveBeenLastCalledWith('看 ');
+});
+
+it.each([
+  ['连接器', connectorPrompt(gmail, 'composio')],
+  ['技能', skillPrompt('pdf')],
+])('退格一次删除整个%s标记', async (_, prompt) => {
+  const view = await renderEditor(`看 ${prompt}`);
+  expect(host.querySelector('.cm-content')?.textContent).toBe('看 ');
+  act(() => {
+    view.dispatch({ selection: { anchor: view.state.doc.length } });
+    deleteCharBackward(view);
+  });
+  expect(view.state.doc.toString()).toBe('看 ');
 });
 
 it('输入的网页链接显示为带图标的引用，且可以逐字删除', async () => {
