@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '../../../ui/Button';
 import { useDismissOnOutsidePointer } from '../../../ui/use-dismiss-on-outside-pointer';
 import { CollapseChevron } from '../../../ui/Collapse';
+import { SidebarCreateButton } from '../../../ui/SidebarSection';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/Tooltip';
 import {
   ArchiveBoxIcon as Archive,
@@ -560,12 +561,7 @@ export function ProjectSessionNav({
               );
             })}
           {!projectList.collapsed && listedProjects.length === 0 && (
-            <button className={navRow(false)} onClick={onNewProject} type="button">
-              <span className="grid size-5 shrink-0 place-items-center">
-                <Plus className="size-4" />
-              </span>
-              新项目
-            </button>
+            <SidebarCreateButton onClick={onNewProject}>新项目</SidebarCreateButton>
           )}
         </section>
         <section

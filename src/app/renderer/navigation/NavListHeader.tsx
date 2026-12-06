@@ -6,8 +6,7 @@ import {
   EllipsisHorizontalIcon as MoreHorizontal,
   PlusIcon as Plus,
 } from '@heroicons/react/24/outline';
-import { CollapseChevron } from '../../../ui/Collapse';
-import { cn } from '../../../ui/cn';
+import { SidebarSectionHeader } from '../../../ui/SidebarSection';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,7 +21,6 @@ import {
 } from '../../../ui/DropdownMenu';
 import { IconButton } from '../../../ui/IconButton';
 import type { NavListPreference } from '../shell/preferences';
-import { rowEndInset } from './nav-styles';
 
 export type NavListOptions<T> = ReadonlyArray<readonly [T, string]>;
 
@@ -63,64 +61,53 @@ export function NavListHeader<Sort extends string>({
 }) {
   const open = !preference.collapsed;
   return (
-    <div className={cn('flex min-h-control-xs shrink-0 items-center gap-1 pb-1 pl-2', rowEndInset)}>
-      <button
-        aria-expanded={open}
-        className="flex min-w-0 items-center gap-1 rounded-chip text-ui-subhead text-ink-2 hover:text-ink"
-        id={titleId}
-        onClick={() => onChange({ collapsed: open })}
-        type="button"
-      >
-        {title}
-        <CollapseChevron
-          className={cn(
-            'size-3.5',
-            open && 'invisible group-hover/list:visible group-focus-within/list:visible',
-          )}
-          open={open}
-        />
-      </button>
-      <div className="flex-1" />
-      <div className="invisible flex shrink-0 items-center gap-0.5 group-hover/list:visible group-focus-within/list:visible has-[[data-state=open]]:visible max-md:visible touch:visible">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <IconButton size="sm" aria-label={`${title}显示选项`} title="显示选项">
-              <MoreHorizontal />
+    <SidebarSectionHeader
+      title={title}
+      titleId={titleId}
+      open={open}
+      onOpenChange={(next) => onChange({ collapsed: !next })}
+      action={
+        <>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton size="sm" aria-label={`${title}显示选项`} title="显示选项">
+                <MoreHorizontal />
+              </IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" side="right" className="min-w-64">
+              <OptionMenu
+                icon={<ArrowsUpDown />}
+                label={sortLabel}
+                options={sortOptions}
+                value={preference.sort}
+                onChange={(sort) => onChange({ sort })}
+              />
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel>显示</DropdownMenuLabel>
+              <OptionMenu
+                icon={<Archive />}
+                label="状态"
+                options={statusOptions}
+                value={preference.status}
+                onChange={(status) => onChange({ status })}
+              />
+              <OptionMenu
+                icon={<Clock />}
+                label="最后活动"
+                options={activityOptions}
+                value={preference.activityDays}
+                onChange={(activityDays) => onChange({ activityDays })}
+              />
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {onCreate && (
+            <IconButton size="sm" aria-label={createLabel} onClick={onCreate} title={createLabel}>
+              <Plus />
             </IconButton>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" side="right" className="min-w-64">
-            <OptionMenu
-              icon={<ArrowsUpDown />}
-              label={sortLabel}
-              options={sortOptions}
-              value={preference.sort}
-              onChange={(sort) => onChange({ sort })}
-            />
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>显示</DropdownMenuLabel>
-            <OptionMenu
-              icon={<Archive />}
-              label="状态"
-              options={statusOptions}
-              value={preference.status}
-              onChange={(status) => onChange({ status })}
-            />
-            <OptionMenu
-              icon={<Clock />}
-              label="最后活动"
-              options={activityOptions}
-              value={preference.activityDays}
-              onChange={(activityDays) => onChange({ activityDays })}
-            />
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {onCreate && (
-          <IconButton size="sm" aria-label={createLabel} onClick={onCreate} title={createLabel}>
-            <Plus />
-          </IconButton>
-        )}
-      </div>
-    </div>
+          )}
+        </>
+      }
+    />
   );
 }
 

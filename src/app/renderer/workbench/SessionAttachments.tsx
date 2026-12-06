@@ -5,14 +5,13 @@ import {
   Bars3BottomRightIcon,
   ChatBubbleLeftIcon,
   EllipsisHorizontalIcon,
-  PaperClipIcon,
+  PlusIcon,
 } from '@heroicons/react/24/outline';
 import { addChatUploadToDraft, chatClient } from '../../../modules/chat/view';
 import { localPathsOf, workspaceClient } from '../../../modules/workspace/view';
 import { errorMessage } from '../../../core/protocol/contract';
 import { Explorer } from '../../../ui/Explorer';
 import { ErrorText } from '../../../ui/Alert';
-import { Button } from '../../../ui/Button';
 import { cn } from '../../../ui/cn';
 import {
   DropdownMenu,
@@ -21,7 +20,7 @@ import {
   DropdownMenuTrigger,
 } from '../../../ui/DropdownMenu';
 import { IconButton } from '../../../ui/IconButton';
-import { SidebarSection } from '../../../ui/SidebarSection';
+import { SidebarCreateButton, SidebarSection } from '../../../ui/SidebarSection';
 import { showToast } from '../../../ui/Toast';
 import { useLocalReferenceFiles } from '../navigation/remote-references';
 
@@ -80,17 +79,58 @@ export function SessionAttachments({
       showToast({ variant: 'error', title: '添加附件失败', description: errorMessage(error) }),
   });
   const term = query.trim().toLocaleLowerCase();
+  const hasAttachments = (files.data?.length ?? 0) > 0;
   const items = (files.data ?? [])
     .filter((file) => file.name.toLocaleLowerCase().includes(term))
     .map((file) => ({ id: file.path ?? file.id, name: file.name, parentId: null, readOnly: true }));
 
   return (
-    <SidebarSection headerClassName="px-1 pt-1" title="附件">
+    <SidebarSection
+      headerClassName="mx-1"
+      title="附件"
+      className={cn(dragging && 'bg-accent-tint')}
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+        setDragging(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDrop={(event) => {
+        if (!event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setDragging(false);
+        const paths = localPathsOf(Array.from(event.dataTransfer.files));
+        if (paths.length) upload.mutate(paths);
+      }}
+      action={
+        hasAttachments && (
+          <IconButton
+            aria-label="上传附件"
+            onClick={() => upload.mutate(undefined)}
+            size="sm"
+            title="上传附件"
+          >
+            <PlusIcon />
+          </IconButton>
+        )
+      }
+    >
       {files.isError && <ErrorText className="px-3 py-1">{errorMessage(files.error)}</ErrorText>}
       {files.isLoading && (
         <p className="px-3 py-1 text-ui-subhead text-ink-2" role="status">
           正在读取附件…
         </p>
+      )}
+      {!files.isLoading && !hasAttachments && (
+        <div className="px-1">
+          <SidebarCreateButton aria-label="上传附件" onClick={() => upload.mutate(undefined)}>
+            上传附件
+          </SidebarCreateButton>
+        </div>
       )}
       {items.length > 0 && (
         <Explorer
@@ -104,7 +144,7 @@ export function SessionAttachments({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
                 <DropdownMenuItem
-                  disabled={addToChat.isPending || upload.isPending}
+                  disabled={addToChat.isPending}
                   onSelect={() => addToChat.mutate(item.id)}
                 >
                   <ChatBubbleLeftIcon />
@@ -142,43 +182,6 @@ export function SessionAttachments({
           sortItems
         />
       )}
-      <div
-        className="grid px-1 pb-1"
-        onDragOver={(event) => {
-          if (!event.dataTransfer.types.includes('Files')) return;
-          event.preventDefault();
-          event.dataTransfer.dropEffect = upload.isPending ? 'none' : 'copy';
-          setDragging(!upload.isPending);
-        }}
-        onDragLeave={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
-        }}
-        onDrop={(event) => {
-          if (!event.dataTransfer.types.includes('Files')) return;
-          event.preventDefault();
-          event.stopPropagation();
-          setDragging(false);
-          if (upload.isPending) return;
-          const paths = localPathsOf(Array.from(event.dataTransfer.files));
-          if (paths.length) upload.mutate(paths);
-        }}
-      >
-        <Button
-          aria-label="上传附件"
-          aria-busy={upload.isPending}
-          className={cn(
-            'h-workbench-upload justify-start rounded-control border border-dashed border-line-strong text-ui-body',
-            dragging && 'border-accent-ink bg-accent-tint text-ink',
-          )}
-          disabled={upload.isPending}
-          onClick={() => upload.mutate(undefined)}
-          size="sm"
-          variant="ghost"
-        >
-          <PaperClipIcon />
-          {upload.isPending ? '正在上传附件…' : '上传附件'}
-        </Button>
-      </div>
     </SidebarSection>
   );
 }

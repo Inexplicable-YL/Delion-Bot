@@ -30,13 +30,13 @@ const sources: Array<{ id: LibrarySourceFilter; label: string; icon: OutlineIcon
 ];
 
 const rowClass =
-  'flex min-w-0 items-center rounded-control px-2 text-left text-ui-body transition-colors duration-base touch:min-h-row-regular';
+  'flex min-h-row-compact min-w-0 items-center rounded-control px-2 text-left text-ui-body transition-colors duration-base touch:min-h-row-regular';
 const idleRow = 'text-ink-2 hover:bg-hover hover:text-ink';
 
 function FileRow({ item, onOpen }: { item: LibraryItem; onOpen: (item: LibraryItem) => void }) {
   return (
     <button
-      className={cn(rowClass, idleRow, 'h-control-sm gap-2.5')}
+      className={cn(rowClass, idleRow, 'gap-2.5')}
       onClick={() => onOpen(item)}
       title={`${item.name} · ${item.sessionTitle}`}
       type="button"
@@ -93,7 +93,7 @@ export function LibrarySidebar({
           新建笔记
         </button>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden px-2 pb-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overflow-x-hidden px-2 pb-3">
         <nav aria-label="资料来源" className="grid gap-px">
           {sources.map(({ id, label, icon: Icon }) => {
             const active = source === id;
@@ -102,11 +102,7 @@ export function LibrarySidebar({
             return (
               <button
                 aria-current={active ? 'page' : undefined}
-                className={cn(
-                  rowClass,
-                  'h-control-sm gap-2.5',
-                  active ? 'bg-selected text-ink' : idleRow,
-                )}
+                className={cn(rowClass, 'gap-2.5', active ? 'bg-selected text-ink' : idleRow)}
                 key={id}
                 onClick={() => onSourceChange(id)}
                 type="button"
@@ -141,7 +137,7 @@ export function LibrarySidebar({
               {items.length > RECENT_COLLAPSED && (
                 <button
                   aria-expanded={expanded}
-                  className={cn(rowClass, idleRow, 'h-control-sm gap-2.5')}
+                  className={cn(rowClass, idleRow, 'gap-2.5')}
                   onClick={() => setExpanded(!expanded)}
                   type="button"
                 >

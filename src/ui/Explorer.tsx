@@ -184,12 +184,14 @@ export function Explorer({
     focus: null as number | null,
   }));
   const measureGeometry = (tree: HTMLDivElement, scroller: HTMLElement) => {
-    const token = getComputedStyle(tree).getPropertyValue('--spacing').trim();
+    const token = getComputedStyle(tree)
+      .getPropertyValue(comfortable ? '--spacing-row-compact' : '--spacing')
+      .trim();
     const spacing = Number.parseFloat(token);
     const unit = token.endsWith('rem')
       ? Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
       : 1;
-    if (Number.isFinite(spacing)) setRowHeight(spacing * unit * (comfortable ? 8 : 7));
+    if (Number.isFinite(spacing)) setRowHeight(spacing * unit * (comfortable ? 1 : 7));
     setScrollMargin(
       tree.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop,
     );
@@ -456,7 +458,7 @@ export function Explorer({
         role="tree"
         aria-label={label}
         aria-multiselectable
-        className="grid min-w-0 w-full content-start gap-0 p-1"
+        className={cn('grid min-w-0 w-full content-start gap-0', comfortable ? 'px-1 pb-1' : 'p-1')}
         style={
           virtualized
             ? {
@@ -486,7 +488,12 @@ export function Explorer({
         }}
       >
         {pending && visible.length === 0 && pendingAt && (
-          <PendingRow key="pending" pending={pending} level={pendingAt.level} />
+          <PendingRow
+            key="pending"
+            pending={pending}
+            level={pendingAt.level}
+            comfortable={comfortable}
+          />
         )}
         {rendered.map(({ item, level, index, start }) => {
           const branch = Boolean(item.container || children.has(item.id));
@@ -516,7 +523,7 @@ export function Explorer({
               }
             >
               {pending && pendingAt?.index === index && (
-                <PendingRow pending={pending} level={pendingAt.level} />
+                <PendingRow pending={pending} level={pendingAt.level} comfortable={comfortable} />
               )}
               <div
                 role="treeitem"
@@ -565,7 +572,7 @@ export function Explorer({
                 className={cn(
                   'group isolate relative flex min-w-0 cursor-default items-center pr-1 text-ui-body outline-none before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:bottom-px before:-z-10 before:transition-colors focus-visible:ring-2 focus-visible:ring-accent',
                   comfortable
-                    ? 'h-8 gap-2 rounded-control before:rounded-control'
+                    ? 'h-row-compact gap-2.5 rounded-control before:rounded-control'
                     : 'h-7 gap-1.5 rounded-chip before:rounded-chip',
                   isSelected(item.id)
                     ? 'before:bg-selected text-ink'
@@ -650,7 +657,7 @@ export function Explorer({
                 )}
               </div>
               {pending && pendingAt?.index === visible.length && index === visible.length - 1 && (
-                <PendingRow pending={pending} level={pendingAt.level} />
+                <PendingRow pending={pending} level={pendingAt.level} comfortable={comfortable} />
               )}
             </div>
           );
@@ -660,7 +667,15 @@ export function Explorer({
   );
 }
 
-function PendingRow({ pending, level }: { pending: ExplorerPending; level: number }) {
+function PendingRow({
+  pending,
+  level,
+  comfortable,
+}: {
+  pending: ExplorerPending;
+  level: number;
+  comfortable: boolean;
+}) {
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
@@ -682,11 +697,16 @@ function PendingRow({ pending, level }: { pending: ExplorerPending; level: numbe
   const Icon = pending.kind === 'folder' ? Folder : FileText;
   return (
     <div
-      className="relative grid min-w-0 gap-0.5 py-0.5 pr-1"
+      className="relative grid min-w-0 gap-0.5 pr-1"
       style={{ paddingLeft: `calc(var(--spacing) * ${2 + (level - 1) * 4})` }}
     >
-      <div className="flex min-w-0 items-center gap-1.5">
-        <Icon className="size-4 shrink-0 text-ink-2" />
+      <div
+        className={cn(
+          'flex min-w-0 items-center',
+          comfortable ? 'h-row-compact gap-2.5' : 'h-7 gap-1.5',
+        )}
+      >
+        <Icon className={cn('shrink-0 text-ink-2', comfortable ? 'size-5' : 'size-4')} />
         <input
           autoFocus
           aria-label={pending.kind === 'folder' ? '新文件夹名称' : '新文件名称'}

@@ -17,14 +17,14 @@ import {
   ProjectTimeline,
   reviewedProjectPath,
 } from '../../../modules/review/view';
-import type { WorkspaceEntry } from '../../../modules/workspace/contract';
+import { hiddenWorkspaceNames, type WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { Button } from '../../../ui/Button';
 import { PanelHeader } from '../../../ui/PanelHeader';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { SearchInput } from '../../../ui/SearchInput';
 import { SidebarIcon } from '../../../ui/SidebarIcon';
-import { SidebarSection } from '../../../ui/SidebarSection';
+import { SidebarCreateButton, SidebarSection } from '../../../ui/SidebarSection';
 import { Resizer } from '../../../ui/Resizer';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/Tooltip';
 import {
@@ -142,6 +142,10 @@ export function WorkbenchExplorer({
   const root = entries.find((e) => e.id === rootId);
   const title = projectId ? (root?.name ?? '项目与文件夹') : (share?.title ?? '新对话');
   const remoteRoot = Boolean(root?.remoteId);
+  const fileRoot = share?.rootId ?? rootId;
+  const hasFiles = (share?.entries ?? entries).some(
+    (entry) => entry.parentId === fileRoot && !hiddenWorkspaceNames.has(entry.name),
+  );
   const connections = useRemoteConnections();
   const activity = useRemoteActivity((s) => s.byProject);
   const selected = useTreeState((s) => s.selected);
@@ -405,48 +409,6 @@ export function WorkbenchExplorer({
                   </Button>
                 </>
               )}
-              {!showChanges && !remoteRoot && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      aria-label="新建"
-                      className="hover:bg-hover-strong"
-                      size="icon-xs"
-                      title="新建"
-                      variant="ghost"
-                    >
-                      <Plus />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent
-                    align="end"
-                    onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}
-                  >
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        const parentId = container();
-                        afterMenuClose.defer(() => startCreate('file', parentId));
-                      }}
-                    >
-                      <FilePlus2 />
-                      新建文件
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        const parentId = container();
-                        afterMenuClose.defer(() => startCreate('folder', parentId));
-                      }}
-                    >
-                      <FolderPlus />
-                      新建文件夹
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => importFromDialog(container())}>
-                      <FileInput />
-                      导入本地文件
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
               {!showChanges && (
                 <Button
                   aria-label="全部收起"
@@ -490,7 +452,7 @@ export function WorkbenchExplorer({
             <div className="flex min-h-0 flex-1 flex-col" hidden={showChanges}>
               <SearchInput
                 aria-label={filterLabel}
-                className="mx-2 mb-1"
+                className="mx-2 mb-3"
                 onChange={(e) => useTreeState.getState().setQuery(e.target.value)}
                 placeholder={`${filterLabel}…`}
                 value={query}
@@ -530,9 +492,52 @@ export function WorkbenchExplorer({
                   />
                 )}
                 <SidebarSection
-                  className="flex-1"
-                  headerClassName="px-1 pt-1"
+                  className={cn(
+                    'flex-1',
+                    sessionId && share && 'mt-5',
+                    !share && '[&_[role=tree]]:pt-0',
+                  )}
+                  headerClassName={cn('mx-1', !share && 'min-h-6 pb-0')}
                   title="文件"
+                  action={
+                    !remoteRoot &&
+                    hasFiles && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <IconButton size="sm" aria-label="新建" title="新建">
+                            <Plus />
+                          </IconButton>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="end"
+                          onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}
+                        >
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              const parentId = container();
+                              afterMenuClose.defer(() => startCreate('file', parentId));
+                            }}
+                          >
+                            <FilePlus2 />
+                            新建文件
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              const parentId = container();
+                              afterMenuClose.defer(() => startCreate('folder', parentId));
+                            }}
+                          >
+                            <FolderPlus />
+                            新建文件夹
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => importFromDialog(container())}>
+                            <FileInput />
+                            导入本地文件
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )
+                  }
                   onClick={(event) => {
                     if (event.target === event.currentTarget)
                       useTreeState.getState().select(rootId);
@@ -565,6 +570,17 @@ export function WorkbenchExplorer({
                     if (drag.length) move(drag, null);
                   }}
                 >
+                  {visible && !remoteRoot && !hasFiles && !pending && (
+                    <div className="px-1">
+                      <SidebarCreateButton
+                        aria-label="新建文件"
+                        className={cn('min-h-0 touch:min-h-0', share ? 'h-row-compact' : 'h-7')}
+                        onClick={() => startCreate('file', fileRoot)}
+                      >
+                        新建文件
+                      </SidebarCreateButton>
+                    </div>
+                  )}
                   {visible && (
                     <ProjectFileTree
                       comfortable={share !== null}

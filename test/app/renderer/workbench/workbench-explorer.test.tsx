@@ -191,7 +191,7 @@ it('shows only the session share in a chat, never workspace projects', async () 
   expect(treeRow('本地项目')).toBeUndefined();
 });
 
-it.each(['picker', 'drop'])('adds %s uploads to the chat', async (source) => {
+it.each(['picker', 'drop', 'empty'])('adds %s uploads to the chat', async (source) => {
   const sessionId = crypto.randomUUID();
   const folder = `${workspace.directory}/chat-sessions/${sessionId}/uploads`;
   const path = `${folder}/原稿.md`;
@@ -226,14 +226,18 @@ it.each(['picker', 'drop'])('adds %s uploads to the chat', async (source) => {
   const stage = vi.fn((input: { path: string }) => (input.path === path ? staged : oldAttachment));
   api.stageUpload = stage;
   api.localReferenceFiles = vi.fn(() => [
-    {
-      id: oldPath,
-      parentId: folder,
-      path: oldPath,
-      name: '已有附件.md',
-      kind: 'file',
-      updatedAt: at,
-    },
+    ...(source === 'empty'
+      ? []
+      : [
+          {
+            id: oldPath,
+            parentId: folder,
+            path: oldPath,
+            name: '已有附件.md',
+            kind: 'file',
+            updatedAt: at,
+          },
+        ]),
     ...(upload.mock.calls.length
       ? [{ id: path, parentId: folder, path, name: '原稿.md', kind: 'file', updatedAt: at }]
       : []),
@@ -255,8 +259,11 @@ it.each(['picker', 'drop'])('adds %s uploads to the chat', async (source) => {
     '附件',
     '文件',
   ]);
+  await vi.waitFor(() => {
+    expect(container.querySelector('button[aria-label="上传附件"]')).toBeTruthy();
+  });
   const button = container.querySelector<HTMLButtonElement>('button[aria-label="上传附件"]')!;
-  if (source === 'picker') {
+  if (source !== 'drop') {
     await act(async () => button.click());
     expect(upload).toHaveBeenCalledWith({ sessionId, paths: undefined });
   } else {
@@ -295,6 +302,10 @@ it.each(['picker', 'drop'])('adds %s uploads to the chat', async (source) => {
   expect(download).toHaveBeenCalledWith(path);
   await act(async () => (treeRow('原稿.md') as HTMLElement).click());
   expect(useWorkbenchLayout.getState().root).toMatchObject({ active: `document:${path}` });
+  if (source === 'empty') {
+    useChatDrafts.getState().setAttachments(sessionId, []);
+    return;
+  }
   await chooseAction('添加到对话', '已有附件.md');
   await vi.waitFor(() => {
     expect(stage).toHaveBeenLastCalledWith({ sessionId, path: oldPath });
@@ -311,30 +322,40 @@ function type(input: HTMLInputElement, value: string) {
 const key = (input: HTMLInputElement, name: string) =>
   input.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
 
-it('creates files inline: double-click shows a name row, Enter submits, no dialog', async () => {
-  const created: WorkspaceEntry = {
-    ...localProject,
-    id: 'D:/delion/workspace/本地项目/a/b.md',
-    name: 'b.md',
-    kind: 'file',
-  };
-  const create = vi.fn(async () => created);
-  api.create = create;
-  api.state = async () => workspace;
-  window.delionBot = desktop;
-  const { onAction, onCreated } = await render(localProject.id);
-  expect(newButton()).toBeTruthy();
-
-  await act(async () => blank().dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
-  expect(onAction).not.toHaveBeenCalled();
-  const input = nameInput()!;
-  expect(document.activeElement).toBe(input);
-  await act(async () => type(input, 'a/b.md'));
-  await act(async () => key(input, 'Enter'));
-  expect(create).toHaveBeenCalledWith({ name: 'a/b.md', parentId: localProject.id, kind: 'file' });
-  expect(onCreated).toHaveBeenCalledWith(created);
-  expect(nameInput()).toBeNull();
-});
+it.each(['empty action', 'double-click'])(
+  'creates files inline from %s and submits with Enter',
+  async (source) => {
+    const created: WorkspaceEntry = {
+      ...localProject,
+      id: 'D:/delion/workspace/本地项目/a/b.md',
+      name: 'b.md',
+      kind: 'file',
+    };
+    const create = vi.fn(async () => created);
+    api.create = create;
+    api.state = async () => workspace;
+    window.delionBot = desktop;
+    const { onAction, onCreated } = await render(localProject.id);
+    const createButton = container.querySelector<HTMLButtonElement>('[aria-label="新建文件"]')!;
+    expect(createButton).toBeTruthy();
+    await act(async () => {
+      if (source === 'empty action') createButton.click();
+      else blank().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    expect(onAction).not.toHaveBeenCalled();
+    const input = nameInput()!;
+    expect(document.activeElement).toBe(input);
+    await act(async () => type(input, 'a/b.md'));
+    await act(async () => key(input, 'Enter'));
+    expect(create).toHaveBeenCalledWith({
+      name: 'a/b.md',
+      parentId: localProject.id,
+      kind: 'file',
+    });
+    expect(onCreated).toHaveBeenCalledWith(created);
+    expect(nameInput()).toBeNull();
+  },
+);
 
 it('falls back to the current project root when the selection belongs to another project', () => {
   useWorkspaceStore.setState({
