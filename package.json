@@ -40,6 +40,7 @@
     "check:deps": "vitest run test/architecture",
     "audit": "node scripts/lint-styles.ts",
     "metrics": "node scripts/refactor-metrics.ts",
+    "reset:data": "node scripts/reset-data.ts",
     "test": "vitest run --passWithNoTests",
     "test:coverage": "vitest run --coverage --passWithNoTests",
     "test:remote": "vitest run --config vitest.remote.config.ts",

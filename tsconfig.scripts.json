@@ -9,6 +9,7 @@
     "scripts/fix-native-permissions.ts",
     "scripts/prepare-runtime.ts",
     "scripts/refactor-metrics.ts",
+    "scripts/reset-data.ts",
     "scripts/remote-smoke.ts",
     "scripts/run-ts-smoke.ts",
     "scripts/runtime-smoke.ts",
