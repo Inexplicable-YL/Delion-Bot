@@ -12,7 +12,7 @@ import { closeSidechat, sidechatBusy } from '../sidechat';
 import { stopSessionCommands, stopSessionTasks } from '../tasks';
 import { live, sessionBranch, type Live } from './live';
 import { COMPACTION_DETAILS, entryTurnId, publish, snapshot } from './projection';
-import { disposeLive, ensureLive, sessionOpening, stopArchivedRun } from './run';
+import { askSession, disposeLive, ensureLive, sessionOpening, stopArchivedRun } from './run';
 import {
   adoptSessionFile,
   archiveProject,
@@ -110,6 +110,7 @@ export async function forkSession(id: string, entryId: string): Promise<Workspac
   if (!meta.file || !existsSync(meta.file)) throw new Error('会话还没有可分支的记录');
   const file = await forkSessionFile(meta.file, sessionCwd(meta.project_id, meta.cwd), entryId);
   const forked = adoptSessionFile(meta, file, '分支：');
+  writePermissionMode(forked, readPermissionMode(id));
   if (meta.project_id === null) {
     const { branch } = sessionBranch(id);
     const end = branch.findIndex((item) => item.id === entryId) + 1;
@@ -283,9 +284,13 @@ export async function runLocalSessionCommand(
         reply = current !== previous ? '上下文已压缩。' : '已取消压缩。';
       } else
         reply =
-          name === 'name'
-            ? `已将对话重命名为「${row(id).title}」。`
-            : '已重新加载 Skills、扩展与 AGENTS.md。';
+          name === 'plan'
+            ? args.trim() === 'off'
+              ? '已切换为请求批准。'
+              : '已进入计划模式。'
+            : name === 'name'
+              ? `已将对话重命名为「${row(id).title}」。`
+              : '已重新加载 Skills、扩展与 AGENTS.md。';
     }
   } catch (error) {
     reply = error instanceof Error ? error.message : String(error);
@@ -303,7 +308,18 @@ export async function runSessionCommand(
     if (entry?.run) throw new Error('请等待当前回答完成');
     if (entry?.session.isCompacting) throw new Error('正在压缩上下文，请稍候');
   };
-  if (name === 'name') {
+  if (name === 'plan') {
+    busy(live.get(id));
+    await setSessionPermissionMode(id, args.trim() === 'off' ? 'approval' : 'plan');
+    if (args.trim() && args.trim() !== 'off')
+      return askSession(id, {
+        text: args.trim(),
+        attachments: [],
+        context: [],
+        sessions: [],
+        comments: [],
+      });
+  } else if (name === 'name') {
     const title = args.trim();
     if (!title) throw new Error('用法：/name 新标题');
     storeTitle(id, title);

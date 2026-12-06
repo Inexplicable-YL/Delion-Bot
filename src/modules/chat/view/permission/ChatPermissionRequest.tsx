@@ -9,6 +9,7 @@ import { IconButton } from '../../../../ui/IconButton';
 import { showToast } from '../../../../ui/Toast';
 import type { PermissionDecision, PermissionRequest } from '../../contract';
 import { chatClient } from '../client';
+import { ChatMarkdown } from '../thread/Markdown';
 
 const optionRow =
   'flex min-h-control-sm w-full min-w-0 items-center gap-2.5 rounded-control px-2 text-left text-ui-body transition-colors duration-fast';
@@ -56,9 +57,10 @@ export function ChatPermissionRequest({
       />
     );
   const grant = request.grant;
+  const planning = request.kind === 'plan';
   const grantScope = grant?.scope === 'project' ? '本项目' : '本会话';
   const options: { label: string; choice: PermissionDecision }[] = [
-    { label: '允许本次', choice: 'once' },
+    { label: planning ? '批准计划' : '允许本次', choice: 'once' },
     ...(grant
       ? [
           {
@@ -75,13 +77,13 @@ export function ChatPermissionRequest({
             : []),
         ]
       : []),
-    { label: note.trim() ? '拒绝并告诉 Agent' : '拒绝', choice: 'deny' },
+    { label: planning ? '继续规划' : note.trim() ? '拒绝并告诉 Agent' : '拒绝', choice: 'deny' },
   ];
   const [primary, ...secondary] = request.fields;
   return (
     <Card asChild className="p-4" variant="surface">
       <section
-        aria-label="权限审批"
+        aria-label={planning ? '计划审核' : '权限审批'}
         className="grid gap-2.5"
         onKeyDown={(event) => {
           const typing = event.target instanceof HTMLInputElement;
@@ -111,7 +113,7 @@ export function ChatPermissionRequest({
           <h3 aria-live="polite" className="min-w-0 flex-1 truncate text-ui-headline text-ink">
             {request.title}
           </h3>
-          {request.fields.length > 0 && (
+          {!planning && request.fields.length > 0 && (
             <IconButton
               aria-controls={`${request.id}-fields`}
               aria-expanded={detailed}
@@ -126,39 +128,45 @@ export function ChatPermissionRequest({
             </IconButton>
           )}
         </div>
-        {primary && (
-          <div className="grid min-w-0 gap-1" id={`${request.id}-fields`}>
-            {detailed ? (
-              <dl className="grid max-h-60 min-w-0 gap-1.5 overflow-y-auto">
-                {request.fields.map(({ label, value }, index) => (
-                  <div key={`${label}:${index}`} className="grid min-w-0 gap-0.5">
-                    <dt className="text-ui-subhead text-ink-2">{label}</dt>
-                    <dd
-                      className="font-mono text-ui-callout wrap-anywhere whitespace-pre-wrap text-ink"
-                      dir="auto"
-                    >
-                      {visible(value)}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            ) : (
-              <>
-                <p
-                  className="line-clamp-8 font-mono text-ui-callout wrap-anywhere whitespace-pre-wrap text-ink"
-                  dir="auto"
-                  title={primary.label}
-                >
-                  {visible(primary.value)}
-                </p>
-                {secondary.length > 0 && (
-                  <p className="line-clamp-3 text-ui-callout wrap-anywhere text-ink-2">
-                    {secondary.map(({ value }) => visible(value)).join(' · ')}
-                  </p>
-                )}
-              </>
-            )}
+        {planning && primary ? (
+          <div className="max-h-60 min-w-0 overflow-y-auto wrap-anywhere">
+            <ChatMarkdown animated={false}>{primary.value}</ChatMarkdown>
           </div>
+        ) : (
+          primary && (
+            <div className="grid min-w-0 gap-1" id={`${request.id}-fields`}>
+              {detailed ? (
+                <dl className="grid max-h-60 min-w-0 gap-1.5 overflow-y-auto">
+                  {request.fields.map(({ label, value }, index) => (
+                    <div key={`${label}:${index}`} className="grid min-w-0 gap-0.5">
+                      <dt className="text-ui-subhead text-ink-2">{label}</dt>
+                      <dd
+                        className="font-mono text-ui-callout wrap-anywhere whitespace-pre-wrap text-ink"
+                        dir="auto"
+                      >
+                        {visible(value)}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : (
+                <>
+                  <p
+                    className="line-clamp-8 font-mono text-ui-callout wrap-anywhere whitespace-pre-wrap text-ink"
+                    dir="auto"
+                    title={primary.label}
+                  >
+                    {visible(primary.value)}
+                  </p>
+                  {secondary.length > 0 && (
+                    <p className="line-clamp-3 text-ui-callout wrap-anywhere text-ink-2">
+                      {secondary.map(({ value }) => visible(value)).join(' · ')}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          )
         )}
         <div className="-mx-2 grid gap-0.5">
           {options.map(({ label, choice }, index) => (
@@ -181,7 +189,7 @@ export function ChatPermissionRequest({
             </button>
           ))}
           <input
-            aria-label="拒绝时告诉 Agent 的说明"
+            aria-label={planning ? '计划修改意见' : '拒绝时告诉 Agent 的说明'}
             className={cn(
               optionRow,
               'bg-transparent pl-7 text-ink outline-none placeholder:text-ink-2 hover:bg-hover focus:bg-selected disabled:opacity-50',
@@ -195,11 +203,11 @@ export function ChatPermissionRequest({
                 decide('deny');
               }
             }}
-            placeholder="或告诉 Agent 换一种做法"
+            placeholder={planning ? '告诉 Agent 如何修改计划' : '或告诉 Agent 换一种做法'}
             value={note}
           />
         </div>
-        <p className="text-ui-caption text-ink-2">Esc 拒绝</p>
+        <p className="text-ui-caption text-ink-2">{planning ? 'Esc 继续规划' : 'Esc 拒绝'}</p>
       </section>
     </Card>
   );

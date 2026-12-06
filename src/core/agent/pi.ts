@@ -20,6 +20,7 @@ import {
 } from '../protocol/llm-models';
 import { hostPorts } from '../ports';
 import { bindToolPermissions } from './sandbox/live-permissions';
+import { PLAN_PROMPT, DEFAULT_PROMPT } from './collaboration-prompt';
 import type { ExecutionMode } from './sandbox/mode';
 
 type Sdk = typeof import('@earendil-works/pi-coding-agent');
@@ -196,6 +197,7 @@ export interface OpenSessionInput {
     projectId: string | null;
     mode: ExecutionMode;
     getMode: () => ExecutionMode;
+    beforeRequest?: () => Promise<void>;
     stableTools: ToolDefinition[];
     loadTools: (mode: ExecutionMode) => Promise<ToolDefinition[]>;
     prompt: (mode: ExecutionMode, available: ReadonlySet<string>) => string;
@@ -444,6 +446,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     let loadedMode = permissions.mode;
     let tools = input.customTools;
     session.agent.prepareRequest = async (request, signal) => {
+      signal?.throwIfAborted();
+      await permissions.beforeRequest?.();
       for (
         let current = permissions.getMode();
         current !== loadedMode;
@@ -479,13 +483,22 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         (message) => message.role === 'custom' && message.customType === type,
       );
       const permissionKey = JSON.stringify({ mode: loadedMode, projectId: permissions.projectId });
-      if (!latest || latest.role !== 'custom' || latest.details !== permissionKey)
+      if (!latest || latest.role !== 'custom' || latest.details !== permissionKey) {
         sessionManager.appendCustomMessageEntry(
           type,
           permissions.prompt(loadedMode, new Set(available)),
           false,
           permissionKey,
         );
+        sessionManager.appendMessage({
+          role: 'system',
+          content: '',
+          timestamp: Date.now(),
+          sections: {
+            collaboration_mode: `<collaboration_mode>\n${loadedMode === 'plan' ? PLAN_PROMPT : DEFAULT_PROMPT}\n</collaboration_mode>`,
+          },
+        });
+      }
       const project = projectInstructionText(input.projectInstructions?.() ?? []);
       if (project) {
         const content = `Use the latest instructions for each project directory.\n\n${project}`;

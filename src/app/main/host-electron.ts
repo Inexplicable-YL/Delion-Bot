@@ -94,13 +94,26 @@ async function requestPermission(
   signal: AbortSignal,
 ) {
   const window = workspaceWindow();
+  if (request.kind === 'plan' && (!window || signal.aborted))
+    throw new Error(
+      'Plan review is unavailable or cancelled. Stay in Plan Mode and ask the user to switch modes manually.',
+    );
   if (!window || signal.aborted)
     return requestChatPermission(session, request, AbortSignal.abort());
   const closed = new AbortController();
   const abort = () => closed.abort();
   window.once('closed', abort);
   try {
-    return await requestChatPermission(session, request, AbortSignal.any([signal, closed.signal]));
+    const decision = await requestChatPermission(
+      session,
+      request,
+      AbortSignal.any([signal, closed.signal]),
+    );
+    if (request.kind === 'plan' && closed.signal.aborted)
+      throw new Error(
+        'Plan review was cancelled. Stay in Plan Mode and ask the user to switch modes manually.',
+      );
+    return decision;
   } finally {
     window.off('closed', abort);
   }
@@ -113,6 +126,17 @@ const desktop: Desktop = {
       return requestPermission(
         session,
         { capability, kind: 'full', title: '启用完全访问？', fields: [] },
+        signal,
+      );
+    if (request.kind === 'plan')
+      return requestPermission(
+        session,
+        {
+          capability,
+          kind: 'plan',
+          title: '审核计划',
+          fields: [{ label: '计划', value: request.plan }],
+        },
         signal,
       );
     if (request.kind === 'tool') {

@@ -137,7 +137,7 @@ export const chatMessageSchema = z.object({
   task: taskNoticeDetailsSchema.optional(),
 });
 
-export const permissionModeSchema = z.enum(['read-only', 'approval', 'auto-approval', 'full']);
+export const permissionModeSchema = z.enum(['approval', 'plan', 'auto-approval', 'full']);
 export type PermissionMode = z.infer<typeof permissionModeSchema>;
 
 export const workspaceChatSchema = z.object({
@@ -265,6 +265,7 @@ export interface SubagentDetails {
 }
 
 export const SESSION_COMMANDS = [
+  { name: 'plan', description: '进入计划模式，off 退出', argumentHint: '[off|<需求>]' },
   { name: 'compact', description: '压缩上下文', argumentHint: '[<说明>]' },
   {
     name: 'autocompact',
@@ -357,7 +358,7 @@ export const agentContract = defineContract(
     'run-command': {
       input: z.object({
         sessionId,
-        name: z.enum(['compact', 'reload', 'name']),
+        name: z.enum(['compact', 'reload', 'name', 'plan']),
         args: z.string().max(2000),
       }),
       output: workspaceChatSchema,

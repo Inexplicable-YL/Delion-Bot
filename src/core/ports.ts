@@ -106,6 +106,7 @@ export type Approval = { approved: true } | { approved: false; note?: string };
 
 export type ApprovalRequest = { session: string; signal: AbortSignal } & (
   | { kind: 'full' }
+  | { kind: 'plan'; plan: string }
   | {
       kind: 'tool';
       title: string;

@@ -59,7 +59,7 @@ export function readPermissionMode(id: string): PermissionMode {
   const mode = setting(permissionKey(id));
   if (mode === undefined) return 'auto-approval';
   if (mode === 'full-confirmed') return 'full';
-  return mode === 'approval' || mode === 'auto-approval' ? mode : 'read-only';
+  return mode === 'approval' || mode === 'auto-approval' ? mode : 'plan';
 }
 
 export function writePermissionMode(id: string, mode: PermissionMode) {

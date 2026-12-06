@@ -11,6 +11,7 @@ import {
   type WorkspaceChat,
 } from '../../protocol/agent';
 import { askUserTool } from '../../capabilities/ask-user';
+import { planReview } from '../plan-mode';
 import { emit, hostPorts } from '../../ports';
 import * as changes from '../changes';
 import * as chatFiles from '../chat-files';
@@ -120,11 +121,16 @@ async function openLive(id: string): Promise<Live> {
     sessionId: id,
     ...(delegates && { taskParent: parent }),
   });
+  const review = planReview(id);
   const extraTools = (mode: ExecutionMode) => {
     if (!delegates) return [];
     const tools = taskControls(parent, mode !== 'full');
     const task = taskTool(parent, cwd, runSubagent, mode !== 'full');
-    tools.push(mode === 'approval' ? approveTool(task, id, '启动子 Agent') : task, askUserTool);
+    tools.push(
+      mode === 'approval' ? approveTool(task, id, '启动子 Agent') : task,
+      askUserTool,
+      review.tool,
+    );
     return tools.map((tool) =>
       tool.name === 'task_stop' && (mode === 'approval' || mode === 'auto-approval')
         ? approveTool(tool, id, '停止后台任务')
@@ -141,6 +147,7 @@ async function openLive(id: string): Promise<Live> {
     ...(permissions && {
       permissions: {
         ...permissions,
+        beforeRequest: review.beforeRequest,
         stableTools: [...permissions.stableTools, ...extraTools('full')],
         loadTools: async (mode) => [...(await permissions.loadTools(mode)), ...extraTools(mode)],
       },

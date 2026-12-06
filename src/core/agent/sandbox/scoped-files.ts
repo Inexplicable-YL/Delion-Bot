@@ -942,7 +942,7 @@ export function scopedFileTools(
       parameters({ path, pattern: string }, ['pattern']),
     ),
   ];
-  if (mode !== 'read-only') {
+  if (mode !== 'plan') {
     const nativeWrite = pi.createWriteToolDefinition(cwd);
     tools.push(
       {

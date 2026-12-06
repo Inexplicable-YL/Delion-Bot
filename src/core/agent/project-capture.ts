@@ -49,6 +49,7 @@ const readOnlyTools = new Set([
   'task_output',
   'task_stop',
   'ask_user',
+  'exit_plan_mode',
 ]);
 const pathTools = new Set(['write', 'edit', 'delete', 'mkdir', 'download_file']);
 

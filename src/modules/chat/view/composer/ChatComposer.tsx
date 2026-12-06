@@ -111,6 +111,7 @@ const builtinCommands = [
 ];
 
 const sessionCommandIcons: Record<SessionCommandName, typeof CommandLineIcon> = {
+  plan: PencilSquareIcon,
   compact: ArrowsPointingInIcon,
   autocompact: ArrowsPointingInIcon,
   reload: ArrowPathIcon,

@@ -202,6 +202,13 @@ function ToolView({ result, failed }: ViewProps) {
   const input = (result.input ?? {}) as Record<string, unknown>;
   const str = (key: string) => (typeof input[key] === 'string' ? (input[key] as string) : '');
   switch (result.name) {
+    case 'exit_plan_mode':
+      return (
+        <div className="min-w-0 space-y-1.5">
+          <ChatMarkdown animated={false}>{str('plan')}</ChatMarkdown>
+          {failed && <p className="text-ui-callout text-ink-2">{outputText(result)}</p>}
+        </div>
+      );
     case 'bash':
     case 'sandbox_command':
       return <CommandView failed={failed} result={result} />;

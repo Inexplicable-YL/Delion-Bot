@@ -355,7 +355,7 @@ it('远程命令获批后进入 SSH 隔离器并接收项目文件副本', async
   expect(state.remoteExec).not.toHaveBeenCalled();
 });
 
-it.each(['auto-approval', 'read-only'] as const)('%s 直接运行只读命令并拦截写入', async (mode) => {
+it.each(['auto-approval', 'plan'] as const)('%s 直接运行只读命令并拦截写入', async (mode) => {
   database();
   const approveSandboxCommand = vi.fn().mockResolvedValue({ approved: false });
   const host = hostPorts();
@@ -473,7 +473,7 @@ it('curl HEAD 重定向到非公开地址前再次检查权限', async () => {
   expect(approveSandboxCommand).not.toHaveBeenCalled();
 });
 
-it.each(['read-only', 'auto-approval', 'approval'] as const)(
+it.each(['plan', 'auto-approval', 'approval'] as const)(
   '%s 对 HTTP 读取、下载和写入应用同一解析结果',
   async (mode) => {
     database();
@@ -513,7 +513,7 @@ it.each(['read-only', 'auto-approval', 'approval'] as const)(
     const post = 'curl -X POST --data "name=one" https://example.test/api';
     expect(await execute(post)).toMatchObject({ isError: true });
     expect(fetch).toHaveBeenCalledTimes(1);
-    if (mode === 'read-only') {
+    if (mode === 'plan') {
       expect(await execute('curl -o /share/report.bin https://example.test/report')).toMatchObject({
         isError: true,
       });
@@ -552,7 +552,7 @@ it
       join('.build', 'scopedfs', process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs'),
     ),
   )
-  .each(['read-only', 'approval', 'auto-approval'] as const)(
+  .each(['plan', 'approval', 'auto-approval'] as const)(
   '%s 解析相同的搜索和管道并按权限执行',
   async (mode) => {
     database();
@@ -602,7 +602,7 @@ it
       await expect(run(copy)).resolves.toMatchObject({ isError: true });
       expect(existsSync(join(privacy, 'copy.bin'))).toBe(false);
     }
-    if (mode !== 'read-only') {
+    if (mode !== 'plan') {
       await expect(runWithPermission(copy)).resolves.toMatchObject(output(''));
       expect(readFileSync(join(privacy, 'copy.bin'))).toEqual(bytes);
     }
@@ -621,7 +621,7 @@ it
     await expect(run('cp /share/sample.bin ../copy.bin')).resolves.toMatchObject({ isError: true });
     expect(existsSync(join(privacy, 'out.txt'))).toBe(false);
     expect(approveSandboxCommand).toHaveBeenCalledTimes(
-      mode === 'read-only' ? 0 : mode === 'approval' ? 9 : 3,
+      mode === 'plan' ? 0 : mode === 'approval' ? 9 : 3,
     );
   },
 );
@@ -697,7 +697,7 @@ it('请求批准提供联网和连接器，拒绝和取消均不调用连接器'
   expect(approveToolAction.mock.lastCall?.[0].grant?.keys).toEqual(['delion:query_todos']);
 });
 
-it.each(['read-only', 'approval', 'auto-approval', 'full'] as const)(
+it.each(['plan', 'approval', 'auto-approval', 'full'] as const)(
   '%s 可以用应用提供的网页搜索和抓取',
   async (mode) => {
     database();
@@ -734,7 +734,7 @@ it.each(['read-only', 'approval', 'auto-approval', 'full'] as const)(
   },
 );
 
-it.each(['auto-approval', 'read-only'] as const)(
+it.each(['auto-approval', 'plan'] as const)(
   '%s 直接联网搜索和调用已分类的读取工具',
   async (mode) => {
     database();
@@ -1137,7 +1137,7 @@ describe('受限普通对话', () => {
   it('受限 Delion 命令不能通过资源引用读取宿主文件', async () => {
     database();
     const id = insertSession(null);
-    writePermissionMode(id, 'read-only');
+    writePermissionMode(id, 'plan');
     const { customTools } = await agentEnvironment().sessionOptions(null, '/privacy', {
       sessionId: id,
     });
@@ -1156,10 +1156,10 @@ describe('受限普通对话', () => {
     expect(state.executeDomain).not.toHaveBeenCalled();
   });
 
-  it('只读模式提供读取工具并保持会话路径虚拟化', async () => {
+  it('计划模式提供探索工具并保持会话路径虚拟化', async () => {
     database();
     const id = insertSession(null);
-    writePermissionMode(id, 'read-only');
+    writePermissionMode(id, 'plan');
     const options = await agentEnvironment().sessionOptions(null, '/privacy', {
       sessionId: id,
     });
@@ -1190,7 +1190,7 @@ describe('受限普通对话', () => {
     expect(prompt).toContain('/privacy');
     expect(prompt).toContain('/share');
     expect(prompt).not.toContain('/project');
-    expect(prompt).toContain('Mode: read-only');
+    expect(prompt).toContain('Mode: plan');
     expect(prompt).toContain('Retry only after identifying a concrete correction');
     expect(prompt).not.toContain('Use download_file');
     expect(prompt).not.toContain(id);
@@ -1202,7 +1202,7 @@ describe('受限普通对话', () => {
     database();
     state.disabledTools.mockReturnValue(new Set(['sandbox_command', 'web_search']));
     const id = insertSession(null);
-    writePermissionMode(id, 'read-only');
+    writePermissionMode(id, 'plan');
     const options = await agentEnvironment().sessionOptions(null, '/privacy', {
       sessionId: id,
     });

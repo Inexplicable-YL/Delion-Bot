@@ -1,28 +1,28 @@
 import {
   BoltIcon,
+  CheckIcon,
   ChevronDownIcon,
-  EyeIcon,
+  ClipboardDocumentListIcon,
   ShieldCheckIcon,
   ShieldExclamationIcon,
 } from '@heroicons/react/24/outline';
-import type { ComponentType, SVGProps } from 'react';
+import { useRef, useState, type ComponentType, type SVGProps } from 'react';
 import { permissionModeSchema, type PermissionMode } from '../../../../core/protocol/agent';
 import { PromptInputTrigger } from '../../../../ui/agent/PromptInput';
 import { cn } from '../../../../ui/cn';
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
+  DropdownMenuItem,
   DropdownMenuTrigger,
   useAfterMenuClose,
 } from '../../../../ui/DropdownMenu';
 
 const permissions = {
-  'read-only': {
-    label: '只读模式',
-    detail: '可读取文件、联网查询和使用只读连接器。',
-    icon: EyeIcon,
+  plan: {
+    label: '计划模式',
+    detail: '探索并制定计划，经你批准后进入请求批准。',
+    icon: ClipboardDocumentListIcon,
   },
   approval: {
     label: '请求批准',
@@ -54,11 +54,22 @@ export function ChatPermissionPicker({
   side: 'top' | 'bottom';
 }) {
   const { defer, onCloseAutoFocus } = useAfterMenuClose();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [align, setAlign] = useState<'start' | 'end'>('end');
   const ModeIcon = permissions[mode].icon;
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        const button = trigger.current;
+        if (!open || !button?.parentElement) return;
+        const own = button.getBoundingClientRect();
+        const row = button.parentElement.getBoundingClientRect();
+        setAlign(own.left + own.width / 2 < row.left + row.width / 2 ? 'start' : 'end');
+      }}
+    >
       <DropdownMenuTrigger asChild>
         <PromptInputTrigger
+          ref={trigger}
           aria-label="Agent 权限"
           className={cn('text-ui-callout', mode === 'full' && 'text-warning hover:text-warning')}
           data-slot="composer-permission"
@@ -69,28 +80,27 @@ export function ChatPermissionPicker({
           <ChevronDownIcon aria-hidden="true" className="size-3.5 shrink-0" />
         </PromptInputTrigger>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" onCloseAutoFocus={onCloseAutoFocus} side={side}>
-        <DropdownMenuRadioGroup
-          value={mode}
-          onValueChange={(value) => {
-            const parsed = permissionModeSchema.safeParse(value);
-            if (parsed.success) defer(() => onSelect(parsed.data));
-          }}
-        >
-          {permissionModeSchema.options.map((value) => (
-            <DropdownMenuRadioItem
+      <DropdownMenuContent align={align} onCloseAutoFocus={onCloseAutoFocus} side={side}>
+        {permissionModeSchema.options.map((value) => {
+          const ItemIcon = permissions[value].icon;
+          return (
+            <DropdownMenuItem
               key={value}
-              value={value}
+              aria-checked={value === mode}
               className={cn(
                 'focus:bg-hover data-[highlighted]:bg-hover',
                 value === 'full' && 'text-warning',
               )}
+              onSelect={() => defer(() => onSelect(value))}
+              role="menuitemradio"
               title={permissions[value].detail}
             >
-              {permissions[value].label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
+              <ItemIcon aria-hidden="true" className={cn(value === 'full' && 'text-warning')} />
+              <span className="truncate">{permissions[value].label}</span>
+              {value === mode && <CheckIcon aria-hidden="true" className="ml-auto" />}
+            </DropdownMenuItem>
+          );
+        })}
       </DropdownMenuContent>
     </DropdownMenu>
   );

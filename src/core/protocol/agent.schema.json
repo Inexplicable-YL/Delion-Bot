@@ -501,8 +501,8 @@
                 "mode": {
                   "type": "string",
                   "enum": [
-                    "read-only",
                     "approval",
+                    "plan",
                     "auto-approval",
                     "full"
                   ]
@@ -573,7 +573,8 @@
                   "enum": [
                     "compact",
                     "reload",
-                    "name"
+                    "name",
+                    "plan"
                   ]
                 },
                 "args": {
@@ -1157,8 +1158,8 @@
                     {
                       "type": "string",
                       "enum": [
-                        "read-only",
                         "approval",
+                        "plan",
                         "auto-approval",
                         "full"
                       ]
@@ -1462,8 +1463,8 @@
             {
               "type": "string",
               "enum": [
-                "read-only",
                 "approval",
+                "plan",
                 "auto-approval",
                 "full"
               ]

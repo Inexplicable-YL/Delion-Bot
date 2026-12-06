@@ -38,14 +38,16 @@ vi.mock('../../../../src/core/capabilities/tools', () => ({
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 
 import { live, sessionRunning } from '../../../../src/core/agent/session/live';
+import { PLAN_PROMPT, DEFAULT_PROMPT } from '../../../../src/core/agent/collaboration-prompt';
 import {
   archiveProjectSessions,
   moveSession,
   setSessionPermissionMode,
   newSession,
+  runLocalSessionCommand,
   updateSessionVisibility,
 } from '../../../../src/core/agent/session/commands';
-import { askSession, shutdownSessions } from '../../../../src/core/agent/session/run';
+import { askSession, cancelRun, shutdownSessions } from '../../../../src/core/agent/session/run';
 import {
   chatSessionDirectory,
   chatShareDirectory,
@@ -63,6 +65,8 @@ const confirmFullAccess =
   vi.fn<(request: Extract<ApprovalRequest, { kind: 'full' }>) => Promise<boolean>>();
 const approveFileChange =
   vi.fn<(request: Extract<ApprovalRequest, { kind: 'file' }>) => Promise<Approval>>();
+const approvePlan =
+  vi.fn<(request: Extract<ApprovalRequest, { kind: 'plan' }>) => Promise<Approval>>();
 provideTestHostPorts({
   database: () => state.db!,
   desktop: {
@@ -70,6 +74,7 @@ provideTestHostPorts({
     approve: async (request) => {
       if (request.kind === 'full') return { approved: await confirmFullAccess(request) };
       if (request.kind === 'file') return approveFileChange(request);
+      if (request.kind === 'plan') return approvePlan(request);
       return { approved: false };
     },
   },
@@ -121,15 +126,15 @@ it('完全访问在宿主明确确认后才生效', async () => {
   state
     .db!.prepare('INSERT INTO workspace_settings VALUES (?, ?)')
     .run(`session-permission:${parent}`, 'full');
-  expect(readPermissionMode(parent)).toBe('read-only');
+  expect(readPermissionMode(parent)).toBe('plan');
   confirmFullAccess.mockResolvedValueOnce(false);
-  expect((await setSessionPermissionMode(parent, 'full')).permissionMode).toBe('read-only');
-  expect(readPermissionMode(parent)).toBe('read-only');
+  expect((await setSessionPermissionMode(parent, 'full')).permissionMode).toBe('plan');
+  expect(readPermissionMode(parent)).toBe('plan');
 
   let confirm!: (allow: boolean) => void;
   confirmFullAccess.mockReturnValueOnce(new Promise((resolve) => (confirm = resolve)));
   const pending = setSessionPermissionMode(parent, 'full');
-  expect(readPermissionMode(parent)).toBe('read-only');
+  expect(readPermissionMode(parent)).toBe('plan');
   confirm(true);
   expect((await pending).permissionMode).toBe('full');
   expect(confirmFullAccess).toHaveBeenLastCalledWith({
@@ -137,7 +142,7 @@ it('完全访问在宿主明确确认后才生效', async () => {
     session: parent,
     signal: expect.any(AbortSignal),
   });
-  await setSessionPermissionMode(parent, 'read-only');
+  await setSessionPermissionMode(parent, 'plan');
   confirmFullAccess.mockReturnValueOnce(new Promise((resolve) => (confirm = resolve)));
   const revoked = setSessionPermissionMode(parent, 'full');
   await setSessionPermissionMode(parent, 'approval');
@@ -213,7 +218,7 @@ it('降权时停止完全访问的后台命令，保留正在回答的会话', a
   const run = askSession(id, input('跑后台'));
   await vi.waitFor(() => expect(runningTasks(id)).toHaveLength(1), { timeout: 10_000 });
   const entry = live.get(id);
-  expect((await setSessionPermissionMode(id, 'read-only')).permissionMode).toBe('read-only');
+  expect((await setSessionPermissionMode(id, 'plan')).permissionMode).toBe('plan');
   expect(live.get(id)).toBe(entry);
   expect(sessionRunning(id)).toBe(true);
   await run;
@@ -224,7 +229,7 @@ it('降权时停止完全访问的后台命令，保留正在回答的会话', a
   }
 }, 30_000);
 
-it('运行中和回合间切换权限时追加说明，并维持请求前缀', async () => {
+it('运行中和回合间切换权限时更新模式指令，并维持对话和工具表', async () => {
   const id = (await newSession(null)).sessionId!;
   await setSessionPermissionMode(id, 'approval');
   const start = server.requests.length;
@@ -257,7 +262,7 @@ it('运行中和回合间切换权限时追加说明，并维持请求前缀', a
   const run = askSession(id, input('写入文件'));
   await vi.waitFor(() => expect(approvalSignal).toBeDefined());
   const entry = live.get(id);
-  expect((await setSessionPermissionMode(id, 'read-only')).permissionMode).toBe('read-only');
+  expect((await setSessionPermissionMode(id, 'plan')).permissionMode).toBe('plan');
   expect(approvalSignal?.aborted).toBe(true);
   await run;
   expect(existsSync(join(chatShareDirectory(id), 'pending.txt'))).toBe(false);
@@ -265,18 +270,19 @@ it('运行中和回合间切换权限时追加说明，并维持请求前缀', a
 
   const [first, second] = requests();
   expect(JSON.stringify(first!.messages)).toContain('Mode: request approval');
-  expect(second!.messages.slice(0, first!.messages.length)).toEqual(first!.messages);
+  expect(second!.messages.slice(1, first!.messages.length)).toEqual(first!.messages.slice(1));
   expect(second!.tools).toEqual(first!.tools);
-  expect(JSON.stringify(second!.messages.slice(first!.messages.length))).toContain(
-    'Mode: read-only',
-  );
+  expect(JSON.stringify(second!.messages.slice(first!.messages.length))).toContain('Mode: plan');
 
   await setSessionPermissionMode(id, 'auto-approval');
   server.enqueue(reply('当前自动批准'));
   await askSession(id, input('查看状态'));
   const third = requests().at(-1)!;
+  expect(third.messages[0]?.content).toContain(
+    `<collaboration_mode>\n${DEFAULT_PROMPT}\n</collaboration_mode>`,
+  );
   expect(live.get(id)).toBe(entry);
-  expect(third.messages.slice(0, second!.messages.length)).toEqual(second!.messages);
+  expect(third.messages.slice(1, second!.messages.length)).toEqual(second!.messages.slice(1));
   expect(third.tools).toEqual(second!.tools);
   expect(JSON.stringify(third.messages.slice(second!.messages.length))).toContain(
     'Mode: automatic approval',
@@ -316,4 +322,124 @@ it.each([
   expect(approvalSignal?.aborted).toBe(true);
   expect(existsSync(destination)).toBe(false);
   await expect(askSession(id, input('再次写入'))).rejects.toThrow('请先恢复已归档的会话');
+});
+
+it('计划批准只在下一步生效，同批写入仍被拒绝，后续写入仍需批准', async () => {
+  const id = (await newSession(null)).sessionId!;
+  await setSessionPermissionMode(id, 'plan');
+  const start = server.requests.length;
+  approvePlan.mockImplementationOnce(async () => {
+    expect(readPermissionMode(id)).toBe('plan');
+    return { approved: true };
+  });
+  const writes = approveFileChange.mock.calls.length;
+  approveFileChange.mockImplementationOnce(async () => {
+    expect(readPermissionMode(id)).toBe('approval');
+    return { approved: true };
+  });
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'review',
+        name: 'exit_plan_mode',
+        arguments: JSON.stringify({ plan: '# Plan\nInspect and update the report.' }),
+      }),
+      mockFrames.toolCallDelta({
+        index: 1,
+        id: 'premature',
+        name: 'write',
+        arguments: JSON.stringify({ path: '/share/premature.txt', content: 'blocked' }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'approved-step',
+        name: 'write',
+        arguments: JSON.stringify({ path: '/share/approved.txt', content: 'done' }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue(reply('Done'));
+  await askSession(id, input('Plan the change'));
+  expect(readPermissionMode(id)).toBe('approval');
+  expect(existsSync(join(chatShareDirectory(id), 'premature.txt'))).toBe(false);
+  expect(existsSync(join(chatShareDirectory(id), 'approved.txt'))).toBe(true);
+  expect(approveFileChange.mock.calls.length).toBe(writes + 1);
+  const requests = server.requests
+    .slice(start)
+    .map(
+      ({ body }) => body as { tools: unknown[]; messages: { role: string; content: unknown }[] },
+    );
+  expect(requests[1]!.tools).toEqual(requests[0]!.tools);
+  expect(requests[0]!.messages[0]?.content).toContain(
+    `<collaboration_mode>\n${PLAN_PROMPT}\n</collaboration_mode>`,
+  );
+  expect(requests[1]!.messages[0]?.content).toContain(
+    `<collaboration_mode>\n${DEFAULT_PROMPT}\n</collaboration_mode>`,
+  );
+});
+
+it('继续规划的意见返回模型，且口头同意不切换权限', async () => {
+  const id = (await newSession(null)).sessionId!;
+  await setSessionPermissionMode(id, 'plan');
+  approvePlan.mockResolvedValueOnce({ approved: false, note: 'Include validation' });
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'revise-review',
+        name: 'exit_plan_mode',
+        arguments: JSON.stringify({ plan: '# Plan\nUpdate the report.' }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue(reply('I will add validation.'));
+  await askSession(id, input('Yes, go ahead'));
+  expect(readPermissionMode(id)).toBe('plan');
+  expect(JSON.stringify(server.requests.at(-1)!.body)).toContain('Include validation');
+});
+
+it('取消计划审核保持模式，斜杠命令可显式进入和退出', async () => {
+  const id = (await newSession(null)).sessionId!;
+  await runLocalSessionCommand(id, 'plan', '');
+  expect(readPermissionMode(id)).toBe('plan');
+  let reviewSignal: AbortSignal | undefined;
+  approvePlan.mockImplementationOnce(({ signal }) => {
+    reviewSignal = signal;
+    return new Promise((resolve) =>
+      signal.addEventListener('abort', () => resolve({ approved: true }), { once: true }),
+    );
+  });
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'cancel-review',
+        name: 'exit_plan_mode',
+        arguments: JSON.stringify({ plan: '# Plan\nUpdate the report.' }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  const run = askSession(id, input('Plan a change'));
+  await vi.waitFor(() => expect(reviewSignal).toBeDefined());
+  cancelRun(id);
+  await run;
+  expect(readPermissionMode(id)).toBe('plan');
+  await runLocalSessionCommand(id, 'plan', 'off');
+  expect(readPermissionMode(id)).toBe('approval');
+  server.enqueue(reply('I will inspect the report.'));
+  await runLocalSessionCommand(id, 'plan', 'Inspect the report');
+  expect(readPermissionMode(id)).toBe('plan');
 });

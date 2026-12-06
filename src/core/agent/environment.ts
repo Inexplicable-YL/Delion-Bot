@@ -297,7 +297,7 @@ function sessionCapabilities(
   directories: ScopedDirectory[],
   checkInstructions?: CheckProjectInstructions,
 ) {
-  const readOnly = mode === 'read-only';
+  const readOnly = mode === 'plan';
   const automatic = mode === 'auto-approval';
   const full = mode === 'full';
   const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
@@ -346,7 +346,7 @@ function domainTool(
   mode: ExecutionMode,
   directories: ScopedDirectory[],
 ): ToolDefinition {
-  const readOnly = mode === 'read-only';
+  const readOnly = mode === 'plan';
   return {
     name: 'delion',
     label: 'Delion',
@@ -476,10 +476,10 @@ async function mcpTools(
   mode?: Exclude<ExecutionMode, 'full'>,
 ): Promise<ToolDefinition[]> {
   const definitions = (await mcpToolDefinitions(Boolean(mode))).filter(
-    ({ readOnly }) => mode !== 'read-only' || readOnly === true,
+    ({ readOnly }) => mode !== 'plan' || readOnly === true,
   );
   return definitions.map(({ function: definition, source, approvalKey, execute, readOnly }) => {
-    const verifiedRead = (mode === 'auto-approval' || mode === 'read-only') && readOnly === true;
+    const verifiedRead = (mode === 'auto-approval' || mode === 'plan') && readOnly === true;
     const tool: ToolDefinition = {
       name: definition.name,
       label: definition.name,

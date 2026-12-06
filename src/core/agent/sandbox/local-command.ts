@@ -275,10 +275,10 @@ export function sandboxCommandTool(
         files.length > 0,
         isolated,
       );
-      const isolatedRead = mode === 'read-only' && analysis.kind === 'shell' && analysis.isolated;
-      if (mode === 'read-only' && !analysis.readOnly && !isolatedRead)
+      const isolatedRead = mode === 'plan' && analysis.kind === 'shell' && analysis.isolated;
+      if (mode === 'plan' && !analysis.readOnly && !isolatedRead)
         return commandResult(
-          { error: 'Read-only mode only runs commands verified to make no changes.' },
+          { error: 'Plan Mode only runs verified non-mutating commands or isolated checks.' },
           true,
         );
       const file = analysis.kind === 'file' ? analysis.file : undefined;

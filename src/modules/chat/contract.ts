@@ -17,7 +17,7 @@ const chatImage = z.object({ id: z.uuid(), name: z.string().min(1).max(255) });
 const permissionDecision = z.enum(['once', 'always', 'directory', 'deny']);
 const permissionRequest = z.object({
   id: z.uuid(),
-  kind: z.enum(['full', 'operation']),
+  kind: z.enum(['full', 'operation', 'plan']),
   title: z.string(),
   fields: z.array(z.object({ label: z.string(), value: z.string() })),
   grant: z
@@ -94,7 +94,7 @@ const procedures = {
   runLocalCommand: {
     input: z.object({
       sessionId,
-      name: z.enum(['compact', 'autocompact', 'name', 'reload']),
+      name: z.enum(['compact', 'autocompact', 'name', 'reload', 'plan']),
       args: z.string().trim().max(2000),
     }),
     output: z.array(localCommandReply),

@@ -9,9 +9,9 @@ const recovery = [
 ].join('\n');
 
 const modeInstructions = {
-  'read-only': [
-    'Mode: read-only (只读模式).',
-    'Verified file reads, public web queries, and classified read-only connector calls can run directly. Creating, editing, copying, or deleting user files, saving downloads, and redirecting output to a file are unavailable in this mode. For a requested change, inspect the inputs and return your findings or proposed changes in chat. If execution is essential, explain which change requires the user to switch modes.',
+  plan: [
+    'Mode: plan (计划模式).',
+    'Verified file reads, public web queries, and classified read-only connector calls can run directly. Isolated checks may write disposable artifacts but cannot modify user files. Creating, editing, copying, or deleting user files, saving downloads, changing remote state, and updating todos are unavailable. Explore and clarify the task, then submit the complete plan through exit_plan_mode. Plan approval switches to request-approval permissions from the next step.',
   ],
   approval: [
     'Mode: request approval (请求批准).',
@@ -132,14 +132,14 @@ export function permissionPrompt(
           root && !remote
             ? '- For public HTTP, use curl -fsSL URL for a GET or curl -sI URL for headers. Quote URLs with query strings. Use curl -G --data-urlencode "q=search term" URL to add a query parameter, or wget -qO- URL for a GET to stdout. ' +
               (!full ? ' The app checks the destination before every followed redirect.' : '') +
-              (mode === 'read-only'
+              (mode === 'plan'
                 ? ' Keep the result on stdout. Saving a response or sending a request body that changes remote state is prohibited.'
                 : ` For a download up to 5 MiB, use curl -fsSL -o "${workspace}/file.ext" URL, or the available download_file tool. For a remote write, send a separate curl command with the exact method and inline JSON. ${full ? '' : ' Remote writes require approval.'}`)
             : '',
           remote
             ? '- The scoped HTTP command forms run in local chats and local projects. For public pages in an SSH session, prefer the available web tools. Those requests originate from the application host.'
             : '',
-          workspace && !remote && mode !== 'read-only'
+          workspace && !remote && mode !== 'plan'
             ? '- For a simple local file copy inside scope, use cp with one source and one destination, such as cp "' +
               workspace +
               '/source.txt" "' +
@@ -181,7 +181,7 @@ export function permissionPrompt(
               : '- Use session_search and session_read for eligible sessions in this project when available.'
             : '',
           tools.has('delion')
-            ? mode === 'read-only'
+            ? mode === 'plan'
               ? '- Call the delion tool with command help to inspect parameters for query_todos and list_workspace_entries. Use the file tools for file contents.'
               : '- Call the delion tool with command help to inspect app command parameters. The app checks approval for each operation that needs it.'
             : '',
