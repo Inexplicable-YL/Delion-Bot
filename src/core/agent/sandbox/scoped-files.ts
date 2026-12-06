@@ -1,3 +1,4 @@
+import { runWithDeadline } from '../timeout';
 import { execFile } from 'node:child_process';
 import { basename, dirname, isAbsolute, join, parse, posix, relative, sep } from 'node:path';
 import { lstatSync, realpathSync } from 'node:fs';
@@ -586,68 +587,66 @@ export function downloadTool(
           true,
         );
       }
-      const cancellation = AbortSignal.any([
-        ...(signal ? [signal] : []),
-        AbortSignal.timeout(15_000),
-      ]);
-      await checkInstructions?.([input.path], cancellation);
-      try {
-        const options: RequestInit = {
-          credentials: 'omit',
-          redirect: 'manual',
-          signal: cancellation,
-        };
-        const response = automatic
-          ? await fetchPublicWebPage(url, options, (target) =>
-              approveNonPublicRead(ownerRow(meta).id, target, cancellation),
-            )
-          : await fetch(url, options);
-        const location =
-          response.status >= 300 && response.status < 400 && response.headers.get('location');
-        if (location) {
-          await response.body?.cancel();
-          return textResult(JSON.stringify({ redirect: new URL(location, url).toString() }));
-        }
-        if (
-          !response.ok ||
-          !response.body ||
-          Number(response.headers.get('content-length')) > MAX_IMAGE_BYTES
-        ) {
-          await response.body?.cancel();
-          return textResult('The file cannot be downloaded or exceeds 5 MiB.', true);
-        }
-        const reader = response.body.getReader();
-        const chunks = [];
-        let size = 0;
+      return runWithDeadline(signal, 15_000, 'DOWNLOAD_TIMEOUT', async (cancellation) => {
+        await checkInstructions?.([input.path], cancellation);
         try {
-          for (;;) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            size += value.length;
-            if (size > MAX_IMAGE_BYTES) return textResult('The file exceeds 5 MiB.', true);
-            chunks.push(value);
+          const options: RequestInit = {
+            credentials: 'omit',
+            redirect: 'manual',
+            signal: cancellation,
+          };
+          const response = automatic
+            ? await fetchPublicWebPage(url, options, (target) =>
+                approveNonPublicRead(ownerRow(meta).id, target, cancellation),
+              )
+            : await fetch(url, options);
+          const location =
+            response.status >= 300 && response.status < 400 && response.headers.get('location');
+          if (location) {
+            await response.body?.cancel();
+            return textResult(JSON.stringify({ redirect: new URL(location, url).toString() }));
           }
-        } finally {
-          await reader.cancel().catch(() => {});
-          reader.releaseLock();
+          if (
+            !response.ok ||
+            !response.body ||
+            Number(response.headers.get('content-length')) > MAX_IMAGE_BYTES
+          ) {
+            await response.body?.cancel();
+            return textResult('The file cannot be downloaded or exceeds 5 MiB.', true);
+          }
+          const reader = response.body.getReader();
+          const chunks = [];
+          let size = 0;
+          try {
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              size += value.length;
+              if (size > MAX_IMAGE_BYTES) return textResult('The file exceeds 5 MiB.', true);
+              chunks.push(value);
+            }
+          } finally {
+            await reader.cancel().catch(() => {});
+            reader.releaseLock();
+          }
+          cancellation.throwIfAborted();
+          const { root, key } = target;
+          const result = await runFileAction(
+            root,
+            {
+              action: 'write',
+              path: key,
+              data: Buffer.concat(chunks).toString('base64'),
+              writable: true,
+            },
+            cancellation,
+            mode === 'full',
+          );
+          return result.error ? textResult(result.error, true) : textResult(`${root.name}/${key}`);
+        } catch {
+          return textResult('Unable to download or save the file.', true);
         }
-        cancellation.throwIfAborted();
-        const { root, key } = target;
-        const result = await runFileAction(
-          root,
-          {
-            action: 'write',
-            path: key,
-            data: Buffer.concat(chunks).toString('base64'),
-            writable: true,
-          },
-          cancellation,
-          mode === 'full',
-        );
-        return result.error ? textResult(result.error, true) : textResult(`${root.name}/${key}`);
-      } catch {
-        return textResult('Unable to download or save the file.', true);
-      }
+      });
     },
   };
 }

@@ -444,10 +444,13 @@ function sendRequest(
         response.on('close', () => settle(new HelperTransportError('helper 连接中断')));
       },
     );
-    const timer = setTimeout(
-      () => request.destroy(new HelperTransportError('请求超时')),
-      options.timeoutMs ?? REQUEST_TIMEOUT_MS,
-    );
+    const timer =
+      options.timeoutMs === 0
+        ? undefined
+        : setTimeout(
+            () => request.destroy(new HelperTransportError('请求超时')),
+            options.timeoutMs ?? REQUEST_TIMEOUT_MS,
+          );
     const onAbort = () => request.destroy(aborted());
     options.signal?.addEventListener('abort', onAbort, { once: true });
     request.on('error', (error: Error) =>
@@ -1027,7 +1030,7 @@ function createSession(channel: Channel): HelperSession {
       const endpoint = await channel.endpointFor(signal);
       const response = await sendRequest(endpoint, 'POST', '/v1/commands/scoped', {
         body: JSON.stringify({ command, inputs: inputs.map((bytes) => bytes.toString('base64')) }),
-        timeoutMs: 12_000,
+        timeoutMs: 0,
         signal,
       });
       assertOk(response, '运行远程受限命令');

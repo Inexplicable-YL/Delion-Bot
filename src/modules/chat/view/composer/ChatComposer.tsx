@@ -16,7 +16,6 @@ import {
   ListBulletIcon,
   PencilSquareIcon,
   PhotoIcon,
-  PlusIcon,
   ShieldCheckIcon,
   TagIcon,
 } from '@heroicons/react/24/outline';
@@ -456,7 +455,10 @@ export function ChatComposer({
     };
   };
 
-  const slashItems =
+  const slashItems: ((typeof builtinCommands)[number] & {
+    session?: boolean;
+    argumentHint?: string;
+  })[] =
     menu?.kind === 'slash'
       ? [
           ...builtinCommands,
@@ -873,9 +875,9 @@ export function ChatComposer({
                 onHover={() => setIndex(position)}
                 onSelect={() => handleSelect(position)}
                 selected={position === index}
-                title={'session' in item ? item.hint : undefined}
+                title={'name' in item && 'session' in item ? item.hint : undefined}
               >
-                {'session' in item ? (
+                {'name' in item && 'session' in item ? (
                   <span className="flex min-w-0 flex-1 items-baseline gap-1.5 text-ui-body">
                     <span className="shrink-0 text-ink">/{item.name}</span>
                     {item.argumentHint && (

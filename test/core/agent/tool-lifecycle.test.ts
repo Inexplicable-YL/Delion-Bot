@@ -17,13 +17,21 @@ it.each([
     const owner = randomUUID();
     const actor = { kind: 'agent' as const, sessionId: owner, turnId: randomUUID() };
     const executed: string[] = [];
+    const inputs: unknown[] = [];
     const tools: ToolDefinition[] = ['ls', 'delion', 'sandbox_command'].map((name) => ({
       name,
       label: name,
       description: name,
-      parameters: { type: 'object', properties: {} } as ToolDefinition['parameters'],
-      async execute(id) {
+      timeoutMs: 120_000,
+      exposeTimeoutArgument: true,
+      parameters: {
+        type: 'object',
+        properties: {},
+        additionalProperties: false,
+      } as ToolDefinition['parameters'],
+      async execute(id, args) {
         executed.push(id);
+        inputs.push(args);
         if (fail && name === 'delion') throw new Error('command failed');
         return { content: [{ type: 'text', text: id }], details: undefined };
       },
@@ -84,7 +92,7 @@ it.each([
               type: 'toolCall' as const,
               id: `call-${index}`,
               name,
-              arguments: {},
+              arguments: { toolTimeout: 1 },
             }))
           : [{ type: 'text', text: 'done' }],
         usage: {
@@ -105,6 +113,7 @@ it.each([
       await prompt;
       const results = session.messages.filter((message) => message.role === 'toolResult');
       expect(results).toHaveLength(4);
+      expect(inputs).toEqual([{}, {}, {}, {}]);
       expect(results.map((result) => result.isError)).toEqual([false, false, fail, false]);
     } finally {
       await endChatTools(owner);

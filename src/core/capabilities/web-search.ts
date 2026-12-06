@@ -1,3 +1,4 @@
+import { withWebTimeout } from './web-timeout';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type {
@@ -11,7 +12,6 @@ import { readDisabledTools, setBuiltinCapabilities } from './tools';
 import { searchDeepSeek } from './deepseek';
 
 const CONFIG_KEY = 'web-search-api';
-const REQUEST_TIMEOUT_MS = 15000;
 const ENTRY_LIMIT = 16;
 
 const headerKeySchema = z.string().regex(/^[\w!#$%&'*+\-.^`|~]{1,128}$/);
@@ -422,22 +422,22 @@ export async function webSearch(
     throw new Error(
       '尚未选择搜索服务：请在聊天输入框左下角选择，或在 设置 › 内置能力 的「网络」分组中配置',
     );
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  const cancellation = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  const results =
-    config.provider === 'brave'
-      ? await searchBrave(query, count, freshness, config.apiKey, cancellation)
-      : config.provider === 'google'
-        ? await searchGoogle(query, count, config.apiKey, config.cx, cancellation)
-        : config.provider === 'deepseek'
-          ? await searchDeepSeek(query, count, config.apiKey, cancellation)
-          : await searchCustomEndpoint(
-              query,
-              count,
-              config.url,
-              config.body,
-              config.headers,
-              cancellation,
-            );
-  return { query, provider: config.provider, results: results.slice(0, count) };
+  return withWebTimeout(signal, async (signal) => {
+    const results =
+      config.provider === 'brave'
+        ? await searchBrave(query, count, freshness, config.apiKey, signal)
+        : config.provider === 'google'
+          ? await searchGoogle(query, count, config.apiKey, config.cx, signal)
+          : config.provider === 'deepseek'
+            ? await searchDeepSeek(query, count, config.apiKey, signal)
+            : await searchCustomEndpoint(
+                query,
+                count,
+                config.url,
+                config.body,
+                config.headers,
+                signal,
+              );
+    return { query, provider: config.provider, results: results.slice(0, count) };
+  });
 }

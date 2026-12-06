@@ -43,7 +43,6 @@ export function runMacosCommand(directory: string, command: string, signal: Abor
         env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' },
         signal,
         killSignal: 'SIGKILL',
-        timeout: 8_000,
         maxBuffer: 128 * 1024,
       },
       (error, stdout, stderr) => {

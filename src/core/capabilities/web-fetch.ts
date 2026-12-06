@@ -1,3 +1,5 @@
+import { withWebTimeout } from './web-timeout';
+import { waitForUser } from '../agent/timeout';
 import { htmlToMarkdown } from '@mdream/js';
 import { clean } from '@mdream/js/clean';
 import { extractionPlugin, filterPlugin } from '@mdream/js/plugins';
@@ -7,7 +9,6 @@ import { fetchDeepSeek } from './deepseek';
 
 const BROWSER_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
-const REQUEST_TIMEOUT_MS = 15000;
 const PAGE_BYTE_LIMIT = 2 * 1024 * 1024;
 const DOCUMENT_BYTE_LIMIT = 128 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
@@ -40,108 +41,109 @@ export async function fetchWebPage(
     fetchPage?: (url: URL, options: RequestInit) => Promise<Response>;
   } = {},
 ): Promise<WebPageContent> {
-  const fetchedAt = new Date().toISOString();
-  const finish = (
-    url: URL,
-    title: string | null,
-    contentType: string,
-    fullText: string,
-    bytesTruncated: boolean,
-    extraNotes: string[] = [],
-  ): WebPageContent => {
-    const notes = [...extraNotes];
-    if (bytesTruncated) notes.push('页面超过 2MB 读取上限，内容可能不完整');
-    const nextOffset = offset + TEXT_LIMIT < fullText.length ? offset + TEXT_LIMIT : null;
-    if (nextOffset !== null)
-      notes.push(
-        `正文共 ${fullText.length} 字符，本次返回第 ${offset}–${nextOffset} 字符；传 offset=${nextOffset} 续读`,
-      );
-    return {
-      source: { url: url.toString(), fetchedAt },
-      title,
-      contentType,
-      text: fullText.slice(offset, offset + TEXT_LIMIT),
-      totalCharacters: fullText.length,
-      nextOffset,
-      truncated: bytesTruncated,
-      ...(notes.length ? { note: notes.join('；') } : {}),
-    };
-  };
-  let url = httpUrl(rawUrl);
-  const authorize = async (target: URL, service?: 'DeepSeek') => {
-    signal?.throwIfAborted();
-    if (approve && !(await approve(target.toString(), service)))
-      throw new Error('网页读取未获批准');
-    signal?.throwIfAborted();
-  };
-  if (deepseek && !looksLikePdfUrl(url)) {
-    await authorize(url, 'DeepSeek');
-    try {
-      const page = await fetchDeepSeek(url.toString(), deepseek.apiKey, signal);
-      if (page.text.trim())
-        return finish(url, page.title, 'text/markdown', page.text.replace(/\r\n/g, '\n'), false);
-    } catch {}
-  }
-  let response: Response | null = null;
-  for (let hop = 0; ; hop += 1) {
-    await authorize(url);
-    const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-    response = await fetchPage(url, {
-      credentials: 'omit',
-      redirect: 'manual',
-      headers: {
-        'user-agent': BROWSER_UA,
-        accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8',
-        'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8',
-      },
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    });
-    const location =
-      response.status >= 300 && response.status < 400 ? response.headers.get('location') : null;
-    if (!location) break;
-    await response.body?.cancel();
-    if (hop >= MAX_REDIRECTS) throw new Error('网页重定向次数过多');
-    url = httpUrl(new URL(location, url).toString());
-  }
-  if (!response!.ok) throw new Error(`网页请求失败（HTTP ${response!.status}）`);
-  const contentType = response!.headers.get('content-type') ?? '';
-  const peeked = await peekResponse(response!);
-  const looksLikePdf =
-    contentType.toLowerCase().includes('pdf') ||
-    new TextDecoder('latin1').decode(peeked.prefix.subarray(0, 5)) === '%PDF-';
-  if (looksLikePdf) {
-    try {
-      const document = await readyDocumentReader().prepare((path) =>
-        saveDocument(peeked.response, path),
-      );
+  return withWebTimeout(signal, async (signal) => {
+    const fetchedAt = new Date().toISOString();
+    const finish = (
+      url: URL,
+      title: string | null,
+      contentType: string,
+      fullText: string,
+      bytesTruncated: boolean,
+      extraNotes: string[] = [],
+    ): WebPageContent => {
+      const notes = [...extraNotes];
+      if (bytesTruncated) notes.push('页面超过 2MB 读取上限，内容可能不完整');
+      const nextOffset = offset + TEXT_LIMIT < fullText.length ? offset + TEXT_LIMIT : null;
+      if (nextOffset !== null)
+        notes.push(
+          `正文共 ${fullText.length} 字符，本次返回第 ${offset}–${nextOffset} 字符；传 offset=${nextOffset} 续读`,
+        );
       return {
-        ...finish(url, null, contentType || 'application/pdf', '', false),
-        readable: false,
-        document,
-        note: '此地址返回 PDF，已保存完整临时文件。使用 document-reading skill，直接用 document 中的 python、script、input、output 解析并读取正文或页面图片，无需再次 prepare_document；完成后用 document.jobId 调用 delion release_document。',
+        source: { url: url.toString(), fetchedAt },
+        title,
+        contentType,
+        text: fullText.slice(offset, offset + TEXT_LIMIT),
+        totalCharacters: fullText.length,
+        nextOffset,
+        truncated: bytesTruncated,
+        ...(notes.length ? { note: notes.join('；') } : {}),
       };
-    } finally {
-      await peeked.response.body?.cancel().catch(() => {});
+    };
+    let url = httpUrl(rawUrl);
+    const authorize = async (target: URL, service?: 'DeepSeek') => {
+      signal?.throwIfAborted();
+      if (approve && !(await waitForUser(() => approve(target.toString(), service))))
+        throw new Error('网页读取未获批准');
+      signal?.throwIfAborted();
+    };
+    if (deepseek && !looksLikePdfUrl(url)) {
+      await authorize(url, 'DeepSeek');
+      try {
+        const page = await fetchDeepSeek(url.toString(), deepseek.apiKey, signal);
+        if (page.text.trim())
+          return finish(url, page.title, 'text/markdown', page.text.replace(/\r\n/g, '\n'), false);
+      } catch {}
     }
-  }
-  if (/^(image|audio|video)\//.test(contentType)) {
-    await peeked.response.body?.cancel();
-    throw new Error('该地址是媒体文件，不是网页');
-  }
-  const { bytes, truncated: bytesTruncated } = await readCapped(peeked.response);
-  const charset = /charset=([\w-]+)/i.exec(contentType)?.[1];
-  let source: string;
-  try {
-    source = new TextDecoder(charset).decode(bytes);
-  } catch {
-    source = new TextDecoder().decode(bytes);
-  }
-  const isMarkup = /text\/html|application\/xhtml/i.test(contentType) || !contentType;
-  const { title, text } = isMarkup
-    ? htmlToPage(source, url.toString())
-    : { title: null, text: source };
-  const normalized = text.replace(/\r\n/g, '\n');
-  return finish(url, title, contentType || 'text/html', normalized, bytesTruncated);
+    let response: Response | null = null;
+    for (let hop = 0; ; hop += 1) {
+      await authorize(url);
+      response = await fetchPage(url, {
+        credentials: 'omit',
+        redirect: 'manual',
+        headers: {
+          'user-agent': BROWSER_UA,
+          accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8',
+          'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8',
+        },
+        signal,
+      });
+      const location =
+        response.status >= 300 && response.status < 400 ? response.headers.get('location') : null;
+      if (!location) break;
+      await response.body?.cancel();
+      if (hop >= MAX_REDIRECTS) throw new Error('网页重定向次数过多');
+      url = httpUrl(new URL(location, url).toString());
+    }
+    if (!response!.ok) throw new Error(`网页请求失败（HTTP ${response!.status}）`);
+    const contentType = response!.headers.get('content-type') ?? '';
+    const peeked = await peekResponse(response!);
+    const looksLikePdf =
+      contentType.toLowerCase().includes('pdf') ||
+      new TextDecoder('latin1').decode(peeked.prefix.subarray(0, 5)) === '%PDF-';
+    if (looksLikePdf) {
+      try {
+        const document = await readyDocumentReader().prepare((path) =>
+          saveDocument(peeked.response, path),
+        );
+        return {
+          ...finish(url, null, contentType || 'application/pdf', '', false),
+          readable: false,
+          document,
+          note: '此地址返回 PDF，已保存完整临时文件。使用 document-reading skill，直接用 document 中的 python、script、input、output 解析并读取正文或页面图片，无需再次 prepare_document；完成后用 document.jobId 调用 delion release_document。',
+        };
+      } finally {
+        await peeked.response.body?.cancel().catch(() => {});
+      }
+    }
+    if (/^(image|audio|video)\//.test(contentType)) {
+      await peeked.response.body?.cancel();
+      throw new Error('该地址是媒体文件，不是网页');
+    }
+    const { bytes, truncated: bytesTruncated } = await readCapped(peeked.response);
+    const charset = /charset=([\w-]+)/i.exec(contentType)?.[1];
+    let source: string;
+    try {
+      source = new TextDecoder(charset).decode(bytes);
+    } catch {
+      source = new TextDecoder().decode(bytes);
+    }
+    const isMarkup = /text\/html|application\/xhtml/i.test(contentType) || !contentType;
+    const { title, text } = isMarkup
+      ? htmlToPage(source, url.toString())
+      : { title: null, text: source };
+    const normalized = text.replace(/\r\n/g, '\n');
+    return finish(url, title, contentType || 'text/html', normalized, bytesTruncated);
+  });
 }
 
 async function peekResponse(response: Response) {

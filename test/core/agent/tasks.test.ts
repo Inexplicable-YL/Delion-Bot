@@ -41,7 +41,7 @@ const call = async (name: string, params: object) =>
   textOf(
     await tool(name).execute('call', params as never, undefined, undefined, undefined as never),
   );
-const start = (command: string) => startBash(parent('parent'), command, undefined, run);
+const start = (command: string) => startBash(parent('parent'), command, run);
 const noticeOf = async (taskId: string) => {
   await vi.waitFor(
     () => expect(delivered.some(({ notice }) => notice.details.taskId === taskId)).toBe(true),
@@ -91,13 +91,13 @@ it('长输出完整写进日志：通知只带末尾几行，task_output 按 off
   expect(notice.text).toContain('\n100000\n');
   expect(notice.text).not.toContain('\n99900\n');
 
-  const tail = await call('task_output', { taskId });
-  const size = Number(/of (\d+)/.exec(tail)![1]);
+  const head = await call('task_output', { taskId });
+  const size = Number(/of (\d+)/.exec(head)![1]);
   expect(size).toBeGreaterThan(500_000);
+  const tail = await call('task_output', { taskId, offset: size - 50 * 1024 });
   expect(tail).toContain('100000');
   expect(tail).toContain(`nextOffset: ${size}`);
 
-  const head = await call('task_output', { taskId, offset: 0 });
   expect(head).toContain('Output (bytes 0–51200');
   expect(head).toMatch(/:\n1\n2\n3\n/);
   expect(await call('task_output', { taskId, offset: size })).toContain('(no output)');
@@ -118,7 +118,7 @@ it('task_stop 连同子进程一起结束，记为停止并照常投递', async 
     },
     { timeout: 5_000 },
   );
-  expect(await call('task_stop', { taskId })).toContain('Stopped');
+  await call('task_stop', { taskId });
   const { notice, wake } = await noticeOf(taskId);
   expect(notice.details.status).toBe('stopped');
   expect(wake).toBe(true);

@@ -371,7 +371,7 @@ export async function executeCommandPlan(
   full = false,
 ): Promise<Omit<ScopedCommandResult, 'output'>> {
   const root = directories[0]!;
-  const cancellation = AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
+  const cancellation = signal;
   const inspect = async (path: string, request: CommandInspection) => {
     const input = /^inputs[\\/](\d+)$/.exec(path);
     if (input) {

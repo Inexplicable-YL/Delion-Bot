@@ -37,7 +37,7 @@ export async function setSessionPermissionMode(
   if (previous !== mode) {
     writePermissionMode(id, mode);
     cancelPermissionOperations(id);
-    if (previous === 'full') stopSessionCommands(id);
+    stopSessionCommands(id);
     publish(id);
   }
   return snapshot(id);

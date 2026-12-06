@@ -22,7 +22,13 @@ import { agentEnvironment } from '../environment';
 import { chatAttachmentView, releaseChatAttachments } from '../media';
 import { openPiSession } from '../pi';
 import { taskTool, type SubagentResult } from '../subagent';
-import { stopAllTasks, taskControls, type TaskNotice, type TaskParent } from '../tasks';
+import {
+  stopAllTasks,
+  disposeSessionTasks,
+  taskControls,
+  type TaskNotice,
+  type TaskParent,
+} from '../tasks';
 import {
   live,
   liveProjection,
@@ -103,6 +109,7 @@ async function openLive(id: string): Promise<Live> {
   const projectOwner = remote ? null : meta.project_id;
   const parent: TaskParent = {
     id,
+    permissionOwner: meta.parent_id ?? id,
     publish: () => publish(id),
     deliver: (notice, wake) => deliverTaskNotice(id, notice, wake),
     ...(chatOwner && {
@@ -120,18 +127,19 @@ async function openLive(id: string): Promise<Live> {
   };
   const options = await agentEnvironment().sessionOptions(meta.project_id, plan.piCwd, {
     sessionId: id,
-    ...(delegates && { taskParent: parent }),
+    taskParent: parent,
   });
   const review = planReview(id);
   const extraTools = (mode: ExecutionMode) => {
-    if (!delegates) return [];
-    const tools = taskControls(parent, mode !== 'full');
-    const task = taskTool(parent, cwd, runSubagent, mode !== 'full');
-    tools.push(
-      mode === 'approval' ? approveTool(task, id, '启动子 Agent') : task,
-      askUserTool,
-      review.tool,
-    );
+    const tools = taskControls(parent);
+    if (delegates) {
+      const task = taskTool(parent, cwd, runSubagent, mode !== 'full');
+      tools.push(
+        mode === 'approval' ? approveTool(task, id, '启动子 Agent') : task,
+        askUserTool,
+        review.tool,
+      );
+    }
     return tools.map((tool) =>
       tool.name === 'task_stop' && (mode === 'approval' || mode === 'auto-approval')
         ? approveTool(tool, id, '停止后台任务')
@@ -185,12 +193,32 @@ async function openLive(id: string): Promise<Live> {
     unsubscribe: () => {},
     captureDisabled: options.restricted && options.customTools.length === 0,
   };
+  const finishTurn = session.agent.finishTurn;
+  session.agent.finishTurn = async (context, signal) => {
+    const queued = new Set(
+      session.agent
+        .peekQueuedMessages()
+        .flatMap((message) =>
+          message.role === 'custom' && message.customType === TASK_NOTICE
+            ? [(message.details as TaskNoticeDetails).noticeId]
+            : [],
+        ),
+    );
+    for (const notice of entry.run ? undeliveredNotices(entry, entry.run) : []) {
+      if (!queued.has(notice.details.noticeId))
+        await session.sendCustomMessage(noticeMessage(notice));
+    }
+    return (await finishTurn?.(context, signal)) ?? undefined;
+  };
   entry.unsubscribe = session.subscribe((event) => onEvent(id, entry, event));
   live.set(id, entry);
   return entry;
 }
 
 export function disposeLive(id: string, entry: Live): void {
+  void disposeSessionTasks(id).catch((error: unknown) =>
+    console.error('回收会话后台任务失败', error),
+  );
   entry.unsubscribe();
   live.delete(id);
   liveProjection.delete(id);
@@ -425,7 +453,9 @@ function undeliveredNotices(entry: Live, run: Run): TaskNotice[] {
         : [],
     ),
   );
-  return run.notices.filter((notice) => !delivered.has(notice.details.noticeId));
+  return run.notices.filter(
+    (notice) => !notice.collected && !delivered.has(notice.details.noticeId),
+  );
 }
 
 function unfinishedTurn(entry: Live): string | undefined {
@@ -438,9 +468,10 @@ function unfinishedTurn(entry: Live): string | undefined {
 }
 
 async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean): Promise<void> {
+  if (notice.collected) return;
   if (row(id).archived) return;
   const entry = await ensureLive(id);
-  if (row(id).archived) return;
+  if (notice.collected || row(id).archived) return;
   if (!wake) {
     await entry.session.sendCustomMessage(noticeMessage(notice), { triggerTurn: false });
     return;
@@ -448,7 +479,6 @@ async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean):
   const run = entry.run;
   if (run && !run.finishing && !run.cancelled && entry.session.isStreaming) {
     run.notices.push(notice);
-    await entry.session.sendCustomMessage(noticeMessage(notice));
     return;
   }
   if (run || entry.session.isCompacting) {

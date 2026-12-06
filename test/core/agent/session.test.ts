@@ -55,6 +55,7 @@ vi.mock('../../../src/core/agent/pi', () => ({
     const getBranch = () =>
       state.messages.map((message, index) => ({ type: 'message', id: `e${index}`, message }));
     return {
+      agent: { peekQueuedMessages: () => [] },
       get model() {
         return { id: modelId };
       },
@@ -110,6 +111,7 @@ vi.mock('../../../src/core/agent/tasks', () => ({
   runningTasks: () => [],
   stopAllTasks: () => {},
   stopSessionTasks: () => {},
+  disposeSessionTasks: async () => {},
 }));
 import {
   newSession,

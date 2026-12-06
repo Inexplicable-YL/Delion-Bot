@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"io"
 	"os"
-	"time"
 )
 
 const commandOutputLimit = 128 * 1024
@@ -38,7 +37,7 @@ func executeCommand() {
 		json.NewEncoder(os.Stdout).Encode(commandResponse{Error: "命令输入文件超过 8 MiB"})
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
 		reader.ReadByte()

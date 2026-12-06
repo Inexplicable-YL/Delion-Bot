@@ -1,4 +1,5 @@
 import { lookup } from 'node:dns/promises';
+import { waitForUser } from '../agent/timeout';
 import { request as httpRequest, type RequestOptions } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { BlockList, isIP } from 'node:net';
@@ -52,7 +53,7 @@ export async function fetchPublicWebPage(
         : !globalIPv6.check(address, 'ipv6') || special.check(address, 'ipv6'),
     )
   ) {
-    await approve(url);
+    await waitForUser(() => approve(url));
     options.signal?.throwIfAborted();
     return fetch(url, options);
   }

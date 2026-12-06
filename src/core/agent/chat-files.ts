@@ -49,6 +49,7 @@ const readOnlyTools = new Set([
   'session_read',
   'task',
   'task_output',
+  'task_list',
   'task_stop',
   'ask_user',
   'exit_plan_mode',

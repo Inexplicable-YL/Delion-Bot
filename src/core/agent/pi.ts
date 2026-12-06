@@ -20,6 +20,7 @@ import {
 } from '../protocol/llm-models';
 import { hostPorts } from '../ports';
 import { bindToolPermissions } from './sandbox/live-permissions';
+import { bindToolTimeout } from './tool-timeout';
 import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './collaboration-prompt';
 import type { ExecutionMode } from './sandbox/mode';
 
@@ -269,8 +270,9 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   >();
   const wrapToolExecution = (tool: ToolDefinition): ToolDefinition => {
     executionTools.add(tool.name);
+    const timed = bindToolTimeout(tool);
     return {
-      ...tool,
+      ...timed,
       async execute(id, args, signal, onUpdate, context) {
         const call = pendingCalls.get(id);
         pendingCalls.delete(id);
@@ -284,7 +286,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             };
         }
         signal?.throwIfAborted();
-        return tool.execute(id, args, signal, onUpdate, context);
+        return timed.execute(id, args, signal, onUpdate, context);
       },
     };
   };
@@ -304,6 +306,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       registered.add(tool.name);
       api.registerTool({
         ...tool,
+        parameters: bindToolTimeout(tool).parameters,
         async execute(...args) {
           return (
             executable.get(tool.name)?.execute(...args) ?? {

@@ -26,6 +26,7 @@ import { askSession, cancelRun, shutdownSessions } from '../../../src/core/agent
 import { preloadPi, writePermissionMode } from '../../../src/core/agent/session/store';
 import { sessionTurns } from '../../../src/core/agent/session-read';
 import { locateBash } from '../../../src/modules/terminal';
+import { runningTasks } from '../../../src/core/agent/tasks';
 import { provideTestHostPorts } from '../host-mock';
 import {
   askInput as input,
@@ -45,6 +46,18 @@ const backgroundBash = (command: string) => ({
       id: `call-${Date.now()}`,
       name: 'sandbox_command',
       arguments: JSON.stringify({ command, background: true }),
+    }),
+    mockFrames.finishFrame('tool_calls'),
+  ],
+});
+const foregroundBash = (command: string) => ({
+  kind: 'sse' as const,
+  frames: [
+    mockFrames.toolCallDelta({
+      index: 0,
+      id: `call-${Date.now()}`,
+      name: 'sandbox_command',
+      arguments: JSON.stringify({ command, timeout: 0.03 }),
     }),
     mockFrames.finishFrame('tool_calls'),
   ],
@@ -125,4 +138,60 @@ it('主对话停止不影响后台任务，之后正常结束的任务仍会唤�
 
   expect(JSON.stringify(requests[2]!.body)).toContain('迟到的结果');
   expect(openSession(parent).messages.at(-1)).toMatchObject({ content: '看到迟到的结果' });
+});
+
+it('前台命令到期转后台，原进程结束后只投递一次结果并唤醒', async () => {
+  const parent = (await newSession(null)).sessionId!;
+  writePermissionMode(parent, 'full');
+  const { requests, stop } = recorded();
+  server.enqueue(foregroundBash('echo started; sleep 1; echo promoted-complete'));
+  server.enqueue(reply('等待任务完成'));
+  server.enqueue(reply('任务已完成'));
+  try {
+    await askSession(parent, input('运行并保留长命令'));
+    expect(JSON.stringify(requests[1]!.body)).toContain('promoted');
+    await vi.waitFor(() => expect(requests).toHaveLength(3), { timeout: 10_000 });
+    await idle(parent);
+    expect(openSession(parent).messages.filter((message) => message.task)).toHaveLength(1);
+    expect(JSON.stringify(requests[2]!.body)).toContain('promoted-complete');
+  } finally {
+    stop();
+  }
+});
+
+it('同一步读取已完成任务后撤销待送达通知，不重复开启一轮', async () => {
+  const parent = (await newSession(null)).sessionId!;
+  writePermissionMode(parent, 'full');
+  const requests: RecordedRequest[] = [];
+  const stop = server.onRequest((request) => {
+    requests.push(request);
+    if (requests.length === 2) {
+      const taskId = runningTasks(parent)[0]!.id;
+      server.enqueue({
+        kind: 'sse',
+        frames: [
+          {
+            ...mockFrames.toolCallDelta({
+              index: 0,
+              id: 'collect',
+              name: 'task_output',
+              arguments: JSON.stringify({ taskId, wait: true }),
+            }),
+            delayMs: 800,
+          },
+          mockFrames.finishFrame('tool_calls'),
+        ],
+      });
+    } else if (requests.length === 3) server.enqueue(reply('已收集结果'));
+  });
+  server.enqueue(backgroundBash('sleep 0.2; echo collected-once'));
+  try {
+    await askSession(parent, input('启动并读取任务'));
+    await sleep(100);
+    expect(requests).toHaveLength(3);
+    expect(JSON.stringify(requests[2]!.body)).toContain('collected-once');
+    expect(openSession(parent).messages.filter((message) => message.task)).toHaveLength(0);
+  } finally {
+    stop();
+  }
 });

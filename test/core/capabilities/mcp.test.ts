@@ -20,6 +20,7 @@ import {
 } from '../../../src/core/capabilities/mcp';
 import { hostPorts } from '../../../src/core/ports';
 import { provideTestHostPorts } from '../host-mock';
+import { deadline, withDeadline } from '../../../src/core/agent/timeout';
 
 const echoServer = fileURLToPath(new URL('./echo-server.ts', import.meta.url));
 const echoConfig = {
@@ -110,6 +111,28 @@ describe('MCP 连接与工具发现', () => {
     const refreshed = await refreshMcpServer(view!.id);
     expect(refreshed[0]).toMatchObject({ status: 'connected', toolCount: 3, error: null });
   }, 20000);
+
+  it('MCP 的底层请求采用调用方预算，不再固定两分钟', async () => {
+    await addMcpServer(echoConfig);
+    vi.useFakeTimers();
+    try {
+      using limit = deadline(undefined, 180_000, 'TOOL_TIMEOUT');
+      const settled = vi.fn();
+      const pending = withDeadline(limit, () =>
+        executeMcpTool('mcp_echo_srv_echo', { message: 'never-reply' }),
+      ).then(settled);
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(60_000);
+      await pending;
+      expect(settled).toHaveBeenCalledWith({
+        ok: false,
+        error: { code: 'TIMEOUT', message: 'MCP 工具调用超时（180s）' },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 20_000);
 
   it('工具调用两分钟未响应时退出，连接仍可执行下一次调用', async () => {
     await addMcpServer(echoConfig);

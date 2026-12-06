@@ -26,10 +26,29 @@ registerDocumentReader({
   verify: async () => {},
   prepare: prepareDocumentFile,
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 afterAll(() => rm(profile.root, { recursive: true, force: true }));
 
 describe('web_fetch', () => {
+  it('直接调用时等待批准也不消耗网络预算', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
+    const approval = Promise.withResolvers<boolean>();
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(new Response('approved', { headers: { 'content-type': 'text/plain' } }));
+    vi.stubGlobal('fetch', fetch);
+    const pending = fetchWebPage('https://example.com', 0, undefined, {
+      approve: async () => approval.promise,
+    });
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(fetch).not.toHaveBeenCalled();
+    approval.resolve(true);
+    await expect(pending).resolves.toMatchObject({ text: 'approved' });
+    expect(vi.getTimerCount()).toBe(0);
+  });
   it('保留标题、链接、表格与代码，过滤导航和脚本', async () => {
     vi.stubGlobal(
       'fetch',

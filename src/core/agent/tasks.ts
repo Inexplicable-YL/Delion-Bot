@@ -13,14 +13,17 @@ import { finished } from 'node:stream/promises';
 import type { BashOperations, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { BackgroundTaskView, TaskNoticeDetails, TaskStatus } from '../protocol/agent';
 import { hostPorts } from '../ports';
+import { clampTimeout, deadline, timeoutOf, withDeadline } from './timeout';
 
 export interface TaskNotice {
   text: string;
   details: TaskNoticeDetails;
+  collected?: boolean;
 }
 
 export interface TaskParent {
   id: string;
+  permissionOwner?: string;
   publish(): void;
   deliver(notice: TaskNotice, wake: boolean): Promise<void>;
   trackCommand?(): Promise<() => Promise<void>> | undefined;
@@ -31,6 +34,9 @@ export interface TaskOutcome {
   exitCode?: number | null;
   reply?: string | null;
   error?: string;
+  timedOut?: boolean;
+  errorCode?: string;
+  backgroundUnavailable?: 'capacity' | 'controller';
 }
 
 interface BackgroundTask {
@@ -47,6 +53,14 @@ interface BackgroundTask {
   settled: Promise<void>;
   log?: string;
   tail: string;
+  attached?: boolean;
+  waiters?: Set<() => void>;
+  started?: boolean;
+  cursor?: number;
+  completion?: TaskNotice;
+  flush?: () => Promise<void>;
+  outputTruncated?: boolean;
+  disposed?: boolean;
 }
 
 const tasks = new Map<string, BackgroundTask>();
@@ -71,6 +85,7 @@ export function trackTask(
   const entry: BackgroundTask = {
     ...task,
     tail: task.tail ?? '',
+    cursor: 0,
     startedAt: Date.now(),
     status: 'running',
     settled: done
@@ -79,17 +94,24 @@ export function trackTask(
         error: error instanceof Error ? error.message : String(error),
       }))
       .then((outcome) => {
-        if (entry.stoppedBy) outcome = { ...outcome, status: 'stopped' };
         Object.assign(entry, { status: outcome.status, outcome, finishedAt: Date.now() });
-        if (entry.stoppedBy === 'session') return;
+        const awaited = entry.waiters?.size;
+        for (const resolve of entry.waiters ?? []) resolve();
+        if (entry.disposed || entry.stoppedBy === 'session') return;
         entry.parent.publish();
+        if (entry.attached || awaited) return;
+        entry.completion = notice(entry);
         void entry.parent
-          .deliver(notice(entry), entry.stoppedBy !== 'user' && entry.stoppedBy !== 'permissions')
+          .deliver(
+            entry.completion,
+            entry.stoppedBy !== 'user' && entry.stoppedBy !== 'permissions',
+          )
           .catch((error: unknown) => console.error('后台任务通知投递失败', error));
       }),
   };
   tasks.set(entry.id, entry);
   entry.parent.publish();
+  return entry;
 }
 
 export const taskRunning = (id: string) => tasks.get(id)?.status === 'running';
@@ -99,6 +121,8 @@ export function runningTasks(parentId: string): BackgroundTaskView[] {
     .filter((task) => task.parent.id === parentId && task.status === 'running')
     .map(({ id, kind, label, startedAt }) => ({ id, kind, label, startedAt }));
 }
+
+export const canStartTask = (parentId: string) => runningTasks(parentId).length < 10;
 
 export function stopUserTask(parentId: string, id: string) {
   ownTask(parentId, id);
@@ -116,9 +140,18 @@ export function stopSessionTasks(parentId: string) {
   for (const task of tasks.values()) if (task.parent.id === parentId) stopTask(task.id, 'session');
 }
 
+export async function disposeSessionTasks(parentId: string) {
+  const owned = [...tasks.values()].filter((task) => task.parent.id === parentId);
+  for (const task of owned) task.disposed = true;
+  stopSessionTasks(parentId);
+  await Promise.all(owned.map((task) => task.settled));
+  for (const task of owned) if (tasks.get(task.id) === task) tasks.delete(task.id);
+}
+
 export function stopSessionCommands(parentId: string) {
   for (const task of tasks.values())
-    if (task.parent.id === parentId && task.kind === 'bash') stopTask(task.id, 'permissions');
+    if ((task.parent.permissionOwner ?? task.parent.id) === parentId && task.kind === 'bash')
+      stopTask(task.id, 'permissions');
 }
 
 export async function stopAllTasks() {
@@ -151,7 +184,7 @@ function notice(task: BackgroundTask): TaskNotice {
       ? ['The user stopped it manually in the background task panel.']
       : []),
     ...(task.stoppedBy === 'permissions'
-      ? ['Full access was revoked while the command was running.']
+      ? ['Session permissions changed while the command was running.']
       : []),
     task.kind === 'bash'
       ? tail
@@ -177,7 +210,12 @@ function notice(task: BackgroundTask): TaskNotice {
 
 export type BashRunner = (
   command: string,
-  options: { signal: AbortSignal; timeout?: number; onData: (chunk: Buffer) => void },
+  options: {
+    signal: AbortSignal;
+    timeout?: number;
+    onData: (chunk: Buffer) => void;
+    onStart?: () => void;
+  },
 ) => Promise<TaskOutcome>;
 
 export function localBash(operations: BashOperations, cwd: string): BashRunner {
@@ -199,24 +237,41 @@ export function localBash(operations: BashOperations, cwd: string): BashRunner {
 export function startBash(
   parent: TaskParent,
   command: string,
-  timeout: number | undefined,
   run: BashRunner,
+  attached = false,
 ): string {
   const id = randomUUID();
   const log = join(logDir(), `${id}.log`);
-  const file = createWriteStream(log);
+  const file = createWriteStream(log, { fd: openSync(log, 'w', 0o600) });
   const abort = new AbortController();
+  let written = 0;
   const onData = (chunk: Buffer) => {
-    file.write(chunk);
+    const retained = chunk.subarray(0, Math.max(0, 64 * 1024 * 1024 - written));
+    written += retained.length;
+    if (retained.length) file.write(retained);
     const task = tasks.get(id);
-    if (task) task.tail = (task.tail + chunk.toString()).slice(-TAIL_CHARS);
+    if (task) {
+      task.tail = (task.tail + chunk.toString()).slice(-TAIL_CHARS);
+      if (retained.length !== chunk.length) task.outputTruncated = true;
+    }
   };
   const logClosed = finished(file, { cleanup: true });
   const tracked = parent.trackCommand?.();
   const execution = (async () => {
     try {
       await tracked;
-      return await run(command, { signal: abort.signal, timeout, onData });
+      abort.signal.throwIfAborted();
+      return await run(command, {
+        signal: abort.signal,
+        onData,
+        onStart: () => {
+          const task = tasks.get(id);
+          if (task) task.started = true;
+        },
+      });
+    } catch (error) {
+      if (abort.signal.aborted) return { status: 'stopped' as const };
+      throw error;
     } finally {
       file.end();
       await (
@@ -225,7 +280,21 @@ export function startBash(
     }
   })();
   trackTask(
-    { id, parent, kind: 'bash', label: command, stop: () => abort.abort(), log },
+    {
+      id,
+      parent,
+      kind: 'bash',
+      label: command,
+      stop: () => abort.abort(),
+      log,
+      attached,
+      flush: () =>
+        file.writableEnded
+          ? logClosed
+          : new Promise<void>((resolve, reject) =>
+              file.write('', (error) => (error ? reject(error) : resolve())),
+            ),
+    },
     Promise.allSettled([execution, logClosed]).then(([outcome, logResult]) => {
       if (outcome.status === 'rejected') throw outcome.reason;
       if (logResult.status === 'rejected') throw logResult.reason;
@@ -233,6 +302,116 @@ export function startBash(
     }),
   );
   return id;
+}
+
+async function waitTask(task: BackgroundTask, limit: ReturnType<typeof deadline>) {
+  if (task.status !== 'running') return;
+  limit.signal.throwIfAborted();
+  const waiters = (task.waiters ??= new Set());
+  await new Promise<void>((resolve, reject) => {
+    const onSettled = () => {
+      waiters.delete(onSettled);
+      limit.signal.removeEventListener('abort', onAbort);
+      resolve();
+    };
+    const onAbort = () => {
+      waiters.delete(onSettled);
+      if (timeoutOf(limit.signal, 'TASK_WAIT_TIMEOUT')) resolve();
+      else reject(limit.signal.reason);
+    };
+    waiters.add(onSettled);
+    limit.signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+export async function executeCommand(
+  parent: TaskParent | undefined,
+  command: string,
+  options: { timeoutMs: number; background: boolean; signal: AbortSignal },
+  run: BashRunner,
+): Promise<
+  { kind: 'foreground'; outcome: TaskOutcome } | { kind: 'background' | 'promoted'; taskId: string }
+> {
+  options.signal.throwIfAborted();
+  const admitted = parent && canStartTask(parent.id);
+  if (!admitted) {
+    const backgroundUnavailable = parent ? 'capacity' : 'controller';
+    const reason = parent
+      ? 'the session background job limit was reached. Use task_list and collect or stop an existing task before retrying'
+      : 'no background controller is available. Use a session with background control or increase the foreground timeout before retrying';
+    if (options.background)
+      return {
+        kind: 'foreground',
+        outcome: {
+          status: 'failed',
+          backgroundUnavailable,
+          errorCode: parent ? 'BACKGROUND_CAPACITY_EXCEEDED' : 'BACKGROUND_CONTROLLER_UNAVAILABLE',
+          error: `The command was not started because ${reason}. Do not retry unchanged.`,
+        },
+      };
+    using limit = deadline(options.signal, options.timeoutMs, 'BASH_TIMEOUT');
+    let outcome: TaskOutcome;
+    try {
+      outcome = await withDeadline(limit, () =>
+        run(command, { signal: limit.signal, onData: () => {} }),
+      );
+    } catch (error) {
+      if (!timeoutOf(limit.signal, 'BASH_TIMEOUT')) throw error;
+      outcome = { status: 'failed' };
+    }
+    if (limit.signal.aborted && !timeoutOf(limit.signal, 'BASH_TIMEOUT')) throw limit.signal.reason;
+    return {
+      kind: 'foreground',
+      outcome: timeoutOf(limit.signal, 'BASH_TIMEOUT')
+        ? {
+            ...outcome,
+            status: 'failed',
+            timedOut: true,
+            backgroundUnavailable,
+            error: `The command exceeded ${options.timeoutMs / 1000}s and was stopped instead of moving to the background because ${reason}. Do not retry unchanged.`,
+          }
+        : outcome,
+    };
+  }
+  using limit = options.background
+    ? undefined
+    : deadline(options.signal, options.timeoutMs, 'TASK_WAIT_TIMEOUT');
+  const taskId = limit
+    ? withDeadline(limit, () => startBash(parent, command, run, true))
+    : startBash(parent, command, run);
+  if (options.background) return { kind: 'background', taskId };
+  const task = ownTask(parent.id, taskId);
+  try {
+    await waitTask(task, limit!);
+    if (!task.outcome && task.started) {
+      await task.flush?.();
+      if (!task.outcome) options.signal.throwIfAborted();
+    }
+  } catch (error) {
+    stopTask(taskId, 'session');
+    await task.settled;
+    tasks.delete(taskId);
+    task.parent.publish();
+    throw error;
+  }
+  if (task.outcome) {
+    tasks.delete(taskId);
+    task.parent.publish();
+    return { kind: 'foreground', outcome: task.outcome };
+  }
+  if (!task.started) {
+    stopTask(taskId, 'session');
+    await task.settled;
+    tasks.delete(taskId);
+    task.parent.publish();
+    return {
+      kind: 'foreground',
+      outcome: { status: 'failed', timedOut: true, error: 'Timed out during command preparation.' },
+    };
+  }
+  task.attached = false;
+  task.cursor = task.log ? statSync(task.log).size : 0;
+  return { kind: 'promoted', taskId };
 }
 
 function readLog(log: string, offset: number | undefined) {
@@ -249,10 +428,9 @@ function readLog(log: string, offset: number | undefined) {
   return { text: buffer.toString(), start, end: start + length, size };
 }
 
-function ownTask(parentId: string, id: string, restricted = false): BackgroundTask {
+function ownTask(parentId: string, id: string): BackgroundTask {
   const task = tasks.get(id);
-  if (task?.parent.id !== parentId || (restricted && task.kind !== 'subagent'))
-    throw new Error(`No such background task: ${id}`);
+  if (task?.parent.id !== parentId) throw new Error(`No such background task: ${id}`);
   return task;
 }
 
@@ -261,25 +439,76 @@ const text = (value: string) => ({
   details: undefined,
 });
 
-export function taskControls(parent: TaskParent, restricted = false): ToolDefinition[] {
+export function taskControls(parent: TaskParent): ToolDefinition[] {
   return [
+    {
+      name: 'task_list',
+      label: 'task_list',
+      description: 'List this session’s running and finished background tasks.',
+      parameters: { type: 'object', properties: {} } as ToolDefinition['parameters'],
+      async execute() {
+        return text(
+          JSON.stringify(
+            [...tasks.values()]
+              .filter((task) => task.parent.id === parent.id)
+              .map((task) => ({
+                taskId: task.id,
+                kind: task.kind,
+                label: task.label,
+                status: task.outcome
+                  ? statusText(task.outcome)
+                  : task.stoppedBy
+                    ? 'stopping'
+                    : 'running',
+              })),
+          ),
+        );
+      },
+    },
     {
       name: 'task_output',
       label: 'task_output',
-      description: restricted
-        ? 'Inspect the status and final reply of a subagent in this chat.'
-        : 'Inspect the status and output of a background bash command or subagent. Bash returns status, exit code, and a chunk of output. Omit offset to read from the start, or the tail if the output is too long. Pass the previous nextOffset as offset to read new output. A subagent returns its status and final reply. Completion sends a notification, so polling is unnecessary.',
+      description:
+        'Inspect a background command or subagent. Command output continues from the previous read; pass offset to reread a byte range. Set wait to await completion for a bounded time without cancelling the task on expiry. Completion sends a notification, so polling is unnecessary.',
       parameters: {
         type: 'object',
         properties: {
           taskId: { type: 'string' },
-          offset: { type: 'number', description: 'Byte offset to start reading from in the log.' },
+          offset: {
+            type: 'integer',
+            minimum: 0,
+            description:
+              'Byte offset to start reading from in the log. Omit to continue from the previous read.',
+          },
+          wait: {
+            type: 'boolean',
+            description: 'Wait for completion. A timed-out wait leaves the task running.',
+          },
+          timeout: {
+            type: 'number',
+            exclusiveMinimum: 0,
+            description: 'Wait in seconds; default 30, capped at 600.',
+          },
         },
         required: ['taskId'],
       } as unknown as ToolDefinition['parameters'],
-      async execute(_id, params: { taskId: string; offset?: number }) {
-        const task = ownTask(parent.id, params.taskId, restricted);
-        const status = task.outcome ? statusText(task.outcome) : 'running';
+      async execute(
+        _id,
+        params: { taskId: string; offset?: number; wait?: boolean; timeout?: number },
+        signal,
+      ) {
+        const timeoutMs = clampTimeout(params.timeout, 30, 600) * 1000;
+        const task = ownTask(parent.id, params.taskId);
+        if (params.wait) {
+          using limit = deadline(signal, timeoutMs, 'TASK_WAIT_TIMEOUT');
+          await waitTask(task, limit);
+        }
+        if (task.completion && task.outcome) task.completion.collected = true;
+        const status = task.outcome
+          ? statusText(task.outcome)
+          : task.stoppedBy
+            ? 'stopping'
+            : 'running';
         if (task.kind === 'subagent')
           return text(
             [
@@ -287,12 +516,14 @@ export function taskControls(parent: TaskParent, restricted = false): ToolDefini
               ...(task.outcome?.reply ? [`Final reply:\n${task.outcome.reply}`] : []),
             ].join('\n'),
           );
-        const output = readLog(task.log!, params.offset);
+        const output = readLog(task.log!, params.offset ?? task.cursor);
+        task.cursor = output.end;
         return text(
           [
             `Status: ${status}`,
             `Output (bytes ${output.start}–${output.end} of ${output.size}):`,
             output.text || '(no output)',
+            ...(task.outputTruncated ? ['Output log exceeded 64 MiB and was truncated.'] : []),
             `nextOffset: ${output.end}`,
           ].join('\n'),
         );
@@ -301,20 +532,21 @@ export function taskControls(parent: TaskParent, restricted = false): ToolDefini
     {
       name: 'task_stop',
       label: 'task_stop',
-      description: restricted
-        ? 'Stop a background subagent in this chat.'
-        : 'Stop a background task and its running work.',
+      description:
+        'Request cancellation of a background task. It remains stopping until its work exits.',
       parameters: {
         type: 'object',
         properties: { taskId: { type: 'string' } },
         required: ['taskId'],
       } as unknown as ToolDefinition['parameters'],
       async execute(_id, params: { taskId: string }) {
-        const task = ownTask(parent.id, params.taskId, restricted);
+        const task = ownTask(parent.id, params.taskId);
         if (task.status !== 'running')
           return text(`The task has already finished: ${statusText(task.outcome!)}`);
         stopTask(task.id, 'model');
-        return text('Stopped.');
+        return text(
+          'Stop requested. The task is stopping; collect its final status with task_output.',
+        );
       },
     },
   ];

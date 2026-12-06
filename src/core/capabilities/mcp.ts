@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { toolTimeoutMs } from '../agent/timeout';
 import type { CallToolResult, McpTransport, Tool } from '@earendil-works/pi-mcp';
 import { z } from 'zod';
 import type {
@@ -460,12 +461,13 @@ export async function executeMcpTool(
   if (input !== undefined && input !== null && (typeof input !== 'object' || Array.isArray(input)))
     return { ok: false, error: { code: 'INVALID_INPUT', message: '工具参数必须是对象' } };
   const sdk = await loadMcpSdk();
+  const timeoutMs = toolTimeoutMs(TOOL_TIMEOUT_MS);
   try {
     signal?.throwIfAborted();
     const result = await entry.client.callTool(
       tool.name,
       (input ?? {}) as Record<string, unknown>,
-      { signal, timeoutMs: TOOL_TIMEOUT_MS },
+      { signal, timeoutMs },
     );
     if (result.isError) {
       const payload = toolResultPayload(sdk, result);
@@ -495,7 +497,7 @@ export async function executeMcpTool(
     if (error instanceof sdk.McpTimeoutError)
       return {
         ok: false,
-        error: { code: 'TIMEOUT', message: `MCP 工具调用超时（${TOOL_TIMEOUT_MS / 1000}s）` },
+        error: { code: 'TIMEOUT', message: `MCP 工具调用超时（${timeoutMs / 1000}s）` },
       };
     return {
       ok: false,

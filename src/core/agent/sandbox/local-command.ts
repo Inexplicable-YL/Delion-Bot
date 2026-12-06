@@ -9,7 +9,8 @@ import { helperSession, type ScopedCommandResult } from '../../remote/helper';
 import { remoteBackend } from '../../remote/operations';
 import type { SessionRow } from '../session/store';
 import { loadPi } from '../pi';
-import { localBash, startBash, type TaskParent } from '../tasks';
+import { executeCommand, localBash, type BashRunner, type TaskParent } from '../tasks';
+import { clampTimeout } from '../timeout';
 import { shellQuote, targetKey } from '../../remote/transport';
 import { deniedMessage } from './approve-tool';
 import { literalCommands, readOnlyCommand } from './command-names';
@@ -132,7 +133,7 @@ export function runWindowsCommand(
     const child = execFile(
       broker,
       ['--command'],
-      { env: {}, windowsHide: true, timeout: 12_000, maxBuffer: 1024 * 1024 },
+      { env: {}, windowsHide: true, maxBuffer: 1024 * 1024 },
       (error, stdout) => {
         signal.removeEventListener('abort', cancel);
         if (!error && !signal.aborted) {
@@ -229,24 +230,24 @@ export function sandboxCommandTool(
     name: 'sandbox_command',
     label: 'Sandbox command',
     description:
-      'Run a command under the current session permissions. Use the command syntax in the permission instructions. Optional files are addressed as inputs/1, inputs/2, and so on. Use stdout for results. Read the output before retrying a failed command.',
+      'Run a command under the current session permissions. Use the command syntax in the permission instructions. Optional files are addressed as inputs/1, inputs/2, and so on. Use stdout for results. Deadline expiry moves a running command to the background only when a controller and job capacity are available; otherwise it stops the command. Read errorCode and backgroundUnavailable before retrying.',
     parameters: {
       type: 'object',
       properties: {
         command: { type: 'string', minLength: 1, maxLength: 2000 },
         files: { type: 'array', items: { type: 'string' }, maxItems: 8 },
-        ...(full && {
-          timeout: {
-            type: 'number',
-            minimum: 1,
-            description: 'Native command timeout in seconds.',
+        timeout: {
+          type: 'number',
+          exclusiveMinimum: 0,
+          description:
+            'Execution wait in seconds, excluding user approval; default 120, capped at 600. At expiry a running command moves to the background if job capacity and a controller are available; otherwise it is stopped. When capacity is full, collect or stop an existing task before retrying.',
+        },
+        ...(taskParent && {
+          background: {
+            type: 'boolean',
+            description:
+              'Run a command in the background without an execution deadline and return its task ID.',
           },
-          ...(taskParent && {
-            background: {
-              type: 'boolean',
-              description: 'Run a native command in the background and return its task ID.',
-            },
-          }),
         }),
       },
       required: ['command'],
@@ -264,6 +265,7 @@ export function sandboxCommandTool(
       context,
     ) {
       const cancellation = signal ?? new AbortController().signal;
+      const timeoutMs = clampTimeout(timeout, 120, 600) * 1000;
       files = [...files];
       if (cancellation.aborted || command.includes('\0'))
         return commandResult({ error: 'The command is invalid or was cancelled.' }, true);
@@ -305,9 +307,9 @@ export function sandboxCommandTool(
         );
       else if (analysis.kind === 'shell') await checkInstructions?.(files, cancellation);
       const native = full && analysis.kind === 'shell' && !files.length;
-      if (background && (!native || !taskParent))
+      if (background && (!taskParent || analysis.kind === 'file' || analysis.kind === 'copy'))
         return commandResult(
-          { error: 'Background execution requires a native command without input copies.' },
+          { error: 'Background execution requires a command runner and a task controller.' },
           true,
         );
       if (
@@ -379,116 +381,140 @@ export function sandboxCommandTool(
           return commandResult({ error: 'Unable to copy the file.' }, true);
         }
       }
-      const capture = new CommandOutput(session);
-      if (plan) {
-        try {
-          const result = await executeCommandPlan(
-            plan,
-            directories,
-            files,
-            session,
-            cancellation,
-            (text) => capture.append(Buffer.from(text)),
-            full,
-          );
-          return commandResult(
-            {
-              ...result,
-              ...(await capture.result(redactModelPaths(directories), !result.output_truncated)),
-            },
-            result.exitCode !== 0,
-          );
-        } catch (error) {
-          return commandResult(
-            {
-              ...(await capture.result(redactModelPaths(directories))),
-              error:
-                error instanceof Error
-                  ? redactModelPaths(directories)(error.message)
-                  : 'Unable to complete the command read.',
-            },
-            true,
-          );
-        }
-      }
-      if (native) {
-        const script = shellCommand(command, directories);
-        const backend = remote && remoteBackend(remote);
-        const operations = backend
-          ? backend.bash
-          : (await loadPi()).createLocalBashOperations({ shellPath: hostPorts().paths.bash() });
-        const run = localBash(operations, root.host);
-        cancellation.throwIfAborted();
-        if (background && taskParent) {
-          const taskId = startBash(taskParent, command, timeout, (_command, options) =>
-            backend ? backend.runInBackground(script, root.host, options) : run(script, options),
-          );
-          return commandResult({ taskId });
-        }
-        const result = await run(script, {
-          signal: cancellation,
-          timeout,
-          onData: (chunk) => capture.append(chunk),
-        });
-        const redact = redactModelPaths(directories);
-        return commandResult(
-          {
-            exitCode: result.exitCode ?? null,
-            ...(await capture.result(redact, result.exitCode != null)),
-            ...(result.error && { error: redact(result.error) }),
-          },
-          result.status !== 'completed',
-        );
-      }
-      if (!isolated)
+      if (!native && !plan && !isolated)
         return commandResult({ error: 'The command isolation backend is unavailable.' }, true);
-      let directory: string | undefined;
-      try {
-        const runDirectories = root.name === '/privacy' ? scopedDirectories(meta) : directories;
-        let remaining = 8 * 1024 * 1024;
-        const copies = [];
-        for (const path of files) {
+      const capture = new CommandOutput(session);
+      const redact = redactModelPaths(directories);
+      let output: ScopedCommandResult | undefined;
+      const run: BashRunner = async (_command, options) => {
+        const cancellation = options.signal;
+        const append = (chunk: Buffer) => {
+          capture.append(chunk);
+          options.onData(Buffer.from(redact(chunk.toString('utf8'))));
+        };
+        let directory: string | undefined;
+        try {
           cancellation.throwIfAborted();
-          const { data } = await readScopedReference(
-            meta,
-            path,
-            'read',
-            cancellation,
-            runDirectories,
-          );
-          const bytes = Buffer.from(data ?? '', 'base64');
-          remaining -= bytes.byteLength;
-          if (remaining < 0)
-            return commandResult({ error: 'The command input files exceed 8 MiB.' }, true);
-          copies.push(bytes);
+          if (plan) {
+            options.onStart?.();
+            output = {
+              ...(await executeCommandPlan(
+                plan,
+                directories,
+                files,
+                session,
+                cancellation,
+                (text) => append(Buffer.from(text)),
+                full,
+              )),
+              output: '',
+            };
+          } else if (native) {
+            const script = shellCommand(command, directories);
+            const backend = remote && remoteBackend(remote);
+            const operations = backend
+              ? backend.bash
+              : (await loadPi()).createLocalBashOperations({ shellPath: hostPorts().paths.bash() });
+            cancellation.throwIfAborted();
+            options.onStart?.();
+            const result = backend
+              ? await backend.runInBackground(script, root.host, {
+                  signal: cancellation,
+                  onData: append,
+                })
+              : await localBash(operations, root.host)(script, {
+                  signal: cancellation,
+                  onData: append,
+                });
+            output = {
+              exitCode: result.exitCode ?? null,
+              output: '',
+              ...(result.error && { error: redact(result.error) }),
+            };
+            return result;
+          } else {
+            const runDirectories = root.name === '/privacy' ? scopedDirectories(meta) : directories;
+            let remaining = 8 * 1024 * 1024;
+            const copies = [];
+            for (const path of files) {
+              cancellation.throwIfAborted();
+              const { data } = await readScopedReference(
+                meta,
+                path,
+                'read',
+                cancellation,
+                runDirectories,
+              );
+              const bytes = Buffer.from(data ?? '', 'base64');
+              remaining -= bytes.byteLength;
+              if (remaining < 0) throw new Error('The command input files exceed 8 MiB.');
+              copies.push(bytes);
+            }
+            cancellation.throwIfAborted();
+            if (windows) {
+              options.onStart?.();
+              output = await runWindowsCommand(scopedFileBroker(), command, copies, cancellation);
+            } else if (remote) {
+              options.onStart?.();
+              output = await helperSession(remote).scopedCommand(command, copies, cancellation);
+            } else {
+              directory = await mkdtemp(join(await realpath(tmpdir()), 'delion-command-'));
+              await stageLocalInputs(directory, copies);
+              cancellation.throwIfAborted();
+              options.onStart?.();
+              output = await runMacosCommand(directory, command, cancellation);
+            }
+            append(Buffer.from(output.output));
+          }
+          return {
+            status: cancellation.aborted
+              ? 'stopped'
+              : output.exitCode === 0 && !output.error
+                ? 'completed'
+                : 'failed',
+            exitCode: output.exitCode,
+            ...(output.error && { error: redact(output.error) }),
+          };
+        } catch (error) {
+          return {
+            status: cancellation.aborted ? 'stopped' : 'failed',
+            error: redact(error instanceof Error ? error.message : 'Unable to run the command.'),
+          };
+        } finally {
+          if (directory) await rm(directory, { recursive: true, force: true });
         }
-        cancellation.throwIfAborted();
-        if (windows) {
-          const output = await runWindowsCommand(scopedFileBroker(), command, copies, cancellation);
-          return commandResult(output, output.exitCode !== 0);
-        }
-        if (remote) {
-          const output = await helperSession(remote).scopedCommand(command, copies, cancellation);
-          return commandResult(output, output.exitCode !== 0);
-        }
-        directory = await mkdtemp(join(await realpath(tmpdir()), 'delion-command-'));
-        await stageLocalInputs(directory, copies);
-        cancellation.throwIfAborted();
-        const output = await runMacosCommand(directory, command, cancellation);
-        return commandResult(output, output.exitCode !== 0);
-      } catch {
-        return commandResult(
-          {
-            ...(await capture.result(redactModelPaths(directories))),
-            error: cancellation.aborted
-              ? 'The command was cancelled.'
-              : 'Unable to run the command or read the input files.',
-          },
-          true,
-        );
-      } finally {
-        if (directory) await rm(directory, { recursive: true, force: true });
-      }
+      };
+      const result = await executeCommand(
+        taskParent,
+        command,
+        { timeoutMs, background, signal: cancellation },
+        run,
+      );
+      if (result.kind !== 'foreground')
+        return commandResult({
+          kind: result.kind,
+          taskId: result.taskId,
+          timeoutMs,
+          ...(await capture.result(redact, false)),
+        });
+      return commandResult(
+        {
+          ...output,
+          exitCode: result.outcome.exitCode ?? null,
+          ...(await capture.result(
+            redact,
+            result.outcome.status === 'completed' || result.outcome.exitCode != null,
+          )),
+          ...(result.outcome.error && { error: result.outcome.error }),
+          ...(result.outcome.timedOut && { timedOut: true, errorCode: 'BASH_TIMEOUT' }),
+          ...(result.outcome.errorCode && { errorCode: result.outcome.errorCode }),
+          ...(result.outcome.backgroundUnavailable && {
+            backgroundUnavailable: result.outcome.backgroundUnavailable,
+            retryable: false,
+          }),
+        },
+        result.outcome.status !== 'completed',
+      );
     },
   };
 }

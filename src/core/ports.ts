@@ -1,4 +1,5 @@
 import type { Contract, EventPayload } from './protocol/contract';
+import { waitForUser } from './agent/timeout';
 import type { RemoteTarget } from './remote/transport';
 
 export type ClientHandle = object;
@@ -162,7 +163,19 @@ export function registerSecretLabel(namespace: SecretNamespace, label: string): 
 let ports: HostPorts | null = null;
 
 export function provideHostPorts(implementation: HostPorts): void {
-  ports = implementation;
+  const desktop = implementation.desktop;
+  const approve = desktop.approve?.bind(desktop);
+  ports = {
+    ...implementation,
+    desktop: {
+      ...desktop,
+      ...(approve && {
+        approve: (request: ApprovalRequest) => waitForUser(() => approve(request)),
+      }),
+      pickFiles: (owner) => waitForUser(() => desktop.pickFiles(owner)),
+      pickSavePath: (owner, options) => waitForUser(() => desktop.pickSavePath(owner, options)),
+    },
+  };
 }
 
 export function hostPorts(): HostPorts {

@@ -1,5 +1,5 @@
+import { withWebTimeout } from './web-timeout';
 const BASE_URL = 'https://api.deepseek.com';
-const REQUEST_TIMEOUT_MS = 15000;
 
 export class DeepSeekError extends Error {
   constructor(
@@ -16,26 +16,27 @@ async function post<T>(
   apiKey: string,
   signal?: AbortSignal,
 ): Promise<T> {
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  const response = await fetch(`${BASE_URL}${path}`, {
-    method: 'POST',
-    redirect: 'error',
-    headers: {
-      authorization: `Bearer ${apiKey}`,
-      'content-type': 'application/json',
-      accept: 'application/json',
-    },
-    body: JSON.stringify(body),
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  return withWebTimeout(signal, async (signal) => {
+    const response = await fetch(`${BASE_URL}${path}`, {
+      method: 'POST',
+      redirect: 'error',
+      headers: {
+        authorization: `Bearer ${apiKey}`,
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify(body),
+      signal,
+    });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '');
+      throw new DeepSeekError(
+        response.status,
+        `DeepSeek 请求失败（HTTP ${response.status}）${detail ? `：${detail.slice(0, 200)}` : ''}`,
+      );
+    }
+    return (await response.json()) as T;
   });
-  if (!response.ok) {
-    const detail = await response.text().catch(() => '');
-    throw new DeepSeekError(
-      response.status,
-      `DeepSeek 请求失败（HTTP ${response.status}）${detail ? `：${detail.slice(0, 200)}` : ''}`,
-    );
-  }
-  return (await response.json()) as T;
 }
 
 const compact = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();

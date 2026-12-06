@@ -1,0 +1,332 @@
+import { randomUUID } from 'node:crypto';
+import { afterEach, expect, it, vi } from 'vitest';
+import {
+  executeCommand,
+  runningTasks,
+  disposeSessionTasks,
+  stopSessionCommands,
+  stopTask,
+  taskControls,
+  type BashRunner,
+  type TaskOutcome,
+  type TaskParent,
+} from '../../../src/core/agent/tasks';
+import { provideTestHostPorts } from '../host-mock';
+import { hostPorts, type Approval } from '../../../src/core/ports';
+
+provideTestHostPorts({});
+const notices = vi.fn();
+const owners: string[] = [];
+const parent = (): TaskParent => {
+  const id = randomUUID();
+  owners.push(id);
+  return {
+    id,
+    publish: () => {},
+    deliver: async (...args) => {
+      notices(...args);
+    },
+  };
+};
+const call = (owner: TaskParent, name: string, args: object, signal?: AbortSignal) =>
+  taskControls(owner)
+    .find((tool) => tool.name === name)!
+    .execute('id', args, signal, undefined, undefined as never);
+const text = (result: Awaited<ReturnType<typeof call>>) =>
+  result.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
+
+afterEach(async () => {
+  await Promise.all(owners.splice(0).map(disposeSessionTasks));
+  notices.mockClear();
+  vi.useRealTimers();
+  provideTestHostPorts({});
+});
+
+it('前台等待到期移交同一命令，输出增量读取，完成由等待者收集且不重复通知', async () => {
+  const owner = parent();
+  const controller = new AbortController();
+  const done = Promise.withResolvers<TaskOutcome>();
+  let options!: Parameters<BashRunner>[1];
+  const run = vi.fn<BashRunner>(async (_command, value) => {
+    options = value;
+    value.onStart?.();
+    value.onData(Buffer.from('before\n'));
+    return done.promise;
+  });
+  const result = await executeCommand(
+    owner,
+    'build',
+    { timeoutMs: 30, background: false, signal: controller.signal },
+    run,
+  );
+  expect(result.kind).toBe('promoted');
+  if (result.kind === 'foreground') throw new Error('Expected background ownership');
+  const id = result.taskId;
+  controller.abort();
+  expect(options.signal.aborted).toBe(false);
+  options.onData(Buffer.from('after\n'));
+  const waiting = call(owner, 'task_output', { taskId: id, wait: true });
+  done.resolve({ status: 'completed', exitCode: 0 });
+  const output = text(await waiting);
+  expect(output).toContain('after');
+  expect(output).not.toContain('before');
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(notices).not.toHaveBeenCalled();
+  expect(runningTasks(owner.id)).toHaveLength(0);
+  expect(JSON.parse(text(await call(owner, 'task_list', {})))).toMatchObject([
+    { taskId: id, status: 'completed' },
+  ]);
+  await expect(call(parent(), 'task_output', { taskId: id })).rejects.toThrow();
+});
+
+it('前台正常完成不留下后台任务或额外完成通知', async () => {
+  const owner = parent();
+  await expect(
+    executeCommand(
+      owner,
+      'check',
+      { timeoutMs: 100, background: false, signal: new AbortController().signal },
+      async () => ({ status: 'completed', exitCode: 0 }),
+    ),
+  ).resolves.toEqual({ kind: 'foreground', outcome: { status: 'completed', exitCode: 0 } });
+  expect(JSON.parse(text(await call(owner, 'task_list', {})))).toEqual([]);
+  expect(notices).not.toHaveBeenCalled();
+});
+
+it('取消前台等待会停止命令并等到清理结束', async () => {
+  const owner = parent();
+  const controller = new AbortController();
+  const started = Promise.withResolvers<void>();
+  const cleaned = Promise.withResolvers<TaskOutcome>();
+  let stopped = false;
+  const pending = executeCommand(
+    owner,
+    'check',
+    { timeoutMs: 1000, background: false, signal: controller.signal },
+    async (_command, options) => {
+      options.onStart?.();
+      options.signal.addEventListener(
+        'abort',
+        () => {
+          stopped = true;
+        },
+        { once: true },
+      );
+      started.resolve();
+      return cleaned.promise;
+    },
+  );
+  const rejected = expect(pending).rejects.toThrow();
+  await started.promise;
+  controller.abort(new Error('cancelled'));
+  await vi.waitFor(() => expect(stopped).toBe(true));
+  expect(runningTasks(owner.id)).toHaveLength(1);
+  cleaned.resolve({ status: 'stopped' });
+  await rejected;
+  expect(runningTasks(owner.id)).toHaveLength(0);
+  expect(notices).not.toHaveBeenCalled();
+});
+
+it('后台限时等待到期不取消任务，读取后撤销尚未送达的完成通知', async () => {
+  const owner = parent();
+  const done = Promise.withResolvers<TaskOutcome>();
+  let signal: AbortSignal | undefined;
+  const result = await executeCommand(
+    owner,
+    'server',
+    { timeoutMs: 1, background: true, signal: new AbortController().signal },
+    async (_command, options) => {
+      signal = options.signal;
+      return done.promise;
+    },
+  );
+  if (result.kind === 'foreground') throw new Error('Expected background ownership');
+  await call(owner, 'task_output', { taskId: result.taskId, wait: true, timeout: 0.01 });
+  expect(signal!.aborted).toBe(false);
+  done.resolve({ status: 'completed' });
+  await vi.waitFor(() => expect(notices).toHaveBeenCalledTimes(1));
+  const notice = notices.mock.calls[0]![0];
+  await call(owner, 'task_output', { taskId: result.taskId });
+  expect(notice.collected).toBe(true);
+});
+
+it('没有后台控制器时到期取消，准备阶段超时不会启动或移交命令', async () => {
+  const outcome = await executeCommand(
+    undefined,
+    'check',
+    { timeoutMs: 10, background: false, signal: new AbortController().signal },
+    async (_command, options) => {
+      await new Promise<void>((resolve) =>
+        options.signal.addEventListener('abort', () => resolve(), { once: true }),
+      );
+      return { status: 'stopped' };
+    },
+  );
+  expect(outcome).toMatchObject({
+    kind: 'foreground',
+    outcome: { status: 'failed', timedOut: true, error: expect.any(String) },
+  });
+  const owner = parent();
+  const result = await executeCommand(
+    owner,
+    'prepare',
+    { timeoutMs: 10, background: false, signal: new AbortController().signal },
+    async (_command, options) => {
+      await new Promise<void>((resolve) =>
+        options.signal.addEventListener('abort', () => resolve(), { once: true }),
+      );
+      return { status: 'stopped' };
+    },
+  );
+  expect(result).toMatchObject({
+    kind: 'foreground',
+    outcome: { status: 'failed', timedOut: true },
+  });
+  expect(JSON.parse(text(await call(owner, 'task_list', {})))).toEqual([]);
+});
+
+it('达到任务额度时前台退回取消期限，显式后台请求被拒绝且不启动', async () => {
+  const owner = parent();
+  const run: BashRunner = async (_command, options) => {
+    await new Promise<void>((resolve) =>
+      options.signal.addEventListener('abort', () => resolve(), { once: true }),
+    );
+    return { status: 'stopped' };
+  };
+  for (let index = 0; index < 10; index++)
+    await executeCommand(
+      owner,
+      'background',
+      { timeoutMs: 1, background: true, signal: new AbortController().signal },
+      run,
+    );
+  const denied = vi.fn(run);
+  await expect(
+    executeCommand(
+      owner,
+      'denied',
+      { timeoutMs: 1, background: true, signal: new AbortController().signal },
+      denied,
+    ),
+  ).resolves.toMatchObject({
+    kind: 'foreground',
+    outcome: {
+      status: 'failed',
+      errorCode: 'BACKGROUND_CAPACITY_EXCEEDED',
+      backgroundUnavailable: 'capacity',
+    },
+  });
+  expect(denied).not.toHaveBeenCalled();
+  await expect(
+    executeCommand(
+      owner,
+      'foreground',
+      { timeoutMs: 10, background: false, signal: new AbortController().signal },
+      run,
+    ),
+  ).resolves.toMatchObject({
+    kind: 'foreground',
+    outcome: { status: 'failed', timedOut: true, backgroundUnavailable: 'capacity' },
+  });
+  expect(runningTasks(owner.id)).toHaveLength(10);
+});
+
+it('停止读取只取消等待，权限所有者撤销会取消其子会话的后台命令', async () => {
+  const root = parent();
+  const owner = { ...parent(), permissionOwner: root.id };
+  let workerSignal: AbortSignal | undefined;
+  const result = await executeCommand(
+    owner,
+    'background',
+    { timeoutMs: 1, background: true, signal: new AbortController().signal },
+    async (_command, options) => {
+      workerSignal = options.signal;
+      await new Promise<void>((resolve) =>
+        options.signal.addEventListener('abort', () => resolve(), { once: true }),
+      );
+      return { status: 'stopped' };
+    },
+  );
+  if (result.kind === 'foreground') throw new Error('Expected background ownership');
+  const controller = new AbortController();
+  const waiting = call(
+    owner,
+    'task_output',
+    { taskId: result.taskId, wait: true },
+    controller.signal,
+  );
+  const rejected = expect(waiting).rejects.toThrow();
+  controller.abort(new Error('stop waiting'));
+  await rejected;
+  expect(workerSignal!.aborted).toBe(false);
+  stopSessionCommands(root.id);
+  await call(owner, 'task_output', { taskId: result.taskId, wait: true });
+  expect(workerSignal!.aborted).toBe(true);
+  expect(runningTasks(owner.id)).toHaveLength(0);
+});
+
+it('会话销毁等待正在停止的任务退出，随后移除记录且不再发布或投递', async () => {
+  const publish = vi.fn();
+  const owner = { ...parent(), publish };
+  const done = Promise.withResolvers<TaskOutcome>();
+  const result = await executeCommand(
+    owner,
+    'background',
+    { timeoutMs: 1, background: true, signal: new AbortController().signal },
+    async () => done.promise,
+  );
+  if (result.kind === 'foreground') throw new Error('Expected background ownership');
+  stopTask(result.taskId, 'user');
+  const disposing = disposeSessionTasks(owner.id);
+  publish.mockClear();
+  expect(runningTasks(owner.id)).toHaveLength(1);
+  done.resolve({ status: 'stopped' });
+  await disposing;
+  expect(publish).not.toHaveBeenCalled();
+  expect(notices).not.toHaveBeenCalled();
+  expect(JSON.parse(text(await call(owner, 'task_list', {})))).toEqual([]);
+});
+
+it('命令内部等待审批不消耗前台期限，也不会因用户迟迟未答复而转后台或被杀', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
+  const approval = Promise.withResolvers<Approval>();
+  const done = Promise.withResolvers<TaskOutcome>();
+  const approve = vi.fn(async () => approval.promise);
+  provideTestHostPorts({ desktop: { ...hostPorts().desktop, approve } });
+  const owner = parent();
+  let workerSignal: AbortSignal | undefined;
+  const pending = executeCommand(
+    owner,
+    'command',
+    { timeoutMs: 100, background: false, signal: new AbortController().signal },
+    async (_command, options) => {
+      workerSignal = options.signal;
+      await hostPorts().desktop.approve!({
+        kind: 'tool',
+        session: owner.id,
+        title: 'approve',
+        fields: [],
+        signal: options.signal,
+      });
+      options.onStart?.();
+      return done.promise;
+    },
+  );
+  let settled = false;
+  void pending.then(() => {
+    settled = true;
+  });
+  try {
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(approve).toHaveBeenCalledTimes(1);
+    expect(settled).toBe(false);
+    expect(workerSignal!.aborted).toBe(false);
+  } finally {
+    approval.resolve({ approved: true });
+    done.resolve({ status: 'completed', exitCode: 0 });
+  }
+  await expect(pending).resolves.toMatchObject({
+    kind: 'foreground',
+    outcome: { status: 'completed' },
+  });
+});

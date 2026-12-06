@@ -46,4 +46,19 @@ describe.skipIf(process.platform !== 'win32' || !existsSync(broker))('Windows �
     controller.abort();
     await expect(pending).resolves.toMatchObject({ exitCode: null, error: expect.any(String) });
   });
+
+  it('受限进程可越过旧的八秒期限，取消后再回收', async () => {
+    const controller = new AbortController();
+    let settled = false;
+    const pending = run('for /L %i in (0,0,1) do @rem', [], controller.signal).finally(() => {
+      settled = true;
+    });
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 8500));
+      expect(settled).toBe(false);
+    } finally {
+      controller.abort();
+      await pending;
+    }
+  }, 15_000);
 });

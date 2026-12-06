@@ -4,7 +4,7 @@ import type { TaskStatus, SubagentDetails } from '../protocol/agent';
 import { hostPorts } from '../ports';
 import { sessionRunning } from './session/live';
 import { insertSubagentSession, row } from './session/store';
-import { taskRunning, trackTask, type TaskParent } from './tasks';
+import { canStartTask, taskRunning, trackTask, type TaskParent } from './tasks';
 
 const LIMIT_KEY = 'subagent-limit';
 const SUBAGENT_LIMIT = { min: 1, max: 16, default: 4 };
@@ -88,6 +88,8 @@ export function taskTool(
       onUpdate,
     ) {
       const limit = readSubagentLimit();
+      if (params.background && !canStartTask(parent.id))
+        throw new Error('The session background job limit was reached.');
       if (running >= limit)
         throw new Error(
           `同时运行的子 Agent 已达上限（${limit} 个）：等已有的结束后再派，或请用户在设置 › 内置能力里调高上限`,

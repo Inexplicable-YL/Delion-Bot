@@ -14,7 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"time"
 )
 
 const (
@@ -176,8 +175,6 @@ func runLinuxSandboxCommand(ctx context.Context, command string, copies [][]byte
 		arguments = append(arguments, "--ro-bind-try", destination, destination)
 	}
 	arguments = append(arguments, "--remount-ro", "/", "--", "/bin/bash", "--noprofile", "--norc", "-c", command)
-	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
-	defer cancel()
 	child := exec.CommandContext(ctx, linuxSandboxLauncher, arguments...)
 	child.Env = []string{}
 	child.ExtraFiles = []*os.File{policy}

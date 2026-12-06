@@ -39,6 +39,8 @@ import { CommandOutput } from './sandbox/command-output';
 import { readPermissionMode, row } from './session/store';
 import type { TaskParent } from './tasks';
 import { recoverProjectContext } from './session/recovery';
+import type { TimedToolDefinition } from './tool-timeout';
+import { WEB_TIMEOUT_MS } from '../capabilities/web-timeout';
 
 const ROLE = `## Role
 You are the agent in Delion Bot, a local-first personal agent workbench. Delion is the product; these instructions are authoritative for this session.`;
@@ -126,7 +128,7 @@ export function agentEnvironment() {
     ): Promise<Omit<OpenSessionInput, 'cwd' | 'file' | 'selection'>> {
       const instruction = getAgentInstruction();
       const meta = row(sessionId);
-      const asks = taskParent ? ASK_USER_PROMPT : '';
+      const asks = taskParent && !meta.parent_id ? ASK_USER_PROMPT : '';
       const mode = executionMode(meta);
       const owner = ownerRow(meta);
       const directories = scopedDirectories(meta);
@@ -397,7 +399,9 @@ function domainTool(
   };
 }
 
-const webSearchTool: ToolDefinition = {
+const webSearchTool: TimedToolDefinition = {
+  timeoutMs: WEB_TIMEOUT_MS,
+  exposeTimeoutArgument: true,
   name: 'web_search',
   label: 'web_search',
   description:
@@ -415,8 +419,10 @@ const webSearchTool: ToolDefinition = {
     text(await webSearch(params.query, params.count, params.freshness, signal)),
 };
 
-function webFetchTool(approvalSession?: string, automatic = false): ToolDefinition {
+function webFetchTool(approvalSession?: string, automatic = false): TimedToolDefinition {
   return {
+    timeoutMs: WEB_TIMEOUT_MS,
+    exposeTimeoutArgument: true,
     name: 'web_fetch',
     label: 'web_fetch',
     description:
@@ -480,7 +486,8 @@ async function mcpTools(
   );
   return definitions.map(({ function: definition, source, approvalKey, execute, readOnly }) => {
     const verifiedRead = (mode === 'auto-approval' || mode === 'plan') && readOnly === true;
-    const tool: ToolDefinition = {
+    const tool: TimedToolDefinition = {
+      timeoutMs: 120_000,
       name: definition.name,
       label: definition.name,
       description: definition.description,
