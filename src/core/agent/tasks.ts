@@ -12,8 +12,6 @@ import { randomUUID } from 'node:crypto';
 import { finished } from 'node:stream/promises';
 import type { BashOperations, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { BackgroundTaskView, TaskNoticeDetails, TaskStatus } from '../protocol/agent';
-import type { RemoteBackend } from '../remote/operations';
-import { loadPi } from './pi';
 import { hostPorts } from '../ports';
 
 export interface TaskNotice {
@@ -44,7 +42,7 @@ interface BackgroundTask {
   finishedAt?: number;
   status: TaskStatus;
   outcome?: TaskOutcome;
-  stoppedBy?: 'user' | 'model' | 'session';
+  stoppedBy?: 'user' | 'model' | 'session' | 'permissions';
   stop: () => void;
   settled: Promise<void>;
   log?: string;
@@ -86,7 +84,7 @@ export function trackTask(
         if (entry.stoppedBy === 'session') return;
         entry.parent.publish();
         void entry.parent
-          .deliver(notice(entry), entry.stoppedBy !== 'user')
+          .deliver(notice(entry), entry.stoppedBy !== 'user' && entry.stoppedBy !== 'permissions')
           .catch((error: unknown) => console.error('后台任务通知投递失败', error));
       }),
   };
@@ -107,7 +105,7 @@ export function stopUserTask(parentId: string, id: string) {
   stopTask(id, 'user');
 }
 
-export function stopTask(id: string, by: 'user' | 'model' | 'session') {
+export function stopTask(id: string, by: NonNullable<BackgroundTask['stoppedBy']>) {
   const task = tasks.get(id);
   if (task?.status !== 'running') return;
   task.stoppedBy ??= by;
@@ -116,6 +114,11 @@ export function stopTask(id: string, by: 'user' | 'model' | 'session') {
 
 export function stopSessionTasks(parentId: string) {
   for (const task of tasks.values()) if (task.parent.id === parentId) stopTask(task.id, 'session');
+}
+
+export function stopSessionCommands(parentId: string) {
+  for (const task of tasks.values())
+    if (task.parent.id === parentId && task.kind === 'bash') stopTask(task.id, 'permissions');
 }
 
 export async function stopAllTasks() {
@@ -147,6 +150,9 @@ function notice(task: BackgroundTask): TaskNotice {
     ...(task.stoppedBy === 'user'
       ? ['The user stopped it manually in the background task panel.']
       : []),
+    ...(task.stoppedBy === 'permissions'
+      ? ['Full access was revoked while the command was running.']
+      : []),
     task.kind === 'bash'
       ? tail
         ? `Output tail:\n\`\`\`\n${tail}\n\`\`\``
@@ -174,16 +180,10 @@ export type BashRunner = (
   options: { signal: AbortSignal; timeout?: number; onData: (chunk: Buffer) => void },
 ) => Promise<TaskOutcome>;
 
-export function localBash(
-  operations: BashOperations,
-  cwd: string,
-  commandPrefix?: string,
-  env: NodeJS.ProcessEnv = process.env,
-): BashRunner {
+export function localBash(operations: BashOperations, cwd: string): BashRunner {
   return async (command, options) => {
     try {
-      const script = commandPrefix ? `${commandPrefix}\n${command}` : command;
-      const { exitCode } = await operations.exec(script, cwd, { ...options, env });
+      const { exitCode } = await operations.exec(command, cwd, { ...options, env: process.env });
       return { status: exitCode === 0 ? 'completed' : 'failed', exitCode };
     } catch (error) {
       if (options.signal.aborted) return { status: 'stopped' };
@@ -196,7 +196,7 @@ export function localBash(
   };
 }
 
-function startBash(
+export function startBash(
   parent: TaskParent,
   command: string,
   timeout: number | undefined,
@@ -317,56 +317,5 @@ export function taskControls(parent: TaskParent, restricted = false): ToolDefini
         return text('Stopped.');
       },
     },
-  ];
-}
-
-export async function backgroundTools(
-  parent: TaskParent,
-  cwd: string,
-  shellPath: string,
-  commandPrefix: string | undefined,
-  remote: RemoteBackend | null,
-): Promise<ToolDefinition[]> {
-  const pi = await loadPi();
-  const bash = remote
-    ? pi.createBashToolDefinition(cwd, { operations: remote.bash })
-    : pi.createBashToolDefinition(cwd, { shellPath, commandPrefix });
-  const schema = bash.parameters as unknown as { properties: Record<string, unknown> };
-  return [
-    {
-      ...bash,
-      parameters: {
-        ...schema,
-        properties: {
-          ...schema.properties,
-          background: {
-            type: 'boolean',
-            description:
-              'Set to true to run in the background and return taskId immediately. Use this for commands you do not need to wait for, such as development servers or long builds. Completion sends a notification. Use task_output to inspect output or task_stop to stop the task.',
-          },
-        },
-      } as unknown as ToolDefinition['parameters'],
-      async execute(
-        toolCallId,
-        params: { command: string; timeout?: number; background?: boolean },
-        signal,
-        onUpdate,
-        ctx,
-      ) {
-        if (!params.background) return bash.execute(toolCallId, params, signal, onUpdate, ctx);
-        const run: BashRunner = remote
-          ? (command, options) => remote.runInBackground(command, cwd, options)
-          : localBash(
-              pi.createLocalBashOperations({ shellPath: pi.getShellConfig(shellPath).shell }),
-              cwd,
-              commandPrefix,
-            );
-        const id = startBash(parent, params.command, params.timeout, run);
-        return text(
-          `Running in the background (taskId: ${id}). You will be notified when it finishes; do not poll.`,
-        );
-      },
-    } as ToolDefinition,
-    ...taskControls(parent),
   ];
 }

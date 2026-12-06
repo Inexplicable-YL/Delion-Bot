@@ -69,13 +69,24 @@ describe('shouldRestoreDraft（发送失败草稿恢复判定）', () => {
 });
 
 describe('showSentMessage（发送后立即上屏）', () => {
-  const sent = { role: 'user' as const, content: '新问题', startedAt: 2000 };
+  const message = { role: 'user' as const, content: '新问题', startedAt: 2000 };
 
   it('服务端快照尚未包含新消息时追加并标记运行中', () => {
     const chat = chatWith(['上一条']);
-    const shown = showSentMessage(chat, sent);
+    const shown = showSentMessage(chat, { message });
     expect(shown?.running).toBe(true);
-    expect(shown?.messages.at(-1)).toBe(sent);
+    expect(shown?.messages.at(-1)).toBe(message);
+  });
+
+  it('编辑或重试时立即替换最后一轮', () => {
+    const base = chatWith(['第一条', '旧问题']);
+    const chat = {
+      ...base,
+      messages: [...base.messages, { role: 'assistant' as const, content: '旧回答' }],
+    };
+    const shown = showSentMessage(chat, { message, keptMessages: 1 });
+    expect(shown?.running).toBe(true);
+    expect(shown?.messages.map((item) => item.content)).toEqual(['第一条', '新问题']);
   });
 
   it('服务端写入发送之后的用户消息后改用快照', () => {
@@ -84,6 +95,6 @@ describe('showSentMessage（发送后立即上屏）', () => {
       ...chat,
       messages: [...chat.messages, { role: 'user' as const, content: '新问题', startedAt: 2005 }],
     };
-    expect(showSentMessage(arrived, sent)).toBe(arrived);
+    expect(showSentMessage(arrived, { message })).toBe(arrived);
   });
 });

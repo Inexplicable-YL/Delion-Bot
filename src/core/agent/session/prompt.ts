@@ -85,7 +85,6 @@ export function composePrompt(
     }
   const attachments = input.attachments.map(readChatAttachment);
   const mode = executionMode(session);
-  const restricted = mode !== 'full';
   const projectId = session.project_id;
   const { comments } = input;
   if (!userText && !images.length && !attachments.length && !comments.length)
@@ -103,7 +102,7 @@ export function composePrompt(
     hostPorts().projects.remoteOf(projectId)
   )
     throw new Error('文档附件目前只支持本机会话，请切换到随聊或本地项目');
-  const promptPath = (path: string) => (restricted ? scopedPromptPath(session, path) : path);
+  const promptPath = (path: string) => scopedPromptPath(session, path);
   const replyComments = comments.filter(({ file }) => !file);
   const changeRequests = comments.flatMap(({ quote, comment, file }) => {
     const path = file && promptPath(file.path);

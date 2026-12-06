@@ -18,19 +18,6 @@ vi.mock('../../../src/core/agent/providers', () => ({
   llmProviders: () => (state.provider ? [state.provider] : []),
   usableLlmProviders: () => (state.provider ? [state.provider] : []),
 }));
-vi.mock('../../../src/core/agent/environment', () => ({
-  agentEnvironment: () => ({
-    sessionOptions: async () => ({
-      appendSystemPrompt: [],
-      customTools: [],
-      shellPath: locateBash(),
-      skillPaths: [],
-      globalSkillDirs: [],
-      disabledSkills: new Set(),
-      disabledTools: [],
-    }),
-  }),
-}));
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 
 import { newSession, openSession } from '../../../src/core/agent/session/commands';
@@ -56,7 +43,7 @@ const backgroundBash = (command: string) => ({
     mockFrames.toolCallDelta({
       index: 0,
       id: `call-${Date.now()}`,
-      name: 'bash',
+      name: 'sandbox_command',
       arguments: JSON.stringify({ command, background: true }),
     }),
     mockFrames.finishFrame('tool_calls'),

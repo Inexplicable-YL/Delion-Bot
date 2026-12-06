@@ -1,7 +1,11 @@
 import { readFile, stat } from 'node:fs/promises';
 import { posix, resolve } from 'node:path';
 import { executionMode } from '../../../core/agent/sandbox/mode';
-import { readScopedReference, scopedReferencePath } from '../../../core/agent/sandbox/scoped-files';
+import {
+  isVirtualFilePath,
+  readScopedReference,
+  scopedReferencePath,
+} from '../../../core/agent/sandbox/scoped-files';
 import { virtualChatText } from '../../../core/agent/chat-paths';
 import { chatReferencePath, locateSessionFile } from '../../../core/agent/session/files';
 import { row, sessionCwd } from '../../../core/agent/session/store';
@@ -23,6 +27,8 @@ function referenceFile(sessionId: string, path: string) {
     };
   const chatPath = chatReferencePath(meta, path);
   if (chatPath) return { path: chatPath, target: null };
+  if (isVirtualFilePath(path))
+    return { path: scopedReferencePath(meta, path), target: remote?.target ?? null };
   const cwd = sessionCwd(meta.project_id, meta.cwd);
   if (remote) return { path: posix.resolve(cwd, path), target: remote.target };
   return { path: resolve(cwd, path), target: null };

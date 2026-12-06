@@ -41,7 +41,9 @@ import type {
 } from '../../../../core/protocol/agent';
 import type { CompactionHistoryMessage, LocalCommandReply } from '../../contract';
 import { chatImageToken } from '../../../../core/protocol/chat-input';
+import { errorMessage } from '../../../../core/protocol/contract';
 import { IconButton } from '../../../../ui/IconButton';
+import { showToast } from '../../../../ui/Toast';
 import { useMediaQuery } from '../../../../ui/use-media-query';
 import { useNow } from '../../../../ui/use-now';
 import { useChatTabSource } from '../ChatSource';
@@ -376,7 +378,9 @@ function AssistantMessage({
   if (message.localCommand) {
     return (
       <AssistantMessageFrame>
-        <p className="whitespace-pre-wrap text-ink">{message.content}</p>
+        <p className="whitespace-pre-wrap text-ui-chat-body leading-6.5 text-ink">
+          {message.content}
+        </p>
       </AssistantMessageFrame>
     );
   }
@@ -403,16 +407,16 @@ function AssistantMessage({
     <AssistantMessageFrame data-reply-live={live || undefined}>
       {!moved && (
         <ReplyTrace
-          key={foldedTrace ? 'continued' : message.startedAt}
+          key={foldedTrace ? 'continued' : live ? 'live' : message.startedAt}
           live={live}
           parts={parts}
           startedAt={message.startedAt}
           durationMs={foldedTrace?.durationMs ?? replyDuration(message)}
-          renderText={(text) => (
+          renderText={(text, streaming) => (
             <ChatMarkdown
-              mode={live ? 'streaming' : 'static'}
-              isAnimating={live && !activeTool}
-              animated={live && animate && !reduced ? textAnimation : false}
+              mode={streaming ? 'streaming' : 'static'}
+              isAnimating={streaming && !activeTool}
+              animated={streaming && animate && !reduced ? textAnimation : false}
               references={onOpenFile && { onOpen: onOpenFile, fileMenu }}
               replyImages
             >
@@ -547,6 +551,21 @@ export function ChatThread({
       );
       if (openReplyFile && fileSessionId) openReplyFile(key, fileSessionId, chat.projectId);
       else onOpenSource(key);
+    });
+  const sourceSessionId = fileSessionId ?? chat.sessionId;
+  const openUserSource =
+    onOpenSource &&
+    ((key: string) => {
+      if (!sourceSessionId || !/^\/(?:privacy|share|project)(?:\/|$)/.test(key)) {
+        onOpenSource(key);
+        return;
+      }
+      void chatClient
+        .referenceFilePath({ sessionId: sourceSessionId, path: key })
+        .then((path) => openFile?.(path))
+        .catch((cause) =>
+          showToast({ variant: 'error', title: '打开失败', description: errorMessage(cause) }),
+        );
     });
   const scrollRef = useRef<HTMLDivElement>(null);
   const [atBottom, setAtBottom] = useState(true);
@@ -732,7 +751,7 @@ export function ChatThread({
                 <UserMessage
                   key={`${chat.sessionId}:${index}`}
                   message={message}
-                  onOpenSource={onOpenSource}
+                  onOpenSource={openUserSource}
                   onOpenSession={onOpenSession}
                   onEdit={handleEditLast}
                   editable={

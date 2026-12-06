@@ -31,7 +31,13 @@ vi.mock('../../../src/core/remote/helper', () => ({
 }));
 vi.mock('../../../src/core/remote/watch', () => ({ syncRemoteWatch: () => {} }));
 
-import { backgroundTools, stopAllTasks, type TaskNotice } from '../../../src/core/agent/tasks';
+import {
+  startBash,
+  stopAllTasks,
+  taskControls,
+  type TaskNotice,
+  type TaskParent,
+} from '../../../src/core/agent/tasks';
 import { remoteBackend } from '../../../src/core/remote/operations';
 import { provideTestHostPorts } from '../host-mock';
 
@@ -49,32 +55,30 @@ const lastExec = async () => {
   await vi.waitFor(() => expect(helper.execs.length).toBeGreaterThan(0));
   return helper.execs.at(-1)!;
 };
-const start = async (command: string) =>
-  /taskId: ([\w-]+)/.exec(textOf(await call('bash', { command, background: true })))![1]!;
+const parent: TaskParent = {
+  id: 'parent',
+  publish: () => {},
+  deliver: async (notice) => {
+    delivered.push(notice);
+  },
+};
+const remote = remoteBackend({ host: 'root@10.0.0.5', keyPath: null });
+const start = (command: string) =>
+  startBash(parent, command, undefined, (command, options) =>
+    remote.runInBackground(command, cwd, options),
+  );
 
-beforeEach(async () => {
+beforeEach(() => {
   helper.execs.length = 0;
   helper.cancelled.length = 0;
   delivered.length = 0;
-  tools = await backgroundTools(
-    {
-      id: 'parent',
-      publish: () => {},
-      deliver: async (notice) => {
-        delivered.push(notice);
-      },
-    },
-    cwd,
-    'bash',
-    undefined,
-    remoteBackend({ host: 'root@10.0.0.5', keyPath: null }),
-  );
+  tools = taskControls(parent);
 });
 
 afterAll(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
 
 it('后台 bash 是 helper 任务：输出进日志，退出码映射成任务结果', async () => {
-  const taskId = await start('make build');
+  const taskId = start('make build');
   const exec = await lastExec();
   expect(exec.options).toMatchObject({ cwd, id: expect.any(String) });
   exec.options.onData!(Buffer.from('编译失败\n'));
@@ -91,7 +95,7 @@ it('后台 bash 是 helper 任务：输出进日志，退出码映射成任务�
 });
 
 it('task_stop 用同一个任务 id 让 helper 取消，记为停止', async () => {
-  const taskId = await start('pnpm dev');
+  const taskId = start('pnpm dev');
   const exec = await lastExec();
   expect(textOf(await call('task_stop', { taskId }))).toContain('Stopped');
   expect(helper.cancelled).toEqual([exec.options.id]);
@@ -100,7 +104,7 @@ it('task_stop 用同一个任务 id 让 helper 取消，记为停止', async () 
 });
 
 it('退出应用时等 helper 报回取消后才返回，且不投递通知', async () => {
-  await start('pnpm dev');
+  start('pnpm dev');
   const exec = await lastExec();
   let settled = false;
   const stopping = stopAllTasks().then(() => (settled = true));

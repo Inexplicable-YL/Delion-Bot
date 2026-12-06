@@ -50,6 +50,7 @@ export async function searchDeepSeek(
   query: string,
   count: number,
   apiKey: string,
+  signal?: AbortSignal,
 ): Promise<DeepSeekSearchHit[]> {
   const payload = await post<{
     results?: {
@@ -57,7 +58,7 @@ export async function searchDeepSeek(
       url?: string | null;
       summary?: string | null;
     }[];
-  }>('/v1/tools/search', { query, count }, apiKey);
+  }>('/v1/tools/search', { query, count }, apiKey, signal);
   return (payload.results ?? [])
     .flatMap((item) =>
       item.url

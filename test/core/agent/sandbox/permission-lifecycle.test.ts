@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -31,10 +31,7 @@ vi.mock('../../../../src/core/capabilities/mcp', () => ({
   mcpToolDefinitions: async () => [],
   executeMcpTool: vi.fn(),
 }));
-vi.mock('../../../../src/core/capabilities/command-server', () => ({
-  COMMAND_BRIDGE: 'delion() { :; }',
-  startDomainBridge: () => ({ url: 'http://127.0.0.1:9/', token: 'bridge-token', close() {} }),
-}));
+vi.mock('../../../../src/core/capabilities/command-server', () => ({}));
 vi.mock('../../../../src/core/capabilities/tools', () => ({
   readDisabledTools: () => new Set<string>(),
 }));
@@ -43,6 +40,7 @@ vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 import { live, sessionRunning } from '../../../../src/core/agent/session/live';
 import {
   archiveProjectSessions,
+  moveSession,
   setSessionPermissionMode,
   newSession,
   updateSessionVisibility,
@@ -83,6 +81,11 @@ provideTestHostPorts({
     documents: () => root,
     bash: locateBash,
   },
+  projects: {
+    ...hostPorts().projects,
+    find: (id) =>
+      id === 'workspace-project' ? { name: '课题', path: join(root, 'project') } : null,
+  },
 });
 
 const backgroundBash = (command: string) => ({
@@ -91,7 +94,7 @@ const backgroundBash = (command: string) => ({
     mockFrames.toolCallDelta({
       index: 0,
       id: `call-${command.length}`,
-      name: 'bash',
+      name: 'sandbox_command',
       arguments: JSON.stringify({ command, background: true }),
     }),
     mockFrames.finishFrame('tool_calls'),
@@ -158,6 +161,7 @@ it('受限模型收到虚拟目录，现有消息中的宿主路径也会被替�
     const context = JSON.stringify(requests.at(-1)?.body);
     expect(context).toContain('/privacy');
     expect(context).toContain('/share');
+    expect(context).not.toContain('/project');
     expect(context).toContain('Mode: automatic approval');
     expect(context).not.toContain(JSON.stringify(privacy).slice(1, -1));
     expect(context).not.toContain(JSON.stringify(share).slice(1, -1));
@@ -169,71 +173,114 @@ it('受限模型收到虚拟目录，现有消息中的宿主路径也会被替�
   }
 });
 
-it('回合中拒绝切换；完全权限的后台进程和命令桥在切到受限后不再保留', async () => {
-  const parent = (await newSession(null)).sessionId!;
-  writePermissionMode(parent, 'full');
-  const marker = 'delion-perm-sleep-marker';
-  server.enqueue(reply('先等着', 4000));
-  const first = askSession(parent, input('第一轮'));
-  await vi.waitFor(() => expect(sessionRunning(parent)).toBe(true), { timeout: 10_000 });
-  await expect(setSessionPermissionMode(parent, 'read-only')).rejects.toThrow('请等待当前回答完成');
-  expect(readPermissionMode(parent)).toBe('full');
-  await first;
+it('聊天移入项目后使用项目提示，并追加当前项目的权限说明', async () => {
+  const projectId = 'workspace-project';
+  mkdirSync(join(root, 'project'));
+  const id = (await newSession(null)).sessionId!;
+  await setSessionPermissionMode(id, 'auto-approval');
+  server.enqueue(reply('聊天准备就绪。'));
+  await askSession(id, input('准备开始'));
 
-  const fullRequests: RecordedRequest[] = [];
-  const stopFull = server.onRequest((request) => fullRequests.push(request));
-  server.enqueue(backgroundBash(`sleep 20; echo ${marker}`));
-  server.enqueue(reply('后台已起'));
-  await askSession(parent, input('跑后台'));
-  await vi.waitFor(() => expect(runningTasks(parent)).toHaveLength(1), { timeout: 10_000 });
-  const fullTools = JSON.stringify(
-    (fullRequests[0]?.body as { tools?: unknown[] } | undefined)?.tools ?? [],
+  moveSession(id, projectId);
+  server.enqueue(reply('项目准备就绪。'));
+  await askSession(id, input('继续'));
+
+  const request = server.requests.at(-1)!.body as {
+    messages: { role: string; content: unknown }[];
+    tools: unknown[];
+  };
+  const system = JSON.stringify(request.messages.filter(({ role }) => role === 'system'));
+  expect(system).toContain('## Project workspace');
+  expect(system).toContain('/project/report.md');
+  expect(system).not.toMatch(/\/(share|privacy)\b/);
+  const permission = JSON.stringify(
+    request.messages.findLast(({ content }) =>
+      JSON.stringify(content).includes('## Current permissions'),
+    ),
   );
-  expect(fullTools).toContain('web_fetch');
-  expect(fullTools).toContain('session_read');
-  expect(JSON.stringify(fullRequests[0]?.body)).toContain('Mode: full access');
-  stopFull();
+  expect(permission).toContain('Mode: automatic approval');
+  expect(permission).toContain('Virtual working directory: /project');
+  expect(permission).not.toMatch(/\/(share|privacy)\b/);
+  expect(JSON.stringify(request.tools)).not.toMatch(/\/(share|privacy)\b/);
+});
 
-  const switched = await setSessionPermissionMode(parent, 'read-only');
-  expect(switched.permissionMode).toBe('read-only');
-  expect(live.get(parent)).toBeUndefined();
-  await vi.waitFor(() => expect(runningTasks(parent)).toEqual([]), { timeout: 10_000 });
+it('降权时停止完全访问的后台命令，保留正在回答的会话', async () => {
+  const id = (await newSession(null)).sessionId!;
+  writePermissionMode(id, 'full');
+  const marker = 'delion-perm-sleep-marker';
+  server.enqueue(backgroundBash(`sleep 20; echo ${marker}`));
+  server.enqueue(reply('后台已起', 1500));
+  const run = askSession(id, input('跑后台'));
+  await vi.waitFor(() => expect(runningTasks(id)).toHaveLength(1), { timeout: 10_000 });
+  const entry = live.get(id);
+  expect((await setSessionPermissionMode(id, 'read-only')).permissionMode).toBe('read-only');
+  expect(live.get(id)).toBe(entry);
+  expect(sessionRunning(id)).toBe(true);
+  await run;
+  await vi.waitFor(() => expect(runningTasks(id)).toEqual([]), { timeout: 10_000 });
   if (process.platform !== 'win32') {
-    await new Promise((resolve) => setTimeout(resolve, 200));
     const ps = spawnSync('ps', ['-eo', 'args='], { encoding: 'utf8' });
     expect(ps.stdout).not.toContain(marker);
   }
+}, 30_000);
 
-  const restrictedRequests: RecordedRequest[] = [];
-  const stopRestricted = server.onRequest((request) => restrictedRequests.push(request));
-  server.enqueue(reply('只读'));
-  await askSession(parent, input('再问'));
-  const names = (
-    (restrictedRequests.at(-1)?.body as { tools?: { function: { name: string } }[] } | undefined)
-      ?.tools ?? []
-  ).map((tool) => tool.function.name);
-  expect(names.sort()).toEqual([
-    'ask_user',
-    'delion',
-    'find',
-    'grep',
-    'ls',
-    'read',
-    'read_skill',
-    'sandbox_command',
-    'session_read',
-    'session_search',
-    'task',
-    'task_output',
-    'task_stop',
-    'web_fetch',
-    'web_search',
-  ]);
-  const restrictedContext = JSON.stringify(restrictedRequests.at(-1)?.body);
-  expect(restrictedContext).toContain('/privacy');
-  expect(restrictedContext).toContain('Mode: read-only');
-  expect(restrictedContext).not.toContain('Mode: full access');
-  stopRestricted();
+it('运行中和回合间切换权限时追加说明，并维持请求前缀', async () => {
+  const id = (await newSession(null)).sessionId!;
+  await setSessionPermissionMode(id, 'approval');
+  const start = server.requests.length;
+  const requests = () =>
+    server.requests
+      .slice(start)
+      .map(
+        ({ body }) => body as { messages: { role: string; content: unknown }[]; tools: unknown[] },
+      );
+  let approvalSignal: AbortSignal | undefined;
+  approveFileChange.mockImplementationOnce(({ signal }) => {
+    approvalSignal = signal;
+    return new Promise((resolve) =>
+      signal.addEventListener('abort', () => resolve({ approved: true }), { once: true }),
+    );
+  });
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'pending-write',
+        name: 'write',
+        arguments: JSON.stringify({ path: '/share/pending.txt', content: 'pending' }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue(reply('当前只读'));
+  const run = askSession(id, input('写入文件'));
+  await vi.waitFor(() => expect(approvalSignal).toBeDefined());
+  const entry = live.get(id);
+  expect((await setSessionPermissionMode(id, 'read-only')).permissionMode).toBe('read-only');
+  expect(approvalSignal?.aborted).toBe(true);
+  await run;
+  expect(existsSync(join(chatShareDirectory(id), 'pending.txt'))).toBe(false);
+  expect(live.get(id)).toBe(entry);
+
+  const [first, second] = requests();
+  expect(JSON.stringify(first!.messages)).toContain('Mode: request approval');
+  expect(second!.messages.slice(0, first!.messages.length)).toEqual(first!.messages);
+  expect(second!.tools).toEqual(first!.tools);
+  expect(JSON.stringify(second!.messages.slice(first!.messages.length))).toContain(
+    'Mode: read-only',
+  );
+
+  await setSessionPermissionMode(id, 'auto-approval');
+  server.enqueue(reply('当前自动批准'));
+  await askSession(id, input('查看状态'));
+  const third = requests().at(-1)!;
+  expect(live.get(id)).toBe(entry);
+  expect(third.messages.slice(0, second!.messages.length)).toEqual(second!.messages);
+  expect(third.tools).toEqual(second!.tools);
+  expect(JSON.stringify(third.messages.slice(second!.messages.length))).toContain(
+    'Mode: automatic approval',
+  );
 }, 30_000);
 
 it.each([

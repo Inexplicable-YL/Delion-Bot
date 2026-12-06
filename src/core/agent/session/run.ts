@@ -12,7 +12,6 @@ import {
 } from '../../protocol/agent';
 import { askUserTool } from '../../capabilities/ask-user';
 import { emit, hostPorts } from '../../ports';
-import { remoteBackend } from '../../remote/operations';
 import * as changes from '../changes';
 import * as chatFiles from '../chat-files';
 import * as projectHistory from '../project-capture';
@@ -21,13 +20,7 @@ import { agentEnvironment } from '../environment';
 import { chatAttachmentView, releaseChatAttachments } from '../media';
 import { openPiSession } from '../pi';
 import { taskTool, type SubagentResult } from '../subagent';
-import {
-  backgroundTools,
-  stopAllTasks,
-  taskControls,
-  type TaskNotice,
-  type TaskParent,
-} from '../tasks';
+import { stopAllTasks, taskControls, type TaskNotice, type TaskParent } from '../tasks';
 import {
   live,
   liveProjection,
@@ -55,7 +48,7 @@ import {
   THINKING_TIME,
 } from './projection';
 import { composePrompt } from './prompt';
-import { executionMode, launchPlan } from '../sandbox/mode';
+import { executionMode, launchPlan, type ExecutionMode } from '../sandbox/mode';
 import { approveTool } from '../sandbox/approve-tool';
 import {
   isRemoteSession,
@@ -101,9 +94,6 @@ async function openLive(id: string): Promise<Live> {
   if (!choice.stored) storeModel(id, selection.provider.id, selection.model, selection.effort);
   const plan = launchPlan(meta);
   const cwd = plan.hostCwd;
-  const options = await agentEnvironment().sessionOptions(meta.project_id, plan.piCwd, {
-    sessionId: id,
-  });
   const delegates = !meta.parent_id;
   const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
   const chatOwner = meta.project_id === null ? (meta.parent_id ?? id) : null;
@@ -125,42 +115,39 @@ async function openLive(id: string): Promise<Live> {
       },
     }),
   };
-  const delegatesTools = delegates
-    ? plan.mode === 'full'
-      ? await backgroundTools(
-          parent,
-          cwd,
-          options.shellPath,
-          options.commandPrefix,
-          remote && remoteBackend(remote.target),
-        )
-      : taskControls(parent, true)
-    : [];
-  if (delegates)
-    delegatesTools.push(taskTool(parent, cwd, runSubagent, plan.mode !== 'full'), askUserTool);
-  const extraTools =
-    plan.mode === 'approval' || plan.mode === 'auto-approval'
-      ? delegatesTools.map((tool) => {
-          switch (tool.name) {
-            case 'task':
-              return plan.mode === 'approval' ? approveTool(tool, id, '启动子 Agent') : tool;
-            case 'task_stop':
-              return approveTool(tool, id, '停止后台任务');
-            default:
-              return tool;
-          }
-        })
-      : delegatesTools;
+  const options = await agentEnvironment().sessionOptions(meta.project_id, plan.piCwd, {
+    sessionId: id,
+    ...(delegates && { taskParent: parent }),
+  });
+  const extraTools = (mode: ExecutionMode) => {
+    if (!delegates) return [];
+    const tools = taskControls(parent, mode !== 'full');
+    const task = taskTool(parent, cwd, runSubagent, mode !== 'full');
+    tools.push(mode === 'approval' ? approveTool(task, id, '启动子 Agent') : task, askUserTool);
+    return tools.map((tool) =>
+      tool.name === 'task_stop' && (mode === 'approval' || mode === 'auto-approval')
+        ? approveTool(tool, id, '停止后台任务')
+        : tool,
+    );
+  };
+  const { permissions } = options;
   const session = await openPiSession({
     cwd: plan.piCwd,
     file: existsSync(meta.file) ? meta.file : undefined,
     selection,
     ...options,
-    customTools: [...options.customTools, ...extraTools],
+    customTools: [...options.customTools, ...extraTools(permissions?.mode ?? plan.mode)],
+    ...(permissions && {
+      permissions: {
+        ...permissions,
+        stableTools: [...permissions.stableTools, ...extraTools('full')],
+        loadTools: async (mode) => [...(await permissions.loadTools(mode)), ...extraTools(mode)],
+      },
+    }),
     ...(meta.parent_id ? { parentSession: row(meta.parent_id).file } : {}),
     beforeTool: async (call) => {
       if (chatOwner && foreignChatPath(JSON.stringify(call.input), chatOwner))
-        return 'This path belongs to another chat session. Use /privacy or /share, or the host directories listed for this chat.';
+        return 'This path belongs to another chat session. Use /privacy or /share for this chat.';
       await live.get(id)?.run?.captured;
       const actor = (chatOwner || projectOwner) && chatActor(id);
       if (actor && chatOwner) await chatFiles.beginChatTool(chatOwner, actor, call);

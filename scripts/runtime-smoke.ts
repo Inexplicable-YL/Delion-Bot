@@ -7,8 +7,7 @@ import { join, resolve } from 'node:path';
 import { locateBash, prependRuntimePath } from '../src/modules/terminal';
 import { locateSsh } from '../src/core/remote/transport';
 import { loadPi } from '../src/core/agent/pi';
-import { closeDomainBridge, domainBridge } from '../src/core/agent/environment';
-import { COMMAND_BRIDGE } from '../src/core/capabilities/command-server';
+import { executeDomainCommand } from '../src/core/capabilities/command-server';
 import { closeDatabase } from '../src/app/main/database';
 import { provideHostPorts } from '../src/core/ports';
 import { electronPorts } from '../src/app/main/host-electron';
@@ -59,17 +58,18 @@ app.whenReady().then(async () => {
       assert.equal(found, join(tools, `${tool}${process.platform === 'win32' ? '.exe' : ''}`));
     }
     execFileSync(locateSsh(), ['-V'], { stdio: 'pipe', timeout: 5000 });
-    const bridge = await domainBridge();
     const pi = await loadPi();
     const bash = pi.createBashTool(profile, {
       shellPath: locateBash(),
-      commandPrefix: `export DELION_COMMAND_URL='${bridge.url}' DELION_COMMAND_TOKEN='${bridge.token}'\n${COMMAND_BRIDGE}`,
     });
-    const response = JSON.parse(
-      text(await bash.execute('smoke-bash', { command: 'delion help', timeout: 5 })),
+    assert.match(
+      text(await bash.execute('smoke-bash', { command: 'printf delion', timeout: 5 })),
+      /delion/,
     );
-    assert.equal(response.ok, true);
-    assert.ok(response.result.some((command: { name: string }) => command.name === 'query_todos'));
+    const commands = await executeDomainCommand('help', {});
+    assert.ok(
+      Array.isArray(commands) && commands.some((command) => command.name === 'query_todos'),
+    );
     writeFileSync(join(profile, 'fixture 测试.txt'), 'delion-runtime-needle 中文\n');
     assert.match(
       text(
@@ -84,14 +84,13 @@ app.whenReady().then(async () => {
       /fixture 测试\.txt/,
     );
     console.log(
-      'Runtime smoke passed: platform Bash/SSH, bundled rg/fd, Pi bash/grep/find, real delion help bridge.',
+      'Runtime smoke passed: platform Bash/SSH, bundled rg/fd, Pi bash/grep/find, delion command registry.',
     );
     exitCode = 0;
   } catch (error) {
     console.error(error);
   } finally {
     clearTimeout(timeout);
-    closeDomainBridge();
     closeDatabase();
     if (process.platform !== 'win32') rmSync(profile, { recursive: true, force: true });
     app.exit(exitCode);

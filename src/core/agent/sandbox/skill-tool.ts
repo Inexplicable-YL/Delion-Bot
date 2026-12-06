@@ -105,6 +105,7 @@ export async function scopedProjectSkills(project: ScopedDirectory, cancellation
 export function scopedSkillTool(
   project?: ScopedDirectory,
   projectSkills?: Awaited<ReturnType<typeof scopedProjectSkills>>,
+  mirroredSkills: ReadonlyMap<string, Skill> = new Map(),
 ): ToolDefinition {
   return {
     name: 'read_skill',
@@ -149,13 +150,17 @@ export function scopedSkillTool(
             JSON.stringify(
               [
                 ...[...(catalog?.values() ?? [])].filter((skill) => !skill.disableModelInvocation),
-                ...skills.filter((skill) => !catalog?.has(skill.name)),
+                ...[...mirroredSkills.values()].filter((skill) => !skill.disableModelInvocation),
+                ...skills.filter(
+                  (skill) => !catalog?.has(skill.name) && !mirroredSkills.has(skill.name),
+                ),
               ].map(({ name, description }) => ({ name, description })),
             ),
           );
-        const skill = skills.find((skill) => skill.name === name);
-        if (!skill) return text('The skill does not exist or is disabled.', true);
-        const file = await open(skill.path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+        const path =
+          mirroredSkills.get(name)?.filePath ?? skills.find((skill) => skill.name === name)?.path;
+        if (!path) return text('The skill does not exist or is disabled.', true);
+        const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
         try {
           const info = await file.stat();
           if (!info.isFile() || info.size > maxSkillBytes)

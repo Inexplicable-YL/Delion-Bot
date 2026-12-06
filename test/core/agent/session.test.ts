@@ -106,7 +106,6 @@ vi.mock('../../../src/core/agent/environment', () => ({
   }),
 }));
 vi.mock('../../../src/core/agent/tasks', () => ({
-  backgroundTools: async () => [],
   taskControls: () => [],
   runningTasks: () => [],
   stopAllTasks: () => {},
@@ -487,7 +486,8 @@ it('文件修改请求：带文件与行号进 prompt，并把文件作为引用
   state.configured = true;
   const chat = await newSession(null);
   writePermissionMode(chat.sessionId!, 'full');
-  const path = join(state.root, 'chat-sessions', chat.sessionId!, '笔记.md');
+  const path = join(chat.cwd!, '笔记.md');
+  const virtualPath = '/privacy/笔记.md';
   const comments = [{ quote: '第二段', comment: '', file: { path, startLine: 3, endLine: 4 } }];
   const response = await askSession(chat.sessionId!, {
     text: '改得更简洁',
@@ -496,10 +496,14 @@ it('文件修改请求：带文件与行号进 prompt，并把文件作为引用
     comments,
   });
   expect(state.prompts[0]).toContain(
-    `<change_request file="${path}" lines="3-4">\n<quote>\n第二段\n</quote>\n\n</change_request>`,
+    `<change_request file="${virtualPath}" lines="3-4">\n<quote>\n第二段\n</quote>\n\n</change_request>`,
   );
-  expect(state.prompts[0]).toContain(`- ${path}\n`);
-  expect(response.messages[0]).toMatchObject({ role: 'user', comments, sources: [{ key: path }] });
+  expect(state.prompts[0]).toContain(`- ${virtualPath}\n`);
+  expect(response.messages[0]).toMatchObject({
+    role: 'user',
+    comments,
+    sources: [{ key: virtualPath }],
+  });
 });
 
 it('# 引用的会话只把 id 交给模型，由它按需 session_read；历史消息带回引用', async () => {

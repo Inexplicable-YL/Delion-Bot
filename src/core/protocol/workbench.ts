@@ -46,7 +46,7 @@ export const maxLayoutNodes = 31;
 export const maxTabsPerGroup = 30;
 const maxSplitChildren = 4;
 
-const tabIdSchema = z
+export const tabIdSchema = z
   .templateLiteral([z.enum(tabKinds), z.literal(':'), z.string().min(1)])
   .refine((value) => value.length <= 512, { message: 'TabId 过长' });
 const groupIdSchema = z.string().min(1).max(64);

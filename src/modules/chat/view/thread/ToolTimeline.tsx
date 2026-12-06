@@ -13,7 +13,7 @@ import {
   UserGroupIcon,
   WrenchScrewdriverIcon,
 } from '@heroicons/react/24/outline';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type {
   AgentToolResult,
   SubagentDetails,
@@ -25,16 +25,18 @@ import { Trace } from '../../../../ui/agent/Trace';
 import { useConnectorCatalog, type ConnectorApp } from '../../../connectors/view';
 import { connectorStep, isConnectorTool } from '../composer/connector-steps';
 import { ChatMarkdown } from './Markdown';
-import { ToolBody } from './ToolViews';
+import { ToolBody, toolEdits } from './ToolViews';
 
 type ChatParts = NonNullable<WorkspaceChat['messages'][number]['parts']>;
 type Part = ChatParts[number];
+type TraceBlock = { key: number; part: Part };
 
 const verbs: Record<string, { doing: string; done: string; noun: string }> = {
   read: { doing: '正在读取', done: '读取', noun: '个文件' },
   write: { doing: '正在写入', done: '写入', noun: '个文件' },
   edit: { doing: '正在编辑', done: '编辑', noun: '个文件' },
   bash: { doing: '正在运行', done: '运行', noun: '条命令' },
+  sandbox_command: { doing: '正在运行', done: '运行', noun: '条命令' },
   grep: { doing: '正在搜索', done: '搜索', noun: '次' },
   find: { doing: '正在查找', done: '查找', noun: '次' },
   ls: { doing: '正在查看', done: '查看', noun: '个目录' },
@@ -54,6 +56,7 @@ const icons: Record<string, ReactNode> = {
   write: <DocumentPlusIcon className="size-4" />,
   edit: <PencilSquareIcon className="size-4" />,
   bash: <CommandLineIcon className="size-4" />,
+  sandbox_command: <CommandLineIcon className="size-4" />,
   grep: <MagnifyingGlassIcon className="size-4" />,
   find: <DocumentMagnifyingGlassIcon className="size-4" />,
   ls: <FolderOpenIcon className="size-4" />,
@@ -85,7 +88,8 @@ function stepTarget(result: AgentToolResult): { short: string; full: string } {
       const path = text('path');
       return { short: basename(path) || '.', full: path };
     }
-    case 'bash': {
+    case 'bash':
+    case 'sandbox_command': {
       const command = text('command');
       return { short: command.split('\n')[0]!, full: command };
     }
@@ -103,8 +107,7 @@ function stepTarget(result: AgentToolResult): { short: string; full: string } {
 
 function editStat(result: AgentToolResult): { added: number; deleted: number } | undefined {
   if (result.name !== 'edit') return undefined;
-  const edits = ((result.input as { edits?: { oldText?: string; newText?: string }[] } | null)
-    ?.edits ?? []) as { oldText?: string; newText?: string }[];
+  const edits = toolEdits(result);
   if (!edits.length) return undefined;
   const lines = (value = '') => (value ? value.split('\n').length : 0);
   return edits.reduce(
@@ -169,7 +172,7 @@ function ChatToolStep({ result, live }: { result: AgentToolResult; live: boolean
       target={{
         text: target.short,
         title: target.full,
-        mono: result.name === 'bash' || result.name === 'grep' || result.name === 'find',
+        mono: ['bash', 'sandbox_command', 'grep', 'find'].includes(result.name),
       }}
     >
       <ToolBody failed={failed} result={result} />
@@ -225,6 +228,10 @@ function CurrentStepLabel({ result }: { result: AgentToolResult }) {
   return <>{`${result.finishedAt === undefined ? verb.doing : verb.done} ${target.short}`}</>;
 }
 
+function traceText(text: string): string {
+  return text.replace(/`sandbox_command`|\bsandbox_command\b/g, '命令');
+}
+
 export function ReplyTrace({
   parts,
   live,
@@ -236,9 +243,9 @@ export function ReplyTrace({
   live: boolean;
   startedAt?: number;
   durationMs: number;
-  renderText?: (text: string) => ReactNode;
+  renderText?: (text: string, streaming: boolean) => ReactNode;
 }) {
-  const blocks: { key: number; part: Part }[] = [];
+  const blocks: TraceBlock[] = [];
   parts.forEach((part, index) => {
     if (part.type === 'tools' ? part.results.length === 0 : !part.text.trim()) return;
     const last = blocks.at(-1)?.part;
@@ -249,38 +256,99 @@ export function ReplyTrace({
       };
     } else blocks.push({ key: index, part });
   });
+  const renderReply = (text: string, key: number) => {
+    const last = key === blocks.at(-1)?.key;
+    const reply = last ? text : traceText(text);
+    return (
+      <div
+        data-assistant-body
+        className="my-3 min-w-0 text-ui-chat-body leading-6.5 text-ink first:mt-0 [&_p+p]:mt-5"
+      >
+        {renderText ? (
+          renderText(reply, live && last)
+        ) : (
+          <ChatMarkdown animated={false}>{reply}</ChatMarkdown>
+        )}
+      </div>
+    );
+  };
+  if (!live)
+    return <ReplyTraceSection blocks={blocks} durationMs={durationMs} renderReply={renderReply} />;
+
+  const sections: ReactNode[] = [];
+  let firstBlock = 0;
+  let sectionStartedAt = startedAt;
+  let sectionFinishedAt: number | undefined;
+  for (const [index, { key, part }] of blocks.entries()) {
+    if (part.type === 'text') {
+      sections.push(
+        <ReplyTraceSection
+          key={key}
+          blocks={blocks.slice(firstBlock, index + 1)}
+          durationMs={
+            sectionStartedAt !== undefined && sectionFinishedAt !== undefined
+              ? Math.max(0, sectionFinishedAt - sectionStartedAt)
+              : 0
+          }
+          renderReply={renderReply}
+        />,
+      );
+      firstBlock = index + 1;
+      sectionStartedAt = sectionFinishedAt;
+      sectionFinishedAt = undefined;
+    } else {
+      for (const step of part.type === 'tools' ? part.results : [part]) {
+        sectionStartedAt ??= step.startedAt;
+        if (step.finishedAt !== undefined)
+          sectionFinishedAt = Math.max(sectionFinishedAt ?? step.finishedAt, step.finishedAt);
+      }
+    }
+  }
+  return (
+    <>
+      {sections}
+      <ReplyTraceSection
+        key={`running:${firstBlock}`}
+        blocks={blocks.slice(firstBlock)}
+        live
+        startedAt={sectionStartedAt}
+        renderReply={renderReply}
+      />
+    </>
+  );
+}
+
+function ReplyTraceSection({
+  blocks,
+  durationMs = 0,
+  live = false,
+  startedAt,
+  renderReply,
+}: {
+  blocks: TraceBlock[];
+  durationMs?: number;
+  live?: boolean;
+  startedAt?: number;
+  renderReply: (text: string, key: number) => ReactNode;
+}) {
+  const [mountedAt] = useState(Date.now);
   const lastIndex = blocks.length - 1;
-  const keepLast = blocks[lastIndex]?.part.type === 'text';
-  const current = blocks[keepLast ? lastIndex - 1 : lastIndex]?.part;
+  const current = live ? blocks[lastIndex]?.part : undefined;
   const currentResult = current?.type === 'tools' ? current.results.at(-1) : undefined;
   const reasoningSnippet = useReasoningSnippet(
-    live && current?.type === 'reasoning' ? current.text : undefined,
+    live && current?.type === 'reasoning' ? traceText(current.text) : undefined,
     current?.type === 'reasoning' && current.finishedAt !== undefined,
   );
   const currentLabel = currentResult ? (
     <CurrentStepLabel result={currentResult} />
-  ) : current?.type === 'text' ? (
-    current.text.trim().split('\n')[0]!
   ) : reasoningSnippet ? (
     reasoningSnippet
   ) : (
     'Thinking'
   );
-  const renderBlock = ({ part }: (typeof blocks)[number], index: number) => {
+  const renderBlock = ({ part, key }: TraceBlock, index: number) => {
     const blockLive = live && index === lastIndex;
-    if (part.type === 'text')
-      return (
-        <div
-          data-assistant-body
-          className="my-3 min-w-0 text-ui-chat-body leading-6.5 text-ink first:mt-0 [&_p+p]:mt-5"
-        >
-          {renderText ? (
-            renderText(part.text)
-          ) : (
-            <ChatMarkdown animated={false}>{part.text}</ChatMarkdown>
-          )}
-        </div>
-      );
+    if (part.type === 'text') return renderReply(part.text, key);
     if (part.type === 'reasoning')
       return (
         <Reasoning
@@ -291,7 +359,7 @@ export function ReplyTrace({
           }
           streaming={blockLive && part.finishedAt === undefined}
         >
-          {part.text}
+          {traceText(part.text)}
         </Reasoning>
       );
     return <ChatToolGroup live={blockLive} results={part.results} />;
@@ -313,8 +381,13 @@ export function ReplyTrace({
       }))}
       foldLabel={foldable ? foldLabel : undefined}
       running={
-        live && startedAt !== undefined
-          ? { current: currentLabel, startedAt, keepLast, formatElapsed }
+        live
+          ? {
+              current: currentLabel,
+              startedAt: startedAt ?? mountedAt,
+              keepLast: false,
+              formatElapsed,
+            }
           : undefined
       }
     />

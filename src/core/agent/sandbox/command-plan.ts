@@ -187,7 +187,7 @@ function parseStage(
     };
   if (!piped && (program === 'ls' || (shell === 'cmd' && program === 'dir'))) {
     const paths = args.filter((arg) =>
-      program === 'dir' ? !/^\/b$/i.test(arg) : !/^-[aA1]+$/.test(arg),
+      program === 'dir' ? !/^\/b$/i.test(arg) : !/^-[aAl1]+$/.test(arg),
     );
     return paths.length <= 1 && !paths[0]?.startsWith('-')
       ? { kind: 'inspect', paths: paths.length ? paths : ['.'], request: { action: 'ls' } }
@@ -368,6 +368,7 @@ export async function executeCommandPlan(
   session: string,
   signal: AbortSignal,
   onOutput: (text: string) => void,
+  full = false,
 ): Promise<Omit<ScopedCommandResult, 'output'>> {
   const root = directories[0]!;
   const cancellation = AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
@@ -378,7 +379,7 @@ export async function executeCommandPlan(
       if (!original) throw new Error('The matching command input file was not provided.');
       path = original;
     }
-    const result = await inspectCommandPath(directories, path, request, cancellation);
+    const result = await inspectCommandPath(directories, path, request, cancellation, full);
     if (result.error) throw new Error(result.error);
     return result;
   };
@@ -399,11 +400,11 @@ export async function executeCommandPlan(
         const target = plan.targets?.get(stage);
         result = await runHttpCommand(
           stage.request,
-          session,
+          full ? undefined : session,
           cancellation,
           target &&
             (async (bytes, signal) => {
-              const saved = await writeCommandFile(target, bytes, signal);
+              const saved = await writeCommandFile(target, bytes, signal, full);
               if (saved.error) throw new Error(saved.error);
             }),
         );

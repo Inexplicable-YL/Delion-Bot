@@ -250,12 +250,13 @@ async function searchBrave(
   count: number,
   freshness: string | undefined,
   apiKey: string,
+  signal: AbortSignal,
 ): Promise<WebSearchResult[]> {
   const params = new URLSearchParams({ q: query, count: String(count) });
   if (freshness) params.set('freshness', freshness);
   const response = await fetch(`https://api.search.brave.com/res/v1/llm/context?${params}`, {
     headers: { accept: 'application/json', 'x-subscription-token': apiKey },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    signal,
   });
   if (!response.ok) throw searchError(response.status);
   const payload = (await response.json()) as {
@@ -288,11 +289,12 @@ async function searchGoogle(
   count: number,
   apiKey: string,
   cx: string,
+  signal: AbortSignal,
 ): Promise<WebSearchResult[]> {
   const params = new URLSearchParams({ key: apiKey, cx, q: query, num: String(count) });
   const response = await fetch(`https://www.googleapis.com/customsearch/v1?${params}`, {
     headers: { accept: 'application/json' },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    signal,
   });
   if (!response.ok) throw searchError(response.status);
   const payload = (await response.json()) as {
@@ -377,6 +379,7 @@ async function searchCustomEndpoint(
   endpoint: string,
   body: string | undefined,
   headers: Record<string, string> | undefined,
+  signal: AbortSignal,
 ): Promise<WebSearchResult[]> {
   const url =
     body || endpoint.includes('{query}')
@@ -392,7 +395,7 @@ async function searchCustomEndpoint(
       ...headers,
     },
     body: body ? fillBody(body, query, count) : undefined,
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    signal,
   });
   if (!response.ok) throw searchError(response.status);
   const payload = (await response.json()) as {
@@ -408,19 +411,33 @@ async function searchCustomEndpoint(
   return results;
 }
 
-export async function webSearch(query: string, count = 5, freshness?: string) {
+export async function webSearch(
+  query: string,
+  count = 5,
+  freshness?: string,
+  signal?: AbortSignal,
+) {
   const config = readWebSearchConfig();
   if (!config)
     throw new Error(
       '尚未选择搜索服务：请在聊天输入框左下角选择，或在 设置 › 内置能力 的「网络」分组中配置',
     );
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const cancellation = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const results =
     config.provider === 'brave'
-      ? await searchBrave(query, count, freshness, config.apiKey)
+      ? await searchBrave(query, count, freshness, config.apiKey, cancellation)
       : config.provider === 'google'
-        ? await searchGoogle(query, count, config.apiKey, config.cx)
+        ? await searchGoogle(query, count, config.apiKey, config.cx, cancellation)
         : config.provider === 'deepseek'
-          ? await searchDeepSeek(query, count, config.apiKey)
-          : await searchCustomEndpoint(query, count, config.url, config.body, config.headers);
+          ? await searchDeepSeek(query, count, config.apiKey, cancellation)
+          : await searchCustomEndpoint(
+              query,
+              count,
+              config.url,
+              config.body,
+              config.headers,
+              cancellation,
+            );
   return { query, provider: config.provider, results: results.slice(0, count) };
 }

@@ -7,8 +7,9 @@ import { branchChatFiles, deleteChatFiles } from '../chat-files';
 import { forkSessionFile, loadPi, resolveModel } from '../pi';
 import { usableLlmProviders } from '../providers';
 import { commandOutputDirectory } from '../sandbox/command-output';
+import { cancelPermissionOperations } from '../sandbox/live-permissions';
 import { closeSidechat, sidechatBusy } from '../sidechat';
-import { stopSessionTasks } from '../tasks';
+import { stopSessionCommands, stopSessionTasks } from '../tasks';
 import { live, sessionBranch, type Live } from './live';
 import { COMPACTION_DETAILS, entryTurnId, publish, snapshot } from './projection';
 import { disposeLive, ensureLive, sessionOpening, stopArchivedRun } from './run';
@@ -43,9 +44,10 @@ export async function setSessionPermissionMode(
 ): Promise<WorkspaceChat> {
   const meta = row(id);
   if (meta.parent_id) throw new Error('请在主会话切换权限');
-  if (mode === 'full' && readPermissionMode(id) !== 'full') {
-    if (meta.archived || fullAccessRequests.has(id)) throw new Error('当前会话无法申请完全访问');
-    idleSessionIds(id);
+  if (meta.archived) throw new Error('归档会话无法切换权限');
+  const previous = readPermissionMode(id);
+  if (mode === 'full' && previous !== 'full') {
+    if (fullAccessRequests.has(id)) throw new Error('当前会话无法申请完全访问');
     const request = new AbortController();
     fullAccessRequests.set(id, request);
     try {
@@ -58,9 +60,13 @@ export async function setSessionPermissionMode(
     } finally {
       fullAccessRequests.delete(id);
     }
+  } else fullAccessRequests.get(id)?.abort();
+  if (previous !== mode) {
+    writePermissionMode(id, mode);
+    cancelPermissionOperations(id);
+    if (previous === 'full') stopSessionCommands(id);
+    publish(id);
   }
-  closeSessionExecution(id);
-  writePermissionMode(id, mode);
   return snapshot(id);
 }
 
