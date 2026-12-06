@@ -11,7 +11,10 @@ vi.mock('electron', () => ({ app: { getPath: () => home }, shell: {} }));
 
 import { provideTestHostPorts } from '../host-mock';
 import { projectsPort } from '../../../src/modules/remotes';
-import { registerCommandDomain } from '../../../src/core/capabilities/commands';
+import {
+  registerBuiltinSkill,
+  registerCommandDomain,
+} from '../../../src/core/capabilities/commands';
 import { registerDocumentReader } from '../../../src/core/capabilities/documents';
 import { scopedSkillTool } from '../../../src/core/agent/sandbox/skill-tool';
 import {
@@ -90,6 +93,19 @@ it('writes the document skill but excludes it until its dependencies are install
   expect(effectiveDisabledSkills().has('document-reading')).toBe(true);
   await expect(setSkillEnabled(document!.id, true)).rejects.toThrow('安装文档读取组件');
   expect((await byName('document-reading'))[0]?.enabled).toBe(false);
+});
+
+it('discovers installed standalone skills as builtin and preserves their resources', async () => {
+  registerBuiltinSkill({ name: 'docx', files: [] });
+  expect(await byName('docx')).toEqual([]);
+  const path = writeSkill(join(home, '.delion-bot', 'skills'), 'docx');
+  const resource = join(dirname(path), 'reference.txt');
+  writeFileSync(resource, 'upstream resource');
+  const [skill] = await byName('docx');
+  expect(skill).toMatchObject({ origin: 'builtin', enabled: true });
+  await setSkillEnabled(skill!.id, false);
+  expect((await byName('docx'))[0]?.enabled).toBe(false);
+  expect(readFileSync(resource, 'utf8')).toBe('upstream resource');
 });
 
 it('受限技能按已启用的名称读取，并隐藏目录路径', async () => {

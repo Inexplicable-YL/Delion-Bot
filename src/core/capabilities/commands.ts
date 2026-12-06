@@ -19,6 +19,11 @@ export interface CommandDomain {
 }
 
 const domains: CommandDomain[] = [];
+const standaloneSkills: BuiltinSkill[] = [];
+
+export function registerBuiltinSkill(skill: BuiltinSkill): void {
+  standaloneSkills.push(skill);
+}
 
 export function registerCommandDomain(domain: CommandDomain): void {
   domains.push(domain);
@@ -39,5 +44,8 @@ export function commandPrompt(disabledSkills: ReadonlySet<string>): string | nul
 }
 
 export function builtinSkills(): BuiltinSkill[] {
-  return domains.flatMap((domain) => (domain.skill ? [domain.skill] : []));
+  return [
+    ...domains.flatMap((domain) => (domain.skill ? [domain.skill] : [])),
+    ...standaloneSkills,
+  ];
 }

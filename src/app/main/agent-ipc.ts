@@ -36,6 +36,10 @@ import {
 } from '../../core/capabilities/skills';
 import {
   DOCUMENT_SKILL,
+  DOCUMENT_SKILLS,
+  documentSkillsDependency,
+  installDocumentSkills,
+  cancelDocumentSkillsInstallation,
   cancelDocumentInstallation,
   installDocumentDependency,
 } from '../../modules/document';
@@ -122,16 +126,23 @@ const llm = implement(llmContract, {
 const capabilities = implement(capabilitiesContract, {
   listSkills: () => listSkills(),
   installSkillDependencies: (skill) => {
-    z.literal(DOCUMENT_SKILL).parse(skill);
+    z.enum([DOCUMENT_SKILL, 'document-skills']).parse(skill);
     return invalidating(async () => {
-      await installDocumentDependency();
-      await setGlobalSkillEnabled(DOCUMENT_SKILL, true);
+      if (skill === 'document-skills') {
+        await installDocumentSkills();
+        if (documentSkillsDependency().status === 'ready')
+          for (const name of DOCUMENT_SKILLS) await setGlobalSkillEnabled(name, true);
+      } else {
+        await installDocumentDependency();
+        await setGlobalSkillEnabled(DOCUMENT_SKILL, true);
+      }
       return listSkills();
     });
   },
   cancelSkillInstallation: (skill) => {
-    z.literal(DOCUMENT_SKILL).parse(skill);
-    cancelDocumentInstallation();
+    z.enum([DOCUMENT_SKILL, 'document-skills']).parse(skill);
+    if (skill === 'document-skills') cancelDocumentSkillsInstallation();
+    else cancelDocumentInstallation();
   },
   setSkillEnabled: ({ id, enabled }) => invalidating(() => setSkillEnabled(id, enabled)),
   readSkill,

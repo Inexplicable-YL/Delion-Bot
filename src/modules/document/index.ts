@@ -1,5 +1,12 @@
 import { defineModule } from '../../app/module';
-import { registerCommandDomain } from '../../core/capabilities/commands';
+import { registerBuiltinSkill, registerCommandDomain } from '../../core/capabilities/commands';
+import { DOCUMENT_SKILLS, documentSkillsDependency } from './main/document-skills';
+export {
+  DOCUMENT_SKILLS,
+  documentSkillsDependency,
+  installDocumentSkills,
+  cancelDocumentSkillsInstallation,
+} from './main/document-skills';
 import { registerDocumentReader } from '../../core/capabilities/documents';
 import { emit } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
@@ -33,6 +40,7 @@ export {
 export const documentModule = defineModule({
   id: 'document',
   ipc: implement(documentContract, {
+    skillsDependency: documentSkillsDependency,
     read: readWorkspaceEntry,
     readHtmlAsset: ({ documentId, path }) => readHtmlAsset(documentId, path),
     saveNote: ({ id, text, revision, undoRedo }) => saveWorkspaceNote(id, text, revision, undoRedo),
@@ -45,6 +53,7 @@ export const documentModule = defineModule({
       ),
   }),
   register() {
+    for (const name of DOCUMENT_SKILLS) registerBuiltinSkill({ name, files: [] });
     registerCommandDomain(documentDomain);
     registerDocumentReader({
       skill: DOCUMENT_SKILL,

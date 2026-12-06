@@ -34,6 +34,8 @@ import {
 } from '../../../../ui/Dialog';
 import { capabilitiesClient } from '../client';
 import { errorMessage } from '../../../../core/protocol/contract';
+import { DocumentSkillsSetup } from '../../../document/view';
+import { builtinSkillIcon, skillIconSurfaceClass } from '../../../chat/view';
 
 const ORIGINS = ['builtin', 'user', 'project'] as const;
 const ORIGIN_LABELS: Record<SkillOrigin, string> = {
@@ -46,7 +48,7 @@ const FILTER_LABELS: Record<'all' | SkillOrigin, string> = {
   ...ORIGIN_LABELS,
 };
 const ORIGIN_DESCRIPTIONS: Record<SkillOrigin, string> = {
-  builtin: '随 Delion Bot 安装，写在 ~/.delion-bot/skills',
+  builtin: 'Delion Bot 提供的 Skills，保存在 ~/.delion-bot/skills',
   user: '~/.delion-bot/skills 与 ~/.agents/skills 里你自己放的',
   project: '项目里的 .agents/skills',
 };
@@ -178,6 +180,7 @@ export function SkillsTab() {
         }
         title="Skills"
       />
+      <DocumentSkillsSetup />
       {skills && skills.length > 0 && (
         <div className="flex items-center justify-between gap-4">
           <SegmentedControl
@@ -220,9 +223,12 @@ export function SkillsTab() {
                 <div className="flex min-w-0 items-center gap-3">
                   <span
                     aria-hidden="true"
-                    className="grid size-8 shrink-0 place-items-center rounded-card bg-fill text-ui-headline uppercase text-ink-2"
+                    className={cn(
+                      'grid size-8 shrink-0 place-items-center rounded-card text-ui-headline uppercase text-ink',
+                      skillIconSurfaceClass,
+                    )}
                   >
-                    {skill.name.charAt(0)}
+                    {builtinSkillIcon(skill, 'size-4') ?? skill.name.charAt(0)}
                   </span>
                   <div className="grid min-w-0 gap-0.5">
                     <strong className="truncate text-ui-body">{skill.name}</strong>

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
+import type { SkillDependency } from '../../core/protocol/capabilities';
 import {
   resourceRefSchema,
   workspaceEntryIdSchema,
@@ -23,6 +24,7 @@ export interface OfficeExportEvent extends OfficeExportProgress {
 export const documentContract = defineContract(
   'document',
   {
+    skillsDependency: { input: z.undefined(), output: z.custom<SkillDependency>() },
     read: { input: entryId, output: document },
     readHtmlAsset: {
       input: z.object({

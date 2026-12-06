@@ -9,6 +9,7 @@ import { StepButton } from './StepControls';
 import { ErrorText } from '../../../ui/Alert';
 import { capabilitiesClient } from './client';
 import { errorMessage } from '../../../core/protocol/contract';
+import { DocumentSkillsSetup } from '../../document/view';
 
 const skillsQueryKey = ['onboarding', 'skills'];
 
@@ -70,6 +71,7 @@ export function CapabilitySetup({
     <div className="grid gap-7">
       <h2 className="text-ui-large-title">能力拓展</h2>
       <div className="grid gap-3">
+        <DocumentSkillsSetup />
         {skills === null && !error && (
           <p role="status" className="text-ui-body text-ink-2">
             正在检查组件…
