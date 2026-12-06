@@ -38,6 +38,7 @@ import { matchSkillPrompts, type SkillOption } from './skill-tokens';
 import { builtinSkillIcon, skillTokenMarkClass } from './SkillIcon';
 import { composerLinks, type ComposerLink } from './composer-links';
 import { ComposerLinkMenu } from './ComposerLinkMenu';
+import type { InlineHint } from './command-arguments';
 import { WebLinkIcon } from '../thread/WebLinkIcon';
 
 type ComposerMenuApi = {
@@ -86,6 +87,55 @@ const referenceField = StateField.define<ReferenceOptions>({
     return value;
   },
 });
+
+const setInlineHint = StateEffect.define<InlineHint | null>();
+
+class InlineHintWidget extends WidgetType {
+  constructor(readonly hint: string) {
+    super();
+  }
+  eq(other: InlineHintWidget) {
+    return other.hint === this.hint;
+  }
+  toDOM() {
+    const span = document.createElement('span');
+    span.className = 'pointer-events-none select-none text-ink-2';
+    span.setAttribute('aria-hidden', 'true');
+    span.textContent = this.hint;
+    return span;
+  }
+}
+
+const inlineHintField = StateField.define<InlineHint | null>({
+  create: () => null,
+  update: (value, tr) => {
+    for (const effect of tr.effects) if (effect.is(setInlineHint)) return effect.value;
+    return tr.docChanged ? null : value;
+  },
+  provide: (field) =>
+    EditorView.decorations.compute(['doc', field], (state) => {
+      const hint = state.field(field);
+      return hint
+        ? Decoration.set(
+            Decoration.widget({ widget: new InlineHintWidget(hint.text), side: 1 }).range(
+              state.doc.length,
+            ),
+          )
+        : Decoration.none;
+    }),
+});
+
+function completeInlineHint(view: EditorView) {
+  const hint = view.state.field(inlineHintField);
+  if (!hint?.completable) return false;
+  const end = view.state.doc.length;
+  view.dispatch({
+    changes: { from: end, insert: hint.text },
+    selection: { anchor: end + hint.text.length },
+    scrollIntoView: true,
+  });
+  return true;
+}
 
 const SESSION_ICON_SVG =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
@@ -343,6 +393,7 @@ function filesFromTransfer(transfer: DataTransfer | null): File[] {
 }
 
 export function ComposerEditor({
+  inlineHint = null,
   value,
   onChange,
   onSend,
@@ -358,6 +409,7 @@ export function ComposerEditor({
   connectorApps = noConnectors,
   skills = noSkills,
 }: {
+  inlineHint?: InlineHint | null;
   value: string;
   onChange: (text: string) => void;
   onSend: () => void;
@@ -407,12 +459,16 @@ export function ComposerEditor({
           EditorView.lineWrapping,
           referenceField,
           referencePlugin,
+          inlineHintField,
           Prec.highest(
             keymap.of([
               { key: 'ArrowDown', run: (target) => handlers(target).onMenuKey('down') },
               { key: 'ArrowUp', run: (target) => handlers(target).onMenuKey('up') },
               { key: 'Escape', run: (target) => handlers(target).onMenuKey('close') },
-              { key: 'Tab', run: (target) => handlers(target).onMenuKey('select') },
+              {
+                key: 'Tab',
+                run: (target) => handlers(target).onMenuKey('select') || completeInlineHint(target),
+              },
               {
                 key: 'Enter',
                 run: (target) => {
@@ -512,6 +568,9 @@ export function ComposerEditor({
       current.dispatch({ effects: callbacksConf.reconfigure(composerCallbacks.of(callbacks)) });
     if (!current.compositionStarted && value !== current.state.doc.toString())
       current.dispatch({ changes: { from: 0, to: current.state.doc.length, insert: value } });
+    const shownHint = current.state.field(inlineHintField);
+    if (shownHint?.text !== inlineHint?.text || shownHint?.completable !== inlineHint?.completable)
+      current.dispatch({ effects: setInlineHint.of(inlineHint) });
     const options = current.state.field(referenceField);
     if (
       options.files !== referenceOptions ||

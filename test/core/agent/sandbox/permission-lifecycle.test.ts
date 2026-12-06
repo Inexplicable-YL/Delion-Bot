@@ -531,3 +531,17 @@ it('取消计划审核保持模式，斜杠命令可显式进入和退出', asyn
   await runLocalSessionCommand(id, 'plan', 'Inspect the report');
   expect(readPermissionMode(id)).toBe('plan');
 });
+
+it('/permission 切换权限，完全访问仍须确认', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const lastReply = async (args: string) =>
+    (await runLocalSessionCommand(id, 'permission', args)).at(-1)!.reply;
+  expect(await lastReply('')).toContain('自动批准');
+  await lastReply('approval');
+  expect(readPermissionMode(id)).toBe('approval');
+  confirmFullAccess.mockResolvedValueOnce(false);
+  expect(await lastReply('full')).toContain('未切换');
+  expect(readPermissionMode(id)).toBe('approval');
+  expect(await lastReply('admin')).toContain('用法');
+  expect(readPermissionMode(id)).toBe('approval');
+});

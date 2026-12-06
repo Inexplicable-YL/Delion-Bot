@@ -91,11 +91,7 @@ export function useChatDraft(sessionId: string) {
   return useChatDrafts((state) => state.drafts[sessionId] ?? emptyDraft);
 }
 
-export function useChat(
-  sessionId: string,
-  referenceSource?: ReferenceSource,
-  onNewChat?: () => void,
-) {
+export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
   const queryClient = useQueryClient();
   const { navigate } = useChatTabSource();
   const storedChat = useSessions((state) => state.chats[sessionId] ?? null);
@@ -236,10 +232,6 @@ export function useChat(
     }
     setError(null);
     clearDraft(requested);
-    if (name === 'new') {
-      onNewChat?.();
-      return;
-    }
     if (name === 'btw') {
       if (!args) {
         void openSidechat(requested);

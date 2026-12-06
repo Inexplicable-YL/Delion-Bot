@@ -289,7 +289,7 @@ function ChatSessionView({
   const onOpenSource = (key: string) => workbench.openDocument(key);
   const startNewChat = () => navigate({ page: 'chat', projectId });
   const openSession = (id: string) => navigate({ page: 'chat', projectId, sessionId: id });
-  const [attachSession, chatState] = useChat(active, referenceSource, startNewChat);
+  const [attachSession, chatState] = useChat(active, referenceSource);
   const { chat, busy, editLast, fork, askAbout } = chatState;
   const draftCardCount = useChatDrafts(({ drafts }) => {
     const draft = floating ? drafts[active] : undefined;

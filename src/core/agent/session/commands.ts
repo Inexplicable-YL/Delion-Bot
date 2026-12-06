@@ -1,6 +1,11 @@
 import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
-import type { WorkspaceChat, MainSessionCommand } from '../../protocol/agent';
+import {
+  permissionModeSchema,
+  type MainSessionCommand,
+  type PermissionMode,
+  type WorkspaceChat,
+} from '../../protocol/agent';
 import { hostPorts } from '../../ports';
 import * as changes from '../changes';
 import { branchChatFiles, deleteChatFiles } from '../chat-files';
@@ -228,9 +233,35 @@ async function modelAutoCompactionReply(id: string, value: string): Promise<stri
   return `${model.name} 的自动压缩窗口：${formatTokenCount(window)} tokens（${setting === undefined ? '默认' : '来自设置'}）${capped(window)}\n\n当上下文接近该窗口大小（若模型的最大上下文窗口更小，则以更小者为准）时，自动压缩会对对话进行总结。`;
 }
 
+const permissionLabels: Record<PermissionMode, string> = {
+  plan: '计划模式',
+  approval: '请求批准',
+  'auto-approval': '自动批准',
+  full: '完全访问',
+};
+
+async function permissionReply(id: string, args: string) {
+  if (!args) {
+    const options = permissionModeSchema.options
+      .map((mode) => `${mode}（${permissionLabels[mode]}）`)
+      .join('、');
+    return `当前权限：${permissionLabels[readPermissionMode(id)]}。
+
+可选：${options}。`;
+  }
+  const requested = permissionModeSchema.safeParse(args);
+  if (!requested.success)
+    throw new Error(`用法：/permission [${permissionModeSchema.options.join('|')}]`);
+  await setSessionPermissionMode(id, requested.data);
+  const current = readPermissionMode(id);
+  return current === requested.data
+    ? `已切换为${permissionLabels[current]}。`
+    : `未切换，当前仍为${permissionLabels[current]}。`;
+}
+
 export async function runLocalSessionCommand(
   id: string,
-  name: MainSessionCommand | 'autocompact',
+  name: MainSessionCommand | 'autocompact' | 'permission',
   args: string,
 ) {
   if (row(id).parent_id) throw new Error('子 Agent 的会话只读');
@@ -241,6 +272,7 @@ export async function runLocalSessionCommand(
   let reply: string;
   try {
     if (name === 'autocompact') reply = await modelAutoCompactionReply(id, args);
+    else if (name === 'permission') reply = await permissionReply(id, args);
     else {
       const previous =
         name === 'compact'

@@ -264,27 +264,48 @@ export interface SubagentDetails {
   background?: true;
 }
 
+export interface SessionCommandArgument {
+  readonly choices?: readonly string[];
+  readonly placeholder?: string;
+  readonly optional?: boolean;
+}
+
 export const SESSION_COMMANDS = [
-  { name: 'plan', description: '进入计划模式，off 退出', argumentHint: '[off|<需求>]' },
-  { name: 'compact', description: '压缩上下文', argumentHint: '[<说明>]' },
+  {
+    name: 'plan',
+    description: '进入计划模式，off 退出',
+    argument: { choices: ['off'], placeholder: '需求', optional: true },
+  },
+  {
+    name: 'permission',
+    description: '查看或切换 Agent 权限',
+    argument: {
+      choices: ['plan', 'approval', 'auto-approval', 'full'] satisfies PermissionMode[],
+      optional: true,
+    },
+  },
+  { name: 'compact', description: '压缩上下文', argument: { placeholder: '说明', optional: true } },
   {
     name: 'autocompact',
     description: '查看或设置当前模型的自动压缩窗口',
-    argumentHint: '[auto|<tokens>]',
+    argument: { choices: ['auto'], placeholder: 'tokens', optional: true },
   },
   { name: 'reload', description: '重新加载 Skills、扩展与 AGENTS.md' },
-  { name: 'name', description: '重命名对话', argumentHint: '<标题>' },
-  { name: 'new', description: '新对话' },
+  { name: 'name', description: '重命名对话', argument: { placeholder: '标题' } },
   {
     name: 'btw',
     description: '旁问：带着当前对话顺便问一句，不进入主对话',
-    argumentHint: '[<问题>]',
+    argument: { placeholder: '问题', optional: true },
   },
-] as const;
+] as const satisfies readonly {
+  name: string;
+  description: string;
+  argument?: SessionCommandArgument;
+}[];
 
 export type SessionCommandName = (typeof SESSION_COMMANDS)[number]['name'];
 
-export type MainSessionCommand = Exclude<SessionCommandName, 'new' | 'btw' | 'autocompact'>;
+export type MainSessionCommand = Exclude<SessionCommandName, 'btw' | 'autocompact' | 'permission'>;
 
 export function parseSessionCommand(
   text: string,

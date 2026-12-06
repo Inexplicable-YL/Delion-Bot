@@ -16,6 +16,7 @@ import {
   PencilSquareIcon,
   PhotoIcon,
   PlusIcon,
+  ShieldCheckIcon,
   TagIcon,
 } from '@heroicons/react/24/outline';
 import { PlayIcon } from '@heroicons/react/24/solid';
@@ -80,6 +81,7 @@ import { ImageViewer } from '../reply/ReplyImageViewer';
 import { chatMediaUrl } from '../reply/reply-images';
 import { connectorPrompt } from './connector-tokens';
 import { skillPrompt } from './skill-tokens';
+import { commandArgumentHint, formatCommandArgument } from './command-arguments';
 import {
   fetchChatMediaPreview,
   getChatMediaPreview,
@@ -112,11 +114,11 @@ const builtinCommands = [
 
 const sessionCommandIcons: Record<SessionCommandName, typeof CommandLineIcon> = {
   plan: PencilSquareIcon,
+  permission: ShieldCheckIcon,
   compact: ArrowsPointingInIcon,
   autocompact: ArrowsPointingInIcon,
   reload: ArrowPathIcon,
   name: TagIcon,
-  new: PlusIcon,
   btw: ChatBubbleLeftEllipsisIcon,
 };
 
@@ -320,6 +322,7 @@ export function ChatComposer({
     images.length > 0 || attachments.length > 0 || loading.length > 0 || comments.length > 0;
   const expanded = hasMedia || (value.length > 0 && (wrapped || value.includes('\n')));
   const permissionOnRight = !expanded && Boolean(permissionMode && onPermissionMode && !sidechat);
+  const inlineHint = sidechat ? null : commandArgumentHint(value);
   const contextIndicator = configured && contextUsage && (
     <ContextIndicator cacheHitRate={cacheHitRateText(contextUsage)} usage={contextUsage} />
   );
@@ -464,7 +467,8 @@ export function ChatComposer({
             name: command.name,
             prompt: `/${command.name} `,
             icon: sessionCommandIcons[command.name],
-            argumentHint: 'argumentHint' in command ? command.argumentHint : undefined,
+            argumentHint:
+              'argument' in command ? formatCommandArgument(command.argument) : undefined,
             hint: command.description,
           })),
         ].filter((command) => command.name.includes(menu.query))
@@ -742,6 +746,7 @@ export function ChatComposer({
           </PromptInputAttachments>
         )}
         <ComposerEditor
+          inlineHint={inlineHint}
           className={cn(
             'min-w-0',
             expanded
