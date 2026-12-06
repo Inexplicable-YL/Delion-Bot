@@ -305,10 +305,10 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
       if (event.result) {
         const { tokensBefore, estimatedTokensAfter } = event.result;
         if (estimatedTokensAfter !== undefined) entry.compactedTokens = estimatedTokensAfter;
-        const manager = entry.session.sessionManager;
-        const compaction = manager.getBranch().findLast(({ type }) => type === 'compaction');
+        const sessionManager = entry.session.sessionManager;
+        const compaction = sessionManager.getBranch().findLast(({ type }) => type === 'compaction');
         if (compaction) {
-          manager.appendCustomEntry(COMPACTION_DETAILS, {
+          sessionManager.appendCustomEntry(COMPACTION_DETAILS, {
             id: compaction.id,
             mode: event.reason === 'manual' && !entry.extraCompacting ? 'manual' : 'auto',
             ...(estimatedTokensAfter !== undefined && {

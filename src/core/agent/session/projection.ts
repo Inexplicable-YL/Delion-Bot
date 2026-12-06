@@ -127,7 +127,7 @@ export function projectMessages(
   let reply: ChatMessage | null = null;
   let lastUserAt = 0;
   let lastTurnId: string | undefined;
-  const results = new Map<string, AgentToolResult>();
+  const steps = new Map<string, AgentToolResult>();
   for (const [index, message] of messages.entries()) {
     const entryId = entryIds?.[index];
     if (message.role === 'user') {
@@ -165,7 +165,7 @@ export function projectMessages(
               input: block.arguments,
             }),
           };
-          results.set(block.id, step);
+          steps.set(block.id, step);
           const last = reply.parts!.at(-1);
           if (last?.type === 'tools') last.results.push(step);
           else reply.parts!.push({ type: 'tools', results: [step] });
@@ -185,7 +185,7 @@ export function projectMessages(
       reply.finishedAt = message.timestamp + (message.durationMs ?? 0);
       if (entryId) reply.entryId = entryId;
     } else if (message.role === 'toolResult') {
-      const step = results.get(message.toolCallId);
+      const step = steps.get(message.toolCallId);
       if (step) {
         step.output = { ...toolOutput(message), ...(message.isError ? { isError: true } : {}) };
         step.finishedAt = message.timestamp;
@@ -316,7 +316,7 @@ export function projectCompactionHistory(branch: SessionEntry[]): CompactionHist
   const projected = entries.flatMap((entry) =>
     sessionEntryToContextMessages(entry).map((message) => ({ message, id: entry.id })),
   );
-  const inserted = entries.filter((entry) => entry.type === 'compaction').values();
+  const compactionEntries = entries.filter((entry) => entry.type === 'compaction').values();
   return projectMessages(
     projected.map(({ message }) => message),
     undefined,
@@ -325,7 +325,7 @@ export function projectCompactionHistory(branch: SessionEntry[]): CompactionHist
     thinkingTimes({ getBranch: () => branch }),
   ).map((message) => {
     if (!message.compacted) return message;
-    const entry = inserted.next().value!;
+    const entry = compactionEntries.next().value!;
     const detail = details.get(entry.id);
     return {
       ...message,

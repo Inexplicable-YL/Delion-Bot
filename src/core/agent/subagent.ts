@@ -45,10 +45,10 @@ let running = 0;
 
 function targetOf(args: unknown): string {
   const input = (args ?? {}) as Record<string, unknown>;
-  const value = ['command', 'path', 'pattern', 'query', 'url']
+  const target = ['command', 'path', 'pattern', 'query', 'url']
     .map((key) => input[key])
     .find((item): item is string => typeof item === 'string');
-  return value?.split('\n')[0] ?? '';
+  return target?.split('\n')[0] ?? '';
 }
 
 const DESCRIPTION = `Delegate an independent task to a subagent and return its final reply. Use a subagent for self-contained work that would otherwise fill your context, or for independent parts that can run in parallel. Do not delegate work you can finish in a few tool calls, and do not repeat work already given to a subagent.

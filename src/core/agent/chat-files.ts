@@ -56,7 +56,7 @@ const readOnlyTools = new Set([
 ]);
 const pathTools = new Set(['write', 'edit', 'delete', 'mkdir', 'download_file']);
 
-export interface FileVersion {
+interface FileVersion {
   resource: string;
   snapshot: string;
   hash: string;

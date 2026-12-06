@@ -123,10 +123,10 @@ async function sidechatSource(id: string) {
   const meta = row(id);
   const { selection } = readySelection(meta);
   const entry = live.get(id);
-  const manager =
+  const sessionManager =
     entry?.session.sessionManager ??
     (existsSync(meta.file) ? (await loadPi()).SessionManager.open(meta.file) : null);
-  let branch = manager?.getBranch() ?? [];
+  let branch = sessionManager?.getBranch() ?? [];
   const turnId = entry?.run?.id;
   const asking = turnId
     ? branch.findIndex(
@@ -249,10 +249,10 @@ export async function keepSidechat(parentId: string): Promise<WorkspaceChat> {
   const side = requireSide(parentId);
   if (side.run) throw new Error('请等待旁问回答完成');
   if (!messages(side).length) throw new Error('旁问还没有内容');
-  const manager = side.session.sessionManager;
-  const header = manager.getHeader();
+  const sessionManager = side.session.sessionManager;
+  const header = sessionManager.getHeader();
   if (!header) throw new Error('旁问记录缺少会话头');
-  const file = writeSessionFile(header, manager.getEntries());
+  const file = writeSessionFile(header, sessionManager.getEntries());
   const chat = snapshot(adoptSessionFile(row(parentId), file, '旁问：'));
   await closeSidechat(parentId);
   return chat;

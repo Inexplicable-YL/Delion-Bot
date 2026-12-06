@@ -233,7 +233,7 @@ export interface OpenSessionInput {
   ) => Promise<Record<string, string | null>>;
 }
 
-export function toolFilePath(input: string, cwd: string): string {
+function toolFilePath(input: string, cwd: string): string {
   let path = input.replace(/^@/, '').replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, ' ');
   if (process.platform === 'win32' && !path.includes('\\'))
     path = path.replace(/^\/(?:mnt\/|cygdrive\/)?([a-z])(?:\/|$)/i, '$1:/');

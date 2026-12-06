@@ -8,7 +8,7 @@ const STORED_BYTE_LIMIT = 5 * 1024 * 1024;
 const COMMIT_FORMAT = '--format=%x1e%H%x1f%P%x1f%aN%x1f%aE%x1f%ct%x1f%B%x1f';
 const githubRemote = /^(?:https:\/\/github\.com\/|git@github\.com:)([^/]+)\/(.+?)(?:\.git)?\/?$/;
 
-export type GitFileStatus = 'added' | 'modified' | 'deleted' | 'renamed';
+type GitFileStatus = 'added' | 'modified' | 'deleted' | 'renamed';
 
 export interface GitFile {
   path: string;

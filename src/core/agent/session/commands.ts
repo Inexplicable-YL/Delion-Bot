@@ -190,11 +190,11 @@ function formatTokenCount(tokens: number): string {
   return String(tokens);
 }
 
-async function modelAutoCompactionReply(id: string, value: string): Promise<string> {
-  const reset = value.toLowerCase() === 'auto';
+async function modelAutoCompactionReply(id: string, args: string): Promise<string> {
+  const reset = args.toLowerCase() === 'auto';
   let tokens: number | undefined;
-  if (value && !reset) {
-    const match = /^(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?([kmb])?$/i.exec(value);
+  if (args && !reset) {
+    const match = /^(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?([kmb])?$/i.exec(args);
     if (match) {
       const [, whole, fraction, unit] = match;
       const amount = whole!.replaceAll(',', '') + (fraction ?? '');
@@ -206,7 +206,7 @@ async function modelAutoCompactionReply(id: string, value: string): Promise<stri
       if (!fraction || unit) tokens = Number(`${amount}e${exponent}`);
     }
     if (tokens === undefined || !Number.isSafeInteger(tokens) || tokens < 100_000)
-      return `无法解析“${value}”。应为“auto”，或至少 100k tokens（例如 500k、200000，或简写为 200）。`;
+      return `无法解析“${args}”。应为“auto”，或至少 100k tokens（例如 500k、200000，或简写为 200）。`;
   }
   const { selection } = readySelection(row(id));
   const { model } = await resolveModel(selection);
@@ -354,7 +354,7 @@ export async function setSessionModel(
   model: string,
 ): Promise<WorkspaceChat> {
   row(id);
-  const provider = usableLlmProviders().find((item) => item.id === providerId);
+  const provider = usableLlmProviders().find(({ id }) => id === providerId);
   if (!provider) throw new Error('提供商不存在、已停用或缺少 API Key');
   if (!provider.models.includes(model)) throw new Error('模型不在该提供商的模型列表中');
   storeModel(id, providerId, model, null);

@@ -34,7 +34,7 @@ export function row(id: string): SessionRow {
   return found;
 }
 
-export function workspaceRoot() {
+function workspaceRoot() {
   const root = join(hostPorts().paths.storage(), 'workspace');
   mkdirSync(root, { recursive: true });
   return root;
@@ -79,7 +79,7 @@ export function chatShareDirectory(id: string) {
   return dir;
 }
 
-export function ensurePrivateSession(id: string): string {
+function ensurePrivateSession(id: string): string {
   const dir = chatSessionDirectory(id);
   mkdirSync(join(dir, '.home'), { recursive: true });
   mkdirSync(join(dir, '.cache'), { recursive: true });
@@ -239,11 +239,8 @@ export function storeProject(id: string, projectId: string | null) {
 }
 
 export function modelAutoCompaction(providerId: string, modelId: string): number | undefined {
-  const setting = hostPorts()
-    .database()
-    .prepare('SELECT value FROM workspace_settings WHERE key=?')
-    .get(`model-autocompact:${providerId}:${modelId}`) as { value: string } | undefined;
-  return setting ? Number(setting.value) : undefined;
+  const tokens = setting(`model-autocompact:${providerId}:${modelId}`);
+  return tokens === undefined ? undefined : Number(tokens);
 }
 
 export function storeModelAutoCompaction(
@@ -258,14 +255,11 @@ export function storeModelAutoCompaction(
     db.prepare('INSERT OR REPLACE INTO workspace_settings VALUES (?, ?)').run(key, String(tokens));
 }
 
-export type LocalCommandReply = { input: string; reply: string; sentAt: number; repliedAt: number };
+type LocalCommandReply = { input: string; reply: string; sentAt: number; repliedAt: number };
 
 export function localCommandReplies(id: string): LocalCommandReply[] {
-  const setting = hostPorts()
-    .database()
-    .prepare('SELECT value FROM workspace_settings WHERE key=?')
-    .get(`session-commands:${id}`) as { value: string } | undefined;
-  return setting ? (JSON.parse(setting.value) as LocalCommandReply[]) : [];
+  const replies = setting(`session-commands:${id}`);
+  return replies === undefined ? [] : (JSON.parse(replies) as LocalCommandReply[]);
 }
 
 export function storeLocalCommandReply(id: string, reply: LocalCommandReply): LocalCommandReply[] {

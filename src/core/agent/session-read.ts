@@ -6,7 +6,7 @@ import { sessionBranch, sessionRunning } from './session/live';
 import { splitMeta, textOf, TASK_NOTICE } from './session/projection';
 import { listSessions } from './session/store';
 
-export type SessionTurnStatus = 'completed' | 'stopped' | 'interrupted' | 'running';
+type SessionTurnStatus = 'completed' | 'stopped' | 'interrupted' | 'running';
 
 export interface SessionTurn {
   turnId: string;
@@ -99,7 +99,7 @@ function clip(turn: SessionTurn, limit: number): SessionTurn {
   return { ...turn, user, reply, truncated: true };
 }
 
-export type ReadOptions = { turnId: string } | { turns?: number; before?: string };
+type ReadOptions = { turnId: string } | { turns?: number; before?: string };
 
 export function pageTurns(
   turns: SessionTurn[],

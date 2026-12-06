@@ -18,10 +18,10 @@ async function localProjectSkills(project: ScopedDirectory, cancellation?: Abort
   for (const discovered of await discoverProjectSkills(project.host)) {
     if (cancellation?.aborted) break;
     let file: string;
-    let size: ReturnType<typeof statSync>;
+    let stats: ReturnType<typeof statSync>;
     try {
       file = realpathSync(discovered.path);
-      size = statSync(file);
+      stats = statSync(file);
     } catch {
       continue;
     }
@@ -32,8 +32,8 @@ async function localProjectSkills(project: ScopedDirectory, cancellation?: Abort
       key.startsWith(`..${sep}`) ||
       isAbsolute(key) ||
       disabled.has(resolve(file)) ||
-      !size.isFile() ||
-      size.size > maxSkillBytes ||
+      !stats.isFile() ||
+      stats.size > maxSkillBytes ||
       skills.has(discovered.name)
     )
       continue;
@@ -162,12 +162,12 @@ export function scopedSkillTool(
         if (!path) return text('The skill does not exist or is disabled.', true);
         const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
         try {
-          const info = await file.stat();
-          if (!info.isFile() || info.size > maxSkillBytes)
+          const stats = await file.stat();
+          if (!stats.isFile() || stats.size > maxSkillBytes)
             return text('Unable to read the skill instructions.', true);
-          const bytes = Buffer.alloc(info.size + 1);
+          const bytes = Buffer.alloc(stats.size + 1);
           const { bytesRead } = await file.read(bytes);
-          if (bytesRead > info.size) return text('The skill instructions changed.', true);
+          if (bytesRead > stats.size) return text('The skill instructions changed.', true);
           return text(bytes.subarray(0, bytesRead).toString('utf8'));
         } finally {
           await file.close();

@@ -169,36 +169,34 @@ function analyzeCommand(
   hasInputs: boolean,
   isolated: boolean,
 ) {
-  if (directories.length) {
-    const windows = shell === 'cmd';
-    const file = brokerCommand(command, windows);
-    const plan = commandPlan(command, shell, directories, hasInputs);
-    if (file) return { kind: 'file' as const, file, plan, readOnly: file.action !== 'mkdir' };
-    if (!hasInputs && !root.remote) {
-      const commands = literalCommands(command, shell);
-      const [name, ...args] = commands?.length === 1 ? commands[0]! : [];
-      if (name === 'cp' || (windows && name?.toLowerCase() === 'copy')) {
-        if (args[0] === '--' && name === 'cp') args.shift();
-        const [source, destination] = args;
-        if (
-          args.length === 2 &&
-          source &&
-          destination &&
-          !source.startsWith('-') &&
-          !destination.startsWith('-') &&
-          !/[?*]/.test(source + destination)
-        ) {
-          const target = commandCopyTarget(directories, destination);
-          if (target) return { kind: 'copy' as const, source, target, readOnly: false };
-        }
+  const windows = shell === 'cmd';
+  const file = brokerCommand(command, windows);
+  const plan = commandPlan(command, shell, directories, hasInputs);
+  if (file) return { kind: 'file' as const, file, plan, readOnly: file.action !== 'mkdir' };
+  if (!hasInputs && !root.remote) {
+    const commands = literalCommands(command, shell);
+    const [name, ...args] = commands?.length === 1 ? commands[0]! : [];
+    if (name === 'cp' || (windows && name?.toLowerCase() === 'copy')) {
+      if (args[0] === '--' && name === 'cp') args.shift();
+      const [source, destination] = args;
+      if (
+        args.length === 2 &&
+        source &&
+        destination &&
+        !source.startsWith('-') &&
+        !destination.startsWith('-') &&
+        !/[?*]/.test(source + destination)
+      ) {
+        const target = commandCopyTarget(directories, destination);
+        if (target) return { kind: 'copy' as const, source, target, readOnly: false };
       }
     }
-    if (plan) return { kind: 'plan' as const, plan, readOnly: plan.readOnly };
   }
+  if (plan) return { kind: 'plan' as const, plan, readOnly: plan.readOnly };
   const roots = root.name === '/privacy' ? ['/privacy', '/share'] : hasInputs ? [] : ['/project'];
   return {
     kind: 'shell' as const,
-    readOnly: directories.length > 0 && readOnlyCommand(command, shell, roots),
+    readOnly: readOnlyCommand(command, shell, roots),
     isolated:
       isolated && hasInputs && /^(?:exec\s+)?(?:\/(?:bin|usr\/bin)\/)?(?:awk|sed)\s/.test(command),
   };
@@ -353,14 +351,13 @@ export function sandboxCommandTool(
           return commandResult({ error: deniedMessage('Command not approved', approval) }, true);
       }
       if (file && !plan) {
-        const operation = file;
-        const tool = fileTools.find(({ name }) => name === operation.action);
+        const tool = fileTools.find(({ name }) => name === file.action);
         if (tool) {
           const input =
-            operation.action !== 'mkdir' && /^inputs[\\/](\d+)$/.exec(operation.params.path ?? '');
-          const path = input ? files[Number(input[1]) - 1] : operation.params.path;
+            file.action !== 'mkdir' && /^inputs[\\/](\d+)$/.exec(file.params.path ?? '');
+          const path = input ? files[Number(input[1]) - 1] : file.params.path;
           if (!input || path)
-            return tool.execute(id, { ...operation.params, path }, cancellation, onUpdate, context);
+            return tool.execute(id, { ...file.params, path }, cancellation, onUpdate, context);
         }
         return commandResult({ error: 'Unable to access the file required by the command.' }, true);
       }

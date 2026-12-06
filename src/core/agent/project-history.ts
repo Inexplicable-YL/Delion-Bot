@@ -32,7 +32,7 @@ export type ProjectChangeSource =
   | { kind: 'restore' }
   | { kind: 'revert'; turnIds: string[] };
 
-export interface Version {
+interface Version {
   snapshot: string;
   hash: string;
   bytes: number;
@@ -40,7 +40,7 @@ export interface Version {
   stored: boolean;
 }
 
-export interface Entry {
+interface Entry {
   id: string;
   timestamp: number;
   source: ProjectChangeSource;
@@ -67,7 +67,7 @@ export type Before =
   | { kind: 'head'; head: string | null }
   | { kind: 'unknown' };
 
-export type ProjectVersionRef = { kind: 'local'; eventId: string } | { kind: 'git'; hash: string };
+type ProjectVersionRef = { kind: 'local'; eventId: string } | { kind: 'git'; hash: string };
 
 export interface Owner {
   histories?: Map<string, History>;
@@ -457,7 +457,7 @@ function entryAt(history: History | undefined, eventId: string) {
   return { index, entry: history!.entries[index]! };
 }
 
-export interface ProjectTimelineEntry {
+interface ProjectTimelineEntry {
   fromEventId: string;
   toEventId: string;
   at: string;

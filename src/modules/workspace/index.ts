@@ -2,7 +2,6 @@ import { defineModule } from '../../app/module';
 import { invalidateSessions } from '../../core/agent/session/run';
 import { registerCommandDomain } from '../../core/capabilities/commands';
 import { registerResourceResolver } from '../../core/capabilities/resources';
-import { registerContextDirectory } from '../../core/agent/context-directories';
 import { implement } from '../../core/protocol/contract';
 import { registerRemoteProjectCleanup } from '../remotes';
 import { workspaceContract } from './contract';
@@ -27,7 +26,6 @@ import {
   removeWorkspaceEntry,
   updateWorkspaceEntry,
 } from './main/entries';
-import { workspaceRootDirectory } from './main/storage';
 import { loadWorkspaceLayout, saveWorkspaceLayout } from './main/layout';
 import { listLocalDirectory, localEntryAncestors, searchLocalWorkspace } from './main/local-tree';
 import {
@@ -140,11 +138,6 @@ export const workspaceModule = defineModule({
     registerCommandDomain(resourceDomain);
     registerCommandDomain(workspaceDomain);
     registerResourceResolver('workspace', workspaceResourceResolver);
-    registerContextDirectory({
-      id: 'workspace',
-      label: 'Workspace files',
-      directory: workspaceRootDirectory,
-    });
     registerSearchProvider(projectSearch);
     registerSearchProvider(chatSearch);
     registerRemoteProjectCleanup(removeWorkspaceEntry);

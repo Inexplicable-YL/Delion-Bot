@@ -43,7 +43,7 @@ type Action = Exclude<ScopedFileOperation['action'], 'stat' | 'create' | 'read' 
 const virtualRoot = /^\/(privacy|share|project|command-output)(?:\/|$)/;
 const commandOutputPath = /^\/command-output\/([a-f0-9-]{36}\.log)$/;
 export const windowsDevice = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i;
-export const sensitiveName =
+const sensitiveName =
   /^(?:\.git|git~\d+|\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.config|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.password-store|\.vault-token|\.env(?:\..*)?|\.delion-bot|appdata|\$recycle\.bin|system volume information|ntuser\.dat(?:[.{].*)?|delion-command[-.].*|.*\.(?:key|pem|pfx|p12|kdbx))$/i;
 
 function absoluteLocalPath(input: string) {
@@ -327,7 +327,7 @@ export function scopedFileBroker() {
   );
 }
 
-export function runLocalFileAction(
+function runLocalFileAction(
   directory: string,
   request: ScopedFileOperation,
   signal: AbortSignal,
@@ -651,7 +651,7 @@ export function downloadTool(
   };
 }
 
-export function pagedReadTool(
+function pagedReadTool(
   pi: Awaited<ReturnType<typeof loadPi>>,
   cwd: string,
   description: string,
@@ -806,6 +806,8 @@ export function scopedFileTools(
     async execute(_id, params: FileRequest, signal) {
       const cancellation = signal ?? new AbortController().signal;
       if (cancellation.aborted) return textResult('The operation was cancelled.', true);
+      const writable =
+        action === 'write' || action === 'edit' || action === 'mkdir' || action === 'delete';
       await checkInstructions?.([params.path ?? '.'], cancellation);
       if (
         !full &&
@@ -823,7 +825,7 @@ export function scopedFileTools(
         params.path &&
         !directories[0]?.remote &&
         absoluteLocalPath(params.path) &&
-        (action === 'write' || action === 'edit' || action === 'mkdir' || action === 'delete')
+        writable
       ) {
         const project = directories.find(({ name }) => name === '/project');
         const key = project && relative(project.host, params.path);
@@ -845,8 +847,6 @@ export function scopedFileTools(
         : key === '.'
           ? root.name
           : `${root.name}/${key}`;
-      const writable =
-        action === 'write' || action === 'edit' || action === 'mkdir' || action === 'delete';
       const content = action === 'edit' ? params.newText : params.content;
       if (
         writable &&

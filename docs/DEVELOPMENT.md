@@ -66,7 +66,7 @@
 
 Agent 通过 `delion` 工具调用领域能力。传入 `command: "help"` 可查看当前权限下启用的命令与参数。
 
-命令域连同对应的内置 Skill 注册进 `core/capabilities` 的注册表，core 不认识具体业务（见 [ADR 0014](adr/0014-core-registries.md)）。系统提示按已启用的命令域生成，停用 Skill 后命令与说明一并消失。资源读取（`ResourceResolver`）与资料库这类共用工作目录的会话作用域（`SessionScope`）也按同样方式注册。
+命令域连同对应的内置 Skill 注册进 `core/capabilities` 的注册表，core 不认识具体业务（见 [ADR 0001](adr/0001-modular-monolith.md)）。系统提示按已启用的命令域生成，停用 Skill 后命令与说明一并消失。资源读取（`ResourceResolver`）与文档读取器也按同样方式注册。
 
 ### 2.3 skills
 
@@ -199,33 +199,33 @@ node-pty + xterm.js。本地终端跟随用户自己的 shell：Windows 优先 P
 按层约定：
 
 - 模块的 IPC 由契约声明，`src/app/main/ipc.ts` 统一注册（见 §10.1）。模块的 Agent 命令域、文档读取器与资源解析器在各自的 `register()` 里登记。
-- core 不直接 import Electron：路径、钥匙串、通知、窗口广播、图片编解码、系统对话框、网络、数据库连接与项目查询都经 `src/core/ports.ts` 的 `HostPorts`，Electron 实现在 `src/app/main/host-electron.ts`，启动时 `provideHostPorts` 注入，测试由 vitest setupFile 默认注入。模块访问数据库、存储目录和主窗口同样经 `HostPorts`；模块的 `main/` 可以直接用 Electron。决策见 ADR [0013](adr/0013-host-ports.md)、[0016](adr/0016-core-host-boundary.md)。
+- core 不直接 import Electron：路径、钥匙串、通知、窗口广播、图片编解码、系统对话框、网络、数据库连接与项目查询都经 `src/core/ports.ts` 的 `HostPorts`，Electron 实现在 `src/app/main/host-electron.ts`，启动时 `provideHostPorts` 注入，测试由 vitest setupFile 默认注入。模块访问数据库、存储目录和主窗口同样经 `HostPorts`；模块的 `main/` 可以直接用 Electron。决策见 ADR [0011](adr/0011-module-contracts.md)。
 - Agent 内核在 `src/core`（`agent`、`capabilities`、`remote`），由 `tsconfig.core.json` 单独做类型检查，引用 core 之外的源码会报错；它的 IPC 注册在 `src/app/main/agent-ipc.ts`。core 用到、但不属于移动端协议的视图类型放在 `core/protocol` 的独立文件里（`llm`、`capabilities`、`remote`、`changes`），不进 JSON Schema，也不带版本。
 - TypeScript 测试放在根目录的 `test/` 下，目录结构与 `src/` 对应。core 的测试可以引用 main 的实现做集成夹具。Go 测试留在 `helper/` 的对应包内。
 - `scripts/` 全部为 TypeScript（Node 原生执行，仓库不再有 `.mjs`），纳入 `pnpm typecheck`。
 
 边界约定：界面代码不导入主进程代码、不访问凭据和数据库；不引入 Manager/Service/Factory 等抽象层级，出现真实重复前不做提取；打包白名单只含 `out/**/*`、`package.json` 与品牌图——文档、凭据与 `.tools/` 都不进安装包。
 
-模块之间不得双向引用：`pnpm check:deps` 用强连通分量检查整张图，动态 `import()` 与类型引用一并计入。反向需求走注册表、契约或外壳 props；共享的形状放 `core/protocol`。决策见 ADR [0030](adr/0030-acyclic-modules.md)。
+模块之间不得双向引用：`pnpm check:deps` 用强连通分量检查整张图，动态 `import()` 与类型引用一并计入。反向需求走注册表、契约或外壳 props；共享的形状放 `core/protocol`。决策见 ADR [0001](adr/0001-modular-monolith.md)。
 
 ### 9.1 模块结构示例
 
-全局搜索（`src/modules/search`）提供模块结构示例。设计理由见 ADR [0009](adr/0009-renderer-state.md)、[0011](adr/0011-module-contracts.md)、[0012](adr/0012-nav-targets.md)。
+全局搜索（`src/modules/search`）提供模块结构示例。设计理由见 ADR [0009](adr/0009-renderer-state.md)、[0011](adr/0011-module-contracts.md)、[0019](adr/0019-workbench-navigation.md)。
 
 1. **契约**：在 `contract.ts` 中用 `defineContract` 声明通道与入参 schema，返回值用 `z.custom<T>()` 只给类型。
 2. **主进程**：在 `index.ts` 中用 `defineModule` 和 `implement` 导出模块；实现放在 `main/`。别的模块需要提供数据时，在 `index.ts` 中开注册口。
 3. **登记**：模块加进 `app/modules.ts`，契约加进 `app/contracts.ts`，删除旧的 `ipcMain.handle`、preload 文件和 `DelionBotApi` 字段。
 4. **界面**：组件放在 `view/`，从 `view/index.ts` 导出。用 `createClient(contract, window.delionBot?.bridge)` 加 `useQuery` 取数，不写 Effect、requestId 和定时器。
-5. **跳转**：页面参数通过 `NavTargets` 接口合并登记。
+5. **跳转**：业务页在 `view/index.ts` 的视图定义里登记，外壳从 `app/views.ts` 的清单装配。
 6. **测试**：主进程查询对着 `database.ts` 建出的真实表跑，不写影子 schema；UI 不写快照和样式断言。
 
 `ModuleDefinition` 除 `ipc` 外还可以声明 `schema`，另有三个钩子：`register()` 在窗口创建前登记命令域、Skill 与各类注册口（冒烟测试同样调用）；`start()` 启动后台同步并返回停止函数；`openLink(url)` 让模块在应用内接管外部链接。
 
-`schema` 是这个模块自己的表和结构改动（`data/schema.ts`）：`tables` 只在这一方第一次出现时执行，之后的改动写成 `migrations`，键为 `YYYYMMDD-简述`，由宿主按日期补跑并记账。模块因此不必再改 `app/main/database.ts`。决策见 ADR [0032](adr/0032-schema-ownership.md)。
+`schema` 是这个模块自己的表和结构改动（`data/schema.ts`）：`tables` 只在这一方第一次出现时执行，之后的改动写成 `migrations`，键为 `YYYYMMDD-简述`，由宿主按日期补跑并记账。模块因此不必再改 `app/main/database.ts`。决策见 ADR [0006](adr/0006-data-ownership.md)。
 
 模块通过公开入口注册命令、通知来源和搜索能力。
 
-Agent 协议（`core/protocol/agent.ts`）是另一种契约：桌面界面和移动端共用，只能新增，不兼容的改动要升 `AGENT_PROTOCOL_VERSION`。协议里的会话类型由 schema 推导。属于桌面便利功能的通道不进协议，仍是 `session:*`、`chat:*`、`review:*`。生成的 JSON Schema 提交在 `core/protocol/agent.schema.json`，协议一变测试就失败：只新增时用 `pnpm test -u` 更新，删改字段要先升版本。决策见 ADR [0004](adr/0004-agent-protocol.md)、[0015](adr/0015-agent-protocol-v1.md)。
+Agent 协议（`core/protocol/agent.ts`）是另一种契约：桌面界面和移动端共用，只能新增，不兼容的改动要升 `AGENT_PROTOCOL_VERSION`。协议里的会话类型由 schema 推导。属于桌面便利功能的通道不进协议，仍是 `session:*`、`chat:*`、`review:*`。生成的 JSON Schema 提交在 `core/protocol/agent.schema.json`，协议一变测试就失败：只新增时用 `pnpm test -u` 更新，删改字段要先升版本。决策见 ADR [0004](adr/0004-agent-protocol.md)。
 
 依赖边界由 oxlint 检查，报错信息里写明正确的引用方式；深度不敏感的部分由 `test/architecture/module-boundaries.test.ts` 按解析后的真实文件复核，模块之间是否成环由 `test/architecture/module-cycles.test.ts`（`pnpm check:deps`）判定。`view/` 只能引用 `core/protocol`、`app/module`、模块契约与 `src/ui`。renderer 的 Vite root 是 `src/app/renderer`，`src/` 下新增界面目录时要在 `globals.css` 加 `@source`，否则只在那里出现的类名不会生成。
 

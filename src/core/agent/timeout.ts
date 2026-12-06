@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 const activeDeadlines = new AsyncLocalStorage<readonly ReturnType<typeof deadline>[]>();
 
-export class TimeoutReason extends Error {
+class TimeoutReason extends Error {
   override name = 'TimeoutReason';
 
   constructor(

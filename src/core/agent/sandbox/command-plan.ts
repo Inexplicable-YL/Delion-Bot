@@ -371,7 +371,6 @@ export async function executeCommandPlan(
   full = false,
 ): Promise<Omit<ScopedCommandResult, 'output'>> {
   const root = directories[0]!;
-  const cancellation = signal;
   const inspect = async (path: string, request: CommandInspection) => {
     const input = /^inputs[\\/](\d+)$/.exec(path);
     if (input) {
@@ -379,7 +378,7 @@ export async function executeCommandPlan(
       if (!original) throw new Error('The matching command input file was not provided.');
       path = original;
     }
-    const result = await inspectCommandPath(directories, path, request, cancellation, full);
+    const result = await inspectCommandPath(directories, path, request, signal, full);
     if (result.error) throw new Error(result.error);
     return result;
   };
@@ -394,14 +393,14 @@ export async function executeCommandPlan(
   for (const pipeline of plan.steps) {
     let result: ScopedCommandResult = { exitCode: 0, output: '' };
     for (const stage of pipeline) {
-      cancellation.throwIfAborted();
-      if (stage.kind === 'vcs') result = await runVcsReads([stage.read], root, cancellation);
+      signal.throwIfAborted();
+      if (stage.kind === 'vcs') result = await runVcsReads([stage.read], root, signal);
       else if (stage.kind === 'http') {
         const target = plan.targets?.get(stage);
         result = await runHttpCommand(
           stage.request,
           full ? undefined : session,
-          cancellation,
+          signal,
           target &&
             (async (bytes, signal) => {
               const saved = await writeCommandFile(target, bytes, signal, full);
