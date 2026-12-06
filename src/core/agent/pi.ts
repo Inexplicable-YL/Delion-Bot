@@ -262,6 +262,32 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const runtime = await modelRuntime();
   const { model, thinking } = await resolveModel(input.selection);
   const { permissions } = input;
+  const executionTools = new Set<string>();
+  const pendingCalls = new Map<
+    string,
+    Parameters<NonNullable<OpenSessionInput['beforeTool']>>[0]
+  >();
+  const wrapToolExecution = (tool: ToolDefinition): ToolDefinition => {
+    executionTools.add(tool.name);
+    return {
+      ...tool,
+      async execute(id, args, signal, onUpdate, context) {
+        const call = pendingCalls.get(id);
+        pendingCalls.delete(id);
+        if (call) {
+          const reason = await input.beforeTool?.(call);
+          if (reason)
+            return {
+              content: [{ type: 'text', text: reason }],
+              details: undefined,
+              isError: true,
+            };
+        }
+        signal?.throwIfAborted();
+        return tool.execute(id, args, signal, onUpdate, context);
+      },
+    };
+  };
   let permissionApi: ExtensionAPI | undefined;
   const registered = new Set<string>();
   let executable = new Map<string, ToolDefinition>();
@@ -270,7 +296,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     executable = new Map(
       tools.map((tool) => [
         tool.name,
-        bindToolPermissions(tool, permissions.owner, mode, permissions.getMode),
+        bindToolPermissions(wrapToolExecution(tool), permissions.owner, mode, permissions.getMode),
       ]),
     );
     for (const tool of [...permissions.stableTools, ...tools]) {
@@ -362,6 +388,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             if (key === null || !readFiles.has(key))
               return { block: true, reason: '修改文件前需要先读取它' };
           }
+          if (executionTools.has(toolName)) {
+            pendingCalls.set(toolCallId, { toolName, toolCallId, input: args });
+            return;
+          }
           const reason = await beforeTool?.({ toolName, toolCallId, input: args });
           return reason ? { block: true, reason } : undefined;
         });
@@ -369,6 +399,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           'tool_result',
           async ({ toolName, toolCallId, parentToolCallId, input: args, isError }) => {
             if (parentToolCallId) return;
+            pendingCalls.delete(toolCallId);
             if (toolName === 'read' && !isError && typeof args.path === 'string') {
               const key = fileKey(args.path);
               if (key !== null) readFiles.add(key);
@@ -428,7 +459,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     settingsManager,
     resourceLoader,
     sessionManager,
-    customTools: permissions ? [] : input.customTools,
+    customTools: permissions ? [] : input.customTools.map(wrapToolExecution),
     ...(input.restricted
       ? {
           noTools: 'builtin',

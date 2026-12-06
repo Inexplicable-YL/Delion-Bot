@@ -129,9 +129,15 @@ export function ChatPermissionRequest({
           )}
         </div>
         {planning && primary ? (
-          <div className="max-h-60 min-w-0 overflow-y-auto wrap-anywhere">
+          <Card
+            aria-label="计划内容"
+            className="max-h-60 min-w-0 overflow-y-auto rounded-control shadow-hairline wrap-anywhere"
+            role="region"
+            tabIndex={0}
+            variant="inset"
+          >
             <ChatMarkdown animated={false}>{primary.value}</ChatMarkdown>
-          </div>
+          </Card>
         ) : (
           primary && (
             <div className="grid min-w-0 gap-1" id={`${request.id}-fields`}>

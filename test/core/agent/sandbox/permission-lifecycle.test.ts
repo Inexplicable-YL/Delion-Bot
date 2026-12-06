@@ -409,7 +409,7 @@ it.each([
   await expect(askSession(id, input('再次写入'))).rejects.toThrow('请先恢复已归档的会话');
 });
 
-it('计划批准只在下一步生效，同批写入仍被拒绝，后续写入仍需批准', async () => {
+it('计划批准从下一步进入自动批准，同批写入仍被拒绝，删除仍需批准', async () => {
   const id = (await newSession(null)).sessionId!;
   await setSessionPermissionMode(id, 'plan');
   const start = server.requests.length;
@@ -418,9 +418,11 @@ it('计划批准只在下一步生效，同批写入仍被拒绝，后续写入�
     return { approved: true };
   });
   const writes = approveFileChange.mock.calls.length;
-  approveFileChange.mockImplementationOnce(async () => {
-    expect(readPermissionMode(id)).toBe('approval');
-    return { approved: true };
+  approveFileChange.mockImplementationOnce(async ({ action }) => {
+    expect(readPermissionMode(id)).toBe('auto-approval');
+    expect(action).toBe('delete');
+    expect(existsSync(join(chatShareDirectory(id), 'approved.txt'))).toBe(true);
+    return { approved: false };
   });
   server.enqueue({
     kind: 'sse',
@@ -452,9 +454,21 @@ it('计划批准只在下一步生效，同批写入仍被拒绝，后续写入�
       mockFrames.finishFrame('tool_calls'),
     ],
   });
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'delete-step',
+        name: 'delete',
+        arguments: JSON.stringify({ path: '/share/approved.txt' }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
   server.enqueue(reply('Done'));
   await askSession(id, input('Plan the change'));
-  expect(readPermissionMode(id)).toBe('approval');
+  expect(readPermissionMode(id)).toBe('auto-approval');
   expect(existsSync(join(chatShareDirectory(id), 'premature.txt'))).toBe(false);
   expect(existsSync(join(chatShareDirectory(id), 'approved.txt'))).toBe(true);
   expect(approveFileChange.mock.calls.length).toBe(writes + 1);
@@ -526,7 +540,7 @@ it('取消计划审核保持模式，斜杠命令可显式进入和退出', asyn
   await run;
   expect(readPermissionMode(id)).toBe('plan');
   await runLocalSessionCommand(id, 'plan', 'off');
-  expect(readPermissionMode(id)).toBe('approval');
+  expect(readPermissionMode(id)).toBe('auto-approval');
   server.enqueue(reply('I will inspect the report.'));
   await runLocalSessionCommand(id, 'plan', 'Inspect the report');
   expect(readPermissionMode(id)).toBe('plan');

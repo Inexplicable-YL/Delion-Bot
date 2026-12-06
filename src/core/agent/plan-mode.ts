@@ -9,7 +9,7 @@ export function planReview(session: string) {
     name: 'exit_plan_mode',
     label: 'exit_plan_mode',
     description:
-      'Use only in plan mode. Present your complete plan for review, starting with a # title. Call this tool alone as your final action. The user may approve implementation from the next step or keep planning with feedback. Approval switches to request-approval permissions; it does not approve individual implementation operations.',
+      'Use only in plan mode. Present your complete plan for review, starting with a # title. Call this tool alone as your final action. The user may approve implementation from the next step or keep planning with feedback. Approval switches to automatic-approval permissions. Implementation operations follow that mode’s permission checks.',
     parameters: {
       type: 'object',
       properties: { plan: { type: 'string', pattern: '^#\\s+\\S' } },
@@ -49,7 +49,7 @@ export function planReview(session: string) {
       approved = undefined;
       if (!pending || pending.aborted) return;
       if (readPermissionMode(session) === 'plan')
-        await setSessionPermissionMode(session, 'approval');
+        await setSessionPermissionMode(session, 'auto-approval');
     },
   };
 }

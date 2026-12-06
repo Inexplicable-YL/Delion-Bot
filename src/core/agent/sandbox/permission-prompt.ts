@@ -57,7 +57,7 @@ export function permissionPrompt(
       ...(mode === 'plan'
         ? [
             tools.has('exit_plan_mode')
-              ? 'Explore and clarify the task, then submit the complete plan through exit_plan_mode. Plan approval switches to request-approval permissions from the next step.'
+              ? 'Explore and clarify the task, then submit the complete plan through exit_plan_mode. Plan approval switches to automatic-approval permissions from the next step.'
               : 'Return planning findings and unresolved questions in your reply. Plan approval is handled in the main session.',
           ]
         : []),

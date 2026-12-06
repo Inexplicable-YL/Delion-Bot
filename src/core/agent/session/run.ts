@@ -10,6 +10,7 @@ import {
   type TaskNoticeDetails,
   type WorkspaceChat,
 } from '../../protocol/agent';
+import { isFinalReply } from '../../protocol/chat-turn';
 import { askUserTool } from '../../capabilities/ask-user';
 import { planReview } from '../plan-mode';
 import { emit, hostPorts } from '../../ports';
@@ -433,12 +434,7 @@ function unfinishedTurn(entry: Live): string | undefined {
   );
   if (!last) return undefined;
   if (last.task) return last.task.turnId;
-  const final = last.parts?.findLast((part) =>
-    part.type === 'tools' ? part.results.length > 0 : Boolean(part.text.trim()),
-  );
-  return last.role === 'assistant' && !last.stopped && !last.interrupted && final?.type === 'text'
-    ? undefined
-    : last.turnId;
+  return isFinalReply(last) ? undefined : last.turnId;
 }
 
 async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean): Promise<void> {

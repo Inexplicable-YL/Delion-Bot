@@ -373,51 +373,148 @@ it('只有最后一个回复的改动卡片默认展开', async () => {
   expect(cards.map((card) => card.getAttribute('data-default-open'))).toEqual(['false', 'true']);
 });
 
-it('连续询问和回答属于同一轮，只在最终回答下方显示一张改动卡片', async () => {
+it('连续询问后只在最终回答下方显示改动、来源和回答操作', async () => {
   const turnId = 'turn-1';
+  const onSaveNote = vi.fn();
+  const onFork = vi.fn();
   const messages: WorkspaceChat['messages'] = [
-    ...['first', 'second'].flatMap((id) => [
-      { role: 'user' as const, content: '继续', turnId },
-      {
-        role: 'assistant' as const,
-        content: '',
-        turnId,
-        parts: [
-          { type: 'reasoning' as const, text: '需要确认' },
-          {
-            type: 'tools' as const,
-            results: [{ id, name: 'ask_user', input: {}, output: { text: '等待回答' } }],
+    ...['first', 'second'].flatMap((id) => {
+      const results = [
+        {
+          id: `page-${id}`,
+          name: 'web_fetch',
+          input: { url: 'https://example.com/article' },
+          output: {
+            text: JSON.stringify({
+              title: 'Article',
+              source: { url: 'https://example.com/article' },
+            }),
           },
-        ],
-      },
-    ]),
+        },
+        { id, name: 'ask_user', input: {}, output: { text: '等待回答' } },
+      ];
+      return [
+        { role: 'user' as const, content: '继续', turnId },
+        {
+          role: 'assistant' as const,
+          content: '确认后继续处理',
+          turnId,
+          entryId: id,
+          toolResults: results,
+          parts: [
+            { type: 'reasoning' as const, text: '需要确认' },
+            { type: 'text' as const, text: '确认后继续处理' },
+            { type: 'tools' as const, results },
+          ],
+        },
+      ];
+    }),
     { role: 'user', content: '继续', turnId },
     {
       role: 'assistant',
       content: '完成',
       turnId,
+      entryId: 'final',
       parts: [{ type: 'text', text: '完成' }],
     },
   ];
   const client = new QueryClient();
-  const render = (count: number) =>
+  const render = (count: number, running = false) =>
     act(async () =>
       root.render(
         <QueryClientProvider client={client}>
-          <ChatThread chat={{ ...chat, running: false, messages: messages.slice(0, count) }} />
+          <ChatThread
+            chat={{ ...chat, running, messages: messages.slice(0, count) }}
+            onSaveNote={onSaveNote}
+            onFork={onFork}
+          />
         </QueryClientProvider>,
       ),
     );
   await render(2);
   expect(host.querySelectorAll('[data-turn-card]')).toHaveLength(0);
+  expect(host.querySelector('button[aria-label="复制回答"]')).toBeNull();
+  expect(host.querySelector('button[aria-label="保存为笔记"]')).toBeNull();
+  expect(host.querySelector('button[aria-label="更多操作"]')).toBeNull();
+  expect(host.querySelector('button[aria-haspopup="dialog"]')).toBeNull();
   await render(4);
   expect(host.querySelectorAll('[data-turn-card]')).toHaveLength(0);
+  expect(host.querySelector('button[aria-label="复制回答"]')).toBeNull();
+  expect(host.querySelector('button[aria-haspopup="dialog"]')).toBeNull();
+  await render(5, true);
+  expect(host.querySelectorAll('[data-turn-card]')).toHaveLength(0);
+  expect(host.querySelector('button[aria-label="复制回答"]')).toBeNull();
+  await render(6, true);
+  expect(host.querySelectorAll('[data-turn-card]')).toHaveLength(0);
+  expect(host.querySelector('button[aria-label="复制回答"]')).toBeNull();
   await render(6);
   const cards = host.querySelectorAll('[data-turn-card]');
   expect(cards).toHaveLength(1);
   const trace = host.querySelector('[aria-label="对话过程"]')!;
   expect(cards[0]!.parentElement).toBe(trace.parentElement);
   expect(trace.compareDocumentPosition(cards[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(host.querySelectorAll('button[aria-label="复制回答"]')).toHaveLength(1);
+  expect(host.querySelectorAll('button[aria-label="保存为笔记"]')).toHaveLength(1);
+  expect(host.querySelectorAll('button[aria-label="更多操作"]')).toHaveLength(1);
+  const source = host.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!;
+  expect(source).not.toBeNull();
+  await act(async () => source.click());
+  expect(document.querySelector('[aria-label="来源"] a')?.getAttribute('href')).toBe(
+    'https://example.com/article',
+  );
+});
+
+it.each([
+  ['执行或审批等待', true, {}],
+  ['停止', false, { stopped: true }],
+  ['失败', false, { interrupted: true }],
+] as const)('%s时保留中间正文，不显示最终回答的卡片和操作', async (_scenario, running, flags) => {
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatThread
+          chat={{
+            ...chat,
+            running,
+            messages: [
+              { role: 'user', content: '开始', turnId: 'turn-1' },
+              {
+                role: 'assistant',
+                content: '中间进度',
+                turnId: 'turn-1',
+                entryId: 'intermediate',
+                parts: [
+                  { type: 'reasoning', text: '继续检查' },
+                  { type: 'text', text: '中间进度' },
+                ],
+                toolResults: [
+                  {
+                    id: 'page',
+                    name: 'web_fetch',
+                    input: { url: 'https://example.com/article' },
+                    output: {
+                      text: JSON.stringify({ source: { url: 'https://example.com/article' } }),
+                    },
+                  },
+                ],
+                ...flags,
+              },
+            ],
+          }}
+          onSaveNote={vi.fn()}
+          onFork={vi.fn()}
+        />
+      </QueryClientProvider>,
+    ),
+  );
+  const body = host.querySelector('[data-assistant-body]');
+  expect(body).not.toBeNull();
+  expect(body!.closest('[hidden]')).toBeNull();
+  expect(host.querySelectorAll('[data-turn-card]')).toHaveLength(0);
+  expect(host.querySelector('button[aria-label="复制回答"]')).toBeNull();
+  expect(host.querySelector('button[aria-label="保存为笔记"]')).toBeNull();
+  expect(host.querySelector('button[aria-label="更多操作"]')).toBeNull();
+  expect(host.querySelector('button[aria-haspopup="dialog"]')).toBeNull();
 });
 
 it.each([

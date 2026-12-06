@@ -7,6 +7,7 @@ import {
   ChatBubbleLeftEllipsisIcon,
   CommandLineIcon,
   ChatBubbleLeftIcon as MessageSquare,
+  ClipboardDocumentListIcon,
   DocumentTextIcon as FileText,
   EnvelopeIcon,
   FolderOpenIcon,
@@ -51,6 +52,7 @@ import {
   PromptInputAttachments,
   PromptInputMenu,
   PromptInputMenuItem,
+  PromptInputMenuSeparator,
   PromptInputNotice,
   PromptInputSubmit,
   PromptInputToolbar,
@@ -113,7 +115,7 @@ const builtinCommands = [
 ];
 
 const sessionCommandIcons: Record<SessionCommandName, typeof CommandLineIcon> = {
-  plan: PencilSquareIcon,
+  plan: ClipboardDocumentListIcon,
   permission: ShieldCheckIcon,
   compact: ArrowsPointingInIcon,
   autocompact: ArrowsPointingInIcon,
@@ -470,6 +472,7 @@ export function ChatComposer({
             argumentHint:
               'argument' in command ? formatCommandArgument(command.argument) : undefined,
             hint: command.description,
+            session: true,
           })),
         ].filter((command) => command.name.includes(menu.query))
       : [];
@@ -486,6 +489,8 @@ export function ChatComposer({
   const items: (typeof slashItems)[number][] | ChatReference[] =
     menu?.kind === 'slash' ? slashItems : mentionItems;
   const menuOpen = menu !== null && items.length > 0;
+  const firstSessionCommand = slashItems.findIndex((item) => 'session' in item);
+  const separatorBefore = firstSessionCommand > 0 ? firstSessionCommand : undefined;
 
   const handleCaret = (text: string, caret: number) => {
     if (fileError) setFileError(null);
@@ -848,9 +853,11 @@ export function ChatComposer({
             activeIndex={index}
             id={menuListId}
             itemCount={items.length}
+            separatorBefore={separatorBefore}
             side={hero ? 'bottom' : 'top'}
           >
-            {items.map((item, position) => (
+            {items.map((item, position) => [
+              position === separatorBefore && <PromptInputMenuSeparator key="separator" />,
               <PromptInputMenuItem
                 icon={
                   menu?.kind === 'mention' ? (
@@ -866,13 +873,18 @@ export function ChatComposer({
                 onHover={() => setIndex(position)}
                 onSelect={() => handleSelect(position)}
                 selected={position === index}
+                title={'session' in item ? item.hint : undefined}
               >
-                {'name' in item ? (
+                {'session' in item ? (
                   <span className="flex min-w-0 flex-1 items-baseline gap-1.5 text-ui-body">
                     <span className="shrink-0 text-ink">/{item.name}</span>
-                    {'argumentHint' in item && typeof item.argumentHint === 'string' && (
-                      <span className="shrink-0 text-ink-2">{item.argumentHint}</span>
+                    {item.argumentHint && (
+                      <span className="min-w-0 truncate text-ink-2">{item.argumentHint}</span>
                     )}
+                  </span>
+                ) : 'name' in item ? (
+                  <span className="flex min-w-0 flex-1 items-baseline gap-1.5 text-ui-body">
+                    <span className="shrink-0 text-ink">{item.name}</span>
                     <span className="min-w-0 truncate text-ui-subhead text-ink-2">{item.hint}</span>
                   </span>
                 ) : item.session ? (
@@ -882,8 +894,8 @@ export function ChatComposer({
                 ) : (
                   <MentionTitle title={item.title} />
                 )}
-              </PromptInputMenuItem>
-            ))}
+              </PromptInputMenuItem>,
+            ])}
           </PromptInputMenu>
         )}
       </PromptInput>

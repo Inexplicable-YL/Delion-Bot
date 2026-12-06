@@ -13,6 +13,7 @@ import { Button } from '../Button';
 import { cn } from '../cn';
 
 const MENU_ROW_UNITS = 9;
+const MENU_SEPARATOR_UNITS = 3;
 const scrollRowIntoView = (node: HTMLLIElement | null) =>
   node?.scrollIntoView({ block: 'nearest' });
 
@@ -139,10 +140,18 @@ export function PromptInputSubmit({
 export function PromptInputMenu({
   activeIndex,
   itemCount,
+  separatorBefore,
   side = 'top',
   children,
   ...props
-}: ComponentProps<'ul'> & { activeIndex: number; itemCount: number; side?: 'top' | 'bottom' }) {
+}: ComponentProps<'ul'> & {
+  activeIndex: number;
+  itemCount: number;
+  separatorBefore?: number;
+  side?: 'top' | 'bottom';
+}) {
+  const separatorOffset =
+    separatorBefore !== undefined && activeIndex >= separatorBefore ? MENU_SEPARATOR_UNITS : 0;
   return (
     <ul
       className={cn(
@@ -156,7 +165,7 @@ export function PromptInputMenu({
         aria-hidden
         className="pointer-events-none absolute inset-x-1 rounded-chip bg-hover"
         style={{
-          top: `calc(var(--spacing) * ${activeIndex * MENU_ROW_UNITS + 1})`,
+          top: `calc(var(--spacing) * ${activeIndex * MENU_ROW_UNITS + separatorOffset + 1})`,
           height: `calc(var(--spacing) * ${MENU_ROW_UNITS})`,
           opacity: activeIndex < itemCount ? 1 : 0,
           transition:
@@ -168,10 +177,24 @@ export function PromptInputMenu({
   );
 }
 
+export function PromptInputMenuSeparator() {
+  return (
+    <li
+      aria-hidden
+      className="flex items-center px-2"
+      role="presentation"
+      style={{ height: `calc(var(--spacing) * ${MENU_SEPARATOR_UNITS})` }}
+    >
+      <span className="h-px w-full bg-line" />
+    </li>
+  );
+}
+
 export function PromptInputMenuItem({
   id,
   selected,
   icon,
+  title,
   onHover,
   onSelect,
   children,
@@ -179,6 +202,7 @@ export function PromptInputMenuItem({
   id: string;
   selected: boolean;
   icon: ReactNode;
+  title?: string;
   onHover: () => void;
   onSelect: () => void;
   children: ReactNode;
@@ -193,6 +217,7 @@ export function PromptInputMenuItem({
       onMouseEnter={onHover}
       ref={selected ? scrollRowIntoView : undefined}
       role="option"
+      title={title}
     >
       {icon}
       {children}

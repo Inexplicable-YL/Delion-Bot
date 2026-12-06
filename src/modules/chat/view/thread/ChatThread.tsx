@@ -41,6 +41,7 @@ import type {
 } from '../../../../core/protocol/agent';
 import type { CompactionHistoryMessage, LocalCommandReply } from '../../contract';
 import { chatImageToken } from '../../../../core/protocol/chat-input';
+import { isFinalReply } from '../../../../core/protocol/chat-turn';
 import { errorMessage } from '../../../../core/protocol/contract';
 import { IconButton } from '../../../../ui/IconButton';
 import { showToast } from '../../../../ui/Toast';
@@ -325,7 +326,7 @@ function foldContinuedReplies(
       part.type === 'tools' ? part.results.length > 0 : Boolean(part.text.trim()),
     );
     const continued = message.turnId !== undefined && turnEnds.get(message.turnId) !== index;
-    const complete = !continued && !message.stopped && !message.interrupted;
+    const complete = !continued && isFinalReply(message);
     if (last?.type === 'text' && complete) {
       if (pending.length) {
         for (const trace of pending) folded.set(trace.index, null);
@@ -398,15 +399,8 @@ function AssistantMessage({
     : foldedTrace
       ? parts.flatMap((part) => (part.type === 'tools' ? part.results : []))
       : message.toolResults;
-  const final = parts.findLast((part) =>
-    part.type === 'tools' ? part.results.length > 0 : Boolean(part.text.trim()),
-  );
-  const showChanges =
-    !live &&
-    turnEnd &&
-    sessionId &&
-    (final?.type === 'text' || message.stopped || message.interrupted) &&
-    message.turnId;
+  const complete = !live && !moved && (turnEnd || !message.turnId) && isFinalReply(message);
+  const showChanges = complete && sessionId && message.turnId;
   const forkEntryId = content && onFork ? message.entryId : undefined;
   const repliedAt = message.finishedAt ?? message.startedAt;
   if (moved && !reason && !message.stopped && !showChanges) return null;
@@ -417,6 +411,7 @@ function AssistantMessage({
         <ReplyTrace
           key={foldedTrace ? 'continued' : live ? 'live' : message.startedAt}
           live={live}
+          complete={complete}
           parts={parts}
           startedAt={message.startedAt}
           durationMs={foldedTrace?.durationMs ?? replyDuration(message)}
@@ -443,7 +438,7 @@ function AssistantMessage({
           turnId={showChanges}
         />
       )}
-      {!live && (content || Boolean(toolResults?.length)) && (
+      {complete && (content || Boolean(toolResults?.length)) && (
         <MessageActions className="mt-1 opacity-100">
           {toolResults?.length ? <ReplySources steps={toolResults} /> : null}
           {content && <CopyAction label="复制回答" text={content} />}
@@ -646,7 +641,13 @@ export function ChatThread({
   const streaming = Boolean(chat.running);
   const lastMessage = messages.at(-1);
   if (streaming && !chat.compacting && lastMessage?.role === 'user' && !lastMessage.localCommand)
-    messages.push({ role: 'assistant', content: '', parts: [], startedAt: lastMessage.startedAt });
+    messages.push({
+      role: 'assistant',
+      content: '',
+      parts: [],
+      startedAt: lastMessage.startedAt,
+      turnId: lastMessage.turnId,
+    });
   const [resumedReplyAt] = useState(() => {
     const last = chat.messages.at(-1);
     return chat.running && last?.role === 'assistant' && last.content.trim()

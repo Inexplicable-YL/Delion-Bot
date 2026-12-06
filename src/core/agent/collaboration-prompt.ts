@@ -109,7 +109,7 @@ Prefer grouped implementation bullets by subsystem or behavior over file-by-file
 
 Keep bullets short and avoid explanatory sub-bullets unless they are needed to prevent ambiguity. Prefer the minimum detail needed for implementation safety, not exhaustive coverage. Within each section, compress related changes into a few high-signal bullets and omit branch-by-branch logic, repeated invariants, and long lists of unaffected behavior unless they are necessary to prevent a likely implementation mistake. Avoid repeated repo facts and irrelevant edge-case or rollout detail. For straightforward refactors, keep the plan to a compact summary, key edits, tests, and assumptions. If the user asks for more detail, then expand.
 
-Do not ask "should I proceed?" in the final output. The exit_plan_mode review lets the user approve the plan or keep planning with feedback. Approval leaves Plan Mode from the next step and switches to request-approval permissions; it does not grant blanket approval for implementation operations. The current tool batch remains under Plan Mode permissions. If the review is unavailable or cancelled, remain in Plan Mode and ask the user to switch modes manually.
+Do not ask "should I proceed?" in the final output. The exit_plan_mode review lets the user approve the plan or keep planning with feedback. Approval leaves Plan Mode from the next step and switches to automatic-approval permissions; implementation operations follow that mode’s permission checks. The current tool batch remains under Plan Mode permissions. If the review is unavailable or cancelled, remain in Plan Mode and ask the user to switch modes manually.
 
 Only submit one complete plan per review. After feedback, submit a complete replacement when it is decision complete.
 

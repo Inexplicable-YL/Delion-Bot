@@ -184,7 +184,7 @@ function ChatComposerArea({
       showToast({ variant: 'error', title: '切换项目失败', description: errorMessage(cause) }),
   });
   const ask = chat && !chatState.busy ? pendingAsk(chat.messages) : null;
-  if (request?.kind === 'operation')
+  if (request?.kind === 'operation' || request?.kind === 'plan')
     return (
       <div className="mx-auto w-full max-w-reading shrink-0">
         <ChatPermissionRequest key={request.id} request={request} sessionId={sessionId} />

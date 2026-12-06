@@ -237,12 +237,14 @@ function traceText(text: string): string {
 export function ReplyTrace({
   parts,
   live,
+  complete = !live,
   startedAt,
   durationMs,
   renderText,
 }: {
   parts: ChatParts;
   live: boolean;
+  complete?: boolean;
   startedAt?: number;
   durationMs: number;
   renderText?: (text: string, streaming: boolean) => ReactNode;
@@ -275,7 +277,14 @@ export function ReplyTrace({
     );
   };
   if (!live)
-    return <ReplyTraceSection blocks={blocks} durationMs={durationMs} renderReply={renderReply} />;
+    return (
+      <ReplyTraceSection
+        blocks={blocks}
+        complete={complete}
+        durationMs={durationMs}
+        renderReply={renderReply}
+      />
+    );
 
   const sections: ReactNode[] = [];
   let firstBlock = 0;
@@ -324,12 +333,14 @@ function ReplyTraceSection({
   blocks,
   durationMs = 0,
   live = false,
+  complete = !live,
   startedAt,
   renderReply,
 }: {
   blocks: TraceBlock[];
   durationMs?: number;
   live?: boolean;
+  complete?: boolean;
   startedAt?: number;
   renderReply: (text: string, key: number) => ReactNode;
 }) {
@@ -366,7 +377,7 @@ function ReplyTraceSection({
       );
     return <ChatToolGroup live={blockLive} results={part.results} />;
   };
-  const foldable = !live && blocks.length > 1 && blocks[lastIndex]!.part.type === 'text';
+  const foldable = complete && blocks.length > 1 && blocks[lastIndex]!.part.type === 'text';
   const duration = durationMs > 0 ? formatDuration(durationMs) : null;
   const hasTools = blocks.some(({ part }) => part.type === 'tools');
   const foldLabel = duration

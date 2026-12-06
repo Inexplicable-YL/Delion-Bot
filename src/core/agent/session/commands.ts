@@ -286,7 +286,7 @@ export async function runLocalSessionCommand(
         reply =
           name === 'plan'
             ? args.trim() === 'off'
-              ? '已切换为请求批准。'
+              ? '已切换为自动批准。'
               : '已进入计划模式。'
             : name === 'name'
               ? `已将对话重命名为「${row(id).title}」。`
@@ -310,7 +310,7 @@ export async function runSessionCommand(
   };
   if (name === 'plan') {
     busy(live.get(id));
-    await setSessionPermissionMode(id, args.trim() === 'off' ? 'approval' : 'plan');
+    await setSessionPermissionMode(id, args.trim() === 'off' ? 'auto-approval' : 'plan');
     if (args.trim() && args.trim() !== 'off')
       return askSession(id, {
         text: args.trim(),

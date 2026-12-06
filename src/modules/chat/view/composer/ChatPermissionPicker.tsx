@@ -21,7 +21,7 @@ import {
 const permissions = {
   plan: {
     label: '计划模式',
-    detail: '探索并制定计划，经你批准后进入请求批准。',
+    detail: '探索并制定计划，经你批准后进入自动批准。',
     icon: ClipboardDocumentListIcon,
   },
   approval: {
