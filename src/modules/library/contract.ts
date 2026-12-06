@@ -11,6 +11,7 @@ export interface LibraryItem {
   folder: string;
   size: number;
   modifiedAt: string;
+  createdAt: string;
   source: LibrarySource;
   sessionId: string;
   sessionTitle: string;

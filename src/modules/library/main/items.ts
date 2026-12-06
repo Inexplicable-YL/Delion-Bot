@@ -54,6 +54,7 @@ async function itemOf(
     folder: relative(root, dirname(path)).split(sep).filter(Boolean).join('/'),
     size: stats.size,
     modifiedAt: stats.mtime.toISOString(),
+    createdAt: stats.birthtime.toISOString(),
     source,
     sessionId: session.id,
     sessionTitle: session.title || '新对话',

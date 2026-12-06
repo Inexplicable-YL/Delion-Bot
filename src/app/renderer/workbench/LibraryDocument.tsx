@@ -31,7 +31,7 @@ import { documentHost, referenceSource } from './WorkbenchShell';
 
 const groupId = 'library';
 
-export function LibraryDocument({ path, sessionId, onOpen, onClose }: LibraryFileProps) {
+export function LibraryDocument({ path, sessionId, onOpen, onClose, title }: LibraryFileProps) {
   const queryClient = useQueryClient();
   const directory = useWorkspaceStore((state) => state.workspace.directory);
   const bindings = useShortcuts((state) => state.bindings);
@@ -77,7 +77,7 @@ export function LibraryDocument({ path, sessionId, onOpen, onClose }: LibraryFil
   return (
     <ChatTabSourceProvider source={chatSource}>
       <ReviewHostProvider host={workbench}>
-        <DocumentHostProvider host={{ ...documentHost, onClose }}>
+        <DocumentHostProvider host={{ ...documentHost, onClose, title }}>
           <div
             ref={(element) => {
               if (!element) return;

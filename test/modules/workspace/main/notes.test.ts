@@ -295,6 +295,53 @@ describe('磁盘工作区', () => {
   });
 });
 
+describe('文件重命名后缀', () => {
+  it.each([
+    ['原稿.docx', '新名', '新名.docx'],
+    ['原稿.DOCX', '新名', '新名.DOCX'],
+    ['原稿.docx', '新名.pdf', '新名.pdf'],
+    ['原稿.docx', '新名.', '新名.docx'],
+    ['README', '说明', '说明'],
+  ])('%s 改为 %s 时保存为 %s', (original, name, expected) => {
+    const file = createWorkspaceEntry({
+      parentId: null,
+      name: original,
+      kind: 'file',
+      text: '内容',
+    });
+    const result = updateWorkspaceEntry(file.id, { name });
+    expect(result.toPath).toBe(join(workspaceRoot(), expected));
+    expect(readFileSync(result.id, 'utf8')).toBe('内容');
+    expect(existsSync(file.id)).toBe(false);
+  });
+
+  it('补回后缀后仍避让同名文件', () => {
+    const file = createWorkspaceEntry({
+      parentId: null,
+      name: '原稿.docx',
+      kind: 'file',
+      text: '原稿',
+    });
+    const occupied = createWorkspaceEntry({
+      parentId: null,
+      name: '新名.docx',
+      kind: 'file',
+      text: '已有内容',
+    });
+    const result = updateWorkspaceEntry(file.id, { name: '新名' });
+    expect(result.toPath).toBe(join(workspaceRoot(), '新名 (2).docx'));
+    expect(readFileSync(result.id, 'utf8')).toBe('原稿');
+    expect(readFileSync(occupied.id, 'utf8')).toBe('已有内容');
+  });
+
+  it('文件夹重命名不补回名称中的后缀', () => {
+    const folder = createWorkspaceEntry({ parentId: null, name: '资料.v1', kind: 'folder' });
+    const result = updateWorkspaceEntry(folder.id, { name: '资料' });
+    expect(result.toPath).toBe(join(workspaceRoot(), '资料'));
+    expect(statSync(result.id).isDirectory()).toBe(true);
+  });
+});
+
 describe('按内容判定格式（无扩展名白名单）', () => {
   const write = (name: string, data: string | Uint8Array) => {
     const path = join(workspaceRoot(), name);

@@ -41,6 +41,7 @@ export interface DocumentHost {
   onExported?(tabKey: TabId): void;
   quoteToChat?(sessionId: string, comment: ChatComment): void;
   onClose?(): void;
+  title?: ReactNode;
   Chat?: ComponentType<{
     entryId: string;
     groupId: string;

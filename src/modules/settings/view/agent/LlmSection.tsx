@@ -833,10 +833,6 @@ function ProviderDetail({
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-ui-subhead text-ink-2">
-              内置厂商的协议与模型参数由 Pi 识别，目录定期从 pi.dev
-              更新；列表里没有的服务选「自定义」。
-            </p>
           </div>
         ) : piProvider ? (
           <p className="text-ui-subhead text-ink-2 wrap-anywhere">

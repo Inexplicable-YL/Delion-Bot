@@ -34,7 +34,7 @@ export function DocumentToolbarBar({
   actions?: ReactNode;
   find?: DocumentFind;
 }) {
-  const { onClose } = useDocumentHost();
+  const { onClose, title } = useDocumentHost();
   const entries = useWorkspaceStore((state) => state.workspace.entries);
   const directory = useWorkspaceStore((state) => state.workspace.directory);
   const path = entryId ? workspaceEntryPath(entries, entryId) : [];
@@ -54,6 +54,7 @@ export function DocumentToolbarBar({
 
   return (
     <DocumentToolbar
+      title={title}
       path={path.length ? path : [content.title]}
       {...(mode === undefined ? {} : { mode })}
       onModeChange={onModeChange}

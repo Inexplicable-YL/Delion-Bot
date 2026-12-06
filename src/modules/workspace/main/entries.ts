@@ -1,4 +1,4 @@
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   closeSync,
   constants,
@@ -188,7 +188,9 @@ export function updateWorkspaceEntry(id: string, input: unknown): WorkspaceEntry
     throw new Error('只有文件夹可以作为项目开展');
   if (parsed.kind === 'folder' && current.kind === 'project') assertNoChildProjects(current.id);
   const from = managedPath(current)!;
-  const name = parsed.name ?? current.name;
+  let name = parsed.name ?? current.name;
+  if (current.kind === 'file' && parsed.name !== undefined && !extname(diskName(name)))
+    name = `${diskName(name)}${extname(from)}`;
   const parentId = parsed.parentId === undefined ? current.parentId : parsed.parentId;
   let to = from;
   if (name !== current.name || parsed.parentId !== undefined) {

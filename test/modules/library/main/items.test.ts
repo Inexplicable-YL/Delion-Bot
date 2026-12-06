@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
@@ -73,6 +73,11 @@ it('gathers shared files, uploads and reply images from active casual chats only
   write(join(storage, 'chat-share', archived, 'old.md'));
 
   const items = await listLibraryItems();
+  const report = items.find((item) => item.name === 'report.md')!;
+  const stats = statSync(join(share, 'report.md'));
+  expect(report.createdAt).toBe(stats.birthtime.toISOString());
+  expect(report.modifiedAt).toBe(stats.mtime.toISOString());
+  expect(report.size).toBe(stats.size);
   expect(
     items
       .map(({ name, source, folder, sessionTitle }) => ({ name, source, folder, sessionTitle }))

@@ -101,6 +101,7 @@ export function DocumentZoomControls({
 
 export function DocumentToolbar({
   path,
+  title,
   mode = 'live',
   onModeChange,
   previewLabel = '返回即时渲染',
@@ -111,6 +112,7 @@ export function DocumentToolbar({
   onClose,
 }: {
   path: string[];
+  title?: ReactNode;
   mode?: DocumentMode;
   onModeChange?: (mode: DocumentMode) => void;
   previewLabel?: string;
@@ -154,36 +156,38 @@ export function DocumentToolbar({
         aria-label="文件操作"
       >
         <div className="flex min-w-0 flex-1">
-          <nav
-            aria-label="文件路径"
-            className="glass relative flex h-control-sm min-w-0 items-center gap-2 overflow-hidden rounded-pill px-3 dark:[--glass-rim:transparent]"
-            ref={fitPath}
-            title={path.join(' / ')}
-          >
-            <FileIcon path={name} className="size-4 shrink-0 text-ink-2" />
-            <ol className="flex min-w-0 items-center">
-              {directories.length > 0 && (
-                <li
-                  className={cn(
-                    'flex w-max shrink-0 items-center gap-1.5 pr-1.5 whitespace-nowrap text-ink-2',
-                    !showDirectories && 'invisible absolute',
-                  )}
-                >
-                  {directories.map((directory, index) => (
-                    <span key={index} className="flex items-center gap-1.5">
-                      <span>{directory}</span>
-                      <span aria-hidden className="text-ink-4">
-                        /
+          {title ?? (
+            <nav
+              aria-label="文件路径"
+              className="glass relative flex h-control-sm min-w-0 items-center gap-2 overflow-hidden rounded-pill px-3 dark:[--glass-rim:transparent]"
+              ref={fitPath}
+              title={path.join(' / ')}
+            >
+              <FileIcon path={name} className="size-4 shrink-0 text-ink-2" />
+              <ol className="flex min-w-0 items-center">
+                {directories.length > 0 && (
+                  <li
+                    className={cn(
+                      'flex w-max shrink-0 items-center gap-1.5 pr-1.5 whitespace-nowrap text-ink-2',
+                      !showDirectories && 'invisible absolute',
+                    )}
+                  >
+                    {directories.map((directory, index) => (
+                      <span key={index} className="flex items-center gap-1.5">
+                        <span>{directory}</span>
+                        <span aria-hidden className="text-ink-4">
+                          /
+                        </span>
                       </span>
-                    </span>
-                  ))}
+                    ))}
+                  </li>
+                )}
+                <li aria-current="page" className="min-w-0 truncate text-ink">
+                  {name}
                 </li>
-              )}
-              <li aria-current="page" className="min-w-0 truncate text-ink">
-                {name}
-              </li>
-            </ol>
-          </nav>
+              </ol>
+            </nav>
+          )}
         </div>
         {(controls || hasTools || actions) && (
           <div className="glass flex shrink-0 items-center gap-1 rounded-pill px-1 py-0.5 dark:[--glass-rim:transparent]">

@@ -1,4 +1,4 @@
-import { useState, type ComponentType } from 'react';
+import { useState, type ComponentType, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowsUpDownIcon,
@@ -66,10 +66,12 @@ import {
   type LibraryTab,
 } from './library-filter';
 import { LibrarySidebar } from './LibrarySidebar';
+import { LibraryFileMenu } from './LibraryFileMenu';
 import { NameDialog, type NameRequest } from './NameDialog';
 import { useLibraryPreferences, type LibraryLayout } from './preferences';
 
 export interface LibraryFileProps {
+  title?: ReactNode;
   path: string;
   sessionId: string;
   onOpen: (path: string, sessionId: string) => void;
@@ -181,7 +183,11 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
     null,
   );
   const [removing, setRemoving] = useState<LibraryItem | null>(null);
-  const [opened, setOpened] = useState<{ path: string; sessionId: string } | null>(null);
+  const [opened, setOpened] = useState<{
+    path: string;
+    sessionId: string;
+    newFile?: boolean;
+  } | null>(null);
   const openFile = (path: string, sessionId: string) => setOpened({ path, sessionId });
 
   const create = useMutation({
@@ -190,7 +196,7 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
     onSuccess: ({ path, sessionId }) => {
       setCreating(false);
       void refreshLibrary(queryClient);
-      openFile(path, sessionId);
+      setOpened({ path, sessionId, newFile: true });
     },
   });
   const office = useMutation({
@@ -199,7 +205,7 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
     onSuccess: ({ path, sessionId }, format) => {
       useChatDrafts.getState().update(sessionId, { prompt: `${skillPrompt(format)} ` });
       void refreshLibrary(queryClient);
-      openFile(path, sessionId);
+      setOpened({ path, sessionId, newFile: true });
     },
     onError: (error) =>
       showToast({ variant: 'error', title: '创建文件失败', description: errorMessage(error) }),
@@ -211,9 +217,12 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
         toggleFavorite(item.path);
         toggleFavorite(result.toPath);
       }
+      return result.toPath;
     },
     networkMode: 'always',
-    onSuccess: () => {
+    onSuccess: (path, { item }) => {
+      if (path)
+        setOpened((current) => (current?.path === item.path ? { ...current, path } : current));
       setRenaming(null);
       void refreshLibrary(queryClient);
     },
@@ -344,6 +353,18 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
             </div>
           )}
           <host.File
+            title={
+              <LibraryFileMenu
+                key={opened.path}
+                path={opened.path}
+                item={all.find((item) => item.path === opened.path)}
+                newFile={opened.newFile ?? false}
+                favorite={favorites.includes(opened.path)}
+                onRename={actions.rename}
+                onToggleFavorite={() => toggleFavorite(opened.path)}
+                onOpenChat={() => host.openChat(opened.sessionId)}
+              />
+            }
             onClose={() => setOpened(null)}
             onOpen={openFile}
             path={opened.path}
