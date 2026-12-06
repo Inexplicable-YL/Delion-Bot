@@ -1,5 +1,7 @@
 [files]
 extend-exclude = [
+  ".agents/skills/",
+  ".claude/skills/",
   "vendor/",
   "node_modules/",
   ".tools/",

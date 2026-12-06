@@ -7,6 +7,9 @@ pnpm-lock.yaml
 .env*
 *.mobileconfig
 scripts/*.ps1
+# 第三方 Skill 由 skills CLI 原样安装，不随仓库格式化
+.agents/skills/
+.claude/skills/
 # 由 test/core/protocol-schema.test.ts 生成
 src/core/protocol/agent.schema.json
 # 设计规范含 YAML frontmatter，Prettier 会改写双引号与表格排版
