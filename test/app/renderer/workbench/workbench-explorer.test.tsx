@@ -191,6 +191,41 @@ it('shows only the session share in a chat, never workspace projects', async () 
   expect(treeRow('本地项目')).toBeUndefined();
 });
 
+it.each(['project', 'chat'])(
+  'imports dropped files into the current %s directory',
+  async (scope) => {
+    const sessionId = crypto.randomUUID();
+    const parentId =
+      scope === 'project' ? localProject.id : `${workspace.directory}/chat-share/${sessionId}`;
+    const path = 'D:/Downloads/report.md';
+    const file = new File(['report'], 'report.md');
+    const imported = vi.fn(() => []);
+    api.importDroppedFiles = imported;
+    api.state = () => workspace;
+    window.delionBot = { ...desktop, pathForFile: () => path };
+    await render(
+      scope === 'project' ? localProject.id : null,
+      null,
+      scope === 'chat' ? sessionId : null,
+    );
+    const surfaces = ['h3', '[aria-label="新建文件"]', '[role="tree"]'];
+    for (const [index, selector] of surfaces.entries()) {
+      const target = blank().querySelector(selector)!;
+      const dataTransfer = { types: ['Files'], files: [file], dropEffect: 'none' };
+      await act(async () => {
+        for (const type of ['dragover', 'drop']) {
+          const event = new Event(type, { bubbles: true, cancelable: true });
+          Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
+          target.dispatchEvent(event);
+          expect(event.defaultPrevented).toBe(true);
+        }
+      });
+      await vi.waitFor(() => expect(imported).toHaveBeenCalledTimes(index + 1));
+      expect(imported).toHaveBeenLastCalledWith({ parentId, paths: [path] });
+    }
+  },
+);
+
 it.each(['picker', 'drop', 'empty'])('adds %s uploads to the chat', async (source) => {
   const sessionId = crypto.randomUUID();
   const folder = `${workspace.directory}/chat-sessions/${sessionId}/uploads`;

@@ -157,6 +157,7 @@ export function WorkbenchExplorer({
   const visible = useExplorerVisible();
   const viewportWidth = useViewportWidth();
   const [mode, setMode] = useState<'files' | 'changes'>('files');
+  const [draggingFiles, setDraggingFiles] = useState(false);
   const changesProjectId = root?.kind === 'project' && root.path && !remoteRoot ? root.id : null;
   const showChanges = changesProjectId !== null && mode === 'changes';
   const [marked, setMarked] = useState<string[]>([]);
@@ -220,7 +221,7 @@ export function WorkbenchExplorer({
       if (target) expand(target, true);
     });
   const importDropped = (files: File[], targetId: string | null) =>
-    importDroppedFiles(files, targetId, rootId, (target) => {
+    importDroppedFiles(files, targetId, fileRoot, (target) => {
       if (target) expand(target, true);
     });
   const importDroppedAnywhere = (files: File[], targetId: string | null) => {
@@ -496,6 +497,7 @@ export function WorkbenchExplorer({
                     'flex-1',
                     sessionId && share && 'mt-5',
                     !share && '[&_[role=tree]]:pt-0',
+                    draggingFiles && 'bg-accent-tint',
                   )}
                   headerClassName={cn('mx-1', !share && 'min-h-6 pb-0')}
                   title="文件"
@@ -550,6 +552,7 @@ export function WorkbenchExplorer({
                     if (event.dataTransfer.types.includes('Files')) {
                       event.preventDefault();
                       event.dataTransfer.dropEffect = 'copy';
+                      setDraggingFiles(true);
                       return;
                     }
                     if (event.target !== event.currentTarget) return;
@@ -557,10 +560,16 @@ export function WorkbenchExplorer({
                     event.preventDefault();
                     event.dataTransfer.dropEffect = 'move';
                   }}
+                  onDragLeave={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                      setDraggingFiles(false);
+                  }}
                   onDrop={(event) => {
+                    setDraggingFiles(false);
                     if (event.dataTransfer.types.includes('Files')) {
                       if (event.defaultPrevented) return;
                       event.preventDefault();
+                      event.stopPropagation();
                       importDroppedAnywhere(Array.from(event.dataTransfer.files), null);
                       return;
                     }
