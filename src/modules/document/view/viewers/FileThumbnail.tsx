@@ -3,15 +3,19 @@ import { useQuery } from '@tanstack/react-query';
 import { formatByName } from '../../../../core/protocol/files';
 import { cn } from '../../../../ui/cn';
 import type { ThumbnailKind } from '../render/thumbnail-render';
+import { OfficeThumbnail } from './OfficeThumbnail';
 
 const LAYOUT_WIDTH = 400;
 const IDLE_TIMEOUT_MS = 2000;
 const ZIP_THUMBNAIL_MAX_BYTES = 20 * 1024 * 1024;
 
-function thumbnailKind(name: string, size: number): ThumbnailKind | null {
+function thumbnailKind(
+  name: string,
+  size: number,
+): ThumbnailKind | 'docx' | 'pptx' | 'xlsx' | null {
   const format = formatByName(name);
   if (format === 'pdf' || format === 'markdown') return format;
-  if (format === 'docx' || format === 'xlsx')
+  if (format === 'docx' || format === 'pptx' || format === 'xlsx')
     return size <= ZIP_THUMBNAIL_MAX_BYTES ? format : null;
   return format === null || format === 'text' ? 'text' : null;
 }
@@ -30,8 +34,18 @@ const whenIdle = (signal: AbortSignal) =>
   });
 
 const fitPage = (page: HTMLDivElement | null) => {
-  if (page?.parentElement)
-    page.style.transform = `scale(${page.parentElement.clientWidth / LAYOUT_WIDTH})`;
+  const viewport = page?.parentElement;
+  if (!page || !viewport) return;
+  const fit = () => {
+    const scale = viewport.clientWidth / LAYOUT_WIDTH;
+    page.style.transform = `scale(${scale})`;
+    page.style.top = `${Math.max(0, (viewport.clientHeight - page.offsetHeight * scale) / 2)}px`;
+  };
+  fit();
+  const resize = new ResizeObserver(fit);
+  resize.observe(viewport);
+  resize.observe(page);
+  return () => resize.disconnect();
 };
 
 export function FileThumbnail({
@@ -46,16 +60,18 @@ export function FileThumbnail({
   fallback: ReactNode;
 }) {
   const kind = thumbnailKind(name, size);
+  const office = kind === 'docx' || kind === 'pptx' || kind === 'xlsx';
+  const staticKind = office ? null : kind;
   const [visible, setVisible] = useState(false);
   const { data } = useQuery({
     queryKey: ['preview', 'thumbnail', url],
-    enabled: visible && kind !== null,
+    enabled: visible && staticKind !== null,
     staleTime: Infinity,
     retry: false,
     queryFn: async ({ signal }) => {
       await whenIdle(signal);
       const { renderThumbnail } = await import('../render/thumbnail-render');
-      return renderThumbnail(url, kind!, signal);
+      return renderThumbnail(url, staticKind!, signal);
     },
   });
   const observe = (element: HTMLDivElement | null) => {
@@ -66,22 +82,23 @@ export function FileThumbnail({
     observer.observe(element);
     return () => observer.disconnect();
   };
-  if (!data) return <div ref={observe}>{fallback}</div>;
+  if (office && visible) return <OfficeThumbnail key={url} url={url} fallback={fallback} />;
+  if (!data)
+    return (
+      <div className="size-full" ref={observe}>
+        {fallback}
+      </div>
+    );
   return (
     <div
       className={cn(
-        'relative size-full overflow-hidden text-ink',
-        (kind === 'pdf' || kind === 'docx') && 'bg-paper',
+        'relative flex size-full flex-col overflow-hidden text-ink',
+        kind === 'pdf' && 'bg-paper',
       )}
       inert
     >
       {data.type === 'image' ? (
-        <img
-          alt=""
-          className="size-full object-cover object-top"
-          draggable={false}
-          src={data.src}
-        />
+        <img alt="" className="my-auto h-auto w-full shrink-0" draggable={false} src={data.src} />
       ) : (
         <div
           className="pointer-events-none absolute top-0 left-0 origin-top-left"

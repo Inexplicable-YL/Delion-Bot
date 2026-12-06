@@ -353,7 +353,10 @@ export function ProjectFileTree({
               </DropdownMenuItem>
               <DropdownMenuItem variant="destructive" onSelect={() => runBatch('remove')}>
                 <Trash2 />
-                移除 {ids.length} 项
+                {filtered.some((node) => node.project && ids.includes(node.id))
+                  ? '移除'
+                  : '移动到回收站'}{' '}
+                {ids.length} 项
               </DropdownMenuItem>
             </>
           )}
@@ -539,7 +542,7 @@ export function ProjectFileTree({
                   onSelect={() => onAction('remove', item.id)}
                 >
                   <Trash2 />
-                  移除
+                  {item.project ? '移除项目' : '移动到回收站'}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

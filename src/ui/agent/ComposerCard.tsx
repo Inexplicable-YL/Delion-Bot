@@ -22,7 +22,7 @@ export function ComposerCard({
       {children}
       <IconButton
         aria-label={removeLabel}
-        className="absolute -top-1.5 -right-2 translate-x-px -translate-y-px rounded-pill transition-opacity duration-fast hover:bg-transparent pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 touch:pointer-events-auto touch:opacity-100 [&_svg]:size-3"
+        className="absolute top-0 right-0 z-raised rounded-pill hover:bg-transparent [&_svg]:size-3"
         onClick={onRemove}
         onMouseDown={(event) => event.preventDefault()}
         size="xs"

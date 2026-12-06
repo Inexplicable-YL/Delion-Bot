@@ -32,6 +32,14 @@ describe('filterLibrary', () => {
     expect(names(filterLibrary(items, { ...all, tab: 'image' }))).toEqual(['chart.png']);
     expect(names(filterLibrary(items, { ...all, tab: 'sheet' }))).toEqual(['data.xlsx']);
     expect(names(filterLibrary(items, { ...all, source: 'upload' }))).toEqual(['data.xlsx']);
+    expect(names(filterLibrary(items, { ...all, source: 'share' }))).toEqual([
+      'plan.md',
+      'chart.png',
+      'page.html',
+    ]);
+    expect(names(filterLibrary(items, { ...all, source: 'share', tab: 'image' }))).toEqual([
+      'chart.png',
+    ]);
     expect(
       names(filterLibrary(items, { ...all, tab: 'favorite', favorites: ['/s/page.html'] })),
     ).toEqual(['page.html']);

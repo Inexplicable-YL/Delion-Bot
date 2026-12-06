@@ -12,7 +12,7 @@ import { releaseChatMedia, setChatMediaPreview } from '../reply/media';
 
 export type ChatReference = { key: string; title: string; session?: true };
 
-type ChatDraft = { prompt: string; comments?: ChatComment[] };
+type ChatDraft = { prompt: string; comments?: ChatComment[]; uploads?: Record<string, string> };
 
 export const emptyDraft: ChatDraft = { prompt: '' };
 export const emptyAttachments: ChatMediaView[] = [];
@@ -50,18 +50,49 @@ export async function addChatUploadToDraft(sessionId: string, path: string): Pro
   try {
     if (attachment.kind === 'attachment') {
       addChatAttachment(sessionId, attachment);
-      return;
+    } else {
+      const { drafts, update } = useChatDrafts.getState();
+      const prompt = drafts[sessionId]?.prompt ?? '';
+      if (matchChatImageTokens(prompt).length >= INLINE_IMAGE_MAX)
+        throw new Error(`最多添加 ${INLINE_IMAGE_MAX} 张图片`);
+      setChatMediaPreview(attachment.id, attachment.previewUrl);
+      update(sessionId, { prompt: prompt + chatImageToken(attachment.id, attachment.name) });
     }
     const { drafts, update } = useChatDrafts.getState();
-    const prompt = drafts[sessionId]?.prompt ?? '';
-    if (matchChatImageTokens(prompt).length >= INLINE_IMAGE_MAX)
-      throw new Error(`最多添加 ${INLINE_IMAGE_MAX} 张图片`);
-    setChatMediaPreview(attachment.id, attachment.previewUrl);
-    update(sessionId, { prompt: prompt + chatImageToken(attachment.id, attachment.name) });
+    update(sessionId, { uploads: { ...drafts[sessionId]?.uploads, [attachment.id]: path } });
   } catch (error) {
     releaseChatMedia([attachment.id]);
     throw error;
   }
+}
+
+export async function removeChatUpload(input: { sessionId: string; path: string }): Promise<void> {
+  await chatClient.removeUpload(input);
+  const { drafts, attachments, setAttachments, update } = useChatDrafts.getState();
+  const draft = drafts[input.sessionId] ?? emptyDraft;
+  const removed = new Set(
+    Object.entries(draft.uploads ?? {}).flatMap(([id, path]) => (path === input.path ? [id] : [])),
+  );
+  if (!removed.size) return;
+  const current = attachments[input.sessionId] ?? emptyAttachments;
+  const released = current.filter(({ id }) => removed.has(id)).map(({ id }) => id);
+  let prompt = draft.prompt;
+  for (const [token, , id] of matchChatImageTokens(prompt))
+    if (removed.has(id!)) {
+      prompt = prompt.replace(token, '');
+      released.push(id!);
+    }
+  setAttachments(
+    input.sessionId,
+    current.filter(({ id }) => !removed.has(id)),
+  );
+  update(input.sessionId, {
+    prompt,
+    uploads: Object.fromEntries(
+      Object.entries(draft.uploads ?? {}).filter(([id]) => !removed.has(id)),
+    ),
+  });
+  releaseChatMedia([...new Set(released)]);
 }
 
 export function saveChatDrafts(): void {

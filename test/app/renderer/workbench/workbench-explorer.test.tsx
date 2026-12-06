@@ -248,6 +248,8 @@ it.each(['picker', 'drop', 'empty'])('adds %s uploads to the chat', async (sourc
   });
   const upload = vi.fn(() => [path]);
   api.uploadAttachments = upload;
+  const remove = vi.fn();
+  api.removeUpload = remove;
   const download = vi.fn();
   api.downloadFile = download;
   const staged = {
@@ -273,7 +275,7 @@ it.each(['picker', 'drop', 'empty'])('adds %s uploads to the chat', async (sourc
             updatedAt: at,
           },
         ]),
-    ...(upload.mock.calls.length
+    ...(upload.mock.calls.length && !remove.mock.calls.length
       ? [{ id: path, parentId: folder, path, name: '原稿.md', kind: 'file', updatedAt: at }]
       : []),
   ]);
@@ -337,6 +339,19 @@ it.each(['picker', 'drop', 'empty'])('adds %s uploads to the chat', async (sourc
   expect(download).toHaveBeenCalledWith(path);
   await act(async () => (treeRow('原稿.md') as HTMLElement).click());
   expect(useWorkbenchLayout.getState().root).toMatchObject({ active: `document:${path}` });
+  await chooseAction('移动到回收站', '原稿.md');
+  expect(remove).not.toHaveBeenCalled();
+  const dialog = document.querySelector('[role="alertdialog"]')!;
+  const confirm = [...dialog.querySelectorAll('button')].find(
+    (button) => button.textContent === '移动到回收站',
+  )!;
+  await act(async () => confirm.click());
+  await vi.waitFor(() => {
+    expect(remove).toHaveBeenCalledExactlyOnceWith({ sessionId, path });
+    expect(treeRow('原稿.md')).toBeFalsy();
+    expect(useChatDrafts.getState().attachments[sessionId]).toBeUndefined();
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  });
   if (source === 'empty') {
     useChatDrafts.getState().setAttachments(sessionId, []);
     return;
@@ -344,7 +359,7 @@ it.each(['picker', 'drop', 'empty'])('adds %s uploads to the chat', async (sourc
   await chooseAction('添加到对话', '已有附件.md');
   await vi.waitFor(() => {
     expect(stage).toHaveBeenLastCalledWith({ sessionId, path: oldPath });
-    expect(useChatDrafts.getState().attachments[sessionId]).toEqual([staged, oldAttachment]);
+    expect(useChatDrafts.getState().attachments[sessionId]).toEqual([oldAttachment]);
     expect(useWorkbenchLayout.getState().root).toMatchObject({ active: `chat:${sessionId}` });
   });
   useChatDrafts.getState().setAttachments(sessionId, []);

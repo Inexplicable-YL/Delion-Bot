@@ -5,6 +5,7 @@ import { XMarkIcon as X } from '@heroicons/react/24/outline';
 import { AlertDialog as AlertDialogPrimitive, Dialog as DialogPrimitive } from 'radix-ui';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Button } from './Button';
+import { ErrorText } from './Alert';
 import { Checkbox } from './Checkbox';
 import { cn } from './cn';
 import { useDialogFocus } from './use-dialog-focus';
@@ -119,6 +120,7 @@ type ConfirmDialogProps = {
   destructive?: boolean;
   busy?: boolean;
   acknowledgement?: ReactNode;
+  error?: string | null;
 };
 
 function ConfirmDialog({ open, onOpenChange, ...content }: ConfirmDialogProps) {
@@ -148,6 +150,7 @@ function ConfirmDialogBody({
   destructive,
   busy,
   acknowledgement,
+  error,
 }: Omit<ConfirmDialogProps, 'open' | 'onOpenChange'>) {
   const [acknowledged, setAcknowledged] = useState(false);
   return (
@@ -161,6 +164,7 @@ function ConfirmDialogBody({
       >
         {description}
       </AlertDialogPrimitive.Description>
+      {error && <ErrorText className="mt-2">{error}</ErrorText>}
       {acknowledgement && (
         <label className="mt-4 flex items-center gap-2 text-ui-callout text-ink">
           <Checkbox

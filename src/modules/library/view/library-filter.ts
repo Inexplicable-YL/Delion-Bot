@@ -22,13 +22,16 @@ export const libraryTabLabels: Record<LibraryTab, string> = {
   favorite: '收藏',
 };
 
-export type LibrarySourceFilter = 'all' | LibrarySource;
+export type LibrarySourceFilter = 'all' | Exclude<LibrarySource, 'reply'>;
+
+export function librarySourceGroup(source: LibrarySource): Exclude<LibrarySource, 'reply'> {
+  return source === 'reply' ? 'share' : source;
+}
 
 export const librarySourceLabels: Record<LibrarySourceFilter, string> = {
   all: '全部来源',
   share: '对话文件',
   upload: '上传附件',
-  reply: '回复图片',
 };
 
 export const librarySorts = ['modified', 'name', 'size'] as const;
@@ -70,7 +73,7 @@ export function filterLibrary(
   const favorites = new Set(options.favorites);
   const matches = items.filter(
     (item) =>
-      (options.source === 'all' || item.source === options.source) &&
+      (options.source === 'all' || librarySourceGroup(item.source) === options.source) &&
       (options.tab === 'all' ||
         (options.tab === 'favorite'
           ? favorites.has(item.path)

@@ -10,7 +10,13 @@ import {
   Squares2X2Icon,
 } from '@heroicons/react/24/outline';
 import { errorMessage } from '../../../core/protocol/contract';
-import { agentClient, skillPrompt, useChatDrafts, useSessions } from '../../chat/view';
+import {
+  agentClient,
+  removeChatUpload,
+  skillPrompt,
+  useChatDrafts,
+  useSessions,
+} from '../../chat/view';
 import { documentClient } from '../../document/view';
 import type { OfficeDocumentFormat } from '../../document/contract';
 import { CreateFileMenu } from './CreateFileMenu';
@@ -213,7 +219,10 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
     },
   });
   const remove = useMutation({
-    mutationFn: (item: LibraryItem) => workspaceClient.remove(item.path),
+    mutationFn: (item: LibraryItem) =>
+      item.source === 'upload'
+        ? removeChatUpload({ sessionId: item.sessionId, path: item.path })
+        : workspaceClient.remove(item.path),
     networkMode: 'always',
     onSuccess: (_, item) => {
       if (favorites.includes(item.path)) toggleFavorite(item.path);
@@ -221,7 +230,7 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
       void refreshLibrary(queryClient);
     },
     onError: (error) =>
-      showToast({ variant: 'error', title: '移到回收站失败', description: errorMessage(error) }),
+      showToast({ variant: 'error', title: '移动到回收站失败', description: errorMessage(error) }),
   });
 
   const actions: LibraryItemActions = {
@@ -387,7 +396,7 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
                   >
                     <Button disabled={!window.delionBot || office.isPending} variant="accent">
                       <PlusIcon />
-                      创建文件
+                      创建
                     </Button>
                   </CreateFileMenu>
                 </div>
@@ -458,7 +467,7 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
                   >
                     <Button disabled={office.isPending} size="sm" variant="secondary">
                       <PlusIcon />
-                      创建文件
+                      创建
                     </Button>
                   </CreateFileMenu>
                 }
@@ -486,13 +495,13 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
       />
       <ConfirmDialog
         busy={remove.isPending}
-        confirmLabel="移到回收站"
+        confirmLabel="移动到回收站"
         description={removing ? `「${removing.name}」会移到系统回收站，可以从那里恢复。` : ''}
         destructive
         onConfirm={() => removing && remove.mutate(removing)}
         onOpenChange={(open) => !open && !remove.isPending && setRemoving(null)}
         open={removing !== null}
-        title="移到回收站？"
+        title="移动到回收站？"
       />
     </div>
   );

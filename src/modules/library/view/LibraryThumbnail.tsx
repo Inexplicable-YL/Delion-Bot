@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { FileThumbnail } from '../../document/view';
 import { FileIcon } from '../../../ui/FileIcon';
-import { cn } from '../../../ui/cn';
 import { libraryPreviewUrl, type LibraryItem } from '../contract';
 import { libraryKindOf } from './library-filter';
 
@@ -15,15 +14,17 @@ export function LibraryThumbnail({ item, preview }: { item: LibraryItem; preview
   );
   if (libraryKindOf(item.name) === 'image' && !failed)
     return (
-      <img
-        alt=""
-        className={cn('size-full', preview ? 'object-contain' : 'object-cover')}
-        decoding="async"
-        draggable={false}
-        loading="lazy"
-        onError={() => setFailed(true)}
-        src={url}
-      />
+      <span className="flex size-full flex-col overflow-hidden">
+        <img
+          alt=""
+          className={preview ? 'my-auto h-auto w-full shrink-0' : 'size-full object-cover'}
+          decoding="async"
+          draggable={false}
+          loading="lazy"
+          onError={() => setFailed(true)}
+          src={url}
+        />
+      </span>
     );
   if (!preview || failed) return fallback;
   return (

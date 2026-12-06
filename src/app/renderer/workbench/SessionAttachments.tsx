@@ -6,8 +6,9 @@ import {
   ChatBubbleLeftIcon,
   EllipsisHorizontalIcon,
   PlusIcon,
+  TrashIcon,
 } from '@heroicons/react/24/outline';
-import { addChatUploadToDraft, chatClient } from '../../../modules/chat/view';
+import { addChatUploadToDraft, chatClient, removeChatUpload } from '../../../modules/chat/view';
 import { localPathsOf, workspaceClient } from '../../../modules/workspace/view';
 import { errorMessage } from '../../../core/protocol/contract';
 import { Explorer } from '../../../ui/Explorer';
@@ -20,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from '../../../ui/DropdownMenu';
 import { IconButton } from '../../../ui/IconButton';
+import { ConfirmDialog } from '../../../ui/Dialog';
 import { SidebarCreateButton, SidebarSection } from '../../../ui/SidebarSection';
 import { showToast } from '../../../ui/Toast';
 import { useLocalReferenceFiles } from '../navigation/remote-references';
@@ -44,7 +46,17 @@ export function SessionAttachments({
   onAddedToChat: () => void;
 }) {
   const [dragging, setDragging] = useState(false);
+  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
   const files = useLocalReferenceFiles(directory);
+  const remove = useMutation({
+    mutationFn: (path: string) => removeChatUpload({ sessionId, path }),
+    onSuccess: () => {
+      setRemoving(null);
+      void files.refetch();
+    },
+    onError: (error) =>
+      showToast({ variant: 'error', title: '移动到回收站失败', description: errorMessage(error) }),
+  });
   const upload = useMutation({
     mutationFn: (paths: string[] | undefined) => chatClient.uploadAttachments({ sessionId, paths }),
     networkMode: 'always',
@@ -168,6 +180,10 @@ export function SessionAttachments({
                   <Bars3BottomRightIcon />
                   在侧边打开
                 </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setRemoving(item)} variant="destructive">
+                  <TrashIcon />
+                  移动到回收站
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -182,6 +198,18 @@ export function SessionAttachments({
           sortItems
         />
       )}
+      <ConfirmDialog
+        busy={remove.isPending}
+        confirmLabel="移动到回收站"
+        description={
+          removing ? `「${removing.name}」的导入副本会移到系统回收站，原始文件不受影响。` : ''
+        }
+        destructive
+        onConfirm={() => removing && remove.mutate(removing.id)}
+        onOpenChange={(open) => !open && !remove.isPending && setRemoving(null)}
+        open={removing !== null}
+        title="移动到回收站？"
+      />
     </SidebarSection>
   );
 }

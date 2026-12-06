@@ -216,6 +216,14 @@ export function agentEnvironment() {
               ? PROJECT_WORKSPACE_PROMPT
               : '## Project workspace\nThe project file root is unavailable in this session.',
           projectId === null ? CHAT_HISTORY_PROMPT : '',
+          `## Creating and installing skills
+- When creating, adding, or installing a skill globally, use ~/.delion-bot/skills/<skill-name>/SKILL.md. Here ~ means the OS user's home directory, not a chat workspace or project directory. Resolve it on the host where the installation will run.
+${
+  projectId === null
+    ? '- In ordinary chat, install skills globally. Do not install them in /privacy or /share.'
+    : '- In a project, ask the user whether to install globally or in this project before installing, unless they have already specified the scope. For a project installation, inspect /project/.agents and /project/.claude: install in the skills subdirectory of every one of these directories that already exists. If neither exists, create only /project/.agents/skills. Do not create the other directory.'
+}
+- Follow the current permission mode for installation. If the destination cannot be written with the available permissions, explain what access is needed; do not silently install elsewhere.`,
           asks,
           instruction ? `## Additional user instructions\n${instruction}` : '',
         ].filter(Boolean),

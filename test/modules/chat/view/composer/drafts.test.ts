@@ -68,3 +68,65 @@ describe('useChatDrafts 启动加载', () => {
     });
   });
 });
+
+describe('removing uploaded files from drafts', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.resetModules();
+    localStorage.removeItem(STORAGE_KEY);
+  });
+
+  it.each(['attachment', 'image'] as const)(
+    'removes only matching pending %s cards after the file reaches the trash',
+    async (kind) => {
+      const { addChatUploadToDraft, removeChatUpload, useChatDrafts } = await loadFresh();
+      const { chatClient, agentClient } =
+        await import('../../../../../src/modules/chat/view/client');
+      const stage = vi.spyOn(chatClient, 'stageUpload');
+      const remove = vi.spyOn(chatClient, 'removeUpload');
+      const release = vi.spyOn(agentClient, 'release-media').mockResolvedValue(undefined);
+      const sessionId = crypto.randomUUID();
+      const path = '/uploads/report.txt';
+      const otherPath = '/uploads/other/report.txt';
+      const id = crypto.randomUUID();
+      const otherId = crypto.randomUUID();
+      stage.mockResolvedValueOnce({ id, name: 'report.txt', size: 1, kind, previewUrl: null });
+      stage.mockResolvedValueOnce({
+        id: otherId,
+        name: 'report.txt',
+        size: 1,
+        kind,
+        previewUrl: null,
+      });
+      useChatDrafts.getState().update(sessionId, { prompt: 'keep this text' });
+      await addChatUploadToDraft(sessionId, path);
+      await addChatUploadToDraft(sessionId, otherPath);
+      const before = useChatDrafts.getState();
+      remove.mockRejectedValueOnce(new Error('trash failed'));
+      await expect(removeChatUpload({ sessionId, path })).rejects.toThrow('trash failed');
+      expect(useChatDrafts.getState()).toBe(before);
+      expect(release).not.toHaveBeenCalled();
+
+      remove.mockResolvedValueOnce(undefined);
+      await removeChatUpload({ sessionId, path });
+      const state = useChatDrafts.getState();
+      expect(state.drafts[sessionId]?.uploads).toEqual({ [otherId]: otherPath });
+      if (kind === 'attachment') {
+        expect(state.attachments[sessionId]?.map((item) => item.id)).toEqual([otherId]);
+        expect(state.drafts[sessionId]?.prompt).toBe('keep this text');
+      } else {
+        expect(state.drafts[sessionId]?.prompt).toContain('keep this text');
+        expect(state.drafts[sessionId]?.prompt).not.toContain(id);
+        expect(state.drafts[sessionId]?.prompt).toContain(otherId);
+      }
+      expect(release).toHaveBeenCalledExactlyOnceWith({ ids: [id] });
+      state.clear(sessionId);
+      state.setAttachments(sessionId, []);
+      const sent = useChatDrafts.getState();
+      remove.mockResolvedValueOnce(undefined);
+      await removeChatUpload({ sessionId, path: otherPath });
+      expect(useChatDrafts.getState()).toBe(sent);
+      expect(release).toHaveBeenCalledOnce();
+    },
+  );
+});

@@ -138,6 +138,7 @@ const procedures = {
     output: z.array(filePath),
   },
   stageUpload: { input: sessionFile, output: chatMediaViewSchema },
+  removeUpload: { input: sessionFile, output: z.void() },
   remove: { input: sessionId, output: z.void() },
   saveCommand: {
     input: z.custom<{ id?: string; name: string; prompt: string }>(),

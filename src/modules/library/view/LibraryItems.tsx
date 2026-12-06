@@ -3,7 +3,7 @@ import { formatBytes } from '../../../ui/format-bytes';
 import type { LibraryItem } from '../contract';
 import { LibraryItemMenu, revealOnHover, type LibraryItemActions } from './LibraryItemMenu';
 import { LibraryThumbnail } from './LibraryThumbnail';
-import { librarySourceLabels, modifiedLabel } from './library-filter';
+import { librarySourceGroup, librarySourceLabels, modifiedLabel } from './library-filter';
 
 interface LibraryItemsProps {
   items: LibraryItem[];
@@ -16,7 +16,9 @@ function metaOf(item: LibraryItem, now: number): string {
   return [
     modifiedLabel(item.modifiedAt, now),
     formatBytes(item.size) ?? '0 B',
-    item.source === 'share' ? item.folder || null : librarySourceLabels[item.source],
+    item.source === 'share'
+      ? item.folder || null
+      : librarySourceLabels[librarySourceGroup(item.source)],
   ]
     .filter(Boolean)
     .join(' · ');

@@ -95,9 +95,14 @@ export function LibraryItemMenu({
               <PencilIcon />
               重命名
             </DropdownMenuItem>
+          </>
+        )}
+        {item.source !== 'reply' && (
+          <>
+            <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => actions.remove(item)} variant="destructive">
               <TrashIcon />
-              移到回收站
+              移动到回收站
             </DropdownMenuItem>
           </>
         )}

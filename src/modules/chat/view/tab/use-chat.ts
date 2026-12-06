@@ -190,7 +190,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       showToast({ variant: 'error', title: '发送失败', description: errorMessage(e) });
       setSent(null);
       setPending((count) => Math.max(0, count - 1));
-      updateDraft(requested, { prompt: text, comments });
+      updateDraft(requested, draft);
       setAttachments(sentAttachments);
       return;
     }
@@ -210,7 +210,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
         const fresh = await agentClient['open-session']({ sessionId: requested }).catch(() => null);
         if (fresh) useSessions.getState().putChat(requested, fresh);
         if (isSessionViewed(requested) && shouldRestoreDraft(fresh, text)) {
-          updateDraft(requested, { prompt: text, comments });
+          updateDraft(requested, draft);
           setAttachments(sentAttachments);
         }
       }

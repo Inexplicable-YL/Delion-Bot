@@ -1,4 +1,4 @@
-import { useState, type ComponentType, type FormEvent } from 'react';
+import { useState, type ComponentType } from 'react';
 import { CloudIcon as Cloud, FolderOpenIcon as FolderOpen } from '@heroicons/react/24/outline';
 import { Button } from '../../../ui/Button';
 import { Input } from '../../../ui/Input';
@@ -10,7 +10,13 @@ import { useWorkspaceStore } from './store';
 import { updateEntry, type EntryAction } from './entry-actions';
 import { useWorkspaceHost } from './WorkspaceHost';
 import { ErrorText } from '../../../ui/Alert';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../../../ui/Dialog';
+import {
+  ConfirmDialog,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from '../../../ui/Dialog';
 import { Field } from '../../../ui/Field';
 import { errorMessage } from '../../../core/protocol/contract';
 
@@ -36,7 +42,6 @@ const titles: Partial<Record<EntryDialogRequest['action'], string>> = {
   note: '新建文件',
   rename: '重命名',
   move: '移动到',
-  remove: '移除内容',
 };
 
 export function workspaceEntryTitle(key: string, draftTitle?: string): string {
@@ -82,6 +87,11 @@ export function EntryDialogs({
   const [modalError, setModalError] = useState<string | null>(null);
   const [wizard, setWizard] = useState(false);
   const subjects = request?.ids ?? (request?.id ? [request.id] : []);
+  const removalLabel = subjects.some((id) =>
+    workspace.entries.some((entry) => entry.id === id && entry.kind === 'project'),
+  )
+    ? '移除'
+    : '移动到回收站';
 
   if (request !== shownRequest) {
     setShownRequest(request);
@@ -120,8 +130,7 @@ export function EntryDialogs({
     setBusy(false);
   };
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = async () => {
     if (!request || !window.delionBot) return;
     if (request.action === 'promote' || request.action === 'import') return;
     setBusy(true);
@@ -170,12 +179,27 @@ export function EntryDialogs({
       : '将文件或文件夹移至系统回收站。';
   const removal =
     subjects.length > 1
-      ? `移除选中的 ${subjects.length} 项。${[
+      ? `将选中的 ${subjects.length} 项${removalLabel}。${[
           ...new Set(
             subjects.map((id) => removalOf(workspace.entries.find((entry) => entry.id === id))),
           ),
         ].join('')}`
       : removalOf(workspace.entries.find((entry) => entry.id === request?.id));
+
+  if (request?.action === 'remove')
+    return (
+      <ConfirmDialog
+        busy={busy}
+        confirmLabel={removalLabel}
+        description={removal}
+        destructive
+        error={modalError}
+        onConfirm={() => void submit()}
+        onOpenChange={(open) => !open && !busy && onClose()}
+        open
+        title={`${removalLabel}？`}
+      />
+    );
 
   return (
     <Dialog
@@ -187,15 +211,19 @@ export function EntryDialogs({
       <DialogContent>
         <DialogTitle>{request ? (titles[request.action] ?? '') : ''}</DialogTitle>
         <DialogDescription>
-          {request?.action === 'remove'
-            ? removal
-            : request?.action === 'note'
-              ? '文件名原样使用，笔记请以 .md 结尾；可用 / 写子路径，如 研究/会议记录.md。'
-              : request?.action === 'project'
-                ? '新建空项目，或导入电脑上已有的文件夹。'
-                : '按自己的主题组织内容。'}
+          {request?.action === 'note'
+            ? '文件名原样使用，笔记请以 .md 结尾；可用 / 写子路径，如 研究/会议记录.md。'
+            : request?.action === 'project'
+              ? '新建空项目，或导入电脑上已有的文件夹。'
+              : '按自己的主题组织内容。'}
         </DialogDescription>
-        <form onSubmit={(event) => void submit(event)} className="mt-4 grid gap-4">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+          className="mt-4 grid gap-4"
+        >
           {request?.action === 'move' && (
             <div className="grid gap-2 text-ui-body">
               位置
@@ -222,7 +250,7 @@ export function EntryDialogs({
               </Select>
             </div>
           )}
-          {request && !['move', 'remove'].includes(request.action) && (
+          {request && request.action !== 'move' && (
             <Field label="名称">
               <Input
                 autoFocus
@@ -266,12 +294,8 @@ export function EntryDialogs({
             <Button variant="ghost" disabled={busy} onClick={onClose}>
               取消
             </Button>
-            <Button
-              type="submit"
-              disabled={busy}
-              variant={request?.action === 'remove' ? 'destructive' : undefined}
-            >
-              {busy ? '处理中…' : request?.action === 'remove' ? '移除' : '确定'}
+            <Button type="submit" disabled={busy}>
+              {busy ? '处理中…' : '确定'}
             </Button>
           </div>
         </form>

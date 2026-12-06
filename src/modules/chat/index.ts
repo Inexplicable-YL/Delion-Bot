@@ -1,7 +1,7 @@
 import { defineModule } from '../../app/module';
 import { lstatSync, mkdirSync, statSync } from 'node:fs';
-import { open, realpath } from 'node:fs/promises';
-import { basename, isAbsolute, join, normalize, relative, sep } from 'node:path';
+import { open } from 'node:fs/promises';
+import { basename, isAbsolute, normalize } from 'node:path';
 import { deleteChatCommand, saveChatCommand } from '../../core/agent/chat-commands';
 import { getProjectChatContext, setProjectChatContext } from '../../core/agent/instruction';
 import { stageChatMedia } from '../../core/agent/media';
@@ -20,7 +20,6 @@ import {
 } from '../../core/agent/session/files';
 import {
   archivedSessions,
-  chatSessionDirectory,
   insertSession,
   listSessions,
   localCommandReplies,
@@ -45,6 +44,7 @@ import {
   workspaceFilePath,
 } from '../workspace';
 import { chatContract } from './contract';
+import { removeUpload, sessionUploadPath, sessionUploads } from './main/attachments';
 import { projectFileSessions } from './main/project-file-sessions';
 import { decidePermissionRequest, permissionRequests } from './main/permission-requests';
 import {
@@ -78,14 +78,6 @@ function updateProjectContext(
   const context = setProjectChatContext(projectId, patch);
   invalidateSessions();
   return context;
-}
-
-function sessionUploads(id: string) {
-  const session = row(id);
-  if (session.project_id || session.parent_id) throw new Error('此会话不支持上传附件');
-  const directory = chatSessionDirectory(id);
-  if (!lstatSync(directory).isDirectory()) throw new Error('附件目录不可用');
-  return join(directory, 'uploads');
 }
 
 export { chatContract };
@@ -177,12 +169,7 @@ export const chatModule = defineModule({
       return importWorkspaceFiles(uploads, sources).map(({ id }) => id);
     },
     stageUpload: async ({ sessionId, path }) => {
-      const uploads = sessionUploads(sessionId);
-      if (!lstatSync(uploads).isDirectory()) throw new Error('附件目录不可用');
-      const [root, source] = await Promise.all([realpath(uploads), realpath(path)]);
-      const within = relative(root, source);
-      if (!within || isAbsolute(within) || within === '..' || within.startsWith(`..${sep}`))
-        throw new Error('请选择当前会话的附件');
+      const source = await sessionUploadPath(sessionId, path);
       const file = await open(source, 'r');
       try {
         const info = await file.stat();
@@ -193,6 +180,7 @@ export const chatModule = defineModule({
         await file.close();
       }
     },
+    removeUpload,
     remove: withPi(async (id) => {
       if (!archivedSessions().some((session) => session.id === id))
         throw new Error('请先归档，再从设置中永久删除');
