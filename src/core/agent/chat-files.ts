@@ -16,7 +16,13 @@ import type { Stats } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import type { FileChangeDetail, TurnChanges } from '../protocol/agent';
 import { hostPorts } from '../ports';
-import { saveTurnChanges, storedFileChange, type StoredChange, type StoredFile } from './changes';
+import {
+  readTurnChanges,
+  saveTurnChanges,
+  storedFileChange,
+  type StoredChange,
+  type StoredFile,
+} from './changes';
 
 const STORED_BYTE_LIMIT = 5 * 1024 * 1024;
 const FILE_LIMIT = 10_000;
@@ -723,6 +729,7 @@ export async function freezeChatTurn(
   runStatus: TurnChanges['runStatus'],
   unavailableReason?: string,
 ): Promise<void> {
+  const previous = await readTurnChanges(sessionId, turnId);
   const warnings = unavailableReason ? [unavailableReason] : [];
   const files: StoredChange[] = [];
   if (!unavailableReason)
@@ -750,7 +757,7 @@ export async function freezeChatTurn(
     {
       turnId,
       cwd: rootDirectory(ownerId, 'share'),
-      startedAt,
+      startedAt: previous?.startedAt ?? startedAt,
       finishedAt: new Date().toISOString(),
       runStatus,
       state: warnings.length ? 'unavailable' : 'complete',

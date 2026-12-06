@@ -127,7 +127,6 @@ export function TurnChangesCard({
   const { data: record } = useQuery({
     queryKey: ['chat', 'turn-changes', sessionId, turnId],
     queryFn: () => agentClient['read-turn-changes']({ sessionId, turnId, includeStats: true }),
-    staleTime: Infinity,
   });
 
   if (!record || record.files.length === 0) return null;

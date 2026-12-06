@@ -283,6 +283,52 @@ it('prompt 失败仍冻结此前的文件修改，不吞掉原始错误', async 
   ]);
 });
 
+it.each(['toolUse', 'aborted', 'error'] as const)(
+  '%s 中断后到最终回答沿用同一轮，重新打开后仍累计改动',
+  async (stopReason) => {
+    state.configured = true;
+    const chat = await newSession(null);
+    const id = chat.sessionId!;
+    const path = join(shareOf(chat.cwd!), 'output.txt');
+    writeFileSync(path, 'original');
+    state.onPrompt = async () => {
+      await state.beforeTool?.(bashCall);
+      const step = state.prompts.length;
+      writeFileSync(path, step < 3 ? `intermediate-${step}` : 'final');
+      state.messages.push(
+        step < 3
+          ? assistant(
+              stopReason === 'toolUse'
+                ? [{ type: 'toolCall', id: `ask-${step}`, name: 'ask_user', arguments: {} }]
+                : [{ type: 'thinking', thinking: '尚未完成' }],
+              { stopReason },
+            )
+          : assistant([{ type: 'text', text: '完成' }], { stopReason: 'stop' }),
+      );
+    };
+    const input = { text: '继续', attachments: [], context: [], comments: [] };
+    await askSession(id, input);
+    const [first] = await listSessionTurnChanges(id);
+    invalidateSessions();
+    await askSession(id, input);
+    const response = await askSession(id, input);
+    expect(new Set(response.messages.map((message) => message.turnId))).toEqual(
+      new Set([first!.turnId]),
+    );
+    expect(await listSessionTurnChanges(id)).toMatchObject([
+      { turnId: first!.turnId, startedAt: first!.startedAt },
+    ]);
+    expect(await readSessionTurnFileChange(id, first!.turnId, '/share/output.txt')).toMatchObject({
+      before: 'original',
+      after: 'final',
+    });
+    await askSession(id, input);
+    expect(await listSessionTurnChanges(id)).toHaveLength(2);
+    await chatFiles.revertChatTurns(id, [first!.turnId]);
+    expect(readFileSync(path, 'utf8')).toBe('original');
+  },
+);
+
 it('用户停止仍冻结已产生的文件，并在删除会话时清理快照', async () => {
   state.configured = true;
   const chat = await newSession(null);

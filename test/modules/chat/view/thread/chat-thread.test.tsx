@@ -373,6 +373,53 @@ it('只有最后一个回复的改动卡片默认展开', async () => {
   expect(cards.map((card) => card.getAttribute('data-default-open'))).toEqual(['false', 'true']);
 });
 
+it('连续询问和回答属于同一轮，只在最终回答下方显示一张改动卡片', async () => {
+  const turnId = 'turn-1';
+  const messages: WorkspaceChat['messages'] = [
+    ...['first', 'second'].flatMap((id) => [
+      { role: 'user' as const, content: '继续', turnId },
+      {
+        role: 'assistant' as const,
+        content: '',
+        turnId,
+        parts: [
+          { type: 'reasoning' as const, text: '需要确认' },
+          {
+            type: 'tools' as const,
+            results: [{ id, name: 'ask_user', input: {}, output: { text: '等待回答' } }],
+          },
+        ],
+      },
+    ]),
+    { role: 'user', content: '继续', turnId },
+    {
+      role: 'assistant',
+      content: '完成',
+      turnId,
+      parts: [{ type: 'text', text: '完成' }],
+    },
+  ];
+  const client = new QueryClient();
+  const render = (count: number) =>
+    act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <ChatThread chat={{ ...chat, running: false, messages: messages.slice(0, count) }} />
+        </QueryClientProvider>,
+      ),
+    );
+  await render(2);
+  expect(host.querySelectorAll('[data-turn-card]')).toHaveLength(0);
+  await render(4);
+  expect(host.querySelectorAll('[data-turn-card]')).toHaveLength(0);
+  await render(6);
+  const cards = host.querySelectorAll('[data-turn-card]');
+  expect(cards).toHaveLength(1);
+  const trace = host.querySelector('[aria-label="对话过程"]')!;
+  expect(cards[0]!.parentElement).toBe(trace.parentElement);
+  expect(trace.compareDocumentPosition(cards[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 it.each([
   ['同一轮补充要求', 'turn-1', {}],
   ['手动打断后续问', 'turn-2', { stopped: true }],

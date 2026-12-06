@@ -16,6 +16,7 @@ vi.mock('node:fs/promises', { spy: true });
 import { provideTestHostPorts } from '../host-mock';
 import {
   captureDirectory,
+  captureTurnDirectory,
   deleteTurnChanges,
   freezeTurnChanges,
   listTurnChanges,
@@ -152,6 +153,31 @@ it('轮末新增 ignore 规则不把仍存在的文件误报为删除', async ()
   expect((await readTurnChanges(sessionId, turn))?.files.map((file) => file.path)).toEqual([
     '.gitignore',
   ]);
+});
+
+it('继续同一轮时保留最初基准，记录净变化并保留轮次开始时间', async () => {
+  writeFileSync(join(cwd, 'a.txt'), 'original');
+  writeFileSync(join(cwd, 'restored.txt'), 'original');
+  const turnId = randomUUID();
+  const startedAt = '2026-10-19T00:00:00.000Z';
+  const first = await captureTurnDirectory(sessionId, turnId, cwd, false);
+  writeFileSync(join(cwd, 'a.txt'), 'intermediate');
+  writeFileSync(join(cwd, 'restored.txt'), 'intermediate');
+  writeFileSync(join(cwd, 'temporary.txt'), 'temporary');
+  await freezeTurnChanges(sessionId, turnId, cwd, startedAt, 'completed', first);
+  const resumed = await captureTurnDirectory(sessionId, turnId, cwd, false);
+  writeFileSync(join(cwd, 'a.txt'), 'final');
+  writeFileSync(join(cwd, 'restored.txt'), 'original');
+  rmSync(join(cwd, 'temporary.txt'));
+  await freezeTurnChanges(sessionId, turnId, cwd, '2026-10-19T00:01:00.000Z', 'completed', resumed);
+  expect(await listTurnChanges(sessionId)).toMatchObject([
+    { turnId, startedAt, files: [{ path: 'a.txt' }] },
+  ]);
+  expect((await readTurnChanges(sessionId, turnId))?.files).toHaveLength(1);
+  expect(await readTurnFileChange(sessionId, turnId, 'a.txt')).toMatchObject({
+    before: 'original',
+    after: 'final',
+  });
 });
 
 it('Git 当前变更合并已暂存、未暂存、删除与未跟踪文件，不修改真实索引', async () => {

@@ -273,6 +273,28 @@ function changesBetween(before: DirectorySnapshot, after: DirectorySnapshot): Sa
     });
 }
 
+export async function captureTurnDirectory(
+  sessionId: string,
+  turnId: string,
+  cwd: string,
+  scoped: boolean,
+): Promise<DirectorySnapshot> {
+  const previous = await loadTurn(sessionId, turnId);
+  const snapshot = await captureDirectory(
+    cwd,
+    previous?.files.map((file) => file.path),
+    scoped,
+  );
+  if (previous) {
+    for (const file of previous.files) {
+      if (file.before) snapshot.files[file.path] = file.before;
+      else delete snapshot.files[file.path];
+    }
+    snapshot.warnings = [...new Set([...previous.warnings, ...snapshot.warnings])];
+  }
+  return snapshot;
+}
+
 function fileSummary(file: SavedChange): FileChangeSummary {
   return {
     path: file.path,
@@ -333,6 +355,7 @@ export async function freezeTurnChanges(
   unavailableReason?: string,
   scoped = false,
 ): Promise<void> {
+  const previous = await loadTurn(sessionId, turnId);
   let files: SavedChange[] = [],
     warnings = before?.warnings ?? [],
     state: TurnChanges['state'] = 'unavailable';
@@ -349,7 +372,7 @@ export async function freezeTurnChanges(
   await writeTurn(sessionId, {
     turnId,
     cwd,
-    startedAt,
+    startedAt: previous?.startedAt ?? startedAt,
     finishedAt: new Date().toISOString(),
     runStatus,
     state,

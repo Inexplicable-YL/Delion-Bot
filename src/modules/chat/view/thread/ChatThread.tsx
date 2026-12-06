@@ -398,7 +398,15 @@ function AssistantMessage({
     : foldedTrace
       ? parts.flatMap((part) => (part.type === 'tools' ? part.results : []))
       : message.toolResults;
-  const showChanges = !live && turnEnd && sessionId && message.turnId;
+  const final = parts.findLast((part) =>
+    part.type === 'tools' ? part.results.length > 0 : Boolean(part.text.trim()),
+  );
+  const showChanges =
+    !live &&
+    turnEnd &&
+    sessionId &&
+    (final?.type === 'text' || message.stopped || message.interrupted) &&
+    message.turnId;
   const forkEntryId = content && onFork ? message.entryId : undefined;
   const repliedAt = message.finishedAt ?? message.startedAt;
   if (moved && !reason && !message.stopped && !showChanges) return null;

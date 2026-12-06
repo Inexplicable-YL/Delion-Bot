@@ -35,6 +35,7 @@ import {
   encodeMeta,
   entryTurnId,
   projectLiveMessages,
+  projectMessages,
   publish,
   queuedTexts,
   snapshot,
@@ -419,6 +420,20 @@ function undeliveredNotices(entry: Live, run: Run): TaskNotice[] {
   return run.notices.filter((notice) => !delivered.has(notice.details.noticeId));
 }
 
+function unfinishedTurn(entry: Live): string | undefined {
+  const last = projectMessages(entry.session.messages).findLast(
+    (message) => !message.extension && !message.compacted,
+  );
+  if (!last) return undefined;
+  if (last.task) return last.task.turnId;
+  const final = last.parts?.findLast((part) =>
+    part.type === 'tools' ? part.results.length > 0 : Boolean(part.text.trim()),
+  );
+  return last.role === 'assistant' && !last.stopped && !last.interrupted && final?.type === 'text'
+    ? undefined
+    : last.turnId;
+}
+
 async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean): Promise<void> {
   if (row(id).archived) return;
   const entry = await ensureLive(id);
@@ -437,7 +452,7 @@ async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean):
     await (run ? run.done : entry.session.waitForIdle());
     return deliverTaskNotice(id, notice, wake);
   }
-  const turnId = randomUUID();
+  const turnId = unfinishedTurn(entry) ?? randomUUID();
   const message = noticeMessage({ ...notice, details: { ...notice.details, turnId } });
   await runTurn(id, entry, turnId, [], () =>
     entry.session.sendCustomMessage(message, { triggerTurn: true }),
@@ -477,7 +492,11 @@ export async function askSession(id: string, input: ChatAskInput): Promise<Works
   if (entry.session.isCompacting) throw new Error('正在压缩上下文，请稍候');
   const meta = row(id);
   if (meta.archived) throw new Error('请先恢复已归档的会话');
-  const { prompt, userText, images, attachments, comments, turnId } = composePrompt(input, meta);
+  const { prompt, userText, images, attachments, comments, turnId } = composePrompt(
+    input,
+    meta,
+    input.replaceLastUser ? undefined : unfinishedTurn(entry),
+  );
   if (input.replaceLastUser) {
     const branch = entry.session.sessionManager.getBranch();
     const lastUser = [...branch]
@@ -576,7 +595,7 @@ async function runTurn(
         },
       );
     else if (!child)
-      run.captured = changes.captureDirectory(entry.cwd, [], scoped).then(
+      run.captured = changes.captureTurnDirectory(id, turnId, entry.cwd, scoped).then(
         (snapshot) => {
           before = snapshot;
         },
