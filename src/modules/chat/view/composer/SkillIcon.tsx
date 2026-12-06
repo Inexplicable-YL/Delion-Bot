@@ -17,7 +17,7 @@ export function builtinSkillIcon({ name, origin }: SkillOption, className: strin
 
 const skillMarkClass =
   'grid shrink-0 place-items-center border border-line bg-linear-to-br from-ink-2 to-ink text-ui-caption text-canvas dark:from-ink dark:to-ink-2';
-export const skillTokenMarkClass = `${skillMarkClass} size-4.5 rounded-inline-control`;
+export const skillTokenMarkClass = `${skillMarkClass} size-4 rounded-inline-control`;
 
 export function SkillIcon({ skill }: { skill: SkillOption }) {
   return (
