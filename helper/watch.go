@@ -12,6 +12,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/Inexplicable-YL/delion-bot/helper/internal/sse"
 )
 
 const (
@@ -387,12 +389,12 @@ func (s *server) watchStream(w http.ResponseWriter, r *http.Request) {
 	sub := s.watch.fanout.subscribe()
 	defer s.watch.fanout.unsubscribe(sub)
 
-	stream := openStream(w)
+	stream := sse.Open(w)
 	if stream == nil {
 		return
 	}
 
-	stream.flusher.Flush()
+	stream.Flush()
 
 	keepAlive := time.NewTicker(watchKeepAlive)
 	defer keepAlive.Stop()
@@ -402,13 +404,13 @@ func (s *server) watchStream(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case <-keepAlive.C:
-			stream.comment("keep-alive")
-			if stream.failed() {
+			stream.Comment("keep-alive")
+			if stream.Failed() {
 				return
 			}
 		case event := <-sub.ch:
-			stream.send(event)
-			if stream.failed() {
+			stream.Send(event)
+			if stream.Failed() {
 				return
 			}
 		}

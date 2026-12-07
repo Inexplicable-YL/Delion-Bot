@@ -17,6 +17,9 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/Inexplicable-YL/delion-bot/helper/internal/api"
+	"github.com/Inexplicable-YL/delion-bot/helper/internal/ports"
 )
 
 const (
@@ -76,7 +79,9 @@ func (s *server) register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/fs/scoped", s.auth(s.handleScopedFile))
 	mux.HandleFunc("POST /v1/commands/confined", s.auth(s.handleConfinedCommand))
 	mux.HandleFunc("/v1/watch", s.auth(s.handleWatch))
-	mux.HandleFunc("/v1/ports", s.auth(s.handlePorts))
+	mux.HandleFunc("/v1/ports", s.auth(func(w http.ResponseWriter, r *http.Request) {
+		ports.Handle(w, r, s.bound)
+	}))
 	mux.HandleFunc("/v1/fs/glob", s.auth(s.handleGlob))
 	mux.HandleFunc("/v1/fs/search", s.auth(s.handleSearch))
 	mux.HandleFunc("/v1/tasks", s.auth(s.handleTasks))
@@ -238,13 +243,9 @@ func readToken(path string) (string, error) {
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(value); err != nil {
-		log.Printf("写响应失败：%v", err)
-	}
+	api.JSON(w, status, value)
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {
-	writeJSON(w, status, map[string]any{"error": map[string]string{"code": code, "message": message}})
+	api.Error(w, status, code, message)
 }

@@ -1,20 +1,22 @@
-package main
+package sse
 
 import (
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"sync"
+
+	"github.com/Inexplicable-YL/delion-bot/helper/internal/api"
 )
 
-type sseWriter struct {
+type Writer struct {
 	mu      sync.Mutex
 	w       http.ResponseWriter
 	flusher http.Flusher
 	broken  bool
 }
 
-func (s *sseWriter) send(value any) {
+func (s *Writer) Send(value any) {
 	body, err := json.Marshal(value)
 	if err != nil {
 		return
@@ -31,13 +33,17 @@ func (s *sseWriter) send(value any) {
 	s.flusher.Flush()
 }
 
-func (s *sseWriter) failed() bool {
+func (s *Writer) Flush() {
+	s.flusher.Flush()
+}
+
+func (s *Writer) Failed() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.broken
 }
 
-func (s *sseWriter) comment(text string) {
+func (s *Writer) Comment(text string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.broken {
@@ -50,14 +56,14 @@ func (s *sseWriter) comment(text string) {
 	s.flusher.Flush()
 }
 
-func openStream(w http.ResponseWriter) *sseWriter {
+func Open(w http.ResponseWriter) *Writer {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		writeError(w, http.StatusInternalServerError, "no_stream", "当前连接不支持流式响应")
+		api.Error(w, http.StatusInternalServerError, "no_stream", "当前连接不支持流式响应")
 		return nil
 	}
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusOK)
-	return &sseWriter{w: w, flusher: flusher}
+	return &Writer{w: w, flusher: flusher}
 }

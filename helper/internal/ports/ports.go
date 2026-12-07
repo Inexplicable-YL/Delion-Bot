@@ -1,4 +1,4 @@
-package main
+package ports
 
 import (
 	"net/http"
@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/Inexplicable-YL/delion-bot/helper/internal/api"
 )
 
 const portsLimit = 256
@@ -17,12 +19,12 @@ type portEntry struct {
 	Process string `json:"process,omitempty"`
 }
 
-func (s *server) handlePorts(w http.ResponseWriter, r *http.Request) {
+func Handle(w http.ResponseWriter, r *http.Request, bound int) {
 	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "只支持 GET")
+		api.Error(w, http.StatusMethodNotAllowed, "method_not_allowed", "只支持 GET")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ports": listeningPorts(s.bound)})
+	api.JSON(w, http.StatusOK, map[string]any{"ports": listeningPorts(bound)})
 }
 
 func listeningPorts(selfPort int) []portEntry {

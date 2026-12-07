@@ -12,6 +12,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/Inexplicable-YL/delion-bot/helper/internal/sse"
 )
 
 const (
@@ -473,12 +475,12 @@ func (s *server) handleTaskAction(w http.ResponseWriter, r *http.Request) {
 }
 
 func (t *task) stream(w http.ResponseWriter, r *http.Request, offset int64) {
-	stream := openStream(w)
+	stream := sse.Open(w)
 	if stream == nil {
 		return
 	}
 
-	stream.flusher.Flush()
+	stream.Flush()
 	keepAlive := time.NewTicker(taskKeepAlive)
 	defer keepAlive.Stop()
 
@@ -502,11 +504,11 @@ func (t *task) stream(w http.ResponseWriter, r *http.Request, offset int64) {
 		t.mu.Unlock()
 
 		if gap > 0 {
-			stream.send(map[string]any{"type": "gap", "offset": offset, "bytes": gap})
+			stream.Send(map[string]any{"type": "gap", "offset": offset, "bytes": gap})
 			offset += gap
 		}
 		if len(chunk) > 0 {
-			stream.send(map[string]any{"type": "output", "offset": offset, "data": chunk})
+			stream.Send(map[string]any{"type": "output", "offset": offset, "data": chunk})
 		}
 		offset = next
 		t.mu.Lock()
@@ -514,7 +516,7 @@ func (t *task) stream(w http.ResponseWriter, r *http.Request, offset int64) {
 		t.drainedLocked()
 		t.mu.Unlock()
 		if ended {
-			stream.send(map[string]any{
+			stream.Send(map[string]any{
 				"type":       "exit",
 				"state":      view.State,
 				"code":       view.ExitCode,
@@ -524,7 +526,7 @@ func (t *task) stream(w http.ResponseWriter, r *http.Request, offset int64) {
 			})
 			return
 		}
-		if stream.failed() {
+		if stream.Failed() {
 			return
 		}
 		select {
@@ -532,7 +534,7 @@ func (t *task) stream(w http.ResponseWriter, r *http.Request, offset int64) {
 			return
 		case <-changed:
 		case <-keepAlive.C:
-			stream.comment("keep-alive")
+			stream.Comment("keep-alive")
 		}
 	}
 }
