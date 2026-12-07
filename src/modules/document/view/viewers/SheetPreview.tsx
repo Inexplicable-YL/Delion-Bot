@@ -104,7 +104,12 @@ export function SheetPreview({
             <p className="p-6 text-ui-body text-ink-2">工作簿没有工作表。</p>
           )}
           {current && (
-            <div style={{ zoom }} className="inline-block min-w-full p-4 text-ui-subhead">
+            <div
+              data-document-content=""
+              data-document-sheet={current.name}
+              style={{ zoom }}
+              className="inline-block min-w-full p-4 text-ui-subhead"
+            >
               {current.truncated && (
                 <p role="status" className="mb-2 text-ink-2">
                   表格较大，仅显示前 {SHEET_ROW_LIMIT} 行。

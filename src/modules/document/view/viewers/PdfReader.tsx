@@ -254,6 +254,7 @@ export function PdfReader({
             key={`${url}:${attempt}`}
             ref={attachViewer}
             className="pdfViewer delion-pdf-pages"
+            data-document-content=""
           />
         </div>
         {error && (

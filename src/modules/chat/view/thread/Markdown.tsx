@@ -236,7 +236,7 @@ function SkillToken(skill: SkillOption) {
       className="inline-flex items-center gap-1 align-text-bottom font-semibold text-accent-ink"
     >
       <span aria-hidden="true" className={skillTokenMarkClass}>
-        {builtinSkillIcon(skill, 'size-3') ?? skill.name.charAt(0).toUpperCase()}
+        {builtinSkillIcon(skill, 'size-4') ?? skill.name.charAt(0).toUpperCase()}
       </span>
       {skill.name}
     </span>

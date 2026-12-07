@@ -11,6 +11,7 @@ files:
   - out/preload/**/*
   - out/renderer/**/*
   - package.json
+  - LICENSES/modern-screenshot.txt
   - assets/DelionBot_white_bg.png
   - assets/DelionBot_black_bg.png
   # 渲染层依赖已移入 devDependencies，由 Vite 打进 out/；

@@ -24,7 +24,7 @@ export const skillIconSurfaceClass = 'bg-linear-to-br from-canvas via-page to-fi
 
 const skillMarkClass = `grid shrink-0 place-items-center border border-line text-ui-caption text-ink ${skillIconSurfaceClass}`;
 
-export const skillTokenMarkClass = `${skillMarkClass} size-4 rounded-inline-control`;
+export const skillTokenMarkClass = `${skillMarkClass} size-4.5 rounded-full`;
 
 export function SkillIcon({ skill }: { skill: SkillOption }) {
   return (

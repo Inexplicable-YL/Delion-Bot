@@ -44,6 +44,7 @@ export function OfficePreview({
       <div className="relative min-h-0 flex-1">
         <div
           ref={pinchZoomRef(changeZoom, MIN_ZOOM, MAX_ZOOM)}
+          data-document-content=""
           className="absolute inset-0 overflow-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable]"
           style={{ paddingBlockEnd: 'var(--document-chat-inset, 0px)' }}
         >

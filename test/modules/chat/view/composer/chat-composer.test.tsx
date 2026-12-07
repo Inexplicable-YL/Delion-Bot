@@ -23,6 +23,7 @@ import {
   cacheHitRateText,
 } from '../../../../../src/modules/chat/view/composer/ChatComposer';
 import type { ComposerEditor } from '../../../../../src/modules/chat/view/composer/ComposerEditor';
+import type { ChatDraftComment } from '../../../../../src/modules/chat/view/composer/drafts';
 import { setChatMediaPreview } from '../../../../../src/modules/chat/view/reply/media';
 
 vi.mock('../../../../../src/modules/chat/view/composer/ComposerEditor', () => ({
@@ -63,6 +64,7 @@ function Harness({
   hero = false,
   initialValue = '',
   initialAttachments = [],
+  initialComments = [],
   onSend = () => {},
 }: {
   onSend?: () => void;
@@ -71,16 +73,18 @@ function Harness({
   hero?: boolean;
   initialValue?: string;
   initialAttachments?: ChatMediaView[];
+  initialComments?: ChatDraftComment[];
   contextUsage: ContextUsageView;
 }) {
   const [value, setValue] = useState(initialValue);
   const [attachments, setAttachments] = useState(initialAttachments);
+  const [comments, setComments] = useState(initialComments);
   return (
     <QueryClientProvider client={queryClient}>
       <ChatComposer
         attachments={attachments}
-        comments={[]}
-        onCommentsChange={() => {}}
+        comments={comments}
+        onCommentsChange={setComments}
         busy={busy}
         sidechat={sidechat}
         hero={hero}
@@ -111,6 +115,23 @@ const usage = (patch: Partial<ContextUsageView> = {}): ContextUsageView => ({
   contextWindow: 200000,
   percent: 6,
   ...patch,
+});
+
+it('shows a region as one image selection card and removes its image and comment together', async () => {
+  const image = { id: '00000000-0000-4000-8000-000000000001', name: 'region.png' };
+  await act(async () =>
+    root.render(
+      <Harness
+        contextUsage={usage()}
+        initialValue={chatImageToken(image.id, image.name)}
+        initialComments={[{ quote: 'slides.pptx, slide 2', comment: '', image }]}
+      />,
+    ),
+  );
+  expect(host.querySelectorAll('img[alt="region.png"]')).toHaveLength(1);
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="移除评论"]')!.click());
+  expect(host.querySelector('img[alt="region.png"]')).toBeNull();
+  expect(host.querySelector('textarea')?.value).toBe('');
 });
 
 function typeText(text: string) {

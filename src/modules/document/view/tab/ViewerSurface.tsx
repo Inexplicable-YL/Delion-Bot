@@ -9,6 +9,9 @@ import { DocumentToolbarBar } from './DocumentToolbarBar';
 import { parseDocumentTabId } from './tab-id';
 import { ImagePreview } from '../viewers/ImagePreview';
 import { OfficePreview } from '../viewers/OfficePreview';
+import { DocumentSelection } from '../viewers/DocumentSelection';
+import { useWorkspaceStore } from '../../../workspace/view';
+import { parseRemoteNodeId } from '../../../workspace/contract';
 
 const PdfReader = lazy(() =>
   import('../viewers/PdfReader').then((module) => ({ default: module.PdfReader })),
@@ -32,6 +35,9 @@ export function ViewerSurface({
 }) {
   const host = useDocumentHost();
   const entryId = parseDocumentTabId(tabId)?.entryId ?? null;
+  const entryPath = useWorkspaceStore(
+    (state) => state.workspace.entries.find((entry) => entry.id === entryId)?.path ?? entryId,
+  );
   const locked = useDocumentLocked(entryId);
   const scrollKey = `${tabId}:${groupId}`;
   const initialScroll = () => documentScrollOf(scrollKey);
@@ -64,106 +70,126 @@ export function ViewerSurface({
       !!content.previewUrl) ||
     (branch === 'pptx' && !!exported?.previewUrl);
 
-  const surface = (bottomInset = 0) => (
-    <section
-      ref={watchDisk}
-      data-code-scroll-surface=""
-      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-      style={{ '--document-chat-inset': `${bottomInset}px` } as CSSProperties}
-      aria-label={`文档：${content.title}`}
-    >
-      {!viewerOwnsToolbar && toolbar()}
-      {branch === 'pdf' &&
-        (content.previewUrl ? (
-          <Suspense fallback={<p className="p-4 text-ui-body text-ink-2">正在加载阅读器…</p>}>
-            <PdfReader
-              key={content.previewUrl}
-              url={content.previewUrl}
-              initialScroll={initialScroll}
-              onScroll={onScroll}
-              toolbar={toolbar}
-            />
-          </Suspense>
-        ) : (
-          <p className="p-4 text-ui-body text-ink-2">正在准备预览…</p>
-        ))}
-      {branch === 'image' && bytes && (
-        <ImagePreview
-          key={tabId + ':' + (content.revision ?? '')}
-          bytes={bytes}
-          mime={content.mime}
-          title={content.title}
-        />
-      )}
-      {(branch === 'docx' || branch === 'xlsx' || branch === 'pptx') && (
-        <OfficePreview url={content.previewUrl ?? ''} toolbar={toolbar}>
-          {(branch === 'docx' || branch === 'xlsx') &&
-            (content.previewUrl ? (
-              <Suspense fallback={<p className="p-4 text-ui-body text-ink-2">正在加载预览…</p>}>
-                {branch === 'docx' ? (
-                  <DocxPreview
-                    key={content.previewUrl}
-                    url={content.previewUrl}
-                    toolbar={toolbar}
-                  />
-                ) : (
-                  <SheetPreview
-                    key={content.previewUrl}
-                    url={content.previewUrl}
-                    toolbar={toolbar}
-                  />
-                )}
-              </Suspense>
-            ) : (
-              <p className="p-4 text-ui-body text-ink-2">正在准备预览…</p>
-            ))}
-          {branch === 'pptx' && (
-            <div className="flex min-h-0 flex-1 flex-col">
-              {exported?.previewUrl ? (
-                <Suspense fallback={<p className="p-4 text-ui-body text-ink-2">正在加载阅读器…</p>}>
-                  <PdfReader
-                    key={exported.previewUrl}
-                    url={exported.previewUrl}
-                    initialScroll={initialScroll}
-                    onScroll={onScroll}
-                    toolbar={(controls) => (
-                      <>
-                        {toolbar(controls)}
-                        <OfficeExportBanner
-                          exported={exported}
-                          officeRef={doc.officeRef}
-                          onExported={onOfficeRefresh}
-                        />
-                      </>
-                    )}
-                  />
+  const surface = (bottomInset = 0) => {
+    return (
+      <section
+        ref={watchDisk}
+        data-code-scroll-surface=""
+        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+        style={{ '--document-chat-inset': `${bottomInset}px` } as CSSProperties}
+        aria-label={`文档：${content.title}`}
+      >
+        {!viewerOwnsToolbar && toolbar()}
+        {branch === 'pdf' &&
+          (content.previewUrl ? (
+            <Suspense fallback={<p className="p-4 text-ui-body text-ink-2">正在加载阅读器…</p>}>
+              <PdfReader
+                key={content.previewUrl}
+                url={content.previewUrl}
+                initialScroll={initialScroll}
+                onScroll={onScroll}
+                toolbar={toolbar}
+              />
+            </Suspense>
+          ) : (
+            <p className="p-4 text-ui-body text-ink-2">正在准备预览…</p>
+          ))}
+        {branch === 'image' && bytes && (
+          <ImagePreview
+            key={tabId + ':' + (content.revision ?? '')}
+            bytes={bytes}
+            mime={content.mime}
+            title={content.title}
+          />
+        )}
+        {(branch === 'docx' || branch === 'xlsx' || branch === 'pptx') && (
+          <OfficePreview url={content.previewUrl ?? ''} toolbar={toolbar}>
+            {(branch === 'docx' || branch === 'xlsx') &&
+              (content.previewUrl ? (
+                <Suspense fallback={<p className="p-4 text-ui-body text-ink-2">正在加载预览…</p>}>
+                  {branch === 'docx' ? (
+                    <DocxPreview
+                      key={content.previewUrl}
+                      url={content.previewUrl}
+                      toolbar={toolbar}
+                    />
+                  ) : (
+                    <SheetPreview
+                      key={content.previewUrl}
+                      url={content.previewUrl}
+                      toolbar={toolbar}
+                    />
+                  )}
                 </Suspense>
               ) : (
-                <>
-                  {content.previewUrl && toolbar()}
-                  <OfficePromptCard
-                    title={content.title}
-                    officeRef={doc.officeRef}
-                    onExported={onOfficeRefresh}
-                  />
-                </>
-              )}
-            </div>
-          )}
-        </OfficePreview>
-      )}
-      {branch === 'binary' && (
-        <p className="p-6 text-ui-body text-ink-2">
-          这个文件不是 UTF-8 文本或体积过大，无法内嵌预览，请下载文件或用默认程序打开。
-        </p>
-      )}
-    </section>
-  );
+                <p className="p-4 text-ui-body text-ink-2">正在准备预览…</p>
+              ))}
+            {branch === 'pptx' && (
+              <div className="flex min-h-0 flex-1 flex-col">
+                {exported?.previewUrl ? (
+                  <Suspense
+                    fallback={<p className="p-4 text-ui-body text-ink-2">正在加载阅读器…</p>}
+                  >
+                    <PdfReader
+                      key={exported.previewUrl}
+                      url={exported.previewUrl}
+                      initialScroll={initialScroll}
+                      onScroll={onScroll}
+                      toolbar={(controls) => (
+                        <>
+                          {toolbar(controls)}
+                          <OfficeExportBanner
+                            exported={exported}
+                            officeRef={doc.officeRef}
+                            onExported={onOfficeRefresh}
+                          />
+                        </>
+                      )}
+                    />
+                  </Suspense>
+                ) : (
+                  <>
+                    {content.previewUrl && toolbar()}
+                    <OfficePromptCard
+                      title={content.title}
+                      officeRef={doc.officeRef}
+                      onExported={onOfficeRefresh}
+                    />
+                  </>
+                )}
+              </div>
+            )}
+          </OfficePreview>
+        )}
+        {branch === 'binary' && (
+          <p className="p-6 text-ui-body text-ink-2">
+            这个文件不是 UTF-8 文本或体积过大，无法内嵌预览，请下载文件或用默认程序打开。
+          </p>
+        )}
+      </section>
+    );
+  };
 
   const Chat = host.Chat;
-  return Chat && entryId && !locked ? (
+  const selectable = ['docx', 'pptx', 'xlsx', 'pdf'].includes(branch);
+  return Chat && entryId && (!locked || selectable) ? (
     <Chat entryId={entryId} groupId={groupId}>
-      {(_quote, bottomInset) => surface(bottomInset)}
+      {(quote, bottomInset) =>
+        selectable ? (
+          <DocumentSelection
+            key={content.previewUrl ?? tabId}
+            title={content.title}
+            path={parseRemoteNodeId(entryPath ?? '')?.path ?? entryPath ?? entryId}
+            onQuote={quote}
+            bottomInset={bottomInset}
+            readOnlySource={locked}
+          >
+            {surface(bottomInset)}
+          </DocumentSelection>
+        ) : (
+          surface(bottomInset)
+        )
+      }
     </Chat>
   ) : (
     surface()

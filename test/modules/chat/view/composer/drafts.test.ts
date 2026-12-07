@@ -3,6 +3,25 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const STORAGE_KEY = 'delion.session.drafts';
 
+it('adds a captured region as a model-readable image while preserving the user draft', async () => {
+  const { appendChatImage, useChatDrafts } = await loadFresh();
+  const { matchChatImageTokens } = await import('../../../../../src/core/protocol/chat-input');
+  const image = {
+    id: '00000000-0000-4000-8000-000000000001',
+    name: 'region.png',
+    size: 100,
+    kind: 'image' as const,
+    previewUrl: null,
+  };
+  useChatDrafts.getState().update('document', { prompt: 'Change the heading' });
+  appendChatImage('document', image);
+  const prompt = useChatDrafts.getState().drafts.document!.prompt;
+  expect(prompt.startsWith('Change the heading')).toBe(true);
+  expect(matchChatImageTokens(prompt).map((match) => match[2])).toEqual([image.id]);
+  expect(useChatDrafts.getState().attachments.document).toBeUndefined();
+  useChatDrafts.getState().clear('document');
+});
+
 function loadFresh(): Promise<
   typeof import('../../../../../src/modules/chat/view/composer/drafts')
 > {

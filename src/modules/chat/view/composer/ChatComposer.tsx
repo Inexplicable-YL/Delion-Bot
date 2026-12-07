@@ -60,7 +60,6 @@ import { QueuedMessages } from '../../../../ui/agent/QueuedMessages';
 import { useChatTabSource } from '../ChatSource';
 import type {
   BackgroundTaskView,
-  ChatComment,
   ChatMediaView,
   ContextUsageView,
   PermissionMode,
@@ -77,6 +76,7 @@ import {
   stripChatImageTokens,
 } from '../../../../core/protocol/chat-input';
 import type { ChatReference } from '../tab/use-chat';
+import type { ChatDraftComment } from './drafts';
 import { ComposerEditor, type ComposerEditorHandle } from './ComposerEditor';
 import { ImageViewer } from '../reply/ReplyImageViewer';
 import { chatMediaUrl } from '../reply/reply-images';
@@ -301,8 +301,8 @@ export function ChatComposer({
   onEffortSelect: (level: string) => void;
   referenceOptions: ChatReference[];
   attachments: ChatMediaView[];
-  comments: ChatComment[];
-  onCommentsChange: (comments: ChatComment[]) => void;
+  comments: ChatDraftComment[];
+  onCommentsChange: (comments: ChatDraftComment[]) => void;
   onAddAttachmentView: (view: ChatMediaView) => void;
   onRemoveAttachment: (id: string) => void;
   contextUsage?: ContextUsageView | null;
@@ -712,7 +712,21 @@ export function ChatComposer({
                 <CommentCard
                   item={item}
                   key={`${index}:${item.quote}`}
-                  onRemove={() => onCommentsChange(comments.filter((_, at) => at !== index))}
+                  image={
+                    item.image
+                      ? { src: chatMediaUrl(item.image.id), alt: item.image.name }
+                      : undefined
+                  }
+                  onOpenImage={item.image ? () => setPreviewing(item.image!) : undefined}
+                  onRemove={() => {
+                    if (item.image)
+                      onChange((current) => {
+                        for (const [token, , id] of matchChatImageTokens(current))
+                          if (id === item.image!.id) current = current.replace(token, '');
+                        return current;
+                      });
+                    onCommentsChange(comments.filter((_, at) => at !== index));
+                  }}
                 />
               ))}
               {attachments.map((item) => (
@@ -748,15 +762,17 @@ export function ChatComposer({
                   </div>
                 </ComposerCard>
               ))}
-              {images.map(([token, name, id], index) => (
-                <ComposerImage
-                  id={id!}
-                  key={`${id}-${index}`}
-                  name={name || '图片'}
-                  onOpen={() => setPreviewing({ id: id!, name: name || '图片' })}
-                  onRemove={() => onChange((current) => current.replace(token, ''))}
-                />
-              ))}
+              {images
+                .filter(([, , id]) => !comments.some((comment) => comment.image?.id === id))
+                .map(([token, name, id], index) => (
+                  <ComposerImage
+                    id={id!}
+                    key={`${id}-${index}`}
+                    name={name || '图片'}
+                    onOpen={() => setPreviewing({ id: id!, name: name || '图片' })}
+                    onRemove={() => onChange((current) => current.replace(token, ''))}
+                  />
+                ))}
             </div>
           </PromptInputAttachments>
         )}

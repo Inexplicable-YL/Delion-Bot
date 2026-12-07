@@ -11,6 +11,7 @@ export {
 } from './ChatSource';
 export {
   addChatUploadToDraft,
+  appendChatImage,
   removeChatUpload,
   appendChatComment,
   registerChatAttachmentCheck,

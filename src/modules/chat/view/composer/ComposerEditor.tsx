@@ -197,7 +197,7 @@ class ConnectorWidget extends WidgetType {
   toDOM() {
     const chip = promptTokenChip(this.app.name, `${this.app.name} 连接器`);
     const image = document.createElement('img');
-    image.className = 'size-4 shrink-0 object-contain';
+    image.className = 'size-4.5 shrink-0 object-contain';
     image.alt = '';
     image.draggable = false;
     image.src = this.app.logo;
@@ -219,7 +219,7 @@ class SkillWidget extends WidgetType {
     const chip = promptTokenChip(this.skill.name, `${this.skill.name} 技能`);
     const mark = document.createElement('span');
     mark.className = skillTokenMarkClass;
-    const icon = builtinSkillIcon(this.skill, 'size-3');
+    const icon = builtinSkillIcon(this.skill, 'size-4');
     if (icon) mark.innerHTML = renderToStaticMarkup(icon);
     else {
       mark.classList.add('delion-skill-initial');
@@ -376,9 +376,9 @@ const composerTheme = EditorView.theme({
     marginLeft: '0.125rem',
     marginRight: '0.125rem',
     color: 'var(--accent-ink)',
-    verticalAlign: '-0.125em',
+    verticalAlign: '-0.375em',
   },
-  '.delion-ref-icon svg': { width: '1rem', height: '1rem' },
+  '.delion-ref-icon svg': { width: '1.25rem', height: '1.25rem' },
 });
 
 function filesFromTransfer(transfer: DataTransfer | null): File[] {

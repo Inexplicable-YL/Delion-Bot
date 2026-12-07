@@ -465,7 +465,7 @@ export function LlmSection() {
   };
 
   return (
-    <div className="grid gap-10" data-setting-id="providers">
+    <div className="@container grid gap-10" data-setting-id="providers">
       <SectionHeader
         action={
           <Button onClick={() => setSelection({ mode: 'create' })} size="sm">
@@ -475,7 +475,7 @@ export function LlmSection() {
         }
         title="模型服务"
       />
-      <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6">
+      <div className="grid gap-4 @2xl:grid-cols-[15rem_minmax(0,1fr)] @2xl:gap-6">
         <div className="grid content-start gap-1">
           {groups.map(({ label, items }) =>
             items.length ? (
@@ -821,7 +821,7 @@ function ProviderDetail({
           <div className="grid gap-2 text-ui-body">
             厂商
             <Select onValueChange={chooseVendor} value={piProvider ?? CUSTOM}>
-              <SelectTrigger aria-label="厂商">
+              <SelectTrigger aria-label="厂商" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -885,8 +885,8 @@ function ProviderDetail({
           </p>
         </div>
         <div className="grid gap-2 text-ui-body">
-          <div className="flex items-center justify-between gap-2">
-            <span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="whitespace-nowrap">
               模型列表{' '}
               <span className="text-ui-subhead text-ink-2">
                 {models.length} / {LLM_MODEL_LIMIT}
@@ -1036,8 +1036,8 @@ function ProviderDetail({
           )}
           <p className="text-ui-subhead text-ink-2">
             {piProvider
-              ? '模型目录随 Pi 更新；目录里没有的模型请改用「自定义」服务接入。'
-              : '列表结果不代表模型可调用，可用性请用模型行的检测按钮确认。'}
+              ? '模型目录自动更新；目录里没有的模型请改用「自定义」服务接入。'
+              : '列表结果不代表模型可用，可用性请用模型行的检测按钮确认。'}
           </p>
         </div>
         {error && <ErrorText>{error}</ErrorText>}

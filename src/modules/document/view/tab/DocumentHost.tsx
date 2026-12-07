@@ -1,5 +1,5 @@
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
-import type { ChatComment } from '../../../../core/protocol/agent';
+import type { ChatComment, ChatMediaView } from '../../../../core/protocol/agent';
 import type { Navigate } from '../../../../app/module';
 import type { DocumentContent, ResourceRef } from '../../../workspace/contract';
 import { isChatUploadPath, parseRemoteNodeId } from '../../../workspace/contract';
@@ -22,7 +22,7 @@ export interface LoadedDocument {
   watchesDisk?: boolean;
 }
 
-export type QuoteDocumentSelection = (comment: ChatComment) => void;
+export type QuoteDocumentSelection = (comment: ChatComment, image?: ChatMediaView) => void;
 
 export interface DocumentHost {
   resolveImage(entryId: string, src: string): string;

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { ChatComment, ChatMediaView } from '../../../../core/protocol/agent';
+import { chatMediaViewSchema } from '../../../../core/protocol/agent';
 import {
   CHAT_ATTACHMENT_MAX,
   INLINE_IMAGE_MAX,
@@ -12,7 +13,15 @@ import { releaseChatMedia, setChatMediaPreview } from '../reply/media';
 
 export type ChatReference = { key: string; title: string; session?: true };
 
-type ChatDraft = { prompt: string; comments?: ChatComment[]; uploads?: Record<string, string> };
+export type ChatDraftComment = ChatComment & {
+  preview?: string;
+  image?: Pick<ChatMediaView, 'id' | 'name'>;
+};
+type ChatDraft = {
+  prompt: string;
+  comments?: ChatDraftComment[];
+  uploads?: Record<string, string>;
+};
 
 export const emptyDraft: ChatDraft = { prompt: '' };
 export const emptyAttachments: ChatMediaView[] = [];
@@ -30,11 +39,20 @@ export function registerChatAttachmentCheck(check: () => boolean): () => void {
     }));
 }
 
-export function appendChatComment(sessionId: string, comment: ChatComment): void {
+export function appendChatComment(sessionId: string, comment: ChatDraftComment): void {
   const { drafts, update } = useChatDrafts.getState();
   update(sessionId, {
     comments: [...(drafts[sessionId]?.comments ?? []), comment],
   });
+}
+
+export function appendChatImage(sessionId: string, image: ChatMediaView): void {
+  const { drafts, update } = useChatDrafts.getState();
+  const prompt = drafts[sessionId]?.prompt ?? '';
+  if (matchChatImageTokens(prompt).length >= INLINE_IMAGE_MAX)
+    throw new Error(`最多添加 ${INLINE_IMAGE_MAX} 张图片`);
+  setChatMediaPreview(image.id, image.previewUrl);
+  update(sessionId, { prompt: prompt + chatImageToken(image.id, image.name) });
 }
 
 export function addChatAttachment(sessionId: string, attachment: ChatMediaView): void {
@@ -107,11 +125,16 @@ export function saveChatDrafts(): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(drafts));
 }
 
-const isComment = (value: unknown): value is ChatComment =>
+const isComment = (value: unknown): value is ChatDraftComment =>
   Boolean(value) &&
   typeof value === 'object' &&
   typeof (value as ChatComment).quote === 'string' &&
-  typeof (value as ChatComment).comment === 'string';
+  typeof (value as ChatComment).comment === 'string' &&
+  ((value as ChatDraftComment).preview === undefined ||
+    typeof (value as ChatDraftComment).preview === 'string') &&
+  ((value as ChatDraftComment).image === undefined ||
+    chatMediaViewSchema.pick({ id: true, name: true }).safeParse((value as ChatDraftComment).image)
+      .success);
 
 function loadStored(): Record<string, ChatDraft> {
   try {

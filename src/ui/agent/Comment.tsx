@@ -10,7 +10,7 @@ import {
   composerCardText,
 } from './ComposerCard';
 
-export type CommentItem = { quote: string; comment: string };
+export type CommentItem = { quote: string; comment: string; preview?: string };
 
 export function CommentFloat({
   ref,
@@ -40,26 +40,65 @@ export function CommentFloatAction(props: ComponentProps<'button'>) {
   );
 }
 
-export function CommentCard({ item, onRemove }: { item: CommentItem; onRemove: () => void }) {
+export function CommentCard({
+  item,
+  image,
+  onOpenImage,
+  onRemove,
+}: {
+  item: CommentItem;
+  image?: { src: string; alt: string };
+  onOpenImage?: () => void;
+  onRemove: () => void;
+}) {
   return (
     <HoverCard closeDelay={100} openDelay={300}>
       <ComposerCard onRemove={onRemove} removeLabel="移除评论">
         <HoverCardTrigger asChild>
           <div className={composerCardLayout}>
-            <ComposerCardBody icon={<TextQuote aria-hidden />} label="选区">
-              <p className={composerCardText}>
-                {item.comment && <span className="text-ink">{`${item.comment}\n`}</span>}
-                {item.quote}
-              </p>
+            <ComposerCardBody icon={<TextQuote aria-hidden />} label={image ? '图片选区' : '选区'}>
+              {image ? (
+                <button
+                  type="button"
+                  className="size-full cursor-zoom-in"
+                  aria-label={`放大查看 ${image.alt}`}
+                  onClick={onOpenImage}
+                >
+                  <img
+                    src={image.src}
+                    alt={image.alt}
+                    draggable={false}
+                    className="size-full rounded-control object-contain"
+                  />
+                </button>
+              ) : (
+                <p className={composerCardText}>
+                  {item.comment && <span className="text-ink">{`${item.comment}\n`}</span>}
+                  {item.preview ?? item.quote}
+                </p>
+              )}
             </ComposerCardBody>
           </div>
         </HoverCardTrigger>
       </ComposerCard>
       <HoverCardContent align="start" className="max-h-80 w-72 gap-2 leading-5" side="top">
-        <blockquote className="line-clamp-6 whitespace-pre-wrap break-words border-l-2 border-line-strong pl-2 text-ink-2">
-          {item.quote}
-        </blockquote>
-        {item.comment && <p className="whitespace-pre-wrap break-words text-ink">{item.comment}</p>}
+        {image && (
+          <img
+            src={image.src}
+            alt={image.alt}
+            className="max-h-48 w-full rounded-control object-contain"
+          />
+        )}
+        {!image && (
+          <>
+            <blockquote className="line-clamp-6 whitespace-pre-wrap break-words border-l-2 border-line-strong pl-2 text-ink-2">
+              {item.preview ?? item.quote}
+            </blockquote>
+            {item.comment && (
+              <p className="whitespace-pre-wrap break-words text-ink">{item.comment}</p>
+            )}
+          </>
+        )}
       </HoverCardContent>
     </HoverCard>
   );

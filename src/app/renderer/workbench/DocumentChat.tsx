@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ChatComment } from '../../../core/protocol/agent';
+import type { ChatComment, ChatMediaView } from '../../../core/protocol/agent';
 import { errorMessage } from '../../../core/protocol/contract';
 import {
   appendChatComment,
+  appendChatImage,
   chatClient,
   ChatTab,
   useChatTabSource,
@@ -22,7 +23,10 @@ export function DocumentChat({
 }: {
   entryId: string;
   groupId: string;
-  children: (onQuote: (comment: ChatComment) => void, bottomInset: number) => ReactNode;
+  children: (
+    onQuote: (comment: ChatComment, image?: ChatMediaView) => void,
+    bottomInset: number,
+  ) => ReactNode;
 }) {
   const owner = useWorkbenchLayout((state) => state.owner);
   const { document } = useChatTabSource();
@@ -85,7 +89,7 @@ export function DocumentChat({
     groups.some((group) => group.id === groupId) &&
     groups.some((group) => group.id !== groupId && group.active === `chat:${sessionId}`);
 
-  const quote = async (comment: ChatComment) => {
+  const quote = async (comment: ChatComment, image?: ChatMediaView) => {
     try {
       const id =
         sessionId ??
@@ -94,7 +98,11 @@ export function DocumentChat({
             (await client.fetchQuery(draftOptions)))
           : null);
       if (id) {
-        appendChatComment(id, comment);
+        if (image) appendChatImage(id, image);
+        appendChatComment(
+          id,
+          image ? { ...comment, image: { id: image.id, name: image.name } } : comment,
+        );
         setReveal(comment);
       }
     } catch (cause) {
@@ -102,11 +110,11 @@ export function DocumentChat({
     }
   };
 
-  if (docked) return children((comment) => void quote(comment), 0);
+  if (docked) return children((comment, image) => void quote(comment, image), 0);
 
   return (
     <>
-      {children((comment) => void quote(comment), bottomInset)}
+      {children((comment, image) => void quote(comment, image), bottomInset)}
       {sessionId ? (
         <ErrorBoundary key={sessionId} title="悬浮对话遇到错误">
           <ChatTab

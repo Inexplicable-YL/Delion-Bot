@@ -97,6 +97,7 @@ export function DocxPreview({
             ref={mountDocument}
             style={{ zoom }}
             className="docx-preview-host min-h-full"
+            data-document-content=""
           />
         </div>
         {error && (
