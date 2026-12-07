@@ -14,7 +14,7 @@ const hostSchema: Schema = {
   ],
 };
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 1;
 
 const baseline = 'baseline';
 
@@ -39,7 +39,6 @@ export function openDatabase(modules: readonly ModuleDefinition[]): Database.Dat
       ),
     ];
     db.transaction(() => {
-      if (version > 0 && version < SCHEMA_VERSION) upgradeLegacyShape(db, version);
       applySchemas(db, owners);
       db.pragma(`user_version = ${SCHEMA_VERSION}`);
     })();
@@ -62,17 +61,6 @@ export function getDatabase(): Database.Database {
 export function closeDatabase(): void {
   database?.close();
   database = null;
-}
-
-function upgradeLegacyShape(db: Database.Database, version: number): void {
-  if (version === 1) {
-    db.exec('ALTER TABLE sessions ADD COLUMN title_temporary INTEGER NOT NULL DEFAULT 0');
-    db.exec("UPDATE sessions SET title_temporary=1 WHERE message_count=0 AND title='新对话'");
-  }
-  if (version < 3) {
-    db.exec("DELETE FROM workspace_entries WHERE kind='source'");
-    db.exec('ALTER TABLE workspace_entries DROP COLUMN source_id');
-  }
 }
 
 function applySchemas(db: Database.Database, owners: Owner[]): void {

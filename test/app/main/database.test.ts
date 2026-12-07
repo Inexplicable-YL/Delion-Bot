@@ -126,49 +126,6 @@ describe('current database format', () => {
     expect(() => openDatabase([])).toThrow('数据库由更新版本的 Delion Bot 创建');
   });
 
-  it('preserves existing titles when adding temporary title tracking', () => {
-    freshRoot();
-    const db = openWorkspace();
-    db.exec('ALTER TABLE sessions DROP COLUMN title_temporary');
-    db.exec('ALTER TABLE workspace_entries ADD COLUMN source_id TEXT');
-    db.pragma('user_version = 1');
-    db.exec(
-      `INSERT INTO sessions (id, file, title, message_count, created_at, updated_at)
-       VALUES ('empty', '', '新对话', 0, 'now', 'now'), ('used', '', '我的标题', 1, 'now', 'now')`,
-    );
-    closeDatabase();
-
-    expect(
-      openWorkspace().prepare('SELECT title, title_temporary FROM sessions ORDER BY id').all(),
-    ).toEqual([
-      { title: '新对话', title_temporary: 1 },
-      { title: '我的标题', title_temporary: 0 },
-    ]);
-  });
-
-  it('drops the source references of the previous format', () => {
-    freshRoot();
-    const db = openWorkspace();
-    db.exec('ALTER TABLE workspace_entries ADD COLUMN source_id TEXT');
-    db.pragma('user_version = 2');
-    db.exec(
-      `INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, remote_id, updated_at)
-       VALUES ('keep', NULL, '项目', 'project', NULL, '/tmp/project', NULL, 'now'),
-              ('drop', NULL, '资料', 'source', 'mail:7', '/tmp', NULL, 'now')`,
-    );
-    closeDatabase();
-
-    const reopened = openWorkspace();
-    expect(reopened.prepare('SELECT id FROM workspace_entries').all()).toEqual([{ id: 'keep' }]);
-    expect(
-      reopened
-        .prepare(
-          "SELECT COUNT(*) AS columns FROM pragma_table_info('workspace_entries') WHERE name='source_id'",
-        )
-        .get(),
-    ).toEqual({ columns: 0 });
-  });
-
   it('keeps at most 10,000 approval decisions and purges expired rows on write and reopen', () => {
     freshRoot();
     const db = openWorkspace();
