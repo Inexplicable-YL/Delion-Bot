@@ -18,9 +18,11 @@ const visible = (value: string) =>
   value.replace(/\p{Cf}/gu, (char) => `\\u{${char.codePointAt(0)!.toString(16)}}`);
 
 export function ChatPermissionRequest({
+  floating = false,
   request,
   sessionId,
 }: {
+  floating?: boolean;
   request: PermissionRequest;
   sessionId: string;
 }) {
@@ -94,7 +96,7 @@ export function ChatPermissionRequest({
   ];
   const [primary, ...secondary] = request.fields;
   return (
-    <Card asChild className="p-4" variant="surface">
+    <Card asChild className={cn('p-4', floating && 'rounded-t-none')} variant="surface">
       <section
         aria-label={planning ? '计划审核' : '权限审批'}
         className="grid gap-2.5"

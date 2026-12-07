@@ -406,6 +406,14 @@ svg[viewBox='0 0 24 24'][data-slot='icon']:is(.size-5, .size-6),
   }
 }
 
+[aria-label='对话过程'] {
+  & :is(code, pre, table, [data-streamdown='code-block-body']),
+  & [data-streamdown='code-block-body'] > pre > code > span::before {
+    font-size: var(--text-ui-chat-body);
+    line-height: var(--text-ui-chat-body--line-height);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

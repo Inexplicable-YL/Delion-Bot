@@ -226,15 +226,20 @@ export function PromptInputMenuItem({
 }
 
 export function PromptInputNotice({
+  inline = false,
   message,
   onDismiss,
 }: {
+  inline?: boolean;
   message: string;
   onDismiss?: () => void;
 }) {
   return (
     <div
-      className="absolute inset-x-0 bottom-full z-10 mb-2 flex items-start gap-2 rounded-card bg-surface  px-3 py-1.5 text-ui-body text-ink shadow-hairline"
+      className={cn(
+        'flex items-start gap-2 rounded-card bg-surface px-3 py-1.5 text-ui-body text-ink shadow-hairline',
+        inline ? 'mb-2' : 'absolute inset-x-0 bottom-full z-10 mb-2',
+      )}
       role="alert"
     >
       <CircleAlert aria-hidden className="mt-1 size-4 shrink-0 text-danger" />

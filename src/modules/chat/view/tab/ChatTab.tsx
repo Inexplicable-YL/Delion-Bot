@@ -187,13 +187,19 @@ function ChatComposerArea({
   if (request?.kind === 'operation' || request?.kind === 'plan')
     return (
       <div className="mx-auto w-full max-w-reading shrink-0">
-        <ChatPermissionRequest key={request.id} request={request} sessionId={sessionId} />
+        <ChatPermissionRequest
+          floating={embedded}
+          key={request.id}
+          request={request}
+          sessionId={sessionId}
+        />
       </div>
     );
   if (ask)
     return (
       <div className="mx-auto w-full max-w-reading shrink-0">
         <AskCard
+          floating={embedded}
           groups={ask.groups}
           key={ask.id}
           onSubmit={(answers) => chatState.askAbout(formatAskAnswer(ask.groups, answers), [])}
@@ -580,7 +586,7 @@ function ChatSessionView({
         </div>
       ) : floating ? (
         <div
-          className="flex min-h-floating-chat-row shrink-0 flex-col justify-center border-t border-line"
+          className="flex min-h-floating-chat-row shrink-0 flex-col justify-center"
           onFocus={(event) => {
             if (conversation && event.target.matches('[contenteditable="true"]'))
               setFloatingMode('expanded');

@@ -141,11 +141,7 @@ async function openLive(id: string): Promise<Live> {
         review.tool,
       );
     }
-    return tools.map((tool) =>
-      tool.name === 'task_stop' && (mode === 'approval' || mode === 'auto-approval')
-        ? approveTool(tool, id, '停止后台任务')
-        : tool,
-    );
+    return tools;
   };
   const { permissions } = options;
   const session = await openPiSession({

@@ -644,19 +644,34 @@ export function ChatComposer({
 
   const previewed =
     previewing && images.some(([, , id]) => id === previewing.id) ? previewing : null;
-  const composer = (
-    <div className={cn('relative', previewed && 'mt-13 w-full max-w-138 shrink-0 text-ink')}>
+  const hasNotice = Boolean(fileError ?? notice);
+  const extras = (
+    <>
       {queued.length > 0 && (
         <QueuedMessages
+          className={embedded ? 'mb-1' : undefined}
           messages={queued.map((text) => stripChatImageTokens(text) || '图片或附件')}
           onWithdraw={onWithdrawQueued}
         />
       )}
-      {(fileError ?? notice) && (
+      {hasNotice && (
         <PromptInputNotice
+          inline={embedded}
           message={(fileError ?? notice)!}
           onDismiss={fileError ? () => setFileError(null) : onDismissNotice}
         />
+      )}
+    </>
+  );
+  const composer = (
+    <div className={cn('relative', previewed && 'mt-13 w-full max-w-138 shrink-0 text-ink')}>
+      {embedded ? (
+        <>
+          {(queued.length > 0 || hasNotice) && <div className="pt-1">{extras}</div>}
+          <div className="border-t border-line" />
+        </>
+      ) : (
+        extras
       )}
       <input
         className="hidden"

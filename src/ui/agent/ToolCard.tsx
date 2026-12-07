@@ -40,11 +40,11 @@ export function ToolCard({
         />
       )}
 
-      <div className="flex min-h-11 items-center gap-2 border-b border-line px-4 py-2 text-ui-body">
+      <div className="flex min-h-11 items-center gap-2 border-b border-line px-4 py-2 text-ui-chat-body">
         {icon}
         <span className="min-w-0 truncate font-mono leading-normal text-ink">{title}</span>
         {stats && (
-          <span className="ml-auto inline-flex shrink-0 items-center gap-2 font-mono text-ui-subhead tabular-nums">
+          <span className="ml-auto inline-flex shrink-0 items-center gap-2 font-mono text-ui-chat-body tabular-nums">
             <span className="text-success">+{stats.added}</span>
             <span className="text-danger">-{stats.deleted}</span>
           </span>
@@ -54,7 +54,7 @@ export function ToolCard({
             type="button"
             aria-label="Copy code"
             onClick={copy}
-            className={`-mr-1 ml-auto flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-chip px-1.5 text-ui-subhead
+            className={`-mr-1 ml-auto flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-chip px-1.5 text-ui-chat-body
               font-medium transition-colors duration-fast hover:bg-hover
               ${copied ? 'text-success' : 'text-ink-2 hover:text-ink'}`}
           >
@@ -74,12 +74,12 @@ export function ToolCard({
 
 export function PlainLines({ lines }: { lines: string[] }) {
   return (
-    <div className="py-3 font-mono text-ui-subhead text-ink-2">
+    <div className="py-3 font-mono text-ui-chat-body text-ink-2">
       <div className="relative">
         <span className="pointer-events-none absolute inset-y-0 left-5 w-px bg-line" />
         {lines.map((line, i) => (
           <div key={i} className="grid grid-cols-[1.25rem_minmax(0,1fr)] items-start">
-            <span className="select-none text-center text-ui-subhead text-ink-2">{i + 1}</span>
+            <span className="select-none text-center text-ui-chat-body text-ink-2">{i + 1}</span>
             <code className="pr-3 pl-1 break-words whitespace-pre-wrap">{line}</code>
           </div>
         ))}

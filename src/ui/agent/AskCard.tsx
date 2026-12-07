@@ -150,9 +150,11 @@ function replaced<T>(list: T[], length: number, index: number, value: T): T[] {
 }
 
 export function AskCard({
+  floating = false,
   groups,
   onSubmit,
 }: {
+  floating?: boolean;
   groups: AskCardGroup[];
   onSubmit: (answers: string[][]) => Promise<void>;
 }) {
@@ -198,7 +200,7 @@ export function AskCard({
   const questionId = `${id}-question`;
 
   return (
-    <Card asChild variant="surface">
+    <Card asChild className={cn(floating && 'rounded-t-none')} variant="surface">
       <section
         aria-label="询问"
         className="grid gap-3"

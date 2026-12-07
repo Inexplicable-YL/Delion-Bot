@@ -15,7 +15,7 @@ import { useSessions } from '../session/sessions';
 import { ChatMarkdown } from './Markdown';
 
 function Caption({ children }: { children: React.ReactNode }) {
-  return <p className="text-ui-subhead text-ink-2">{children}</p>;
+  return <p className="text-ui-chat-body text-ink-2">{children}</p>;
 }
 
 type ViewProps = { result: AgentToolResult; failed: boolean };
@@ -176,7 +176,7 @@ function GenericView({ result, failed }: ViewProps) {
   return (
     <div className="mb-1 mt-1 min-w-0 space-y-1">
       {entries.map(([key, value]) => (
-        <p key={key} className="break-words text-ui-subhead">
+        <p key={key} className="break-words text-ui-chat-body">
           <span className="text-ink-2">{key}: </span>
           <span className="text-ink-2">
             {typeof value === 'string' ? value : JSON.stringify(value)}
@@ -206,7 +206,7 @@ function ToolView({ result, failed }: ViewProps) {
       return (
         <div className="min-w-0 space-y-1.5">
           <ChatMarkdown animated={false}>{str('plan')}</ChatMarkdown>
-          {failed && <p className="text-ui-callout text-ink-2">{outputText(result)}</p>}
+          {failed && <p className="text-ui-chat-body text-ink-2">{outputText(result)}</p>}
         </div>
       );
     case 'bash':
@@ -250,7 +250,7 @@ export function ToolBody({
   return (
     <>
       {reasonOutsideBlock && (
-        <p className="mb-1.5 break-words whitespace-pre-wrap text-ui-subhead text-ink-2">
+        <p className="mb-1.5 break-words whitespace-pre-wrap text-ui-chat-body text-ink-2">
           {outputText(result) || '工具没有返回原因'}
         </p>
       )}

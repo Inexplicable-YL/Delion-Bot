@@ -17,17 +17,23 @@ import { useState, type ReactNode } from 'react';
 import type {
   AgentToolResult,
   SubagentDetails,
+  TaskNoticeDetails,
   WorkspaceChat,
 } from '../../../../core/protocol/agent';
 import { Reasoning, useReasoningSnippet } from '../../../../ui/agent/Reasoning';
 import { ToolGroup, ToolStep, type ToolStepStatus } from '../../../../ui/agent/Tool';
 import { Trace } from '../../../../ui/agent/Trace';
+import { Button } from '../../../../ui/Button';
+import { useChatTabSource } from '../ChatSource';
 import { useConnectorCatalog, type ConnectorApp } from '../../../connectors/view';
 import { connectorStep, isConnectorTool } from '../composer/connector-steps';
 import { ChatMarkdown } from './Markdown';
-import { ToolBody, toolEdits } from './ToolViews';
+import { openSubagent, ToolBody, toolEdits } from './ToolViews';
 
-type ChatParts = NonNullable<WorkspaceChat['messages'][number]['parts']>;
+export type ChatParts = (
+  | NonNullable<WorkspaceChat['messages'][number]['parts']>[number]
+  | { type: 'task'; task: TaskNoticeDetails; text: string }
+)[];
 type Part = ChatParts[number];
 type TraceBlock = { key: number; part: Part };
 
@@ -182,6 +188,28 @@ function ChatToolStep({ result, live }: { result: AgentToolResult; live: boolean
   );
 }
 
+function TaskNoticeStep({ task, text }: { task: TaskNoticeDetails; text: string }) {
+  const { navigate } = useChatTabSource();
+  return (
+    <ToolStep
+      icon={iconOf(task.kind === 'bash' ? 'bash' : 'task')}
+      label={`后台任务${task.status === 'stopped' ? '已停止' : task.status === 'completed' ? '已完成' : ''}`}
+      status={task.status === 'failed' ? 'error' : 'done'}
+      target={{ text: task.label, title: task.label, mono: task.kind === 'bash' }}
+      progress={{
+        text: `${formatDuration(task.durationMs)}${task.status === 'failed' && task.exitCode !== undefined ? ` · 退出码 ${task.exitCode}` : ''}`,
+      }}
+    >
+      <ChatMarkdown mode="static">{text}</ChatMarkdown>
+      {task.kind === 'subagent' && (
+        <Button variant="ghost" onClick={() => void openSubagent(task.taskId, navigate)}>
+          打开子会话
+        </Button>
+      )}
+    </ToolStep>
+  );
+}
+
 function summarize(results: AgentToolResult[]): string {
   const counts = new Map<string, { noun: string; count: number }>();
   for (const result of results) {
@@ -308,7 +336,11 @@ export function ReplyTrace({
       sectionStartedAt = sectionFinishedAt;
       sectionFinishedAt = undefined;
     } else {
-      for (const step of part.type === 'tools' ? part.results : [part]) {
+      for (const step of part.type === 'tools'
+        ? part.results
+        : part.type === 'reasoning'
+          ? [part]
+          : []) {
         sectionStartedAt ??= step.startedAt;
         if (step.finishedAt !== undefined)
           sectionFinishedAt = Math.max(sectionFinishedAt ?? step.finishedAt, step.finishedAt);
@@ -362,6 +394,7 @@ function ReplyTraceSection({
   const renderBlock = ({ part, key }: TraceBlock, index: number) => {
     const blockLive = live && index === lastIndex;
     if (part.type === 'text') return renderReply(part.text, key);
+    if (part.type === 'task') return <TaskNoticeStep task={part.task} text={part.text} />;
     if (part.type === 'reasoning')
       return (
         <Reasoning
@@ -379,7 +412,7 @@ function ReplyTraceSection({
   };
   const foldable = complete && blocks.length > 1 && blocks[lastIndex]!.part.type === 'text';
   const duration = durationMs > 0 ? formatDuration(durationMs) : null;
-  const hasTools = blocks.some(({ part }) => part.type === 'tools');
+  const hasTools = blocks.some(({ part }) => part.type === 'tools' || part.type === 'task');
   const foldLabel = duration
     ? `${hasTools ? '处理了' : '思考了'} ${duration}`
     : hasTools

@@ -91,7 +91,7 @@ export function Trace({
       ? lastIndex
       : 0;
   return (
-    <div aria-label="对话过程" className="min-w-0">
+    <div aria-label="对话过程" className="min-w-0 text-ui-chat-body">
       {running && (folded > 0 || waiting) && (
         <button
           type="button"

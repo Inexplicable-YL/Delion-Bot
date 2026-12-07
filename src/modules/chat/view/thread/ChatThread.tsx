@@ -4,8 +4,6 @@ import {
   ArrowDownIcon as ArrowDown,
   ArrowPathIcon as ArrowPath,
   ChatBubbleLeftIcon as MessageSquare,
-  CommandLineIcon as SquareTerminal,
-  CpuChipIcon as Bot,
   DocumentTextIcon as FileText,
   EllipsisHorizontalIcon as Ellipsis,
   PencilIcon as Pencil,
@@ -33,12 +31,7 @@ import {
   UserMessage as UserMessageFrame,
   UserMessageEditor,
 } from '../../../../ui/agent/Message';
-import { TaskNotice } from '../../../../ui/agent/Task';
-import type {
-  ChatComment,
-  TaskNoticeDetails,
-  WorkspaceChat,
-} from '../../../../core/protocol/agent';
+import type { ChatComment, WorkspaceChat } from '../../../../core/protocol/agent';
 import type { CompactionHistoryMessage, LocalCommandReply } from '../../contract';
 import {
   chatImageToken,
@@ -51,8 +44,7 @@ import { IconButton } from '../../../../ui/IconButton';
 import { useMediaQuery } from '../../../../ui/use-media-query';
 import { useNow } from '../../../../ui/use-now';
 import { useChatTabSource } from '../ChatSource';
-import { formatDuration, ReplyTrace } from './ToolTimeline';
-import { openSubagent } from './ToolViews';
+import { ReplyTrace, type ChatParts } from './ToolTimeline';
 import { ChatMarkdown } from './Markdown';
 import { ReplyCommentLayer } from '../reply/ReplyComment';
 import { fetchChatMediaPreview, getChatMediaPreview } from '../reply/media';
@@ -317,7 +309,7 @@ function ReplyTime({ at }: { at: number }) {
 }
 
 const INTERRUPT_PREFIX = '本次执行中断：';
-type ReplyParts = NonNullable<WorkspaceChat['messages'][number]['parts']>;
+type ReplyParts = ChatParts;
 type ReplyTraceData = { parts: ReplyParts; durationMs: number };
 
 function replyDuration({ startedAt, finishedAt }: WorkspaceChat['messages'][number]): number {
@@ -335,6 +327,12 @@ function splitInterrupt(parts: ReplyParts) {
 
 type ThreadMessage = CompactionHistoryMessage & { localCommand?: true };
 
+function traceParts(message: ThreadMessage): ReplyParts {
+  return message.task
+    ? [{ type: 'task', task: message.task, text: message.content }]
+    : (message.parts ?? []);
+}
+
 function foldContinuedReplies(
   messages: ThreadMessage[],
   turnEnds: ReadonlyMap<string, number>,
@@ -343,18 +341,17 @@ function foldContinuedReplies(
   const folded = new Map<number, ReplyTraceData | null>();
   const pending: (ReplyTraceData & { index: number })[] = [];
   messages.forEach((message, index) => {
-    if (message.task?.turnId || message.compacted || message.localCommand) pending.length = 0;
+    if (message.compacted || message.localCommand) pending.length = 0;
     if (
       message.role !== 'assistant' ||
       message.extension ||
-      message.task ||
       message.compacted ||
       message.localCommand ||
       (streaming && index === messages.length - 1)
     )
       return;
 
-    const { parts } = splitInterrupt(message.parts ?? []);
+    const { parts } = splitInterrupt(traceParts(message));
     const last = parts.findLast((part) =>
       part.type === 'tools' ? part.results.length > 0 : Boolean(part.text.trim()),
     );
@@ -373,7 +370,7 @@ function foldContinuedReplies(
       }
       pending.length = 0;
     } else if (last && parts.some((part) => part.type !== 'text'))
-      pending.push({ index, parts, durationMs: replyDuration(message) });
+      pending.push({ index, parts, durationMs: message.task ? 0 : replyDuration(message) });
     else if (!last && complete && message.content.trim()) pending.length = 0;
   });
   return folded;
@@ -418,7 +415,7 @@ function AssistantMessage({
       </AssistantMessageFrame>
     );
   }
-  const split = splitInterrupt(message.parts ?? []);
+  const split = splitInterrupt(traceParts(message));
   const parts = foldedTrace?.parts ?? split.parts;
   const reason = message.interrupted ? (split.reason ?? '未知错误') : null;
   const moved = foldedTrace === null;
@@ -511,34 +508,6 @@ function AssistantMessage({
         </MessageActions>
       )}
     </AssistantMessageFrame>
-  );
-}
-
-const TASK_STATUS: Record<TaskNoticeDetails['status'], string> = {
-  completed: '已完成',
-  failed: '失败',
-  stopped: '已停止',
-};
-
-function TaskNoticeMessage({ content, task }: { content: string; task: TaskNoticeDetails }) {
-  const { navigate } = useChatTabSource();
-  return (
-    <TaskNotice
-      duration={formatDuration(task.durationMs)}
-      failed={task.status === 'failed'}
-      icon={task.kind === 'bash' ? SquareTerminal : Bot}
-      label={task.label}
-      onOpenSession={
-        task.kind === 'subagent' ? () => void openSubagent(task.taskId, navigate) : undefined
-      }
-      title={`后台任务${TASK_STATUS[task.status]}${
-        task.exitCode !== undefined && task.status === 'failed' ? `（退出码 ${task.exitCode}）` : ''
-      }`}
-    >
-      <ChatMarkdown className="pt-1.5 text-ui-body" mode="static">
-        {content}
-      </ChatMarkdown>
-    </TaskNotice>
   );
 }
 
@@ -757,12 +726,6 @@ export function ChatThread({
                     </ChatMarkdown>
                   )}
                 </CompactionDivider>
-              ) : message.task ? (
-                <TaskNoticeMessage
-                  content={message.content}
-                  key={`${chat.sessionId}:${index}`}
-                  task={message.task}
-                />
               ) : message.extension ? (
                 <ExtensionMessage
                   customType={message.extension.customType}

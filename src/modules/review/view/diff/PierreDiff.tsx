@@ -7,8 +7,8 @@ import { FileIcon } from '../../../../ui/FileIcon';
 const tokenStyle = {
   '--diffs-font-family': 'var(--font-mono)',
   '--diffs-header-font-family': 'var(--font-sans)',
-  '--diffs-font-size': 'var(--text-ui-callout)',
-  '--diffs-line-height': 'calc(var(--spacing) * 5)',
+  '--diffs-font-size': 'var(--text-ui-chat-body)',
+  '--diffs-line-height': 'var(--text-ui-chat-body--line-height)',
   '--diffs-addition-color-override': 'var(--success)',
   '--diffs-deletion-color-override': 'var(--danger)',
   '--diffs-bg-addition-override': 'var(--success-tint)',

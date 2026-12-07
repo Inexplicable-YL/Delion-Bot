@@ -35,20 +35,20 @@ export function ToolStep({
           </span>
           {target?.text && (
             <span
-              className={cn('min-w-0 truncate', target.mono && 'font-mono text-ui-subhead')}
+              className={cn('min-w-0 truncate', target.mono && 'font-mono text-ui-chat-body')}
               title={target.title}
             >
               {target.text}
             </span>
           )}
           {stats && (status === 'done' || status === 'interrupted') && (
-            <span className="shrink-0 font-mono text-ui-subhead tabular-nums">
+            <span className="shrink-0 font-mono text-ui-chat-body tabular-nums">
               <span className="text-success">+{stats.added}</span>{' '}
               <span className="text-danger">−{stats.deleted}</span>
             </span>
           )}
           {progress && (
-            <span className="min-w-0 truncate text-ui-subhead" title={progress.title}>
+            <span className="min-w-0 truncate text-ui-chat-body" title={progress.title}>
               {progress.text}
             </span>
           )}

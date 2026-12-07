@@ -1,18 +1,24 @@
 'use client';
 
 import { ArrowUturnLeftIcon as Undo2 } from '@heroicons/react/24/outline';
+import { cn } from '../cn';
 
 export function QueuedMessages({
+  className,
   messages,
   onWithdraw,
 }: {
+  className?: string;
   messages: string[];
   onWithdraw?: () => void;
 }) {
   return (
     <div
       aria-label="待送达的消息"
-      className="mb-2 flex items-start gap-2 rounded-card bg-surface px-3 py-1.5 text-ui-body shadow-hairline"
+      className={cn(
+        'mb-2 flex items-center gap-2 rounded-card bg-surface px-3 py-1.5 text-ui-body shadow-hairline',
+        className,
+      )}
       role="status"
       style={{ animation: 'pop-in 180ms cubic-bezier(0.23,1,0.32,1) both' }}
     >

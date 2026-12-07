@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { StoredLlmProvider } from '../../../src/core/agent/llm-config';
 
@@ -23,6 +24,7 @@ const state = vi.hoisted(() => ({
   messages: [] as AgentMessage[],
   prompts: [] as string[],
   onPrompt: null as (() => void | Promise<void>) | null,
+  tools: [] as ToolDefinition[],
   opened: 0,
   disposed: 0,
   compacting: false,
@@ -48,9 +50,11 @@ vi.mock('../../../src/core/agent/pi', () => ({
   summarizeSessionTitle: vi.fn(async () => ''),
   openPiSession: async (input: {
     selection: { model: string };
+    customTools: ToolDefinition[];
     beforeTool?: (call: typeof bashCall) => Promise<void>;
   }) => {
     state.beforeTool = input.beforeTool;
+    state.tools = input.customTools;
     let modelId = input.selection.model;
     const getBranch = () =>
       state.messages.map((message, index) => ({ type: 'message', id: `e${index}`, message }));
@@ -106,8 +110,9 @@ vi.mock('../../../src/core/agent/environment', () => ({
     sessionOptions: async () => ({ customTools: [] }),
   }),
 }));
-vi.mock('../../../src/core/agent/tasks', () => ({
-  taskControls: () => [],
+vi.mock('../../../src/core/agent/tasks', async (importOriginal) => ({
+  taskControls: (await importOriginal<typeof import('../../../src/core/agent/tasks')>())
+    .taskControls,
   runningTasks: () => [],
   stopAllTasks: () => {},
   stopSessionTasks: () => {},
@@ -1076,3 +1081,23 @@ describe('会话级模型', () => {
     expect(openSession(id)).toMatchObject({ providerId: 'p2', modelUnavailable: false });
   });
 });
+
+it.each(['approval', 'auto-approval', 'full'] as const)(
+  '%s 模式停止任务直接校验会话归属，不请求用户审批',
+  async (mode) => {
+    state.configured = true;
+    const id = (await newSession(null)).sessionId!;
+    writePermissionMode(id, mode);
+    await askSession(id, { text: '开始', attachments: [], context: [], comments: [] });
+    const stop = state.tools.find((tool) => tool.name === 'task_stop')!;
+    await expect(
+      stop.execute(
+        'stop-call',
+        { taskId: 'another-session-task' },
+        undefined,
+        undefined,
+        undefined as never,
+      ),
+    ).rejects.toThrow('No such background task');
+  },
+);

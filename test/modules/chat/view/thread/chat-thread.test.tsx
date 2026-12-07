@@ -644,3 +644,65 @@ it('在回复操作栏左侧显示来源，点击可打开来源链接列表', a
   const dialog = document.querySelector('[role="dialog"]')!;
   expect(dialog.querySelector('a')?.href).toBe(url);
 });
+
+it.each(['completed', 'failed', 'stopped'] as const)(
+  '后台任务 %s 与前后推理共同折叠，展开后保留通知输出',
+  async (status) => {
+    const turnId = 'background-turn';
+    const messages: WorkspaceChat['messages'] = [
+      { role: 'user', content: '检查构建', turnId },
+      {
+        role: 'assistant',
+        content: '',
+        turnId,
+        parts: [{ type: 'reasoning', text: '启动构建并继续检查' }],
+      },
+      {
+        role: 'assistant',
+        content: '构建输出末尾',
+        task: {
+          taskId: 'build-task',
+          noticeId: 'notice',
+          kind: 'bash',
+          label: 'pnpm build',
+          status,
+          durationMs: 1000,
+          turnId,
+        },
+      },
+      {
+        role: 'assistant',
+        content: '检查完成',
+        turnId,
+        parts: [
+          { type: 'reasoning', text: '检查任务结果' },
+          { type: 'text', text: '检查完成' },
+        ],
+      },
+    ];
+    const render = (running: boolean) =>
+      act(async () => root.render(<ChatThread chat={{ ...chat, messages, running }} />));
+    await render(true);
+    const taskTrace = host.querySelectorAll('[aria-label="对话过程"]')[1]!;
+    const taskToggle = taskTrace.querySelector('button')!;
+    expect(taskToggle.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => taskToggle.click());
+    expect(taskToggle.getAttribute('aria-expanded')).toBe('true');
+    expect(taskTrace.textContent).toContain('构建输出末尾');
+    await render(false);
+    const traces = host.querySelectorAll('[aria-label="对话过程"]');
+    expect(traces).toHaveLength(1);
+    const trace = traces[0]!;
+    expect(trace.querySelector('[data-assistant-body]')?.textContent).toBe('检查完成');
+    expect(trace.querySelector('button')?.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => trace.querySelector('button')!.click());
+    await act(async () =>
+      Array.from(
+        trace.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]'),
+      ).forEach((button) => button.click()),
+    );
+    expect(trace.textContent).toContain('启动构建并继续检查');
+    expect(trace.textContent).toContain('构建输出末尾');
+    expect(trace.textContent).toContain('检查任务结果');
+  },
+);
