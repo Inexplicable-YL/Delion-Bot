@@ -14,7 +14,7 @@ import {
   parseDocumentTabId,
   useFindStore,
 } from '../../../modules/document/view';
-import type { LibraryFileProps } from '../../../modules/library/view';
+import { LibraryPickerDialog, type LibraryFileProps } from '../../../modules/library/view';
 import { ReviewHostProvider } from '../../../modules/review/view';
 import { matchShortcut } from '../../../modules/settings/contract';
 import {
@@ -50,6 +50,7 @@ export function LibraryDocument({ path, sessionId, onOpen, onClose, title }: Lib
   const chatSource: ChatTabSource = {
     document: { key: path, title: path.split(/[\\/]/).pop() ?? path, sessionId },
     referenceSource,
+    LibraryPicker: LibraryPickerDialog,
     navigate: (target) => useNavigationStore.getState().navigate(target),
     onCreateProject: () => useNavigationStore.getState().newProject(),
     workbench,
