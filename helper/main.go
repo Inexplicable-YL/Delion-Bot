@@ -19,7 +19,10 @@ import (
 	"time"
 
 	"github.com/Inexplicable-YL/delion-bot/helper/internal/api"
+	"github.com/Inexplicable-YL/delion-bot/helper/internal/files"
 	"github.com/Inexplicable-YL/delion-bot/helper/internal/ports"
+	"github.com/Inexplicable-YL/delion-bot/helper/internal/sandbox"
+	"github.com/Inexplicable-YL/delion-bot/helper/internal/search"
 )
 
 const (
@@ -72,18 +75,18 @@ func (s *server) auth(next http.HandlerFunc) http.HandlerFunc {
 func (s *server) register(mux *http.ServeMux) {
 	mux.HandleFunc("/v1/hello", s.auth(s.handleHello))
 	mux.HandleFunc("/v1/heartbeat", s.auth(s.handleHeartbeat))
-	mux.HandleFunc("/v1/fs/list", s.auth(s.handleList))
-	mux.HandleFunc("/v1/fs/stat", s.auth(s.handleStat))
-	mux.HandleFunc("/v1/fs/read", s.auth(s.handleRead))
-	mux.HandleFunc("/v1/fs/write", s.auth(s.handleWrite))
-	mux.HandleFunc("POST /v1/fs/scoped", s.auth(s.handleScopedFile))
-	mux.HandleFunc("POST /v1/commands/confined", s.auth(s.handleConfinedCommand))
+	mux.HandleFunc("/v1/fs/list", s.auth(files.HandleList))
+	mux.HandleFunc("/v1/fs/stat", s.auth(files.HandleStat))
+	mux.HandleFunc("/v1/fs/read", s.auth(func(w http.ResponseWriter, r *http.Request) { files.HandleRead(w, r, s.logger) }))
+	mux.HandleFunc("/v1/fs/write", s.auth(files.HandleWrite))
+	mux.HandleFunc("POST /v1/fs/scoped", s.auth(files.HandleScoped))
+	mux.HandleFunc("POST /v1/commands/confined", s.auth(sandbox.HandleConfinedCommand))
 	mux.HandleFunc("/v1/watch", s.auth(s.handleWatch))
 	mux.HandleFunc("/v1/ports", s.auth(func(w http.ResponseWriter, r *http.Request) {
 		ports.Handle(w, r, s.bound)
 	}))
-	mux.HandleFunc("/v1/fs/glob", s.auth(s.handleGlob))
-	mux.HandleFunc("/v1/fs/search", s.auth(s.handleSearch))
+	mux.HandleFunc("/v1/fs/glob", s.auth(search.HandleGlob))
+	mux.HandleFunc("/v1/fs/search", s.auth(search.HandleSearch))
 	mux.HandleFunc("/v1/tasks", s.auth(s.handleTasks))
 	mux.HandleFunc("/v1/tasks/", s.auth(s.handleTaskAction))
 }
@@ -138,7 +141,7 @@ func main() {
 	runFile := flag.String("run-file", "", "把端口、pid 与版本写到这个文件：Delion Bot 重连时据此复用这个实例")
 	lockFile := flag.String("lock-file", "", "启动时独占加锁的文件：同一目录只允许一个实例")
 	idle := flag.Duration("idle-timeout", time.Hour, "这么久收不到任何请求就退出，并终止在跑的任务")
-	flag.StringVar(&bundledRg, "rg", "", "优先使用的 rg 可执行文件；不可用时退回 PATH 里的 rg")
+	flag.StringVar(&search.BundledRg, "rg", "", "优先使用的 rg 可执行文件；不可用时退回 PATH 里的 rg")
 	showVersion := flag.Bool("version", false, "打印版本后退出")
 	flag.Parse()
 

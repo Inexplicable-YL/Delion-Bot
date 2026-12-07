@@ -1,4 +1,4 @@
-package main
+package files
 
 import (
 	"encoding/json"
@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Inexplicable-YL/delion-bot/helper/internal/api"
 	"github.com/Inexplicable-YL/delion-bot/helper/scope"
 )
 
@@ -15,23 +16,23 @@ func coversPath(parent, child string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-func (s *server) handleScopedFile(w http.ResponseWriter, r *http.Request) {
+func HandleScoped(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Directory string
 		Full      bool
 		scope.Request
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32*1024*1024)).Decode(&input); err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "请求体不是合法 JSON")
+		api.Error(w, http.StatusBadRequest, "bad_request", "请求体不是合法 JSON")
 		return
 	}
-	root, err := requireAbsPath(input.Directory)
+	root, err := api.RequireAbsPath(input.Directory)
 	if err == nil {
 		root, err = filepath.EvalSymlinks(root)
 	}
 	home, homeErr := os.UserHomeDir()
 	if err != nil || homeErr != nil {
-		writeJSON(w, http.StatusOK, scope.Response{Error: "远程授权目录不可用"})
+		api.JSON(w, http.StatusOK, scope.Response{Error: "远程授权目录不可用"})
 		return
 	}
 	helperDir := filepath.Join(home, ".delion-bot")
@@ -40,9 +41,9 @@ func (s *server) handleScopedFile(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, denied := range []string{helperDir, "/dev", "/proc", "/sys", "/run"} {
 		if coversPath(denied, root) || (!input.Full && coversPath(root, denied)) {
-			writeJSON(w, http.StatusOK, scope.Response{Error: "远程授权目录不可用"})
+			api.JSON(w, http.StatusOK, scope.Response{Error: "远程授权目录不可用"})
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, scope.Run(r.Context(), root, input.Request))
+	api.JSON(w, http.StatusOK, scope.Run(r.Context(), root, input.Request))
 }

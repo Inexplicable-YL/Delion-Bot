@@ -1,4 +1,4 @@
-package main
+package sandbox
 
 import (
 	"bytes"
@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/Inexplicable-YL/delion-bot/helper/internal/api"
 )
 
 const (
@@ -41,7 +43,7 @@ func (output *commandOutput) Write(p []byte) (int, error) {
 	return output.buffer.Write(p)
 }
 
-func (s *server) handleConfinedCommand(w http.ResponseWriter, r *http.Request) {
+func HandleConfinedCommand(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Command string
 		Mode    string
@@ -49,14 +51,14 @@ func (s *server) handleConfinedCommand(w http.ResponseWriter, r *http.Request) {
 		Roots   []string
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, confinedCommandMaxBody)).Decode(&input); err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "命令输入无效")
+		api.Error(w, http.StatusBadRequest, "bad_request", "命令输入无效")
 		return
 	}
 	if message := validateCommandRequest(input.Command, input.Mode, input.Cwd, input.Roots); message != "" {
-		writeError(w, http.StatusBadRequest, "bad_request", message)
+		api.Error(w, http.StatusBadRequest, "bad_request", message)
 		return
 	}
-	writeJSON(w, http.StatusOK, runConfinedCommand(r.Context(), input.Command, input.Mode, input.Cwd, input.Roots))
+	api.JSON(w, http.StatusOK, runConfinedCommand(r.Context(), input.Command, input.Mode, input.Cwd, input.Roots))
 }
 
 func validateCommandRequest(command, mode, cwd string, roots []string) string {

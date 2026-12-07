@@ -1,23 +1,21 @@
-package main
+package files
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"syscall"
+
+	"github.com/Inexplicable-YL/delion-bot/helper/internal/api"
 )
 
 const (
 	statBatchLimit = 512
-	bodyLimit      = 1 << 20
-
-	accessRead = 4
+	accessRead     = 4
 )
 
 type dirEntry struct {
@@ -38,70 +36,36 @@ type statEntry struct {
 	ModifiedAt int64 `json:"modifiedAt"`
 }
 
-func requireAbsPath(raw string) (string, error) {
-	path := strings.TrimSpace(raw)
-	if path == "" {
-		return "", errors.New("缺少 path")
-	}
-	if !filepath.IsAbs(path) {
-		return "", fmt.Errorf("必须是绝对路径：%s", path)
-	}
-	if strings.ContainsRune(path, '\x00') {
-		return "", errors.New("路径含非法字符")
-	}
-	return filepath.Clean(path), nil
-}
-
-func decodeBody(w http.ResponseWriter, r *http.Request, target any) bool {
-	if err := json.NewDecoder(io.LimitReader(r.Body, bodyLimit)).Decode(target); err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "请求体不是合法 JSON")
-		return false
-	}
-	return true
-}
-
-func queryInt(r *http.Request, name string, fallback int64) (int64, error) {
-	raw := r.URL.Query().Get(name)
-	if raw == "" {
-		return fallback, nil
-	}
-	value, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || value < 0 {
-		return 0, fmt.Errorf("%s 必须是非负整数", name)
-	}
-	return value, nil
-}
-
-func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
+func HandleList(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Path   string `json:"path"`
 		Locate bool   `json:"locate"`
 	}
-	if !decodeBody(w, r, &req) {
+	if !api.DecodeBody(w, r, &req) {
 		return
 	}
-	path, err := requireAbsPath(req.Path)
+	path, err := api.RequireAbsPath(req.Path)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_path", err.Error())
+		api.Error(w, http.StatusBadRequest, "bad_path", err.Error())
 		return
 	}
 	if req.Locate {
 		info, err := os.Stat(path)
 		if err != nil {
-			writeJSON(w, http.StatusOK, map[string]any{"path": path, "kind": "missing"})
+			api.JSON(w, http.StatusOK, map[string]any{"path": path, "kind": "missing"})
 			return
 		}
 		if !info.IsDir() {
-			writeJSON(w, http.StatusOK, map[string]any{"path": path, "kind": "file"})
+			api.JSON(w, http.StatusOK, map[string]any{"path": path, "kind": "file"})
 			return
 		}
 	}
 	entries, err := listEntries(path)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "list_failed", err.Error())
+		api.Error(w, http.StatusBadRequest, "list_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"path": path, "kind": "directory", "entries": entries})
+	api.JSON(w, http.StatusOK, map[string]any{"path": path, "kind": "directory", "entries": entries})
 }
 
 func listEntries(path string) ([]dirEntry, error) {
@@ -126,24 +90,24 @@ func listEntries(path string) ([]dirEntry, error) {
 	return entries, nil
 }
 
-func (s *server) handleStat(w http.ResponseWriter, r *http.Request) {
+func HandleStat(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Paths []string `json:"paths"`
 	}
-	if !decodeBody(w, r, &req) {
+	if !api.DecodeBody(w, r, &req) {
 		return
 	}
 	if len(req.Paths) == 0 {
-		writeError(w, http.StatusBadRequest, "bad_request", "paths 不能为空")
+		api.Error(w, http.StatusBadRequest, "bad_request", "paths 不能为空")
 		return
 	}
 	if len(req.Paths) > statBatchLimit {
-		writeError(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("一次最多 %d 个路径", statBatchLimit))
+		api.Error(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("一次最多 %d 个路径", statBatchLimit))
 		return
 	}
 	items := make([]statEntry, 0, len(req.Paths))
 	for _, raw := range req.Paths {
-		path, err := requireAbsPath(raw)
+		path, err := api.RequireAbsPath(raw)
 		if err != nil {
 			items = append(items, statEntry{Path: raw})
 			continue
@@ -162,48 +126,48 @@ func (s *server) handleStat(w http.ResponseWriter, r *http.Request) {
 			ModifiedAt: info.ModTime().UnixMilli(),
 		})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	api.JSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
-func (s *server) handleRead(w http.ResponseWriter, r *http.Request) {
-	path, err := requireAbsPath(r.URL.Query().Get("path"))
+func HandleRead(w http.ResponseWriter, r *http.Request, logger *log.Logger) {
+	path, err := api.RequireAbsPath(r.URL.Query().Get("path"))
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_path", err.Error())
+		api.Error(w, http.StatusBadRequest, "bad_path", err.Error())
 		return
 	}
-	offset, err := queryInt(r, "offset", 0)
+	offset, err := api.QueryInt(r, "offset", 0)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		api.Error(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
-	length, err := queryInt(r, "length", 0)
+	length, err := api.QueryInt(r, "length", 0)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		api.Error(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
 	file, err := os.Open(path)
 	if err != nil {
-		writeError(w, http.StatusNotFound, "open_failed", err.Error())
+		api.Error(w, http.StatusNotFound, "open_failed", err.Error())
 		return
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "stat_failed", err.Error())
+		api.Error(w, http.StatusInternalServerError, "stat_failed", err.Error())
 		return
 	}
 	if info.IsDir() {
-		writeError(w, http.StatusBadRequest, "is_directory", "目录不能按文件读取")
+		api.Error(w, http.StatusBadRequest, "is_directory", "目录不能按文件读取")
 		return
 	}
 	if offset > info.Size() {
-		writeError(w, http.StatusRequestedRangeNotSatisfiable, "bad_range",
+		api.Error(w, http.StatusRequestedRangeNotSatisfiable, "bad_range",
 			fmt.Sprintf("offset 超出文件大小（%d > %d）", offset, info.Size()))
 		return
 	}
 	if offset > 0 {
 		if _, err := file.Seek(offset, io.SeekStart); err != nil {
-			writeError(w, http.StatusInternalServerError, "seek_failed", err.Error())
+			api.Error(w, http.StatusInternalServerError, "seek_failed", err.Error())
 			return
 		}
 	}
@@ -217,30 +181,30 @@ func (s *server) handleRead(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Delion-File-Size", strconv.FormatInt(info.Size(), 10))
 	w.WriteHeader(http.StatusOK)
 	if _, err := io.CopyN(w, file, want); err != nil {
-		s.logger.Printf("发送 %s 中断：%v", path, err)
+		logger.Printf("发送 %s 中断：%v", path, err)
 	}
 }
 
-func (s *server) handleWrite(w http.ResponseWriter, r *http.Request) {
-	path, err := requireAbsPath(r.URL.Query().Get("path"))
+func HandleWrite(w http.ResponseWriter, r *http.Request) {
+	path, err := api.RequireAbsPath(r.URL.Query().Get("path"))
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_path", err.Error())
+		api.Error(w, http.StatusBadRequest, "bad_path", err.Error())
 		return
 	}
 	dir := filepath.Dir(path)
 	if r.URL.Query().Get("parents") == "1" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
-			writeError(w, http.StatusBadRequest, "mkdir_failed", err.Error())
+			api.Error(w, http.StatusBadRequest, "mkdir_failed", err.Error())
 			return
 		}
 	}
 	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-		writeError(w, http.StatusBadRequest, "no_directory", fmt.Sprintf("目录不存在：%s", dir))
+		api.Error(w, http.StatusBadRequest, "no_directory", fmt.Sprintf("目录不存在：%s", dir))
 		return
 	}
 	temp, err := os.CreateTemp(dir, ".delion-tmp-*")
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "temp_failed", err.Error())
+		api.Error(w, http.StatusInternalServerError, "temp_failed", err.Error())
 		return
 	}
 	tempName := temp.Name()
@@ -252,7 +216,7 @@ func (s *server) handleWrite(w http.ResponseWriter, r *http.Request) {
 	size, copyErr := io.Copy(temp, r.Body)
 	closeErr := temp.Close()
 	if copyErr != nil || closeErr != nil {
-		writeError(w, http.StatusInternalServerError, "write_failed", fmt.Sprint(copyErr, closeErr))
+		api.Error(w, http.StatusInternalServerError, "write_failed", fmt.Sprint(copyErr, closeErr))
 		return
 	}
 	mode := os.FileMode(0o644)
@@ -260,13 +224,13 @@ func (s *server) handleWrite(w http.ResponseWriter, r *http.Request) {
 		mode = info.Mode().Perm()
 	}
 	if err := os.Chmod(tempName, mode); err != nil {
-		writeError(w, http.StatusInternalServerError, "chmod_failed", err.Error())
+		api.Error(w, http.StatusInternalServerError, "chmod_failed", err.Error())
 		return
 	}
 	if err := os.Rename(tempName, path); err != nil {
-		writeError(w, http.StatusInternalServerError, "rename_failed", err.Error())
+		api.Error(w, http.StatusInternalServerError, "rename_failed", err.Error())
 		return
 	}
 	tempName = ""
-	writeJSON(w, http.StatusOK, map[string]any{"path": path, "size": size})
+	api.JSON(w, http.StatusOK, map[string]any{"path": path, "size": size})
 }

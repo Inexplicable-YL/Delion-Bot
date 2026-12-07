@@ -1,4 +1,4 @@
-package main
+package files
 
 import (
 	"bytes"
@@ -30,7 +30,7 @@ func TestRemoteScopedFiles(t *testing.T) {
 		}
 		reply := httptest.NewRecorder()
 		request := httptest.NewRequest(http.MethodPost, "/v1/fs/scoped", bytes.NewReader(body))
-		(&server{}).handleScopedFile(reply, request)
+		HandleScoped(reply, request)
 		var result scope.Response
 		if reply.Code != http.StatusOK || json.Unmarshal(reply.Body.Bytes(), &result) != nil {
 			t.Fatalf("unexpected scoped response: %s", reply.Body)

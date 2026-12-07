@@ -1,4 +1,4 @@
-package main
+package search
 
 import (
 	"bufio"
@@ -16,6 +16,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/Inexplicable-YL/delion-bot/helper/internal/api"
 )
 
 const (
@@ -31,10 +33,10 @@ const (
 
 var skippedDirs = map[string]bool{".git": true, "node_modules": true}
 
-var bundledRg string
+var BundledRg string
 
 func rgPath() string {
-	for _, name := range []string{bundledRg, "rg"} {
+	for _, name := range []string{BundledRg, "rg"} {
 		if name == "" {
 			continue
 		}
@@ -85,13 +87,13 @@ type globResult struct {
 	Backend   string   `json:"backend"`
 }
 
-func (s *server) handleGlob(w http.ResponseWriter, r *http.Request) {
+func HandleGlob(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Path    string `json:"path"`
 		Pattern string `json:"pattern"`
 		Limit   int    `json:"limit"`
 	}
-	if !decodeBody(w, r, &req) {
+	if !api.DecodeBody(w, r, &req) {
 		return
 	}
 	root, ok := searchRoot(w, req.Path)
@@ -99,7 +101,7 @@ func (s *server) handleGlob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(req.Pattern) == "" {
-		writeError(w, http.StatusBadRequest, "bad_request", "pattern 不能为空")
+		api.Error(w, http.StatusBadRequest, "bad_request", "pattern 不能为空")
 		return
 	}
 	limit := clamp(req.Limit, 1, globMaxLimit, 1000)
@@ -107,10 +109,10 @@ func (s *server) handleGlob(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	result, err := globFiles(ctx, root, globPattern(req.Pattern), limit)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "glob_failed", err.Error())
+		api.Error(w, http.StatusInternalServerError, "glob_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, result)
+	api.JSON(w, http.StatusOK, result)
 }
 
 func globFiles(ctx context.Context, root, pattern string, limit int) (globResult, error) {
@@ -229,9 +231,9 @@ type searchRequest struct {
 	Limit      int    `json:"limit"`
 }
 
-func (s *server) handleSearch(w http.ResponseWriter, r *http.Request) {
+func HandleSearch(w http.ResponseWriter, r *http.Request) {
 	var req searchRequest
-	if !decodeBody(w, r, &req) {
+	if !api.DecodeBody(w, r, &req) {
 		return
 	}
 	root, ok := searchRoot(w, req.Path)
@@ -239,7 +241,7 @@ func (s *server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Pattern == "" {
-		writeError(w, http.StatusBadRequest, "bad_request", "pattern 不能为空")
+		api.Error(w, http.StatusBadRequest, "bad_request", "pattern 不能为空")
 		return
 	}
 	req.Limit = clamp(req.Limit, 1, searchMaxLimit, 100)
@@ -248,10 +250,10 @@ func (s *server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	result, err := searchFiles(ctx, root, req)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "search_failed", err.Error())
+		api.Error(w, http.StatusBadRequest, "search_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, result)
+	api.JSON(w, http.StatusOK, result)
 }
 
 func searchFiles(ctx context.Context, root string, req searchRequest) (searchResult, error) {
@@ -455,13 +457,13 @@ func trimLine(text string) string {
 func utf8RuneStart(b byte) bool { return b&0xC0 != 0x80 }
 
 func searchRoot(w http.ResponseWriter, raw string) (string, bool) {
-	root, err := requireAbsPath(raw)
+	root, err := api.RequireAbsPath(raw)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_path", err.Error())
+		api.Error(w, http.StatusBadRequest, "bad_path", err.Error())
 		return "", false
 	}
 	if info, err := os.Stat(root); err != nil || !info.IsDir() {
-		writeError(w, http.StatusNotFound, "not_found", fmt.Sprintf("Path not found: %s", root))
+		api.Error(w, http.StatusNotFound, "not_found", fmt.Sprintf("Path not found: %s", root))
 		return "", false
 	}
 	return root, true

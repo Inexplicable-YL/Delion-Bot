@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/Inexplicable-YL/delion-bot/helper/internal/sse"
+
+	"github.com/Inexplicable-YL/delion-bot/helper/internal/api"
 )
 
 const (
@@ -415,7 +417,7 @@ func (s *server) handleTasks(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) createTask(w http.ResponseWriter, r *http.Request) {
 	var req taskRequest
-	if !decodeBody(w, r, &req) {
+	if !api.DecodeBody(w, r, &req) {
 		return
 	}
 	req.ID = strings.TrimSpace(req.ID)
@@ -429,7 +431,7 @@ func (s *server) createTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(req.Cwd) != "" {
-		path, err := requireAbsPath(req.Cwd)
+		path, err := api.RequireAbsPath(req.Cwd)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "bad_cwd", err.Error())
 			return
@@ -460,7 +462,7 @@ func (s *server) handleTaskAction(w http.ResponseWriter, r *http.Request) {
 	case action == "" && r.Method == http.MethodGet:
 		writeJSON(w, http.StatusOK, map[string]any{"task": t.snapshot()})
 	case action == "stream" && r.Method == http.MethodGet:
-		offset, err := queryInt(r, "offset", 0)
+		offset, err := api.QueryInt(r, "offset", 0)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 			return

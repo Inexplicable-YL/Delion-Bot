@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/Inexplicable-YL/delion-bot/helper/internal/sse"
+
+	"github.com/Inexplicable-YL/delion-bot/helper/internal/api"
 )
 
 const (
@@ -349,7 +351,7 @@ func (s *server) watchSet(w http.ResponseWriter, r *http.Request) {
 		ID    string   `json:"id"`
 		Paths []string `json:"paths"`
 	}
-	if !decodeBody(w, r, &req) {
+	if !api.DecodeBody(w, r, &req) {
 		return
 	}
 	id := strings.TrimSpace(req.ID)
@@ -364,7 +366,7 @@ func (s *server) watchSet(w http.ResponseWriter, r *http.Request) {
 	}
 	paths := make([]string, 0, len(req.Paths))
 	for _, raw := range req.Paths {
-		path, err := requireAbsPath(raw)
+		path, err := api.RequireAbsPath(raw)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 			return
