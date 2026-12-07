@@ -31,17 +31,6 @@ export class SandboxUnavailableError extends Error {
   }
 }
 
-export const SANDBOX_PREPARATION_FAILED = 'SANDBOX_PREPARATION_FAILED';
-
-export class SandboxPreparationError extends Error {
-  readonly code = SANDBOX_PREPARATION_FAILED;
-
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, options);
-    this.name = 'SandboxPreparationError';
-  }
-}
-
 export const SANDBOX_ESCALATION_ERROR_CODES = [
   'SANDBOX_ESCALATION_INVALID_ARGUMENT',
   'SANDBOX_ESCALATION_UNAVAILABLE',

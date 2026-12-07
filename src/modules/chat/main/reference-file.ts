@@ -1,6 +1,6 @@
 import { readFile, stat } from 'node:fs/promises';
 import { posix, resolve } from 'node:path';
-import { executionMode } from '../../../core/agent/sandbox/mode';
+import { fullAccess } from '../../../core/agent/sandbox/mode';
 import { readScopedReference, scopedReferencePath } from '../../../core/agent/sandbox/scoped-files';
 import { chatReferencePath, locateSessionFile } from '../../../core/agent/session/files';
 import { row, sessionCwd } from '../../../core/agent/session/store';
@@ -13,7 +13,7 @@ import { openInVsCode } from '../../workspace';
 function referenceFile(sessionId: string, path: string) {
   const meta = row(sessionId);
   const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
-  if (executionMode(meta) !== 'full')
+  if (!fullAccess(meta))
     return {
       path: scopedReferencePath(meta, path),
       target: remote?.target ?? null,

@@ -89,12 +89,7 @@ export function composePrompt(
   const { comments } = input;
   if (!userText && !images.length && !attachments.length && !comments.length)
     throw new Error('请输入内容或添加文件');
-  if (
-    mode !== 'full' &&
-    mode !== 'approval' &&
-    mode !== 'auto-approval' &&
-    attachments.some((attachment) => 'path' in attachment)
-  )
+  if (mode === 'plan' && attachments.some((attachment) => 'path' in attachment))
     throw new Error('当前权限支持图片和文本附件。请添加图片或粘贴文档文本。');
   if (
     attachments.some((attachment) => 'path' in attachment) &&
@@ -116,10 +111,7 @@ export function composePrompt(
       ...changeRequests.map(({ path }) => path),
     ]),
   ].map((key) => ({ key, title: key }));
-  const sessions =
-    mode === 'full' || mode === 'approval' || mode === 'auto-approval'
-      ? (input.sessions ?? [])
-      : [];
+  const sessions = mode === 'plan' ? [] : (input.sessions ?? []);
   const ordinaryChat = projectId === null;
   if (ordinaryChat)
     for (const { id, name } of imageMeta) saveChatUpload(session.id, name, readChatMediaBytes(id));

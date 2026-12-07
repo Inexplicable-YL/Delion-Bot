@@ -7,7 +7,7 @@ import {
   type ChangeSource,
 } from '../chat-files';
 import { projectTimeline } from '../project-history';
-import { executionMode } from '../sandbox/mode';
+import { fullAccess } from '../sandbox/mode';
 import { scopedReferencePath } from '../sandbox/scoped-files';
 import { resolveSessionFile } from '../session-path';
 import { isRemoteSession, row, sessionCwd, type SessionRow } from './store';
@@ -23,7 +23,7 @@ function sessionFilePath(sessionId: string, rawPath: string): string {
   if (isRemoteSession(meta)) throw new Error('远程项目的文件不在本机，请用远端方式打开');
   const chatPath = chatReferencePath(meta, rawPath);
   if (chatPath) return chatPath;
-  if (executionMode(meta) !== 'full') return scopedReferencePath(meta, rawPath);
+  if (!fullAccess(meta)) return scopedReferencePath(meta, rawPath);
   return resolveSessionFile(sessionCwd(meta.project_id, meta.cwd), rawPath);
 }
 

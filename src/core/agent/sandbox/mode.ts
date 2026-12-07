@@ -27,7 +27,7 @@ export interface SessionPolicy {
   cwd: string;
   directories: ScopedDirectory[];
   writableRoots: string[];
-  asksForCommands: boolean;
+  asksForApproval: boolean;
 }
 
 export function ownerRow(meta: SessionRow): SessionRow {
@@ -38,8 +38,10 @@ export function executionMode(meta: SessionRow): ExecutionMode {
   return readPermissionMode(ownerRow(meta).id);
 }
 
-export function resolvePolicy(meta: SessionRow): SessionPolicy {
-  const mode = executionMode(meta);
+export function resolvePolicy(
+  meta: SessionRow,
+  mode: ExecutionMode = executionMode(meta),
+): SessionPolicy {
   const owner = ownerRow(meta);
   const directories = scopedDirectories(meta);
   const cwd =
@@ -52,8 +54,12 @@ export function resolvePolicy(meta: SessionRow): SessionPolicy {
     cwd,
     directories,
     writableRoots: directories.map(({ host }) => host),
-    asksForCommands: mode === 'approval',
+    asksForApproval: mode === 'approval',
   };
+}
+
+export function fullAccess(meta: SessionRow): boolean {
+  return executionMode(meta) === 'full';
 }
 
 function covers(parent: string, child: string): boolean {

@@ -13,6 +13,7 @@ import {
   confine,
   escalationTarget,
   isDeniedOutput,
+  SANDBOX_UNAVAILABLE,
   SandboxEscalationError,
   type ConfinedCommand,
 } from './confine';
@@ -239,7 +240,7 @@ export function sandboxCommandTool(
             },
             true,
           );
-      } else if (policy.asksForCommands) {
+      } else if (policy.asksForApproval) {
         const approval = await hostPorts().desktop.approve?.({
           kind: 'command',
           session,
@@ -329,7 +330,7 @@ export function sandboxCommandTool(
             errorCode:
               error instanceof Error && 'code' in error
                 ? String((error as { code: unknown }).code)
-                : 'SANDBOX_UNAVAILABLE',
+                : SANDBOX_UNAVAILABLE,
           };
         }
         try {

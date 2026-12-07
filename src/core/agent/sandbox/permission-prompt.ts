@@ -24,7 +24,7 @@ const modeInstructions = {
   ],
   full: [
     'Mode: full access (完全访问).',
-    'Delion runs commands under the current OS or SSH account without a file sandbox or per-command approval. The file proxy still protects credential paths such as .env and Git internals. Keep reads, writes, and network actions within the user’s request.',
+    'Delion runs commands under the current OS or SSH account without a file sandbox or per-command approval. The file tools still protect credential paths such as .env and Git internals. Keep reads, writes, and network actions within the user’s request.',
   ],
 } satisfies Record<ExecutionMode, string[]>;
 
@@ -140,7 +140,7 @@ export function permissionPrompt(
             ? '- For public HTTP, use curl -fsSL URL for a GET or curl -sI URL for headers. Quote URLs with query strings. Use curl -G --data-urlencode "q=search term" URL to add a query parameter, or wget -qO- URL for a GET to stdout.'
             : '',
           remote
-            ? '- The scoped HTTP command forms run in local chats and local projects. For public pages in an SSH session, prefer the available web tools. Those requests originate from the application host.'
+            ? '- In an SSH session, command network requests originate from the project host. The available web tools originate from this application host.'
             : '',
           mode === 'plan'
             ? '- The file sandbox is read-only. Keep results on stdout; any attempt to write a file is refused by the operating system.'

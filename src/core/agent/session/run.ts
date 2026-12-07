@@ -57,7 +57,7 @@ import {
   THINKING_TIME,
 } from './projection';
 import { composePrompt } from './prompt';
-import { executionMode, resolvePolicy, type ExecutionMode } from '../sandbox/mode';
+import { fullAccess, resolvePolicy, type ExecutionMode } from '../sandbox/mode';
 import { approveTool } from '../sandbox/approve-tool';
 import {
   isRemoteSession,
@@ -614,7 +614,7 @@ async function runTurn(
   const startedAt = new Date().toISOString();
   let before: changes.DirectorySnapshot | null = null;
   let captureError: string | undefined;
-  const scoped = executionMode(meta) !== 'full';
+  const scoped = !fullAccess(meta);
   const chat = meta.project_id === null;
   try {
     if (entry.captureDisabled) captureError = '当前会话没有可访问的工作目录';

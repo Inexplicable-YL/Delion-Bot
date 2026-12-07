@@ -4,7 +4,7 @@ import { basename, posix, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { chatMediaPath, readChatMediaBytes, stageChatMedia } from '../../../core/agent/media';
-import { executionMode } from '../../../core/agent/sandbox/mode';
+import { fullAccess } from '../../../core/agent/sandbox/mode';
 import { readScopedReference } from '../../../core/agent/sandbox/scoped-files';
 import { row, sessionCwd } from '../../../core/agent/session/store';
 import { hostPorts } from '../../../core/ports';
@@ -99,11 +99,11 @@ async function readReplyImage(
   source: ReplyImageSource,
 ): Promise<{ name: string; bytes: Buffer }> {
   if ('url' in source) {
-    if (executionMode(row(sessionId)) !== 'full') throw new Error('当前权限无法获取外部图片');
+    if (!fullAccess(row(sessionId))) throw new Error('当前权限无法获取外部图片');
     return downloadImage(source.url);
   }
   const meta = row(sessionId);
-  if (executionMode(meta) !== 'full') {
+  if (!fullAccess(meta)) {
     if (!imageMimeOf(source.path)) throw new Error('不支持的图片格式');
     const result = await readScopedReference(meta, source.path, 'read');
     return { name: posix.basename(source.path), bytes: Buffer.from(result.data ?? '', 'base64') };
@@ -199,7 +199,7 @@ export async function replyImageResponse(_request: Request, url: URL): Promise<R
     'cache-control': 'no-cache',
     'x-content-type-options': 'nosniff',
   };
-  if (executionMode(row(sessionId)) !== 'full') {
+  if (!fullAccess(row(sessionId))) {
     const { bytes } = await readReplyImage(sessionId, { path });
     return new Response(new Uint8Array(bytes), { headers });
   }
