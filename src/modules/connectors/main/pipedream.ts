@@ -89,7 +89,6 @@ async function accessToken(value: Config) {
   return promise;
 }
 async function request(
-  value: Pick<Config, 'projectId'>,
   bearer: string,
   path: string,
   operation: string,
@@ -119,9 +118,7 @@ async function listAccounts(value: Pick<Config, 'projectId' | 'user'>, bearer: s
         data: z.array(listedAccount),
         page_info: z.object({ end_cursor: z.string().nullish() }),
       })
-      .parse(
-        await request(value, bearer, `connect/${value.projectId}/accounts?${query}`, '读取账户'),
-      );
+      .parse(await request(bearer, `connect/${value.projectId}/accounts?${query}`, '读取账户'));
     items.push(...page.data);
     cursor = page.data.length ? (page.page_info.end_cursor ?? null) : null;
   } while (cursor);
@@ -196,7 +193,6 @@ export async function connect(slug: z.infer<typeof toolkit>) {
     .object({ connect_link_url: z.url({ protocol: /^https$/ }) })
     .parse(
       await request(
-        value,
         (await accessToken(value)).value,
         `connect/${value.projectId}/tokens`,
         '生成授权链接',
@@ -213,7 +209,6 @@ export async function disconnect(id: string) {
   if (!(await listAccounts(value, bearer)).some((item) => item.id === id))
     throw new Error('未找到此账户。');
   await request(
-    value,
     bearer,
     `connect/${value.projectId}/accounts/${encodeURIComponent(id)}`,
     '断开账户',
