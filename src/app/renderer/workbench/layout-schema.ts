@@ -8,58 +8,23 @@ import {
 } from '../../../core/protocol/workbench';
 
 function normalizeGroup(group: GroupNode): GroupNode {
-  const tabs = group.tabs.filter((tab) => !/^review:[0-9a-f-]{36}:uncommitted$/.test(tab));
-  const pinned = [...new Set(group.pinned ?? [])].filter((tab) => tabs.includes(tab));
+  const pinned = [...new Set(group.pinned ?? [])].filter((tab) => group.tabs.includes(tab));
   const preview =
-    group.preview && tabs.includes(group.preview) && !pinned.includes(group.preview)
+    group.preview && group.tabs.includes(group.preview) && !pinned.includes(group.preview)
       ? group.preview
       : undefined;
   return {
     ...group,
-    tabs: [...pinned, ...tabs.filter((tab) => !pinned.includes(tab))],
-    active: group.active && !tabs.includes(group.active) ? (tabs[0] ?? null) : group.active,
+    tabs: [...pinned, ...group.tabs.filter((tab) => !pinned.includes(tab))],
+    active:
+      group.active && !group.tabs.includes(group.active) ? (group.tabs[0] ?? null) : group.active,
     pinned: pinned.length ? pinned : undefined,
     preview,
   };
 }
 
-function isLegacyTab(value: unknown): boolean {
-  return typeof value === 'string' && (value.startsWith('note:') || value.startsWith('preview:'));
-}
-
-function migratedTabId(value: unknown): unknown {
-  if (typeof value !== 'string') return value;
-  if (value.startsWith('note:')) return `document:${value.slice('note:'.length)}`;
-  if (value.startsWith('preview:')) return `document:${value.slice('preview:'.length)}`;
-  return value;
-}
-
-function migrateLayoutNode(node: unknown): unknown {
-  if (typeof node !== 'object' || node === null) return node;
-  const record = node as Record<string, unknown>;
-  if (Array.isArray(record.children))
-    return { ...record, children: record.children.map(migrateLayoutNode) };
-  const legacy = Array.isArray(record.tabs) && record.tabs.some(isLegacyTab);
-  const tabs = Array.isArray(record.tabs) ? record.tabs.map(migratedTabId) : record.tabs;
-  return {
-    ...record,
-    tabs: legacy ? [...new Set(tabs as unknown[])] : tabs,
-    ...(record.active === undefined ? {} : { active: migratedTabId(record.active) }),
-    ...(record.pinned === undefined
-      ? {}
-      : { pinned: (record.pinned as unknown[]).map(migratedTabId) }),
-    ...(record.preview === undefined ? {} : { preview: migratedTabId(record.preview) }),
-  };
-}
-
-function migrateLayout(value: unknown): unknown {
-  if (typeof value !== 'object' || value === null) return value;
-  const record = value as Record<string, unknown>;
-  return { ...record, root: migrateLayoutNode(record.root) };
-}
-
 export function parseWorkbenchLayout(value: unknown): WorkbenchLayout | null {
-  const parsed = workbenchLayoutSchema.safeParse(migrateLayout(value));
+  const parsed = workbenchLayoutSchema.safeParse(value);
   if (!parsed.success) return null;
   let root = parsed.data.root;
   for (const group of walkGroups(root))
