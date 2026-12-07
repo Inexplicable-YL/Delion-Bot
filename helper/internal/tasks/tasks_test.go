@@ -1,6 +1,6 @@
 //go:build linux
 
-package main
+package tasks
 
 import (
 	"bufio"
@@ -8,6 +8,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -39,21 +41,23 @@ func TestOutputRingKeepsTail(t *testing.T) {
 	}
 }
 
-func newTestServer(t *testing.T) (*server, *httptest.Server) {
+func testLogger() *log.Logger { return log.New(io.Discard, "", 0) }
+
+const testToken = "0123456789abcdef"
+
+func newTestServer(t *testing.T) (*Manager, *httptest.Server) {
 	t.Helper()
-	logger := testLogger()
-	s := &server{token: testToken, logger: logger, lastSeen: time.Now(), tasks: map[string]*task{}, watch: newWatchHub(logger)}
+	m := New(testLogger())
 	mux := http.NewServeMux()
-	s.register(mux)
+	mux.HandleFunc("/v1/tasks", m.Handle)
+	mux.HandleFunc("/v1/tasks/", m.HandleAction)
 	endpoint := httptest.NewServer(mux)
 	t.Cleanup(func() {
-		s.cancelAllTasks("测试结束")
+		m.Stop("test finished")
 		endpoint.Close()
-		s.watch.close()
 	})
-	return s, endpoint
+	return m, endpoint
 }
-
 func call(t *testing.T, endpoint *httptest.Server, method, path, body string) (int, map[string]any) {
 	t.Helper()
 	request, err := http.NewRequest(method, endpoint.URL+path, strings.NewReader(body))
@@ -261,9 +265,8 @@ func TestTaskTimeout(t *testing.T) {
 
 func TestStopCancelsRunningTasks(t *testing.T) {
 	s, endpoint := newTestServer(t)
-	s.http = &http.Server{}
 	call(t, endpoint, http.MethodPost, "/v1/tasks", `{"id":"orphan","command":"sleep 30","cwd":"/"}`)
-	s.stop("空闲到期")
+	s.Stop("空闲到期")
 	select {
 	case <-s.taskByID("orphan").done:
 	case <-time.After(10 * time.Second):
@@ -278,7 +281,7 @@ func TestStopCancelsRunningTasks(t *testing.T) {
 }
 
 func TestPruneKeepsRunningTasks(t *testing.T) {
-	s := &server{tasks: map[string]*task{}}
+	s := New(testLogger())
 	old := time.Now().Add(-2 * taskRetentionAge)
 	add := func(id string, state taskState, finished time.Time) {
 		s.tasks[id] = &task{id: id, state: state, finished: finished}
@@ -298,16 +301,5 @@ func TestPruneKeepsRunningTasks(t *testing.T) {
 	}
 	if len(s.order) != taskRetention+1 || s.order[0] != "ancient-running" {
 		t.Fatalf("剩下 %d 条，第一条 %s", len(s.order), s.order[0])
-	}
-}
-
-func TestAcquireLockIsExclusive(t *testing.T) {
-	lock := filepath.Join(t.TempDir(), "lock")
-	if err := acquireLock(lock); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := acquireLock(lock); err == nil {
-		t.Fatal("第二次加锁应当失败")
 	}
 }

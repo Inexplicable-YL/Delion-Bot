@@ -1,4 +1,4 @@
-package main
+package watch
 
 import (
 	"encoding/binary"
@@ -55,7 +55,7 @@ func splitInotifyEvents(buffer []byte) []inotifyEvent {
 	return events
 }
 
-type watchHub struct {
+type Hub struct {
 	logger *log.Logger
 	fanout *watchFanout
 
@@ -78,8 +78,8 @@ type watchedDir struct {
 	ids  map[string]bool
 }
 
-func newWatchHub(logger *log.Logger) *watchHub {
-	return &watchHub{
+func NewHub(logger *log.Logger) *Hub {
+	return &Hub{
 		logger: logger,
 		fanout: newWatchFanout(logger),
 		stop:   make(chan struct{}),
@@ -92,7 +92,7 @@ func newWatchHub(logger *log.Logger) *watchHub {
 	}
 }
 
-func (h *watchHub) set(id string, paths []string) (int, []string, error) {
+func (h *Hub) set(id string, paths []string) (int, []string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.stopped {
@@ -139,7 +139,7 @@ func (h *watchHub) set(id string, paths []string) (int, []string, error) {
 	return watching, skipped, nil
 }
 
-func (h *watchHub) forgetID(id string) {
+func (h *Hub) forgetID(id string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for path := range h.sets[id] {
@@ -149,7 +149,7 @@ func (h *watchHub) forgetID(id string) {
 	delete(h.batch.pending, id)
 }
 
-func (h *watchHub) attachLocked(id, path string) error {
+func (h *Hub) attachLocked(id, path string) error {
 	if dir := h.byPath[path]; dir != nil {
 		dir.ids[id] = true
 		h.sets[id][path] = true
@@ -167,7 +167,7 @@ func (h *watchHub) attachLocked(id, path string) error {
 	return nil
 }
 
-func (h *watchHub) releaseLocked(id, path string) {
+func (h *Hub) releaseLocked(id, path string) {
 	dir := h.byPath[path]
 	if dir == nil {
 		return
@@ -181,7 +181,7 @@ func (h *watchHub) releaseLocked(id, path string) {
 	}
 }
 
-func (h *watchHub) forgetLocked(dir *watchedDir) {
+func (h *Hub) forgetLocked(dir *watchedDir) {
 	h.dropLocked(dir)
 	if h.fd < 0 {
 		return
@@ -192,12 +192,12 @@ func (h *watchHub) forgetLocked(dir *watchedDir) {
 	}
 }
 
-func (h *watchHub) dropLocked(dir *watchedDir) {
+func (h *Hub) dropLocked(dir *watchedDir) {
 	delete(h.byWD, dir.wd)
 	delete(h.byPath, dir.path)
 }
 
-func (h *watchHub) ensureLocked() error {
+func (h *Hub) ensureLocked() error {
 	if h.fd >= 0 {
 		return nil
 	}
@@ -224,7 +224,7 @@ func (h *watchHub) ensureLocked() error {
 	return nil
 }
 
-func (h *watchHub) close() {
+func (h *Hub) Close() {
 	h.stopOnce.Do(func() {
 		h.mu.Lock()
 		h.stopped = true
@@ -233,7 +233,7 @@ func (h *watchHub) close() {
 	})
 }
 
-func (h *watchHub) inotifyLoop(fd, epfd int) {
+func (h *Hub) inotifyLoop(fd, epfd int) {
 	buffer := make([]byte, watchReadBuffer)
 	ready := make([]syscall.EpollEvent, 8)
 	for {
@@ -258,7 +258,7 @@ func (h *watchHub) inotifyLoop(fd, epfd int) {
 	}
 }
 
-func (h *watchHub) drain(fd int, buffer []byte) {
+func (h *Hub) drain(fd int, buffer []byte) {
 	for {
 		count, err := syscall.Read(fd, buffer)
 		if count > 0 {
@@ -280,7 +280,7 @@ func (h *watchHub) drain(fd int, buffer []byte) {
 	}
 }
 
-func (h *watchHub) closeFDs(fd, epfd int) {
+func (h *Hub) closeFDs(fd, epfd int) {
 	h.mu.Lock()
 	if h.fd == fd {
 		h.fd, h.epfd = -1, -1
@@ -290,7 +290,7 @@ func (h *watchHub) closeFDs(fd, epfd int) {
 	syscall.Close(fd)
 }
 
-func (h *watchHub) handleEvent(event inotifyEvent) {
+func (h *Hub) handleEvent(event inotifyEvent) {
 	if event.wd < 0 || event.mask&syscall.IN_Q_OVERFLOW != 0 {
 		h.mu.Lock()
 		h.batch.overflow()
@@ -317,7 +317,7 @@ func (h *watchHub) handleEvent(event inotifyEvent) {
 	}
 }
 
-func (h *watchHub) mergeLoop() {
+func (h *Hub) mergeLoop() {
 	ticker := time.NewTicker(watchMergeWindow)
 	defer ticker.Stop()
 	for {
@@ -333,20 +333,20 @@ func (h *watchHub) mergeLoop() {
 	}
 }
 
-func (s *server) handleWatch(w http.ResponseWriter, r *http.Request) {
+func (h *Hub) Handle(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodPost:
-		s.watchSet(w, r)
+		h.watchSet(w, r)
 	case http.MethodDelete:
-		s.watchForget(w, r)
+		h.watchForget(w, r)
 	case http.MethodGet:
-		s.watchStream(w, r)
+		h.watchStream(w, r)
 	default:
-		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "只支持 POST/DELETE/GET")
+		api.Error(w, http.StatusMethodNotAllowed, "method_not_allowed", "只支持 POST/DELETE/GET")
 	}
 }
 
-func (s *server) watchSet(w http.ResponseWriter, r *http.Request) {
+func (h *Hub) watchSet(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID    string   `json:"id"`
 		Paths []string `json:"paths"`
@@ -356,40 +356,40 @@ func (s *server) watchSet(w http.ResponseWriter, r *http.Request) {
 	}
 	id := strings.TrimSpace(req.ID)
 	if len(id) == 0 || len(id) > watchMaxIDLength {
-		writeError(w, http.StatusBadRequest, "bad_request",
+		api.Error(w, http.StatusBadRequest, "bad_request",
 			fmt.Sprintf("id 长度需要在 1 到 %d 之间", watchMaxIDLength))
 		return
 	}
 	if len(req.Paths) > watchMaxPaths {
-		writeError(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("一次最多 %d 个路径", watchMaxPaths))
+		api.Error(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("一次最多 %d 个路径", watchMaxPaths))
 		return
 	}
 	paths := make([]string, 0, len(req.Paths))
 	for _, raw := range req.Paths {
 		path, err := api.RequireAbsPath(raw)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+			api.Error(w, http.StatusBadRequest, "bad_request", err.Error())
 			return
 		}
 		paths = append(paths, path)
 	}
-	watching, skipped, err := s.watch.set(id, paths)
+	watching, skipped, err := h.set(id, paths)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "watch_failed", err.Error())
+		api.Error(w, http.StatusInternalServerError, "watch_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"watching": watching, "skipped": skipped})
+	api.JSON(w, http.StatusOK, map[string]any{"watching": watching, "skipped": skipped})
 }
 
-func (s *server) watchForget(w http.ResponseWriter, r *http.Request) {
-	s.watch.forgetID(strings.TrimSpace(r.URL.Query().Get("id")))
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+func (h *Hub) watchForget(w http.ResponseWriter, r *http.Request) {
+	h.forgetID(strings.TrimSpace(r.URL.Query().Get("id")))
+	api.JSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-func (s *server) watchStream(w http.ResponseWriter, r *http.Request) {
+func (h *Hub) watchStream(w http.ResponseWriter, r *http.Request) {
 
-	sub := s.watch.fanout.subscribe()
-	defer s.watch.fanout.unsubscribe(sub)
+	sub := h.fanout.subscribe()
+	defer h.fanout.unsubscribe(sub)
 
 	stream := sse.Open(w)
 	if stream == nil {

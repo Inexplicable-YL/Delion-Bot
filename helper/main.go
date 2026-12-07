@@ -23,6 +23,8 @@ import (
 	"github.com/Inexplicable-YL/delion-bot/helper/internal/ports"
 	"github.com/Inexplicable-YL/delion-bot/helper/internal/sandbox"
 	"github.com/Inexplicable-YL/delion-bot/helper/internal/search"
+	"github.com/Inexplicable-YL/delion-bot/helper/internal/tasks"
+	"github.com/Inexplicable-YL/delion-bot/helper/internal/watch"
 )
 
 const (
@@ -39,13 +41,12 @@ type server struct {
 	http   *http.Server
 	bound  int
 
-	watch *watchHub
+	watch *watch.Hub
+	tasks *tasks.Manager
 
 	mu       sync.Mutex
 	lastSeen time.Time
-	tasks    map[string]*task
-	order    []string
-	stopping bool
+	stopped  bool
 }
 
 func (s *server) touch() {
@@ -64,7 +65,7 @@ func (s *server) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if subtle.ConstantTimeCompare([]byte(got), []byte(s.token)) != 1 {
-			writeError(w, http.StatusUnauthorized, "unauthorized", "缺少或错误的 token")
+			api.Error(w, http.StatusUnauthorized, "unauthorized", "缺少或错误的 token")
 			return
 		}
 		s.touch()
@@ -81,19 +82,19 @@ func (s *server) register(mux *http.ServeMux) {
 	mux.HandleFunc("/v1/fs/write", s.auth(files.HandleWrite))
 	mux.HandleFunc("POST /v1/fs/scoped", s.auth(files.HandleScoped))
 	mux.HandleFunc("POST /v1/commands/confined", s.auth(sandbox.HandleConfinedCommand))
-	mux.HandleFunc("/v1/watch", s.auth(s.handleWatch))
+	mux.HandleFunc("/v1/watch", s.auth(s.watch.Handle))
 	mux.HandleFunc("/v1/ports", s.auth(func(w http.ResponseWriter, r *http.Request) {
 		ports.Handle(w, r, s.bound)
 	}))
 	mux.HandleFunc("/v1/fs/glob", s.auth(search.HandleGlob))
 	mux.HandleFunc("/v1/fs/search", s.auth(search.HandleSearch))
-	mux.HandleFunc("/v1/tasks", s.auth(s.handleTasks))
-	mux.HandleFunc("/v1/tasks/", s.auth(s.handleTaskAction))
+	mux.HandleFunc("/v1/tasks", s.auth(s.tasks.Handle))
+	mux.HandleFunc("/v1/tasks/", s.auth(s.tasks.HandleAction))
 }
 
 func (s *server) handleHello(w http.ResponseWriter, r *http.Request) {
 	home, _ := os.UserHomeDir()
-	writeJSON(w, http.StatusOK, map[string]any{
+	api.JSON(w, http.StatusOK, map[string]any{
 		"protocol":      protocolVersion,
 		"helperVersion": helperVersion,
 		"home":          home,
@@ -101,21 +102,21 @@ func (s *server) handleHello(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	api.JSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (s *server) stop(reason string) {
 	s.mu.Lock()
-	if s.stopping {
+	if s.stopped {
 		s.mu.Unlock()
 		return
 	}
-	s.stopping = true
+	s.stopped = true
 	s.mu.Unlock()
 
 	s.logger.Printf("退出：%s", reason)
-	s.cancelAllTasks("服务退出")
-	s.watch.close()
+	s.tasks.Stop("服务退出")
+	s.watch.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	if err := s.http.Shutdown(ctx); err != nil {
@@ -172,8 +173,8 @@ func main() {
 		logger:   logger,
 		bound:    bound,
 		lastSeen: time.Now(),
-		tasks:    map[string]*task{},
-		watch:    newWatchHub(logger),
+		tasks:    tasks.New(logger),
+		watch:    watch.NewHub(logger),
 	}
 	mux := http.NewServeMux()
 	s.register(mux)
@@ -243,12 +244,4 @@ func readToken(path string) (string, error) {
 		return "", fmt.Errorf("token 至少 %d 字节", minTokenLength)
 	}
 	return token, nil
-}
-
-func writeJSON(w http.ResponseWriter, status int, value any) {
-	api.JSON(w, status, value)
-}
-
-func writeError(w http.ResponseWriter, status int, code, message string) {
-	api.Error(w, status, code, message)
 }

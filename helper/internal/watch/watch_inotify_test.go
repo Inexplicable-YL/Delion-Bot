@@ -1,6 +1,6 @@
 //go:build linux
 
-package main
+package watch
 
 import (
 	"bufio"
@@ -43,8 +43,8 @@ func drainEvents(sub *watchSubscriber) {
 func TestWatchHubRealInotify(t *testing.T) {
 	dir := t.TempDir()
 	missing := filepath.Join(dir, "nope")
-	hub := newWatchHub(testLogger())
-	defer hub.close()
+	hub := NewHub(testLogger())
+	defer hub.Close()
 	sub := hub.fanout.subscribe()
 	defer hub.fanout.unsubscribe(sub)
 
@@ -142,9 +142,9 @@ func TestWatchHubRealInotify(t *testing.T) {
 func TestWatchHTTPStream(t *testing.T) {
 	dir := t.TempDir()
 	logger := testLogger()
-	s := &server{token: testToken, logger: logger, lastSeen: time.Now(), tasks: map[string]*task{}, watch: newWatchHub(logger)}
+	h := NewHub(logger)
 	mux := http.NewServeMux()
-	s.register(mux)
+	mux.HandleFunc("/v1/watch", h.Handle)
 	endpoint := httptest.NewServer(mux)
 	defer endpoint.Close()
 
@@ -227,9 +227,9 @@ func TestWatchHTTPStream(t *testing.T) {
 	stream.Body.Close()
 	deadline := time.Now().Add(3 * time.Second)
 	for {
-		s.watch.fanout.mu.Lock()
-		subscribers := len(s.watch.fanout.subs)
-		s.watch.fanout.mu.Unlock()
+		h.fanout.mu.Lock()
+		subscribers := len(h.fanout.subs)
+		h.fanout.mu.Unlock()
 		if subscribers == 0 {
 			break
 		}

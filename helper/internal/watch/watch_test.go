@@ -1,4 +1,4 @@
-package main
+package watch
 
 import (
 	"encoding/binary"
@@ -213,8 +213,8 @@ func TestWatchFanoutSlowSubscriber(t *testing.T) {
 }
 
 func TestWatchHubHandleEvent(t *testing.T) {
-	hub := newWatchHub(testLogger())
-	defer hub.close()
+	hub := NewHub(testLogger())
+	defer hub.Close()
 	dir := &watchedDir{wd: 5, path: "/data/project", ids: map[string]bool{"a": true, "b": true}}
 	hub.byWD[dir.wd] = dir
 	hub.byPath[dir.path] = dir
@@ -239,8 +239,8 @@ func TestWatchHubHandleEvent(t *testing.T) {
 }
 
 func TestWatchSetValidation(t *testing.T) {
-	s := &server{token: "0123456789abcdef", logger: testLogger(), watch: newWatchHub(testLogger())}
-	defer s.watch.close()
+	h := NewHub(testLogger())
+	defer h.Close()
 
 	var manyPaths strings.Builder
 	manyPaths.WriteString(`{"id":"a","paths":[`)
@@ -264,7 +264,7 @@ func TestWatchSetValidation(t *testing.T) {
 	}
 	for _, c := range cases {
 		recorder := httptest.NewRecorder()
-		s.handleWatch(recorder, httptest.NewRequest(http.MethodPost, "/v1/watch", strings.NewReader(c.body)))
+		h.Handle(recorder, httptest.NewRequest(http.MethodPost, "/v1/watch", strings.NewReader(c.body)))
 		if recorder.Code != http.StatusBadRequest {
 			t.Errorf("%s：状态码 %d，想要 400（%s）", c.name, recorder.Code, recorder.Body.String())
 			continue
@@ -280,17 +280,17 @@ func TestWatchSetValidation(t *testing.T) {
 	}
 
 	recorder := httptest.NewRecorder()
-	s.handleWatch(recorder, httptest.NewRequest(http.MethodPut, "/v1/watch", nil))
+	h.Handle(recorder, httptest.NewRequest(http.MethodPut, "/v1/watch", nil))
 	if recorder.Code != http.StatusMethodNotAllowed {
 		t.Errorf("PUT 的状态码 %d，想要 405", recorder.Code)
 	}
 
 	recorder = httptest.NewRecorder()
-	s.handleWatch(recorder, httptest.NewRequest(http.MethodDelete, "/v1/watch?id=nobody", nil))
+	h.Handle(recorder, httptest.NewRequest(http.MethodDelete, "/v1/watch?id=nobody", nil))
 	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"ok":true`) {
 		t.Errorf("DELETE 未知 id 应该是 200 且 ok=true：%d %s", recorder.Code, recorder.Body.String())
 	}
-	if s.watch.fd >= 0 {
+	if h.fd >= 0 {
 		t.Errorf("没人 watch 不该建 inotify fd")
 	}
 }

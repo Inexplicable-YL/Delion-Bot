@@ -1,9 +1,10 @@
-package main
+package tasks
 
 import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"os/exec"
@@ -13,9 +14,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Inexplicable-YL/delion-bot/helper/internal/sse"
-
 	"github.com/Inexplicable-YL/delion-bot/helper/internal/api"
+	"github.com/Inexplicable-YL/delion-bot/helper/internal/sse"
 )
 
 const (
@@ -247,13 +247,25 @@ type taskRequest struct {
 	Env       []string `json:"env"`
 }
 
-func (s *server) startTask(req taskRequest) (*task, bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if existing, ok := s.tasks[req.ID]; ok {
+type Manager struct {
+	logger   *log.Logger
+	mu       sync.Mutex
+	tasks    map[string]*task
+	order    []string
+	stopping bool
+}
+
+func New(logger *log.Logger) *Manager {
+	return &Manager{logger: logger, tasks: map[string]*task{}}
+}
+
+func (m *Manager) startTask(req taskRequest) (*task, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if existing, ok := m.tasks[req.ID]; ok {
 		return existing, false, nil
 	}
-	if s.stopping {
+	if m.stopping {
 		return nil, false, errors.New("helper 正在退出")
 	}
 
@@ -292,9 +304,9 @@ func (s *server) startTask(req taskRequest) (*task, bool, error) {
 		awaiting: &awaiting,
 		drained:  make(chan struct{}),
 	}
-	s.tasks[t.id] = t
-	s.order = append(s.order, t.id)
-	s.pruneTasksLocked()
+	m.tasks[t.id] = t
+	m.order = append(m.order, t.id)
+	m.pruneTasksLocked()
 
 	go func() {
 		t.pump(reader)
@@ -320,19 +332,19 @@ func (s *server) startTask(req taskRequest) (*task, bool, error) {
 	return t, true, nil
 }
 
-func (s *server) pruneTasksLocked() {
+func (m *Manager) pruneTasksLocked() {
 	cutoff := time.Now().Add(-taskRetentionAge)
-	kept := make([]string, 0, len(s.order))
+	kept := make([]string, 0, len(m.order))
 	settled := 0
-	for i := len(s.order) - 1; i >= 0; i-- {
-		t := s.tasks[s.order[i]]
+	for i := len(m.order) - 1; i >= 0; i-- {
+		t := m.tasks[m.order[i]]
 		t.mu.Lock()
 		ended, finished := t.state != stateRunning, t.finished
 		t.mu.Unlock()
 		if ended {
 			settled++
 			if settled > taskRetention || finished.Before(cutoff) {
-				delete(s.tasks, t.id)
+				delete(m.tasks, t.id)
 				continue
 			}
 		}
@@ -342,27 +354,28 @@ func (s *server) pruneTasksLocked() {
 	for i, j := 0, len(kept)-1; i < j; i, j = i+1, j-1 {
 		kept[i], kept[j] = kept[j], kept[i]
 	}
-	s.order = kept
+	m.order = kept
 }
 
-func (s *server) taskByID(id string) *task {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.tasks[id]
+func (m *Manager) taskByID(id string) *task {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.tasks[id]
 }
 
-func (s *server) cancelAllTasks(reason string) {
-	s.mu.Lock()
-	tasks := make([]*task, 0, len(s.tasks))
-	for _, t := range s.tasks {
+func (m *Manager) Stop(reason string) {
+	m.mu.Lock()
+	m.stopping = true
+	tasks := make([]*task, 0, len(m.tasks))
+	for _, t := range m.tasks {
 		tasks = append(tasks, t)
 	}
-	s.mu.Unlock()
+	m.mu.Unlock()
 	for _, t := range tasks {
 		if !t.running() {
 			continue
 		}
-		s.logger.Printf("终止任务 %s（%s）", t.id, reason)
+		m.logger.Printf("终止任务 %s（%s）", t.id, reason)
 		t.cancel(stateCancelled)
 	}
 }
@@ -397,82 +410,82 @@ func exitStatus(err error) (int, string) {
 	return 1, ""
 }
 
-func (s *server) handleTasks(w http.ResponseWriter, r *http.Request) {
+func (m *Manager) Handle(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		s.mu.Lock()
-		views := make([]taskView, 0, len(s.order))
-		for _, id := range s.order {
-			views = append(views, s.tasks[id].snapshot())
+		m.mu.Lock()
+		views := make([]taskView, 0, len(m.order))
+		for _, id := range m.order {
+			views = append(views, m.tasks[id].snapshot())
 		}
-		s.mu.Unlock()
+		m.mu.Unlock()
 		sort.SliceStable(views, func(i, j int) bool { return views[i].StartedAt < views[j].StartedAt })
-		writeJSON(w, http.StatusOK, map[string]any{"tasks": views})
+		api.JSON(w, http.StatusOK, map[string]any{"tasks": views})
 	case http.MethodPost:
-		s.createTask(w, r)
+		m.createTask(w, r)
 	default:
-		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "只支持 GET/POST")
+		api.Error(w, http.StatusMethodNotAllowed, "method_not_allowed", "只支持 GET/POST")
 	}
 }
 
-func (s *server) createTask(w http.ResponseWriter, r *http.Request) {
+func (m *Manager) createTask(w http.ResponseWriter, r *http.Request) {
 	var req taskRequest
 	if !api.DecodeBody(w, r, &req) {
 		return
 	}
 	req.ID = strings.TrimSpace(req.ID)
 	if req.ID == "" || len(req.ID) > taskMaxIDLength || strings.ContainsAny(req.ID, "/?#") {
-		writeError(w, http.StatusBadRequest, "bad_request",
+		api.Error(w, http.StatusBadRequest, "bad_request",
 			fmt.Sprintf("id 长度需要在 1 到 %d 之间，且不含 / ? #", taskMaxIDLength))
 		return
 	}
 	if strings.TrimSpace(req.Command) == "" {
-		writeError(w, http.StatusBadRequest, "bad_request", "command 不能为空")
+		api.Error(w, http.StatusBadRequest, "bad_request", "command 不能为空")
 		return
 	}
 	if strings.TrimSpace(req.Cwd) != "" {
 		path, err := api.RequireAbsPath(req.Cwd)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, "bad_cwd", err.Error())
+			api.Error(w, http.StatusBadRequest, "bad_cwd", err.Error())
 			return
 		}
 		if info, err := os.Stat(path); err != nil || !info.IsDir() {
-			writeError(w, http.StatusBadRequest, "bad_cwd", fmt.Sprintf("工作目录不可用：%s", path))
+			api.Error(w, http.StatusBadRequest, "bad_cwd", fmt.Sprintf("工作目录不可用：%s", path))
 			return
 		}
 		req.Cwd = path
 	}
-	t, created, err := s.startTask(req)
+	t, created, err := m.startTask(req)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "start_failed", err.Error())
+		api.Error(w, http.StatusBadRequest, "start_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"task": t.snapshot(), "created": created})
+	api.JSON(w, http.StatusOK, map[string]any{"task": t.snapshot(), "created": created})
 }
 
-func (s *server) handleTaskAction(w http.ResponseWriter, r *http.Request) {
+func (m *Manager) HandleAction(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/v1/tasks/")
 	id, action, _ := strings.Cut(rest, "/")
-	t := s.taskByID(id)
+	t := m.taskByID(id)
 	if t == nil {
-		writeError(w, http.StatusNotFound, "not_found", "任务不存在或已过期")
+		api.Error(w, http.StatusNotFound, "not_found", "任务不存在或已过期")
 		return
 	}
 	switch {
 	case action == "" && r.Method == http.MethodGet:
-		writeJSON(w, http.StatusOK, map[string]any{"task": t.snapshot()})
+		api.JSON(w, http.StatusOK, map[string]any{"task": t.snapshot()})
 	case action == "stream" && r.Method == http.MethodGet:
 		offset, err := api.QueryInt(r, "offset", 0)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+			api.Error(w, http.StatusBadRequest, "bad_request", err.Error())
 			return
 		}
 		t.stream(w, r, offset)
 	case action == "cancel" && r.Method == http.MethodPost:
 		t.cancel(stateCancelled)
-		writeJSON(w, http.StatusOK, map[string]any{"task": t.snapshot()})
+		api.JSON(w, http.StatusOK, map[string]any{"task": t.snapshot()})
 	default:
-		writeError(w, http.StatusNotFound, "not_found", "未知的任务子路径")
+		api.Error(w, http.StatusNotFound, "not_found", "未知的任务子路径")
 	}
 }
 
