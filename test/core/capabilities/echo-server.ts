@@ -36,6 +36,15 @@ const TOOLS = [
     description: '应答后退出进程',
     inputSchema: { type: 'object', properties: {} },
   },
+  {
+    name: 'env',
+    description: '读取指定环境变量',
+    inputSchema: {
+      type: 'object',
+      properties: { names: { type: 'array', items: { type: 'string' } } },
+      required: ['names'],
+    },
+  },
 ];
 
 function write(message: JsonRpcResponse) {
@@ -86,6 +95,24 @@ function handle(message: JsonRpcRequest) {
         result: { content: [{ type: 'text', text: 'bye' }] },
       });
       setTimeout(() => process.exit(0), 20);
+    } else if (name === 'env') {
+      const names = (args.names as string[] | undefined) ?? [];
+      write({
+        jsonrpc: '2.0',
+        id: message.id,
+        result: {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify(
+                Object.fromEntries(
+                  names.map((variable) => [variable, process.env[variable] ?? null]),
+                ),
+              ),
+            },
+          ],
+        },
+      });
     } else {
       write({
         jsonrpc: '2.0',

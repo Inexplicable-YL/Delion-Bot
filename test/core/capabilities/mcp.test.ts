@@ -67,7 +67,7 @@ describe('MCP 连接与工具发现', () => {
       name: 'echo-srv',
       enabled: true,
       status: 'connected',
-      toolCount: 3,
+      toolCount: 4,
       error: null,
     });
     const definitions = await mcpToolDefinitions();
@@ -75,6 +75,7 @@ describe('MCP 连接与工具发现', () => {
     expect(definitions.map(({ function: fn }) => fn.name).sort()).toEqual([
       'mcp_echo_srv_die',
       'mcp_echo_srv_echo',
+      'mcp_echo_srv_env',
       'mcp_echo_srv_fail',
     ]);
     const echo = definitions.find(({ function: fn }) => fn.name === 'mcp_echo_srv_echo')!;
@@ -95,6 +96,23 @@ describe('MCP 连接与工具发现', () => {
     });
   }, 20000);
 
+  it('stdio 服务器不继承应用环境中的密钥变量，配置的环境变量优先', async () => {
+    process.env.DELION_TEST_WEBHOOK_TOKEN = 'ambient';
+    try {
+      await addMcpServer({ ...echoConfig, env: { DELION_TEST_VISIBLE: 'configured' } });
+      const result = await executeMcpTool('mcp_echo_srv_env', {
+        names: ['DELION_TEST_WEBHOOK_TOKEN', 'DELION_TEST_VISIBLE', 'PATH'],
+      });
+      expect(JSON.parse((result as { result: { text: string } }).result.text)).toEqual({
+        DELION_TEST_WEBHOOK_TOKEN: null,
+        DELION_TEST_VISIBLE: 'configured',
+        PATH: expect.any(String),
+      });
+    } finally {
+      delete process.env.DELION_TEST_WEBHOOK_TOKEN;
+    }
+  }, 20000);
+
   it('服务器进程退出：断连标 error、工具集清空，refresh 恢复', async () => {
     const [view] = await addMcpServer(echoConfig);
     await expect(executeMcpTool('mcp_echo_srv_die', {})).resolves.toMatchObject({ ok: true });
@@ -109,7 +127,7 @@ describe('MCP 连接与工具发现', () => {
       error: { code: 'NOT_CONFIGURED', message: expect.stringContaining('当前不可用') },
     });
     const refreshed = await refreshMcpServer(view!.id);
-    expect(refreshed[0]).toMatchObject({ status: 'connected', toolCount: 3, error: null });
+    expect(refreshed[0]).toMatchObject({ status: 'connected', toolCount: 4, error: null });
   }, 20000);
 
   it('MCP 的底层请求采用调用方预算，不再固定两分钟', async () => {
@@ -161,7 +179,7 @@ describe('MCP 连接与工具发现', () => {
     await addMcpServer({ ...echoConfig, name: 'a', env: { DELION_TOOL_NAME: 'b_echo' } });
     const views = await addMcpServer({ ...echoConfig, name: 'a-b' });
     expect(views.find((view) => view.name === 'a-b')!.error).toContain('已跳过');
-    expect(await mcpToolDefinitions()).toHaveLength(5);
+    expect(await mcpToolDefinitions()).toHaveLength(7);
     await expect(executeMcpTool('mcp_a_b_echo', { message: '你好' })).resolves.toMatchObject({
       ok: true,
       result: { text: 'echo:你好' },
@@ -192,7 +210,7 @@ describe('MCP 配置管理与持久化', () => {
       error: { code: 'NOT_CONFIGURED', message: expect.stringContaining('echo-srv') },
     });
     const enabled = await updateMcpServer(created!.id, { enabled: true });
-    expect(enabled[0]).toMatchObject({ status: 'connected', toolCount: 3 });
+    expect(enabled[0]).toMatchObject({ status: 'connected', toolCount: 4 });
     expect((await mcpToolDefinitions())[0]?.approvalKey).toBe(tool?.approvalKey);
     await updateMcpServer(created!.id, { env: { TEST_CONFIG: 'replacement' } });
     expect((await mcpToolDefinitions())[0]?.approvalKey).not.toBe(tool?.approvalKey);

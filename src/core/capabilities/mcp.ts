@@ -138,13 +138,23 @@ function stderrTail(sdk: McpSdk, transport: McpTransport): string {
   return tail ? `（服务器输出：${tail.slice(-STDERR_TAIL_CHARS)}）` : '';
 }
 
+const credentialVariable = /KEY|PASSWORD|SECRET|TOKEN/i;
+
+function scrubbedEnvironment(configured: Record<string, string>): Record<string, string> {
+  const environment: Record<string, string> = {};
+  for (const [name, value] of Object.entries(process.env))
+    if (value !== undefined && !credentialVariable.test(name)) environment[name] = value;
+  return { ...environment, ...configured };
+}
+
 function createTransport(sdk: McpSdk, config: McpServerConfig): McpTransport {
   if (config.transport === 'http')
     return new sdk.StreamableHttpTransport({ url: config.url, headers: { ...config.headers } });
   return new sdk.StdioTransport({
     command: config.command,
     args: config.args,
-    env: { ...config.env },
+    env: scrubbedEnvironment(config.env),
+    inheritEnv: false,
   });
 }
 
