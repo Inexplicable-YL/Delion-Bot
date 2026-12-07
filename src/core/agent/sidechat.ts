@@ -22,7 +22,7 @@ import {
   withoutToolImages,
 } from './session/projection';
 import { composePrompt } from './session/prompt';
-import { launchPlan } from './sandbox/mode';
+import { resolvePolicy } from './sandbox/mode';
 import { adoptSessionFile, readySelection, row } from './session/store';
 import { emit } from '../ports';
 
@@ -137,8 +137,8 @@ async function sidechatSource(id: string) {
       )
     : -1;
   if (asking >= 0) branch = branch.slice(0, asking);
-  const plan = launchPlan(meta);
-  return { meta, cwd: plan.hostCwd, selection, branch };
+  const cwd = resolvePolicy(meta).cwd;
+  return { meta, cwd, selection, branch };
 }
 
 async function createSide(parentId: string): Promise<Side> {

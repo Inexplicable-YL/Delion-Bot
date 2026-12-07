@@ -57,7 +57,7 @@ describe('远程会话接线', () => {
       selection: { provider, model: 'test-model', effort: null },
       appendSystemPrompt: [],
       restricted: true,
-      customTools: [...files, sandboxCommandTool(meta, files, 'full')!],
+      customTools: [...files, sandboxCommandTool(meta)!],
       shellPath: 'C:\\Program Files\\Git\\bin\\bash.exe',
       skillPaths: [],
       globalSkillDirs: [],

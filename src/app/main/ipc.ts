@@ -15,7 +15,12 @@ export function registerModuleIpc(modules: ModuleDefinition[]): void {
         checkWorkspaceSender(event);
         if (
           ipc.contract.namespace === 'chat' &&
-          (name === 'permissionRequests' || name === 'decidePermissionRequest') &&
+          [
+            'permissionRequests',
+            'permissionGrants',
+            'decidePermissionRequest',
+            'revokePermissionGrant',
+          ].includes(name) &&
           workspaceWindow()?.webContents !== event.sender
         )
           throw new Error('请在聊天中操作权限审批');

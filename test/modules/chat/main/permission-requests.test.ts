@@ -4,8 +4,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { provideTestHostPorts } from '../../../core/host-mock';
 import {
   decidePermissionRequest,
+  permissionGrants,
   permissionRequests,
   requestChatPermission,
+  revokePermissionGrant,
 } from '../../../../src/modules/chat/main/permission-requests';
 
 let db: Database.Database;
@@ -81,7 +83,7 @@ describe('审批请求', () => {
     cancellation.abort();
     expect(permissionRequests(sessionId)).toEqual([]);
     expect(decidePermissionRequest({ sessionId, id: request!.id, decision: 'once' })).toBe(false);
-    await expect(requested).resolves.toEqual({ approved: false });
+    await expect(requested).resolves.toEqual({ approved: false, reason: 'cancelled' });
     expect(db.prepare('SELECT capability, decision FROM permission_decisions').get()).toEqual({
       capability: 'tool',
       decision: 'cancelled',
@@ -93,7 +95,11 @@ describe('审批请求', () => {
     const requested = ask(sessionId, ['command:grep']);
     const [request] = permissionRequests(sessionId);
     decidePermissionRequest({ sessionId, id: request!.id, decision: 'deny', note: '改用 sed' });
-    await expect(requested).resolves.toEqual({ approved: false, note: '改用 sed' });
+    await expect(requested).resolves.toEqual({
+      approved: false,
+      reason: 'rejected',
+      note: '改用 sed',
+    });
     const logged = db
       .prepare('SELECT * FROM permission_decisions WHERE request_id = ?')
       .get(request!.id);
@@ -140,7 +146,7 @@ describe('始终允许', () => {
     expect(permissionRequests(sibling)).toHaveLength(1);
     const [remaining] = permissionRequests(sibling);
     decidePermissionRequest({ sessionId: sibling, id: remaining!.id, decision: 'deny' });
-    await expect(childDirectory).resolves.toEqual({ approved: false });
+    await expect(childDirectory).resolves.toEqual({ approved: false, reason: 'rejected' });
     const log = db
       .prepare(
         "SELECT decision, grant_fingerprints FROM permission_decisions WHERE decision IN ('directory', 'grant') ORDER BY rowid",
@@ -207,10 +213,24 @@ describe('始终允许', () => {
     const [remaining] = permissionRequests(sibling);
     expect(remaining).toBeDefined();
     decidePermissionRequest({ sessionId: sibling, id: remaining!.id, decision: 'deny' });
-    await expect(differentFile).resolves.toEqual({ approved: false });
+    await expect(differentFile).resolves.toEqual({ approved: false, reason: 'rejected' });
 
     const other = session(randomUUID());
     void ask(other, ['file:/project/a.txt:write'], 'file');
     expect(permissionRequests(other)).toHaveLength(1);
+  });
+
+  it('保存的授权可以列出并撤销', async () => {
+    const sessionId = session(null);
+    const projected = ask(sessionId, ['command:grep']);
+    const [request] = permissionRequests(sessionId);
+    decidePermissionRequest({ sessionId, id: request!.id, decision: 'always' });
+    await expect(projected).resolves.toEqual({ approved: true });
+    expect(permissionGrants(sessionId)).toEqual([
+      { scope: 'session', key: 'command:grep', label: '运行命令' },
+    ]);
+    expect(revokePermissionGrant({ sessionId, scope: 'session', key: 'command:grep' })).toBe(true);
+    expect(permissionGrants(sessionId)).toEqual([]);
+    expect(revokePermissionGrant({ sessionId, scope: 'session', key: 'command:grep' })).toBe(false);
   });
 });

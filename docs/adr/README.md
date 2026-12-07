@@ -16,21 +16,22 @@
 
 2026-12-06：本目录按当时的实现整体重写。原来的 30 条记录（含当时未提交的 0034）合并为 13 条；被合并的记录不再单独保留，已提交的原文见 Git 历史。下表是当前有效的全部记录。
 
-| 编号                                 | 标题                               | 状态   |
-| ------------------------------------ | ---------------------------------- | ------ |
-| [0001](0001-modular-monolith.md)     | 模块化单体与依赖方向               | 已接受 |
-| [0002](0002-pi-private-engine.md)    | Pi 是 Core 的私有引擎              | 已接受 |
-| [0003](0003-skills-and-mcp.md)       | 外置能力只支持 Agent Skills 与 MCP | 已接受 |
-| [0004](0004-agent-protocol.md)       | Agent 协议是唯一对外契约           | 已接受 |
-| [0006](0006-data-ownership.md)       | 数据所有权与持久化                 | 已接受 |
-| [0009](0009-renderer-state.md)       | 渲染端状态与推送                   | 已接受 |
-| [0011](0011-module-contracts.md)     | 模块契约与宿主端口                 | 已接受 |
-| [0018](0018-design-token-freeze.md)  | Design token 的名字冻结            | 已接受 |
-| [0019](0019-workbench-navigation.md) | 工作台导航与标签归属               | 已接受 |
-| [0022](0022-app-connectors.md)       | 外部应用连接器                     | 已接受 |
-| [0023](0023-agent-sandbox.md)        | Agent 权限与沙盒                   | 已接受 |
-| [0026](0026-chat-local-history.md)   | 非项目聊天文件历史                 | 已接受 |
-| [0027](0027-module-boundaries.md)    | 功能模块的职责边界                 | 已接受 |
+| 编号                                  | 标题                               | 状态                   |
+| ------------------------------------- | ---------------------------------- | ---------------------- |
+| [0001](0001-modular-monolith.md)      | 模块化单体与依赖方向               | 已接受                 |
+| [0002](0002-pi-private-engine.md)     | Pi 是 Core 的私有引擎              | 已接受                 |
+| [0003](0003-skills-and-mcp.md)        | 外置能力只支持 Agent Skills 与 MCP | 已接受                 |
+| [0004](0004-agent-protocol.md)        | Agent 协议是唯一对外契约           | 已接受                 |
+| [0006](0006-data-ownership.md)        | 数据所有权与持久化                 | 已接受                 |
+| [0009](0009-renderer-state.md)        | 渲染端状态与推送                   | 已接受                 |
+| [0011](0011-module-contracts.md)      | 模块契约与宿主端口                 | 已接受                 |
+| [0018](0018-design-token-freeze.md)   | Design token 的名字冻结            | 已接受                 |
+| [0019](0019-workbench-navigation.md)  | 工作台导航与标签归属               | 已接受                 |
+| [0022](0022-app-connectors.md)        | 外部应用连接器                     | 已接受                 |
+| [0023](0023-agent-sandbox.md)         | Agent 权限与沙盒                   | 已取代（由 0028 取代） |
+| [0026](0026-chat-local-history.md)    | 非项目聊天文件历史                 | 已接受                 |
+| [0027](0027-module-boundaries.md)     | 功能模块的职责边界                 | 已接受                 |
+| [0028](0028-kernel-policy-sandbox.md) | 内核策略沙箱与可撤销授权           | 已接受                 |
 
 ## 格式
 

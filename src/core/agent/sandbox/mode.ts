@@ -12,6 +12,7 @@ import {
   type SessionRow,
 } from '../session/store';
 export type ExecutionMode = PermissionMode;
+export type SandboxMode = 'read-only' | 'workspace-write' | 'danger-full-access';
 
 export interface ScopedDirectory {
   host: string;
@@ -20,9 +21,13 @@ export interface ScopedDirectory {
   external?: boolean;
 }
 
-export interface LaunchPlan {
+export interface SessionPolicy {
   mode: ExecutionMode;
-  hostCwd: string;
+  sandbox: SandboxMode;
+  cwd: string;
+  directories: ScopedDirectory[];
+  writableRoots: string[];
+  asksForCommands: boolean;
 }
 
 export function ownerRow(meta: SessionRow): SessionRow {
@@ -33,13 +38,22 @@ export function executionMode(meta: SessionRow): ExecutionMode {
   return readPermissionMode(ownerRow(meta).id);
 }
 
-export function launchPlan(meta: SessionRow): LaunchPlan {
+export function resolvePolicy(meta: SessionRow): SessionPolicy {
   const mode = executionMode(meta);
   const owner = ownerRow(meta);
-  const hostCwd = owner.project_id
-    ? sessionCwd(owner.project_id, null)
-    : chatSessionDirectory(owner.id);
-  return { mode, hostCwd };
+  const directories = scopedDirectories(meta);
+  const cwd =
+    directories[0]?.host ??
+    (owner.project_id ? sessionCwd(owner.project_id, null) : chatSessionDirectory(owner.id));
+  return {
+    mode,
+    sandbox:
+      mode === 'plan' ? 'read-only' : mode === 'full' ? 'danger-full-access' : 'workspace-write',
+    cwd,
+    directories,
+    writableRoots: directories.map(({ host }) => host),
+    asksForCommands: mode === 'approval',
+  };
 }
 
 function covers(parent: string, child: string): boolean {

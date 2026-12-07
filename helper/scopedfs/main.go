@@ -10,8 +10,8 @@ import (
 )
 
 func main() {
-	if len(os.Args) == 2 && os.Args[1] == "--command" {
-		executeCommand()
+	if len(os.Args) > 1 && os.Args[1] == "--confine" {
+		confineMain(os.Args[2:])
 		return
 	}
 	reply := scope.Response{Error: "文件操作失败"}

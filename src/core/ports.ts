@@ -1,6 +1,7 @@
 import type { Contract, EventPayload } from './protocol/contract';
 import { waitForUser } from './agent/timeout';
 import type { RemoteTarget } from './remote/transport';
+import type { SandboxMode } from './agent/sandbox/mode';
 
 export type ClientHandle = object;
 
@@ -103,7 +104,19 @@ export interface ApprovalGrant {
   directory?: { key: string; label: string };
 }
 
-export type Approval = { approved: true } | { approved: false; note?: string };
+export type Approval =
+  | { approved: true }
+  | { approved: false; reason?: 'rejected' | 'cancelled' | 'unavailable'; note?: string };
+
+export type ApprovalErrorCode = 'APPROVAL_REJECTED' | 'APPROVAL_CANCELLED' | 'APPROVAL_UNAVAILABLE';
+
+export function approvalErrorCode(approval: Approval | undefined): ApprovalErrorCode {
+  if (!approval) return 'APPROVAL_UNAVAILABLE';
+  if (approval.approved) return 'APPROVAL_REJECTED';
+  if (approval.reason === 'cancelled') return 'APPROVAL_CANCELLED';
+  if (approval.reason === 'unavailable') return 'APPROVAL_UNAVAILABLE';
+  return 'APPROVAL_REJECTED';
+}
 
 export type ApprovalRequest = { session: string; signal: AbortSignal } & (
   | { kind: 'full' }
@@ -117,9 +130,8 @@ export type ApprovalRequest = { session: string; signal: AbortSignal } & (
   | {
       kind: 'command';
       command: string;
-      files: readonly string[];
-      remote?: string;
-      grant?: ApprovalGrant;
+      sandbox: SandboxMode;
+      escalation?: { mode: SandboxMode; justification: string };
     }
   | {
       kind: 'file';

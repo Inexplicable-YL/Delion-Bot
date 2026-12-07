@@ -57,7 +57,7 @@ import {
   THINKING_TIME,
 } from './projection';
 import { composePrompt } from './prompt';
-import { executionMode, launchPlan, type ExecutionMode } from '../sandbox/mode';
+import { executionMode, resolvePolicy, type ExecutionMode } from '../sandbox/mode';
 import { approveTool } from '../sandbox/approve-tool';
 import {
   isRemoteSession,
@@ -101,8 +101,8 @@ async function openLive(id: string): Promise<Live> {
   const choice = readySelection(meta);
   const { selection } = choice;
   if (!choice.stored) storeModel(id, selection.provider.id, selection.model, selection.effort);
-  const plan = launchPlan(meta);
-  const cwd = plan.hostCwd;
+  const plan = resolvePolicy(meta);
+  const cwd = plan.cwd;
   const delegates = !meta.parent_id;
   const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
   const chatOwner = meta.project_id === null ? (meta.parent_id ?? id) : null;
@@ -125,7 +125,7 @@ async function openLive(id: string): Promise<Live> {
       },
     }),
   };
-  const options = await agentEnvironment().sessionOptions(meta.project_id, plan.hostCwd, {
+  const options = await agentEnvironment().sessionOptions(meta.project_id, plan.cwd, {
     sessionId: id,
     taskParent: parent,
   });
@@ -148,7 +148,7 @@ async function openLive(id: string): Promise<Live> {
   };
   const { permissions } = options;
   const session = await openPiSession({
-    cwd: plan.hostCwd,
+    cwd: plan.cwd,
     file: existsSync(meta.file) ? meta.file : undefined,
     selection,
     ...options,

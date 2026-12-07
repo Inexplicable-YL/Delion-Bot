@@ -3,6 +3,7 @@ import type { ExecutionMode, ScopedDirectory } from './mode';
 const recovery = [
   '## When a tool fails',
   '- Read the tool result before choosing the next action. A rejected or cancelled approval is a decision. Respect the user’s note and continue with an allowed alternative or explain the blocker. Do not resubmit the same operation through another command, tool, or subagent.',
+  '- A sandbox denial means the operating system refused a file effect outside the permitted roots. Retry the exact command once with sandbox_permissions and a justification when the wider mode is genuinely required; otherwise explain the blocker.',
   '- On a path error, list the nearest permitted parent and use the returned name and casing. On a syntax or unsupported-command error, use a dedicated tool or a supported command form. Retry only after identifying a concrete correction. If the corrected operation still fails, report the cause and what remains.',
   '- An empty search supports a no-match conclusion only when the search completed without a diagnostic or a limit. If limited or searchLimited is true, narrow the search or read candidate files in pages. Follow returned pagination offsets.',
   '- If an operation may have partially changed data, inspect the target before retrying. Claim success only when the tool result or a follow-up read confirms it.',
@@ -11,20 +12,19 @@ const recovery = [
 const modeInstructions = {
   plan: [
     'Mode: plan (计划模式).',
-    'Verified file reads, public web queries, and classified read-only connector calls can run directly. Isolated checks may write disposable artifacts but cannot modify user files. Creating, editing, copying, or deleting user files, saving downloads, changing remote state, and updating todos are unavailable.',
+    'Verified file reads, public web queries, and classified read-only connector calls can run directly. Commands run in a read-only file sandbox, so creating, editing, or deleting files fails at the operating system. Do not change remote state through the network.',
   ],
   approval: [
     'Mode: request approval (请求批准).',
-    'Commands submitted for execution require approval, including read commands. Choose direct file tools for reads they can perform. File writes, binary downloads, web access, and connector calls use their own approval checks. The application displays the request and waits for the decision. Submit only the exact operation needed, with its intended target and narrowest arguments.',
-    'Approval authorizes an operation within the current mode. General commands run in isolation. Use dedicated tools for operations that need workspace files, the network, or connected services.',
+    'Every shell command asks before it runs. Approved commands still execute inside the workspace-write sandbox. File writes, binary downloads, web access, and connector calls keep their own approval checks.',
   ],
   'auto-approval': [
     'Mode: automatic approval (自动批准).',
-    'Verified reads, public web queries, and classified read-only connector calls run directly. Unverified shell commands, non-public network access, and unclassified or mutating connector actions require approval. Use the dedicated file tools to let the app check the exact operation and target.',
+    'Verified reads, public web queries, and classified read-only connector calls run directly. Shell commands run without asking inside the workspace-write sandbox; writes outside the permitted roots fail at the operating system.',
   ],
   full: [
     'Mode: full access (完全访问).',
-    'Delion runs commands under the current OS or SSH account without per-operation approval. The file proxy protects credential paths such as .env and Git internals. Native scripts run with the account’s permissions. Keep reads, writes, and network actions within the user’s request.',
+    'Delion runs commands under the current OS or SSH account without a file sandbox or per-command approval. The file proxy still protects credential paths such as .env and Git internals. Keep reads, writes, and network actions within the user’s request.',
   ],
 } satisfies Record<ExecutionMode, string[]>;
 
@@ -34,14 +34,6 @@ export function permissionPrompt(
   directories: readonly Pick<ScopedDirectory, 'host'>[] = [],
   tools: ReadonlySet<string> = new Set(),
 ): string[] {
-  const windows = !remote && process.platform === 'win32';
-  const executionHost = remote
-    ? 'the SSH project host (Linux)'
-    : windows
-      ? 'this Windows computer'
-      : process.platform === 'darwin'
-        ? 'this macOS computer'
-        : 'this Linux computer';
   const full = mode === 'full';
   const root = directories[0]?.host;
   const chat = directories.length === 2;
@@ -61,7 +53,15 @@ export function permissionPrompt(
               : 'Return planning findings and unresolved questions in your reply. Plan approval is handled in the main session.',
           ]
         : []),
-      'Execution host: ' + executionHost + '.',
+      'Execution host: ' +
+        (remote
+          ? 'the SSH project host (Linux)'
+          : process.platform === 'win32'
+            ? 'this Windows computer'
+            : process.platform === 'darwin'
+              ? 'this macOS computer'
+              : 'this Linux computer') +
+        '.',
       '- This update replaces earlier permission and workspace instructions in the conversation history. Follow the system instructions for the current workspace. Subagents and background tasks do not expand these permissions.',
     ].join('\n'),
     [
@@ -117,11 +117,14 @@ export function permissionPrompt(
       .join('\n'),
     hasCommand
       ? [
-          '## Command selection',
-          '- sandbox_command accepts command and optional files. ' +
-            (windows && !full
-              ? 'Native commands use cmd.exe syntax. The scoped parser also supports Get-Content and Get-ChildItem with optional -LiteralPath for simple reads. Use double quotes around paths or search strings that contain spaces.'
-              : 'Native commands use Bash syntax. Quote paths and globs.'),
+          '## Commands and the file sandbox',
+          '- sandbox_command runs a shell command in the working directory. ' +
+            (remote || process.platform !== 'win32' || full
+              ? 'Use Bash syntax.'
+              : 'Native commands use cmd.exe syntax. Use double quotes around paths or search strings that contain spaces.'),
+          root && !chat
+            ? '- For a Git project, try git status --short, git diff --stat, or git log --oneline -10. Use gh pr checks with the actual PR number to inspect CI. A Git or GitHub command may require an installed CLI, a repository, or credentials.'
+            : '',
           workspace
             ? '- For supported searches and filters, start with rg -ni -g "*.ts" "TODO" ' +
               workspace +
@@ -133,37 +136,28 @@ export function permissionPrompt(
               workspace +
               '/package.json" with a simple field selector.'
             : '',
-          root && !chat
-            ? '- For a Git project, try git status --short, git diff --stat, or git log --oneline -10. Use gh pr checks with the actual PR number to inspect CI. A Git or GitHub command may require an installed CLI, a repository, or credentials.'
-            : '',
           root && !remote
-            ? '- For public HTTP, use curl -fsSL URL for a GET or curl -sI URL for headers. Quote URLs with query strings. Use curl -G --data-urlencode "q=search term" URL to add a query parameter, or wget -qO- URL for a GET to stdout. ' +
-              (!full ? ' The app checks the destination before every followed redirect.' : '') +
-              (mode === 'plan'
-                ? ' Keep the result on stdout. Saving a response or sending a request body that changes remote state is prohibited.'
-                : ` For a download up to 5 MiB, use curl -fsSL -o "${workspace}/file.ext" URL, or the available download_file tool. For a remote write, send a separate curl command with the exact method and inline JSON. ${full ? '' : ' Remote writes require approval.'}`)
+            ? '- For public HTTP, use curl -fsSL URL for a GET or curl -sI URL for headers. Quote URLs with query strings. Use curl -G --data-urlencode "q=search term" URL to add a query parameter, or wget -qO- URL for a GET to stdout.'
             : '',
           remote
             ? '- The scoped HTTP command forms run in local chats and local projects. For public pages in an SSH session, prefer the available web tools. Those requests originate from the application host.'
+            : '',
+          mode === 'plan'
+            ? '- The file sandbox is read-only. Keep results on stdout; any attempt to write a file is refused by the operating system.'
             : '',
           workspace && !remote && mode !== 'plan'
             ? '- For a simple local file copy inside scope, use cp with one source and one destination, such as cp "' +
               workspace +
               '/source.txt" "' +
               root +
-              '/copy.txt". Use file tools for text edits. Recursive copies and commands that move or delete files can require approval.'
+              '/copy.txt". Use file tools for text edits.'
             : '',
           root
-            ? '- Supported reads can be combined with | and &&. Use short commands and keep output on stdout. A shell wrapper, file redirection, arbitrary script, command substitution, or unsupported flags can change the operation’s permission decision.'
+            ? '- The sandbox covers file effects only: the network stays available, and the writable roots are the session directories listed above. Writes elsewhere fail with an access error instead of being silently ignored.'
             : '',
           full
             ? '- Native commands start in the working directory listed above. Use actual file paths as arguments and prefer the file tools for inspection and edits.'
-            : '- Native commands start in a disposable directory with no access to the workspace. Use fixed brokered commands or the file tools for workspace files.',
-          root
-            ? '- Supply files only when the command needs explicit input copies. List the authorized file paths in order and refer to them as inputs/1, inputs/2, and so on.' +
-              (windows ? ' For native cmd.exe built-ins, write inputs\\1 and inputs\\2.' : '') +
-              ' Native commands accept up to eight copies and 8 MiB total.'
-            : '',
+            : '- Confined commands start in the working directory listed above and see the real files, read-only except for the session roots. When a required step is denied, retry the exact command once with sandbox_permissions (the narrowest wider mode that suffices) and justification; the retry asks the user for approval.',
         ]
           .filter(Boolean)
           .join('\n')

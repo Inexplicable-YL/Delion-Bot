@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
-  scopedCommand: vi.fn(),
+  confinedCommand: vi.fn(),
   scopedFile: vi.fn(),
   executeDomain: vi.fn(async () => ({})),
   remoteExec: vi.fn(),
@@ -50,16 +50,26 @@ vi.mock('../../../../src/core/capabilities/tools', () => ({
 vi.mock('../../../../src/core/remote/helper', async (original) => ({
   ...(await original<typeof import('../../../../src/core/remote/helper')>()),
   helperSession: () => ({
-    scopedCommand: state.scopedCommand,
+    confinedCommand: state.confinedCommand,
     scopedFile: state.scopedFile,
     exec: state.remoteExec,
   }),
 }));
 
+vi.mock('../../../../src/core/agent/sandbox/confine', async (original) => ({
+  ...(await original<typeof import('../../../../src/core/agent/sandbox/confine')>()),
+  confine: vi.fn(async (argv: readonly string[]) => ({
+    argv: [...argv],
+    enforcement: 'full' as const,
+    denialSignatures: [] as string[],
+  })),
+}));
+
 import { agentEnvironment } from '../../../../src/core/agent/environment';
+import { confine } from '../../../../src/core/agent/sandbox/confine';
 import * as publicWeb from '../../../../src/core/capabilities/public-web-fetch';
 import { saveWebSearchEntry } from '../../../../src/core/capabilities/web-search';
-import { launchPlan, scopedDirectories } from '../../../../src/core/agent/sandbox/mode';
+import { resolvePolicy, scopedDirectories } from '../../../../src/core/agent/sandbox/mode';
 import { referenceFilePath } from '../../../../src/modules/chat/main/reference-file';
 import { fileLinkKey } from '../../../../src/modules/chat/view/composer/reference-tokens';
 import { hostPorts, type Approval, type ApprovalRequest } from '../../../../src/core/ports';
@@ -151,7 +161,13 @@ function database(approveFileChange?: ApprovalHandler<'file'>) {
 }
 
 afterEach(() => {
-  state.scopedCommand.mockReset();
+  state.confinedCommand.mockReset();
+  vi.mocked(confine).mockReset();
+  vi.mocked(confine).mockImplementation(async (argv: readonly string[]) => ({
+    argv: [...argv],
+    enforcement: 'full' as const,
+    denialSignatures: [] as string[],
+  }));
   state.scopedFile.mockReset();
   state.remoteExec.mockReset();
   state.mcpDefinitions.mockReset();
@@ -198,11 +214,13 @@ it.skipIf(
     run('write', { path: `${sharedPath(id)}/.env`, content: 'replacement' }),
   ).resolves.toMatchObject({ isError: true });
   await expect(
-    run('sandbox_command', { command: `cat ${sharedPath(id)}/.env` }),
+    run('sandbox_command', {
+      command: `"${process.execPath}" -e "process.stdout.write(require('node:fs').readFileSync(process.argv[1],'utf8'))" "${sharedPath(id)}/.env"`,
+    }),
   ).resolves.toMatchObject({
-    isError: true,
+    content: [{ text: expect.stringContaining('same term confidential') }],
   });
-  const listing = await run('sandbox_command', { command: `ls -la ${sharedPath(id)}` });
+  const listing = await run('ls', { path: sharedPath(id) });
   expect(JSON.stringify(listing)).toContain('ordinary.txt');
   expect(JSON.stringify(listing)).not.toContain('.env');
   expect(readFileSync(join(cwd, '.env'), 'utf8')).toBe('same term confidential');
@@ -321,69 +339,12 @@ it.skipIf(
   expect(readFileSync(join(dir, 'note.txt'), 'utf8')).toBe('note');
 });
 
-it('远程命令获批后进入 SSH 隔离器并接收项目文件副本', async () => {
+it('远程命令获批后在远端沙箱就地运行', async () => {
   database();
   const approveSandboxCommand = vi
     .fn()
     .mockResolvedValueOnce({ approved: false })
     .mockResolvedValueOnce({ approved: true });
-  const host = hostPorts();
-  const target = { host: 'user@remote' };
-  provideTestHostPorts({
-    ...host,
-    desktop: { ...host.desktop, approve: approvalHandlers({ command: approveSandboxCommand }) },
-    projects: {
-      ...host.projects,
-      remoteOf: () => ({
-        id: 'p1',
-        label: 'remote',
-        path: '/srv/project',
-        remoteId: 'ssh',
-        target,
-      }),
-    },
-  });
-  state.scopedFile.mockResolvedValue({ data: Buffer.from('staged').toString('base64') });
-  state.scopedCommand.mockResolvedValue({ exitCode: 0, output: 'staged' });
-  const id = insertSession('p1');
-  writePermissionMode(id, 'approval');
-  const { customTools } = await agentEnvironment().sessionOptions('p1', `${projectPath()}`, {
-    sessionId: id,
-  });
-  state.scopedFile.mockClear();
-  const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
-  const params = { command: 'exec /bin/cat inputs/1', files: [`${projectPath()}/note.txt`] };
-  const execute = () => tool.execute('call', params, undefined, undefined, {} as never);
-  expect(await execute()).toMatchObject({ isError: true });
-  expect(state.scopedFile.mock.calls.some(([, request]) => request.action === 'read')).toBe(false);
-  expect(state.scopedCommand).not.toHaveBeenCalled();
-  expect(state.remoteExec).not.toHaveBeenCalled();
-  expect(await execute()).toMatchObject({
-    content: [{ text: JSON.stringify({ exitCode: 0, output: 'staged' }) }],
-  });
-  expect(approveSandboxCommand).toHaveBeenLastCalledWith({
-    ...params,
-    kind: 'command',
-    remote: target.host,
-    session: id,
-    signal: expect.any(AbortSignal),
-  });
-  expect(state.scopedFile).toHaveBeenCalledWith(
-    '/srv/project',
-    expect.objectContaining({ action: 'read', path: 'note.txt' }),
-    expect.any(AbortSignal),
-  );
-  expect(state.scopedCommand).toHaveBeenCalledExactlyOnceWith(
-    params.command,
-    [Buffer.from('staged')],
-    expect.any(AbortSignal),
-  );
-  expect(state.remoteExec).not.toHaveBeenCalled();
-});
-
-it.each(['auto-approval', 'plan'] as const)('%s 直接运行只读命令并拦截写入', async (mode) => {
-  database();
-  const approveSandboxCommand = vi.fn().mockResolvedValue({ approved: false });
   const host = hostPorts();
   provideTestHostPorts({
     ...host,
@@ -399,268 +360,166 @@ it.each(['auto-approval', 'plan'] as const)('%s 直接运行只读命令并拦�
       }),
     },
   });
-  state.remoteExec.mockImplementation(async (_command, { onData }) => {
-    onData(Buffer.from('src/a.ts:1:TODO'));
-    return { code: 0, state: 'exited', lost: 0 };
-  });
-  state.scopedFile.mockResolvedValue({
-    matches: [{ path: 'src/a.ts', line: 1, text: 'TODO' }],
-    limited: true,
-    skippedFiles: 1,
-  });
+  state.confinedCommand.mockResolvedValue({ exitCode: 0, output: 'staged' });
+  state.scopedFile.mockResolvedValue({ data: '' });
   const id = insertSession('p1');
-  writePermissionMode(id, mode);
-  const options = await agentEnvironment().sessionOptions('p1', `${projectPath()}`, {
+  writePermissionMode(id, 'approval');
+  const { customTools } = await agentEnvironment().sessionOptions('p1', `${projectPath()}`, {
     sessionId: id,
   });
-  const { customTools } = options;
-  const prompt = modelPrompt(options);
-  state.scopedFile.mockClear();
-  expect(prompt).toContain('the SSH project host (Linux)');
-  expect(prompt).toContain(`Working directory: ${projectPath()}`);
-  expect(prompt).toContain('git status --short');
-  expect(prompt).toContain('/srv/project');
-  expect(prompt).not.toContain('user@remote');
   const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
   const execute = (command: string) =>
     tool.execute('call', { command }, undefined, undefined, {} as never);
-  expect(await execute(`grep -rn TODO ${projectPath()}/src | head -n 5`)).toMatchObject({
-    content: [
-      {
-        text: expect.stringContaining('"searchLimited":true,"skippedFiles":1'),
-      },
-    ],
+  expect(await execute('cat note.txt')).toMatchObject({ isError: true });
+  expect(state.confinedCommand).not.toHaveBeenCalled();
+  expect(await execute('cat note.txt')).toMatchObject({
+    content: [{ text: JSON.stringify({ exitCode: 0, output: 'staged' }) }],
   });
-  expect(await execute('git log --oneline -5')).toMatchObject({
-    content: [{ text: JSON.stringify({ exitCode: 0, output: 'src/a.ts:1:TODO' }) }],
+  expect(approveSandboxCommand).toHaveBeenLastCalledWith({
+    kind: 'command',
+    session: id,
+    command: 'cat note.txt',
+    sandbox: 'workspace-write',
+    signal: expect.any(AbortSignal),
   });
-  expect(await execute('gh pr checks 123 | grep -F TODO | head -n 5')).toMatchObject({
-    content: [{ text: JSON.stringify({ exitCode: 0, output: 'src/a.ts:1:TODO' }) }],
-  });
-  expect(approveSandboxCommand).not.toHaveBeenCalled();
-  expect(await execute('gh pr merge 123')).toMatchObject({ isError: true });
-  expect(await execute('git push')).toMatchObject({ isError: true });
-  expect(await execute('git diff --output=report.txt')).toMatchObject({ isError: true });
-  if (mode === 'auto-approval') {
-    expect(approveSandboxCommand).toHaveBeenCalledWith(
-      expect.objectContaining({ command: 'gh pr merge 123' }),
-    );
-    expect(approveSandboxCommand).toHaveBeenCalledTimes(3);
-  } else {
-    expect(approveSandboxCommand).not.toHaveBeenCalled();
-  }
-  expect(state.remoteExec).toHaveBeenCalledTimes(2);
-  expect(state.scopedFile).toHaveBeenCalledWith(
-    '/srv/project',
-    expect.objectContaining({ action: 'grep', path: 'src' }),
+  expect(state.confinedCommand).toHaveBeenCalledExactlyOnceWith(
+    'cat note.txt',
+    { mode: 'workspace-write', cwd: '/srv/project', roots: ['/srv/project'] },
     expect.any(AbortSignal),
   );
 });
 
-it('curl HEAD 重定向到非公开地址前再次检查权限', async () => {
+it.each([
+  ['plan', 'read-only'],
+  ['approval', 'workspace-write'],
+  ['auto-approval', 'workspace-write'],
+] as const)('%s 命令按解析出的沙箱模式就地运行', async (mode, sandbox) => {
   database();
+  const approveSandboxCommand = vi.fn().mockResolvedValue({ approved: true });
   const host = hostPorts();
-  const approveToolAction = vi
-    .fn()
-    .mockResolvedValueOnce({ approved: true })
-    .mockResolvedValueOnce({ approved: false });
-  const approveSandboxCommand = vi.fn();
   provideTestHostPorts({
     ...host,
-    desktop: {
-      ...host.desktop,
-      approve: approvalHandlers({ tool: approveToolAction, command: approveSandboxCommand }),
-    },
+    desktop: { ...host.desktop, approve: approvalHandlers({ command: approveSandboxCommand }) },
   });
-  const fetch = vi
-    .fn()
-    .mockResolvedValue(
-      new Response(null, { status: 302, headers: { location: 'http://127.0.0.2/private' } }),
-    );
-  vi.stubGlobal('fetch', fetch);
   const id = insertSession(null);
+  writePermissionMode(id, mode);
   const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
     sessionId: id,
   });
   const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
   const result = await tool.execute(
     'call',
-    { command: 'curl -sIL https://127.0.0.1/' },
+    { command: 'echo sandboxed' },
     undefined,
     undefined,
     {} as never,
   );
-  expect(result).toMatchObject({ isError: true });
-  expect(fetch).toHaveBeenCalledExactlyOnceWith(
-    expect.any(URL),
-    expect.objectContaining({ method: 'HEAD', redirect: 'manual' }),
-  );
-  expect(approveToolAction).toHaveBeenCalledTimes(2);
-  expect(approveSandboxCommand).not.toHaveBeenCalled();
+  const parsed = JSON.parse((result as { content: { text: string }[] }).content[0]!.text);
+  expect(parsed).toMatchObject({ exitCode: 0 });
+  expect(parsed.output).toContain('sandboxed');
+  expect(vi.mocked(confine).mock.lastCall?.[1]).toMatchObject({ mode: sandbox });
+  expect(approveSandboxCommand).toHaveBeenCalledTimes(mode === 'approval' ? 1 : 0);
 });
 
-it.each(['plan', 'auto-approval', 'approval'] as const)(
-  '%s 对 HTTP 读取、下载和写入应用同一解析结果',
-  async (mode) => {
-    database();
-    const host = hostPorts();
-    const approveSandboxCommand = vi.fn().mockResolvedValue({ approved: false });
-    provideTestHostPorts({
-      ...host,
-      desktop: { ...host.desktop, approve: approvalHandlers({ command: approveSandboxCommand }) },
-    });
-    const fetch = vi
-      .spyOn(publicWeb, 'fetchPublicWebPage')
-      .mockImplementation(
-        async () => new Response('response\n', { headers: { 'content-type': 'text/plain' } }),
-      );
-    const id = insertSession(null);
-    writePermissionMode(id, mode);
-    const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
-      sessionId: id,
-    });
-    const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
-    const execute = (command: string) =>
-      tool.execute('call', { command }, undefined, undefined, {} as never);
+it('完全访问不进入沙箱', async () => {
+  database();
+  const id = insertSession(null);
+  writePermissionMode(id, 'full');
+  const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
+    sessionId: id,
+  });
+  const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
+  const result = await tool.execute(
+    'call',
+    { command: 'echo direct' },
+    undefined,
+    undefined,
+    {} as never,
+  );
+  const parsed = JSON.parse((result as { content: { text: string }[] }).content[0]!.text);
+  expect(parsed).toMatchObject({ exitCode: 0 });
+  expect(parsed.output).toContain('direct');
+  expect(vi.mocked(confine)).not.toHaveBeenCalled();
+});
 
-    const get =
-      'curl -fsSG --data-urlencode "q=two words" https://example.test/api -w "%{http_code}" | head -n2';
-    if (mode === 'approval') approveSandboxCommand.mockResolvedValueOnce({ approved: true });
-    expect(await execute(get)).toMatchObject({
-      content: [{ text: JSON.stringify({ exitCode: 0, output: 'response\n200' }) }],
-    });
-    expect(fetch).toHaveBeenLastCalledWith(
-      new URL('https://example.test/api?q=two+words'),
-      expect.objectContaining({ method: 'GET', credentials: 'omit' }),
-      expect.any(Function),
-    );
-    expect(approveSandboxCommand).toHaveBeenCalledTimes(mode === 'approval' ? 1 : 0);
-
-    const post = 'curl -X POST --data "name=one" https://example.test/api';
-    expect(await execute(post)).toMatchObject({ isError: true });
-    expect(fetch).toHaveBeenCalledTimes(1);
-    if (mode === 'plan') {
-      expect(
-        await execute(`curl -o ${sharedPath(id)}/report.bin https://example.test/report`),
-      ).toMatchObject({
-        isError: true,
-      });
-      expect(approveSandboxCommand).not.toHaveBeenCalled();
-      fetch.mockResolvedValueOnce(new Response('response\n'.repeat(16_000)));
-      const large = await execute('curl -fsS https://example.test/api');
-      const [response] = large.content;
-      if (response?.type !== 'text') throw new Error('Expected a text command result');
-      expect(JSON.parse(response.text)).toMatchObject({
-        exitCode: 0,
-        full_output_path: expect.stringContaining('command-output'),
-      });
-      return;
-    }
-
-    expect(approveSandboxCommand).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        grant: { keys: [expect.stringContaining('http-write')], label: expect.any(String) },
-      }),
-    );
-    approveSandboxCommand.mockResolvedValueOnce({ approved: true });
-    expect(await execute(post)).toMatchObject({
-      content: [{ text: JSON.stringify({ exitCode: 0, output: 'response\n' }) }],
-    });
-    expect(fetch).toHaveBeenLastCalledWith(
-      new URL('https://example.test/api'),
-      expect.objectContaining({ method: 'POST', body: 'name=one', redirect: 'manual' }),
-      expect.any(Function),
-    );
-  },
-);
-
-it
-  .skipIf(
-    !existsSync(
-      join('.build', 'scopedfs', process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs'),
+it('逐次升权要求理由并只影响这一次调用', async () => {
+  database();
+  const approveSandboxCommand = vi.fn().mockResolvedValue({ approved: true });
+  const host = hostPorts();
+  provideTestHostPorts({
+    ...host,
+    desktop: { ...host.desktop, approve: approvalHandlers({ command: approveSandboxCommand }) },
+  });
+  const id = insertSession(null);
+  writePermissionMode(id, 'auto-approval');
+  const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
+    sessionId: id,
+  });
+  const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
+  const execute = (input: object) => tool.execute('call', input, undefined, undefined, {} as never);
+  expect(
+    JSON.stringify(
+      await execute({ command: 'echo hi', sandbox_permissions: 'danger-full-access' }),
     ),
-  )
-  .each(['plan', 'approval', 'auto-approval'] as const)(
-  '%s 解析相同的搜索和管道并按权限执行',
-  async (mode) => {
-    database();
-    const host = hostPorts();
-    const approveSandboxCommand = vi.fn().mockResolvedValue({ approved: false });
-    provideTestHostPorts({
-      ...host,
-      desktop: { ...host.desktop, approve: approvalHandlers({ command: approveSandboxCommand }) },
-    });
-    const id = insertSession(null);
-    writePermissionMode(id, mode);
-    const share = chatShareDirectory(id);
-    const privacy = chatSessionDirectory(id);
-    writeFileSync(join(share, 'a.ts'), 'TODO\n');
-    writeFileSync(join(share, 'b.md'), 'TODO\n');
-    writeFileSync(join(share, 'manifest.json'), '{"name":"demo"}');
-    const bytes = Buffer.from([0, 1, 255, 128]);
-    writeFileSync(join(share, 'sample.bin'), bytes);
-    const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
-      sessionId: id,
-    });
-    const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
-    const run = (command: string) =>
-      tool.execute('call', { command }, undefined, undefined, {} as never);
-    const runWithPermission = (command: string) => {
-      if (mode === 'approval') approveSandboxCommand.mockResolvedValueOnce({ approved: true });
-      return run(command);
-    };
-    const output = (value: string) => ({
-      content: [{ text: JSON.stringify({ exitCode: 0, output: value }) }],
-    });
-    const search = `rg -ni -g "*.ts" todo ${sharedPath(id)} | head -n 1`;
-    if (mode === 'approval') await expect(run(search)).resolves.toMatchObject({ isError: true });
-    await expect(runWithPermission(search)).resolves.toMatchObject(output('a.ts:1:TODO\n'));
-    await expect(
-      runWithPermission(`rg --files -g "*.ts" ${sharedPath(id)} | wc -l`),
-    ).resolves.toMatchObject(output('1\n'));
-    const manifest =
-      process.platform === 'win32'
-        ? `Get-Content -LiteralPath ${sharedPath(id)}/manifest.json`
-        : `/bin/cat ${sharedPath(id)}/manifest.json`;
-    await expect(runWithPermission(`${manifest} | jq -r .name`)).resolves.toMatchObject(
-      output('demo\n'),
-    );
-    const copy = `cp ${sharedPath(id)}/sample.bin ${privatePath(id)}/copy.bin`;
-    if (mode !== 'auto-approval') {
-      await expect(run(copy)).resolves.toMatchObject({ isError: true });
-      expect(existsSync(join(privacy, 'copy.bin'))).toBe(false);
-    }
-    if (mode !== 'plan') {
-      await expect(runWithPermission(copy)).resolves.toMatchObject(output(''));
-      expect(readFileSync(join(privacy, 'copy.bin'))).toEqual(bytes);
-    }
-    if (mode === 'auto-approval') {
-      vi.spyOn(publicWeb, 'fetchPublicWebPage').mockImplementation(async () => new Response(bytes));
-      await expect(
-        run(
-          `curl -fsSL -o ${sharedPath(id)}/result.bin https://example.test/file && wc -c ${sharedPath(id)}/result.bin`,
-        ),
-      ).resolves.toMatchObject(output('4\n'));
-      expect(readFileSync(join(share, 'result.bin'))).toEqual(bytes);
-    }
-    expect(approveSandboxCommand).toHaveBeenCalledTimes(mode === 'approval' ? 6 : 0);
-    await expect(run(`rg --pre cat TODO ${sharedPath(id)}`)).resolves.toMatchObject({
-      isError: true,
-    });
-    await expect(
-      run(`cat ${sharedPath(id)}/a.ts | tee ${privatePath(id)}/out.txt`),
-    ).resolves.toMatchObject({
-      isError: true,
-    });
-    await expect(run(`cp ${sharedPath(id)}/sample.bin ../copy.bin`)).resolves.toMatchObject({
-      isError: true,
-    });
-    expect(existsSync(join(privacy, 'out.txt'))).toBe(false);
-    expect(approveSandboxCommand).toHaveBeenCalledTimes(
-      mode === 'plan' ? 0 : mode === 'approval' ? 9 : 3,
-    );
-  },
-);
+  ).toContain('SANDBOX_ESCALATION_INVALID_ARGUMENT');
+  expect(
+    JSON.stringify(
+      await execute({
+        command: 'echo hi',
+        sandbox_permissions: 'read-only',
+        justification: '更窄',
+      }),
+    ),
+  ).toContain('SANDBOX_ESCALATION_INVALID_ARGUMENT');
+  approveSandboxCommand.mockResolvedValueOnce({ approved: false, note: '不要越界' });
+  expect(
+    JSON.stringify(
+      await execute({
+        command: 'echo hi',
+        sandbox_permissions: 'danger-full-access',
+        justification: '需要写入工作区外的配置',
+      }),
+    ),
+  ).toContain('SANDBOX_ESCALATION_REJECTED');
+  expect(approveSandboxCommand).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      kind: 'command',
+      escalation: { mode: 'danger-full-access', justification: '需要写入工作区外的配置' },
+    }),
+  );
+  const escalated = await execute({
+    command: 'echo escalated',
+    sandbox_permissions: 'danger-full-access',
+    justification: '需要写入工作区外的配置',
+  });
+  const parsed = JSON.parse((escalated as { content: { text: string }[] }).content[0]!.text);
+  expect(parsed).toMatchObject({ exitCode: 0 });
+  expect(parsed.output).toContain('escalated');
+  expect(vi.mocked(confine)).not.toHaveBeenCalled();
+});
+
+it('沙箱拒绝写入时给出标记与升权重试提示', async () => {
+  database();
+  const host = hostPorts();
+  provideTestHostPorts({ ...host, desktop: { ...host.desktop, approve: approvalHandlers({}) } });
+  const id = insertSession(null);
+  writePermissionMode(id, 'auto-approval');
+  const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
+    sessionId: id,
+  });
+  vi.mocked(confine).mockResolvedValueOnce({
+    argv: [process.execPath, '-e', "process.stdout.write('Access is denied.\\n');process.exit(1)"],
+    enforcement: 'partial',
+    denialSignatures: ['access is denied'],
+  });
+  const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
+  const text = JSON.stringify(
+    await tool.execute('call', { command: 'touch ../x' }, undefined, undefined, {} as never),
+  );
+  expect(text).toContain('SANDBOX_DENIED');
+  expect(text).toContain('[sandbox: file access denied under workspace-write mode]');
+  expect(text).toContain('sandbox_permissions');
+});
 
 it('请求批准提供联网和连接器，拒绝和取消均不调用连接器', async () => {
   database();
@@ -701,7 +560,7 @@ it('请求批准提供联网和连接器，拒绝和取消均不调用连接器'
   const { customTools } = options;
   const prompt = modelPrompt(options);
   expect(prompt).toContain('Mode: request approval');
-  expect(prompt).toContain('approval, including read commands');
+  expect(prompt).toContain('Every shell command asks before it runs');
   expect(customTools.map((tool) => tool.name)).toEqual(
     expect.arrayContaining(['download_file', 'web_search', 'web_fetch', 'mail_send', 'delion']),
   );
@@ -712,7 +571,7 @@ it('请求批准提供联网和连接器，拒绝和取消均不调用连接器'
     send.execute('1', payload, signal, undefined, {} as never);
   expect(await execute()).toMatchObject({
     isError: true,
-    content: [{ text: 'The operation was not approved or was cancelled. User note: 改用草稿' }],
+    content: [{ text: 'The operation did not run. User note: 改用草稿' }],
   });
   expect(await execute(cancellation.signal)).toMatchObject({ isError: true });
   expect(call).not.toHaveBeenCalled();
@@ -879,23 +738,17 @@ it.skipIf(
     await expect(run('mkdir', { path: `${privatePath(id)}/subfolder` })).resolves.toMatchObject({
       content: [{ text: `${privatePath(id)}/subfolder` }],
     });
-    const command =
-      process.platform === 'win32'
-        ? `type ${sharedPath(id)}\\a.txt`
-        : `cat ${sharedPath(id)}/a.txt`;
-    await expect(run('sandbox_command', { command })).resolves.toMatchObject({
-      content: [{ text: 'changed' }],
-    });
+    const command = `echo changed > ${sharedPath(id)}/a.txt`;
+    const executed = await run('sandbox_command', { command });
+    const parsed = JSON.parse((executed as { content: { text: string }[] }).content[0]!.text);
+    expect(parsed).toMatchObject({ exitCode: 0 });
+    expect(readFileSync(join(chatShareDirectory(id), 'a.txt'), 'utf8')).toContain('changed');
     expect(approveSandboxCommand).not.toHaveBeenCalled();
     expect(approveToolAction).not.toHaveBeenCalled();
-    await expect(
-      run('sandbox_command', { command: `${command} > output.txt` }),
-    ).resolves.toMatchObject({ isError: true });
-    expect(approveSandboxCommand).toHaveBeenCalledOnce();
     await expect(run('delete', { path: `${sharedPath(id)}/a.txt` })).resolves.toMatchObject({
       isError: true,
     });
-    expect(readFileSync(join(chatShareDirectory(id), 'a.txt'), 'utf8')).toBe('changed');
+    expect(readFileSync(join(chatShareDirectory(id), 'a.txt'), 'utf8')).toContain('changed');
     await expect(run('write', { path: existing, content: 'overwrite' })).resolves.toMatchObject({
       isError: true,
     });
@@ -1009,24 +862,12 @@ it.each(['auto-approval', 'approval'] as const)(
     expect(write?.grant?.directory?.key).not.toBe(edit?.grant?.directory?.key);
     expect(write?.grant?.directory?.key).not.toBe(mkdir?.grant?.directory?.key);
     if (mode === 'approval') {
-      await expect(
-        run('sandbox_command', { command: `mkdir ${projectPath()}/reports` }),
-      ).resolves.toMatchObject({
-        isError: true,
-      });
-      expect(approveFileChange).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          kind: 'file',
-          action: 'mkdir',
-          path: 'user@remote: /srv/project/reports',
-        }),
-      );
+      expect(
+        state.scopedFile.mock.calls.filter(([, request]) => request.action !== 'instructions'),
+      ).toEqual([
+        ['/srv/project', expect.objectContaining({ action: 'ls' }), expect.any(AbortSignal)],
+      ]);
     }
-    expect(
-      state.scopedFile.mock.calls.filter(([, request]) => request.action !== 'instructions'),
-    ).toEqual([
-      ['/srv/project', expect.objectContaining({ action: 'ls' }), expect.any(AbortSignal)],
-    ]);
   },
 );
 
@@ -1093,9 +934,16 @@ describe('受限普通对话', () => {
             expect.objectContaining({ type: 'image', mimeType: 'image/png' }),
           ]),
         });
-        const command = await call('sandbox_command', {
-          command: `cat ${projectPath()}/build.log | head -n 29002`,
+        vi.mocked(confine).mockResolvedValue({
+          argv: [
+            process.execPath,
+            '-e',
+            `process.stdout.write(require('node:fs').readFileSync(${JSON.stringify(join(project, 'build.log'))},'utf8'))`,
+          ],
+          enforcement: 'full',
+          denialSignatures: [],
         });
+        const command = await call('sandbox_command', { command: 'emit the log' });
         const response = command.content[0]!;
         if (response.type !== 'text') throw new Error('Expected a text command result');
         const result = JSON.parse(response.text);
@@ -1138,13 +986,20 @@ describe('受限普通对话', () => {
             next: { byteOffset: 200_000 },
           },
         });
-        const partial = await call('sandbox_command', {
-          command: `head -n 2 ${projectPath()}/build.log && cat ${projectPath()}/../escape`,
+        vi.mocked(confine).mockResolvedValue({
+          argv: [
+            process.execPath,
+            '-e',
+            "process.stdout.write('start\\ndetail\\n');process.exit(1)",
+          ],
+          enforcement: 'full',
+          denialSignatures: [],
         });
+        const partial = await call('sandbox_command', { command: 'emit partial output' });
         const partialText = partial.content[0]!;
         if (partialText.type !== 'text') throw new Error('Expected a text command result');
         expect(JSON.parse(partialText.text)).toMatchObject({
-          error: expect.any(String),
+          exitCode: 1,
           output: 'start\ndetail\n',
         });
       } finally {
@@ -1167,11 +1022,13 @@ describe('受限普通对话', () => {
     db.prepare(
       'INSERT INTO sessions (id, cwd, file, parent_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
     ).run(child, row(id).cwd, '', id, 'x', 'x');
-    const parentPlan = launchPlan(row(id));
-    const childPlan = launchPlan(row(child));
+    const parentPlan = resolvePolicy(row(id));
+    const childPlan = resolvePolicy(row(child));
     const parentRoots = scopedDirectories(row(id));
-    expect(parentPlan).toMatchObject({ mode: 'auto-approval', hostCwd: chatSessionDirectory(id) });
-    expect(childPlan).toMatchObject({ mode: 'auto-approval', hostCwd: chatSessionDirectory(id) });
+    expect(parentPlan).toMatchObject({ mode: 'auto-approval' });
+    expect(childPlan).toMatchObject({ mode: 'auto-approval' });
+    expect(parentPlan.cwd).toBe(parentRoots[0]?.host);
+    expect(childPlan.cwd).toBe(parentPlan.cwd);
     expect(parentRoots[1]?.host).toBe(realpathSync(share).replaceAll('\\', '/'));
     expect(scopedDirectories(row(child))).toEqual(parentRoots);
   });
@@ -1262,7 +1119,7 @@ describe('受限普通对话', () => {
     const full = await agentEnvironment().sessionOptions(null, row(id).cwd!, {
       sessionId: id,
     });
-    expect(launchPlan(row(id)).hostCwd).toBe(chatSessionDirectory(id));
+    expect(resolvePolicy(row(id)).cwd).toBe(privatePath(id));
     expect(modelPrompt(full)).toContain(`Working directory: ${privatePath(id)}`);
     expect(modelPrompt(full)).toContain(privatePath(id));
     const names = full.customTools.map(({ name }) => name);
@@ -1275,7 +1132,7 @@ describe('受限普通对话', () => {
     ).run(join(root, 'project'));
     mkdirSync(join(root, 'project'), { recursive: true });
     const projectId = insertSession('p1');
-    expect(launchPlan(row(projectId)).mode).toBe('auto-approval');
+    expect(resolvePolicy(row(projectId)).mode).toBe('auto-approval');
     const writable = await agentEnvironment().sessionOptions('p1', `${projectPath()}`, {
       sessionId: projectId,
     });
@@ -1354,11 +1211,7 @@ describe('受限普通对话', () => {
     },
   );
 
-  it.skipIf(
-    !existsSync(
-      join('.build', 'scopedfs', process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs'),
-    ),
-  )('命令获批后在隔离器中读取会话输入副本', async () => {
+  it('命令获批后在会话目录就地读取真实文件', async () => {
     database();
     const approveSandboxCommand = vi
       .fn()
@@ -1379,77 +1232,19 @@ describe('受限普通对话', () => {
     ).customTools;
     const command = tools.find(({ name }) => name === 'sandbox_command')!;
     const params = {
-      command: process.platform === 'win32' ? '@type inputs\\1' : 'exec /bin/cat inputs/1',
-      files: [`${sharedPath(id)}/input.txt`],
+      command: `"${process.execPath}" -e "process.stdout.write(require('node:fs').readFileSync(process.argv[1],'utf8'))" "${sharedPath(id)}/input.txt"`,
     };
     const execute = () => command.execute('call', params, undefined, undefined, {} as never);
     expect(await execute()).toMatchObject({ isError: true });
-    expect(await execute()).toMatchObject({
-      content: [{ text: JSON.stringify({ exitCode: 0, output: 'approved input' }) }],
-    });
+    const allowed = await execute();
+    const parsed = JSON.parse((allowed as { content: { text: string }[] }).content[0]!.text);
+    expect(parsed).toMatchObject({ exitCode: 0 });
+    expect(parsed.output).toContain('approved input');
     expect(approveSandboxCommand).toHaveBeenCalledTimes(2);
-  });
-
-  it('命令审批不允许列出受保护目录', async () => {
-    database();
-    const approveSandboxCommand = vi
-      .fn()
-      .mockResolvedValueOnce({ approved: false })
-      .mockResolvedValueOnce({ approved: true })
-      .mockResolvedValueOnce({ approved: false });
-    const host = hostPorts();
-    provideTestHostPorts({
-      ...host,
-      desktop: { ...host.desktop, approve: approvalHandlers({ command: approveSandboxCommand }) },
+    expect(vi.mocked(confine).mock.lastCall?.[1]).toMatchObject({
+      mode: 'workspace-write',
+      cwd: privatePath(id),
     });
-    const id = insertSession(null);
-    writePermissionMode(id, 'approval');
-    const directory = host.paths.userData();
-    mkdirSync(directory, { recursive: true });
-    writeFileSync(join(directory, 'listed.txt'), '');
-    const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
-      sessionId: id,
-    });
-    const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
-    const command =
-      process.platform === 'win32' ? `dir /b "${directory}"` : `/bin/ls "${directory}"`;
-    const execute = () => tool.execute('call', { command }, undefined, undefined, {} as never);
-    expect(await execute()).toMatchObject({ isError: true });
-    const result = await execute();
-    expect(result).toMatchObject({ isError: true });
-    expect(JSON.stringify(result)).not.toContain('listed.txt');
-    expect(await execute()).toMatchObject({ isError: true });
-    expect(approveSandboxCommand).toHaveBeenCalledTimes(3);
-  });
-
-  it('获批复合命令不能写入会话目录', async () => {
-    database();
-    const approveSandboxCommand = vi.fn().mockResolvedValue({ approved: true });
-    const host = hostPorts();
-    provideTestHostPorts({
-      ...host,
-      desktop: { ...host.desktop, approve: approvalHandlers({ command: approveSandboxCommand }) },
-    });
-    const id = insertSession(null);
-    const share = chatShareDirectory(id);
-    const privacy = chatSessionDirectory(id);
-    const input = '01_原文.txt';
-    const output = '02_副本.txt';
-    writeFileSync(join(share, input), 'shared content');
-    const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
-      sessionId: id,
-    });
-    const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
-    const copy =
-      process.platform === 'win32'
-        ? `copy ${sharedPath(id)}\\${input} ${privatePath(id)}\\${output} >nul`
-        : `cp "${sharedPath(id)}/${input}" "${privatePath(id)}/${output}"`;
-    const command = `${copy} && "${process.execPath}" -e "const fs=require('node:fs');process.stdout.write(fs.readFileSync('${privatePath(id)}/${output}','utf8')+' '+fs.realpathSync('${privatePath(id)}'))"`;
-    const result = await tool.execute('call', { command }, undefined, undefined, {} as never);
-    expect(result).toMatchObject({ isError: true });
-    expect(approveSandboxCommand).toHaveBeenCalledWith(expect.objectContaining({ command }));
-    expect(existsSync(join(privacy, output))).toBe(false);
-    expect(readFileSync(join(share, input), 'utf8')).toBe('shared content');
   });
 
   it.skipIf(

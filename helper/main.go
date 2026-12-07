@@ -20,8 +20,8 @@ import (
 )
 
 const (
-	protocolVersion = 2
-	helperVersion   = "0.3.8"
+	protocolVersion = 1
+	helperVersion   = "1.0.0"
 	idleTick        = 10 * time.Second
 	minTokenLength  = 16
 )
@@ -74,7 +74,7 @@ func (s *server) register(mux *http.ServeMux) {
 	mux.HandleFunc("/v1/fs/read", s.auth(s.handleRead))
 	mux.HandleFunc("/v1/fs/write", s.auth(s.handleWrite))
 	mux.HandleFunc("POST /v1/fs/scoped", s.auth(s.handleScopedFile))
-	mux.HandleFunc("POST /v1/commands/scoped", s.auth(s.handleScopedCommand))
+	mux.HandleFunc("POST /v1/commands/confined", s.auth(s.handleConfinedCommand))
 	mux.HandleFunc("/v1/watch", s.auth(s.handleWatch))
 	mux.HandleFunc("/v1/ports", s.auth(s.handlePorts))
 	mux.HandleFunc("/v1/fs/glob", s.auth(s.handleGlob))

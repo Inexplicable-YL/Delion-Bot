@@ -159,13 +159,7 @@ export function agentEnvironment() {
       const { fileKey } = scopedFileTools(meta, pi, mode, instructions?.check);
       const builtinTools = (current: ExecutionMode) => {
         const { tools: fileTools } = scopedFileTools(meta, pi, current, instructions?.check);
-        const command = sandboxCommandTool(
-          meta,
-          fileTools,
-          current,
-          instructions?.check,
-          taskParent,
-        );
+        const command = sandboxCommandTool(meta, taskParent);
         return [
           ...fileTools,
           ...(command ? [command] : []),

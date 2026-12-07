@@ -23,34 +23,90 @@ const pending = new Map<
     decide: (decision: Resolution) => boolean;
   }
 >();
-const sessionGrants = new Map<string, Set<string>>();
+const sessionGrants = new Map<string, Map<string, string>>();
 const projectGrantsKey = (projectId: string) => `project-permission-grants:${projectId}`;
 
-function grantedKeys({ scope, id }: GrantTarget): Set<string> {
-  if (scope === 'session') return sessionGrants.get(id) ?? new Set();
+export interface PermissionGrantView {
+  scope: 'session' | 'project';
+  key: string;
+  label: string;
+}
+
+function projectGrantStore(projectId: string): Map<string, string> {
   const stored = hostPorts()
     .database()
     .prepare('SELECT value FROM workspace_settings WHERE key=?')
-    .get(projectGrantsKey(id)) as { value: string } | undefined;
-  return new Set(stored ? (JSON.parse(stored.value) as string[]) : []);
+    .get(projectGrantsKey(projectId)) as { value: string } | undefined;
+  if (!stored) return new Map();
+  try {
+    return new Map(Object.entries(JSON.parse(stored.value) as Record<string, string>));
+  } catch {
+    return new Map();
+  }
 }
 
-function saveGrant(target: GrantTarget, keys: string[]) {
-  const granted = new Set([...grantedKeys(target), ...keys]);
+function grantedGrants({ scope, id }: GrantTarget): Map<string, string> {
+  if (scope === 'session') return sessionGrants.get(id) ?? new Map();
+  return projectGrantStore(id);
+}
+
+function saveGrant(target: GrantTarget, entries: readonly (readonly [string, string])[]) {
+  const granted = grantedGrants(target);
+  for (const [key, label] of entries) granted.set(key, label);
   if (target.scope === 'session') sessionGrants.set(target.id, granted);
   else
     hostPorts()
       .database()
       .prepare('INSERT OR REPLACE INTO workspace_settings VALUES (?, ?)')
-      .run(projectGrantsKey(target.id), JSON.stringify([...granted]));
+      .run(projectGrantsKey(target.id), JSON.stringify(Object.fromEntries(granted)));
 }
 
 function covers(target: GrantTarget, grant: ApprovalGrant): boolean {
-  const granted = grantedKeys(target);
+  const granted = grantedGrants(target);
   return (
     grant.keys.every((key) => granted.has(key)) ||
     (grant.directory !== undefined && granted.has(grant.directory.key))
   );
+}
+
+export function permissionGrants(sessionId: string): PermissionGrantView[] {
+  const session = row(sessionId);
+  const sessionStore = sessionGrants.get(sessionId);
+  const projectStore = session.project_id ? projectGrantStore(session.project_id) : undefined;
+  return [
+    ...[...(sessionStore ?? [])].map(([key, label]) => ({
+      scope: 'session' as const,
+      key,
+      label,
+    })),
+    ...[...(projectStore ?? [])].map(([key, label]) => ({
+      scope: 'project' as const,
+      key,
+      label,
+    })),
+  ];
+}
+
+export function revokePermissionGrant(input: {
+  sessionId: string;
+  scope: 'session' | 'project';
+  key: string;
+}): boolean {
+  const session = row(input.sessionId);
+  if (input.scope === 'session') {
+    const granted = sessionGrants.get(input.sessionId);
+    if (!granted?.delete(input.key)) return false;
+    if (granted.size === 0) sessionGrants.delete(input.sessionId);
+    return true;
+  }
+  if (!session.project_id) return false;
+  const granted = projectGrantStore(session.project_id);
+  if (!granted.delete(input.key)) return false;
+  hostPorts()
+    .database()
+    .prepare('INSERT OR REPLACE INTO workspace_settings VALUES (?, ?)')
+    .run(projectGrantsKey(session.project_id), JSON.stringify(Object.fromEntries(granted)));
+  return true;
 }
 
 export function permissionRequests(sessionId: string): PermissionRequest[] {
@@ -111,11 +167,11 @@ export function requestChatPermission(
       );
   if (signal.aborted) {
     record('cancelled');
-    return Promise.resolve({ approved: false });
+    return Promise.resolve({ approved: false, reason: 'cancelled' });
   }
   if (grant && target && covers(target, grant)) return Promise.resolve({ approved: true });
   const waiting = permissionRequests(sessionId).length > 0;
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     const notify = () =>
       emit(chatContract, 'permissionRequestsChanged', {
         sessionId,
@@ -125,41 +181,45 @@ export function requestChatPermission(
     const decide = (resolution: Resolution) => {
       const { decision, note } = resolution;
       const outcome = signal.aborted ? 'cancelled' : decision;
-      const savedKeys =
-        outcome === 'always'
-          ? grant?.keys
+      const saved =
+        outcome === 'always' && grant
+          ? grant.keys.map((key) => [key, grant.label] as const)
           : outcome === 'directory' && grant?.directory
-            ? [grant.directory.key]
+            ? [[grant.directory.key, grant.directory.label] as const]
             : undefined;
-      if ((outcome === 'always' || outcome === 'directory') && !savedKeys) return false;
+      if ((outcome === 'always' || outcome === 'directory') && !saved) return false;
+      const savedKeys = saved?.map(([key]) => key);
       pending.delete(id);
       signal.removeEventListener('abort', abort);
+      const denied =
+        outcome === 'deny' || outcome === 'cancelled'
+          ? {
+              approved: false as const,
+              reason: outcome === 'cancelled' ? ('cancelled' as const) : ('rejected' as const),
+              ...(note && { note }),
+            }
+          : { approved: true as const };
       try {
         if (outcome === 'grant') {
-          resolve({ approved: true });
+          resolve(denied);
           return true;
         }
-        if (savedKeys && target?.scope === 'project') {
+        if (saved && target?.scope === 'project') {
           db.transaction(() => {
             record(outcome, savedKeys);
-            saveGrant(target, savedKeys);
+            saveGrant(target, saved);
           })();
         } else {
           record(outcome, savedKeys);
-          if (savedKeys && target) saveGrant(target, savedKeys);
+          if (saved && target) saveGrant(target, saved);
         }
-        resolve(
-          outcome === 'deny' || outcome === 'cancelled'
-            ? { approved: false, ...(note && { note }) }
-            : { approved: true },
-        );
-        return true;
       } catch (error) {
-        reject(error);
-        return false;
+        console.error('记录权限决定失败', error);
       } finally {
         notify();
       }
+      resolve(denied);
+      return true;
     };
     pending.set(id, {
       sessionId,

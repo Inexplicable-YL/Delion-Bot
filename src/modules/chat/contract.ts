@@ -81,6 +81,24 @@ const procedures = {
   },
   createProjectFileSession: { input: projectId, output: sessionId },
   permissionRequests: { input: sessionId, output: z.array(permissionRequest) },
+  permissionGrants: {
+    input: sessionId,
+    output: z.array(
+      z.object({
+        scope: z.enum(['session', 'project']),
+        key: z.string(),
+        label: z.string(),
+      }),
+    ),
+  },
+  revokePermissionGrant: {
+    input: z.object({
+      sessionId,
+      scope: z.enum(['session', 'project']),
+      key: z.string().min(1),
+    }),
+    output: z.boolean(),
+  },
   decidePermissionRequest: {
     input: z.object({
       sessionId,

@@ -98,8 +98,7 @@ async function requestPermission(
     throw new Error(
       'Plan review is unavailable or cancelled. Stay in Plan Mode and ask the user to switch modes manually.',
     );
-  if (!window || signal.aborted)
-    return requestChatPermission(session, request, AbortSignal.abort());
+  if (!window || signal.aborted) return { approved: false, reason: 'unavailable' } as const;
   const closed = new AbortController();
   const abort = () => closed.abort();
   window.once('closed', abort);
@@ -148,19 +147,21 @@ const desktop: Desktop = {
       );
     }
     if (request.kind === 'command') {
-      const { command, files, remote, grant } = request;
+      const { command, sandbox, escalation } = request;
       return requestPermission(
         session,
         {
           capability,
           kind: 'operation',
-          title: '运行受限命令',
+          title: escalation ? '升级沙箱运行命令' : '运行命令',
           fields: [
             { label: '命令', value: command },
-            { label: '执行位置', value: remote ?? '本机' },
-            ...(files.length ? [{ label: '输入文件', value: files.join('\n') }] : []),
+            {
+              label: '沙箱',
+              value: escalation ? `${sandbox} → ${escalation.mode}` : sandbox,
+            },
+            ...(escalation ? [{ label: '理由', value: escalation.justification }] : []),
           ],
-          grant,
         },
         signal,
       );

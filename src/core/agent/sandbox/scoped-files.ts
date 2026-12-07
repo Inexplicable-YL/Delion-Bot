@@ -26,6 +26,7 @@ import { fetchPublicWebPage } from '../../capabilities/public-web-fetch';
 import { CONTEXT_FILE_NAMES } from '../../capabilities/context-files';
 import { commandOutputDirectory } from './command-output';
 import { loadPi } from '../pi';
+import { localSandboxHelper } from './confine';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_CONTEXT_BYTES = 200_000;
@@ -306,13 +307,6 @@ async function runFileAction(
   );
 }
 
-export function scopedFileBroker() {
-  return join(
-    hostPorts().paths.bundled('scopedfs'),
-    process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs',
-  );
-}
-
 function runLocalFileAction(
   directory: string,
   request: ScopedFileOperation,
@@ -320,7 +314,7 @@ function runLocalFileAction(
 ): Promise<ScopedFileResponse> {
   return new Promise((resolve) => {
     const child = execFile(
-      scopedFileBroker(),
+      localSandboxHelper(),
       [directory],
       { env: {}, windowsHide: true, signal, timeout: 10_000, maxBuffer: 8 * 1024 * 1024 },
       (error, output) => {
@@ -381,58 +375,6 @@ export function inspectCommandPath(
     return externalRead(input, request.action, request.limit ?? MAX_IMAGE_BYTES, signal);
   const { root, key } = targetPath(input, directories, full);
   return runFileAction(root, { limit: MAX_IMAGE_BYTES, ...request, path: key }, signal, full);
-}
-
-export function commandCopyTarget(directories: ScopedDirectory[], destination: string) {
-  try {
-    const { root, key } = targetPath(destination, directories);
-    return root.remote ? null : { root, key };
-  } catch {
-    return null;
-  }
-}
-
-export async function copyCommandFile(
-  directories: ScopedDirectory[],
-  source: string,
-  { root, key }: NonNullable<ReturnType<typeof commandCopyTarget>>,
-  signal: AbortSignal,
-  full = false,
-) {
-  const read = await inspectCommandPath(directories, source, { action: 'read' }, signal, full);
-  if (read.error) return read;
-  const stat = await runFileAction(root, { action: 'stat', path: key }, signal);
-  if (stat.kind === 'directory')
-    key = posix.join(key, posix.basename(source.replaceAll('\\', '/')));
-  const original = commandCopyTarget(directories, source);
-  if (original?.root === root && original.key === key)
-    return { error: 'The source and destination are the same file.' };
-  const checked = targetPath(`${root.host}/${key}`, directories);
-  return writeCommandFile(
-    { root, key: checked.key },
-    Buffer.from(read.data ?? '', 'base64'),
-    signal,
-  );
-}
-
-export function writeCommandFile(
-  { root, key }: NonNullable<ReturnType<typeof commandCopyTarget>>,
-  bytes: Buffer,
-  signal: AbortSignal,
-  full = false,
-) {
-  signal.throwIfAborted();
-  return runFileAction(
-    root,
-    {
-      action: 'write',
-      path: key,
-      data: bytes.toString('base64'),
-      writable: true,
-    },
-    signal,
-    full,
-  );
 }
 
 const textResult = (text: string, isError = false) => ({

@@ -1,10 +1,17 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { hostPorts, type Approval, type ApprovalGrant } from '../../ports';
+import { approvalErrorCode, hostPorts, type Approval, type ApprovalGrant } from '../../ports';
 
-export const deniedMessage = (message: string, approval: Approval | undefined) =>
-  approval && !approval.approved && approval.note
-    ? `${message}. User note: ${approval.note}`
-    : message;
+export const deniedMessage = (message: string, approval: Approval | undefined) => {
+  if (approval?.approved) return message;
+  const reason = !approval
+    ? ' No approval channel is available.'
+    : approval.reason === 'cancelled'
+      ? ' The approval was cancelled.'
+      : approval.reason === 'unavailable'
+        ? ' No approval channel is available.'
+        : '';
+  return `${message}.${reason}${approval && !approval.approved && approval.note ? ` User note: ${approval.note}` : ''}`;
+};
 
 export async function approveNonPublicRead(session: string, url: URL, signal: AbortSignal) {
   const approval = await hostPorts().desktop.approve?.({
@@ -31,7 +38,7 @@ export function approveTool(
       const args = structuredClone(input);
       const cancellation = signal ?? new AbortController().signal;
       if (cancellation.aborted)
-        return denied('The operation was not approved or was cancelled', undefined);
+        return denied('The operation did not run', { approved: false, reason: 'cancelled' });
       if (readOnly?.(args)) return tool.execute(id, args, cancellation, onUpdate, context);
       const approval = await hostPorts().desktop.approve?.({
         kind: 'tool',
@@ -43,13 +50,13 @@ export function approveTool(
       });
       if (approval?.approved && !cancellation.aborted)
         return tool.execute(id, args, cancellation, onUpdate, context);
-      return denied('The operation was not approved or was cancelled', approval);
+      return denied('The operation did not run', approval);
     },
   };
 }
 
 const denied = (message: string, approval: Approval | undefined) => ({
   content: [{ type: 'text' as const, text: deniedMessage(message, approval) }],
-  details: undefined,
+  details: { errorCode: approvalErrorCode(approval) },
   isError: true,
 });

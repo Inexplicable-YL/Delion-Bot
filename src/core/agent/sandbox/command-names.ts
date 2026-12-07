@@ -6,60 +6,14 @@ const shells = {
     escape: '\\',
     expansion: '$',
     unquotedSpecial: /[<>(){}~$]/,
-    readOnly: new Set([
-      'cat',
-      'head',
-      'tail',
-      'wc',
-      'ls',
-      'pwd',
-      'echo',
-      'printf',
-      'grep',
-      'egrep',
-      'fgrep',
-      'find',
-      'stat',
-      'du',
-      'diff',
-      'cmp',
-      'cut',
-      'tr',
-      'nl',
-      'tac',
-      'sort',
-      'uniq',
-      'basename',
-      'dirname',
-      'realpath',
-      'which',
-      'uname',
-      'whoami',
-    ]),
-    discardedOutput: /^\d?>(&\d|\/dev\/null)$/,
-    absolutePath: /^[/~]/,
   },
   cmd: {
     quotes: new Set(['"']),
     escape: '^',
     expansion: '%',
     unquotedSpecial: /[<>()%]/,
-    readOnly: new Set(['dir', 'type', 'find', 'findstr', 'where', 'tree', 'echo']),
-    discardedOutput: /^\d?>(&\d|nul)$/i,
-    absolutePath: /^\\|:|^\/(?![a-z?]$)/i,
   },
 };
-const findActions = new Set([
-  '-exec',
-  '-execdir',
-  '-ok',
-  '-okdir',
-  '-delete',
-  '-fprint',
-  '-fprint0',
-  '-fprintf',
-  '-fls',
-]);
 type Shell = keyof typeof shells;
 interface Word {
   text: string;
@@ -130,45 +84,6 @@ function commandWords(command: string, shell: Shell, operators?: ('&&' | '|')[])
   if (quote || escaped) return null;
   finishWord();
   return segments;
-}
-
-export function readOnlyCommand(command: string, shell: Shell, roots: readonly string[]): boolean {
-  if (/\r/.test(command) || (shell === 'cmd' && /[\n^!]/.test(command))) return false;
-  const segments = commandWords(command, shell);
-  const { readOnly, discardedOutput, absolutePath } = shells[shell];
-  return Boolean(
-    segments?.some((words) => words.length) &&
-    segments.every((words) => {
-      const [program, ...args] = words;
-      if (!program) return true;
-      const name = shell === 'cmd' ? program.text.toLowerCase() : program.text;
-      if (program.special || !readOnly.has(name)) return false;
-      const values = args.filter(({ text, plain }) => !(plain && discardedOutput.test(text)));
-      const endOfOptions = values.findIndex(({ text }) => text === '--');
-      const operands = values.filter(
-        ({ text }, index) => !text.startsWith('-') || (endOfOptions >= 0 && index > endOfOptions),
-      );
-      return (
-        values.every(
-          ({ text, special }) =>
-            !special &&
-            !text.includes('..') &&
-            !(text.startsWith('-') && /[\\/]/.test(text)) &&
-            (!absolutePath.test(text) ||
-              roots.some(
-                (root) =>
-                  text === root || text.startsWith(`${root}/`) || text.startsWith(`${root}\\`),
-              )),
-        ) &&
-        !(name === 'find' && values.some(({ text }) => findActions.has(text))) &&
-        !(name === 'find' && values.some(({ text }) => /^-files0-from|^-[HL]$/.test(text))) &&
-        !(name === 'printf' && values[0]?.text.startsWith('-v')) &&
-        !(name === 'sort' && values.some(({ text }) => /^-[^-]*[oT]|^--c?o|^--te/.test(text))) &&
-        !(['sort', 'wc'].includes(name) && values.some(({ text }) => /^--f/.test(text))) &&
-        !(name === 'uniq' && operands.length > 1)
-      );
-    }),
-  );
 }
 
 export function literalCommands(command: string, shell: Shell): string[][] | null {

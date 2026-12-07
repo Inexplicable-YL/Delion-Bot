@@ -184,7 +184,7 @@ SQLite 在独立的应用数据目录中保存数据。Schema 2 为会话增加�
 
 node-pty + xterm.js。本地终端跟随用户自己的 shell：Windows 优先 PowerShell 7（PATH 上或默认安装目录），没有时用系统自带的 Windows PowerShell 5.1；macOS 以登录模式启动用户的默认 shell（通常是 zsh），加载用户自己的配置。
 
-终端属于项目。Agent 的 `sandbox_command` 按会话权限运行。只读和自动批准直接执行已核验的读取，受限原生命令按需接收文件副本。完全访问的原生命令按系统或 SSH 账户权限运行。
+终端属于项目。Agent 的 `sandbox_command` 按会话权限运行：每次调用解析出文件效果策略，命令在会话工作目录就地执行，写入边界由平台内核或系统沙箱执行；被拒绝的调用可带理由逐次升权。完全访问的原生命令按系统或 SSH 账户权限运行。
 
 - **Git Bash 探测顺序：系统 Git for Windows → 随包 MinGit**，都缺失说明安装包被破坏，Agent 报错提示安装 Git for Windows 后重启，**不回退 PowerShell**。
 - 随包 MinGit 由打包前脚本 `prepare-runtime.ts` 按写死的版本与 SHA256 下载校验，仓库不提交这份约 40MB 的产物。MinGit 只以 `sh.exe` 名义带 bash 本体，脚本要复制出 `bash.exe`——**argv[0] 决定 bash 是否走完整模式**。

@@ -46,7 +46,12 @@ import {
 import { chatContract } from './contract';
 import { removeUpload, sessionUploadPath, sessionUploads } from './main/attachments';
 import { projectFileSessions } from './main/project-file-sessions';
-import { decidePermissionRequest, permissionRequests } from './main/permission-requests';
+import {
+  decidePermissionRequest,
+  permissionGrants,
+  permissionRequests,
+  revokePermissionGrant,
+} from './main/permission-requests';
 import {
   chatMediaResponse,
   readImagePreview,
@@ -106,6 +111,8 @@ export const chatModule = defineModule({
       return insertSession(projectId);
     },
     permissionRequests,
+    permissionGrants,
+    revokePermissionGrant,
     decidePermissionRequest,
     localCommandReplies: (id) => {
       row(id);
