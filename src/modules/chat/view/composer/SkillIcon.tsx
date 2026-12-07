@@ -19,11 +19,9 @@ export const skillIconSurfaceClass = 'bg-ink text-page';
 
 const skillMarkClass = `grid shrink-0 place-items-center text-ui-caption ${skillIconSurfaceClass}`;
 
-export const skillTokenMarkClass = `${skillMarkClass} size-4.5 rounded-full`;
-
 export function SkillIcon({ skill }: { skill: SkillOption }) {
   return (
-    <span aria-hidden="true" className={`${skillMarkClass} size-badge rounded-full`}>
+    <span aria-hidden="true" className={`${skillMarkClass} size-badge rounded-full font-normal`}>
       {builtinSkillIcon(skill, 'size-3.5') ?? skill.name.charAt(0).toUpperCase()}
     </span>
   );

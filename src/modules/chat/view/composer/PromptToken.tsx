@@ -1,5 +1,5 @@
 import type { ChatToken } from '../../../../core/protocol/chat-input';
-import { builtinSkillIcon, skillTokenMarkClass } from './SkillIcon';
+import { SkillIcon } from './SkillIcon';
 
 export function PromptToken({ token }: { token: ChatToken }) {
   const title = `${token.name} ${token.kind === 'skill' ? '技能' : '连接器'}`;
@@ -18,9 +18,7 @@ export function PromptToken({ token }: { token: ChatToken }) {
           src={token.logo}
         />
       ) : (
-        <span aria-hidden="true" className={skillTokenMarkClass}>
-          {builtinSkillIcon(token, 'size-4') ?? token.name.charAt(0).toUpperCase()}
-        </span>
+        <SkillIcon skill={token} />
       )}
       {token.name}
     </span>
