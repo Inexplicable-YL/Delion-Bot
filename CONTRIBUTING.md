@@ -131,13 +131,13 @@ pnpm test
 
 - **本地优先**：无服务端与账号系统。模型服务、搜索服务与邮箱凭据均由用户自行配置，个人数据保存在本机。
 - **内核冻结**：`@earendil-works/pi-coding-agent` 的 `createAgentSession` 就是 agent 内核。会话树、多轮工具上下文、自动压缩、重试、skills 发现与渐进加载均由 Pi 承担，Delion Bot 不另写执行循环、上下文组装或压缩。
-- **领域能力外置**：模块能力通过 `delion` 命令和 Skills 提供给内核。`delion` 是应用生命周期内的本机 HTTP 桥，经 `shellCommandPrefix` 注入 Agent 的 Bash（终端不注入）；Skills 提供领域知识与工具使用指引，不是硬编码的执行分支。
+- **领域能力外置**：模块能力通过 `delion` 工具和 Skills 提供给内核。`delion` 在主进程内执行命令域，不经过 shell；Skills 提供领域知识与工具使用指引，不是硬编码的执行分支。
 - **单向分层**：依赖方向自下而上为 Pi 内核 → `delion` 命令 → Skills → GUI。GUI 只消费同一套领域实现，不复制业务逻辑。
 - **模块无环**：模块之间只经 `index.ts`、`contract.ts` 或 `view/index.ts` 引用，且任意两个模块不得双向依赖；判定与失败信息由 `pnpm check:deps` 给出（见 [ADR 0001](docs/adr/0001-modular-monolith.md)）。反向需求走注册表、契约或外壳 props。
-- **进程边界**：renderer 不导入 main，不直接访问文件系统、数据库或凭据；所有能力均经 preload 暴露的有限 API 通信；v3 迁移后的模块只经按契约白名单放行的 `bridge`（见 [ADR 0011](docs/adr/0011-module-contracts.md)）。
+- **进程边界**：renderer 不导入 main，不直接访问文件系统、数据库或凭据；所有能力均经 preload 暴露的有限 API 通信，模块只经按契约白名单放行的 `bridge`（见 [ADR 0011](docs/adr/0011-module-contracts.md)）。
 - **单应用、单 package**：仓库不是 monorepo。仅在出现真实重复与多个调用方后提取抽象，不预建 Manager、Service、Factory 层级。
-- **远程项目**：本地内核与远程执行分离。内核、模型密钥、会话 JSONL、Skills 与系统提示均在本地；工具执行、终端、目录读取与文件预览落到 SSH 远端。传输仅使用一次性 `ssh` 与 helper 隧道，不引入 SFTP。
-- **权限边界**：Agent 的 Bash 与文件工具以当前用户权限运行，没有额外沙箱。这是已知设计取舍，不应视为待修复漏洞，也不应描述为安全隔离。
+- **远程项目**：本地内核与远程执行分离。内核、模型密钥、会话 JSONL、Skills 与系统提示均在本地；工具执行、终端、目录读取与文件预览落到 SSH 远端。工具调用只经 helper 隧道，没有一次性 `ssh` 的退路。
+- **权限边界**：完全访问下 Agent 的 Bash 与文件工具以当前用户权限运行。受限模式的命令在会话目录就地运行，写入范围由平台沙箱执行；沙箱只约束文件效果、读取不受限，不是完整的安全隔离。这是已知设计取舍，不应视为待修复漏洞。
 - **平台策略**：Windows x64 是正式发布目标；Apple Silicon macOS 处于适配开发阶段；Linux 桌面端不支持。业务逻辑与数据格式共用，平台差异优先保留在现有的进程启动、路径与系统交互函数中。
 
 更完整的分层、会话、远程、更新与安全边界说明见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) §2–§9。
@@ -151,10 +151,11 @@ delion-bot/
 │  │  ├─ protocol/            Agent 协议、模块契约工具与桌面私有视图类型（只依赖 zod）
 │  │  ├─ agent/               Pi 接入、会话、旁问、子 Agent 与后台任务
 │  │  ├─ capabilities/        工具、Skills、MCP、联网与注册表
+│  │  ├─ data/                核心表结构与保留策略
 │  │  ├─ remote/              远程执行后端与 helper 通道
 │  │  └─ ports.ts             宿主端口（HostPorts）
 │  ├─ ui/                     Design System（fork 自 beautiful-ui），零业务依赖
-│  ├─ modules/                通用模块（chat、connectors、document、notifications、onboarding、
+│  ├─ modules/                功能模块（chat、connectors、document、library、notifications、onboarding、
 │  │                          remotes、review、search、settings、terminal、todo、update、workspace）
 │  └─ app/                    宿主与外壳
 │     ├─ module.ts            模块与视图定义，模块唯一可引用的 app 文件
@@ -163,11 +164,12 @@ delion-bot/
 │     ├─ views.ts             渲染端视图清单
 │     ├─ main/                Electron 入口、数据库、IPC 注册与宿主端口实现
 │     ├─ preload/             contextBridge 与按契约白名单放行的 bridge
-│     └─ renderer/            外壳界面：shell、workbench、navigation、workspace、settings、styles
+│     └─ renderer/            外壳界面：shell、workbench、navigation、workspace、settings、tray-menu、styles
 ├─ test/                     TypeScript 测试，按源码目录组织
 ├─ helper/                    远端项目 helper（Go，仅标准库）
 ├─ scripts/                   开发、冒烟、打包与校验脚本
 ├─ docs/                      开发文档、条款与接口资料
+├─ experiments/               历史选型记录，不参与构建
 └─ vendor/                    入库的预编译产物
    ├─ delion-helper/            Linux helper（amd64 / arm64）
    ├─ bin/                    各平台 rg/fd
