@@ -1,28 +1,23 @@
-import {
-  ClipboardDocumentCheckIcon,
-  DocumentMagnifyingGlassIcon,
-} from '@heroicons/react/24/outline';
+import { BookOpenIcon, ClipboardDocumentCheckIcon } from '@heroicons/react/24/outline';
 import type { OutlineIcon } from '../../../../ui/outline-icon';
-import { cn } from '../../../../ui/cn';
 import type { SkillOption } from './skill-tokens';
 import { documentSkillIcon } from '../../../document/view';
 
-const builtinSkillIcons: Record<string, { icon: OutlineIcon; color: string }> = {
-  todo: { icon: ClipboardDocumentCheckIcon, color: 'text-success' },
-  'document-reading': { icon: DocumentMagnifyingGlassIcon, color: 'text-accent-ink' },
+const builtinSkillIcons: Record<string, OutlineIcon> = {
+  todo: ClipboardDocumentCheckIcon,
+  'document-reading': BookOpenIcon,
 };
 
 export function builtinSkillIcon({ name, origin }: SkillOption, className: string) {
   if (origin !== 'builtin') return null;
-  const entry = builtinSkillIcons[name];
-  if (!entry) return documentSkillIcon(name, className);
-  const Icon = entry.icon;
-  return <Icon className={cn(className, entry.color)} />;
+  const Icon = builtinSkillIcons[name];
+  if (!Icon) return documentSkillIcon(name, className);
+  return <Icon className={`${className} text-page`} />;
 }
 
-export const skillIconSurfaceClass = 'bg-linear-to-br from-canvas via-page to-fill';
+export const skillIconSurfaceClass = 'bg-ink text-page';
 
-const skillMarkClass = `grid shrink-0 place-items-center border border-line text-ui-caption text-ink ${skillIconSurfaceClass}`;
+const skillMarkClass = `grid shrink-0 place-items-center text-ui-caption ${skillIconSurfaceClass}`;
 
 export const skillTokenMarkClass = `${skillMarkClass} size-4.5 rounded-full`;
 
