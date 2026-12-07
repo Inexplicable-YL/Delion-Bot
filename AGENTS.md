@@ -140,10 +140,11 @@ delion-bot/
 │  │  ├─ protocol/            Agent protocol, contract utilities, shared vocabulary (files, remote, workbench), desktop-private view types
 │  │  ├─ agent/               Pi integration, sessions, sidechats, subagents, and background tasks
 │  │  ├─ capabilities/        Tools, Skills, MCP, web access, and the registry
+│  │  ├─ data/                Core tables and retention policy
 │  │  ├─ remote/              Remote execution backend and helper channel
 │  │  └─ ports.ts             Host ports (HostPorts)
 │  ├─ ui/                     Design System (forked from beautiful-ui): controls, tree, file icons, zero business dependencies
-│  ├─ modules/                Feature modules (chat, connectors, document, notifications, onboarding,
+│  ├─ modules/                Feature modules (chat, connectors, document, library, notifications, onboarding,
 │  │                          remotes, review, search, settings, terminal, todo, update, workspace)
 │  └─ app/                    Host and shell
 │     ├─ module.ts            Module and view definitions; the only app file modules may reference
@@ -154,9 +155,10 @@ delion-bot/
 │     ├─ preload/             contextBridge and bridges allowlisted by contract
 │     └─ renderer/            Shell UI: shell, workbench, navigation, settings, tray menu, remote project wizard, styles
 ├─ test/                      TypeScript tests mirroring src/ (app, core, modules, ui), plus architecture checks
-├─ helper/                    Go remote helper and in-package tests
+├─ helper/                    Go remote helper: assembly in main.go, one package per concern under internal/
 ├─ scripts/                   Development, smoke, packaging, and validation scripts
 ├─ docs/                      Development docs, terms of use, ADRs, and interface references
+├─ experiments/               Historical selection record; neither built nor shipped
 ├─ vendor/                    Vendored helper, search tools, and OpenSSH
 ├─ assets/                    Icons and brand assets
 └─ build/                     Build resources such as packaging icons

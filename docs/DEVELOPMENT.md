@@ -24,7 +24,7 @@
 
 本地个人 Agent：内核是通用 agent，领域知识外置为 skills 与 `delion` 命令，工作台 GUI 是壳。
 
-- 单用户、单应用、单 package。正式分发仅 Windows x64；macOS（Apple Silicon）在适配中，详见 §16。
+- 单用户、单应用、单 package。正式分发仅 Windows x64；macOS（Apple Silicon）在适配中，详见 §15.1。
 - 无服务端，无账号系统。模型服务与检索 API 都由用户自己配置。
 - 不做的功能见 [what-we-not-do.md](what-we-not-do.md)。
 
@@ -90,7 +90,7 @@ Agent 通过 `delion` 工具调用领域能力。传入 `command: "help"` 可查
 
 **标签栏归属**：标签栏只属于一个项目或一个随聊会话，没有全局标签栏。随聊会话的标签栏以它自己的聊天标签为锚，侧栏只显示它的 share；其他会话不会进入这个标签栏，关闭锚标签即离开该会话。首屏不是独立页面，进入时自动建一个随聊。
 
-**标签规则**：所有「打开某样东西」的入口只决定打开什么、是否放到旁边；落在哪个组、是否预览只由 `workbench/open-target.ts` 决定，规则表写在该文件顶部并被测试逐条覆盖。要点：
+**标签规则**：所有「打开某样东西」的入口只决定打开什么、是否放到旁边；落在哪个组、是否预览只由 `workbench/open-target.ts` 决定，行为由测试逐条覆盖。要点：
 
 - 已打开的标签去它所在的组聚焦，否则落焦点组。会话、终端、审阅是单例。
 - 一个文件只有一个标签，格式为 `document:<条目 key>`。标签按读取结果提供源码编辑或专用预览。超过 1 MB 的文本和会话上传附件只读。
@@ -199,9 +199,9 @@ node-pty + xterm.js。本地终端跟随用户自己的 shell：Windows 优先 P
 
 按层约定：
 
-- 模块的 IPC 由契约声明，`src/app/main/ipc.ts` 统一注册（见 §10.1）。模块的 Agent 命令域、文档读取器与资源解析器在各自的 `register()` 里登记。
+- 模块的 IPC 由契约声明，`src/app/contracts.ts` 汇总契约，`src/app/main/ipc.ts` 统一注册。模块的 Agent 命令域、文档读取器与资源解析器在各自的 `register()` 里登记。
 - core 不直接 import Electron：路径、钥匙串、通知、窗口广播、图片编解码、系统对话框、网络、数据库连接与项目查询都经 `src/core/ports.ts` 的 `HostPorts`，Electron 实现在 `src/app/main/host-electron.ts`，启动时 `provideHostPorts` 注入，测试由 vitest setupFile 默认注入。模块访问数据库、存储目录和主窗口同样经 `HostPorts`；模块的 `main/` 可以直接用 Electron。决策见 ADR [0011](adr/0011-module-contracts.md)。
-- Agent 内核在 `src/core`（`agent`、`capabilities`、`remote`），由 `tsconfig.core.json` 单独做类型检查，引用 core 之外的源码会报错；它的 IPC 注册在 `src/app/main/agent-ipc.ts`。core 用到、但不属于移动端协议的视图类型放在 `core/protocol` 的独立文件里（`llm`、`capabilities`、`remote`、`changes`），不进 JSON Schema，也不带版本。
+- Agent 内核在 `src/core`（`agent`、`capabilities`、`data`、`remote`），由 `tsconfig.core.json` 单独做类型检查，引用 core 之外的源码会报错；它的 IPC 注册在 `src/app/main/agent-ipc.ts`。core 用到、但不属于移动端协议的视图类型放在 `core/protocol` 的独立文件里（`llm`、`capabilities`、`remote`、`changes`），不进 JSON Schema，也不带版本。
 - TypeScript 测试放在根目录的 `test/` 下，目录结构与 `src/` 对应。core 的测试可以引用 main 的实现做集成夹具。Go 测试留在 `helper/` 的对应包内。
 - `scripts/` 全部为 TypeScript（Node 原生执行，仓库不再有 `.mjs`），纳入 `pnpm typecheck`。
 

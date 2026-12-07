@@ -70,7 +70,7 @@ pnpm dev
 
 模型服务、搜索服务与邮箱凭据均在应用设置中配置。请勿提交 `.env`、个人数据、日志与本地工具。
 
-更详细的环境说明、macOS 约定与平台差异见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) 的 §11 与 §16。
+更详细的环境说明、macOS 约定与平台差异见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) 的 §10 与 §15。
 
 ## 本地测试
 
@@ -166,7 +166,7 @@ delion-bot/
 │     ├─ preload/             contextBridge 与按契约白名单放行的 bridge
 │     └─ renderer/            外壳界面：shell、workbench、navigation、workspace、settings、tray-menu、styles
 ├─ test/                     TypeScript 测试，按源码目录组织
-├─ helper/                    远端项目 helper（Go，仅标准库）
+├─ helper/                    远端项目 helper（Go，仅标准库，internal/ 分包）
 ├─ scripts/                   开发、冒烟、打包与校验脚本
 ├─ docs/                      开发文档、条款与接口资料
 ├─ experiments/               历史选型记录，不参与构建

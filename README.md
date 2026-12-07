@@ -61,7 +61,7 @@ Delion Bot Harness 基于 Pi 构建，可以作为一款通用 agent 产品使�
 
 ## 技术栈
 
-![Electron](https://img.shields.io/badge/Electron-v44-47848F?style=for-the-badge&logo=electron&logoColor=white&labelColor=1F2328)
+![Electron](https://img.shields.io/badge/Electron-v45-47848F?style=for-the-badge&logo=electron&logoColor=white&labelColor=1F2328)
 ![React](https://img.shields.io/badge/React-v19-087EA4?style=for-the-badge&logo=react&logoColor=white&labelColor=1F2328)
 ![TypeScript](https://img.shields.io/badge/TypeScript-v7-3178C6?style=for-the-badge&logo=typescript&logoColor=white&labelColor=1F2328)
 ![Vite](https://img.shields.io/badge/Vite-v8-646CFF?style=for-the-badge&logo=vite&logoColor=white&labelColor=1F2328)
