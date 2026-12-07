@@ -478,7 +478,7 @@ async function mcpTools(
   approvalSession?: string,
   mode?: Exclude<ExecutionMode, 'full'>,
 ): Promise<ToolDefinition[]> {
-  const definitions = (await mcpToolDefinitions(Boolean(mode))).filter(
+  const definitions = (await mcpToolDefinitions(mode === 'plan')).filter(
     ({ readOnly }) => mode !== 'plan' || readOnly === true,
   );
   return definitions.map(({ function: definition, source, approvalKey, execute, readOnly }) => {

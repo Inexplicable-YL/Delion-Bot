@@ -741,6 +741,19 @@ it.each(['auto-approval', 'plan'] as const)(
   },
 );
 
+it.each([
+  ['plan', true],
+  ['approval', false],
+  ['auto-approval', false],
+  ['full', false],
+] as const)('%s 只向 MCP 请求该模式可用的工具', async (mode, managedOnly) => {
+  database();
+  const id = insertSession(null);
+  writePermissionMode(id, mode);
+  await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, { sessionId: id });
+  expect(state.mcpDefinitions).toHaveBeenCalledExactlyOnceWith(managedOnly);
+});
+
 it.skipIf(
   !existsSync(
     join('.build', 'scopedfs', process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs'),
