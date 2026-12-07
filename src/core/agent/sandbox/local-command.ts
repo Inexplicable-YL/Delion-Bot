@@ -56,6 +56,17 @@ const windowsEnvironment = [
 
 const posixEnvironment = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'TZ'];
 
+const proxyEnvironment = [
+  'HTTP_PROXY',
+  'HTTPS_PROXY',
+  'ALL_PROXY',
+  'NO_PROXY',
+  'http_proxy',
+  'https_proxy',
+  'all_proxy',
+  'no_proxy',
+];
+
 const remoteDenials = ['read-only file system', 'permission denied'];
 
 function sandboxEnvironment(): NodeJS.ProcessEnv {
@@ -63,7 +74,10 @@ function sandboxEnvironment(): NodeJS.ProcessEnv {
     Object.entries(process.env).map(([name, value]) => [name.toLowerCase(), value]),
   );
   const environment: NodeJS.ProcessEnv = {};
-  for (const name of process.platform === 'win32' ? windowsEnvironment : posixEnvironment) {
+  for (const name of [
+    ...(process.platform === 'win32' ? windowsEnvironment : posixEnvironment),
+    ...proxyEnvironment,
+  ]) {
     const value = source.get(name.toLowerCase());
     if (value !== undefined) environment[name] = value;
   }

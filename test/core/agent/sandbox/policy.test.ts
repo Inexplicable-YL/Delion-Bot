@@ -457,6 +457,32 @@ it('完全访问不进入沙箱', async () => {
   expect(vi.mocked(confine)).not.toHaveBeenCalled();
 });
 
+it('受限命令保留代理环境变量', async () => {
+  database();
+  const id = insertSession(null);
+  writePermissionMode(id, 'auto-approval');
+  process.env.HTTPS_PROXY = 'http://127.0.0.1:7890';
+  try {
+    const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
+      sessionId: id,
+    });
+    const result = await customTools
+      .find(({ name }) => name === 'sandbox_command')!
+      .execute(
+        'call',
+        {
+          command: `"${process.execPath}" -e "process.stdout.write(process.env.HTTPS_PROXY || 'missing')"`,
+        },
+        undefined,
+        undefined,
+        {} as never,
+      );
+    expect(JSON.stringify(result)).toContain('http://127.0.0.1:7890');
+  } finally {
+    delete process.env.HTTPS_PROXY;
+  }
+});
+
 it('逐次升权要求理由并只影响这一次调用', async () => {
   database();
   const approveSandboxCommand = vi.fn().mockResolvedValue({ approved: true });
