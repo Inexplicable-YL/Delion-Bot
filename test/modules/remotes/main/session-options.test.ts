@@ -21,7 +21,7 @@ vi.mock('../../../../src/core/remote/context', () => ({
     agentsFiles: [{ path: '/root/proj/AGENTS.md', content: '暗号：菠萝' }],
   }),
 }));
-vi.mock('../../../../src/core/capabilities/command-server', () => ({}));
+vi.mock('../../../../src/core/capabilities/command-dispatch', () => ({}));
 vi.mock('../../../../src/core/capabilities/skills', () => ({
   builtinSkillsDirectory: () => 'C:\\skills',
   ensureBuiltinSkills: () => {},

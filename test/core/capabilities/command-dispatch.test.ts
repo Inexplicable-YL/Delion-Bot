@@ -4,7 +4,7 @@ vi.mock('../../../src/core/capabilities/skills', () => ({
   effectiveDisabledSkills: () => new Set(['todo']),
 }));
 
-import { executeDomainCommand } from '../../../src/core/capabilities/command-server';
+import { executeDomainCommand } from '../../../src/core/capabilities/command-dispatch';
 import { registerCommandDomain } from '../../../src/core/capabilities/commands';
 import { todoDomain } from '../../../src/modules/todo/main/agent';
 import { resourceDomain } from '../../../src/modules/workspace/main/read-resource';

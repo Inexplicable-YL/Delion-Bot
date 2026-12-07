@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { locateBash, prependRuntimePath } from '../src/modules/terminal';
 import { locateSsh } from '../src/core/remote/transport';
 import { loadPi } from '../src/core/agent/pi';
-import { executeDomainCommand } from '../src/core/capabilities/command-server';
+import { executeDomainCommand } from '../src/core/capabilities/command-dispatch';
 import { closeDatabase } from '../src/app/main/database';
 import { provideHostPorts } from '../src/core/ports';
 import { electronPorts } from '../src/app/main/host-electron';

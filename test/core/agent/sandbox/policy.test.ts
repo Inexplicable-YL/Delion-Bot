@@ -40,7 +40,7 @@ vi.mock('../../../../src/core/capabilities/skills', () => ({
 vi.mock('../../../../src/core/capabilities/mcp', () => ({
   mcpToolDefinitions: state.mcpDefinitions,
 }));
-vi.mock('../../../../src/core/capabilities/command-server', () => ({
+vi.mock('../../../../src/core/capabilities/command-dispatch', () => ({
   executeDomainCommand: state.executeDomain,
 }));
 vi.mock('../../../../src/core/capabilities/tools', () => ({

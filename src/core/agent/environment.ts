@@ -3,7 +3,7 @@ import { remotePath } from '../remote/operations';
 import type { Skill, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { hostPorts } from '../ports';
 import { syncRemoteContext, type RemoteContext } from '../remote/context';
-import { executeDomainCommand } from '../capabilities/command-server';
+import { executeDomainCommand } from '../capabilities/command-dispatch';
 import { ASK_USER_PROMPT } from '../capabilities/ask-user';
 import { commandPrompt } from '../capabilities/commands';
 import { CONTEXT_FILE_NAMES, globalContextFiles } from '../capabilities/context-files';

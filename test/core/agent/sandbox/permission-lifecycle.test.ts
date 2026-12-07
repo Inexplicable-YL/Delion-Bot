@@ -31,7 +31,7 @@ vi.mock('../../../../src/core/capabilities/mcp', () => ({
   mcpToolDefinitions: async () => [],
   executeMcpTool: vi.fn(),
 }));
-vi.mock('../../../../src/core/capabilities/command-server', () => ({}));
+vi.mock('../../../../src/core/capabilities/command-dispatch', () => ({}));
 vi.mock('../../../../src/core/capabilities/tools', () => ({
   readDisabledTools: () => new Set<string>(),
 }));
