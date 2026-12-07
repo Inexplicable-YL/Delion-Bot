@@ -270,6 +270,7 @@ export function ChatComposer({
   onStopTask,
   permissionMode = null,
   onPermissionMode,
+  sessionId = null,
 }: {
   queued?: string[];
   onWithdrawQueued?: () => void;
@@ -277,6 +278,7 @@ export function ChatComposer({
   onStopTask?: (taskId: string) => void;
   permissionMode?: PermissionMode | null;
   onPermissionMode?: (mode: PermissionMode) => void;
+  sessionId?: string | null;
   sidechat?: boolean;
   context?: ComposerContext | null;
   projectId?: string | null;
@@ -839,6 +841,7 @@ export function ChatComposer({
         {permissionMode && onPermissionMode && !sidechat && (
           <ChatPermissionPicker
             mode={permissionMode}
+            sessionId={sessionId}
             onSelect={onPermissionMode}
             side={hero ? 'bottom' : 'top'}
           />

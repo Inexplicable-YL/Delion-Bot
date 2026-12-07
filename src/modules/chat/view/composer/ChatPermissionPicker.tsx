@@ -3,6 +3,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ClipboardDocumentListIcon,
+  KeyIcon,
   ShieldCheckIcon,
   ShieldExclamationIcon,
 } from '@heroicons/react/24/outline';
@@ -14,9 +15,11 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   useAfterMenuClose,
 } from '../../../../ui/DropdownMenu';
+import { PermissionGrantsDialog } from '../permission/PermissionGrantsDialog';
 
 const permissions = {
   plan: {
@@ -46,16 +49,19 @@ const permissions = {
 
 export function ChatPermissionPicker({
   mode,
+  sessionId,
   onSelect,
   side,
 }: {
   mode: PermissionMode;
+  sessionId?: string | null;
   onSelect: (mode: PermissionMode) => void;
   side: 'top' | 'bottom';
 }) {
   const { defer, onCloseAutoFocus } = useAfterMenuClose();
   const trigger = useRef<HTMLButtonElement>(null);
   const [align, setAlign] = useState<'start' | 'end'>('end');
+  const [grantsOpen, setGrantsOpen] = useState(false);
   const ModeIcon = permissions[mode].icon;
   return (
     <DropdownMenu
@@ -101,7 +107,23 @@ export function ChatPermissionPicker({
             </DropdownMenuItem>
           );
         })}
+        {sessionId && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => defer(() => setGrantsOpen(true))}>
+              <KeyIcon aria-hidden="true" />
+              <span className="truncate">已保存的授权</span>
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
+      {sessionId && (
+        <PermissionGrantsDialog
+          open={grantsOpen}
+          onOpenChange={setGrantsOpen}
+          sessionId={sessionId}
+        />
+      )}
     </DropdownMenu>
   );
 }

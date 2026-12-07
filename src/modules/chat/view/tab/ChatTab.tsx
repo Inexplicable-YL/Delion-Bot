@@ -207,6 +207,7 @@ function ChatComposerArea({
       )}
       <ChatComposer
         hero={hero}
+        sessionId={sessionId}
         embedded={embedded}
         hideAgentActions={hideAgentActions}
         attachments={chatState.attachments}
