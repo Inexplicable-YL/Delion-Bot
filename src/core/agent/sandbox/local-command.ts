@@ -102,6 +102,7 @@ function spawnConfined(
     signal: AbortSignal;
     onData: (chunk: Buffer) => void;
     onStart?: () => void;
+    env: NodeJS.ProcessEnv;
   },
 ): Promise<TaskOutcome> {
   return new Promise((resolve) => {
@@ -113,7 +114,7 @@ function spawnConfined(
       : command.argv.slice(1);
     const child = spawn(command.argv[0]!, args, {
       cwd: options.cwd,
-      env: { ...sandboxEnvironment(), ...command.env },
+      env: options.env,
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: process.platform !== 'win32',
       windowsHide: true,
@@ -346,6 +347,7 @@ export function sandboxCommandTool(
               cwd: policy.cwd,
               signal: options.signal,
               onData: append,
+              env: process.env,
               ...(options.onStart && { onStart: options.onStart }),
             },
           );
@@ -372,6 +374,7 @@ export function sandboxCommandTool(
             cwd: policy.cwd,
             signal: options.signal,
             onData: append,
+            env: { ...sandboxEnvironment(), ...confined.env },
             ...(options.onStart && { onStart: options.onStart }),
           });
           if (outcome.errorCode === 'SANDBOX_DENIED') deniedMode = effective;

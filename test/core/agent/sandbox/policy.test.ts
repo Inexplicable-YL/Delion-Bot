@@ -227,6 +227,16 @@ it.skipIf(
   );
   expect(matches).toContain('same term public');
   expect(matches).not.toContain('same term confidential');
+  process.env.DELION_ENV_PROBE = 'inherited';
+  try {
+    expect(
+      await run('sandbox_command', {
+        command: `"${process.execPath}" -e "process.stdout.write(process.env.DELION_ENV_PROBE || 'missing')"`,
+      }),
+    ).toMatchObject({ content: [{ text: expect.stringContaining('inherited') }] });
+  } finally {
+    delete process.env.DELION_ENV_PROBE;
+  }
 });
 
 it.skipIf(
