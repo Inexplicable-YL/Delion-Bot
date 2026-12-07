@@ -40,7 +40,7 @@ export const sidechatDraftKey = (parentId: string) => `sidechat:${parentId}`;
 
 export async function openSidechat(
   parentId: string,
-  options: { quote?: string; question?: ChatAskInput } = {},
+  options: { quote?: string; question?: Omit<ChatAskInput, 'replaceLastUser'> } = {},
 ) {
   if (!window.delionBot) return;
   const key = sidechatDraftKey(parentId);

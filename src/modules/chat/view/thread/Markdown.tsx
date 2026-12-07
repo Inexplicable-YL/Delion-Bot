@@ -22,8 +22,8 @@ import { mermaidConfig, renderMermaid } from '../../../document/view';
 import { useChatTabSource } from '../ChatSource';
 import type { ChatReference } from '../composer/drafts';
 import { matchReferenceTokens } from '../composer/reference-tokens';
-import { matchSkillPrompts, type SkillOption } from '../composer/skill-tokens';
-import { builtinSkillIcon, skillTokenMarkClass } from '../composer/SkillIcon';
+import { CHAT_TOKEN_CHARACTER, type ChatTokenPosition } from '../../../../core/protocol/chat-input';
+import { PromptToken } from '../composer/PromptToken';
 import { ReplyImages } from '../reply/ReplyImage';
 import { useReplyImageContext } from '../reply/ReplyImageContext';
 import type { ReplyImageItem } from '../reply/reply-images';
@@ -107,6 +107,7 @@ type MarkdownNode = {
   alt?: string | null;
   children?: MarkdownNode[];
   data?: Record<string, unknown>;
+  position?: { start: { offset: number }; end: { offset: number } };
 };
 
 const unsupportedImageUrl = /^(?:data|blob):/i;
@@ -204,43 +205,52 @@ function ReplyImagesTag({ images }: { images?: string }) {
 
 const replyComponents = { ...chatComponents, 'reply-images': ReplyImagesTag } as Components;
 
-function markSkills(node: MarkdownNode, skills: readonly SkillOption[]): void {
-  if (!node.children || node.type === 'link' || node.data?.hName) return;
+const TokenContext = createContext<readonly ChatTokenPosition[]>([]);
+
+function markPromptTokens(
+  node: MarkdownNode,
+  source: string,
+  tokens: readonly ChatTokenPosition[],
+): void {
+  if (!node.children || node.data?.hName) return;
   node.children = node.children.flatMap((child) => {
-    markSkills(child, skills);
-    if (child.type !== 'text' || !child.value) return [child];
+    markPromptTokens(child, source, tokens);
+    if (!['text', 'inlineCode', 'code'].includes(child.type) || !child.value || !child.position)
+      return [child];
+    const start = child.position.start.offset;
+    const raw = source.slice(start, child.position.end.offset);
     const parts: MarkdownNode[] = [];
     let last = 0;
-    for (const { from, to, skill } of matchSkillPrompts(child.value)) {
-      if (from > last) parts.push({ type: 'text', value: child.value.slice(last, from) });
-      const origin = skills.find(({ name }) => name === skill.name)?.origin ?? skill.origin;
+    let rawCursor = 0;
+    for (
+      let at = child.value.indexOf(CHAT_TOKEN_CHARACTER);
+      at >= 0;
+      at = child.value.indexOf(CHAT_TOKEN_CHARACTER, at + 1)
+    ) {
+      const rawAt = raw.indexOf(CHAT_TOKEN_CHARACTER, rawCursor);
+      rawCursor = rawAt + 1;
+      const index = tokens.findIndex((item) => item.at === start + rawAt);
+      if (index < 0) continue;
+      if (at > last) parts.push({ ...child, value: child.value.slice(last, at) });
       parts.push({
         type: 'emphasis',
-        children: [{ type: 'text', value: skill.name }],
-        data: { hName: 'chat-skill', hProperties: { name: skill.name, origin } },
+        children: [],
+        data: { hName: 'chat-token', hProperties: { index: String(index) } },
       });
-      last = to;
+      last = at + 1;
     }
     if (!parts.length) return [child];
-    if (last < child.value.length) parts.push({ type: 'text', value: child.value.slice(last) });
+    if (last < child.value.length) parts.push({ ...child, value: child.value.slice(last) });
     return parts;
   });
 }
 
-function SkillToken(skill: SkillOption) {
-  return (
-    <span
-      role="img"
-      aria-label={`${skill.name} 技能`}
-      title={`${skill.name} 技能`}
-      className="inline-flex items-center gap-1 align-text-bottom font-semibold text-accent-ink"
-    >
-      <span aria-hidden="true" className={skillTokenMarkClass}>
-        {builtinSkillIcon(skill, 'size-4') ?? skill.name.charAt(0).toUpperCase()}
-      </span>
-      {skill.name}
-    </span>
-  );
+function PromptTokenTag({ index }: { index: string }) {
+  return <PromptToken token={use(TokenContext)[Number(index)]!.token} />;
+}
+
+function remarkPromptTokens(options: { source: string; tokens: readonly ChatTokenPosition[] }) {
+  return (tree: MarkdownNode) => markPromptTokens(tree, options.source, options.tokens);
 }
 
 function splitReferences(node: MarkdownNode, options: ChatReference[]): MarkdownNode[] {
@@ -461,57 +471,59 @@ export function ChatMarkdown({
   mode = 'static',
   replyImages = false,
   references,
-  skills,
+  tokens,
   ...props
 }: ComponentProps<typeof Streamdown> & {
   replyImages?: boolean;
   references?: MarkdownReferences;
-  skills?: readonly SkillOption[];
+  tokens?: readonly ChatTokenPosition[];
 }) {
   const { opensLink } = useChatTabSource();
   const linkSafety: LinkSafetyConfig = { enabled: true, onLinkCheck: opensLink };
   const reply = useReplyImageContext();
   const images = replyImages && reply !== null;
-  const remarkPlugins = [
-    ...(skills ? [() => (tree: MarkdownNode) => markSkills(tree, skills)] : []),
-    ...(images ? [() => markReplyImages] : []),
-    ...(references
-      ? [() => (tree: MarkdownNode) => markReferences(tree, references.options ?? [])]
-      : []),
-  ];
+  const remarkPlugins: NonNullable<ComponentProps<typeof Streamdown>['remarkPlugins']> = [];
+  if (tokens?.length) remarkPlugins.push([remarkPromptTokens, { source: children ?? '', tokens }]);
+  if (images) remarkPlugins.push(() => markReplyImages);
+  if (references)
+    remarkPlugins.push(
+      () => (tree: MarkdownNode) => markReferences(tree, references.options ?? []),
+    );
   const allowedTags = {
-    ...(skills ? { 'chat-skill': ['name', 'origin'] } : {}),
+    ...(tokens?.length ? { 'chat-token': ['index'] } : {}),
     ...(images ? replyImageTags : {}),
     ...(references ? referenceTags : {}),
   };
   const components = {
-    ...(skills ? { 'chat-skill': SkillToken } : {}),
+    ...(tokens?.length ? { 'chat-token': PromptTokenTag } : {}),
     ...(images ? replyComponents : chatComponents),
     ...(references ? referenceComponents : {}),
   } as Components;
   return (
     <ReferenceContext value={references}>
-      <Streamdown
-        allowedTags={Object.keys(allowedTags).length ? allowedTags : undefined}
-        className={cn(markdownStyles, className)}
-        codeBlockMaxHeight={0}
-        components={components}
-        controls={chatControls}
-        linkSafety={linkSafety}
-        mermaid={mermaidOptions()}
-        mode={mode}
-        plugins={chatStreamdownPlugins}
-        remarkPlugins={
-          remarkPlugins.length
-            ? [...Object.values(defaultRemarkPlugins), ...remarkPlugins]
-            : undefined
-        }
-        skipHtml
-        translations={chatTranslations}
-        {...props}
-      >
-        {children}
-      </Streamdown>
+      <TokenContext value={tokens ?? []}>
+        <Streamdown
+          allowedTags={Object.keys(allowedTags).length ? allowedTags : undefined}
+          className={cn(markdownStyles, className)}
+          codeBlockMaxHeight={0}
+          components={components}
+          controls={chatControls}
+          linkSafety={linkSafety}
+          mermaid={mermaidOptions()}
+          mode={mode}
+          plugins={chatStreamdownPlugins}
+          remarkPlugins={
+            remarkPlugins.length
+              ? [...Object.values(defaultRemarkPlugins), ...remarkPlugins]
+              : undefined
+          }
+          skipHtml
+          translations={chatTranslations}
+          {...props}
+        >
+          {children}
+        </Streamdown>
+      </TokenContext>
     </ReferenceContext>
   );
 }

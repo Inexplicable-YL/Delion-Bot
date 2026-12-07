@@ -12,6 +12,10 @@ import type { LlmProviderView } from '../../../../core/protocol/llm';
 import { llmModelSettings } from '../../../../core/protocol/llm-models';
 import { parseSessionCommand } from '../../../../core/protocol/agent';
 import {
+  CHAT_TOKEN_CHARACTER,
+  chatInputText,
+  joinChatInputs,
+  type ChatTokenPosition,
   hasChatImages,
   parseChatBlocks,
   stripChatImageTokens,
@@ -46,9 +50,13 @@ export function canSendInput(
     : Boolean(text.trim() || hasChatImages(text) || attachmentCount || commentCount);
 }
 
-export function shouldRestoreDraft(fresh: WorkspaceChat | null, sentText: string): boolean {
+export function shouldRestoreDraft(
+  fresh: WorkspaceChat | null,
+  sentText: string,
+  tokens?: ChatTokenPosition[],
+): boolean {
   if (!fresh) return true;
-  const stripped = stripChatImageTokens(sentText);
+  const stripped = tokens?.length ? chatInputText(sentText) : stripChatImageTokens(sentText);
   return !fresh.messages.some((message) => message.role === 'user' && message.content === stripped);
 }
 
@@ -80,7 +88,7 @@ function sentMessage(text: string, extras: Partial<ChatMessage>): ChatMessage {
   );
   return {
     role: 'user',
-    content: stripChatImageTokens(text),
+    content: extras.tokens?.length ? chatInputText(text) : stripChatImageTokens(text),
     startedAt: Date.now(),
     ...(images.length ? { images } : {}),
     ...extras,
@@ -126,9 +134,15 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
   });
 
   const busy = pending > 0 || Boolean(chat?.running);
-  const setPrompt = (update: (current: string) => string) => {
+  const setPrompt = (update: (current: string) => string, tokens?: ChatTokenPosition[]) => {
     const draft = useChatDrafts.getState().drafts[sessionId] ?? emptyDraft;
-    updateDraft(sessionId, { prompt: update(draft.prompt) });
+    const prompt = update(draft.prompt);
+    updateDraft(sessionId, {
+      prompt,
+      tokens:
+        tokens ??
+        (draft.tokens ?? []).filter(({ at }) => chatInputText(prompt)[at] === CHAT_TOKEN_CHARACTER),
+    });
   };
   const setComments = (comments: ChatComment[]) => updateDraft(sessionId, { comments });
 
@@ -141,6 +155,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
   const send = async (references: ChatReference[], onSending?: () => void) => {
     const draft = useChatDrafts.getState().drafts[sessionId] ?? emptyDraft;
     const text = draft.prompt;
+    const tokens = draft.tokens;
     const comments = draft.comments ?? [];
     if (!window.delionBot || !canSendInput(text, false, attachments.length, comments.length))
       return;
@@ -169,6 +184,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
     if (!busy)
       setSent({
         message: sentMessage(text, {
+          ...(tokens?.length ? { tokens } : {}),
           ...(sentReferences.length
             ? { sources: sentReferences.map((ref) => ({ key: ref.key, title: ref.key })) }
             : {}),
@@ -198,6 +214,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       const result = await agentClient.ask({
         sessionId: requested,
         text,
+        tokens,
         attachments: sentAttachments.map((item) => item.id),
         context: sentReferences.map((ref) => ref.key),
         ...(sentSessions.length ? { sessions: sentSessions } : {}),
@@ -209,7 +226,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       if (isSessionViewed(requested)) {
         const fresh = await agentClient['open-session']({ sessionId: requested }).catch(() => null);
         if (fresh) useSessions.getState().putChat(requested, fresh);
-        if (isSessionViewed(requested) && shouldRestoreDraft(fresh, text)) {
+        if (isSessionViewed(requested) && shouldRestoreDraft(fresh, text, tokens)) {
           updateDraft(requested, draft);
           setAttachments(sentAttachments);
         }
@@ -280,8 +297,10 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
   const restoreQueued = (requested: string, queued: ChatQueuedDraft | null) => {
     if (!queued) return;
     const current = useChatDrafts.getState().drafts[requested] ?? emptyDraft;
+    const restored = joinChatInputs([queued, { text: current.prompt, tokens: current.tokens }]);
     updateDraft(requested, {
-      prompt: [queued.text, current.prompt].filter((text) => text.trim()).join('\n\n'),
+      prompt: restored.text,
+      tokens: restored.tokens,
       comments: [...queued.comments, ...(current.comments ?? [])],
     });
     if (isSessionViewed(requested)) {
@@ -312,14 +331,21 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
     );
   };
 
-  const editLast = async (text: string, comments: ChatComment[] = []) => {
+  const editLast = async (
+    text: string,
+    comments: ChatComment[] = [],
+    tokens?: ChatTokenPosition[],
+  ) => {
     if (!window.delionBot || busy) return;
     const requested = sessionId;
     setPending((count) => count + 1);
     setError(null);
     if (storedChat)
       setSent({
-        message: sentMessage(text, comments.length ? { comments } : {}),
+        message: sentMessage(text, {
+          ...(comments.length ? { comments } : {}),
+          ...(tokens?.length ? { tokens } : {}),
+        }),
         keptMessages: storedChat.messages.findLastIndex((message) => message.role === 'user'),
       });
     try {
@@ -330,6 +356,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
         context: [],
         comments,
         replaceLastUser: true,
+        tokens,
       });
       if (result.sessionId) useSessions.getState().putChat(result.sessionId, result);
     } catch (e) {

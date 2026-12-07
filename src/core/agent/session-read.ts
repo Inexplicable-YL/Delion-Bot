@@ -1,3 +1,4 @@
+import { chatInputLabel } from '../protocol/chat-input';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type { SessionEntry, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { TaskNoticeDetails } from '../protocol/agent';
@@ -50,7 +51,9 @@ export function sessionTurns(branch: SessionEntry[], runningTurn?: string): Sess
       const sessions = (meta.sessions ?? []).map(({ title }) => title);
       const current = turns.at(-1)?.turn;
       if (current?.turnId === turnId) {
-        current.user = [current.user, text].filter(Boolean).join('\n\n');
+        current.user = [current.user, chatInputLabel(text, meta.tokens)]
+          .filter(Boolean)
+          .join('\n\n');
         if (files.length) current.files = [...(current.files ?? []), ...files];
         if (references.length) current.references = [...(current.references ?? []), ...references];
         if (sessions.length) current.sessions = [...(current.sessions ?? []), ...sessions];
@@ -60,7 +63,7 @@ export function sessionTurns(branch: SessionEntry[], runningTurn?: string): Sess
         turn: {
           turnId,
           at: new Date(message.timestamp).toISOString(),
-          user: text,
+          user: chatInputLabel(text, meta.tokens),
           ...(files.length ? { files } : {}),
           ...(references.length ? { references } : {}),
           ...(sessions.length ? { sessions } : {}),

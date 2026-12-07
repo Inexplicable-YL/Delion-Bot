@@ -11,6 +11,7 @@ import {
   type WorkspaceChat,
 } from '../../protocol/agent';
 import { isFinalReply } from '../../protocol/chat-turn';
+import { chatInputLabel, joinChatInputs } from '../../protocol/chat-input';
 import { askUserTool } from '../../capabilities/ask-user';
 import { planReview } from '../plan-mode';
 import { emit, hostPorts } from '../../ports';
@@ -500,11 +501,10 @@ function takeSteers(entry: Live, run: Run) {
 
 function queuedDraft(inputs: ChatAskInput[]): ChatQueuedDraft | null {
   if (!inputs.length) return null;
+  const { text, tokens } = joinChatInputs(inputs);
   return {
-    text: inputs
-      .map(({ text }) => text)
-      .filter((text) => text.trim())
-      .join('\n\n'),
+    text,
+    ...(tokens.length ? { tokens } : {}),
     comments: inputs.flatMap(({ comments }) => comments),
     attachments: inputs.flatMap(({ attachments }) => attachments.map(chatAttachmentView)),
   };
@@ -555,10 +555,14 @@ export async function askSession(id: string, input: ChatAskInput): Promise<Works
   ) {
     storeTitle(
       id,
-      userText || comments[0]?.comment || comments[0]?.quote || attachments[0]?.name || '图片请求',
+      chatInputLabel(userText, input.tokens) ||
+        comments[0]?.comment ||
+        comments[0]?.quote ||
+        attachments[0]?.name ||
+        '图片请求',
       Boolean(userText),
     );
-    if (userText) generateSessionTitles(id, userText);
+    if (userText) generateSessionTitles(id, chatInputLabel(userText, input.tokens));
   }
   await runTurn(id, entry, turnId, input.attachments, () =>
     entry.session.prompt(prompt, images.length ? { images } : undefined),

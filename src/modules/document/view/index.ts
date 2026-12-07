@@ -1,5 +1,5 @@
 export { DocumentTab } from './tab/DocumentTab';
-export { DocumentSkillsSetup } from './DocumentSkillsSetup';
+export { DocumentCapabilitiesSetup } from './DocumentCapabilitiesSetup';
 export { documentSkillIcon } from './DocumentSkillIcon';
 export { DocumentEditor } from './tab/EditorSurface';
 export { ReloadDraftButton } from './tab/ReloadDraftButton';

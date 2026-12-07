@@ -1,0 +1,56 @@
+import type { WorkspaceChat } from '../../protocol/agent';
+import { chatInputParts } from '../../protocol/chat-input';
+import type { AgentMessage } from '@earendil-works/pi-agent-core';
+
+const META_PREFIX = '<delion-meta>';
+const META_SUFFIX = '</delion-meta>\n';
+
+type UserMessageMeta = Omit<Partial<WorkspaceChat['messages'][number]>, 'attachments'> & {
+  body?: string;
+  attachments?: { id?: string; name: string; path?: string }[];
+};
+
+export const encodeMeta = (meta: UserMessageMeta & { turnId: string }) =>
+  `${META_PREFIX}${JSON.stringify(meta)}${META_SUFFIX}`;
+
+export function splitMeta(text: string): { meta: UserMessageMeta; text: string; rest?: string } {
+  if (!text.startsWith(META_PREFIX)) return { meta: {}, text };
+  const end = text.indexOf(META_SUFFIX);
+  if (end < 0) return { meta: {}, text };
+  try {
+    const meta = JSON.parse(text.slice(META_PREFIX.length, end)) as UserMessageMeta;
+    return { meta, text: meta.body ?? '', rest: text.slice(end + META_SUFFIX.length) };
+  } catch {
+    return { meta: {}, text };
+  }
+}
+
+export function modelMessageText(content: string): string {
+  const { meta, text, rest } = splitMeta(content);
+  if (!meta.tokens?.length || rest === undefined) return content;
+  const instructions = chatInputParts(text, meta.tokens)
+    .map((part) => {
+      if (part.kind === 'text') return part.text;
+      if (part.kind === 'skill') return `请使用 ${part.name} 技能。`;
+      const provider = part.provider === 'composio' ? 'Composio' : 'Pipedream';
+      return `请通过已连接的 ${part.name} 连接器（${provider} 工具集 ${part.slug}）处理此请求。请先查找该工具集的可用工具，再调用适合的操作。`;
+    })
+    .join('');
+  return rest.slice(0, rest.length - text.length) + instructions;
+}
+
+export function modelInputMessages(messages: readonly AgentMessage[]): AgentMessage[] {
+  return messages.map((message) =>
+    message.role === 'user'
+      ? {
+          ...message,
+          content:
+            typeof message.content === 'string'
+              ? modelMessageText(message.content)
+              : message.content.map((block) =>
+                  block.type === 'text' ? { ...block, text: modelMessageText(block.text) } : block,
+                ),
+        }
+      : message,
+  );
+}

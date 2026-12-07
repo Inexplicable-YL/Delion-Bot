@@ -32,10 +32,12 @@ vi.mock('../../../../../src/modules/chat/view/composer/ComposerEditor', () => ({
     onChange,
     onCaret,
     handleRef,
+    tokens = [],
   }: ComponentProps<typeof ComposerEditor>) => {
     handleRef.current = {
       focus: () => {},
-      insertAt: (pos, text) => onChange(`${value.slice(0, pos)}${text}${value.slice(pos)}`),
+      insertAt: (pos, text) => onChange(`${value.slice(0, pos)}${text}${value.slice(pos)}`, tokens),
+      insertToken: () => {},
       replaceRange: () => {},
       selectionStart: () => value.length,
     };
@@ -44,7 +46,7 @@ vi.mock('../../../../../src/modules/chat/view/composer/ComposerEditor', () => ({
         aria-label="发送给助手"
         onChange={(event) => {
           const next = event.target.value;
-          onChange(next);
+          onChange(next, tokens);
           onCaret(next, next.length);
         }}
         value={value}

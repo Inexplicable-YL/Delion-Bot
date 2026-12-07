@@ -32,6 +32,7 @@
 | [0026](0026-chat-local-history.md)    | 非项目聊天文件历史                 | 已接受                 |
 | [0027](0027-module-boundaries.md)     | 功能模块的职责边界                 | 已接受                 |
 | [0028](0028-kernel-policy-sandbox.md) | 内核策略沙箱与可撤销授权           | 已接受                 |
+| [0029](0029-native-chat-tokens.md)    | 原生聊天 token                     | 已接受                 |
 
 ## 格式
 

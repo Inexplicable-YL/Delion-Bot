@@ -1,6 +1,7 @@
 import { summarizeSessionTitle } from '../pi';
 import { live, sessionBranch } from './live';
 import { publish, splitMeta, textOf } from './projection';
+import { chatInputLabel } from '../../protocol/chat-input';
 import {
   completeTemporaryTitle,
   defaultModelChoice,
@@ -21,7 +22,8 @@ async function generateTitle(id: string, question?: string): Promise<boolean> {
       (entry) => entry.type === 'message' && entry.message.role === 'user',
     );
     if (first?.type !== 'message' || first.message.role !== 'user') return false;
-    question = splitMeta(textOf(first.message.content)).text.trim();
+    const { text, meta } = splitMeta(textOf(first.message.content));
+    question = chatInputLabel(text, meta.tokens).trim();
   }
   if (!question) return false;
   const sessionChoice = modelChoice(meta);

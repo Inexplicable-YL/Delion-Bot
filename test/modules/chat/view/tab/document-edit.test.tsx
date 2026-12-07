@@ -17,10 +17,7 @@ import { ChatTabSourceProvider } from '../../../../../src/modules/chat/view/Chat
 import { useChat } from '../../../../../src/modules/chat/view/tab/use-chat';
 import { useChatDrafts } from '../../../../../src/modules/chat/view/composer/drafts';
 import { useSessions } from '../../../../../src/modules/chat/view/session/sessions';
-import {
-  matchSkillPrompts,
-  skillPrompt,
-} from '../../../../../src/modules/chat/view/composer/skill-tokens';
+import { CHAT_TOKEN_CHARACTER } from '../../../../../src/core/protocol/chat-input';
 
 afterEach(() => {
   useChatDrafts.setState({ drafts: {} });
@@ -41,8 +38,11 @@ it('sends the current file with the visible skill token exactly once', async () 
       } as unknown as WorkspaceChat,
     },
   });
-  const prompt = `${skillPrompt('docx')} Add a heading`;
-  useChatDrafts.getState().update(sessionId, { prompt });
+  const prompt = `${CHAT_TOKEN_CHARACTER} Add a heading`;
+  const tokens = [
+    { at: 0, token: { kind: 'skill' as const, name: 'docx', origin: 'builtin' as const } },
+  ];
+  useChatDrafts.getState().update(sessionId, { prompt, tokens });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const host = document.createElement('div');
   document.body.append(host);
@@ -77,9 +77,9 @@ it('sends the current file with the visible skill token exactly once', async () 
       sessionId,
       context: [path],
       text: prompt,
+      tokens,
     });
     expect(request.text).toContain('Add a heading');
-    expect(matchSkillPrompts(request.text, [{ name: 'docx', origin: 'builtin' }])).toHaveLength(1);
     expect(useChatDrafts.getState().drafts[sessionId]?.prompt ?? '').toBe('');
   } finally {
     await act(async () => root.unmount());

@@ -18,7 +18,7 @@ import type {
   ChatSessionSummary,
   WorkspaceChat,
 } from '../../../../core/protocol/agent';
-import { agentClient, capabilitiesClient, chatClient, commandRepliesKey } from '../client';
+import { agentClient, chatClient, commandRepliesKey } from '../client';
 import { Button } from '../../../../ui/Button';
 import { IconButton } from '../../../../ui/IconButton';
 import {
@@ -145,7 +145,7 @@ function ChatComposerArea({
   onSending?: () => void;
 }) {
   const { navigate, workbench } = useChatTabSource();
-  const { prompt, comments = noComments } = useChatDraft(sessionId);
+  const { prompt, tokens, comments = noComments } = useChatDraft(sessionId);
   const pushed = useSessions((state) => state.permissions[sessionId]);
   const { data: initialRequests } = useQuery({
     queryKey: ['chat', 'permission-requests', sessionId],
@@ -224,6 +224,7 @@ function ChatComposerArea({
         providerId={chat?.providerId ?? null}
         onAddAttachmentView={chatState.addAttachmentView}
         onChange={chatState.setPrompt}
+        tokens={tokens}
         onEffortSelect={chatState.selectEffort}
         onModelSelect={chatState.selectModel}
         onRemoveAttachment={chatState.removeAttachment}
@@ -291,11 +292,6 @@ function ChatSessionView({
   const startNewChat = () => navigate({ page: 'chat', projectId });
   const openSession = (id: string) => navigate({ page: 'chat', projectId, sessionId: id });
   const [attachSession, chatState] = useChat(active, referenceSource);
-  const { data: skills } = useQuery({
-    queryKey: ['capabilities', 'skills'],
-    queryFn: () => capabilitiesClient.listSkills(),
-    enabled: Boolean(window.delionBot),
-  });
   const { chat, busy, editLast, fork, askAbout } = chatState;
   const draftCardCount = useChatDrafts(({ drafts }) => {
     const draft = floating ? drafts[active] : undefined;
@@ -547,7 +543,6 @@ function ChatSessionView({
       {!floating && conversation && modelSetup}
       {conversation && (!floating || floatingExpanded) && (
         <ChatThread
-          skills={skills}
           chat={chat}
           commandReplies={commandReplies}
           compactionHistory={compacted ? transcript?.history : undefined}

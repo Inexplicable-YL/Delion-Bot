@@ -27,11 +27,21 @@ describe.skipIf(process.platform !== 'win32' || !existsSync(helper))('Windows �
       return spawnSync(confined.argv[0]!, confined.argv.slice(1), {
         cwd: root,
         encoding: 'utf8',
+        windowsHide: true,
       });
     } finally {
       confined.cleanup?.();
     }
   };
+
+  it('隐藏窗口启动时可以执行 Node 和加密运行时', async () => {
+    const result = await run(
+      `"${process.execPath}" -e "require('node:crypto').randomBytes(16);process.stdout.write('ready')"`,
+      'workspace-write',
+    );
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe('ready');
+  });
 
   it('工作区内写入成功，工作区外写入被拒绝', async () => {
     expect((await run('echo inside> inside.txt', 'workspace-write')).status).toBe(0);

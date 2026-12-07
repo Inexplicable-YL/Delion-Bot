@@ -71,7 +71,7 @@ export function SidechatPanel({
   const busy = pending || view.running;
 
   const send = async () => {
-    const { prompt, comments = [] } = useChatDrafts.getState().drafts[key] ?? emptyDraft;
+    const { prompt, tokens, comments = [] } = useChatDrafts.getState().drafts[key] ?? emptyDraft;
     if (
       !window.delionBot ||
       busy ||
@@ -99,6 +99,7 @@ export function SidechatPanel({
         await agentClient['ask-sidechat']({
           parentId,
           text: prompt,
+          tokens,
           attachments: sent.map((item) => item.id),
           context: references.map((ref) => ref.key),
           comments,
@@ -111,7 +112,7 @@ export function SidechatPanel({
           .getState()
           .views[parentId]?.messages.some((m) => m.role === 'user' && m.content === prompt)
       ) {
-        useChatDrafts.getState().update(key, { prompt, comments });
+        useChatDrafts.getState().update(key, { prompt, tokens, comments });
         setAttachments(sent);
       }
     }
@@ -249,9 +250,12 @@ export function SidechatPanel({
                 current.some((item) => item.id === staged.id) ? current : [...current, staged],
               )
             }
-            onChange={(update) => {
+            onChange={(update, tokens) => {
               const state = useChatDrafts.getState();
-              state.update(key, { prompt: update((state.drafts[key] ?? emptyDraft).prompt) });
+              state.update(key, {
+                prompt: update((state.drafts[key] ?? emptyDraft).prompt),
+                ...(tokens && { tokens }),
+              });
             }}
             onCommentsChange={(comments) => useChatDrafts.getState().update(key, { comments })}
             onDismissNotice={() => setError(null)}
@@ -267,6 +271,7 @@ export function SidechatPanel({
             referenceOptions={referenceOptions}
             sidechat
             value={draft.prompt}
+            tokens={draft.tokens}
           />
         </div>
       </section>

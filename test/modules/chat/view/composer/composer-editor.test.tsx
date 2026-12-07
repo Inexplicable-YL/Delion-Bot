@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
 import { act, createRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { deleteCharBackward } from '@codemirror/commands';
+import { deleteCharBackward, undo, redo } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   ComposerEditor,
   type ComposerEditorHandle,
 } from '../../../../../src/modules/chat/view/composer/ComposerEditor';
-import { connectorPrompt } from '../../../../../src/modules/chat/view/composer/connector-tokens';
-import { skillPrompt } from '../../../../../src/modules/chat/view/composer/skill-tokens';
+import {
+  CHAT_TOKEN_CHARACTER,
+  type ChatToken,
+  type ChatTokenPosition,
+} from '../../../../../src/core/protocol/chat-input';
 import type { ConnectorApp } from '../../../../../src/modules/connectors/view';
 
 let host: HTMLDivElement;
@@ -38,18 +41,29 @@ afterEach(async () => {
 
 const gmail: ConnectorApp = { slug: 'gmail', name: 'Gmail', logo: 'data:image/png;base64,' };
 
-function Harness({ initial, onChange }: { initial: string; onChange: (text: string) => void }) {
+const handle = createRef<ComposerEditorHandle>();
+
+function Harness({
+  initial,
+  initialTokens = [],
+  onChange,
+}: {
+  initial: string;
+  initialTokens?: ChatTokenPosition[];
+  onChange: (text: string, tokens: ChatTokenPosition[]) => void;
+}) {
   const [value, setValue] = useState(initial);
+  const [tokens, setTokens] = useState(initialTokens);
   return (
     <ComposerEditor
-      connectorApps={[gmail]}
-      skills={[{ name: 'pdf', origin: 'user' }]}
-      handleRef={createRef<ComposerEditorHandle>()}
+      tokens={tokens}
+      handleRef={handle}
       menu={{ onKey: () => false }}
       onCaret={() => {}}
-      onChange={(text) => {
+      onChange={(text, tokens) => {
         setValue(text);
-        onChange(text);
+        setTokens(tokens);
+        onChange(text, tokens);
       }}
       onFiles={() => {}}
       onSend={() => {}}
@@ -60,8 +74,10 @@ function Harness({ initial, onChange }: { initial: string; onChange: (text: stri
   );
 }
 
-async function renderEditor(value: string, onChange = vi.fn()) {
-  await act(async () => root.render(<Harness initial={value} onChange={onChange} />));
+async function renderEditor(value: string, onChange = vi.fn(), tokens: ChatTokenPosition[] = []) {
+  await act(async () =>
+    root.render(<Harness initial={value} initialTokens={tokens} onChange={onChange} />),
+  );
   return EditorView.findFromDOM(host.querySelector<HTMLElement>('.cm-editor')!)!;
 }
 
@@ -73,20 +89,82 @@ it('退格一次删除整个 @ 文件引用', async () => {
     deleteCharBackward(view);
   });
   expect(view.state.doc.toString()).toBe('看 ');
-  expect(onChange).toHaveBeenLastCalledWith('看 ');
+  expect(onChange).toHaveBeenLastCalledWith('看 ', []);
 });
 
-it.each([
-  ['连接器', connectorPrompt(gmail, 'composio')],
-  ['技能', skillPrompt('pdf')],
-])('退格一次删除整个%s标记', async (_, prompt) => {
-  const view = await renderEditor(`看 ${prompt}`);
-  expect(host.querySelector('.cm-content')?.textContent).toBe('看 ');
+it.each<ChatToken>([
+  { kind: 'connector', provider: 'composio', ...gmail },
+  { kind: 'skill', name: 'pdf', origin: 'builtin' },
+])('原生 token 支持删除和撤销，且保留元数据 ($kind)', async (token) => {
+  const onChange = vi.fn();
+  const text = `看 ${CHAT_TOKEN_CHARACTER}`;
+  const tokens = [{ at: 2, token }];
+  const view = await renderEditor(text, onChange, tokens);
+  expect(host.querySelectorAll('[role="img"]')).toHaveLength(1);
   act(() => {
     view.dispatch({ selection: { anchor: view.state.doc.length } });
     deleteCharBackward(view);
   });
   expect(view.state.doc.toString()).toBe('看 ');
+  expect(onChange).toHaveBeenLastCalledWith('看 ', []);
+  act(() => {
+    undo(view);
+  });
+  expect(onChange).toHaveBeenLastCalledWith(text, tokens);
+  expect(host.querySelectorAll('[role="img"]')).toHaveLength(1);
+  act(() => {
+    redo(view);
+  });
+  expect(onChange).toHaveBeenLastCalledWith('看 ', []);
+});
+
+it('插入 token 后修改前文会同步位置，普通提示词不创建 token', async () => {
+  const onChange = vi.fn();
+  const view = await renderEditor('', onChange);
+  const token: ChatToken = { kind: 'connector', provider: 'composio', ...gmail };
+  act(() => {
+    handle.current!.insertToken(0, token);
+  });
+  expect(onChange).toHaveBeenLastCalledWith(`${CHAT_TOKEN_CHARACTER} `, [{ at: 0, token }]);
+  act(() => {
+    view.dispatch({ changes: { from: 0, insert: '请使用 pdf 技能。' } });
+  });
+  expect(host.querySelectorAll('[role="img"]')).toHaveLength(1);
+  expect(onChange.mock.lastCall?.[1]).toEqual([{ at: '请使用 pdf 技能。'.length, token }]);
+  expect(host.querySelector('[aria-label="Gmail 连接器"] img')?.getAttribute('src')).toBe(
+    gmail.logo,
+  );
+});
+
+it('剪切与粘贴保留原生 token，外部剪贴板只接收名称', async () => {
+  const onChange = vi.fn();
+  const token: ChatToken = { kind: 'connector', provider: 'pipedream', ...gmail };
+  const positions = [{ at: 0, token }];
+  const view = await renderEditor(CHAT_TOKEN_CHARACTER, onChange, positions);
+  const values = new Map<string, string>();
+  const clipboard = {
+    items: [],
+    getData: (type: string) => values.get(type) ?? '',
+    setData: (type: string, value: string) => values.set(type, value),
+  };
+  const dispatch = (type: 'cut' | 'paste') => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: clipboard });
+    view.contentDOM.dispatchEvent(event);
+  };
+  act(() => {
+    view.dispatch({ selection: { anchor: 0, head: 1 } });
+    dispatch('cut');
+  });
+  expect(onChange).toHaveBeenLastCalledWith('', []);
+  expect(values.get('text/plain')).toBe(gmail.name);
+  act(() => {
+    dispatch('paste');
+  });
+  expect(onChange).toHaveBeenLastCalledWith(CHAT_TOKEN_CHARACTER, positions);
+  expect(host.querySelector('[aria-label="Gmail 连接器"] img')?.getAttribute('src')).toBe(
+    gmail.logo,
+  );
 });
 
 it('输入的网页链接显示为带图标的引用，且可以逐字删除', async () => {

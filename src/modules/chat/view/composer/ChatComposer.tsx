@@ -80,8 +80,7 @@ import type { ChatDraftComment } from './drafts';
 import { ComposerEditor, type ComposerEditorHandle } from './ComposerEditor';
 import { ImageViewer } from '../reply/ReplyImageViewer';
 import { chatMediaUrl } from '../reply/reply-images';
-import { connectorPrompt } from './connector-tokens';
-import { skillPrompt } from './skill-tokens';
+import type { ChatToken, ChatTokenPosition } from '../../../../core/protocol/chat-input';
 import { commandArgumentHint, formatCommandArgument } from './command-arguments';
 import {
   fetchChatMediaPreview,
@@ -235,6 +234,7 @@ function ComposerImage({
 
 export function ChatComposer({
   value: draft,
+  tokens,
   onChange,
   onSend,
   onStop,
@@ -289,7 +289,8 @@ export function ChatComposer({
   notice?: string | null;
   onDismissNotice?: () => void;
   value: string;
-  onChange: (update: (current: string) => string) => void;
+  tokens?: ChatTokenPosition[];
+  onChange: (update: (current: string) => string, tokens?: ChatTokenPosition[]) => void;
   onSend: () => void;
   onStop: () => void;
   busy: boolean;
@@ -534,15 +535,15 @@ export function ChatComposer({
     editorRef.current?.focus();
   };
 
-  const insertPromptToken = (prompt: string) => {
+  const insertPromptToken = (token: ChatToken) => {
     const caret = editorRef.current?.selectionStart() ?? value.length;
-    const prefix = caret > 0 && !/\s/.test(value[caret - 1]!) ? ' ' : '';
-    editorRef.current?.insertAt(caret, `${prefix}${prompt} `);
+    editorRef.current?.insertToken(caret, token);
     editorRef.current?.focus();
   };
 
   const insertConnector = (app: ConnectorApp) => {
-    if (connectorProvider) insertPromptToken(connectorPrompt(app, connectorProvider));
+    if (connectorProvider)
+      insertPromptToken({ kind: 'connector', provider: connectorProvider, ...app });
   };
 
   const appendPrompt = (prompt: string) => {
@@ -794,13 +795,14 @@ export function ChatComposer({
             listId: menuListId,
             open: menuOpen,
           }}
-          onChange={(text) =>
+          onChange={(text, nextTokens) =>
             onChange(
               (current) =>
                 text +
                 matchChatImageTokens(current)
                   .map(([token]) => token)
                   .join(''),
+              nextTokens,
             )
           }
           onCaret={handleCaret}
@@ -811,8 +813,7 @@ export function ChatComposer({
           }}
           placeholderText={sidechat ? '顺便问一句…' : '有什么可以帮你？'}
           referenceOptions={referenceOptions}
-          connectorApps={connectorCatalog.data}
-          skills={skills}
+          tokens={tokens}
           value={value}
         />
         <ChatComposerMenu
@@ -827,7 +828,9 @@ export function ChatComposer({
           connectorsLoading={connectorsLoading}
           onConnector={insertConnector}
           onReference={insertMention}
-          onSkill={(name) => insertPromptToken(skillPrompt(name))}
+          onSkill={(skill) =>
+            insertPromptToken({ kind: 'skill', name: skill.name, origin: skill.origin })
+          }
           onUpload={() => fileInputRef.current?.click()}
           onLibrary={LibraryPicker && (() => setLibraryOpen(true))}
           searchEntries={searchEntries}

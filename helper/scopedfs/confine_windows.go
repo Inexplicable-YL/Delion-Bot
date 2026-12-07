@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"syscall"
@@ -60,10 +61,9 @@ type jobLimits struct {
 
 var advapi32 = syscall.NewLazyDLL("advapi32.dll")
 
-type sidAndAttributes struct {
-	sid        uintptr
-	attributes uint32
-	padding    uint32
+type tokenGroups struct {
+	count  uint32
+	groups [1]syscall.SIDAndAttributes
 }
 
 type trusteeW struct {
@@ -358,11 +358,28 @@ func restrictedToken(capability *syscall.SID) (syscall.Token, error) {
 		return 0, callErr
 	}
 	defer primary.Close()
-	restricted := sidAndAttributes{sid: uintptr(unsafe.Pointer(capability))}
+	logonInfo, err := tokenInformation(primary, syscall.TokenLogonSid)
+	if err != nil {
+		return 0, err
+	}
+	logon := (*tokenGroups)(unsafe.Pointer(&logonInfo[0]))
+	if logon.count == 0 {
+		return 0, errors.New("令牌缺少登录会话标识")
+	}
+	everyone, err := syscall.StringToSid("S-1-1-0")
+	if err != nil {
+		return 0, err
+	}
+	restricted := []syscall.SIDAndAttributes{
+		{Sid: capability},
+		{Sid: logon.groups[0].Sid},
+		{Sid: everyone},
+	}
 	var token syscall.Token
 	ok, _, callErr = advapi32.NewProc("CreateRestrictedToken").Call(
-		uintptr(primary), disableMaxPrivilege|writeRestricted, 0, 0, 0, 0, 1, uintptr(unsafe.Pointer(&restricted)), uintptr(unsafe.Pointer(&token)),
+		uintptr(primary), disableMaxPrivilege|writeRestricted, 0, 0, 0, 0, uintptr(len(restricted)), uintptr(unsafe.Pointer(&restricted[0])), uintptr(unsafe.Pointer(&token)),
 	)
+	runtime.KeepAlive(logonInfo)
 	if ok == 0 {
 		return 0, callErr
 	}
@@ -373,7 +390,27 @@ func restrictedToken(capability *syscall.SID) (syscall.Token, error) {
 	return token, nil
 }
 
+func tokenInformation(token syscall.Token, class uint32) ([]byte, error) {
+	size := uint32(256)
+	for {
+		buffer := make([]byte, size)
+		err := syscall.GetTokenInformation(token, class, &buffer[0], uint32(len(buffer)), &size)
+		if err == syscall.ERROR_INSUFFICIENT_BUFFER {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		return buffer, nil
+	}
+}
+
 func allowOwnObjects(token syscall.Token, capability *syscall.SID) error {
+	defaultInfo, err := tokenInformation(token, tokenDefaultDaclClass)
+	if err != nil {
+		return err
+	}
+	original := (*tokenDefaultDacl)(unsafe.Pointer(&defaultInfo[0]))
 	entry := explicitAccessW{
 		permissions: genericAll,
 		mode:        grantAccess,
@@ -383,9 +420,11 @@ func allowOwnObjects(token syscall.Token, capability *syscall.SID) error {
 		},
 	}
 	var acl uintptr
-	if status, _, _ := advapi32.NewProc("SetEntriesInAclW").Call(
-		1, uintptr(unsafe.Pointer(&entry)), 0, uintptr(unsafe.Pointer(&acl)),
-	); status != 0 {
+	status, _, _ := advapi32.NewProc("SetEntriesInAclW").Call(
+		1, uintptr(unsafe.Pointer(&entry)), original.acl, uintptr(unsafe.Pointer(&acl)),
+	)
+	runtime.KeepAlive(defaultInfo)
+	if status != 0 {
 		return fmt.Errorf("构造令牌权限失败: %w", syscall.Errno(status))
 	}
 	defer kernel32.NewProc("LocalFree").Call(acl)

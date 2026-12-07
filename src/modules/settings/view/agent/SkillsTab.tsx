@@ -34,7 +34,7 @@ import {
 } from '../../../../ui/Dialog';
 import { capabilitiesClient } from '../client';
 import { errorMessage } from '../../../../core/protocol/contract';
-import { DocumentSkillsSetup } from '../../../document/view';
+import { DocumentCapabilitiesSetup } from '../../../document/view';
 import { builtinSkillIcon, skillIconSurfaceClass } from '../../../chat/view';
 
 const ORIGINS = ['builtin', 'user', 'project'] as const;
@@ -180,7 +180,7 @@ export function SkillsTab() {
         }
         title="Skills"
       />
-      <DocumentSkillsSetup />
+      <DocumentCapabilitiesSetup />
       {skills && skills.length > 0 && (
         <div className="flex items-center justify-between gap-4">
           <SegmentedControl

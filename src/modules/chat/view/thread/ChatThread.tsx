@@ -40,7 +40,12 @@ import type {
   WorkspaceChat,
 } from '../../../../core/protocol/agent';
 import type { CompactionHistoryMessage, LocalCommandReply } from '../../contract';
-import { chatImageToken } from '../../../../core/protocol/chat-input';
+import {
+  chatImageToken,
+  chatInputLabel,
+  type ChatTokenPosition,
+} from '../../../../core/protocol/chat-input';
+import { ComposerEditor, type ComposerEditorHandle } from '../composer/ComposerEditor';
 import { isFinalReply } from '../../../../core/protocol/chat-turn';
 import { IconButton } from '../../../../ui/IconButton';
 import { useMediaQuery } from '../../../../ui/use-media-query';
@@ -57,7 +62,6 @@ import { ReplyImageContext, useReplyImageContext } from '../reply/ReplyImageCont
 import { ImageQuestionForm, ImageViewer } from '../reply/ReplyImageViewer';
 import { chatMediaUrl } from '../reply/reply-images';
 import { chatClient } from '../client';
-import type { SkillOption } from '../composer/skill-tokens';
 import { fileLinkKey, matchReferenceTokens, sourceReferences } from '../composer/reference-tokens';
 import { useWorkspaceStore } from '../../../workspace/view';
 
@@ -124,21 +128,21 @@ ${chatImageToken(id, name)}`,
 
 function UserMessage({
   message,
-  skills,
   onOpenSource,
   onOpenSession,
   onEdit,
   editable,
 }: {
   message: ThreadMessage;
-  skills: readonly SkillOption[];
   onOpenSource: ((key: string) => void) | undefined;
   onOpenSession: ((id: string) => void) | undefined;
-  onEdit: (text: string) => void;
+  onEdit: (text: string, tokens?: ChatTokenPosition[]) => void;
   editable: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(message.content);
+  const [draftTokens, setDraftTokens] = useState(message.tokens ?? []);
+  const editRef = useRef<ComposerEditorHandle | null>(null);
   if (message.localCommand) {
     return (
       <UserMessageFrame>
@@ -152,9 +156,9 @@ function UserMessage({
     const tokens = (message.images ?? [])
       .map((image) => chatImageToken(image.id, image.name))
       .join('\n');
-    const next = [text.trim(), tokens].filter(Boolean).join('\n');
+    const next = [text, tokens].filter(Boolean).join('\n');
     setEditing(false);
-    onEdit(next);
+    onEdit(next, draftTokens);
   };
   const sourceOptions = sourceReferences(message.sources ?? []);
   const inlineSources = new Set(
@@ -171,11 +175,35 @@ function UserMessage({
   if (editing) {
     return (
       <UserMessageEditor
+        editor={
+          <div className="w-full max-w-message rounded-card border border-line-strong bg-surface px-3.5 py-2 text-ui-body shadow-card">
+            <ComposerEditor
+              autoFocus
+              value={text}
+              tokens={draftTokens}
+              onChange={(value, tokens) => {
+                setText(value);
+                setDraftTokens(tokens);
+              }}
+              onSend={confirmEdit}
+              onCaret={() => {}}
+              onFiles={() => {}}
+              menu={{
+                onKey: (key) => {
+                  if (key !== 'close') return false;
+                  setEditing(false);
+                  return true;
+                },
+              }}
+              placeholderText="编辑消息"
+              handleRef={editRef}
+              referenceOptions={sourceOptions}
+            />
+          </div>
+        }
         onCancel={() => setEditing(false)}
-        onChange={setText}
         onSubmit={confirmEdit}
         submitDisabled={!text.trim() && !message.images?.length}
-        value={text}
       >
         {images}
       </UserMessageEditor>
@@ -187,7 +215,7 @@ function UserMessage({
       {message.content ? (
         <UserBubble>
           <ChatMarkdown
-            skills={skills}
+            tokens={message.tokens}
             className="[&_code]:bg-transparent [&_code]:px-0 [&_pre]:bg-transparent [&_[data-streamdown=code-block]]:bg-transparent [&_[data-streamdown=code-block-header]]:bg-transparent"
             mode="static"
             references={
@@ -243,12 +271,15 @@ function UserMessage({
         </MessageChips>
       ) : null}
       <MessageActions>
-        {message.content ? <CopyAction label="复制消息" text={message.content} /> : null}
+        {message.content ? (
+          <CopyAction label="复制消息" text={chatInputLabel(message.content, message.tokens)} />
+        ) : null}
         {editable && (
           <IconButton
             aria-label="编辑消息"
             onClick={() => {
               setText(message.content);
+              setDraftTokens(message.tokens ?? []);
               setEditing(true);
             }}
             title="编辑并重新发送"
@@ -512,7 +543,6 @@ function TaskNoticeMessage({ content, task }: { content: string; task: TaskNotic
 }
 
 export function ChatThread({
-  skills = [],
   chat,
   onOpenSource,
   onOpenSession,
@@ -528,7 +558,6 @@ export function ChatThread({
   commandReplies,
 }: {
   chat: WorkspaceChat;
-  skills?: readonly SkillOption[];
   commandReplies?: LocalCommandReply[];
   compactionHistory?: CompactionHistoryMessage[];
   messagesAfterCompaction?: WorkspaceChat['messages'];
@@ -539,7 +568,7 @@ export function ChatThread({
   onOpenSource?: (key: string) => void;
   onOpenSession?: (id: string) => void;
   onSaveNote?: (text: string) => void;
-  onEditLast?: (text: string, comments?: ChatComment[]) => void;
+  onEditLast?: (text: string, comments?: ChatComment[], tokens?: ChatTokenPosition[]) => void;
   onFork?: (entryId: string) => void;
 }) {
   const replyDraftKey = draftKey === undefined ? chat.sessionId : draftKey;
@@ -679,7 +708,8 @@ export function ChatThread({
     };
   };
 
-  const handleEditLast = (text: string) => onEditLast?.(text);
+  const handleEditLast = (text: string, tokens?: ChatTokenPosition[]) =>
+    onEditLast?.(text, undefined, tokens);
   const lastUser = lastUserIndex >= 0 ? messages[lastUserIndex] : undefined;
   const retry =
     onEditLast && lastUser && lastUserIndex >= historyLength
@@ -687,7 +717,9 @@ export function ChatThread({
           const tokens = (lastUser.images ?? []).map((image) =>
             chatImageToken(image.id, image.name),
           );
-          onEditLast([lastUser.content, ...tokens].filter(Boolean).join('\n'), lastUser.comments);
+          const text = [lastUser.content, ...tokens].filter(Boolean).join('\n');
+          if (lastUser.tokens?.length) onEditLast(text, lastUser.comments, lastUser.tokens);
+          else onEditLast(text, lastUser.comments);
         }
       : undefined;
 
@@ -742,7 +774,6 @@ export function ChatThread({
                 </ExtensionMessage>
               ) : message.role === 'user' ? (
                 <UserMessage
-                  skills={skills}
                   key={`${chat.sessionId}:${index}`}
                   message={message}
                   onOpenSource={onOpenSource}

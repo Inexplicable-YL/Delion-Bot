@@ -1,0 +1,72 @@
+import { expect, it } from 'vitest';
+import {
+  encodeMeta,
+  modelInputMessages,
+  modelMessageText,
+  splitMeta,
+} from '../../../../src/core/agent/session/message-input';
+import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import {
+  CHAT_TOKEN_CHARACTER,
+  joinChatInputs,
+  type ChatTokenPosition,
+} from '../../../../src/core/protocol/chat-input';
+import { chatAskInputSchema } from '../../../../src/core/protocol/agent';
+
+const tokens: ChatTokenPosition[] = [
+  { at: 0, token: { kind: 'skill', name: 'docx', origin: 'builtin' } },
+  {
+    at: 2,
+    token: {
+      kind: 'connector',
+      provider: 'composio',
+      name: 'Google Docs',
+      slug: 'googledocs',
+      logo: 'https://example.com/docs.svg',
+    },
+  },
+];
+
+it('stores native tokens and expands them only in model input', () => {
+  const body = `${CHAT_TOKEN_CHARACTER} ${CHAT_TOKEN_CHARACTER} 修改文档`;
+  const stored = encodeMeta({ turnId: 'turn', body, tokens }) + 'reference context\n' + body;
+  expect(splitMeta(stored).meta).toMatchObject({ body, tokens });
+  expect(stored).not.toContain('请使用 docx 技能。');
+  const model = modelMessageText(stored);
+  expect(model).toContain('reference context\n请使用 docx 技能。');
+  expect(model).toContain('Composio 工具集 googledocs');
+  expect(model).toContain('修改文档');
+  expect(model).not.toContain(CHAT_TOKEN_CHARACTER);
+  expect(model).not.toContain(tokens[1]!.token.kind === 'connector' ? tokens[1]!.token.logo : '');
+  expect(splitMeta(stored).meta.tokens).toEqual(tokens);
+  const messages: AgentMessage[] = [
+    { role: 'user', content: [{ type: 'text', text: stored }], timestamp: 1 },
+  ];
+  const request = modelInputMessages(messages);
+  expect(request[0]).toMatchObject({ content: [{ type: 'text', text: model }] });
+  expect(modelInputMessages(request)).toEqual(request);
+  expect(messages[0]).toMatchObject({ content: [{ type: 'text', text: stored }] });
+});
+
+it('restoring queued inputs preserves token identities and adjusts their positions', () => {
+  const restored = joinChatInputs([
+    { text: `先处理 ${CHAT_TOKEN_CHARACTER}`, tokens: [{ ...tokens[0]!, at: 4 }] },
+    { text: `${CHAT_TOKEN_CHARACTER} 再处理`, tokens: [{ ...tokens[1]!, at: 0 }] },
+  ]);
+  expect(restored.tokens).toEqual([
+    { ...tokens[0]!, at: 4 },
+    { ...tokens[1]!, at: 7 },
+  ]);
+  expect(
+    chatAskInputSchema.parse({ ...restored, attachments: [], context: [], comments: [] }).tokens,
+  ).toEqual(restored.tokens);
+  expect(
+    chatAskInputSchema.safeParse({
+      ...restored,
+      text: 'ordinary text',
+      attachments: [],
+      context: [],
+      comments: [],
+    }).success,
+  ).toBe(false);
+});

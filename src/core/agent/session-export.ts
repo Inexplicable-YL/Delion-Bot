@@ -163,6 +163,7 @@ async function writeSessionArchive(
         timestamp,
         turnId: meta.turnId,
         text,
+        tokens: meta.tokens,
         images,
         files,
         comments: meta.comments,

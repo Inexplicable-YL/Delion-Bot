@@ -92,15 +92,13 @@ export function MessageComments({ comments }: { comments: { quote: string; comme
 }
 
 export function UserMessageEditor({
-  value,
-  onChange,
+  editor,
   onSubmit,
   onCancel,
   submitDisabled,
   children,
 }: {
-  value: string;
-  onChange: (value: string) => void;
+  editor: ReactNode;
   onSubmit: () => void;
   onCancel: () => void;
   submitDisabled: boolean;
@@ -108,21 +106,7 @@ export function UserMessageEditor({
 }) {
   return (
     <div className="mb-5 flex flex-col items-end">
-      <textarea
-        autoFocus
-        className="max-h-64 w-full max-w-message resize-none rounded-card border border-line border-line-strong bg-surface px-3.5 py-2 text-ui-body text-ink shadow-card outline-none [field-sizing:content]"
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return;
-          if (event.key === 'Enter' && !event.shiftKey) {
-            event.preventDefault();
-            onSubmit();
-          }
-          if (event.key === 'Escape') onCancel();
-        }}
-        rows={2}
-        value={value}
-      />
+      {editor}
       <div className="mt-1.5 flex items-center gap-1">
         <IconButton aria-label="取消编辑" onClick={onCancel} title="取消">
           <X />

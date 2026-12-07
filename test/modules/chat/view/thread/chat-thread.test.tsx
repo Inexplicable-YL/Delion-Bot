@@ -7,6 +7,11 @@ import type { WorkspaceChat } from '../../../../../src/core/protocol/agent';
 import { ChatThread } from '../../../../../src/modules/chat/view/thread/ChatThread';
 import { ReplyTrace } from '../../../../../src/modules/chat/view/thread/ToolTimeline';
 import { commentRange } from '../../../../../src/modules/chat/view/reply/ReplyComment';
+import {
+  CHAT_TOKEN_CHARACTER,
+  type ChatTokenPosition,
+} from '../../../../../src/core/protocol/chat-input';
+import { EditorView } from '@codemirror/view';
 
 vi.mock('../../../../../src/modules/chat/view/thread/Markdown', () => ({
   ChatMarkdown: ({ children }: { children: ReactNode }) => <span>{children}</span>,
@@ -48,11 +53,50 @@ beforeEach(() => {
     'ResizeObserver',
     class {
       observe() {}
+      unobserve() {}
       disconnect() {}
     },
   );
-  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addListener() {}, removeListener() {} }));
   HTMLElement.prototype.scrollTo = () => {};
+});
+
+it('编辑重发保留原生 token 和连接器图标', async () => {
+  const tokens: ChatTokenPosition[] = [
+    {
+      at: 0,
+      token: {
+        kind: 'connector',
+        provider: 'composio',
+        slug: 'googledocs',
+        name: 'Google Docs',
+        logo: 'https://example.com/docs.svg',
+      },
+    },
+  ];
+  const onEditLast = vi.fn();
+  await act(async () =>
+    root.render(
+      <ChatThread
+        onEditLast={onEditLast}
+        chat={{
+          ...chat,
+          running: false,
+          messages: [{ role: 'user', content: `${CHAT_TOKEN_CHARACTER} 修改文档`, tokens }],
+        }}
+      />,
+    ),
+  );
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="编辑消息"]')!.click());
+  expect(host.querySelector('[aria-label="Google Docs 连接器"] img')?.getAttribute('src')).toBe(
+    'https://example.com/docs.svg',
+  );
+  const view = EditorView.findFromDOM(host.querySelector<HTMLElement>('.cm-editor')!)!;
+  act(() => view.dispatch({ changes: { from: 0, insert: '先 ' } }));
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="重新发送"]')!.click());
+  expect(onEditLast).toHaveBeenCalledWith(`先 ${CHAT_TOKEN_CHARACTER} 修改文档`, undefined, [
+    { ...tokens[0]!, at: 2 },
+  ]);
 });
 
 afterEach(async () => {

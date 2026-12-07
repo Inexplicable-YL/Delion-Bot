@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { defineContract } from './contract';
+import { chatTokenPositionSchema, validChatTokenPositions } from './chat-input';
 
-export const AGENT_PROTOCOL_VERSION = 1;
+export const AGENT_PROTOCOL_VERSION = 2;
 
 const uuid = z.string().uuid();
 const sessionId = uuid;
@@ -20,14 +21,20 @@ export const chatCommentSchema = z.object({
     .optional(),
 });
 
-export const chatAskInputSchema = z.object({
-  text: z.string().max(20000),
-  attachments: z.array(uuid).max(5),
-  context: z.array(z.string().max(32_767)),
-  sessions: z.array(z.object({ id: uuid, title: z.string().max(500) })).optional(),
-  comments: z.array(chatCommentSchema),
-  replaceLastUser: z.boolean().optional(),
-});
+export const chatAskInputSchema = z
+  .object({
+    text: z.string().max(20000),
+    tokens: z.array(chatTokenPositionSchema).max(100).optional(),
+    attachments: z.array(uuid).max(5),
+    context: z.array(z.string().max(32_767)),
+    sessions: z.array(z.object({ id: uuid, title: z.string().max(500) })).optional(),
+    comments: z.array(chatCommentSchema),
+    replaceLastUser: z.boolean().optional(),
+  })
+  .refine(
+    ({ text, tokens }) => validChatTokenPositions(text, tokens),
+    'Invalid chat token positions',
+  );
 
 export const chatMediaViewSchema = z.object({
   id: z.string(),
@@ -39,6 +46,7 @@ export const chatMediaViewSchema = z.object({
 
 export const chatQueuedDraftSchema = z.object({
   text: z.string(),
+  tokens: z.array(chatTokenPositionSchema).optional(),
   comments: z.array(chatCommentSchema),
   attachments: z.array(chatMediaViewSchema),
 });
@@ -106,6 +114,7 @@ export const contextUsageViewSchema = z.object({
 export const chatMessageSchema = z.object({
   role: z.enum(['user', 'assistant']),
   content: z.string(),
+  tokens: z.array(chatTokenPositionSchema).optional(),
   sources: z.array(z.object({ key: z.string(), title: z.string() })).optional(),
   sessions: z.array(z.object({ id: z.string(), title: z.string() })).optional(),
   images: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
@@ -352,7 +361,7 @@ export const agentContract = defineContract(
     },
     'open-session': { input: z.object({ sessionId }), output: workspaceChatSchema },
     ask: {
-      input: chatAskInputSchema.extend({ sessionId }),
+      input: chatAskInputSchema.safeExtend({ sessionId }),
       output: workspaceChatSchema,
     },
     'cancel-run': { input: z.object({ sessionId }), output: chatQueuedDraftSchema.nullable() },
@@ -386,7 +395,10 @@ export const agentContract = defineContract(
     },
     'open-sidechat': { input: sidechatTarget, output: sidechatViewSchema },
     'ask-sidechat': {
-      input: chatAskInputSchema.omit({ replaceLastUser: true }).extend({ parentId: uuid }),
+      input: chatAskInputSchema.safeExtend({
+        replaceLastUser: z.never().optional(),
+        parentId: uuid,
+      }),
       output: sidechatViewSchema,
     },
     'cancel-sidechat': { input: sidechatTarget, output: z.void() },

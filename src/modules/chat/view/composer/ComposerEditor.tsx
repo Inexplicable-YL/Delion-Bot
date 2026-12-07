@@ -5,17 +5,22 @@ import {
   history,
   historyKeymap,
   insertNewlineAndIndent,
+  invertedEffects,
 } from '@codemirror/commands';
 import { insertNewlineContinueMarkup, markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import {
   Compartment,
+  type ChangeDesc,
+  ChangeSet,
+  MapMode,
   EditorState,
   Facet,
   Prec,
   StateEffect,
   StateField,
+  Transaction,
   type Range,
 } from '@codemirror/state';
 import {
@@ -29,13 +34,17 @@ import {
 } from '@codemirror/view';
 import { cn } from '../../../../ui/cn';
 import { FileIcon } from '../../../../ui/FileIcon';
-import type { ConnectorApp } from '../../../connectors/view';
+import {
+  CHAT_TOKEN_CHARACTER,
+  chatInputLabel,
+  chatTokenSliceSchema,
+  type ChatToken,
+  type ChatTokenPosition,
+} from '../../../../core/protocol/chat-input';
 import { codeHighlightStyle, markdownHighlightStyle } from '../../../document/view';
 import type { ChatReference } from './drafts';
 import { matchReferenceTokens } from './reference-tokens';
-import { matchConnectorPrompts } from './connector-tokens';
-import { matchSkillPrompts, type SkillOption } from './skill-tokens';
-import { builtinSkillIcon, skillTokenMarkClass } from './SkillIcon';
+import { PromptToken } from './PromptToken';
 import { composerLinks, type ComposerLink } from './composer-links';
 import { ComposerLinkMenu } from './ComposerLinkMenu';
 import type { InlineHint } from './command-arguments';
@@ -46,7 +55,7 @@ type ComposerMenuApi = {
 };
 
 type ComposerCallbacks = {
-  onChange: (text: string) => void;
+  onChange: (text: string, tokens: ChatTokenPosition[]) => void;
   onSend: () => void;
   onCaret: (text: string, caret: number) => void;
   onFiles: (files: File[]) => void;
@@ -67,21 +76,49 @@ const handlers = (view: EditorView) => view.state.facet(composerCallbacks);
 export type ComposerEditorHandle = {
   focus: () => void;
   insertAt: (pos: number, text: string) => void;
+  insertToken: (pos: number, token: ChatToken) => void;
   replaceRange: (from: number, to: number, text: string) => void;
   selectionStart: () => number;
 };
 
 type ReferenceOptions = {
   files: ChatReference[];
-  connectors: readonly ConnectorApp[];
-  skills: readonly SkillOption[];
 };
 
-const noConnectors: readonly ConnectorApp[] = [];
-const noSkills: readonly SkillOption[] = [];
+const noTokens: ChatTokenPosition[] = [];
+const tokenClipboardType = 'application/x-delion-chat-input';
+const setTokens = StateEffect.define<ChatTokenPosition[]>({ map: mapTokens });
+function mapTokens(tokens: ChatTokenPosition[], changes: ChangeDesc) {
+  return tokens.flatMap((item) => {
+    const at = changes.mapPos(item.at, 1, MapMode.TrackAfter);
+    return at === null ? [] : [{ ...item, at }];
+  });
+}
+const tokenField = StateField.define<ChatTokenPosition[]>({
+  create: () => noTokens,
+  update: (value, tr) => {
+    for (const effect of tr.effects) if (effect.is(setTokens)) return effect.value;
+    return tr.docChanged ? mapTokens(value, tr.changes) : value;
+  },
+});
+
+function copyTokens(event: ClipboardEvent, view: EditorView, cut: boolean) {
+  const { from, to } = view.state.selection.main;
+  const tokens = view.state
+    .field(tokenField)
+    .filter(({ at }) => at >= from && at < to)
+    .map((item) => ({ ...item, at: item.at - from }));
+  if (!tokens.length || !event.clipboardData) return false;
+  const text = view.state.doc.sliceString(from, to);
+  event.clipboardData.setData('text/plain', chatInputLabel(text, tokens));
+  event.clipboardData.setData(tokenClipboardType, JSON.stringify({ text, tokens }));
+  event.preventDefault();
+  if (cut) view.dispatch({ changes: { from, to, insert: '' }, userEvent: 'delete.cut' });
+  return true;
+}
 const setReferenceOptions = StateEffect.define<ReferenceOptions>();
 const referenceField = StateField.define<ReferenceOptions>({
-  create: () => ({ files: [], connectors: noConnectors, skills: noSkills }),
+  create: () => ({ files: [] }),
   update: (value, tr) => {
     for (const effect of tr.effects) if (effect.is(setReferenceOptions)) return effect.value;
     return value;
@@ -181,66 +218,22 @@ class WebIconWidget extends WidgetType {
   }
 }
 
-class ConnectorWidget extends WidgetType {
-  constructor(readonly app: ConnectorApp) {
+class PromptTokenWidget extends WidgetType {
+  constructor(readonly token: ChatToken) {
     super();
   }
 
-  eq(other: ConnectorWidget) {
-    return (
-      this.app.slug === other.app.slug &&
-      this.app.name === other.app.name &&
-      this.app.logo === other.app.logo
-    );
+  eq(other: PromptTokenWidget) {
+    return JSON.stringify(this.token) === JSON.stringify(other.token);
   }
 
   toDOM() {
-    const chip = promptTokenChip(this.app.name, `${this.app.name} 连接器`);
-    const image = document.createElement('img');
-    image.className = 'size-4.5 shrink-0 object-contain';
-    image.alt = '';
-    image.draggable = false;
-    image.src = this.app.logo;
-    chip.append(image);
+    const chip = document.createElement('span');
+    chip.className = 'delion-prompt-token select-none';
+    chip.innerHTML = renderToStaticMarkup(<PromptToken token={this.token} />);
     return chip;
   }
 }
-
-class SkillWidget extends WidgetType {
-  constructor(readonly skill: SkillOption) {
-    super();
-  }
-
-  eq(other: SkillWidget) {
-    return this.skill.name === other.skill.name && this.skill.origin === other.skill.origin;
-  }
-
-  toDOM() {
-    const chip = promptTokenChip(this.skill.name, `${this.skill.name} 技能`);
-    const mark = document.createElement('span');
-    mark.className = skillTokenMarkClass;
-    const icon = builtinSkillIcon(this.skill, 'size-4');
-    if (icon) mark.innerHTML = renderToStaticMarkup(icon);
-    else {
-      mark.classList.add('delion-skill-initial');
-      mark.dataset.initial = this.skill.name.charAt(0).toUpperCase();
-    }
-    chip.append(mark);
-    return chip;
-  }
-}
-
-function promptTokenChip(label: string, title: string) {
-  const chip = document.createElement('span');
-  chip.className =
-    'delion-prompt-token me-1 inline-flex items-center gap-1 align-top font-semibold text-accent-ink select-none';
-  chip.title = title;
-  chip.dataset.tokenLabel = label;
-  chip.setAttribute('role', 'img');
-  chip.setAttribute('aria-label', title);
-  return chip;
-}
-
 const atomicReference = Decoration.mark({});
 const linkText = Decoration.mark({ class: 'cm-ref-name cm-web-link' });
 const urlText = Decoration.mark({ class: 'cm-ref-name cm-web-link cm-web-url' });
@@ -271,17 +264,14 @@ function referenceDecorations(view: EditorView): {
       ),
     );
   }
-  const connectors = matchConnectorPrompts(source, options.connectors);
-  for (const { from, to, app } of connectors) {
-    ranges.push(Decoration.replace({ widget: new ConnectorWidget(app) }).range(from, to));
-  }
-  const skills = matchSkillPrompts(source, options.skills);
-  for (const { from, to, skill } of skills) {
-    ranges.push(Decoration.replace({ widget: new SkillWidget(skill) }).range(from, to));
+  const tokens = view.state.field(tokenField);
+  for (const { at, token } of tokens) {
+    const widget = new PromptTokenWidget(token);
+    ranges.push(Decoration.replace({ widget }).range(at, at + 1));
   }
   const taken: [number, number][] = [
     ...references.map(({ start, end }): [number, number] => [start, end]),
-    ...[...connectors, ...skills].map(({ from, to }): [number, number] => [from, to]),
+    ...tokens.map(({ at }): [number, number] => [at, at + 1]),
   ];
   const links = composerLinks(view.state, taken);
   const hidden: [number, number][] = [];
@@ -330,7 +320,7 @@ const referencePlugin = ViewPlugin.fromClass(
         update.docChanged ||
         update.viewportChanged ||
         update.transactions.some((tr) =>
-          tr.effects.some((effect) => effect.is(setReferenceOptions)),
+          tr.effects.some((effect) => effect.is(setReferenceOptions) || effect.is(setTokens)),
         )
       )
         ({
@@ -359,8 +349,6 @@ const composerTheme = EditorView.theme({
   },
   '.cm-content': { caretColor: 'inherit', padding: '0' },
   '.cm-line': { padding: '0' },
-  '.delion-prompt-token::after': { content: 'attr(data-token-label)' },
-  '.delion-skill-initial::after': { content: 'attr(data-initial)' },
   '.delion-prompt-token::selection, .delion-prompt-token *::selection': {
     backgroundColor: 'transparent',
     color: 'inherit',
@@ -393,6 +381,7 @@ function filesFromTransfer(transfer: DataTransfer | null): File[] {
 }
 
 export function ComposerEditor({
+  autoFocus = false,
   inlineHint = null,
   value,
   onChange,
@@ -406,12 +395,12 @@ export function ComposerEditor({
   handleRef,
   className,
   referenceOptions,
-  connectorApps = noConnectors,
-  skills = noSkills,
+  tokens = noTokens,
 }: {
+  autoFocus?: boolean;
   inlineHint?: InlineHint | null;
   value: string;
-  onChange: (text: string) => void;
+  onChange: (text: string, tokens: ChatTokenPosition[]) => void;
   onSend: () => void;
   onCaret: (text: string, caret: number) => void;
   onFiles: (files: File[]) => void;
@@ -422,8 +411,7 @@ export function ComposerEditor({
   handleRef: RefObject<ComposerEditorHandle | null>;
   className?: string;
   referenceOptions: ChatReference[];
-  connectorApps?: readonly ConnectorApp[];
-  skills?: readonly SkillOption[];
+  tokens?: ChatTokenPosition[];
 }) {
   const view = useRef<EditorView | null>(null);
   const [linkTarget, setLinkTarget] = useState<LinkTarget | null>(null);
@@ -450,6 +438,12 @@ export function ComposerEditor({
         doc: value,
         extensions: [
           history(),
+          tokenField.init(() => tokens),
+          invertedEffects.of((tr) =>
+            tr.docChanged || tr.effects.some((effect) => effect.is(setTokens))
+              ? [setTokens.of(tr.startState.field(tokenField))]
+              : [],
+          ),
           callbacksConf.of(composerCallbacks.of(callbacks)),
           markdown({
             base: markdownLanguage,
@@ -488,7 +482,14 @@ export function ComposerEditor({
           syntaxHighlighting(markdownHighlightStyle),
           EditorView.contentAttributes.of({ 'aria-label': '发送给助手', spellcheck: 'false' }),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) handlers(update.view).onChange(update.state.doc.toString());
+            if (
+              update.docChanged ||
+              update.transactions.some((tr) => tr.effects.some((effect) => effect.is(setTokens)))
+            )
+              handlers(update.view).onChange(
+                update.state.doc.toString(),
+                update.state.field(tokenField),
+              );
             if (update.docChanged || update.selectionSet) {
               handlers(update.view).onCaret(
                 update.state.doc.toString(),
@@ -501,6 +502,8 @@ export function ComposerEditor({
             }
           }),
           EditorView.domEventHandlers({
+            copy: (event, target) => copyTokens(event, target, false),
+            cut: (event, target) => copyTokens(event, target, true),
             click: (event, target) => {
               const element =
                 event.target instanceof Element && event.target.closest('.cm-web-link');
@@ -517,9 +520,36 @@ export function ComposerEditor({
             },
             paste: (event, target) => {
               const files = filesFromTransfer(event.clipboardData);
-              if (!files.length) return false;
+              if (files.length) {
+                event.preventDefault();
+                handlers(target).onFiles(files);
+                return true;
+              }
+              const native = event.clipboardData?.getData(tokenClipboardType);
+              if (!native) return false;
+              let parsed: ReturnType<typeof chatTokenSliceSchema.safeParse>;
+              try {
+                parsed = chatTokenSliceSchema.safeParse(JSON.parse(native));
+              } catch {
+                return false;
+              }
+              if (!parsed.success) return false;
               event.preventDefault();
-              handlers(target).onFiles(files);
+              const { from, to } = target.state.selection.main;
+              const changes = ChangeSet.of(
+                { from, to, insert: parsed.data.text },
+                target.state.doc.length,
+              );
+              const next = [
+                ...mapTokens(target.state.field(tokenField), changes),
+                ...parsed.data.tokens.map((item) => ({ ...item, at: item.at + from })),
+              ].sort((a, b) => a.at - b.at);
+              target.dispatch({
+                changes,
+                effects: setTokens.of(next),
+                selection: { anchor: from + parsed.data.text.length },
+                userEvent: 'input.paste',
+              });
               return true;
             },
             drop: (event, target) => {
@@ -544,6 +574,22 @@ export function ComposerEditor({
           selection: { anchor: pos + text.length },
           scrollIntoView: true,
         }),
+      insertToken: (pos, token) => {
+        const prefix =
+          pos > 0 && !/\s/.test(current.state.doc.sliceString(pos - 1, pos)) ? ' ' : '';
+        const insert = `${prefix}${CHAT_TOKEN_CHARACTER} `;
+        const changes = ChangeSet.of({ from: pos, insert }, current.state.doc.length);
+        const next = [
+          ...mapTokens(current.state.field(tokenField), changes),
+          { at: pos + prefix.length, token },
+        ].sort((a, b) => a.at - b.at);
+        current.dispatch({
+          changes,
+          effects: setTokens.of(next),
+          selection: { anchor: pos + insert.length },
+          scrollIntoView: true,
+        });
+      },
       replaceRange: (from, to, text) =>
         current.dispatch({
           changes: { from, to, insert: text },
@@ -552,6 +598,7 @@ export function ComposerEditor({
         }),
       selectionStart: () => current.state.selection.main.head,
     };
+    if (autoFocus) current.focus();
     return () => {
       handleRef.current = null;
       view.current = null;
@@ -566,22 +613,25 @@ export function ComposerEditor({
     if (!element || !current) return;
     if (handlers(current) !== callbacks)
       current.dispatch({ effects: callbacksConf.reconfigure(composerCallbacks.of(callbacks)) });
-    if (!current.compositionStarted && value !== current.state.doc.toString())
-      current.dispatch({ changes: { from: 0, to: current.state.doc.length, insert: value } });
+    if (
+      !current.compositionStarted &&
+      (value !== current.state.doc.toString() || tokens !== current.state.field(tokenField))
+    )
+      current.dispatch({
+        ...(value !== current.state.doc.toString() && {
+          changes: { from: 0, to: current.state.doc.length, insert: value },
+        }),
+        effects: setTokens.of(tokens),
+        annotations: Transaction.addToHistory.of(false),
+      });
     const shownHint = current.state.field(inlineHintField);
     if (shownHint?.text !== inlineHint?.text || shownHint?.completable !== inlineHint?.completable)
       current.dispatch({ effects: setInlineHint.of(inlineHint) });
     const options = current.state.field(referenceField);
-    if (
-      options.files !== referenceOptions ||
-      options.connectors !== connectorApps ||
-      options.skills !== skills
-    )
+    if (options.files !== referenceOptions)
       current.dispatch({
         effects: setReferenceOptions.of({
           files: referenceOptions,
-          connectors: connectorApps,
-          skills,
         }),
       });
     const content = current.contentDOM;

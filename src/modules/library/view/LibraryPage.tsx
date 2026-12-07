@@ -10,13 +10,8 @@ import {
   Squares2X2Icon,
 } from '@heroicons/react/24/outline';
 import { errorMessage } from '../../../core/protocol/contract';
-import {
-  agentClient,
-  removeChatUpload,
-  skillPrompt,
-  useChatDrafts,
-  useSessions,
-} from '../../chat/view';
+import { CHAT_TOKEN_CHARACTER } from '../../../core/protocol/chat-input';
+import { agentClient, removeChatUpload, useChatDrafts, useSessions } from '../../chat/view';
 import { documentClient } from '../../document/view';
 import type { OfficeDocumentFormat } from '../../document/contract';
 import { CreateFileMenu } from './CreateFileMenu';
@@ -203,7 +198,10 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
     mutationFn: (format: OfficeDocumentFormat) => documentClient.createOffice({ format }),
     networkMode: 'always',
     onSuccess: ({ path, sessionId }, format) => {
-      useChatDrafts.getState().update(sessionId, { prompt: `${skillPrompt(format)} ` });
+      useChatDrafts.getState().update(sessionId, {
+        prompt: `${CHAT_TOKEN_CHARACTER} `,
+        tokens: [{ at: 0, token: { kind: 'skill', name: format, origin: 'builtin' } }],
+      });
       void refreshLibrary(queryClient);
       setOpened({ path, sessionId, newFile: true });
     },

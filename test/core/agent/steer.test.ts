@@ -40,6 +40,10 @@ import { preloadPi } from '../../../src/core/agent/session/store';
 import { readChatAttachment, stageChatMedia } from '../../../src/core/agent/media';
 import { provideTestHostPorts } from '../host-mock';
 import { askInput as input, reply, startMockModel, stopMockModel } from '../mock-model';
+import {
+  CHAT_TOKEN_CHARACTER,
+  type ChatTokenPosition,
+} from '../../../src/core/protocol/chat-input';
 
 provideTestHostPorts({ database: () => state.db! });
 
@@ -85,16 +89,33 @@ it('运行中发送的消息插进本轮：当前回复结束后送达模型，�
   const note = stageChatMedia('note.txt', Buffer.from('附件内容'));
   const { turn: first } = await startSlowTurn(id);
   server.enqueue(reply('second'));
-
-  const steered = await askSession(id, input('顺便做 B', [note.id]));
+  const text = `${CHAT_TOKEN_CHARACTER} ${CHAT_TOKEN_CHARACTER} 顺便做 B`;
+  const tokens: ChatTokenPosition[] = [
+    { at: 0, token: { kind: 'skill', name: 'docx', origin: 'builtin' } },
+    {
+      at: 2,
+      token: {
+        kind: 'connector',
+        provider: 'composio',
+        name: 'Google Docs',
+        slug: 'googledocs',
+        logo: 'https://example.com/docs.svg',
+      },
+    },
+  ];
+  const steered = await askSession(id, { ...input(text, [note.id]), tokens });
   expect(steered.running).toBe(true);
-  expect(steered.queued).toEqual(['顺便做 B']);
+  expect(steered.queued).toEqual(['docx Google Docs 顺便做 B']);
   await first;
 
-  expect(contents(id)).toEqual(['先做 A', 'first', '顺便做 B', 'second']);
+  expect(contents(id)).toEqual(['先做 A', 'first', text, 'second']);
+  expect(openSession(id).messages[2]?.tokens).toEqual(tokens);
   const [asked, inserted] = userTurns(id);
   expect(inserted!.turnId).toBe(asked!.turnId);
   expect(lastRequest()).toContain('顺便做 B');
+  expect(lastRequest()).toContain('请使用 docx 技能。');
+  expect(lastRequest()).toContain('Composio 工具集 googledocs');
+  expect(lastRequest()).not.toContain('https://example.com/docs.svg');
   expect(lastRequest()).toContain(
     JSON.stringify(join(openSession(id).cwd!, 'uploads', 'note.txt')).slice(1, -1),
   );
@@ -108,10 +129,15 @@ it('停止时还没送达的插队消息连同附件、评论交回输入框，�
   const note = stageChatMedia('note.txt', Buffer.from('附件内容'));
   const comments = [{ quote: '原文', comment: '改一下' }];
   const { turn: first } = await startSlowTurn(id);
-  await askSession(id, { ...input('顺便做 B', [note.id]), comments });
+  const text = `${CHAT_TOKEN_CHARACTER} 顺便做 B`;
+  const tokens: ChatTokenPosition[] = [
+    { at: 0, token: { kind: 'skill', name: 'docx', origin: 'builtin' } },
+  ];
+  await askSession(id, { ...input(text, [note.id]), comments, tokens });
 
   expect(cancelRun(id)).toEqual({
-    text: '顺便做 B',
+    text,
+    tokens,
     comments,
     attachments: [
       { id: note.id, name: 'note.txt', size: note.size, kind: 'attachment', previewUrl: null },

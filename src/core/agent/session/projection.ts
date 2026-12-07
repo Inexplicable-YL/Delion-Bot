@@ -25,6 +25,9 @@ import {
   type ThinkingTime,
 } from './live';
 import { modelChoice, requirePiSync, row, sessionCwd, type ModelChoice } from './store';
+import { splitMeta } from './message-input';
+import { chatInputLabel } from '../../protocol/chat-input';
+export { encodeMeta, splitMeta } from './message-input';
 
 type ChatMessage = WorkspaceChat['messages'][number];
 
@@ -71,29 +74,6 @@ export const textOf = (content: string | (TextContent | ImageContent)[]) =>
     ? content
     : content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
 
-const META_PREFIX = '<delion-meta>';
-const META_SUFFIX = '</delion-meta>\n';
-
-type UserMessageMeta = Omit<Partial<ChatMessage>, 'attachments'> & {
-  body?: string;
-  attachments?: { id?: string; name: string; path?: string }[];
-};
-
-export const encodeMeta = (meta: UserMessageMeta & { turnId: string }) =>
-  `${META_PREFIX}${JSON.stringify(meta)}${META_SUFFIX}`;
-
-export function splitMeta(text: string): { meta: UserMessageMeta; text: string; rest?: string } {
-  if (!text.startsWith(META_PREFIX)) return { meta: {}, text };
-  const end = text.indexOf(META_SUFFIX);
-  if (end < 0) return { meta: {}, text };
-  try {
-    const meta = JSON.parse(text.slice(META_PREFIX.length, end)) as UserMessageMeta;
-    return { meta, text: meta.body ?? '', rest: text.slice(end + META_SUFFIX.length) };
-  } catch {
-    return { meta: {}, text };
-  }
-}
-
 export function entryTurnId(entry: SessionEntry): string | undefined {
   if (entry.type === 'message' && entry.message.role === 'user')
     return splitMeta(textOf(entry.message.content)).meta.turnId;
@@ -102,7 +82,10 @@ export function entryTurnId(entry: SessionEntry): string | undefined {
 }
 
 export const queuedTexts = (steering: readonly string[]) =>
-  steering.map((text) => splitMeta(text).text);
+  steering.map((value) => {
+    const { text, meta } = splitMeta(value);
+    return chatInputLabel(text, meta.tokens);
+  });
 
 export function toolOutput(result: {
   content?: (TextContent | ImageContent)[];

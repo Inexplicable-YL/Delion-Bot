@@ -3,12 +3,70 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"syscall"
 	"testing"
 )
+
+func TestConfineNativeRuntimes(t *testing.T) {
+	if os.Getenv("DELION_SANDBOX_E2E") != "1" {
+		t.Skip("set DELION_SANDBOX_E2E=1 to run the privileged Windows sandbox integration test")
+	}
+	node, err := exec.LookPath("node.exe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace := t.TempDir()
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(workspace, "runtime.js"), []byte(`require('node:crypto').randomBytes(16);require('node:fs').writeFileSync(process.argv[2],'ok')`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"workspace-write", "read-only"} {
+		t.Run(mode, func(t *testing.T) {
+			capability := sandboxSID(workspace, mode)
+			temp := ""
+			if mode == "workspace-write" {
+				if err := grantWrite(workspace, capability); err != nil {
+					t.Fatal(err)
+				}
+				temp, err = privateTemp(capability)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer os.RemoveAll(temp)
+			}
+			token, err := restrictedToken(capability)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer token.Close()
+			for _, command := range []string{
+				fmt.Sprintf(`"%s"`, filepath.Join(os.Getenv("SystemRoot"), "System32", "whoami.exe")),
+				fmt.Sprintf(`"%s" -NoProfile -Command "Write-Output 1"`, filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")),
+				fmt.Sprintf(`"%s" -e "require('node:crypto').randomBytes(16)"`, node),
+			} {
+				if code := runForTest(t, token, workspace, temp, command); code != 0 {
+					t.Fatalf("runtime %q exit=%#x", command, code)
+				}
+			}
+			inside := filepath.Join(workspace, mode+".txt")
+			code := runForTest(t, token, workspace, temp, fmt.Sprintf(`"%s" runtime.js "%s"`, node, inside))
+			if (code == 0) != (mode == "workspace-write") {
+				t.Fatalf("inside write exit=%#x mode=%s", code, mode)
+			}
+			blocked := filepath.Join(outside, mode+".txt")
+			if code := runForTest(t, token, workspace, temp, fmt.Sprintf(`"%s" runtime.js "%s"`, node, blocked)); code == 0 {
+				t.Fatal("outside write unexpectedly succeeded")
+			}
+			if _, err := os.Stat(blocked); !os.IsNotExist(err) {
+				t.Fatalf("outside path: %v", err)
+			}
+		})
+	}
+}
 
 func sandboxCommandLine(arguments ...string) string {
 	return composeCommandLine(arguments)
@@ -69,6 +127,35 @@ func TestConfineIntegration(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(workspace, "scratch.txt")); err == nil {
 		t.Fatal("temp write landed in the workspace")
+	}
+}
+
+func TestConfineAllowsExistingEveryoneWriteAccess(t *testing.T) {
+	if os.Getenv("DELION_SANDBOX_E2E") != "1" {
+		t.Skip("set DELION_SANDBOX_E2E=1 to run the privileged Windows sandbox integration test")
+	}
+	workspace := t.TempDir()
+	shared := t.TempDir()
+	everyone, err := syscall.StringToSid("S-1-1-0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := grantWrite(shared, everyone); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"workspace-write", "read-only"} {
+		token, err := restrictedToken(sandboxSID(workspace, mode))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer token.Close()
+		path := filepath.Join(shared, mode+".txt")
+		if code := runForTest(t, token, workspace, "", fmt.Sprintf(`echo shared> "%s"`, path)); code != 0 {
+			t.Fatalf("Everyone-writable path exit=%#x mode=%s", code, mode)
+		}
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

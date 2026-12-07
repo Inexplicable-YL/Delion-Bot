@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ImageContent } from '@earendil-works/pi-ai';
 import type { ChatAskInput } from '../../protocol/agent';
-import { parseChatBlocks, stripChatImageTokens } from '../../protocol/chat-input';
+import { chatInputText, parseChatBlocks, stripChatImageTokens } from '../../protocol/chat-input';
 import { hostPorts } from '../../ports';
 import { userChatWrite } from '../chat-files';
 import { readChatAttachment, readChatMediaBytes } from '../media';
@@ -70,7 +70,9 @@ export function composePrompt(
   turnId: string = randomUUID(),
 ) {
   const blocks = parseChatBlocks(input.text);
-  const userText = stripChatImageTokens(input.text);
+  const userText = input.tokens?.length
+    ? chatInputText(input.text)
+    : stripChatImageTokens(input.text);
   const images: ImageContent[] = [];
   const imageMeta: { id: string; name: string }[] = [];
   for (const block of blocks)
@@ -87,7 +89,7 @@ export function composePrompt(
   const mode = executionMode(session);
   const projectId = session.project_id;
   const { comments } = input;
-  if (!userText && !images.length && !attachments.length && !comments.length)
+  if (!userText.trim() && !images.length && !attachments.length && !comments.length)
     throw new Error('请输入内容或添加文件');
   if (mode === 'plan' && attachments.some((attachment) => 'path' in attachment))
     throw new Error('当前权限支持图片和文本附件。请添加图片或粘贴文档文本。');
@@ -129,6 +131,7 @@ export function composePrompt(
   const meta = {
     turnId,
     body: userText,
+    ...(input.tokens?.length ? { tokens: input.tokens } : {}),
     ...(sources.length ? { sources } : {}),
     ...(sessions.length ? { sessions } : {}),
     ...(imageMeta.length ? { images: imageMeta } : {}),

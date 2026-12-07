@@ -23,6 +23,7 @@ import { bindToolPermissions } from './sandbox/live-permissions';
 import { bindToolTimeout } from './tool-timeout';
 import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './collaboration-prompt';
 import type { ExecutionMode } from './sandbox/mode';
+import { modelInputMessages } from './session/message-input';
 
 type Sdk = typeof import('@earendil-works/pi-coding-agent');
 
@@ -352,6 +353,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         api.on('session_compact', () => readFiles.clear());
         api.on('session_tree', () => readFiles.clear());
         api.on('session_before_compact', ({ customInstructions, preparation }) => {
+          preparation.messagesToSummarize = modelInputMessages(preparation.messagesToSummarize);
+          preparation.turnPrefixMessages = modelInputMessages(preparation.turnPrefixMessages);
           if (customInstructions?.trim() !== '--trim') return;
           const { fileOps, tokensBefore, firstKeptEntryId, turnPrefixMessages, previousSummary } =
             preparation;
@@ -563,7 +566,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const previous = session.agent.transformContext;
   let recovered: { id: string; sections: Record<string, string | null> } | undefined;
   session.agent.transformContext = async (messages, signal) => {
-    const context = previous ? await previous(messages, signal) : messages;
+    const prepared = modelInputMessages(messages);
+    const context = previous ? await previous(prepared, signal) : prepared;
     const compaction =
       recoverContext &&
       session.sessionManager.getBranch().findLast(({ type }) => type === 'compaction');

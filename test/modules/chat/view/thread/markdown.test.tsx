@@ -6,6 +6,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ChatMarkdown } from '../../../../../src/modules/chat/view/thread/Markdown';
 import { ReplyImageContext } from '../../../../../src/modules/chat/view/reply/ReplyImageContext';
 import { sourceReferences } from '../../../../../src/modules/chat/view/composer/reference-tokens';
+import {
+  CHAT_TOKEN_CHARACTER,
+  type ChatTokenPosition,
+} from '../../../../../src/core/protocol/chat-input';
 import { chatClient } from '../../../../../src/modules/chat/view/client';
 import { ZoomableImage } from '../../../../../src/ui/ZoomableImage';
 
@@ -49,19 +53,52 @@ it('static 模式保留未闭合尖括号之后的正文', async () => {
 
 const sessionId = '6f1c2b1e-8a3d-4c1f-9b2e-1d2c3b4a5f60';
 
-it.each([{ skills: [] }, { skills: [{ name: 'docx', origin: 'builtin' as const }] }])(
-  'renders sent skill syntax as a token, including when the skill is no longer installed (%j)',
-  async ({ skills }) => {
+it.each(['composio', 'pipedream'] as const)(
+  'renders persisted native tokens with the original connector icon (%s)',
+  async (provider) => {
+    const logo = 'https://example.com/google-docs.svg';
+    const tokens: ChatTokenPosition[] = [
+      { at: 0, token: { kind: 'skill', name: 'docx', origin: 'builtin' } },
+      {
+        at: 2,
+        token: { kind: 'connector', provider, slug: 'googledocs', name: 'Google Docs', logo },
+      },
+    ];
     await act(async () =>
       root.render(
-        <ChatMarkdown skills={skills}>
-          {'请使用 docx 技能。\n修改标题\n\n`请使用 docx 技能。`'}
-        </ChatMarkdown>,
+        <ChatMarkdown
+          tokens={tokens}
+        >{`${CHAT_TOKEN_CHARACTER} ${CHAT_TOKEN_CHARACTER} 修改文档`}</ChatMarkdown>,
       ),
     );
     expect(host.querySelectorAll('[role="img"][aria-label="docx 技能"]')).toHaveLength(1);
-    expect(host.querySelector('[role="img"]')?.textContent).toContain('docx');
-    expect(host.querySelector('code')?.textContent).toBe('请使用 docx 技能。');
+    expect(host.querySelectorAll('[role="img"][aria-label="Google Docs 连接器"]')).toHaveLength(1);
+    expect(host.querySelector('img')?.getAttribute('src')).toBe(logo);
+    expect(host.textContent).not.toContain(CHAT_TOKEN_CHARACTER);
+    expect(host.textContent).toContain('修改文档');
+  },
+);
+
+it('普通技能和连接器提示词保持文字，不识别成 token', async () => {
+  const text =
+    '请使用 docx 技能。请通过已连接的 Google Docs 连接器（Composio 工具集 googledocs）处理此请求。请先查找该工具集的可用工具，再调用适合的操作。';
+  await act(async () => root.render(<ChatMarkdown>{text}</ChatMarkdown>));
+  expect(host.textContent).toBe(text);
+  expect(host.querySelectorAll('[role="img"]')).toHaveLength(0);
+});
+
+it.each(['\\*x ', '😀 ', '&amp; ', '**重点** '])(
+  '格式化文本 %s 后的 token 按原始位置读取元数据',
+  async (prefix) => {
+    const tokens: ChatTokenPosition[] = [
+      { at: prefix.length, token: { kind: 'skill', name: 'pdf', origin: 'builtin' } },
+    ];
+    await act(async () =>
+      root.render(
+        <ChatMarkdown tokens={tokens}>{`${prefix}${CHAT_TOKEN_CHARACTER}`}</ChatMarkdown>,
+      ),
+    );
+    expect(host.querySelectorAll('[role="img"][aria-label="pdf 技能"]')).toHaveLength(1);
   },
 );
 const localSrc = (path: string) =>

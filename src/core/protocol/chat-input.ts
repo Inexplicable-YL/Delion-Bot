@@ -1,4 +1,88 @@
+import { z } from 'zod';
 import { SNIFF_BYTES, formatByName, imageMimeOf, isTextContent } from './files';
+
+export const CHAT_TOKEN_CHARACTER = '\uFFFC';
+
+export const chatTokenSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('skill'),
+    name: z.string().min(1).max(255),
+    origin: z.enum(['builtin', 'user', 'project']),
+  }),
+  z.object({
+    kind: z.literal('connector'),
+    provider: z.enum(['composio', 'pipedream']),
+    slug: z.string().min(1).max(255),
+    name: z.string().min(1).max(255),
+    logo: z.string().max(8192),
+  }),
+]);
+
+export const chatTokenPositionSchema = z.object({
+  at: z.number().int().nonnegative(),
+  token: chatTokenSchema,
+});
+
+export type ChatToken = z.infer<typeof chatTokenSchema>;
+export type ChatTokenPosition = z.infer<typeof chatTokenPositionSchema>;
+
+export const chatTokenSliceSchema = z
+  .object({
+    text: z.string().max(20000),
+    tokens: z.array(chatTokenPositionSchema).max(100),
+  })
+  .refine(({ text, tokens }) => validChatTokenPositions(text, tokens));
+
+export function validChatTokenPositions(text: string, tokens: readonly ChatTokenPosition[] = []) {
+  const content = chatInputText(text);
+  return tokens.every(
+    ({ at }, index) =>
+      content[at] === CHAT_TOKEN_CHARACTER && (index === 0 || at > tokens[index - 1]!.at),
+  );
+}
+
+export function chatInputText(text: string): string {
+  return parseChatBlocks(text)
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('');
+}
+
+export function chatInputParts(text: string, tokens: readonly ChatTokenPosition[] = []) {
+  const parts: ({ kind: 'text'; text: string } | ChatToken)[] = [];
+  let cursor = 0;
+  for (const { at, token } of tokens) {
+    if (at > cursor) parts.push({ kind: 'text', text: text.slice(cursor, at) });
+    parts.push(token);
+    cursor = at + 1;
+  }
+  if (cursor < text.length) parts.push({ kind: 'text', text: text.slice(cursor) });
+  return parts;
+}
+
+export function chatInputLabel(text: string, tokens?: readonly ChatTokenPosition[]): string {
+  return chatInputParts(chatInputText(text), tokens)
+    .map((part) => (part.kind === 'text' ? part.text : part.name))
+    .join('');
+}
+
+export function joinChatInputs(
+  inputs: readonly { text: string; tokens?: readonly ChatTokenPosition[] }[],
+) {
+  let text = '';
+  let offset = 0;
+  const tokens: ChatTokenPosition[] = [];
+  for (const input of inputs) {
+    if (!input.text.trim()) continue;
+    if (text) {
+      text += '\n\n';
+      offset += 2;
+    }
+    tokens.push(...(input.tokens ?? []).map((item) => ({ ...item, at: item.at + offset })));
+    text += input.text;
+    offset += chatInputText(input.text).length;
+  }
+  return { text, tokens };
+}
 
 export const INLINE_IMAGE_MAX = 6;
 export const CHAT_ATTACHMENT_MAX = 5;

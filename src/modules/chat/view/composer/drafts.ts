@@ -2,6 +2,9 @@ import { create } from 'zustand';
 import type { ChatComment, ChatMediaView } from '../../../../core/protocol/agent';
 import { chatMediaViewSchema } from '../../../../core/protocol/agent';
 import {
+  chatTokenPositionSchema,
+  validChatTokenPositions,
+  type ChatTokenPosition,
   CHAT_ATTACHMENT_MAX,
   INLINE_IMAGE_MAX,
   chatImageToken,
@@ -19,6 +22,7 @@ export type ChatDraftComment = ChatComment & {
 };
 type ChatDraft = {
   prompt: string;
+  tokens?: ChatTokenPosition[];
   comments?: ChatDraftComment[];
   uploads?: Record<string, string>;
 };
@@ -153,9 +157,16 @@ function loadStored(): Record<string, ChatDraft> {
           'comments' in value && Array.isArray(value.comments) && value.comments.every(isComment)
             ? value.comments
             : [];
-        drafts[key] = comments.length
-          ? { prompt: value.prompt, comments }
-          : { prompt: value.prompt };
+        const prompt = value.prompt;
+        const tokens = chatTokenPositionSchema
+          .array()
+          .refine((tokens) => validChatTokenPositions(prompt, tokens))
+          .safeParse('tokens' in value ? value.tokens : []);
+        drafts[key] = {
+          prompt: value.prompt,
+          ...(comments.length ? { comments } : {}),
+          ...(tokens.success && tokens.data.length ? { tokens: tokens.data } : {}),
+        };
       }
     }
     return drafts;

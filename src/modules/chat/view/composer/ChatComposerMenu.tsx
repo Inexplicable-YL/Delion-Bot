@@ -75,7 +75,7 @@ export function ChatComposerMenu({
   onUpload: () => void;
   onLibrary?: () => void;
   onReference: () => void;
-  onSkill: (name: string) => void;
+  onSkill: (skill: Pick<SkillView, 'name' | 'origin'>) => void;
   searchEntries: WebSearchEntrySummary[] | null;
   searchFailed: boolean;
   searchSelectedId: string | null;
@@ -306,7 +306,7 @@ export function ChatComposerMenu({
                 Array.from(visibleSkills.values(), (skill) => (
                   <DropdownMenuItem
                     key={skill.name}
-                    onSelect={() => defer(() => onSkill(skill.name))}
+                    onSelect={() => defer(() => onSkill(skill))}
                     title={skill.description}
                   >
                     <SkillIcon skill={skill} />
