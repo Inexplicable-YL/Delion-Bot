@@ -33,7 +33,7 @@ globalIPv6.addSubnet('2000::', 3, 'ipv6');
 export async function fetchPublicWebPage(
   url: URL,
   options: RequestInit,
-  approve: (url: URL) => Promise<void>,
+  approve?: (url: URL) => Promise<void>,
 ): Promise<Response> {
   const { body } = options;
   if (body != null && typeof body !== 'string') throw new TypeError('Invalid HTTP request body');
@@ -53,8 +53,10 @@ export async function fetchPublicWebPage(
         : !globalIPv6.check(address, 'ipv6') || special.check(address, 'ipv6'),
     )
   ) {
-    await waitForUser(() => approve(url));
-    options.signal?.throwIfAborted();
+    if (approve) {
+      await waitForUser(() => approve(url));
+      options.signal?.throwIfAborted();
+    }
     return fetch(url, options);
   }
   const request = url.protocol === 'https:' ? httpsRequest : httpRequest;

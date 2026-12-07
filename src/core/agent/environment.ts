@@ -185,7 +185,10 @@ export function agentEnvironment() {
         }
         return [
           ...builtinTools(current),
-          ...(await (current === 'full' ? mcpTools() : mcpTools(owner.id, current))),
+          ...(await mcpTools(
+            current === 'approval' ? owner.id : undefined,
+            current === 'full' ? undefined : current,
+          )),
         ];
       };
       const customTools = await loadTools(mode);
@@ -303,10 +306,22 @@ function sessionCapabilities(
   const delion = domainTool(session, mode);
   return [
     ...(download
-      ? [full || (automatic && !remote) ? download : approveTool(download, session, '下载文件')]
+      ? [
+          full || (automatic && !remote)
+            ? download
+            : approveTool(download, session, '下载文件', undefined, undefined, () => ({
+                keys: ['download-file'],
+                label: '下载文件',
+              })),
+        ]
       : []),
-    mode === 'approval' ? approveTool(webSearchTool, session, '联网搜索') : webSearchTool,
-    webFetchTool(full ? undefined : session, automatic || readOnly),
+    mode === 'approval'
+      ? approveTool(webSearchTool, session, '联网搜索', undefined, undefined, () => ({
+          keys: ['web-search'],
+          label: '联网搜索',
+        }))
+      : webSearchTool,
+    webFetchTool(mode, session),
     ...(meta.project_id
       ? sessionTools(meta.project_id)
       : full
@@ -397,7 +412,9 @@ const webSearchTool: TimedToolDefinition = {
     text(await webSearch(params.query, params.count, params.freshness, signal)),
 };
 
-function webFetchTool(approvalSession?: string, automatic = false): TimedToolDefinition {
+function webFetchTool(mode: ExecutionMode, session: string): TimedToolDefinition {
+  const approval = mode === 'approval';
+  const publicRouting = mode === 'plan' || mode === 'auto-approval';
   return {
     timeoutMs: WEB_TIMEOUT_MS,
     exposeTimeoutArgument: true,
@@ -413,42 +430,44 @@ function webFetchTool(approvalSession?: string, automatic = false): TimedToolDef
     execute: async (_id, params: { url: string; offset?: number }, signal) => {
       const config = readWebSearchConfig();
       const deepseek =
-        !automatic && config?.provider === 'deepseek' && config.useForFetch
+        approval && config?.provider === 'deepseek' && config.useForFetch
           ? { apiKey: config.apiKey }
           : undefined;
       const cancellation = signal ?? new AbortController().signal;
       return text(
         await fetchWebPage(params.url, params.offset, deepseek, {
           signal: cancellation,
-          ...(approvalSession &&
-            automatic && {
-              fetchPage: (url: URL, options: RequestInit) =>
-                fetchPublicWebPage(url, options, (target) =>
-                  approveNonPublicRead(approvalSession, target, cancellation),
-                ),
-            }),
-          ...(approvalSession &&
-            !automatic && {
-              approve: async (url: string, service?: 'DeepSeek') => {
-                const { host, origin } = new URL(url);
-                const approval = await hostPorts().desktop.approve?.({
-                  kind: 'tool',
-                  session: approvalSession,
-                  title: '读取网页',
-                  fields: [
-                    { label: '网页地址', value: url },
-                    ...(service ? [{ label: '服务', value: service }] : []),
-                  ],
-                  grant: {
-                    keys: [`web-fetch:${origin}${service ? `@${service}` : ''}`],
-                    label: service ? `通过 ${service} 读取 ${host} 的网页` : `读取 ${host} 的网页`,
-                  },
-                  signal: cancellation,
-                });
-                if (approval?.approved) return true;
-                throw new Error(deniedMessage('Web page read not approved', approval));
-              },
-            }),
+          ...(approval && {
+            approve: async (url: string, service?: 'DeepSeek') => {
+              const { host, origin } = new URL(url);
+              const approved = await hostPorts().desktop.approve?.({
+                kind: 'tool',
+                session,
+                title: '读取网页',
+                fields: [
+                  { label: '网页地址', value: url },
+                  ...(service ? [{ label: '服务', value: service }] : []),
+                ],
+                grant: {
+                  keys: [`web-fetch:${origin}${service ? `@${service}` : ''}`],
+                  label: service ? `通过 ${service} 读取 ${host} 的网页` : `读取 ${host} 的网页`,
+                },
+                signal: cancellation,
+              });
+              if (approved?.approved) return true;
+              throw new Error(deniedMessage('Web page read not approved', approved));
+            },
+          }),
+          ...(publicRouting && {
+            fetchPage: (url: URL, options: RequestInit) =>
+              fetchPublicWebPage(
+                url,
+                options,
+                mode === 'plan'
+                  ? (target) => approveNonPublicRead(session, target, cancellation)
+                  : undefined,
+              ),
+          }),
         }),
       );
     },

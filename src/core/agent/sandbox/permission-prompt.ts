@@ -20,7 +20,7 @@ const modeInstructions = {
   ],
   'auto-approval': [
     'Mode: automatic approval (自动批准).',
-    'Verified reads, public web queries, and classified read-only connector calls run directly. Shell commands run without asking inside the workspace-write sandbox; writes outside the permitted roots fail at the operating system.',
+    'File reads, web access including non-public addresses, connector calls, and shell commands run without asking inside the workspace-write sandbox; writes outside the permitted roots fail at the operating system.',
   ],
   full: [
     'Mode: full access (完全访问).',

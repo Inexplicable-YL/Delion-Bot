@@ -667,11 +667,15 @@ it.each(['plan', 'approval', 'auto-approval', 'full'] as const)(
       content: [{ text: expect.stringContaining('Test page') }],
     });
     expect(approve).toHaveBeenCalledTimes(mode === 'approval' ? 2 : 0);
+    if (mode === 'approval') {
+      expect(approve.mock.calls[0]?.[0].grant?.keys).toEqual(['web-search']);
+      expect(approve.mock.calls[1]?.[0].grant?.keys).toEqual(['web-fetch:https://page.example']);
+    }
   },
 );
 
 it.each(['auto-approval', 'plan'] as const)(
-  '%s 直接联网搜索和调用已分类的读取工具',
+  '%s 的联网与连接器调用按模式决定是否批准',
   async (mode) => {
     database();
     const host = hostPorts();
@@ -718,17 +722,22 @@ it.each(['auto-approval', 'plan'] as const)(
     await expect(run('read_item', {})).resolves.toMatchObject({
       content: [{ text: 'read result' }],
     });
-    expect(execute).toHaveBeenCalledExactlyOnceWith({}, undefined, true);
-    expect(approveToolAction).not.toHaveBeenCalled();
+    expect(execute).toHaveBeenNthCalledWith(1, {}, undefined, true);
+    if (mode === 'auto-approval') {
+      await expect(run('update_item', {})).resolves.toMatchObject({
+        content: [{ text: 'read result' }],
+      });
+      expect(execute).toHaveBeenNthCalledWith(2, {}, undefined);
+    } else expect(customTools.some(({ name }) => name === 'update_item')).toBe(false);
+    const fetched = run('web_fetch', { url: 'http://127.0.0.1/' });
     if (mode === 'auto-approval')
-      await expect(run('update_item', {})).resolves.toMatchObject({ isError: true });
-    else expect(customTools.some(({ name }) => name === 'update_item')).toBe(false);
-    await expect(run('web_fetch', { url: 'http://127.0.0.1/' })).rejects.toThrow(
-      'Network access not approved',
-    );
-    expect(approveToolAction).toHaveBeenCalledTimes(mode === 'auto-approval' ? 2 : 1);
-    expect(execute).toHaveBeenCalledTimes(1);
-    expect(fetch).toHaveBeenCalledTimes(1);
+      await expect(fetched).resolves.toMatchObject({
+        content: [{ text: expect.stringContaining('Result') }],
+      });
+    else await expect(fetched).rejects.toThrow('Network access not approved');
+    expect(approveToolAction).toHaveBeenCalledTimes(mode === 'auto-approval' ? 0 : 1);
+    expect(execute).toHaveBeenCalledTimes(mode === 'auto-approval' ? 2 : 1);
+    expect(fetch).toHaveBeenCalledTimes(mode === 'auto-approval' ? 2 : 1);
   },
 );
 
@@ -1241,6 +1250,7 @@ describe('受限普通对话', () => {
         download.execute('1', { ...input, url }, undefined, undefined, {} as never);
       expect(await execute()).toMatchObject({ isError: true });
       expect(fetch).not.toHaveBeenCalled();
+      expect(approveToolAction.mock.calls[0]?.[0].grant?.keys).toEqual(['download-file']);
       const redirected = 'https://files.example.test/object';
       expect(await execute()).toMatchObject({
         content: [{ text: JSON.stringify({ redirect: redirected }) }],

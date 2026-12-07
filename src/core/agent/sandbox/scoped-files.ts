@@ -22,7 +22,7 @@ import {
   type ScopedDirectory,
 } from './mode';
 import type { SessionRow } from '../session/store';
-import { approveNonPublicRead, deniedMessage } from './approve-tool';
+import { deniedMessage } from './approve-tool';
 import { fetchPublicWebPage } from '../../capabilities/public-web-fetch';
 import { CONTEXT_FILE_NAMES } from '../../capabilities/context-files';
 import { commandOutputDirectory } from './command-output';
@@ -530,9 +530,7 @@ export function downloadTool(
             signal: cancellation,
           };
           const response = automatic
-            ? await fetchPublicWebPage(url, options, (target) =>
-                approveNonPublicRead(ownerRow(meta).id, target, cancellation),
-              )
+            ? await fetchPublicWebPage(url, options)
             : await fetch(url, options);
           const location =
             response.status >= 300 && response.status < 400 && response.headers.get('location');
