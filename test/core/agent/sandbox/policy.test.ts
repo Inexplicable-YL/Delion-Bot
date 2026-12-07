@@ -14,7 +14,6 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
-  confinedCommand: vi.fn(),
   scopedFile: vi.fn(),
   executeDomain: vi.fn(async () => ({})),
   remoteExec: vi.fn(),
@@ -50,7 +49,6 @@ vi.mock('../../../../src/core/capabilities/tools', () => ({
 vi.mock('../../../../src/core/remote/helper', async (original) => ({
   ...(await original<typeof import('../../../../src/core/remote/helper')>()),
   helperSession: () => ({
-    confinedCommand: state.confinedCommand,
     scopedFile: state.scopedFile,
     exec: state.remoteExec,
   }),
@@ -161,7 +159,7 @@ function database(approveFileChange?: ApprovalHandler<'file'>) {
 }
 
 afterEach(() => {
-  state.confinedCommand.mockReset();
+  state.remoteExec.mockReset();
   vi.mocked(confine).mockReset();
   vi.mocked(confine).mockImplementation(async (argv: readonly string[]) => ({
     argv: [...argv],
@@ -360,7 +358,12 @@ it('远程命令获批后在远端沙箱就地运行', async () => {
       }),
     },
   });
-  state.confinedCommand.mockResolvedValue({ exitCode: 0, output: 'staged' });
+  state.remoteExec.mockImplementation(
+    async (_command: string, options: { onData?: (chunk: Buffer) => void }) => {
+      options.onData?.(Buffer.from('staged'));
+      return { code: 0, state: 'exited', lost: 0 };
+    },
+  );
   state.scopedFile.mockResolvedValue({ data: '' });
   const id = insertSession('p1');
   writePermissionMode(id, 'approval');
@@ -371,7 +374,7 @@ it('远程命令获批后在远端沙箱就地运行', async () => {
   const execute = (command: string) =>
     tool.execute('call', { command }, undefined, undefined, {} as never);
   expect(await execute('cat note.txt')).toMatchObject({ isError: true });
-  expect(state.confinedCommand).not.toHaveBeenCalled();
+  expect(state.remoteExec).not.toHaveBeenCalled();
   expect(await execute('cat note.txt')).toMatchObject({
     content: [{ text: JSON.stringify({ exitCode: 0, output: 'staged' }) }],
   });
@@ -382,10 +385,12 @@ it('远程命令获批后在远端沙箱就地运行', async () => {
     sandbox: 'workspace-write',
     signal: expect.any(AbortSignal),
   });
-  expect(state.confinedCommand).toHaveBeenCalledExactlyOnceWith(
+  expect(state.remoteExec).toHaveBeenCalledExactlyOnceWith(
     'cat note.txt',
-    { mode: 'workspace-write', cwd: '/srv/project', roots: ['/srv/project'] },
-    expect.any(AbortSignal),
+    expect.objectContaining({
+      cwd: '/srv/project',
+      sandbox: { mode: 'workspace-write', roots: ['/srv/project'] },
+    }),
   );
 });
 

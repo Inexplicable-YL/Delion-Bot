@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Inexplicable-YL/delion-bot/helper/internal/api"
+	"github.com/Inexplicable-YL/delion-bot/helper/internal/sandbox"
 	"github.com/Inexplicable-YL/delion-bot/helper/internal/sse"
 )
 
@@ -240,11 +241,17 @@ func killGroup(pgid int, signal syscall.Signal) {
 }
 
 type taskRequest struct {
-	ID        string   `json:"id"`
-	Command   string   `json:"command"`
-	Cwd       string   `json:"cwd"`
-	TimeoutMs int      `json:"timeoutMs"`
-	Env       []string `json:"env"`
+	ID        string          `json:"id"`
+	Command   string          `json:"command"`
+	Cwd       string          `json:"cwd"`
+	TimeoutMs int             `json:"timeoutMs"`
+	Env       []string        `json:"env"`
+	Sandbox   *sandboxRequest `json:"sandbox,omitempty"`
+}
+
+type sandboxRequest struct {
+	Mode  string   `json:"mode"`
+	Roots []string `json:"roots"`
 }
 
 type Manager struct {
@@ -269,7 +276,15 @@ func (m *Manager) startTask(req taskRequest) (*task, bool, error) {
 		return nil, false, errors.New("helper 正在退出")
 	}
 
-	cmd := exec.Command("bash", "-lc", req.Command)
+	argv := []string{"bash", "-lc", req.Command}
+	if req.Sandbox != nil {
+		confined, err := sandbox.Command(req.Command, req.Sandbox.Mode, req.Cwd, req.Sandbox.Roots)
+		if err != nil {
+			return nil, false, err
+		}
+		argv = confined
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = req.Cwd
 	if len(req.Env) > 0 {
 		cmd.Env = append(os.Environ(), req.Env...)

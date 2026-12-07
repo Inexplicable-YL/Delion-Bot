@@ -55,7 +55,6 @@ pnpm build:helper --all    # 同时出 linux/arm64
 | GET    | `/v1/fs/read?path=&offset=&length=` | 片段读取（二进制安全）                                          |
 | PUT    | `/v1/fs/write?path=&parents=1`      | 原子写（同目录临时文件 + rename）；`parents=1` 先建缺失的父目录 |
 | POST   | `/v1/fs/scoped`                     | 项目目录内的受限文件操作                                        |
-| POST   | `/v1/commands/confined`             | 按文件策略在 Linux 沙箱中就地运行一条命令                       |
 | POST   | `/v1/fs/glob`                       | 按 glob 找文件（相对路径）                                      |
 | POST   | `/v1/fs/search`                     | 按正则或字面量搜内容，返回结构化的匹配与上下文行                |
 | GET    | `/v1/ports`                         | 回环与通配地址上监听的 TCP 端口（helper 自身除外，带 pid/进程） |
@@ -72,7 +71,8 @@ pnpm build:helper --all    # 同时出 linux/arm64
 
 `POST /v1/tasks` 的 `id` 由客户端生成：创建请求可能已经落地、响应却丢在半路，客户端重连后用同一个
 `id` 再提交，helper 只返回已有任务，命令不会执行第二遍。命令用 `bash -lc` 跑（登录 shell，PATH 里有
-nvm、conda），stdout 与 stderr 进同一根管道，交织顺序与终端里看到的一致。
+nvm、conda），stdout 与 stderr 进同一根管道，交织顺序与终端里看到的一致。请求带 `sandbox`（`mode` 与
+`roots`）时先用 bubblewrap 包一层再跑，文件效果按该策略限制，输出与取消仍走同一套任务机制。
 
 - **流帧**：`output{offset, data}`（data 是 base64，offset 是这段数据起点的绝对偏移）、
   `gap{offset, bytes}`（这段已被覆盖，接不回来）、`exit{state, code, signal, durationMs, output}`。

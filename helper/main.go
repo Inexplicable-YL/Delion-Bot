@@ -21,7 +21,6 @@ import (
 	"github.com/Inexplicable-YL/delion-bot/helper/internal/api"
 	"github.com/Inexplicable-YL/delion-bot/helper/internal/files"
 	"github.com/Inexplicable-YL/delion-bot/helper/internal/ports"
-	"github.com/Inexplicable-YL/delion-bot/helper/internal/sandbox"
 	"github.com/Inexplicable-YL/delion-bot/helper/internal/search"
 	"github.com/Inexplicable-YL/delion-bot/helper/internal/tasks"
 	"github.com/Inexplicable-YL/delion-bot/helper/internal/watch"
@@ -29,7 +28,7 @@ import (
 
 const (
 	protocolVersion = 1
-	helperVersion   = "1.0.0"
+	helperVersion   = "1.1.0"
 	idleTick        = 10 * time.Second
 	minTokenLength  = 16
 )
@@ -81,7 +80,6 @@ func (s *server) register(mux *http.ServeMux) {
 	mux.HandleFunc("/v1/fs/read", s.auth(func(w http.ResponseWriter, r *http.Request) { files.HandleRead(w, r, s.logger) }))
 	mux.HandleFunc("/v1/fs/write", s.auth(files.HandleWrite))
 	mux.HandleFunc("POST /v1/fs/scoped", s.auth(files.HandleScoped))
-	mux.HandleFunc("POST /v1/commands/confined", s.auth(sandbox.HandleConfinedCommand))
 	mux.HandleFunc("/v1/watch", s.auth(s.watch.Handle))
 	mux.HandleFunc("/v1/ports", s.auth(func(w http.ResponseWriter, r *http.Request) {
 		ports.Handle(w, r, s.bound)

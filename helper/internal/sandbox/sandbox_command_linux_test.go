@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -30,34 +31,50 @@ func TestValidateCommandRequest(t *testing.T) {
 	}
 }
 
+func runInSandbox(t *testing.T, command, mode, cwd string, roots []string) (int, string) {
+	t.Helper()
+	argv, err := Command(command, mode, cwd, roots)
+	if err != nil {
+		t.Fatal(err)
+	}
+	process := exec.Command(argv[0], argv[1:]...)
+	process.Dir = cwd
+	output, runErr := process.CombinedOutput()
+	if runErr == nil {
+		return 0, string(output)
+	}
+	exit, ok := runErr.(*exec.ExitError)
+	if !ok {
+		t.Fatal(runErr)
+	}
+	return exit.ExitCode(), string(output)
+}
+
 func TestConfinedCommandPolicy(t *testing.T) {
 	if _, err := os.Stat(linuxSandboxLauncher); err != nil {
 		t.Skip("bubblewrap is not installed")
 	}
 	workspace := t.TempDir()
 	outside := t.TempDir()
-	write := runConfinedCommand(t.Context(), "printf inside > inside.txt", "workspace-write", workspace, []string{workspace})
-	if write.Error != "" || write.ExitCode == nil || *write.ExitCode != 0 {
-		t.Fatalf("inside write: %+v", write)
+	if code, output := runInSandbox(t, "printf inside > inside.txt", "workspace-write", workspace, []string{workspace}); code != 0 {
+		t.Fatalf("inside write: code=%d output=%s", code, output)
 	}
 	if _, err := os.Stat(filepath.Join(workspace, "inside.txt")); err != nil {
 		t.Fatalf("inside write did not land: %v", err)
 	}
-	blocked := runConfinedCommand(t.Context(), "printf outside > "+filepath.Join(outside, "blocked.txt"), "workspace-write", workspace, []string{workspace})
-	if blocked.ExitCode == nil || *blocked.ExitCode == 0 {
-		t.Fatalf("outside write was not denied: %+v", blocked)
+	if code, _ := runInSandbox(t, "printf outside > "+filepath.Join(outside, "blocked.txt"), "workspace-write", workspace, []string{workspace}); code == 0 {
+		t.Fatal("outside write was not denied")
 	}
 	if _, err := os.Stat(filepath.Join(outside, "blocked.txt")); err == nil {
 		t.Fatal("outside write created a file")
 	}
-	readOnly := runConfinedCommand(t.Context(), "printf denied > denied.txt", "read-only", workspace, nil)
-	if readOnly.ExitCode == nil || *readOnly.ExitCode == 0 {
-		t.Fatalf("read-only write was not denied: %+v", readOnly)
+	if code, _ := runInSandbox(t, "printf denied > denied.txt", "read-only", workspace, nil); code == 0 {
+		t.Fatal("read-only write was not denied")
 	}
-	if result := runConfinedCommand(t.Context(), "cat /etc/hostname", "read-only", workspace, nil); result.Error != "" || result.ExitCode == nil || *result.ExitCode != 0 {
-		t.Fatalf("outside read was not allowed: %+v", result)
+	if code, output := runInSandbox(t, "cat /etc/hostname", "read-only", workspace, nil); code != 0 {
+		t.Fatalf("outside read was not allowed: code=%d output=%s", code, output)
 	}
-	if result := runConfinedCommand(t.Context(), "exit 7", "workspace-write", workspace, []string{workspace}); result.ExitCode == nil || *result.ExitCode != 7 {
-		t.Fatalf("exit code not mirrored: %+v", result)
+	if code, _ := runInSandbox(t, "exit 7", "workspace-write", workspace, []string{workspace}); code != 7 {
+		t.Fatalf("exit code not mirrored: %d", code)
 	}
 }

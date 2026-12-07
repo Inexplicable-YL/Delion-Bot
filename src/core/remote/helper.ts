@@ -17,7 +17,7 @@ import {
   type RemoteTarget,
 } from './transport';
 
-export const HELPER_VERSION = '1.0.0';
+export const HELPER_VERSION = '1.1.0';
 const PROTOCOL_VERSION = 1;
 const HEARTBEAT_MS = 30_000;
 const IDLE_TIMEOUT = '1h';
@@ -160,6 +160,7 @@ export interface HelperExecOptions {
   timeoutMs?: number;
   env?: Record<string, string>;
   onData?: (chunk: Buffer) => void;
+  sandbox?: { mode: 'read-only' | 'workspace-write'; roots: readonly string[] };
 }
 
 export interface HelperExecResult {
@@ -281,12 +282,6 @@ export interface ScopedCommandResult {
   skippedFiles?: number;
 }
 
-export interface ConfinedCommandOptions {
-  mode: 'read-only' | 'workspace-write' | 'danger-full-access';
-  cwd: string;
-  roots: readonly string[];
-}
-
 export interface HelperSession {
   target: RemoteTarget;
   scopedFile(
@@ -294,11 +289,7 @@ export interface HelperSession {
     operation: ScopedFileOperation,
     signal: AbortSignal,
   ): Promise<ScopedFileResponse>;
-  confinedCommand(
-    command: string,
-    options: ConfinedCommandOptions,
-    signal: AbortSignal,
-  ): Promise<ScopedCommandResult>;
+
   readFile(path: string, signal?: AbortSignal): Promise<Buffer>;
   readFileRange(
     path: string,
@@ -1032,16 +1023,7 @@ function createSession(channel: Channel): HelperSession {
       assertOk(response, '访问远程授权目录');
       return JSON.parse(response.body.toString()) as ScopedFileResponse;
     },
-    async confinedCommand(command, options, signal) {
-      const endpoint = await channel.endpointFor(signal);
-      const response = await sendRequest(endpoint, 'POST', '/v1/commands/confined', {
-        body: JSON.stringify({ command, ...options }),
-        timeoutMs: 0,
-        signal,
-      });
-      assertOk(response, '运行远程受限命令');
-      return JSON.parse(response.body.toString()) as ScopedCommandResult;
-    },
+
     readFile: (path, signal) =>
       request('GET', `/v1/fs/read?path=${encodeURIComponent(path)}`, `读取 ${path} `, { signal }),
     readFileRange: (path, offset, length, signal) =>
@@ -1145,6 +1127,7 @@ async function runTask(
     cwd: options.cwd,
     timeoutMs: options.timeoutMs ?? 0,
     env: Object.entries(options.env ?? {}).map(([key, value]) => `${key}=${value}`),
+    ...(options.sandbox && { sandbox: options.sandbox }),
   });
   const signal = options.signal;
   const cancel = () => {

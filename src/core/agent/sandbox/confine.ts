@@ -17,6 +17,7 @@ export interface ConfinedCommand {
   argv: string[];
   enforcement: SandboxEnforcement;
   denialSignatures: readonly string[];
+  env?: NodeJS.ProcessEnv;
   cleanup?: () => void;
 }
 
@@ -171,6 +172,7 @@ function confineMacos(argv: readonly string[], policy: SandboxPolicy): ConfinedC
     ],
     enforcement: 'full',
     denialSignatures: macDenials,
+    env: { TMPDIR: temporary },
     cleanup: () => rmSync(temporary, { recursive: true, force: true }),
   };
 }

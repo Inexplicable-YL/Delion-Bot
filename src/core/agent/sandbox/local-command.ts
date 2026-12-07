@@ -1,5 +1,6 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { hostPorts, approvalErrorCode } from '../../ports';
 import { helperSession } from '../../remote/helper';
@@ -75,6 +76,25 @@ function shellCommand(command: string): string[] {
   return [existsSync('/bin/bash') ? '/bin/bash' : 'bash', '-c', command];
 }
 
+function killTree(child: ChildProcess) {
+  const pid = child.pid;
+  if (pid === undefined) return;
+  if (process.platform === 'win32') {
+    const taskkill = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe');
+    const killer = spawn(taskkill, ['/F', '/T', '/PID', String(pid)], {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    killer.on('error', () => {});
+    return;
+  }
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch {
+    child.kill('SIGKILL');
+  }
+}
+
 function spawnConfined(
   command: ConfinedCommand,
   options: {
@@ -93,39 +113,53 @@ function spawnConfined(
       : command.argv.slice(1);
     const child = spawn(command.argv[0]!, args, {
       cwd: options.cwd,
-      env: sandboxEnvironment(),
+      env: { ...sandboxEnvironment(), ...command.env },
       stdio: ['ignore', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32',
       windowsHide: true,
       ...(verbatim && { windowsVerbatimArguments: true }),
     });
     let watched = '';
-    const append = (chunk: Buffer) => {
-      options.onData(chunk);
-      watched = (watched + chunk.toString('utf8')).slice(-4096);
-    };
-    child.stdout?.on('data', append);
-    child.stderr?.on('data', append);
-    const abort = () => child.kill('SIGKILL');
+    let exited = false;
+    let settled = false;
+    let idle: NodeJS.Timeout | undefined;
+    const abort = () => killTree(child);
     options.signal.addEventListener('abort', abort, { once: true });
     const settle = (outcome: TaskOutcome) => {
+      if (settled) return;
+      settled = true;
+      if (idle) clearTimeout(idle);
       options.signal.removeEventListener('abort', abort);
+      child.stdout?.destroy();
+      child.stderr?.destroy();
       resolve(outcome);
     };
-    child.on('error', (error) => {
-      settle({ status: 'failed', error: error.message });
-    });
-    child.on('close', (code) => {
-      if (options.signal.aborted) {
-        settle({ status: 'stopped' });
-        return;
-      }
+    const outcome = (code: number | null): TaskOutcome => {
+      if (options.signal.aborted) return { status: 'stopped' };
       const denied = code !== 0 && isDeniedOutput(watched, command.denialSignatures);
-      settle({
+      return {
         status: code === 0 ? 'completed' : 'failed',
         exitCode: code,
         ...(denied && { errorCode: 'SANDBOX_DENIED' }),
-      });
+      };
+    };
+    const awaitIdle = (code: number | null) => {
+      if (idle) clearTimeout(idle);
+      idle = setTimeout(() => settle(outcome(code)), 100);
+    };
+    const append = (chunk: Buffer) => {
+      options.onData(chunk);
+      watched = (watched + chunk.toString('utf8')).slice(-4096);
+      if (exited) awaitIdle(child.exitCode);
+    };
+    child.stdout?.on('data', append);
+    child.stderr?.on('data', append);
+    child.on('error', (error) => settle({ status: 'failed', error: error.message }));
+    child.on('exit', (code) => {
+      exited = true;
+      awaitIdle(code);
     });
+    child.on('close', (code) => settle(outcome(code)));
     options.onStart?.();
   });
 }
@@ -259,6 +293,7 @@ export function sandboxCommandTool(
       }
       const capture = new CommandOutput(session);
       let deniedMode: SandboxMode | undefined;
+      let transportLost = 0;
       const run = async (
         _command: string,
         options: {
@@ -273,26 +308,25 @@ export function sandboxCommandTool(
         };
         if (remote) {
           options.onStart?.();
-          const result = await helperSession(remote).confinedCommand(
-            command,
-            {
-              mode: effective,
-              cwd: policy.cwd,
-              roots: policy.writableRoots,
+          let watched = '';
+          const result = await helperSession(remote).exec(command, {
+            cwd: policy.cwd,
+            signal: options.signal,
+            onData(chunk) {
+              append(chunk);
+              watched = (watched + chunk.toString('utf8')).slice(-4096);
             },
-            options.signal,
-          );
-          append(Buffer.from(result.output));
-          const denied = result.exitCode !== 0 && isDeniedOutput(result.output, remoteDenials);
+            ...(effective !== 'danger-full-access' && {
+              sandbox: { mode: effective, roots: policy.writableRoots },
+            }),
+          });
+          transportLost += result.lost;
+          const denied = result.code !== 0 && isDeniedOutput(watched, remoteDenials);
           if (denied) deniedMode = effective;
+          const stopped = options.signal.aborted || result.state === 'cancelled';
           return {
-            status: options.signal.aborted
-              ? 'stopped'
-              : result.exitCode === 0 && !result.error
-                ? 'completed'
-                : 'failed',
-            exitCode: result.exitCode,
-            ...(result.error && { error: result.error }),
+            status: stopped ? 'stopped' : result.code === 0 ? 'completed' : 'failed',
+            exitCode: result.code,
             ...(denied && { errorCode: 'SANDBOX_DENIED' }),
           };
         }
@@ -301,10 +335,10 @@ export function sandboxCommandTool(
           if (bash && existsSync(bash)) {
             const { createLocalBashOperations } = await loadPi();
             options.onStart?.();
-            return localBash(createLocalBashOperations({ shellPath: bash }), policy.cwd)(
-              command,
-              options,
-            );
+            return localBash(createLocalBashOperations({ shellPath: bash }), policy.cwd)(command, {
+              ...options,
+              onData: append,
+            });
           }
           return spawnConfined(
             { argv: shellCommand(command), enforcement: 'full', denialSignatures: [] },
@@ -360,7 +394,8 @@ export function sandboxCommandTool(
           ...(await capture.result(false)),
         });
       const output = await capture.result(
-        result.outcome.status === 'completed' || result.outcome.exitCode != null,
+        (result.outcome.status === 'completed' || result.outcome.exitCode != null) &&
+          transportLost === 0,
       );
       return commandResult(
         {
