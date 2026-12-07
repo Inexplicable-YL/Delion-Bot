@@ -5,7 +5,6 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -40,6 +39,10 @@ const (
 	fileAccessMask            = 0x001301FF
 	tokenDefaultDaclClass     = 6
 	genericAll                = 0x10000000
+	accessAllowedAceType      = 0
+	aclSizeInformationClass   = 2
+	aceHeaderBytes            = 4
+	aceMaskBytes              = 4
 )
 
 var kernel32 = syscall.NewLazyDLL("kernel32.dll")
@@ -78,6 +81,18 @@ type explicitAccessW struct {
 	inheritance uint32
 	padding     uint32
 	trustee     trusteeW
+}
+
+type aceHeader struct {
+	aceType  byte
+	aceFlags byte
+	aceSize  uint16
+}
+
+type aclSizeInformation struct {
+	aceCount   uint32
+	bytesInUse uint32
+	bytesFree  uint32
 }
 
 type tokenDefaultDacl struct {
@@ -210,24 +225,6 @@ func sandboxSID(workspace string, mode string) *syscall.SID {
 	return sid
 }
 
-func grantMarker(workspace, sid string) (string, error) {
-	cache, err := os.UserCacheDir()
-	if err != nil {
-		return "", err
-	}
-	digest := sha256.Sum256([]byte(strings.ToLower(workspace)))
-	directory := filepath.Join(cache, "delion-sandbox")
-	if err := os.MkdirAll(directory, 0o700); err != nil {
-		return "", err
-	}
-	marker := filepath.Join(directory, hex.EncodeToString(digest[:8])+".grant")
-	recorded, err := os.ReadFile(marker)
-	if err == nil && strings.TrimSpace(string(recorded)) == sid {
-		return marker, nil
-	}
-	return marker, os.ErrNotExist
-}
-
 func composeCommandLine(argv []string) string {
 	if len(argv) >= 3 && commandShell(argv[0]) {
 		for index, argument := range argv {
@@ -258,14 +255,6 @@ func commandShell(program string) bool {
 }
 
 func grantWrite(root string, capability *syscall.SID) error {
-	sid, err := capability.String()
-	if err != nil {
-		return err
-	}
-	marker, err := grantMarker(root, sid)
-	if err == nil {
-		return nil
-	}
 	path, err := syscall.UTF16PtrFromString(root)
 	if err != nil {
 		return err
@@ -280,6 +269,9 @@ func grantWrite(root string, capability *syscall.SID) error {
 		return fmt.Errorf("读取目录权限失败: %w", syscall.Errno(status))
 	}
 	defer kernel32.NewProc("LocalFree").Call(descriptor)
+	if aclGrants(dacl, capability) {
+		return nil
+	}
 	entry := explicitAccessW{
 		permissions: fileAccessMask,
 		mode:        grantAccess,
@@ -301,10 +293,39 @@ func grantWrite(root string, capability *syscall.SID) error {
 	); status != 0 {
 		return fmt.Errorf("写入目录权限失败: %w", syscall.Errno(status))
 	}
-	if err := os.WriteFile(marker, []byte(sid+"\n"), 0o600); err != nil {
-		return err
-	}
 	return nil
+}
+
+func aclGrants(dacl uintptr, capability *syscall.SID) bool {
+	if dacl == 0 {
+		return true
+	}
+	var info aclSizeInformation
+	if ok, _, _ := advapi32.NewProc("GetAclInformation").Call(
+		dacl, uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info), aclSizeInformationClass,
+	); ok == 0 {
+		return false
+	}
+	for index := uint32(0); index < info.aceCount; index++ {
+		var ace unsafe.Pointer
+		if ok, _, _ := advapi32.NewProc("GetAce").Call(dacl, uintptr(index), uintptr(unsafe.Pointer(&ace))); ok == 0 || ace == nil {
+			continue
+		}
+		header := (*aceHeader)(ace)
+		if header.aceType != accessAllowedAceType || int(header.aceSize) < aceHeaderBytes+aceMaskBytes+8 {
+			continue
+		}
+		mask := *(*uint32)(unsafe.Add(ace, aceHeaderBytes))
+		if mask&fileAccessMask != fileAccessMask {
+			continue
+		}
+		if ok, _, _ := advapi32.NewProc("EqualSid").Call(
+			uintptr(unsafe.Add(ace, aceHeaderBytes+aceMaskBytes)), uintptr(unsafe.Pointer(capability)),
+		); ok != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func privateTemp(capability *syscall.SID) (string, error) {

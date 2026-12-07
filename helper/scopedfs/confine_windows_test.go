@@ -97,3 +97,45 @@ func TestConfineReadOnlyDeniesWrites(t *testing.T) {
 		t.Fatalf("unexpected readable output: %s", output)
 	}
 }
+
+func TestGrantSurvivesRecreatedDirectory(t *testing.T) {
+	if os.Getenv("DELION_SANDBOX_E2E") != "1" {
+		t.Skip("set DELION_SANDBOX_E2E=1 to run the privileged Windows sandbox integration test")
+	}
+	parent := t.TempDir()
+	workspace := filepath.Join(parent, "project")
+	if err := os.Mkdir(workspace, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	capability := sandboxSID(workspace, "workspace-write")
+	if err := grantWrite(workspace, capability); err != nil {
+		t.Fatalf("grant: %v", err)
+	}
+	temp, err := privateTemp(capability)
+	if err != nil {
+		t.Fatalf("temp: %v", err)
+	}
+	token, err := restrictedToken(capability)
+	if err != nil {
+		t.Fatalf("token: %v", err)
+	}
+	defer token.Close()
+	if code := runForTest(t, token, workspace, temp, `echo first> first.txt`); code != 0 {
+		t.Fatalf("first write exit=%d", code)
+	}
+	if err := os.RemoveAll(workspace); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(workspace, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := grantWrite(workspace, capability); err != nil {
+		t.Fatalf("grant after recreation: %v", err)
+	}
+	if code := runForTest(t, token, workspace, temp, `echo second> second.txt`); code != 0 {
+		t.Fatalf("write after recreation exit=%d", code)
+	}
+	if _, err := os.Stat(filepath.Join(workspace, "second.txt")); err != nil {
+		t.Fatalf("write after recreation did not land: %v", err)
+	}
+}
