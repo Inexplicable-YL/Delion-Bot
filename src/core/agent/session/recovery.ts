@@ -24,7 +24,6 @@ export async function recoverProjectContext(
   const candidates = [
     ...new Set(
       paths.flatMap((path) => {
-        if (path.startsWith('/project/')) return [path];
         const key = relativePath(
           project.host,
           (project.remote ? posix.isAbsolute : isAbsolute)(path)
@@ -39,7 +38,7 @@ export async function recoverProjectContext(
           isAbsolute(key)
         )
           return [];
-        return ['/project/' + key.replaceAll('\\', '/')];
+        return [project.host + '/' + key.replaceAll('\\', '/')];
       }),
     ),
   ].slice(0, 4);

@@ -132,7 +132,7 @@ describe('referenceCandidates（@ 候选范围）', () => {
   });
 });
 
-describe('referenceEntryCandidates（随聊只提供 /share）', () => {
+describe('referenceEntryCandidates（随聊只提供交付目录）', () => {
   const file = (path: string): WorkspaceEntry => ({
     id: path,
     parentId: null,

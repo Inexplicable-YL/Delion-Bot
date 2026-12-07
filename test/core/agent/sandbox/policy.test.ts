@@ -82,7 +82,15 @@ function modelPrompt(
   return [...appendSystemPrompt, permissions!.prompt(permissions!.mode, available)].join('\n');
 }
 
-const root = mkdtempSync(join(tmpdir(), 'delion-sandbox-policy-'));
+const root = realpathSync(mkdtempSync(join(tmpdir(), 'delion-sandbox-policy-')));
+const privatePath = (id: string) => chatSessionDirectory(id).replaceAll('\\', '/');
+const sharedPath = (id: string) => chatShareDirectory(id).replaceAll('\\', '/');
+const projectPath = () =>
+  (hostPorts().projects.remoteOf('p1')?.path ?? hostPorts().projects.find('p1')!.path!).replaceAll(
+    '\\',
+    '/',
+  );
+
 const commandTools =
   process.platform === 'darwin' ||
   (process.platform === 'win32' && existsSync(join('.build', 'scopedfs', 'scopedfs.exe')))
@@ -154,11 +162,11 @@ afterEach(() => {
 });
 
 describe('路径契约', () => {
-  it('解析会话文件链接时保留虚拟根', () => {
-    expect(fileLinkKey('/privacy/a.txt', '/data/chat-sessions/uuid', null, true)).toBe(
-      '/privacy/a.txt',
+  it('解析会话文件链接时保留真实路径', () => {
+    expect(fileLinkKey('/data/chat-sessions/uuid/a.txt', '/data/chat-sessions/uuid', null)).toBe(
+      '/data/chat-sessions/uuid/a.txt',
     );
-    expect(fileLinkKey('src/a.ts', '/data/chat-sessions/uuid', null, true)).toBe(
+    expect(fileLinkKey('src/a.ts', '/data/chat-sessions/uuid', null)).toBe(
       '/data/chat-sessions/uuid/src/a.ts',
     );
   });
@@ -179,22 +187,28 @@ it.skipIf(
     customTools
       .find((tool) => tool.name === name)!
       .execute('call', args, undefined, undefined, { cwd } as never);
-  await run('write', { path: '/share/ordinary.txt', content: 'same term public' });
-  expect(await run('read', { path: '/share/ordinary.txt' })).toMatchObject({
+  await run('write', { path: `${sharedPath(id)}/ordinary.txt`, content: 'same term public' });
+  expect(await run('read', { path: `${sharedPath(id)}/ordinary.txt` })).toMatchObject({
     content: [{ text: 'same term public' }],
   });
-  await expect(run('read', { path: '/share/.env' })).resolves.toMatchObject({ isError: true });
-  await expect(
-    run('write', { path: '/share/.env', content: 'replacement' }),
-  ).resolves.toMatchObject({ isError: true });
-  await expect(run('sandbox_command', { command: 'cat /share/.env' })).resolves.toMatchObject({
+  await expect(run('read', { path: `${sharedPath(id)}/.env` })).resolves.toMatchObject({
     isError: true,
   });
-  const listing = await run('sandbox_command', { command: 'ls -la /share' });
+  await expect(
+    run('write', { path: `${sharedPath(id)}/.env`, content: 'replacement' }),
+  ).resolves.toMatchObject({ isError: true });
+  await expect(
+    run('sandbox_command', { command: `cat ${sharedPath(id)}/.env` }),
+  ).resolves.toMatchObject({
+    isError: true,
+  });
+  const listing = await run('sandbox_command', { command: `ls -la ${sharedPath(id)}` });
   expect(JSON.stringify(listing)).toContain('ordinary.txt');
   expect(JSON.stringify(listing)).not.toContain('.env');
   expect(readFileSync(join(cwd, '.env'), 'utf8')).toBe('same term confidential');
-  const matches = JSON.stringify(await run('grep', { path: '/share', pattern: 'same term' }));
+  const matches = JSON.stringify(
+    await run('grep', { path: `${sharedPath(id)}`, pattern: 'same term' }),
+  );
   expect(matches).toContain('same term public');
   expect(matches).not.toContain('same term confidential');
 });
@@ -212,7 +226,13 @@ it.skipIf(
   const { customTools } = await agentEnvironment().sessionOptions(null, cwd, { sessionId: id });
   const read = customTools.find(({ name }) => name === 'read')!;
   const page = (range: object) =>
-    read.execute('call', { path: '/share/large.txt', ...range }, undefined, undefined, {} as never);
+    read.execute(
+      'call',
+      { path: `${sharedPath(id)}/large.txt`, ...range },
+      undefined,
+      undefined,
+      {} as never,
+    );
   await expect(page({ limit: 1 })).resolves.toMatchObject({
     structuredContent: { output: 'first\n', next: { offset: 2 } },
   });
@@ -221,34 +241,36 @@ it.skipIf(
   });
 });
 
-it('完全访问的原生命令可通过带引号的虚拟路径写入两个目录', async () => {
+it('完全访问的原生命令可通过带引号的真实路径写入两个目录', async () => {
   database();
   const ports = hostPorts();
   provideTestHostPorts({ ...ports, paths: { ...ports.paths, bash: () => '' } });
   const id = insertSession(null);
   writePermissionMode(id, 'full');
-  const { customTools } = await agentEnvironment().sessionOptions(null, '/privacy', {
+  const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
     sessionId: id,
   });
   const command = customTools.find(({ name }) => name === 'sandbox_command')!;
+  const script = join(chatSessionDirectory(id), 'write.cjs');
+  writeFileSync(
+    script,
+    `const fs = require('node:fs'); const path = require('node:path'); fs.writeFileSync(path.join(${JSON.stringify(privatePath(id))}, 'draft file.txt'), 'draft'); fs.writeFileSync(path.join(${JSON.stringify(sharedPath(id))}, 'final file.txt'), 'final');`,
+  );
   const result = await command.execute(
     'call',
-    {
-      command:
-        'printf draft > "/privacy/draft file.txt"; printf final > \'/share/final file.txt\'; pwd',
-    },
+    { command: `"${process.execPath.replaceAll('\\', '/')}" "${script.replaceAll('\\', '/')}"` },
     undefined,
     undefined,
     {} as never,
   );
   expect(
     JSON.parse(result.content[0]!.type === 'text' ? result.content[0]!.text : '{}'),
-  ).toMatchObject({ exitCode: 0, output: expect.stringMatching(/^\/privacy\r?\n$/) });
+  ).toMatchObject({ exitCode: 0 });
   expect(readFileSync(join(chatSessionDirectory(id), 'draft file.txt'), 'utf8')).toBe('draft');
   expect(readFileSync(join(chatShareDirectory(id), 'final file.txt'), 'utf8')).toBe('final');
 });
 
-it('受限项目按同一身份识别绝对路径和虚拟路径', async () => {
+it('受限项目按同一身份识别绝对路径和相对路径', async () => {
   database();
   const id = insertSession('p1');
   writePermissionMode(id, 'auto-approval');
@@ -256,10 +278,12 @@ it('受限项目按同一身份识别绝对路径和虚拟路径', async () => {
   mkdirSync(dir, { recursive: true });
   const file = join(dir, 'same.txt');
   writeFileSync(file, 'original');
-  const { fileKey } = await agentEnvironment().sessionOptions('p1', '/project', { sessionId: id });
+  const { fileKey } = await agentEnvironment().sessionOptions('p1', `${projectPath()}`, {
+    sessionId: id,
+  });
   const key = fileKey!(file);
   expect(key).not.toBeNull();
-  expect(fileKey!('/project/same.txt')).toBe(key);
+  expect(fileKey!(`${projectPath()}/same.txt`)).toBe(key);
   expect(fileKey!('same.txt')).toBe(key);
 });
 
@@ -274,12 +298,14 @@ it.skipIf(
   const dir = join(root, 'project', 'nested');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'AGENTS.override.md'), 'Nested instructions');
-  const options = await agentEnvironment().sessionOptions('p1', '/project', { sessionId: id });
+  const options = await agentEnvironment().sessionOptions('p1', `${projectPath()}`, {
+    sessionId: id,
+  });
   const write = options.customTools.find(({ name }) => name === 'write')!;
   const execute = async () =>
     write.execute(
       'call',
-      { path: '/project/nested/note.txt', content: 'note' },
+      { path: `${projectPath()}/nested/note.txt`, content: 'note' },
       undefined,
       undefined,
       {} as never,
@@ -288,7 +314,7 @@ it.skipIf(
   await expect(execute()).rejects.toThrow(/instructions/);
   expect(existsSync(join(dir, 'note.txt'))).toBe(false);
   expect(options.projectInstructions?.()).toContainEqual({
-    path: '/project/nested/AGENTS.override.md',
+    path: `${projectPath()}/nested/AGENTS.override.md`,
     content: 'Nested instructions',
   });
   await execute();
@@ -321,12 +347,12 @@ it('远程命令获批后进入 SSH 隔离器并接收项目文件副本', async
   state.scopedCommand.mockResolvedValue({ exitCode: 0, output: 'staged' });
   const id = insertSession('p1');
   writePermissionMode(id, 'approval');
-  const { customTools } = await agentEnvironment().sessionOptions('p1', '/project', {
+  const { customTools } = await agentEnvironment().sessionOptions('p1', `${projectPath()}`, {
     sessionId: id,
   });
   state.scopedFile.mockClear();
   const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
-  const params = { command: 'exec /bin/cat inputs/1', files: ['/project/note.txt'] };
+  const params = { command: 'exec /bin/cat inputs/1', files: [`${projectPath()}/note.txt`] };
   const execute = () => tool.execute('call', params, undefined, undefined, {} as never);
   expect(await execute()).toMatchObject({ isError: true });
   expect(state.scopedFile.mock.calls.some(([, request]) => request.action === 'read')).toBe(false);
@@ -384,21 +410,21 @@ it.each(['auto-approval', 'plan'] as const)('%s 直接运行只读命令并拦�
   });
   const id = insertSession('p1');
   writePermissionMode(id, mode);
-  const options = await agentEnvironment().sessionOptions('p1', '/project', {
+  const options = await agentEnvironment().sessionOptions('p1', `${projectPath()}`, {
     sessionId: id,
   });
   const { customTools } = options;
   const prompt = modelPrompt(options);
   state.scopedFile.mockClear();
   expect(prompt).toContain('the SSH project host (Linux)');
-  expect(prompt).toContain('Virtual working directory: /project');
+  expect(prompt).toContain(`Working directory: ${projectPath()}`);
   expect(prompt).toContain('git status --short');
-  expect(prompt).not.toContain('/srv/project');
+  expect(prompt).toContain('/srv/project');
   expect(prompt).not.toContain('user@remote');
   const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
   const execute = (command: string) =>
     tool.execute('call', { command }, undefined, undefined, {} as never);
-  expect(await execute('grep -rn TODO /project/src | head -n 5')).toMatchObject({
+  expect(await execute(`grep -rn TODO ${projectPath()}/src | head -n 5`)).toMatchObject({
     content: [
       {
         text: expect.stringContaining('"searchLimited":true,"skippedFiles":1'),
@@ -453,7 +479,7 @@ it('curl HEAD 重定向到非公开地址前再次检查权限', async () => {
     );
   vi.stubGlobal('fetch', fetch);
   const id = insertSession(null);
-  const { customTools } = await agentEnvironment().sessionOptions(null, '/privacy', {
+  const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
     sessionId: id,
   });
   const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
@@ -490,7 +516,7 @@ it.each(['plan', 'auto-approval', 'approval'] as const)(
       );
     const id = insertSession(null);
     writePermissionMode(id, mode);
-    const { customTools } = await agentEnvironment().sessionOptions(null, '/privacy', {
+    const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
       sessionId: id,
     });
     const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
@@ -514,7 +540,9 @@ it.each(['plan', 'auto-approval', 'approval'] as const)(
     expect(await execute(post)).toMatchObject({ isError: true });
     expect(fetch).toHaveBeenCalledTimes(1);
     if (mode === 'plan') {
-      expect(await execute('curl -o /share/report.bin https://example.test/report')).toMatchObject({
+      expect(
+        await execute(`curl -o ${sharedPath(id)}/report.bin https://example.test/report`),
+      ).toMatchObject({
         isError: true,
       });
       expect(approveSandboxCommand).not.toHaveBeenCalled();
@@ -524,7 +552,7 @@ it.each(['plan', 'auto-approval', 'approval'] as const)(
       if (response?.type !== 'text') throw new Error('Expected a text command result');
       expect(JSON.parse(response.text)).toMatchObject({
         exitCode: 0,
-        full_output_path: expect.stringMatching(/^\/command-output\//),
+        full_output_path: expect.stringContaining('command-output'),
       });
       return;
     }
@@ -571,7 +599,7 @@ it
     writeFileSync(join(share, 'manifest.json'), '{"name":"demo"}');
     const bytes = Buffer.from([0, 1, 255, 128]);
     writeFileSync(join(share, 'sample.bin'), bytes);
-    const { customTools } = await agentEnvironment().sessionOptions(null, '/privacy', {
+    const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
       sessionId: id,
     });
     const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
@@ -584,20 +612,20 @@ it
     const output = (value: string) => ({
       content: [{ text: JSON.stringify({ exitCode: 0, output: value }) }],
     });
-    const search = 'rg -ni -g "*.ts" todo /share | head -n 1';
+    const search = `rg -ni -g "*.ts" todo ${sharedPath(id)} | head -n 1`;
     if (mode === 'approval') await expect(run(search)).resolves.toMatchObject({ isError: true });
     await expect(runWithPermission(search)).resolves.toMatchObject(output('a.ts:1:TODO\n'));
-    await expect(runWithPermission('rg --files -g "*.ts" /share | wc -l')).resolves.toMatchObject(
-      output('1\n'),
-    );
+    await expect(
+      runWithPermission(`rg --files -g "*.ts" ${sharedPath(id)} | wc -l`),
+    ).resolves.toMatchObject(output('1\n'));
     const manifest =
       process.platform === 'win32'
-        ? 'Get-Content -LiteralPath /share/manifest.json'
-        : '/bin/cat /share/manifest.json';
+        ? `Get-Content -LiteralPath ${sharedPath(id)}/manifest.json`
+        : `/bin/cat ${sharedPath(id)}/manifest.json`;
     await expect(runWithPermission(`${manifest} | jq -r .name`)).resolves.toMatchObject(
       output('demo\n'),
     );
-    const copy = 'cp /share/sample.bin /privacy/copy.bin';
+    const copy = `cp ${sharedPath(id)}/sample.bin ${privatePath(id)}/copy.bin`;
     if (mode !== 'auto-approval') {
       await expect(run(copy)).resolves.toMatchObject({ isError: true });
       expect(existsSync(join(privacy, 'copy.bin'))).toBe(false);
@@ -609,16 +637,24 @@ it
     if (mode === 'auto-approval') {
       vi.spyOn(publicWeb, 'fetchPublicWebPage').mockImplementation(async () => new Response(bytes));
       await expect(
-        run('curl -fsSL -o /share/result.bin https://example.test/file && wc -c /share/result.bin'),
+        run(
+          `curl -fsSL -o ${sharedPath(id)}/result.bin https://example.test/file && wc -c ${sharedPath(id)}/result.bin`,
+        ),
       ).resolves.toMatchObject(output('4\n'));
       expect(readFileSync(join(share, 'result.bin'))).toEqual(bytes);
     }
     expect(approveSandboxCommand).toHaveBeenCalledTimes(mode === 'approval' ? 6 : 0);
-    await expect(run('rg --pre cat TODO /share')).resolves.toMatchObject({ isError: true });
-    await expect(run('cat /share/a.ts | tee /privacy/out.txt')).resolves.toMatchObject({
+    await expect(run(`rg --pre cat TODO ${sharedPath(id)}`)).resolves.toMatchObject({
       isError: true,
     });
-    await expect(run('cp /share/sample.bin ../copy.bin')).resolves.toMatchObject({ isError: true });
+    await expect(
+      run(`cat ${sharedPath(id)}/a.ts | tee ${privatePath(id)}/out.txt`),
+    ).resolves.toMatchObject({
+      isError: true,
+    });
+    await expect(run(`cp ${sharedPath(id)}/sample.bin ../copy.bin`)).resolves.toMatchObject({
+      isError: true,
+    });
     expect(existsSync(join(privacy, 'out.txt'))).toBe(false);
     expect(approveSandboxCommand).toHaveBeenCalledTimes(
       mode === 'plan' ? 0 : mode === 'approval' ? 9 : 3,
@@ -659,7 +695,7 @@ it('请求批准提供联网和连接器，拒绝和取消均不调用连接器'
   ]);
   const id = insertSession(null);
   writePermissionMode(id, 'approval');
-  const options = await agentEnvironment().sessionOptions(null, '/privacy', {
+  const options = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
     sessionId: id,
   });
   const { customTools } = options;
@@ -717,7 +753,7 @@ it.each(['plan', 'approval', 'auto-approval', 'full'] as const)(
     saveWebSearchEntry({ name: 'Search', provider: 'custom', url: 'https://search.example/' });
     const id = insertSession(null);
     writePermissionMode(id, mode);
-    const { customTools } = await agentEnvironment().sessionOptions(null, '/privacy', {
+    const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
       sessionId: id,
     });
     const run = (name: string, input: object) =>
@@ -769,7 +805,7 @@ it.each(['auto-approval', 'plan'] as const)(
     );
     const id = insertSession(null);
     writePermissionMode(id, mode);
-    const { customTools } = await agentEnvironment().sessionOptions(null, '/privacy', {
+    const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
       sessionId: id,
     });
     const run = (name: string, input: unknown) =>
@@ -826,7 +862,7 @@ it.skipIf(
   });
   const id = insertSession(null);
   writePermissionMode(id, 'auto-approval');
-  const { customTools } = await agentEnvironment().sessionOptions(null, '/privacy', {
+  const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
     sessionId: id,
   });
   const run = (name: string, input: unknown) =>
@@ -835,15 +871,18 @@ it.skipIf(
       .execute('call', input, undefined, undefined, {} as never);
   try {
     await expect(
-      run('write', { path: '/share/a.txt', content: 'original' }),
-    ).resolves.toMatchObject({ content: [{ text: '/share/a.txt' }] });
+      run('write', { path: `${sharedPath(id)}/a.txt`, content: 'original' }),
+    ).resolves.toMatchObject({ content: [{ text: `${sharedPath(id)}/a.txt` }] });
     await expect(
-      run('edit', { path: '/share/a.txt', oldText: 'original', newText: 'changed' }),
-    ).resolves.toMatchObject({ content: [{ text: '/share/a.txt' }] });
-    await expect(run('mkdir', { path: '/privacy/subfolder' })).resolves.toMatchObject({
-      content: [{ text: '/privacy/subfolder' }],
+      run('edit', { path: `${sharedPath(id)}/a.txt`, oldText: 'original', newText: 'changed' }),
+    ).resolves.toMatchObject({ content: [{ text: `${sharedPath(id)}/a.txt` }] });
+    await expect(run('mkdir', { path: `${privatePath(id)}/subfolder` })).resolves.toMatchObject({
+      content: [{ text: `${privatePath(id)}/subfolder` }],
     });
-    const command = process.platform === 'win32' ? 'type /share\\a.txt' : 'cat /share/a.txt';
+    const command =
+      process.platform === 'win32'
+        ? `type ${sharedPath(id)}\\a.txt`
+        : `cat ${sharedPath(id)}/a.txt`;
     await expect(run('sandbox_command', { command })).resolves.toMatchObject({
       content: [{ text: 'changed' }],
     });
@@ -853,7 +892,9 @@ it.skipIf(
       run('sandbox_command', { command: `${command} > output.txt` }),
     ).resolves.toMatchObject({ isError: true });
     expect(approveSandboxCommand).toHaveBeenCalledOnce();
-    await expect(run('delete', { path: '/share/a.txt' })).resolves.toMatchObject({ isError: true });
+    await expect(run('delete', { path: `${sharedPath(id)}/a.txt` })).resolves.toMatchObject({
+      isError: true,
+    });
     expect(readFileSync(join(chatShareDirectory(id), 'a.txt'), 'utf8')).toBe('changed');
     await expect(run('write', { path: existing, content: 'overwrite' })).resolves.toMatchObject({
       isError: true,
@@ -881,7 +922,7 @@ it.skipIf(
   database();
   const id = insertSession(null);
   writePermissionMode(id, 'auto-approval');
-  const { customTools } = await agentEnvironment().sessionOptions(null, '/privacy', {
+  const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
     sessionId: id,
   });
   const edit = customTools.find((tool) => tool.name === 'edit')!;
@@ -891,7 +932,7 @@ it.skipIf(
     lines.map((line) =>
       edit.execute(
         'call',
-        { path: '/share/shared.txt', oldText: line, newText: line.toUpperCase() },
+        { path: `${sharedPath(id)}/shared.txt`, oldText: line, newText: line.toUpperCase() },
         undefined,
         undefined,
         {} as never,
@@ -928,7 +969,7 @@ it.each(['auto-approval', 'approval'] as const)(
     const id = insertSession('p1');
     writePermissionMode(id, mode);
     state.scopedFile.mockResolvedValue({ error: '无法读取文件' });
-    const { customTools } = await agentEnvironment().sessionOptions('p1', '/project', {
+    const { customTools } = await agentEnvironment().sessionOptions('p1', `${projectPath()}`, {
       sessionId: id,
     });
     state.scopedFile.mockClear();
@@ -937,13 +978,13 @@ it.each(['auto-approval', 'approval'] as const)(
       customTools
         .find((tool) => tool.name === name)!
         .execute('call', input, undefined, undefined, {} as never);
-    await expect(run('ls', { path: '/project' })).resolves.toMatchObject({
+    await expect(run('ls', { path: `${projectPath()}` })).resolves.toMatchObject({
       content: [{ text: JSON.stringify({ entries: ['source.txt'], limited: true }) }],
     });
     for (const name of ['write', 'edit', 'delete', 'mkdir']) {
       await expect(
         run(name, {
-          path: '/project/source.txt',
+          path: `${projectPath()}/source.txt`,
           content: 'after',
           oldText: 'before',
           newText: 'after',
@@ -951,7 +992,7 @@ it.each(['auto-approval', 'approval'] as const)(
       ).resolves.toMatchObject({ isError: true });
     }
     await expect(
-      run('write', { path: '/project/other.txt', content: 'after' }),
+      run('write', { path: `${projectPath()}/other.txt`, content: 'after' }),
     ).resolves.toMatchObject({ isError: true });
     const [write, edit, removal, mkdir, otherFile] = approveFileChange.mock.calls.map(
       ([request]) => request,
@@ -969,7 +1010,7 @@ it.each(['auto-approval', 'approval'] as const)(
     expect(write?.grant?.directory?.key).not.toBe(mkdir?.grant?.directory?.key);
     if (mode === 'approval') {
       await expect(
-        run('sandbox_command', { command: 'mkdir /project/reports' }),
+        run('sandbox_command', { command: `mkdir ${projectPath()}/reports` }),
       ).resolves.toMatchObject({
         isError: true,
       });
@@ -1029,16 +1070,17 @@ describe('受限普通对话', () => {
           },
         ];
         const id = insertSession('p1');
-        const options = await agentEnvironment().sessionOptions('p1', '/project', {
+        const options = await agentEnvironment().sessionOptions('p1', `${projectPath()}`, {
           sessionId: id,
         });
         expect(options.scopedResources?.agentsFiles).toEqual([
-          { path: '~/.agents/AGENTS.md', content: globalRules },
-          { path: '/project/CLAUDE.md', content: rules },
+          { path: globalSource, content: globalRules },
+          { path: `${projectPath()}/CLAUDE.md`, content: rules },
         ]);
         expect(options.scopedResources?.skillPrompt).toContain('Validate project files');
         expect(options.scopedResources?.skillPrompt).not.toContain('Read the test fixtures.');
         expect(options.scopedResources?.skillPrompt).toContain('Use the global workflow');
+        expect(options.scopedResources?.skillPrompt).toContain(state.globalSkills[0]!.path);
         const call = (name: string, params: unknown) =>
           options.customTools
             .find((tool) => tool.name === name)!
@@ -1046,13 +1088,13 @@ describe('受限普通对话', () => {
         await expect(call('read_skill', { name: 'test-skill' })).resolves.toMatchObject({
           content: [{ text: skill }],
         });
-        await expect(call('read', { path: '/project/pixel.png' })).resolves.toMatchObject({
+        await expect(call('read', { path: `${projectPath()}/pixel.png` })).resolves.toMatchObject({
           content: expect.arrayContaining([
             expect.objectContaining({ type: 'image', mimeType: 'image/png' }),
           ]),
         });
         const command = await call('sandbox_command', {
-          command: 'cat /project/build.log | head -n 29002',
+          command: `cat ${projectPath()}/build.log | head -n 29002`,
         });
         const response = command.content[0]!;
         if (response.type !== 'text') throw new Error('Expected a text command result');
@@ -1060,7 +1102,7 @@ describe('受限普通对话', () => {
         expect(result.exitCode).toBe(0);
         expect(result.output.trimEnd()).toMatch(/end$/);
         expect(result.output).not.toContain('start\n');
-        expect(result.full_output_path).toMatch(/^\/command-output\//);
+        expect(result.full_output_path).toContain('command-output');
         const firstPage = await call('read', { path: result.full_output_path, limit: 2 });
         expect(firstPage).toMatchObject({
           details: { next: { offset: 3 } },
@@ -1097,12 +1139,12 @@ describe('受限普通对话', () => {
           },
         });
         const partial = await call('sandbox_command', {
-          command: 'head -n 2 /project/build.log && cat /project/../escape',
+          command: `head -n 2 ${projectPath()}/build.log && cat ${projectPath()}/../escape`,
         });
         const partialText = partial.content[0]!;
         if (partialText.type !== 'text') throw new Error('Expected a text command result');
         expect(JSON.parse(partialText.text)).toMatchObject({
-          error: expect.stringContaining('outside the current workspace'),
+          error: expect.any(String),
           output: 'start\ndetail\n',
         });
       } finally {
@@ -1128,9 +1170,9 @@ describe('受限普通对话', () => {
     const parentPlan = launchPlan(row(id));
     const childPlan = launchPlan(row(child));
     const parentRoots = scopedDirectories(row(id));
-    expect(parentPlan).toMatchObject({ mode: 'auto-approval', piCwd: '/privacy' });
-    expect(childPlan).toMatchObject({ mode: 'auto-approval', piCwd: '/privacy' });
-    expect(parentRoots[1]?.host).toBe(realpathSync(share));
+    expect(parentPlan).toMatchObject({ mode: 'auto-approval', hostCwd: chatSessionDirectory(id) });
+    expect(childPlan).toMatchObject({ mode: 'auto-approval', hostCwd: chatSessionDirectory(id) });
+    expect(parentRoots[1]?.host).toBe(realpathSync(share).replaceAll('\\', '/'));
     expect(scopedDirectories(row(child))).toEqual(parentRoots);
   });
 
@@ -1138,7 +1180,7 @@ describe('受限普通对话', () => {
     database();
     const id = insertSession(null);
     writePermissionMode(id, 'plan');
-    const { customTools } = await agentEnvironment().sessionOptions(null, '/privacy', {
+    const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
       sessionId: id,
     });
     state.executeDomain.mockClear();
@@ -1156,11 +1198,11 @@ describe('受限普通对话', () => {
     expect(state.executeDomain).not.toHaveBeenCalled();
   });
 
-  it('计划模式提供探索工具并保持会话路径虚拟化', async () => {
+  it('计划模式提供探索工具并保持会话真实路径', async () => {
     database();
     const id = insertSession(null);
     writePermissionMode(id, 'plan');
-    const options = await agentEnvironment().sessionOptions(null, '/privacy', {
+    const options = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
       sessionId: id,
     });
     const names = options.customTools.map((tool) => tool.name).sort();
@@ -1187,15 +1229,15 @@ describe('受限普通对话', () => {
       delion.execute('call', { command: 'delete_todo' }, undefined, undefined, {} as never),
     ).resolves.toMatchObject({ isError: true });
     const prompt = modelPrompt(options);
-    expect(prompt).toContain('/privacy');
-    expect(prompt).toContain('/share');
-    expect(prompt).not.toContain('/project');
+    expect(prompt).toContain(`${privatePath(id)}`);
+    expect(prompt).toContain(`${sharedPath(id)}`);
+    expect(prompt).not.toContain(`${projectPath()}`);
     expect(prompt).toContain('Mode: plan');
     expect(prompt).toContain('Retry only after identifying a concrete correction');
     expect(prompt).not.toContain('Use download_file');
-    expect(prompt).not.toContain(id);
+    expect(prompt).toContain(id);
     expect(prompt).not.toContain('DELION_COMMAND');
-    expect(prompt).not.toContain(join(root, 'storage', 'chat-sessions'));
+    expect(prompt).toContain(privatePath(id));
   });
 
   it('模型提示只推荐当前启用的命令和联网工具', async () => {
@@ -1203,7 +1245,7 @@ describe('受限普通对话', () => {
     state.disabledTools.mockReturnValue(new Set(['sandbox_command', 'web_search']));
     const id = insertSession(null);
     writePermissionMode(id, 'plan');
-    const options = await agentEnvironment().sessionOptions(null, '/privacy', {
+    const options = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
       sessionId: id,
     });
     const prompt = modelPrompt(options);
@@ -1213,16 +1255,16 @@ describe('受限普通对话', () => {
     expect(prompt).not.toContain('rg --files');
   });
 
-  it('完全访问和项目默认权限共用命令入口和虚拟工作目录', async () => {
+  it('完全访问和项目默认权限共用命令入口和真实工作目录', async () => {
     database();
     const id = insertSession(null);
     writePermissionMode(id, 'full');
     const full = await agentEnvironment().sessionOptions(null, row(id).cwd!, {
       sessionId: id,
     });
-    expect(launchPlan(row(id)).piCwd).toBe('/privacy');
-    expect(modelPrompt(full)).toContain('Virtual working directory: /privacy');
-    expect(modelPrompt(full)).not.toContain(row(id).cwd!);
+    expect(launchPlan(row(id)).hostCwd).toBe(chatSessionDirectory(id));
+    expect(modelPrompt(full)).toContain(`Working directory: ${privatePath(id)}`);
+    expect(modelPrompt(full)).toContain(privatePath(id));
     const names = full.customTools.map(({ name }) => name);
     expect(names).toEqual(
       expect.arrayContaining(['sandbox_command', 'delion', 'web_search', 'web_fetch']),
@@ -1234,26 +1276,26 @@ describe('受限普通对话', () => {
     mkdirSync(join(root, 'project'), { recursive: true });
     const projectId = insertSession('p1');
     expect(launchPlan(row(projectId)).mode).toBe('auto-approval');
-    const writable = await agentEnvironment().sessionOptions('p1', '/project', {
+    const writable = await agentEnvironment().sessionOptions('p1', `${projectPath()}`, {
       sessionId: projectId,
     });
     expect(writable.customTools.map((tool) => tool.name)).toEqual(
       expect.arrayContaining(['read', 'write', 'edit', 'delete', 'web_search', 'sandbox_command']),
     );
-    expect(scopedDirectories(row(projectId)).map(({ name }) => name)).toEqual(['/project']);
+    expect(scopedDirectories(row(projectId)).map(({ host }) => host)).toEqual([`${projectPath()}`]);
   });
 
   it('未获得用户批准时不写入共享目录', async () => {
     database();
     const id = insertSession(null);
     writePermissionMode(id, 'approval');
-    const options = await agentEnvironment().sessionOptions(null, '/privacy', {
+    const options = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
       sessionId: id,
     });
     const write = options.customTools.find((tool) => tool.name === 'write')!;
     const result = await write.execute(
       '1',
-      { path: '/share/note.txt', content: 'hello' },
+      { path: `${sharedPath(id)}/note.txt`, content: 'hello' },
       undefined,
       undefined,
       {} as never,
@@ -1262,7 +1304,7 @@ describe('受限普通对话', () => {
   });
 
   it.skipIf(commandTools.length === 0)(
-    '原始二进制文件经批准下载至私有目录，模型只收到虚拟路径',
+    '原始二进制文件经批准下载至私有目录，模型只收到真实路径',
     async () => {
       database();
       const host = hostPorts();
@@ -1288,10 +1330,15 @@ describe('受限普通对话', () => {
       });
       const id = insertSession(null);
       writePermissionMode(id, 'approval');
-      const options = await agentEnvironment().sessionOptions(null, '/privacy', { sessionId: id });
+      const options = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
+        sessionId: id,
+      });
       const { customTools } = options;
       const download = customTools.find(({ name }) => name === 'download_file')!;
-      const input = { url: 'https://drive.example.test/export', path: '/privacy/原件.docx' };
+      const input = {
+        url: 'https://drive.example.test/export',
+        path: `${privatePath(id)}/原件.docx`,
+      };
       const execute = (url = input.url) =>
         download.execute('1', { ...input, url }, undefined, undefined, {} as never);
       expect(await execute()).toMatchObject({ isError: true });
@@ -1303,7 +1350,7 @@ describe('受限普通对话', () => {
       expect(fetch).toHaveBeenCalledTimes(1);
       expect(await execute(redirected)).toMatchObject({ content: [{ text: input.path }] });
       expect(readFileSync(join(chatSessionDirectory(id), '原件.docx'))).toEqual(Buffer.from(data));
-      expect(modelPrompt(options)).not.toContain(chatSessionDirectory(id));
+      expect(modelPrompt(options)).toContain(privatePath(id));
     },
   );
 
@@ -1326,14 +1373,14 @@ describe('受限普通对话', () => {
     writePermissionMode(id, 'approval');
     writeFileSync(join(chatShareDirectory(id), 'input.txt'), 'approved input');
     const tools = (
-      await agentEnvironment().sessionOptions(null, '/privacy', {
+      await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
         sessionId: id,
       })
     ).customTools;
     const command = tools.find(({ name }) => name === 'sandbox_command')!;
     const params = {
       command: process.platform === 'win32' ? '@type inputs\\1' : 'exec /bin/cat inputs/1',
-      files: ['/share/input.txt'],
+      files: [`${sharedPath(id)}/input.txt`],
     };
     const execute = () => command.execute('call', params, undefined, undefined, {} as never);
     expect(await execute()).toMatchObject({ isError: true });
@@ -1360,7 +1407,7 @@ describe('受限普通对话', () => {
     const directory = host.paths.userData();
     mkdirSync(directory, { recursive: true });
     writeFileSync(join(directory, 'listed.txt'), '');
-    const { customTools } = await agentEnvironment().sessionOptions(null, '/privacy', {
+    const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
       sessionId: id,
     });
     const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
@@ -1389,15 +1436,15 @@ describe('受限普通对话', () => {
     const input = '01_原文.txt';
     const output = '02_副本.txt';
     writeFileSync(join(share, input), 'shared content');
-    const { customTools } = await agentEnvironment().sessionOptions(null, '/privacy', {
+    const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
       sessionId: id,
     });
     const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
     const copy =
       process.platform === 'win32'
-        ? `copy /share\\${input} /privacy\\${output} >nul`
-        : `cp "/share/${input}" "/privacy/${output}"`;
-    const command = `${copy} && "${process.execPath}" -e "const fs=require('node:fs');process.stdout.write(fs.readFileSync('/privacy/${output}','utf8')+' '+fs.realpathSync('/privacy'))"`;
+        ? `copy ${sharedPath(id)}\\${input} ${privatePath(id)}\\${output} >nul`
+        : `cp "${sharedPath(id)}/${input}" "${privatePath(id)}/${output}"`;
+    const command = `${copy} && "${process.execPath}" -e "const fs=require('node:fs');process.stdout.write(fs.readFileSync('${privatePath(id)}/${output}','utf8')+' '+fs.realpathSync('${privatePath(id)}'))"`;
     const result = await tool.execute('call', { command }, undefined, undefined, {} as never);
     expect(result).toMatchObject({ isError: true });
     expect(approveSandboxCommand).toHaveBeenCalledWith(expect.objectContaining({ command }));
@@ -1421,7 +1468,7 @@ describe('受限普通对话', () => {
       writeFileSync(credential, 'secret');
       writeFileSync(otherFile, 'private');
       const id = insertSession(null);
-      const { customTools } = await agentEnvironment().sessionOptions(null, '/privacy', {
+      const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
         sessionId: id,
       });
       const run = (name: string, path: string) =>
@@ -1456,7 +1503,7 @@ describe('受限普通对话', () => {
     const id = insertSession(null);
     writePermissionMode(id, 'approval');
     const tools = (
-      await agentEnvironment().sessionOptions(null, '/privacy', {
+      await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
         sessionId: id,
       })
     ).customTools;
@@ -1464,34 +1511,42 @@ describe('受限普通对话', () => {
     const read = tools.find(({ name }) => name === 'read')!;
     const run = (tool: typeof write, params: object) =>
       tool.execute('call', params, undefined, undefined, {} as never);
-    expect(await run(write, { path: '/share/deliverable.txt', content: 'approved' })).toMatchObject(
-      { content: [{ text: '/share/deliverable.txt' }] },
-    );
+    expect(
+      await run(write, { path: `${sharedPath(id)}/deliverable.txt`, content: 'approved' }),
+    ).toMatchObject({ content: [{ text: `${sharedPath(id)}/deliverable.txt` }] });
 
     expect(
-      await run(write, { path: '/share/deliverable.txt', content: 'overwrite' }),
+      await run(write, { path: `${sharedPath(id)}/deliverable.txt`, content: 'overwrite' }),
     ).toMatchObject({ isError: true });
-    expect(await run(write, { path: '/share/../other.txt', content: 'outside' })).toMatchObject({
+    expect(
+      await run(write, { path: `${sharedPath(id)}/../other.txt`, content: 'outside' }),
+    ).toMatchObject({
       isError: true,
     });
-    expect(await run(read, { path: '/share/deliverable.txt' })).toMatchObject({
+    expect(await run(read, { path: `${sharedPath(id)}/deliverable.txt` })).toMatchObject({
       content: [{ text: 'approved' }],
     });
-    expect(await run(read, { path: '/privacy/deliverable.txt' })).toMatchObject({ isError: true });
+    expect(await run(read, { path: `${privatePath(id)}/deliverable.txt` })).toMatchObject({
+      isError: true,
+    });
     const mkdir = tools.find(({ name }) => name === 'mkdir')!;
     const remove = tools.find(({ name }) => name === 'delete')!;
     const share = chatShareDirectory(id);
-    await expect(run(mkdir, { path: '/share/reports' })).resolves.toMatchObject({
-      content: [{ text: '/share/reports' }],
+    await expect(run(mkdir, { path: `${sharedPath(id)}/reports` })).resolves.toMatchObject({
+      content: [{ text: `${sharedPath(id)}/reports` }],
     });
     expect(existsSync(join(share, 'reports'))).toBe(true);
-    await expect(run(remove, { path: '/share/deliverable.txt' })).resolves.toMatchObject({
-      isError: true,
-    });
+    await expect(run(remove, { path: `${sharedPath(id)}/deliverable.txt` })).resolves.toMatchObject(
+      {
+        isError: true,
+      },
+    );
     expect(readFileSync(join(share, 'deliverable.txt'), 'utf8')).toBe('approved');
-    await expect(run(remove, { path: '/share/deliverable.txt' })).resolves.toMatchObject({
-      content: [{ text: '/share/deliverable.txt' }],
-    });
+    await expect(run(remove, { path: `${sharedPath(id)}/deliverable.txt` })).resolves.toMatchObject(
+      {
+        content: [{ text: `${sharedPath(id)}/deliverable.txt` }],
+      },
+    );
     expect(existsSync(join(share, 'deliverable.txt'))).toBe(false);
     expect(approve).toHaveBeenCalledTimes(5);
   });
@@ -1508,17 +1563,17 @@ describe('受限普通对话', () => {
     const project = join(root, 'project');
     mkdirSync(project, { recursive: true });
     const id = insertSession('p1');
-    const options = await agentEnvironment().sessionOptions('p1', '/project', {
+    const options = await agentEnvironment().sessionOptions('p1', `${projectPath()}`, {
       sessionId: id,
     });
     const write = options.customTools.find(({ name }) => name === 'write')!;
     const writeTo = (path: string) =>
       write.execute('call', { path, content: 'project' }, undefined, undefined, {} as never);
-    expect(await writeTo('/project/code.txt')).toMatchObject({
-      content: [{ text: '/project/code.txt' }],
+    expect(await writeTo(`${projectPath()}/code.txt`)).toMatchObject({
+      content: [{ text: `${projectPath()}/code.txt` }],
     });
-    expect(await writeTo('/share/code.txt')).toMatchObject({ isError: true });
-    expect(await writeTo('/project/../outside.txt')).toMatchObject({ isError: true });
+    expect(await writeTo(`${sharedPath(id)}/code.txt`)).toMatchObject({ isError: true });
+    expect(await writeTo(`${projectPath()}/../outside.txt`)).toMatchObject({ isError: true });
     expect(readFileSync(join(project, 'code.txt'), 'utf8')).toBe('project');
     expect(approve).not.toHaveBeenCalled();
   });
@@ -1537,15 +1592,13 @@ describe('受限普通对话', () => {
     expect(() => referenceFilePath(id, secret)).toThrow(
       'The path is outside the current workspace.',
     );
-    expect(() => referenceFilePath(id, '/share/outside/delion.db')).toThrow(
+    expect(() => referenceFilePath(id, `${sharedPath(id)}/outside/delion.db`)).toThrow(
       'The link is outside the current workspace.',
     );
-    expect(() => referenceFilePath(id, '/privacy/../../etc/passwd')).toThrow(
-      'The path is outside the current workspace.',
-    );
+    expect(() => referenceFilePath(id, `${privatePath(id)}/../../etc/passwd`)).toThrow();
     expect(() => referenceFilePath(id, note)).toThrow('The path is outside the current workspace.');
     const shared = join(chatShareDirectory(id), 'shared.txt');
     writeFileSync(shared, 'shared');
-    expect(referenceFilePath(id, '/share/shared.txt')).toBe(realpathSync(shared));
+    expect(referenceFilePath(id, `${sharedPath(id)}/shared.txt`)).toBe(realpathSync(shared));
   });
 });

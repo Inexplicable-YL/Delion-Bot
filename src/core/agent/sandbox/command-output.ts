@@ -45,7 +45,6 @@ export class CommandOutput {
   }
 
   async result(
-    redact: (text: string) => string,
     complete = true,
   ): Promise<
     Pick<ScopedCommandResult, 'output' | 'full_output_path' | 'output_truncated' | 'output_notice'>
@@ -56,7 +55,7 @@ export class CommandOutput {
       this.totalBytes > previewWindowBytes
         ? Buffer.concat([this.tail.subarray(start), this.tail.subarray(0, start)])
         : this.tail.subarray(0, this.totalBytes);
-    const preview = truncateTail(redact(tail.toString('utf8')));
+    const preview = truncateTail(tail.toString('utf8'));
     const result = { output: preview.content };
     if (this.totalBytes <= previewWindowBytes && !preview.truncated)
       return complete
@@ -73,15 +72,14 @@ export class CommandOutput {
     const path = join(directory, name);
     try {
       await mkdir(directory, { recursive: true, mode: 0o700 });
-      await writeFile(
-        path,
-        redact((this.log?.subarray(0, this.totalBytes) ?? tail).toString('utf8')),
-        { flag: 'wx', mode: 0o600 },
-      );
+      await writeFile(path, (this.log?.subarray(0, this.totalBytes) ?? tail).toString('utf8'), {
+        flag: 'wx',
+        mode: 0o600,
+      });
       return {
         ...result,
         ...(!complete && { output_truncated: true, output_notice: incompleteNotice }),
-        full_output_path: `/command-output/${name}`,
+        full_output_path: path,
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST')

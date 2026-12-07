@@ -96,30 +96,6 @@ function throughMirror(value: string): string | null {
     : null;
 }
 
-export function mirrorCommandText(command: string): string {
-  const routes = [...mirrorRoutes.values()]
-    .flat()
-    .sort((left, right) => trimSlash(right.mirror).length - trimSlash(left.mirror).length);
-  let result = command;
-  for (const route of routes) {
-    const windows = windowsPath(route.mirror);
-    const separator = windows ? '[\\\\/]' : '/';
-    const prefix = trimSlash(route.mirror)
-      .split('/')
-      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-      .join(separator);
-    result = result.replace(
-      new RegExp(
-        `${prefix}(?=${separator}|[\\s"'|&;()<>]|$)([^"'|&;()<>\\n]*)`,
-        windows ? 'gi' : 'g',
-      ),
-      (_match, tail: string) =>
-        `${trimSlash(route.remote)}${windows ? tail.replace(/\\/g, '/') : tail}`,
-    );
-  }
-  return result;
-}
-
 export function remotePath(value: string): string {
   const mapped = throughMirror(value);
   let path =
@@ -205,7 +181,7 @@ export function remoteBackend(target: RemoteTarget) {
           .map(([key, value]) => [key, String(value)]),
       );
       const remoteCwd = remotePath(cwd);
-      const result = await remote().exec(mirrorCommandText(command), {
+      const result = await remote().exec(command, {
         cwd: remoteCwd,
         signal: options.signal,
         timeoutMs: options.timeout ? options.timeout * 1000 : undefined,
@@ -269,7 +245,7 @@ export function remoteBackend(target: RemoteTarget) {
     const cancel = () => void helper.cancelTask(id).catch(() => {});
     signal.addEventListener('abort', cancel, { once: true });
     try {
-      const result = await helper.exec(mirrorCommandText(command), {
+      const result = await helper.exec(command, {
         id,
         cwd,
         timeoutMs: timeout ? timeout * 1000 : undefined,

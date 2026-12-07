@@ -49,11 +49,11 @@ beforeEach(() => {
 afterEach(() => rmSync(state.root, { force: true, recursive: true }));
 
 describe('远程会话接线', () => {
-  it('使用虚拟 cwd 和远端工具创建 Pi 会话', async () => {
+  it('使用真实 cwd 和远端工具创建 Pi 会话', async () => {
     const meta = row('session');
     const { tools: files } = scopedFileTools(meta, await loadPi(), 'full');
     const session = await openPiSession({
-      cwd: '/project',
+      cwd: '/srv/proj',
       selection: { provider, model: 'test-model', effort: null },
       appendSystemPrompt: [],
       restricted: true,

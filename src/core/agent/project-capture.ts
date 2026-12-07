@@ -283,9 +283,7 @@ export async function openProjectWindow(
 
 function toolResource(projectId: string, cwd: string, raw: string): string | null {
   const directory = projectDirectory(projectId);
-  const path = raw.replaceAll('\\', '/');
-  const virtual = /^\/project(?:\/|$)/.exec(path);
-  const absolute = virtual ? join(directory, path.slice(virtual[0].length)) : resolve(cwd, raw);
+  const absolute = resolve(cwd, raw);
   if (!inside(directory, absolute)) return null;
   const resource = slash(relative(directory, absolute));
   return tracked(resource) ? resource : null;

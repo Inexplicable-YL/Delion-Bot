@@ -31,7 +31,7 @@ const modeInstructions = {
 export function permissionPrompt(
   mode: ExecutionMode,
   remote: boolean,
-  directories: readonly Pick<ScopedDirectory, 'name'>[] = [],
+  directories: readonly Pick<ScopedDirectory, 'host'>[] = [],
   tools: ReadonlySet<string> = new Set(),
 ): string[] {
   const windows = !remote && process.platform === 'win32';
@@ -43,9 +43,9 @@ export function permissionPrompt(
         ? 'this macOS computer'
         : 'this Linux computer';
   const full = mode === 'full';
-  const root = directories[0]?.name;
-  const chat = root === '/privacy';
-  const workspace = chat ? '/share' : root;
+  const root = directories[0]?.host;
+  const chat = directories.length === 2;
+  const workspace = chat ? directories[1]?.host : root;
   const hasCommand = tools.has('sandbox_command');
   const fileReaders = ['ls', 'read', 'find', 'grep'].filter((tool) => tools.has(tool));
   const fileWriters = ['write', 'edit', 'mkdir', 'delete'].filter((tool) => tools.has(tool));
@@ -67,29 +67,29 @@ export function permissionPrompt(
     [
       '## File scope and tool choice',
       root
-        ? '- Virtual working directory: ' + root + '. Resolve bare file-tool paths from this root.'
+        ? '- Working directory: ' + root + '. Resolve bare file-tool paths from this root.'
         : '- No scoped file directories are available in this session.',
       root
-        ? '- Use the virtual roots as written, with forward slashes in file-tool arguments. Do not add a drive letter, infer a host path, or use .. to move outside a root.'
+        ? '- Use the actual absolute paths listed for this session in tools, scripts, and file links.'
         : '',
       fileReaders.length
         ? '- Prefer ' +
           fileReaders.join(', ') +
           ' for listing a directory, reading a file, or searching names and contents. Pass a directory separately from the glob or search pattern.'
         : '',
-      root === '/project' && tools.has('read')
+      root && !chat && tools.has('read')
         ? '- Project tools load directory instructions as needed. If a tool reports that instructions were loaded, apply them to that directory and retry the operation.'
         : '',
       tools.has('read') && (hasCommand || tools.has('delion'))
         ? '- Pass full_output_path to read to open a saved tool result. If output_truncated is true, the available output is incomplete.'
         : '',
       root && full
-        ? '- Use absolute paths for ordinary files outside the virtual roots on the execution host.'
+        ? '- Use absolute paths for ordinary files outside the workspace directories on the execution host.'
         : root && !remote && (tools.has('read') || tools.has('ls'))
           ? '- For an ordinary local file or directory outside the workspace, give the available read or ls tool its actual absolute path. Protected paths and other sessions’ private storage are excluded.'
           : '',
       root && remote && !full
-        ? '- Scoped file tools operate on the SSH project. Use /project paths. Use a separate local session for local files.'
+        ? '- Scoped file tools operate on the SSH project. Use the actual SSH project path. Use a separate local session for local files.'
         : '',
       fileWriters.length
         ? '- Use ' +
@@ -107,8 +107,8 @@ export function permissionPrompt(
       workspace && tools.has('download_file')
         ? '- Use download_file for the original binary from a public HTTPS URL, up to 5 MiB. ' +
           (chat
-            ? 'Save deliverables under /share and intermediate files under /privacy.'
-            : 'Save downloads under /project.') +
+            ? `Save deliverables under ${workspace} and intermediate files under ${root}.`
+            : `Save downloads under ${root}.`) +
           ' For a redirect, make a new call with the returned URL and the same intended destination.' +
           (mode === 'approval' || (remote && !full) ? ' The download requires approval.' : '')
         : '',
@@ -133,7 +133,7 @@ export function permissionPrompt(
               workspace +
               '/package.json" with a simple field selector.'
             : '',
-          root === '/project'
+          root && !chat
             ? '- For a Git project, try git status --short, git diff --stat, or git log --oneline -10. Use gh pr checks with the actual PR number to inspect CI. A Git or GitHub command may require an installed CLI, a repository, or credentials.'
             : '',
           root && !remote
@@ -157,7 +157,7 @@ export function permissionPrompt(
             ? '- Supported reads can be combined with | and &&. Use short commands and keep output on stdout. A shell wrapper, file redirection, arbitrary script, command substitution, or unsupported flags can change the operation’s permission decision.'
             : '',
           full
-            ? '- Native commands start in the virtual working directory. Use the virtual roots as path arguments and prefer the file tools for inspection and edits.'
+            ? '- Native commands start in the working directory listed above. Use actual file paths as arguments and prefer the file tools for inspection and edits.'
             : '- Native commands start in a disposable directory with no access to the workspace. Use fixed brokered commands or the file tools for workspace files.',
           root
             ? '- Supply files only when the command needs explicit input copies. List the authorized file paths in order and refer to them as inputs/1, inputs/2, and so on.' +

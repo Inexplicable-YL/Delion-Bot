@@ -27,7 +27,7 @@ function TurnFileRow({
   file: FileChangeSummary;
 }) {
   const { workbench } = useChatTabSource();
-  const displayPath = file.path.replace(/^\/share\//, '');
+  const displayPath = file.path;
   const fail = (cause: unknown) =>
     showToast({ variant: 'error', title: '打开失败', description: errorMessage(cause) });
   return (

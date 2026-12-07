@@ -54,13 +54,12 @@ it('discovers remote project skills through the helper sandbox', async () => {
     return { data: Buffer.from('---\nname: beta\n---\nMissing description.\n').toString('base64') };
   });
   const skills = await scopedProjectSkills({
-    name: '/project',
     host: '/srv/project',
     remote: { host: 'example.com' },
   });
   expect([...skills.keys()]).toEqual(['alpha']);
   expect(skills.get('alpha')).toMatchObject({
-    filePath: `/project/${found}`,
+    filePath: `/srv/project/${found}`,
     description: 'Remote alpha',
   });
   expect(state.scopedFile).toHaveBeenCalledWith(
@@ -78,19 +77,18 @@ it('discovers local project skills with Pi rules and skips disabled, duplicate, 
   writeSkill('oversized', 'oversized', 'Oversized skill', `padding: ${'x'.repeat(210_000)}\n`);
   state.disabled = new Set([resolve(disabled)]);
   const skills = await scopedProjectSkills({
-    name: '/project',
     host: join(root, 'project'),
   });
   expect([...skills.keys()].sort()).toEqual(['alpha', 'hidden']);
   expect(skills.get('hidden')).toMatchObject({
-    filePath: '/project/.agents/skills/hidden/SKILL.md',
+    filePath: join(root, 'project', '.agents/skills/hidden/SKILL.md'),
     disableModelInvocation: true,
   });
 });
 
 it('refuses a project skill disabled after the catalog was built', async () => {
   const path = writeSkill('guarded', 'guarded', 'Guarded workflow');
-  const project = { name: '/project' as const, host: join(root, 'project') };
+  const project = { host: join(root, 'project') };
   const catalog = await scopedProjectSkills(project);
   state.disabled = new Set([resolve(path)]);
   const result = await scopedSkillTool(project, catalog).execute(

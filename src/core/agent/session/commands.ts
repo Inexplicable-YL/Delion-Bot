@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import {
   permissionModeSchema,
   type MainSessionCommand,
@@ -9,6 +9,7 @@ import {
 import { hostPorts } from '../../ports';
 import * as changes from '../changes';
 import { branchChatFiles, deleteChatFiles } from '../chat-files';
+import { rebaseChatText } from '../chat-paths';
 import { forkSessionFile, loadPi, resolveModel } from '../pi';
 import { usableLlmProviders } from '../providers';
 import { commandOutputDirectory } from '../sandbox/command-output';
@@ -96,6 +97,19 @@ export async function forkSession(id: string, entryId: string): Promise<Workspac
       : [];
     try {
       await branchChatFiles(id, forked, entryId, [...new Set(later)]);
+      const rebase = (value: unknown): unknown => {
+        if (typeof value === 'string') return rebaseChatText(value, id, forked);
+        if (Array.isArray(value)) return value.map(rebase);
+        if (value === null || typeof value !== 'object') return value;
+        return Object.fromEntries(
+          Object.entries(value).map(([key, child]) => [key, rebase(child)]),
+        );
+      };
+      const records = (await readFile(file, 'utf8')).trimEnd().split('\n');
+      await writeFile(
+        file,
+        records.map((record) => JSON.stringify(rebase(JSON.parse(record)))).join('\n') + '\n',
+      );
     } catch (error) {
       await deleteSession(forked);
       throw error;

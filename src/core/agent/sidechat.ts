@@ -9,7 +9,7 @@ import {
 } from '../protocol/agent';
 import { agentEnvironment } from './environment';
 import { releaseChatAttachments } from './media';
-import { foreignChatPath, virtualChatText } from './chat-paths';
+import { foreignChatPath } from './chat-paths';
 import { loadPi, openPiSession, writeSessionFile } from './pi';
 import { usableLlmProviders } from './providers';
 import { live } from './session/live';
@@ -138,30 +138,29 @@ async function sidechatSource(id: string) {
     : -1;
   if (asking >= 0) branch = branch.slice(0, asking);
   const plan = launchPlan(meta);
-  return { meta, cwd: plan.hostCwd, piCwd: plan.piCwd, selection, branch };
+  return { meta, cwd: plan.hostCwd, selection, branch };
 }
 
 async function createSide(parentId: string): Promise<Side> {
-  const { meta, piCwd, selection, branch } = await sidechatSource(parentId);
+  const { meta, cwd, selection, branch } = await sidechatSource(parentId);
   const pi = await loadPi();
   const inMemory = pi.SessionManager.inMemory(
-    piCwd,
+    cwd,
     meta.file ? { parentSession: meta.file } : undefined,
     branch,
   );
   const session = await openPiSession({
-    cwd: piCwd,
+    cwd,
     inMemory,
     selection,
-    ...(await agentEnvironment().sessionOptions(meta.project_id, piCwd, {
+    ...(await agentEnvironment().sessionOptions(meta.project_id, cwd, {
       sessionId: parentId,
     })),
     ...(meta.project_id === null && {
       beforeTool: async ({ input }) =>
         foreignChatPath(JSON.stringify(input), parentId)
-          ? 'This path belongs to another chat session. Use /privacy or /share, or the host directories listed for this chat.'
+          ? 'This path belongs to another chat session. Use the directories listed for this chat.'
           : undefined,
-      transformReply: virtualChatText,
     }),
   });
   const side: Side = {

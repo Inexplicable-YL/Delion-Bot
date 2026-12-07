@@ -37,13 +37,12 @@ async function localProjectSkills(project: ScopedDirectory, cancellation?: Abort
       skills.has(discovered.name)
     )
       continue;
-    const virtual = `/project/${key.replaceAll('\\', '/')}`;
     skills.set(discovered.name, {
       name: discovered.name,
       description: discovered.description.trim().slice(0, 1024),
-      filePath: virtual,
-      baseDir: posix.dirname(virtual),
-      sourceInfo: createSyntheticSourceInfo(virtual, { source: 'project', scope: 'project' }),
+      filePath: file,
+      baseDir: posix.dirname(file.replaceAll('\\', '/')),
+      sourceInfo: createSyntheticSourceInfo(file, { source: 'project', scope: 'project' }),
       disableModelInvocation: discovered.disableModelInvocation,
     });
   }
@@ -56,7 +55,7 @@ export async function scopedProjectSkills(project: ScopedDirectory, cancellation
   const signal = cancellation ? AbortSignal.any([cancellation, timeout]) : timeout;
   const { entries } = await inspectCommandPath(
     [project],
-    '/project/.agents/skills',
+    posix.join(project.host, '.agents/skills'),
     { action: 'find', pattern: 'SKILL.md', filesOnly: true, skipHidden: true },
     signal,
   );
@@ -65,7 +64,7 @@ export async function scopedProjectSkills(project: ScopedDirectory, cancellation
   const { parseFrontmatter, createSyntheticSourceInfo } = await loadPi();
   for (const key of entries) {
     if (signal.aborted) break;
-    const filePath = `/project/${key}`;
+    const filePath = posix.join(project.host, key);
     let frontmatter: SkillFrontmatter;
     try {
       const { data } = await inspectCommandPath(
@@ -128,12 +127,7 @@ export function scopedSkillTool(
           projectSkills ?? (project ? await scopedProjectSkills(project, signal) : undefined);
         const projectSkill = name ? catalog?.get(name) : undefined;
         if (project && projectSkill) {
-          if (
-            !project.remote &&
-            readDisabledSkillPaths().has(
-              resolve(project.host, projectSkill.filePath.slice('/project/'.length)),
-            )
-          )
+          if (!project.remote && readDisabledSkillPaths().has(resolve(projectSkill.filePath)))
             return text('The skill does not exist or is disabled.', true);
           const result = await inspectCommandPath(
             [project],

@@ -36,7 +36,6 @@ const privateRuntime = new Set(['.home', '.cache']);
 const roots = { privacy: 'chat-sessions', share: 'chat-share' } as const;
 type Root = keyof typeof roots;
 const uuid = /^[0-9a-f-]{36}$/i;
-const virtualRoot = /^\/(privacy|share)(?:\/|$)/;
 const readOnlyTools = new Set([
   'read',
   'read_skill',
@@ -563,13 +562,7 @@ function lockPath(sessionId: string, path: string, source: ChangeSource): () => 
 }
 
 function toolPath(sessionId: string, raw: string): string | null {
-  const path = raw.replaceAll('\\', '/');
-  const virtual = virtualRoot.exec(path);
-  const absolute = virtual
-    ? join(rootDirectory(sessionId, virtual[1] as Root), path.slice(virtual[0].length))
-    : isAbsolute(raw)
-      ? raw
-      : join(rootDirectory(sessionId, 'privacy'), raw);
+  const absolute = isAbsolute(raw) ? raw : join(rootDirectory(sessionId, 'privacy'), raw);
   const key = chatFileKey(absolute);
   return key?.sessionId === sessionId ? key.path : null;
 }
@@ -746,7 +739,7 @@ export async function freezeChatTurn(
         const blobs = await readSnapshots(ownerId, owner, changedVersions(changed));
         for (const change of changed)
           files.push({
-            path: `/${change.path}`,
+            path: hostPath(ownerId, change.path),
             before: storedFile(change.before, blobs),
             after: storedFile(change.after, blobs),
           });

@@ -40,21 +40,22 @@ type FileRequest = {
 };
 type Action = Exclude<ScopedFileOperation['action'], 'stat' | 'create' | 'read' | 'instructions'>;
 
-const virtualRoot = /^\/(privacy|share|project|command-output)(?:\/|$)/;
-const commandOutputPath = /^\/command-output\/([a-f0-9-]{36}\.log)$/;
 export const windowsDevice = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i;
 const sensitiveName =
   /^(?:\.git|git~\d+|\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.config|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.password-store|\.vault-token|\.env(?:\..*)?|\.delion-bot|appdata|\$recycle\.bin|system volume information|ntuser\.dat(?:[.{].*)?|delion-command[-.].*|.*\.(?:key|pem|pfx|p12|kdbx))$/i;
 
 function absoluteLocalPath(input: string) {
-  return process.platform === 'win32'
-    ? /^[a-z]:[\\/]/i.test(input)
-    : /^\/(?!\/)/.test(input) && !virtualRoot.test(input);
+  return process.platform === 'win32' ? /^[a-z]:[\\/]/i.test(input) : /^\/(?!\/)/.test(input);
 }
 
-export function isVirtualFilePath(path: string) {
-  const root = virtualRoot.exec(path.replaceAll('\\', '/'));
-  return root !== null && root[1] !== 'command-output';
+export function insideDirectories(input: string, directories: ScopedDirectory[]) {
+  return directories.some(({ host, remote }) => {
+    const path = remote ? posix : { relative, isAbsolute };
+    const key = path.relative(host, input);
+    return (
+      !path.isAbsolute(key) && key !== '..' && !key.startsWith('../') && !key.startsWith('..\\')
+    );
+  });
 }
 
 function externalPathPolicy(writable = false) {
@@ -149,7 +150,7 @@ export async function scopedProjectInstructions(project: ScopedDirectory) {
     const content = Buffer.from(result.data ?? '', 'base64')
       .toString('utf8')
       .replace(/^\uFEFF/, '');
-    return content.trim() ? [{ path: `/project/${name}`, content }] : [];
+    return content.trim() ? [{ path: `${project.host}/${name}`, content }] : [];
   }
   return [];
 }
@@ -169,7 +170,7 @@ export function projectInstructionGate(project: ScopedDirectory) {
           } catch {}
           const key = relative(project.host, input);
           if (isAbsolute(key) || key === '..' || key.startsWith(`..${sep}`)) continue;
-          input = `/project/${key}`;
+          input = key;
         }
         let target: ReturnType<typeof targetPath>;
         try {
@@ -188,7 +189,7 @@ export function projectInstructionGate(project: ScopedDirectory) {
         );
         if (error) throw new Error(error);
         for (const { path, content } of instructions) {
-          const visible = `/project/${path}`;
+          const visible = `${project.host}/${path}`;
           if (ready.get(visible) === content) continue;
           pending.set(visible, content);
           changed = true;
@@ -209,10 +210,9 @@ export function projectInstructionGate(project: ScopedDirectory) {
 
 function targetPath(input: string, directories: ScopedDirectory[], full = false) {
   const path = input.replaceAll('\\', '/');
-  const match = virtualRoot.exec(path);
-  let root = match ? directories.find(({ name }) => name === `/${match[1]}`) : directories[0];
-  let suffix = match ? path.slice(match[0].length) : path;
-  if (full && root && !match && (root.remote ? posix.isAbsolute(path) : absoluteLocalPath(path))) {
+  let root = directories[0];
+  let suffix = path;
+  if (root && (root.remote ? posix.isAbsolute(path) : absoluteLocalPath(path))) {
     if (path.split('/').includes('..')) throw new Error('This path is protected.');
     const relativePath = root.remote ? posix.relative : relative;
     const scoped = directories
@@ -226,10 +226,12 @@ function targetPath(input: string, directories: ScopedDirectory[], full = false)
     if (scoped) {
       suffix = scoped.key;
       root = scoped.directory;
-    } else {
+    } else if (full) {
       const host = root.remote ? '/' : parse(path).root.replaceAll('\\', '/');
       suffix = path.slice(host.length);
       root = { ...root, host, external: true };
+    } else {
+      throw new Error('The path is outside the current workspace.');
     }
   }
   const segments = suffix.split('/').filter((part) => part !== '.');
@@ -266,24 +268,8 @@ export function scopedPromptPath(meta: SessionRow, input: string): string | null
       directories[0]?.remote && meta.project_id && input.startsWith(`${meta.project_id}:`)
         ? input.slice(meta.project_id.length + 1)
         : input;
-    let virtual = source;
-    for (const { host, name, remote } of directories) {
-      const path = remote ? posix : { isAbsolute, relative };
-      if (!path.isAbsolute(source)) continue;
-      let canonical = source;
-      if (!remote) {
-        try {
-          canonical = realpathSync(source);
-        } catch {}
-      }
-      const key = path.relative(host, canonical).replaceAll('\\', '/');
-      if (path.isAbsolute(key) || key === '..' || key.startsWith('../')) continue;
-      virtual = key ? `${name}/${key}` : name;
-      break;
-    }
-    const { root, key } = targetPath(virtual, directories, executionMode(meta) === 'full');
-    if (root.external) return virtual;
-    return key === '.' ? root.name : `${root.name}/${key}`;
+    const { root, key } = targetPath(source, directories, executionMode(meta) === 'full');
+    return root.remote ? posix.join(root.host, key) : join(root.host, key);
   } catch {
     return null;
   }
@@ -389,6 +375,7 @@ export function inspectCommandPath(
     !full &&
     !directories[0]?.remote &&
     absoluteLocalPath(input) &&
+    !insideDirectories(input, directories) &&
     (request.action === 'read' || request.action === 'ls')
   )
     return externalRead(input, request.action, request.limit ?? MAX_IMAGE_BYTES, signal);
@@ -420,7 +407,7 @@ export async function copyCommandFile(
   const original = commandCopyTarget(directories, source);
   if (original?.root === root && original.key === key)
     return { error: 'The source and destination are the same file.' };
-  const checked = targetPath(`${root.name}/${key}`, directories);
+  const checked = targetPath(`${root.host}/${key}`, directories);
   return writeCommandFile(
     { root, key: checked.key },
     Buffer.from(read.data ?? '', 'base64'),
@@ -642,7 +629,7 @@ export function downloadTool(
             cancellation,
             mode === 'full',
           );
-          return result.error ? textResult(result.error, true) : textResult(`${root.name}/${key}`);
+          return result.error ? textResult(result.error, true) : textResult(`${root.host}/${key}`);
         } catch {
           return textResult('Unable to download or save the file.', true);
         }
@@ -750,11 +737,17 @@ export function scopedFileTools(
   const owner = ownerRow(meta);
   const directories = scopedDirectories(owner);
   const full = mode === 'full';
-  const cwd = directories[0]?.name ?? '/command-output';
+  const cwd = directories[0]?.host ?? commandOutputDirectory(owner.id);
   const fileKey = (path: string) => {
     const full = executionMode(meta) === 'full';
     try {
-      if (!full && directories.length && !directories[0]?.remote && absoluteLocalPath(path))
+      if (
+        !full &&
+        directories.length &&
+        !directories[0]?.remote &&
+        absoluteLocalPath(path) &&
+        !insideDirectories(path, directories)
+      )
         return realpathSync.native(path);
       const { root, key } = targetPath(path, directories, full);
       return root.remote ? posix.join(root.host, key) : realpathSync.native(join(root.host, key));
@@ -769,12 +762,13 @@ export function scopedFileTools(
       ? 'Read text, an image, or a command output file. Each text page contains up to 200 KB. Use offset and limit to read text by line. Local sessions also accept absolute paths for ordinary external files.'
       : 'Read a command output file from this session using its full_output_path. Each text page contains up to 200 KB.',
     async (path, request, signal) => {
-      const commandOutput = commandOutputPath.exec(path);
+      const outputKey = relative(commandOutputDirectory(owner.id), path);
+      const commandOutput = /^[a-f0-9-]{36}\.log$/.test(outputKey);
       if (commandOutput) {
         try {
           return await runLocalFileAction(
             realpathSync(commandOutputDirectory(owner.id)),
-            { ...request, path: commandOutput[1]! },
+            { ...request, path: outputKey },
             signal,
           );
         } catch {
@@ -782,7 +776,13 @@ export function scopedFileTools(
         }
       }
       await checkInstructions?.([path], signal);
-      if (!full && directories.length && !directories[0]?.remote && absoluteLocalPath(path))
+      if (
+        !full &&
+        directories.length &&
+        !directories[0]?.remote &&
+        absoluteLocalPath(path) &&
+        !insideDirectories(path, directories)
+      )
         return externalRead(path, 'read', request.limit, signal, request);
       let target: ReturnType<typeof targetPath>;
       try {
@@ -814,6 +814,7 @@ export function scopedFileTools(
         params.path &&
         !directories[0]?.remote &&
         absoluteLocalPath(params.path) &&
+        !insideDirectories(params.path, directories) &&
         action === 'ls'
       ) {
         const result = await externalRead(params.path, action, pi.DEFAULT_MAX_BYTES, cancellation);
@@ -825,15 +826,10 @@ export function scopedFileTools(
         params.path &&
         !directories[0]?.remote &&
         absoluteLocalPath(params.path) &&
+        !insideDirectories(params.path, directories) &&
         writable
       ) {
-        const project = directories.find(({ name }) => name === '/project');
-        const key = project && relative(project.host, params.path);
-        if (project && key && !isAbsolute(key) && key !== '..' && !key.startsWith(`..${sep}`)) {
-          params = { ...params, path: `/project/${key.replaceAll('\\', '/')}` };
-        } else {
-          return externalChange(owner.id, action, { ...params, path: params.path }, cancellation);
-        }
+        return externalChange(owner.id, action, { ...params, path: params.path }, cancellation);
       }
       let target: ReturnType<typeof targetPath>;
       try {
@@ -845,8 +841,8 @@ export function scopedFileTools(
       const visible = root.external
         ? params.path!
         : key === '.'
-          ? root.name
-          : `${root.name}/${key}`;
+          ? root.host
+          : `${root.host}/${key}`;
       const content = action === 'edit' ? params.newText : params.content;
       if (
         writable &&
@@ -858,7 +854,7 @@ export function scopedFileTools(
       if (!full && writable && (mode === 'approval' || root.remote || action === 'delete')) {
         const executor = root.remote ? targetKey(root.remote) : 'local';
         const parent = posix.dirname(key);
-        const directory = parent === '.' ? root.name : `${root.name}/${parent}`;
+        const directory = parent === '.' ? root.host : `${root.host}/${parent}`;
         const verb = { write: '写入文件', edit: '编辑文件', mkdir: '创建目录', delete: '删除文件' }[
           action
         ];
@@ -902,7 +898,7 @@ export function scopedFileTools(
       if (result.error) return textResult(result.error, true);
       if (writable) return textResult(visible);
       if (action === 'ls') return listResult(result);
-      const prefix = root.external ? root.host.replaceAll('\\', '/').replace(/\/$/, '') : root.name;
+      const prefix = root.external ? root.host.replaceAll('\\', '/').replace(/\/$/, '') : root.host;
       const matches =
         action === 'find'
           ? (result.entries ?? []).map((path) => `${prefix}/${path}`)

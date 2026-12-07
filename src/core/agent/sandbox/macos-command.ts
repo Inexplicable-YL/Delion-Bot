@@ -46,7 +46,7 @@ export function runMacosCommand(directory: string, command: string, signal: Abor
         maxBuffer: 128 * 1024,
       },
       (error, stdout, stderr) => {
-        const output = (`${stdout}${stderr}` || error?.signal || '').replaceAll(directory, '.');
+        const output = `${stdout}${stderr}` || error?.signal || '';
         resolve({
           exitCode: error ? (typeof error.code === 'number' ? error.code : null) : 0,
           output,

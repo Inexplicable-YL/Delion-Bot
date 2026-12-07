@@ -14,7 +14,6 @@ import {
 export type ExecutionMode = PermissionMode;
 
 export interface ScopedDirectory {
-  name: '/privacy' | '/share' | '/project';
   host: string;
   alias?: string;
   remote?: RemoteTarget;
@@ -23,7 +22,6 @@ export interface ScopedDirectory {
 
 export interface LaunchPlan {
   mode: ExecutionMode;
-  piCwd: string;
   hostCwd: string;
 }
 
@@ -41,7 +39,7 @@ export function launchPlan(meta: SessionRow): LaunchPlan {
   const hostCwd = owner.project_id
     ? sessionCwd(owner.project_id, null)
     : chatSessionDirectory(owner.id);
-  return { mode, piCwd: owner.project_id ? '/project' : '/privacy', hostCwd };
+  return { mode, hostCwd };
 }
 
 function covers(parent: string, child: string): boolean {
@@ -61,7 +59,7 @@ export function scopedDirectories(meta: SessionRow): ScopedDirectory[] {
   const owner = ownerRow(meta);
   const { paths, projects } = hostPorts();
   const remote = owner.project_id ? projects.remoteOf(owner.project_id) : null;
-  if (remote) return [{ name: '/project', host: remote.path, remote: remote.target }];
+  if (remote) return [{ host: remote.path, remote: remote.target }];
   mkdirSync(paths.storage(), { recursive: true });
   const storage = realpathSync(paths.storage());
   const application = resolvedPath(paths.applicationCode?.() ?? paths.bundled('scopedfs'));
@@ -77,15 +75,15 @@ export function scopedDirectories(meta: SessionRow): ScopedDirectory[] {
   ].map(resolvedPath);
   if (owner.project_id) {
     const path = sessionCwd(owner.project_id, null);
-    const host = realpathSync(path);
+    const host = realpathSync(path).replaceAll('\\', '/');
     if (blocked.some((path) => covers(path, host) || covers(host, path))) return [];
-    return [{ name: '/project', host, ...(host !== path && { alias: path }) }];
+    return [{ host, ...(host !== path && { alias: path }) }];
   }
   return [
-    { name: '/privacy' as const, path: chatSessionDirectory(owner.id), directory: 'chat-sessions' },
-    { name: '/share' as const, path: chatShareDirectory(owner.id), directory: 'chat-share' },
-  ].map(({ name, path, directory }) => {
-    const host = realpathSync(path);
+    { path: chatSessionDirectory(owner.id), directory: 'chat-sessions' },
+    { path: chatShareDirectory(owner.id), directory: 'chat-share' },
+  ].map(({ path, directory }) => {
+    const host = realpathSync(path).replaceAll('\\', '/');
     if (
       relative(host, join(storage, directory, owner.id)) !== '' ||
       !statSync(host).isDirectory() ||
@@ -93,6 +91,6 @@ export function scopedDirectories(meta: SessionRow): ScopedDirectory[] {
       covers(host, application)
     )
       throw new Error('聊天文件目录不可用');
-    return { name, host, ...(host !== path && { alias: path }) };
+    return { host, ...(host !== path && { alias: path }) };
   });
 }

@@ -14,12 +14,7 @@ import {
   uploadSkillToRemote,
 } from '../../../src/core/remote/context';
 import { CONTEXT_FILE_NAMES } from '../../../src/core/capabilities/context-files';
-import {
-  mirrorCommandText,
-  remoteBackend,
-  remotePath,
-  setContextMirrors,
-} from '../../../src/core/remote/operations';
+import { remoteBackend, remotePath, setContextMirrors } from '../../../src/core/remote/operations';
 import { shellQuote, type RemoteTarget } from '../../../src/core/remote/transport';
 
 const skill = (name: string, description: string, body: string) =>
@@ -112,15 +107,12 @@ describe('远端上下文镜像（真机）', () => {
     );
     expect(remotePath('/etc/hosts')).toBe('/etc/hosts');
 
-    const mirrorFile = join(mirror, 'repo', '.agents', 'skills', 'alpha', 'ref', 'note.txt');
-    expect(mirrorCommandText(`cat ${mirrorFile}`)).toBe(
-      `cat ${remoteDir}/.agents/skills/alpha/ref/note.txt`,
-    );
+    const file = `${remoteDir}/.agents/skills/alpha/ref/note.txt`;
     const chunks: Buffer[] = [];
-    const result = await ops.bash.exec(`cat ${mirrorFile}`, '/', {
+    const result = await ops.bash.exec(`cat ${file}`, '/', {
       onData: (chunk) => chunks.push(chunk),
     });
-    expect(result.exitCode, mirrorCommandText(`cat ${mirrorFile}`)).toBe(0);
+    expect(result.exitCode).toBe(0);
     expect(Buffer.concat(chunks).toString('utf8').trim()).toBe('附属文件');
   }, 240_000);
 

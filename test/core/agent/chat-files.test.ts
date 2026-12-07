@@ -227,7 +227,7 @@ it('Agent 运行期间交错的用户改动与 Agent 改动各自归属', async 
   await beginChatTool(id, actor, {
     toolName: 'write',
     toolCallId: 'w1',
-    input: { path: '/share/report.md' },
+    input: { path: join(chatShareDirectory(id), 'report.md') },
   });
   write(id, 'report.md', 'agent draft');
   userChatWrite([pathOf(id, 'notes.md')], () => write(id, 'notes.md', 'user note'));
@@ -251,7 +251,9 @@ it('子 Agent 的改动记在子会话名下，并随主轮次一起撤销', asy
   write(id, 'other.md', 'user');
 
   await freezeChatTurn(id, id, turnId, new Date().toISOString(), 'completed');
-  expect(await readTurnFileChange(id, turnId, '/share/kept.md')).toMatchObject({
+  expect(
+    await readTurnFileChange(id, turnId, join(chatShareDirectory(id), 'kept.md')),
+  ).toMatchObject({
     before: 'v1',
     after: 'child',
   });

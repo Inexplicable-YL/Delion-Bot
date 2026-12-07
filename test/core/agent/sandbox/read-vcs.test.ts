@@ -6,9 +6,9 @@ import { expect, it } from 'vitest';
 import { runVcsReads, vcsReadCommands } from '../../../../src/core/agent/sandbox/read-vcs';
 
 it('按操作和参数判断 Git、GitHub CLI 是否只读', () => {
-  const root = { name: '/project' as const, host: '/repo' };
+  const root = { host: '/repo' };
   for (const command of [
-    'git -C /project status --short',
+    'git -C /repo status --short',
     'git diff --cached --stat',
     'git log --oneline -10',
     'git status --short && git diff --stat',
@@ -69,7 +69,7 @@ it('按操作和参数判断 Git、GitHub CLI 是否只读', () => {
 
 it('Git 状态和差异读取不会刷新索引或调用过滤器', async () => {
   const host = mkdtempSync(join(tmpdir(), 'delion-read-git-'));
-  const root = { name: '/project' as const, host };
+  const root = { host };
   const git = (...args: string[]) =>
     execFileSync('git', args, { cwd: host, stdio: ['ignore', 'ignore', 'pipe'] });
   try {

@@ -42,9 +42,7 @@ import type {
 import type { CompactionHistoryMessage, LocalCommandReply } from '../../contract';
 import { chatImageToken } from '../../../../core/protocol/chat-input';
 import { isFinalReply } from '../../../../core/protocol/chat-turn';
-import { errorMessage } from '../../../../core/protocol/contract';
 import { IconButton } from '../../../../ui/IconButton';
-import { showToast } from '../../../../ui/Toast';
 import { useMediaQuery } from '../../../../ui/use-media-query';
 import { useNow } from '../../../../ui/use-now';
 import { useChatTabSource } from '../ChatSource';
@@ -552,29 +550,9 @@ export function ChatThread({
   const openFile =
     onOpenSource &&
     ((path: string) => {
-      const key = fileLinkKey(
-        path,
-        chat.cwd,
-        remoteProject ? chat.projectId : null,
-        Boolean(chat.permissionMode && chat.permissionMode !== 'full'),
-      );
+      const key = fileLinkKey(path, chat.cwd, remoteProject ? chat.projectId : null);
       if (openReplyFile && fileSessionId) openReplyFile(key, fileSessionId, chat.projectId);
       else onOpenSource(key);
-    });
-  const sourceSessionId = fileSessionId ?? chat.sessionId;
-  const openUserSource =
-    onOpenSource &&
-    ((key: string) => {
-      if (!sourceSessionId || !/^\/(?:privacy|share|project)(?:\/|$)/.test(key)) {
-        onOpenSource(key);
-        return;
-      }
-      void chatClient
-        .referenceFilePath({ sessionId: sourceSessionId, path: key })
-        .then((path) => openFile?.(path))
-        .catch((cause) =>
-          showToast({ variant: 'error', title: '打开失败', description: errorMessage(cause) }),
-        );
     });
   const scrollRef = useRef<HTMLDivElement>(null);
   const [atBottom, setAtBottom] = useState(true);
@@ -767,7 +745,7 @@ export function ChatThread({
                   skills={skills}
                   key={`${chat.sessionId}:${index}`}
                   message={message}
-                  onOpenSource={openUserSource}
+                  onOpenSource={onOpenSource}
                   onOpenSession={onOpenSession}
                   onEdit={handleEditLast}
                   editable={

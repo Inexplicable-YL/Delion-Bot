@@ -223,8 +223,6 @@ export interface OpenSessionInput {
     input: Record<string, unknown>;
   }) => Promise<string | undefined>;
   afterTool?: (toolCallId: string) => Promise<void>;
-  transformReply?: (text: string) => string;
-  transformModelContext?: (messages: AgentMessage[]) => AgentMessage[];
   fileKey?: (path: string) => string | null;
   projectInstructions?: () => { path: string; content: string }[];
   recoverContext?: (
@@ -348,7 +346,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           permissionApi = api;
           registerPermissions(api, input.customTools, permissions.mode);
         }
-        const { beforeTool, afterTool, transformReply } = input;
+        const { beforeTool, afterTool } = input;
         const readFiles = new Set<string>();
         const fileKey = input.fileKey ?? ((path: string) => toolFilePath(path, input.cwd));
         api.on('session_compact', () => readFiles.clear());
@@ -410,21 +408,6 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             await afterTool?.(toolCallId);
           },
         );
-        if (transformReply)
-          api.on('message_end', ({ message }) =>
-            message.role === 'assistant'
-              ? {
-                  message: {
-                    ...message,
-                    content: message.content.map((block) =>
-                      block.type === 'text'
-                        ? { ...block, text: transformReply(block.text) }
-                        : block,
-                    ),
-                  },
-                }
-              : undefined,
-          );
       },
     ],
     additionalSkillPaths: input.skillPaths,
@@ -576,7 +559,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       return result || undefined;
     };
   }
-  const { transformModelContext, recoverContext, projectInstructions } = input;
+  const { recoverContext, projectInstructions } = input;
   const previous = session.agent.transformContext;
   let recovered: { id: string; sections: Record<string, string | null> } | undefined;
   session.agent.transformContext = async (messages, signal) => {
@@ -616,17 +599,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         },
       },
     ];
-    if (!transformModelContext) return enriched;
-    return transformModelContext(enriched).map((message) => {
-      if (message.role !== 'system' || !message.sections) return message;
-      return {
-        ...message,
-        sections: {
-          ...message.sections,
-          ...('cwd' in message.sections && { cwd: `<cwd>\n${input.cwd}\n</cwd>` }),
-        },
-      };
-    });
+    return enriched;
   };
   return session;
 }

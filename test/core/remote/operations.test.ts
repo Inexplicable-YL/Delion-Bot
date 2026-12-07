@@ -4,11 +4,7 @@ vi.mock('electron', () => ({
   app: { isPackaged: false, getAppPath: () => process.cwd(), getPath: () => process.cwd() },
 }));
 
-import {
-  mirrorCommandText,
-  remotePath,
-  setContextMirrors,
-} from '../../../src/core/remote/operations';
+import { remotePath, setContextMirrors } from '../../../src/core/remote/operations';
 
 describe('remotePath', () => {
   it('还原被 node:path 改写过的远端路径', () => {
@@ -54,21 +50,6 @@ describe('remotePath', () => {
       );
       expect(remotePath(`${mirror}-other/SKILL.md`)).toBe(`${mirror}-other/SKILL.md`);
       expect(remotePath('/srv/Project/读\\我.md')).toBe('/srv/Project/读\\我.md');
-    } finally {
-      setContextMirrors('mac', []);
-    }
-  });
-});
-
-describe('mirrorCommandText', () => {
-  it('Mac 镜像按原样匹配，不改同名异大小写或前缀相似的其他目录', () => {
-    const mirror = '/Users/me/课程\\资料/repo';
-    setContextMirrors('mac', [{ mirror, remote: '/srv/Project' }]);
-    try {
-      expect(mirrorCommandText(`cat '${mirror}/读\\我.md'`)).toBe("cat '/srv/Project/读\\我.md'");
-      expect(mirrorCommandText(`cd '${mirror}' && pwd`)).toBe("cd '/srv/Project' && pwd");
-      const other = `cat '${mirror.toLowerCase()}/SKILL.md' '${mirror}-other/SKILL.md'`;
-      expect(mirrorCommandText(other)).toBe(other);
     } finally {
       setContextMirrors('mac', []);
     }

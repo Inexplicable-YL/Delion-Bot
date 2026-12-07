@@ -17,7 +17,7 @@ import { emit, hostPorts } from '../../ports';
 import * as changes from '../changes';
 import * as chatFiles from '../chat-files';
 import * as projectHistory from '../project-capture';
-import { foreignChatPath, virtualChatText } from '../chat-paths';
+import { foreignChatPath } from '../chat-paths';
 import { agentEnvironment } from '../environment';
 import { chatAttachmentView, releaseChatAttachments } from '../media';
 import { openPiSession } from '../pi';
@@ -125,7 +125,7 @@ async function openLive(id: string): Promise<Live> {
       },
     }),
   };
-  const options = await agentEnvironment().sessionOptions(meta.project_id, plan.piCwd, {
+  const options = await agentEnvironment().sessionOptions(meta.project_id, plan.hostCwd, {
     sessionId: id,
     taskParent: parent,
   });
@@ -148,7 +148,7 @@ async function openLive(id: string): Promise<Live> {
   };
   const { permissions } = options;
   const session = await openPiSession({
-    cwd: plan.piCwd,
+    cwd: plan.hostCwd,
     file: existsSync(meta.file) ? meta.file : undefined,
     selection,
     ...options,
@@ -164,7 +164,7 @@ async function openLive(id: string): Promise<Live> {
     ...(meta.parent_id ? { parentSession: row(meta.parent_id).file } : {}),
     beforeTool: async (call) => {
       if (chatOwner && foreignChatPath(JSON.stringify(call.input), chatOwner))
-        return 'This path belongs to another chat session. Use /privacy or /share for this chat.';
+        return 'This path belongs to another chat session. Use the directories listed for this chat.';
       await live.get(id)?.run?.captured;
       const actor = (chatOwner || projectOwner) && chatActor(id);
       if (actor && chatOwner) await chatFiles.beginChatTool(chatOwner, actor, call);
@@ -174,7 +174,6 @@ async function openLive(id: string): Promise<Live> {
     },
     ...(chatOwner && {
       afterTool: (toolCallId) => chatFiles.endChatTool(id, toolCallId),
-      transformReply: virtualChatText,
     }),
     ...(projectOwner && {
       afterTool: (toolCallId) => projectHistory.endProjectTool(id, toolCallId),

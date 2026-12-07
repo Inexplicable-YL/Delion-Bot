@@ -5,11 +5,7 @@ import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { chatMediaPath, readChatMediaBytes, stageChatMedia } from '../../../core/agent/media';
 import { executionMode } from '../../../core/agent/sandbox/mode';
-import {
-  isVirtualFilePath,
-  readScopedReference,
-  scopedReferencePath,
-} from '../../../core/agent/sandbox/scoped-files';
+import { readScopedReference } from '../../../core/agent/sandbox/scoped-files';
 import { row, sessionCwd } from '../../../core/agent/session/store';
 import { hostPorts } from '../../../core/ports';
 import type { ChatMediaView } from '../../../core/protocol/agent';
@@ -39,12 +35,6 @@ function locateImage(sessionId: string, path: string): ImageFile {
   const meta = row(sessionId);
   const cwd = sessionCwd(meta.project_id, meta.cwd);
   const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
-  if (isVirtualFilePath(path)) {
-    const absolute = scopedReferencePath(meta, path);
-    return remote
-      ? { kind: 'remote', target: remote.target, path: absolute }
-      : { kind: 'local', path: absolute };
-  }
   if (remote) return { kind: 'remote', target: remote.target, path: posix.resolve(cwd, path) };
   return {
     kind: 'local',

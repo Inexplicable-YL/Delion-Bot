@@ -127,7 +127,7 @@ const apiReadPath =
 
 function gitRead(args: string[], root: ScopedDirectory) {
   if (args[0] === '--no-pager') args.shift();
-  if (args[0] === '-C' && ['.', root.name, root.host].includes(args[1] ?? '')) args.splice(0, 2);
+  if (args[0] === '-C' && ['.', root.host].includes(args[1] ?? '')) args.splice(0, 2);
   if (args[0] === '--no-pager') args.shift();
   const [command, ...options] = args;
   if ((command === '--version' || command === 'remote') && !options.length)

@@ -165,32 +165,37 @@ it('最后一个回复的改动卡片默认展开', async () => {
 
 it('普通聊天显示共享目录内的相对路径，审阅和打开使用原路径', async () => {
   const turn = turnFixture({
-    files: ['/share/report.md', '/share/notes/draft.md'].map((path) => ({
-      path,
-      status: 'modified',
-      beforeBytes: 1,
-      afterBytes: 2,
-      textDiff: true,
-    })),
+    files: ['/data/chat-share/session/report.md', '/data/chat-share/session/notes/draft.md'].map(
+      (path) => ({
+        path,
+        status: 'modified',
+        beforeBytes: 1,
+        afterBytes: 2,
+        textDiff: true,
+      }),
+    ),
   });
   api['agent:read-turn-changes'].mockResolvedValue(turn);
   await renderCard(sessionId, turn.turnId);
   await act(async () => host.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click());
 
   const [rootFile, nestedFile] = host.querySelectorAll('li');
-  expect(rootFile!.querySelector('[title="report.md"]')).toBeTruthy();
-  expect(nestedFile!.querySelector('[title="notes/draft.md"]')).toBeTruthy();
-  expect(rootFile!.textContent).not.toContain('/share');
-  expect(nestedFile!.textContent).not.toContain('/share');
+  expect(rootFile!.querySelector('[title="/data/chat-share/session/report.md"]')).toBeTruthy();
+  expect(
+    nestedFile!.querySelector('[title="/data/chat-share/session/notes/draft.md"]'),
+  ).toBeTruthy();
   expect(nestedFile!.textContent).toContain('notes');
 
   await act(async () => rootFile!.querySelector('button')!.click());
   expect(workbench.open).toHaveBeenCalledWith(
-    `review:${sessionId}:${turn.turnId}:/share/report.md`,
+    `review:${sessionId}:${turn.turnId}:/data/chat-share/session/report.md`,
     { aside: true },
   );
   await act(async () =>
     nestedFile!.querySelector<HTMLButtonElement>('[title="在 Delion Bot 中打开"]')!.click(),
   );
-  expect(api['chat:locateFile']).toHaveBeenCalledWith({ sessionId, path: '/share/notes/draft.md' });
+  expect(api['chat:locateFile']).toHaveBeenCalledWith({
+    sessionId,
+    path: '/data/chat-share/session/notes/draft.md',
+  });
 });

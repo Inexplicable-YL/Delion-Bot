@@ -82,7 +82,7 @@ beforeEach(() => {
 });
 
 describe('远程会话环境', () => {
-  it('远程完全访问使用统一命令和项目虚拟路径', async () => {
+  it('远程完全访问使用统一命令和项目真实路径', async () => {
     const options = await agentEnvironment().sessionOptions('p-remote', '/root/proj', {
       sessionId: 'remote-chat',
     });
@@ -106,8 +106,8 @@ describe('远程会话环境', () => {
       ].sort(),
     );
     const prompt = options.permissions!.prompt('full', new Set(names(options.customTools)));
-    expect(prompt).toContain('Virtual working directory: /project');
-    expect(prompt).not.toContain('/root/proj');
+    expect(prompt).toContain('Working directory: /root/proj');
+    expect(prompt).toContain('/root/proj');
   });
 
   it('远程完全访问沿用用户的联网能力开关', async () => {
@@ -122,15 +122,15 @@ describe('远程会话环境', () => {
       sessionId: 'remote-chat',
     });
     const prompt = options.permissions!.prompt('full', new Set(names(options.customTools)));
-    expect(prompt).toContain('<project_instructions path="/project/AGENTS.md">');
+    expect(prompt).toContain('<project_instructions path="/root/proj/AGENTS.md">');
     expect(prompt).toContain('暗号：菠萝');
   });
 });
 
 describe('本地会话环境', () => {
-  it('本地完全访问在虚拟项目根中使用文件工具和 Delion 命令', async () => {
+  it('本地完全访问在真实项目目录中使用文件工具和 Delion 命令', async () => {
     state.remote = false;
-    const options = await agentEnvironment().sessionOptions('p-local', '/project', {
+    const options = await agentEnvironment().sessionOptions('p-local', localProject, {
       sessionId: 'local-chat',
     });
     expect(names(options.customTools)).toEqual(
@@ -144,7 +144,7 @@ describe('本地会话环境', () => {
       ]),
     );
     const prompt = options.permissions!.prompt('full', new Set(names(options.customTools)));
-    expect(prompt).toContain('Virtual working directory: /project');
-    expect(prompt).not.toContain(localProject);
+    expect(prompt).toContain(`Working directory: ${localProject.replaceAll('\\', '/')}`);
+    expect(prompt).toContain(localProject.replaceAll('\\', '/'));
   });
 });

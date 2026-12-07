@@ -63,7 +63,7 @@ it('gathers shared files, uploads and reply images from active casual chats only
   manager.appendMessage({ role: 'user', content: '画个图', timestamp: Date.now() });
   manager.appendMessage(
     reply(
-      '![趋势](/privacy/chart.png) ![封面](/share/cover.png) ![网图](https://example.com/a.png) ![丢失](/privacy/missing.png)',
+      `![趋势](${join(privacy, 'chart.png')}) ![封面](${join(share, 'cover.png')}) ![网图](https://example.com/a.png) ![丢失](${join(privacy, 'missing.png')})`,
     ),
   );
   db.prepare('UPDATE sessions SET file=? WHERE id=?').run(manager.getSessionFile(), chat);

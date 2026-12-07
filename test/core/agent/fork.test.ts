@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -34,7 +34,12 @@ import { reply, startMockModel, stopMockModel } from '../mock-model';
 
 import { forkSession, newSession, openSession } from '../../../src/core/agent/session/commands';
 import { askSession, shutdownSessions } from '../../../src/core/agent/session/run';
-import { preloadPi } from '../../../src/core/agent/session/store';
+import {
+  preloadPi,
+  chatShareDirectory,
+  chatSessionDirectory,
+  row,
+} from '../../../src/core/agent/session/store';
 
 const ask = (id: string, text: string) =>
   askSession(id, { text, attachments: [], context: [], comments: [] });
@@ -98,4 +103,29 @@ it('从中间一条回复分支：新会话只含到那里为止的历史，原�
     'forked answer',
   ]);
   expect(readFileSync(sourceRow.file, 'utf8')).not.toContain('forked answer');
+});
+
+it('rebases fork history after copying files and keeps missing paths unchanged', async () => {
+  const source = (await newSession(null)).sessionId!;
+  const report = join(chatShareDirectory(source), 'report file.txt');
+  const scratch = join(chatSessionDirectory(source), 'scratch.txt');
+  const missing = join(chatShareDirectory(source), 'missing.txt');
+  writeFileSync(report, 'report');
+  writeFileSync(scratch, 'scratch');
+  server.enqueue(reply(`[report](${report}), missing ${missing}`));
+  const asked = await ask(source, JSON.stringify({ file: report, scratch, missing }));
+  const original = readFileSync(row(source).file, 'utf8');
+  const forked = await forkSession(source, asked.messages.at(-1)!.entryId!);
+  const target = forked.sessionId!;
+  const copiedReport = join(chatShareDirectory(target), 'report file.txt');
+  const copiedScratch = join(chatSessionDirectory(target), 'scratch.txt');
+  expect(readFileSync(copiedReport, 'utf8')).toBe('report');
+  expect(readFileSync(copiedScratch, 'utf8')).toBe('scratch');
+  expect(JSON.parse(forked.messages[0]!.content)).toEqual({
+    file: copiedReport,
+    scratch: copiedScratch,
+    missing,
+  });
+  expect(forked.messages[1]!.content).toBe(`[report](${copiedReport}), missing ${missing}`);
+  expect(readFileSync(row(source).file, 'utf8')).toBe(original);
 });

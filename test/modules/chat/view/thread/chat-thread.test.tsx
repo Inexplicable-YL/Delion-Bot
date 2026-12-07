@@ -4,7 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { WorkspaceChat } from '../../../../../src/core/protocol/agent';
-import { chatClient } from '../../../../../src/modules/chat/view/client';
 import { ChatThread } from '../../../../../src/modules/chat/view/thread/ChatThread';
 import { ReplyTrace } from '../../../../../src/modules/chat/view/thread/ToolTimeline';
 import { commentRange } from '../../../../../src/modules/chat/view/reply/ReplyComment';
@@ -64,10 +63,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it('打开消息引用时先解析虚拟路径', async () => {
-  const path = '/share/report.md';
-  const resolved = 'C:\\chat-share\\test-session\\report.md';
-  const resolve = vi.spyOn(chatClient, 'referenceFilePath').mockResolvedValue(resolved);
+it('打开消息引用时先解析真实路径', async () => {
+  const path = '/data/chat-share/test-session/report.md';
   const open = vi.fn();
   await act(async () =>
     root.render(
@@ -82,8 +79,7 @@ it('打开消息引用时先解析虚拟路径', async () => {
     ),
   );
   await act(async () => host.querySelector<HTMLButtonElement>(`button[title="${path}"]`)!.click());
-  expect(resolve).toHaveBeenCalledWith({ path, sessionId: chat.sessionId });
-  expect(open).toHaveBeenCalledWith(resolved);
+  expect(open).toHaveBeenCalledWith(path);
 });
 
 it('对话过程显示实际命令并隐藏内部命令工具名', async () => {

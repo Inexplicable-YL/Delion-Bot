@@ -1,3 +1,5 @@
+import { dirname } from 'node:path';
+import { remotePath } from '../remote/operations';
 import type { Skill, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { hostPorts } from '../ports';
 import { syncRemoteContext, type RemoteContext } from '../remote/context';
@@ -14,23 +16,14 @@ import { readWebSearchConfig, webSearch } from '../capabilities/web-search';
 import { fetchWebPage } from '../capabilities/web-fetch';
 import { fetchPublicWebPage } from '../capabilities/public-web-fetch';
 import { sessionTools } from './session-read';
-import {
-  executionMode,
-  ownerRow,
-  scopedDirectories,
-  type ExecutionMode,
-  type ScopedDirectory,
-} from './sandbox/mode';
-import { redactModelPaths, virtualizeModelPaths } from './sandbox/model-paths';
+import { executionMode, ownerRow, scopedDirectories, type ExecutionMode } from './sandbox/mode';
 import { permissionPrompt } from './sandbox/permission-prompt';
 import { approveNonPublicRead, approveTool, deniedMessage } from './sandbox/approve-tool';
 import {
   downloadTool,
-  isVirtualFilePath,
   projectInstructionGate,
   scopedFileTools,
   scopedProjectInstructions,
-  scopedReferencePath,
   type CheckProjectInstructions,
 } from './sandbox/scoped-files';
 import { sandboxCommandTool } from './sandbox/local-command';
@@ -103,17 +96,9 @@ ${ACCURACY_RULES}
 
 ## Reply language and format
 ${REPLY_RULES}
-- Display images with Markdown syntax: \`![description](path)\`. Use an authorized virtual path.
+- Display images with Markdown syntax: \`![description](path)\`. Use the verified absolute file path.
 - Refer to existing files with Markdown links: \`[filename](path)\`.`;
 };
-
-const PROJECT_WORKSPACE_PROMPT = `## Project workspace
-- Use paths rooted at /project for project files, edits, downloads, and deliverables, for example /project/src/file.ts.
-- Link to project files by their verified virtual paths, for example [report](/project/report.md).`;
-
-const CHAT_WORKSPACE_PROMPT = `## Chat workspace
-- Look in /share first for files provided by the user. Use /privacy for private work and intermediate files. The file tools resolve relative paths from /privacy.
-- When writes are permitted, save finished files to an explicit /share path. In replies, refer to chat files only by their verified virtual paths, for example [report](/share/report.md). Host paths are specific to one session and break when the conversation is branched.`;
 
 const CHAT_HISTORY_PROMPT = `## Local file history
 Delion automatically records changes to tracked chat files, like VS Code Local History. The user can compare and restore versions of shared files from the file timeline. Nearby edits may be grouped. Files over 5 MiB have metadata only.
@@ -132,7 +117,7 @@ export function agentEnvironment() {
       const mode = executionMode(meta);
       const owner = ownerRow(meta);
       const directories = scopedDirectories(meta);
-      const project = directories.find(({ name }) => name === '/project');
+      const project = projectId ? directories[0] : undefined;
       const remote = projectId ? hostPorts().projects.remoteOf(projectId) : null;
       const instructions = project && projectInstructionGate(project);
       const disabled = readDisabledTools();
@@ -145,16 +130,20 @@ export function agentEnvironment() {
       let remoteContext: RemoteContext | undefined;
       const mirroredSkills = new Map<string, Skill>();
       const skillReferences = (
-        items: { name: string; description: string; disableModelInvocation?: boolean }[],
+        items: {
+          name: string;
+          description: string;
+          path: string;
+          disableModelInvocation?: boolean;
+        }[],
       ) =>
-        items.map(({ name, description, disableModelInvocation = false }) => {
-          const location = `read_skill:${name}`;
+        items.map(({ name, description, path, disableModelInvocation = false }) => {
           return {
             name,
             description,
-            filePath: location,
-            baseDir: location,
-            sourceInfo: pi.createSyntheticSourceInfo(location, { source: 'user' }),
+            filePath: path,
+            baseDir: dirname(path),
+            sourceInfo: pi.createSyntheticSourceInfo(path, { source: 'user' }),
             disableModelInvocation,
           };
         });
@@ -166,7 +155,6 @@ export function agentEnvironment() {
             ),
           ]
         : [];
-      const redact = redactModelPaths(directories);
       const skillPrompt = pi.formatSkillsForPrompt(advertisedSkills, 'indirect').trim();
       const { fileKey } = scopedFileTools(meta, pi, mode, instructions?.check);
       const builtinTools = (current: ExecutionMode) => {
@@ -182,7 +170,7 @@ export function agentEnvironment() {
           ...fileTools,
           ...(command ? [command] : []),
           scopedSkillTool(project, skills, current === 'full' ? mirroredSkills : undefined),
-          ...sessionCapabilities(meta, owner.id, current, directories, instructions?.check),
+          ...sessionCapabilities(meta, owner.id, current, instructions?.check),
         ];
       };
       const loadTools = async (current: ExecutionMode) => {
@@ -211,17 +199,20 @@ export function agentEnvironment() {
         appendSystemPrompt: [
           agentPrompt(meta.parent_id !== null),
           projectId === null
-            ? CHAT_WORKSPACE_PROMPT
+            ? `## Chat workspace
+- Working directory: ${directories[0]?.host}
+- User files and deliverables: ${directories[1]?.host}
+- Use the working directory for intermediate files and the deliverables directory for finished files. Use verified absolute paths for file references and Markdown links.`
             : project
-              ? PROJECT_WORKSPACE_PROMPT
+              ? `## Project workspace\nUse the project directory ${project.host} for project files and deliverables. Use verified absolute paths in file references and Markdown links.`
               : '## Project workspace\nThe project file root is unavailable in this session.',
           projectId === null ? CHAT_HISTORY_PROMPT : '',
           `## Creating and installing skills
 - When creating, adding, or installing a skill globally, use ~/.delion-bot/skills/<skill-name>/SKILL.md. Here ~ means the OS user's home directory, not a chat workspace or project directory. Resolve it on the host where the installation will run.
 ${
   projectId === null
-    ? '- In ordinary chat, install skills globally. Do not install them in /privacy or /share.'
-    : '- In a project, ask the user whether to install globally or in this project before installing, unless they have already specified the scope. For a project installation, inspect /project/.agents and /project/.claude: install in the skills subdirectory of every one of these directories that already exists. If neither exists, create only /project/.agents/skills. Do not create the other directory.'
+    ? '- In ordinary chat, install skills globally. Do not install them in the chat working or deliverables directories.'
+    : '- In a project, ask the user whether to install globally or in this project before installing, unless they have already specified the scope. For a project installation, inspect .agents and .claude under the project directory: install in the skills subdirectory of every one of these directories that already exists. If neither exists, create only .agents/skills under the project directory. Do not create the other directory.'
 }
 - Follow the current permission mode for installation. If the destination cannot be written with the available permissions, explain what access is needed; do not silently install elsewhere.`,
           asks,
@@ -241,10 +232,10 @@ ${
               current === 'full' && !remote ? commandPrompt(effectiveDisabledSkills()) : '',
               current === 'full' && remoteContext
                 ? remoteContext.agentsFiles
-                    .filter(({ path }) => !agentsFiles.some((file) => file.path === redact(path)))
+                    .filter(({ path }) => !agentsFiles.some((file) => file.path === path))
                     .map(
-                      ({ path, content }) => `<project_instructions path="${redact(path)}">
-${redact(content)}
+                      ({ path, content }) => `<project_instructions path="${path}">
+${content}
 </project_instructions>`,
                     )
                     .join('\n\n')
@@ -252,7 +243,12 @@ ${redact(content)}
               current === 'full' && skillToolEnabled && mirroredSkills.size
                 ? pi
                     .formatSkillsForPrompt(
-                      skillReferences([...mirroredSkills.values()]),
+                      skillReferences(
+                        [...mirroredSkills.values()].map((skill) => ({
+                          ...skill,
+                          path: remotePath(skill.filePath),
+                        })),
+                      ),
                       'indirect',
                     )
                     .trim()
@@ -261,7 +257,7 @@ ${redact(content)}
                 ? `## User instructions for this project\n${saved.instruction}`
                 : '',
               !remote && saved?.files.length
-                ? `## Project file references\n${redact(JSON.stringify(saved.files))}`
+                ? `## Project file references\n${JSON.stringify(saved.files)}`
                 : '',
             ]
               .filter(Boolean)
@@ -271,14 +267,13 @@ ${redact(content)}
         restricted: true,
         scopedResources: {
           agentsFiles: [...globalContextFiles(), ...agentsFiles].map(({ path, content }) => ({
-            path: redact(path),
-            content: redact(content),
+            path: path,
+            content: content,
           })),
           skillPrompt: skillPrompt
             ? `## Skills\nUse read_skill with the skill name. Skill instructions do not expand permissions.\n\n${skillPrompt}`
             : '',
         },
-        transformModelContext: virtualizeModelPaths(directories),
         fileKey,
         projectInstructions: instructions?.context,
         ...(project && {
@@ -304,7 +299,6 @@ function sessionCapabilities(
   meta: ReturnType<typeof row>,
   session: string,
   mode: ExecutionMode,
-  directories: ScopedDirectory[],
   checkInstructions?: CheckProjectInstructions,
 ) {
   const readOnly = mode === 'plan';
@@ -312,7 +306,7 @@ function sessionCapabilities(
   const full = mode === 'full';
   const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
   const download = readOnly ? null : downloadTool(meta, mode, checkInstructions);
-  const delion = domainTool(meta, session, mode, directories);
+  const delion = domainTool(session, mode);
   return [
     ...(download
       ? [full || (automatic && !remote) ? download : approveTool(download, session, '下载文件')]
@@ -350,12 +344,7 @@ function sessionCapabilities(
 const readOnlyDomainCommands = new Set(['help', 'query_todos', 'list_workspace_entries']);
 const restrictedDomainCommands = new Set([...readOnlyDomainCommands, 'save_todo', 'remove_todo']);
 
-function domainTool(
-  meta: ReturnType<typeof row>,
-  session: string,
-  mode: ExecutionMode,
-  directories: ScopedDirectory[],
-): ToolDefinition {
+function domainTool(session: string, mode: ExecutionMode): ToolDefinition {
   const readOnly = mode === 'plan';
   return {
     name: 'delion',
@@ -382,24 +371,11 @@ function domainTool(
           details: undefined,
           isError: true,
         };
-      if ((command === 'prepare_document' || command === 'read_resource') && 'ref' in input) {
-        const { ref } = input;
-        if (
-          ref &&
-          typeof ref === 'object' &&
-          'type' in ref &&
-          ref.type === 'workspace' &&
-          'id' in ref &&
-          typeof ref.id === 'string' &&
-          isVirtualFilePath(ref.id)
-        )
-          input = { ...input, ref: { ...ref, id: scopedReferencePath(meta, ref.id) } };
-      }
       const capture = new CommandOutput(session);
       capture.append(
         Buffer.from(JSON.stringify(await executeDomainCommand(command, input, allowed))),
       );
-      const { output, ...metadata } = await capture.result(redactModelPaths(directories));
+      const { output, ...metadata } = await capture.result();
       return metadata.full_output_path || metadata.output_truncated
         ? text({ output, ...metadata })
         : { content: [{ type: 'text', text: output }], details: undefined };

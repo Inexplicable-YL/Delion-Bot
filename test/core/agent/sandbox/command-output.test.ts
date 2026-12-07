@@ -19,16 +19,16 @@ it('saves complete and incomplete captures and skips persistence past the captur
     const second = Buffer.from('middle\n'.repeat(18_000));
     const last = Buffer.from('last\n');
     for (const chunk of [first, second, last]) complete.append(chunk);
-    const result = await complete.result((text) => text.replaceAll('/host/chat', '/privacy'));
+    const result = await complete.result();
     expect(result.output.trimEnd().endsWith(last.toString().trimEnd())).toBe(true);
     expect(result.full_output_path).toBeDefined();
     expect(await readFile(join(directory, basename(result.full_output_path!)), 'utf8')).toBe(
-      `/privacy\n${second}${last}`,
+      `/host/chat\n${second}${last}`,
     );
 
     const incompleteCapture = new CommandOutput(partialSession);
     for (const chunk of [first, second]) incompleteCapture.append(chunk);
-    const incomplete = await incompleteCapture.result((text) => text, false);
+    const incomplete = await incompleteCapture.result(false);
     expect(incomplete.output_truncated).toBe(true);
     expect(incomplete.output_notice).toContain('incomplete');
     expect(incomplete.full_output_path).toBeDefined();
@@ -37,7 +37,7 @@ it('saves complete and incomplete captures and skips persistence past the captur
     const oversized = new CommandOutput(session);
     oversized.append(Buffer.alloc(maxCommandOutputBytes));
     oversized.append(last);
-    const truncated = await oversized.result((text) => text);
+    const truncated = await oversized.result();
     expect(truncated.output.trimEnd().endsWith(last.toString().trimEnd())).toBe(true);
     expect(truncated.output_truncated).toBe(true);
     expect(truncated.output_notice).toContain('capture limit');

@@ -95,7 +95,9 @@ it('运行中发送的消息插进本轮：当前回复结束后送达模型，�
   const [asked, inserted] = userTurns(id);
   expect(inserted!.turnId).toBe(asked!.turnId);
   expect(lastRequest()).toContain('顺便做 B');
-  expect(lastRequest()).toContain('/privacy/uploads/note.txt');
+  expect(lastRequest()).toContain(
+    JSON.stringify(join(openSession(id).cwd!, 'uploads', 'note.txt')).slice(1, -1),
+  );
   expect(lastRequest()).not.toContain('附件内容');
   expect(openSession(id).queued).toEqual([]);
   expect(() => readChatAttachment(note.id)).toThrow();

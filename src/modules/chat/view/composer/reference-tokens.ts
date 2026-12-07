@@ -93,27 +93,7 @@ export function sourceReferences(sources: { key: string }[]): ChatReference[] {
   });
 }
 
-function virtualLink(path: string): string | null {
-  const normalized = path.replaceAll('\\', '/').replace(/^\.\//, '');
-  const name = ['privacy', 'share'].find(
-    (root) =>
-      normalized === root ||
-      normalized === `/${root}` ||
-      normalized.startsWith(`${root}/`) ||
-      normalized.startsWith(`/${root}/`),
-  );
-  if (!name) return null;
-  return normalized.startsWith('/') ? normalized : `/${normalized}`;
-}
-
-export function fileLinkKey(
-  path: string,
-  cwd: string | null,
-  remoteProjectId: string | null,
-  restricted = false,
-) {
-  const virtual = restricted ? virtualLink(path) : null;
-  if (virtual) return remoteProjectId ? `${remoteProjectId}:${virtual}` : virtual;
+export function fileLinkKey(path: string, cwd: string | null, remoteProjectId: string | null) {
   const absolute =
     !cwd || /^(?:[a-z]:[\\/]|[\\/])/i.test(path)
       ? path

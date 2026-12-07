@@ -161,7 +161,7 @@ it('完全访问在宿主明确确认后才生效', async () => {
   expect((await revoked).permissionMode).toBe('approval');
 });
 
-it('受限模型收到虚拟目录，现有消息中的宿主路径也会被替换', async () => {
+it('受限模型收到真实目录，现有消息中的宿主路径保持不变', async () => {
   const id = (await newSession(null)).sessionId!;
   await setSessionPermissionMode(id, 'auto-approval');
   const privacy = chatSessionDirectory(id);
@@ -177,13 +177,12 @@ it('受限模型收到虚拟目录，现有消息中的宿主路径也会被替�
     const context = JSON.stringify(requests.at(-1)?.body);
     const request = requests.at(-1)!.body as { messages: { role: string; content: string }[] };
     expect(request.messages[0]?.content).not.toContain(DEFAULT_PROMPT);
-    expect(context).toContain('/privacy');
-    expect(context).toContain('/share');
-    expect(context).not.toContain('/project');
+    expect(context).toContain(`${chatSessionDirectory(id).replaceAll('\\', '/')}`);
+    expect(context).toContain(`${chatShareDirectory(id).replaceAll('\\', '/')}`);
+    expect(context).not.toContain(`${join(root, 'project').replaceAll('\\', '/')}`);
     expect(context).toContain('Mode: automatic approval');
-    expect(context).not.toContain(JSON.stringify(privacy).slice(1, -1));
-    expect(context).not.toContain(JSON.stringify(share).slice(1, -1));
-    expect(context).not.toMatch(/[a-z]:\/privacy/i);
+    expect(context).toContain(JSON.stringify(privacy).slice(1, -1));
+    expect(context).toContain(JSON.stringify(share).slice(1, -1));
     expect(context).not.toContain('Pi documentation');
     expect(context).not.toContain('"name":"bash"');
   } finally {
@@ -209,7 +208,7 @@ it('聊天移入项目后使用项目提示，并追加当前项目的权限说�
   };
   const system = JSON.stringify(request.messages.filter(({ role }) => role === 'system'));
   expect(system).toContain('## Project workspace');
-  expect(system).toContain('/project/report.md');
+  expect(system).toContain(join(root, 'project').replaceAll('\\', '/'));
   expect(system).not.toMatch(/\/(share|privacy)\b/);
   const permission = JSON.stringify(
     request.messages.findLast(({ content }) =>
@@ -217,7 +216,7 @@ it('聊天移入项目后使用项目提示，并追加当前项目的权限说�
     ),
   );
   expect(permission).toContain('Mode: automatic approval');
-  expect(permission).toContain('Virtual working directory: /project');
+  expect(permission).toContain(`Working directory: ${join(root, 'project').replaceAll('\\', '/')}`);
   expect(permission).not.toMatch(/\/(share|privacy)\b/);
   expect(JSON.stringify(request.tools)).not.toMatch(/\/(share|privacy)\b/);
 });
@@ -266,7 +265,10 @@ it('运行中和回合间切换权限时更新模式指令，并维持对话和�
         index: 0,
         id: 'pending-write',
         name: 'write',
-        arguments: JSON.stringify({ path: '/share/pending.txt', content: 'pending' }),
+        arguments: JSON.stringify({
+          path: `${chatShareDirectory(id).replaceAll('\\', '/')}/pending.txt`,
+          content: 'pending',
+        }),
       }),
       mockFrames.finishFrame('tool_calls'),
     ],
@@ -323,7 +325,10 @@ it.each(['subagent', 'sidechat'] as const)(
           index: 0,
           id: `${kind}-write`,
           name: 'write',
-          arguments: JSON.stringify({ path: `/share/${target}`, content: 'blocked' }),
+          arguments: JSON.stringify({
+            path: `${chatShareDirectory(id).replaceAll('\\', '/')}/${target}`,
+            content: 'blocked',
+          }),
         }),
         mockFrames.finishFrame('tool_calls'),
       ],
@@ -395,7 +400,10 @@ it.each([
         index: 0,
         id: 'archive-write',
         name: 'write',
-        arguments: JSON.stringify({ path: '/share/archived.txt', content: 'pending' }),
+        arguments: JSON.stringify({
+          path: `${chatShareDirectory(id).replaceAll('\\', '/')}/archived.txt`,
+          content: 'pending',
+        }),
       }),
       mockFrames.finishFrame('tool_calls'),
     ],
@@ -437,7 +445,10 @@ it('计划批准从下一步进入自动批准，同批写入仍被拒绝，删�
         index: 1,
         id: 'premature',
         name: 'write',
-        arguments: JSON.stringify({ path: '/share/premature.txt', content: 'blocked' }),
+        arguments: JSON.stringify({
+          path: `${chatShareDirectory(id).replaceAll('\\', '/')}/premature.txt`,
+          content: 'blocked',
+        }),
       }),
       mockFrames.finishFrame('tool_calls'),
     ],
@@ -449,7 +460,10 @@ it('计划批准从下一步进入自动批准，同批写入仍被拒绝，删�
         index: 0,
         id: 'approved-step',
         name: 'write',
-        arguments: JSON.stringify({ path: '/share/approved.txt', content: 'done' }),
+        arguments: JSON.stringify({
+          path: `${chatShareDirectory(id).replaceAll('\\', '/')}/approved.txt`,
+          content: 'done',
+        }),
       }),
       mockFrames.finishFrame('tool_calls'),
     ],
@@ -461,7 +475,9 @@ it('计划批准从下一步进入自动批准，同批写入仍被拒绝，删�
         index: 0,
         id: 'delete-step',
         name: 'delete',
-        arguments: JSON.stringify({ path: '/share/approved.txt' }),
+        arguments: JSON.stringify({
+          path: `${chatShareDirectory(id).replaceAll('\\', '/')}/approved.txt`,
+        }),
       }),
       mockFrames.finishFrame('tool_calls'),
     ],

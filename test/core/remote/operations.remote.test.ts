@@ -116,11 +116,11 @@ describe('远程工具（真机）', () => {
   });
 
   it('grep 通过文件代理搜索远端项目', async () => {
-    const directories = [{ name: '/project' as const, host: root, remote: target }];
+    const directories = [{ host: root, remote: target }];
     const inspect = (pattern: string) =>
       inspectCommandPath(
         directories,
-        '/project',
+        root,
         { action: 'grep', pattern },
         AbortSignal.timeout(10_000),
       );

@@ -132,11 +132,7 @@ function commandWords(command: string, shell: Shell, operators?: ('&&' | '|')[])
   return segments;
 }
 
-export function readOnlyCommand(
-  command: string,
-  shell: Shell,
-  virtualRoots: readonly string[],
-): boolean {
+export function readOnlyCommand(command: string, shell: Shell, roots: readonly string[]): boolean {
   if (/\r/.test(command) || (shell === 'cmd' && /[\n^!]/.test(command))) return false;
   const segments = commandWords(command, shell);
   const { readOnly, discardedOutput, absolutePath } = shells[shell];
@@ -159,7 +155,7 @@ export function readOnlyCommand(
             !text.includes('..') &&
             !(text.startsWith('-') && /[\\/]/.test(text)) &&
             (!absolutePath.test(text) ||
-              virtualRoots.some(
+              roots.some(
                 (root) =>
                   text === root || text.startsWith(`${root}/`) || text.startsWith(`${root}\\`),
               )),

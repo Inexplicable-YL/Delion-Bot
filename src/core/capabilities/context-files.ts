@@ -18,7 +18,7 @@ export function globalContextFiles(): { path: string; content: string }[] {
     try {
       if (!statSync(path).isFile()) continue;
       const content = readFileSync(path, 'utf8').replace(/^\uFEFF/, '');
-      return content.trim() ? [{ path: `~/.agents/${name}`, content }] : [];
+      return content.trim() ? [{ path, content }] : [];
     } catch (error) {
       console.warn(`[agent] 无法读取全局指令 ${path}`, error);
     }

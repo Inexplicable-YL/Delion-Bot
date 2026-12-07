@@ -261,11 +261,15 @@ it('真实 ask 生命周期冻结文件变化并将 turnId 持久化到消息元
   expect(turns[0]).toMatchObject({
     state: 'complete',
     runStatus: 'completed',
-    files: [{ path: '/share/output.txt', status: 'modified' }],
+    files: [{ path: join(shareOf(chat.cwd!), 'output.txt'), status: 'modified' }],
   });
   expect(response.messages[0]?.turnId).toBe(turns[0]!.turnId);
   expect(
-    await readSessionTurnFileChange(chat.sessionId!, turns[0]!.turnId, '/share/output.txt'),
+    await readSessionTurnFileChange(
+      chat.sessionId!,
+      turns[0]!.turnId,
+      join(shareOf(chat.cwd!), 'output.txt'),
+    ),
   ).toMatchObject({ before: 'before', after: 'after' });
 });
 
@@ -281,7 +285,10 @@ it('prompt 失败仍冻结此前的文件修改，不吞掉原始错误', async 
     askSession(chat.sessionId!, { text: '尝试', attachments: [], context: [], comments: [] }),
   ).rejects.toThrow('model failed');
   expect(await listSessionTurnChanges(chat.sessionId!)).toMatchObject([
-    { runStatus: 'failed', files: [{ path: '/share/partial.txt', status: 'added' }] },
+    {
+      runStatus: 'failed',
+      files: [{ path: join(shareOf(chat.cwd!), 'partial.txt'), status: 'added' }],
+    },
   ]);
 });
 
@@ -320,7 +327,9 @@ it.each(['toolUse', 'aborted', 'error'] as const)(
     expect(await listSessionTurnChanges(id)).toMatchObject([
       { turnId: first!.turnId, startedAt: first!.startedAt },
     ]);
-    expect(await readSessionTurnFileChange(id, first!.turnId, '/share/output.txt')).toMatchObject({
+    expect(
+      await readSessionTurnFileChange(id, first!.turnId, join(shareOf(chat.cwd!), 'output.txt')),
+    ).toMatchObject({
       before: 'original',
       after: 'final',
     });
@@ -343,7 +352,7 @@ it('用户停止仍冻结已产生的文件，并在删除会话时清理快照'
   const [turn] = await listSessionTurnChanges(chat.sessionId!);
   expect(turn).toMatchObject({
     runStatus: 'stopped',
-    files: [{ path: '/share/stopped.txt', status: 'added' }],
+    files: [{ path: join(shareOf(chat.cwd!), 'stopped.txt'), status: 'added' }],
   });
   await deleteSession(chat.sessionId!);
   expect(existsSync(join(state.root, 'chat-changes', chat.sessionId!))).toBe(false);
@@ -414,7 +423,7 @@ it('模型请求不等目录快照，工具执行前才等它拍完', async () =
   expect(await listSessionTurnChanges(chat.sessionId!)).toMatchObject([{ state: 'complete' }]);
 });
 
-it('普通聊天的附件存入 /privacy/uploads，以引用发给模型而不内联内容', async () => {
+it('普通聊天的附件存入 会话工作目录的 uploads，以引用发给模型而不内联内容', async () => {
   state.configured = true;
   const bytes = Buffer.from([80, 75, 3, 4, 255, 0]);
   const document = stageChatMedia('汇报.pptx', bytes);
@@ -426,7 +435,9 @@ it('普通聊天的附件存入 /privacy/uploads，以引用发给模型而不�
     context: [],
     comments: [],
   });
-  expect(state.prompts[0]).toContain('- /privacy/uploads/汇报.pptx\n- /privacy/uploads/notes.txt');
+  expect(state.prompts[0]).toContain(
+    `- ${join(chat.cwd!, 'uploads', '汇报.pptx')}\n- ${join(chat.cwd!, 'uploads', 'notes.txt')}`,
+  );
   expect(state.prompts[0]).toContain('document-reading skill');
   expect(state.prompts[0]).not.toContain('附件正文');
   expect(state.prompts[0]).not.toContain(bytes.toString('utf8'));
@@ -454,8 +465,8 @@ it('再次发送同名同内容的附件时复用已有副本，内容不同才�
   await send('v1');
   await send('v2');
   expect(readdirSync(join(chat.cwd!, 'uploads')).sort()).toEqual(['notes (2).txt', 'notes.txt']);
-  expect(state.prompts[1]).toContain('- /privacy/uploads/notes.txt\n');
-  expect(state.prompts[2]).toContain('- /privacy/uploads/notes (2).txt\n');
+  expect(state.prompts[1]).toContain(`- ${join(chat.cwd!, 'uploads', 'notes.txt')}\n`);
+  expect(state.prompts[2]).toContain(`- ${join(chat.cwd!, 'uploads', 'notes (2).txt')}\n`);
 });
 
 it('项目会话的文档附件仍以原文件引用发送', async () => {
@@ -535,7 +546,7 @@ it('文件修改请求：带文件与行号进 prompt，并把文件作为引用
   const chat = await newSession(null);
   writePermissionMode(chat.sessionId!, 'full');
   const path = join(chat.cwd!, '笔记.md');
-  const virtualPath = '/privacy/笔记.md';
+  const referencePath = path;
   const comments = [{ quote: '第二段', comment: '', file: { path, startLine: 3, endLine: 4 } }];
   const response = await askSession(chat.sessionId!, {
     text: '改得更简洁',
@@ -544,13 +555,13 @@ it('文件修改请求：带文件与行号进 prompt，并把文件作为引用
     comments,
   });
   expect(state.prompts[0]).toContain(
-    `<change_request file="${virtualPath}" lines="3-4">\n<quote>\n第二段\n</quote>\n\n</change_request>`,
+    `<change_request file="${referencePath}" lines="3-4">\n<quote>\n第二段\n</quote>\n\n</change_request>`,
   );
-  expect(state.prompts[0]).toContain(`- ${virtualPath}\n`);
+  expect(state.prompts[0]).toContain(`- ${referencePath}\n`);
   expect(response.messages[0]).toMatchObject({
     role: 'user',
     comments,
-    sources: [{ key: virtualPath }],
+    sources: [{ key: referencePath }],
   });
 });
 

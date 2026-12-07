@@ -279,8 +279,8 @@ export function commandPlanPermissions(plan: NonNullable<ReturnType<typeof comma
       const target = plan.targets?.get(stage);
       return target
         ? {
-            key: ['http-download', origin, target.root.name, target.root.host],
-            label: `从 ${origin} 下载到 ${target.root.name}`,
+            key: ['http-download', origin, target.root.host],
+            label: `从 ${origin} 下载到 ${target.root.host}`,
           }
         : { key: ['http-read', origin], label: `读取 ${origin} 的 HTTP 响应` };
     }
@@ -407,7 +407,7 @@ export async function executeCommandPlan(
               if (saved.error) throw new Error(saved.error);
             }),
         );
-      } else if (stage.kind === 'pwd') result = { exitCode: 0, output: root.name + '\n' };
+      } else if (stage.kind === 'pwd') result = { exitCode: 0, output: root.host + '\n' };
       else if (stage.kind === 'filter') {
         const pattern = stage.insensitive ? stage.pattern.toLowerCase() : stage.pattern;
         const lines = result.output.match(/[^\n]*\n|[^\n]+$/g) ?? [];

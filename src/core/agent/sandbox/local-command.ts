@@ -11,7 +11,7 @@ import type { SessionRow } from '../session/store';
 import { loadPi } from '../pi';
 import { executeCommand, localBash, type BashRunner, type TaskParent } from '../tasks';
 import { clampTimeout } from '../timeout';
-import { shellQuote, targetKey } from '../../remote/transport';
+import { targetKey } from '../../remote/transport';
 import { deniedMessage } from './approve-tool';
 import { literalCommands, readOnlyCommand } from './command-names';
 import {
@@ -22,10 +22,10 @@ import {
 } from './command-plan';
 import { CommandOutput } from './command-output';
 import { macosSandboxLauncher, runMacosCommand } from './macos-command';
-import { redactModelPaths } from './model-paths';
 import { ownerRow, scopedDirectories, type ExecutionMode, type ScopedDirectory } from './mode';
 import {
   commandCopyTarget,
+  insideDirectories,
   copyCommandFile,
   readScopedReference,
   scopedFileBroker,
@@ -94,33 +94,6 @@ async function stageLocalInputs(directory: string, copies: readonly Buffer[]) {
   await mkdir(inputs, { mode: 0o700 });
   for (const [index, bytes] of copies.entries())
     await writeFile(join(inputs, String(index + 1)), bytes, { flag: 'wx', mode: 0o400 });
-}
-
-function shellCommand(command: string, directories: readonly ScopedDirectory[]) {
-  let quote = '';
-  let escaped = false;
-  let result = '';
-  const roots = /\/(?:privacy|share|project)(?=$|[/\s"'<>|&);])/y;
-  for (let index = 0; index < command.length; index++) {
-    const char = command[index]!;
-    if (!escaped && char === '/' && (index === 0 || /[\s"'=<>|&(;]/.test(command[index - 1]!))) {
-      roots.lastIndex = index;
-      const match = roots.exec(command)?.[0];
-      const directory = match && directories.find(({ name }) => name === match);
-      if (directory) {
-        const host = directory.remote ? directory.host : directory.host.replaceAll('\\', '/');
-        result += quote + shellQuote(host) + quote;
-        index += directory.name.length - 1;
-        continue;
-      }
-    }
-    result += char;
-    if (escaped) escaped = false;
-    else if (char === '\\' && quote !== "'") escaped = true;
-    else if (char === quote) quote = '';
-    else if (!quote && (char === '"' || char === "'")) quote = char;
-  }
-  return result;
 }
 
 export function runWindowsCommand(
@@ -193,7 +166,7 @@ function analyzeCommand(
     }
   }
   if (plan) return { kind: 'plan' as const, plan, readOnly: plan.readOnly };
-  const roots = root.name === '/privacy' ? ['/privacy', '/share'] : hasInputs ? [] : ['/project'];
+  const roots = hasInputs ? [] : directories.map(({ host }) => host);
   return {
     kind: 'shell' as const,
     readOnly: readOnlyCommand(command, shell, roots),
@@ -286,7 +259,7 @@ export function sandboxCommandTool(
         file?.params.path &&
         !remote &&
         (windows ? /^[a-z]:[\\/]/i.test(file.params.path) : isAbsolute(file.params.path)) &&
-        !/^\/(?:project|privacy|share)(?:\/|$)/.test(file.params.path);
+        !insideDirectories(file.params.path, directories);
       const plan =
         analysis.kind === 'plan' ||
         (analysis.kind === 'file' && !externalFile && mode === 'approval')
@@ -300,7 +273,7 @@ export function sandboxCommandTool(
       if (plan) await checkInstructions?.(commandPlanPaths(plan, files), cancellation);
       else if (analysis.kind === 'copy')
         await checkInstructions?.(
-          [analysis.source, `${analysis.target.root.name}/${analysis.target.key}`],
+          [analysis.source, `${analysis.target.root.host}/${analysis.target.key}`],
           cancellation,
         );
       else if (analysis.kind === 'shell') await checkInstructions?.(files, cancellation);
@@ -319,8 +292,8 @@ export function sandboxCommandTool(
           : analysis.kind === 'copy'
             ? [
                 {
-                  key: ['copy', analysis.target.root.name, analysis.target.root.host],
-                  label: `复制文件到 ${analysis.target.root.name}`,
+                  key: ['copy', analysis.target.root.host],
+                  label: `复制文件到 ${analysis.target.root.host}`,
                 },
               ]
             : [];
@@ -381,13 +354,12 @@ export function sandboxCommandTool(
       if (!native && !plan && !isolated)
         return commandResult({ error: 'The command isolation backend is unavailable.' }, true);
       const capture = new CommandOutput(session);
-      const redact = redactModelPaths(directories);
       let output: ScopedCommandResult | undefined;
       const run: BashRunner = async (_command, options) => {
         const cancellation = options.signal;
         const append = (chunk: Buffer) => {
           capture.append(chunk);
-          options.onData(Buffer.from(redact(chunk.toString('utf8'))));
+          options.onData(chunk);
         };
         let directory: string | undefined;
         try {
@@ -407,7 +379,6 @@ export function sandboxCommandTool(
               output: '',
             };
           } else if (native) {
-            const script = shellCommand(command, directories);
             const backend = remote && remoteBackend(remote);
             const operations = backend
               ? backend.bash
@@ -415,22 +386,23 @@ export function sandboxCommandTool(
             cancellation.throwIfAborted();
             options.onStart?.();
             const result = backend
-              ? await backend.runInBackground(script, root.host, {
+              ? await backend.runInBackground(command, root.host, {
                   signal: cancellation,
                   onData: append,
                 })
-              : await localBash(operations, root.host)(script, {
+              : await localBash(operations, root.host)(command, {
                   signal: cancellation,
                   onData: append,
                 });
             output = {
               exitCode: result.exitCode ?? null,
               output: '',
-              ...(result.error && { error: redact(result.error) }),
+              ...(result.error && { error: result.error }),
             };
             return result;
           } else {
-            const runDirectories = root.name === '/privacy' ? scopedDirectories(meta) : directories;
+            const runDirectories =
+              owner.project_id === null ? scopedDirectories(meta) : directories;
             let remaining = 8 * 1024 * 1024;
             const copies = [];
             for (const path of files) {
@@ -470,12 +442,12 @@ export function sandboxCommandTool(
                 ? 'completed'
                 : 'failed',
             exitCode: output.exitCode,
-            ...(output.error && { error: redact(output.error) }),
+            ...(output.error && { error: output.error }),
           };
         } catch (error) {
           return {
             status: cancellation.aborted ? 'stopped' : 'failed',
-            error: redact(error instanceof Error ? error.message : 'Unable to run the command.'),
+            error: error instanceof Error ? error.message : 'Unable to run the command.',
           };
         } finally {
           if (directory) await rm(directory, { recursive: true, force: true });
@@ -492,14 +464,13 @@ export function sandboxCommandTool(
           kind: result.kind,
           taskId: result.taskId,
           timeoutMs,
-          ...(await capture.result(redact, false)),
+          ...(await capture.result(false)),
         });
       return commandResult(
         {
           ...output,
           exitCode: result.outcome.exitCode ?? null,
           ...(await capture.result(
-            redact,
             result.outcome.status === 'completed' || result.outcome.exitCode != null,
           )),
           ...(result.outcome.error && { error: result.outcome.error }),
