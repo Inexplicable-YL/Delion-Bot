@@ -1,16 +1,14 @@
 import type { ComponentProps } from 'react';
-import { CheckIcon as Check } from '@heroicons/react/24/outline';
 import { Button } from '../../../ui/Button';
 import { Select, SelectContent, SelectTrigger, SelectValue } from '../../../ui/Select';
 import { Spinner } from '../../../ui/Spinner';
 
-export type StepButtonState = 'idle' | 'busy' | 'success';
+export type StepButtonState = 'idle' | 'busy';
 
 type StepButtonProps = {
   state: StepButtonState;
   idleLabel: string;
-  busyLabel: string;
-  successLabel: string;
+  busyLabel?: string;
   disabled?: boolean;
   type?: ComponentProps<typeof Button>['type'];
   onClick?: () => void;
@@ -20,23 +18,20 @@ export function StepButton({
   state,
   idleLabel,
   busyLabel,
-  successLabel,
   disabled,
   type = 'submit',
   onClick,
 }: StepButtonProps) {
   return (
     <Button
-      className="w-full data-[state=success]:bg-accent"
-      data-state={state}
+      className="w-full"
       disabled={disabled || state === 'busy'}
       onClick={onClick}
       size="lg"
       type={type}
     >
       {state === 'busy' && <Spinner />}
-      {state === 'success' && <Check aria-hidden="true" />}
-      {state === 'idle' ? idleLabel : state === 'busy' ? busyLabel : successLabel}
+      {state === 'busy' ? (busyLabel ?? idleLabel) : idleLabel}
     </Button>
   );
 }
