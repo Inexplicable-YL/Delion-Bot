@@ -1350,6 +1350,25 @@
                 "activeTool": {
                   "type": "string"
                 },
+                "retry": {
+                  "type": "object",
+                  "properties": {
+                    "attempt": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "maxAttempts": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "attempt",
+                    "maxAttempts"
+                  ]
+                },
                 "compacting": {
                   "type": "boolean"
                 },
@@ -1654,6 +1673,25 @@
         },
         "activeTool": {
           "type": "string"
+        },
+        "retry": {
+          "type": "object",
+          "properties": {
+            "attempt": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "maxAttempts": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "attempt",
+            "maxAttempts"
+          ]
         },
         "compacting": {
           "type": "boolean"

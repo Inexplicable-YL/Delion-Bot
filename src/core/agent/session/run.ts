@@ -339,6 +339,14 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
         queued: queuedTexts(event.steering),
       });
       break;
+    case 'auto_retry_start':
+      if (entry.run) entry.run.retry = { attempt: event.attempt, maxAttempts: event.maxAttempts };
+      publish(id);
+      break;
+    case 'auto_retry_end':
+      if (entry.run) delete entry.run.retry;
+      publish(id);
+      break;
   }
 }
 

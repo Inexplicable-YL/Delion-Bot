@@ -156,6 +156,9 @@ export const workspaceChatSchema = z.object({
   permissionMode: permissionModeSchema.nullable().optional(),
   running: z.boolean().optional(),
   activeTool: z.string().optional(),
+  retry: z
+    .object({ attempt: z.number().int().positive(), maxAttempts: z.number().int().positive() })
+    .optional(),
   compacting: z.boolean().optional(),
   queued: z.array(z.string()).optional(),
   tasks: z.array(backgroundTaskViewSchema).optional(),

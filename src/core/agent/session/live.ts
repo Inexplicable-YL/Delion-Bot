@@ -21,6 +21,7 @@ export interface Live {
 export interface Run {
   id: string;
   tool?: string;
+  retry?: { attempt: number; maxAttempts: number };
   cancelled?: boolean;
   finishing?: boolean;
   steers: { prompt: string; input: ChatAskInput }[];

@@ -483,6 +483,7 @@ export function snapshot(id: string): WorkspaceChat {
       : readMessages(id),
     running: Boolean(entry?.run),
     activeTool: entry?.run?.tool,
+    ...(entry?.run?.retry && { retry: entry.run.retry }),
     compacting: entry?.session.isCompacting ?? false,
     queued: queuedTexts(entry?.session.getSteeringMessages() ?? []),
     tasks: runningTasks(id),
