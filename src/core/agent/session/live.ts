@@ -24,7 +24,7 @@ export interface Run {
   retry?: { attempt: number; maxAttempts: number };
   cancelled?: boolean;
   finishing?: boolean;
-  steers: { prompt: string; input: ChatAskInput }[];
+  steers: { prompt: string; input: ChatAskInput; inputId: string }[];
   notices: TaskNotice[];
   captured?: Promise<void>;
   done: Promise<void>;

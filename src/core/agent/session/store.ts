@@ -8,6 +8,7 @@ import type { StoredLlmProvider } from '../llm-config';
 import { hostPorts } from '../../ports';
 import { llmProviders, usableLlmProviders } from '../providers';
 import type { SessionModel } from '../pi';
+import { forgetSessionInputs } from './inputs';
 import { forgetSessionTurns } from './turns';
 
 export interface SessionRow {
@@ -304,6 +305,7 @@ export function removeSession(id: string) {
       `session-autocompact:${id}`,
       permissionKey(id),
     );
+    forgetSessionInputs(id);
     forgetSessionTurns(id);
   })();
 }

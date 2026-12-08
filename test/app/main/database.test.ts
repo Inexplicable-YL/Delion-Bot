@@ -75,6 +75,7 @@ describe('current database format', () => {
       db.prepare('SELECT module, name FROM schema_migrations ORDER BY module, name').all(),
     ).toEqual([
       { module: 'app', name: 'baseline' },
+      { module: 'core', name: '20261208-agent-inputs' },
       { module: 'core', name: '20261208-agent-turns' },
       { module: 'core', name: 'baseline' },
       { module: 'probe', name: '20260101-add-note' },

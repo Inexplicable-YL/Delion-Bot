@@ -7,6 +7,7 @@ const META_SUFFIX = '</delion-meta>\n';
 
 type UserMessageMeta = Omit<Partial<WorkspaceChat['messages'][number]>, 'attachments'> & {
   body?: string;
+  inputId?: string;
   attachments?: { id?: string; name: string; path?: string }[];
 };
 

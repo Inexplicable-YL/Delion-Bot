@@ -19,6 +19,14 @@ const agentTurns = `CREATE TABLE IF NOT EXISTS agent_turns (
 const agentTurnsByState = `CREATE INDEX IF NOT EXISTS agent_turns_by_state
   ON agent_turns(session_id, state, updated_at DESC)`;
 
+const agentInputs = `CREATE TABLE IF NOT EXISTS agent_inputs (
+  session_id TEXT NOT NULL,
+  input_id TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (session_id, input_id)
+)`;
+
 export const coreSchema: Schema = {
   tables: [
     `CREATE TABLE IF NOT EXISTS sessions (
@@ -57,11 +65,15 @@ export const coreSchema: Schema = {
       END`,
     agentTurns,
     agentTurnsByState,
+    agentInputs,
   ],
   migrations: {
     '20261208-agent-turns': (db) => {
       db.exec(agentTurns);
       db.exec(agentTurnsByState);
+    },
+    '20261208-agent-inputs': (db) => {
+      db.exec(agentInputs);
     },
   },
 };

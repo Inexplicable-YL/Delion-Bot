@@ -126,6 +126,11 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
     queryFn: async () => {
       try {
         useSessions.getState().putChat(sessionId, await agentClient['open-session']({ sessionId }));
+        const restored = await agentClient['take-restored-input']({ sessionId });
+        if (restored) {
+          restoreQueued(sessionId, restored);
+          showToast({ variant: 'neutral', title: '上次未送达的消息已放回输入框' });
+        }
       } catch (e) {
         setError(errorMessage(e));
       }

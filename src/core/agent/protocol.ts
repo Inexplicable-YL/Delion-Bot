@@ -17,7 +17,7 @@ import {
   readSessionTurnChanges,
   readSessionTurnFileChange,
 } from './session/files';
-import { askSession, cancelRun, withdrawQueued } from './session/run';
+import { askSession, cancelRun, takeRestoredInput, withdrawQueued } from './session/run';
 import { listSessions } from './session/store';
 import { askSidechat, cancelSidechat, closeSidechat, keepSidechat, openSidechat } from './sidechat';
 import { stopUserTask } from './tasks';
@@ -36,6 +36,7 @@ export const agentProtocol = implement(agentContract, {
   ask: ({ sessionId, ...input }) => askSession(sessionId, input),
   'cancel-run': ({ sessionId }) => cancelRun(sessionId),
   'withdraw-queued': ({ sessionId }) => withdrawQueued(sessionId),
+  'take-restored-input': ({ sessionId }) => takeRestoredInput(sessionId),
   'stop-task': ({ sessionId, taskId }) => stopUserTask(sessionId, taskId),
   fork: ({ sessionId, entryId }) => forkSession(sessionId, entryId),
   'list-models': () => usableLlmProviders().map(({ id, name, models }) => ({ id, name, models })),

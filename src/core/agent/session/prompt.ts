@@ -68,6 +68,7 @@ export function composePrompt(
   input: ChatAskInput,
   session: SessionRow,
   turnId: string = randomUUID(),
+  inputId?: string,
 ) {
   const blocks = parseChatBlocks(input.text);
   const userText = input.tokens?.length
@@ -131,6 +132,7 @@ export function composePrompt(
   const meta = {
     turnId,
     body: userText,
+    ...(inputId ? { inputId } : {}),
     ...(input.tokens?.length ? { tokens: input.tokens } : {}),
     ...(sources.length ? { sources } : {}),
     ...(sessions.length ? { sessions } : {}),

@@ -126,6 +126,8 @@ export function releaseChatAttachments(ids: readonly string[]): void {
 
 export function gcChatMedia(): void {
   const referenced = new Set<string>();
+  const references = (text: string) =>
+    text.matchAll(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g);
   const rows = hostPorts()
     .database()
     .prepare("SELECT file FROM sessions WHERE file != ''")
@@ -134,11 +136,12 @@ export function gcChatMedia(): void {
   }[];
   for (const { file } of rows) {
     if (!existsSync(file)) continue;
-    for (const [id] of readFileSync(file, 'utf8').matchAll(
-      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
-    ))
-      referenced.add(id);
+    for (const [id] of references(readFileSync(file, 'utf8'))) referenced.add(id);
   }
+  const pending = hostPorts().database().prepare('SELECT payload FROM agent_inputs').all() as {
+    payload: string;
+  }[];
+  for (const { payload } of pending) for (const [id] of references(payload)) referenced.add(id);
   for (const file of readdirSync(mediaDir())) {
     const id = file.slice(0, 36);
     if (!isUuid(id) || referenced.has(id)) continue;

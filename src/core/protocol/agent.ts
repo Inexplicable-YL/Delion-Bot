@@ -369,6 +369,10 @@ export const agentContract = defineContract(
     },
     'cancel-run': { input: z.object({ sessionId }), output: chatQueuedDraftSchema.nullable() },
     'withdraw-queued': { input: z.object({ sessionId }), output: chatQueuedDraftSchema.nullable() },
+    'take-restored-input': {
+      input: z.object({ sessionId }),
+      output: chatQueuedDraftSchema.nullable(),
+    },
     'stop-task': { input: z.object({ sessionId, taskId: uuid }), output: z.void() },
     fork: {
       input: z.object({ sessionId, entryId: z.string().min(1).max(64) }),

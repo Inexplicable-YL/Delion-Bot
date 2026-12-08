@@ -1,4 +1,5 @@
 import { mkdtempSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -34,8 +35,10 @@ import {
   askSession,
   cancelRun,
   shutdownSessions,
+  takeRestoredInput,
   withdrawQueued,
 } from '../../../src/core/agent/session/run';
+import { addPendingInput } from '../../../src/core/agent/session/inputs';
 import { preloadPi } from '../../../src/core/agent/session/store';
 import { readChatAttachment, stageChatMedia } from '../../../src/core/agent/media';
 import { provideTestHostPorts } from '../host-mock';
@@ -48,6 +51,14 @@ import {
 provideTestHostPorts({ database: () => state.db! });
 
 const contents = (id: string) => openSession(id).messages.map((message) => message.content);
+const pendingCount = (id: string) =>
+  (
+    state
+      .db!.prepare('SELECT COUNT(*) AS pending FROM agent_inputs WHERE session_id=?')
+      .get(id) as {
+      pending: number;
+    }
+  ).pending;
 const userTurns = (id: string) =>
   openSession(id)
     .messages.filter((message) => message.role === 'user')
@@ -122,6 +133,7 @@ it('运行中发送的消息插进本轮：当前回复结束后送达模型，�
   expect(lastRequest()).not.toContain('附件内容');
   expect(openSession(id).queued).toEqual([]);
   expect(() => readChatAttachment(note.id)).toThrow();
+  expect(pendingCount(id)).toBe(0);
 }, 30_000);
 
 it('停止时还没送达的插队消息连同附件、评论交回输入框，不发给模型', async () => {
@@ -149,6 +161,7 @@ it('停止时还没送达的插队消息连同附件、评论交回输入框，�
   expect(openSession(id).queued).toEqual([]);
   expect(lastRequest()).not.toContain('顺便做 B');
   expect(readChatAttachment(note.id).name).toBe('note.txt');
+  expect(pendingCount(id)).toBe(0);
 }, 30_000);
 
 it('撤回插队消息后本轮照常答完', async () => {
@@ -162,4 +175,51 @@ it('撤回插队消息后本轮照常答完', async () => {
   await first;
 
   expect(contents(id)).toEqual(['先做 A', 'first']);
+  expect(pendingCount(id)).toBe(0);
+}, 30_000);
+
+it('插队消息在送达前落库，模型消费后清除', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const { turn: first } = await startSlowTurn(id);
+  server.enqueue(reply('second'));
+  await askSession(id, input('顺便做 B'));
+
+  expect(pendingCount(id)).toBe(1);
+  expect(takeRestoredInput(id)).toBeNull();
+
+  await first;
+  expect(pendingCount(id)).toBe(0);
+}, 30_000);
+
+it('未送达的插队消息在重开时交回输入框，只交一次', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const note = stageChatMedia('note.txt', Buffer.from('附件内容'));
+  const comments = [{ quote: '原文', comment: '改一下' }];
+  addPendingInput(id, {
+    id: randomUUID(),
+    input: { text: '顺便做 B', attachments: [note.id], context: [], comments },
+  });
+
+  expect(takeRestoredInput(id)).toEqual({
+    text: '顺便做 B',
+    comments,
+    attachments: [
+      { id: note.id, name: 'note.txt', size: note.size, kind: 'attachment', previewUrl: null },
+    ],
+  });
+  expect(takeRestoredInput(id)).toBeNull();
+  expect(pendingCount(id)).toBe(0);
+});
+
+it('退出时停止本轮，不把未送达的插队消息重新发给模型', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const { turn: first } = await startSlowTurn(id);
+  await askSession(id, input('顺便做 B'));
+  const requests = server.requests.length;
+
+  await shutdownSessions(1000);
+  await first;
+
+  expect(server.requests.length).toBe(requests);
+  expect(pendingCount(id)).toBe(1);
 }, 30_000);
