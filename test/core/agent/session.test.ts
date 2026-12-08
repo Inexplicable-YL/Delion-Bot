@@ -143,7 +143,7 @@ import { loadPi, summarizeSessionTitle } from '../../../src/core/agent/pi';
 import * as chatFiles from '../../../src/core/agent/chat-files';
 import { removeWorkspaceEntry } from '../../../src/modules/workspace';
 import { projectsPort } from '../../../src/modules/remotes';
-import { provideTestHostPorts } from '../host-mock';
+import { installCoreSchema, provideTestHostPorts } from '../host-mock';
 import { registerDocumentReader } from '../../../src/core/capabilities/documents';
 
 const shareOf = (privateDirectory: string) =>
@@ -198,17 +198,11 @@ beforeEach(() => {
     CREATE TABLE workspace_entries (id TEXT PRIMARY KEY, parent_id TEXT, name TEXT NOT NULL,
       kind TEXT NOT NULL, local_path TEXT, remote_id TEXT,
       updated_at TEXT NOT NULL);
-    CREATE TABLE sessions (id TEXT PRIMARY KEY,
-      project_id TEXT REFERENCES workspace_entries(id) ON DELETE SET NULL, file TEXT NOT NULL,
-      title TEXT NOT NULL DEFAULT '新对话', title_temporary INTEGER NOT NULL DEFAULT 0,
-      message_count INTEGER NOT NULL DEFAULT 0,
-      archived INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0,
-      cwd TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-      provider_id TEXT, model TEXT, effort TEXT, parent_id TEXT);
     CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE remotes (id TEXT PRIMARY KEY, label TEXT NOT NULL, host TEXT NOT NULL,
       port INTEGER, key_path TEXT, created_at TEXT NOT NULL);
   `);
+  installCoreSchema(state.db);
 });
 
 afterEach(() => {
@@ -344,6 +338,31 @@ it.each(['toolUse', 'aborted', 'error'] as const)(
     expect(readFileSync(path, 'utf8')).toBe('original');
   },
 );
+
+it('重开会话时把上次没跑完的轮次记为中断，新轮次单独记录', async () => {
+  state.configured = true;
+  const chat = await newSession(null);
+  const id = chat.sessionId!;
+  state
+    .db!.prepare(
+      `INSERT INTO agent_turns (session_id, turn_id, state, updated_at)
+       VALUES (?, 'crashed-turn', 'running', ?)`,
+    )
+    .run(id, new Date().toISOString());
+  state.onPrompt = async () => {};
+  const response = await askSession(id, {
+    text: '继续',
+    attachments: [],
+    context: [],
+    comments: [],
+  });
+  const turnState = (turnId: string) =>
+    state
+      .db!.prepare('SELECT state FROM agent_turns WHERE session_id=? AND turn_id=?')
+      .get(id, turnId);
+  expect(turnState('crashed-turn')).toEqual({ state: 'interrupted' });
+  expect(turnState(response.messages[0]!.turnId!)).toEqual({ state: 'completed' });
+});
 
 it('用户停止仍冻结已产生的文件，并在删除会话时清理快照', async () => {
   state.configured = true;

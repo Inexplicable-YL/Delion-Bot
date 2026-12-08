@@ -6,6 +6,7 @@ import { hostPorts } from '../ports';
 import { sessionBranch, sessionRunning } from './session/live';
 import { splitMeta, textOf, TASK_NOTICE } from './session/projection';
 import { listSessions } from './session/store';
+import type { TurnRecord } from './session/turns';
 
 type SessionTurnStatus = 'completed' | 'stopped' | 'interrupted' | 'running';
 
@@ -24,7 +25,17 @@ export interface SessionTurn {
 
 const READ_LIMIT = 20_000;
 
-export function sessionTurns(branch: SessionEntry[], runningTurn?: string): SessionTurn[] {
+const replyOf = (last: AssistantMessage | undefined) =>
+  last?.content
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('\n\n')
+    .trim() || null;
+
+export function sessionTurns(
+  branch: SessionEntry[],
+  runningTurn?: string,
+  turnRecords: ReadonlyMap<string, TurnRecord> = new Map(),
+): SessionTurn[] {
   const turns: { turn: SessionTurn; last?: AssistantMessage }[] = [];
   for (const entry of branch) {
     if (entry.type === 'custom_message' && entry.customType === TASK_NOTICE) {
@@ -78,12 +89,24 @@ export function sessionTurns(branch: SessionEntry[], runningTurn?: string): Sess
   }
   return turns.map(({ turn, last }) => {
     if (turn.turnId === runningTurn) return { ...turn, status: 'running' };
+    const record = turnRecords.get(turn.turnId);
+    if (record) {
+      if (record.state === 'completed')
+        return { ...turn, status: 'completed', reply: replyOf(last) };
+      if (record.state === 'stopped') return { ...turn, status: 'stopped' };
+      if (record.state === 'failed')
+        return {
+          ...turn,
+          status: 'interrupted',
+          ...(record.error === undefined ? {} : { error: record.error }),
+        };
+      return { ...turn, status: 'interrupted' };
+    }
     if (last?.stopReason === 'aborted') return { ...turn, status: 'stopped' };
     if (last?.stopReason === 'error')
       return { ...turn, status: 'interrupted', error: last.errorMessage ?? 'Unknown error' };
     if (!last || last.stopReason === 'toolUse') return turn;
-    const reply = last.content.flatMap((block) => (block.type === 'text' ? [block.text] : []));
-    return { ...turn, status: 'completed', reply: reply.join('\n\n').trim() || null };
+    return { ...turn, status: 'completed', reply: replyOf(last) };
   });
 }
 
@@ -207,9 +230,9 @@ Pass turns (default 10) and optionally before to page backward, or pass only tur
         if (params.turnId && (params.turns !== undefined || params.before))
           throw new Error('turnId cannot be combined with turns or before.');
         const { title } = readableSession(params.sessionId, projectId);
-        const { branch, runningTurn } = sessionBranch(params.sessionId);
+        const { branch, runningTurn, turnRecords } = sessionBranch(params.sessionId);
         const page = pageTurns(
-          sessionTurns(branch, runningTurn),
+          sessionTurns(branch, runningTurn, turnRecords),
           params.turnId
             ? { turnId: params.turnId }
             : { turns: params.turns, before: params.before },

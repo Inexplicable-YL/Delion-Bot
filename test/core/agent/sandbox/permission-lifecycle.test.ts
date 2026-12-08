@@ -193,6 +193,12 @@ it('受限模型收到真实目录，现有消息中的宿主路径保持不变'
 it('聊天移入项目后使用项目提示，并追加当前项目的权限说明', async () => {
   const projectId = 'workspace-project';
   mkdirSync(join(root, 'project'));
+  state
+    .db!.prepare(
+      `INSERT INTO workspace_entries (id, name, kind, local_path, updated_at)
+       VALUES (?, '课题', 'project', ?, ?)`,
+    )
+    .run(projectId, join(root, 'project'), new Date().toISOString());
   const id = (await newSession(null)).sessionId!;
   await setSessionPermissionMode(id, 'auto-approval');
   server.enqueue(reply('聊天准备就绪。'));

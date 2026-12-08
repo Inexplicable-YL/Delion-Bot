@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent';
+import { isFinalReply } from '../../protocol/chat-turn';
 import {
   agentContract,
   type AgentToolResult,
@@ -10,7 +11,6 @@ import {
   type TaskNoticeDetails,
   type WorkspaceChat,
 } from '../../protocol/agent';
-import { isFinalReply } from '../../protocol/chat-turn';
 import { chatInputLabel, joinChatInputs } from '../../protocol/chat-input';
 import { askUserTool } from '../../capabilities/ask-user';
 import { planReview } from '../plan-mode';
@@ -71,6 +71,7 @@ import {
   storeTitle,
 } from './store';
 import { generateSessionTitles } from './title';
+import { beginTurn, interruptRunningTurns, settleTurn } from './turns';
 
 const openingSessions = new Map<string, Promise<Live>>();
 
@@ -208,6 +209,7 @@ async function openLive(id: string): Promise<Live> {
   };
   entry.unsubscribe = session.subscribe((event) => onEvent(id, entry, event));
   live.set(id, entry);
+  interruptRunningTurns(id);
   return entry;
 }
 
@@ -615,11 +617,13 @@ async function runTurn(
     }),
   };
   entry.run = run;
+  beginTurn(id, turnId);
   liveSteps.set(id, new Map());
   liveThinking.set(id, new Map());
   runEvent(id, 'running');
   let status: TurnStatus = 'completed';
   let awaitingAnswer = false;
+  let failure: string | undefined;
   const startedAt = new Date().toISOString();
   let before: changes.DirectorySnapshot | null = null;
   let captureError: string | undefined;
@@ -659,8 +663,15 @@ async function runTurn(
     }
   } catch (error) {
     status = 'failed';
+    failure = error instanceof Error ? error.message : String(error);
     throw error;
   } finally {
+    settleTurn(
+      id,
+      turnId,
+      status === 'completed' && awaitingAnswer ? 'awaiting_input' : status,
+      failure,
+    );
     run.finishing = true;
     let changesError: string | undefined;
     try {
