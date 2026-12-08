@@ -8,7 +8,35 @@ import '../../host-mock';
 
 const helper = resolve('.build', 'scopedfs', 'scopedfs.exe');
 
-describe.skipIf(process.platform !== 'win32' || !existsSync(helper))('Windows 内核策略沙箱', () => {
+function sandboxUsable(): boolean {
+  if (process.platform !== 'win32' || !existsSync(helper)) return false;
+  const probe = mkdtempSync(join(tmpdir(), 'delion-confine-probe-'));
+  try {
+    return (
+      spawnSync(
+        helper,
+        [
+          '--confine',
+          '--mode',
+          'read-only',
+          '--workspace',
+          probe,
+          '--',
+          'cmd.exe',
+          '/d',
+          '/s',
+          '/c',
+          'exit 0',
+        ],
+        { windowsHide: true },
+      ).status === 0
+    );
+  } finally {
+    rmSync(probe, { recursive: true, force: true });
+  }
+}
+
+describe.skipIf(!sandboxUsable())('Windows 内核策略沙箱（需要可创建受限进程的账户）', () => {
   const root = mkdtempSync(join(tmpdir(), 'delion-confine-workspace-'));
   const outside = mkdtempSync(join(tmpdir(), 'delion-confine-outside-'));
 
