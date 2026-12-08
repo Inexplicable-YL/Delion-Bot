@@ -1558,13 +1558,11 @@
             "status": {
               "type": "string",
               "enum": [
-                "pending",
                 "running",
                 "waiting_input",
                 "completed",
                 "failed",
-                "stopped",
-                "interrupted"
+                "stopped"
               ]
             },
             "activeTool": {

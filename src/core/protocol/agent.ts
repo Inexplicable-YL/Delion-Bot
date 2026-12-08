@@ -176,13 +176,11 @@ export const workspaceChatSchema = z.object({
 });
 
 export const runStatusSchema = z.enum([
-  'pending',
   'running',
   'waiting_input',
   'completed',
   'failed',
   'stopped',
-  'interrupted',
 ]);
 
 export const runEventSchema = z.object({

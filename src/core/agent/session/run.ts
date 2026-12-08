@@ -192,7 +192,6 @@ async function openLive(id: string): Promise<Live> {
     cwd,
     providerId: selection.provider.id,
     unsubscribe: () => {},
-    captureDisabled: options.restricted && options.customTools.length === 0,
   };
   const finishTurn = session.agent.finishTurn;
   session.agent.finishTurn = async (context, signal) => {
@@ -226,6 +225,7 @@ export function disposeLive(id: string, entry: Live): void {
   liveProjection.delete(id);
   publishedMessages.delete(id);
   publishedRevisions.delete(id);
+  streamTimers.delete(id);
   entry.session.dispose();
 }
 
@@ -681,8 +681,7 @@ async function runTurn(
   const scoped = !fullAccess(meta);
   const chat = meta.project_id === null;
   try {
-    if (entry.captureDisabled) captureError = '当前会话没有可访问的工作目录';
-    else if (isRemoteSession(meta)) captureError = '远程会话暂不记录目录快照';
+    if (isRemoteSession(meta)) captureError = '远程会话暂不记录目录快照';
     else if (!child && chat)
       run.captured = chatFiles.startChatTurn(id, turnId).then(
         () => {},

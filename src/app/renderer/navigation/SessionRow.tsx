@@ -24,13 +24,11 @@ export interface NavSessionSummary {
 }
 const rowMarker = 'grid size-control-xs shrink-0 place-items-center';
 const badgeVisual: Record<RunStatus, { className: string; label: string }> = {
-  pending: { className: 'bg-accent animate-pulse', label: '等待运行' },
   running: { className: 'bg-accent animate-pulse', label: '运行中' },
   waiting_input: { className: 'bg-warning', label: '等待输入' },
   completed: { className: 'bg-success', label: '已完成' },
   failed: { className: 'bg-danger', label: '运行失败' },
   stopped: { className: 'bg-ink-3', label: '已停止' },
-  interrupted: { className: 'bg-ink-3', label: '已中断' },
 };
 export function SessionRow({
   session,
