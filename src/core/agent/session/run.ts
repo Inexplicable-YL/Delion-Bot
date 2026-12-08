@@ -75,6 +75,7 @@ import {
 } from './store';
 import { generateSessionTitles } from './title';
 import { addPendingInput, pendingInputIds, removePendingInput, takePendingInputs } from './inputs';
+import { repairDanglingToolResults } from './repair';
 import { beginTurn, interruptRunningTurns, settleTurn } from './turns';
 
 const openingSessions = new Map<string, Promise<Live>>();
@@ -185,6 +186,7 @@ async function openLive(id: string): Promise<Live> {
     session.dispose();
     throw new Error('请先恢复已归档的会话');
   }
+  repairDanglingToolResults(session.sessionManager);
   if (session.sessionFile && session.sessionFile !== meta.file)
     storeSessionFile(id, session.sessionFile);
   const entry: Live = {

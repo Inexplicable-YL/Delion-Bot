@@ -75,6 +75,9 @@ vi.mock('../../../src/core/agent/pi', () => ({
       },
       sessionManager: {
         getBranch,
+        appendMessage: (message: AgentMessage) => {
+          state.messages.push(message);
+        },
         buildSessionProjection: () => ({
           entries: getBranch().map((sourceEntry) => ({
             sourceEntry,
