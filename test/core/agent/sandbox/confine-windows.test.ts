@@ -39,12 +39,13 @@ describe.skipIf(process.platform !== 'win32' || !existsSync(helper))('Windows �
       `"${process.execPath}" -e "require('node:crypto').randomBytes(16);process.stdout.write('ready')"`,
       'workspace-write',
     );
-    expect(result.status).toBe(0);
+    expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toBe('ready');
   });
 
   it('工作区内写入成功，工作区外写入被拒绝', async () => {
-    expect((await run('echo inside> inside.txt', 'workspace-write')).status).toBe(0);
+    const inside = await run('echo inside> inside.txt', 'workspace-write');
+    expect(inside.status, inside.stderr).toBe(0);
     expect(existsSync(join(root, 'inside.txt'))).toBe(true);
     const denied = await run(`echo outside> "${join(outside, 'blocked.txt')}"`, 'workspace-write');
     expect(denied.status).not.toBe(0);
@@ -55,6 +56,7 @@ describe.skipIf(process.platform !== 'win32' || !existsSync(helper))('Windows �
     const denied = await run('echo denied> denied.txt', 'read-only');
     expect(denied.status).not.toBe(0);
     expect(existsSync(join(root, 'denied.txt'))).toBe(false);
-    expect((await run('type inside.txt', 'read-only')).status).toBe(0);
+    const read = await run('type inside.txt', 'read-only');
+    expect(read.status, read.stderr).toBe(0);
   });
 });
