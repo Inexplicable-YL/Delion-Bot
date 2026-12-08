@@ -641,8 +641,11 @@ async function runTurn(
       );
     else if (!child)
       run.captured = changes.captureTurnDirectory(id, turnId, entry.cwd, scoped).then(
-        (snapshot) => {
+        async (snapshot) => {
           before = snapshot;
+          await changes.saveTurnBaseline(id, turnId, snapshot).catch((error: unknown) => {
+            console.error('记录轮前快照失败', error);
+          });
         },
         (error: unknown) => {
           captureError = error instanceof Error ? error.message : String(error);
