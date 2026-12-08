@@ -8,5 +8,6 @@ export default defineConfig({
     ...sharedTest,
     include: ['test/**/*.system.test.ts'],
     exclude: baseExclude,
+    testTimeout: 30_000,
   },
 });

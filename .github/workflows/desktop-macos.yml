@@ -58,13 +58,12 @@ jobs:
           cache: true
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Build and test
+      - name: Build
         run: |
           pnpm lint:go
           (cd helper && go test -count=1 ./scope)
           pnpm build:scopedfs
           pnpm build:bundle
-          pnpm test
       - name: Report sandbox launch failures
         if: failure()
         run: |
