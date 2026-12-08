@@ -269,12 +269,17 @@ it('轮前快照落盘后，中断再继续同一轮仍以轮前状态为基线'
   const started = await captureTurnDirectory(sessionId, turnId, cwd, false);
   await saveTurnBaseline(sessionId, turnId, started);
   writeFileSync(join(cwd, 'note.txt'), 'after-crash');
+  writeFileSync(join(cwd, 'created.txt'), 'created');
 
   const resumed = await captureTurnDirectory(sessionId, turnId, cwd, false);
   await freezeTurnChanges(sessionId, turnId, cwd, new Date().toISOString(), 'completed', resumed);
   expect(await readTurnFileChange(sessionId, turnId, 'note.txt')).toMatchObject({
     before: 'original',
     after: 'after-crash',
+  });
+  expect(await readTurnFileChange(sessionId, turnId, 'created.txt')).toMatchObject({
+    before: null,
+    after: 'created',
   });
   expect(
     existsSync(join(profile.path, 'chat-changes', sessionId, 'before', `${turnId}.json.gz`)),

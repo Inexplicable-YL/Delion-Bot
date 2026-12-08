@@ -279,22 +279,21 @@ export async function captureTurnDirectory(
   cwd: string,
   scoped: boolean,
 ): Promise<DirectorySnapshot> {
+  const baseline = await loadBaseline(sessionId, turnId);
+  if (baseline) return baseline;
   const previous = await loadTurn(sessionId, turnId);
-  const baseline = previous ? null : await loadBaseline(sessionId, turnId);
-  const original = previous
-    ? previous.files.map(({ path, before }) => ({ path, before }))
-    : Object.entries(baseline?.files ?? {}).map(([path, before]) => ({ path, before }));
   const snapshot = await captureDirectory(
     cwd,
-    original.map(({ path }) => path),
+    previous?.files.map((file) => file.path),
     scoped,
   );
-  for (const { path, before } of original) {
-    if (before) snapshot.files[path] = before;
-    else delete snapshot.files[path];
+  if (previous) {
+    for (const file of previous.files) {
+      if (file.before) snapshot.files[file.path] = file.before;
+      else delete snapshot.files[file.path];
+    }
+    snapshot.warnings = [...new Set([...previous.warnings, ...snapshot.warnings])];
   }
-  const carried = previous?.warnings ?? baseline?.warnings ?? [];
-  snapshot.warnings = [...new Set([...carried, ...snapshot.warnings])];
   return snapshot;
 }
 
