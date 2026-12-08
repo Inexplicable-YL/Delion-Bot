@@ -42,6 +42,8 @@
     "metrics": "node scripts/refactor-metrics.ts",
     "reset:data": "node scripts/reset-data.ts",
     "test": "vitest run --passWithNoTests",
+    "test:unit": "vitest run --config vitest.unit.config.ts --passWithNoTests",
+    "test:system": "vitest run --config vitest.system.config.ts --passWithNoTests",
     "test:coverage": "vitest run --coverage --passWithNoTests",
     "test:remote": "vitest run --config vitest.remote.config.ts",
     "check": "pnpm format:check && pnpm lint && pnpm lint:eslint && pnpm lint:go && pnpm check:names && pnpm check:deps && pnpm build && pnpm test",

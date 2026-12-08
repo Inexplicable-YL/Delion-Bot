@@ -21,7 +21,9 @@ for (const dir of sourceDirs) {
     const name = basename(path);
     if (!name.endsWith('.ts') && !name.endsWith('.tsx')) continue;
     const file = relative(root, path).replaceAll('\\', '/');
-    const stem = name.replace(/\.(?:ts|tsx)$/, '').replace(/\.(?:d|test|remote\.test)$/, '');
+    const stem = name
+      .replace(/\.(?:ts|tsx)$/, '')
+      .replace(/\.(?:d|test|remote\.test|system\.test)$/, '');
     if (name.endsWith('.tsx') && file.startsWith('src/')) {
       if (!tsxExceptions.has(name) && !pascal.test(stem)) {
         violations.push(`${file}：组件文件应使用大驼峰`);
