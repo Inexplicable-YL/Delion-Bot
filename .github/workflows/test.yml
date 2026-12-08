@@ -7,8 +7,42 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: Build and unit tests (Windows)
+  unit:
+    name: Unit tests (Windows)
+    runs-on: windows-2022
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    env:
+      DELION_REMOTE_HOST: ''
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v6
+        with:
+          cache: true
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Unit tests
+        run: pnpm test:unit
+      - name: Environment facts
+        if: failure()
+        run: |
+          node --version
+          pnpm --version
+          git --version || true
+          tar --version || true
+          echo "TEMP=$RUNNER_TEMP"
+          whoami /priv || true
+
+  system:
+    name: System tests (Windows)
     runs-on: windows-2022
     timeout-minutes: 15
     defaults:
@@ -37,10 +71,19 @@ jobs:
         run: |
           pnpm build:scopedfs
           pnpm build:bundle
-      - name: Unit tests with coverage (report only)
-        run: pnpm test:coverage
+      - name: System tests
+        run: pnpm test:system
       - name: Smoke test Electron
         run: pnpm smoke
+      - name: Environment facts
+        if: failure()
+        run: |
+          node --version
+          pnpm --version
+          git --version || true
+          tar --version || true
+          echo "TEMP=$RUNNER_TEMP"
+          whoami /priv || true
       - uses: actions/upload-artifact@v7
         with:
           name: windows-build
