@@ -1,13 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { StoredLlmProvider } from '../../../../src/core/agent/llm-config';
 import { mockFrames, type MockOpenAiServer, type RecordedRequest } from '../mock-openai-server';
 
-const root = mkdtempSync(join(tmpdir(), 'delion-permission-lifecycle-'));
+const root = tempRoot('delion-permission-lifecycle-');
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   provider: null as StoredLlmProvider | null,
@@ -70,6 +69,7 @@ import { runningTasks } from '../../../../src/core/agent/tasks';
 import { locateBash } from '../../../../src/modules/terminal';
 import { hostPorts, type Approval, type ApprovalRequest } from '../../../../src/core/ports';
 import { provideTestHostPorts } from '../../host-mock';
+import { tempRoot } from '../../host';
 import { askInput as input, reply, startMockModel, stopMockModel } from '../../mock-model';
 
 const confirmFullAccess =

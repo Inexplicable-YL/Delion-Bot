@@ -2,14 +2,12 @@ import Database from 'better-sqlite3';
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
@@ -147,6 +145,7 @@ import * as chatFiles from '../../../src/core/agent/chat-files';
 import { removeWorkspaceEntry } from '../../../src/modules/workspace';
 import { projectsPort } from '../../../src/modules/remotes';
 import { installCoreSchema, provideTestHostPorts } from '../host-mock';
+import { tempRoot } from '../host';
 import { registerDocumentReader } from '../../../src/core/capabilities/documents';
 
 const shareOf = (privateDirectory: string) =>
@@ -185,7 +184,7 @@ beforeEach(() => {
     },
   ];
   state.modelSwitches = [];
-  state.root = mkdtempSync(join(tmpdir(), 'delion-session-'));
+  state.root = tempRoot('delion-session-');
   provideTestHostPorts({
     paths: {
       userData: () => state.root,

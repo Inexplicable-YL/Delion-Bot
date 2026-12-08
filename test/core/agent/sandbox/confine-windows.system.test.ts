@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { confine } from '../../../../src/core/agent/sandbox/confine';
-import { canCreateRestrictedProcess } from '../../host-probe';
+import { canCreateRestrictedProcess } from '../../host';
 import '../../host-mock';
 
 const helper = resolve('.build', 'scopedfs', 'scopedfs.exe');

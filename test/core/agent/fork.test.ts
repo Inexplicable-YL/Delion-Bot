@@ -1,11 +1,10 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { MockOpenAiServer } from './mock-openai-server';
 
-const root = mkdtempSync(join(tmpdir(), 'delion-fork-'));
+const root = tempRoot('delion-fork-');
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   provider: null as unknown,
@@ -30,6 +29,7 @@ vi.mock('../../../src/core/agent/environment', () => ({
 }));
 
 import { provideTestHostPorts } from '../host-mock';
+import { tempRoot } from '../host';
 import { reply, startMockModel, stopMockModel } from '../mock-model';
 
 import { forkSession, newSession, openSession } from '../../../src/core/agent/session/commands';
