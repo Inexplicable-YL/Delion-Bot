@@ -8,6 +8,8 @@ import type { StoredLlmProvider } from '../llm-config';
 import { hostPorts } from '../../ports';
 import { llmProviders, usableLlmProviders } from '../providers';
 import type { SessionModel } from '../pi';
+import { forgetSessionInputs } from './inputs';
+import { forgetSessionTurns } from './turns';
 
 export interface SessionRow {
   id: string;
@@ -303,6 +305,8 @@ export function removeSession(id: string) {
       `session-autocompact:${id}`,
       permissionKey(id),
     );
+    forgetSessionInputs(id);
+    forgetSessionTurns(id);
   })();
 }
 
@@ -454,6 +458,9 @@ let piSync: typeof import('@earendil-works/pi-coding-agent') | undefined;
 export function requirePiSync() {
   if (!piSync) throw new Error('Pi 尚未加载');
   return piSync;
+}
+export function piLoaded(): boolean {
+  return piSync !== undefined;
 }
 export async function preloadPi() {
   if (piSync) return;

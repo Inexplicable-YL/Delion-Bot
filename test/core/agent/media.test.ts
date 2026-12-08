@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   missing: false,
   disabled: false,
   sessions: [] as { file: string }[],
+  pending: [] as { payload: string }[],
 }));
 state.root = mkdtempSync(join(tmpdir(), 'delion-media-'));
 vi.mock('electron', () => ({
@@ -30,11 +31,17 @@ import {
 beforeEach(() => {
   provideTestHostPorts({
     paths: { userData: () => state.root },
-    database: () => ({ prepare: () => ({ all: () => state.sessions }) }) as never,
+    database: () =>
+      ({
+        prepare: (sql: string) => ({
+          all: () => (sql.includes('agent_inputs') ? state.pending : state.sessions),
+        }),
+      }) as never,
   });
   state.missing = false;
   state.disabled = false;
   state.sessions = [];
+  state.pending = [];
 });
 registerDocumentReader({
   skill: 'document-reading',
@@ -61,6 +68,10 @@ it('stages documents as files, retains sent files referenced by sessions, and co
   gcChatMedia();
   expect(existsSync(attachment.path)).toBe(true);
   state.sessions = [];
+  state.pending = [{ payload: JSON.stringify({ attachments: [view.id] }) }];
+  gcChatMedia();
+  expect(existsSync(attachment.path)).toBe(true);
+  state.pending = [];
   gcChatMedia();
   expect(existsSync(attachment.path)).toBe(false);
 });

@@ -29,10 +29,6 @@ export function calendarToneKey(color: string | null | undefined): CalendarEvent
     : 'slate';
 }
 
-export function eventTone(color: string | null | undefined): CSSProperties {
-  return eventColorStyle(calendarToneKey(color));
-}
-
 export function startOfDay(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
 }
@@ -57,10 +53,6 @@ export function dateKey(date: Date): string {
 
 export function formatTime(date: Date): string {
   return new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit' }).format(date);
-}
-
-export function weekdayName(date: Date): string {
-  return weekDays[(date.getDay() + 6) % 7]!;
 }
 
 export function formatMonthDay(date: Date): string {

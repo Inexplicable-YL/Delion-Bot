@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
@@ -27,8 +28,9 @@ it('removes the imported copy without changing the original file', async () => {
   const imported = join(uploads, 'original.txt');
   writeFileSync(original, 'original');
   writeFileSync(imported, 'copy');
+  const resolved = await realpath(imported);
   await removeUpload({ sessionId: 'chat', path: imported });
-  expect(trash).toHaveBeenCalledExactlyOnceWith(imported);
+  expect(trash).toHaveBeenCalledExactlyOnceWith(resolved);
   expect(existsSync(imported)).toBe(false);
   expect(readFileSync(original, 'utf8')).toBe('original');
 });

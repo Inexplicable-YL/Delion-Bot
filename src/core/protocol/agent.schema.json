@@ -407,6 +407,38 @@
             "output"
           ]
         },
+        "take-restored-input": {
+          "type": "object",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "sessionId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
+              "required": [
+                "sessionId"
+              ]
+            },
+            "output": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ChatQueuedDraft"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "output"
+          ]
+        },
         "stop-task": {
           "type": "object",
           "properties": {
@@ -1277,6 +1309,7 @@
         "ask",
         "cancel-run",
         "withdraw-queued",
+        "take-restored-input",
         "stop-task",
         "fork",
         "list-models",
@@ -1349,6 +1382,25 @@
                 },
                 "activeTool": {
                   "type": "string"
+                },
+                "retry": {
+                  "type": "object",
+                  "properties": {
+                    "attempt": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "maxAttempts": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "attempt",
+                    "maxAttempts"
+                  ]
                 },
                 "compacting": {
                   "type": "boolean"
@@ -1506,13 +1558,11 @@
             "status": {
               "type": "string",
               "enum": [
-                "pending",
                 "running",
                 "waiting_input",
                 "completed",
                 "failed",
-                "stopped",
-                "interrupted"
+                "stopped"
               ]
             },
             "activeTool": {
@@ -1654,6 +1704,25 @@
         },
         "activeTool": {
           "type": "string"
+        },
+        "retry": {
+          "type": "object",
+          "properties": {
+            "attempt": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "maxAttempts": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "attempt",
+            "maxAttempts"
+          ]
         },
         "compacting": {
           "type": "boolean"

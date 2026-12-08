@@ -156,6 +156,9 @@ export const workspaceChatSchema = z.object({
   permissionMode: permissionModeSchema.nullable().optional(),
   running: z.boolean().optional(),
   activeTool: z.string().optional(),
+  retry: z
+    .object({ attempt: z.number().int().positive(), maxAttempts: z.number().int().positive() })
+    .optional(),
   compacting: z.boolean().optional(),
   queued: z.array(z.string()).optional(),
   tasks: z.array(backgroundTaskViewSchema).optional(),
@@ -173,13 +176,11 @@ export const workspaceChatSchema = z.object({
 });
 
 export const runStatusSchema = z.enum([
-  'pending',
   'running',
   'waiting_input',
   'completed',
   'failed',
   'stopped',
-  'interrupted',
 ]);
 
 export const runEventSchema = z.object({
@@ -366,6 +367,10 @@ export const agentContract = defineContract(
     },
     'cancel-run': { input: z.object({ sessionId }), output: chatQueuedDraftSchema.nullable() },
     'withdraw-queued': { input: z.object({ sessionId }), output: chatQueuedDraftSchema.nullable() },
+    'take-restored-input': {
+      input: z.object({ sessionId }),
+      output: chatQueuedDraftSchema.nullable(),
+    },
     'stop-task': { input: z.object({ sessionId, taskId: uuid }), output: z.void() },
     fork: {
       input: z.object({ sessionId, entryId: z.string().min(1).max(64) }),

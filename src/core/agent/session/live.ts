@@ -4,6 +4,7 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { AgentToolResult, ChatAskInput, WorkspaceChat } from '../../protocol/agent';
 import type { TaskNotice } from '../tasks';
 import { requirePiSync, row } from './store';
+import { sessionTurnRecords, type TurnRecord } from './turns';
 
 export interface Live {
   session: AgentSession;
@@ -14,15 +15,15 @@ export interface Live {
   stale?: boolean;
   compactedTokens?: number;
   extraCompacting?: boolean;
-  captureDisabled?: boolean;
 }
 
 export interface Run {
   id: string;
   tool?: string;
+  retry?: { attempt: number; maxAttempts: number };
   cancelled?: boolean;
   finishing?: boolean;
-  steers: { prompt: string; input: ChatAskInput }[];
+  steers: { prompt: string; input: ChatAskInput; inputId: string }[];
   notices: TaskNotice[];
   captured?: Promise<void>;
   done: Promise<void>;
@@ -49,11 +50,22 @@ export const publishedMessages = new Map<string, ChatMessage[]>();
 
 export const sessionRunning = (id: string) => Boolean(live.get(id)?.run);
 
-export function sessionBranch(id: string): { branch: SessionEntry[]; runningTurn?: string } {
+export function sessionBranch(id: string): {
+  branch: SessionEntry[];
+  runningTurn?: string;
+  turnRecords: ReadonlyMap<string, TurnRecord>;
+} {
   const entry = live.get(id);
   if (entry)
-    return { branch: entry.session.sessionManager.getBranch(), runningTurn: entry.run?.id };
+    return {
+      branch: entry.session.sessionManager.getBranch(),
+      runningTurn: entry.run?.id,
+      turnRecords: sessionTurnRecords(id),
+    };
   const { file } = row(id);
-  if (!file || !existsSync(file)) return { branch: [] };
-  return { branch: requirePiSync().SessionManager.open(file).getBranch() };
+  if (!file || !existsSync(file)) return { branch: [], turnRecords: sessionTurnRecords(id) };
+  return {
+    branch: requirePiSync().SessionManager.open(file).getBranch(),
+    turnRecords: sessionTurnRecords(id),
+  };
 }

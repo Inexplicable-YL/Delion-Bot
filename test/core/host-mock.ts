@@ -2,6 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { vi } from 'vitest';
+import { coreSchema } from '../../src/core/data/schema';
 import { provideHostPorts, type BundledResource, type HostPorts } from '../../src/core/ports';
 
 const scratch = mkdtempSync(join(tmpdir(), 'delion-test-'));
@@ -69,4 +70,8 @@ export function provideTestHostPorts({
   ...overrides
 }: Partial<Omit<HostPorts, 'paths'>> & { paths?: Partial<HostPorts['paths']> }): void {
   provideHostPorts({ ...testPorts, ...overrides, paths: { ...testPorts.paths, ...paths } });
+}
+
+export function installCoreSchema(db: { exec(sql: string): unknown }): void {
+  for (const sql of coreSchema.tables) db.exec(sql);
 }

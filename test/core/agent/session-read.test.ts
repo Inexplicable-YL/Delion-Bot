@@ -23,7 +23,7 @@ import {
   sessionTurns,
   type SessionTurn,
 } from '../../../src/core/agent/session-read';
-import { provideTestHostPorts } from '../host-mock';
+import { installCoreSchema, provideTestHostPorts } from '../host-mock';
 
 provideTestHostPorts({ database: () => state.db! });
 
@@ -233,6 +233,7 @@ describe('session_search / session_read', () => {
         created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
         provider_id TEXT, model TEXT, effort TEXT, parent_id TEXT);
     `);
+    installCoreSchema(state.db);
     const manager = SessionManager.create(root, join(root, 'sessions'));
     manager.appendMessage(user('复习哪些章节', 't1'));
     manager.appendMessage(assistant('第三到第五章'));
@@ -268,5 +269,47 @@ describe('session_search / session_read', () => {
     await expect(
       call('p1', 'session_read', { sessionId: 's1', turnId: 't1', turns: 2 }),
     ).rejects.toThrow('cannot be combined with');
+  });
+
+  it('记录过的运行结果优先于从消息形态推断', async () => {
+    const manager = SessionManager.create(root, join(root, 'sessions'));
+    manager.appendMessage(user('继续', 't9'));
+    manager.appendMessage(assistant('进行中'));
+    state
+      .db!.prepare(
+        `INSERT INTO sessions (id, project_id, file, title, message_count, archived, created_at, updated_at)
+         VALUES ('s9', 'p1', ?, '中断的会话', 1, 0, '2026-11-01', '2026-11-06')`,
+      )
+      .run(manager.getSessionFile());
+    state
+      .db!.prepare(
+        `INSERT INTO agent_turns (session_id, turn_id, state, updated_at, error)
+         VALUES ('s9', 't9', 'failed', ?, '模型不可用')`,
+      )
+      .run(new Date().toISOString());
+    expect(await call('p1', 'session_read', { sessionId: 's9' })).toMatchObject({
+      turns: [{ turnId: 't9', status: 'interrupted', error: '模型不可用' }],
+    });
+  });
+
+  it('等待用户回答的轮次读成 waiting_input', async () => {
+    const manager = SessionManager.create(root, join(root, 'sessions'));
+    manager.appendMessage(user('选哪个', 't10'));
+    manager.appendMessage(assistant('', 'toolUse'));
+    state
+      .db!.prepare(
+        `INSERT INTO sessions (id, project_id, file, title, message_count, archived, created_at, updated_at)
+         VALUES ('s10', 'p1', ?, '等待回答', 1, 0, '2026-11-01', '2026-11-07')`,
+      )
+      .run(manager.getSessionFile());
+    state
+      .db!.prepare(
+        `INSERT INTO agent_turns (session_id, turn_id, state, updated_at)
+         VALUES ('s10', 't10', 'waiting_input', ?)`,
+      )
+      .run(new Date().toISOString());
+    expect(await call('p1', 'session_read', { sessionId: 's10' })).toMatchObject({
+      turns: [{ turnId: 't10', status: 'waiting_input', reply: null }],
+    });
   });
 });

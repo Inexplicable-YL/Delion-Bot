@@ -48,6 +48,18 @@ it('stores native tokens and expands them only in model input', () => {
   expect(messages[0]).toMatchObject({ content: [{ type: 'text', text: stored }] });
 });
 
+it('leaves the session metadata out of model input', () => {
+  const body = '看看这个项目';
+  const stored = encodeMeta({ turnId: 'turn', body }) + 'reference context\n' + body;
+  expect(modelMessageText(stored)).toBe('reference context\n' + body);
+  const request = modelInputMessages([
+    { role: 'user', content: [{ type: 'text', text: stored }], timestamp: 1 },
+  ]);
+  expect(request[0]).toMatchObject({
+    content: [{ type: 'text', text: 'reference context\n' + body }],
+  });
+});
+
 it('restoring queued inputs preserves token identities and adjusts their positions', () => {
   const restored = joinChatInputs([
     { text: `先处理 ${CHAT_TOKEN_CHARACTER}`, tokens: [{ ...tokens[0]!, at: 4 }] },

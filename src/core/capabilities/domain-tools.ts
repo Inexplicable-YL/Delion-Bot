@@ -57,7 +57,3 @@ export function freshness(kind: 'cached' | 'realtime', syncedAt?: string | null)
 export function coverage(scope: string, complete: boolean, warnings?: string[]) {
   return { scope, complete, ...(warnings?.length ? { warnings } : {}) };
 }
-
-export function cursorPage<T>(items: T[], nextCursor: string | null) {
-  return { items, nextCursor };
-}

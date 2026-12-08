@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as fsPromises from 'node:fs/promises';
@@ -24,6 +24,7 @@ import {
   readTurnFileChange,
   readUncommittedChanges,
   readUncommittedFileChange,
+  saveTurnBaseline,
 } from '../../../src/core/agent/changes';
 
 let root: string;
@@ -260,4 +261,27 @@ it.each(['autocrlf', 'attributes'])('工作区 diff 遵循 Git 换行转换：%s
   expect(diffStatOf(result.patch)).toEqual({ added: 1, deleted: 1 });
   expect(result.after).toContain('\r\n');
   expect(git('status', '--porcelain=v1')).toBe(status);
+});
+
+it('轮前快照落盘后，中断再继续同一轮仍以轮前状态为基线', async () => {
+  writeFileSync(join(cwd, 'note.txt'), 'original');
+  const turnId = randomUUID();
+  const started = await captureTurnDirectory(sessionId, turnId, cwd, false);
+  await saveTurnBaseline(sessionId, turnId, started);
+  writeFileSync(join(cwd, 'note.txt'), 'after-crash');
+  writeFileSync(join(cwd, 'created.txt'), 'created');
+
+  const resumed = await captureTurnDirectory(sessionId, turnId, cwd, false);
+  await freezeTurnChanges(sessionId, turnId, cwd, new Date().toISOString(), 'completed', resumed);
+  expect(await readTurnFileChange(sessionId, turnId, 'note.txt')).toMatchObject({
+    before: 'original',
+    after: 'after-crash',
+  });
+  expect(await readTurnFileChange(sessionId, turnId, 'created.txt')).toMatchObject({
+    before: null,
+    after: 'created',
+  });
+  expect(
+    existsSync(join(profile.path, 'chat-changes', sessionId, 'before', `${turnId}.json.gz`)),
+  ).toBe(false);
 });

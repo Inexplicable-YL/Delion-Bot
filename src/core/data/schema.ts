@@ -7,6 +7,23 @@ export const prunePermissionDecisions = `
   WHERE rowid <= (SELECT MAX(rowid) FROM permission_decisions) - 10000;
 `;
 
+const agentTurns = `CREATE TABLE IF NOT EXISTS agent_turns (
+  session_id TEXT NOT NULL,
+  turn_id TEXT NOT NULL,
+  state TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  error TEXT,
+  PRIMARY KEY (session_id, turn_id)
+)`;
+
+const agentInputs = `CREATE TABLE IF NOT EXISTS agent_inputs (
+  session_id TEXT NOT NULL,
+  input_id TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (session_id, input_id)
+)`;
+
 export const coreSchema: Schema = {
   tables: [
     `CREATE TABLE IF NOT EXISTS sessions (
@@ -43,5 +60,15 @@ export const coreSchema: Schema = {
       BEGIN
         ${prunePermissionDecisions}
       END`,
+    agentTurns,
+    agentInputs,
   ],
+  migrations: {
+    '20261208-agent-turns': (db) => {
+      db.exec(agentTurns);
+    },
+    '20261208-agent-inputs': (db) => {
+      db.exec(agentInputs);
+    },
+  },
 };

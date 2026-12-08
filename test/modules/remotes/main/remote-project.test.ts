@@ -34,7 +34,7 @@ import {
   remoteProjectOf,
 } from '../../../../src/modules/remotes/main/projects';
 import { workspaceEntries } from '../../../../src/modules/workspace/main/local-tree';
-import { provideTestHostPorts } from '../../../core/host-mock';
+import { installCoreSchema, provideTestHostPorts } from '../../../core/host-mock';
 
 registerRemoteProjectCleanup(removeWorkspaceEntry);
 
@@ -59,6 +59,7 @@ function createDb(): Database.Database {
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
       provider_id TEXT, model TEXT, effort TEXT, parent_id TEXT);
   `);
+  installCoreSchema(db);
   db.prepare('INSERT INTO remotes VALUES (?, ?, ?, ?, ?, ?)').run(
     remoteId,
     'gpu-box',

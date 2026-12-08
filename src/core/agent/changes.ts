@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { gzip, gunzip } from 'node:zlib';
 import { createTwoFilesPatch } from 'diff';
@@ -279,6 +279,8 @@ export async function captureTurnDirectory(
   cwd: string,
   scoped: boolean,
 ): Promise<DirectorySnapshot> {
+  const baseline = await loadBaseline(sessionId, turnId);
+  if (baseline) return baseline;
   const previous = await loadTurn(sessionId, turnId);
   const snapshot = await captureDirectory(
     cwd,
@@ -379,6 +381,7 @@ export async function freezeTurnChanges(
     warnings,
     files,
   });
+  await dropBaseline(sessionId, turnId);
 }
 
 export interface StoredFile {
@@ -434,6 +437,42 @@ async function writeTurn(sessionId: string, saved: SavedTurn): Promise<void> {
   const temporary = `${path}.tmp`;
   await writeFile(temporary, await compress(JSON.stringify(saved)));
   await rename(temporary, path);
+}
+
+function baselinePath(sessionId: string, turnId: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(turnId)) throw new Error('无效轮次标识');
+  return join(sessionDirectory(sessionId), 'before', `${turnId}.json.gz`);
+}
+
+export async function saveTurnBaseline(
+  sessionId: string,
+  turnId: string,
+  snapshot: DirectorySnapshot,
+): Promise<void> {
+  const path = baselinePath(sessionId, turnId);
+  await mkdir(dirname(path), { recursive: true });
+  const temporary = `${path}.tmp`;
+  await writeFile(temporary, await compress(JSON.stringify(snapshot)));
+  await rename(temporary, path);
+}
+
+async function loadBaseline(sessionId: string, turnId: string): Promise<DirectorySnapshot | null> {
+  try {
+    return JSON.parse(
+      (
+        await decompress(await readFile(baselinePath(sessionId, turnId)), {
+          maxOutputLength: 256 * 1024 * 1024,
+        })
+      ).toString('utf8'),
+    ) as DirectorySnapshot;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+async function dropBaseline(sessionId: string, turnId: string): Promise<void> {
+  await rm(baselinePath(sessionId, turnId), { force: true });
 }
 
 async function loadTurn(sessionId: string, turnId: string): Promise<SavedTurn | null> {

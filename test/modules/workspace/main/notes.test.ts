@@ -37,7 +37,7 @@ import {
 import { workspaceEntries } from '../../../../src/modules/workspace/main/local-tree';
 import { prepareStorage } from '../../../../src/modules/workspace/main/storage';
 import { readHtmlAsset } from '../../../../src/modules/workspace/main/html-assets';
-import { provideTestHostPorts } from '../../../core/host-mock';
+import { installCoreSchema, provideTestHostPorts } from '../../../core/host-mock';
 import {
   getLocalWorkspaceState,
   listLocalDirectory,
@@ -80,6 +80,7 @@ function createDb(): Database.Database {
       parent_id TEXT
     );
   `);
+  installCoreSchema(db);
   return db;
 }
 

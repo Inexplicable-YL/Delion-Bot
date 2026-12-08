@@ -43,6 +43,7 @@ import { isFinalReply } from '../../../../core/protocol/chat-turn';
 import { IconButton } from '../../../../ui/IconButton';
 import { useMediaQuery } from '../../../../ui/use-media-query';
 import { useNow } from '../../../../ui/use-now';
+import { Shimmer } from '../../../../ui/Shimmer';
 import { useChatTabSource } from '../ChatSource';
 import { ReplyTrace, type ChatParts } from './ToolTimeline';
 import { ChatMarkdown } from './Markdown';
@@ -511,6 +512,18 @@ function AssistantMessage({
   );
 }
 
+function RetryDivider({ attempt, maxAttempts }: { attempt: number; maxAttempts: number }) {
+  return (
+    <div className="my-6 flex items-center gap-3 text-ui-body text-ink-2" role="status">
+      <span className="h-px flex-1 bg-line" />
+      <Shimmer>
+        连接中断，正在重试（{attempt}/{maxAttempts}）
+      </Shimmer>
+      <span className="h-px flex-1 bg-line" />
+    </div>
+  );
+}
+
 export function ChatThread({
   chat,
   onOpenSource,
@@ -775,6 +788,9 @@ export function ChatThread({
               ),
             )}
             {chat.compacting && <CompactionDivider pending />}
+            {chat.retry && (
+              <RetryDivider attempt={chat.retry.attempt} maxAttempts={chat.retry.maxAttempts} />
+            )}
           </div>
         </ReplyImageContext.Provider>
       </div>

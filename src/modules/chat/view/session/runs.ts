@@ -21,7 +21,7 @@ function applyRunEvent(
 }
 
 export function runBadge(status: RunStatus): 'running' | 'failed' | 'completed' | null {
-  if (status === 'pending' || status === 'running') return 'running';
+  if (status === 'running') return 'running';
   if (status === 'completed' || status === 'failed') return status;
   return null;
 }

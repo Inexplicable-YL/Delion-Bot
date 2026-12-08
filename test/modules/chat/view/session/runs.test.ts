@@ -27,7 +27,7 @@ function event(sessionId: string, status: RunEvent['status'], activeTool?: strin
 describe('runs mirror', () => {
   it('run-event 推送按 sessionId 归并为最新状态', () => {
     useRuns.setState({ bySession: {} });
-    runEventListeners[0]!(event('s1', 'pending'));
+    runEventListeners[0]!(event('s1', 'waiting_input'));
     runEventListeners[0]!(event('s1', 'running'));
     runEventListeners[0]!(event('s2', 'running'));
     expect(useRuns.getState().bySession['s1']).toEqual({
@@ -37,13 +37,11 @@ describe('runs mirror', () => {
     expect(useRuns.getState().bySession['s2']?.status).toBe('running');
   });
 
-  it('runBadge：pending/running → running，终态保留，stopped/interrupted 不出徽标', () => {
-    expect(runBadge('pending')).toBe('running');
+  it('runBadge：running → running，completed/failed 保留，其余不出徽标', () => {
     expect(runBadge('running')).toBe('running');
     expect(runBadge('completed')).toBe('completed');
     expect(runBadge('failed')).toBe('failed');
     expect(runBadge('stopped')).toBeNull();
-    expect(runBadge('interrupted')).toBeNull();
     expect(runBadge('waiting_input')).toBeNull();
   });
 
