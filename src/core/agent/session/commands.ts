@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import {
   permissionModeSchema,
   type MainSessionCommand,
@@ -106,10 +107,16 @@ export async function forkSession(id: string, entryId: string): Promise<Workspac
         );
       };
       const records = (await readFile(file, 'utf8')).trimEnd().split('\n');
-      await writeFile(
-        file,
-        records.map((record) => JSON.stringify(rebase(JSON.parse(record)))).join('\n') + '\n',
-      );
+      const content =
+        records.map((record) => JSON.stringify(rebase(JSON.parse(record)))).join('\n') + '\n';
+      const temporary = `${file}.${randomUUID()}.tmp`;
+      try {
+        await writeFile(temporary, content);
+        await rename(temporary, file);
+      } catch (error) {
+        await rm(temporary, { force: true });
+        throw error;
+      }
     } catch (error) {
       await deleteSession(forked);
       throw error;

@@ -27,7 +27,8 @@ export function splitMeta(text: string): { meta: UserMessageMeta; text: string; 
 
 export function modelMessageText(content: string): string {
   const { meta, text, rest } = splitMeta(content);
-  if (!meta.tokens?.length || rest === undefined) return content;
+  if (rest === undefined) return content;
+  if (!meta.tokens?.length) return rest;
   const instructions = chatInputParts(text, meta.tokens)
     .map((part) => {
       if (part.kind === 'text') return part.text;

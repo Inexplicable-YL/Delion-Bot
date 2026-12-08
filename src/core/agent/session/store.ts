@@ -455,6 +455,9 @@ export function requirePiSync() {
   if (!piSync) throw new Error('Pi 尚未加载');
   return piSync;
 }
+export function piLoaded(): boolean {
+  return piSync !== undefined;
+}
 export async function preloadPi() {
   if (piSync) return;
   const { loadPi } = await import('../pi');

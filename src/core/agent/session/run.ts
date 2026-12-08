@@ -224,12 +224,21 @@ export function disposeLive(id: string, entry: Live): void {
 }
 
 export async function shutdownSessions(timeoutMs: number): Promise<void> {
-  const tasks = stopAllTasks();
-  for (const [id, entry] of [...live]) {
+  const entries = [...live];
+  const running = entries.flatMap(([, entry]) => (entry.run ? [entry.run] : []));
+  for (const [, entry] of entries) {
+    if (!entry.run && !entry.session.isCompacting) continue;
     if (entry.run) entry.run.cancelled = true;
-    disposeLive(id, entry);
+    void entry.session.abort();
   }
-  await Promise.race([tasks, new Promise((resolve) => setTimeout(resolve, timeoutMs))]);
+  const settled = Promise.allSettled([stopAllTasks(), ...running.map((run) => run.done)]);
+  const results = await Promise.race([
+    settled,
+    new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), timeoutMs)),
+  ]);
+  for (const result of results ?? [])
+    if (result.status === 'rejected') console.error('会话关闭时未能完成收尾', result.reason);
+  for (const [id, entry] of entries) if (live.get(id) === entry) disposeLive(id, entry);
 }
 
 export function hasLiveSessions(): boolean {

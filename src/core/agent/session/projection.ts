@@ -24,7 +24,7 @@ import {
   type Live,
   type ThinkingTime,
 } from './live';
-import { modelChoice, requirePiSync, row, sessionCwd, type ModelChoice } from './store';
+import { modelChoice, piLoaded, requirePiSync, row, sessionCwd, type ModelChoice } from './store';
 import { splitMeta } from './message-input';
 import { chatInputLabel } from '../../protocol/chat-input';
 export { encodeMeta, splitMeta } from './message-input';
@@ -363,12 +363,12 @@ export function projectAfterCompaction(id: string, branch: SessionEntry[], strea
 
 function readMessages(id: string): ChatMessage[] {
   const file = row(id).file;
-  if (!existsSync(file)) return [];
+  if (!existsSync(file) || !piLoaded()) return [];
   try {
     const { SessionManager } = requirePiSync();
     return storedMessages(SessionManager.open(file));
-  } catch {
-    return [];
+  } catch (cause) {
+    throw new Error(`无法读取会话记录：${file}`, { cause });
   }
 }
 
