@@ -1,7 +1,7 @@
 import { hostPorts } from '../../ports';
 
 export type TurnState =
-  'running' | 'awaiting_input' | 'completed' | 'failed' | 'stopped' | 'interrupted';
+  'running' | 'waiting_input' | 'completed' | 'failed' | 'stopped' | 'interrupted';
 
 export type SettledTurnState = Exclude<TurnState, 'running'>;
 

@@ -723,7 +723,7 @@ async function runTurn(
     settleTurn(
       id,
       turnId,
-      status === 'completed' && awaitingAnswer ? 'awaiting_input' : status,
+      status === 'completed' && awaitingAnswer ? 'waiting_input' : status,
       failure,
     );
     run.finishing = true;

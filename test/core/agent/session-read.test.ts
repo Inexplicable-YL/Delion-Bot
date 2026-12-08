@@ -291,4 +291,25 @@ describe('session_search / session_read', () => {
       turns: [{ turnId: 't9', status: 'interrupted', error: '模型不可用' }],
     });
   });
+
+  it('等待用户回答的轮次读成 waiting_input', async () => {
+    const manager = SessionManager.create(root, join(root, 'sessions'));
+    manager.appendMessage(user('选哪个', 't10'));
+    manager.appendMessage(assistant('', 'toolUse'));
+    state
+      .db!.prepare(
+        `INSERT INTO sessions (id, project_id, file, title, message_count, archived, created_at, updated_at)
+         VALUES ('s10', 'p1', ?, '等待回答', 1, 0, '2026-11-01', '2026-11-07')`,
+      )
+      .run(manager.getSessionFile());
+    state
+      .db!.prepare(
+        `INSERT INTO agent_turns (session_id, turn_id, state, updated_at)
+         VALUES ('s10', 't10', 'waiting_input', ?)`,
+      )
+      .run(new Date().toISOString());
+    expect(await call('p1', 'session_read', { sessionId: 's10' })).toMatchObject({
+      turns: [{ turnId: 't10', status: 'waiting_input', reply: null }],
+    });
+  });
 });
