@@ -202,7 +202,7 @@ node-pty + xterm.js。本地终端跟随用户自己的 shell：Windows 优先 P
 - 模块的 IPC 由契约声明，`src/app/contracts.ts` 汇总契约，`src/app/main/ipc.ts` 统一注册。模块的 Agent 命令域、文档读取器与资源解析器在各自的 `register()` 里登记。
 - core 不直接 import Electron：路径、钥匙串、通知、窗口广播、图片编解码、系统对话框、网络、数据库连接与项目查询都经 `src/core/ports.ts` 的 `HostPorts`，Electron 实现在 `src/app/main/host-electron.ts`，启动时 `provideHostPorts` 注入，测试由 vitest setupFile 默认注入。模块访问数据库、存储目录和主窗口同样经 `HostPorts`；模块的 `main/` 可以直接用 Electron。决策见 ADR [0011](adr/0011-module-contracts.md)。
 - Agent 内核在 `src/core`（`agent`、`capabilities`、`data`、`remote`），由 `tsconfig.core.json` 单独做类型检查，引用 core 之外的源码会报错；它的 IPC 注册在 `src/app/main/agent-ipc.ts`。core 用到、但不属于移动端协议的视图类型放在 `core/protocol` 的独立文件里（`llm`、`capabilities`、`remote`、`changes`），不进 JSON Schema，也不带版本。
-- TypeScript 测试放在根目录的 `test/` 下，目录结构与 `src/` 对应。core 的测试可以引用 main 的实现做集成夹具。Go 测试留在 `helper/` 的对应包内。
+- TypeScript 测试放在根目录的 `test/` 下，目录结构与 `src/` 对应。依赖本机工具（git、tar、helper）或特权的用例加 `.system.test.ts` 后缀，由 `pnpm test:system` 单独执行；其余用例必须能在没有这些条件的机器上跑。core 的测试可以引用 main 的实现做集成夹具。Go 测试留在 `helper/` 的对应包内。
 - `scripts/` 全部为 TypeScript（Node 原生执行，仓库不再有 `.mjs`），纳入 `pnpm typecheck`。
 
 边界约定：界面代码不导入主进程代码、不访问凭据和数据库；不引入 Manager/Service/Factory 等抽象层级，出现真实重复前不做提取；打包白名单只含 `out/**/*`、`package.json` 与品牌图——文档、凭据与 `.tools/` 都不进安装包。
@@ -272,6 +272,8 @@ Apple Silicon 则把校验后的官方 Node 解压到 `.tools/`，保留原目�
 | `pnpm check:deps`                   | 模块边界与依赖图：判环 + 跨模块出口，跑 test/architecture                                 |
 | `pnpm check`                        | `format:check` + `lint` + `lint:eslint` + `check:names` + `check:deps` + `build` + `test` |
 | `pnpm test`                         | Vitest 单元测试（不含真机远程套件）                                                       |
+| `pnpm test:unit`                    | 只跑不依赖本机工具与特权的用例，CI 的快速门禁                                             |
+| `pnpm test:system`                  | 只跑 `*.system.test.ts`：真实 git / tar / helper / 受限进程                               |
 | `pnpm test:coverage`                | 单元测试 + 覆盖率摘要，只报告不设阈值                                                     |
 | `pnpm smoke`                        | Electron 冒烟：SQLite、React 渲染、Pi runtime 与 preload 隔离                             |
 | `pnpm smoke:runtime`                | 离线执行 Pi Bash/grep/find、真实 delion help 桥与平台工具定位                             |
