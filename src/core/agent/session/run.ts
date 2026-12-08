@@ -711,8 +711,10 @@ async function runTurn(
     const last = entry.session.messages.slice(priorCount).findLast((m) => m.role === 'assistant');
     if (run.cancelled || (last?.role === 'assistant' && last.stopReason === 'aborted'))
       status = 'stopped';
-    else if (last?.role === 'assistant' && last.stopReason === 'error') status = 'failed';
-    else if (last?.role === 'assistant') {
+    else if (last?.role === 'assistant' && last.stopReason === 'error') {
+      status = 'failed';
+      failure = last.errorMessage;
+    } else if (last?.role === 'assistant') {
       const final = last.content.at(-1);
       awaitingAnswer = final?.type === 'toolCall' && final.name === askUserTool.name;
     }

@@ -70,3 +70,17 @@ it('模型请求失败自动重试时把重试状态推给界面，成功后清�
   expect(chat.messages.at(-1)?.content).toBe('恢复');
   expect(chat.retry).toBeUndefined();
 }, 30_000);
+
+it('模型请求最终失败时，轮次记录保留错误信息', async () => {
+  const id = (await newSession(null)).sessionId!;
+  server.enqueue({ kind: 'status', status: 400 });
+
+  await askSession(id, askInput('继续'));
+
+  expect(
+    hostPorts()
+      .database()
+      .prepare('SELECT state, error FROM agent_turns WHERE session_id=?')
+      .get(id),
+  ).toMatchObject({ state: 'failed', error: expect.any(String) });
+}, 30_000);
