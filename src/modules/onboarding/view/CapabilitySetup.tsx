@@ -12,18 +12,9 @@ export function CapabilitySetup({
   const content = (
     <div className="grid gap-7">
       <h2 className="text-ui-large-title">能力拓展</h2>
-      <DocumentCapabilitiesSetup />
+      <DocumentCapabilitiesSetup showInstalled />
     </div>
   );
-  const footer = (
-    <StepButton
-      state="idle"
-      idleLabel="完成配置"
-      busyLabel="完成配置"
-      successLabel="完成配置"
-      type="button"
-      onClick={onDone}
-    />
-  );
+  const footer = <StepButton state="idle" idleLabel="完成配置" type="button" onClick={onDone} />;
   return children(content, footer);
 }

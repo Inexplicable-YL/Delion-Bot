@@ -22,16 +22,16 @@ const skillsQueryKey = ['capabilities', 'skills'];
 const editingQueryKey = ['document', 'skills-dependency'];
 const READING_SKILL = 'document-reading';
 
-export function DocumentCapabilitiesSetup() {
+export function DocumentCapabilitiesSetup({ showInstalled = false }: { showInstalled?: boolean }) {
   return (
     <div className="grid gap-3 empty:hidden">
-      <DocumentReadingSetup />
-      <DocumentEditingSetup />
+      <DocumentReadingSetup showInstalled={showInstalled} />
+      <DocumentEditingSetup showInstalled={showInstalled} />
     </div>
   );
 }
 
-function DocumentReadingSetup() {
+function DocumentReadingSetup({ showInstalled }: { showInstalled: boolean }) {
   const queryClient = useQueryClient();
   const install = useMutation({
     mutationFn: (skill: SkillView) => capabilities.installSkillDependencies(skill.name),
@@ -57,7 +57,8 @@ function DocumentReadingSetup() {
   const installing = dependency?.status === 'installing' || install.isPending;
   const error = install.error ?? cancel.error ?? skills.error;
 
-  if (dependency?.status === 'ready' || (!skill && !error)) return null;
+  if (!skill && !error) return null;
+  if (dependency?.status === 'ready' && !showInstalled) return null;
 
   return (
     <CapabilityCard
@@ -83,7 +84,7 @@ function DocumentReadingSetup() {
   );
 }
 
-function DocumentEditingSetup() {
+function DocumentEditingSetup({ showInstalled }: { showInstalled: boolean }) {
   const queryClient = useQueryClient();
   const install = useMutation({
     mutationFn: () => capabilities.installSkillDependencies('document-skills'),
@@ -104,7 +105,8 @@ function DocumentEditingSetup() {
   const installing = install.isPending || dependency?.status === 'installing';
   const error = install.error ?? cancel.error ?? status.error;
 
-  if (dependency?.status === 'ready' || (!dependency && !error)) return null;
+  if (!dependency && !error) return null;
+  if (dependency?.status === 'ready' && !showInstalled) return null;
 
   return (
     <CapabilityCard
@@ -149,6 +151,7 @@ function CapabilityCard({
   error: string | undefined;
   action: ReactNode;
 }) {
+  const ready = dependency?.status === 'ready';
   return (
     <Card variant="surface">
       <div className="flex items-center justify-between gap-4">
@@ -157,28 +160,28 @@ function CapabilityCard({
           <div className="grid min-w-0 gap-1">
             <h3 className="text-ui-headline text-ink">{title}</h3>
             {description}
+            {installing ? (
+              <div className="mt-1 grid min-w-0 gap-1.5" role="status">
+                <span className="text-ui-subhead text-ink-2">
+                  {dependency?.phase ?? '正在准备安装…'}
+                </span>
+                {dependency?.total ? (
+                  <DownloadProgressRow
+                    barClassName="min-w-0 flex-1"
+                    label={`${title} 下载进度`}
+                    received={dependency.received ?? 0}
+                    total={dependency.total}
+                  />
+                ) : null}
+              </div>
+            ) : null}
           </div>
         </div>
-        <div className="shrink-0">{action}</div>
-      </div>
-      {installing ? (
-        <div
-          role="status"
-          className="mt-2 flex min-w-0 items-center gap-2 text-ui-subhead text-ink-2"
-        >
-          <span className="shrink-0">{dependency?.phase ?? '正在准备安装…'}</span>
-          {dependency?.total ? (
-            <div className="flex min-w-0 flex-1 items-center">
-              <DownloadProgressRow
-                barClassName="min-w-0 flex-1"
-                label={`${title} 下载进度`}
-                received={dependency.received ?? 0}
-                total={dependency.total}
-              />
-            </div>
-          ) : null}
+        <div className="shrink-0">
+          {ready ? <span className="text-ui-subhead text-ink-2">已安装</span> : action}
         </div>
-      ) : error ? (
+      </div>
+      {!installing && error ? (
         <ErrorText className="mt-2 truncate" title={error}>
           {error}
         </ErrorText>
