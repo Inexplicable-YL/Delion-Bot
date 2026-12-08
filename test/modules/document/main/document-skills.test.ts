@@ -28,9 +28,8 @@ beforeEach(async () => {
     writeFileSync(join(directory, 'scripts', 'resource.bin'), new Uint8Array([0, 128, 255]));
   }
   writeFileSync(join(root, prefix, 'THIRD_PARTY_NOTICES.md'), 'notices');
-  const path = join(root, 'fixture.tar.gz');
-  execFileSync('tar', ['-czf', path, '-C', root, prefix], { windowsHide: true });
-  archive = readFileSync(path);
+  execFileSync('tar', ['-czf', 'fixture.tar.gz', prefix], { cwd: root, windowsHide: true });
+  archive = readFileSync(join(root, 'fixture.tar.gz'));
   mocks.fetch.mockReset().mockImplementation(async () => new Response(new Uint8Array(archive)));
   const { provideTestHostPorts } = await import('../../../core/host-mock');
   provideTestHostPorts({ paths: { temp: () => root }, network: { fetch: mocks.fetch } });
