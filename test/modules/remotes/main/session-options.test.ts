@@ -1,5 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync } from 'node:fs';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 
@@ -40,8 +39,9 @@ vi.mock('../../../../src/core/capabilities/tools', () => ({
 
 import { agentEnvironment } from '../../../../src/core/agent/environment';
 import { provideTestHostPorts } from '../../../core/host-mock';
+import { tempRoot } from '../../../core/host';
 
-const localProject = mkdtempSync(tmpdir() + '/delion-session-options-');
+const localProject = tempRoot('delion-session-options-');
 afterAll(() => rmSync(localProject, { recursive: true, force: true }));
 
 provideTestHostPorts({
