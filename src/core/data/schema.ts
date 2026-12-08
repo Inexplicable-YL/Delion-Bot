@@ -16,9 +16,6 @@ const agentTurns = `CREATE TABLE IF NOT EXISTS agent_turns (
   PRIMARY KEY (session_id, turn_id)
 )`;
 
-const agentTurnsByState = `CREATE INDEX IF NOT EXISTS agent_turns_by_state
-  ON agent_turns(session_id, state, updated_at DESC)`;
-
 const agentInputs = `CREATE TABLE IF NOT EXISTS agent_inputs (
   session_id TEXT NOT NULL,
   input_id TEXT NOT NULL,
@@ -64,13 +61,11 @@ export const coreSchema: Schema = {
         ${prunePermissionDecisions}
       END`,
     agentTurns,
-    agentTurnsByState,
     agentInputs,
   ],
   migrations: {
     '20261208-agent-turns': (db) => {
       db.exec(agentTurns);
-      db.exec(agentTurnsByState);
     },
     '20261208-agent-inputs': (db) => {
       db.exec(agentInputs);
