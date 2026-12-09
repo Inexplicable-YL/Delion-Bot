@@ -58,6 +58,11 @@ import { showToast } from '../../../../ui/Toast';
 import { SidechatPanel } from '../session/SidechatPanel';
 import { openSidechat, useSidechats } from '../session/sidechat-store';
 import { errorMessage } from '../../../../core/protocol/contract';
+import { BackgroundTasks } from '../../../../ui/agent/BackgroundTasks';
+import { sessionTasks } from './session-tasks';
+import { useTaskHistory } from './task-history';
+import { formatDuration } from '../thread/ToolTimeline';
+import { openSubagent } from '../thread/ToolViews';
 
 const chatGreetings = [
   '你准备好了，我就准备好了。',
@@ -248,8 +253,6 @@ function ChatComposerArea({
         onStop={chatState.stop}
         queued={chat?.queued}
         onWithdrawQueued={chatState.withdrawQueued}
-        tasks={chat?.tasks}
-        onStopTask={chatState.stopTask}
         permissionMode={chat?.subagent ? null : (chat?.permissionMode ?? null)}
         onPermissionMode={chatState.selectPermissionMode}
         referenceOptions={referenceOptions}
@@ -338,6 +341,14 @@ function ChatSessionView({
   const messagesAfterCompaction =
     transcript &&
     (liveTranscript?.entryId === transcript.entryId ? liveTranscript : transcript).messages;
+  const { data: taskHistory } = useQuery({
+    queryKey: ['chat', 'task-history', active, chat?.revision],
+    queryFn: () => chatClient.taskHistory(active),
+    enabled: !floating && chat !== null && Boolean(window.delionBot),
+    placeholderData: (previous) => previous,
+  });
+  const clearedBefore = useTaskHistory((state) => state.clearedBefore[active]);
+  const tasks = chat ? sessionTasks(chat, transcript?.history, taskHistory, clearedBefore) : [];
   const conversation =
     chat &&
     (busy || chat.messages.length > 0 || commandReplies?.length || chat.running || subagent);
@@ -525,6 +536,15 @@ function ChatSessionView({
             <SquarePen />
           </IconButton>
           <div className="flex-1" />
+          {tasks.length > 0 && (
+            <BackgroundTasks
+              tasks={tasks}
+              onClearFinished={(kind) => useTaskHistory.getState().clearFinished(active, kind)}
+              formatElapsed={formatDuration}
+              onOpenSubagent={(taskId) => void openSubagent(taskId, navigate)}
+              onStop={chatState.stopTask}
+            />
+          )}
           {chat && chat.messages.length > 0 && (
             <IconButton
               aria-label="导出会话"
@@ -577,27 +597,21 @@ function ChatSessionView({
           </div>
         </div>
       )}
-      {subagent ? (
-        <div className="mx-auto flex w-full max-w-reading shrink-0 items-center gap-2 px-6 py-3 text-ui-subhead text-ink-2">
-          <span className="min-w-0 truncate">子 Agent · {subagent.description} · 只读</span>
-          <Button size="sm" variant="ghost" onClick={() => openSession(subagent.parentId)}>
-            回到父会话
-          </Button>
-        </div>
-      ) : floating ? (
-        <div
-          className="flex min-h-floating-chat-row shrink-0 flex-col justify-center"
-          onFocus={(event) => {
-            if (conversation && event.target.matches('[contenteditable="true"]'))
-              setFloatingMode('expanded');
-          }}
-        >
-          {modelSetup && <div className="px-app pt-2">{modelSetup}</div>}
-          {composer(false)}
-        </div>
-      ) : (
-        conversation && <div className="shrink-0 px-app pb-app">{composer(false)}</div>
-      )}
+      {!subagent &&
+        (floating ? (
+          <div
+            className="flex min-h-floating-chat-row shrink-0 flex-col justify-center"
+            onFocus={(event) => {
+              if (conversation && event.target.matches('[contenteditable="true"]'))
+                setFloatingMode('expanded');
+            }}
+          >
+            {modelSetup && <div className="px-app pt-2">{modelSetup}</div>}
+            {composer(false)}
+          </div>
+        ) : (
+          conversation && <div className="shrink-0 px-app pb-app">{composer(false)}</div>
+        ))}
       {sidechatOpen &&
         withReferences((files) => (
           <SidechatPanel

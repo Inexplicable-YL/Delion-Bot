@@ -29,7 +29,7 @@ export function TraceDisclosure({
   const [toggled, setToggled] = useState<boolean | null>(null);
   const open = toggled ?? defaultOpen;
   return (
-    <div className="min-w-0">
+    <div className="my-1 min-w-0">
       <button
         type="button"
         aria-expanded={open}
@@ -99,7 +99,7 @@ export function Trace({
           data-trace-toggle
           disabled={waiting}
           onClick={() => setExpanded(!expanded)}
-          className={cn(toggleClass, 'mb-1 w-auto max-w-full disabled:pointer-events-none')}
+          className={cn(toggleClass, 'my-1 w-auto max-w-full disabled:pointer-events-none')}
         >
           <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center">
             <ThinkingMark />
@@ -122,17 +122,17 @@ export function Trace({
           aria-expanded={expanded}
           data-trace-toggle
           onClick={() => setExpanded(!expanded)}
-          className={cn(toggleClass, 'mb-1 w-auto max-w-full gap-1')}
+          className={cn(toggleClass, 'my-1 w-auto max-w-full gap-1')}
         >
           <span className="min-w-0 truncate">{foldLabel}</span>
           <CollapseChevron className={chevronClass} open={expanded} />
         </button>
       )}
       {folded > 0 && (
-        <div hidden={!expanded} className={cn(fadeIn, 'flow-root')}>
+        <div hidden={!expanded} className={fadeIn}>
           {blocks.slice(0, folded).map(({ key, node, reply }) =>
             running && !reply ? (
-              <div key={key} className={cn('flow-root', nestedClass)}>
+              <div key={key} className={nestedClass}>
                 {node}
               </div>
             ) : (

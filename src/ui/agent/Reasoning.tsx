@@ -45,7 +45,7 @@ export function Reasoning({
   children: ReactNode;
 }) {
   return (
-    <div className="my-1">
+    <div className="min-w-0">
       <TraceDisclosure
         defaultOpen={streaming}
         head={streaming ? <Shimmer>Thinking</Shimmer> : <span>{label}</span>}

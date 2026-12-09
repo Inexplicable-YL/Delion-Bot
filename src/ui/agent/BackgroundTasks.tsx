@@ -5,17 +5,25 @@ import {
   CpuChipIcon as Bot,
   RectangleStackIcon as Layers,
   StopIcon as Square,
+  ArrowUpRightIcon,
+  ChevronRightIcon,
 } from '@heroicons/react/24/outline';
+import { Collapsible } from 'radix-ui';
 import { cn } from '../cn';
 import { IconButton } from '../IconButton';
 import { Popover, PopoverContent, PopoverTrigger } from '../Popover';
 import { useNow } from '../use-now';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip';
 
 export type BackgroundTaskItem = {
   id: string;
   kind: 'bash' | 'subagent';
   label: string;
-  startedAt: number;
+  status: 'running' | 'completed' | 'failed' | 'stopped';
+  startedAt?: number;
+  finishedAt?: number;
+  durationMs?: number;
+  exitCode?: number | null;
 };
 
 type BackgroundTaskActions = {
@@ -26,26 +34,100 @@ type BackgroundTaskActions = {
 
 export function BackgroundTasks({
   tasks,
+  onClearFinished,
   ...actions
-}: { tasks: BackgroundTaskItem[] } & BackgroundTaskActions) {
+}: {
+  tasks: BackgroundTaskItem[];
+  onClearFinished: (kind: BackgroundTaskItem['kind']) => void;
+} & BackgroundTaskActions) {
+  if (tasks.length === 0) return null;
+  const running = tasks.filter((task) => task.status === 'running');
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button
-          aria-label={`后台任务（${tasks.length} 个运行中）`}
-          className="flex h-7 shrink-0 items-center gap-1 rounded-control px-1.5 text-ink-2 transition-colors duration-base hover:bg-hover hover:text-ink"
-          title="后台任务"
-          type="button"
+        <IconButton
+          aria-label={`后台任务与子代理（${running.length} 个运行中，共 ${tasks.length} 个）`}
+          title="后台任务与子代理"
         >
-          <Layers className="size-4" />
-          <span className="text-ui-subhead tabular-nums">{tasks.length}</span>
-        </button>
+          <Layers />
+        </IconButton>
       </PopoverTrigger>
-      <PopoverContent align="end" aria-label="后台任务" className="w-72" side="top">
-        <BackgroundTaskList tasks={tasks} {...actions} />
+      <PopoverContent
+        align="end"
+        aria-label="后台任务与子代理"
+        className="max-h-task-panel w-72 overscroll-contain bg-surface! p-2 shadow-raised! backdrop-blur-none"
+        side="bottom"
+      >
+        <div className="grid grid-cols-1 gap-2">
+          {(
+            [
+              { kind: 'subagent', title: '子代理' },
+              { kind: 'bash', title: '后台任务' },
+            ] as const
+          ).map(({ kind, title }) => {
+            const items = running.filter((task) => task.kind === kind);
+            const finished = tasks.filter(
+              (task) => task.kind === kind && task.status !== 'running',
+            );
+            if (items.length === 0 && finished.length === 0) return null;
+            return (
+              <section aria-label={title} className="min-w-0" key={kind}>
+                <div className="flex min-h-control-xs items-center justify-between gap-3 px-2 py-1">
+                  <h2 className="text-ui-subhead text-ink-2">{title}</h2>
+                  <span className="shrink-0 text-ui-subhead text-ink-2">
+                    {items.length} 个运行中
+                  </span>
+                </div>
+                {items.length > 0 && <BackgroundTaskList tasks={items} {...actions} />}
+                {finished.length > 0 && (
+                  <Collapsible.Root>
+                    <div className="flex min-h-control-xs items-center gap-3 px-2 py-1">
+                      <Collapsible.Trigger asChild>
+                        <button
+                          className="group flex min-w-0 flex-1 items-center gap-1 text-left text-ui-subhead text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
+                          type="button"
+                        >
+                          已结束 {finished.length}
+                          <ChevronRightIcon
+                            aria-hidden="true"
+                            className="size-3 shrink-0 group-data-[state=open]:rotate-90"
+                          />
+                        </button>
+                      </Collapsible.Trigger>
+                      <button
+                        className="shrink-0 text-ui-subhead text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
+                        onClick={() => onClearFinished(kind)}
+                        type="button"
+                      >
+                        清除
+                      </button>
+                    </div>
+                    <Collapsible.Content>
+                      <BackgroundTaskList tasks={finished} {...actions} />
+                    </Collapsible.Content>
+                  </Collapsible.Root>
+                )}
+              </section>
+            );
+          })}
+        </div>
       </PopoverContent>
     </Popover>
   );
+}
+
+function observeTaskTitle(node: HTMLSpanElement) {
+  const text = node.firstElementChild as HTMLSpanElement;
+  const update = () => {
+    const overflow = Math.max(0, text.scrollWidth - node.clientWidth);
+    node.toggleAttribute('data-overflow', overflow > 0);
+    node.style.setProperty('--task-title-overflow', `${overflow}px`);
+  };
+  update();
+  const observer = new ResizeObserver(update);
+  observer.observe(node);
+  observer.observe(text);
+  return () => observer.disconnect();
 }
 
 function BackgroundTaskList({
@@ -54,45 +136,136 @@ function BackgroundTaskList({
   onOpenSubagent,
   formatElapsed,
 }: { tasks: BackgroundTaskItem[] } & BackgroundTaskActions) {
-  const now = useNow(1000);
+  const now = useNow(
+    1000,
+    tasks.some((task) => task.status === 'running'),
+  );
   return (
     <ul className="grid grid-cols-1">
       {tasks.map((task) => {
         const Icon = task.kind === 'bash' ? SquareTerminal : Bot;
+        const running = task.status === 'running';
+        const status = {
+          running: '运行中',
+          completed: '已完成',
+          failed: '失败',
+          stopped: '已停止',
+        }[task.status];
+        const exitStatus = `${status}${task.kind === 'bash' && task.exitCode != null ? ` · 退出码 ${task.exitCode}` : ''}`;
+        const duration =
+          task.durationMs !== undefined || task.startedAt !== undefined
+            ? formatElapsed(task.durationMs ?? (task.finishedAt ?? now) - task.startedAt!)
+            : '—';
+        const elapsed = (task.durationMs !== undefined || task.startedAt !== undefined) && (
+          <span className="shrink-0 text-ui-caption tabular-nums text-ink-2">{duration}</span>
+        );
         const label = (
           <>
-            <Icon className="size-3.5 shrink-0 text-ink-2" />
-            <span
+            <Icon
+              aria-hidden="true"
               className={cn(
-                'min-w-0 flex-1 truncate text-ui-body text-ink',
-                task.kind === 'bash' && 'font-mono',
+                'size-4 shrink-0',
+                running && 'text-ink-2',
+                task.status === 'completed' && 'text-success',
+                task.status === 'failed' && 'text-danger',
+                task.status === 'stopped' && 'text-warning',
               )}
-              title={task.label}
-            >
-              {task.label}
+            />
+            <span className={cn('min-w-0 flex-1', running ? 'grid' : 'overflow-hidden')}>
+              <span
+                key={task.label}
+                className={cn(
+                  'task-title block text-ui-callout text-ink',
+                  task.kind === 'bash' && 'font-mono',
+                )}
+                ref={observeTaskTitle}
+              >
+                <span>{task.label}</span>
+              </span>
+              {running ? (
+                <span className="flex items-center gap-2 text-ui-caption text-ink-2">
+                  {status}
+                  {elapsed}
+                </span>
+              ) : (
+                <span className="sr-only">{exitStatus}</span>
+              )}
             </span>
+            {!running && elapsed}
+            {running && task.kind === 'subagent' && (
+              <ArrowUpRightIcon className="size-4 shrink-0 text-ink-2" />
+            )}
           </>
         );
         return (
-          <li className="flex h-9 items-center gap-2 rounded-chip pl-2 pr-1" key={task.id}>
-            {task.kind === 'subagent' ? (
-              <button
-                className="flex min-w-0 flex-1 items-center gap-2 text-left hover:underline"
-                onClick={() => onOpenSubagent(task.id)}
-                title="打开子会话"
-                type="button"
-              >
-                {label}
-              </button>
-            ) : (
-              label
+          <li
+            className={cn(
+              'flex min-w-0 items-center gap-1 rounded-control pr-1 transition-colors duration-fast hover:bg-hover focus-within:bg-hover',
+              running ? 'min-h-row-regular' : 'min-h-control-xs',
             )}
-            <span className="shrink-0 text-ui-subhead tabular-nums text-ink-2">
-              {formatElapsed(now - task.startedAt)}
-            </span>
-            <IconButton aria-label="停止" onClick={() => onStop(task.id)} title="停止">
-              <Square />
-            </IconButton>
+            key={task.id}
+          >
+            <Tooltip>
+              <TooltipTrigger asChild>
+                {task.kind === 'subagent' ? (
+                  <button
+                    className={cn(
+                      'flex min-w-0 flex-1 items-center gap-2 rounded-control px-2 py-1 text-left',
+                      running ? 'min-h-row-regular' : 'min-h-control-xs',
+                    )}
+                    onClick={() => onOpenSubagent(task.id)}
+                    type="button"
+                  >
+                    {label}
+                  </button>
+                ) : (
+                  <div
+                    className={cn(
+                      'flex min-w-0 flex-1 items-center gap-2 px-2 py-1',
+                      running ? 'min-h-row-regular' : 'min-h-control-xs',
+                    )}
+                  >
+                    {label}
+                  </div>
+                )}
+              </TooltipTrigger>
+              <TooltipContent
+                side="left"
+                align="start"
+                className="w-48 max-w-(--radix-tooltip-content-available-width) px-3 py-2"
+              >
+                <div className="grid gap-1">
+                  <span className="font-mono">{task.kind === 'bash' ? 'bash' : 'task'}</span>
+                  <span>
+                    {status}：{duration}
+                  </span>
+                  {task.kind === 'bash' && (
+                    <span className="flex items-center gap-1.5">
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'size-1.5 shrink-0 rounded-full',
+                          running && 'bg-ink-2',
+                          task.status === 'completed' && 'bg-success',
+                          task.status === 'failed' && 'bg-danger',
+                          task.status === 'stopped' && 'bg-warning',
+                        )}
+                      />
+                      Exit Code: {task.exitCode ?? '—'}
+                    </span>
+                  )}
+                </div>
+              </TooltipContent>
+            </Tooltip>
+            {task.status === 'running' && (
+              <IconButton
+                aria-label={`停止 ${task.label}`}
+                onClick={() => onStop(task.id)}
+                title="停止"
+              >
+                <Square />
+              </IconButton>
+            )}
           </li>
         );
       })}

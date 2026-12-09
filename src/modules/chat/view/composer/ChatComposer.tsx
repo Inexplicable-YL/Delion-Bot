@@ -42,9 +42,6 @@ import {
   composerCardText,
 } from '../../../../ui/agent/ComposerCard';
 import { FileThumbnail } from '../../../document/view';
-import { formatDuration } from '../thread/ToolTimeline';
-import { openSubagent } from '../thread/ToolViews';
-import { BackgroundTasks } from '../../../../ui/agent/BackgroundTasks';
 import { ContextIndicator } from '../../../../ui/agent/ContextIndicator';
 import {
   PromptInput,
@@ -59,7 +56,6 @@ import {
 import { QueuedMessages } from '../../../../ui/agent/QueuedMessages';
 import { useChatTabSource } from '../ChatSource';
 import type {
-  BackgroundTaskView,
   ChatMediaView,
   ContextUsageView,
   PermissionMode,
@@ -266,16 +262,12 @@ export function ChatComposer({
   sidechat = false,
   queued = [],
   onWithdrawQueued,
-  tasks = [],
-  onStopTask,
   permissionMode = null,
   onPermissionMode,
   sessionId = null,
 }: {
   queued?: string[];
   onWithdrawQueued?: () => void;
-  tasks?: BackgroundTaskView[];
-  onStopTask?: (taskId: string) => void;
   permissionMode?: PermissionMode | null;
   onPermissionMode?: (mode: PermissionMode) => void;
   sessionId?: string | null;
@@ -311,7 +303,7 @@ export function ChatComposer({
   contextUsage?: ContextUsageView | null;
   hero?: boolean;
 }) {
-  const { navigate, LibraryPicker } = useChatTabSource();
+  const { LibraryPicker } = useChatTabSource();
   const editorRef = useRef<ComposerEditorHandle | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -865,14 +857,6 @@ export function ChatComposer({
           />
         )}
         <PromptInputToolbar className="ml-auto min-w-0 shrink-0 justify-end">
-          {tasks.length > 0 && onStopTask && (
-            <BackgroundTasks
-              formatElapsed={formatDuration}
-              onOpenSubagent={(taskId) => void openSubagent(taskId, navigate)}
-              onStop={onStopTask}
-              tasks={tasks}
-            />
-          )}
           {!permissionOnRight && contextIndicator}
           {configured && !sidechat && (
             <ChatModelPicker

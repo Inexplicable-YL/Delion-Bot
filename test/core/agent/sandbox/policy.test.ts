@@ -65,6 +65,7 @@ vi.mock('../../../../src/core/agent/sandbox/confine', async (original) => ({
 
 import { agentEnvironment } from '../../../../src/core/agent/environment';
 import { confine } from '../../../../src/core/agent/sandbox/confine';
+import { disposeSessionTasks, startBash, taskHistory } from '../../../../src/core/agent/tasks';
 import * as publicWeb from '../../../../src/core/capabilities/public-web-fetch';
 import { saveWebSearchEntry } from '../../../../src/core/capabilities/web-search';
 import { resolvePolicy, scopedDirectories } from '../../../../src/core/agent/sandbox/mode';
@@ -935,6 +936,39 @@ it.each(['auto-approval', 'approval'] as const)(
 );
 
 describe('受限普通对话', () => {
+  it('完成通知里的后台输出路径可由所属会话读取，其他会话不能读取', async () => {
+    database();
+    const id = insertSession(null);
+    const otherId = insertSession(null);
+    const content = 'build failed at the start\n' + 'details\n'.repeat(1000) + 'done\n';
+    const taskId = startBash(
+      { id, publish: () => {}, deliver: async () => {} },
+      'build',
+      async (_command, options) => {
+        options.onData(Buffer.from(content));
+        return { status: 'failed', exitCode: 1 };
+      },
+    );
+    try {
+      await vi.waitFor(() => expect(taskHistory(id)[0]?.status).toBe('failed'));
+      const path = taskHistory(id).find((task) => task.id === taskId)!.full_output_path!;
+      const read = async (sessionId: string) => {
+        const options = await agentEnvironment().sessionOptions(null, privatePath(sessionId), {
+          sessionId,
+        });
+        return options.customTools
+          .find((tool) => tool.name === 'read')!
+          .execute('call', { path, limit: 2000 }, undefined, undefined, {} as never);
+      };
+      expect(await read(id)).toMatchObject({
+        structuredContent: { output: content, truncated: false },
+      });
+      expect(await read(otherId)).toMatchObject({ isError: true });
+    } finally {
+      await disposeSessionTasks(id);
+    }
+  });
+
   it.skipIf(commandTools.length === 0)(
     '默认项目会话加载项目规则及技能描述，并可分页读取完整命令输出',
     async () => {

@@ -27,6 +27,7 @@ import { taskTool, type SubagentResult } from '../subagent';
 import {
   stopAllTasks,
   disposeSessionTasks,
+  markTaskNotified,
   taskControls,
   type TaskNotice,
   type TaskParent,
@@ -197,20 +198,11 @@ async function openLive(id: string): Promise<Live> {
   };
   const finishTurn = session.agent.finishTurn;
   session.agent.finishTurn = async (context, signal) => {
-    const queued = new Set(
-      session.agent
-        .peekQueuedMessages()
-        .flatMap((message) =>
-          message.role === 'custom' && message.customType === TASK_NOTICE
-            ? [(message.details as TaskNoticeDetails).noticeId]
-            : [],
-        ),
-    );
-    for (const notice of entry.run ? undeliveredNotices(entry, entry.run) : []) {
-      if (!queued.has(notice.details.noticeId))
-        await session.sendCustomMessage(noticeMessage(notice));
-    }
-    return (await finishTurn?.(context, signal)) ?? undefined;
+    const notices = entry.run ? undeliveredNotices(entry.run) : [];
+    for (const notice of notices)
+      await session.sendCustomMessage(noticeMessage(notice), { triggerTurn: false });
+    const decision = (await finishTurn?.(context, signal)) ?? undefined;
+    return decision?.action === 'end' || !notices.length ? decision : { action: 'continue' };
   };
   entry.unsubscribe = session.subscribe((event) => onEvent(id, entry, event));
   live.set(id, entry);
@@ -335,6 +327,14 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
       break;
     }
     case 'message_end':
+      if (event.message.role === 'custom' && event.message.customType === TASK_NOTICE) {
+        const details = event.message.details as TaskNoticeDetails;
+        markTaskNotified(id, details);
+        if (entry.run)
+          entry.run.notices = entry.run.notices.filter(
+            (notice) => notice.details.noticeId !== details.noticeId,
+          );
+      }
       deliverPendingInput(id, event.message);
       touch(id, entry);
       publish(id);
@@ -460,8 +460,6 @@ export function withdrawQueued(id: string): ChatQueuedDraft | null {
   if (!entry?.run) return null;
   const taken = takeSteers(entry, entry.run);
   for (const { inputId } of taken) removePendingInput(id, inputId);
-  for (const notice of undeliveredNotices(entry, entry.run))
-    void entry.session.sendCustomMessage(noticeMessage(notice));
   return queuedDraft(taken.map(({ input }) => input));
 }
 
@@ -472,17 +470,8 @@ const noticeMessage = (notice: TaskNotice) => ({
   details: notice.details,
 });
 
-function undeliveredNotices(entry: Live, run: Run): TaskNotice[] {
-  const delivered = new Set(
-    entry.session.messages.flatMap((message) =>
-      message.role === 'custom' && message.customType === TASK_NOTICE
-        ? [(message.details as TaskNoticeDetails).noticeId]
-        : [],
-    ),
-  );
-  return run.notices.filter(
-    (notice) => !notice.collected && !delivered.has(notice.details.noticeId),
-  );
+function undeliveredNotices(run: Run): TaskNotice[] {
+  return run.notices.filter((notice) => !notice.collected);
 }
 
 function unfinishedTurn(entry: Live): string | undefined {
@@ -764,7 +753,7 @@ async function runTurn(
     const orphaned = takeSteers(entry, run);
     const archived = Boolean(row(id).archived);
     if (archived) for (const { inputId } of orphaned) removePendingInput(id, inputId);
-    const lostNotices = undeliveredNotices(entry, run);
+    const lostNotices = undeliveredNotices(run);
     try {
       releaseChatAttachments([
         ...attachments,

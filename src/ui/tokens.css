@@ -354,6 +354,7 @@
   --spacing-sidechat-height: 36rem;
   --spacing-sidechat-width: 26rem;
   --spacing-inspector: 20rem;
+  --spacing-task-panel: 60dvh;
   --spacing-library-search: 16rem;
   --spacing-viewport-min: 20rem;
 
@@ -678,4 +679,44 @@
 
 @utility sidechat-width {
   width: min(var(--spacing-sidechat-width), calc(100% - var(--spacing-app) * 2));
+}
+
+:root {
+  --task-title-scroll-duration: 6s;
+}
+
+@keyframes task-title-scroll {
+  0%,
+  15% {
+    transform: translateX(0);
+  }
+  85%,
+  100% {
+    transform: translateX(calc(-1 * var(--task-title-overflow)));
+  }
+}
+
+@utility task-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+
+  & > span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    &[data-overflow]:hover {
+      text-overflow: clip;
+
+      & > span {
+        width: max-content;
+        min-width: 100%;
+        overflow: visible;
+        animation: task-title-scroll var(--task-title-scroll-duration) linear infinite alternate;
+      }
+    }
+  }
 }

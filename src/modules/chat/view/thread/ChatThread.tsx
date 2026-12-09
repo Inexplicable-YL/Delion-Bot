@@ -382,6 +382,7 @@ function AssistantMessage({
   foldedTrace,
   live,
   lastReply,
+  followedByTaskNotice,
   turnEnd,
   animate,
   activeTool,
@@ -396,6 +397,7 @@ function AssistantMessage({
   foldedTrace: ReplyTraceData | null | undefined;
   live: boolean;
   lastReply: boolean;
+  followedByTaskNotice: boolean;
   turnEnd: boolean;
   animate: boolean;
   activeTool: string | undefined;
@@ -434,10 +436,22 @@ function AssistantMessage({
   const showChanges = complete && sessionId && message.turnId;
   const forkEntryId = content && onFork ? message.entryId : undefined;
   const repliedAt = message.finishedAt ?? message.startedAt;
+  const lastPart = parts.findLast((part) =>
+    part.type === 'tools' ? part.results.length > 0 : Boolean(part.text.trim()),
+  );
+  const endsWithTrace =
+    lastPart !== undefined &&
+    lastPart.type !== 'text' &&
+    !reason &&
+    !message.stopped &&
+    !showChanges;
   if (moved && !reason && !message.stopped && !showChanges) return null;
 
   return (
-    <AssistantMessageFrame data-reply-live={live || undefined}>
+    <AssistantMessageFrame
+      className={endsWithTrace || followedByTaskNotice ? 'mb-0' : undefined}
+      data-reply-live={live || undefined}
+    >
       {!moved && (
         <ReplyTrace
           key={foldedTrace ? 'continued' : live ? 'live' : message.startedAt}
@@ -764,6 +778,7 @@ export function ChatThread({
                 />
               ) : (
                 <AssistantMessage
+                  followedByTaskNotice={Boolean(messages[index + 1]?.task)}
                   key={`${chat.sessionId}:${index}`}
                   sessionId={chat.sessionId}
                   onRetry={

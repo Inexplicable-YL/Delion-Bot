@@ -6,7 +6,10 @@ import {
   disposeSessionTasks,
   stopSessionCommands,
   stopTask,
+  stopUserTask,
   taskControls,
+  taskHistory,
+  trackTask,
   type BashRunner,
   type TaskOutcome,
   type TaskParent,
@@ -42,6 +45,79 @@ afterEach(async () => {
   provideTestHostPorts({});
 });
 
+it('retains completed subagents in task history when a waiter collects the result without a notice', async () => {
+  const owner = parent();
+  const done = Promise.withResolvers<TaskOutcome>();
+  const id = randomUUID();
+  trackTask({ id, parent: owner, kind: 'subagent', label: 'Review', stop: () => {} }, done.promise);
+  expect(taskHistory(owner.id)).toEqual([expect.objectContaining({ id, status: 'running' })]);
+  const waiting = call(owner, 'task_output', { taskId: id, wait: true });
+  done.resolve({ status: 'completed', reply: 'Reviewed' });
+  const result = text(await waiting);
+  expect(result).toContain('notified: false');
+  expect(result).toContain('collected: true');
+  expect(notices).not.toHaveBeenCalled();
+  expect(runningTasks(owner.id)).toEqual([]);
+  expect(taskHistory(owner.id)).toEqual([
+    expect.objectContaining({
+      id,
+      kind: 'subagent',
+      status: 'completed',
+      finishedAt: expect.any(Number),
+    }),
+  ]);
+  expect(taskHistory(parent().id)).toEqual([]);
+  expect(JSON.parse(text(await call(owner, 'task_list', {})))).toMatchObject([
+    { taskId: id, status: 'completed', notified: false, collected: true },
+  ]);
+});
+
+it('returns the user stop reason to a model waiting for a subagent', async () => {
+  const owner = parent();
+  const done = Promise.withResolvers<TaskOutcome>();
+  const id = randomUUID();
+  trackTask(
+    {
+      id,
+      parent: owner,
+      kind: 'subagent',
+      label: 'Review',
+      stop: () => done.resolve({ status: 'stopped' }),
+    },
+    done.promise,
+  );
+  const waiting = call(owner, 'task_output', { taskId: id, wait: true });
+  stopUserTask(owner.id, id);
+  expect(text(await waiting)).toContain('The user stopped it manually');
+  expect(notices).not.toHaveBeenCalled();
+});
+
+it('returns the user stop reason from an attached foreground command', async () => {
+  const owner = parent();
+  const started = Promise.withResolvers<void>();
+  const done = Promise.withResolvers<TaskOutcome>();
+  const execution = executeCommand(
+    owner,
+    'build',
+    { timeoutMs: 1000, background: false, signal: new AbortController().signal },
+    async (_command, options) => {
+      options.onStart?.();
+      options.signal.addEventListener('abort', () => done.resolve({ status: 'stopped' }), {
+        once: true,
+      });
+      started.resolve();
+      return done.promise;
+    },
+  );
+  await started.promise;
+  stopUserTask(owner.id, runningTasks(owner.id)[0]!.id);
+  expect(await execution).toMatchObject({
+    kind: 'foreground',
+    outcome: { status: 'stopped', error: expect.stringContaining('The user stopped it manually') },
+  });
+  expect(notices).not.toHaveBeenCalled();
+});
+
 it('前台等待到期移交同一命令，输出增量读取，完成由等待者收集且不重复通知', async () => {
   const owner = parent();
   const controller = new AbortController();
@@ -75,6 +151,14 @@ it('前台等待到期移交同一命令，输出增量读取，完成由等待�
   expect(runningTasks(owner.id)).toHaveLength(0);
   expect(JSON.parse(text(await call(owner, 'task_list', {})))).toMatchObject([
     { taskId: id, status: 'completed' },
+  ]);
+  expect(taskHistory(owner.id)).toEqual([
+    expect.objectContaining({
+      id,
+      kind: 'bash',
+      status: 'completed',
+      finishedAt: expect.any(Number),
+    }),
   ]);
   await expect(call(parent(), 'task_output', { taskId: id })).rejects.toThrow();
 });
@@ -141,13 +225,22 @@ it('后台限时等待到期不取消任务，读取后撤销尚未送达的完�
     },
   );
   if (result.kind === 'foreground') throw new Error('Expected background ownership');
-  await call(owner, 'task_output', { taskId: result.taskId, wait: true, timeout: 0.01 });
+  const timedOut = text(
+    await call(owner, 'task_output', { taskId: result.taskId, wait: true, timeout: 0.01 }),
+  );
+  expect(timedOut).toContain('collected: false');
   expect(signal!.aborted).toBe(false);
   done.resolve({ status: 'completed' });
   await vi.waitFor(() => expect(notices).toHaveBeenCalledTimes(1));
+  expect(JSON.parse(text(await call(owner, 'task_list', {})))).toMatchObject([
+    { taskId: result.taskId, status: 'completed', notified: false, collected: false },
+  ]);
   const notice = notices.mock.calls[0]![0];
   await call(owner, 'task_output', { taskId: result.taskId });
   expect(notice.collected).toBe(true);
+  expect(JSON.parse(text(await call(owner, 'task_list', {})))).toMatchObject([
+    { taskId: result.taskId, status: 'completed', notified: false, collected: true },
+  ]);
 });
 
 it('没有后台控制器时到期取消，准备阶段超时不会启动或移交命令', async () => {

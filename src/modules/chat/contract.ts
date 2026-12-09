@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import type { ChatCommandView, ChatMediaView, ChatSessionSummary } from '../../core/protocol/agent';
-import { agentContract, chatMediaViewSchema, chatMessageSchema } from '../../core/protocol/agent';
+import {
+  agentContract,
+  backgroundTaskViewSchema,
+  chatMediaViewSchema,
+  chatMessageSchema,
+  taskStatusSchema,
+} from '../../core/protocol/agent';
 import { defineContract } from '../../core/protocol/contract';
 
 const sessionId = z.uuid();
@@ -65,6 +71,16 @@ const localCommandReply = z.object({
 export type LocalCommandReply = z.infer<typeof localCommandReply>;
 
 const procedures = {
+  taskHistory: {
+    input: sessionId,
+    output: z.array(
+      backgroundTaskViewSchema.extend({
+        status: taskStatusSchema,
+        finishedAt: z.number().optional(),
+        exitCode: z.number().nullable().optional(),
+      }),
+    ),
+  },
   listSessions: agentContract.procedures['list-sessions'],
   sessionTitle: { input: sessionId, output: z.string() },
   projectFileSessions: {

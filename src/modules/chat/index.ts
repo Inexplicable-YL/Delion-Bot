@@ -1,4 +1,5 @@
 import { defineModule } from '../../app/module';
+import { taskHistory } from '../../core/agent/tasks';
 import { lstatSync, mkdirSync, statSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { basename, isAbsolute, normalize } from 'node:path';
@@ -103,6 +104,7 @@ export const chatModule = defineModule({
     registerPreviewHost('chat-media', chatMediaResponse);
   },
   ipc: implement(chatContract, {
+    taskHistory,
     listSessions: ({ projectId, query }) => listSessions(projectId, query, true),
     sessionTitle: (id) => row(id).title,
     projectFileSessions,

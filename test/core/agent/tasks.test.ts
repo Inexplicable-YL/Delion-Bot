@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
@@ -85,13 +85,22 @@ it('退出码非零记为失败，通知里带退出码', async () => {
   expect(notice.text).toContain('出错了');
 });
 
-it('长输出完整写进日志：通知只带末尾几行，task_output 按 offset 分段读', async () => {
+it('长输出通知包含头尾和完整日志路径，task_output 仍按 offset 分段读', async () => {
   const taskId = start('seq 1 100000');
   const { notice } = await noticeOf(taskId);
+  expect(notice.text).toContain('\n1\n2\n3\n');
   expect(notice.text).toContain('\n100000\n');
   expect(notice.text).not.toContain('\n99900\n');
+  expect(Number(/(\d+) lines omitted/.exec(notice.text)![1])).toBe(99_960);
+  expect(JSON.parse(await call('task_list', {}))).toContainEqual(
+    expect.objectContaining({ taskId, output_truncated: false }),
+  );
+  const path = /^full_output_path: (.+)$/m.exec(notice.text)![1]!;
+  const full = readFileSync(path, 'utf8');
+  expect(full).toBe(Array.from({ length: 100_000 }, (_, index) => `${index + 1}\n`).join(''));
 
   const head = await call('task_output', { taskId });
+  expect(head).toContain(`full_output_path: ${path}`);
   const size = Number(/of (\d+)/.exec(head)![1]);
   expect(size).toBeGreaterThan(500_000);
   const tail = await call('task_output', { taskId, offset: size - 50 * 1024 });
@@ -101,6 +110,20 @@ it('长输出完整写进日志：通知只带末尾几行，task_output 按 off
   expect(head).toContain('Output (bytes 0–51200');
   expect(head).toMatch(/:\n1\n2\n3\n/);
   expect(await call('task_output', { taskId, offset: size })).toContain('(no output)');
+});
+
+it.each(['\n', '\r\n'])('跨输出块统计省略行数，末行无需换行（%j）', async (newline) => {
+  const content = Array.from({ length: 100 }, (_, index) => `line ${index}`).join(newline);
+  const taskId = startBash(parent('parent'), 'emit lines', async (_command, options) => {
+    const data = Buffer.from(content);
+    for (let index = 0; index < data.length; index += 7)
+      options.onData(data.subarray(index, index + 7));
+    return { status: 'completed', exitCode: 0 };
+  });
+  const { notice } = await noticeOf(taskId);
+  expect(Number(/(\d+) lines omitted/.exec(notice.text)![1])).toBe(60);
+  const path = /^full_output_path: (.+)$/m.exec(notice.text)![1]!;
+  expect(readFileSync(path, 'utf8')).toBe(content);
 });
 
 it('task_stop 连同子进程一起结束，记为停止并照常投递', async () => {
@@ -129,11 +152,11 @@ it('task_stop 连同子进程一起结束，记为停止并照常投递', async 
   );
 }, 15_000);
 
-it('用户在面板上手动停止只追加通知、不唤醒；归档删除时结束任务且不投递', async () => {
+it('用户手动停止后通知并唤醒模型；归档删除时结束任务且不投递', async () => {
   const manual = start('sleep 30');
   stopTask(manual, 'user');
   const { notice, wake } = await noticeOf(manual);
-  expect(wake).toBe(false);
+  expect(wake).toBe(true);
   expect(notice.text).toContain('stopped it manually');
 
   const silent = start('sleep 30');

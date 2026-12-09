@@ -22,11 +22,16 @@ vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 
 import { newSession, openSession } from '../../../src/core/agent/session/commands';
 import { sessionBranch, sessionRunning } from '../../../src/core/agent/session/live';
-import { askSession, cancelRun, shutdownSessions } from '../../../src/core/agent/session/run';
+import {
+  askSession,
+  cancelRun,
+  shutdownSessions,
+  withdrawQueued,
+} from '../../../src/core/agent/session/run';
 import { preloadPi, writePermissionMode } from '../../../src/core/agent/session/store';
 import { sessionTurns } from '../../../src/core/agent/session-read';
 import { locateBash } from '../../../src/modules/terminal';
-import { runningTasks } from '../../../src/core/agent/tasks';
+import { runningTasks, stopUserTask, taskHistory } from '../../../src/core/agent/tasks';
 import { provideTestHostPorts } from '../host-mock';
 import {
   askInput as input,
@@ -86,9 +91,13 @@ it('父会话空闲时自动开一轮处理通知，界面显示运行中；只�
   writePermissionMode(parent, 'full');
   const requests: RecordedRequest[] = [];
   let runningAtWake = false;
+  let notifiedAtWake = false;
   const stop = server.onRequest((request) => {
     requests.push(request);
-    if (requests.length === 3) runningAtWake = sessionRunning(parent);
+    if (requests.length === 3) {
+      runningAtWake = sessionRunning(parent);
+      notifiedAtWake = taskHistory(parent)[0]!.notified;
+    }
   });
   server.enqueue(backgroundBash('sleep 0.3; echo 构建完成'));
   server.enqueue(reply('已在后台构建'));
@@ -101,6 +110,8 @@ it('父会话空闲时自动开一轮处理通知，界面显示运行中；只�
   stop();
 
   expect(runningAtWake).toBe(true);
+  expect(notifiedAtWake).toBe(true);
+  expect(taskHistory(parent)[0]).toMatchObject({ notified: true, collected: false });
   expect(requests).toHaveLength(3);
   expect(JSON.stringify(requests[2]!.body)).toContain('构建完成');
   const messages = openSession(parent).messages;
@@ -119,6 +130,87 @@ it('父会话空闲时自动开一轮处理通知，界面显示运行中；只�
     status: 'completed',
   });
   expect(last.user).toContain('Background task finished');
+});
+
+it.each(['正常继续', '撤回插队消息', '停止主对话'])(
+  '多个任务在同一轮完成时，每个任务的完成通知只投递一次：%s',
+  async (action) => {
+    const parent = (await newSession(null)).sessionId!;
+    writePermissionMode(parent, 'full');
+    const requests: RecordedRequest[] = [];
+    const stop = server.onRequest((request) => {
+      requests.push(request);
+      if (requests.length > 1)
+        server.enqueue(reply('已收到任务结果', requests.length === 2 ? 1000 : 0));
+    });
+    server.enqueue({
+      kind: 'sse',
+      frames: [
+        ...Array.from({ length: 4 }, (_, index) =>
+          mockFrames.toolCallDelta({
+            index,
+            id: `batch-${index}`,
+            name: 'sandbox_command',
+            arguments: JSON.stringify({
+              command: `sleep 0.2; echo TASK_${index}`,
+              background: true,
+            }),
+          }),
+        ),
+        mockFrames.finishFrame('tool_calls'),
+      ],
+    });
+    try {
+      const turn = askSession(parent, input('同时启动四个后台任务'));
+      await vi.waitFor(() => {
+        const tasks = taskHistory(parent);
+        expect(tasks).toHaveLength(4);
+        expect(tasks.every((task) => task.status === 'completed')).toBe(true);
+      });
+      if (action === '撤回插队消息') {
+        withdrawQueued(parent);
+        withdrawQueued(parent);
+      } else if (action === '停止主对话') cancelRun(parent);
+      await turn;
+      await idle(parent);
+      await vi.waitFor(() =>
+        expect(openSession(parent).messages.filter((message) => message.task)).toHaveLength(4),
+      );
+      const notices = openSession(parent).messages.flatMap((message) =>
+        message.task ? [message.task] : [],
+      );
+      expect(new Set(notices.map(({ taskId }) => taskId)).size).toBe(4);
+      expect(notices).toHaveLength(4);
+      if (action !== '停止主对话')
+        for (const { taskId } of notices)
+          expect(JSON.stringify(requests[2]!.body)).toContain(`taskId: ${taskId}`);
+      expect(requests).toHaveLength(action === '停止主对话' ? 2 : 3);
+    } finally {
+      stop();
+    }
+  },
+);
+
+it('手动停止后台任务后将用户停止原因送入模型并继续父会话', async () => {
+  const parent = (await newSession(null)).sessionId!;
+  writePermissionMode(parent, 'full');
+  const { requests, stop } = recorded();
+  server.enqueue(backgroundBash('sleep 30'));
+  server.enqueue(reply('任务正在后台运行'));
+  try {
+    await askSession(parent, input('启动后台任务'));
+    const taskId = runningTasks(parent)[0]!.id;
+    server.enqueue(reply('任务已由你停止，我不会重新启动'));
+    stopUserTask(parent, taskId);
+    await vi.waitFor(() => expect(requests).toHaveLength(3), { timeout: 10_000 });
+    await idle(parent);
+    expect(JSON.stringify(requests[2]!.body)).toContain('The user stopped it manually');
+    expect(
+      openSession(parent).messages.find((message) => message.task?.taskId === taskId)?.task?.status,
+    ).toBe('stopped');
+  } finally {
+    stop();
+  }
 });
 
 it('主对话停止不影响后台任务，之后正常结束的任务仍会唤醒父会话', async () => {
@@ -191,6 +283,7 @@ it('同一步读取已完成任务后撤销待送达通知，不重复开启一�
     expect(requests).toHaveLength(3);
     expect(JSON.stringify(requests[2]!.body)).toContain('collected-once');
     expect(openSession(parent).messages.filter((message) => message.task)).toHaveLength(0);
+    expect(taskHistory(parent)[0]).toMatchObject({ notified: false, collected: true });
   } finally {
     stop();
   }

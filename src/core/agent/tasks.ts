@@ -19,6 +19,7 @@ export interface TaskNotice {
   text: string;
   details: TaskNoticeDetails;
   collected?: boolean;
+  notified?: boolean;
 }
 
 export interface TaskParent {
@@ -58,8 +59,10 @@ interface BackgroundTask {
   started?: boolean;
   cursor?: number;
   completion?: TaskNotice;
+  collected?: boolean;
   flush?: () => Promise<void>;
   outputTruncated?: boolean;
+  outputLines?: number;
   disposed?: boolean;
 }
 
@@ -94,6 +97,13 @@ export function trackTask(
         error: error instanceof Error ? error.message : String(error),
       }))
       .then((outcome) => {
+        if (entry.stoppedBy === 'user')
+          outcome = {
+            ...outcome,
+            status: 'stopped',
+            error:
+              'The user stopped it manually in the background task panel. Do not restart it unless the user asks.',
+          };
         Object.assign(entry, { status: outcome.status, outcome, finishedAt: Date.now() });
         const awaited = entry.waiters?.size;
         for (const resolve of entry.waiters ?? []) resolve();
@@ -102,10 +112,7 @@ export function trackTask(
         if (entry.attached || awaited) return;
         entry.completion = notice(entry);
         void entry.parent
-          .deliver(
-            entry.completion,
-            entry.stoppedBy !== 'user' && entry.stoppedBy !== 'permissions',
-          )
+          .deliver(entry.completion, entry.stoppedBy !== 'permissions')
           .catch((error: unknown) => console.error('后台任务通知投递失败', error));
       }),
   };
@@ -115,6 +122,42 @@ export function trackTask(
 }
 
 export const taskRunning = (id: string) => tasks.get(id)?.status === 'running';
+
+export function markTaskNotified(parentId: string, details: TaskNoticeDetails) {
+  const task = tasks.get(details.taskId);
+  if (task?.parent.id === parentId && task.completion?.details.noticeId === details.noticeId)
+    task.completion.notified = true;
+}
+
+export function taskHistory(parentId: string) {
+  return [...tasks.values()]
+    .filter((task) => task.parent.id === parentId && !task.attached)
+    .map(
+      ({
+        id,
+        kind,
+        label,
+        startedAt,
+        finishedAt,
+        status,
+        outcome,
+        completion,
+        collected,
+        log,
+      }) => ({
+        id,
+        kind,
+        label,
+        startedAt,
+        finishedAt,
+        status,
+        exitCode: outcome?.exitCode,
+        notified: completion?.notified ?? false,
+        collected: collected ?? false,
+        full_output_path: log,
+      }),
+    );
+}
 
 export function runningTasks(parentId: string): BackgroundTaskView[] {
   return [...tasks.values()]
@@ -164,7 +207,7 @@ const statusText = (outcome: TaskOutcome) =>
   outcome.status === 'completed'
     ? 'completed'
     : outcome.status === 'stopped'
-      ? 'stopped'
+      ? `stopped${outcome.error ? `: ${outcome.error}` : ''}`
       : outcome.exitCode != null
         ? `failed (exit code ${outcome.exitCode})`
         : `failed${outcome.error ? `: ${outcome.error}` : ''}`;
@@ -172,7 +215,25 @@ const statusText = (outcome: TaskOutcome) =>
 function notice(task: BackgroundTask): TaskNotice {
   const outcome = task.outcome!;
   const durationMs = task.finishedAt! - task.startedAt;
-  const tail = task.tail.split('\n').slice(-NOTICE_LINES).join('\n').trimEnd();
+  const tailLines = task.tail
+    .replace(/\r?\n$/, '')
+    .split('\n')
+    .slice(-NOTICE_LINES);
+  const tail = tailLines.join('\n');
+  const output = task.log ? readLog(task.log, 0, TAIL_CHARS) : undefined;
+  const headLines =
+    output?.text
+      .replace(/\r?\n$/, '')
+      .split('\n')
+      .slice(0, NOTICE_LINES) ?? [];
+  const head = headLines.join('\n');
+  const omittedLines = Math.max(0, (task.outputLines ?? 0) - headLines.length - tailLines.length);
+  const previewTruncated =
+    output &&
+    (output.end < output.size ||
+      (task.outputLines ?? 0) > NOTICE_LINES * 2 ||
+      task.outputTruncated);
+  const outputText = output?.text.trimEnd() ?? tail;
   const lines = [
     `Background task finished (taskId: ${task.id})`,
     task.kind === 'bash'
@@ -180,16 +241,24 @@ function notice(task: BackgroundTask): TaskNotice {
       : `Source: subagent\nTask: ${task.label}`,
     `Status: ${statusText(outcome)}`,
     `Duration: ${(durationMs / 1000).toFixed(1)}s`,
-    ...(task.stoppedBy === 'user'
-      ? ['The user stopped it manually in the background task panel.']
-      : []),
     ...(task.stoppedBy === 'permissions'
       ? ['Session permissions changed while the command was running.']
       : []),
+    ...(task.log ? [`full_output_path: ${task.log}`] : []),
+    ...(task.log
+      ? [
+          task.outputTruncated
+            ? 'Stored output: truncated at 64 MiB.'
+            : 'Stored output: complete. The notification contains a preview.',
+          'Read full_output_path with read. In restricted sessions, grep cannot search saved logs outside the workspace.',
+        ]
+      : []),
     task.kind === 'bash'
-      ? tail
-        ? `Output tail:\n\`\`\`\n${tail}\n\`\`\``
-        : 'No output.'
+      ? previewTruncated
+        ? `${omittedLines ? `${omittedLines} lines omitted from this preview.` : 'This preview omits part of the line content.'} ${task.outputTruncated ? 'Retained' : 'Full'} output: ${task.log}\n\nOutput head:\n\`\`\`\n${head}\n\`\`\`\n\nOutput tail:\n\`\`\`\n${tail}\n\`\`\``
+        : outputText
+          ? `Output:\n\`\`\`\n${outputText}\n\`\`\``
+          : 'No output.'
       : outcome.reply
         ? `Final reply:\n${outcome.reply}`
         : 'No final reply.',
@@ -245,12 +314,16 @@ export function startBash(
   const file = createWriteStream(log, { fd: openSync(log, 'w', 0o600) });
   const abort = new AbortController();
   let written = 0;
+  let lineBreaks = 0;
   const onData = (chunk: Buffer) => {
     const retained = chunk.subarray(0, Math.max(0, 64 * 1024 * 1024 - written));
     written += retained.length;
     if (retained.length) file.write(retained);
     const task = tasks.get(id);
     if (task) {
+      for (let index = chunk.indexOf(10); index !== -1; index = chunk.indexOf(10, index + 1))
+        lineBreaks += 1;
+      if (chunk.length) task.outputLines = lineBreaks + (chunk.at(-1) === 10 ? 0 : 1);
       task.tail = (task.tail + chunk.toString()).slice(-TAIL_CHARS);
       if (retained.length !== chunk.length) task.outputTruncated = true;
     }
@@ -414,10 +487,10 @@ export async function executeCommand(
   return { kind: 'promoted', taskId };
 }
 
-function readLog(log: string, offset: number | undefined) {
+function readLog(log: string, offset: number | undefined, limit = OUTPUT_LIMIT) {
   const size = statSync(log).size;
   const start = Math.min(offset ?? Math.max(0, size - OUTPUT_LIMIT), size);
-  const length = Math.min(OUTPUT_LIMIT, size - start);
+  const length = Math.min(limit, size - start);
   const buffer = Buffer.alloc(length);
   const fd = openSync(log, 'r');
   try {
@@ -444,7 +517,8 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
     {
       name: 'task_list',
       label: 'task_list',
-      description: 'List this session’s running and finished background tasks.',
+      description:
+        'List this session’s running and finished background tasks. notified means the completion notification was delivered. collected means task_output read the completed result, suppressing any undelivered notification. output_truncated describes the stored log, not the notification preview. Read full_output_path with read. In restricted sessions, grep cannot search saved logs outside the workspace.',
       parameters: { type: 'object', properties: {} } as ToolDefinition['parameters'],
       async execute() {
         return text(
@@ -455,6 +529,11 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
                 taskId: task.id,
                 kind: task.kind,
                 label: task.label,
+                notified: task.completion?.notified ?? false,
+                collected: task.collected ?? false,
+                ...(task.log
+                  ? { full_output_path: task.log, output_truncated: task.outputTruncated ?? false }
+                  : {}),
                 status: task.outcome
                   ? statusText(task.outcome)
                   : task.stoppedBy
@@ -469,7 +548,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
       name: 'task_output',
       label: 'task_output',
       description:
-        'Inspect a background command or subagent. Command output continues from the previous read; pass offset to reread a byte range. Set wait to await completion for a bounded time without cancelling the task on expiry. Completion sends a notification, so polling is unnecessary.',
+        'Inspect a background command or subagent. Command output continues from the previous read. Pass offset to reread a byte range, or pass full_output_path to read. In restricted sessions, grep cannot search saved logs outside the workspace. Set wait to await completion for a bounded time without cancelling the task on expiry. Reading a completed result sets collected to true and suppresses any undelivered notification. notified reports whether the completion notification was delivered. A timed-out wait does not collect the result. Completion otherwise sends a notification, so polling is unnecessary.',
       parameters: {
         type: 'object',
         properties: {
@@ -503,28 +582,36 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
           using limit = deadline(signal, timeoutMs, 'TASK_WAIT_TIMEOUT');
           await waitTask(task, limit);
         }
-        if (task.completion && task.outcome) task.completion.collected = true;
+        const output =
+          task.kind === 'bash' ? readLog(task.log!, params.offset ?? task.cursor) : undefined;
+        if (output) task.cursor = output.end;
+        if (task.outcome) {
+          task.collected = true;
+          if (task.completion) task.completion.collected = true;
+        }
         const status = task.outcome
           ? statusText(task.outcome)
           : task.stoppedBy
             ? 'stopping'
             : 'running';
-        if (task.kind === 'subagent')
-          return text(
-            [
-              `Status: ${status}`,
-              ...(task.outcome?.reply ? [`Final reply:\n${task.outcome.reply}`] : []),
-            ].join('\n'),
-          );
-        const output = readLog(task.log!, params.offset ?? task.cursor);
-        task.cursor = output.end;
         return text(
           [
             `Status: ${status}`,
-            `Output (bytes ${output.start}–${output.end} of ${output.size}):`,
-            output.text || '(no output)',
-            ...(task.outputTruncated ? ['Output log exceeded 64 MiB and was truncated.'] : []),
-            `nextOffset: ${output.end}`,
+            `notified: ${task.completion?.notified ?? false}`,
+            `collected: ${task.collected ?? false}`,
+            ...(output
+              ? [
+                  `full_output_path: ${task.log}`,
+                  `Output (bytes ${output.start}–${output.end} of ${output.size}):`,
+                  output.text || '(no output)',
+                  ...(task.outputTruncated
+                    ? ['Output log exceeded 64 MiB and was truncated.']
+                    : []),
+                  `nextOffset: ${output.end}`,
+                ]
+              : task.outcome?.reply
+                ? [`Final reply:\n${task.outcome.reply}`]
+                : []),
           ].join('\n'),
         );
       },

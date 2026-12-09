@@ -74,7 +74,7 @@ export function ToolGroup({
   children: ReactNode;
 }) {
   return (
-    <div className="my-1">
+    <div className="min-w-0">
       {summary === undefined ? (
         children
       ) : (
