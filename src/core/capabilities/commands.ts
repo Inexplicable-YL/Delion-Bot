@@ -3,7 +3,7 @@ import type { z } from 'zod';
 export interface Command {
   description: string;
   schema: z.ZodType;
-  execute(input: unknown): unknown;
+  execute(input: unknown, sessionId?: string): unknown;
 }
 
 export interface BuiltinSkill {

@@ -17,9 +17,13 @@ export function page<T>(items: T[], start: number, count: number) {
 export function tool<T extends z.ZodType>(
   description: string,
   schema: T,
-  execute: (input: z.output<T>) => unknown,
+  execute: (input: z.output<T>, sessionId?: string) => unknown,
 ) {
-  return { description, schema, execute: (input: unknown) => execute(schema.parse(input)) };
+  return {
+    description,
+    schema,
+    execute: (input: unknown, sessionId?: string) => execute(schema.parse(input), sessionId),
+  };
 }
 
 export function match(value: string, keyword: string) {

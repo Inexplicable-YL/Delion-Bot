@@ -2,7 +2,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { z } from 'zod';
 import { resourceRefSchema, type ResourceRef, workspaceEntryIdSchema } from '../contract';
 import { resourceResolver } from '../../../core/capabilities/resources';
-import { entry } from './entry';
+import { entry, entryLocalPath } from './entry';
 import { importWorkspaceFiles } from './entries';
 import { workspaceFilePath } from './documents';
 import { localFileFormat, textRevision } from './files';
@@ -13,6 +13,7 @@ import {
   isTextContent,
 } from '../../../core/protocol/files';
 import { hostPorts } from '../../../core/ports';
+import { assertSessionPathAccess } from '../../../core/agent/sandbox/scoped-files';
 
 export interface ResourceContent {
   title: string;
@@ -53,23 +54,33 @@ export async function readWorkspaceResource(id: string): Promise<ResourceContent
 export async function withResourceFile<T>(
   source: ResourceRef,
   consume: (path: string) => Promise<T> | T,
+  sessionId?: string,
 ): Promise<T> {
   source = resourceRefSchema.parse(source);
   const resolver = resourceResolver(source.type);
-  if (resolver.path) return consume(await resolver.path(source));
+  const read = async (path: string) => {
+    if (sessionId) await assertSessionPathAccess(sessionId, path);
+    return consume(path);
+  };
+  if (resolver.path) return read(await resolver.path(source));
   if (!resolver.withFile) throw new Error('请选择项目文件');
-  return resolver.withFile(source, consume);
+  return resolver.withFile(source, read);
 }
 
-export async function copyResourceToProject(input: unknown) {
+export async function copyResourceToProject(input: unknown, sessionId?: string) {
   const { source, parentId } = z
     .object({ source: resourceRefSchema, parentId: workspaceEntryIdSchema })
     .strict()
     .parse(input);
-  return withResourceFile(source, (path) => {
-    const [entry] = importWorkspaceFiles(parentId, [path]);
-    return { ref: { type: 'workspace' as const, id: entry!.id }, entry: entry! };
-  });
+  if (sessionId) await assertSessionPathAccess(sessionId, entryLocalPath(entry(parentId)), 'write');
+  return withResourceFile(
+    source,
+    (path) => {
+      const [entry] = importWorkspaceFiles(parentId, [path]);
+      return { ref: { type: 'workspace' as const, id: entry!.id }, entry: entry! };
+    },
+    sessionId,
+  );
 }
 
 export async function openResourceFile(ref: ResourceRef): Promise<void> {

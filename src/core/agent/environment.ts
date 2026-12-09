@@ -29,6 +29,7 @@ import {
 import { sandboxCommandTool } from './sandbox/local-command';
 import { scopedProjectSkills, scopedSkillTool } from './sandbox/skill-tool';
 import { CommandOutput } from './sandbox/command-output';
+import { documentJobsDirectory } from '../capabilities/documents';
 import { readPermissionMode, row } from './session/store';
 import type { TaskParent } from './tasks';
 import { recoverProjectContext } from './session/recovery';
@@ -215,6 +216,12 @@ ${
             const saved = current === 'full' && projectId ? getProjectChatContext(projectId) : null;
             return [
               ...permissionPrompt(current, Boolean(remote), directories, available),
+              !remote && current !== 'plan' && available.has('sandbox_command')
+                ? `Document extraction can write to this session's temporary directory: ${documentJobsDirectory(owner.id)}. Use the job paths returned by prepare_document or web_fetch.`
+                : '',
+              remote && available.has('delion')
+                ? 'Delion app commands and document jobs run on this application host. sandbox_command runs on the SSH host. Use a local session to run the installed local document parser.'
+                : '',
               current === 'full' && !remote ? commandPrompt(effectiveDisabledSkills()) : '',
               current === 'full' && remoteContext
                 ? remoteContext.agentsFiles
@@ -316,31 +323,49 @@ function sessionCapabilities(
       : full
         ? sessionTools(null)
         : sessionTools(null).map((tool) => approveTool(tool, session, '读取其他会话'))),
-    ...(!remote
-      ? readOnly || full
-        ? [delion]
-        : [
-            approveTool(
-              delion,
-              session,
-              '运行 Delion 操作',
-              undefined,
-              (input) => {
-                const { command } = input as { command: string };
-                return command === 'help' || (automatic && readOnlyDomainCommands.has(command));
-              },
-              (input) => {
-                const { command } = input as { command: string };
-                return { keys: [`delion:${command}`], label: `运行 Delion 操作 ${command}` };
-              },
-            ),
-          ]
-      : []),
+    ...(readOnly || full
+      ? [delion]
+      : [
+          approveTool(
+            delion,
+            session,
+            '运行 Delion 操作',
+            undefined,
+            (input) => {
+              const { command } = input as { command: string };
+              return (
+                command === 'help' ||
+                command === 'release_document' ||
+                (automatic &&
+                  (readOnlyDomainCommands.has(command) || command === 'prepare_document'))
+              );
+            },
+            (input) => {
+              const { command } = input as { command: string };
+              return { keys: [`delion:${command}`], label: `运行 Delion 操作 ${command}` };
+            },
+          ),
+        ]),
   ];
 }
 
-const readOnlyDomainCommands = new Set(['help', 'query_todos', 'list_workspace_entries']);
-const restrictedDomainCommands = new Set([...readOnlyDomainCommands, 'save_todo', 'remove_todo']);
+const readOnlyDomainCommands = new Set([
+  'help',
+  'query_todos',
+  'list_workspace_entries',
+  'read_resource',
+  'release_document',
+]);
+const restrictedDomainCommands = new Set([
+  ...readOnlyDomainCommands,
+  'save_todo',
+  'remove_todo',
+  'prepare_document',
+  'create_entry',
+  'update_entry',
+  'remove_entry',
+  'copy_file_to_project',
+]);
 
 function domainTool(session: string, mode: ExecutionMode): ToolDefinition {
   const readOnly = mode === 'plan';
@@ -348,7 +373,7 @@ function domainTool(session: string, mode: ExecutionMode): ToolDefinition {
     name: 'delion',
     label: 'Delion',
     description: readOnly
-      ? 'Read Delion data using query_todos or list_workspace_entries. Use read for files.'
+      ? 'Read Delion data and workspace resources, or release this session’s temporary document job. Call help for available commands.'
       : 'Call a Delion app command. Call help to list enabled commands and their parameters.',
     parameters: {
       type: 'object',
@@ -371,7 +396,7 @@ function domainTool(session: string, mode: ExecutionMode): ToolDefinition {
         };
       const capture = new CommandOutput(session);
       capture.append(
-        Buffer.from(JSON.stringify(await executeDomainCommand(command, input, allowed))),
+        Buffer.from(JSON.stringify(await executeDomainCommand(command, input, allowed, session))),
       );
       const { output, ...metadata } = await capture.result();
       return metadata.full_output_path || metadata.output_truncated
@@ -425,6 +450,7 @@ function webFetchTool(mode: ExecutionMode, session: string): TimedToolDefinition
       const cancellation = signal ?? new AbortController().signal;
       return text(
         await fetchWebPage(params.url, params.offset, deepseek, {
+          sessionId: session,
           signal: cancellation,
           ...(approval && {
             approve: async (url: string, service?: 'DeepSeek') => {

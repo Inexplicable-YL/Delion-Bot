@@ -35,10 +35,12 @@ export async function fetchWebPage(
     approve,
     signal,
     fetchPage = fetch,
+    sessionId,
   }: {
     approve?: (url: string, service?: 'DeepSeek') => Promise<boolean>;
     signal?: AbortSignal;
     fetchPage?: (url: URL, options: RequestInit) => Promise<Response>;
+    sessionId?: string;
   } = {},
 ): Promise<WebPageContent> {
   return withWebTimeout(signal, async (signal) => {
@@ -112,8 +114,9 @@ export async function fetchWebPage(
       new TextDecoder('latin1').decode(peeked.prefix.subarray(0, 5)) === '%PDF-';
     if (looksLikePdf) {
       try {
-        const document = await readyDocumentReader().prepare((path) =>
-          saveDocument(peeked.response, path),
+        const document = await readyDocumentReader().prepare(
+          (path) => saveDocument(peeked.response, path),
+          sessionId,
         );
         return {
           ...finish(url, null, contentType || 'application/pdf', '', false),

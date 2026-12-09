@@ -1,3 +1,12 @@
+import { join } from 'node:path';
+import { hostPorts } from '../ports';
+import type { SkillDependency } from '../protocol/capabilities';
+
+export function documentJobsDirectory(sessionId?: string) {
+  const root = join(hostPorts().paths.temp(), 'delion-document-reading');
+  return sessionId ? join(root, sessionId) : root;
+}
+
 export interface PreparedDocument {
   jobId: string;
   python: string;
@@ -10,7 +19,10 @@ export interface DocumentReader {
   skill: string;
   dependency(): SkillDependency;
   verify(): Promise<void>;
-  prepare(writeInput: (path: string) => Promise<void>): Promise<PreparedDocument>;
+  prepare(
+    writeInput: (path: string) => Promise<void>,
+    sessionId?: string,
+  ): Promise<PreparedDocument>;
 }
 
 let reader: DocumentReader | null = null;
@@ -29,4 +41,3 @@ export function readyDocumentReader(): DocumentReader {
     throw new Error('请先在设置 › Skills 安装文档读取组件');
   return current;
 }
-import type { SkillDependency } from '../protocol/capabilities';

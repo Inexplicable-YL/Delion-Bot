@@ -14,6 +14,7 @@ export async function executeDomainCommand(
   name: string,
   input: unknown,
   allowed?: ReadonlySet<string>,
+  sessionId?: string,
 ) {
   const commands = availableCommands();
   if (name === 'help') {
@@ -31,5 +32,5 @@ export async function executeDomainCommand(
   }
   const command = !allowed || allowed.has(name) ? commands.get(name) : undefined;
   if (!command) throw new Error(`命令不存在或所属 Skill 已停用：${name}，请使用 delion help`);
-  return command.execute(input);
+  return command.execute(input, sessionId);
 }

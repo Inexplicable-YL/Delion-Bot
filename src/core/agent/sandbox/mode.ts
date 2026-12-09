@@ -1,6 +1,7 @@
 import { mkdirSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { hostPorts } from '../../ports';
+import { documentJobsDirectory } from '../../capabilities/documents';
 import type { PermissionMode } from '../../protocol/agent';
 import type { RemoteTarget } from '../../remote/transport';
 import {
@@ -47,13 +48,18 @@ export function resolvePolicy(
   const cwd =
     directories[0]?.host ??
     (owner.project_id ? sessionCwd(owner.project_id, null) : chatSessionDirectory(owner.id));
+  const documentDirectory = documentJobsDirectory(owner.id);
+  if (!directories[0]?.remote) mkdirSync(documentDirectory, { recursive: true, mode: 0o700 });
   return {
     mode,
     sandbox:
       mode === 'plan' ? 'read-only' : mode === 'full' ? 'danger-full-access' : 'workspace-write',
     cwd,
     directories,
-    writableRoots: directories.map(({ host }) => host),
+    writableRoots: [
+      ...directories.map(({ host }) => host),
+      ...(!directories[0]?.remote && mode !== 'plan' ? [documentDirectory] : []),
+    ],
     asksForApproval: mode === 'approval',
   };
 }
