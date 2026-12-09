@@ -122,6 +122,7 @@ export function permissionPrompt(
             (remote || process.platform !== 'win32' || full
               ? 'Use Bash syntax.'
               : 'Native commands use cmd.exe syntax. Use double quotes around paths or search strings that contain spaces.'),
+          '- Avoid using the shell to run find, grep, cat, head, tail, sed, awk, or echo, unless explicitly instructed or after you have verified that a dedicated tool cannot accomplish your task. Instead, use the appropriate dedicated tool.',
           root && !chat
             ? '- For a Git project, try git status --short, git diff --stat, or git log --oneline -10. Use gh pr checks with the actual PR number to inspect CI. A Git or GitHub command may require an installed CLI, a repository, or credentials.'
             : '',
