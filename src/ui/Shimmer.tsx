@@ -7,7 +7,7 @@ export function Shimmer({
 }) {
   return (
     <span
-      className={`inline-block bg-clip-text text-transparent ${className}`}
+      className={`inline-block bg-clip-text motion-safe:text-transparent motion-reduce:bg-none! ${className}`}
       style={{
         backgroundImage:
           'linear-gradient(90deg, var(--ink-3) 35%, var(--ink) 50%, var(--ink-3) 65%)',

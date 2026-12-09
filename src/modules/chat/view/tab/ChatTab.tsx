@@ -2,13 +2,11 @@ import { cn } from '../../../../ui/cn';
 import { useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
-  ArrowDownTrayIcon as Download,
   ChatBubbleLeftIcon,
   ChevronDownIcon,
   ClockIcon as History,
   EllipsisHorizontalIcon,
   MinusIcon,
-  PencilSquareIcon as SquarePen,
   QuestionMarkCircleIcon as MessageCircleQuestion,
 } from '@heroicons/react/24/outline';
 import type { TabId } from '../../../../core/protocol/workbench';
@@ -46,13 +44,7 @@ import {
 } from '../ChatSource';
 import { useChat, useChatDraft, type ChatReference } from './use-chat';
 import { referenceContext, sessionReferences } from '../composer/reference-tokens';
-import {
-  exportSessionArchive,
-  poolKey,
-  updateSession,
-  useSessions,
-  useSessionTitle,
-} from '../session/sessions';
+import { poolKey, updateSession, useSessions, useSessionTitle } from '../session/sessions';
 import { useWorkspaceStore } from '../../../workspace/view';
 import { showToast } from '../../../../ui/Toast';
 import { SidechatPanel } from '../session/SidechatPanel';
@@ -63,6 +55,7 @@ import { sessionTasks } from './session-tasks';
 import { useTaskHistory } from './task-history';
 import { formatDuration } from '../thread/ToolTimeline';
 import { openSubagent } from '../thread/ToolViews';
+import { ChatSessionMenu } from './ChatSessionMenu';
 
 const chatGreetings = [
   '你准备好了，我就准备好了。',
@@ -319,7 +312,6 @@ function ChatSessionView({
     () => chatGreetings[Math.floor(Math.random() * chatGreetings.length)],
   );
   const [sessionsOpen, setSessionsOpen] = useState(false);
-  const [exporting, setExporting] = useState(false);
   const [floatingMode, setFloatingMode] = useState<'compact' | 'expanded' | 'minimized'>(
     initiallyExpanded ? 'expanded' : 'compact',
   );
@@ -328,6 +320,9 @@ function ChatSessionView({
   const sessionTitle = useSessionTitle(floating ? active : null);
   const floatingExpanded = floatingMode === 'expanded';
   const sidechatOpen = useSidechats((state) => Boolean(state.views[active]));
+  const sidechatExpanded = useSidechats(
+    (state) => Boolean(state.views[active]) && !state.collapsed[active],
+  );
   const sidechatFromQuote = (quote: string) => void openSidechat(active, { quote });
   const subagent = chat?.subagent;
   const compacted = chat?.messages[0]?.compacted === true;
@@ -365,17 +360,6 @@ function ChatSessionView({
     subagent?.description ||
     (conversation ? '对话' : '新对话');
   const showProjectSetup = !floating && chat && project?.kind === 'project' && !conversation;
-
-  const saveConversation = async () => {
-    if (!window.delionBot) return;
-    setExporting(true);
-    try {
-      await exportSessionArchive(active);
-    } catch (error) {
-      showToast({ variant: 'error', title: '会话导出失败', description: errorMessage(error) });
-    }
-    setExporting(false);
-  };
 
   const ReferenceEntries = referenceSource?.Entries ?? NoReferenceEntries;
   const withReferences = (render: (files: ReferenceEntry[]) => ReactNode) => (
@@ -533,7 +517,7 @@ function ChatSessionView({
             <History />
           </IconButton>
           <IconButton aria-label="新对话" onClick={startNewChat} title="新对话">
-            <SquarePen />
+            <ChatBubbleLeftIcon />
           </IconButton>
           <div className="flex-1" />
           {tasks.length > 0 && (
@@ -545,21 +529,32 @@ function ChatSessionView({
               onStop={chatState.stopTask}
             />
           )}
-          {chat && chat.messages.length > 0 && (
+          <ChatSessionMenu
+            sessionId={active}
+            messages={
+              compacted
+                ? [...(transcript?.history ?? []), ...(messagesAfterCompaction ?? [])]
+                : (chat?.messages ?? [])
+            }
+            canDownload={Boolean(
+              window.delionBot &&
+              chat?.messages.length &&
+              !busy &&
+              !chat.running &&
+              !chat.compacting,
+            )}
+            project={project}
+          />
+          {conversation && !subagent && (
             <IconButton
-              aria-label="导出会话"
-              disabled={busy || chat.running || chat.compacting || exporting}
-              onClick={() => void saveConversation()}
-              title="导出会话 ZIP"
-            >
-              <Download />
-            </IconButton>
-          )}
-          {conversation && !sidechatOpen && !subagent && (
-            <IconButton
+              aria-expanded={sidechatExpanded}
               aria-label="旁问"
-              onClick={() => void openSidechat(active)}
-              title="旁问：带着当前对话顺便问一句（/btw）"
+              className="aria-expanded:bg-selected aria-expanded:text-ink"
+              onClick={() => {
+                if (sidechatOpen) useSidechats.getState().setCollapsed(active, sidechatExpanded);
+                else void openSidechat(active);
+              }}
+              title="旁问：询问当前对话"
             >
               <MessageCircleQuestion />
             </IconButton>

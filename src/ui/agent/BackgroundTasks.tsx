@@ -9,9 +9,11 @@ import {
   ChevronRightIcon,
 } from '@heroicons/react/24/outline';
 import { Collapsible } from 'radix-ui';
+import { useId } from 'react';
 import { cn } from '../cn';
 import { IconButton } from '../IconButton';
-import { Popover, PopoverContent, PopoverTrigger } from '../Popover';
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '../Popover';
+import { Shimmer } from '../Shimmer';
 import { useNow } from '../use-now';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip';
 
@@ -40,6 +42,7 @@ export function BackgroundTasks({
   tasks: BackgroundTaskItem[];
   onClearFinished: (kind: BackgroundTaskItem['kind']) => void;
 } & BackgroundTaskActions) {
+  const shimmerId = useId();
   if (tasks.length === 0) return null;
   const running = tasks.filter((task) => task.status === 'running');
   return (
@@ -47,18 +50,67 @@ export function BackgroundTasks({
       <PopoverTrigger asChild>
         <IconButton
           aria-label={`后台任务与子代理（${running.length} 个运行中，共 ${tasks.length} 个）`}
+          className={cn(
+            'aria-expanded:bg-selected aria-expanded:text-ink',
+            running.length > 0 && 'w-auto gap-1.5 px-2',
+          )}
           title="后台任务与子代理"
         >
-          <Layers />
+          {running.length > 0 && (
+            <>
+              <Shimmer className="whitespace-nowrap text-ui-subhead tabular-nums">
+                后台任务 {running.length}
+              </Shimmer>
+              <svg aria-hidden="true" className="absolute size-0!" focusable="false">
+                <defs>
+                  <linearGradient id={shimmerId} x1="-150%" x2="50%">
+                    <stop offset="35%" stopColor="var(--ink-3)" />
+                    <stop offset="50%" stopColor="var(--ink)" />
+                    <stop offset="65%" stopColor="var(--ink-3)" />
+                    <animate
+                      attributeName="x1"
+                      from="-150%"
+                      to="50%"
+                      dur="1.8s"
+                      repeatCount="indefinite"
+                    />
+                    <animate
+                      attributeName="x2"
+                      from="50%"
+                      to="250%"
+                      dur="1.8s"
+                      repeatCount="indefinite"
+                    />
+                  </linearGradient>
+                </defs>
+              </svg>
+            </>
+          )}
+          <Layers
+            aria-hidden="true"
+            className={cn(running.length > 0 && 'motion-safe:stroke-(--task-icon-stroke)')}
+            style={
+              running.length > 0
+                ? ({ '--task-icon-stroke': `url(#${shimmerId})` } as React.CSSProperties)
+                : undefined
+            }
+          />
         </IconButton>
       </PopoverTrigger>
+      <PopoverAnchor aria-hidden="true" className="pointer-events-none absolute inset-x-3 top-12" />
       <PopoverContent
         align="end"
         aria-label="后台任务与子代理"
-        className="max-h-task-panel w-72 overscroll-contain bg-surface! p-2 shadow-raised! backdrop-blur-none"
+        avoidCollisions={false}
+        collisionPadding={12}
+        className="flex max-h-[min(var(--spacing-task-panel),var(--radix-popover-content-available-height))] w-72 max-w-(--radix-popover-trigger-width) animate-none flex-col overflow-hidden bg-surface! p-2 shadow-raised! backdrop-blur-none motion-safe:data-[state=closed]:animate-slide-out-right motion-safe:data-[state=open]:animate-slide-in-right"
         side="bottom"
+        sideOffset={0}
       >
-        <div className="grid grid-cols-1 gap-2">
+        <div
+          data-slot="background-tasks-scroll-content"
+          className="grid min-h-0 grid-cols-1 gap-2 overflow-x-hidden overflow-y-auto overscroll-contain"
+        >
           {(
             [
               { kind: 'subagent', title: '子代理' },

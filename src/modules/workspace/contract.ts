@@ -80,6 +80,8 @@ export interface WorkspaceCreateInput {
 
 const entryId = workspaceEntryIdSchema;
 const projectId = workspaceEntryIdSchema;
+const projectOpenTarget = z.enum(['vscode', 'explorer', 'github-desktop', 'git-bash']);
+export type ProjectOpenTarget = z.infer<typeof projectOpenTarget>;
 const localPaths = z.array(z.string().min(1).max(32_767)).max(100);
 const entries = z.custom<WorkspaceEntry[]>();
 
@@ -104,7 +106,7 @@ export const workspaceContract = defineContract(
     },
     remove: { input: entryId, output: z.void() },
     openProjectDirectory: {
-      input: z.object({ id: projectId, target: z.enum(['vscode', 'explorer']) }),
+      input: z.object({ id: projectId, target: projectOpenTarget }),
       output: z.void(),
     },
     projectBranch: { input: projectId, output: z.string().nullable() },

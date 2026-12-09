@@ -151,7 +151,7 @@ export function SidechatPanel({
       aria-hidden={!collapsed || undefined}
       aria-label="展开旁问"
       className={cn(
-        'absolute right-3 top-12 z-drawer flex h-8 origin-top-right items-center gap-1.5 rounded-full border border-dashed border-line-strong bg-surface px-3 shadow-raised transition-colors hover:bg-hover',
+        'absolute right-3 top-12 z-drawer flex h-8 origin-top-right items-center gap-1.5 rounded-full border border-dashed border-line-strong bg-surface px-3 shadow-raised transition-colors hover:bg-hover-strong',
         motion === 'collapse' && 'animate-pill-in',
         motion === 'expand' && 'pointer-events-none animate-pill-out',
       )}
@@ -175,10 +175,8 @@ export function SidechatPanel({
     );
 
   const animation = {
-    enter: 'slide-in-right 260ms var(--ease-out-strong) both',
     expand: 'panel-grow 220ms var(--ease-out-strong) both',
     collapse: 'panel-shrink 180ms var(--ease-out-strong) both',
-    close: 'slide-out-right 180ms cubic-bezier(0.55, 0, 1, 0.45) both',
   };
 
   return (
@@ -188,6 +186,8 @@ export function SidechatPanel({
         aria-label="旁问"
         className={cn(
           'absolute right-3 top-12 z-drawer flex sidechat-height sidechat-width origin-top-right flex-col rounded-window border border-dashed border-line-strong bg-surface shadow-raised',
+          motion === 'enter' && 'animate-slide-in-right',
+          motion === 'close' && 'animate-slide-out-right',
           motion === 'collapse' && 'pointer-events-none',
         )}
         onAnimationEnd={(event) => {
@@ -197,7 +197,11 @@ export function SidechatPanel({
           if (motion === 'close') close();
           setMotion(null);
         }}
-        style={motion ? { animation: animation[motion] } : undefined}
+        style={
+          motion === 'expand' || motion === 'collapse'
+            ? { animation: animation[motion] }
+            : undefined
+        }
       >
         <header className="flex h-9 shrink-0 items-center gap-1 pl-3 pr-1.5">
           {title}

@@ -394,6 +394,8 @@
   --animate-dialog-in: dialog-in 150ms var(--ease-out-strong) both;
   --animate-drawer-left: drawer-left 200ms var(--ease-out-strong) both;
   --animate-drawer-right: drawer-right 200ms var(--ease-out-strong) both;
+  --animate-slide-in-right: slide-in-right 260ms var(--ease-out-strong) both;
+  --animate-slide-out-right: slide-out-right 180ms cubic-bezier(0.55, 0, 1, 0.45) both;
   --animate-sheet-up: sheet-up 200ms var(--ease-out-strong) both;
   --animate-pill-in: pill-in 200ms var(--ease-out-strong) 40ms both;
   --animate-pill-out: pill-out 120ms ease-in both;

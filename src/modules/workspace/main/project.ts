@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { remoteById } from '../../remotes';
-import { workspaceEntryIdSchema } from '../contract';
+import { workspaceEntryIdSchema, type ProjectOpenTarget } from '../contract';
 import { hostPorts } from '../../../core/ports';
 import { projectDirectory } from './entries';
 import { remoteProjectOf } from '../../remotes';
@@ -11,15 +11,39 @@ import { remoteProjectOf } from '../../remotes';
 const remoteSshHint =
   '远端项目还需在 VS Code 中安装 Remote - SSH 扩展，并把该主机配置进 ssh config。';
 
-export async function openProjectDirectory(id: unknown, target: unknown): Promise<void> {
-  const action = z.enum(['vscode', 'explorer']).parse(target);
+export async function openProjectDirectory(id: string, target: ProjectOpenTarget): Promise<void> {
   const root = remoteProjectOf(workspaceEntryIdSchema.parse(id));
   if (root) {
-    if (action !== 'vscode') throw new Error('远程项目没有本地目录');
+    if (target !== 'vscode') throw new Error('远程项目没有本地目录');
     return openInVsCode(root.path, `ssh-remote+${remoteById(root.remoteId).host}`);
   }
   const path = projectDirectory(id);
-  if (action === 'vscode') return openInVsCode(path);
+  if (target === 'vscode') return openInVsCode(path);
+  if (target === 'git-bash') {
+    const executable = [
+      process.env.ProgramFiles,
+      process.env['ProgramFiles(x86)'],
+      process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'Programs'),
+    ]
+      .flatMap((directory) => (directory ? [join(directory, 'Git', 'git-bash.exe')] : []))
+      .find((candidate) => existsSync(candidate));
+    if (!executable) throw new Error('未找到 Git Bash，请安装 Git for Windows');
+    return launchProjectApp('Git Bash', executable, [`--cd=${path}`]);
+  }
+  if (target === 'github-desktop') {
+    const candidates =
+      process.platform === 'win32'
+        ? [
+            process.env.LOCALAPPDATA &&
+              join(process.env.LOCALAPPDATA, 'GitHubDesktop', 'GitHubDesktop.exe'),
+          ]
+        : ['/Applications', join(hostPorts().paths.home(), 'Applications')].map((directory) =>
+            join(directory, 'GitHub Desktop.app', 'Contents', 'MacOS', 'GitHub Desktop'),
+          );
+    const executable = candidates.find((candidate) => candidate && existsSync(candidate));
+    if (!executable) throw new Error('未找到 GitHub Desktop');
+    return launchProjectApp('GitHub Desktop', executable, [`--cli-open=${path}`]);
+  }
   await hostPorts()
     .desktop.open(path)
     .catch((error: Error) => {
@@ -133,17 +157,21 @@ export async function openInVsCode(
         ? `未找到 VS Code 程序。${remoteSshHint}`
         : '未找到 VS Code 程序，可在文件夹中显示后手动打开。',
     );
-  await new Promise<void>((resolve, reject) => {
-    const child = spawn(
-      executable,
-      remoteAuthority ? ['--remote', remoteAuthority, path] : [path],
-      {
-        detached: true,
-        stdio: 'ignore',
-        windowsHide: false,
-      },
-    );
-    child.once('error', (error) => reject(new Error(`启动 VS Code 失败：${error.message}`)));
+  return launchProjectApp(
+    'VS Code',
+    executable,
+    remoteAuthority ? ['--remote', remoteAuthority, path] : [path],
+  );
+}
+
+function launchProjectApp(name: string, executable: string, args: string[]): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const child = spawn(executable, args, {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: false,
+    });
+    child.once('error', (error) => reject(new Error(`启动 ${name} 失败：${error.message}`)));
     child.once('spawn', () => {
       child.unref();
       resolve();
