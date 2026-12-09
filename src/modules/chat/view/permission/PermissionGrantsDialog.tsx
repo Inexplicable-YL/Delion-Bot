@@ -1,15 +1,18 @@
+import { KeyIcon } from '@heroicons/react/24/outline';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { errorMessage } from '../../../../core/protocol/contract';
+import { Callout } from '../../../../ui/Alert';
 import { Button } from '../../../../ui/Button';
+import { Card } from '../../../../ui/Card';
 import {
   Dialog,
   DialogClose,
   DialogContent,
-  DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '../../../../ui/Dialog';
+import { EmptyState } from '../../../../ui/EmptyState';
+import { Spinner } from '../../../../ui/Spinner';
 import { showToast } from '../../../../ui/Toast';
 import { chatClient } from '../client';
 
@@ -34,46 +37,75 @@ export function PermissionGrantsDialog({
     onError: (cause) =>
       showToast({ variant: 'error', title: '撤销授权失败', description: errorMessage(cause) }),
   });
+  const savedGrants = grants.data ?? [];
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>已保存的授权</DialogTitle>
+      <DialogContent
+        aria-describedby={undefined}
+        className="flex max-h-permission-grants flex-col overflow-hidden p-4"
+        size="md"
+      >
+        <DialogHeader className="shrink-0">
+          <DialogTitle>授权记录</DialogTitle>
           <DialogClose />
         </DialogHeader>
-        <DialogDescription>
-          匹配这些授权时 Agent 直接执行，不再询问。撤销后，下一次相同操作会重新请求批准。
-        </DialogDescription>
-        <div className="mt-4 grid max-h-80 gap-2 overflow-y-auto">
-          {grants.data?.length ? (
-            grants.data.map((grant) => (
-              <div className="flex min-w-0 items-center gap-2" key={`${grant.scope}:${grant.key}`}>
-                <span className="min-w-0 flex-1 truncate text-ui-callout" title={grant.key}>
-                  {grant.label || grant.key}
-                  <span className="text-ink-2">
-                    （{grant.scope === 'project' ? '本项目' : '本会话'}）
-                  </span>
-                </span>
-                <Button
-                  disabled={revoke.isPending}
-                  onClick={() => revoke.mutate({ scope: grant.scope, key: grant.key })}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  撤销
-                </Button>
-              </div>
-            ))
-          ) : (
-            <p className="text-ui-callout text-ink-2">当前没有已保存的授权。</p>
-          )}
-        </div>
-        <DialogFooter>
-          <Button onClick={() => onOpenChange(false)} size="sm" variant="secondary">
-            关闭
-          </Button>
-        </DialogFooter>
+        {savedGrants.length > 0 ? (
+          <div
+            className="mt-2 min-h-0 space-y-2.5 overflow-y-auto overscroll-contain p-px"
+            data-slot="permission-grants-content"
+          >
+            {(['session', 'project'] as const).map((scope) => {
+              const entries = savedGrants.filter((grant) => grant.scope === scope);
+              if (entries.length === 0) return null;
+              return (
+                <div key={scope}>
+                  {scope === 'project' && (
+                    <h3 className="mb-1 px-1 text-ui-caption text-ink-2">本项目</h3>
+                  )}
+                  <ul className="grid gap-1.5" role="list">
+                    {entries.map(({ key, label }) => (
+                      <Card
+                        asChild
+                        className="flex items-center gap-2 px-3 py-1.5 dark:shadow-hairline"
+                        key={key}
+                        variant="inset"
+                      >
+                        <li>
+                          <p className="min-w-0 flex-1 text-ui-callout wrap-anywhere" dir="auto">
+                            {label || key}
+                          </p>
+                          <Button
+                            aria-label={`撤销 ${label || key}`}
+                            disabled={revoke.isPending}
+                            onClick={() => revoke.mutate({ scope, key })}
+                            size="sm"
+                            variant="ghost"
+                          >
+                            撤销
+                          </Button>
+                        </li>
+                      </Card>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        ) : grants.isPending ? (
+          <div
+            aria-label="正在加载授权"
+            className="grid place-items-center py-5 text-ink-2"
+            role="status"
+          >
+            <Spinner />
+          </div>
+        ) : grants.isError ? (
+          <Callout className="mt-2" role="alert">
+            加载授权失败
+          </Callout>
+        ) : (
+          <EmptyState className="p-4" icon={KeyIcon} title="暂无授权记录" />
+        )}
       </DialogContent>
     </Dialog>
   );

@@ -140,7 +140,7 @@ const desktop: Desktop = {
         session,
         {
           capability,
-          kind: 'operation',
+          kind: 'command',
           title: escalation ? '升级沙箱运行命令' : '运行命令',
           fields: [
             { label: '命令', value: command },

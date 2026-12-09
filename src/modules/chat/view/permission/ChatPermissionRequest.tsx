@@ -1,8 +1,7 @@
 import { ChevronDownIcon } from '@heroicons/react/24/outline';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { errorMessage } from '../../../../core/protocol/contract';
-import { Button } from '../../../../ui/Button';
 import { Card } from '../../../../ui/Card';
 import { cn } from '../../../../ui/cn';
 import { ConfirmDialog } from '../../../../ui/Dialog';
@@ -43,18 +42,6 @@ export function ChatPermissionRequest({
   const decide = (choice: PermissionDecision) => {
     if (!decision.isPending) decision.mutate(choice);
   };
-  const grants = useQuery({
-    queryKey: ['chat', 'permission-grants', sessionId],
-    queryFn: () => chatClient.permissionGrants(sessionId),
-    enabled: request.kind !== 'full' && Boolean(window.delionBot),
-  });
-  const revoke = useMutation({
-    mutationFn: (grant: { scope: 'session' | 'project'; key: string }) =>
-      chatClient.revokePermissionGrant({ sessionId, ...grant }),
-    onSuccess: () => void grants.refetch(),
-    onError: (cause) =>
-      showToast({ variant: 'error', title: '撤销授权失败', description: errorMessage(cause) }),
-  });
   if (request.kind === 'full')
     return (
       <ConfirmDialog
@@ -179,7 +166,7 @@ export function ChatPermissionRequest({
                   >
                     {visible(primary.value)}
                   </p>
-                  {secondary.length > 0 && (
+                  {request.kind !== 'command' && secondary.length > 0 && (
                     <p className="line-clamp-3 text-ui-callout wrap-anywhere text-ink-2">
                       {secondary.map(({ value }) => visible(value)).join(' · ')}
                     </p>
@@ -228,31 +215,6 @@ export function ChatPermissionRequest({
             value={note}
           />
         </div>
-        {grants.data?.length ? (
-          <div className="grid gap-1">
-            <p className="text-ui-caption text-ink-2">已保存的授权</p>
-            {grants.data.map((grant) => (
-              <div className="flex min-w-0 items-center gap-2" key={`${grant.scope}:${grant.key}`}>
-                <span
-                  className="min-w-0 flex-1 truncate text-ui-caption text-ink-2"
-                  title={grant.key}
-                >
-                  {visible(grant.label || grant.key)}（
-                  {grant.scope === 'project' ? '本项目' : '本会话'}）
-                </span>
-                <Button
-                  disabled={revoke.isPending}
-                  onClick={() => revoke.mutate({ scope: grant.scope, key: grant.key })}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  撤销
-                </Button>
-              </div>
-            ))}
-          </div>
-        ) : null}
         <p className="text-ui-caption text-ink-2">{planning ? 'Esc 继续规划' : 'Esc 拒绝'}</p>
       </section>
     </Card>

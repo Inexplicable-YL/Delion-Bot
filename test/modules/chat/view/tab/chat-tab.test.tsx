@@ -102,3 +102,39 @@ it.each([false, true])('计划审核替换输入框，提交决定后恢复输�
   await act(async () => useSessions.setState({ permissions: { [sessionId]: [] } }));
   expect(host.querySelector('textarea')).not.toBeNull();
 });
+
+it('命令审批将执行详情收在展开面板里', async () => {
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <ChatTab tabId={`chat:${sessionId}`} groupId="test-group" />
+      </QueryClientProvider>,
+    ),
+  );
+  const command = 'pwd';
+  const directory = '/srv/project';
+  await act(async () =>
+    useSessions.setState({
+      permissions: {
+        [sessionId]: [
+          {
+            id: requestId,
+            kind: 'command',
+            title: '运行命令',
+            fields: [
+              { label: '命令', value: command },
+              { label: '工作目录', value: directory },
+            ],
+          },
+        ],
+      },
+    }),
+  );
+  const details = document.getElementById(`${requestId}-fields`)!;
+  expect(host.querySelector('textarea')).toBeNull();
+  expect(details.textContent).toBe(command);
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>(`button[aria-controls="${details.id}"]`)!.click(),
+  );
+  expect(details.textContent).toContain(directory);
+});

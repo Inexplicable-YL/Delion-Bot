@@ -23,7 +23,7 @@ const chatImage = z.object({ id: z.uuid(), name: z.string().min(1).max(255) });
 const permissionDecision = z.enum(['once', 'always', 'directory', 'deny']);
 const permissionRequest = z.object({
   id: z.uuid(),
-  kind: z.enum(['full', 'operation', 'plan']),
+  kind: z.enum(['full', 'operation', 'command', 'plan']),
   title: z.string(),
   fields: z.array(z.object({ label: z.string(), value: z.string() })),
   grant: z

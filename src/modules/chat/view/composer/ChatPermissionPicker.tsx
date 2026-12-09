@@ -112,7 +112,7 @@ export function ChatPermissionPicker({
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => defer(() => setGrantsOpen(true))}>
               <KeyIcon aria-hidden="true" />
-              <span className="truncate">已保存的授权</span>
+              <span className="truncate">授权记录</span>
             </DropdownMenuItem>
           </>
         )}
