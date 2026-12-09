@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import Database from 'better-sqlite3';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideTestHostPorts } from '../../../core/host-mock';
 import {
   decidePermissionRequest,
@@ -109,6 +109,30 @@ describe('审批请求', () => {
 });
 
 describe('始终允许', () => {
+  it('项目授权保存失败时拒绝执行并保留其他待审批请求', async () => {
+    using _log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const projectId = randomUUID();
+    const owner = session(projectId);
+    const sibling = session(projectId);
+    const first = ask(owner, ['write:/project/report'], 'file');
+    const waiting = ask(sibling, ['write:/project/report'], 'file');
+    const [request] = permissionRequests(owner);
+    db.exec(`
+      CREATE TRIGGER reject_grant BEFORE INSERT ON workspace_settings
+      BEGIN SELECT RAISE(ABORT, 'read-only grant store'); END;
+    `);
+
+    expect(decidePermissionRequest({ sessionId: owner, id: request!.id, decision: 'always' })).toBe(
+      true,
+    );
+    await expect(first).resolves.toEqual({ approved: false, reason: 'unavailable' });
+    expect(permissionGrants(owner)).toEqual([]);
+    expect(db.prepare('SELECT decision FROM permission_decisions').all()).toEqual([]);
+    const [remaining] = permissionRequests(sibling);
+    decidePermissionRequest({ sessionId: sibling, id: remaining!.id, decision: 'deny' });
+    await expect(waiting).resolves.toEqual({ approved: false, reason: 'rejected' });
+  });
+
   it('保存目录授权后放行同目录请求，只记录用户作出的决定', async () => {
     const projectId = randomUUID();
     const owner = session(projectId);

@@ -93,26 +93,14 @@ async function requestPermission(
   request: Parameters<typeof requestChatPermission>[1],
   signal: AbortSignal,
 ) {
+  if (signal.aborted) return { approved: false, reason: 'cancelled' } as const;
   const window = workspaceWindow();
-  if (request.kind === 'plan' && (!window || signal.aborted))
-    throw new Error(
-      'Plan review is unavailable or cancelled. Stay in Plan Mode and ask the user to switch modes manually.',
-    );
-  if (!window || signal.aborted) return { approved: false, reason: 'unavailable' } as const;
+  if (!window) return { approved: false, reason: 'unavailable' } as const;
   const closed = new AbortController();
   const abort = () => closed.abort();
   window.once('closed', abort);
   try {
-    const decision = await requestChatPermission(
-      session,
-      request,
-      AbortSignal.any([signal, closed.signal]),
-    );
-    if (request.kind === 'plan' && closed.signal.aborted)
-      throw new Error(
-        'Plan review was cancelled. Stay in Plan Mode and ask the user to switch modes manually.',
-      );
-    return decision;
+    return await requestChatPermission(session, request, AbortSignal.any([signal, closed.signal]));
   } finally {
     window.off('closed', abort);
   }
@@ -147,7 +135,7 @@ const desktop: Desktop = {
       );
     }
     if (request.kind === 'command') {
-      const { command, sandbox, escalation } = request;
+      const { command, cwd, remote, sandbox, escalation } = request;
       return requestPermission(
         session,
         {
@@ -156,6 +144,13 @@ const desktop: Desktop = {
           title: escalation ? '升级沙箱运行命令' : '运行命令',
           fields: [
             { label: '命令', value: command },
+            {
+              label: '执行位置',
+              value: remote
+                ? `${remote.host}${remote.port ? `（端口 ${remote.port}）` : ''}`
+                : '本机',
+            },
+            { label: '工作目录', value: cwd },
             {
               label: '沙箱',
               value: escalation ? `${sandbox} → ${escalation.mode}` : sandbox,

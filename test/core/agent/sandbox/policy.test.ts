@@ -62,8 +62,9 @@ vi.mock('../../../../src/core/agent/sandbox/confine', async (original) => ({
 import { registerCommandDomain } from '../../../../src/core/capabilities/commands';
 import { todoDomain } from '../../../../src/modules/todo/main/agent';
 import { agentEnvironment } from '../../../../src/core/agent/environment';
-import { confine } from '../../../../src/core/agent/sandbox/confine';
+import { confine, type ConfinedCommand } from '../../../../src/core/agent/sandbox/confine';
 import { CommandOutput } from '../../../../src/core/agent/sandbox/command-output';
+import { sandboxCommandTool } from '../../../../src/core/agent/sandbox/local-command';
 import { scopedFileTools } from '../../../../src/core/agent/sandbox/scoped-files';
 import { loadPi } from '../../../../src/core/agent/pi';
 import { disposeSessionTasks, startBash, taskHistory } from '../../../../src/core/agent/tasks';
@@ -124,7 +125,7 @@ function approvalHandlers(handlers: {
     if (request.kind === 'command' && handlers.command) return handlers.command(request);
     if (request.kind === 'file' && handlers.file) return handlers.file(request);
     if (request.kind === 'tool' && handlers.tool) return handlers.tool(request);
-    return { approved: false } as const;
+    return { approved: false, reason: 'rejected' } as const;
   };
 }
 
@@ -356,7 +357,7 @@ it('远程命令获批后在远端沙箱就地运行', async () => {
   database();
   const approveSandboxCommand = vi
     .fn()
-    .mockResolvedValueOnce({ approved: false })
+    .mockResolvedValueOnce({ approved: false, reason: 'rejected' })
     .mockResolvedValueOnce({ approved: true });
   const host = hostPorts();
   provideTestHostPorts({
@@ -369,7 +370,7 @@ it('远程命令获批后在远端沙箱就地运行', async () => {
         label: 'remote',
         path: '/srv/project',
         remoteId: 'ssh',
-        target: { host: 'user@remote' },
+        target: { host: 'user@remote', port: 2222, keyPath: 'identity' },
       }),
     },
   });
@@ -397,6 +398,8 @@ it('远程命令获批后在远端沙箱就地运行', async () => {
     kind: 'command',
     session: id,
     command: 'cat note.txt',
+    cwd: '/srv/project',
+    remote: { host: 'user@remote', port: 2222 },
     sandbox: 'workspace-write',
     signal: expect.any(AbortSignal),
   });
@@ -407,6 +410,26 @@ it('远程命令获批后在远端沙箱就地运行', async () => {
       sandbox: { mode: 'workspace-write', roots: ['/srv/project'] },
     }),
   );
+
+  state.remoteExec.mockImplementationOnce(
+    async (_command: string, options: { onData?: (chunk: Buffer) => void }) => {
+      options.onData?.(Buffer.from('Permission denied'));
+      return { code: 1, state: 'exited', lost: 0 };
+    },
+  );
+  const fullCommand = sandboxCommandTool(row(id), 'full')!;
+  const failure = await fullCommand.execute(
+    'call',
+    { command: 'cat note.txt' },
+    undefined,
+    undefined,
+    {} as never,
+  );
+  expect(failure).toMatchObject({
+    isError: true,
+    content: [{ text: JSON.stringify({ exitCode: 1, output: 'Permission denied' }) }],
+  });
+  expect(state.remoteExec.mock.lastCall?.[1]).not.toHaveProperty('sandbox');
 });
 
 it.each([
@@ -517,7 +540,11 @@ it('逐次升权要求理由并只影响这一次调用', async () => {
       }),
     ),
   ).toContain('SANDBOX_ESCALATION_INVALID_ARGUMENT');
-  approveSandboxCommand.mockResolvedValueOnce({ approved: false, note: '不要越界' });
+  approveSandboxCommand.mockResolvedValueOnce({
+    approved: false,
+    reason: 'rejected',
+    note: '不要越界',
+  });
   expect(
     JSON.stringify(
       await execute({
@@ -533,6 +560,15 @@ it('逐次升权要求理由并只影响这一次调用', async () => {
       escalation: { mode: 'danger-full-access', justification: '需要写入工作区外的配置' },
     }),
   );
+  using _log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  approveSandboxCommand.mockRejectedValueOnce(new Error('Desktop approval failed'));
+  const unavailable = await execute({
+    command: 'echo escalated',
+    sandbox_permissions: 'danger-full-access',
+    justification: '需要写入工作区外的配置',
+  });
+  expect(unavailable).toMatchObject({ isError: true });
+  expect(JSON.stringify(unavailable)).toContain('SANDBOX_ESCALATION_UNAVAILABLE');
   const escalated = await execute({
     command: 'echo escalated',
     sandbox_permissions: 'danger-full-access',
@@ -544,7 +580,47 @@ it('逐次升权要求理由并只影响这一次调用', async () => {
   expect(vi.mocked(confine)).not.toHaveBeenCalled();
 });
 
-it('沙箱拒绝写入时给出标记与升权重试提示', async () => {
+it('准备沙箱时取消命令会清理资源且不启动进程', async () => {
+  database();
+  const id = insertSession(null);
+  const tool = sandboxCommandTool(row(id), 'auto-approval')!;
+  const started = Promise.withResolvers<void>();
+  const prepared = Promise.withResolvers<ConfinedCommand>();
+  const cleanup = vi.fn();
+  vi.mocked(confine).mockImplementationOnce(() => {
+    started.resolve();
+    return prepared.promise;
+  });
+  const marker = join(privatePath(id), 'command-started');
+  const cancellation = new AbortController();
+  const execution = tool.execute(
+    'call',
+    { command: 'echo test' },
+    cancellation.signal,
+    undefined,
+    {} as never,
+  );
+  await started.promise;
+  const reason = new Error('Command cancelled');
+  const rejected = expect(execution).rejects.toBe(reason);
+  cancellation.abort(reason);
+  prepared.resolve({
+    argv: [
+      process.execPath,
+      '-e',
+      "require('node:fs').writeFileSync(process.argv[1], 'started')",
+      marker,
+    ],
+    enforcement: 'full',
+    denialSignatures: [],
+    cleanup,
+  });
+  await rejected;
+  expect(cleanup).toHaveBeenCalledOnce();
+  expect(existsSync(marker)).toBe(false);
+});
+
+it('本地命令的标准错误包含拒绝标记时才提示升权', async () => {
   database();
   const host = hostPorts();
   provideTestHostPorts({ ...host, desktop: { ...host.desktop, approve: approvalHandlers({}) } });
@@ -553,15 +629,28 @@ it('沙箱拒绝写入时给出标记与升权重试提示', async () => {
   const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
     sessionId: id,
   });
-  vi.mocked(confine).mockResolvedValueOnce({
+  const command = {
     argv: [process.execPath, '-e', "process.stdout.write('Access is denied.\\n');process.exit(1)"],
-    enforcement: 'partial',
+    enforcement: 'partial' as const,
     denialSignatures: ['access is denied'],
-  });
+  };
+  vi.mocked(confine)
+    .mockResolvedValueOnce(command)
+    .mockResolvedValueOnce({
+      ...command,
+      argv: [
+        process.execPath,
+        '-e',
+        "process.stderr.write('Access is denied.\\n');process.exit(1)",
+      ],
+    });
   const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
-  const text = JSON.stringify(
-    await tool.execute('call', { command: 'touch ../x' }, undefined, undefined, {} as never),
-  );
+  const execute = () =>
+    tool.execute('call', { command: 'touch ../x' }, undefined, undefined, {} as never);
+  const normalFailure = await execute();
+  expect(normalFailure).toMatchObject({ isError: true });
+  expect(JSON.stringify(normalFailure)).not.toContain('SANDBOX_DENIED');
+  const text = JSON.stringify(await execute());
   expect(text).toContain('SANDBOX_DENIED');
   expect(text).toContain('[sandbox: file access denied under workspace-write mode]');
   expect(text).toContain('sandbox_permissions');
@@ -573,7 +662,7 @@ it('请求批准提供联网和连接器，拒绝和取消均不调用连接器'
   const host = hostPorts();
   const approveToolAction = vi
     .fn<ApprovalHandler<'tool'>>()
-    .mockResolvedValueOnce({ approved: false, note: '改用草稿' })
+    .mockResolvedValueOnce({ approved: false, reason: 'rejected', note: '改用草稿' })
     .mockImplementationOnce(async () => {
       cancellation.abort();
       return { approved: true };
@@ -691,7 +780,7 @@ it.each(['auto-approval', 'plan'] as const)(
   async (mode) => {
     database();
     const host = hostPorts();
-    const approveToolAction = vi.fn().mockResolvedValue({ approved: false });
+    const approveToolAction = vi.fn().mockResolvedValue({ approved: false, reason: 'rejected' });
     const fetch = vi.fn(async () =>
       Response.json({
         results: [{ title: 'Result', url: 'https://page.example/', content: 'Text' }],
@@ -783,12 +872,12 @@ it.skipIf(
   const grants = new Set<string>();
   const approveToolAction = vi.fn<ApprovalHandler<'tool'>>(async ({ grant, fields }) => {
     const key = grant?.keys[0];
-    if (!key) return { approved: false };
+    if (!key) return { approved: false, reason: 'rejected' };
     if (fields[0]?.value === competing) writeFileSync(competing, 'concurrent');
     grants.add(key);
     return { approved: true };
   });
-  const approveSandboxCommand = vi.fn().mockResolvedValue({ approved: false });
+  const approveSandboxCommand = vi.fn().mockResolvedValue({ approved: false, reason: 'rejected' });
   provideTestHostPorts({
     ...host,
     desktop: {
@@ -881,7 +970,7 @@ it.each(['auto-approval', 'approval'] as const)(
     const host = hostPorts();
     const approveFileChange = vi
       .fn<ApprovalHandler<'file'>>()
-      .mockResolvedValue({ approved: false });
+      .mockResolvedValue({ approved: false, reason: 'rejected' });
     provideTestHostPorts({
       ...host,
       desktop: { ...host.desktop, approve: approvalHandlers({ file: approveFileChange }) },
@@ -1359,7 +1448,7 @@ describe('受限普通对话', () => {
       vi.stubGlobal('fetch', fetch);
       const approveToolAction = vi
         .fn()
-        .mockResolvedValueOnce({ approved: false })
+        .mockResolvedValueOnce({ approved: false, reason: 'rejected' })
         .mockResolvedValueOnce({ approved: true })
         .mockResolvedValueOnce({ approved: true });
       provideTestHostPorts({
@@ -1397,7 +1486,7 @@ describe('受限普通对话', () => {
     database();
     const approveSandboxCommand = vi
       .fn()
-      .mockResolvedValueOnce({ approved: false })
+      .mockResolvedValueOnce({ approved: false, reason: 'rejected' })
       .mockResolvedValueOnce({ approved: true });
     const host = hostPorts();
     provideTestHostPorts({
@@ -1524,9 +1613,9 @@ describe('受限普通对话', () => {
     const approve = vi
       .fn()
       .mockResolvedValueOnce({ approved: true })
-      .mockResolvedValueOnce({ approved: false })
+      .mockResolvedValueOnce({ approved: false, reason: 'rejected' })
       .mockResolvedValueOnce({ approved: true })
-      .mockResolvedValueOnce({ approved: false })
+      .mockResolvedValueOnce({ approved: false, reason: 'rejected' })
       .mockResolvedValueOnce({ approved: true });
     database(approve);
     const id = insertSession(null);
@@ -1585,7 +1674,7 @@ describe('受限普通对话', () => {
       join('.build', 'scopedfs', process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs'),
     ),
   )('默认权限可直接写入本地项目，无法访问普通聊天目录', async () => {
-    const approve = vi.fn().mockResolvedValue({ approved: false });
+    const approve = vi.fn().mockResolvedValue({ approved: false, reason: 'rejected' });
     database();
     const host = hostPorts();
     provideTestHostPorts({ ...host, desktop: { ...host.desktop, approve } });

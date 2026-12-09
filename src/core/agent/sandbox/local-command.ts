@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { hostPorts, approvalErrorCode } from '../../ports';
+import { approvalErrorCode, hostPorts, requestApproval } from '../../ports';
 import { helperSession } from '../../remote/helper';
 import type { SessionRow } from '../session/store';
 import { executeCommand, localBash, type TaskOutcome, type TaskParent } from '../tasks';
@@ -19,7 +19,7 @@ import {
   SandboxEscalationError,
   type ConfinedCommand,
 } from './confine';
-import { ownerRow, resolvePolicy, type SandboxMode } from './mode';
+import { ownerRow, resolvePolicy, type ExecutionMode, type SandboxMode } from './mode';
 
 const commandResult = (value: object, isError = false) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(value) }],
@@ -120,6 +120,7 @@ function spawnConfined(
     env: NodeJS.ProcessEnv;
   },
 ): Promise<TaskOutcome> {
+  options.signal.throwIfAborted();
   return new Promise((resolve) => {
     const verbatim =
       process.platform === 'win32' &&
@@ -135,7 +136,7 @@ function spawnConfined(
       windowsHide: true,
       ...(verbatim && { windowsVerbatimArguments: true }),
     });
-    let watched = '';
+    let stderrTail = '';
     let exited = false;
     let settled = false;
     let idle: NodeJS.Timeout | undefined;
@@ -152,7 +153,8 @@ function spawnConfined(
     };
     const outcome = (code: number | null): TaskOutcome => {
       if (options.signal.aborted) return { status: 'stopped' };
-      const denied = code !== 0 && isDeniedOutput(watched, command.denialSignatures);
+      const denied =
+        code !== null && code !== 0 && isDeniedOutput(stderrTail, command.denialSignatures);
       return {
         status: code === 0 ? 'completed' : 'failed',
         exitCode: code,
@@ -165,11 +167,13 @@ function spawnConfined(
     };
     const append = (chunk: Buffer) => {
       options.onData(chunk);
-      watched = (watched + chunk.toString('utf8')).slice(-4096);
       if (exited) awaitIdle(child.exitCode);
     };
     child.stdout?.on('data', append);
-    child.stderr?.on('data', append);
+    child.stderr?.on('data', (chunk: Buffer) => {
+      stderrTail = (stderrTail + chunk.toString('utf8')).slice(-4096);
+      append(chunk);
+    });
     child.on('error', (error) => settle({ status: 'failed', error: error.message }));
     child.on('exit', (code) => {
       exited = true;
@@ -182,9 +186,10 @@ function spawnConfined(
 
 export function sandboxCommandTool(
   meta: SessionRow,
+  mode?: ExecutionMode,
   taskParent?: TaskParent,
 ): ToolDefinition | null {
-  const policy = resolvePolicy(meta);
+  const policy = resolvePolicy(meta, mode);
   if (policy.directories.length === 0) return null;
   const session = ownerRow(meta).id;
   const remote = policy.directories[0]?.remote;
@@ -262,42 +267,30 @@ export function sandboxCommandTool(
       }
       const effective = wider ?? policy.sandbox;
       if (permissionGates.command(policy.mode, wider !== undefined) === 'ask') {
-        const approval = await hostPorts().desktop.approve?.({
+        const approval = await requestApproval({
           kind: 'command',
           session,
           command,
+          cwd: policy.cwd,
+          ...(remote && { remote: { host: remote.host, port: remote.port } }),
           sandbox: policy.sandbox,
           ...(wider && { escalation: { mode: wider, justification: justification! } }),
           signal: cancellation,
         });
-        if (wider && !approval)
+        if (!approval.approved)
           return commandResult(
             {
-              error: `Sandbox escalation to "${wider}" requires approval, but no approval channel is available`,
-              errorCode: 'SANDBOX_ESCALATION_UNAVAILABLE',
+              error: deniedMessage(
+                wider ? `Sandbox escalation to "${wider}" was not approved` : 'Command did not run',
+                approval,
+              ),
+              errorCode: wider
+                ? `SANDBOX_ESCALATION_${approval.reason.toUpperCase()}`
+                : approvalErrorCode(approval),
             },
             true,
           );
-        if (wider && (!approval?.approved || cancellation.aborted))
-          return commandResult(
-            {
-              error: deniedMessage(`Sandbox escalation to "${wider}" was not approved`, approval),
-              errorCode: cancellation.aborted
-                ? 'SANDBOX_ESCALATION_CANCELLED'
-                : approvalErrorCode(approval) === 'APPROVAL_UNAVAILABLE'
-                  ? 'SANDBOX_ESCALATION_UNAVAILABLE'
-                  : 'SANDBOX_ESCALATION_REJECTED',
-            },
-            true,
-          );
-        if (!approval?.approved || cancellation.aborted)
-          return commandResult(
-            {
-              error: deniedMessage('Command did not run', approval),
-              errorCode: cancellation.aborted ? 'APPROVAL_CANCELLED' : approvalErrorCode(approval),
-            },
-            true,
-          );
+        cancellation.throwIfAborted();
       }
       const capture = new CommandOutput(session);
       let deniedMode: SandboxMode | undefined;
@@ -316,22 +309,27 @@ export function sandboxCommandTool(
         };
         if (remote) {
           options.onStart?.();
-          let watched = '';
+          let outputTail = '';
           const result = await helperSession(remote).exec(command, {
             cwd: policy.cwd,
             signal: options.signal,
             onData(chunk) {
               append(chunk);
-              watched = (watched + chunk.toString('utf8')).slice(-4096);
+              outputTail = (outputTail + chunk.toString('utf8')).slice(-4096);
             },
             ...(effective !== 'danger-full-access' && {
               sandbox: { mode: effective, roots: policy.writableRoots },
             }),
           });
           transportLost += result.lost;
-          const denied = result.code !== 0 && isDeniedOutput(watched, remoteDenials);
-          if (denied) deniedMode = effective;
           const stopped = options.signal.aborted || result.state === 'cancelled';
+          const denied =
+            !stopped &&
+            effective !== 'danger-full-access' &&
+            result.state === 'exited' &&
+            result.code !== 0 &&
+            isDeniedOutput(outputTail, remoteDenials);
+          if (denied) deniedMode = effective;
           return {
             status: stopped ? 'stopped' : result.code === 0 ? 'completed' : 'failed',
             exitCode: result.code,
@@ -342,6 +340,7 @@ export function sandboxCommandTool(
           const bash = process.platform === 'win32' ? hostPorts().paths.bash() : '';
           if (bash && existsSync(bash)) {
             const { createLocalBashOperations } = await loadPi();
+            options.signal.throwIfAborted();
             options.onStart?.();
             return localBash(createLocalBashOperations({ shellPath: bash }), policy.cwd)(command, {
               ...options,

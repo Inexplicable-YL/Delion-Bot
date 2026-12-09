@@ -15,7 +15,7 @@ import {
   type TaskParent,
 } from '../../../src/core/agent/tasks';
 import { provideTestHostPorts } from '../host-mock';
-import { hostPorts, type Approval } from '../../../src/core/ports';
+import { hostPorts, requestApproval, type Approval } from '../../../src/core/ports';
 
 provideTestHostPorts({});
 const notices = vi.fn();
@@ -394,7 +394,7 @@ it('命令内部等待审批不消耗前台期限，也不会因用户迟迟未�
     { timeoutMs: 100, background: false, signal: new AbortController().signal },
     async (_command, options) => {
       workerSignal = options.signal;
-      await hostPorts().desktop.approve!({
+      await requestApproval({
         kind: 'tool',
         session: owner.id,
         title: 'approve',

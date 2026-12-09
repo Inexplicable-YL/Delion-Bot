@@ -1,5 +1,5 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { hostPorts } from '../ports';
+import { requestApproval } from '../ports';
 import { readPermissionMode } from './session/store';
 import { setSessionPermissionMode } from './session/permissions';
 
@@ -20,21 +20,22 @@ export function planReview(session: string) {
         throw new Error('exit_plan_mode is available only in Plan Mode.');
       if (!/^#\s+\S/.test(plan)) throw new Error('The plan must start with a # title.');
       const cancellation = signal ?? new AbortController().signal;
-      const decision = await hostPorts().desktop.approve?.({
+      const decision = await requestApproval({
         kind: 'plan',
         session,
         plan,
         signal: cancellation,
       });
       cancellation.throwIfAborted();
-      if (!decision)
-        throw new Error(
-          'Plan review is unavailable. Stay in Plan Mode and ask the user to switch modes manually.',
-        );
-      if (!decision.approved)
+      if (!decision.approved) {
+        if (decision.reason !== 'rejected')
+          throw new Error(
+            `Plan review ${decision.reason === 'cancelled' ? 'was cancelled' : 'is unavailable'}. Stay in Plan Mode and ask the user to switch modes manually.`,
+          );
         throw new Error(
           `The user chose to keep planning; their feedback: ${decision.note ?? 'Revise the plan and present it again.'}`,
         );
+      }
       approved = cancellation;
       return {
         content: [{ type: 'text' as const, text: JSON.stringify({ approved: true }) }],

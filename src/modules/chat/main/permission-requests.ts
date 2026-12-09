@@ -21,7 +21,7 @@ const pending = new Map<
     sessionId: string;
     request: PermissionRequest;
     grant?: ApprovalGrant & { target: GrantTarget };
-    decide: (decision: Resolution) => boolean;
+    decide: (decision: Resolution) => false | 'settled' | 'remembered';
   }
 >();
 const sessionGrants = new Map<string, Map<string, string>>();
@@ -111,14 +111,15 @@ export function permissionRequests(sessionId: string): PermissionRequest[] {
 export function decidePermissionRequest(input: { sessionId: string; id: string } & Decision) {
   const entry = pending.get(input.id);
   if (!entry || entry.sessionId !== input.sessionId) return false;
-  if (!entry.decide(input)) return false;
-  if ((input.decision !== 'always' && input.decision !== 'directory') || !entry.grant) return true;
+  const result = entry.decide(input);
+  if (result !== 'remembered' || !entry.grant) return Boolean(result);
   const { target } = entry.grant;
+  const grants = grantedGrants(target);
   for (const other of [...pending.values()])
     if (
       other.grant?.target.scope === target.scope &&
       other.grant.target.id === target.id &&
-      grantCoversRequest(grantedGrants(target), other.grant)
+      grantCoversRequest(grants, other.grant)
     )
       other.decide({ decision: 'grant' });
   return true;
@@ -172,7 +173,7 @@ export function requestChatPermission(
         requests: permissionRequests(sessionId),
       });
     const abort = () => decide({ decision: 'deny' });
-    const decide = (resolution: Resolution) => {
+    const decide = (resolution: Resolution): false | 'settled' | 'remembered' => {
       const { decision, note } = resolution;
       const outcome = signal.aborted ? 'cancelled' : decision;
       const saved =
@@ -182,38 +183,36 @@ export function requestChatPermission(
             ? [[grant.directory.key, grant.directory.label] as const]
             : undefined;
       if ((outcome === 'always' || outcome === 'directory') && !saved) return false;
-      const savedKeys = saved?.map(([key]) => key);
       pending.delete(id);
       signal.removeEventListener('abort', abort);
-      const denied =
+      let approval: Approval =
         outcome === 'deny' || outcome === 'cancelled'
           ? {
-              approved: false as const,
-              reason: outcome === 'cancelled' ? ('cancelled' as const) : ('rejected' as const),
+              approved: false,
+              reason: outcome === 'cancelled' ? 'cancelled' : 'rejected',
               ...(note && { note }),
             }
-          : { approved: true as const };
+          : { approved: true };
       try {
-        if (outcome === 'grant') {
-          resolve(denied);
-          return true;
-        }
-        if (saved && target?.scope === 'project') {
-          db.transaction(() => {
+        if (outcome !== 'grant') {
+          const savedKeys = saved?.map(([key]) => key);
+          if (saved && target?.scope === 'project') {
+            db.transaction(() => {
+              record(outcome, savedKeys);
+              saveGrant(target, saved);
+            })();
+          } else {
             record(outcome, savedKeys);
-            saveGrant(target, saved);
-          })();
-        } else {
-          record(outcome, savedKeys);
-          if (saved && target) saveGrant(target, saved);
+            if (saved && target) saveGrant(target, saved);
+          }
         }
       } catch (error) {
         console.error('记录权限决定失败', error);
-      } finally {
-        notify();
+        if (approval.approved) approval = { approved: false, reason: 'unavailable' };
       }
-      resolve(denied);
-      return true;
+      resolve(approval);
+      notify();
+      return approval.approved && saved ? 'remembered' : 'settled';
     };
     pending.set(id, {
       sessionId,

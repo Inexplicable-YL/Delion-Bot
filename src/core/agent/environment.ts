@@ -1,7 +1,7 @@
 import { dirname } from 'node:path';
 import { remotePath } from '../remote/operations';
 import type { Skill, ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { hostPorts } from '../ports';
+import { hostPorts, requestApproval } from '../ports';
 import { syncRemoteContext, type RemoteContext } from '../remote/context';
 import { availableCommands, executeDomainCommand } from '../capabilities/command-dispatch';
 import { ASK_USER_PROMPT } from '../capabilities/ask-user';
@@ -155,7 +155,7 @@ export function agentEnvironment() {
       const { fileKey } = scopedFileTools(meta, pi, mode, instructions?.check);
       const builtinTools = (current: ExecutionMode) => {
         const { tools: fileTools } = scopedFileTools(meta, pi, current, instructions?.check);
-        const command = sandboxCommandTool(meta, taskParent);
+        const command = sandboxCommandTool(meta, current, taskParent);
         return [
           ...fileTools,
           ...(command ? [command] : []),
@@ -430,7 +430,7 @@ function webFetchTool(mode: ExecutionMode, session: string): TimedToolDefinition
           ...(approval && {
             approve: async (url: string, service?: 'DeepSeek') => {
               const { host, origin } = new URL(url);
-              const approved = await hostPorts().desktop.approve?.({
+              const approved = await requestApproval({
                 kind: 'tool',
                 session,
                 title: '读取网页',
@@ -444,8 +444,10 @@ function webFetchTool(mode: ExecutionMode, session: string): TimedToolDefinition
                 },
                 signal: cancellation,
               });
-              if (approved?.approved) return true;
-              throw new Error(deniedMessage('Web page read not approved', approved));
+              if (!approved.approved)
+                throw new Error(deniedMessage('Web page read not approved', approved));
+              cancellation.throwIfAborted();
+              return true;
             },
           }),
           ...(publicRouting && {

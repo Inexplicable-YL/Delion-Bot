@@ -1,3 +1,4 @@
+import { addAbortListener } from 'node:events';
 import type { Contract, EventPayload } from './protocol/contract';
 import { waitForUser } from './agent/timeout';
 import type { RemoteTarget } from './remote/transport';
@@ -104,15 +105,17 @@ export interface ApprovalGrant {
   directory?: { key: string; label: string };
 }
 
-export type Approval =
-  | { approved: true }
-  | { approved: false; reason?: 'rejected' | 'cancelled' | 'unavailable'; note?: string };
+export interface ApprovalDenial {
+  approved: false;
+  reason: 'rejected' | 'cancelled' | 'unavailable';
+  note?: string;
+}
+
+export type Approval = { approved: true } | ApprovalDenial;
 
 export type ApprovalErrorCode = 'APPROVAL_REJECTED' | 'APPROVAL_CANCELLED' | 'APPROVAL_UNAVAILABLE';
 
-export function approvalErrorCode(approval: Approval | undefined): ApprovalErrorCode {
-  if (!approval) return 'APPROVAL_UNAVAILABLE';
-  if (approval.approved) return 'APPROVAL_REJECTED';
+export function approvalErrorCode(approval: ApprovalDenial): ApprovalErrorCode {
   if (approval.reason === 'cancelled') return 'APPROVAL_CANCELLED';
   if (approval.reason === 'unavailable') return 'APPROVAL_UNAVAILABLE';
   return 'APPROVAL_REJECTED';
@@ -130,6 +133,8 @@ export type ApprovalRequest = { session: string; signal: AbortSignal } & (
   | {
       kind: 'command';
       command: string;
+      cwd: string;
+      remote?: Pick<RemoteTarget, 'host' | 'port'>;
       sandbox: SandboxMode;
       escalation?: { mode: SandboxMode; justification: string };
     }
@@ -172,27 +177,66 @@ export function registerSecretLabel(namespace: SecretNamespace, label: string): 
   secretLabels.set(namespace, label);
 }
 
-let ports: HostPorts | null = null;
+type ConnectedHost = Omit<HostPorts, 'desktop'> & { desktop: Omit<Desktop, 'approve'> };
+
+let ports: { host: ConnectedHost; approve: Desktop['approve'] } | null = null;
 
 export function provideHostPorts(implementation: HostPorts): void {
-  const desktop = implementation.desktop;
-  const approve = desktop.approve?.bind(desktop);
+  const { desktop } = implementation;
+  const { approve, ...desktopActions } = desktop;
   ports = {
-    ...implementation,
-    desktop: {
-      ...desktop,
-      ...(approve && {
-        approve: (request: ApprovalRequest) => waitForUser(() => approve(request)),
-      }),
-      pickFiles: (owner) => waitForUser(() => desktop.pickFiles(owner)),
-      pickSavePath: (owner, options) => waitForUser(() => desktop.pickSavePath(owner, options)),
+    approve: approve?.bind(desktop),
+    host: {
+      ...implementation,
+      desktop: {
+        ...desktopActions,
+        pickFiles: (owner) => waitForUser(() => desktop.pickFiles(owner)),
+        pickSavePath: (owner, options) => waitForUser(() => desktop.pickSavePath(owner, options)),
+      },
     },
   };
 }
 
-export function hostPorts(): HostPorts {
+export function hostPorts(): ConnectedHost {
   if (!ports) throw new Error('宿主端口尚未注入');
-  return ports;
+  return ports.host;
+}
+
+export async function requestApproval(request: ApprovalRequest): Promise<Approval> {
+  const { signal } = request;
+  const cancelled = { approved: false, reason: 'cancelled' } as const;
+  const unavailable = { approved: false, reason: 'unavailable' } as const;
+  if (signal.aborted) return cancelled;
+  const approve = ports?.approve;
+  if (!approve) return unavailable;
+
+  return waitForUser(
+    () =>
+      new Promise<Approval>((settle) => {
+        const listener = addAbortListener(signal, () => settle(cancelled));
+        const answer = async (): Promise<Approval> => {
+          try {
+            const result = await approve(request);
+            if (result?.approved === true) return { approved: true };
+            if (result?.approved === false) {
+              switch (result.reason) {
+                case 'rejected':
+                case 'cancelled':
+                case 'unavailable':
+                  return result;
+              }
+            }
+          } catch (error) {
+            if (!signal.aborted) console.error('审批请求失败', error);
+          }
+          return unavailable;
+        };
+        void answer().then((result) => {
+          listener[Symbol.dispose]();
+          settle(signal.aborted ? cancelled : result);
+        });
+      }),
+  );
 }
 
 export function emit<C extends Contract, K extends keyof C['events'] & string>(

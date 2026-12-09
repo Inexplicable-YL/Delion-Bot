@@ -4,7 +4,7 @@ import { basename, dirname, isAbsolute, join, parse, posix, relative, sep } from
 import { lstatSync, realpathSync } from 'node:fs';
 import { isIP } from 'node:net';
 import type { ReadToolInput, ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { hostPorts } from '../../ports';
+import { hostPorts, requestApproval } from '../../ports';
 import { imageMimeOf } from '../../protocol/files';
 import {
   helperSession,
@@ -538,7 +538,7 @@ async function externalChange(
     Buffer.byteLength(oldText ?? '') > MAX_IMAGE_BYTES
   )
     return textResult('Content is limited to 5 MB.', true);
-  const approval = await hostPorts().desktop.approve?.({
+  const approval = await requestApproval({
     kind: 'tool',
     session,
     title: create ? '在外部目录新建' : action === 'delete' ? '删除外部文件' : '修改外部文件',
@@ -557,8 +557,9 @@ async function externalChange(
     }),
     signal,
   });
-  if (!approval?.approved || signal.aborted)
+  if (!approval.approved)
     return textResult(deniedMessage('File operation not approved', approval), true);
+  signal.throwIfAborted();
   const { withFileMutationQueue } = await loadPi();
   const result = await withFileMutationQueue(join(directory, key), () =>
     runLocalFileAction(
@@ -907,7 +908,7 @@ export function scopedFileTools(
         const verb = { write: '写入文件', edit: '编辑文件', mkdir: '创建目录', delete: '删除文件' }[
           action
         ];
-        const approval = await hostPorts().desktop.approve?.({
+        const approval = await requestApproval({
           kind: 'file',
           session: owner.id,
           action,
@@ -928,8 +929,9 @@ export function scopedFileTools(
           }),
           signal: cancellation,
         });
-        if (!approval?.approved || cancellation.aborted)
+        if (!approval.approved)
           return textResult(deniedMessage('File operation not approved', approval), true);
+        cancellation.throwIfAborted();
       }
       const result = await runFileAction(
         root,

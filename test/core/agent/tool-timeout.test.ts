@@ -3,7 +3,7 @@ import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { bindToolTimeout } from '../../../src/core/agent/tool-timeout';
 import { clampTimeout, deadline, timeoutOf } from '../../../src/core/agent/timeout';
 import { withWebTimeout } from '../../../src/core/capabilities/web-timeout';
-import { hostPorts, type Approval } from '../../../src/core/ports';
+import { hostPorts, requestApproval, type Approval } from '../../../src/core/ports';
 import { provideTestHostPorts } from '../host-mock';
 
 afterEach(() => vi.useRealTimers());
@@ -90,7 +90,7 @@ it('用户审批暂停外层和网络内层预算，返回后只恢复剩余执�
         withWebTimeout(signal, async (signal) => {
           executionSignal = signal;
           await new Promise((resolve) => setTimeout(resolve, 20));
-          await hostPorts().desktop.approve!({
+          await requestApproval({
             kind: 'tool',
             session: 'test',
             title: 'test',
@@ -132,13 +132,14 @@ it('等待用户时仍可取消，并且不会暂停另一条并行工具调用�
     bindToolTimeout({
       ...tool(async (_id, _args, signal) => {
         waitingSignal = signal;
-        await hostPorts().desktop.approve!({
+        const decision = await requestApproval({
           kind: 'tool',
           session: 'test',
           title: 'test',
           fields: [],
           signal: signal!,
         });
+        expect(decision).toEqual({ approved: false, reason: 'cancelled' });
         signal!.throwIfAborted();
         return result;
       }),
@@ -163,9 +164,9 @@ it('等待用户时仍可取消，并且不会暂停另一条并行工具调用�
   expect(activeSignal!.aborted).toBe(true);
   controller.abort(new Error('cancelled'));
   expect(waitingSignal!.aborted).toBe(true);
-  approval.resolve({ approved: false });
   done.resolve(result);
   await rejected;
+  approval.resolve({ approved: true });
   await expect(active).resolves.toMatchObject({ isError: true });
 });
 

@@ -24,7 +24,7 @@ vi.mock('../../../src/core/capabilities/public-web-fetch', () => ({
   fetchPublicWebPage: (...args: Parameters<typeof fetch>) => fetch(...args),
 }));
 
-import { hostPorts } from '../../../src/core/ports';
+import { hostPorts, type Approval } from '../../../src/core/ports';
 import { installCoreSchema, provideTestHostPorts } from '../host-mock';
 import { agentEnvironment } from '../../../src/core/agent/environment';
 import {
@@ -52,7 +52,7 @@ const canUseSandbox = existsSync(
   join('.build', 'scopedfs', process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs'),
 );
 const db = new Database(':memory:');
-const approve = vi.fn(async () => ({ approved: true as boolean }));
+const approve = vi.fn(async (): Promise<Approval> => ({ approved: true }));
 installCoreSchema(db);
 db.exec(`
   CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -201,7 +201,7 @@ it.skipIf(!canUseSandbox).each(['approval', 'auto-approval'] as const)(
 
 it.skipIf(!canUseSandbox)('拒绝应用操作的审批后不创建项目，计划模式保留只读资源查询', async () => {
   const owner = await session('auto-approval');
-  approve.mockResolvedValue({ approved: false });
+  approve.mockResolvedValue({ approved: false, reason: 'rejected' });
   const result = await owner.command('create_entry', {
     parentId: null,
     kind: 'project',
@@ -237,7 +237,7 @@ it('新注册的命令按作用决定 help 可见性和执行审批', async () =
   expect(json(await automatic.command('help', { command: 'new_write' }))).toMatchObject([
     { name: 'new_write' },
   ]);
-  approve.mockResolvedValueOnce({ approved: false });
+  approve.mockResolvedValueOnce({ approved: false, reason: 'rejected' });
   expect(await automatic.command('new_write')).toMatchObject({ isError: true });
   expect(execute).not.toHaveBeenCalled();
   expect(json(await automatic.command('new_write'))).toBe('done');

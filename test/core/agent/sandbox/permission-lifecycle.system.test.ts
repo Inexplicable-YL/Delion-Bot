@@ -83,10 +83,13 @@ provideTestHostPorts({
   desktop: {
     ...hostPorts().desktop,
     approve: async (request) => {
-      if (request.kind === 'full') return { approved: await confirmFullAccess(request) };
+      if (request.kind === 'full')
+        return (await confirmFullAccess(request))
+          ? { approved: true }
+          : { approved: false, reason: 'rejected' };
       if (request.kind === 'file') return approveFileChange(request);
       if (request.kind === 'plan') return approvePlan(request);
-      return { approved: false };
+      return { approved: false, reason: 'rejected' };
     },
   },
   paths: {
@@ -436,7 +439,7 @@ it('计划批准从下一步进入自动批准，同批写入仍被拒绝，删�
     expect(readPermissionMode(id)).toBe('auto-approval');
     expect(action).toBe('delete');
     expect(existsSync(join(chatShareDirectory(id), 'approved.txt'))).toBe(true);
-    return { approved: false };
+    return { approved: false, reason: 'rejected' };
   });
   server.enqueue({
     kind: 'sse',
@@ -514,7 +517,11 @@ it('计划批准从下一步进入自动批准，同批写入仍被拒绝，删�
 it('继续规划的意见返回模型，且口头同意不切换权限', async () => {
   const id = (await newSession(null)).sessionId!;
   await setSessionPermissionMode(id, 'plan');
-  approvePlan.mockResolvedValueOnce({ approved: false, note: 'Include validation' });
+  approvePlan.mockResolvedValueOnce({
+    approved: false,
+    reason: 'rejected',
+    note: 'Include validation',
+  });
   server.enqueue({
     kind: 'sse',
     frames: [

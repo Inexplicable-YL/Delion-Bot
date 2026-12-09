@@ -1,5 +1,5 @@
 import type { WorkspaceChat, PermissionMode } from '../../protocol/agent';
-import { hostPorts } from '../../ports';
+import { requestApproval } from '../../ports';
 import { cancelPermissionOperations } from '../sandbox/live-permissions';
 import { stopSessionCommands } from '../tasks';
 import { publish, snapshot } from './projection';
@@ -24,12 +24,12 @@ export async function setSessionPermissionMode(
     const request = new AbortController();
     fullAccessRequests.set(id, request);
     try {
-      const approval = await hostPorts().desktop.approve?.({
+      const approval = await requestApproval({
         kind: 'full',
         session: id,
         signal: request.signal,
       });
-      if (!approval?.approved || request.signal.aborted) return snapshot(id);
+      if (!approval.approved || request.signal.aborted) return snapshot(id);
     } finally {
       fullAccessRequests.delete(id);
     }
