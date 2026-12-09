@@ -67,7 +67,7 @@ export const removeEntryTool = tool(
       await removeWorkspaceEntry(id);
     } catch (error) {
       if (error instanceof Error && error.message.includes('不存在'))
-        throw toolError('NOT_FOUND', error.message);
+        throw toolError('NOT_FOUND', 'The workspace entry does not exist or was already removed.');
       throw error;
     }
     return { removed: true, ref: { type: 'workspace', id } };

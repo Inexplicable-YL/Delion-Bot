@@ -8,7 +8,7 @@ export const removeTodoTool = tool(
   z.object({ id: z.string().min(1).max(512) }).strict(),
   ({ id }) => {
     const target = getTodoState().items.find((item) => item.id === id);
-    if (!target) throw toolError('NOT_FOUND', '待办不存在或已删除');
+    if (!target) throw toolError('NOT_FOUND', 'The to-do does not exist or was already deleted.');
     return { removedId: id, ...removeTodo(id) };
   },
 );

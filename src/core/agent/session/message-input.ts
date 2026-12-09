@@ -33,9 +33,9 @@ export function modelMessageText(content: string): string {
   const instructions = chatInputParts(text, meta.tokens)
     .map((part) => {
       if (part.kind === 'text') return part.text;
-      if (part.kind === 'skill') return `请使用 ${part.name} 技能。`;
+      if (part.kind === 'skill') return `Use the ${part.name} skill.`;
       const provider = part.provider === 'composio' ? 'Composio' : 'Pipedream';
-      return `请通过已连接的 ${part.name} 连接器（${provider} 工具集 ${part.slug}）处理此请求。请先查找该工具集的可用工具，再调用适合的操作。`;
+      return `Handle this request through the connected ${part.name} connector (${provider} toolset ${part.slug}). First list the tools available in that toolset, then call the appropriate operation.`;
     })
     .join('');
   return rest.slice(0, rest.length - text.length) + instructions;

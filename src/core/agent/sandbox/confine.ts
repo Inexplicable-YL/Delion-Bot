@@ -65,17 +65,17 @@ export function escalationTarget(
   if (requested === undefined && justification === undefined) return undefined;
   if (requested === undefined || justification === undefined)
     throw new SandboxEscalationError(
-      'sandbox_permissions 与 justification 必须同时提供',
+      'sandbox_permissions and justification must be provided together',
       'SANDBOX_ESCALATION_INVALID_ARGUMENT',
     );
   if (justification.trim() === '')
     throw new SandboxEscalationError(
-      'justification 必须是非空的一句话',
+      'justification must be a non-empty sentence',
       'SANDBOX_ESCALATION_INVALID_ARGUMENT',
     );
   if (!widerModes[current].includes(requested as SandboxMode))
     throw new SandboxEscalationError(
-      `sandbox 升级目标 "${requested}" 不比当前 "${current}" 更宽`,
+      `sandbox escalation target "${requested}" is not wider than the current "${current}"`,
       'SANDBOX_ESCALATION_INVALID_ARGUMENT',
     );
   return requested as SandboxMode;
@@ -118,7 +118,7 @@ function confineWindows(argv: readonly string[], policy: SandboxPolicy): Confine
   const helper = localSandboxHelper();
   if (!existsSync(helper)) {
     throw new SandboxUnavailableError(
-      'Windows 命令隔离程序不可用。请重新构建 scopedfs，或以完全访问模式运行。',
+      'The Windows command sandbox is unavailable. Rebuild scopedfs, or run in full-access mode.',
     );
   }
   const confined = [helper, '--confine', '--mode', policy.mode, '--workspace', policy.cwd];
@@ -141,7 +141,7 @@ function confineMacos(argv: readonly string[], policy: SandboxPolicy): ConfinedC
   const launcher = '/usr/bin/sandbox-exec';
   if (!existsSync(launcher)) {
     throw new SandboxUnavailableError(
-      'macOS 命令隔离不可用：找不到 sandbox-exec。请以完全访问模式运行。',
+      'The macOS command sandbox is unavailable: sandbox-exec was not found. Run in full-access mode.',
     );
   }
   const sinks = '(literal "/dev/null") (literal "/dev/stdout") (literal "/dev/stderr")';
@@ -181,7 +181,7 @@ function confineLinux(argv: readonly string[], policy: SandboxPolicy): ConfinedC
   const launcher = resolveBwrap();
   if (!launcher) {
     throw new SandboxUnavailableError(
-      'Linux 命令隔离不可用：需要 bubblewrap 与可用的非特权用户命名空间。请安装 bwrap 或以完全访问模式运行。',
+      'The Linux command sandbox is unavailable: bubblewrap and an unprivileged user namespace are required. Install bwrap or run in full-access mode.',
     );
   }
   const confined = [

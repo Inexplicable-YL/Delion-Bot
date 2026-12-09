@@ -431,21 +431,27 @@ export async function executeMcpTool(
   if (!entry)
     return {
       ok: false,
-      error: { code: 'NOT_CONFIGURED', message: `MCP 工具不可用或不存在：${name}` },
+      error: {
+        code: 'NOT_CONFIGURED',
+        message: `MCP tool is unavailable or does not exist: ${name}`,
+      },
     };
   if (expectedConfig && JSON.stringify(expectedConfig) !== JSON.stringify(entry.config))
     return {
       ok: false,
-      error: { code: 'NOT_CONFIGURED', message: '连接器配置已更改，请重新发起调用' },
+      error: {
+        code: 'NOT_CONFIGURED',
+        message: 'The connector configuration changed; start a new call',
+      },
     };
   if (!entry.config.enabled || entry.status !== 'connected' || !entry.client)
     return {
       ok: false,
       error: {
         code: 'NOT_CONFIGURED',
-        message: `MCP 服务器 ${entry.config.name} 当前不可用（${
-          !entry.config.enabled ? '已停用' : (entry.error ?? entry.status)
-        }），请让用户在设置中检查该服务器`,
+        message: `MCP server ${entry.config.name} is currently unavailable (${
+          !entry.config.enabled ? 'disabled' : entry.status
+        }). Ask the user to check the server in Settings.`,
       },
     };
   const tool = entry.tools.find(({ namespaced }) => namespaced === name)?.tool;
@@ -454,7 +460,7 @@ export async function executeMcpTool(
       ok: false,
       error: {
         code: 'NOT_CONFIGURED',
-        message: `MCP 服务器 ${entry.config.name} 未提供工具 ${name}`,
+        message: `MCP server ${entry.config.name} does not provide the tool ${name}`,
       },
     };
   if (
@@ -466,10 +472,13 @@ export async function executeMcpTool(
   )
     return {
       ok: false,
-      error: { code: 'NOT_CONFIGURED', message: '连接器工具已更改，请重新发起调用' },
+      error: { code: 'NOT_CONFIGURED', message: 'The connector tool changed; start a new call' },
     };
   if (input !== undefined && input !== null && (typeof input !== 'object' || Array.isArray(input)))
-    return { ok: false, error: { code: 'INVALID_INPUT', message: '工具参数必须是对象' } };
+    return {
+      ok: false,
+      error: { code: 'INVALID_INPUT', message: 'Tool arguments must be an object' },
+    };
   const sdk = await loadMcpSdk();
   const timeoutMs = toolTimeoutMs(TOOL_TIMEOUT_MS);
   try {
@@ -485,7 +494,7 @@ export async function executeMcpTool(
         ok: false,
         error: {
           code: 'UPSTREAM_ERROR',
-          message: payload.text || `MCP 工具 ${name} 执行失败`,
+          message: payload.text || `MCP tool ${name} failed`,
         },
       };
     }
@@ -507,13 +516,13 @@ export async function executeMcpTool(
     if (error instanceof sdk.McpTimeoutError)
       return {
         ok: false,
-        error: { code: 'TIMEOUT', message: `MCP 工具调用超时（${timeoutMs / 1000}s）` },
+        error: { code: 'TIMEOUT', message: `MCP tool call timed out (${timeoutMs / 1000}s)` },
       };
     return {
       ok: false,
       error: {
         code: error instanceof sdk.McpConnectionClosedError ? 'NOT_CONFIGURED' : 'UPSTREAM_ERROR',
-        message: `MCP 调用失败：${errorMessage(error)}`,
+        message: `MCP call failed: ${errorMessage(error)}`,
       },
     };
   }

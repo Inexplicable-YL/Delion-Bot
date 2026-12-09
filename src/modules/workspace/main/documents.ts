@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { hostPorts } from '../../../core/ports';
+import { LocalizedError } from '../../../core/errors';
 import {
   decodeAssetPath,
   isChatUploadPath,
@@ -100,9 +101,9 @@ export function workspacePreviewPath(id: string): string {
 export async function workspaceFilePath(id: string): Promise<string> {
   prepareStorage();
   const item = entry(id);
-  if (item.kind !== 'file') throw new Error('条目不是文件');
+  if (item.kind !== 'file') throw new LocalizedError('The entry is not a file.', '条目不是文件');
   const path = entryLocalPath(item);
-  if (!statSync(path).isFile()) throw new Error('文件不存在');
+  if (!statSync(path).isFile()) throw new LocalizedError('The file does not exist.', '文件不存在');
   return path;
 }
 

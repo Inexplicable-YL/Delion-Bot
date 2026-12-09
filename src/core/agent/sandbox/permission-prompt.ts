@@ -12,19 +12,19 @@ const recovery = [
 
 const modeInstructions = {
   plan: [
-    'Mode: plan (计划模式).',
+    'Mode: plan.',
     'Verified file reads, public web queries, and classified read-only connector calls can run directly. Commands run in a read-only file sandbox, so creating, editing, or deleting files fails at the operating system. Do not change remote state through the network.',
   ],
   approval: [
-    'Mode: request approval (请求批准).',
+    'Mode: request approval.',
     'Every shell command asks before it runs. Approved commands still execute inside the workspace-write sandbox. File writes, binary downloads, web access, and connector calls keep their own approval checks.',
   ],
   'auto-approval': [
-    'Mode: automatic approval (自动批准).',
+    'Mode: automatic approval.',
     'File reads, web access, and verified read-only connector calls run directly. Other connector tools require approval. Shell commands run in the workspace-write sandbox.',
   ],
   full: [
-    'Mode: full access (完全访问).',
+    'Mode: full access.',
     'Delion runs commands under the current OS or SSH account without a file sandbox or per-command approval. The file tools still protect credential paths such as .env and Git internals. Keep reads, writes, and network actions within the user’s request.',
   ],
 } satisfies Record<ExecutionMode, string[]>;

@@ -13,6 +13,7 @@ import {
   isTextContent,
 } from '../../../core/protocol/files';
 import { hostPorts } from '../../../core/ports';
+import { LocalizedError } from '../../../core/errors';
 import { assertSessionPathAccess } from '../../../core/agent/sandbox/scoped-files';
 
 export interface ResourceContent {
@@ -27,7 +28,8 @@ export interface ResourceContent {
 
 export async function readWorkspaceResource(id: string): Promise<ResourceContent> {
   const item = entry(id);
-  if (item.kind !== 'file') throw new Error('请选择要读取的文件');
+  if (item.kind !== 'file')
+    throw new LocalizedError('Choose a file to read.', '请选择要读取的文件');
   const named = formatByName(item.path ?? item.name);
   if (named && named !== 'markdown' && named !== 'image')
     return { title: item.name, format: 'file' };
@@ -36,7 +38,11 @@ export async function readWorkspaceResource(id: string): Promise<ResourceContent
   if (format !== 'text' && format !== 'markdown' && format !== 'image')
     return { title: item.name, format: 'file' };
   const stats = await stat(path);
-  if (stats.size > TEXT_PREVIEW_MAX_BYTES) throw new Error('文件较大，请在外部应用中打开');
+  if (stats.size > TEXT_PREVIEW_MAX_BYTES)
+    throw new LocalizedError(
+      'The file is large. Open it in an external application.',
+      '文件较大，请在外部应用中打开',
+    );
   const bytes = await readFile(path);
   if (format === 'image')
     return {
@@ -63,7 +69,7 @@ export async function withResourceFile<T>(
     return consume(path);
   };
   if (resolver.path) return read(await resolver.path(source));
-  if (!resolver.withFile) throw new Error('请选择项目文件');
+  if (!resolver.withFile) throw new LocalizedError('Choose a project file.', '请选择项目文件');
   return resolver.withFile(source, read);
 }
 

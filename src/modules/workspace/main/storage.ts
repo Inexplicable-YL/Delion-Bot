@@ -1,6 +1,7 @@
 import { join, isAbsolute, relative, sep } from 'node:path';
 import { existsSync, mkdirSync } from 'node:fs';
 import { hostPorts } from '../../../core/ports';
+import { LocalizedError } from '../../../core/errors';
 import type { WorkspaceEntry } from '../contract';
 import { entry } from './entry';
 
@@ -83,6 +84,10 @@ export function prepareStorage() {
         .database()
         .prepare("DELETE FROM workspace_settings WHERE key='storage-move'")
         .run();
-    else throw new Error('文件移动尚未恢复，请检查原路径和目标路径，暂不继续修改文件。');
+    else
+      throw new LocalizedError(
+        'A file move has not been restored. Check the source and destination paths before changing files again.',
+        '文件移动尚未恢复，请检查原路径和目标路径，暂不继续修改文件。',
+      );
   }
 }

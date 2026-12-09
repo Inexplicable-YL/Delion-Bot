@@ -5,6 +5,7 @@ import { mkdir, open, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { SkillDependency } from '../../../core/protocol/capabilities';
 import { hostPorts } from '../../../core/ports';
+import { LocalizedError } from '../../../core/errors';
 import requirements from './requirements.lock?raw';
 import notices from './runtime-licenses.txt?raw';
 
@@ -58,7 +59,10 @@ export function documentDependency(): SkillDependency {
 
 export function assertDocumentDependency(): void {
   if (documentDependency().status !== 'ready')
-    throw new Error('请先在设置 › Skills 安装文档读取组件');
+    throw new LocalizedError(
+      'Install the document-reading components in Settings › Skills.',
+      '请先在设置 › Skills 安装文档读取组件',
+    );
 }
 
 function run(

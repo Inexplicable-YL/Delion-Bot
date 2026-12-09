@@ -11,7 +11,7 @@ export const saveTodoTool = tool(
       return saveTodo(input);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (message.includes('待办不存在')) throw toolError('NOT_FOUND', message);
+      if (message.includes('待办不存在')) throw toolError('NOT_FOUND', 'The to-do does not exist.');
       throw error;
     }
   },

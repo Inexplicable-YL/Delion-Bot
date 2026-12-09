@@ -124,8 +124,8 @@ it('运行中发送的消息插进本轮：当前回复结束后送达模型，�
   const [asked, inserted] = userTurns(id);
   expect(inserted!.turnId).toBe(asked!.turnId);
   expect(lastRequest()).toContain('顺便做 B');
-  expect(lastRequest()).toContain('请使用 docx 技能。');
-  expect(lastRequest()).toContain('Composio 工具集 googledocs');
+  expect(lastRequest()).toContain('Use the docx skill.');
+  expect(lastRequest()).toContain('Composio toolset googledocs');
   expect(lastRequest()).not.toContain('https://example.com/docs.svg');
   expect(lastRequest()).toContain(
     JSON.stringify(join(openSession(id).cwd!, 'uploads', 'note.txt')).slice(1, -1),

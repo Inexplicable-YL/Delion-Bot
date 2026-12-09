@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { type Command, enabledCommandDomains } from './commands';
+import { englishError } from '../errors';
 import { effectiveDisabledSkills } from './skills';
 
 export function availableCommands() {
@@ -34,6 +35,10 @@ export async function executeDomainCommand(
   }
   const command = commands.get(name);
   if (!command || (allowed && !allowed(command)))
-    throw new Error(`命令不存在或所属 Skill 已停用：${name}，请使用 delion help`);
-  return command.execute(input, sessionId);
+    throw new Error(`Command not found or its skill is disabled: ${name}. Use delion help.`);
+  try {
+    return await command.execute(input, sessionId);
+  } catch (error) {
+    throw englishError(error);
+  }
 }

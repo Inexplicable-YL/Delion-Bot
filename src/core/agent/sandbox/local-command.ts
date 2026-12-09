@@ -273,7 +273,7 @@ export function sandboxCommandTool(
         if (wider && !approval)
           return commandResult(
             {
-              error: `sandbox 升级到 "${wider}" 需要审批，但当前没有可用的审批通道`,
+              error: `Sandbox escalation to "${wider}" requires approval, but no approval channel is available`,
               errorCode: 'SANDBOX_ESCALATION_UNAVAILABLE',
             },
             true,
@@ -281,7 +281,7 @@ export function sandboxCommandTool(
         if (wider && (!approval?.approved || cancellation.aborted))
           return commandResult(
             {
-              error: deniedMessage(`sandbox 升级到 "${wider}" 未获批准`, approval),
+              error: deniedMessage(`Sandbox escalation to "${wider}" was not approved`, approval),
               errorCode: cancellation.aborted
                 ? 'SANDBOX_ESCALATION_CANCELLED'
                 : approvalErrorCode(approval) === 'APPROVAL_UNAVAILABLE'

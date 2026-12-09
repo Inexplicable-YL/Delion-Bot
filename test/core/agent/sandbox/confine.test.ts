@@ -20,9 +20,11 @@ describe('sandbox escalation', () => {
     expect(escalationTarget('workspace-write', 'danger-full-access', '需要访问工作区外')).toBe(
       'danger-full-access',
     );
-    expect(() => escalationTarget('workspace-write', 'read-only', '更窄')).toThrowError(/不比当前/);
+    expect(() => escalationTarget('workspace-write', 'read-only', '更窄')).toThrowError(
+      /is not wider/,
+    );
     expect(() => escalationTarget('danger-full-access', 'workspace-write', '更窄')).toThrowError(
-      /不比当前/,
+      /is not wider/,
     );
   });
 
@@ -34,7 +36,7 @@ describe('sandbox escalation', () => {
       SandboxEscalationError,
     );
     expect(() => escalationTarget('read-only', 'workspace-write', '   ')).toThrowError(
-      'justification 必须是非空的一句话',
+      'justification must be a non-empty sentence',
     );
   });
 

@@ -93,16 +93,18 @@ export function taskTool(
         throw new Error('The session background job limit was reached.');
       if (running >= limit)
         throw new Error(
-          `同时运行的子 Agent 已达上限（${limit} 个）：等已有的结束后再派，或请用户在设置 › 内置能力里调高上限`,
+          `The subagent concurrency limit (${limit}) was reached. Wait for running subagents to finish, or ask the user to raise the limit in Settings › Built-in capabilities.`,
         );
       if (params.taskId) {
         let owner: string | null = null;
         try {
           owner = row(params.taskId).parent_id;
         } catch {}
-        if (owner !== parent.id) throw new Error(`没有这个子 Agent：${params.taskId}`);
+        if (owner !== parent.id) throw new Error(`No such subagent: ${params.taskId}`);
         if (taskRunning(params.taskId) || sessionRunning(params.taskId))
-          throw new Error('这个子 Agent 还在运行，等它结束再续接');
+          throw new Error(
+            'This subagent is still running. Wait for it to finish before continuing.',
+          );
       }
       const taskId = params.taskId ?? insertSubagentSession(parent.id, params.description, cwd);
       running += 1;
@@ -122,7 +124,7 @@ export function taskTool(
           content: [
             {
               type: 'text',
-              text: `taskId: ${taskId}\n\n已在后台运行。结束时会自动通知你，不需要轮询。`,
+              text: `taskId: ${taskId}\n\nRunning in the background. You will be notified when it finishes; do not poll.`,
             },
           ],
           details: {
@@ -155,10 +157,10 @@ export function taskTool(
         };
         const text =
           result.status === 'completed'
-            ? (result.reply ?? '（子 Agent 没有给出最终回复）')
+            ? (result.reply ?? 'The subagent returned no final reply.')
             : result.status === 'stopped'
-              ? `子 Agent 已停止。${result.reply ? `停止前最后的回复：\n${result.reply}` : ''}`
-              : `子 Agent 执行失败：${result.error ?? '未知错误'}`;
+              ? `The subagent stopped.${result.reply ? ` Its last reply before stopping:\n${result.reply}` : ''}`
+              : `The subagent failed: ${result.error ?? 'Unknown error'}`;
         return {
           content: [{ type: 'text', text: `taskId: ${taskId}\n\n${text}` }],
           details: final,

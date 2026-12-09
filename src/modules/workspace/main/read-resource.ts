@@ -9,7 +9,7 @@ import { freshness, offset, tool, toolError } from '../../../core/capabilities/d
 function refineReadError(error: unknown): unknown {
   const message = error instanceof Error ? error.message : '';
   if (message.includes('不存在') || message.includes('尚未同步'))
-    return toolError('NOT_FOUND', message);
+    return toolError('NOT_FOUND', 'The file does not exist or has not synced yet.');
   return error;
 }
 

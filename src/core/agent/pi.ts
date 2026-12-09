@@ -390,7 +390,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           if (toolName === 'edit' && typeof args.path === 'string') {
             const key = fileKey(args.path);
             if (key === null || !readFiles.has(key))
-              return { block: true, reason: '修改文件前需要先读取它' };
+              return { block: true, reason: 'Read the file before changing it.' };
           }
           if (executionTools.has(toolName)) {
             pendingCalls.set(toolCallId, { toolName, toolCallId, input: args });

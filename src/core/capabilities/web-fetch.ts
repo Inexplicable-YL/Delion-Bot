@@ -1,4 +1,5 @@
 import { withWebTimeout } from './web-timeout';
+import { englishError } from '../errors';
 import { waitForUser } from '../agent/timeout';
 import { htmlToMarkdown } from '@mdream/js';
 import { clean } from '@mdream/js/clean';
@@ -54,11 +55,12 @@ export async function fetchWebPage(
       extraNotes: string[] = [],
     ): WebPageContent => {
       const notes = [...extraNotes];
-      if (bytesTruncated) notes.push('页面超过 2MB 读取上限，内容可能不完整');
+      if (bytesTruncated)
+        notes.push('The page exceeded the 2 MB read limit, so the content may be incomplete');
       const nextOffset = offset + TEXT_LIMIT < fullText.length ? offset + TEXT_LIMIT : null;
       if (nextOffset !== null)
         notes.push(
-          `正文共 ${fullText.length} 字符，本次返回第 ${offset}–${nextOffset} 字符；传 offset=${nextOffset} 续读`,
+          `The page has ${fullText.length} characters; this result returns characters ${offset}–${nextOffset}. Pass offset=${nextOffset} to read on.`,
         );
       return {
         source: { url: url.toString(), fetchedAt },
@@ -68,14 +70,14 @@ export async function fetchWebPage(
         totalCharacters: fullText.length,
         nextOffset,
         truncated: bytesTruncated,
-        ...(notes.length ? { note: notes.join('；') } : {}),
+        ...(notes.length ? { note: notes.join('; ') } : {}),
       };
     };
     let url = httpUrl(rawUrl);
     const authorize = async (target: URL, service?: 'DeepSeek') => {
       signal?.throwIfAborted();
       if (approve && !(await waitForUser(() => approve(target.toString(), service))))
-        throw new Error('网页读取未获批准');
+        throw new Error('Reading the web page was not approved');
       signal?.throwIfAborted();
     };
     if (deepseek && !looksLikePdfUrl(url)) {
@@ -103,10 +105,10 @@ export async function fetchWebPage(
         response.status >= 300 && response.status < 400 ? response.headers.get('location') : null;
       if (!location) break;
       await response.body?.cancel();
-      if (hop >= MAX_REDIRECTS) throw new Error('网页重定向次数过多');
+      if (hop >= MAX_REDIRECTS) throw new Error('Too many redirects');
       url = httpUrl(new URL(location, url).toString());
     }
-    if (!response!.ok) throw new Error(`网页请求失败（HTTP ${response!.status}）`);
+    if (!response!.ok) throw new Error(`The web request failed (HTTP ${response!.status})`);
     const contentType = response!.headers.get('content-type') ?? '';
     const peeked = await peekResponse(response!);
     const looksLikePdf =
@@ -122,15 +124,17 @@ export async function fetchWebPage(
           ...finish(url, null, contentType || 'application/pdf', '', false),
           readable: false,
           document,
-          note: '此地址返回 PDF，已保存完整临时文件。使用 document-reading skill，直接用 document 中的 python、script、input、output 解析并读取正文或页面图片，无需再次 prepare_document；完成后用 document.jobId 调用 delion release_document。',
+          note: 'The URL returned a PDF and the full temporary file was saved. Use the document-reading skill with the python, script, input, and output paths in document to extract text or page images; do not call prepare_document again. Call delion release_document with document.jobId when finished.',
         };
+      } catch (error) {
+        throw englishError(error);
       } finally {
         await peeked.response.body?.cancel().catch(() => {});
       }
     }
     if (/^(image|audio|video)\//.test(contentType)) {
       await peeked.response.body?.cancel();
-      throw new Error('该地址是媒体文件，不是网页');
+      throw new Error('The URL is a media file, not a web page');
     }
     const { bytes, truncated: bytesTruncated } = await readCapped(peeked.response);
     const charset = /charset=([\w-]+)/i.exec(contentType)?.[1];
@@ -177,18 +181,22 @@ async function peekResponse(response: Response) {
 
 async function saveDocument(response: Response, path: string): Promise<void> {
   if (Number(response.headers.get('content-length')) > DOCUMENT_BYTE_LIMIT)
-    throw new Error('文档超过 128 MiB 下载上限，未解析截断内容');
+    throw new Error(
+      'The document exceeds the 128 MiB download limit, so the truncated content was not parsed',
+    );
   const reader = response.body?.getReader();
   const file = await open(path, 'wx');
   let length = 0;
   try {
-    if (!reader) throw new Error('文档响应为空');
+    if (!reader) throw new Error('The document response was empty');
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       length += value.length;
       if (length > DOCUMENT_BYTE_LIMIT)
-        throw new Error('文档超过 128 MiB 下载上限，未解析截断内容');
+        throw new Error(
+          'The document exceeds the 128 MiB download limit, so the truncated content was not parsed',
+        );
       await file.writeFile(value);
     }
   } finally {
@@ -205,9 +213,10 @@ function httpUrl(raw: string): URL {
   try {
     url = new URL(raw.trim());
   } catch {
-    throw new Error('不是有效的 URL');
+    throw new Error('Not a valid URL');
   }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('只支持 http(s) 地址');
+  if (url.protocol !== 'http:' && url.protocol !== 'https:')
+    throw new Error('Only http(s) URLs are supported');
   return url;
 }
 

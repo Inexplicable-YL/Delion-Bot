@@ -107,7 +107,7 @@ describe('web_fetch', () => {
 
     await expect(
       fetchWebPage('https://example.com/start', 0, undefined, { approve }),
-    ).rejects.toThrow('未获批准');
+    ).rejects.toThrow('not approved');
     expect(approve.mock.calls.map(([url]) => url)).toEqual([
       'https://example.com/start',
       'https://docs.example.com/page',
@@ -233,7 +233,7 @@ describe('web_fetch', () => {
     expect(await fetchWebPage('https://example.com/text')).toMatchObject({
       truncated: true,
       totalCharacters: 2 * 1024 * 1024,
-      note: expect.stringContaining('内容可能不完整'),
+      note: expect.stringContaining('may be incomplete'),
     });
   });
 

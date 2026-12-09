@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { LocalizedError } from '../errors';
 import { hostPorts } from '../ports';
 import type { SkillDependency } from '../protocol/capabilities';
 
@@ -38,6 +39,9 @@ export function documentReader(): DocumentReader | null {
 export function readyDocumentReader(): DocumentReader {
   const current = reader;
   if (current?.dependency().status !== 'ready')
-    throw new Error('请先在设置 › Skills 安装文档读取组件');
+    throw new LocalizedError(
+      'Install the document-reading components in Settings › Skills.',
+      '请先在设置 › Skills 安装文档读取组件',
+    );
   return current;
 }

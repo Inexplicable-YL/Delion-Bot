@@ -31,10 +31,10 @@ it('stores native tokens and expands them only in model input', () => {
   const body = `${CHAT_TOKEN_CHARACTER} ${CHAT_TOKEN_CHARACTER} 修改文档`;
   const stored = encodeMeta({ turnId: 'turn', body, tokens }) + 'reference context\n' + body;
   expect(splitMeta(stored).meta).toMatchObject({ body, tokens });
-  expect(stored).not.toContain('请使用 docx 技能。');
+  expect(stored).not.toContain('Use the docx skill.');
   const model = modelMessageText(stored);
-  expect(model).toContain('reference context\n请使用 docx 技能。');
-  expect(model).toContain('Composio 工具集 googledocs');
+  expect(model).toContain('reference context\nUse the docx skill.');
+  expect(model).toContain('Composio toolset googledocs');
   expect(model).toContain('修改文档');
   expect(model).not.toContain(CHAT_TOKEN_CHARACTER);
   expect(model).not.toContain(tokens[1]!.token.kind === 'connector' ? tokens[1]!.token.logo : '');

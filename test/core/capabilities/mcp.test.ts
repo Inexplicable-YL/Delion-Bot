@@ -124,7 +124,10 @@ describe('MCP 连接与工具发现', () => {
     expect(await mcpToolDefinitions()).toHaveLength(0);
     await expect(executeMcpTool('mcp_echo_srv_echo', { message: 'x' })).resolves.toMatchObject({
       ok: false,
-      error: { code: 'NOT_CONFIGURED', message: expect.stringContaining('当前不可用') },
+      error: {
+        code: 'NOT_CONFIGURED',
+        message: expect.stringContaining('is currently unavailable'),
+      },
     });
     const refreshed = await refreshMcpServer(view!.id);
     expect(refreshed[0]).toMatchObject({ status: 'connected', toolCount: 4, error: null });
@@ -145,7 +148,7 @@ describe('MCP 连接与工具发现', () => {
       await pending;
       expect(settled).toHaveBeenCalledWith({
         ok: false,
-        error: { code: 'TIMEOUT', message: 'MCP 工具调用超时（180s）' },
+        error: { code: 'TIMEOUT', message: 'MCP tool call timed out (180s)' },
       });
     } finally {
       vi.useRealTimers();

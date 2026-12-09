@@ -1,6 +1,7 @@
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { statSync } from 'node:fs';
 import { hostPorts } from '../../../core/ports';
+import { LocalizedError } from '../../../core/errors';
 import { chatShareDirectory } from '../../../core/agent/session/store';
 import { workspaceEntryIdSchema, type WorkspaceEntry } from '../contract';
 import { idSchema, entryColumns } from './fields';
@@ -12,14 +13,18 @@ export function entryLocalPath(item: WorkspaceEntry): string {
     .database()
     .prepare('SELECT local_path AS path FROM workspace_entries WHERE id=?')
     .get(item.id) as { path: string | null };
-  if (!stored.path) throw new Error('文件不存在');
+  if (!stored.path) throw new LocalizedError('The file does not exist.', '文件不存在');
   return stored.path;
 }
 
 export function entry(id: string): WorkspaceEntry {
   workspaceEntryIdSchema.parse(id);
   if (isAbsolute(id)) {
-    if (remoteProjectOf(id)) throw new Error('远程条目请通过远程接口访问，本地没有对应文件');
+    if (remoteProjectOf(id))
+      throw new LocalizedError(
+        'Remote entries are accessed through the remote interface; no local file exists.',
+        '远程条目请通过远程接口访问，本地没有对应文件',
+      );
     const stored = hostPorts()
       .database()
       .prepare(
@@ -32,7 +37,7 @@ export function entry(id: string): WorkspaceEntry {
     .database()
     .prepare(`SELECT ${entryColumns}, local_path AS path FROM workspace_entries WHERE id=?`)
     .get(id) as WorkspaceEntry | undefined;
-  if (!item) throw new Error('内容不存在');
+  if (!item) throw new LocalizedError('The content does not exist.', '内容不存在');
   return item;
 }
 
@@ -54,7 +59,8 @@ export function fileEntry(
       chatShareDirectory(sessionId);
     stats = statSync(path);
   }
-  if (!stats.isDirectory() && !stats.isFile()) throw new Error('条目不是普通文件');
+  if (!stats.isDirectory() && !stats.isFile())
+    throw new LocalizedError('The entry is not an ordinary file.', '条目不是普通文件');
   return {
     id: stored?.id ?? path,
     parentId,
