@@ -7,6 +7,7 @@ import { helperSession } from '../../remote/helper';
 import type { SessionRow } from '../session/store';
 import { executeCommand, localBash, type TaskOutcome, type TaskParent } from '../tasks';
 import { clampTimeout } from '../timeout';
+import { permissionGates } from './permission-gates';
 import { deniedMessage } from './approve-tool';
 import { CommandOutput } from './command-output';
 import { loadPi } from '../pi';
@@ -260,16 +261,16 @@ export function sandboxCommandTool(
         throw error;
       }
       const effective = wider ?? policy.sandbox;
-      if (wider !== undefined) {
+      if (permissionGates.command(policy.mode, wider !== undefined) === 'ask') {
         const approval = await hostPorts().desktop.approve?.({
           kind: 'command',
           session,
           command,
           sandbox: policy.sandbox,
-          escalation: { mode: wider, justification: justification! },
+          ...(wider && { escalation: { mode: wider, justification: justification! } }),
           signal: cancellation,
         });
-        if (!approval)
+        if (wider && !approval)
           return commandResult(
             {
               error: `sandbox 升级到 "${wider}" 需要审批，但当前没有可用的审批通道`,
@@ -277,7 +278,7 @@ export function sandboxCommandTool(
             },
             true,
           );
-        if (!approval.approved || cancellation.aborted)
+        if (wider && (!approval?.approved || cancellation.aborted))
           return commandResult(
             {
               error: deniedMessage(`sandbox 升级到 "${wider}" 未获批准`, approval),
@@ -289,14 +290,6 @@ export function sandboxCommandTool(
             },
             true,
           );
-      } else if (policy.asksForApproval) {
-        const approval = await hostPorts().desktop.approve?.({
-          kind: 'command',
-          session,
-          command,
-          sandbox: policy.sandbox,
-          signal: cancellation,
-        });
         if (!approval?.approved || cancellation.aborted)
           return commandResult(
             {

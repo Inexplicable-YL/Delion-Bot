@@ -1,5 +1,6 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { approvalErrorCode, hostPorts, type Approval, type ApprovalGrant } from '../../ports';
+import type { GateDecision } from './permission-gates';
 
 export const deniedMessage = (message: string, approval: Approval | undefined) => {
   if (approval?.approved) return message;
@@ -29,7 +30,6 @@ export function approveTool(
   session: string,
   title: string,
   fields?: { label: string; value: string }[],
-  readOnly?: (input: unknown) => boolean,
   grant?: (input: unknown) => ApprovalGrant,
 ): ToolDefinition {
   return {
@@ -39,7 +39,6 @@ export function approveTool(
       const cancellation = signal ?? new AbortController().signal;
       if (cancellation.aborted)
         return denied('The operation did not run', { approved: false, reason: 'cancelled' });
-      if (readOnly?.(args)) return tool.execute(id, args, cancellation, onUpdate, context);
       const approval = await hostPorts().desktop.approve?.({
         kind: 'tool',
         session,
@@ -53,6 +52,14 @@ export function approveTool(
       return denied('The operation did not run', approval);
     },
   };
+}
+
+export function gatedTools(
+  decision: GateDecision,
+  ...args: Parameters<typeof approveTool>
+): ToolDefinition[] {
+  if (decision === 'deny') return [];
+  return [decision === 'ask' ? approveTool(...args) : args[0]];
 }
 
 const denied = (message: string, approval: Approval | undefined) => ({

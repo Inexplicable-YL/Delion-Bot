@@ -3,9 +3,9 @@ import { remotePath } from '../remote/operations';
 import type { Skill, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { hostPorts } from '../ports';
 import { syncRemoteContext, type RemoteContext } from '../remote/context';
-import { executeDomainCommand } from '../capabilities/command-dispatch';
+import { availableCommands, executeDomainCommand } from '../capabilities/command-dispatch';
 import { ASK_USER_PROMPT } from '../capabilities/ask-user';
-import { commandPrompt } from '../capabilities/commands';
+import { commandPrompt, type Command } from '../capabilities/commands';
 import { CONTEXT_FILE_NAMES, globalContextFiles } from '../capabilities/context-files';
 import { getAgentInstruction, getProjectChatContext } from './instruction';
 import { effectiveDisabledSkills, listGlobalSkills } from '../capabilities/skills';
@@ -17,8 +17,14 @@ import { fetchWebPage } from '../capabilities/web-fetch';
 import { fetchPublicWebPage } from '../capabilities/public-web-fetch';
 import { sessionTools } from './session-read';
 import { executionMode, ownerRow, scopedDirectories, type ExecutionMode } from './sandbox/mode';
+import { permissionGates, webRouting } from './sandbox/permission-gates';
 import { permissionPrompt } from './sandbox/permission-prompt';
-import { approveNonPublicRead, approveTool, deniedMessage } from './sandbox/approve-tool';
+import {
+  approveNonPublicRead,
+  approveTool,
+  deniedMessage,
+  gatedTools,
+} from './sandbox/approve-tool';
 import {
   downloadTool,
   projectInstructionGate,
@@ -173,13 +179,7 @@ export function agentEnvironment() {
               if (!disabledSkills.has(skill.name) && !skills?.has(skill.name))
                 mirroredSkills.set(skill.name, skill);
         }
-        return [
-          ...builtinTools(current),
-          ...(await mcpTools(
-            current === 'approval' ? owner.id : undefined,
-            current === 'full' ? undefined : current,
-          )),
-        ];
+        return [...builtinTools(current), ...(await mcpTools(owner.id, current))];
       };
       const customTools = await loadTools(mode);
       return {
@@ -294,96 +294,77 @@ function sessionCapabilities(
   mode: ExecutionMode,
   checkInstructions?: CheckProjectInstructions,
 ) {
-  const readOnly = mode === 'plan';
-  const automatic = mode === 'auto-approval';
-  const full = mode === 'full';
   const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
-  const download = readOnly ? null : downloadTool(meta, mode, checkInstructions);
-  const delion = domainTool(session, mode);
+  const downloadGate = permissionGates.download(mode, Boolean(remote));
+  const download = downloadGate === 'deny' ? null : downloadTool(meta, mode, checkInstructions);
   return [
     ...(download
-      ? [
-          full || (automatic && !remote)
-            ? download
-            : approveTool(download, session, '下载文件', undefined, undefined, () => ({
-                keys: ['download-file'],
-                label: '下载文件',
-              })),
-        ]
-      : []),
-    mode === 'approval'
-      ? approveTool(webSearchTool, session, '联网搜索', undefined, undefined, () => ({
-          keys: ['web-search'],
-          label: '联网搜索',
+      ? gatedTools(downloadGate, download, session, '下载文件', undefined, () => ({
+          keys: ['download-file'],
+          label: '下载文件',
         }))
-      : webSearchTool,
+      : []),
+    ...gatedTools(
+      permissionGates.webSearch[mode],
+      webSearchTool,
+      session,
+      '联网搜索',
+      undefined,
+      () => ({
+        keys: ['web-search'],
+        label: '联网搜索',
+      }),
+    ),
     webFetchTool(mode, session),
-    ...(meta.project_id
-      ? sessionTools(meta.project_id)
-      : full
-        ? sessionTools(null)
-        : sessionTools(null).map((tool) => approveTool(tool, session, '读取其他会话'))),
-    ...(readOnly || full
-      ? [delion]
-      : [
-          approveTool(
-            delion,
-            session,
-            '运行 Delion 操作',
-            undefined,
-            (input) => {
-              const { command } = input as { command: string };
-              return (
-                command === 'help' ||
-                command === 'release_document' ||
-                (automatic &&
-                  (readOnlyDomainCommands.has(command) || command === 'prepare_document'))
-              );
-            },
-            (input) => {
-              const { command } = input as { command: string };
-              return { keys: [`delion:${command}`], label: `运行 Delion 操作 ${command}` };
-            },
-          ),
-        ]),
+    ...sessionTools(meta.project_id).flatMap((tool) =>
+      gatedTools(
+        permissionGates.sessionRead(mode, Boolean(meta.project_id)),
+        tool,
+        session,
+        '读取其他会话',
+      ),
+    ),
+    domainTool(session, mode),
   ];
 }
 
-const readOnlyDomainCommands = new Set([
-  'help',
-  'query_todos',
-  'list_workspace_entries',
-  'read_resource',
-  'release_document',
-]);
-const restrictedDomainCommands = new Set([
-  ...readOnlyDomainCommands,
-  'save_todo',
-  'remove_todo',
-  'prepare_document',
-  'create_entry',
-  'update_entry',
-  'remove_entry',
-  'copy_file_to_project',
-]);
-
 function domainTool(session: string, mode: ExecutionMode): ToolDefinition {
-  const readOnly = mode === 'plan';
-  return {
+  const allowed = (command: Command) =>
+    permissionGates.domainCommand(mode, command.effect) !== 'deny';
+  const tool: ToolDefinition = {
     name: 'delion',
     label: 'Delion',
-    description: readOnly
-      ? 'Read Delion data and workspace resources, or release this session’s temporary document job. Call help for available commands.'
-      : 'Call a Delion app command. Call help to list enabled commands and their parameters.',
+    description:
+      mode === 'plan'
+        ? 'Read Delion data and workspace resources, or release this session’s temporary document job. Call help for available commands.'
+        : 'Call a Delion app command. Call help to list enabled commands and their parameters.',
     parameters: {
       type: 'object',
       properties: { command: { type: 'string' }, input: { type: 'object' } },
       required: ['command'],
     } as unknown as ToolDefinition['parameters'],
     async execute(_id, { command, input = {} }: { command: string; input?: object }) {
-      const allowed =
-        mode === 'full' ? undefined : readOnly ? readOnlyDomainCommands : restrictedDomainCommands;
-      if (allowed && !allowed.has(command))
+      const capture = new CommandOutput(session);
+      capture.append(
+        Buffer.from(JSON.stringify(await executeDomainCommand(command, input, allowed, session))),
+      );
+      const { output, ...metadata } = await capture.result();
+      return metadata.full_output_path || metadata.output_truncated
+        ? text({ output, ...metadata })
+        : { content: [{ type: 'text', text: output }], details: undefined };
+    },
+  };
+  const approved = approveTool(tool, session, '运行 Delion 操作', undefined, (input) => {
+    const { command } = input as { command: string };
+    return { keys: [`delion:${command}`], label: `运行 Delion 操作 ${command}` };
+  });
+  return {
+    ...tool,
+    async execute(id, input: { command: string; input?: object }, signal, onUpdate, context) {
+      const effect =
+        input.command === 'help' ? 'help' : availableCommands().get(input.command)?.effect;
+      const decision = permissionGates.domainCommand(mode, effect);
+      if (decision === 'deny')
         return {
           content: [
             {
@@ -394,14 +375,7 @@ function domainTool(session: string, mode: ExecutionMode): ToolDefinition {
           details: undefined,
           isError: true,
         };
-      const capture = new CommandOutput(session);
-      capture.append(
-        Buffer.from(JSON.stringify(await executeDomainCommand(command, input, allowed, session))),
-      );
-      const { output, ...metadata } = await capture.result();
-      return metadata.full_output_path || metadata.output_truncated
-        ? text({ output, ...metadata })
-        : { content: [{ type: 'text', text: output }], details: undefined };
+      return (decision === 'ask' ? approved : tool).execute(id, input, signal, onUpdate, context);
     },
   };
 }
@@ -427,8 +401,9 @@ const webSearchTool: TimedToolDefinition = {
 };
 
 function webFetchTool(mode: ExecutionMode, session: string): TimedToolDefinition {
-  const approval = mode === 'approval';
-  const publicRouting = mode === 'plan' || mode === 'auto-approval';
+  const approval = permissionGates.webFetch[mode] === 'ask';
+  const askNonPublic = !approval && permissionGates.nonPublicWebFetch[mode] === 'ask';
+  const publicRouting = webRouting[mode] === 'public';
   return {
     timeoutMs: WEB_TIMEOUT_MS,
     exposeTimeoutArgument: true,
@@ -478,7 +453,7 @@ function webFetchTool(mode: ExecutionMode, session: string): TimedToolDefinition
               fetchPublicWebPage(
                 url,
                 options,
-                mode === 'plan'
+                askNonPublic
                   ? (target) => approveNonPublicRead(session, target, cancellation)
                   : undefined,
               ),
@@ -489,15 +464,13 @@ function webFetchTool(mode: ExecutionMode, session: string): TimedToolDefinition
   };
 }
 
-async function mcpTools(
-  approvalSession?: string,
-  mode?: Exclude<ExecutionMode, 'full'>,
-): Promise<ToolDefinition[]> {
-  const definitions = (await mcpToolDefinitions(mode === 'plan')).filter(
-    ({ readOnly }) => mode !== 'plan' || readOnly === true,
-  );
-  return definitions.map(({ function: definition, source, approvalKey, execute, readOnly }) => {
-    const verifiedRead = (mode === 'auto-approval' || mode === 'plan') && readOnly === true;
+async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefinition[]> {
+  const unverifiedGate = permissionGates.connector(mode, false);
+  const managedOnly = unverifiedGate === 'deny';
+  const definitions = await mcpToolDefinitions(managedOnly);
+  return definitions.flatMap(({ function: definition, source, approvalKey, execute, readOnly }) => {
+    const decision = permissionGates.connector(mode, readOnly === true);
+    const verifiedRead = decision === 'never' && unverifiedGate !== 'never';
     const tool: TimedToolDefinition = {
       timeoutMs: 120_000,
       name: definition.name,
@@ -529,23 +502,19 @@ async function mcpTools(
         };
       },
     };
-    return approvalSession && !verifiedRead
-      ? approveTool(
-          tool,
-          approvalSession,
-          '调用连接器',
-          [
-            {
-              label: '连接器',
-              value: source.domain ? `${source.name} (${source.domain})` : source.name,
-            },
-            { label: '工具', value: definition.name },
-          ],
-          undefined,
-          mode === 'approval'
-            ? () => ({ keys: [approvalKey], label: `调用 ${source.name} 的 ${definition.name}` })
-            : undefined,
-        )
-      : tool;
+    return gatedTools(
+      decision,
+      tool,
+      session,
+      '调用连接器',
+      [
+        {
+          label: '连接器',
+          value: source.domain ? `${source.name} (${source.domain})` : source.name,
+        },
+        { label: '工具', value: definition.name },
+      ],
+      () => ({ keys: [approvalKey], label: `调用 ${source.name} 的 ${definition.name}` }),
+    );
   });
 }

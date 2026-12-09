@@ -15,7 +15,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   scopedFile: vi.fn(),
-  executeDomain: vi.fn(async () => ({})),
   remoteExec: vi.fn(),
   disabledTools: vi.fn(() => new Set<string>()),
   globalSkills: [] as { name: string; description: string; enabled: boolean; path: string }[],
@@ -39,9 +38,6 @@ vi.mock('../../../../src/core/capabilities/skills', () => ({
 vi.mock('../../../../src/core/capabilities/mcp', () => ({
   mcpToolDefinitions: state.mcpDefinitions,
 }));
-vi.mock('../../../../src/core/capabilities/command-dispatch', () => ({
-  executeDomainCommand: state.executeDomain,
-}));
 vi.mock('../../../../src/core/capabilities/tools', () => ({
   readDisabledTools: state.disabledTools,
   setBuiltinCapabilities: () => {},
@@ -63,6 +59,8 @@ vi.mock('../../../../src/core/agent/sandbox/confine', async (original) => ({
   })),
 }));
 
+import { registerCommandDomain } from '../../../../src/core/capabilities/commands';
+import { todoDomain } from '../../../../src/modules/todo/main/agent';
 import { agentEnvironment } from '../../../../src/core/agent/environment';
 import { confine } from '../../../../src/core/agent/sandbox/confine';
 import { CommandOutput } from '../../../../src/core/agent/sandbox/command-output';
@@ -567,6 +565,7 @@ it('沙箱拒绝写入时给出标记与升权重试提示', async () => {
 });
 
 it('请求批准提供联网和连接器，拒绝和取消均不调用连接器', async () => {
+  registerCommandDomain(todoDomain);
   database();
   const host = hostPorts();
   const approveToolAction = vi
@@ -635,6 +634,12 @@ it('请求批准提供联网和连接器，拒绝和取消均不调用连接器'
       .execute('call', { command: 'query_todos' }, undefined, undefined, {} as never),
   ).resolves.toMatchObject({ isError: true });
   expect(approveToolAction.mock.lastCall?.[0].grant?.keys).toEqual(['delion:query_todos']);
+  approveToolAction.mockClear();
+  const denied = await customTools
+    .find(({ name }) => name === 'delion')!
+    .execute('call', { command: 'unlisted_command' }, undefined, undefined, {} as never);
+  expect(denied).toMatchObject({ isError: true });
+  expect(approveToolAction).not.toHaveBeenCalled();
 });
 
 it.each(['plan', 'approval', 'auto-approval', 'full'] as const)(
@@ -728,10 +733,12 @@ it.each(['auto-approval', 'plan'] as const)(
     });
     expect(execute).toHaveBeenNthCalledWith(1, {}, undefined, true);
     if (mode === 'auto-approval') {
-      await expect(run('update_item', {})).resolves.toMatchObject({
-        content: [{ text: 'read result' }],
-      });
-      expect(execute).toHaveBeenNthCalledWith(2, {}, undefined);
+      await expect(run('update_item', {})).resolves.toMatchObject({ isError: true });
+      expect(approveToolAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          grant: expect.objectContaining({ keys: ['connector:update_item'] }),
+        }),
+      );
     } else expect(customTools.some(({ name }) => name === 'update_item')).toBe(false);
     const fetched = run('web_fetch', { url: 'http://127.0.0.1/' });
     if (mode === 'auto-approval')
@@ -739,8 +746,8 @@ it.each(['auto-approval', 'plan'] as const)(
         content: [{ text: expect.stringContaining('Result') }],
       });
     else await expect(fetched).rejects.toThrow('Network access not approved');
-    expect(approveToolAction).toHaveBeenCalledTimes(mode === 'auto-approval' ? 0 : 1);
-    expect(execute).toHaveBeenCalledTimes(mode === 'auto-approval' ? 2 : 1);
+    expect(approveToolAction).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledTimes(mode === 'auto-approval' ? 2 : 1);
   },
 );

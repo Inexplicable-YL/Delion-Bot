@@ -3,6 +3,7 @@ import { todoSaveSchema } from '../../contract';
 import { tool, toolError } from '../../../../core/capabilities/domain-tools';
 
 export const saveTodoTool = tool(
+  'write',
   'Create or update a local personal to-do. Pass id to update an existing item, completed to set its completion status, dueAt as a UTC ISO 8601 timestamp, and color to set its calendar color.',
   todoSaveSchema,
   (input) => {

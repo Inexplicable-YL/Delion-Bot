@@ -8,6 +8,7 @@ import { containerPath } from '../storage';
 import { entry, entryLocalPath } from '../entry';
 
 export const createEntryTool = tool(
+  'write',
   'Create a local project, folder, or file. Use null for parentId to create it at the workspace root. File names are used as given, so include .md for notes. Use text to supply initial content. For files and folders, name may include a subpath such as notes/week1.md. Missing parent folders are created. A name conflict returns an error without overwriting or renaming anything.',
   z
     .object({
@@ -25,6 +26,7 @@ export const createEntryTool = tool(
 );
 
 export const updateEntryTool = tool(
+  'write',
   'Rename or move a local workspace entry, or change its type between folder and project in place. Type conversion preserves the directory and its children. Returns the updated entry and path mappings.',
   z
     .object({
@@ -52,6 +54,7 @@ export const updateEntryTool = tool(
 );
 
 export const removeEntryTool = tool(
+  'write',
   'Remove a local workspace entry. Ordinary files and folders go to the system trash. Removing a project deletes all its sessions, including archived ones, and preserves its directory and files.',
   z.object({ id: workspaceEntryIdSchema }).strict(),
   async ({ id }, sessionId) => {

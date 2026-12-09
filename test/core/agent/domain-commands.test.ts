@@ -217,6 +217,30 @@ it('拒绝应用操作的审批后不创建项目，计划模式保留只读资�
   ).toMatchObject({ isError: true });
 });
 
+it('新注册的命令按作用决定 help 可见性和执行审批', async () => {
+  const execute = vi.fn(() => 'done');
+  registerCommandDomain({
+    name: 'test',
+    description: 'Test commands',
+    commands: {
+      new_write: { ...workspaceDomain.commands.create_entry, execute },
+    },
+  });
+  const plan = await session('plan');
+  expect(json(await plan.command('help', { command: 'new_write' }))).toEqual([]);
+  expect(await plan.command('new_write')).toMatchObject({ isError: true });
+  expect(approve).not.toHaveBeenCalled();
+  const automatic = await session('auto-approval');
+  expect(json(await automatic.command('help', { command: 'new_write' }))).toMatchObject([
+    { name: 'new_write' },
+  ]);
+  approve.mockResolvedValueOnce({ approved: false });
+  expect(await automatic.command('new_write')).toMatchObject({ isError: true });
+  expect(execute).not.toHaveBeenCalled();
+  expect(json(await automatic.command('new_write'))).toBe('done');
+  expect(execute).toHaveBeenCalledOnce();
+});
+
 it.each(['plan', 'approval', 'auto-approval'] as const)(
   'web_fetch PDF 使用会话任务目录并允许清理：%s',
   async (mode) => {

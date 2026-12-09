@@ -7,6 +7,7 @@ import { chatInputText, parseChatBlocks, stripChatImageTokens } from '../../prot
 import { hostPorts } from '../../ports';
 import { userChatWrite } from '../chat-files';
 import { readChatAttachment, readChatMediaBytes } from '../media';
+import { permissionGates } from '../sandbox/permission-gates';
 import { executionMode } from '../sandbox/mode';
 import { scopedPromptPath, windowsDevice } from '../sandbox/scoped-files';
 import { encodeMeta } from './projection';
@@ -92,7 +93,10 @@ export function composePrompt(
   const { comments } = input;
   if (!userText.trim() && !images.length && !attachments.length && !comments.length)
     throw new Error('请输入内容或添加文件');
-  if (mode === 'plan' && attachments.some((attachment) => 'path' in attachment))
+  if (
+    permissionGates.documentAttachment[mode] === 'deny' &&
+    attachments.some((attachment) => 'path' in attachment)
+  )
     throw new Error('当前权限支持图片和文本附件。请添加图片或粘贴文档文本。');
   if (
     attachments.some((attachment) => 'path' in attachment) &&
@@ -114,7 +118,7 @@ export function composePrompt(
       ...changeRequests.map(({ path }) => path),
     ]),
   ].map((key) => ({ key, title: key }));
-  const sessions = mode === 'plan' ? [] : (input.sessions ?? []);
+  const sessions = permissionGates.sessionReference[mode] === 'deny' ? [] : (input.sessions ?? []);
   const ordinaryChat = projectId === null;
   if (ordinaryChat)
     for (const { id, name } of imageMeta) saveChatUpload(session.id, name, readChatMediaBytes(id));

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { grantCoversRequest } from '../../../core/agent/sandbox/permission-grants';
 import { row } from '../../../core/agent/session/store';
 import {
   emit,
@@ -61,14 +62,6 @@ function saveGrant(target: GrantTarget, entries: readonly (readonly [string, str
       .run(projectGrantsKey(target.id), JSON.stringify(Object.fromEntries(granted)));
 }
 
-function covers(target: GrantTarget, grant: ApprovalGrant): boolean {
-  const granted = grantedGrants(target);
-  return (
-    grant.keys.every((key) => granted.has(key)) ||
-    (grant.directory !== undefined && granted.has(grant.directory.key))
-  );
-}
-
 export function permissionGrants(sessionId: string): PermissionGrantView[] {
   const session = row(sessionId);
   const sessionStore = sessionGrants.get(sessionId);
@@ -125,7 +118,7 @@ export function decidePermissionRequest(input: { sessionId: string; id: string }
     if (
       other.grant?.target.scope === target.scope &&
       other.grant.target.id === target.id &&
-      covers(target, other.grant)
+      grantCoversRequest(grantedGrants(target), other.grant)
     )
       other.decide({ decision: 'grant' });
   return true;
@@ -169,7 +162,8 @@ export function requestChatPermission(
     record('cancelled');
     return Promise.resolve({ approved: false, reason: 'cancelled' });
   }
-  if (grant && target && covers(target, grant)) return Promise.resolve({ approved: true });
+  if (grant && target && grantCoversRequest(grantedGrants(target), grant))
+    return Promise.resolve({ approved: true });
   const waiting = permissionRequests(sessionId).length > 0;
   return new Promise((resolve) => {
     const notify = () =>

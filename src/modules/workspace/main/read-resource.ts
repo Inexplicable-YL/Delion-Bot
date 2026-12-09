@@ -66,6 +66,7 @@ export function readDocument(
 }
 
 const readResourceTool = tool(
+  'read',
   'Read project text and notes with character-based pagination. Images are returned as images. Binary documents and attachments return instructions for the document-reading skill.',
   z
     .object({

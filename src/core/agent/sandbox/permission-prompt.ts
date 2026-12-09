@@ -1,3 +1,4 @@
+import { permissionGates } from './permission-gates';
 import type { ExecutionMode, ScopedDirectory } from './mode';
 
 const recovery = [
@@ -20,7 +21,7 @@ const modeInstructions = {
   ],
   'auto-approval': [
     'Mode: automatic approval (自动批准).',
-    'File reads, web access including non-public addresses, connector calls, and shell commands run without asking inside the workspace-write sandbox; writes outside the permitted roots fail at the operating system.',
+    'File reads, web access, and verified read-only connector calls run directly. Other connector tools require approval. Shell commands run in the workspace-write sandbox.',
   ],
   full: [
     'Mode: full access (完全访问).',
@@ -110,7 +111,9 @@ export function permissionPrompt(
             ? `Save deliverables under ${workspace} and intermediate files under ${root}.`
             : `Save downloads under ${root}.`) +
           ' For a redirect, make a new call with the returned URL and the same intended destination.' +
-          (mode === 'approval' || (remote && !full) ? ' The download requires approval.' : '')
+          (permissionGates.download(mode, remote) === 'ask'
+            ? ' The download requires approval.'
+            : '')
         : '',
     ]
       .filter(Boolean)
@@ -171,7 +174,7 @@ export function permissionPrompt(
               web.join(' and ') +
               ' for web queries. Use a connection’s available read tools for its data. Non-public network access follows the current permission mode. If the selected web search provider is unavailable, use a known public URL or report that search is unavailable.'
             : '',
-          web.length && mode === 'approval'
+          web.length && permissionGates.webSearch[mode] === 'ask'
             ? '- The app checks web search and fetch approvals before accessing the provider or target.'
             : '',
           tools.has('read_skill')

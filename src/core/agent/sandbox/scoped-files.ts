@@ -23,6 +23,8 @@ import {
 } from './mode';
 import { row, type SessionRow } from '../session/store';
 import { documentJobsDirectory } from '../../capabilities/documents';
+import { permissionGates, webRouting } from './permission-gates';
+import { canRememberFileApproval } from './permission-grants';
 import { deniedMessage } from './approve-tool';
 import { fetchPublicWebPage } from '../../capabilities/public-web-fetch';
 import { CONTEXT_FILE_NAMES } from '../../capabilities/context-files';
@@ -451,7 +453,13 @@ export async function assertSessionPathAccess(
 ) {
   const meta = row(sessionId);
   const policy = resolvePolicy(meta);
-  if (access === 'write' && policy.sandbox === 'read-only')
+  if (
+    access === 'write' &&
+    permissionGates.file(policy.mode, {
+      action: 'write',
+      remote: Boolean(policy.directories[0]?.remote),
+    }) === 'deny'
+  )
     throw new Error('Workspace changes are unavailable in plan mode.');
   const directories =
     access === 'read'
@@ -539,7 +547,7 @@ async function externalChange(
       ...(oldText === undefined ? [] : [{ label: '替换前', value: oldText }]),
       ...(data === undefined ? [] : [{ label: '内容', value: data }]),
     ],
-    ...(create && {
+    ...(canRememberFileApproval(operation, true) && {
       grant: {
         keys: [
           `auto-create-entry:${process.platform === 'win32' ? directory.toLowerCase() : directory}`,
@@ -573,7 +581,7 @@ export function downloadTool(
   mode: ExecutionMode,
   checkInstructions?: CheckProjectInstructions,
 ): ToolDefinition | null {
-  const automatic = mode === 'auto-approval';
+  const publicRouting = webRouting[mode] === 'public';
   const policy = resolvePolicy(meta, mode);
   const { directories } = policy;
   const unrestricted = policy.sandbox === 'danger-full-access';
@@ -618,7 +626,7 @@ export function downloadTool(
             redirect: 'manual',
             signal: cancellation,
           };
-          const response = automatic
+          const response = publicRouting
             ? await fetchPublicWebPage(url, options)
             : await fetch(url, options);
           const location =
@@ -772,7 +780,12 @@ export function scopedFileTools(
   const policy = resolvePolicy(meta, mode);
   const { directories } = policy;
   const unrestricted = policy.sandbox === 'danger-full-access';
-  const readOnly = policy.sandbox === 'read-only';
+  const remote = Boolean(directories[0]?.remote);
+  const readOnly =
+    permissionGates.file(mode, {
+      action: 'write',
+      remote,
+    }) === 'deny';
   const readableDirectories = sessionReadDirectories(meta, directories);
   const cwd = directories[0]?.host ?? commandOutputDirectory(owner.id);
   const fileKey = (path: string) => {
@@ -815,8 +828,6 @@ export function scopedFileTools(
     async execute(_id, params: FileRequest, signal) {
       const cancellation = signal ?? new AbortController().signal;
       if (cancellation.aborted) return textResult('The operation was cancelled.', true);
-      const writable =
-        action === 'write' || action === 'edit' || action === 'mkdir' || action === 'delete';
       await checkInstructions?.([params.path ?? '.'], cancellation);
       if (action === 'ls' || action === 'find' || action === 'grep') {
         const input = params.path ?? '.';
@@ -856,16 +867,20 @@ export function scopedFileTools(
         !insideDirectories(params.path, directories)
       )
         return textResult('Saved task output is read-only.', true);
-      if (
-        policy.sandbox === 'workspace-write' &&
+      const externalPath =
         params.path &&
         !directories[0]?.remote &&
         absoluteLocalPath(params.path) &&
-        !insideDirectories(params.path, directories) &&
-        writable
-      ) {
-        return externalChange(owner.id, action, { ...params, path: params.path }, cancellation);
-      }
+        !insideDirectories(params.path, directories)
+          ? params.path
+          : undefined;
+      const decision = permissionGates.file(mode, {
+        action,
+        remote,
+        external: Boolean(externalPath),
+      });
+      if (externalPath && decision === 'ask')
+        return externalChange(owner.id, action, { ...params, path: externalPath }, cancellation);
       let target: ReturnType<typeof targetPath>;
       try {
         target = targetPath(params.path ?? '.', directories, unrestricted);
@@ -880,17 +895,12 @@ export function scopedFileTools(
           : `${root.host}/${key}`;
       const content = action === 'edit' ? params.newText : params.content;
       if (
-        writable &&
-        (Buffer.byteLength(content ?? '') > MAX_IMAGE_BYTES ||
-          Buffer.byteLength(params.oldText ?? '') > MAX_IMAGE_BYTES ||
-          key === '.')
+        Buffer.byteLength(content ?? '') > MAX_IMAGE_BYTES ||
+        Buffer.byteLength(params.oldText ?? '') > MAX_IMAGE_BYTES ||
+        key === '.'
       )
         return textResult('Choose a named file. Content is limited to 5 MB.', true);
-      if (
-        !unrestricted &&
-        writable &&
-        (policy.asksForApproval || root.remote || action === 'delete')
-      ) {
+      if (decision === 'ask') {
         const executor = root.remote ? targetKey(root.remote) : 'local';
         const parent = posix.dirname(key);
         const directory = parent === '.' ? root.host : `${root.host}/${parent}`;
@@ -906,7 +916,7 @@ export function scopedFileTools(
             : join(root.host, key),
           oldText: params.oldText,
           content,
-          ...(action !== 'delete' && {
+          ...(canRememberFileApproval(action, false) && {
             grant: {
               keys: ['file-operation:' + JSON.stringify([executor, root.host, key, action])],
               label: `${verb} ${visible}`,
@@ -929,7 +939,7 @@ export function scopedFileTools(
           content,
           oldText: params.oldText,
           pattern: params.pattern,
-          writable,
+          writable: true,
         },
         cancellation,
         unrestricted,

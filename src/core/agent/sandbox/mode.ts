@@ -28,7 +28,6 @@ export interface SessionPolicy {
   cwd: string;
   directories: ScopedDirectory[];
   writableRoots: string[];
-  asksForApproval: boolean;
 }
 
 export function ownerRow(meta: SessionRow): SessionRow {
@@ -60,7 +59,6 @@ export function resolvePolicy(
       ...directories.map(({ host }) => host),
       ...(!directories[0]?.remote && mode !== 'plan' ? [documentDirectory] : []),
     ],
-    asksForApproval: mode === 'approval',
   };
 }
 
