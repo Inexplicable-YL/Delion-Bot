@@ -24,6 +24,18 @@ const agentInputs = `CREATE TABLE IF NOT EXISTS agent_inputs (
   PRIMARY KEY (session_id, input_id)
 )`;
 
+const agentTaskHistory = `CREATE TABLE IF NOT EXISTS agent_task_history (
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  task_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  label TEXT NOT NULL,
+  status TEXT NOT NULL,
+  started_at INTEGER NOT NULL,
+  finished_at INTEGER NOT NULL,
+  exit_code INTEGER,
+  PRIMARY KEY (session_id, task_id)
+)`;
+
 export const coreSchema: Schema = {
   tables: [
     `CREATE TABLE IF NOT EXISTS sessions (
@@ -62,6 +74,7 @@ export const coreSchema: Schema = {
       END`,
     agentTurns,
     agentInputs,
+    agentTaskHistory,
   ],
   migrations: {
     '20261208-agent-turns': (db) => {
@@ -69,6 +82,9 @@ export const coreSchema: Schema = {
     },
     '20261208-agent-inputs': (db) => {
       db.exec(agentInputs);
+    },
+    '20261210-agent-task-history': (db) => {
+      db.exec(agentTaskHistory);
     },
   },
 };

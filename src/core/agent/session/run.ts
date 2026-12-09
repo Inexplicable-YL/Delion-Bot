@@ -79,6 +79,7 @@ import { generateSessionTitles } from './title';
 import { addPendingInput, pendingInputIds, removePendingInput, takePendingInputs } from './inputs';
 import { repairDanglingToolResults } from './repair';
 import { beginTurn, interruptRunningTurns, settleTurn } from './turns';
+import { recordTaskCompletion } from './task-history';
 
 const openingSessions = new Map<string, Promise<Live>>();
 
@@ -121,6 +122,7 @@ async function openLive(id: string): Promise<Live> {
     permissionOwner: meta.parent_id ?? id,
     publish: () => publish(id),
     deliver: (notice, wake) => deliverTaskNotice(id, notice, wake),
+    recordCompletion: (task) => recordTaskCompletion(id, task),
     ...(chatOwner && {
       trackCommand: () => {
         const actor = chatActor(id);

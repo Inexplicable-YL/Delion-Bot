@@ -77,6 +77,7 @@ describe('current database format', () => {
       { module: 'app', name: 'baseline' },
       { module: 'core', name: '20261208-agent-inputs' },
       { module: 'core', name: '20261208-agent-turns' },
+      { module: 'core', name: '20261210-agent-task-history' },
       { module: 'core', name: 'baseline' },
       { module: 'probe', name: '20260101-add-note' },
       { module: 'probe', name: 'baseline' },

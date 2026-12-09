@@ -27,6 +27,7 @@ export interface TaskParent {
   permissionOwner?: string;
   publish(): void;
   deliver(notice: TaskNotice, wake: boolean): Promise<void>;
+  recordCompletion?(task: FinishedTask): void;
   trackCommand?(): Promise<() => Promise<void>> | undefined;
 }
 
@@ -39,6 +40,12 @@ export interface TaskOutcome {
   errorCode?: string;
   backgroundUnavailable?: 'capacity' | 'controller';
 }
+
+export type FinishedTask = BackgroundTaskView & {
+  status: TaskOutcome['status'];
+  finishedAt: number;
+  exitCode?: number | null;
+};
 
 interface BackgroundTask {
   id: string;
@@ -108,7 +115,23 @@ export function trackTask(
             error:
               'The user stopped it manually in the background task panel. Do not restart it unless the user asks.',
           };
-        Object.assign(entry, { status: outcome.status, outcome, finishedAt: Date.now() });
+        const finishedAt = Date.now();
+        Object.assign(entry, { status: outcome.status, outcome, finishedAt });
+        if (!entry.attached) {
+          try {
+            entry.parent.recordCompletion?.({
+              id: entry.id,
+              kind: entry.kind,
+              label: entry.label,
+              status: outcome.status,
+              startedAt: entry.startedAt,
+              finishedAt,
+              exitCode: outcome.exitCode,
+            });
+          } catch (error) {
+            console.error('保存后台任务记录失败', error);
+          }
+        }
         const awaited = entry.waiters?.size;
         for (const resolve of entry.waiters ?? []) resolve();
         if (entry.disposed || entry.stoppedBy === 'session') return;

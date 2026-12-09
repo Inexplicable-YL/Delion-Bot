@@ -645,6 +645,64 @@ it('在回复操作栏左侧显示来源，点击可打开来源链接列表', a
   expect(dialog.querySelector('a')?.href).toBe(url);
 });
 
+it.each([true, false])('只为已结束轮次之后收到的后台任务显示独立回执 (%s)', async (newTurn) => {
+  const turnId = 'first-turn';
+  const noticeTurnId = newTurn ? 'notice-turn' : turnId;
+  const messages: WorkspaceChat['messages'] = [
+    { role: 'user', content: '启动构建', turnId },
+    {
+      role: 'assistant',
+      content: '构建已在后台启动',
+      parts: [{ type: 'text', text: '构建已在后台启动' }],
+      turnId,
+    },
+  ];
+  const notice: WorkspaceChat['messages'][number] = {
+    role: 'assistant',
+    content: '构建输出末尾',
+    task: {
+      taskId: 'build-task',
+      noticeId: 'notice',
+      kind: 'bash',
+      label: 'pnpm build',
+      status: 'completed',
+      durationMs: 1000,
+      ...(newTurn && { turnId: noticeTurnId }),
+    },
+  };
+  const render = (running: boolean, transcript: WorkspaceChat['messages']) =>
+    act(async () => root.render(<ChatThread chat={{ ...chat, messages: transcript, running }} />));
+  const copyButtons = () => host.querySelectorAll('button[aria-label="复制回答"]');
+
+  await render(!newTurn, messages);
+  expect(copyButtons()).toHaveLength(newTurn ? 1 : 0);
+
+  const transcript: WorkspaceChat['messages'] = [
+    ...messages,
+    notice,
+    { role: 'assistant', content: '', parts: [], turnId: noticeTurnId },
+  ];
+  await render(true, transcript);
+  const receipt = () => host.querySelector('[role="group"][aria-label="后台任务回执"]');
+  expect(Boolean(receipt())).toBe(newTurn);
+  if (newTurn) {
+    await act(async () => receipt()!.querySelector('button')!.click());
+    expect(receipt()?.textContent).toContain('构建输出末尾');
+  }
+
+  await render(false, [
+    ...transcript.slice(0, -1),
+    {
+      role: 'assistant',
+      content: '构建完成',
+      parts: [{ type: 'text', text: '构建完成' }],
+      turnId: noticeTurnId,
+    },
+  ]);
+  expect(Boolean(receipt())).toBe(newTurn);
+  expect(copyButtons()).toHaveLength(newTurn ? 2 : 1);
+});
+
 it.each(['completed', 'failed', 'stopped'] as const)(
   '后台任务 %s 与前后推理共同折叠，展开后保留通知输出',
   async (status) => {

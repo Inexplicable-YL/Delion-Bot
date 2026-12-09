@@ -10,6 +10,7 @@ import {
   PencilSquareIcon as NotebookPen,
 } from '@heroicons/react/24/outline';
 import { BranchIcon } from '../../../../ui/BranchIcon';
+import { Card } from '../../../../ui/Card';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -45,7 +46,7 @@ import { useMediaQuery } from '../../../../ui/use-media-query';
 import { useNow } from '../../../../ui/use-now';
 import { Shimmer } from '../../../../ui/Shimmer';
 import { useChatTabSource } from '../ChatSource';
-import { ReplyTrace, type ChatParts } from './ToolTimeline';
+import { ReplyTrace, TaskNoticeStep, type ChatParts } from './ToolTimeline';
 import { ChatMarkdown } from './Markdown';
 import { ReplyCommentLayer } from '../reply/ReplyComment';
 import { fetchChatMediaPreview, getChatMediaPreview } from '../reply/media';
@@ -340,17 +341,32 @@ function foldContinuedReplies(
   streaming: boolean,
 ) {
   const folded = new Map<number, ReplyTraceData | null>();
+  const taskBubbles = new Set<number>();
   const pending: (ReplyTraceData & { index: number })[] = [];
+  let completedReply: ThreadMessage | undefined;
   messages.forEach((message, index) => {
     if (message.compacted || message.localCommand) pending.length = 0;
+    if (message.role === 'user' && !message.localCommand) completedReply = undefined;
     if (
       message.role !== 'assistant' ||
       message.extension ||
       message.compacted ||
-      message.localCommand ||
-      (streaming && index === messages.length - 1)
+      message.localCommand
     )
       return;
+
+    if (
+      message.task &&
+      completedReply &&
+      (message.task.turnId === undefined || message.task.turnId !== completedReply.turnId)
+    ) {
+      taskBubbles.add(index);
+      pending.length = 0;
+      if (message.task.turnId !== undefined) completedReply = undefined;
+      return;
+    }
+
+    if (streaming && index === messages.length - 1) return;
 
     const { parts } = splitInterrupt(traceParts(message));
     const last = parts.findLast((part) =>
@@ -358,6 +374,7 @@ function foldContinuedReplies(
     );
     const continued = message.turnId !== undefined && turnEnds.get(message.turnId) !== index;
     const complete = !continued && isFinalReply(message);
+    completedReply = complete ? message : undefined;
     if (last?.type === 'text' && complete) {
       if (pending.length) {
         for (const trace of pending) folded.set(trace.index, null);
@@ -374,7 +391,7 @@ function foldContinuedReplies(
       pending.push({ index, parts, durationMs: message.task ? 0 : replyDuration(message) });
     else if (!last && complete && message.content.trim()) pending.length = 0;
   });
-  return folded;
+  return { folded, taskBubbles };
 }
 
 function AssistantMessage({
@@ -673,7 +690,7 @@ export function ChatThread({
   messages.forEach((message, index) => {
     if (message.role === 'assistant' && message.turnId) turnEnds.set(message.turnId, index);
   });
-  const foldedTraces = foldContinuedReplies(messages, turnEnds, streaming);
+  const { folded: foldedTraces, taskBubbles } = foldContinuedReplies(messages, turnEnds, streaming);
   const lastReplyIndex = messages.findLastIndex(
     (message) =>
       message.role === 'assistant' &&
@@ -776,6 +793,16 @@ export function ChatThread({
                     onEditLast !== undefined
                   }
                 />
+              ) : message.task && taskBubbles.has(index) ? (
+                <Card
+                  aria-label="后台任务回执"
+                  className="my-3 w-full bg-field px-3 py-0 shadow-hairline"
+                  key={`${chat.sessionId}:${index}`}
+                  role="group"
+                  variant="inset"
+                >
+                  <TaskNoticeStep standalone task={message.task} text={message.content} />
+                </Card>
               ) : (
                 <AssistantMessage
                   followedByTaskNotice={Boolean(messages[index + 1]?.task)}

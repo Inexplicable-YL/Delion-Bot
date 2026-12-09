@@ -188,7 +188,15 @@ function ChatToolStep({ result, live }: { result: AgentToolResult; live: boolean
   );
 }
 
-function TaskNoticeStep({ task, text }: { task: TaskNoticeDetails; text: string }) {
+export function TaskNoticeStep({
+  task,
+  text,
+  standalone = false,
+}: {
+  task: TaskNoticeDetails;
+  text: string;
+  standalone?: boolean;
+}) {
   const { navigate } = useChatTabSource();
   return (
     <ToolStep
@@ -197,6 +205,7 @@ function TaskNoticeStep({ task, text }: { task: TaskNoticeDetails; text: string 
       status={task.status === 'failed' ? 'error' : 'done'}
       target={{ text: task.label, title: task.label, mono: task.kind === 'bash' }}
       progress={{
+        keepVisible: standalone,
         text: `${formatDuration(task.durationMs)}${task.status === 'failed' && task.exitCode !== undefined ? ` · 退出码 ${task.exitCode}` : ''}`,
       }}
     >

@@ -11,7 +11,7 @@ export type ToolStepProps = {
   label: string;
   target?: { text: string; title?: string; mono?: boolean };
   stats?: { added: number; deleted: number };
-  progress?: { text: string; title?: string };
+  progress?: { text: string; title?: string; keepVisible?: boolean };
   children: ReactNode;
 };
 
@@ -48,7 +48,13 @@ export function ToolStep({
             </span>
           )}
           {progress && (
-            <span className="min-w-0 truncate text-ui-chat-body" title={progress.title}>
+            <span
+              className={cn(
+                'text-ui-chat-body',
+                progress.keepVisible ? 'shrink-0' : 'min-w-0 truncate',
+              )}
+              title={progress.title}
+            >
               {progress.text}
             </span>
           )}

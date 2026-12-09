@@ -29,9 +29,15 @@ import {
   withdrawQueued,
 } from '../../../src/core/agent/session/run';
 import { preloadPi, writePermissionMode } from '../../../src/core/agent/session/store';
+import { sessionTaskHistory } from '../../../src/core/agent/session/task-history';
 import { sessionTurns } from '../../../src/core/agent/session-read';
 import { locateBash } from '../../../src/modules/terminal';
-import { runningTasks, stopUserTask, taskHistory } from '../../../src/core/agent/tasks';
+import {
+  disposeSessionTasks,
+  runningTasks,
+  stopUserTask,
+  taskHistory,
+} from '../../../src/core/agent/tasks';
 import { provideTestHostPorts } from '../host-mock';
 import {
   askInput as input,
@@ -284,6 +290,12 @@ it('同一步读取已完成任务后撤销待送达通知，不重复开启一�
     expect(JSON.stringify(requests[2]!.body)).toContain('collected-once');
     expect(openSession(parent).messages.filter((message) => message.task)).toHaveLength(0);
     expect(taskHistory(parent)[0]).toMatchObject({ notified: false, collected: true });
+    const { id, startedAt, finishedAt } = taskHistory(parent)[0]!;
+    const history = [{ id, startedAt, finishedAt, kind: 'bash', status: 'completed', exitCode: 0 }];
+    expect(sessionTaskHistory(parent)).toMatchObject(history);
+    await disposeSessionTasks(parent);
+    expect(taskHistory(parent)).toEqual([]);
+    expect(sessionTaskHistory(parent)).toMatchObject(history);
   } finally {
     stop();
   }
