@@ -106,6 +106,9 @@ const commandTools =
   (process.platform === 'win32' && existsSync(join('.build', 'scopedfs', 'scopedfs.exe')))
     ? ['sandbox_command']
     : [];
+const canUseSandbox = existsSync(
+  join('.build', 'scopedfs', process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs'),
+);
 let db: Database.Database;
 
 type ApprovalHandler<K extends ApprovalRequest['kind']> = (
@@ -946,7 +949,7 @@ it.each(['auto-approval', 'approval'] as const)(
 );
 
 describe('受限普通对话', () => {
-  it.each(['plan', 'full'] as const)(
+  it.skipIf(!canUseSandbox).each(['plan', 'full'] as const)(
     'SSH 会话的本机输出仍通过本机文件工具读取：%s',
     async (mode) => {
       database();
@@ -998,7 +1001,7 @@ describe('受限普通对话', () => {
     },
   );
 
-  it.each(['plan', 'approval', 'auto-approval', 'full'] as const)(
+  it.skipIf(!canUseSandbox).each(['plan', 'approval', 'auto-approval', 'full'] as const)(
     '已保存输出在所有只读工具间共享会话授权：%s',
     async (mode) => {
       database();

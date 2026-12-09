@@ -48,6 +48,9 @@ import {
 } from '../../../src/modules/workspace/main/read-resource';
 
 const root = mkdtempSync(join(tmpdir(), 'delion-domain-permissions-'));
+const canUseSandbox = existsSync(
+  join('.build', 'scopedfs', process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs'),
+);
 const db = new Database(':memory:');
 const approve = vi.fn(async () => ({ approved: true as boolean }));
 installCoreSchema(db);
@@ -104,7 +107,7 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-it.each(['approval', 'auto-approval'] as const)(
+it.skipIf(!canUseSandbox).each(['approval', 'auto-approval'] as const)(
   '文档任务可准备、在沙箱内写解析结果、读取和清理：%s',
   async (mode) => {
     const owner = await session(mode);
@@ -144,7 +147,7 @@ it.each(['approval', 'auto-approval'] as const)(
   },
 );
 
-it.each(['approval', 'auto-approval'] as const)(
+it.skipIf(!canUseSandbox).each(['approval', 'auto-approval'] as const)(
   '项目管理和文件导入经审批执行，资源读取遵循文件权限：%s',
   async (mode) => {
     const owner = await session(mode);
@@ -196,7 +199,7 @@ it.each(['approval', 'auto-approval'] as const)(
   },
 );
 
-it('拒绝应用操作的审批后不创建项目，计划模式保留只读资源查询', async () => {
+it.skipIf(!canUseSandbox)('拒绝应用操作的审批后不创建项目，计划模式保留只读资源查询', async () => {
   const owner = await session('auto-approval');
   approve.mockResolvedValue({ approved: false });
   const result = await owner.command('create_entry', {
