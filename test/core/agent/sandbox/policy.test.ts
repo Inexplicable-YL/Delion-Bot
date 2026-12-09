@@ -10,12 +10,11 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   scopedFile: vi.fn(),
-  executeDomain: vi.fn(async () => ({})),
   remoteExec: vi.fn(),
   disabledTools: vi.fn(() => new Set<string>()),
   globalSkills: [] as { name: string; description: string; enabled: boolean; path: string }[],
@@ -39,9 +38,6 @@ vi.mock('../../../../src/core/capabilities/skills', () => ({
 vi.mock('../../../../src/core/capabilities/mcp', () => ({
   mcpToolDefinitions: state.mcpDefinitions,
 }));
-vi.mock('../../../../src/core/capabilities/command-dispatch', () => ({
-  executeDomainCommand: state.executeDomain,
-}));
 vi.mock('../../../../src/core/capabilities/tools', () => ({
   readDisabledTools: state.disabledTools,
   setBuiltinCapabilities: () => {},
@@ -63,8 +59,13 @@ vi.mock('../../../../src/core/agent/sandbox/confine', async (original) => ({
   })),
 }));
 
+import { registerCommandDomain } from '../../../../src/core/capabilities/commands';
+import { todoDomain } from '../../../../src/modules/todo/main/agent';
 import { agentEnvironment } from '../../../../src/core/agent/environment';
 import { confine } from '../../../../src/core/agent/sandbox/confine';
+import { CommandOutput } from '../../../../src/core/agent/sandbox/command-output';
+import { scopedFileTools } from '../../../../src/core/agent/sandbox/scoped-files';
+import { loadPi } from '../../../../src/core/agent/pi';
 import { disposeSessionTasks, startBash, taskHistory } from '../../../../src/core/agent/tasks';
 import * as publicWeb from '../../../../src/core/capabilities/public-web-fetch';
 import { saveWebSearchEntry } from '../../../../src/core/capabilities/web-search';
@@ -105,6 +106,9 @@ const commandTools =
   (process.platform === 'win32' && existsSync(join('.build', 'scopedfs', 'scopedfs.exe')))
     ? ['sandbox_command']
     : [];
+const canUseSandbox = existsSync(
+  join('.build', 'scopedfs', process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs'),
+);
 let db: Database.Database;
 
 type ApprovalHandler<K extends ApprovalRequest['kind']> = (
@@ -564,6 +568,7 @@ it('沙箱拒绝写入时给出标记与升权重试提示', async () => {
 });
 
 it('请求批准提供联网和连接器，拒绝和取消均不调用连接器', async () => {
+  registerCommandDomain(todoDomain);
   database();
   const host = hostPorts();
   const approveToolAction = vi
@@ -632,6 +637,12 @@ it('请求批准提供联网和连接器，拒绝和取消均不调用连接器'
       .execute('call', { command: 'query_todos' }, undefined, undefined, {} as never),
   ).resolves.toMatchObject({ isError: true });
   expect(approveToolAction.mock.lastCall?.[0].grant?.keys).toEqual(['delion:query_todos']);
+  approveToolAction.mockClear();
+  const denied = await customTools
+    .find(({ name }) => name === 'delion')!
+    .execute('call', { command: 'unlisted_command' }, undefined, undefined, {} as never);
+  expect(denied).toMatchObject({ isError: true });
+  expect(approveToolAction).not.toHaveBeenCalled();
 });
 
 it.each(['plan', 'approval', 'auto-approval', 'full'] as const)(
@@ -725,10 +736,12 @@ it.each(['auto-approval', 'plan'] as const)(
     });
     expect(execute).toHaveBeenNthCalledWith(1, {}, undefined, true);
     if (mode === 'auto-approval') {
-      await expect(run('update_item', {})).resolves.toMatchObject({
-        content: [{ text: 'read result' }],
-      });
-      expect(execute).toHaveBeenNthCalledWith(2, {}, undefined);
+      await expect(run('update_item', {})).resolves.toMatchObject({ isError: true });
+      expect(approveToolAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          grant: expect.objectContaining({ keys: ['connector:update_item'] }),
+        }),
+      );
     } else expect(customTools.some(({ name }) => name === 'update_item')).toBe(false);
     const fetched = run('web_fetch', { url: 'http://127.0.0.1/' });
     if (mode === 'auto-approval')
@@ -736,8 +749,8 @@ it.each(['auto-approval', 'plan'] as const)(
         content: [{ text: expect.stringContaining('Result') }],
       });
     else await expect(fetched).rejects.toThrow('Network access not approved');
-    expect(approveToolAction).toHaveBeenCalledTimes(mode === 'auto-approval' ? 0 : 1);
-    expect(execute).toHaveBeenCalledTimes(mode === 'auto-approval' ? 2 : 1);
+    expect(approveToolAction).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledTimes(mode === 'auto-approval' ? 2 : 1);
   },
 );
@@ -936,38 +949,131 @@ it.each(['auto-approval', 'approval'] as const)(
 );
 
 describe('受限普通对话', () => {
-  it('完成通知里的后台输出路径可由所属会话读取，其他会话不能读取', async () => {
-    database();
-    const id = insertSession(null);
-    const otherId = insertSession(null);
-    const content = 'build failed at the start\n' + 'details\n'.repeat(1000) + 'done\n';
-    const taskId = startBash(
-      { id, publish: () => {}, deliver: async () => {} },
-      'build',
-      async (_command, options) => {
-        options.onData(Buffer.from(content));
-        return { status: 'failed', exitCode: 1 };
-      },
-    );
-    try {
-      await vi.waitFor(() => expect(taskHistory(id)[0]?.status).toBe('failed'));
-      const path = taskHistory(id).find((task) => task.id === taskId)!.full_output_path!;
-      const read = async (sessionId: string) => {
-        const options = await agentEnvironment().sessionOptions(null, privatePath(sessionId), {
-          sessionId,
-        });
-        return options.customTools
-          .find((tool) => tool.name === 'read')!
-          .execute('call', { path, limit: 2000 }, undefined, undefined, {} as never);
-      };
-      expect(await read(id)).toMatchObject({
-        structuredContent: { output: content, truncated: false },
+  it.skipIf(!canUseSandbox).each(['plan', 'full'] as const)(
+    'SSH 会话的本机输出仍通过本机文件工具读取：%s',
+    async (mode) => {
+      database();
+      const ports = hostPorts();
+      provideTestHostPorts({
+        ...ports,
+        projects: {
+          ...ports.projects,
+          remoteOf: () => ({
+            id: 'p1',
+            label: 'SSH project',
+            remoteId: 'r1',
+            path: '/srv/project',
+            target: { host: 'example.com' },
+          }),
+        },
       });
-      expect(await read(otherId)).toMatchObject({ isError: true });
-    } finally {
-      await disposeSessionTasks(id);
-    }
-  });
+      const id = insertSession('p1');
+      writePermissionMode(id, mode);
+      const taskId = startBash(
+        { id, publish: () => {}, deliver: async () => {} },
+        'build',
+        async (_command, options) => {
+          options.onData(Buffer.from('build result\n'));
+          return { status: 'completed', exitCode: 0 };
+        },
+      );
+      try {
+        await vi.waitFor(() => expect(taskHistory(id)[0]?.status).toBe('completed'));
+        const path = taskHistory(id).find((task) => task.id === taskId)!.full_output_path!;
+        const { tools } = scopedFileTools(row(id), await loadPi(), mode);
+        const call = (name: string, params: object) =>
+          tools
+            .find((tool) => tool.name === name)!
+            .execute('call', params, undefined, undefined, {} as never);
+        expect(await call('read', { path })).toMatchObject({
+          structuredContent: { output: 'build result\n' },
+        });
+        expect(await call('grep', { path, pattern: 'build result' })).toMatchObject({
+          content: [{ text: expect.stringContaining('build result') }],
+        });
+        expect(await call('ls', { path: dirname(path) })).toMatchObject({
+          content: [{ text: JSON.stringify({ entries: [basename(path)], limited: false }) }],
+        });
+        expect(state.scopedFile).not.toHaveBeenCalled();
+      } finally {
+        await disposeSessionTasks(id);
+      }
+    },
+  );
+
+  it.skipIf(!canUseSandbox).each(['plan', 'approval', 'auto-approval', 'full'] as const)(
+    '已保存输出在所有只读工具间共享会话授权：%s',
+    async (mode) => {
+      database();
+      const id = insertSession(null);
+      const otherId = insertSession(null);
+      writePermissionMode(id, mode);
+      writePermissionMode(otherId, mode);
+      const content = 'build failed at the start\n' + 'details\n'.repeat(1000) + 'done\n';
+      const taskId = startBash(
+        { id, publish: () => {}, deliver: async () => {} },
+        'build',
+        async (_command, options) => {
+          options.onData(Buffer.from(content));
+          return { status: 'failed', exitCode: 1 };
+        },
+      );
+      try {
+        await vi.waitFor(() => expect(taskHistory(id)[0]?.status).toBe('failed'));
+        const path = taskHistory(id).find((task) => task.id === taskId)!.full_output_path!;
+        const saved = new CommandOutput(id);
+        saved.append(Buffer.from('build failed at the start\n' + 'details\n'.repeat(2500)));
+        const savedPath = (await saved.result()).full_output_path!;
+        const tools = async (sessionId: string) => {
+          const options = await agentEnvironment().sessionOptions(null, privatePath(sessionId), {
+            sessionId,
+          });
+          return (name: string, params: object) =>
+            options.customTools
+              .find((tool) => tool.name === name)!
+              .execute('call', params, undefined, undefined, {} as never);
+        };
+        const run = await tools(id);
+        const other = await tools(otherId);
+        for (const log of [path, savedPath]) {
+          const normalized = log.replaceAll('\\', '/');
+          expect(await run('read', { path: log, limit: 1 })).toMatchObject({
+            structuredContent: { output: 'build failed at the start\n', truncated: true },
+          });
+          expect(await run('grep', { path: log, pattern: '^build failed' })).toMatchObject({
+            content: [
+              {
+                text: JSON.stringify({
+                  matches: [{ path: normalized, line: 1, text: 'build failed at the start' }],
+                  limited: false,
+                }),
+              },
+            ],
+          });
+          expect(await run('ls', { path: dirname(log) })).toMatchObject({
+            content: [{ text: JSON.stringify({ entries: [basename(log)], limited: false }) }],
+          });
+          expect(await run('find', { path: dirname(log), pattern: '*.log' })).toMatchObject({
+            content: [{ text: JSON.stringify({ matches: [normalized], limited: false }) }],
+          });
+          if (mode !== 'plan')
+            expect(await run('write', { path: log, content: 'replacement' })).toMatchObject({
+              isError: true,
+            });
+          for (const name of ['read', 'grep', 'ls', 'find']) {
+            expect(
+              await other(name, {
+                path: name === 'read' || name === 'grep' ? log : dirname(log),
+                pattern: '.*',
+              }),
+            ).toMatchObject({ isError: true });
+          }
+        }
+      } finally {
+        await disposeSessionTasks(id);
+      }
+    },
+  );
 
   it.skipIf(commandTools.length === 0)(
     '默认项目会话加载项目规则及技能描述，并可分页读取完整命令输出',
@@ -1128,28 +1234,6 @@ describe('受限普通对话', () => {
     expect(childPlan.cwd).toBe(parentPlan.cwd);
     expect(parentRoots[1]?.host).toBe(realpathSync(share).replaceAll('\\', '/'));
     expect(scopedDirectories(row(child))).toEqual(parentRoots);
-  });
-
-  it('受限 Delion 命令不能通过资源引用读取宿主文件', async () => {
-    database();
-    const id = insertSession(null);
-    writePermissionMode(id, 'plan');
-    const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
-      sessionId: id,
-    });
-    state.executeDomain.mockClear();
-    const ref = { type: 'workspace', id: join(root, 'host-file.txt') };
-    const result = await customTools
-      .find(({ name }) => name === 'delion')!
-      .execute(
-        'call',
-        { command: 'read_resource', input: { ref } },
-        undefined,
-        undefined,
-        {} as never,
-      );
-    expect(result).toMatchObject({ isError: true });
-    expect(state.executeDomain).not.toHaveBeenCalled();
   });
 
   it('计划模式提供探索工具并保持会话真实路径', async () => {
@@ -1345,40 +1429,92 @@ describe('受限普通对话', () => {
     });
   });
 
-  it.skipIf(
-    !existsSync(
-      join('.build', 'scopedfs', process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs'),
-    ),
-  )('外部普通文件可只读访问，凭据和其他会话目录保持隔离', async () => {
-    database();
-    const directory = mkdtempSync(join(realpathSync('.build'), 'ambient-read-'));
-    const file = join(directory, 'normal.txt');
-    const credential = join(directory, '.env');
-    const other = chatShareDirectory(insertSession(null));
-    const otherFile = join(other, 'private.txt');
-    try {
-      writeFileSync(file, 'ordinary file');
-      writeFileSync(credential, 'secret');
-      writeFileSync(otherFile, 'private');
-      const id = insertSession(null);
-      const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
-        sessionId: id,
-      });
-      const run = (name: string, path: string) =>
-        customTools
-          .find((tool) => tool.name === name)!
-          .execute('call', { path }, undefined, undefined, {} as never);
-      expect(await run('read', file)).toMatchObject({ content: [{ text: 'ordinary file' }] });
-      expect(await run('ls', directory)).toMatchObject({
-        content: [{ text: JSON.stringify({ entries: ['normal.txt'], limited: false }) }],
-      });
-      expect(await run('read', credential)).toMatchObject({ isError: true });
-      expect(await run('read', otherFile)).toMatchObject({ isError: true });
-      expect(await run('write', file)).toMatchObject({ isError: true });
-    } finally {
-      rmSync(directory, { recursive: true, force: true });
-    }
-  });
+  it
+    .skipIf(
+      !existsSync(
+        join('.build', 'scopedfs', process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs'),
+      ),
+    )
+    .each(['plan', 'approval', 'auto-approval', 'full'] as const)(
+    '外部普通文件与搜索共用只读权限，凭据和其他会话目录保持隔离：%s',
+    async (mode) => {
+      database();
+      const directory = mkdtempSync(join(realpathSync('.build'), 'ambient-read-'));
+      const file = join(directory, 'normal.txt');
+      const credential = join(directory, '.env');
+      const other = chatShareDirectory(insertSession(null));
+      const otherFile = join(other, 'private.txt');
+      const protectedDirectory = join(directory, 'private-data');
+      mkdirSync(protectedDirectory);
+      const protectedFile = join(protectedDirectory, 'private.txt');
+      try {
+        writeFileSync(file, 'ordinary file');
+        writeFileSync(credential, 'secret');
+        writeFileSync(otherFile, 'private');
+        writeFileSync(protectedFile, 'ordinary private');
+        const ports = hostPorts();
+        provideTestHostPorts({
+          ...ports,
+          paths: { ...ports.paths, userData: () => protectedDirectory },
+        });
+        const id = insertSession(null);
+        writePermissionMode(id, mode);
+        const { customTools } = await agentEnvironment().sessionOptions(
+          null,
+          `${privatePath(id)}`,
+          {
+            sessionId: id,
+          },
+        );
+        const run = (name: string, path: string) =>
+          customTools
+            .find((tool) => tool.name === name)!
+            .execute(
+              'call',
+              { path, pattern: name === 'find' ? '*.txt' : 'ordinary' },
+              undefined,
+              undefined,
+              {} as never,
+            );
+        expect(await run('read', file)).toMatchObject({ content: [{ text: 'ordinary file' }] });
+        expect(await run('ls', directory)).toMatchObject({
+          content: [{ text: JSON.stringify({ entries: ['normal.txt'], limited: false }) }],
+        });
+        expect(await run('grep', file)).toMatchObject({
+          content: [{ text: expect.stringContaining('ordinary file') }],
+        });
+        expect(await run('grep', directory)).toMatchObject({
+          content: [
+            {
+              text: JSON.stringify({
+                matches: [{ path: file.replaceAll('\\', '/'), line: 1, text: 'ordinary file' }],
+                limited: false,
+              }),
+            },
+          ],
+        });
+        expect(await run('find', directory)).toMatchObject({
+          content: [
+            { text: JSON.stringify({ matches: [file.replaceAll('\\', '/')], limited: false }) },
+          ],
+        });
+        expect(await run('read', credential)).toMatchObject({ isError: true });
+        expect(await run('read', otherFile)).toMatchObject({ isError: true });
+        for (const name of ['read', 'grep', 'ls', 'find']) {
+          expect(
+            await run(
+              name,
+              name === 'read' || name === 'grep' ? protectedFile : protectedDirectory,
+            ),
+          ).toMatchObject({ isError: true });
+        }
+        if (mode === 'approval' || mode === 'auto-approval')
+          expect(await run('write', file)).toMatchObject({ isError: true });
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    },
+  );
 
   it.skipIf(
     !existsSync(

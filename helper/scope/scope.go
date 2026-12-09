@@ -18,22 +18,23 @@ import (
 const maxSize = 5 * 1024 * 1024
 
 type Request struct {
-	Action     string
-	Path       string
-	Content    string
-	Data       []byte
-	OldText    string
-	Pattern    string
-	Glob       string
-	MaxDepth   *int
-	FilesOnly  bool
-	SkipHidden bool
-	Context    int
-	Limit      int64
-	LineOffset int64
-	LineLimit  int64
-	ByteOffset *int64
-	Writable   bool
+	ExcludedPaths []string
+	Action        string
+	Path          string
+	Content       string
+	Data          []byte
+	OldText       string
+	Pattern       string
+	Glob          string
+	MaxDepth      *int
+	FilesOnly     bool
+	SkipHidden    bool
+	Context       int
+	Limit         int64
+	LineOffset    int64
+	LineLimit     int64
+	ByteOffset    *int64
+	Writable      bool
 }
 
 type Response struct {
@@ -101,6 +102,9 @@ func execute(ctx context.Context, root *os.Root, input Request) Response {
 		if internalName(segment) {
 			return Response{Error: "The path is outside the authorized directory."}
 		}
+	}
+	if excludedPath(input.Path, input.ExcludedPaths) {
+		return Response{Error: "Access to this protected path is not permitted."}
 	}
 	if input.Action == "instructions" {
 		return projectInstructions(ctx, root, input.Path)
@@ -174,7 +178,7 @@ func execute(ctx context.Context, root *os.Root, input Request) Response {
 				return Response{Error: "Unable to list the directory."}
 			}
 			for _, name := range names {
-				if !internalName(name) && !(dir.Name() == "/" && systemDirectoryName(name)) {
+				if !internalName(name) && !excludedPath(path.Join(input.Path, name), input.ExcludedPaths) && !(dir.Name() == "/" && systemDirectoryName(name)) {
 					entries = append(entries, name)
 				}
 			}
@@ -230,6 +234,21 @@ func execute(ctx context.Context, root *os.Root, input Request) Response {
 	default:
 		return Response{Error: "Unsupported file operation."}
 	}
+}
+
+func excludedPath(name string, excluded []string) bool {
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		name = strings.ToLower(name)
+	}
+	for _, prefix := range excluded {
+		if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+			prefix = strings.ToLower(prefix)
+		}
+		if name == prefix || strings.HasPrefix(name, prefix+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 func projectInstructions(ctx context.Context, root *os.Root, key string) Response {

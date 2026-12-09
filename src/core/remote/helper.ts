@@ -223,6 +223,7 @@ export interface PortTunnel {
 }
 
 export interface ScopedFileOperation {
+  excludedPaths?: string[];
   full?: boolean;
   action:
     | 'read'

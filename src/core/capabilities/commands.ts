@@ -1,9 +1,12 @@
 import type { z } from 'zod';
 
+export type CommandEffect = 'read' | 'write' | 'prepareTemporaryFiles' | 'releaseTemporaryFiles';
+
 export interface Command {
+  effect: CommandEffect;
   description: string;
   schema: z.ZodType;
-  execute(input: unknown): unknown;
+  execute(input: unknown, sessionId?: string): unknown;
 }
 
 export interface BuiltinSkill {

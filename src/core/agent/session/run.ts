@@ -63,7 +63,8 @@ import {
 } from './projection';
 import { composePrompt } from './prompt';
 import { fullAccess, resolvePolicy, type ExecutionMode } from '../sandbox/mode';
-import { approveTool } from '../sandbox/approve-tool';
+import { permissionGates } from '../sandbox/permission-gates';
+import { gatedTools } from '../sandbox/approve-tool';
 import {
   isRemoteSession,
   readySelection,
@@ -143,7 +144,7 @@ async function openLive(id: string): Promise<Live> {
     if (delegates) {
       const task = taskTool(parent, cwd, runSubagent, mode !== 'full');
       tools.push(
-        mode === 'approval' ? approveTool(task, id, '启动子 Agent') : task,
+        ...gatedTools(permissionGates.subagent[mode], task, id, '启动子 Agent'),
         askUserTool,
         review.tool,
       );

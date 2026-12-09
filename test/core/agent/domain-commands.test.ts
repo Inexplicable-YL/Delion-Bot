@@ -1,0 +1,265 @@
+import Database from 'better-sqlite3';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
+
+vi.mock('electron', () => ({ app: { isPackaged: false } }));
+vi.mock('node-pty', () => ({ spawn: vi.fn() }));
+vi.mock('../../../src/core/capabilities/skills', () => ({
+  builtinSkillsDirectory: () => '/tmp/skills',
+  ensureBuiltinSkills: () => {},
+  effectiveDisabledSkills: () => new Set<string>(),
+  globalSkillDirectories: () => [],
+  listGlobalSkills: () => [],
+  readDisabledSkillPaths: () => new Set<string>(),
+}));
+vi.mock('../../../src/core/capabilities/mcp', () => ({ mcpToolDefinitions: async () => [] }));
+vi.mock('../../../src/modules/document/main/reader-runtime', () => ({
+  DOCUMENT_SKILL: 'document-reading',
+  assertDocumentDependency: () => {},
+  documentPython: () => process.execPath,
+}));
+vi.mock('../../../src/core/capabilities/public-web-fetch', () => ({
+  fetchPublicWebPage: (...args: Parameters<typeof fetch>) => fetch(...args),
+}));
+
+import { hostPorts } from '../../../src/core/ports';
+import { installCoreSchema, provideTestHostPorts } from '../host-mock';
+import { agentEnvironment } from '../../../src/core/agent/environment';
+import {
+  chatSessionDirectory,
+  insertSession,
+  writePermissionMode,
+} from '../../../src/core/agent/session/store';
+import { registerCommandDomain } from '../../../src/core/capabilities/commands';
+import {
+  registerDocumentReader,
+  documentJobsDirectory,
+  type PreparedDocument,
+} from '../../../src/core/capabilities/documents';
+import { registerResourceResolver } from '../../../src/core/capabilities/resources';
+import { documentDomain } from '../../../src/modules/document/main/reader-agent';
+import { prepareDocumentFile } from '../../../src/modules/document/main/resource-job';
+import { workspaceDomain } from '../../../src/modules/workspace/main/agent';
+import {
+  resourceDomain,
+  workspaceResourceResolver,
+} from '../../../src/modules/workspace/main/read-resource';
+
+const root = mkdtempSync(join(tmpdir(), 'delion-domain-permissions-'));
+const canUseSandbox = existsSync(
+  join('.build', 'scopedfs', process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs'),
+);
+const db = new Database(':memory:');
+const approve = vi.fn(async () => ({ approved: true as boolean }));
+installCoreSchema(db);
+db.exec(`
+  CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  CREATE TABLE workspace_entries (id TEXT PRIMARY KEY, parent_id TEXT, name TEXT NOT NULL,
+    kind TEXT NOT NULL, local_path TEXT, remote_id TEXT, updated_at TEXT NOT NULL);
+`);
+provideTestHostPorts({
+  database: () => db,
+  paths: {
+    userData: () => join(root, 'user'),
+    storage: () => join(root, 'storage'),
+    home: () => join(root, 'home'),
+    temp: () => join(root, 'temp'),
+  },
+  desktop: { ...hostPorts().desktop, approve },
+});
+const session = async (mode: 'plan' | 'approval' | 'auto-approval' | 'full') => {
+  const id = insertSession(null);
+  writePermissionMode(id, mode);
+  const cwd = chatSessionDirectory(id);
+  const { customTools } = await agentEnvironment().sessionOptions(null, cwd, { sessionId: id });
+  const call = (name: string, input: object) =>
+    customTools
+      .find((tool) => tool.name === name)!
+      .execute('call', input, undefined, undefined, { cwd } as never);
+  const command = (name: string, input: object = {}) => call('delion', { command: name, input });
+  return { id, cwd, call, command };
+};
+const json = (result: { content: { type: string; text?: string }[] }) =>
+  JSON.parse(
+    result.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join(''),
+  );
+
+beforeAll(() => {
+  for (const domain of [documentDomain, workspaceDomain, resourceDomain])
+    registerCommandDomain(domain);
+  registerResourceResolver('workspace', workspaceResourceResolver);
+  registerDocumentReader({
+    skill: 'document-reading',
+    dependency: () => ({ status: 'ready' }),
+    verify: async () => {},
+    prepare: prepareDocumentFile,
+  });
+});
+afterEach(() => {
+  approve.mockClear();
+  approve.mockResolvedValue({ approved: true });
+  vi.unstubAllGlobals();
+});
+afterAll(() => {
+  db.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+it.skipIf(!canUseSandbox).each(['approval', 'auto-approval'] as const)(
+  '文档任务可准备、在沙箱内写解析结果、读取和清理：%s',
+  async (mode) => {
+    const owner = await session(mode);
+    const other = await session(mode);
+    const source = join(owner.cwd, 'document.pdf');
+    writeFileSync(source, 'document contents');
+    const job = json(
+      await owner.command('prepare_document', { ref: { type: 'workspace', id: source } }),
+    ) as PreparedDocument;
+    expect(dirname(dirname(job.input))).toBe(documentJobsDirectory(owner.id));
+    expect(readFileSync(job.input, 'utf8')).toBe('document contents');
+    const script =
+      "const fs=require('node:fs'),p=require('node:path');fs.mkdirSync(process.argv[2],{recursive:true});fs.copyFileSync(process.argv[1],p.join(process.argv[2],'content.md'));";
+    const execution = await owner.call('sandbox_command', {
+      command: `"${process.execPath}" -e "${script}" "${job.input}" "${job.output}"`,
+    });
+    expect(json(execution)).toMatchObject({ exitCode: 0 });
+    const content = join(job.output, 'content.md');
+    expect(await owner.call('read', { path: content })).toMatchObject({
+      structuredContent: { output: 'document contents' },
+    });
+    expect(await owner.call('grep', { path: content, pattern: 'document contents' })).toMatchObject(
+      { content: [{ text: expect.stringContaining('document contents') }] },
+    );
+    expect(await other.call('read', { path: content })).toMatchObject({ isError: true });
+    await expect(
+      other.command('prepare_document', { ref: { type: 'workspace', id: source } }),
+    ).rejects.toThrow('protected');
+    await expect(
+      other.command('read_resource', { ref: { type: 'workspace', id: source } }),
+    ).rejects.toThrow('protected');
+    await other.command('release_document', { jobId: job.jobId });
+    expect(existsSync(job.input)).toBe(true);
+    await owner.command('release_document', { jobId: job.jobId });
+    expect(existsSync(dirname(job.input))).toBe(false);
+    expect(readFileSync(source, 'utf8')).toBe('document contents');
+  },
+);
+
+it.skipIf(!canUseSandbox).each(['approval', 'auto-approval'] as const)(
+  '项目管理和文件导入经审批执行，资源读取遵循文件权限：%s',
+  async (mode) => {
+    const owner = await session(mode);
+    const original = join(owner.cwd, 'source.txt');
+    writeFileSync(original, 'imported text');
+    const project = json(
+      await owner.command('create_entry', {
+        parentId: null,
+        kind: 'project',
+        name: `Project ${mode}`,
+      }),
+    );
+    const imported = json(
+      await owner.command('copy_file_to_project', {
+        source: { type: 'workspace', id: original },
+        parentId: project.entry.id,
+      }),
+    );
+    expect(json(await owner.command('read_resource', { ref: imported.ref }))).toMatchObject({
+      text: 'imported text',
+    });
+    expect(await owner.call('read', { path: imported.entry.path })).toMatchObject({
+      structuredContent: { output: 'imported text' },
+    });
+    const renamed = json(
+      await owner.command('update_entry', { id: project.entry.id, name: `Renamed ${mode}` }),
+    );
+    expect(renamed.entry.name).toBe(`Renamed ${mode}`);
+    const credential = join(owner.cwd, '.env');
+    writeFileSync(credential, 'secret');
+    await expect(
+      owner.command('read_resource', { ref: { type: 'workspace', id: credential } }),
+    ).rejects.toThrow('protected');
+    await expect(
+      owner.command('prepare_document', { ref: { type: 'workspace', id: credential } }),
+    ).rejects.toThrow('protected');
+    await expect(
+      owner.command('copy_file_to_project', {
+        source: { type: 'workspace', id: credential },
+        parentId: project.entry.id,
+      }),
+    ).rejects.toThrow('protected');
+    await owner.command('remove_entry', { id: project.entry.id });
+    expect(
+      db.prepare('SELECT id FROM workspace_entries WHERE id=?').get(project.entry.id),
+    ).toBeUndefined();
+    expect(existsSync(renamed.entry.path)).toBe(true);
+    expect(approve).toHaveBeenCalled();
+  },
+);
+
+it.skipIf(!canUseSandbox)('拒绝应用操作的审批后不创建项目，计划模式保留只读资源查询', async () => {
+  const owner = await session('auto-approval');
+  approve.mockResolvedValue({ approved: false });
+  const result = await owner.command('create_entry', {
+    parentId: null,
+    kind: 'project',
+    name: 'denied',
+  });
+  expect(result).toMatchObject({ isError: true });
+  expect(db.prepare('SELECT id FROM workspace_entries WHERE name=?').get('denied')).toBeUndefined();
+  const planner = await session('plan');
+  const note = join(planner.cwd, 'note.md');
+  writeFileSync(note, 'planning reference');
+  expect(
+    json(await planner.command('read_resource', { ref: { type: 'workspace', id: note } })),
+  ).toMatchObject({ text: 'planning reference' });
+  expect(
+    await planner.command('prepare_document', { ref: { type: 'workspace', id: note } }),
+  ).toMatchObject({ isError: true });
+});
+
+it('新注册的命令按作用决定 help 可见性和执行审批', async () => {
+  const execute = vi.fn(() => 'done');
+  registerCommandDomain({
+    name: 'test',
+    description: 'Test commands',
+    commands: {
+      new_write: { ...workspaceDomain.commands.create_entry, execute },
+    },
+  });
+  const plan = await session('plan');
+  expect(json(await plan.command('help', { command: 'new_write' }))).toEqual([]);
+  expect(await plan.command('new_write')).toMatchObject({ isError: true });
+  expect(approve).not.toHaveBeenCalled();
+  const automatic = await session('auto-approval');
+  expect(json(await automatic.command('help', { command: 'new_write' }))).toMatchObject([
+    { name: 'new_write' },
+  ]);
+  approve.mockResolvedValueOnce({ approved: false });
+  expect(await automatic.command('new_write')).toMatchObject({ isError: true });
+  expect(execute).not.toHaveBeenCalled();
+  expect(json(await automatic.command('new_write'))).toBe('done');
+  expect(execute).toHaveBeenCalledOnce();
+});
+
+it.each(['plan', 'approval', 'auto-approval'] as const)(
+  'web_fetch PDF 使用会话任务目录并允许清理：%s',
+  async (mode) => {
+    const owner = await session(mode);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () => new Response('%PDF-1.7\n', { headers: { 'content-type': 'application/pdf' } }),
+      ),
+    );
+    const page = json(await owner.call('web_fetch', { url: 'https://example.com/report.pdf' }));
+    expect(readFileSync(page.document.input, 'utf8')).toBe('%PDF-1.7\n');
+    expect(dirname(dirname(page.document.input))).toBe(documentJobsDirectory(owner.id));
+    const approvals = approve.mock.calls.length;
+    await owner.command('release_document', { jobId: page.document.jobId });
+    expect(approve.mock.calls).toHaveLength(approvals);
+    expect(existsSync(dirname(page.document.input))).toBe(false);
+  },
+);

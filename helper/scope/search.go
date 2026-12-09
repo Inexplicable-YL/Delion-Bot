@@ -132,7 +132,8 @@ func search(ctx context.Context, root *os.Root, input Request) Response {
 			return nil
 		}
 		depth := strings.Count(name, "/") + 1
-		if internalName(entry.Name()) || (root.Name() == "/" && depth == 1 && systemDirectoryName(entry.Name())) ||
+		visible := path.Join(input.Path, name)
+		if excludedPath(visible, input.ExcludedPaths) || internalName(entry.Name()) || (root.Name() == "/" && depth == 1 && systemDirectoryName(entry.Name())) ||
 			(input.SkipHidden && strings.HasPrefix(entry.Name(), ".")) ||
 			(input.MaxDepth != nil && depth > *input.MaxDepth) {
 			if entry.IsDir() {
@@ -143,7 +144,6 @@ func search(ctx context.Context, root *os.Root, input Request) Response {
 		if !entry.IsDir() && !entry.Type().IsRegular() {
 			return nil
 		}
-		visible := path.Join(input.Path, name)
 		if expression == nil {
 			candidate := entry.Name()
 			if strings.Contains(input.Pattern, "/") {

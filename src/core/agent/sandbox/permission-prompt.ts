@@ -1,3 +1,4 @@
+import { permissionGates } from './permission-gates';
 import type { ExecutionMode, ScopedDirectory } from './mode';
 
 const recovery = [
@@ -20,7 +21,7 @@ const modeInstructions = {
   ],
   'auto-approval': [
     'Mode: automatic approval (自动批准).',
-    'File reads, web access including non-public addresses, connector calls, and shell commands run without asking inside the workspace-write sandbox; writes outside the permitted roots fail at the operating system.',
+    'File reads, web access, and verified read-only connector calls run directly. Other connector tools require approval. Shell commands run in the workspace-write sandbox.',
   ],
   full: [
     'Mode: full access (完全访问).',
@@ -81,12 +82,12 @@ export function permissionPrompt(
         ? '- Project tools load directory instructions as needed. If a tool reports that instructions were loaded, apply them to that directory and retry the operation.'
         : '',
       tools.has('read') && (hasCommand || tools.has('delion'))
-        ? '- Pass full_output_path to read to open a saved tool result. If output_truncated is true, the available output is incomplete.'
+        ? '- Use read or grep with full_output_path for a saved tool result. Use ls or find on its parent directory. Saved output is read-only and limited to this session and its subagents. These files remain on this application host even in an SSH session. If output_truncated is true, the stored output is incomplete.'
         : '',
       root && full
         ? '- Use absolute paths for ordinary files outside the workspace directories on the execution host.'
         : root && !remote && (tools.has('read') || tools.has('ls'))
-          ? '- For an ordinary local file or directory outside the workspace, give the available read or ls tool its actual absolute path. Protected paths and other sessions’ private storage are excluded.'
+          ? '- For an ordinary local file or directory outside the workspace, give the available read, ls, find, or grep tool its actual absolute path. Protected paths and other sessions’ private storage are excluded.'
           : '',
       root && remote && !full
         ? '- Scoped file tools operate on the SSH project. Use the actual SSH project path. Use a separate local session for local files.'
@@ -110,7 +111,9 @@ export function permissionPrompt(
             ? `Save deliverables under ${workspace} and intermediate files under ${root}.`
             : `Save downloads under ${root}.`) +
           ' For a redirect, make a new call with the returned URL and the same intended destination.' +
-          (mode === 'approval' || (remote && !full) ? ' The download requires approval.' : '')
+          (permissionGates.download(mode, remote) === 'ask'
+            ? ' The download requires approval.'
+            : '')
         : '',
     ]
       .filter(Boolean)
@@ -171,7 +174,7 @@ export function permissionPrompt(
               web.join(' and ') +
               ' for web queries. Use a connection’s available read tools for its data. Non-public network access follows the current permission mode. If the selected web search provider is unavailable, use a known public URL or report that search is unavailable.'
             : '',
-          web.length && mode === 'approval'
+          web.length && permissionGates.webSearch[mode] === 'ask'
             ? '- The app checks web search and fetch approvals before accessing the provider or target.'
             : '',
           tools.has('read_skill')
@@ -184,7 +187,7 @@ export function permissionPrompt(
             : '',
           tools.has('delion')
             ? mode === 'plan'
-              ? '- Call the delion tool with command help to inspect parameters for query_todos and list_workspace_entries. Use the file tools for file contents.'
+              ? '- Call delion help for read-only app commands, workspace resource reads, and release_document cleanup. Planning does not allow workspace changes or preparing a local document job.'
               : '- Call the delion tool with command help to inspect app command parameters. The app checks approval for each operation that needs it.'
             : '',
         ]

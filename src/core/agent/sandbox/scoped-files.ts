@@ -21,12 +21,15 @@ import {
   type ExecutionMode,
   type ScopedDirectory,
 } from './mode';
-import type { SessionRow } from '../session/store';
+import { row, type SessionRow } from '../session/store';
+import { documentJobsDirectory } from '../../capabilities/documents';
+import { permissionGates, webRouting } from './permission-gates';
+import { canRememberFileApproval } from './permission-grants';
 import { deniedMessage } from './approve-tool';
 import { fetchPublicWebPage } from '../../capabilities/public-web-fetch';
 import { CONTEXT_FILE_NAMES } from '../../capabilities/context-files';
 import { commandOutputDirectory } from './command-output';
-import { taskHistory } from '../tasks';
+import { taskOutputDirectory } from '../tasks';
 import { loadPi } from '../pi';
 import { localSandboxHelper } from './confine';
 
@@ -61,12 +64,12 @@ export function insideDirectories(input: string, directories: ScopedDirectory[])
   });
 }
 
-function externalPathPolicy(writable = false) {
+function externalProtectedPaths(writable = false) {
   const windows = process.platform === 'win32';
   const { paths } = hostPorts();
   const system = windows ? parse(process.env.SystemRoot ?? 'C:\\Windows').root : '/';
   const application = writable ? paths.applicationCode?.() : undefined;
-  const protectedPaths = [
+  return [
     paths.userData(),
     paths.storage(),
     paths.bundled('scopedfs'),
@@ -95,6 +98,11 @@ function externalPathPolicy(writable = false) {
       return [path];
     }
   });
+}
+
+function externalPathPolicy(writable = false) {
+  const windows = process.platform === 'win32';
+  const protectedPaths = externalProtectedPaths(writable);
   return (path: string) =>
     path
       .slice(parse(path).root.length)
@@ -118,26 +126,35 @@ function externalPathPolicy(writable = false) {
 
 async function externalRead(
   input: string,
-  action: 'read' | 'ls',
+  action: CommandInspection['action'],
   limit: number,
   signal: AbortSignal,
-  range?: Pick<ScopedFileOperation, 'lineOffset' | 'lineLimit' | 'byteOffset'>,
+  range?: Omit<CommandInspection, 'action' | 'limit'>,
 ): Promise<ScopedFileResponse> {
   const protectedPath = externalPathPolicy();
   try {
     signal.throwIfAborted();
-    if (protectedPath(input)) throw new Error();
+    if (protectedPath(input)) return { error: 'Access to this protected path is not permitted.' };
     const path = realpathSync.native(input);
-    if (!absoluteLocalPath(path) || protectedPath(path)) throw new Error();
-    const result = await runLocalFileAction(
-      action === 'ls' ? path : dirname(path),
-      { action, path: action === 'ls' ? '.' : basename(path), limit, ...range },
+    if (!absoluteLocalPath(path) || protectedPath(path))
+      return { error: 'Access to this protected path is not permitted.' };
+    const directory = parse(path).root;
+    const excludedPaths = externalProtectedPaths()
+      .map((protectedPath) => relative(directory, protectedPath).replaceAll('\\', '/'))
+      .filter((key) => key && !isAbsolute(key) && key !== '..' && !key.startsWith('../'));
+    return runLocalFileAction(
+      directory,
+      {
+        action,
+        path: relative(directory, path).replaceAll('\\', '/') || '.',
+        limit,
+        ...range,
+        excludedPaths,
+      },
       signal,
     );
-    if (action === 'ls' && result.entries)
-      result.entries = result.entries.filter((name) => !protectedPath(join(path, name)));
-    return result;
   } catch {
+    if (signal.aborted) return { error: 'The operation was cancelled.' };
     return { error: 'The external path is unavailable or not readable.' };
   }
 }
@@ -215,14 +232,18 @@ function targetPath(input: string, directories: ScopedDirectory[], full = false)
   const path = input.replaceAll('\\', '/');
   let root = directories[0];
   let suffix = path;
-  if (root && (root.remote ? posix.isAbsolute(path) : absoluteLocalPath(path))) {
+  if (
+    root &&
+    directories.some((directory) =>
+      directory.remote ? posix.isAbsolute(path) : absoluteLocalPath(path),
+    )
+  ) {
     if (path.split('/').includes('..')) throw new Error('This path is protected.');
-    const relativePath = root.remote ? posix.relative : relative;
     const scoped = directories
       .flatMap((directory) =>
         [directory.host, ...(directory.alias ? [directory.alias] : [])].map((host) => ({
           directory,
-          key: relativePath(host, path).replaceAll('\\', '/'),
+          key: (directory.remote ? posix.relative : relative)(host, path).replaceAll('\\', '/'),
         })),
       )
       .find(({ key }) => !isAbsolute(key) && key !== '..' && !key.startsWith('../'));
@@ -243,14 +264,12 @@ function targetPath(input: string, directories: ScopedDirectory[], full = false)
     suffix.startsWith('/') ||
     segments.some(
       (segment) =>
-        segment === '..' ||
-        /[:<>|?*"\p{Cc}\p{Cf}]/u.test(segment) ||
-        /[. ]$/.test(segment) ||
-        sensitiveName.test(segment) ||
-        windowsDevice.test(segment),
+        segment === '..' || /[:<>|?*"\p{Cc}\p{Cf}]/u.test(segment) || /[. ]$/.test(segment),
     )
   )
     throw new Error('The path is outside the current workspace.');
+  if (segments.some((segment) => sensitiveName.test(segment) || windowsDevice.test(segment)))
+    throw new Error('Access to this protected path is not permitted.');
   return { root, key: segments.filter(Boolean).join('/') || '.' };
 }
 
@@ -361,24 +380,101 @@ export async function readScopedReference(
 
 export type CommandInspection = Pick<
   ScopedFileOperation,
-  'pattern' | 'glob' | 'maxDepth' | 'filesOnly' | 'skipHidden' | 'limit' | 'byteOffset'
-> & { action: 'read' | 'ls' | 'find' | 'grep' };
+  | 'pattern'
+  | 'glob'
+  | 'maxDepth'
+  | 'filesOnly'
+  | 'skipHidden'
+  | 'limit'
+  | 'byteOffset'
+  | 'lineOffset'
+  | 'lineLimit'
+> & { action: 'read' | 'ls' | 'find' | 'grep' | 'stat' };
 
 export function inspectCommandPath(
   directories: ScopedDirectory[],
   input: string,
   request: CommandInspection,
   signal: AbortSignal,
+  full = false,
 ): Promise<ScopedFileResponse> {
+  const privateDirectories = [
+    { host: hostPorts().paths.userData() },
+    { host: hostPorts().paths.storage() },
+    { host: documentJobsDirectory() },
+  ];
   if (
-    !directories[0]?.remote &&
     absoluteLocalPath(input) &&
     !insideDirectories(input, directories) &&
-    (request.action === 'read' || request.action === 'ls')
+    insideDirectories(input, privateDirectories)
   )
-    return externalRead(input, request.action, request.limit ?? MAX_IMAGE_BYTES, signal);
-  const { root, key } = targetPath(input, directories);
-  return runFileAction(root, { limit: MAX_IMAGE_BYTES, ...request, path: key }, signal);
+    return Promise.resolve({ error: 'Access to this protected path is not permitted.' });
+  if (
+    !full &&
+    !directories[0]?.remote &&
+    absoluteLocalPath(input) &&
+    !insideDirectories(input, directories)
+  )
+    return externalRead(input, request.action, request.limit ?? MAX_IMAGE_BYTES, signal, request);
+  try {
+    const { root, key } = targetPath(input, directories, full);
+    const excludedPaths =
+      root.external && !root.remote
+        ? privateDirectories
+            .map(({ host }) => relative(root.host, host).replaceAll('\\', '/'))
+            .filter((path) => path && !isAbsolute(path) && path !== '..' && !path.startsWith('../'))
+        : undefined;
+    return runFileAction(
+      root,
+      { limit: MAX_IMAGE_BYTES, ...request, path: key, excludedPaths },
+      signal,
+      full,
+    );
+  } catch (error) {
+    return Promise.resolve({ error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+function sessionReadDirectories(meta: SessionRow, directories: ScopedDirectory[]) {
+  const owner = ownerRow(meta);
+  return [
+    ...directories,
+    { host: join(hostPorts().paths.storage(), 'workspace') },
+    { host: commandOutputDirectory(owner.id) },
+    { host: taskOutputDirectory(owner.id) },
+    { host: documentJobsDirectory(owner.id) },
+  ];
+}
+
+export async function assertSessionPathAccess(
+  sessionId: string,
+  path: string,
+  access: 'read' | 'write' = 'read',
+) {
+  const meta = row(sessionId);
+  const policy = resolvePolicy(meta);
+  if (
+    access === 'write' &&
+    permissionGates.file(policy.mode, {
+      action: 'write',
+      remote: Boolean(policy.directories[0]?.remote),
+    }) === 'deny'
+  )
+    throw new Error('Workspace changes are unavailable in plan mode.');
+  const directories =
+    access === 'read'
+      ? sessionReadDirectories(meta, policy.directories)
+      : [...policy.directories, { host: join(hostPorts().paths.storage(), 'workspace') }];
+  if (access === 'write' && !insideDirectories(path, directories) && externalPathPolicy(true)(path))
+    throw new Error('Access to this protected path is not permitted.');
+  const result = await inspectCommandPath(
+    directories,
+    path,
+    { action: 'stat' },
+    new AbortController().signal,
+    policy.sandbox === 'danger-full-access',
+  );
+  if (result.error) throw new Error(result.error);
 }
 
 const textResult = (text: string, isError = false) => ({
@@ -451,7 +547,7 @@ async function externalChange(
       ...(oldText === undefined ? [] : [{ label: '替换前', value: oldText }]),
       ...(data === undefined ? [] : [{ label: '内容', value: data }]),
     ],
-    ...(create && {
+    ...(canRememberFileApproval(operation, true) && {
       grant: {
         keys: [
           `auto-create-entry:${process.platform === 'win32' ? directory.toLowerCase() : directory}`,
@@ -485,7 +581,7 @@ export function downloadTool(
   mode: ExecutionMode,
   checkInstructions?: CheckProjectInstructions,
 ): ToolDefinition | null {
-  const automatic = mode === 'auto-approval';
+  const publicRouting = webRouting[mode] === 'public';
   const policy = resolvePolicy(meta, mode);
   const { directories } = policy;
   const unrestricted = policy.sandbox === 'danger-full-access';
@@ -530,7 +626,7 @@ export function downloadTool(
             redirect: 'manual',
             signal: cancellation,
           };
-          const response = automatic
+          const response = publicRouting
             ? await fetchPublicWebPage(url, options)
             : await fetch(url, options);
           const location =
@@ -684,7 +780,13 @@ export function scopedFileTools(
   const policy = resolvePolicy(meta, mode);
   const { directories } = policy;
   const unrestricted = policy.sandbox === 'danger-full-access';
-  const readOnly = policy.sandbox === 'read-only';
+  const remote = Boolean(directories[0]?.remote);
+  const readOnly =
+    permissionGates.file(mode, {
+      action: 'write',
+      remote,
+    }) === 'deny';
+  const readableDirectories = sessionReadDirectories(meta, directories);
   const cwd = directories[0]?.host ?? commandOutputDirectory(owner.id);
   const fileKey = (path: string) => {
     const full = fullAccess(meta);
@@ -697,7 +799,7 @@ export function scopedFileTools(
         !insideDirectories(path, directories)
       )
         return realpathSync.native(path);
-      const { root, key } = targetPath(path, directories, full);
+      const { root, key } = targetPath(path, readableDirectories, full);
       return root.remote ? posix.join(root.host, key) : realpathSync.native(join(root.host, key));
     } catch {
       return null;
@@ -710,46 +812,10 @@ export function scopedFileTools(
       ? 'Read text, an image, or a command output file. Each text page contains up to 200 KB. Use offset and limit to read text by line. Local sessions also accept absolute paths for ordinary external files.'
       : 'Read a command output file from this session using its full_output_path. Each text page contains up to 200 KB.',
     async (path, request, signal) => {
-      const taskOutput = taskHistory(meta.id).find((task) => task.full_output_path === path);
-      if (taskOutput) {
-        return runLocalFileAction(
-          realpathSync(dirname(path)),
-          { ...request, path: basename(path) },
-          signal,
-        );
-      }
-      const outputKey = relative(commandOutputDirectory(owner.id), path);
-      const commandOutput = /^[a-f0-9-]{36}\.log$/.test(outputKey);
-      if (commandOutput) {
-        try {
-          return await runLocalFileAction(
-            realpathSync(commandOutputDirectory(owner.id)),
-            { ...request, path: outputKey },
-            signal,
-          );
-        } catch {
-          return { error: 'This session has no such command output file.' };
-        }
-      }
       await checkInstructions?.([path], signal);
-      if (
-        !unrestricted &&
-        directories.length &&
-        !directories[0]?.remote &&
-        absoluteLocalPath(path) &&
-        !insideDirectories(path, directories)
-      )
-        return externalRead(path, 'read', request.limit, signal, request);
-      let target: ReturnType<typeof targetPath>;
-      try {
-        target = targetPath(path, directories, unrestricted);
-      } catch {
-        return { error: 'The path is outside the current workspace.' };
-      }
-      return runFileAction(target.root, { ...request, path: target.key }, signal, unrestricted);
+      return inspectCommandPath(readableDirectories, path, request, signal, unrestricted);
     },
   );
-  if (!directories.length) return { tools: [read], fileKey };
   const createTool = (
     action: Action,
     description: string,
@@ -762,31 +828,59 @@ export function scopedFileTools(
     async execute(_id, params: FileRequest, signal) {
       const cancellation = signal ?? new AbortController().signal;
       if (cancellation.aborted) return textResult('The operation was cancelled.', true);
-      const writable =
-        action === 'write' || action === 'edit' || action === 'mkdir' || action === 'delete';
       await checkInstructions?.([params.path ?? '.'], cancellation);
-      if (
-        !unrestricted &&
-        params.path &&
-        !directories[0]?.remote &&
-        absoluteLocalPath(params.path) &&
-        !insideDirectories(params.path, directories) &&
-        action === 'ls'
-      ) {
-        const result = await externalRead(params.path, action, pi.DEFAULT_MAX_BYTES, cancellation);
+      if (action === 'ls' || action === 'find' || action === 'grep') {
+        const input = params.path ?? '.';
+        const result = await inspectCommandPath(
+          readableDirectories,
+          input,
+          {
+            action,
+            pattern: params.pattern,
+            limit: action === 'ls' ? pi.DEFAULT_MAX_BYTES : undefined,
+          },
+          cancellation,
+          unrestricted,
+        );
         if (result.error) return textResult(result.error, true);
-        return listResult(result);
+        if (action === 'ls') return listResult(result);
+        const { root } = targetPath(input, readableDirectories, true);
+        const prefix = root.host.replaceAll('\\', '/').replace(/\/$/, '');
+        const matches =
+          action === 'find'
+            ? (result.entries ?? []).map((path) => `${prefix}/${path}`)
+            : (result.matches ?? []).map((match) => ({
+                ...match,
+                path: `${prefix}/${match.path}`,
+              }));
+        return textResult(
+          JSON.stringify({
+            matches,
+            limited: Boolean(result.limited),
+            ...(result.skippedFiles && { skippedFiles: result.skippedFiles }),
+          }),
+        );
       }
       if (
-        policy.sandbox === 'workspace-write' &&
+        params.path &&
+        insideDirectories(params.path, readableDirectories) &&
+        !insideDirectories(params.path, directories)
+      )
+        return textResult('Saved task output is read-only.', true);
+      const externalPath =
         params.path &&
         !directories[0]?.remote &&
         absoluteLocalPath(params.path) &&
-        !insideDirectories(params.path, directories) &&
-        writable
-      ) {
-        return externalChange(owner.id, action, { ...params, path: params.path }, cancellation);
-      }
+        !insideDirectories(params.path, directories)
+          ? params.path
+          : undefined;
+      const decision = permissionGates.file(mode, {
+        action,
+        remote,
+        external: Boolean(externalPath),
+      });
+      if (externalPath && decision === 'ask')
+        return externalChange(owner.id, action, { ...params, path: externalPath }, cancellation);
       let target: ReturnType<typeof targetPath>;
       try {
         target = targetPath(params.path ?? '.', directories, unrestricted);
@@ -801,17 +895,12 @@ export function scopedFileTools(
           : `${root.host}/${key}`;
       const content = action === 'edit' ? params.newText : params.content;
       if (
-        writable &&
-        (Buffer.byteLength(content ?? '') > MAX_IMAGE_BYTES ||
-          Buffer.byteLength(params.oldText ?? '') > MAX_IMAGE_BYTES ||
-          key === '.')
+        Buffer.byteLength(content ?? '') > MAX_IMAGE_BYTES ||
+        Buffer.byteLength(params.oldText ?? '') > MAX_IMAGE_BYTES ||
+        key === '.'
       )
         return textResult('Choose a named file. Content is limited to 5 MB.', true);
-      if (
-        !unrestricted &&
-        writable &&
-        (policy.asksForApproval || root.remote || action === 'delete')
-      ) {
+      if (decision === 'ask') {
         const executor = root.remote ? targetKey(root.remote) : 'local';
         const parent = posix.dirname(key);
         const directory = parent === '.' ? root.host : `${root.host}/${parent}`;
@@ -827,7 +916,7 @@ export function scopedFileTools(
             : join(root.host, key),
           oldText: params.oldText,
           content,
-          ...(action !== 'delete' && {
+          ...(canRememberFileApproval(action, false) && {
             grant: {
               keys: ['file-operation:' + JSON.stringify([executor, root.host, key, action])],
               label: `${verb} ${visible}`,
@@ -850,29 +939,13 @@ export function scopedFileTools(
           content,
           oldText: params.oldText,
           pattern: params.pattern,
-          writable,
+          writable: true,
         },
         cancellation,
         unrestricted,
       );
       if (result.error) return textResult(result.error, true);
-      if (writable) return textResult(visible);
-      if (action === 'ls') return listResult(result);
-      const prefix = root.external ? root.host.replaceAll('\\', '/').replace(/\/$/, '') : root.host;
-      const matches =
-        action === 'find'
-          ? (result.entries ?? []).map((path) => `${prefix}/${path}`)
-          : (result.matches ?? []).map((match) => ({
-              ...match,
-              path: `${prefix}/${match.path}`,
-            }));
-      return textResult(
-        JSON.stringify({
-          matches,
-          limited: Boolean(result.limited),
-          ...(result.skippedFiles && { skippedFiles: result.skippedFiles }),
-        }),
-      );
+      return textResult(visible);
     },
   });
   const path = { type: 'string' };
@@ -888,16 +961,16 @@ export function scopedFileTools(
     ),
     createTool(
       'find',
-      'Find names by glob pattern inside a current chat directory.',
+      'Find names by glob pattern in workspace directories, ordinary local external directories, or this session’s saved output directory. Protected paths are excluded.',
       parameters({ path, pattern: string }, ['pattern']),
     ),
     createTool(
       'grep',
-      'Find text matching a regular expression. If limited is true, some content was not searched or returned. In restricted sessions, use read for saved logs outside the workspace. grep cannot search those logs.',
+      'Find text matching a regular expression in workspace files, ordinary local external paths, or this session’s saved logs. Protected paths are excluded. If limited is true, some content was not searched or returned.',
       parameters({ path, pattern: string }, ['pattern']),
     ),
   ];
-  if (!readOnly) {
+  if (!readOnly && directories.length) {
     const nativeWrite = pi.createWriteToolDefinition(cwd);
     tools.push(
       {

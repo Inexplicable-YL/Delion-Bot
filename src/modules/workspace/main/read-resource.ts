@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { resourceRefSchema, type ResourceRef } from '../contract';
 import { workspaceFilePath } from './documents';
-import { readWorkspaceResource, type ResourceContent } from './resources';
+import { readWorkspaceResource, withResourceFile, type ResourceContent } from './resources';
 import type { CommandDomain } from '../../../core/capabilities/commands';
 import { resourceResolver, type ResourceResolver } from '../../../core/capabilities/resources';
 import { freshness, offset, tool, toolError } from '../../../core/capabilities/domain-tools';
@@ -66,6 +66,7 @@ export function readDocument(
 }
 
 const readResourceTool = tool(
+  'read',
   'Read project text and notes with character-based pagination. Images are returned as images. Binary documents and attachments return instructions for the document-reading skill.',
   z
     .object({
@@ -74,8 +75,14 @@ const readResourceTool = tool(
       limit: z.number().int().min(1).max(30000).default(12000),
     })
     .strict(),
-  async ({ ref, offset, limit }) => {
+  async ({ ref, offset, limit }, sessionId) => {
     try {
+      if (sessionId)
+        return await withResourceFile(
+          ref,
+          () => resourceResolver(ref.type).read(ref, offset, limit),
+          sessionId,
+        );
       return await resourceResolver(ref.type).read(ref, offset, limit);
     } catch (error) {
       throw refineReadError(error);

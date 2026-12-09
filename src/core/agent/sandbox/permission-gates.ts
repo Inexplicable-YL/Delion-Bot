@@ -1,0 +1,72 @@
+import type { CommandEffect } from '../../capabilities/commands';
+import type { PermissionMode } from '../../protocol/agent';
+
+export type GateDecision = 'never' | 'ask' | 'deny';
+
+const modeRules = {
+  askInApprovalMode: { plan: 'never', approval: 'ask', 'auto-approval': 'never', full: 'never' },
+  workspaceWrite: { plan: 'deny', approval: 'ask', 'auto-approval': 'never', full: 'never' },
+  restrictedWrite: { plan: 'deny', approval: 'ask', 'auto-approval': 'ask', full: 'never' },
+  outsidePlan: { plan: 'deny', approval: 'never', 'auto-approval': 'never', full: 'never' },
+  direct: { plan: 'never', approval: 'never', 'auto-approval': 'never', full: 'never' },
+  fullOnly: { plan: 'deny', approval: 'deny', 'auto-approval': 'deny', full: 'never' },
+  askUnlessFull: { plan: 'ask', approval: 'ask', 'auto-approval': 'ask', full: 'never' },
+  nonPublicWebFetch: { plan: 'ask', approval: 'ask', 'auto-approval': 'never', full: 'never' },
+} as const satisfies Record<string, Record<PermissionMode, GateDecision>>;
+
+const commandEffects = {
+  help: modeRules.direct,
+  read: modeRules.askInApprovalMode,
+  write: modeRules.restrictedWrite,
+  prepareTemporaryFiles: modeRules.workspaceWrite,
+  releaseTemporaryFiles: modeRules.direct,
+} satisfies Record<CommandEffect | 'help', Record<PermissionMode, GateDecision>>;
+
+export const webRouting = {
+  plan: 'public',
+  approval: 'default',
+  'auto-approval': 'public',
+  full: 'default',
+} as const satisfies Record<PermissionMode, 'public' | 'default'>;
+
+export const permissionGates = {
+  command(mode: PermissionMode, escalating: boolean) {
+    return escalating ? 'ask' : modeRules.askInApprovalMode[mode];
+  },
+  documentAttachment: modeRules.outsidePlan,
+  sessionReference: modeRules.outsidePlan,
+  subagent: modeRules.askInApprovalMode,
+  webSearch: modeRules.askInApprovalMode,
+  webFetch: modeRules.askInApprovalMode,
+  nonPublicWebFetch: modeRules.nonPublicWebFetch,
+  file(
+    mode: PermissionMode,
+    {
+      action,
+      remote,
+      external,
+    }: {
+      action: 'write' | 'edit' | 'mkdir' | 'delete';
+      remote: boolean;
+      external?: boolean;
+    },
+  ) {
+    return (
+      remote || external || action === 'delete'
+        ? modeRules.restrictedWrite
+        : modeRules.workspaceWrite
+    )[mode];
+  },
+  download(mode: PermissionMode, remote: boolean) {
+    return (remote ? modeRules.restrictedWrite : modeRules.workspaceWrite)[mode];
+  },
+  sessionRead(mode: PermissionMode, project: boolean) {
+    return (project ? modeRules.direct : modeRules.askUnlessFull)[mode];
+  },
+  connector(mode: PermissionMode, readOnly: boolean) {
+    return (readOnly ? modeRules.askInApprovalMode : modeRules.restrictedWrite)[mode];
+  },
+  domainCommand(mode: PermissionMode, effect: CommandEffect | 'help' | undefined) {
+    return (effect ? commandEffects[effect] : modeRules.fullOnly)[mode];
+  },
+} as const;

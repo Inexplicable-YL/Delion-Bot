@@ -89,6 +89,7 @@ describe('远程会话环境', () => {
     expect(names(options.customTools)).toEqual(
       [
         'delete',
+        'delion',
         'download_file',
         'edit',
         'find',

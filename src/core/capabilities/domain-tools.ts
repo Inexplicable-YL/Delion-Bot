@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { CommandEffect } from './commands';
 
 export const uuid = z.string().uuid();
 export const query = z.string().max(500).default('');
@@ -15,11 +16,17 @@ export function page<T>(items: T[], start: number, count: number) {
 }
 
 export function tool<T extends z.ZodType>(
+  effect: CommandEffect,
   description: string,
   schema: T,
-  execute: (input: z.output<T>) => unknown,
+  execute: (input: z.output<T>, sessionId?: string) => unknown,
 ) {
-  return { description, schema, execute: (input: unknown) => execute(schema.parse(input)) };
+  return {
+    effect,
+    description,
+    schema,
+    execute: (input: unknown, sessionId?: string) => execute(schema.parse(input), sessionId),
+  };
 }
 
 export function match(value: string, keyword: string) {

@@ -19,15 +19,17 @@ export const documentDomain = {
   },
   commands: {
     prepare_document: tool(
+      'prepareTemporaryFiles',
       'Prepare temporary files and tool paths for the document-reading skill. Requires the installed document components. This command neither parses the document nor copies it into the project.',
       z.object({ ref: resourceRefSchema }).strict(),
-      ({ ref }) => prepareDocumentResource(ref),
+      ({ ref }, sessionId) => prepareDocumentResource(ref, sessionId),
     ),
     release_document: tool(
+      'releaseTemporaryFiles',
       'Remove temporary input and output from prepare_document after you finish reading the text and images.',
       z.object({ jobId: z.string() }).strict(),
-      async ({ jobId }) => {
-        await releaseDocumentResource(jobId);
+      async ({ jobId }, sessionId) => {
+        await releaseDocumentResource(jobId, sessionId);
         return { released: true };
       },
     ),

@@ -57,6 +57,49 @@ func TestListMarksOnlyIncompleteListings(t *testing.T) {
 	}
 }
 
+func TestExcludedPathsApplyBeforeListingAndSearching(t *testing.T) {
+	directory := t.TempDir()
+	for _, name := range []string{"public", "private", "private-backup"} {
+		if err := os.Mkdir(filepath.Join(directory, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(directory, name, "record.txt"), []byte("target"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, action := range []string{"read", "ls", "find", "grep"} {
+		request := Request{Action: action, Path: "private", Pattern: "target", Limit: 100, ExcludedPaths: []string{"private"}}
+		if action == "read" || action == "grep" {
+			request.Path = "private/record.txt"
+		}
+		if response := Run(context.Background(), directory, request); response.Error == "" {
+			t.Fatalf("%s accepted an excluded target: %+v", action, response)
+		}
+	}
+	for _, action := range []string{"ls", "find", "grep"} {
+		request := Request{Action: action, Path: ".", Pattern: "*", ExcludedPaths: []string{"private"}}
+		if action == "grep" {
+			request.Pattern = "target"
+		}
+		response := Run(context.Background(), directory, request)
+		if response.Error != "" || response.Limited {
+			t.Fatalf("%s failed: %+v", action, response)
+		}
+		entries := response.Entries
+		for _, match := range response.Matches {
+			entries = append(entries, match.Path)
+		}
+		if len(entries) < 2 {
+			t.Fatalf("%s omitted allowed entries: %+v", action, response)
+		}
+		for _, name := range entries {
+			if name == "private" || strings.HasPrefix(name, "private/") {
+				t.Fatalf("%s exposed an excluded entry: %+v", action, response)
+			}
+		}
+	}
+}
+
 func TestReadPagesAndIncompleteSearch(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

@@ -81,6 +81,10 @@ function logDir() {
   return logDirectory;
 }
 
+export function taskOutputDirectory(parentId: string) {
+  return join(logDir(), parentId);
+}
+
 export function trackTask(
   task: Omit<BackgroundTask, 'startedAt' | 'status' | 'tail' | 'settled'> & { tail?: string },
   done: Promise<TaskOutcome>,
@@ -250,7 +254,7 @@ function notice(task: BackgroundTask): TaskNotice {
           task.outputTruncated
             ? 'Stored output: truncated at 64 MiB.'
             : 'Stored output: complete. The notification contains a preview.',
-          'Read full_output_path with read. In restricted sessions, grep cannot search saved logs outside the workspace.',
+          'Use read or grep with full_output_path. Use ls or find on its parent directory to inspect this session’s logs.',
         ]
       : []),
     task.kind === 'bash'
@@ -310,7 +314,9 @@ export function startBash(
   attached = false,
 ): string {
   const id = randomUUID();
-  const log = join(logDir(), `${id}.log`);
+  const directory = taskOutputDirectory(parent.permissionOwner ?? parent.id);
+  mkdirSync(directory, { recursive: true });
+  const log = join(directory, `${id}.log`);
   const file = createWriteStream(log, { fd: openSync(log, 'w', 0o600) });
   const abort = new AbortController();
   let written = 0;
@@ -518,7 +524,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
       name: 'task_list',
       label: 'task_list',
       description:
-        'List this session’s running and finished background tasks. notified means the completion notification was delivered. collected means task_output read the completed result, suppressing any undelivered notification. output_truncated describes the stored log, not the notification preview. Read full_output_path with read. In restricted sessions, grep cannot search saved logs outside the workspace.',
+        'List this session’s running and finished background tasks. notified means the completion notification was delivered. collected means task_output read the completed result, suppressing any undelivered notification. output_truncated describes the stored log, not the notification preview. Use read or grep with full_output_path. Use ls or find on its parent directory to inspect this session’s logs.',
       parameters: { type: 'object', properties: {} } as ToolDefinition['parameters'],
       async execute() {
         return text(
@@ -548,7 +554,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
       name: 'task_output',
       label: 'task_output',
       description:
-        'Inspect a background command or subagent. Command output continues from the previous read. Pass offset to reread a byte range, or pass full_output_path to read. In restricted sessions, grep cannot search saved logs outside the workspace. Set wait to await completion for a bounded time without cancelling the task on expiry. Reading a completed result sets collected to true and suppresses any undelivered notification. notified reports whether the completion notification was delivered. A timed-out wait does not collect the result. Completion otherwise sends a notification, so polling is unnecessary.',
+        'Inspect a background command or subagent. Command output continues from the previous read. Pass offset to reread a byte range, or pass full_output_path to read or grep. Use ls or find on its parent directory to inspect this session’s logs. Set wait to await completion for a bounded time without cancelling the task on expiry. Reading a completed result sets collected to true and suppresses any undelivered notification. notified reports whether the completion notification was delivered. A timed-out wait does not collect the result. Completion otherwise sends a notification, so polling is unnecessary.',
       parameters: {
         type: 'object',
         properties: {
