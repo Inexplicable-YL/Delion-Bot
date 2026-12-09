@@ -26,6 +26,7 @@ import { deniedMessage } from './approve-tool';
 import { fetchPublicWebPage } from '../../capabilities/public-web-fetch';
 import { CONTEXT_FILE_NAMES } from '../../capabilities/context-files';
 import { commandOutputDirectory } from './command-output';
+import { taskHistory } from '../tasks';
 import { loadPi } from '../pi';
 import { localSandboxHelper } from './confine';
 
@@ -709,6 +710,14 @@ export function scopedFileTools(
       ? 'Read text, an image, or a command output file. Each text page contains up to 200 KB. Use offset and limit to read text by line. Local sessions also accept absolute paths for ordinary external files.'
       : 'Read a command output file from this session using its full_output_path. Each text page contains up to 200 KB.',
     async (path, request, signal) => {
+      const taskOutput = taskHistory(meta.id).find((task) => task.full_output_path === path);
+      if (taskOutput) {
+        return runLocalFileAction(
+          realpathSync(dirname(path)),
+          { ...request, path: basename(path) },
+          signal,
+        );
+      }
       const outputKey = relative(commandOutputDirectory(owner.id), path);
       const commandOutput = /^[a-f0-9-]{36}\.log$/.test(outputKey);
       if (commandOutput) {
@@ -884,7 +893,7 @@ export function scopedFileTools(
     ),
     createTool(
       'grep',
-      'Find text matching a regular expression. If limited is true, some content was not searched or returned.',
+      'Find text matching a regular expression. If limited is true, some content was not searched or returned. In restricted sessions, use read for saved logs outside the workspace. grep cannot search those logs.',
       parameters({ path, pattern: string }, ['pattern']),
     ),
   ];
@@ -893,11 +902,15 @@ export function scopedFileTools(
     tools.push(
       {
         ...nativeWrite,
-        ...createTool('write', 'Write a file in a current chat directory.', nativeWrite.parameters),
+        ...createTool(
+          'write',
+          'Write a file, creating it or fully replacing one. For a partial change, use edit.',
+          nativeWrite.parameters,
+        ),
       } as ToolDefinition,
       createTool(
         'edit',
-        'Replace one exact occurrence of text in a current chat file.',
+        'Replace one exact occurrence of oldText in a file. oldText must match the file exactly, including indentation, and appear only once.',
         parameters({ path, oldText: string, newText: string }, ['path', 'oldText', 'newText']),
       ),
       createTool(
