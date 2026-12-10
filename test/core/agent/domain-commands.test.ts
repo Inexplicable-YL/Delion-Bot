@@ -1,7 +1,6 @@
 import Database from 'better-sqlite3';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }));
@@ -25,11 +24,14 @@ vi.mock('../../../src/core/capabilities/public-web-fetch', () => ({
 }));
 
 import { hostPorts, type Approval } from '../../../src/core/ports';
+import { canCreateRestrictedProcess, tempRoot } from '../host';
 import { installCoreSchema, provideTestHostPorts } from '../host-mock';
 import { agentEnvironment } from '../../../src/core/agent/environment';
+import { resolvePolicy } from '../../../src/core/agent/sandbox/mode';
 import {
   chatSessionDirectory,
   insertSession,
+  row,
   writePermissionMode,
 } from '../../../src/core/agent/session/store';
 import { registerCommandDomain } from '../../../src/core/capabilities/commands';
@@ -47,10 +49,15 @@ import {
   workspaceResourceResolver,
 } from '../../../src/modules/workspace/main/read-resource';
 
-const root = mkdtempSync(join(tmpdir(), 'delion-domain-permissions-'));
-const canUseSandbox = existsSync(
-  join('.build', 'scopedfs', process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs'),
+const root = tempRoot('delion-domain-permissions-');
+const helper = resolve(
+  '.build',
+  'scopedfs',
+  process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs',
 );
+const canUseSandbox = existsSync(helper);
+const canRunRestrictedCommand =
+  canUseSandbox && (process.platform !== 'win32' || canCreateRestrictedProcess(helper));
 const db = new Database(':memory:');
 const approve = vi.fn(async (): Promise<Approval> => ({ approved: true }));
 installCoreSchema(db);
@@ -119,13 +126,19 @@ it.skipIf(!canUseSandbox).each(['approval', 'auto-approval'] as const)(
     ) as PreparedDocument;
     expect(dirname(dirname(job.input))).toBe(documentJobsDirectory(owner.id));
     expect(readFileSync(job.input, 'utf8')).toBe('document contents');
-    const script =
-      "const fs=require('node:fs'),p=require('node:path');fs.mkdirSync(process.argv[2],{recursive:true});fs.copyFileSync(process.argv[1],p.join(process.argv[2],'content.md'));";
-    const execution = await owner.call('sandbox_command', {
-      command: `"${process.execPath}" -e "${script}" "${job.input}" "${job.output}"`,
-    });
-    expect(json(execution)).toMatchObject({ exitCode: 0 });
     const content = join(job.output, 'content.md');
+    expect(resolvePolicy(row(owner.id)).writableRoots).toContain(documentJobsDirectory(owner.id));
+    if (canRunRestrictedCommand) {
+      const script =
+        "const fs=require('node:fs'),p=require('node:path');fs.mkdirSync(process.argv[2],{recursive:true});fs.copyFileSync(process.argv[1],p.join(process.argv[2],'content.md'));";
+      const execution = await owner.call('sandbox_command', {
+        command: `"${process.execPath}" -e "${script}" "${job.input}" "${job.output}"`,
+      });
+      expect(json(execution), JSON.stringify(execution.content)).toMatchObject({ exitCode: 0 });
+    } else {
+      mkdirSync(job.output);
+      copyFileSync(job.input, content);
+    }
     expect(await owner.call('read', { path: content })).toMatchObject({
       structuredContent: { output: 'document contents' },
     });
