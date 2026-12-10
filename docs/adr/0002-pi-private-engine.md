@@ -2,6 +2,7 @@
 
 - 状态：已接受
 - 日期：2026-12-06
+- 修订：2026-12-10，澄清四个 Pi 包同版本升降
 
 ## 背景
 
@@ -10,8 +11,10 @@ Delion Bot 对 Pi 的定制很深。多数 Pi 扩展依赖终端界面，在 GUI
 ## 决定
 
 - Pi 只在 `core` 内部使用。Pi 的类型不得出现在 `core/protocol`。
-- 四个 Pi 包各有明确职责：`pi-ai` 与 `pi-agent-core` 跟随上游；`pi-coding-agent` 锁定版本，Delion Bot 可以覆盖或接管其中部分实现；`pi-mcp` 提供 MCP 传输与 OAuth。
-- 移除 Pi Packages：扩展、提示词模板、主题、包安装、npm 运行时、扩展 UI 桥，以及入门向导中的相关卡片。会话的资源加载器不加载 `.pi/extensions`、`.pi/prompts` 和主题。可复用的提示词改写为 Delion Bot 自己的斜杠命令。
+- 四个 Pi 包各有明确职责：`pi-ai` 提供模型与厂商抽象，`pi-agent-core` 提供 Agent 循环，`pi-coding-agent` 提供会话、工具上下文、压缩与 Skills，`pi-mcp` 提供 MCP 传输与 OAuth。
+- 四个包按同一精确版本整体升降。上游把包间依赖锁成精确版本，混版会装载出重复实例；升级因此是一次有意的决策，不跟随自动依赖更新。
+- 定制方式是在运行时覆写 `AgentSession` 的行为并注入工具与扩展工厂，不 fork 源码、不打补丁。
+- 移除 Pi Packages：第三方扩展包、提示词模板、主题、包安装、npm 运行时、扩展 UI 桥，以及入门向导中的相关卡片。会话的资源加载器不加载 `.pi/extensions`、`.pi/prompts` 和主题。可复用的提示词改写为 Delion Bot 自己的斜杠命令。
 - 模型厂商交给 Pi 目录：只凭 API Key 就能接入的厂商作为内置厂商；协议、地址、兼容参数与思考档位随目录。其余服务一律作为自定义 OpenAI 兼容服务接入。目录在后台从 pi.dev 刷新。
 - 用户项目中的 `.pi/` 与 `~/.pi/agent` 属于用户和 Pi CLI，Delion Bot 不改动。
 
