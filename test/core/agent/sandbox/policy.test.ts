@@ -928,6 +928,14 @@ it.skipIf(
     expect(readFileSync(existing, 'utf8')).toBe('original');
     expect(readFileSync(created, 'utf8')).toBe('new');
     expect(readFileSync(competing, 'utf8')).toBe('concurrent');
+    approveToolAction.mockResolvedValueOnce({ approved: true });
+    await expect(
+      run('edit', { path: existing, oldText: 'original', newText: 'approved' }),
+    ).resolves.toMatchObject({ content: [{ text: existing }] });
+    await expect(
+      run('edit', { path: existing, oldText: 'approved', newText: 'unapproved' }),
+    ).resolves.toMatchObject({ isError: true });
+    expect(readFileSync(existing, 'utf8')).toBe('approved');
   } finally {
     rmSync(external, { recursive: true, force: true });
   }

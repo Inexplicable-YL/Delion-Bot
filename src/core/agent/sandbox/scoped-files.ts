@@ -4,7 +4,7 @@ import { basename, dirname, isAbsolute, join, parse, posix, relative, sep } from
 import { lstatSync, realpathSync } from 'node:fs';
 import { isIP } from 'node:net';
 import type { ReadToolInput, ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { hostPorts, requestApproval } from '../../ports';
+import { hostPorts, requestApproval, type ApprovalRequest } from '../../ports';
 import { imageMimeOf } from '../../protocol/files';
 import {
   helperSession,
@@ -505,78 +505,6 @@ function readPageResult(result: ScopedFileResponse) {
   };
 }
 
-async function externalChange(
-  session: string,
-  action: 'write' | 'edit' | 'mkdir' | 'delete',
-  params: FileRequest & { path: string },
-  signal: AbortSignal,
-) {
-  const { path, content, oldText, newText } = params;
-  const protectedPath = externalPathPolicy(true);
-  let directory: string;
-  let key: string;
-  let operation: typeof action | 'create' = action;
-  try {
-    if (protectedPath(path) || /[\\/]$/.test(path)) throw new Error();
-    directory = realpathSync.native(dirname(path));
-    key = basename(path);
-    const target = join(directory, key);
-    if (!absoluteLocalPath(directory) || protectedPath(target)) throw new Error();
-    const current = lstatSync(target, { throwIfNoEntry: false });
-    if (action === 'mkdir') {
-      if (current?.isDirectory()) return textResult(path);
-      if (current) throw new Error();
-    } else if (!current && action === 'write') operation = 'create';
-    else if (!current?.isFile() || protectedPath(realpathSync.native(target))) throw new Error();
-  } catch {
-    return textResult('The external path is unavailable or not writable.', true);
-  }
-  const create = operation === 'create' || operation === 'mkdir';
-  const data = operation === 'edit' ? newText : content;
-  if (
-    Buffer.byteLength(data ?? '') > MAX_IMAGE_BYTES ||
-    Buffer.byteLength(oldText ?? '') > MAX_IMAGE_BYTES
-  )
-    return textResult('Content is limited to 5 MB.', true);
-  const approval = await requestApproval({
-    kind: 'tool',
-    session,
-    title: create ? '在外部目录新建' : action === 'delete' ? '删除外部文件' : '修改外部文件',
-    fields: [
-      { label: '路径', value: join(directory, key) },
-      ...(oldText === undefined ? [] : [{ label: '替换前', value: oldText }]),
-      ...(data === undefined ? [] : [{ label: '内容', value: data }]),
-    ],
-    ...(canRememberFileApproval(operation, true) && {
-      grant: {
-        keys: [
-          `auto-create-entry:${process.platform === 'win32' ? directory.toLowerCase() : directory}`,
-        ],
-        label: `在 ${directory} 新建文件或文件夹`,
-      },
-    }),
-    signal,
-  });
-  if (!approval.approved)
-    return textResult(deniedMessage('File operation not approved', approval), true);
-  signal.throwIfAborted();
-  const { withFileMutationQueue } = await loadPi();
-  const result = await withFileMutationQueue(join(directory, key), () =>
-    runLocalFileAction(
-      directory,
-      {
-        action: operation,
-        path: key,
-        content: data,
-        oldText,
-        writable: true,
-      },
-      signal,
-    ),
-  );
-  return result.error ? textResult(result.error, true) : textResult(path);
-}
-
 export function downloadTool(
   meta: SessionRow,
   mode: ExecutionMode,
@@ -880,13 +808,35 @@ export function scopedFileTools(
         remote,
         external: Boolean(externalPath),
       });
-      if (externalPath && decision === 'ask')
-        return externalChange(owner.id, action, { ...params, path: externalPath }, cancellation);
+      const externalApprovalPath = decision === 'ask' ? externalPath : undefined;
       let target: ReturnType<typeof targetPath>;
-      try {
-        target = targetPath(params.path ?? '.', directories, unrestricted);
-      } catch {
-        return textResult('The path is outside the current workspace.', true);
+      let operation: typeof action | 'create' = action;
+      if (externalApprovalPath) {
+        const protectedPath = externalPathPolicy(true);
+        try {
+          if (protectedPath(externalApprovalPath) || /[\\/]$/.test(externalApprovalPath))
+            throw new Error();
+          const directory = realpathSync.native(dirname(externalApprovalPath));
+          const key = basename(externalApprovalPath);
+          const path = join(directory, key);
+          if (!absoluteLocalPath(directory) || protectedPath(path)) throw new Error();
+          const current = lstatSync(path, { throwIfNoEntry: false });
+          if (action === 'mkdir') {
+            if (current?.isDirectory()) return textResult(externalApprovalPath);
+            if (current) throw new Error();
+          } else if (!current && action === 'write') operation = 'create';
+          else if (!current?.isFile() || protectedPath(realpathSync.native(path)))
+            throw new Error();
+          target = { root: { host: directory, external: true }, key };
+        } catch {
+          return textResult('The external path is unavailable or not writable.', true);
+        }
+      } else {
+        try {
+          target = targetPath(params.path ?? '.', directories, unrestricted);
+        } catch {
+          return textResult('The path is outside the current workspace.', true);
+        }
       }
       const { root, key } = target;
       const visible = root.external
@@ -900,35 +850,73 @@ export function scopedFileTools(
         Buffer.byteLength(params.oldText ?? '') > MAX_IMAGE_BYTES ||
         key === '.'
       )
-        return textResult('Choose a named file. Content is limited to 5 MB.', true);
+        return textResult(
+          externalApprovalPath
+            ? 'Content is limited to 5 MB.'
+            : 'Choose a named file. Content is limited to 5 MB.',
+          true,
+        );
       if (decision === 'ask') {
-        const executor = root.remote ? targetKey(root.remote) : 'local';
-        const parent = posix.dirname(key);
-        const directory = parent === '.' ? root.host : `${root.host}/${parent}`;
-        const verb = { write: '写入文件', edit: '编辑文件', mkdir: '创建目录', delete: '删除文件' }[
-          action
-        ];
-        const approval = await requestApproval({
-          kind: 'file',
-          session: owner.id,
-          action,
-          path: root.remote
-            ? `${root.remote.host}: ${posix.join(root.host, key)}`
-            : join(root.host, key),
-          oldText: params.oldText,
-          content,
-          ...(canRememberFileApproval(action, false) && {
-            grant: {
-              keys: ['file-operation:' + JSON.stringify([executor, root.host, key, action])],
-              label: `${verb} ${visible}`,
-              directory: {
-                key: 'directory-operation:' + JSON.stringify([executor, root.host, parent, action]),
-                label: `在 ${directory} 中${verb}（仅直属条目）`,
+        const approvalContext = { session: owner.id, signal: cancellation };
+        let request: ApprovalRequest;
+        if (externalApprovalPath) {
+          const create = operation === 'create' || operation === 'mkdir';
+          const directory = root.host;
+          request = {
+            ...approvalContext,
+            kind: 'tool',
+            title: create
+              ? '在外部目录新建'
+              : action === 'delete'
+                ? '删除外部文件'
+                : '修改外部文件',
+            fields: [
+              { label: '路径', value: join(directory, key) },
+              ...(params.oldText === undefined ? [] : [{ label: '替换前', value: params.oldText }]),
+              ...(content === undefined ? [] : [{ label: '内容', value: content }]),
+            ],
+            ...(canRememberFileApproval(operation, true) && {
+              grant: {
+                keys: [
+                  `auto-create-entry:${process.platform === 'win32' ? directory.toLowerCase() : directory}`,
+                ],
+                label: `在 ${directory} 新建文件或文件夹`,
               },
-            },
-          }),
-          signal: cancellation,
-        });
+            }),
+          };
+        } else {
+          const executor = root.remote ? targetKey(root.remote) : 'local';
+          const parent = posix.dirname(key);
+          const directory = parent === '.' ? root.host : `${root.host}/${parent}`;
+          const verb = {
+            write: '写入文件',
+            edit: '编辑文件',
+            mkdir: '创建目录',
+            delete: '删除文件',
+          }[action];
+          request = {
+            ...approvalContext,
+            kind: 'file',
+            action,
+            path: root.remote
+              ? `${root.remote.host}: ${posix.join(root.host, key)}`
+              : join(root.host, key),
+            oldText: params.oldText,
+            content,
+            ...(canRememberFileApproval(action, false) && {
+              grant: {
+                keys: ['file-operation:' + JSON.stringify([executor, root.host, key, action])],
+                label: `${verb} ${visible}`,
+                directory: {
+                  key:
+                    'directory-operation:' + JSON.stringify([executor, root.host, parent, action]),
+                  label: `在 ${directory} 中${verb}（仅直属条目）`,
+                },
+              },
+            }),
+          };
+        }
+        const approval = await requestApproval(request);
         if (!approval.approved)
           return textResult(deniedMessage('File operation not approved', approval), true);
         cancellation.throwIfAborted();
@@ -936,7 +924,7 @@ export function scopedFileTools(
       const result = await runFileAction(
         root,
         {
-          action,
+          action: operation,
           path: key,
           content,
           oldText: params.oldText,
