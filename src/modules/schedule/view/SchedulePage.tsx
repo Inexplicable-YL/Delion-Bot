@@ -1,29 +1,24 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  CalendarDaysIcon,
   ChatBubbleLeftIcon,
   ChevronDownIcon,
+  ChevronLeftIcon,
   ChevronRightIcon,
   ClockIcon,
   EllipsisHorizontalIcon,
+  ListBulletIcon,
   PencilSquareIcon,
   PlusIcon,
   TrashIcon,
-  XMarkIcon,
 } from '@heroicons/react/24/outline';
 import type { Navigate, NavTargets } from '../../../app/module';
 import { errorMessage } from '../../../core/protocol/contract';
 import { Button } from '../../../ui/Button';
 import { Card } from '../../../ui/Card';
 import { cn } from '../../../ui/cn';
-import {
-  ConfirmDialog,
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '../../../ui/Dialog';
+import { ConfirmDialog } from '../../../ui/Dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,19 +36,22 @@ import { agentClient, useChatDrafts, useSessions } from '../../chat/view';
 import type { ScheduleTask } from '../contract';
 import { scheduleClient, scheduleListQuery } from './client';
 import { useScheduleDrafts } from './drafts';
+import { useSchedulePreferences } from './preferences';
+import { ScheduleCalendar } from './ScheduleCalendar';
+import { addDays, monthGridDays, monthLabel, startOfDay } from './schedule-calendar';
 import {
   formatScheduleDate,
   formatTiming,
   scheduleStatus,
   taskStatusLabels,
 } from './schedule-format';
-import { ScheduleEditor } from './ScheduleEditor';
 import { ScheduleRecommendations } from './ScheduleRecommendations';
 import { ScheduleStatus } from './ScheduleStatus';
-import { ScheduleTaskPane } from './ScheduleTaskPane';
+import { ScheduleTaskDialog } from './ScheduleTaskDialog';
 
 const filters = ['enabled', 'paused', 'ended', 'all'] as const;
 const filterLabels = { all: '全部', ...taskStatusLabels };
+const layouts = ['list', 'calendar'] as const;
 const relative = new Intl.RelativeTimeFormat('zh-CN', { numeric: 'always' });
 const defaultPrompt = '请帮我创建一个自动化任务。先确认要执行什么、运行时间和发送到哪个对话。';
 
@@ -67,51 +65,38 @@ function nextRunLabel(value: string, now: number) {
 
 function ScheduleRow({
   task,
-  selected,
   now,
   onOpen,
 }: {
   task: ScheduleTask;
-  selected: boolean;
   now: number;
   onOpen: () => void;
 }) {
   return (
-    <li>
-      <Card asChild>
-        <button
-          type="button"
-          aria-pressed={selected}
-          onClick={onOpen}
-          className={cn(
-            'flex w-full min-w-0 items-start gap-3 px-card-ui py-3 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-ink',
-            selected && 'bg-selected',
-          )}
-        >
-          <ClockIcon
-            className={cn('mt-0.5 size-5 shrink-0 text-ink-2', selected && 'text-accent-ink')}
-            aria-hidden
-          />
-          <span className="grid min-w-0 flex-1 gap-1">
-            <span className="truncate text-ui-headline">{task.title}</span>
-            <span className="wrap-anywhere text-ui-callout text-ink-2">
-              {formatTiming(task.timing)}
-            </span>
-            {task.nextAt && (
-              <span className="flex flex-wrap gap-x-2 text-ui-caption text-ink-2 tabular-nums">
-                <span>
-                  下次 <time dateTime={task.nextAt}>{formatScheduleDate(task.nextAt)}</time>
-                </span>
-                <span>{nextRunLabel(task.nextAt, now)}</span>
-              </span>
-            )}
+    <li className="group flex min-h-row-comfy items-center gap-3 border-b border-line px-3 py-2 transition-colors duration-base last:border-0 hover:bg-hover">
+      <button
+        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        onClick={onOpen}
+        title={task.title}
+        type="button"
+      >
+        <span className="flex size-control-md shrink-0 items-center justify-center rounded-chip bg-inset">
+          <ClockIcon aria-hidden className="size-5 text-ink-2" />
+        </span>
+        <span className="grid min-w-0">
+          <span className="truncate text-ui-body text-ink">{task.title}</span>
+          <span className="truncate text-ui-subhead text-ink-2 tabular-nums">
+            {formatTiming(task.timing)}
           </span>
-          <span className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
-            <ScheduleStatus task={task} />
-            <ChevronRightIcon aria-hidden className="hidden size-4 text-ink-2 @sm:block" />
-          </span>
-        </button>
-      </Card>
+        </span>
+      </button>
+      {task.nextAt && (
+        <span className="hidden min-w-0 shrink-0 text-right text-ui-callout text-ink-2 tabular-nums md:grid">
+          <time dateTime={task.nextAt}>{formatScheduleDate(task.nextAt)}</time>
+          <span>{nextRunLabel(task.nextAt, now)}</span>
+        </span>
+      )}
+      <ScheduleStatus task={task} />
     </li>
   );
 }
@@ -126,14 +111,16 @@ function ScheduleCatalog({
   const catalog = useQuery(scheduleListQuery);
   const queryClient = useQueryClient();
   const now = useNow(30_000);
+  const layout = useSchedulePreferences((state) => state.layout);
   const [filter, setFilter] = useState<(typeof filters)[number]>(initialTaskId ? 'all' : 'enabled');
   const [search, setSearch] = useState('');
   const [scrolled, setScrolled] = useState(false);
-  const [selection, setSelection] = useState(initialTaskId);
+  const [openId, setOpenId] = useState(initialTaskId);
   const [creating, setCreating] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [month, setMonth] = useState(() => startOfDay(new Date()));
   const currentTasks = catalog.data ?? [];
-  const selected = currentTasks.find((task) => task.id === selection);
+  const openTask = currentTasks.find((task) => task.id === openId);
   const keyword = search.trim().toLowerCase();
   const tasks = currentTasks.filter(
     (task) =>
@@ -151,6 +138,17 @@ function ScheduleCatalog({
     !keyword &&
     tasks.length === 0 &&
     (filter === 'enabled' || filter === 'all');
+  const grid = monthGridDays(month);
+  const range = {
+    from: grid[0]!.toISOString(),
+    to: addDays(grid[grid.length - 1]!, 1).toISOString(),
+  };
+  const runs = useQuery({
+    queryKey: [...scheduleListQuery.queryKey, 'occurrences', range.from, range.to],
+    queryFn: () => scheduleClient.occurrences(range),
+    enabled: layout === 'calendar' && catalog.isSuccess,
+    placeholderData: keepPreviousData,
+  });
   const startChat = useMutation({
     mutationFn: async (request: string) => {
       const chat = await agentClient['create-session']({ projectId: null });
@@ -172,50 +170,50 @@ function ScheduleCatalog({
       void queryClient.invalidateQueries({ queryKey: scheduleListQuery.queryKey });
     },
   });
-  const closePane = () => setSelection((current) => (current === selection ? undefined : current));
+  const stepMonth = (amount: number) =>
+    setMonth(new Date(month.getFullYear(), month.getMonth() + amount, 1));
   return (
-    <div className="@container flex min-h-0 min-w-0 flex-1 bg-page text-ink">
-      <div
-        className={cn(
-          'min-h-0 min-w-0 flex-1 flex-col overflow-y-auto',
-          selected ? 'hidden @4xl:flex' : 'flex',
-        )}
-        onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}
-      >
-        <div className="@container mx-auto grid w-full max-w-library content-start gap-2 px-app pb-8">
-          <div
-            className={cn(
-              'sticky -top-6 z-sticky -mx-app grid gap-4 border-b bg-page px-app pt-10 pb-4 transition-colors duration-base',
-              scrolled ? 'border-line' : 'border-transparent',
-            )}
-          >
-            <header className="flex flex-wrap items-center justify-between gap-app-gap">
-              <h1 className="min-w-0 truncate text-ui-large-title font-normal">自动化任务</h1>
-              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                <div className="relative min-w-0 flex-1 sm:w-library-search sm:flex-none">
-                  <SearchInput
-                    className={cn(search && '[&_input]:pr-10')}
-                    aria-label="搜索任务"
-                    placeholder="搜索自动化任务"
-                    value={search}
-                    onChange={(event) => setSearch(event.currentTarget.value)}
-                  />
-                  {search && (
-                    <IconButton
-                      className="absolute inset-y-0 right-1 my-auto"
-                      aria-label="清除搜索"
-                      size="sm"
-                      onClick={() => setSearch('')}
-                    >
-                      <XMarkIcon />
-                    </IconButton>
-                  )}
-                </div>
+    <div
+      className="min-h-0 flex-1 overflow-y-auto bg-page text-ink"
+      onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}
+    >
+      <div className="@container mx-auto grid w-full max-w-library content-start gap-2 px-app pb-8">
+        <div
+          className={cn(
+            'sticky -top-6 z-sticky -mx-app grid gap-4 border-b bg-page px-app pt-10 pb-4 transition-colors duration-base',
+            scrolled ? 'border-line' : 'border-transparent',
+          )}
+        >
+          <header className="flex flex-wrap items-center justify-between gap-app-gap">
+            <h1 className="min-w-0 truncate text-ui-large-title font-normal">自动化任务</h1>
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <SearchInput
+                aria-label="搜索任务"
+                className="flex-1 sm:w-library-search sm:flex-none"
+                onChange={(event) => setSearch(event.currentTarget.value)}
+                placeholder="搜索自动化任务"
+                type="search"
+                value={search}
+              />
+              <div className="flex shrink-0 items-center">
+                <Button
+                  className="rounded-r-none pr-2.5 active:scale-100"
+                  onClick={() => setCreating(true)}
+                  variant="accent"
+                >
+                  <PlusIcon />
+                  新建任务
+                </Button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <IconButton aria-label="创建方式" title="创建方式" size="sm">
+                    <Button
+                      aria-label="选择创建方式"
+                      className="rounded-l-none border-l border-on-accent/25 px-2 active:scale-100"
+                      title="选择创建方式"
+                      variant="accent"
+                    >
                       <ChevronDownIcon />
-                    </IconButton>
+                    </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem
@@ -231,21 +229,19 @@ function ScheduleCatalog({
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
-                <Button variant="accent" onClick={() => setCreating(true)}>
-                  <PlusIcon />
-                  新建任务
-                </Button>
               </div>
-            </header>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <SegmentedControl
-                className="max-w-full [&_button]:font-normal"
-                options={filters}
-                labels={filterLabels}
-                value={filter}
-                onChange={setFilter}
-                aria-label="任务状态"
-              />
+            </div>
+          </header>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <SegmentedControl
+              className="max-w-full [&_button]:font-normal"
+              options={filters}
+              labels={filterLabels}
+              value={filter}
+              onChange={setFilter}
+              aria-label="任务状态"
+            />
+            <div className="flex items-center gap-1">
               {endedCount > 0 && filter !== 'enabled' && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -266,112 +262,147 @@ function ScheduleCatalog({
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
+              <SegmentedControl
+                aria-label="任务视图"
+                compact
+                icons={{ list: ListBulletIcon, calendar: CalendarDaysIcon }}
+                labels={{ list: '列表', calendar: '日历' }}
+                onChange={(next) => useSchedulePreferences.setState({ layout: next })}
+                options={layouts}
+                value={layout}
+              />
             </div>
           </div>
-          {catalog.isPending && (
-            <div className="grid gap-2" role="status" aria-label="正在读取任务">
-              {[0, 1, 2].map((row) => (
-                <Skeleton key={row} className="h-row-comfy w-full rounded-card" />
-              ))}
-            </div>
-          )}
-          {catalog.isError && (
-            <Card>
-              <EmptyState
-                title="无法读取任务"
-                description={errorMessage(catalog.error)}
-                action={
-                  <Button variant="secondary" onClick={() => void catalog.refetch()}>
-                    重试
-                  </Button>
-                }
-              />
-            </Card>
-          )}
-          {catalog.isSuccess && tasks.length === 0 && (
-            <Card>
-              <EmptyState
-                className="min-h-40"
-                icon={ClockIcon}
-                title={
-                  keyword
-                    ? '没有匹配的任务'
-                    : currentTasks.length === 0 || filter === 'all'
-                      ? '暂无自动化任务'
-                      : `暂无${filterLabels[filter]}任务`
-                }
-                description={
-                  keyword
-                    ? '试试其他名称或指令。'
-                    : showRecommendations
-                      ? '设置运行时间和指令，让 Agent 按计划开始。'
-                      : undefined
-                }
-                action={
-                  keyword ? (
-                    <Button variant="secondary" onClick={() => setSearch('')}>
-                      清除搜索
-                    </Button>
-                  ) : !showRecommendations ? (
-                    <Button variant="secondary" onClick={() => setFilter('all')}>
-                      查看全部
-                    </Button>
-                  ) : undefined
-                }
-              />
-            </Card>
-          )}
-          {showRecommendations && (
-            <ScheduleRecommendations
-              disabled={startChat.isPending}
-              onChoose={(prompt) => startChat.mutate(prompt)}
-            />
-          )}
-          {tasks.length > 0 && (
-            <ul aria-label="自动化任务列表" className="grid gap-2">
-              {tasks.map((task) => (
-                <ScheduleRow
-                  key={task.id}
-                  task={task}
-                  now={now}
-                  selected={selected?.id === task.id}
-                  onOpen={() => setSelection(task.id)}
-                />
-              ))}
-            </ul>
-          )}
         </div>
+        {catalog.isPending && (
+          <div className="grid gap-2" role="status" aria-label="正在读取任务">
+            {[0, 1, 2].map((row) => (
+              <Skeleton key={row} className="h-row-comfy w-full rounded-card" />
+            ))}
+          </div>
+        )}
+        {catalog.isError && (
+          <EmptyState
+            title="无法读取任务"
+            description={errorMessage(catalog.error)}
+            action={
+              <Button variant="secondary" onClick={() => void catalog.refetch()}>
+                重试
+              </Button>
+            }
+          />
+        )}
+        {catalog.isSuccess && layout === 'calendar' && (
+          <Card className="overflow-visible" asChild>
+            <section aria-labelledby="schedule-calendar-month">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-card-ui py-2">
+                <h2 className="text-ui-title-2 tabular-nums" id="schedule-calendar-month">
+                  {monthLabel(month)}
+                </h2>
+                <div aria-label="切换月份" className="flex items-center gap-1" role="group">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setMonth(startOfDay(new Date()))}
+                  >
+                    今天
+                  </Button>
+                  <IconButton aria-label="上个月" title="上个月" onClick={() => stepMonth(-1)}>
+                    <ChevronLeftIcon />
+                  </IconButton>
+                  <IconButton aria-label="下个月" title="下个月" onClick={() => stepMonth(1)}>
+                    <ChevronRightIcon />
+                  </IconButton>
+                </div>
+              </div>
+              {runs.isError ? (
+                <EmptyState
+                  title="无法读取运行时间"
+                  description={errorMessage(runs.error)}
+                  action={
+                    <Button variant="secondary" onClick={() => void runs.refetch()}>
+                      重试
+                    </Button>
+                  }
+                />
+              ) : (
+                <ScheduleCalendar
+                  runs={runs.data ?? []}
+                  tasks={tasks}
+                  month={month}
+                  onOpenTask={(task) => setOpenId(task.id)}
+                />
+              )}
+            </section>
+          </Card>
+        )}
+        {catalog.isSuccess && layout === 'list' && tasks.length === 0 && (
+          <>
+            <EmptyState
+              icon={ClockIcon}
+              title={
+                keyword
+                  ? '没有匹配的任务'
+                  : currentTasks.length === 0 || filter === 'all'
+                    ? '暂无自动化任务'
+                    : `暂无${filterLabels[filter]}任务`
+              }
+              description={
+                keyword
+                  ? '试试其他名称或指令。'
+                  : showRecommendations
+                    ? '设置运行时间和指令，让 Agent 按计划开始。'
+                    : undefined
+              }
+              action={
+                keyword ? (
+                  <Button variant="secondary" onClick={() => setSearch('')}>
+                    清除搜索
+                  </Button>
+                ) : !showRecommendations ? (
+                  <Button variant="secondary" onClick={() => setFilter('all')}>
+                    查看全部
+                  </Button>
+                ) : undefined
+              }
+            />
+            {showRecommendations && (
+              <ScheduleRecommendations
+                disabled={startChat.isPending}
+                onChoose={(prompt) => startChat.mutate(prompt)}
+              />
+            )}
+          </>
+        )}
+        {catalog.isSuccess && layout === 'list' && tasks.length > 0 && (
+          <ul
+            aria-label="自动化任务列表"
+            className="overflow-hidden rounded-card bg-surface shadow-card"
+          >
+            {tasks.map((task) => (
+              <ScheduleRow key={task.id} task={task} now={now} onOpen={() => setOpenId(task.id)} />
+            ))}
+          </ul>
+        )}
       </div>
-      {selected && (
-        <ScheduleTaskPane key={selection} task={selected} navigate={navigate} onClose={closePane} />
+      {openTask && (
+        <ScheduleTaskDialog
+          key={openTask.id}
+          task={openTask}
+          navigate={navigate}
+          onClose={() => setOpenId(undefined)}
+        />
       )}
       {creating && (
-        <Dialog open onOpenChange={setCreating}>
-          <DialogContent
-            size="xl"
-            aria-describedby={undefined}
-            className="flex min-h-0 flex-col overflow-hidden p-0"
-          >
-            <div className="shrink-0 border-b border-line px-card-ui pt-card-ui pb-3">
-              <DialogHeader>
-                <DialogTitle>新建自动化任务</DialogTitle>
-                <DialogClose />
-              </DialogHeader>
-            </div>
-            <div className="flex min-h-0 flex-col px-card-ui pt-4">
-              <ScheduleEditor
-                locked={false}
-                onCancel={() => setCreating(false)}
-                onSaved={(task) => {
-                  setCreating(false);
-                  setSelection(task.id);
-                  setFilter('enabled');
-                  setSearch('');
-                }}
-              />
-            </div>
-          </DialogContent>
-        </Dialog>
+        <ScheduleTaskDialog
+          key="create"
+          navigate={navigate}
+          onClose={() => setCreating(false)}
+          onSaved={() => {
+            setFilter('enabled');
+            setSearch('');
+          }}
+        />
       )}
       <ConfirmDialog
         open={confirmClear}

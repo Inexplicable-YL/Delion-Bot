@@ -60,13 +60,11 @@ export function ScheduleEditor({
   locked,
   onSaved,
   onCancel,
-  children,
 }: {
   task?: ScheduleTask;
   locked: boolean;
   onSaved?: (task: ScheduleTask) => void;
   onCancel?: () => void;
-  children?: ReactNode;
 }) {
   const key = task?.id ?? 'create';
   const queryClient = useQueryClient();
@@ -163,7 +161,7 @@ export function ScheduleEditor({
   };
   return (
     <form
-      className="flex min-h-0 min-w-0 flex-1 flex-col gap-app-gap bg-surface"
+      className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface"
       onSubmit={(event) => {
         event.preventDefault();
         if (!saveDisabled) save.mutate();
@@ -171,7 +169,7 @@ export function ScheduleEditor({
     >
       <div
         data-slot="schedule-editor-content"
-        className="-mx-app-inset grid min-h-0 min-w-0 gap-app-gap overflow-y-auto px-app-inset py-1"
+        className="grid min-h-0 min-w-0 gap-app-gap overflow-y-auto px-card-ui pt-4 pb-2"
       >
         <fieldset className="@container grid min-w-0 gap-app-gap" disabled={disabled}>
           <Field label="任务名称">
@@ -483,21 +481,16 @@ export function ScheduleEditor({
         )}
         {save.error && <ErrorText>{errorMessage(save.error)}</ErrorText>}
       </div>
-      <div className="mt-auto grid shrink-0 gap-app-gap bg-surface pb-3">
-        {children}
-        {(!task || dirty) && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-            <div className="ml-auto flex gap-2">
-              <Button variant="secondary" onClick={reset} disabled={save.isPending}>
-                {task ? '放弃修改' : '取消'}
-              </Button>
-              <Button variant="accent" type="submit" disabled={saveDisabled}>
-                {save.isPending ? '正在保存…' : task ? '保存修改' : '创建任务'}
-              </Button>
-            </div>
-          </div>
-        )}
-      </div>
+      {(!task || dirty) && (
+        <div className="mt-auto flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-card-ui py-3">
+          <Button variant="secondary" onClick={reset} disabled={save.isPending}>
+            {task ? '放弃修改' : '取消'}
+          </Button>
+          <Button variant="accent" type="submit" disabled={saveDisabled}>
+            {save.isPending ? '正在保存…' : task ? '保存修改' : '创建任务'}
+          </Button>
+        </div>
+      )}
     </form>
   );
 }

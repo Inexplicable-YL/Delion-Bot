@@ -1,0 +1,90 @@
+import type { ScheduleTask } from '../contract';
+
+export const weekDays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+
+const dayMilliseconds = 86_400_000;
+
+const timeFormat = new Intl.DateTimeFormat('zh-CN', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+export interface ScheduleRun {
+  id: string;
+  firstAt: string;
+  lastAt: string;
+}
+
+export interface DayRun extends ScheduleRun {
+  task: ScheduleTask;
+}
+
+export function startOfDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+export function addDays(date: Date, amount: number): Date {
+  const next = new Date(date);
+  next.setDate(next.getDate() + amount);
+  return next;
+}
+
+function mondayOf(date: Date): Date {
+  const day = date.getDay() || 7;
+  return addDays(startOfDay(date), 1 - day);
+}
+
+export function dateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = `${date.getMonth() + 1}`.padStart(2, '0');
+  const day = `${date.getDate()}`.padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function monthGridDays(month: Date): Date[] {
+  const first = mondayOf(new Date(month.getFullYear(), month.getMonth(), 1));
+  const nextMonth = mondayOf(new Date(month.getFullYear(), month.getMonth() + 1, 1));
+  const count = Math.round((addDays(nextMonth, 7).getTime() - first.getTime()) / dayMilliseconds);
+  return Array.from({ length: count }, (_, index) => addDays(first, index));
+}
+
+export function monthLabel(month: Date): string {
+  return new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long' }).format(month);
+}
+
+export function formatMonthDay(date: Date): string {
+  return `${date.getMonth() + 1}月${date.getDate()}日`;
+}
+
+export function formatRunTime(value: string): string {
+  return timeFormat.format(new Date(value));
+}
+
+export function runRangeLabel(run: ScheduleRun): string {
+  const first = formatRunTime(run.firstAt);
+  return run.firstAt === run.lastAt ? first : `${first} 至 ${formatRunTime(run.lastAt)}`;
+}
+
+export function groupRunsByDay(
+  runs: readonly ScheduleRun[],
+  tasks: readonly ScheduleTask[],
+): Map<string, DayRun[]> {
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const grouped = new Map<string, DayRun[]>();
+  for (const run of runs) {
+    const task = byId.get(run.id);
+    if (!task) continue;
+    const key = dateKey(new Date(run.firstAt));
+    const entry = { ...run, task };
+    const current = grouped.get(key);
+    if (current) current.push(entry);
+    else grouped.set(key, [entry]);
+  }
+  for (const dayRuns of grouped.values())
+    dayRuns.sort(
+      (a, b) =>
+        a.firstAt.localeCompare(b.firstAt) || a.task.title.localeCompare(b.task.title, 'zh-CN'),
+    );
+  return grouped;
+}

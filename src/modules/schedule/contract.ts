@@ -82,6 +82,10 @@ export const scheduleContract = defineContract(
     clearEnded: { input: z.undefined(), output: z.number() },
     run: { input: id, output: z.void() },
     preview: { input: scheduleTimingSchema, output: date },
+    occurrences: {
+      input: z.object({ from: date, to: date }),
+      output: z.array(z.object({ id, firstAt: date, lastAt: date })),
+    },
     sessions: { input: projectId, output: z.array(session) },
     session: { input: id, output: session },
     history: {

@@ -74,6 +74,35 @@ export function scheduleHistory({ id, offset }: { id: string; offset: number }) 
   };
 }
 
+export function scheduleOccurrences({ from, to }: { from: string; to: string }) {
+  const start = new Date(from);
+  const end = Date.parse(to);
+  const runs: { id: string; firstAt: string; lastAt: string }[] = [];
+  for (const task of listSchedules()) {
+    if (!task.enabled || !task.nextAt) continue;
+    const rule = scheduleRule(task.timing);
+    const nextAt = Date.parse(task.nextAt);
+    for (
+      const day = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+      day.getTime() < end;
+      day.setDate(day.getDate() + 1)
+    ) {
+      const dayEnd = new Date(day);
+      dayEnd.setDate(dayEnd.getDate() + 1);
+      const upcoming = rule.next(new Date(day.getTime() - 1))?.epochMilliseconds ?? null;
+      const first = upcoming === null ? nextAt : Math.max(upcoming, nextAt);
+      if (first < day.getTime() || first >= dayEnd.getTime()) continue;
+      const previous = rule.previous(dayEnd)?.epochMilliseconds ?? null;
+      runs.push({
+        id: task.id,
+        firstAt: new Date(first).toISOString(),
+        lastAt: new Date(Math.max(previous ?? first, first)).toISOString(),
+      });
+    }
+  }
+  return runs;
+}
+
 function writeTask(task: StoredTask) {
   database()
     .prepare(

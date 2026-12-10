@@ -14,6 +14,7 @@ import {
   removeSchedule,
   runSchedule,
   scheduleHistory,
+  scheduleOccurrences,
   startSchedules,
 } from './main/service';
 
@@ -31,6 +32,7 @@ export const scheduleModule = defineModule({
     clearEnded: clearEndedSchedules,
     run: runSchedule,
     preview: initialOccurrence,
+    occurrences: scheduleOccurrences,
   }),
   register: () => registerCommandDomain(scheduleDomain),
   start: startSchedules,
