@@ -2,6 +2,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '../../../ui/Hover
 import {
   ArchiveBoxIcon as Archive,
   BookmarkIcon as Pin,
+  ClockIcon,
   CloudIcon as Cloud,
   FolderIcon as Folder,
 } from '@heroicons/react/24/outline';
@@ -11,6 +12,7 @@ import { IconButton } from '../../../ui/IconButton';
 import { useSessionRunStatus } from '../../../modules/chat/view';
 import { navSubRow, rowActions, rowStatus } from './nav-styles';
 import { SessionMenu } from './SessionMenu';
+import { useSessionSchedules } from './SessionSchedules';
 import { useNavigationStore } from './view';
 import { archivedSessionDragType, sessionDragType } from './session-dnd';
 
@@ -55,6 +57,7 @@ export function SessionRow({
   const title = session.title || '新对话';
   const badge = useSessionRunStatus(session.id);
   const visual = badge === null ? null : badgeVisual[badge];
+  const schedules = useSessionSchedules(session.id, !session.archived && !visual);
   const open = () => {
     if (session.archived)
       useNavigationStore.getState().requestChatRestore(session.id, projectId, title);
@@ -85,6 +88,13 @@ export function SessionRow({
                 className={cn('size-1.5 shrink-0 rounded-full', visual.className)}
               />
             )}
+            {!visual && !session.archived && schedules.length > 0 && (
+              <ClockIcon
+                className="size-4 shrink-0 text-ink-2"
+                role="img"
+                aria-label="有自动化任务"
+              />
+            )}
             <span
               className={cn(
                 'min-w-0 flex-1 truncate text-ui-body',
@@ -103,6 +113,15 @@ export function SessionRow({
             {projectName ?? '随聊'}
             {visual && ` · ${visual.label}`}
           </span>
+          {!visual && !session.archived && schedules.length > 0 && (
+            <ul className="grid gap-1 pt-1 text-ui-caption text-ink-2">
+              {schedules.map((task) => (
+                <li className="wrap-anywhere" key={task.id}>
+                  {task.title}
+                </li>
+              ))}
+            </ul>
+          )}
         </HoverCardContent>
       </HoverCard>
 

@@ -9,10 +9,11 @@ import type {
 } from './module';
 import { connectorsView } from '../modules/connectors/view';
 import { notificationsView } from '../modules/notifications/view';
+import { scheduleView } from '../modules/schedule/view';
 import { todoView } from '../modules/todo/view';
 import { updateView } from '../modules/update/view';
 
-const moduleViews = [connectorsView, todoView];
+const moduleViews = [scheduleView, connectorsView, todoView];
 
 export const views: ViewDefinition[] = [
   ...moduleViews,

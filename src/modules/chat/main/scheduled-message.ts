@@ -1,0 +1,47 @@
+import { usableLlmProviders } from '../../../core/agent/providers';
+import { askSession } from '../../../core/agent/session/run';
+import {
+  insertSession,
+  listSessions,
+  preloadPi,
+  row,
+  sessionCwd,
+  storeTitle,
+} from '../../../core/agent/session/store';
+
+export function schedulableChats(projectId: string | null) {
+  return listSessions(projectId, '', true).map(({ id, title }) => ({
+    sessionId: id,
+    title,
+    projectId,
+  }));
+}
+
+export function scheduledChat(sessionId: string) {
+  const session = row(sessionId);
+  if (session.archived || session.parent_id) throw new Error('请选择可用的主会话');
+  return { sessionId, projectId: session.project_id, title: session.title };
+}
+
+export function createScheduledChat(projectId: string | null, title: string) {
+  if (!usableLlmProviders().length) throw new Error('请先配置并启用模型');
+  sessionCwd(projectId, null);
+  const sessionId = insertSession(projectId);
+  storeTitle(sessionId, title);
+  return { sessionId, projectId, title };
+}
+
+export async function sendScheduledMessage(
+  sessionId: string,
+  prompt: string,
+  signal: AbortSignal,
+  onDelivered: () => void,
+) {
+  await preloadPi();
+  await askSession(
+    sessionId,
+    { text: prompt, attachments: [], context: [], comments: [] },
+    undefined,
+    { signal, onDelivered },
+  );
+}

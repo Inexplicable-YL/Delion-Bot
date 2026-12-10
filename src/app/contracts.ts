@@ -10,6 +10,7 @@ import { notificationsContract } from '../modules/notifications/contract';
 import { onboardingContract } from '../modules/onboarding/contract';
 import { remotesContract } from '../modules/remotes/contract';
 import { reviewContract } from '../modules/review/contract';
+import { scheduleContract } from '../modules/schedule/contract';
 import { searchContract } from '../modules/search/contract';
 import { settingsContract } from '../modules/settings/contract';
 import { terminalContract } from '../modules/terminal/contract';
@@ -27,6 +28,7 @@ export const contracts: Contract[] = [
   terminalContract,
   chatContract,
   libraryContract,
+  scheduleContract,
   reviewContract,
   connectorsContract,
   settingsContract,

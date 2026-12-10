@@ -1,0 +1,15 @@
+import { ClockIcon } from '@heroicons/react/24/outline';
+import { defineView } from '../../../app/module';
+import { SchedulePage } from './SchedulePage';
+
+export { scheduleListQuery } from './client';
+export { formatScheduleDate } from './schedule-format';
+
+export const scheduleView = defineView({
+  pages: {
+    schedule: {
+      component: SchedulePage,
+      nav: { label: '自动化任务', icon: ClockIcon },
+    },
+  },
+});

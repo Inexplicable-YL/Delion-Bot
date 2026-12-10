@@ -70,8 +70,10 @@
     "@earendil-works/pi-mcp": "1.8.0",
     "@replit/codemirror-indentation-markers": "6.5.3",
     "better-sqlite3": "13.0.3",
+    "cron-parser": "5.10.7",
     "electron-updater": "6.8.10",
     "node-pty": "1.1.0",
+    "rrule-temporal": "2.2.8",
     "yazl": "3.3.1",
     "zod": "4.6.6"
   },
