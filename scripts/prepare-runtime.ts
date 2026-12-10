@@ -67,7 +67,9 @@ for (const url of urls) {
     downloaded = true;
     break;
   } catch (cause) {
-    failures.push(`${new URL(url).host}：${cause instanceof Error ? cause.message : cause}`);
+    failures.push(
+      `${new URL(url).host}：${cause instanceof Error ? cause.message : String(cause)}`,
+    );
     rmSync(archive, { force: true });
   }
 }

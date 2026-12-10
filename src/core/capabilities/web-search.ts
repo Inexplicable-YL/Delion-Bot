@@ -256,10 +256,13 @@ async function searchBrave(
 ): Promise<WebSearchResult[]> {
   const params = new URLSearchParams({ q: query, count: String(count) });
   if (freshness) params.set('freshness', freshness);
-  const response = await fetch(`https://api.search.brave.com/res/v1/llm/context?${params}`, {
-    headers: { accept: 'application/json', 'x-subscription-token': apiKey },
-    signal,
-  });
+  const response = await fetch(
+    `https://api.search.brave.com/res/v1/llm/context?${params.toString()}`,
+    {
+      headers: { accept: 'application/json', 'x-subscription-token': apiKey },
+      signal,
+    },
+  );
   if (!response.ok) throw searchError(response.status);
   const payload = (await response.json()) as {
     grounding?: {
@@ -294,7 +297,7 @@ async function searchGoogle(
   signal: AbortSignal,
 ): Promise<WebSearchResult[]> {
   const params = new URLSearchParams({ key: apiKey, cx, q: query, num: String(count) });
-  const response = await fetch(`https://www.googleapis.com/customsearch/v1?${params}`, {
+  const response = await fetch(`https://www.googleapis.com/customsearch/v1?${params.toString()}`, {
     headers: { accept: 'application/json' },
     signal,
   });
@@ -388,7 +391,7 @@ async function searchCustomEndpoint(
       ? endpoint
           .replaceAll('{query}', encodeURIComponent(query))
           .replaceAll('{count}', String(count))
-      : `${endpoint}${endpoint.includes('?') ? '&' : '?'}${new URLSearchParams({ q: query, format: 'json' })}`;
+      : `${endpoint}${endpoint.includes('?') ? '&' : '?'}${new URLSearchParams({ q: query, format: 'json' }).toString()}`;
   const response = await fetch(url, {
     method: body ? 'POST' : 'GET',
     headers: {

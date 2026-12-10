@@ -14,7 +14,7 @@ export function DownloadFileButton({ entryId }: { entryId: string }) {
     const remote = parseRemoteNodeId(entryId);
     setBusy(true);
     (remote ? remotesClient.downloadFile(remote) : workspaceClient.downloadFile(entryId))
-      .catch((cause) =>
+      .catch((cause: unknown) =>
         showToast({ variant: 'error', title: '下载失败', description: errorMessage(cause) }),
       )
       .finally(() => setBusy(false));

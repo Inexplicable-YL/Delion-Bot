@@ -5,7 +5,7 @@ const bridge = typeof window === 'undefined' ? undefined : window.delionBot?.bri
 
 export const workspaceClient = createClient(workspaceContract, bridge);
 
-export function onWorkspaceEvent<K extends keyof (typeof workspaceContract)['events'] & string>(
+export function onWorkspaceEvent<K extends keyof (typeof workspaceContract)['events']>(
   name: K,
   listener: (payload: EventPayload<typeof workspaceContract, K>) => void,
 ): () => void {

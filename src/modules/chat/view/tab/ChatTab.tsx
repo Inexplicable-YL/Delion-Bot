@@ -569,7 +569,7 @@ function ChatSessionView({
           compactionHistory={compacted ? transcript?.history : undefined}
           messagesAfterCompaction={compacted ? (messagesAfterCompaction ?? undefined) : undefined}
           onAskImage={subagent ? undefined : askAbout}
-          onEditLast={subagent ? undefined : editLast}
+          onEditLast={subagent ? undefined : (...args) => void editLast(...args)}
           onFork={subagent ? undefined : fork}
           onSidechat={subagent ? undefined : sidechatFromQuote}
           onOpenSource={onOpenSource}
@@ -624,7 +624,7 @@ function ChatSessionView({
               .then(() => {
                 workbench.close(`chat:${id}`);
               })
-              .catch((error) => {
+              .catch((error: unknown) => {
                 showToast({
                   variant: 'error',
                   title: '归档失败',

@@ -13,6 +13,7 @@ import {
   isTextContent,
 } from '../../../core/protocol/files';
 import { hostPorts } from '../../../core/ports';
+import { errorMessage } from '../../../core/protocol/contract';
 import { LocalizedError } from '../../../core/errors';
 import { assertSessionPathAccess } from '../../../core/agent/sandbox/scoped-files';
 
@@ -95,7 +96,7 @@ export async function openResourceFile(ref: ResourceRef): Promise<void> {
   if (!path) throw new Error('仅支持资料文件与我的资料条目');
   await hostPorts()
     .desktop.open(await path(parsed))
-    .catch((error: Error) => {
-      throw new Error(`无法用系统默认程序打开：${error.message}`);
+    .catch((error: unknown) => {
+      throw new Error(`无法用系统默认程序打开：${errorMessage(error)}`);
     });
 }

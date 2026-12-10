@@ -300,7 +300,7 @@ app
     win.destroy();
     app.quit();
   })
-  .catch(async (error) => {
+  .catch(async (error: unknown) => {
     console.error(error);
     if (fixtureRoot) await exec(target, `rm -rf ${fixtureRoot}`).catch(() => {});
     app.exit(1);

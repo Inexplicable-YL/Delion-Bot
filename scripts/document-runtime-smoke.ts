@@ -23,7 +23,7 @@ const profile = mkdtempSync(join(tmpdir(), 'delion-document-中文 '));
 for (const name of ['userData', 'home', 'documents', 'temp'] as const) app.setPath(name, profile);
 const timeout = setTimeout(() => app.exit(1), 540000);
 
-app.whenReady().then(async () => {
+const smoke = app.whenReady().then(async () => {
   let exitCode = 1;
   try {
     provideHostPorts(electronPorts);
@@ -110,4 +110,9 @@ Image.new('RGB',(100,100),'navy').save(root/'sample.pdf')
     await rm(profile, { recursive: true, force: true });
     app.exit(exitCode);
   }
+});
+
+void smoke.catch((error: unknown) => {
+  console.error(error);
+  app.exit(1);
 });

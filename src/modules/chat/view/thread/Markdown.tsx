@@ -367,7 +367,8 @@ function FileReference({
   const references = use(ReferenceContext);
   const menu = underline ? references?.fileMenu : undefined;
   const label = children ?? path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
-  const [lead, ...rest] = typeof label === 'string' ? Array.from(label) : [label];
+  const [first, ...rest] = typeof label === 'string' ? Array.from(label) : [];
+  const lead = typeof label === 'string' ? first : label;
   const open = (key = path) => references?.onOpen(key);
   const link = (activate: () => void, kind: 'file' | 'folder' = 'file') => (
     <span

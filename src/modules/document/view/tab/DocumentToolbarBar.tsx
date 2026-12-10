@@ -42,7 +42,7 @@ export function DocumentToolbarBar({
     entryId && !parseRemoteNodeId(entryId) && !isChatStoragePath(directory, entryId)
       ? () => {
           if (window.delionBot)
-            void workspaceClient.openLocal(entryId).catch((cause) =>
+            void workspaceClient.openLocal(entryId).catch((cause: unknown) =>
               showToast({
                 variant: 'error',
                 title: '打开所在文件夹失败',

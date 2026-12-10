@@ -23,7 +23,7 @@ async function stopChild() {
 
 async function restart() {
   clearTimeout(restarting);
-  restarting = setTimeout(async () => {
+  const launch = async () => {
     await stopChild();
     if (stopping) return;
     const current = spawn(
@@ -41,6 +41,12 @@ async function restart() {
     current.once('error', (error) => {
       console.error(error);
       void shutdown(1);
+    });
+  };
+  restarting = setTimeout(() => {
+    void launch().catch(async (error: unknown) => {
+      console.error(error);
+      await shutdown(1);
     });
   }, 150);
 }

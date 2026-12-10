@@ -118,7 +118,13 @@ async function listAccounts(value: Pick<Config, 'projectId' | 'user'>, bearer: s
         data: z.array(listedAccount),
         page_info: z.object({ end_cursor: z.string().nullish() }),
       })
-      .parse(await request(bearer, `connect/${value.projectId}/accounts?${query}`, '读取账户'));
+      .parse(
+        await request(
+          bearer,
+          `connect/${value.projectId}/accounts?${query.toString()}`,
+          '读取账户',
+        ),
+      );
     items.push(...page.data);
     cursor = page.data.length ? (page.page_info.end_cursor ?? null) : null;
   } while (cursor);

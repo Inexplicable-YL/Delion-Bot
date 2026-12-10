@@ -1,6 +1,10 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["react"],
+  "options": {
+    "typeAware": true,
+    "reportUnusedDisableDirectives": "error"
+  },
   "rules": {
     "react-hooks/rules-of-hooks": "error",
     "react-hooks/exhaustive-deps": "off",
@@ -9,6 +13,30 @@
     "react/use-memo": "off"
   },
   "overrides": [
+    {
+      "files": ["{src,scripts,test}/**/*.{ts,tsx}"],
+      "plugins": ["typescript"],
+      "rules": {
+        "typescript/await-thenable": "error",
+        "typescript/no-array-delete": "error",
+        "typescript/no-duplicate-type-constituents": "error",
+        "typescript/no-explicit-any": "error",
+        "typescript/no-floating-promises": "error",
+        "typescript/no-for-in-array": "error",
+        "typescript/no-misused-promises": "error",
+        "typescript/no-unsafe-enum-comparison": "error",
+        "typescript/return-await": ["error", "error-handling-correctness-only"],
+        "typescript/unbound-method": "off",
+        "typescript/use-unknown-in-catch-callback-variable": "error"
+      }
+    },
+    {
+      "files": ["test/**/*.{ts,tsx}"],
+      "plugins": ["typescript"],
+      "rules": {
+        "typescript/no-base-to-string": "off"
+      }
+    },
     {
       "files": ["src/{core,modules,ui,app}/**"],
       "rules": {

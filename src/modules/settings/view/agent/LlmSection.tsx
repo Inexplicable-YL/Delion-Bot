@@ -593,7 +593,7 @@ function ProviderDetail({
     mutationFn: (input: LlmVerifyInput) =>
       llmClient
         .verify(input)
-        .catch((cause): LlmVerifyResult => ({ ok: false, message: errorMessage(cause) })),
+        .catch((cause: unknown): LlmVerifyResult => ({ ok: false, message: errorMessage(cause) })),
   });
   const verifying = verifyConnection.isPending;
   const verifyResult = verifyConnection.data ?? null;

@@ -23,7 +23,7 @@ it('saves complete and incomplete captures and skips persistence past the captur
     expect(result.output.trimEnd().endsWith(last.toString().trimEnd())).toBe(true);
     expect(result.full_output_path).toBeDefined();
     expect(await readFile(join(directory, basename(result.full_output_path!)), 'utf8')).toBe(
-      `/host/chat\n${second}${last}`,
+      `/host/chat\n${second.toString()}${last.toString()}`,
     );
 
     const incompleteCapture = new CommandOutput(partialSession);

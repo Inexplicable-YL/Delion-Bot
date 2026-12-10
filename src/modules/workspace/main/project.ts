@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { remoteById } from '../../remotes';
 import { workspaceEntryIdSchema, type ProjectOpenTarget } from '../contract';
 import { hostPorts } from '../../../core/ports';
+import { errorMessage } from '../../../core/protocol/contract';
 import { projectDirectory } from './entries';
 import { remoteProjectOf } from '../../remotes';
 
@@ -46,8 +47,8 @@ export async function openProjectDirectory(id: string, target: ProjectOpenTarget
   }
   await hostPorts()
     .desktop.open(path)
-    .catch((error: Error) => {
-      throw new Error(`无法打开项目目录：${error.message}`);
+    .catch((error: unknown) => {
+      throw new Error(`无法打开项目目录：${errorMessage(error)}`);
     });
 }
 function gitOutput(directory: string, args: string[], timeout: number): Promise<string | null> {

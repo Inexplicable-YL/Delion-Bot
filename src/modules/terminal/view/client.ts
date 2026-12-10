@@ -5,7 +5,7 @@ const bridge = typeof window === 'undefined' ? undefined : window.delionBot?.bri
 
 export const terminalClient = createClient(terminalContract, bridge);
 
-export function onTerminalEvent<K extends keyof (typeof terminalContract)['events'] & string>(
+export function onTerminalEvent<K extends keyof (typeof terminalContract)['events']>(
   name: K,
   listener: (payload: EventPayload<typeof terminalContract, K>) => void,
 ): () => void {

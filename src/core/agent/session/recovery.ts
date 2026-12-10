@@ -45,7 +45,7 @@ export async function recoverProjectContext(
   const reads = vcsReadCommands('git status --short --branch', 'bash', project);
   const [instructions, status, ...previews] = await Promise.all([
     scopedProjectInstructions(project),
-    reads && runVcsReads(reads, project, cancellation).catch(() => null),
+    reads ? runVcsReads(reads, project, cancellation).catch(() => null) : Promise.resolve(null),
     ...candidates.map(async (path) => {
       try {
         const result = await inspectCommandPath(

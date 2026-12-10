@@ -152,7 +152,7 @@ it('保存冲突后仅在确认丢弃草稿时重新载入磁盘版本', async (
 
 it('代码文件可从顶部工具栏复制当前全文、撤销和重做', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
-  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
   await renderTab();
   const button = (label: string) =>
     host.querySelector<HTMLButtonElement>(`[role="toolbar"] button[aria-label="${label}"]`)!;

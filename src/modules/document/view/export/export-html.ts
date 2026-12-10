@@ -38,7 +38,10 @@ const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (char) => `&#${char
 const blobToDataUrl = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result);
+      else reject(new Error('FileReader did not return a data URL.'));
+    };
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
   });

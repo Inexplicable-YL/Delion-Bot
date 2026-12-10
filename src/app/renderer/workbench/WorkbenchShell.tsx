@@ -183,7 +183,7 @@ export const documentHost: DocumentHost = {
     void useWorkspaceStore
       .getState()
       .refresh()
-      .catch((cause) =>
+      .catch((cause: unknown) =>
         showToast({
           variant: 'error',
           title: '刷新目录失败',
@@ -313,7 +313,7 @@ export function WorkbenchShell() {
                     activeDocKey={activeDocKey}
                     activeTab={activeTab}
                     onAction={openDialog}
-                    onCreated={onCreated}
+                    onCreated={(entry) => void onCreated(entry)}
                     onOpenDocument={(key) => void useNavigationStore.getState().openDocument(key)}
                     onOpenToSide={(key) => openTarget(documentTabId(key), { aside: true })}
                     projectId={projectId}
@@ -327,7 +327,7 @@ export function WorkbenchShell() {
             </div>
             <EntryDialogs
               onClose={() => useEntryDialog.getState().close()}
-              onCreated={onCreated}
+              onCreated={(entry) => void onCreated(entry)}
               onOpenProject={(id) => void useNavigationStore.getState().openProject(id)}
               onRemoved={onRemoved}
               remoteProjectDialog={NewRemoteProjectDialog}

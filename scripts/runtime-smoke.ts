@@ -31,7 +31,7 @@ const text = (result: { content: { type: string; text?: string }[]; isError?: bo
     .join('\n');
 };
 const timeout = setTimeout(() => app.exit(1), 30000);
-app.whenReady().then(async () => {
+const smoke = app.whenReady().then(async () => {
   let exitCode = 1;
   try {
     provideHostPorts(electronPorts);
@@ -95,4 +95,9 @@ app.whenReady().then(async () => {
     if (process.platform !== 'win32') rmSync(profile, { recursive: true, force: true });
     app.exit(exitCode);
   }
+});
+
+void smoke.catch((error: unknown) => {
+  console.error(error);
+  app.exit(1);
 });

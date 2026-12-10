@@ -35,7 +35,12 @@ class FakeHelper {
   lists = 0;
 
   constructor() {
-    this.server = createServer((request, response) => this.handle(request, response));
+    this.server = createServer((request, response) => {
+      void this.handle(request, response).catch((error: unknown) => {
+        console.error(error);
+        response.destroy();
+      });
+    });
   }
 
   async start() {

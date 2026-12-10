@@ -120,7 +120,7 @@ function schedulePersist() {
   useWorkbenchLayout.setState({
     persistTimer: setTimeout(() => {
       useWorkbenchLayout.setState({ persistTimer: null });
-      saveLayoutNow();
+      void saveLayoutNow();
     }, PERSIST_DEBOUNCE_MS),
   });
 }
@@ -130,7 +130,7 @@ function flushPersist() {
   if (!persistTimer) return;
   clearTimeout(persistTimer);
   useWorkbenchLayout.setState({ persistTimer: null });
-  saveLayoutNow();
+  void saveLayoutNow();
 }
 
 export const useWorkbenchLayout = create<Store>((set, get) => ({
@@ -303,7 +303,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
       tabId.startsWith('terminal:') &&
       !walkGroups(nextRoot).some((node) => node.tabs.includes(tabId))
     )
-      void terminalClient.closeProject(tabId.slice('terminal:'.length)).catch((cause) => {
+      void terminalClient.closeProject(tabId.slice('terminal:'.length)).catch((cause: unknown) => {
         console.error(cause);
         showToast({ variant: 'error', title: '关闭终端失败', description: errorMessage(cause) });
       });

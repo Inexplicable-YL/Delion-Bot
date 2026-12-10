@@ -263,7 +263,7 @@ it.each([true, false])('文件引用菜单根据 VS Code 可用性 %s 显示并�
   const path = 'scripts/example.ts';
   const file = { sessionId, path };
   const writeText = vi.fn().mockResolvedValue(undefined);
-  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
   const detect = vi.spyOn(chatClient, 'hasVsCode').mockResolvedValue(available);
   vi.spyOn(chatClient, 'referenceFileInfo').mockResolvedValue({
     path: `/project/${path}`,

@@ -134,7 +134,7 @@ export function ConnectorProvider({
                   size="sm"
                   variant="ghost"
                   disabled={busy}
-                  onClick={() => accounts.refetch()}
+                  onClick={() => void accounts.refetch()}
                 >
                   刷新账户
                 </Button>

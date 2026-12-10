@@ -5,7 +5,7 @@ const bridge = typeof window === 'undefined' ? undefined : window.delionBot?.bri
 
 export const updateClient = createClient(updateContract, bridge);
 
-export function onUpdateEvent<K extends keyof (typeof updateContract)['events'] & string>(
+export function onUpdateEvent<K extends keyof (typeof updateContract)['events']>(
   name: K,
   listener: (payload: EventPayload<typeof updateContract, K>) => void,
 ): () => void {

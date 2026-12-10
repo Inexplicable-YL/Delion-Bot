@@ -142,7 +142,7 @@ export const useWorkspaceStore = create<Store>((set, get) => ({
       onWorkspaceEvent('changed', (paths) => {
         void get()
           .refresh(paths)
-          .catch((cause) => console.error('[workspace] 刷新条目镜像失败', cause));
+          .catch((cause: unknown) => console.error('[workspace] 刷新条目镜像失败', cause));
       });
     }
     const pending = get().loading;

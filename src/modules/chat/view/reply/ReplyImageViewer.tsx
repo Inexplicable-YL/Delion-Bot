@@ -199,7 +199,7 @@ export function ImageViewer({
   const download = () =>
     void onDownload()
       .then((saved) => saved && showToast({ variant: 'success', title: '图片已保存' }))
-      .catch((error) =>
+      .catch((error: unknown) =>
         showToast({ variant: 'error', title: '下载失败', description: errorMessage(error) }),
       );
 

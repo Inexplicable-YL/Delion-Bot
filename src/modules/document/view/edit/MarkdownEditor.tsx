@@ -454,7 +454,7 @@ export function MarkdownEditor({
     const text = editor.current?.view.state.sliceDoc() ?? value;
     navigator.clipboard
       .writeText(text)
-      .catch((cause) =>
+      .catch((cause: unknown) =>
         showToast({ variant: 'error', title: '复制失败', description: errorMessage(cause) }),
       );
   };

@@ -812,7 +812,7 @@ class Channel {
     if (this.state === 'unavailable') {
       if (Date.now() - this.lastAttempt < RETRY_AFTER_MS)
         return Promise.reject(new HelperUnavailableError(this.target.host, this.reason));
-      this.connect('connecting');
+      void this.connect('connecting');
     }
     return new Promise((resolve, reject) => {
       const waiter = {

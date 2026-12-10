@@ -162,80 +162,80 @@ export function installDocumentDependency(): Promise<void> {
   const staging = root;
   let completed = false;
   installation = (async () => {
-    const mac = process.platform === 'darwin' && process.arch === 'arm64';
-    if (!mac && !(process.platform === 'win32' && process.arch === 'x64'))
-      throw new Error('文档组件仅支持 Windows x64 和 Apple Silicon Mac');
-    await rm(staging, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
-    await mkdir(staging, { recursive: true });
-    const pythonArchive = join(staging, mac ? 'python.tar.gz' : 'python.zip');
-    const uvArchive = join(staging, mac ? 'uv.tar.gz' : 'uv.zip');
-    await download(
-      mac ? MAC_PYTHON_URL : PYTHON_URL,
-      pythonArchive,
-      mac ? MAC_PYTHON_SHA256 : PYTHON_SHA256,
-      signal,
-    );
-    await extract(pythonArchive, staging, signal);
-    await download(mac ? MAC_UV_URL : UV_URL, uvArchive, mac ? MAC_UV_SHA256 : UV_SHA256, signal);
-    await extract(uvArchive, join(staging, 'installer'), signal);
-    if (!mac)
-      await writeFile(
-        join(staging, 'python312._pth'),
-        'python312.zip\n.\nLib/site-packages\nimport site\n',
+    try {
+      const mac = process.platform === 'darwin' && process.arch === 'arm64';
+      if (!mac && !(process.platform === 'win32' && process.arch === 'x64'))
+        throw new Error('文档组件仅支持 Windows x64 和 Apple Silicon Mac');
+      await rm(staging, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+      await mkdir(staging, { recursive: true });
+      const pythonArchive = join(staging, mac ? 'python.tar.gz' : 'python.zip');
+      const uvArchive = join(staging, mac ? 'uv.tar.gz' : 'uv.zip');
+      await download(
+        mac ? MAC_PYTHON_URL : PYTHON_URL,
+        pythonArchive,
+        mac ? MAC_PYTHON_SHA256 : PYTHON_SHA256,
+        signal,
       );
-    const lock = join(staging, 'requirements.lock');
-    await writeFile(lock, requirements);
-    await writeFile(join(staging, 'THIRD-PARTY-NOTICES.txt'), notices);
-    state = { status: 'installing', phase: '安装文档解析依赖' };
-    await run(
-      mac
-        ? join(staging, 'installer', 'uv-aarch64-apple-darwin', 'uv')
-        : join(staging, 'installer', 'uv.exe'),
-      [
-        '--no-config',
-        'pip',
-        'install',
-        '--python',
-        documentPython(staging),
-        '--target',
-        sitePackages(staging),
-        '--only-binary',
-        ':all:',
-        '--no-deps',
-        '--require-hashes',
-        '--default-index',
-        'https://pypi.org/simple',
-        '--no-cache',
-        '-r',
-        lock,
-      ],
-      signal,
-    );
-    state = { status: 'installing', phase: '检查组件' };
-    await verifyDocumentRuntime(staging, signal);
-    signal.throwIfAborted();
-    await rm(join(staging, 'installer'), { recursive: true, force: true });
-    await rm(pythonArchive);
-    await rm(uvArchive);
-    signal.throwIfAborted();
-    await writeFile(join(staging, 'ready'), VERSION);
-    signal.throwIfAborted();
-    completed = true;
-    state = { status: 'ready' };
-  })()
-    .catch((error: unknown) => {
+      await extract(pythonArchive, staging, signal);
+      await download(mac ? MAC_UV_URL : UV_URL, uvArchive, mac ? MAC_UV_SHA256 : UV_SHA256, signal);
+      await extract(uvArchive, join(staging, 'installer'), signal);
+      if (!mac)
+        await writeFile(
+          join(staging, 'python312._pth'),
+          'python312.zip\n.\nLib/site-packages\nimport site\n',
+        );
+      const lock = join(staging, 'requirements.lock');
+      await writeFile(lock, requirements);
+      await writeFile(join(staging, 'THIRD-PARTY-NOTICES.txt'), notices);
+      state = { status: 'installing', phase: '安装文档解析依赖' };
+      await run(
+        mac
+          ? join(staging, 'installer', 'uv-aarch64-apple-darwin', 'uv')
+          : join(staging, 'installer', 'uv.exe'),
+        [
+          '--no-config',
+          'pip',
+          'install',
+          '--python',
+          documentPython(staging),
+          '--target',
+          sitePackages(staging),
+          '--only-binary',
+          ':all:',
+          '--no-deps',
+          '--require-hashes',
+          '--default-index',
+          'https://pypi.org/simple',
+          '--no-cache',
+          '-r',
+          lock,
+        ],
+        signal,
+      );
+      state = { status: 'installing', phase: '检查组件' };
+      await verifyDocumentRuntime(staging, signal);
+      signal.throwIfAborted();
+      await rm(join(staging, 'installer'), { recursive: true, force: true });
+      await rm(pythonArchive);
+      await rm(uvArchive);
+      signal.throwIfAborted();
+      await writeFile(join(staging, 'ready'), VERSION);
+      signal.throwIfAborted();
+      completed = true;
+      state = { status: 'ready' };
+    } catch (error) {
       state = signal.aborted
         ? { status: 'missing' }
         : { status: 'error', error: error instanceof Error ? error.message : '组件安装失败' };
       throw error;
-    })
-    .finally(async () => {
+    } finally {
       if (!completed)
         await rm(staging, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }).catch(
           () => {},
         );
       installation = undefined;
       controller = undefined;
-    });
+    }
+  })();
   return installation;
 }

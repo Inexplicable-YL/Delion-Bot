@@ -116,7 +116,7 @@ export const tracked = (resource: string) =>
         !part ||
         part === '..' ||
         skipped.has(part) ||
-        [...part].some((character) => character < ' ' || character === '\x7f'),
+        Array.from(part).some((character) => character < ' ' || character === '\x7f'),
     );
 
 function resourceOf(directory: string, file: string): string {
@@ -409,11 +409,11 @@ export function watchProjectHistory(listener: () => void): () => void {
 }
 
 export function hasPendingProjectFiles(): boolean {
-  return [...owners.values()].some((owner) => owner.queue);
+  return [...owners.values()].some((owner) => Boolean(owner.queue));
 }
 
 export async function flushProjectFiles(): Promise<void> {
-  await Promise.all([...owners.values()].map((owner) => owner.queue));
+  await Promise.all([...owners.values()].flatMap(({ queue }) => (queue ? [queue] : [])));
 }
 
 function storedFile(

@@ -325,13 +325,13 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
     const requested = sessionId;
     void agentClient['withdraw-queued']({ sessionId: requested })
       .then((queued) => restoreQueued(requested, queued))
-      .catch((e) =>
+      .catch((e: unknown) =>
         showToast({ variant: 'error', title: '撤回失败', description: errorMessage(e) }),
       );
   };
 
   const stopTask = (taskId: string) => {
-    void agentClient['stop-task']({ sessionId, taskId }).catch((e) =>
+    void agentClient['stop-task']({ sessionId, taskId }).catch((e: unknown) =>
       showToast({ variant: 'error', title: '停止失败', description: errorMessage(e) }),
     );
   };
@@ -419,7 +419,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       modelUnavailable: false,
     });
     void agentClient['set-model']({ sessionId, providerId: provider.id, model })
-      .catch((e) =>
+      .catch((e: unknown) =>
         showToast({ variant: 'error', title: '切换模型失败', description: errorMessage(e) }),
       )
       .finally(refresh);
@@ -428,7 +428,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
   const selectPermissionMode = (mode: PermissionMode) => {
     if (!window.delionBot) return;
     void agentClient['set-permission-mode']({ sessionId, mode })
-      .catch((e) =>
+      .catch((e: unknown) =>
         showToast({ variant: 'error', title: '切换 Agent 权限失败', description: errorMessage(e) }),
       )
       .finally(refresh);
@@ -439,7 +439,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
     optimisticChat({ effort: level });
     void agentClient['set-effort']({ sessionId, level })
       .then(() => refresh())
-      .catch((e) =>
+      .catch((e: unknown) =>
         showToast({ variant: 'error', title: '切换思考强度失败', description: errorMessage(e) }),
       );
   };
@@ -452,7 +452,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
         useSessions.getState().putChat(forked.sessionId!, forked);
         navigate({ page: 'chat', projectId: forked.projectId, sessionId: forked.sessionId! });
       })
-      .catch((e) =>
+      .catch((e: unknown) =>
         showToast({ variant: 'error', title: '分支失败', description: errorMessage(e) }),
       );
   };

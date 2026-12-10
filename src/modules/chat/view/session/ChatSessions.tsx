@@ -117,7 +117,7 @@ export function ChatSessions({
   const sessionLists = useQuery({
     queryKey: ['chat', 'session-search', projectId, searchTerm],
     queryFn: () =>
-      Promise.all(pools.map((pool) => querySessions(pool, searchTerm))).catch((cause) => {
+      Promise.all(pools.map((pool) => querySessions(pool, searchTerm))).catch((cause: unknown) => {
         console.error(errorMessage(cause));
         throw cause;
       }),

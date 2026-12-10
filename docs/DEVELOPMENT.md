@@ -262,29 +262,29 @@ Apple Silicon 则把校验后的官方 Node 解压到 `.tools/`，保留原目�
 
 ## 11. 常用命令
 
-| 命令                                | 用途                                                                                      |
-| ----------------------------------- | ----------------------------------------------------------------------------------------- |
-| `pnpm dev`                          | 开发服务器 + 窗口，监听主进程 / preload 变更                                              |
-| `pnpm typecheck`                    | 六组 tsconfig（core / main / preload / renderer / scripts / test）                        |
-| `pnpm build`                        | 类型检查 + 三个入口生产构建                                                               |
-| `pnpm build:bundle`                 | 仅三个入口生产构建，供已单独检查类型的 CI 任务使用                                        |
-| `pnpm lint`                         | oxlint（含依赖边界）+ 样式 token、数据表归属、内嵌网页三组检查                            |
-| `pnpm check:deps`                   | 模块边界与依赖图：判环 + 跨模块出口，跑 test/architecture                                 |
-| `pnpm check`                        | `format:check` + `lint` + `lint:eslint` + `check:names` + `check:deps` + `build` + `test` |
-| `pnpm test`                         | Vitest 单元测试（不含真机远程套件）                                                       |
-| `pnpm test:unit`                    | 只跑不依赖本机工具与特权的用例，CI 的快速门禁                                             |
-| `pnpm test:system`                  | 只跑 `*.system.test.ts`：真实 git / tar / helper / 受限进程                               |
-| `pnpm test:coverage`                | 单元测试 + 覆盖率摘要，只报告不设阈值                                                     |
-| `pnpm smoke`                        | Electron 冒烟：SQLite、React 渲染、Pi runtime 与 preload 隔离                             |
-| `pnpm smoke:runtime`                | 离线执行 Pi Bash/grep/find、真实 delion help 桥与平台工具定位                             |
-| `pnpm smoke:desktop`                | 原生菜单、关闭/恢复、取消退出后终端仍存活                                                 |
-| `pnpm smoke:workspace`              | 工作区、模型配置与邮件草稿附件回归（macOS CI 运行）                                       |
-| `pnpm smoke:documents`              | Apple Silicon 文档组件真实安装与读取（显式联网、隔离数据）                                |
-| `pnpm smoke:pdf`                    | PDF.js 阅读器                                                                             |
-| `pnpm smoke:remote`                 | 真窗口远程冒烟：需 `DELION_REMOTE_HOST`，可选 `DELION_REMOTE_KEY`                         |
-| `pnpm build:helper`                 | 重建远端 helper 静态二进制（`--all` 含 arm64）                                            |
-| `pnpm fetch:remote-rg`              | 下载上传给远端的 Linux rg 到 `.build/remote-rg`（不入库）                                 |
-| `pnpm package:dir` / `package:dist` | 未安装的可执行目录 / 当前平台安装产物                                                     |
+| 命令                                | 用途                                                               |
+| ----------------------------------- | ------------------------------------------------------------------ |
+| `pnpm dev`                          | 开发服务器 + 窗口，监听主进程 / preload 变更                       |
+| `pnpm typecheck`                    | 六组 tsconfig（core / main / preload / renderer / scripts / test） |
+| `pnpm build`                        | 类型检查 + 三个入口生产构建                                        |
+| `pnpm build:bundle`                 | 仅三个入口生产构建，供已单独检查类型的 CI 任务使用                 |
+| `pnpm lint`                         | 类型感知 Oxlint、依赖边界、样式 token、数据表归属与内嵌网页检查    |
+| `pnpm check:deps`                   | 模块边界、依赖环与 lint 配置的执行测试                             |
+| `pnpm check`                        | 格式、lint（含 Go）、命名、架构、构建与测试                        |
+| `pnpm test`                         | Vitest 单元测试（不含真机远程套件）                                |
+| `pnpm test:unit`                    | 只跑不依赖本机工具与特权的用例，CI 的快速门禁                      |
+| `pnpm test:system`                  | 只跑 `*.system.test.ts`：真实 git / tar / helper / 受限进程        |
+| `pnpm test:coverage`                | 单元测试 + 覆盖率摘要，只报告不设阈值                              |
+| `pnpm smoke`                        | Electron 冒烟：SQLite、React 渲染、Pi runtime 与 preload 隔离      |
+| `pnpm smoke:runtime`                | 离线执行 Pi Bash/grep/find、真实 delion help 桥与平台工具定位      |
+| `pnpm smoke:desktop`                | 原生菜单、关闭/恢复、取消退出后终端仍存活                          |
+| `pnpm smoke:workspace`              | 工作区、模型配置与邮件草稿附件回归（macOS CI 运行）                |
+| `pnpm smoke:documents`              | Apple Silicon 文档组件真实安装与读取（显式联网、隔离数据）         |
+| `pnpm smoke:pdf`                    | PDF.js 阅读器                                                      |
+| `pnpm smoke:remote`                 | 真窗口远程冒烟：需 `DELION_REMOTE_HOST`，可选 `DELION_REMOTE_KEY`  |
+| `pnpm build:helper`                 | 重建远端 helper 静态二进制（`--all` 含 arm64）                     |
+| `pnpm fetch:remote-rg`              | 下载上传给远端的 Linux rg 到 `.build/remote-rg`（不入库）          |
+| `pnpm package:dir` / `package:dist` | 未安装的可执行目录 / 当前平台安装产物                              |
 
 `pnpm smoke` 之外的冒烟脚本、打包后目录的 `--smoke-test`、终端与 agent 冒烟的具体跑法，直接看 `package.json` 的 `scripts`——那里是权威。冒烟使用独立测试目录与脱敏数据，除显式标注联网的（`agent-smoke`、`smoke:documents`）外不发送真实请求。
 
@@ -294,12 +294,14 @@ Apple Silicon 则把校验后的官方 Node 解压到 `.tools/`，保留原目�
 pnpm format:check
 pnpm lint
 pnpm lint:eslint
+pnpm lint:go
 pnpm check:names
 pnpm check:deps
 pnpm build
 pnpm test
 ```
 
+- 要快速检查指定文件，例如 `scripts/dev.ts`，用 `pnpm exec oxlint -c .oxlintrc.quick.json --deny-warnings scripts/dev.ts`。运行 `pnpm lint` 获取类型感知诊断。
 - 改动远端（`src/core/remote/`、`src/modules/remotes/`、`helper/`）时另用 `pnpm test:remote` 对真机跑一遍（先 `pnpm fetch:remote-rg`），那批用例默认套件与 CI 都会跳过。
 - 涉及构建、原生依赖或打包时另验证 `pnpm smoke` 与打包目录启动。
 - 用户能感知的变化写进 [CHANGELOG.md](../CHANGELOG.md)；面向使用者的功能概览更新 [README.md](../README.md)；架构、取舍与平台状态变化更新本文。
@@ -310,15 +312,15 @@ pnpm test
 
 `ci.yml` 负责变更检测、任务编排与结果汇总，通过 `workflow_call` 调用按职能拆分的文件；`pr-labels.yml` 管标签，`release.yml` 管发布。没有定时回归。
 
-CI 在 PR 创建、提交更新、重新打开、编辑及推送到 `main` 时运行。
+CI 在 PR 创建、提交更新、重新打开和推送到 `main` 时运行。
 
-| Workflow              | 职责                                                                                                                  |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `quality.yml`         | 格式与拼写检查；应用改动另跑 lint、ESLint、命名、模块判环、依赖审计与类型检查；workflow 改动另跑 zizmor 与 actionlint |
-| `test.yml`            | Windows 应用构建与单元测试（含覆盖率摘要），上传 out 产物                                                             |
-| `helper.yml`          | Go vet/test、双架构构建，供 CI 与 Release 共用                                                                        |
-| `desktop-windows.yml` | Windows 冒烟、目录包与安装包验证                                                                                      |
-| `desktop-macos.yml`   | macOS 冒烟、目录包与安装包验证                                                                                        |
+| Workflow              | 职责                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `quality.yml`         | 格式、拼写和 PR 空白检查。应用改动触发 lint、架构、依赖审计与类型检查。workflow 改动触发 zizmor 与 actionlint |
+| `test.yml`            | Windows 应用构建与单元测试（含覆盖率摘要），上传 out 产物                                                     |
+| `helper.yml`          | Go vet/test、双架构构建，供 CI 与 Release 共用                                                                |
+| `desktop-windows.yml` | Windows 冒烟、目录包与安装包验证                                                                              |
+| `desktop-macos.yml`   | macOS 冒烟、目录包与安装包验证                                                                                |
 
 - 分流按改动路径：纯文档不构建应用，workflow 改动额外跑 zizmor 与 actionlint，应用源码与内置 Markdown 资源触发完整检查。精确规则以 `ci.yml` 的 filters 为准。
 - 类型检查由 quality 执行一次；Windows 与 macOS 用 `build:bundle` 构建并分别运行测试，Windows 打包复用 test 的 out 产物。本地 `build`、`check` 与打包命令仍包含类型检查。

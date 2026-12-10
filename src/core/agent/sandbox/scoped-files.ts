@@ -142,7 +142,7 @@ async function externalRead(
     const excludedPaths = externalProtectedPaths()
       .map((protectedPath) => relative(directory, protectedPath).replaceAll('\\', '/'))
       .filter((key) => key && !isAbsolute(key) && key !== '..' && !key.startsWith('../'));
-    return runLocalFileAction(
+    return await runLocalFileAction(
       directory,
       {
         action,

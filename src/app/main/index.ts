@@ -519,7 +519,7 @@ app.on('will-quit', () => {
   tray?.destroy();
   for (const stop of stopModules) stop();
   closeRemoteWatch();
-  void closeHelper();
+  closeHelper();
   closeAllPortTunnels();
   void closeRemoteOpens();
   closeDatabase();

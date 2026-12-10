@@ -80,13 +80,14 @@ pnpm dev
 pnpm format:check
 pnpm lint
 pnpm lint:eslint
+pnpm lint:go
 pnpm check:names
 pnpm check:deps
 pnpm build
 pnpm test
 ```
 
-以上七项依次组合为 `pnpm check`。`pnpm build` 已包含四组 tsconfig 的类型检查（main / preload / renderer / scripts），也可单独执行 `pnpm typecheck`。`pnpm check:deps` 跑 `test/architecture`，检查模块边界与依赖图有没有环，几秒内跑完。`pnpm test:coverage` 额外产出覆盖率摘要；CI 在 Windows 任务里跑它，只报告不设门槛。
+这些命令依次组成 `pnpm check`。`pnpm lint` 使用 TypeScript 类型识别遗漏的 Promise 和错误的异步回调。`pnpm build` 包含六组 TypeScript 项目检查，也可单独执行 `pnpm typecheck`。`pnpm check:deps` 检查模块边界、依赖环和 lint 配置。`pnpm test:coverage` 生成覆盖率摘要。
 
 根据改动范围补充相应的冒烟或真机测试：
 
@@ -102,7 +103,7 @@ pnpm test
 
 - 修改 `src/core/remote/`、`src/modules/remotes/`、`helper/` 或远端路径与上下文镜像时，必须通过 `pnpm test:remote` 在真机上执行回归；该套件在默认测试与 CI 中均会跳过。
 - 冒烟脚本使用独立测试目录与脱敏数据。除显式联网的 `agent-smoke` 与 `smoke:documents` 外，不应向真实服务发送请求。
-- CI 入口为 `.github/workflows/ci.yml`，在 PR 变更及推送到 `main` 时运行，按变更范围调用 quality、test、helper、desktop-windows 和 desktop-macos workflow，并由 `CI required` 汇总结果。quality 每次都检查格式、拼写、workflow 审计、oxlint、ESLint、文件名、模块依赖与类型，其余 workflow 按变更范围调用。CI 分步执行命令，并检查冻结锁文件安装、打包布局与打包后启动；本地 `pnpm check` 通过不代表 CI 一定通过。
+- `.github/workflows/ci.yml` 在 PR 创建、提交更新、重新打开和推送到 `main` 时运行。`CI required` 汇总按路径触发的任务。Quality 检查格式、拼写和 PR 空白错误。应用改动触发代码检查，workflow 改动触发 workflow 审计。
 - 修改 `helper/` 后应执行 `pnpm build:helper --all`，重建 amd64 与 arm64 产物并一并提交；仅重建 amd64 会导致入库的 arm64 产物停留在旧版本。
 
 ## 架构总览

@@ -36,7 +36,7 @@ export function onCompactionStream(
   return subscribe(chatContract, bridge, 'compactionStream', listener);
 }
 
-export function onAgentEvent<K extends keyof (typeof agentContract)['events'] & string>(
+export function onAgentEvent<K extends keyof (typeof agentContract)['events']>(
   name: K,
   listener: (payload: EventPayload<typeof agentContract, K>) => void,
 ): () => void {

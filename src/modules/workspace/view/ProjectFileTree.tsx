@@ -204,7 +204,7 @@ export function ProjectFileTree({
         void useWorkspaceStore
           .getState()
           .holdDirectories(owner, ids)
-          .catch((error) => setLocalError(errorMessage(error)));
+          .catch((error: unknown) => setLocalError(errorMessage(error)));
       },
     ] as const;
   });

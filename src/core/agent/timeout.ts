@@ -73,7 +73,7 @@ export async function runWithDeadline<T>(
   work: (signal: AbortSignal) => Promise<T>,
 ): Promise<T> {
   using limit = deadline(upstream, timeoutMs, code);
-  return withDeadline(limit, () => work(limit.signal));
+  return await withDeadline(limit, () => work(limit.signal));
 }
 
 export async function waitForUser<T>(work: () => Promise<T>): Promise<T> {

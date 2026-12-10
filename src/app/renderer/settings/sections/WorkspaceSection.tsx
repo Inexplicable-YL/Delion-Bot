@@ -31,7 +31,7 @@ export function WorkspaceSection() {
     void workspaceClient
       .chooseDirectory()
       .then(() => useWorkspaceStore.getState().refresh())
-      .catch((cause) =>
+      .catch((cause: unknown) =>
         showToast({ variant: 'error', title: '选择目录失败', description: errorMessage(cause) }),
       );
   };

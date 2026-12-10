@@ -148,7 +148,7 @@ export function SkillsTab() {
   };
 
   const reveal = (skill: SkillView) => {
-    void capabilitiesClient.revealSkill(skill.id).catch((cause) =>
+    void capabilitiesClient.revealSkill(skill.id).catch((cause: unknown) =>
       showToast({
         variant: 'error',
         title: '打开所在位置失败',

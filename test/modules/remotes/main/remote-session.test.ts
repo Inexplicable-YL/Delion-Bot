@@ -72,7 +72,7 @@ describe('远程会话接线', () => {
       expect.arrayContaining(['read', 'write', 'edit', 'sandbox_command', 'ls', 'find', 'grep']),
     );
     expect(existsSync(resolveLocal(remotePath))).toBe(false);
-    await session.dispose();
+    session.dispose();
   }, 60_000);
 
   it('裁剪保留原始历史，下一次模型请求包含恢复的工作状态', async () => {
@@ -168,7 +168,7 @@ describe('远程会话接线', () => {
         session.sessionManager.getBranch().findLast(({ type }) => type === 'compaction'),
       ).toMatchObject({ summary: expect.stringContaining(checkpoint) });
     } finally {
-      await session.dispose();
+      session.dispose();
     }
   }, 60_000);
 });

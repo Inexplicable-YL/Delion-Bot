@@ -78,7 +78,7 @@ function handle(message: JsonRpcRequest) {
         jsonrpc: '2.0',
         id: message.id,
         result: {
-          content: [{ type: 'text', text: `echo:${args.message ?? ''}` }],
+          content: [{ type: 'text', text: `echo:${String(args.message ?? '')}` }],
           structuredContent: { echoed: true },
         },
       });

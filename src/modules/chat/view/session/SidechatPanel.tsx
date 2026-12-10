@@ -133,7 +133,7 @@ export function SidechatPanel({
         useSessions.getState().putChat(chat.sessionId!, chat);
         navigate({ page: 'chat', projectId: chat.projectId, sessionId: chat.sessionId! });
       })
-      .catch((e) =>
+      .catch((e: unknown) =>
         showToast({ variant: 'error', title: '保留旁问失败', description: errorMessage(e) }),
       );
   };

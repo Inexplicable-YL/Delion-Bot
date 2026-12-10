@@ -42,7 +42,7 @@ app.setPath('userData', profile);
 registerPreviewScheme();
 const pdf = new TextEncoder().encode('%PDF-1.4\nfixture');
 globalThis.fetch = async (input) => {
-  const url = new URL(String(input));
+  const url = new URL(input instanceof Request ? input.url : input);
   assert.equal(url.href, 'https://models.example.com/api/v1/models');
   return Response.json({ data: [{ id: 'qwen' }, { id: 'minimax' }] });
 };

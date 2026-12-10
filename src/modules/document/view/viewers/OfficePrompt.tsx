@@ -54,14 +54,14 @@ const useOfficeExports = create<{
       },
     }));
     documentClient.exportOfficePdf(ref).then(
-      async () => {
+      () => {
         set((state) => {
           const run = state.runs[key];
           if (!run) return state;
           return { runs: { ...state.runs, [key]: { ...run, opening: true } } };
         });
         try {
-          await onExported?.();
+          onExported?.();
         } catch {}
         set((state) => {
           const runs = { ...state.runs };
@@ -69,7 +69,7 @@ const useOfficeExports = create<{
           return { runs };
         });
       },
-      (cause) => {
+      (cause: unknown) => {
         const message = errorMessage(cause);
         set((state) => {
           const run = state.runs[key];
@@ -124,7 +124,7 @@ export function OfficePromptCard({ title, officeRef, onExported }: OfficePromptP
   );
   const openExternally = () => {
     if (!officeRef) return;
-    documentClient.openResourceFile(officeRef).catch((cause) =>
+    documentClient.openResourceFile(officeRef).catch((cause: unknown) =>
       showToast({
         variant: 'error',
         title: '打开失败',

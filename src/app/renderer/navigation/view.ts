@@ -386,7 +386,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
           useSessions.getState().putChat(sessionId, chat);
           openGeneralChat(chat, sessionId);
         })
-        .catch((cause) =>
+        .catch((cause: unknown) =>
           showToast({ variant: 'error', title: '打开会话失败', description: errorMessage(cause) }),
         );
       return true;

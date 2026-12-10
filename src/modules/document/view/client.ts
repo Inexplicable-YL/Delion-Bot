@@ -5,7 +5,7 @@ const bridge = typeof window === 'undefined' ? undefined : window.delionBot?.bri
 
 export const documentClient = createClient(documentContract, bridge);
 
-export function onDocumentEvent<K extends keyof (typeof documentContract)['events'] & string>(
+export function onDocumentEvent<K extends keyof (typeof documentContract)['events']>(
   name: K,
   listener: (payload: EventPayload<typeof documentContract, K>) => void,
 ): () => void {

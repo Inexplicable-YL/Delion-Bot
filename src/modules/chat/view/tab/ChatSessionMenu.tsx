@@ -44,12 +44,12 @@ export function ChatSessionMenu({
     onError: (error) => fail('会话导出失败', error),
   });
   const copy = (text: string) =>
-    void navigator.clipboard.writeText(text).catch((error) => fail('复制失败', error));
+    void navigator.clipboard.writeText(text).catch((error: unknown) => fail('复制失败', error));
   const openProject = (target: ProjectOpenTarget) => {
     if (!project) return;
     void workspaceClient
       .openProjectDirectory({ id: project.id, target })
-      .catch((error) => fail('打开项目失败', error));
+      .catch((error: unknown) => fail('打开项目失败', error));
   };
   const platform = window.delionBot?.platform;
   return (

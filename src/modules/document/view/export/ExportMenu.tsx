@@ -56,7 +56,7 @@ export function ExportMenu({
   const run = (format: ExportFormat) => {
     setBusy(true);
     exportMarkdown(format, title, text, resolveImage)
-      .catch((cause) =>
+      .catch((cause: unknown) =>
         showToast({ variant: 'error', title: '下载失败', description: errorMessage(cause) }),
       )
       .finally(() => setBusy(false));

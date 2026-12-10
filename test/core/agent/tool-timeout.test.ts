@@ -1,7 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { bindToolTimeout } from '../../../src/core/agent/tool-timeout';
-import { clampTimeout, deadline, timeoutOf } from '../../../src/core/agent/timeout';
+import {
+  clampTimeout,
+  deadline,
+  runWithDeadline,
+  timeoutOf,
+} from '../../../src/core/agent/timeout';
 import { withWebTimeout } from '../../../src/core/capabilities/web-timeout';
 import { hostPorts, requestApproval, type Approval } from '../../../src/core/ports';
 import { provideTestHostPorts } from '../host-mock';
@@ -75,6 +80,18 @@ it('未声明预算的工具保持原样，外部预算必须为正有限数且�
   expect(clampTimeout(undefined, 120, 600)).toBe(120);
   expect(clampTimeout(900, 120, 600)).toBe(600);
   for (const value of [0, -1, NaN, Infinity]) expect(() => clampTimeout(value, 120, 600)).toThrow();
+});
+
+it('异步工作结束前保留超时计时器', async () => {
+  vi.useFakeTimers();
+  const done = Promise.withResolvers<void>();
+  const pending = runWithDeadline(undefined, 30, 'WEB_TIMEOUT', async (signal) => {
+    await done.promise;
+    return timeoutOf(signal, 'WEB_TIMEOUT');
+  });
+  await vi.advanceTimersByTimeAsync(30);
+  done.resolve();
+  await expect(pending).resolves.toMatchObject({ timeoutMs: 30 });
 });
 
 it('用户审批暂停外层和网络内层预算，返回后只恢复剩余执行时间', async () => {

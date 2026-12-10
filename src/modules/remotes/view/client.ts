@@ -5,7 +5,7 @@ const bridge = typeof window === 'undefined' ? undefined : window.delionBot?.bri
 
 export const remotesClient = createClient(remotesContract, bridge);
 
-export function onRemotesEvent<K extends keyof (typeof remotesContract)['events'] & string>(
+export function onRemotesEvent<K extends keyof (typeof remotesContract)['events']>(
   name: K,
   listener: (payload: EventPayload<typeof remotesContract, K>) => void,
 ): () => void {

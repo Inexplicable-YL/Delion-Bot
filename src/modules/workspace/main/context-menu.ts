@@ -22,7 +22,10 @@ export function attachContextMenu(webContents: WebContents): void {
       items.push({ type: 'separator' });
       items.push({
         label: '复制链接地址',
-        click: () => clipboard.writeText(params.linkURL),
+        click: () =>
+          void clipboard.writeText(params.linkURL).catch((error: unknown) => {
+            console.error('复制链接地址失败', error);
+          }),
       });
     }
     if (params.selectionText || params.isEditable) items.push({ role: 'selectAll', label: '全选' });

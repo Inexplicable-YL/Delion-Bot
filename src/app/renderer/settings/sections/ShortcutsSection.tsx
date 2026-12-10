@@ -110,7 +110,7 @@ export function ShortcutsSection() {
               void useShortcuts
                 .getState()
                 .resetAll()
-                .catch((cause) =>
+                .catch((cause: unknown) =>
                   showToast({
                     variant: 'error',
                     title: '恢复默认失败',

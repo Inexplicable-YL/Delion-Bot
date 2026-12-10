@@ -152,7 +152,9 @@ export function startBackgroundUpdateCheck(): () => void {
   const timer = setInterval(backgroundCheck, BACKGROUND_CHECK_INTERVAL);
   const initial = setTimeout(backgroundCheck, BACKGROUND_CHECK_DELAY);
   const pending = setTimeout(() => {
-    void preparePendingUpdate().catch((error) => console.error('Pending update failed', error));
+    void preparePendingUpdate().catch((error: unknown) =>
+      console.error('Pending update failed', error),
+    );
   }, PENDING_INSTALL_DELAY);
   return () => {
     clearInterval(timer);

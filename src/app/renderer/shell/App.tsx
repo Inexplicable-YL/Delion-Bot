@@ -218,7 +218,7 @@ export default function App() {
           onDrawerSlot={setDrawerSlot}
           onNavigate={(next) => void useNavigationStore.getState().navigate(next)}
           onZoomChange={(next) =>
-            void changeZoom(next).catch((cause) =>
+            void changeZoom(next).catch((cause: unknown) =>
               showToast({
                 variant: 'error',
                 title: '调整缩放失败',
@@ -239,9 +239,16 @@ export default function App() {
           sessionsByProject={sessionsByProject}
           generalSessions={generalSessions}
           activeSessionId={activeSessionId}
-          onDeleteSession={async (sessionId) => {
-            await updateSession(sessionId, { archived: true });
-            closeTabEverywhere(`chat:${sessionId}`);
+          onDeleteSession={(sessionId) => {
+            void updateSession(sessionId, { archived: true })
+              .then(() => closeTabEverywhere(`chat:${sessionId}`))
+              .catch((cause: unknown) =>
+                showToast({
+                  variant: 'error',
+                  title: '归档失败',
+                  description: errorMessage(cause),
+                }),
+              );
           }}
           onOpenSession={(sessionId) => {
             const lists = useSessions.getState().lists;

@@ -463,14 +463,14 @@ function CurrentFileReview({
     return useDocumentDrafts
       .getState()
       .acquire(entryId, true)
-      .catch((cause) => setLoadError(new Error(errorMessage(cause))));
+      .catch((cause: unknown) => setLoadError(new Error(errorMessage(cause))));
   };
   const [lease] = useState(() => (element: HTMLElement | null) => {
     if (!element) return;
     void useDocumentDrafts
       .getState()
       .acquire(entryId)
-      .catch((cause) => setLoadError(new Error(errorMessage(cause))));
+      .catch((cause: unknown) => setLoadError(new Error(errorMessage(cause))));
     const onFocus = () => {
       const current = useDocumentDrafts.getState().drafts[entryId];
       if (!current || (!current.saving && current.text === current.saved)) void reloadDraft();
@@ -602,7 +602,7 @@ function DiffReview({
   const copy = () =>
     void navigator.clipboard
       .writeText(after ?? '')
-      .catch((cause) =>
+      .catch((cause: unknown) =>
         showToast({ variant: 'error', title: '复制失败', description: errorMessage(cause) }),
       );
   return (
@@ -624,7 +624,7 @@ function DiffReview({
         onOpenInFolder={
           file && !isChatStoragePath(directory, file.entryId)
             ? () =>
-                void workspaceClient.openLocal(file.entryId).catch((cause) =>
+                void workspaceClient.openLocal(file.entryId).catch((cause: unknown) =>
                   showToast({
                     variant: 'error',
                     title: '打开所在文件夹失败',

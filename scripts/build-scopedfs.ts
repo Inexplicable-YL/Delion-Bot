@@ -15,7 +15,7 @@ const result = spawnSync(go, ['build', '-trimpath', '-o', join(output, name), '.
   stdio: 'inherit',
   windowsHide: true,
 });
-if (result.error?.code === 'ENOENT') {
+if (result.error && 'code' in result.error && result.error.code === 'ENOENT') {
   console.error('未找到 Go。请安装 Go 1.25 或更高版本，并把 go 加到 PATH。');
 } else if (result.error) throw result.error;
 process.exitCode = result.status ?? 1;

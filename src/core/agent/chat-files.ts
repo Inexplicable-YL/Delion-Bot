@@ -30,7 +30,12 @@ const WATCH_DELAY_MS = 100;
 const MERGE_IDLE_MS = 15_000;
 const MERGE_MAX_MS = 30_000;
 const hasControlCharacter = (text: string) =>
-  [...text].some((character) => character < ' ' || character === '\x7f');
+  Array.from(text).some((character) => character < ' ' || character === '\x7f');
+const hasFileErrorCode = (error: unknown, ...codes: string[]) =>
+  error instanceof Error &&
+  'code' in error &&
+  typeof error.code === 'string' &&
+  codes.includes(error.code);
 const skipped = new Set(['.git', 'node_modules', '.venv', 'venv', '__pycache__']);
 const privateRuntime = new Set(['.home', '.cache']);
 const roots = { privacy: 'chat-sessions', share: 'chat-share' } as const;
@@ -405,13 +410,13 @@ async function scan(sessionId: string, owner: Owner, scope?: string): Promise<Fi
     const path = paths.pop()!;
     if (!tracked(path) || locked(owner, path)) continue;
     const file = hostPath(sessionId, path);
-    const info = await lstat(file).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') return null;
+    const info = await lstat(file).catch((error: unknown) => {
+      if (hasFileErrorCode(error, 'ENOENT')) return null;
       throw error;
     });
     if (info?.isDirectory())
-      for (const name of await readdir(file).catch((error: NodeJS.ErrnoException) => {
-        if (error.code === 'ENOENT') return [];
+      for (const name of await readdir(file).catch((error: unknown) => {
+        if (hasFileErrorCode(error, 'ENOENT')) return [];
         throw error;
       }))
         paths.push(`${path}/${name}`);
@@ -660,9 +665,10 @@ export function watchChatFiles(
 }
 
 export function hasPendingChatFiles(): boolean {
-  return [...owners.values()].some(
-    (owner) =>
+  return [...owners.values()].some((owner) =>
+    Boolean(
       owner.dirty || owner.queue || owner.openEvent || owner.pending.length || owner.flushing,
+    ),
   );
 }
 
@@ -967,8 +973,8 @@ export function chatFileHistory(sessionId: string, path: string) {
 
 export async function listChatFileHistory(sessionIds: ReadonlySet<string>) {
   const directories = await readdir(join(hostPorts().paths.userData(), 'chat-local-history')).catch(
-    (error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') return [];
+    (error: unknown) => {
+      if (hasFileErrorCode(error, 'ENOENT')) return [];
       throw error;
     },
   );
@@ -991,8 +997,8 @@ export async function listChatFileHistory(sessionIds: ReadonlySet<string>) {
     for (const entry of await Promise.all(
       [...latest].map(async ([path, at]) => {
         const file = hostPath(sessionId, path);
-        const info = await lstat(file).catch((error: NodeJS.ErrnoException) => {
-          if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
+        const info = await lstat(file).catch((error: unknown) => {
+          if (hasFileErrorCode(error, 'ENOENT', 'ENOTDIR')) return null;
           throw error;
         });
         return { sessionId, path, file, at, deleted: !info?.isFile() };
@@ -1056,8 +1062,8 @@ async function currentHistoryFile(sessionId: string, path: string): Promise<Stat
   const parts = path.split('/');
   for (let end = 1; end <= parts.length; end++) {
     const info = await lstat(hostPath(sessionId, parts.slice(0, end).join('/'))).catch(
-      (error: NodeJS.ErrnoException) => {
-        if (error.code === 'ENOENT') return null;
+      (error: unknown) => {
+        if (hasFileErrorCode(error, 'ENOENT')) return null;
         throw error;
       },
     );

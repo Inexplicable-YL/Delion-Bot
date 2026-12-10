@@ -74,13 +74,13 @@ export function EditorSurface({
     setFailure(null);
     void host
       .acquire(id, true)
-      .catch((cause) => setFailure({ entryId: id, message: errorMessage(cause) }));
+      .catch((cause: unknown) => setFailure({ entryId: id, message: errorMessage(cause) }));
   };
   const [attachDraft] = useState(() => (element: HTMLElement | null) => {
     if (!element || entryId === null) return;
     void host
       .acquire(entryId, false, initialContent)
-      .catch((cause) => setFailure({ entryId, message: errorMessage(cause) }));
+      .catch((cause: unknown) => setFailure({ entryId, message: errorMessage(cause) }));
     const onFocus = () => {
       const current = useDocumentDrafts.getState().drafts[entryId];
       if (!current || (!current.saving && current.text === current.saved)) reload(entryId);
@@ -192,7 +192,7 @@ export function DocumentEditor({
         <Button
           variant="secondary"
           onClick={() =>
-            void workspaceClient.openFile(entryId).catch((cause) =>
+            void workspaceClient.openFile(entryId).catch((cause: unknown) =>
               showToast({
                 variant: 'error',
                 title: '打开失败',
@@ -249,7 +249,7 @@ export function DocumentEditor({
         onClick={() =>
           void navigator.clipboard
             .writeText(draft.text)
-            .catch((cause) =>
+            .catch((cause: unknown) =>
               showToast({ variant: 'error', title: '复制失败', description: errorMessage(cause) }),
             )
         }
