@@ -38,10 +38,12 @@ export async function sendScheduledMessage(
   onDelivered: () => void,
 ) {
   await preloadPi();
-  await askSession(
+  const chat = await askSession(
     sessionId,
     { text: prompt, attachments: [], context: [], comments: [] },
     undefined,
     { signal, onDelivered },
   );
+  const reply = chat.messages.findLast((message) => message.role === 'assistant');
+  return reply?.content.trim() || null;
 }

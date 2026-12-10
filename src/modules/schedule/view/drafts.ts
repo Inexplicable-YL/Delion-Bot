@@ -6,6 +6,7 @@ import type {
   ScheduleTarget,
   scheduleWeekdays,
 } from '../contract';
+import type { CalendarEventColor } from '../../todo/contract';
 import { localDateTime, localTimeZone } from './schedule-format';
 
 export interface ScheduleDraft {
@@ -21,6 +22,7 @@ export interface ScheduleDraft {
   target: ScheduleTarget['kind'];
   projectId: string | null;
   sessionId: string;
+  color: CalendarEventColor;
 }
 
 export function scheduleDraft(task?: ScheduleTask): ScheduleDraft {
@@ -43,6 +45,7 @@ export function scheduleDraft(task?: ScheduleTask): ScheduleDraft {
         ? (task.session?.projectId ?? null)
         : (task?.target.projectId ?? null),
     sessionId: task?.target.kind === 'existing' ? task.target.sessionId : '',
+    color: task?.color ?? 'slate',
   };
 }
 
@@ -69,6 +72,7 @@ export function draftPatch(draft: ScheduleDraft, base: ScheduleTask) {
   if (draft.prompt.trim() !== base.prompt) patch.prompt = draft.prompt.trim();
   if (JSON.stringify(timing) !== JSON.stringify(timingFromDraft(original))) patch.timing = timing;
   if (JSON.stringify(target) !== JSON.stringify(base.target)) patch.target = target;
+  if (draft.color !== base.color) patch.color = draft.color;
   return patch;
 }
 

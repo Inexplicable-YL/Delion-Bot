@@ -28,8 +28,7 @@ import { scheduleClient, scheduleListQuery } from './client';
 import { DeliveryHistory, LinkedScheduleChat } from './DeliveryHistory';
 import { useScheduleDrafts } from './drafts';
 import { ScheduleEditor } from './ScheduleEditor';
-import { formatScheduleDate, scheduleStatus } from './schedule-format';
-import { ScheduleStatus } from './ScheduleStatus';
+import { formatScheduleDate, scheduleStateLabel, scheduleStatus } from './schedule-format';
 
 const tabs = ['rule', 'history'] as const;
 const tabLabels = { rule: '任务规则', history: '运行记录' };
@@ -88,7 +87,7 @@ export function ScheduleTaskDialog({
       <DialogContent
         size="xl"
         aria-describedby={undefined}
-        className="flex min-h-0 flex-col overflow-hidden p-0"
+        className="flex max-h-task-panel min-h-0 flex-col overflow-hidden p-0"
       >
         <div className="shrink-0 border-b border-line px-card-ui pt-card-ui pb-3">
           <DialogHeader>
@@ -128,25 +127,12 @@ export function ScheduleTaskDialog({
             </div>
           </DialogHeader>
           {task && (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <ScheduleStatus task={task} />
-                {task.nextAt && (
-                  <span className="text-ui-callout text-ink-2 tabular-nums">
-                    下次 <time dateTime={task.nextAt}>{formatScheduleDate(task.nextAt)}</time>
-                  </span>
-                )}
-              </div>
-              {scheduleStatus(task) !== 'ended' && (
-                <div className="flex items-center gap-2 text-ui-callout text-ink-2">
-                  <span>启用</span>
-                  <Switch
-                    label="启用任务"
-                    checked={task.enabled}
-                    disabled={actionsDisabled}
-                    onChange={() => action.mutate('toggle')}
-                  />
-                </div>
+            <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui-callout text-ink-2">
+              <span className="text-ink">{scheduleStateLabel(task)}</span>
+              {task.nextAt && (
+                <span className="tabular-nums">
+                  下次 <time dateTime={task.nextAt}>{formatScheduleDate(task.nextAt)}</time>
+                </span>
               )}
             </div>
           )}
@@ -177,24 +163,29 @@ export function ScheduleTaskDialog({
                   : 'Agent 正在对话中处理这次任务。'}
               </p>
             )}
-            {canRunAt !== null && onCooldown && !locked && (
-              <p className="text-ui-caption text-ink-2 tabular-nums">
-                可在 {formatScheduleDate(new Date(canRunAt).toISOString())} 后再次运行。
-              </p>
-            )}
             {error && <ErrorText>{error}</ErrorText>}
           </div>
         )}
         <div className="flex min-h-0 flex-1 flex-col">
           {task && tab === 'history' ? (
             <div className="min-h-0 flex-1 overflow-y-auto px-card-ui py-4">
-              <DeliveryHistory taskId={task.id} navigate={navigate} />
+              <DeliveryHistory taskId={task.id} />
             </div>
           ) : (
             <ScheduleEditor
               task={task}
               locked={locked}
               onCancel={onClose}
+              scheduleAction={
+                task && scheduleStatus(task) !== 'ended' ? (
+                  <Switch
+                    label="启用任务"
+                    checked={task.enabled}
+                    disabled={actionsDisabled}
+                    onChange={() => action.mutate('toggle')}
+                  />
+                ) : undefined
+              }
               onSaved={(saved) => {
                 onSaved?.(saved);
                 onClose();

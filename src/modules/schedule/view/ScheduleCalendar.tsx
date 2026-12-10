@@ -3,6 +3,7 @@ import { CountBadge } from '../../../ui/CountBadge';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/Popover';
 import { cn } from '../../../ui/cn';
 import type { ScheduleTask } from '../contract';
+import { scheduleColorStyle } from './schedule-color';
 import {
   dateKey,
   formatMonthDay,
@@ -21,12 +22,13 @@ function RunChip({ run, onOpen }: { run: DayRun; onOpen: (task: ScheduleTask) =>
     <button
       type="button"
       aria-label={`打开 ${run.task.title}，${runRangeLabel(run)}`}
-      className="flex min-h-control-xs w-full min-w-0 items-center gap-1.5 rounded-control bg-inset px-2 text-left text-ui-caption text-ink transition-colors duration-base hover:bg-selected touch:min-h-control-lg"
+      className="flex min-h-control-xs w-full min-w-0 items-center gap-1.5 rounded-control px-2 text-left text-ui-caption hover:brightness-95 touch:min-h-control-lg"
       onClick={() => onOpen(run.task)}
+      style={scheduleColorStyle(run.task.color)}
       title={run.task.title}
     >
-      <span className="shrink-0 tabular-nums text-ink-2">{formatRunTime(run.firstAt)}</span>
-      {spread && <span className="shrink-0 text-ink-2">起</span>}
+      <span className="shrink-0 tabular-nums">{formatRunTime(run.firstAt)}</span>
+      {spread && <span className="shrink-0">起</span>}
       <span className="truncate">{run.task.title}</span>
     </button>
   );

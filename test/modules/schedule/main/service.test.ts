@@ -34,6 +34,7 @@ const fields: ScheduleFields = {
     monthDay: 1,
   },
   target: { kind: 'reused', projectId: null },
+  color: 'slate',
 };
 
 let db: DatabaseSync;
@@ -70,7 +71,10 @@ beforeEach(() => {
     title: fields.title,
   }));
   chat.sendScheduledMessage.mockImplementation(
-    async (_id, _prompt, _signal, delivered: () => void) => delivered(),
+    async (_id, _prompt, _signal, delivered: () => void) => {
+      delivered();
+      return '已汇总今天的日程';
+    },
   );
 });
 
@@ -87,7 +91,11 @@ it('重启后只补发最近一次，并在后续运行复用同一对话', asyn
   stop = startSchedules();
   await vi.advanceTimersByTimeAsync(1000);
   const first = scheduleHistory({ id: task.id, offset: 0 }).items[0]!;
-  expect(first).toMatchObject({ status: 'delivered', scheduledAt: '2026-12-13T01:00:00.000Z' });
+  expect(first).toMatchObject({
+    status: 'delivered',
+    scheduledAt: '2026-12-13T01:00:00.000Z',
+    reply: '已汇总今天的日程',
+  });
   expect(getSchedule(task.id).nextAt).toBe('2026-12-14T01:00:00.000Z');
 
   vi.setSystemTime(new Date('2026-12-14T01:00:00Z'));

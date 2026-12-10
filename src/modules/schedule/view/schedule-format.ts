@@ -22,6 +22,16 @@ export const weekdayLabels = {
 };
 export const targetLabels = { existing: '已有对话', reused: '复用同一新对话', new: '每次新建对话' };
 export const taskStatusLabels = { enabled: '已启用', paused: '已暂停', ended: '已结束' };
+
+export const scheduleSorts = ['default', 'next', 'updated', 'name'] as const;
+export type ScheduleSort = (typeof scheduleSorts)[number];
+
+export const scheduleSortLabels: Record<ScheduleSort, string> = {
+  default: '默认',
+  next: '下次运行',
+  updated: '最近更新',
+  name: '名称',
+};
 export const deliveryStatusLabels = {
   pending: '等待投递',
   delivered: '已送达',
@@ -39,6 +49,31 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', {
 });
 
 export const formatScheduleDate = (date: string) => dateFormat.format(new Date(date));
+
+export function scheduleStateLabel(task: ScheduleTask) {
+  if (task.running) return task.lastDelivery?.status === 'pending' ? '等待投递' : '执行中';
+  return taskStatusLabels[scheduleStatus(task)];
+}
+
+export function scheduleRunLabel(task: ScheduleTask) {
+  if (task.running) return scheduleStateLabel(task);
+  if (task.nextAt) return formatScheduleDate(task.nextAt);
+  return task.enabled ? '已结束' : '已暂停';
+}
+
+export function sortTasks(tasks: ScheduleTask[], sort: ScheduleSort) {
+  const byTitle = (a: ScheduleTask, b: ScheduleTask) =>
+    a.title.localeCompare(b.title, 'zh-CN', { numeric: true });
+  const compare: Record<
+    Exclude<ScheduleSort, 'default'>,
+    (a: ScheduleTask, b: ScheduleTask) => number
+  > = {
+    next: (a, b) => (a.nextAt ?? 'z').localeCompare(b.nextAt ?? 'z') || byTitle(a, b),
+    updated: (a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '') || byTitle(a, b),
+    name: byTitle,
+  };
+  return sort === 'default' ? tasks : tasks.toSorted(compare[sort]);
+}
 
 export const localTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 

@@ -10,7 +10,10 @@ import {
 } from '../contract';
 import { occurrenceTime, scheduleRule } from './recurrence';
 
-type StoredTask = Omit<ScheduleTask, 'lastDelivery' | 'running'>;
+type StoredTask = Omit<ScheduleTask, 'lastDelivery' | 'running' | 'color' | 'updatedAt'> & {
+  color?: ScheduleTask['color'];
+  updatedAt?: string;
+};
 type DeliveryRow = { task_id: string; data: string };
 type JsonRow = { data: string };
 
@@ -39,6 +42,8 @@ function taskView(task: StoredTask): ScheduleTask {
   const lastDelivery = row ? (JSON.parse(row.data) as ScheduleDelivery) : null;
   return {
     ...task,
+    color: task.color ?? 'slate',
+    updatedAt: task.updatedAt ?? lastDelivery?.startedAt ?? null,
     nextAt:
       task.enabled && task.nextAt
         ? new Date(Math.max(Date.parse(task.nextAt), nextAllowed(lastDelivery))).toISOString()
@@ -138,6 +143,7 @@ export function createSchedule(fields: ScheduleFields) {
     enabled: true,
     nextAt: initialOccurrence(fields.timing),
     session: resolveTarget(fields.target),
+    updatedAt: new Date().toISOString(),
   };
   writeTask(task);
   publish();
@@ -169,6 +175,7 @@ export function editSchedule({
     ...task,
     ...patch,
     revision: task.revision + 1,
+    updatedAt: new Date().toISOString(),
     session: changedTarget && patch.target ? resolveTarget(patch.target) : task.session,
     nextAt:
       changedTiming && patch.timing
@@ -237,7 +244,7 @@ function launch(task: StoredTask, delivery: ScheduleDelivery, signal: AbortSigna
         writeDelivery(task.id, delivery);
       })();
       publish();
-      await sendScheduledMessage(
+      delivery.reply = await sendScheduledMessage(
         session.sessionId,
         delivery.source === 'manual'
           ? `[自动化任务 · 手动运行] ${task.title}\n\n${task.prompt}`
@@ -251,6 +258,7 @@ function launch(task: StoredTask, delivery: ScheduleDelivery, signal: AbortSigna
           publish();
         },
       );
+      writeDelivery(task.id, delivery);
       if (delivery.status === 'pending') throw new Error('会话未接收任务消息');
     } catch (error) {
       if (!signal.aborted && delivery.status === 'pending') {
@@ -283,7 +291,7 @@ function dispatch(
     source,
     session: null,
     error: null,
-    prompt: task.prompt,
+    reply: null,
   };
   database().transaction(() => {
     writeTask(updated);

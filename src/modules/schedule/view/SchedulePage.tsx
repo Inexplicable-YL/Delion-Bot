@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowsUpDownIcon,
   CalendarDaysIcon,
   ChatBubbleLeftIcon,
   ChevronDownIcon,
@@ -23,6 +24,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '../../../ui/DropdownMenu';
 import { EmptyState } from '../../../ui/EmptyState';
@@ -31,7 +34,6 @@ import { SearchInput } from '../../../ui/SearchInput';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { Skeleton } from '../../../ui/Skeleton';
 import { showToast } from '../../../ui/Toast';
-import { useNow } from '../../../ui/use-now';
 import { agentClient, useChatDrafts, useSessions } from '../../chat/view';
 import type { ScheduleTask } from '../contract';
 import { scheduleClient, scheduleListQuery } from './client';
@@ -39,64 +41,80 @@ import { useScheduleDrafts } from './drafts';
 import { useSchedulePreferences } from './preferences';
 import { ScheduleCalendar } from './ScheduleCalendar';
 import { addDays, monthGridDays, monthLabel, startOfDay } from './schedule-calendar';
+import { scheduleColorStyle } from './schedule-color';
 import {
-  formatScheduleDate,
   formatTiming,
+  scheduleRunLabel,
+  scheduleSortLabels,
+  scheduleSorts,
   scheduleStatus,
+  sortTasks,
   taskStatusLabels,
+  type ScheduleSort,
 } from './schedule-format';
 import { ScheduleRecommendations } from './ScheduleRecommendations';
-import { ScheduleStatus } from './ScheduleStatus';
 import { ScheduleTaskDialog } from './ScheduleTaskDialog';
 
 const filters = ['enabled', 'paused', 'ended', 'all'] as const;
 const filterLabels = { all: '全部', ...taskStatusLabels };
 const layouts = ['list', 'calendar'] as const;
-const relative = new Intl.RelativeTimeFormat('zh-CN', { numeric: 'always' });
 const defaultPrompt = '请帮我创建一个自动化任务。先确认要执行什么、运行时间和发送到哪个对话。';
 
-function nextRunLabel(value: string, now: number) {
-  const minutes = Math.ceil((Date.parse(value) - now) / 60_000);
-  if (minutes <= 0) return '即将运行';
-  if (minutes < 60) return relative.format(minutes, 'minute');
-  if (minutes < 1440) return relative.format(Math.floor(minutes / 60), 'hour');
-  return relative.format(Math.floor(minutes / 1440), 'day');
-}
-
-function ScheduleRow({
-  task,
-  now,
-  onOpen,
+function SortMenu({
+  value,
+  onChange,
 }: {
-  task: ScheduleTask;
-  now: number;
-  onOpen: () => void;
+  value: ScheduleSort;
+  onChange: (value: ScheduleSort) => void;
 }) {
   return (
-    <li className="group flex min-h-row-comfy items-center gap-3 border-b border-line px-3 py-2 transition-colors duration-base last:border-0 hover:bg-hover">
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button aria-label={`排序：${scheduleSortLabels[value]}`} size="sm" variant="ghost">
+          <ArrowsUpDownIcon />
+          {scheduleSortLabels[value]}
+          <ChevronDownIcon />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuRadioGroup
+          onValueChange={(next) => onChange(next as ScheduleSort)}
+          value={value}
+        >
+          {scheduleSorts.map((option) => (
+            <DropdownMenuRadioItem key={option} value={option}>
+              {scheduleSortLabels[option]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function ScheduleRow({ task, onOpen }: { task: ScheduleTask; onOpen: () => void }) {
+  return (
+    <li className="group flex min-h-row-comfy items-center gap-3 border-b border-line px-3 py-3 transition-colors duration-base last:border-0 hover:bg-hover">
       <button
         className="flex min-w-0 flex-1 items-center gap-3 text-left"
         onClick={onOpen}
         title={task.title}
         type="button"
       >
-        <span className="flex size-control-md shrink-0 items-center justify-center rounded-chip bg-inset">
-          <ClockIcon aria-hidden className="size-5 text-ink-2" />
+        <span
+          className="flex size-control-md shrink-0 items-center justify-center rounded-chip"
+          style={scheduleColorStyle(task.color)}
+        >
+          <ClockIcon aria-hidden className="size-5" />
         </span>
-        <span className="grid min-w-0">
-          <span className="truncate text-ui-body text-ink">{task.title}</span>
-          <span className="truncate text-ui-subhead text-ink-2 tabular-nums">
-            {formatTiming(task.timing)}
-          </span>
-        </span>
+        <span className="truncate text-ui-body text-ink">{task.title}</span>
       </button>
-      {task.nextAt && (
-        <span className="hidden min-w-0 shrink-0 text-right text-ui-callout text-ink-2 tabular-nums md:grid">
-          <time dateTime={task.nextAt}>{formatScheduleDate(task.nextAt)}</time>
-          <span>{nextRunLabel(task.nextAt, now)}</span>
-        </span>
-      )}
-      <ScheduleStatus task={task} />
+      <span className="w-1/4 shrink-0 truncate text-ui-body text-ink-2 tabular-nums">
+        {scheduleRunLabel(task)}
+      </span>
+      <span className="hidden w-1/4 shrink-0 truncate text-ui-body text-ink-2 md:block">
+        {formatTiming(task.timing)}
+      </span>
     </li>
   );
 }
@@ -110,8 +128,8 @@ function ScheduleCatalog({
 }) {
   const catalog = useQuery(scheduleListQuery);
   const queryClient = useQueryClient();
-  const now = useNow(30_000);
   const layout = useSchedulePreferences((state) => state.layout);
+  const sort = useSchedulePreferences((state) => state.sort);
   const [filter, setFilter] = useState<(typeof filters)[number]>(initialTaskId ? 'all' : 'enabled');
   const [search, setSearch] = useState('');
   const [scrolled, setScrolled] = useState(false);
@@ -122,13 +140,16 @@ function ScheduleCatalog({
   const currentTasks = catalog.data ?? [];
   const openTask = currentTasks.find((task) => task.id === openId);
   const keyword = search.trim().toLowerCase();
-  const tasks = currentTasks.filter(
-    (task) =>
-      (filter === 'all' || scheduleStatus(task) === filter) &&
-      (!keyword ||
-        [task.title, task.prompt, task.session?.title, task.session?.sessionId].some((value) =>
-          value?.toLowerCase().includes(keyword),
-        )),
+  const tasks = sortTasks(
+    currentTasks.filter(
+      (task) =>
+        (filter === 'all' || scheduleStatus(task) === filter) &&
+        (!keyword ||
+          [task.title, task.prompt, task.session?.title, task.session?.sessionId].some((value) =>
+            value?.toLowerCase().includes(keyword),
+          )),
+    ),
+    sort,
   );
   const endedCount = currentTasks.filter(
     (task) => scheduleStatus(task) === 'ended' && !task.running,
@@ -262,6 +283,12 @@ function ScheduleCatalog({
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
+              {layout === 'list' && (
+                <SortMenu
+                  value={sort}
+                  onChange={(next) => useSchedulePreferences.setState({ sort: next })}
+                />
+              )}
               <SegmentedControl
                 aria-label="任务视图"
                 compact
@@ -375,14 +402,13 @@ function ScheduleCatalog({
           </>
         )}
         {catalog.isSuccess && layout === 'list' && tasks.length > 0 && (
-          <ul
-            aria-label="自动化任务列表"
-            className="overflow-hidden rounded-card bg-surface shadow-card"
-          >
-            {tasks.map((task) => (
-              <ScheduleRow key={task.id} task={task} now={now} onOpen={() => setOpenId(task.id)} />
-            ))}
-          </ul>
+          <div className="overflow-hidden rounded-card bg-surface shadow-card">
+            <ul aria-label="自动化任务列表">
+              {tasks.map((task) => (
+                <ScheduleRow key={task.id} task={task} onOpen={() => setOpenId(task.id)} />
+              ))}
+            </ul>
+          </div>
         )}
       </div>
       {openTask && (

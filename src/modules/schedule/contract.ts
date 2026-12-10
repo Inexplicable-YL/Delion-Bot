@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
+import { calendarEventColors } from '../todo/contract';
 
 const id = z.uuid();
 const projectId = id.nullable();
@@ -35,6 +36,7 @@ export const scheduleFieldsSchema = z.object({
   prompt: z.string().trim().min(1).max(20_000),
   timing: scheduleTimingSchema,
   target: scheduleTargetSchema,
+  color: z.enum(calendarEventColors).default('slate'),
 });
 
 const session = z.object({ sessionId: id, projectId, title: z.string() });
@@ -47,7 +49,7 @@ const delivery = z.object({
   source: z.enum(['manual', 'scheduled']),
   session: session.nullable(),
   error: z.string().nullable(),
-  prompt: z.string().optional(),
+  reply: z.string().nullable().optional(),
 });
 const task = scheduleFieldsSchema.extend({
   id,
@@ -57,6 +59,7 @@ const task = scheduleFieldsSchema.extend({
   session: session.nullable(),
   lastDelivery: delivery.nullable(),
   running: z.boolean(),
+  updatedAt: date.nullable(),
 });
 
 export type ScheduleFields = z.infer<typeof scheduleFieldsSchema>;
