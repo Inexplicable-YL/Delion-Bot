@@ -1,4 +1,5 @@
 import type { ScheduleTask } from '../contract';
+import { scheduleStatus, type ScheduleSort } from './schedule-format';
 
 export const weekDays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 
@@ -81,10 +82,23 @@ export function groupRunsByDay(
     if (current) current.push(entry);
     else grouped.set(key, [entry]);
   }
-  for (const dayRuns of grouped.values())
-    dayRuns.sort(
-      (a, b) =>
-        a.firstAt.localeCompare(b.firstAt) || a.task.title.localeCompare(b.task.title, 'zh-CN'),
-    );
   return grouped;
+}
+
+const statusOrder = { enabled: 0, paused: 1, ended: 2 };
+
+export function sortDayRuns(runs: readonly DayRun[], sort: ScheduleSort) {
+  const byStatus = (a: DayRun, b: DayRun) =>
+    statusOrder[scheduleStatus(a.task)] - statusOrder[scheduleStatus(b.task)];
+  const byTime = (a: DayRun, b: DayRun) => a.firstAt.localeCompare(b.firstAt);
+  const byTitle = (a: DayRun, b: DayRun) =>
+    a.task.title.localeCompare(b.task.title, 'zh-CN', { numeric: true });
+  const rest = (a: DayRun, b: DayRun) => byStatus(a, b) || byTime(a, b) || byTitle(a, b);
+  const compare: Record<ScheduleSort, (a: DayRun, b: DayRun) => number> = {
+    default: rest,
+    next: (a, b) => byTime(a, b) || rest(a, b),
+    updated: (a, b) => (b.task.updatedAt ?? '').localeCompare(a.task.updatedAt ?? '') || rest(a, b),
+    name: (a, b) => byTitle(a, b) || rest(a, b),
+  };
+  return [...runs].sort(compare[sort]);
 }

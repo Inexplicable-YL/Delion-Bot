@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { ScheduleFields } from '../../../../src/modules/schedule/contract';
+import { scheduleEditSchema, type ScheduleFields } from '../../../../src/modules/schedule/contract';
 import { scheduleSchema } from '../../../../src/modules/schedule/data/schema';
 import {
   createSchedule,
@@ -10,6 +10,7 @@ import {
   removeSchedule,
   runSchedule,
   scheduleHistory,
+  scheduleOccurrences,
   startSchedules,
 } from '../../../../src/modules/schedule/main/service';
 
@@ -71,7 +72,7 @@ beforeEach(() => {
     title: fields.title,
   }));
   chat.sendScheduledMessage.mockImplementation(
-    async (_id, _prompt, _signal, delivered: () => void) => {
+    async (_id, _request, _signal, delivered: () => void) => {
       delivered();
       return '已汇总今天的日程';
     },
@@ -97,6 +98,12 @@ it('重启后只补发最近一次，并在后续运行复用同一对话', asyn
     reply: '已汇总今天的日程',
   });
   expect(getSchedule(task.id).nextAt).toBe('2026-12-14T01:00:00.000Z');
+  expect(chat.sendScheduledMessage).toHaveBeenCalledWith(
+    first.session?.sessionId,
+    { title: fields.title, prompt: fields.prompt, manual: false },
+    expect.anything(),
+    expect.any(Function),
+  );
 
   vi.setSystemTime(new Date('2026-12-14T01:00:00Z'));
   await vi.advanceTimersByTimeAsync(1000);
@@ -107,6 +114,13 @@ it('重启后只补发最近一次，并在后续运行复用同一对话', asyn
     first.session?.sessionId,
     first.session?.sessionId,
   ]);
+});
+
+it('编辑任务时保留已保存的颜色', () => {
+  const task = createSchedule({ ...fields, color: 'blue' });
+  const patch = scheduleEditSchema.shape.patch.parse({ title: '新的名称' });
+  const edited = editSchedule({ id: task.id, revision: task.revision, patch });
+  expect(edited).toMatchObject({ title: '新的名称', color: 'blue' });
 });
 
 it('暂停保留记录，手动投递失败可见，删除清除记录', async () => {
@@ -131,4 +145,34 @@ it('暂停保留记录，手动投递失败可见，删除清除记录', async (
   ).toBe('2026-12-11T01:00:00.000Z');
   removeSchedule(task.id);
   expect(scheduleHistory({ id: task.id, offset: 0 }).items).toEqual([]);
+});
+
+it('日历给出暂停任务未来的运行时间，以及已结束任务的历史运行时间', async () => {
+  const once = createSchedule({
+    ...fields,
+    timing: {
+      frequency: 'once',
+      start: '2026-12-10T09:00',
+      timeZone: 'Asia/Shanghai',
+      interval: 1,
+      weekdays: [],
+      monthDay: 10,
+    },
+  });
+  const daily = createSchedule(fields);
+  editSchedule({ id: daily.id, revision: daily.revision, patch: { enabled: false } });
+  vi.setSystemTime(new Date('2026-12-10T02:00:00Z'));
+  stop = startSchedules();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(getSchedule(once.id).nextAt).toBeNull();
+  const runs = scheduleOccurrences({
+    from: '2026-12-01T00:00:00.000Z',
+    to: '2026-12-31T00:00:00.000Z',
+  });
+  expect(runs.filter(({ id }) => id === once.id).map(({ firstAt }) => firstAt)).toEqual([
+    '2026-12-10T01:00:00.000Z',
+  ]);
+  const paused = runs.filter(({ id }) => id === daily.id);
+  expect(paused.length).toBeGreaterThan(0);
+  expect(paused.every(({ firstAt }) => Date.parse(firstAt) >= Date.now())).toBe(true);
 });

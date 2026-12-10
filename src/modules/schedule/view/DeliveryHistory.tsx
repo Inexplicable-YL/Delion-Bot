@@ -48,7 +48,7 @@ export function LinkedScheduleChat({
   );
 }
 
-export function DeliveryHistory({ taskId }: { taskId: string }) {
+export function DeliveryHistory({ taskId, navigate }: { taskId: string; navigate: Navigate }) {
   const history = useInfiniteQuery({
     queryKey: ['schedule', 'history', taskId],
     queryFn: ({ pageParam }) => scheduleClient.history({ id: taskId, offset: pageParam }),
@@ -88,31 +88,43 @@ export function DeliveryHistory({ taskId }: { taskId: string }) {
             {items.map((item) => {
               const at = item.deliveredAt ?? item.scheduledAt;
               return (
-                <li className="grid min-w-0 gap-2 px-card-ui py-3" key={item.id}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <time className="text-ui-headline tabular-nums" dateTime={at}>
-                      {formatScheduleDate(at)}
-                    </time>
-                    <span
-                      className={cn(
-                        'text-ui-body',
-                        item.status === 'failed' ? 'text-danger' : 'text-ink-2',
-                      )}
-                    >
-                      {item.source === 'manual' ? '手动运行' : '按计划运行'} ·{' '}
-                      {deliveryStatusLabels[item.status]}
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="grid w-full min-w-0 cursor-pointer gap-2 px-card-ui py-3 text-left transition-colors duration-base hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-ink disabled:pointer-events-none"
+                    disabled={!item.session}
+                    onClick={() =>
+                      item.session &&
+                      navigate({
+                        page: 'chat',
+                        projectId: item.session.projectId,
+                        sessionId: item.session.sessionId,
+                      })
+                    }
+                  >
+                    <span className="flex flex-wrap items-center justify-between gap-2">
+                      <time className="text-ui-headline tabular-nums" dateTime={at}>
+                        {formatScheduleDate(at)}
+                      </time>
+                      <span
+                        className={cn(
+                          'text-ui-body',
+                          item.status === 'failed' ? 'text-danger' : 'text-ink-2',
+                        )}
+                      >
+                        {item.source === 'manual' ? '手动运行' : '按计划运行'} ·{' '}
+                        {deliveryStatusLabels[item.status]}
+                      </span>
                     </span>
-                  </div>
-                  {item.reply && (
-                    <p className="overflow-hidden whitespace-nowrap mask-r-from-80% text-ui-body text-ink">
-                      {item.reply}
-                    </p>
-                  )}
-                  {item.error && (
-                    <ErrorText className="wrap-anywhere" size="sm">
-                      {item.error}
-                    </ErrorText>
-                  )}
+                    {item.reply && (
+                      <span className="overflow-hidden whitespace-nowrap mask-r-from-80% text-ui-body text-ink">
+                        {item.reply}
+                      </span>
+                    )}
+                    {item.error && (
+                      <span className="wrap-anywhere text-ui-body text-danger">{item.error}</span>
+                    )}
+                  </button>
                 </li>
               );
             })}

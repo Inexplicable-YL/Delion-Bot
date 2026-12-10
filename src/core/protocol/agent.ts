@@ -21,6 +21,8 @@ export const chatCommentSchema = z.object({
     .optional(),
 });
 
+const chatScheduledSchema = z.object({ title: z.string().max(200), manual: z.boolean() });
+
 export const chatAskInputSchema = z
   .object({
     text: z.string().max(20000),
@@ -30,6 +32,7 @@ export const chatAskInputSchema = z
     sessions: z.array(z.object({ id: uuid, title: z.string().max(500) })).optional(),
     comments: z.array(chatCommentSchema),
     replaceLastUser: z.boolean().optional(),
+    scheduled: chatScheduledSchema.optional(),
   })
   .refine(
     ({ text, tokens }) => validChatTokenPositions(text, tokens),
@@ -120,6 +123,7 @@ export const chatMessageSchema = z.object({
   images: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
   attachments: z.array(z.object({ name: z.string() })).optional(),
   comments: z.array(chatCommentSchema).optional(),
+  scheduled: chatScheduledSchema.optional(),
   toolResults: z.array(agentToolResultSchema).optional(),
   parts: z
     .array(

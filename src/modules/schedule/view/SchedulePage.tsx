@@ -37,10 +37,10 @@ import { showToast } from '../../../ui/Toast';
 import { agentClient, useChatDrafts, useSessions } from '../../chat/view';
 import type { ScheduleTask } from '../contract';
 import { scheduleClient, scheduleListQuery } from './client';
-import { useScheduleDrafts } from './drafts';
+import { scheduleDraft, useScheduleDrafts } from './drafts';
 import { useSchedulePreferences } from './preferences';
 import { ScheduleCalendar } from './ScheduleCalendar';
-import { addDays, monthGridDays, monthLabel, startOfDay } from './schedule-calendar';
+import { addDays, dateKey, monthGridDays, monthLabel, startOfDay } from './schedule-calendar';
 import { scheduleColorStyle } from './schedule-color';
 import {
   formatTiming,
@@ -135,19 +135,34 @@ function ScheduleCatalog({
   const [scrolled, setScrolled] = useState(false);
   const [openId, setOpenId] = useState(initialTaskId);
   const [creating, setCreating] = useState(false);
+  const openCreate = (date?: Date) => {
+    if (date) {
+      const drafts = useScheduleDrafts.getState();
+      const draft = drafts.entries.create?.draft ?? scheduleDraft();
+      const day = dateKey(date);
+      drafts.put('create', {
+        draft: {
+          ...draft,
+          start: `${day}T${draft.start.slice(11)}`,
+          monthDay: Number(day.slice(8, 10)),
+        },
+      });
+    }
+    setCreating(true);
+  };
   const [confirmClear, setConfirmClear] = useState(false);
   const [month, setMonth] = useState(() => startOfDay(new Date()));
   const currentTasks = catalog.data ?? [];
   const openTask = currentTasks.find((task) => task.id === openId);
   const keyword = search.trim().toLowerCase();
+  const matches = (task: ScheduleTask) =>
+    !keyword ||
+    [task.title, task.prompt, task.session?.title, task.session?.sessionId].some((value) =>
+      value?.toLowerCase().includes(keyword),
+    );
   const tasks = sortTasks(
     currentTasks.filter(
-      (task) =>
-        (filter === 'all' || scheduleStatus(task) === filter) &&
-        (!keyword ||
-          [task.title, task.prompt, task.session?.title, task.session?.sessionId].some((value) =>
-            value?.toLowerCase().includes(keyword),
-          )),
+      (task) => matches(task) && (filter === 'all' || scheduleStatus(task) === filter),
     ),
     sort,
   );
@@ -219,7 +234,7 @@ function ScheduleCatalog({
               <div className="flex shrink-0 items-center">
                 <Button
                   className="rounded-r-none pr-2.5 active:scale-100"
-                  onClick={() => setCreating(true)}
+                  onClick={() => openCreate()}
                   variant="accent"
                 >
                   <PlusIcon />
@@ -244,7 +259,7 @@ function ScheduleCatalog({
                       <ChatBubbleLeftIcon />
                       在对话中创建
                     </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setCreating(true)}>
+                    <DropdownMenuItem onSelect={() => openCreate()}>
                       <PencilSquareIcon />
                       手动创建
                     </DropdownMenuItem>
@@ -262,7 +277,7 @@ function ScheduleCatalog({
               onChange={setFilter}
               aria-label="任务状态"
             />
-            <div className="flex items-center gap-1">
+            <div className="ml-auto flex items-center gap-1">
               {endedCount > 0 && filter !== 'enabled' && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -283,12 +298,10 @@ function ScheduleCatalog({
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
-              {layout === 'list' && (
-                <SortMenu
-                  value={sort}
-                  onChange={(next) => useSchedulePreferences.setState({ sort: next })}
-                />
-              )}
+              <SortMenu
+                value={sort}
+                onChange={(next) => useSchedulePreferences.setState({ sort: next })}
+              />
               <SegmentedControl
                 aria-label="任务视图"
                 compact
@@ -357,7 +370,9 @@ function ScheduleCatalog({
                   runs={runs.data ?? []}
                   tasks={tasks}
                   month={month}
+                  sort={sort}
                   onOpenTask={(task) => setOpenId(task.id)}
+                  onCreate={openCreate}
                 />
               )}
             </section>

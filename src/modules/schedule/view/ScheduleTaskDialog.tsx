@@ -169,7 +169,7 @@ export function ScheduleTaskDialog({
         <div className="flex min-h-0 flex-1 flex-col">
           {task && tab === 'history' ? (
             <div className="min-h-0 flex-1 overflow-y-auto px-card-ui py-4">
-              <DeliveryHistory taskId={task.id} />
+              <DeliveryHistory taskId={task.id} navigate={navigate} />
             </div>
           ) : (
             <ScheduleEditor

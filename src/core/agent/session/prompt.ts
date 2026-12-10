@@ -151,6 +151,7 @@ export function composePrompt(
         }
       : {}),
     ...(comments.length ? { comments } : {}),
+    ...(input.scheduled ? { scheduled: input.scheduled } : {}),
   };
   const prompt = [
     encodeMeta(meta),

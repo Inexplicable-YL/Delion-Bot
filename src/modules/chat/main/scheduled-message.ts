@@ -33,14 +33,20 @@ export function createScheduledChat(projectId: string | null, title: string) {
 
 export async function sendScheduledMessage(
   sessionId: string,
-  prompt: string,
+  request: { title: string; prompt: string; manual: boolean },
   signal: AbortSignal,
   onDelivered: () => void,
 ) {
   await preloadPi();
   const chat = await askSession(
     sessionId,
-    { text: prompt, attachments: [], context: [], comments: [] },
+    {
+      text: `[自动化任务${request.manual ? ' · 手动运行' : ''}] ${request.title}\n\n${request.prompt}`,
+      attachments: [],
+      context: [],
+      comments: [],
+      scheduled: { title: request.title, manual: request.manual },
+    },
     undefined,
     { signal, onDelivered },
   );

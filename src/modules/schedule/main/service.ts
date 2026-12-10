@@ -82,11 +82,11 @@ export function scheduleHistory({ id, offset }: { id: string; offset: number }) 
 export function scheduleOccurrences({ from, to }: { from: string; to: string }) {
   const start = new Date(from);
   const end = Date.parse(to);
+  const now = Date.now();
   const runs: { id: string; firstAt: string; lastAt: string }[] = [];
   for (const task of listSchedules()) {
-    if (!task.enabled || !task.nextAt) continue;
+    const floor = task.nextAt ? Date.parse(task.nextAt) : task.enabled ? null : now;
     const rule = scheduleRule(task.timing);
-    const nextAt = Date.parse(task.nextAt);
     for (
       const day = new Date(start.getFullYear(), start.getMonth(), start.getDate());
       day.getTime() < end;
@@ -94,9 +94,10 @@ export function scheduleOccurrences({ from, to }: { from: string; to: string }) 
     ) {
       const dayEnd = new Date(day);
       dayEnd.setDate(dayEnd.getDate() + 1);
-      const upcoming = rule.next(new Date(day.getTime() - 1))?.epochMilliseconds ?? null;
-      const first = upcoming === null ? nextAt : Math.max(upcoming, nextAt);
-      if (first < day.getTime() || first >= dayEnd.getTime()) continue;
+      const cursor = floor === null ? day.getTime() - 1 : Math.max(day.getTime() - 1, floor - 1);
+      const upcoming = rule.next(new Date(cursor))?.epochMilliseconds ?? null;
+      const first = upcoming ?? (task.nextAt ? floor : null);
+      if (first === null || first < day.getTime() || first >= dayEnd.getTime()) continue;
       const previous = rule.previous(dayEnd)?.epochMilliseconds ?? null;
       runs.push({
         id: task.id,
@@ -246,9 +247,7 @@ function launch(task: StoredTask, delivery: ScheduleDelivery, signal: AbortSigna
       publish();
       delivery.reply = await sendScheduledMessage(
         session.sessionId,
-        delivery.source === 'manual'
-          ? `[自动化任务 · 手动运行] ${task.title}\n\n${task.prompt}`
-          : `[自动化任务] ${task.title}\n\n${task.prompt}`,
+        { title: task.title, prompt: task.prompt, manual: delivery.source === 'manual' },
         signal,
         () => {
           if (signal.aborted) return;

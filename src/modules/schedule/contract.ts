@@ -31,12 +31,17 @@ export const scheduleTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.enum(['new', 'reused']), projectId }),
 ]);
 
-export const scheduleFieldsSchema = z.object({
+const colorSchema = z.enum(calendarEventColors);
+const scheduleFieldsBase = z.object({
   title: z.string().trim().min(1).max(200),
   prompt: z.string().trim().min(1).max(20_000),
   timing: scheduleTimingSchema,
   target: scheduleTargetSchema,
-  color: z.enum(calendarEventColors).default('slate'),
+  color: colorSchema,
+});
+
+export const scheduleFieldsSchema = scheduleFieldsBase.extend({
+  color: colorSchema.default('slate'),
 });
 
 const session = z.object({ sessionId: id, projectId, title: z.string() });
@@ -72,7 +77,7 @@ export type ScheduleTask = z.infer<typeof task>;
 export const scheduleEditSchema = z.object({
   id,
   revision: z.number().int(),
-  patch: scheduleFieldsSchema.partial().extend({ enabled: z.boolean().optional() }),
+  patch: scheduleFieldsBase.partial().extend({ enabled: z.boolean().optional() }),
 });
 
 export const scheduleContract = defineContract(

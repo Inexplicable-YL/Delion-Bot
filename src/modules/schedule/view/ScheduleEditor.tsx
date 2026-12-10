@@ -50,7 +50,7 @@ const intervals = {
   monthly: '个月',
 };
 
-function ColorSwatches({
+function ColorPicker({
   value,
   onChange,
 }: {
@@ -58,27 +58,47 @@ function ColorSwatches({
   onChange: (value: CalendarEventColor) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="标记颜色">
-      {schedulePalette.map(({ key, label }) => (
-        <button
-          aria-label={label}
-          aria-pressed={value === key}
-          className="grid size-control-xs place-items-center rounded-pill hover:bg-hover touch:size-control-lg"
-          key={key}
-          onClick={() => onChange(key)}
-          title={label}
-          type="button"
+    <div className="group/color relative shrink-0">
+      <button
+        aria-label="标记颜色"
+        className="grid size-control-xs place-items-center rounded-pill hover:bg-hover touch:size-control-lg"
+        title="标记颜色"
+        type="button"
+      >
+        <span
+          aria-hidden="true"
+          className="size-5 rounded-pill shadow-hairline"
+          style={{ backgroundColor: `var(--cal-${value}-text)` }}
+        />
+      </button>
+      <div className="absolute top-full right-0 z-popover hidden w-max pt-1 group-focus-within/color:flex group-hover/color:flex">
+        <div
+          className="flex items-center gap-1 rounded-control bg-surface p-1 shadow-raised"
+          role="group"
+          aria-label="标记颜色"
         >
-          <span
-            aria-hidden="true"
-            className={cn(
-              'size-5 rounded-pill shadow-hairline',
-              value === key && 'ring-2 ring-accent-ink ring-offset-2 ring-offset-surface',
-            )}
-            style={{ backgroundColor: `var(--cal-${key}-text)` }}
-          />
-        </button>
-      ))}
+          {schedulePalette.map(({ key, label }) => (
+            <button
+              aria-label={label}
+              aria-pressed={value === key}
+              className="grid size-control-xs place-items-center rounded-pill hover:bg-hover touch:size-control-lg"
+              key={key}
+              onClick={() => onChange(key)}
+              title={label}
+              type="button"
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'size-5 rounded-pill shadow-hairline',
+                  value === key && 'ring-2 ring-accent-ink ring-offset-2 ring-offset-surface',
+                )}
+                style={{ backgroundColor: `var(--cal-${key}-text)` }}
+              />
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -212,15 +232,19 @@ export function ScheduleEditor({
         className="grid min-h-0 min-w-0 gap-app-gap overflow-y-auto px-card-ui pt-4 pb-2"
       >
         <fieldset className="@container grid min-w-0 gap-app-gap" disabled={disabled}>
-          <Input
-            aria-label="任务名称"
-            value={draft.title}
-            maxLength={200}
-            required
-            size="lg"
-            placeholder="任务名称"
-            onChange={(event) => change({ title: event.currentTarget.value })}
-          />
+          <div className="flex min-w-0 items-center gap-2">
+            <Input
+              aria-label="任务名称"
+              className="min-w-0 flex-1"
+              value={draft.title}
+              maxLength={200}
+              required
+              size="lg"
+              placeholder="任务名称"
+              onChange={(event) => change({ title: event.currentTarget.value })}
+            />
+            <ColorPicker value={draft.color} onChange={(color) => change({ color })} />
+          </div>
           <Textarea
             aria-label="给 Agent 的指令"
             value={draft.prompt}
@@ -466,9 +490,6 @@ export function ScheduleEditor({
                     />
                   </RuleRow>
                 )}
-                <RuleRow title="标记颜色">
-                  <ColorSwatches value={draft.color} onChange={(color) => change({ color })} />
-                </RuleRow>
                 {draft.target === 'new' && (
                   <p className="py-2 text-ui-body text-ink-2">至少间隔一分钟创建运行对话。</p>
                 )}

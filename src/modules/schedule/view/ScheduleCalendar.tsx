@@ -1,9 +1,12 @@
 import { useState } from 'react';
+import { PlusIcon } from '@heroicons/react/24/outline';
 import { CountBadge } from '../../../ui/CountBadge';
+import { IconButton } from '../../../ui/IconButton';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/Popover';
 import { cn } from '../../../ui/cn';
 import type { ScheduleTask } from '../contract';
 import { scheduleColorStyle } from './schedule-color';
+import { scheduleStatus, taskStatusLabels, type ScheduleSort } from './schedule-format';
 import {
   dateKey,
   formatMonthDay,
@@ -11,6 +14,7 @@ import {
   groupRunsByDay,
   monthGridDays,
   runRangeLabel,
+  sortDayRuns,
   weekDays,
   type DayRun,
   type ScheduleRun,
@@ -18,18 +22,24 @@ import {
 
 function RunChip({ run, onOpen }: { run: DayRun; onOpen: (task: ScheduleTask) => void }) {
   const spread = run.firstAt !== run.lastAt;
+  const status = scheduleStatus(run.task);
+  const label = taskStatusLabels[status];
   return (
     <button
       type="button"
-      aria-label={`打开 ${run.task.title}，${runRangeLabel(run)}`}
-      className="flex min-h-control-xs w-full min-w-0 items-center gap-1.5 rounded-control px-2 text-left text-ui-caption hover:brightness-95 touch:min-h-control-lg"
+      aria-label={`打开 ${run.task.title}，${runRangeLabel(run)}，${label}`}
+      className={cn(
+        'flex min-h-control-xs w-full min-w-0 items-center gap-1.5 rounded-control px-2 text-left text-ui-caption hover:brightness-95 touch:min-h-control-lg',
+        status === 'paused' && 'border border-dashed border-line-strong bg-surface text-ink-2',
+        status === 'ended' && 'opacity-60',
+      )}
       onClick={() => onOpen(run.task)}
-      style={scheduleColorStyle(run.task.color)}
-      title={run.task.title}
+      style={status === 'paused' ? undefined : scheduleColorStyle(run.task.color)}
+      title={`${run.task.title} · ${label}`}
     >
       <span className="shrink-0 tabular-nums">{formatRunTime(run.firstAt)}</span>
       {spread && <span className="shrink-0">起</span>}
-      <span className="truncate">{run.task.title}</span>
+      <span className={cn('truncate', status === 'ended' && 'line-through')}>{run.task.title}</span>
     </button>
   );
 }
@@ -72,7 +82,7 @@ function DayEntries({
               >
                 <span className="truncate text-ui-body text-ink">{run.task.title}</span>
                 <span className="text-ui-caption text-ink-2 tabular-nums">
-                  {runRangeLabel(run)}
+                  {runRangeLabel(run)} · {taskStatusLabels[scheduleStatus(run.task)]}
                 </span>
               </button>
             </li>
@@ -87,12 +97,16 @@ export function ScheduleCalendar({
   runs,
   tasks,
   month,
+  sort,
   onOpenTask,
+  onCreate,
 }: {
   runs: readonly ScheduleRun[];
   tasks: readonly ScheduleTask[];
   month: Date;
+  sort: ScheduleSort;
   onOpenTask: (task: ScheduleTask) => void;
+  onCreate: (date: Date) => void;
 }) {
   const grouped = groupRunsByDay(runs, tasks);
   const days = monthGridDays(month);
@@ -110,13 +124,13 @@ export function ScheduleCalendar({
       <div className="grid grid-cols-7 overflow-hidden rounded-b-card">
         {days.map((date) => {
           const key = dateKey(date);
-          const dayRuns = grouped.get(key) ?? [];
+          const dayRuns = sortDayRuns(grouped.get(key) ?? [], sort);
           const currentMonth = date.getMonth() === month.getMonth();
           const today = key === todayKey;
           return (
             <div
               className={cn(
-                'flex min-h-calendar-day-compact min-w-0 flex-col border-b border-e border-line p-1 text-left @md:min-h-calendar-day @md:p-2 [&:nth-child(7n)]:border-e-0 [&:nth-last-child(-n+7)]:border-b-0',
+                'group relative flex min-h-calendar-day-compact min-w-0 flex-col border-b border-e border-line p-1 text-left @md:min-h-calendar-day @md:p-2 [&:nth-child(7n)]:border-e-0 [&:nth-last-child(-n+7)]:border-b-0',
                 !currentMonth && 'bg-page/60 text-ink-2',
               )}
               key={key}
@@ -132,6 +146,17 @@ export function ScheduleCalendar({
               >
                 {date.getDate()}
               </time>
+              {key >= todayKey && (
+                <IconButton
+                  aria-label={`在 ${formatMonthDay(date)} 创建任务`}
+                  className="absolute top-1 right-1 opacity-0 transition-opacity duration-base group-hover:opacity-100 focus-visible:opacity-100 @md:top-2 @md:right-2"
+                  onClick={() => onCreate(date)}
+                  size="sm"
+                  title={`在 ${formatMonthDay(date)} 创建任务`}
+                >
+                  <PlusIcon />
+                </IconButton>
+              )}
               {dayRuns.length > 0 && (
                 <>
                   <DayEntries compact date={date} runs={dayRuns} onOpen={onOpenTask} />
