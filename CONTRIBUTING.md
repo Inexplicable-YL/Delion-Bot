@@ -36,12 +36,12 @@
 
 ## 开发环境
 
-| 工具            | 版本                               | 何时需要                 |
-| --------------- | ---------------------------------- | ------------------------ |
-| Node.js         | `.node-version`                    | 总是                     |
-| pnpm            | `package.json` 的 `packageManager` | 总是                     |
-| Git for Windows | 不固定                             | Windows 上 Agent 的 Bash |
-| Go              | `go.mod` 声明 1.25，CI 固定 1.27.2 | 只在改动 `helper/` 时    |
+| 工具            | 版本                               | 何时需要                  |
+| --------------- | ---------------------------------- | ------------------------- |
+| Node.js         | `.node-version`                    | 总是                      |
+| pnpm            | `package.json` 的 `packageManager` | 总是                      |
+| Git for Windows | 不固定                             | Windows 上 Agent 的 Bash  |
+| Go              | `go.mod` 声明 1.25，CI 固定 1.27.2 | 构建沙箱、Go 检查、覆盖率 |
 
 CI 使用上述固定版本，本地推荐与 CI 一致。`package.json` 的 `engines` 声明兼容范围，`engineStrict` 拒绝范围之外的版本。
 
@@ -68,7 +68,7 @@ pnpm dev
 
 依赖安装会安装 Lefthook。已有工作区可运行 `pnpm hooks:install`。提交钩子对暂存文件运行快速 lint 和格式化，推送钩子运行 `pnpm typecheck`。
 
-在 Windows 上，Git for Windows 是运行前提而非可选项：Agent 的 Bash 工具依赖它（内置终端跟随系统 shell，不依赖它）。macOS 使用系统 `/bin/bash` 与本机 Git/SSH，无需安装 MinGit。Go 仅与 `helper/` 有关；远端 helper 的静态二进制已入库在 `vendor/delion-helper/`，日常开发不需要 Go。
+在 Windows 上，Agent 的 Bash 工具需要 Git for Windows。内置终端跟随系统 shell。macOS 使用系统 `/bin/bash` 与本机 Git/SSH。Go 用于构建 `scopedfs` 和远端 helper。远端 helper 的静态二进制存放在 `vendor/delion-helper/`。
 
 模型服务、搜索服务与邮箱凭据均在应用设置中配置。请勿提交 `.env`、个人数据、日志与本地工具。
 

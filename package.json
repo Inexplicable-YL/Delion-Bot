@@ -48,7 +48,7 @@
     "test": "vitest run --passWithNoTests",
     "test:unit": "vitest run --config vitest.unit.config.ts --passWithNoTests",
     "test:system": "vitest run --config vitest.system.config.ts --passWithNoTests",
-    "test:coverage": "vitest run --config vitest.unit.config.ts --coverage",
+    "test:coverage": "pnpm build:scopedfs && vitest run --config vitest.unit.config.ts --coverage",
     "test:remote": "vitest run --config vitest.remote.config.ts",
     "check": "pnpm format:check && pnpm check:docs && pnpm lint && pnpm lint:eslint && pnpm lint:go && pnpm check:names && pnpm check:deps && pnpm build && pnpm test",
     "postinstall": "install-electron && node scripts/fix-native-permissions.ts",
