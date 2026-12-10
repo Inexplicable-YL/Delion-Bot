@@ -11,6 +11,7 @@ allowBuilds:
   node-pty: true
   electron-winstaller: false
   esbuild: false
+  lefthook: true
   protobufjs: false
 minimumReleaseAgeExclude:
   - electron@44.10.1

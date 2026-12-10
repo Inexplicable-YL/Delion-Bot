@@ -66,6 +66,8 @@ pnpm dev
 
 `pnpm install` 的 `postinstall` 会下载 Electron 运行时，并在 macOS 上修正 `node-pty` 的 `spawn-helper` 可执行位。
 
+依赖安装会安装 Lefthook。已有工作区可运行 `pnpm hooks:install`。提交钩子对暂存文件运行快速 lint 和格式化，推送钩子运行 `pnpm typecheck`。
+
 在 Windows 上，Git for Windows 是运行前提而非可选项：Agent 的 Bash 工具依赖它（内置终端跟随系统 shell，不依赖它）。macOS 使用系统 `/bin/bash` 与本机 Git/SSH，无需安装 MinGit。Go 仅与 `helper/` 有关；远端 helper 的静态二进制已入库在 `vendor/delion-helper/`，日常开发不需要 Go。
 
 模型服务、搜索服务与邮箱凭据均在应用设置中配置。请勿提交 `.env`、个人数据、日志与本地工具。
@@ -74,10 +76,11 @@ pnpm dev
 
 ## 本地测试
 
-提交前应至少运行与改动相关的检查。完整检查如下：
+本地运行与改动相关的检查。需要复跑全量检查时，执行 `pnpm check`。
 
 ```sh
 pnpm format:check
+pnpm check:docs
 pnpm lint
 pnpm lint:eslint
 pnpm lint:go
@@ -87,7 +90,7 @@ pnpm build
 pnpm test
 ```
 
-这些命令依次组成 `pnpm check`。`pnpm lint` 使用 TypeScript 类型识别遗漏的 Promise 和错误的异步回调。`pnpm build` 包含六组 TypeScript 项目检查，也可单独执行 `pnpm typecheck`。`pnpm check:deps` 检查模块边界、依赖环和 lint 配置。`pnpm test:coverage` 生成覆盖率摘要。
+Windows CI 用 `pnpm test:coverage` 运行单测并执行覆盖率下限。各项检查的入口和基线更新方法见 [规则与检查入口](docs/CHECKS.md)。
 
 根据改动范围补充相应的冒烟或真机测试：
 
@@ -195,7 +198,7 @@ delion-bot/
 - 命名、缩进、注释密度与错误处理方式应与周围代码保持一致。请勿顺带修改相邻代码、重构没有问题的文件或统一格式。
 - 只修改必要内容。每一行改动都应对应正在解决的问题；因改动而不再使用的 import、变量与函数应一并清理。
 - TypeScript 与 JavaScript 不写注释，唯一例外是测试文件的 `@vitest-environment` 指令；不要用注释掩盖可能在边界情况下出错的代码，也不要内联关闭规则，应改代码或明确说出取舍。
-- 提交前运行 `pnpm check`，它包含类型、格式、lint、模块依赖、构建和测试检查。单独检查 Go 可运行 `pnpm lint:go`。
+- 提交前运行与改动相关的检查。单独检查 Go 可运行 `pnpm lint:go`。
 - 应区分已验证事实、待验证能力与产品设想。不得以占位结果宣称功能完成，也不得将模拟验证描述为实机验收。
 - 重要改动应同步更新 [CHANGELOG.md](CHANGELOG.md)；面向用户的变化应更新 [README.md](README.md)；架构与流程变化应更新 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 

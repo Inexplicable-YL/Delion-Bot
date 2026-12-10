@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   unit:
-    name: Unit tests (Windows)
+    name: Unit tests and coverage (Windows)
     runs-on: windows-2022
     timeout-minutes: 10
     defaults:
@@ -29,8 +29,8 @@ jobs:
           cache: true
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Unit tests
-        run: pnpm test:unit
+      - name: Unit tests and coverage floor
+        run: pnpm test:coverage
       - name: Environment facts
         if: failure()
         run: |

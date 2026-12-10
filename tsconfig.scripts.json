@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "lib": ["ES2023"], "types": ["node"] },
+  "compilerOptions": { "lib": ["ES2023"], "types": ["node"], "allowImportingTsExtensions": true },
   "include": ["scripts/**/*.ts", "src/app/main/modules.d.ts", "src/modules/workspace/contract.ts"]
 }

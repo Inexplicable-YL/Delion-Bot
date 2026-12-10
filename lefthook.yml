@@ -1,0 +1,19 @@
+pre-commit:
+  jobs:
+    - name: quick lint
+      glob: '*.{ts,tsx,cjs}'
+      exclude: ['vendor/**', 'experiments/**', '.agents/**', '.claude/**']
+      run: pnpm exec oxlint -c .oxlintrc.quick.json --deny-warnings --fix -- {staged_files}
+      stage_fixed: true
+    - name: format
+      glob: '*.{ts,tsx,cjs,json,md,css,yaml,yml,html}'
+      exclude: ['vendor/**', '.agents/skills/**', '.claude/skills/**']
+      run: pnpm exec prettier --write --ignore-unknown -- {staged_files}
+      stage_fixed: true
+    - name: whitespace
+      run: git diff --cached --check
+
+pre-push:
+  jobs:
+    - name: typecheck
+      run: pnpm typecheck

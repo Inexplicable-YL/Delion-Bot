@@ -274,7 +274,7 @@ Apple Silicon 则把校验后的官方 Node 解压到 `.tools/`，保留原目�
 | `pnpm test`                         | Vitest 单元测试（不含真机远程套件）                                |
 | `pnpm test:unit`                    | 只跑不依赖本机工具与特权的用例，CI 的快速门禁                      |
 | `pnpm test:system`                  | 只跑 `*.system.test.ts`：真实 git / tar / helper / 受限进程        |
-| `pnpm test:coverage`                | 单元测试 + 覆盖率摘要，只报告不设阈值                              |
+| `pnpm test:coverage`                | 单元测试和覆盖率下限，Windows CI 使用                              |
 | `pnpm smoke`                        | Electron 冒烟：SQLite、React 渲染、Pi runtime 与 preload 隔离      |
 | `pnpm smoke:runtime`                | 离线执行 Pi Bash/grep/find、真实 delion help 桥与平台工具定位      |
 | `pnpm smoke:desktop`                | 原生菜单、关闭/恢复、取消退出后终端仍存活                          |
@@ -290,8 +290,11 @@ Apple Silicon 则把校验后的官方 Node 解压到 `.tools/`，保留原目�
 
 ## 12. 提交前检查
 
+Lefthook 在提交时检查暂存内容，在推送前运行类型检查。根据改动选用下列命令，完整执行入口见 [规则与检查入口](CHECKS.md)。
+
 ```sh
 pnpm format:check
+pnpm check:docs
 pnpm lint
 pnpm lint:eslint
 pnpm lint:go

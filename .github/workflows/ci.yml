@@ -53,6 +53,7 @@ jobs:
               - 'vendor/bin/**'
               - '.github/workflows/quality.yml'
               - '.github/workflows/test.yml'
+              - 'lefthook.yml'
               - '.editorconfig'
               - '.oxlintrc*'
               - 'oxlint.config.*'
@@ -62,6 +63,7 @@ jobs:
               - 'eslint-suppressions.json'
               - 'skills-lock.json'
               - 'vitest*.config.*'
+              - 'vitest.shared.ts'
               - 'tsconfig*.json'
             common:
               - '.github/workflows/ci.yml'
