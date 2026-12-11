@@ -25,6 +25,7 @@ import {
   cacheHitRateText,
 } from '../../../../../src/modules/chat/view/composer/ChatComposer';
 import type { ComposerEditor } from '../../../../../src/modules/chat/view/composer/ComposerEditor';
+import { ChatTabSourceProvider } from '../../../../../src/modules/chat/view/ChatSource';
 import type { ChatDraftComment } from '../../../../../src/modules/chat/view/composer/drafts';
 import { setChatMediaPreview } from '../../../../../src/modules/chat/view/reply/media';
 
@@ -67,6 +68,7 @@ function Harness({
   busy = false,
   sidechat = false,
   hero = false,
+  newSession = false,
   initialValue = '',
   initialAttachments = [],
   initialComments = [],
@@ -76,6 +78,7 @@ function Harness({
   busy?: boolean;
   sidechat?: boolean;
   hero?: boolean;
+  newSession?: boolean;
   initialValue?: string;
   initialAttachments?: ChatMediaView[];
   initialComments?: ChatDraftComment[];
@@ -93,6 +96,7 @@ function Harness({
         busy={busy}
         sidechat={sidechat}
         hero={hero}
+        newSession={newSession}
         configured
         context={null}
         contextUsage={contextUsage}
@@ -152,15 +156,54 @@ it('按中文或英文查找会话命令，选中后写入带斜杠的中文命�
   queryClient.setQueryDefaults(['settings', 'commands'], { staleTime: Infinity });
   queryClient.setQueryData(['settings', 'commands'], []);
   await act(async () => root.render(<Harness contextUsage={usage()} />));
-  typeText('/perm');
-  const option = () => host.querySelector<HTMLElement>('[role="option"]')!;
-  expect(option().textContent).toBe('权限查看或切换权限模式');
-  act(() => option().click());
-  expect(host.querySelector('textarea')?.value).toBe('/权限 ');
-
-  typeText('/自动压');
+  typeText('/auto');
+  const option = () => document.querySelector<HTMLElement>('[role="listbox"] [role="option"]')!;
+  expect(option().textContent).toContain('自动压缩');
   act(() => option().click());
   expect(host.querySelector('textarea')?.value).toBe('/自动压缩 ');
+
+  typeText('/计');
+  act(() => option().click());
+  expect(host.querySelector('textarea')?.value).toBe('/计划 ');
+});
+
+it('从命令菜单打开连接器时无需发送', async () => {
+  queryClient.setQueryDefaults(['settings', 'commands'], { staleTime: Infinity });
+  queryClient.setQueryData(['settings', 'commands'], []);
+  const navigate = vi.fn(() => true);
+  const onSend = vi.fn();
+  await act(async () =>
+    root.render(
+      <ChatTabSourceProvider
+        source={{
+          navigate,
+          opensLink: () => false,
+          workbench: { open() {}, openDocument() {}, close() {} },
+        }}
+      >
+        <Harness contextUsage={usage()} newSession onSend={onSend} />
+      </ChatTabSourceProvider>,
+    ),
+  );
+  typeText('/conn');
+  act(() => document.querySelector<HTMLElement>('[role="listbox"] [role="option"]')!.click());
+  expect(navigate).toHaveBeenCalledWith({ page: 'connectors' });
+  expect(onSend).not.toHaveBeenCalled();
+  expect(host.querySelector('textarea')?.value).toBe('');
+});
+
+it('新会话只列出连接器管理、计划和自动压缩', async () => {
+  queryClient.setQueryDefaults(['settings', 'commands'], { staleTime: Infinity });
+  queryClient.setQueryData(
+    ['settings', 'commands'],
+    [{ id: 'custom', name: '摘要', prompt: '总结' }],
+  );
+  await act(async () => root.render(<Harness contextUsage={usage()} newSession />));
+  typeText('/');
+  const options = [...document.querySelectorAll('[aria-label="命令"] [role="option"]')];
+  expect(options).toHaveLength(3);
+  for (const [index, name] of ['连接器管理', '计划', '自动压缩'].entries())
+    expect(options[index]?.textContent).toContain(name);
 });
 
 it('斜杠菜单按类型分组，并把连接器和技能作为原生 token 插入', async () => {
@@ -187,13 +230,13 @@ it('斜杠菜单按类型分组，并把连接器和技能作为原生 token 插
   await act(async () => root.render(<Harness contextUsage={usage()} />));
 
   const labels = () =>
-    [...host.querySelectorAll('[role="listbox"] [role="group"]')].map((group) =>
+    [...document.querySelectorAll('[role="listbox"] [role="group"]')].map((group) =>
       group.getAttribute('aria-label'),
     );
-  const option = () => host.querySelector<HTMLElement>('[role="listbox"] [role="option"]')!;
+  const option = () => document.querySelector<HTMLElement>('[role="listbox"] [role="option"]')!;
   typeText('/');
   expect(labels()).toEqual(['命令', '连接器', '技能']);
-  expect(host.querySelectorAll('[aria-label="技能"] [role="option"]')).toHaveLength(1);
+  expect(document.querySelectorAll('[aria-label="技能"] [role="option"]')).toHaveLength(1);
 
   typeText('查看 /gm');
   expect(labels()).toEqual(['连接器']);

@@ -294,20 +294,15 @@ export const sessionPermissionLabels = {
 } satisfies Record<PermissionMode, string>;
 
 export const SESSION_COMMANDS = [
+  { name: 'new', label: '新建会话', description: '在当前项目中新建会话' },
+  { name: 'fork', label: '创建对话分支', description: '从最近一条回复创建分支' },
+  { name: 'connector', label: '连接器管理', description: '打开连接器页面', showInNewSession: true },
   {
     name: 'plan',
     label: '计划',
     description: '进入或退出计划模式',
+    showInNewSession: true,
     argument: { choices: [{ value: 'off', label: '关闭' }], placeholder: '需求', optional: true },
-  },
-  {
-    name: 'permission',
-    label: '权限',
-    description: '查看或切换权限模式',
-    argument: {
-      choices: Object.entries(sessionPermissionLabels).map(([value, label]) => ({ value, label })),
-      optional: true,
-    },
   },
   {
     name: 'compact',
@@ -319,13 +314,13 @@ export const SESSION_COMMANDS = [
     name: 'autocompact',
     label: '自动压缩',
     description: '查看或设置当前模型的自动压缩窗口',
+    showInNewSession: true,
     argument: {
       choices: [{ value: 'auto', label: '默认' }],
       placeholder: '窗口大小',
       optional: true,
     },
   },
-  { name: 'reload', label: '重载', description: '重新加载技能、扩展和项目指令' },
   {
     name: 'name',
     label: '重命名',
@@ -343,11 +338,12 @@ export const SESSION_COMMANDS = [
   label: string;
   description: string;
   argument?: SessionCommandArgument;
+  showInNewSession?: boolean;
 }[];
 
 export type SessionCommandName = (typeof SESSION_COMMANDS)[number]['name'];
 
-export type MainSessionCommand = Exclude<SessionCommandName, 'btw' | 'autocompact' | 'permission'>;
+export type MainSessionCommand = 'compact' | 'reload' | 'name' | 'plan';
 
 export function findSessionCommand(name: string) {
   return SESSION_COMMANDS.find((command) => command.name === name || command.label === name);

@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowPathIcon,
+  ArrowPathRoundedSquareIcon,
   ArrowsPointingInIcon,
   CalendarDaysIcon,
   ChatBubbleLeftEllipsisIcon,
@@ -15,7 +15,9 @@ import {
   LinkIcon,
   ListBulletIcon,
   PhotoIcon,
-  ShieldCheckIcon,
+  PlusIcon,
+  PuzzlePieceIcon,
+  ShareIcon,
   TagIcon,
 } from '@heroicons/react/24/outline';
 import { PlayIcon } from '@heroicons/react/24/solid';
@@ -60,7 +62,11 @@ import type {
   PermissionMode,
 } from '../../../../core/protocol/agent';
 import type { LlmProviderView } from '../../../../core/protocol/llm';
-import { SESSION_COMMANDS, type SessionCommandName } from '../../../../core/protocol/agent';
+import {
+  parseSessionCommand,
+  SESSION_COMMANDS,
+  type SessionCommandName,
+} from '../../../../core/protocol/agent';
 import {
   CHAT_ATTACHMENT_MAX,
   chatFileKindOfFile,
@@ -93,11 +99,12 @@ import { errorMessage } from '../../../../core/protocol/contract';
 const todoPrompt = '帮我查看还未完成的个人待办';
 
 const sessionCommandIcons: Record<SessionCommandName, typeof CommandLineIcon> = {
+  new: PlusIcon,
+  fork: ShareIcon,
+  connector: PuzzlePieceIcon,
   plan: ClipboardDocumentListIcon,
-  permission: ShieldCheckIcon,
   compact: ArrowsPointingInIcon,
-  autocompact: ArrowsPointingInIcon,
-  reload: ArrowPathIcon,
+  autocompact: ArrowPathRoundedSquareIcon,
   name: TagIcon,
   btw: ChatBubbleLeftEllipsisIcon,
 };
@@ -156,6 +163,7 @@ type MenuItem =
       value: string | ChatToken;
       icon: ReactNode;
       hint?: string;
+      command?: SessionCommandName;
     };
 
 function menuItemKey(item: MenuItem) {
@@ -250,6 +258,7 @@ export function ChatComposer({
   notice = null,
   onDismissNotice,
   hero = false,
+  newSession = false,
   context = null,
   projectId = null,
   onSelectProject,
@@ -299,8 +308,9 @@ export function ChatComposer({
   onRemoveAttachment: (id: string) => void;
   contextUsage?: ContextUsageView | null;
   hero?: boolean;
+  newSession?: boolean;
 }) {
-  const { LibraryPicker } = useChatTabSource();
+  const { LibraryPicker, navigate } = useChatTabSource();
   const editorRef = useRef<ComposerEditorHandle | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -449,7 +459,7 @@ export function ChatComposer({
   const commandItems: MenuItem[] =
     menu?.kind === 'command'
       ? [
-          ...(customCommands ?? [])
+          ...(newSession ? [] : (customCommands ?? []))
             .filter(({ name }) => name.includes(menu.query))
             .map(({ id, name, prompt }) => ({
               id,
@@ -460,7 +470,9 @@ export function ChatComposer({
             })),
           ...(sidechat || value.slice(0, menu.start).trim() ? [] : SESSION_COMMANDS)
             .filter(
-              ({ name, label }) => name.startsWith(menu.query) || label.startsWith(menu.query),
+              (command) =>
+                (!newSession || 'showInNewSession' in command) &&
+                (command.name.startsWith(menu.query) || command.label.startsWith(menu.query)),
             )
             .map(({ name, label, description }) => {
               const Icon = sessionCommandIcons[name];
@@ -470,6 +482,7 @@ export function ChatComposer({
                 value: `/${label} `,
                 icon: <Icon className="size-4 shrink-0 text-ink-2" />,
                 hint: description,
+                command: name,
               };
             }),
         ]
@@ -542,11 +555,15 @@ export function ChatComposer({
     if (!menu || !item) return;
     const caret = editorRef.current?.selectionStart() ?? value.length;
     const insert = 'value' in item ? item.value : `${item.session ? '#' : '@'}${item.title} `;
-    if (typeof insert === 'string') editorRef.current?.replaceRange(menu.start, caret, insert);
+    const opensConnectors = 'command' in item && item.command === 'connector';
+    if (opensConnectors) {
+      if (navigate({ page: 'connectors' })) editorRef.current?.replaceRange(menu.start, caret, '');
+    } else if (typeof insert === 'string')
+      editorRef.current?.replaceRange(menu.start, caret, insert);
     else editorRef.current?.replaceWithToken(menu.start, caret, insert);
     setMenu(null);
     setActiveItemKey(null);
-    editorRef.current?.focus();
+    if (!opensConnectors) editorRef.current?.focus();
   };
 
   const insertMention = () => {
@@ -650,7 +667,11 @@ export function ChatComposer({
     else onSend();
   };
 
-  const sendable = configured && !modelUnavailable && !projectSwitching && canSend;
+  const command = sidechat ? null : parseSessionCommand(value);
+  const sendsWithoutModel =
+    command?.name === 'new' || command?.name === 'fork' || command?.name === 'connector';
+  const sendable =
+    (sendsWithoutModel || (configured && !modelUnavailable)) && !projectSwitching && canSend;
   const stoppable = busy && (sidechat || !canSend);
 
   const selectSearchEntry = async (id: string | null) => {
@@ -852,7 +873,7 @@ export function ChatComposer({
           onDropHandled={() => setDragging(false)}
           onFiles={(files) => void addFiles(files)}
           onSend={() => {
-            if (canSend && !modelUnavailable) send();
+            if (canSend && (sendsWithoutModel || !modelUnavailable)) send();
           }}
           placeholderText={sidechat ? '顺便问一句…' : '有什么可以帮你？'}
           referenceOptions={referenceOptions}
@@ -914,7 +935,9 @@ export function ChatComposer({
             onSend={send}
             onStop={onStop}
             sendable={sendable}
-            sendTitle={modelUnavailable ? '这个会话的模型已停用，请先另选模型' : '发送'}
+            sendTitle={
+              modelUnavailable && !sendsWithoutModel ? '这个会话的模型已停用，请先另选模型' : '发送'
+            }
             size={embedded ? 'icon' : 'icon-lg'}
             stoppable={stoppable}
           />
@@ -922,10 +945,10 @@ export function ChatComposer({
         {menuOpen && (
           <PromptInputMenu
             activeIndex={activeIndex}
-            compact={menu?.kind === 'command'}
             groupStarts={menu?.kind === 'command' ? groupStarts : undefined}
             id={menuListId}
             itemCount={items.length}
+            onClose={() => menuApi.onKey('close')}
             side={hero ? 'bottom' : 'top'}
           >
             {visibleGroups.map((group, groupIndex) => {

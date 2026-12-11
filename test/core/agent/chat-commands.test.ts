@@ -17,7 +17,7 @@ it('rejects custom commands named after a session command, in any case', () => {
   );
   expect(() => saveChatCommand({ name: 'NaMe', prompt: '重命名对话' })).toThrow('内置命令');
   const saved = saveChatCommand({ name: '周报', prompt: '汇总本周' });
-  expect(() => saveChatCommand({ id: saved.id, name: 'reload', prompt: '汇总本周' })).toThrow(
+  expect(() => saveChatCommand({ id: saved.id, name: 'connector', prompt: '汇总本周' })).toThrow(
     '内置命令',
   );
   expect(listChatCommands().map((command) => command.name)).toEqual(['周报']);

@@ -128,6 +128,7 @@ function ChatComposerArea({
   files,
   sessionId,
   hero = false,
+  newSession,
   hideAgentActions = false,
   embedded = false,
   onSending,
@@ -138,6 +139,7 @@ function ChatComposerArea({
   files: ReferenceEntry[];
   sessionId: string;
   hero?: boolean;
+  newSession: boolean;
   hideAgentActions?: boolean;
   embedded?: boolean;
   onSending?: () => void;
@@ -211,6 +213,7 @@ function ChatComposerArea({
       )}
       <ChatComposer
         hero={hero}
+        newSession={newSession}
         sessionId={sessionId}
         embedded={embedded}
         hideAgentActions={hideAgentActions}
@@ -380,6 +383,7 @@ function ChatSessionView({
         files={files}
         sessionId={active}
         hero={hero}
+        newSession={!conversation}
         embedded={floating}
         hideAgentActions={Boolean(showProjectSetup)}
         onSending={floating && !conversation ? () => setFloatingMode('expanded') : undefined}

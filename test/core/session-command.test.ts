@@ -16,12 +16,14 @@ it('recognizes session commands and keeps multiline arguments', () => {
 });
 
 it('maps Chinese command names and choices to the existing session actions', () => {
-  expect(parseSessionCommand('/权限 自动批准')).toEqual({
-    name: 'permission',
-    args: 'auto-approval',
-  });
-  expect(parseSessionCommand('/权限 full')).toEqual({ name: 'permission', args: 'full' });
-  expect(parseSessionCommand('/permission 完全访问')).toEqual({ name: 'permission', args: 'full' });
+  for (const [label, name] of [
+    ['新建会话', 'new'],
+    ['创建对话分支', 'fork'],
+    ['连接器管理', 'connector'],
+  ]) {
+    expect(parseSessionCommand(`/${label}`)).toEqual({ name, args: '' });
+    expect(parseSessionCommand(`/${name}`)).toEqual({ name, args: '' });
+  }
   expect(parseSessionCommand('/plan 关闭')).toEqual({ name: 'plan', args: 'off' });
   expect(parseSessionCommand('/自动压缩 默认')).toEqual({ name: 'autocompact', args: 'auto' });
   expect(parseSessionCommand('/旁问 这个函数做什么？')).toEqual({

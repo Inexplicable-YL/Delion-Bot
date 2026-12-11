@@ -85,7 +85,7 @@ async function renderEditor(value: string, onChange = vi.fn(), tokens: ChatToken
 it('输入英文命令后将名称换成中文并保留参数和光标位置', async () => {
   const onChange = vi.fn();
   const view = await renderEditor('', onChange);
-  const input = '/permission full';
+  const input = '/autocompact 300k';
   act(() =>
     view.dispatch({
       changes: { from: 0, insert: input },
@@ -93,8 +93,8 @@ it('输入英文命令后将名称换成中文并保留参数和光标位置', a
       userEvent: 'input.paste',
     }),
   );
-  expect(onChange).toHaveBeenLastCalledWith('/权限 full', []);
-  expect(view.state.selection.main.head).toBe('/权限 full'.length);
+  expect(onChange).toHaveBeenLastCalledWith('/自动压缩 300k', []);
+  expect(view.state.selection.main.head).toBe('/自动压缩 300k'.length);
 });
 
 it('退格一次删除整个 @ 文件引用', async () => {

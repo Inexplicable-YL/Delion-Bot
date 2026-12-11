@@ -281,11 +281,16 @@ export async function runLocalSessionCommand(
   const entry = live.get(id);
   if (entry?.run || entry?.session.isCompacting) throw new Error('请等待当前运行结束');
   const sentAt = Date.now();
-  const command = findSessionCommand(name)!;
+  const command = findSessionCommand(name);
+  const label = command?.label ?? (name === 'permission' ? '权限' : '重载');
   const argument: SessionCommandArgument | undefined =
-    'argument' in command ? command.argument : undefined;
-  const displayedArgs = argument?.choices?.find(({ value }) => value === args)?.label ?? args;
-  const input = displayedArgs ? `/${command.label} ${displayedArgs}` : `/${command.label}`;
+    command && 'argument' in command ? command.argument : undefined;
+  const choices =
+    name === 'permission'
+      ? Object.entries(sessionPermissionLabels).map(([value, label]) => ({ value, label }))
+      : argument?.choices;
+  const displayedArgs = choices?.find(({ value }) => value === args)?.label ?? args;
+  const input = displayedArgs ? `/${label} ${displayedArgs}` : `/${label}`;
   let reply: string;
   try {
     if (name === 'autocompact') reply = await modelAutoCompactionReply(id, args);

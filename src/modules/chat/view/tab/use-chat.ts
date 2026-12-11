@@ -255,6 +255,37 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       return;
     }
     setError(null);
+    if (name === 'new' || name === 'connector' || name === 'fork') {
+      if (args) {
+        setError('这个命令无需参数');
+        return;
+      }
+      if (name !== 'fork') {
+        const opened =
+          name === 'new'
+            ? navigate({ page: 'chat', projectId: storedChat?.projectId ?? null })
+            : navigate({ page: 'connectors' });
+        if (opened) clearDraft(requested);
+        return;
+      }
+      const entryId = storedChat?.messages.findLast(
+        (message) => message.role === 'assistant' && message.content && message.entryId,
+      )?.entryId;
+      if (!entryId) {
+        setError('会话还没有可分支的回复');
+        return;
+      }
+      setPending((count) => count + 1);
+      try {
+        await fork(entryId);
+        if (useChatDrafts.getState().drafts[requested]?.prompt === text) clearDraft(requested);
+      } catch (e) {
+        setError(errorMessage(e));
+      } finally {
+        setPending((count) => Math.max(0, count - 1));
+      }
+      return;
+    }
     clearDraft(requested);
     if (name === 'btw') {
       if (!args) {
@@ -444,17 +475,10 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       );
   };
 
-  const fork = (entryId: string) => {
-    if (!window.delionBot) return;
-    void agentClient
-      .fork({ sessionId, entryId })
-      .then((forked) => {
-        useSessions.getState().putChat(forked.sessionId!, forked);
-        navigate({ page: 'chat', projectId: forked.projectId, sessionId: forked.sessionId! });
-      })
-      .catch((e: unknown) =>
-        showToast({ variant: 'error', title: '分支失败', description: errorMessage(e) }),
-      );
+  const fork = async (entryId: string) => {
+    const forked = await agentClient.fork({ sessionId, entryId });
+    useSessions.getState().putChat(forked.sessionId!, forked);
+    navigate({ page: 'chat', projectId: forked.projectId, sessionId: forked.sessionId! });
   };
 
   const refresh = () => {
@@ -485,7 +509,12 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       selectModel,
       selectEffort,
       selectPermissionMode,
-      fork,
+      fork: (entryId: string) => {
+        if (!window.delionBot) return;
+        void fork(entryId).catch((e: unknown) =>
+          showToast({ variant: 'error', title: '分支失败', description: errorMessage(e) }),
+        );
+      },
       refresh,
     },
   ] as const;

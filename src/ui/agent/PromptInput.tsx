@@ -11,9 +11,10 @@ import {
 } from '@heroicons/react/24/outline';
 import { Button } from '../Button';
 import { cn } from '../cn';
+import { Popover, PopoverAnchor, PopoverContent } from '../Popover';
 import { ContextIndicator, type ContextIndicatorUsage } from './ContextIndicator';
 
-const MENU_HEADING_UNITS = 5;
+const MENU_HEADING_UNITS = 6;
 const scrollRowIntoView = (node: HTMLLIElement | null) =>
   node?.scrollIntoView({ block: 'nearest' });
 
@@ -153,48 +154,56 @@ export function PromptInputSubmit({
 
 export function PromptInputMenu({
   activeIndex,
-  compact = false,
   itemCount,
   groupStarts = [],
+  onClose,
   side = 'top',
   children,
   ...props
 }: ComponentProps<'ul'> & {
   activeIndex: number;
-  compact?: boolean;
   itemCount: number;
   groupStarts?: number[];
+  onClose: () => void;
   side?: 'top' | 'bottom';
 }) {
   const headingOffset =
     groupStarts.filter((start) => start <= activeIndex).length * MENU_HEADING_UNITS;
+  const hasGroups = groupStarts.length > 0;
   return (
-    <ul
-      className={cn(
-        'absolute left-0 z-20 w-full min-w-56 overflow-auto rounded-card bg-surface p-1 shadow-raised @max-[260px]:min-w-0',
-        compact
-          ? 'max-h-80 pl-2 [--prompt-menu-row-height:var(--spacing-control-xs)] touch:[--prompt-menu-row-height:var(--spacing-control-lg)]'
-          : 'max-h-64 [--prompt-menu-row-height:var(--spacing-row-compact)]',
-        side === 'top' ? 'bottom-full mb-2' : 'top-full mt-2',
-      )}
-      role="listbox"
-      {...props}
-    >
-      <span
-        aria-hidden
-        className={cn(
-          'pointer-events-none absolute right-1 h-(--prompt-menu-row-height) rounded-chip bg-hover',
-          compact ? 'left-2' : 'left-1',
-        )}
-        style={{
-          top: `calc(var(--prompt-menu-row-height) * ${activeIndex} + var(--spacing) * ${headingOffset + 1})`,
-          opacity: activeIndex < itemCount ? 1 : 0,
-          transition:
-            'top 220ms cubic-bezier(0.23,1,0.32,1), height 220ms cubic-bezier(0.23,1,0.32,1), opacity 150ms ease',
-        }}
-      />
-      {children}
-    </ul>
+    <Popover open onOpenChange={(open) => !open && onClose()}>
+      <PopoverAnchor aria-hidden="true" className="pointer-events-none absolute inset-0" />
+      <PopoverContent
+        align="start"
+        asChild
+        className="relative max-h-[min(calc(var(--spacing)*64),var(--radix-popover-content-available-height))] w-(--radix-popover-trigger-width) min-w-0 animate-none bg-surface! shadow-raised! backdrop-blur-none [--prompt-menu-row-height:var(--spacing-row-compact)] touch:[--prompt-menu-row-height:var(--spacing-control-lg)]"
+        collisionPadding={12}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        onInteractOutside={(event) => event.preventDefault()}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        side={side}
+        sideOffset={8}
+        style={
+          hasGroups
+            ? { scrollPaddingTop: `calc(var(--spacing) * ${MENU_HEADING_UNITS})` }
+            : undefined
+        }
+      >
+        <ul role="listbox" {...props}>
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-x-1 h-(--prompt-menu-row-height) rounded-chip bg-hover"
+            style={{
+              top: `calc(var(--prompt-menu-row-height) * ${activeIndex} + var(--spacing) * ${headingOffset + 1})`,
+              opacity: activeIndex < itemCount ? 1 : 0,
+              transition:
+                'top 220ms cubic-bezier(0.23,1,0.32,1), height 220ms cubic-bezier(0.23,1,0.32,1), opacity 150ms ease',
+            }}
+          />
+          {children}
+        </ul>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -203,10 +212,14 @@ export function PromptInputMenuGroup({ label, children }: { label: string; child
     <li role="group" aria-label={label}>
       <div
         aria-hidden
-        className="flex items-center px-2 text-ui-subhead text-ink-2"
+        className="sticky top-0 z-sticky -mx-1 bg-surface [container-type:scroll-state]"
         style={{ height: `calc(var(--spacing) * ${MENU_HEADING_UNITS})` }}
       >
-        {label}
+        <div className="flex h-full items-center px-3 text-ui-callout text-ink-2">
+          {label}
+          <span className="pointer-events-none absolute inset-x-0 -top-1 h-1 bg-surface opacity-0 [@container_scroll-state(stuck:_top)]:opacity-100" />
+          <span className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-line opacity-0 [@container_scroll-state(stuck:_top)]:opacity-100" />
+        </div>
       </div>
       <ul role="presentation">{children}</ul>
     </li>
