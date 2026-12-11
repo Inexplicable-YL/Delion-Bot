@@ -11,6 +11,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { Button } from '../Button';
 import { cn } from '../cn';
+import { ContextIndicator, type ContextIndicatorUsage } from './ContextIndicator';
 
 const MENU_ROW_UNITS = 9;
 const MENU_SEPARATOR_UNITS = 3;
@@ -105,6 +106,7 @@ export function PromptInputTrigger({ className, ...props }: ComponentProps<'butt
 }
 
 export function PromptInputSubmit({
+  contextUsage,
   stoppable,
   sendable,
   sendTitle,
@@ -112,6 +114,7 @@ export function PromptInputSubmit({
   onSend,
   onStop,
 }: {
+  contextUsage?: { usage: ContextIndicatorUsage; cacheHitRate: string };
   stoppable: boolean;
   sendable: boolean;
   sendTitle: string;
@@ -119,21 +122,33 @@ export function PromptInputSubmit({
   onSend: () => void;
   onStop: () => void;
 }) {
-  return stoppable ? (
-    <Button aria-label="停止执行" onClick={onStop} title="停止执行" size={size}>
-      <Square />
-    </Button>
-  ) : (
+  const label = stoppable ? '停止执行' : '发送';
+  const Icon = stoppable ? Square : ArrowUp;
+  const disabled = !stoppable && !sendable;
+  const title = stoppable ? label : sendTitle;
+  const renderButton = (ring?: ReactNode) => (
     <Button
-      aria-label="发送"
-      disabled={!sendable}
-      onClick={onSend}
-      title={sendTitle}
+      aria-label={label}
+      className={ring ? 'relative' : undefined}
+      disabled={disabled}
+      onClick={stoppable ? onStop : onSend}
+      title={ring ? undefined : title}
       size={size}
-      variant={sendable ? 'accent' : 'secondary'}
+      variant={stoppable ? 'default' : sendable ? 'accent' : 'secondary'}
     >
-      <ArrowUp />
+      <Icon />
+      {ring}
     </Button>
+  );
+  return contextUsage ? (
+    <ContextIndicator
+      {...contextUsage}
+      disabled={disabled}
+      disabledReason={disabled && title !== label ? title : undefined}
+      renderButton={renderButton}
+    />
+  ) : (
+    renderButton()
   );
 }
 

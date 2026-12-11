@@ -1,13 +1,16 @@
 'use client';
 
-import { Popover, PopoverContent, PopoverTrigger } from '../Popover';
+import type { ReactNode } from 'react';
 import { ProgressRing } from '../ProgressRing';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip';
 
 export type ContextIndicatorUsage = {
   tokens: number | null;
   estimated?: boolean;
   contextWindow: number;
   percent: number | null;
+  ttftMs?: number;
+  tokensPerSecond?: number;
 };
 
 function formatTokens(tokens: number): string {
@@ -24,29 +27,53 @@ function usageTone(percent: number | null): 'ink' | 'orange' | 'red' {
 export function ContextIndicator({
   usage,
   cacheHitRate,
+  disabled,
+  disabledReason,
+  renderButton,
 }: {
   usage: ContextIndicatorUsage;
   cacheHitRate: string;
+  disabled: boolean;
+  disabledReason?: string;
+  renderButton: (ring: ReactNode) => ReactNode;
 }) {
   const tone = usageTone(usage.percent);
   const color =
     tone === 'red' ? 'var(--danger)' : tone === 'orange' ? 'var(--warning)' : 'var(--ink-2)';
+  const metrics = [{ label: '缓存命中率', value: cacheHitRate }];
+  const { ttftMs } = usage;
+  if (ttftMs !== undefined) {
+    const value = ttftMs < 1000 ? `${ttftMs} ms` : `${(ttftMs / 1000).toFixed(2)} s`;
+    metrics.push({ label: 'TTFT', value });
+  }
+  if (usage.tokensPerSecond !== undefined)
+    metrics.push({ label: '生成速度', value: `${usage.tokensPerSecond.toFixed(1)} token/s` });
+  const button = renderButton(
+    <ProgressRing
+      color={tone === 'ink' ? 'currentColor' : color}
+      progress={(usage.percent ?? 0) / 100}
+    />,
+  );
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          aria-label="上下文占用"
-          className="flex size-7 shrink-0 items-center justify-center rounded-control transition-colors duration-base hover:bg-hover"
-          title="上下文占用"
-          type="button"
-        >
-          <ProgressRing progress={(usage.percent ?? 0) / 100} size={18} tone={tone} />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
+    <Tooltip>
+      <TooltipTrigger asChild>
+        {disabled ? (
+          <span
+            aria-label="上下文占用"
+            className="inline-flex shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
+            role="group"
+            tabIndex={0}
+          >
+            {button}
+          </span>
+        ) : (
+          button
+        )}
+      </TooltipTrigger>
+      <TooltipContent
         align="center"
-        aria-label="上下文占用"
-        className="w-60 px-3 py-2.5"
+        className="w-60 max-w-(--radix-tooltip-content-available-width) px-3 py-2.5"
+        collisionPadding={12}
         side="top"
       >
         <div className="flex items-baseline justify-between gap-3">
@@ -69,11 +96,14 @@ export function ContextIndicator({
             }}
           />
         </div>
-        <div className="mt-2 flex items-baseline justify-between gap-3">
-          <span className="text-ui-body text-ink-2">缓存命中率</span>
-          <span className="text-ui-subhead tabular-nums text-ink-2">{cacheHitRate}</span>
-        </div>
-      </PopoverContent>
-    </Popover>
+        {metrics.map(({ label, value }) => (
+          <div key={label} className="mt-2 flex items-baseline justify-between gap-3">
+            <span className="text-ui-body text-ink-2">{label}</span>
+            <span className="text-ui-subhead tabular-nums text-ink-2">{value}</span>
+          </div>
+        ))}
+        {disabledReason && <p className="mt-2 text-ink-2">{disabledReason}</p>}
+      </TooltipContent>
+    </Tooltip>
   );
 }

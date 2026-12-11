@@ -1,52 +1,30 @@
-export function ProgressRing({
-  progress,
-  tone = 'orange',
-  children,
-  size = 28,
-}: {
-  progress: number;
-  tone?: 'orange' | 'green' | 'red' | 'accent' | 'ink';
-  children?: React.ReactNode;
-  size?: number;
-}) {
+export function ProgressRing({ progress, color }: { progress: number; color: string }) {
   const stroke = 2;
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const tones = {
-    orange: 'var(--warning)',
-    green: 'var(--success)',
-    red: 'var(--danger)',
-    accent: 'var(--accent)',
-    ink: 'var(--ink-2)',
-  };
+  const radius = `calc(50% - ${stroke / 2}px)`;
   return (
-    <span
-      className="relative inline-flex items-center justify-center"
-      style={{ width: `${size / 16}rem`, height: `${size / 16}rem` }}
-    >
-      <svg className="-rotate-90 absolute inset-0 size-full" viewBox={`0 0 ${size} ${size}`}>
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke="var(--line)"
-          strokeWidth={stroke}
-        />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke={tones[tone]}
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - Math.min(1, Math.max(0, progress)))}
-          style={{ transition: 'stroke-dashoffset 400ms cubic-bezier(0.23,1,0.32,1)' }}
-        />
-      </svg>
-      <span className="relative text-ui-subhead tabular-nums">{children}</span>
-    </span>
+    <svg aria-hidden="true" className="pointer-events-none absolute inset-0 size-full -rotate-90">
+      <circle
+        cx="50%"
+        cy="50%"
+        r={radius}
+        fill="none"
+        stroke="currentColor"
+        opacity={0.25}
+        strokeWidth={stroke}
+      />
+      <circle
+        cx="50%"
+        cy="50%"
+        r={radius}
+        fill="none"
+        pathLength={1}
+        stroke={color}
+        strokeWidth={stroke}
+        strokeLinecap="round"
+        strokeDasharray={1}
+        strokeDashoffset={1 - Math.min(1, Math.max(0, progress))}
+        style={{ transition: 'stroke-dashoffset 400ms cubic-bezier(0.23,1,0.32,1)' }}
+      />
+    </svg>
   );
 }

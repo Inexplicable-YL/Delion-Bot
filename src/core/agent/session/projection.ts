@@ -389,7 +389,9 @@ export function withoutToolImages(message: ChatMessage): ChatMessage {
 }
 
 export function usageOf(entry: Live | undefined): ContextUsageView | null {
-  return entry ? contextUsageView(entry.session.getSessionStats(), entry.compactedTokens) : null;
+  if (!entry) return null;
+  const usage = contextUsageView(entry.session.getSessionStats(), entry.compactedTokens);
+  return usage && { ...usage, ...entry.generationMetrics };
 }
 
 export function contextUsageView(

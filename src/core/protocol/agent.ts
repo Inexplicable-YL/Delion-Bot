@@ -112,6 +112,8 @@ export const contextUsageViewSchema = z.object({
   estimated: z.boolean().optional(),
   inputTokens: z.number().optional(),
   cachedTokens: z.number().optional(),
+  ttftMs: z.number().nonnegative().optional(),
+  tokensPerSecond: z.number().positive().optional(),
 });
 
 export const chatMessageSchema = z.object({

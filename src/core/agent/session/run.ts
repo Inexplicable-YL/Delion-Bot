@@ -300,6 +300,21 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
     }
     case 'message_update': {
       const update = event.assistantMessageEvent;
+      if (
+        (update.type === 'text_delta' ||
+          update.type === 'thinking_delta' ||
+          update.type === 'toolcall_delta') &&
+        update.delta.length > 0
+      ) {
+        const now = performance.now();
+        if (entry.outputTiming) entry.outputTiming.lastDeltaAt = now;
+        else
+          entry.outputTiming = {
+            ttftMs: Math.max(0, Date.now() - update.partial.timestamp),
+            firstDeltaAt: now,
+            lastDeltaAt: now,
+          };
+      }
       const times = liveThinking.get(id);
       if (times && update.type === 'thinking_start')
         times.set(thinkingKey(update.partial.timestamp, update.contentIndex), {
@@ -333,6 +348,22 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
       break;
     }
     case 'message_end':
+      if (event.message.role === 'assistant') {
+        const { usage, stopReason } = event.message;
+        const { outputTiming } = entry;
+        delete entry.outputTiming;
+        delete entry.generationMetrics;
+        if (outputTiming && stopReason !== 'error' && stopReason !== 'aborted') {
+          const generationMs = outputTiming.lastDeltaAt - outputTiming.firstDeltaAt;
+          entry.generationMetrics = {
+            ttftMs: outputTiming.ttftMs,
+            ...(usage.output > 1 &&
+              generationMs > 0 && {
+                tokensPerSecond: ((usage.output - 1) * 1000) / generationMs,
+              }),
+          };
+        }
+      }
       if (event.message.role === 'custom' && event.message.customType === TASK_NOTICE) {
         const details = event.message.details as TaskNoticeDetails;
         markTaskNotified(id, details);

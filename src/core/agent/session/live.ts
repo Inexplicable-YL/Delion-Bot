@@ -1,7 +1,12 @@
 import { existsSync } from 'node:fs';
 import type { AgentSession, SessionEntry } from '@earendil-works/pi-coding-agent';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
-import type { AgentToolResult, ChatAskInput, WorkspaceChat } from '../../protocol/agent';
+import type {
+  AgentToolResult,
+  ChatAskInput,
+  ContextUsageView,
+  WorkspaceChat,
+} from '../../protocol/agent';
 import type { TaskNotice } from '../tasks';
 import { requirePiSync, row } from './store';
 import { sessionTurnRecords, type TurnRecord } from './turns';
@@ -15,6 +20,8 @@ export interface Live {
   stale?: boolean;
   compactedTokens?: number;
   extraCompacting?: boolean;
+  outputTiming?: { ttftMs: number; firstDeltaAt: number; lastDeltaAt: number };
+  generationMetrics?: Pick<ContextUsageView, 'ttftMs' | 'tokensPerSecond'>;
 }
 
 export interface Run {

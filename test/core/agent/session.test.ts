@@ -10,7 +10,11 @@ import {
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import type {
+  AgentSession,
+  AgentSessionEvent,
+  ToolDefinition,
+} from '@earendil-works/pi-coding-agent';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { StoredLlmProvider } from '../../../src/core/agent/llm-config';
 
@@ -22,6 +26,11 @@ const state = vi.hoisted(() => ({
   messages: [] as AgentMessage[],
   prompts: [] as string[],
   onPrompt: null as (() => void | Promise<void>) | null,
+  listeners: new Set<(event: AgentSessionEvent) => void>(),
+  sessionStats: null as Pick<
+    ReturnType<AgentSession['getSessionStats']>,
+    'contextUsage' | 'tokens'
+  > | null,
   tools: [] as ToolDefinition[],
   opened: 0,
   disposed: 0,
@@ -67,7 +76,11 @@ vi.mock('../../../src/core/agent/pi', () => ({
       },
       setThinkingLevel: () => {},
       opened: ++state.opened,
-      subscribe: () => () => {},
+      subscribe: (listener: (event: AgentSessionEvent) => void) => {
+        state.listeners.add(listener);
+        return () => state.listeners.delete(listener);
+      },
+      state: { streamingMessage: null },
       get messages() {
         return state.messages;
       },
@@ -86,7 +99,7 @@ vi.mock('../../../src/core/agent/pi', () => ({
       get isCompacting() {
         return state.compacting;
       },
-      getSessionStats: () => ({ contextUsage: null }),
+      getSessionStats: () => state.sessionStats ?? { contextUsage: null },
       getContextUsage: () => ({ tokens: state.contextTokens, contextWindow: 1_000_000 }),
       dispose: () => {
         state.disposed++;
@@ -170,6 +183,8 @@ beforeEach(() => {
   state.messages = [];
   state.prompts = [];
   state.onPrompt = null;
+  state.listeners.clear();
+  state.sessionStats = null;
   state.opened = 0;
   state.disposed = 0;
   state.compacting = false;
@@ -1071,6 +1086,68 @@ describe('上下文用量', () => {
     const actual = contextUsageView(stats(50_000) as never, 30_000);
     expect(actual).toMatchObject({ tokens: 50_000, percent: 25 });
     expect(actual?.estimated).toBeUndefined();
+  });
+
+  it('生成速度只用首末输出之间的时间，未测量的响应省略指标', async () => {
+    state.configured = true;
+    state.sessionStats = stats(10_000);
+    const { sessionId } = await newSession(null);
+    const send = () =>
+      askSession(sessionId!, { text: '你好', attachments: [], context: [], comments: [] });
+    const emit = (event: AgentSessionEvent) => {
+      for (const listener of state.listeners) listener(event);
+    };
+    const message = {
+      role: 'assistant',
+      api: 'openai-completions',
+      provider: 'openai',
+      model: 'm',
+      content: [{ type: 'text', text: '你好' }],
+      stopReason: 'stop',
+      timestamp: 1000,
+      durationMs: 15_000,
+      usage: {
+        input: 10,
+        output: 32,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: 42,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+    } satisfies Extract<AgentMessage, { role: 'assistant' }>;
+    const finish = () => {
+      state.messages.push(message);
+      emit({ type: 'message_end', message });
+    };
+    state.onPrompt = () => {
+      const now = vi.spyOn(Date, 'now').mockReturnValue(1500);
+      const monotonicNow = vi.spyOn(performance, 'now');
+      for (const [time, delta] of [
+        [1500, ''],
+        [1750, '思考'],
+        [2000, '更多'],
+      ] as const) {
+        now.mockReturnValue(time);
+        monotonicNow.mockReturnValue(time);
+        emit({
+          type: 'message_update',
+          message,
+          assistantMessageEvent: {
+            type: 'thinking_delta',
+            contentIndex: 0,
+            delta,
+            partial: message,
+          },
+        });
+      }
+      now.mockRestore();
+      monotonicNow.mockRestore();
+      finish();
+    };
+    expect((await send()).contextUsage).toMatchObject({ ttftMs: 750, tokensPerSecond: 124 });
+
+    state.onPrompt = finish;
+    expect((await send()).contextUsage).toEqual(stats(10_000).contextUsage);
   });
 });
 

@@ -42,7 +42,6 @@ import {
   composerCardText,
 } from '../../../../ui/agent/ComposerCard';
 import { FileThumbnail } from '../../../document/view';
-import { ContextIndicator } from '../../../../ui/agent/ContextIndicator';
 import {
   PromptInput,
   PromptInputAttachments,
@@ -318,11 +317,7 @@ export function ChatComposer({
   const hasMedia =
     images.length > 0 || attachments.length > 0 || loading.length > 0 || comments.length > 0;
   const expanded = hasMedia || (value.length > 0 && (wrapped || value.includes('\n')));
-  const permissionOnRight = !expanded && Boolean(permissionMode && onPermissionMode && !sidechat);
   const inlineHint = sidechat ? null : commandArgumentHint(value);
-  const contextIndicator = configured && contextUsage && (
-    <ContextIndicator cacheHitRate={cacheHitRateText(contextUsage)} usage={contextUsage} />
-  );
   const [menu, setMenu] = useState<MenuState>(null);
   const [index, setIndex] = useState(0);
   const menuListId = `${useId()}-list`;
@@ -847,7 +842,6 @@ export function ChatComposer({
           onSelectSearch={sidechat ? undefined : (id) => void selectSearchEntry(id)}
           permissionMode={permissionMode}
         />
-        {permissionOnRight && contextIndicator}
         {permissionMode && onPermissionMode && !sidechat && (
           <ChatPermissionPicker
             mode={permissionMode}
@@ -857,7 +851,6 @@ export function ChatComposer({
           />
         )}
         <PromptInputToolbar className="ml-auto min-w-0 shrink-0 justify-end">
-          {!permissionOnRight && contextIndicator}
           {configured && !sidechat && (
             <ChatModelPicker
               effort={effort}
@@ -872,6 +865,11 @@ export function ChatComposer({
             />
           )}
           <PromptInputSubmit
+            contextUsage={
+              configured && contextUsage
+                ? { usage: contextUsage, cacheHitRate: cacheHitRateText(contextUsage) }
+                : undefined
+            }
             onSend={send}
             onStop={onStop}
             sendable={sendable}

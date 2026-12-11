@@ -1905,6 +1905,14 @@
         },
         "cachedTokens": {
           "type": "number"
+        },
+        "ttftMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "tokensPerSecond": {
+          "type": "number",
+          "exclusiveMinimum": 0
         }
       },
       "required": [
