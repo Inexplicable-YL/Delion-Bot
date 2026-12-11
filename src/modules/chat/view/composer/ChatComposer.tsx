@@ -651,7 +651,13 @@ export function ChatComposer({
     </>
   );
   const composer = (
-    <div className={cn('relative', previewed && 'mt-13 w-full max-w-138 shrink-0 text-ink')}>
+    <div
+      className={cn(
+        'relative',
+        hero && 'z-raised',
+        previewed && 'mt-13 w-full max-w-138 shrink-0 text-ink',
+      )}
+    >
       {embedded ? (
         <>
           {(queued.length > 0 || hasNotice) && <div className="pt-1">{extras}</div>}
