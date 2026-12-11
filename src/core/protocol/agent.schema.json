@@ -320,6 +320,22 @@
                 "replaceLastUser": {
                   "type": "boolean"
                 },
+                "scheduled": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "manual": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "manual"
+                  ]
+                },
                 "sessionId": {
                   "type": "string",
                   "format": "uuid",
@@ -921,6 +937,22 @@
                 },
                 "replaceLastUser": {
                   "not": {}
+                },
+                "scheduled": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "manual": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "manual"
+                  ]
                 },
                 "parentId": {
                   "type": "string",
@@ -2092,6 +2124,22 @@
               "comment"
             ]
           }
+        },
+        "scheduled": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "manual": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "title",
+            "manual"
+          ]
         },
         "toolResults": {
           "type": "array",
