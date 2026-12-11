@@ -25,6 +25,7 @@ export interface ScheduleDraft {
   sessionId: string;
   color: CalendarEventColor;
   permission: PermissionMode | null;
+  enabled: boolean;
 }
 
 export function scheduleDraft(task?: ScheduleTask): ScheduleDraft {
@@ -49,6 +50,7 @@ export function scheduleDraft(task?: ScheduleTask): ScheduleDraft {
     sessionId: task?.target.kind === 'existing' ? task.target.sessionId : '',
     color: task?.color ?? 'slate',
     permission: task?.permission ?? null,
+    enabled: task?.enabled ?? true,
   };
 }
 
@@ -70,13 +72,14 @@ export function draftPatch(draft: ScheduleDraft, base: ScheduleTask) {
   const timing = timingFromDraft(draft);
   const target = targetFromDraft(draft);
   const original = scheduleDraft(base);
-  const patch: Partial<ScheduleFields> = {};
+  const patch: Partial<ScheduleFields> & { enabled?: boolean } = {};
   if (draft.title.trim() !== base.title) patch.title = draft.title.trim();
   if (draft.prompt.trim() !== base.prompt) patch.prompt = draft.prompt.trim();
   if (JSON.stringify(timing) !== JSON.stringify(timingFromDraft(original))) patch.timing = timing;
   if (JSON.stringify(target) !== JSON.stringify(base.target)) patch.target = target;
   if (draft.color !== base.color) patch.color = draft.color;
   if (draft.permission !== base.permission) patch.permission = draft.permission;
+  if (draft.enabled !== base.enabled) patch.enabled = draft.enabled;
   return patch;
 }
 

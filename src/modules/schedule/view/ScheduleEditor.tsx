@@ -11,6 +11,7 @@ import { Input } from '../../../ui/Input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/Select';
 import { SettingsGroup } from '../../../ui/SettingsGroup';
 import { StepperControl } from '../../../ui/Stepper';
+import { Switch } from '../../../ui/Switch';
 import { Textarea } from '../../../ui/Textarea';
 import { useNow } from '../../../ui/use-now';
 import { useWorkspaceStore } from '../../workspace/view';
@@ -37,6 +38,7 @@ import {
   localDateTime,
   localTimeZone,
   permissionLabels,
+  scheduleStatus,
   targetLabels,
   weekdayLabels,
 } from './schedule-format';
@@ -119,13 +121,11 @@ export function ScheduleEditor({
   locked,
   onSaved,
   onCancel,
-  scheduleAction,
 }: {
   task?: ScheduleTask;
   locked: boolean;
   onSaved?: (task: ScheduleTask) => void;
   onCancel?: () => void;
-  scheduleAction?: ReactNode;
 }) {
   const key = task?.id ?? 'create';
   const queryClient = useQueryClient();
@@ -259,7 +259,16 @@ export function ScheduleEditor({
             onChange={(event) => change({ prompt: event.currentTarget.value })}
           />
           <SettingsGroup>
-            {scheduleAction && <RuleRow title="启用">{scheduleAction}</RuleRow>}
+            {task && scheduleStatus(task) !== 'ended' && (
+              <RuleRow title="启用">
+                <Switch
+                  label="启用任务"
+                  checked={draft.enabled}
+                  disabled={disabled}
+                  onChange={(enabled) => change({ enabled })}
+                />
+              </RuleRow>
+            )}
             <RuleRow title="重复频率">
               <Select
                 disabled={disabled}
@@ -542,6 +551,7 @@ export function ScheduleEditor({
                     target: patch.target ? draft.target : latest.target,
                     projectId: patch.target ? draft.projectId : latest.projectId,
                     sessionId: patch.target ? draft.sessionId : latest.sessionId,
+                    enabled: patch.enabled === undefined ? latest.enabled : draft.enabled,
                   },
                 });
               }}
@@ -571,10 +581,10 @@ export function ScheduleEditor({
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <Button
             variant="secondary"
-            onClick={reset}
-            disabled={disabled || (task !== undefined && !dirty)}
+            onClick={() => (dirty ? reset() : onCancel?.())}
+            disabled={disabled}
           >
-            {task ? '放弃修改' : '取消'}
+            {task && dirty ? '放弃修改' : '取消'}
           </Button>
           <Button variant="accent" type="submit" disabled={saveDisabled}>
             {save.isPending ? '正在保存…' : task ? '保存修改' : '创建任务'}

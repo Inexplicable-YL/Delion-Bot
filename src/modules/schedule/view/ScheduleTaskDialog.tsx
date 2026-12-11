@@ -20,7 +20,6 @@ import {
 } from '../../../ui/DropdownMenu';
 import { IconButton } from '../../../ui/IconButton';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
-import { Switch } from '../../../ui/Switch';
 import { showToast } from '../../../ui/Toast';
 import { useNow } from '../../../ui/use-now';
 import type { ScheduleTask } from '../contract';
@@ -28,7 +27,7 @@ import { scheduleClient, scheduleListQuery } from './client';
 import { DeliveryHistory, LinkedScheduleChat } from './DeliveryHistory';
 import { useScheduleDrafts } from './drafts';
 import { ScheduleEditor } from './ScheduleEditor';
-import { formatScheduleDate, scheduleStateLabel, scheduleStatus } from './schedule-format';
+import { formatScheduleDate, scheduleStateLabel } from './schedule-format';
 
 const tabs = ['rule', 'history'] as const;
 const tabLabels = { rule: '任务规则', history: '运行记录' };
@@ -50,15 +49,9 @@ export function ScheduleTaskDialog({
   const [tab, setTab] = useState<(typeof tabs)[number]>('rule');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const action = useMutation({
-    mutationFn: async (kind: 'run' | 'toggle' | 'remove') => {
+    mutationFn: async (kind: 'run' | 'remove') => {
       if (!task) return;
       if (kind === 'run') await scheduleClient.run(task.id);
-      if (kind === 'toggle')
-        await scheduleClient.edit({
-          id: task.id,
-          revision: task.revision,
-          patch: { enabled: !task.enabled },
-        });
       if (kind === 'remove') await scheduleClient.remove(task.id);
     },
     onSuccess: (_result, kind) => {
@@ -176,16 +169,6 @@ export function ScheduleTaskDialog({
               task={task}
               locked={locked}
               onCancel={onClose}
-              scheduleAction={
-                task && scheduleStatus(task) !== 'ended' ? (
-                  <Switch
-                    label="启用任务"
-                    checked={task.enabled}
-                    disabled={actionsDisabled}
-                    onChange={() => action.mutate('toggle')}
-                  />
-                ) : undefined
-              }
               onSaved={(saved) => {
                 onSaved?.(saved);
                 onClose();
