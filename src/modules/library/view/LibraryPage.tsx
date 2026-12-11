@@ -46,7 +46,7 @@ import { useNow } from '../../../ui/use-now';
 import { cn } from '../../../ui/cn';
 import { overlayFade } from '../../../ui/motion';
 import type { LibraryItem } from '../contract';
-import { refreshLibrary, useLibraryItems } from './client';
+import { libraryClient, refreshLibrary, useLibraryItems } from './client';
 import { LibraryGrid, LibraryList } from './LibraryItems';
 import type { LibraryItemActions } from './LibraryItemMenu';
 import {
@@ -209,6 +209,20 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
     onError: (error) =>
       showToast({ variant: 'error', title: '创建文件失败', description: errorMessage(error) }),
   });
+  const upload = useMutation({
+    mutationFn: libraryClient.upload,
+    networkMode: 'always',
+    onSuccess: (result) => {
+      const path = result?.paths[0];
+      if (!result || !path) return;
+      setDrawerOpen(false);
+      void refreshLibrary(queryClient);
+      openFile(path, result.sessionId);
+    },
+    onError: (error) =>
+      showToast({ variant: 'error', title: '上传文件失败', description: errorMessage(error) }),
+  });
+  const creatingFile = office.isPending || upload.isPending;
   const rename = useMutation({
     mutationFn: async ({ item, name }: { item: LibraryItem; name: string }) => {
       const result = await updateEntry(item.path, { name }, workspaceHost);
@@ -296,7 +310,8 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
           style={narrow ? undefined : { width: resize.width }}
         >
           <LibrarySidebar
-            creating={office.isPending}
+            creating={creatingFile}
+            onUpload={upload.mutate}
             onCreateOffice={(format) => {
               closeDrawer();
               office.mutate(format);
@@ -410,11 +425,13 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
                     value={query}
                   />
                   <CreateFileMenu
-                    busy={office.isPending}
+                    align="end"
+                    busy={creatingFile}
                     onCreateNote={startCreate}
                     onCreateOffice={(format) => office.mutate(format)}
+                    onUpload={upload.mutate}
                   >
-                    <Button disabled={!window.delionBot || office.isPending} variant="accent">
+                    <Button disabled={!window.delionBot || creatingFile} variant="accent">
                       <PlusIcon />
                       创建
                     </Button>
@@ -481,11 +498,12 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
               <EmptyState
                 action={
                   <CreateFileMenu
-                    busy={office.isPending}
+                    busy={creatingFile}
                     onCreateNote={startCreate}
                     onCreateOffice={(format) => office.mutate(format)}
+                    onUpload={upload.mutate}
                   >
-                    <Button disabled={office.isPending} size="sm" variant="secondary">
+                    <Button disabled={creatingFile} size="sm" variant="secondary">
                       <PlusIcon />
                       创建
                     </Button>

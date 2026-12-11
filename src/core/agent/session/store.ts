@@ -352,10 +352,12 @@ export function generalSessions(): { id: string; title: string }[] {
     .all() as { id: string; title: string }[];
 }
 
-function hasSharedFiles(id: string): boolean {
-  const directory = join(hostPorts().paths.storage(), 'chat-share', id);
-  return (
-    existsSync(directory) && readdirSync(directory).some((name) => !hiddenWorkspaceNames.has(name))
+function hasSessionFiles(id: string): boolean {
+  const storage = hostPorts().paths.storage();
+  return [join(storage, 'chat-share', id), join(storage, 'chat-sessions', id, 'uploads')].some(
+    (directory) =>
+      statSync(directory, { throwIfNoEntry: false })?.isDirectory() &&
+      readdirSync(directory).some((name) => !hiddenWorkspaceNames.has(name)),
   );
 }
 
@@ -370,7 +372,7 @@ function emptyGeneralSessionId(): string | undefined {
        ORDER BY updated_at DESC`,
     )
     .all(privateRoot.length, privateRoot) as { id: string }[];
-  return rows.find((row) => !hasSharedFiles(row.id))?.id;
+  return rows.find((row) => !hasSessionFiles(row.id))?.id;
 }
 
 export function emptySessionId(projectId: string | null): string | undefined {

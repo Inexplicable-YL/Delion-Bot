@@ -155,8 +155,9 @@ function DropdownMenuSub({ ...props }: React.ComponentProps<typeof DropdownMenuP
 function DropdownMenuSubTrigger({
   className,
   children,
+  hideChevron = false,
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.SubTrigger>) {
+}: React.ComponentProps<typeof DropdownMenuPrimitive.SubTrigger> & { hideChevron?: boolean }) {
   return (
     <DropdownMenuPrimitive.SubTrigger
       className={cn(menuItem, 'data-[state=open]:bg-hover', className)}
@@ -164,7 +165,7 @@ function DropdownMenuSubTrigger({
       {...props}
     >
       {children}
-      <ChevronRightIcon className="ml-auto" />
+      {!hideChevron && <ChevronRightIcon className="ml-auto" />}
     </DropdownMenuPrimitive.SubTrigger>
   );
 }

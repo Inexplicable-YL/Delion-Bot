@@ -1,6 +1,6 @@
 import { defineModule } from '../../app/module';
 import { sessionTaskHistory } from '../../core/agent/session/task-history';
-import { lstatSync, mkdirSync, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { basename, isAbsolute, normalize } from 'node:path';
 import { deleteChatCommand, saveChatCommand } from '../../core/agent/chat-commands';
@@ -40,12 +40,11 @@ import { implement } from '../../core/protocol/contract';
 import {
   deleteSessionLayout,
   hasVsCode,
-  importWorkspaceFiles,
   registerPreviewHost,
   workspaceFilePath,
 } from '../workspace';
 import { chatContract } from './contract';
-import { removeUpload, sessionUploadPath, sessionUploads } from './main/attachments';
+import { removeUpload, sessionUploadPath, uploadAttachments } from './main/attachments';
 import { projectFileSessions } from './main/project-file-sessions';
 import {
   decidePermissionRequest,
@@ -87,6 +86,7 @@ function updateProjectContext(
 }
 
 export { chatContract };
+export { uploadAttachments } from './main/attachments';
 export { requestChatPermission } from './main/permission-requests';
 export { notifyAwaitingAnswer } from './main/awaiting-answer';
 export {
@@ -168,21 +168,7 @@ export const chatModule = defineModule({
     move: withPi(({ id, projectId }) => moveSession(id, projectId)),
     archiveProject: withPi(archiveProjectSessions),
     export: (id) => exportSession(id, hostPorts().workspaceClient()),
-    uploadAttachments: async ({ sessionId, paths }) => {
-      const uploads = sessionUploads(sessionId);
-      const owner = hostPorts().workspaceClient();
-      const sources = paths ?? (owner ? await hostPorts().desktop.pickFiles(owner) : []);
-      if (!sources.length) return [];
-      if (
-        sources.some(
-          (path) => !isAbsolute(path) || !statSync(path, { throwIfNoEntry: false })?.isFile(),
-        )
-      )
-        throw new Error('请选择可读取的文件');
-      mkdirSync(uploads, { recursive: true });
-      if (!lstatSync(uploads).isDirectory()) throw new Error('附件目录不可用');
-      return importWorkspaceFiles(uploads, sources).map(({ id }) => id);
-    },
+    uploadAttachments,
     stageUpload: async ({ sessionId, path }) => {
       const source = await sessionUploadPath(sessionId, path);
       const file = await open(source, 'r');

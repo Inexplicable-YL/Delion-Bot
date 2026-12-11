@@ -14,7 +14,7 @@ import { SidebarIcon } from '../../../ui/SidebarIcon';
 import { SidebarSection } from '../../../ui/SidebarSection';
 import type { OutlineIcon } from '../../../ui/outline-icon';
 import { cn } from '../../../ui/cn';
-import type { LibraryItem } from '../contract';
+import type { LibraryItem, LibraryUploadKind } from '../contract';
 import { librarySourceGroup, type LibrarySourceFilter } from './library-filter';
 import type { OfficeDocumentFormat } from '../../document/contract';
 import { CreateFileMenu } from './CreateFileMenu';
@@ -54,6 +54,7 @@ export function LibrarySidebar({
   onOpen,
   onCreate,
   onCreateOffice,
+  onUpload,
   creating,
   onCollapse,
 }: {
@@ -64,6 +65,7 @@ export function LibrarySidebar({
   onOpen: (item: LibraryItem) => void;
   onCreate: () => void;
   onCreateOffice: (format: OfficeDocumentFormat) => void;
+  onUpload: (kind: LibraryUploadKind) => void;
   creating: boolean;
   onCollapse: () => void;
 }) {
@@ -85,7 +87,12 @@ export function LibrarySidebar({
         </IconButton>
       </PanelHeader>
       <div className="px-2 pb-3">
-        <CreateFileMenu busy={creating} onCreateNote={onCreate} onCreateOffice={onCreateOffice}>
+        <CreateFileMenu
+          busy={creating}
+          onCreateNote={onCreate}
+          onCreateOffice={onCreateOffice}
+          onUpload={onUpload}
+        >
           <button
             className="flex h-control-md w-full items-center gap-2 rounded-control px-3 text-left text-ui-body text-ink transition-colors duration-base hover:bg-hover disabled:pointer-events-none disabled:text-ink-3"
             disabled={!window.delionBot || creating}

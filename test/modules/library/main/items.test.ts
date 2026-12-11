@@ -1,4 +1,4 @@
-import { mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
@@ -12,8 +12,14 @@ vi.mock('../../../../src/core/agent/providers', () => ({
 import { loadPi } from '../../../../src/core/agent/pi';
 import { coreSchema } from '../../../../src/core/data/schema';
 import { hostPorts } from '../../../../src/core/ports';
-import { emptySessionId, insertSession } from '../../../../src/core/agent/session/store';
+import {
+  emptySessionId,
+  generalSessions,
+  insertSession,
+} from '../../../../src/core/agent/session/store';
 import { isLibraryPath, listLibraryItems } from '../../../../src/modules/library/main/items';
+import { uploadLibraryFiles } from '../../../../src/modules/library/main/upload';
+import { workspaceSchema } from '../../../../src/modules/workspace/data/schema';
 import { provideTestHostPorts } from '../../../core/host-mock';
 
 const db = new Database(':memory:');
@@ -38,7 +44,7 @@ const reply = (text: string) =>
   }) as unknown as Message;
 
 beforeAll(() => {
-  for (const table of coreSchema.tables) db.exec(table);
+  for (const table of [...coreSchema.tables, ...workspaceSchema.tables]) db.exec(table);
   db.exec('CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
 });
 
@@ -101,3 +107,52 @@ it('does not reuse a blank casual chat that already holds shared files', () => {
   write(join(storage, 'chat-share', blank, '新笔记.md'));
   expect(emptySessionId(null)).toBeUndefined();
 });
+
+it.each([
+  { kind: 'attachment', source: 'upload' },
+  { kind: 'file', source: 'share' },
+] as const)(
+  'imports a library upload as $kind into a new casual chat',
+  async ({ kind, source }) => {
+    const storage = hostPorts().paths.storage();
+    const first = join(storage, 'first.txt');
+    const second = join(storage, 'second.txt');
+    write(first, 'first');
+    write(second, 'second');
+    const pickFiles = vi.fn(async () => [first, second]);
+    const desktop = hostPorts().desktop;
+    provideTestHostPorts({
+      database: () => db,
+      workspaceClient: () => ({}),
+      desktop: { ...desktop, pickFiles },
+    });
+    try {
+      const blank = insertSession(null);
+      const sessions = generalSessions();
+      pickFiles.mockResolvedValueOnce([]);
+      expect(await uploadLibraryFiles(kind)).toBeNull();
+      expect(generalSessions()).toEqual(sessions);
+
+      const result = await uploadLibraryFiles(kind);
+      expect(result).not.toBeNull();
+      const { sessionId, paths } = result!;
+      const directory =
+        kind === 'attachment'
+          ? join(storage, 'chat-sessions', sessionId, 'uploads')
+          : join(storage, 'chat-share', sessionId);
+      expect(paths).toEqual([join(directory, 'first.txt'), join(directory, 'second.txt')]);
+      expect(paths.map((path) => readFileSync(path, 'utf8'))).toEqual(['first', 'second']);
+      const items = (await listLibraryItems()).filter((item) => item.sessionId === sessionId);
+      expect(items).toHaveLength(2);
+      for (const path of paths) {
+        expect(items).toContainEqual(
+          expect.objectContaining({ path, source, sessionTitle: '新会话' }),
+        );
+      }
+      db.prepare('UPDATE sessions SET archived=1 WHERE id=?').run(blank);
+      expect(emptySessionId(null)).toBeUndefined();
+    } finally {
+      provideTestHostPorts({ database: () => db });
+    }
+  },
+);
