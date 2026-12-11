@@ -53,7 +53,7 @@ describe('global search', () => {
     );
     const insertSession = (id: string, projectId: string | null, parentId: string | null) =>
       run(
-        'INSERT INTO sessions (id, project_id, file, title, parent_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO sessions (id, project_id, file, title, message_count, parent_id, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?, ?)',
         id,
         projectId,
         `${id}.jsonl`,
@@ -75,5 +75,28 @@ describe('global search', () => {
       expect.objectContaining({ id: 'home', subtitle: '聊天' }),
     ]);
     expect(hitsOf('', 'chat').map((hit) => hit.id)).not.toContain('child');
+  });
+
+  it('没有消息的新对话不进搜索，有本地命令记录的会话仍在', () => {
+    const insertSession = (id: string, messageCount: number) =>
+      run(
+        'INSERT INTO sessions (id, file, title, message_count, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+        id,
+        `${id}.jsonl`,
+        `资料讨论 ${id}`,
+        messageCount,
+        timestamp,
+        timestamp,
+      );
+    insertSession('blank', 0);
+    insertSession('commanded', 0);
+    insertSession('talked', 1);
+    run("INSERT INTO workspace_settings (key, value) VALUES ('session-commands:commanded', '[]')");
+
+    const ids = hitsOf('', 'chat').map((hit) => hit.id);
+    expect(ids).toContain('talked');
+    expect(ids).toContain('commanded');
+    expect(ids).not.toContain('blank');
+    expect(hitsOf('资料讨论 blank', 'chat')).toEqual([]);
   });
 });

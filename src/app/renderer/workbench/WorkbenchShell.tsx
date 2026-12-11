@@ -32,7 +32,7 @@ import {
 } from '../../../modules/document/view';
 import { LibraryPickerDialog } from '../../../modules/library/view';
 import { ReviewHostProvider } from '../../../modules/review/view';
-import { closeTabEverywhere, useWorkbenchLayout } from './layout-store';
+import { closeTabEverywhere, emptyProjectId, useWorkbenchLayout } from './layout-store';
 import { useShortcuts } from '../shell/shortcuts';
 import { walkGroups } from './layout-schema';
 import { purgeRemovedEntries } from './removed-cleanup';
@@ -65,16 +65,16 @@ function newChatForOwner() {
   void useNavigationStore.getState().newChat(owner?.kind === 'project' ? owner.id : null);
 }
 
-function NewChatLanding() {
+function NewChatLanding({ projectId }: { projectId: string | null }) {
   const { error } = useQuery({
-    queryKey: ['chat', 'landing'],
+    queryKey: ['chat', 'landing', projectId],
     queryFn: () =>
       useNavigationStore
         .getState()
-        .settleLanding()
+        .settleLanding(projectId)
         .then(() => null),
     enabled: Boolean(window.delionBot),
-    staleTime: Infinity,
+    staleTime: projectId === null ? Infinity : 0,
     gcTime: 0,
     retry: false,
   });
@@ -199,6 +199,7 @@ export function WorkbenchShell() {
   const owner: WorkbenchOwner | null =
     ownerKind && ownerId ? { kind: ownerKind, id: ownerId } : null;
   const projectId = owner?.kind === 'project' ? owner.id : null;
+  const emptyProject = useWorkbenchLayout(emptyProjectId);
   const sessionId = owner?.kind === 'session' ? owner.id : null;
   const directory = useWorkspaceStore((s) => s.workspace.directory);
   const useSurface = useExplorerVisible() && owner !== null;
@@ -319,10 +320,14 @@ export function WorkbenchShell() {
                     projectId={projectId}
                     sessionId={sessionId}
                   />
-                  <Workbench bindings={bindings} onNewChat={newChatForOwner} />
+                  {projectId !== null && projectId === emptyProject ? (
+                    <NewChatLanding projectId={projectId} />
+                  ) : (
+                    <Workbench bindings={bindings} onNewChat={newChatForOwner} />
+                  )}
                 </>
               ) : (
-                <NewChatLanding />
+                <NewChatLanding projectId={null} />
               )}
             </div>
             <EntryDialogs

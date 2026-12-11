@@ -89,7 +89,7 @@ export function GlobalSearchDialog({
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="flex max-h-search-dialog max-w-xl flex-col overflow-hidden p-0">
+      <DialogContent className="flex max-h-global-search-dialog max-w-xl flex-col overflow-hidden p-0">
         <div className="flex items-center gap-2.5 border-b px-4 py-2.5">
           <Search aria-hidden="true" className="size-4 shrink-0 text-ink-2" />
           <DialogTitle className="sr-only">全局搜索</DialogTitle>
@@ -117,7 +117,7 @@ export function GlobalSearchDialog({
           {busy ? <Spinner className="shrink-0 text-ink-2" /> : null}
           <DialogClose aria-label="关闭搜索" />
         </div>
-        <div className="h-80 min-h-0 overflow-y-auto p-2">
+        <div className="min-h-0 overflow-y-auto p-2">
           {error && !hasContent ? (
             <ErrorText size="sm" className="px-3 py-5">
               {error}
@@ -156,7 +156,7 @@ export function GlobalSearchDialog({
                         <div
                           aria-selected={selectedIndex === index}
                           className={cn(
-                            'flex cursor-pointer items-center gap-2.5 rounded-card px-2.5 py-2 outline-none transition-colors',
+                            'flex h-row-comfy cursor-pointer items-center gap-2.5 rounded-card px-2.5 outline-none transition-colors',
                             selectedIndex === index ? 'bg-selected text-ink' : 'hover:bg-hover',
                           )}
                           id={optionId(index)}

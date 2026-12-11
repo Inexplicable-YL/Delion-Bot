@@ -7,6 +7,7 @@ import { connectQueryEvents } from '../../../../src/app/renderer/shell/query-eve
 import { chatContract } from '../../../../src/modules/chat/contract';
 import { useChatDrafts, useSessions } from '../../../../src/modules/chat/view';
 import { reviewContract } from '../../../../src/modules/review/contract';
+import type { WorkspaceChat } from '../../../../src/core/protocol/agent';
 import type { GroupNode } from '../../../../src/core/protocol/workbench';
 import type { WorkspaceEntry, WorkspaceState } from '../../../../src/modules/workspace/contract';
 
@@ -43,6 +44,7 @@ let root: Root;
 let queryClient: QueryClient;
 let WorkbenchExplorer: typeof import('../../../../src/app/renderer/workbench/WorkbenchExplorer').WorkbenchExplorer;
 let currentContainerOf: typeof import('../../../../src/app/renderer/workbench/WorkbenchExplorer').currentContainerOf;
+let WorkbenchShell: typeof import('../../../../src/app/renderer/workbench/WorkbenchShell').WorkbenchShell;
 
 beforeAll(async () => {
   vi.stubGlobal('matchMedia', mediaStub);
@@ -56,6 +58,7 @@ beforeAll(async () => {
   );
   ({ WorkbenchExplorer, currentContainerOf } =
     await import('../../../../src/app/renderer/workbench/WorkbenchExplorer'));
+  ({ WorkbenchShell } = await import('../../../../src/app/renderer/workbench/WorkbenchShell'));
 });
 
 const remoteProject: WorkspaceEntry = {
@@ -174,6 +177,52 @@ it('hides the write entries while a remote project is open', async () => {
   await act(async () => blank().dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
   expect(onAction).not.toHaveBeenCalled();
   expect(nameInput()).toBeNull();
+});
+
+it('opens a project session when entering an empty layout and after closing its last tab', async () => {
+  window.delionBot = desktop;
+  api.layout = () => null;
+  api.listSessions = () => [];
+  let sessionNumber = 0;
+  const create = vi.fn(({ projectId }: { projectId: string }): WorkspaceChat => ({
+    sessionId: `project-chat-${++sessionNumber}`,
+    projectId,
+    cwd: localProject.path ?? null,
+    configured: false,
+    providerId: null,
+    providerName: null,
+    model: '',
+    modelUnavailable: false,
+    effortLevels: [],
+    effort: null,
+    messages: [],
+  }));
+  api['create-session'] = create;
+  useNavigationStore.getState().openProject(localProject.id);
+
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <WorkbenchShell />
+      </QueryClientProvider>,
+    ),
+  );
+  await vi.waitFor(() =>
+    expect(useWorkbenchLayout.getState().root).toMatchObject({
+      active: 'chat:project-chat-1',
+    }),
+  );
+
+  await act(async () => useWorkbenchLayout.getState().closeTab('chat:project-chat-1'));
+  await vi.waitFor(() =>
+    expect(useWorkbenchLayout.getState().root).toMatchObject({
+      active: 'chat:project-chat-2',
+    }),
+  );
+  expect(create.mock.calls).toEqual([
+    [{ projectId: localProject.id }],
+    [{ projectId: localProject.id }],
+  ]);
 });
 
 const treeRow = (label: string) =>

@@ -82,6 +82,12 @@ type Store = {
   initToken: number;
 };
 
+export function emptyProjectId({ owner, ready, root }: Store): string | null {
+  return ready && owner?.kind === 'project' && walkGroups(root).every((group) => !group.tabs.length)
+    ? owner.id
+    : null;
+}
+
 function saveLayoutNow() {
   if (typeof window === 'undefined' || !window.delionBot) return Promise.resolve(false);
   const { owner, root, focus, maximized } = useWorkbenchLayout.getState();

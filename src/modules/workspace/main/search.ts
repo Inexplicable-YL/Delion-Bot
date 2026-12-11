@@ -35,7 +35,10 @@ export const chatSearch: SearchProvider = {
            coalesce(project.name, '聊天') AS projectName
          FROM sessions LEFT JOIN workspace_entries AS project
            ON project.id=sessions.project_id AND project.kind='project'
-         WHERE sessions.parent_id IS NULL ${filter}
+         WHERE sessions.parent_id IS NULL
+           AND (sessions.message_count > 0 OR EXISTS (SELECT 1 FROM workspace_settings
+             WHERE key='session-commands:' || sessions.id))
+           ${filter}
          ORDER BY sessions.updated_at DESC LIMIT ?`,
       )
       .all(...(query ? [likePattern(query)] : []), limit) as {

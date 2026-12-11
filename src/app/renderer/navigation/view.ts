@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { agentClient, updateSession, useSessions } from '../../../modules/chat/view';
 import type { WorkspaceChat } from '../../../core/protocol/agent';
-import { isFileTab, useWorkbenchLayout } from '../workbench/layout-store';
+import { emptyProjectId, isFileTab, useWorkbenchLayout } from '../workbench/layout-store';
 import { openTarget } from '../workbench/open-target';
 import { explorerSqueezesTabs } from '../workbench/explorer-width';
 import { walkGroups } from '../workbench/layout-schema';
@@ -65,7 +65,7 @@ interface NavigationState extends NavigationRoute {
   openProject(id: string): boolean;
   openSources(): boolean;
   newChat(projectId: string | null): Promise<string | null>;
-  settleLanding(): Promise<void>;
+  settleLanding(projectId?: string | null): Promise<void>;
   openChat(sessionId: string, projectId: string | null): boolean;
   openChatTab(sessionId: string, projectId: string): boolean;
   openDocument(key: string, options?: { keep?: boolean }): boolean;
@@ -371,10 +371,15 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       }
     },
 
-    settleLanding: async () => {
-      const sessionId = await createSession(null);
-      const { view, sessionId: current } = get();
-      if (view === 'chat' && current === null) openSession(sessionId);
+    settleLanding: async (projectId = null) => {
+      const sessionId = await createSession(projectId);
+      const state = get();
+      if (projectId === null) {
+        if (state.view === 'chat' && state.sessionId === null) openSession(sessionId);
+      } else if (state.view === 'workbench' && state.projectId === projectId) {
+        const layout = useWorkbenchLayout.getState();
+        if (emptyProjectId(layout) === projectId) layout.openTab(`chat:${sessionId}`);
+      }
     },
 
     openChat: (sessionId, projectId) => {
