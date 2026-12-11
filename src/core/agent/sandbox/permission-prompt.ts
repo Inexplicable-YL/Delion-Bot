@@ -36,6 +36,7 @@ export function permissionPrompt(
   tools: ReadonlySet<string> = new Set(),
 ): string[] {
   const full = mode === 'full';
+  const windowsSandbox = process.platform === 'win32' && !full;
   const root = directories[0]?.host;
   const chat = directories.length === 2;
   const workspace = chat ? directories[1]?.host : root;
@@ -43,6 +44,7 @@ export function permissionPrompt(
   const fileReaders = ['ls', 'read', 'find', 'grep'].filter((tool) => tools.has(tool));
   const fileWriters = ['write', 'edit', 'mkdir', 'delete'].filter((tool) => tools.has(tool));
   const web = ['web_search', 'web_fetch'].filter((tool) => tools.has(tool));
+  const httpsTool = ['web_fetch', 'web_search'].find((tool) => tools.has(tool)) ?? '';
   return [
     [
       '## Current permissions',
@@ -140,9 +142,12 @@ export function permissionPrompt(
               workspace +
               '/package.json" with a simple field selector.'
             : '',
-          root && !remote
-            ? '- For public HTTP, use curl -fsSL URL for a GET or curl -sI URL for headers. Quote URLs with query strings. Use curl -G --data-urlencode "q=search term" URL to add a query parameter, or wget -qO- URL for a GET to stdout.'
-            : '',
+          root && !remote && windowsSandbox
+            ? '- For plain HTTP, use curl -fsSL URL for a GET.' +
+              (httpsTool ? ` Use ${httpsTool} for HTTPS.` : '')
+            : root && !remote
+              ? '- For public HTTP, use curl -fsSL URL for a GET or curl -sI URL for headers. Quote URLs with query strings. Use curl -G --data-urlencode "q=search term" URL to add a query parameter, or wget -qO- URL for a GET to stdout.'
+              : '',
           remote
             ? '- In an SSH session, command network requests originate from the project host. The available web tools originate from this application host.'
             : '',
@@ -158,6 +163,9 @@ export function permissionPrompt(
             : '',
           root
             ? '- The sandbox covers file effects only: the network stays available, and the writable roots are the session directories listed above. Writes elsewhere fail with an access error instead of being silently ignored.'
+            : '',
+          root && !remote && windowsSandbox
+            ? '- Windows system TLS (Schannel) cannot acquire credentials inside this sandbox: curl.exe and Invoke-WebRequest fail at the handshake with SEC_E_NO_CREDENTIALS (exit code 35), and TLS flags on curl do not help. When a shell command genuinely needs HTTPS, retry it once with sandbox_permissions danger-full-access and a justification; that retry runs outside the sandbox and asks for approval.'
             : '',
           full
             ? '- Native commands start in the working directory listed above. Use actual file paths as arguments and prefer the file tools for inspection and edits.'
