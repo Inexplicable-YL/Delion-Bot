@@ -356,6 +356,17 @@
   --spacing-floating-chat-height: min(36rem, 75%);
   --spacing-sidebar: 15.5rem;
   --spacing-sidebar-collapsed: 3.25rem;
+  /* 侧栏图标列：间距按相邻 SVG 计算（不是按钮间距），折叠与展开共用同一组值，
+     两种状态下图标位置一致。行间距与图标列顶部偏移由图标间距、图标尺寸、行高反推。 */
+  --spacing-nav-icon-gap: 1.25rem;
+  --spacing-nav-row-gap: max(
+    0px,
+    calc(var(--spacing-nav-icon-gap) - (var(--spacing-control-md) - var(--spacing) * 5))
+  );
+  --spacing-nav-icons-top: calc(
+    var(--spacing-nav-icon-gap) - (var(--spacing-toolbar) - var(--spacing) * 6) / 2 -
+      (var(--spacing-control-md) - var(--spacing) * 5) / 2
+  );
   --spacing-tab-button: 4rem;
   --spacing-icon-sm: 1rem;
   --spacing-calendar-day: 6rem;

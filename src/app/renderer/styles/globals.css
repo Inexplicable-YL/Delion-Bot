@@ -156,6 +156,12 @@ svg[viewBox='0 0 24 24'][data-slot='icon']:is(.size-5, .size-6),
   grid-template-columns: var(--spacing-sidebar-collapsed) minmax(0, 1fr);
 }
 
+/* 侧边栏折叠与展开由 View Transitions 做交叉淡入淡出，时长取系统令牌。 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--transition-duration-fast);
+}
+
 .app-toolbar {
   -webkit-app-region: drag;
   grid-column: 1 / -1;
@@ -228,7 +234,7 @@ svg[viewBox='0 0 24 24'][data-slot='icon']:is(.size-5, .size-6),
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--spacing-app-inset);
+  gap: var(--spacing-nav-row-gap);
   padding-block: var(--spacing-app-inset);
 }
 
@@ -236,6 +242,8 @@ svg[viewBox='0 0 24 24'][data-slot='icon']:is(.size-5, .size-6),
   flex: 1;
   overflow-y: auto;
   scrollbar-width: none;
+  padding-block: 0 var(--spacing-app-inset);
+  margin-block-start: var(--spacing-nav-icons-top);
 }
 
 .app-rail-footer {
