@@ -57,6 +57,7 @@ function Harness({
   return (
     <ComposerEditor
       tokens={tokens}
+      sessionCommands
       handleRef={handle}
       menu={{ onKey: () => false }}
       onCaret={() => {}}
@@ -80,6 +81,21 @@ async function renderEditor(value: string, onChange = vi.fn(), tokens: ChatToken
   );
   return EditorView.findFromDOM(host.querySelector<HTMLElement>('.cm-editor')!)!;
 }
+
+it('输入英文命令后将名称换成中文并保留参数和光标位置', async () => {
+  const onChange = vi.fn();
+  const view = await renderEditor('', onChange);
+  const input = '/permission full';
+  act(() =>
+    view.dispatch({
+      changes: { from: 0, insert: input },
+      selection: { anchor: input.length },
+      userEvent: 'input.paste',
+    }),
+  );
+  expect(onChange).toHaveBeenLastCalledWith('/权限 full', []);
+  expect(view.state.selection.main.head).toBe('/权限 full'.length);
+});
 
 it('退格一次删除整个 @ 文件引用', async () => {
   const onChange = vi.fn();
@@ -123,7 +139,7 @@ it('插入 token 后修改前文会同步位置，普通提示词不创建 token
   const view = await renderEditor('', onChange);
   const token: ChatToken = { kind: 'connector', provider: 'composio', ...gmail };
   act(() => {
-    handle.current!.insertToken(0, token);
+    handle.current!.replaceWithToken(0, 0, token);
   });
   expect(onChange).toHaveBeenLastCalledWith(`${CHAT_TOKEN_CHARACTER} `, [{ at: 0, token }]);
   act(() => {
@@ -134,6 +150,19 @@ it('插入 token 后修改前文会同步位置，普通提示词不创建 token
   expect(host.querySelector('[aria-label="Gmail 连接器"] img')?.getAttribute('src')).toBe(
     gmail.logo,
   );
+});
+
+it('用 token 替换斜杠查询，撤销一次恢复原文', async () => {
+  const text = '查看 /gm';
+  const onChange = vi.fn();
+  const view = await renderEditor(text, onChange);
+  const token: ChatToken = { kind: 'connector', provider: 'composio', ...gmail };
+  act(() => handle.current!.replaceWithToken(3, text.length, token));
+  expect(onChange).toHaveBeenLastCalledWith(`查看 ${CHAT_TOKEN_CHARACTER} `, [{ at: 3, token }]);
+  act(() => {
+    undo(view);
+  });
+  expect(onChange).toHaveBeenLastCalledWith(text, []);
 });
 
 it('剪切与粘贴保留原生 token，外部剪贴板只接收名称', async () => {

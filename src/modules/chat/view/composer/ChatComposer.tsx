@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowPathIcon,
@@ -14,13 +14,13 @@ import {
   GlobeAltIcon as Globe,
   LinkIcon,
   ListBulletIcon,
-  PencilSquareIcon,
   PhotoIcon,
   ShieldCheckIcon,
   TagIcon,
 } from '@heroicons/react/24/outline';
 import { PlayIcon } from '@heroicons/react/24/solid';
 import {
+  ConnectorAppIcon,
   useConnectorAccounts,
   useConnectorCatalog,
   type ConnectorApp,
@@ -46,8 +46,8 @@ import {
   PromptInput,
   PromptInputAttachments,
   PromptInputMenu,
+  PromptInputMenuGroup,
   PromptInputMenuItem,
-  PromptInputMenuSeparator,
   PromptInputNotice,
   PromptInputSubmit,
   PromptInputToolbar,
@@ -76,7 +76,9 @@ import { ComposerEditor, type ComposerEditorHandle } from './ComposerEditor';
 import { ImageViewer } from '../reply/ReplyImageViewer';
 import { chatMediaUrl } from '../reply/reply-images';
 import type { ChatToken, ChatTokenPosition } from '../../../../core/protocol/chat-input';
-import { commandArgumentHint, formatCommandArgument } from './command-arguments';
+import { commandArgumentHint } from './command-arguments';
+import { SkillIcon } from './SkillIcon';
+import { visibleComposerSkills } from './skill-tokens';
 import {
   fetchChatMediaPreview,
   getChatMediaPreview,
@@ -89,23 +91,6 @@ import { Skeleton } from '../../../../ui/Skeleton';
 import { errorMessage } from '../../../../core/protocol/contract';
 
 const todoPrompt = '帮我查看还未完成的个人待办';
-
-const builtinCommands = [
-  { name: '待办', prompt: todoPrompt, hint: '查询个人待办', icon: ListBulletIcon },
-  { name: '邮件', prompt: '帮我查找最近的未读邮件', hint: '通过邮箱连接器', icon: EnvelopeIcon },
-  {
-    name: '资料',
-    prompt: '帮我在项目中查找相关文件',
-    hint: '搜索并读取资料',
-    icon: FolderOpenIcon,
-  },
-  {
-    name: '整理',
-    prompt: '帮我把引用资料里的要点整理成一份笔记',
-    hint: '生成并保存笔记',
-    icon: PencilSquareIcon,
-  },
-];
 
 const sessionCommandIcons: Record<SessionCommandName, typeof CommandLineIcon> = {
   plan: ClipboardDocumentListIcon,
@@ -162,12 +147,25 @@ const connectorActions = [
   },
 ];
 
-type MenuState = { kind: 'slash' | 'mention' | 'session'; query: string; start: number } | null;
+type MenuState = { kind: 'command' | 'mention' | 'session'; query: string; start: number } | null;
+type MenuItem =
+  | ChatReference
+  | {
+      id: string;
+      name: string;
+      value: string | ChatToken;
+      icon: ReactNode;
+      hint?: string;
+    };
+
+function menuItemKey(item: MenuItem) {
+  return 'id' in item ? item.id : item.key;
+}
 
 function detectMenu(text: string, caret: number): MenuState {
   const before = text.slice(0, caret);
   const slash = /(?:^|\s)\/([^\s]{0,30})$/.exec(before);
-  if (slash) return { kind: 'slash', query: slash[1]!, start: caret - slash[1]!.length - 1 };
+  if (slash) return { kind: 'command', query: slash[1]!, start: caret - slash[1]!.length - 1 };
   const mention = /(?:^|\s)@([^\s@]{0,50})$/.exec(before);
   if (mention)
     return { kind: 'mention', query: mention[1]!, start: caret - mention[1]!.length - 1 };
@@ -319,7 +317,7 @@ export function ChatComposer({
   const expanded = hasMedia || (value.length > 0 && (wrapped || value.includes('\n')));
   const inlineHint = sidechat ? null : commandArgumentHint(value);
   const [menu, setMenu] = useState<MenuState>(null);
-  const [index, setIndex] = useState(0);
+  const [activeItemKey, setActiveItemKey] = useState<string | null>(null);
   const menuListId = `${useId()}-list`;
   const menuOptionId = (position: number) => `${menuListId}-option-${position}`;
   const [dragging, setDragging] = useState(false);
@@ -369,7 +367,9 @@ export function ChatComposer({
   const { data: skills } = useQuery({
     queryKey: ['capabilities', 'skills'],
     queryFn: () => capabilitiesClient.listSkills(),
-    enabled: showAgentActions && !context?.remote && Boolean(window.delionBot),
+    enabled:
+      Boolean(window.delionBot) &&
+      (menu?.kind === 'command' || (showAgentActions && !context?.remote)),
   });
   const agentActions = [
     ...connectorOrder.map((action) => ({ ...action, available: connectedApps.has(action.slug) })),
@@ -429,9 +429,9 @@ export function ChatComposer({
         (permission ? permission.offsetWidth + parseFloat(columnGap) : 0) -
         2 * parseFloat(columnGap);
       lineContents.selectNodeContents(line);
+      const twoLineHeight = 2 * parseFloat(getComputedStyle(line).lineHeight);
       setWrapped(
-        line.getBoundingClientRect().height >
-          Math.ceil(parseFloat(getComputedStyle(line).lineHeight)) ||
+        line.getBoundingClientRect().height >= Math.floor(twoLineHeight) ||
           lineContents.getBoundingClientRect().width > inlineWidth,
       );
     };
@@ -446,31 +446,36 @@ export function ChatComposer({
     };
   };
 
-  const slashItems: ((typeof builtinCommands)[number] & {
-    session?: boolean;
-    argumentHint?: string;
-  })[] =
-    menu?.kind === 'slash'
+  const commandItems: MenuItem[] =
+    menu?.kind === 'command'
       ? [
-          ...builtinCommands,
-          ...(customCommands ?? []).map((command) => ({
-            ...command,
-            hint: '自定义',
-            icon: CommandLineIcon,
-          })),
-          ...(sidechat ? [] : SESSION_COMMANDS).map((command) => ({
-            name: command.name,
-            prompt: `/${command.name} `,
-            icon: sessionCommandIcons[command.name],
-            argumentHint:
-              'argument' in command ? formatCommandArgument(command.argument) : undefined,
-            hint: command.description,
-            session: true,
-          })),
-        ].filter((command) => command.name.includes(menu.query))
+          ...(customCommands ?? [])
+            .filter(({ name }) => name.includes(menu.query))
+            .map(({ id, name, prompt }) => ({
+              id,
+              name,
+              value: prompt,
+              hint: prompt,
+              icon: <CommandLineIcon className="size-4 shrink-0 text-ink-2" />,
+            })),
+          ...(sidechat || value.slice(0, menu.start).trim() ? [] : SESSION_COMMANDS)
+            .filter(
+              ({ name, label }) => name.startsWith(menu.query) || label.startsWith(menu.query),
+            )
+            .map(({ name, label, description }) => {
+              const Icon = sessionCommandIcons[name];
+              return {
+                id: name,
+                name: label,
+                value: `/${label} `,
+                icon: <Icon className="size-4 shrink-0 text-ink-2" />,
+                hint: description,
+              };
+            }),
+        ]
       : [];
   const mentionItems =
-    menu && menu.kind !== 'slash'
+    menu && menu.kind !== 'command'
       ? referenceOptions
           .filter(
             (option) =>
@@ -479,39 +484,68 @@ export function ChatComposer({
           )
           .slice(0, 8)
       : [];
-  const items: (typeof slashItems)[number][] | ChatReference[] =
-    menu?.kind === 'slash' ? slashItems : mentionItems;
-  const menuOpen = menu !== null && items.length > 0;
-  const firstSessionCommand = slashItems.findIndex((item) => 'session' in item);
-  const separatorBefore = firstSessionCommand > 0 ? firstSessionCommand : undefined;
+  const query = menu?.query.toLowerCase() ?? '';
+  const menuGroups: { label: string | null; items: MenuItem[] }[] =
+    menu?.kind === 'command'
+      ? [
+          { label: '命令', items: commandItems },
+          {
+            label: '连接器',
+            items: connectorProvider
+              ? (availableConnectors ?? [])
+                  .filter(
+                    ({ name, slug }) =>
+                      name.toLowerCase().includes(query) || slug.toLowerCase().includes(query),
+                  )
+                  .map((app) => ({
+                    id: `connector:${app.slug}`,
+                    name: app.name,
+                    value: { kind: 'connector', provider: connectorProvider, ...app },
+                    icon: <ConnectorAppIcon logo={app.logo} size="xs" />,
+                  }))
+              : [],
+          },
+          {
+            label: '技能',
+            items: visibleComposerSkills(skills, projectId)
+              .filter(({ name }) => name.toLowerCase().includes(query))
+              .map((skill) => ({
+                id: `skill:${skill.name}`,
+                name: skill.name,
+                value: { kind: 'skill', name: skill.name, origin: skill.origin },
+                icon: <SkillIcon skill={skill} size="xs" />,
+                hint: skill.description,
+              })),
+          },
+        ]
+      : [{ label: null, items: mentionItems }];
+  const visibleGroups = menuGroups.filter((group) => group.items.length);
+  const items = visibleGroups.flatMap((group) => group.items);
+  const groupStarts = visibleGroups.map((group) => items.indexOf(group.items[0]!));
+  const activeIndex = Math.max(
+    0,
+    items.findIndex((item) => menuItemKey(item) === activeItemKey),
+  );
+  const menuOpen = items.length > 0;
 
   const handleCaret = (text: string, caret: number) => {
     if (fileError) setFileError(null);
     const next = detectMenu(text, caret);
     const kindChanged = next?.kind !== menu?.kind;
     const queryChanged = next?.query !== menu?.query;
-    if (kindChanged || queryChanged) setIndex(0);
+    if (kindChanged || queryChanged) setActiveItemKey(null);
     setMenu(next);
   };
 
   const handleSelect = (position: number) => {
-    if (!menu) return;
+    const item = items[position];
+    if (!menu || !item) return;
     const caret = editorRef.current?.selectionStart() ?? value.length;
-    if (menu.kind === 'slash') {
-      const command = slashItems[position];
-      if (!command) return;
-      editorRef.current?.replaceRange(menu.start, caret, command.prompt);
-    } else {
-      const option = mentionItems[position];
-      if (!option) return;
-      editorRef.current?.replaceRange(
-        menu.start,
-        caret,
-        `${option.session ? '#' : '@'}${option.title} `,
-      );
-    }
+    const insert = 'value' in item ? item.value : `${item.session ? '#' : '@'}${item.title} `;
+    if (typeof insert === 'string') editorRef.current?.replaceRange(menu.start, caret, insert);
+    else editorRef.current?.replaceWithToken(menu.start, caret, insert);
     setMenu(null);
-    setIndex(0);
+    setActiveItemKey(null);
     editorRef.current?.focus();
   };
 
@@ -524,7 +558,7 @@ export function ChatComposer({
 
   const insertPromptToken = (token: ChatToken) => {
     const caret = editorRef.current?.selectionStart() ?? value.length;
-    editorRef.current?.insertToken(caret, token);
+    editorRef.current?.replaceWithToken(caret, caret, token);
     editorRef.current?.focus();
   };
 
@@ -589,18 +623,18 @@ export function ChatComposer({
       if (!menuOpen) return false;
       if (key === 'close') {
         setMenu(null);
-        setIndex(0);
+        setActiveItemKey(null);
         return true;
       }
       if (key === 'down') {
-        setIndex((current) => (current + 1) % items.length);
+        setActiveItemKey(menuItemKey(items[(activeIndex + 1) % items.length]!));
         return true;
       }
       if (key === 'up') {
-        setIndex((current) => (current - 1 + items.length) % items.length);
+        setActiveItemKey(menuItemKey(items[(activeIndex - 1 + items.length) % items.length]!));
         return true;
       }
-      handleSelect(index);
+      handleSelect(activeIndex);
       return true;
     },
   };
@@ -789,6 +823,7 @@ export function ChatComposer({
         )}
         <ComposerEditor
           inlineHint={inlineHint}
+          sessionCommands={!sidechat}
           className={cn(
             'min-w-0',
             expanded
@@ -799,7 +834,7 @@ export function ChatComposer({
           handleRef={editorRef}
           menu={menuApi}
           menuAria={{
-            activeId: menuOpen && index < items.length ? menuOptionId(index) : null,
+            activeId: menuOpen ? menuOptionId(activeIndex) : null,
             listId: menuListId,
             open: menuOpen,
           }}
@@ -886,52 +921,75 @@ export function ChatComposer({
         </PromptInputToolbar>
         {menuOpen && (
           <PromptInputMenu
-            activeIndex={index}
+            activeIndex={activeIndex}
+            compact={menu?.kind === 'command'}
+            groupStarts={menu?.kind === 'command' ? groupStarts : undefined}
             id={menuListId}
             itemCount={items.length}
-            separatorBefore={separatorBefore}
             side={hero ? 'bottom' : 'top'}
           >
-            {items.map((item, position) => [
-              position === separatorBefore && <PromptInputMenuSeparator key="separator" />,
-              <PromptInputMenuItem
-                icon={
-                  menu?.kind === 'mention' ? (
-                    <FileText className="size-4 shrink-0 text-ink-2" />
-                  ) : menu?.kind === 'session' ? (
-                    <MessageSquare className="size-4 shrink-0 text-ink-2" />
-                  ) : 'icon' in item ? (
-                    <item.icon className="size-4 shrink-0 text-ink-2" />
-                  ) : null
-                }
-                id={menuOptionId(position)}
-                key={'name' in item ? item.name : item.key}
-                onHover={() => setIndex(position)}
-                onSelect={() => handleSelect(position)}
-                selected={position === index}
-                title={'name' in item && 'session' in item ? item.hint : undefined}
-              >
-                {'name' in item && 'session' in item ? (
-                  <span className="flex min-w-0 flex-1 items-baseline gap-1.5 text-ui-body">
-                    <span className="shrink-0 text-ink">/{item.name}</span>
-                    {item.argumentHint && (
-                      <span className="min-w-0 truncate text-ink-2">{item.argumentHint}</span>
+            {visibleGroups.map((group, groupIndex) => {
+              const start = groupStarts[groupIndex]!;
+              const rows = group.items.map((item, offset) => {
+                const position = start + offset;
+                const key = menuItemKey(item);
+                const isCommand = 'value' in item && typeof item.value === 'string';
+                return (
+                  <PromptInputMenuItem
+                    icon={
+                      'icon' in item ? (
+                        item.icon
+                      ) : item.session ? (
+                        <MessageSquare className="size-4 shrink-0 text-ink-2" />
+                      ) : (
+                        <FileText className="size-4 shrink-0 text-ink-2" />
+                      )
+                    }
+                    id={menuOptionId(position)}
+                    key={key}
+                    onHover={() => setActiveItemKey(key)}
+                    onSelect={() => handleSelect(position)}
+                    selected={position === activeIndex}
+                    title={'name' in item ? item.hint : undefined}
+                  >
+                    {'name' in item ? (
+                      <span
+                        className={cn(
+                          'flex min-w-0 flex-1 items-baseline text-ui-body',
+                          isCommand ? 'justify-between gap-3' : 'gap-3',
+                        )}
+                      >
+                        <span
+                          className={cn('truncate text-ink', item.hint && 'max-w-1/2 shrink-0')}
+                        >
+                          {item.name}
+                        </span>
+                        {item.hint && (
+                          <span
+                            className={cn('min-w-0 truncate text-ink-2', isCommand && 'text-right')}
+                          >
+                            {item.hint}
+                          </span>
+                        )}
+                      </span>
+                    ) : item.session ? (
+                      <span className="min-w-0 flex-1 truncate text-ui-body text-ink">
+                        {item.title}
+                      </span>
+                    ) : (
+                      <MentionTitle title={item.title} />
                     )}
-                  </span>
-                ) : 'name' in item ? (
-                  <span className="flex min-w-0 flex-1 items-baseline gap-1.5 text-ui-body">
-                    <span className="shrink-0 text-ink">{item.name}</span>
-                    <span className="min-w-0 truncate text-ui-subhead text-ink-2">{item.hint}</span>
-                  </span>
-                ) : item.session ? (
-                  <span className="min-w-0 flex-1 truncate text-ui-body text-ink">
-                    {item.title}
-                  </span>
-                ) : (
-                  <MentionTitle title={item.title} />
-                )}
-              </PromptInputMenuItem>,
-            ])}
+                  </PromptInputMenuItem>
+                );
+              });
+              return group.label ? (
+                <PromptInputMenuGroup key={group.label} label={group.label}>
+                  {rows}
+                </PromptInputMenuGroup>
+              ) : (
+                rows
+              );
+            })}
           </PromptInputMenu>
         )}
       </PromptInput>

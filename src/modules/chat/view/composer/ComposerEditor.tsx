@@ -34,6 +34,7 @@ import {
 } from '@codemirror/view';
 import { cn } from '../../../../ui/cn';
 import { FileIcon } from '../../../../ui/FileIcon';
+import { findSessionCommand } from '../../../../core/protocol/agent';
 import {
   CHAT_TOKEN_CHARACTER,
   chatInputLabel,
@@ -76,7 +77,7 @@ const handlers = (view: EditorView) => view.state.facet(composerCallbacks);
 export type ComposerEditorHandle = {
   focus: () => void;
   insertAt: (pos: number, text: string) => void;
-  insertToken: (pos: number, token: ChatToken) => void;
+  replaceWithToken: (from: number, to: number, token: ChatToken) => void;
   replaceRange: (from: number, to: number, text: string) => void;
   selectionStart: () => number;
 };
@@ -383,6 +384,7 @@ function filesFromTransfer(transfer: DataTransfer | null): File[] {
 export function ComposerEditor({
   autoFocus = false,
   inlineHint = null,
+  sessionCommands = false,
   value,
   onChange,
   onSend,
@@ -399,6 +401,7 @@ export function ComposerEditor({
 }: {
   autoFocus?: boolean;
   inlineHint?: InlineHint | null;
+  sessionCommands?: boolean;
   value: string;
   onChange: (text: string, tokens: ChatTokenPosition[]) => void;
   onSend: () => void;
@@ -454,6 +457,34 @@ export function ComposerEditor({
           referenceField,
           referencePlugin,
           inlineHintField,
+          sessionCommands
+            ? EditorState.transactionFilter.of((transaction) => {
+                if (
+                  !transaction.docChanged ||
+                  !transaction.isUserEvent('input') ||
+                  transaction.isUserEvent('input.type.compose')
+                )
+                  return transaction;
+                const match = /^(\s*\/)(\S+)(?=\s)/.exec(transaction.newDoc.line(1).text);
+                if (!match) return transaction;
+                const prefix = match[1]!;
+                const input = match[2]!;
+                const command = findSessionCommand(input);
+                return command && command.label !== input
+                  ? [
+                      transaction,
+                      {
+                        changes: {
+                          from: prefix.length,
+                          to: match[0].length,
+                          insert: command.label,
+                        },
+                        sequential: true,
+                      },
+                    ]
+                  : transaction;
+              })
+            : [],
           Prec.highest(
             keymap.of([
               { key: 'ArrowDown', run: (target) => handlers(target).onMenuKey('down') },
@@ -574,19 +605,19 @@ export function ComposerEditor({
           selection: { anchor: pos + text.length },
           scrollIntoView: true,
         }),
-      insertToken: (pos, token) => {
+      replaceWithToken: (from, to, token) => {
         const prefix =
-          pos > 0 && !/\s/.test(current.state.doc.sliceString(pos - 1, pos)) ? ' ' : '';
+          from > 0 && !/\s/.test(current.state.doc.sliceString(from - 1, from)) ? ' ' : '';
         const insert = `${prefix}${CHAT_TOKEN_CHARACTER} `;
-        const changes = ChangeSet.of({ from: pos, insert }, current.state.doc.length);
+        const changes = ChangeSet.of({ from, to, insert }, current.state.doc.length);
         const next = [
           ...mapTokens(current.state.field(tokenField), changes),
-          { at: pos + prefix.length, token },
+          { at: from + prefix.length, token },
         ].sort((a, b) => a.at - b.at);
         current.dispatch({
           changes,
           effects: setTokens.of(next),
-          selection: { anchor: pos + insert.length },
+          selection: { anchor: from + insert.length },
           scrollIntoView: true,
         });
       },

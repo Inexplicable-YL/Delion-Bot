@@ -281,40 +281,66 @@ export interface SubagentDetails {
 }
 
 export interface SessionCommandArgument {
-  readonly choices?: readonly string[];
+  readonly choices?: readonly { value: string; label: string }[];
   readonly placeholder?: string;
   readonly optional?: boolean;
 }
 
+export const sessionPermissionLabels = {
+  plan: '计划模式',
+  approval: '请求批准',
+  'auto-approval': '自动批准',
+  full: '完全访问',
+} satisfies Record<PermissionMode, string>;
+
 export const SESSION_COMMANDS = [
   {
     name: 'plan',
-    description: '进入计划模式，off 退出',
-    argument: { choices: ['off'], placeholder: '需求', optional: true },
+    label: '计划',
+    description: '进入或退出计划模式',
+    argument: { choices: [{ value: 'off', label: '关闭' }], placeholder: '需求', optional: true },
   },
   {
     name: 'permission',
-    description: '查看或切换 Agent 权限',
+    label: '权限',
+    description: '查看或切换权限模式',
     argument: {
-      choices: ['plan', 'approval', 'auto-approval', 'full'] satisfies PermissionMode[],
+      choices: Object.entries(sessionPermissionLabels).map(([value, label]) => ({ value, label })),
       optional: true,
     },
   },
-  { name: 'compact', description: '压缩上下文', argument: { placeholder: '说明', optional: true } },
+  {
+    name: 'compact',
+    label: '压缩',
+    description: '总结对话以缩短上下文',
+    argument: { placeholder: '说明', optional: true },
+  },
   {
     name: 'autocompact',
+    label: '自动压缩',
     description: '查看或设置当前模型的自动压缩窗口',
-    argument: { choices: ['auto'], placeholder: 'tokens', optional: true },
+    argument: {
+      choices: [{ value: 'auto', label: '默认' }],
+      placeholder: '窗口大小',
+      optional: true,
+    },
   },
-  { name: 'reload', description: '重新加载 Skills、扩展与 AGENTS.md' },
-  { name: 'name', description: '重命名对话', argument: { placeholder: '标题' } },
+  { name: 'reload', label: '重载', description: '重新加载技能、扩展和项目指令' },
+  {
+    name: 'name',
+    label: '重命名',
+    description: '修改当前对话标题',
+    argument: { placeholder: '标题' },
+  },
   {
     name: 'btw',
-    description: '旁问：带着当前对话顺便问一句，不进入主对话',
+    label: '旁问',
+    description: '带着当前上下文单独提问',
     argument: { placeholder: '问题', optional: true },
   },
 ] as const satisfies readonly {
   name: string;
+  label: string;
   description: string;
   argument?: SessionCommandArgument;
 }[];
@@ -323,12 +349,22 @@ export type SessionCommandName = (typeof SESSION_COMMANDS)[number]['name'];
 
 export type MainSessionCommand = Exclude<SessionCommandName, 'btw' | 'autocompact' | 'permission'>;
 
+export function findSessionCommand(name: string) {
+  return SESSION_COMMANDS.find((command) => command.name === name || command.label === name);
+}
+
 export function parseSessionCommand(
   text: string,
 ): { name: SessionCommandName; args: string } | null {
-  const match = /^\/([^\s]+)(?:\s+([\s\S]*))?$/.exec(text.trim());
-  const name = SESSION_COMMANDS.find((command) => command.name === match?.[1])?.name;
-  return name ? { name, args: match?.[2]?.trim() ?? '' } : null;
+  const match = /^\/(\S+)(?:\s+([\s\S]*))?$/.exec(text.trim());
+  if (!match) return null;
+  const command = findSessionCommand(match[1]!);
+  if (!command) return null;
+  const args = match[2]?.trim() ?? '';
+  const argument: SessionCommandArgument | undefined =
+    'argument' in command ? command.argument : undefined;
+  const choice = argument?.choices?.find(({ label }) => label === args);
+  return { name: command.name, args: choice?.value ?? args };
 }
 
 const filePath = z.string().min(1).max(32_767);

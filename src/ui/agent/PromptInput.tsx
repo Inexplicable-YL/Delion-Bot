@@ -13,8 +13,7 @@ import { Button } from '../Button';
 import { cn } from '../cn';
 import { ContextIndicator, type ContextIndicatorUsage } from './ContextIndicator';
 
-const MENU_ROW_UNITS = 9;
-const MENU_SEPARATOR_UNITS = 3;
+const MENU_HEADING_UNITS = 5;
 const scrollRowIntoView = (node: HTMLLIElement | null) =>
   node?.scrollIntoView({ block: 'nearest' });
 
@@ -154,23 +153,28 @@ export function PromptInputSubmit({
 
 export function PromptInputMenu({
   activeIndex,
+  compact = false,
   itemCount,
-  separatorBefore,
+  groupStarts = [],
   side = 'top',
   children,
   ...props
 }: ComponentProps<'ul'> & {
   activeIndex: number;
+  compact?: boolean;
   itemCount: number;
-  separatorBefore?: number;
+  groupStarts?: number[];
   side?: 'top' | 'bottom';
 }) {
-  const separatorOffset =
-    separatorBefore !== undefined && activeIndex >= separatorBefore ? MENU_SEPARATOR_UNITS : 0;
+  const headingOffset =
+    groupStarts.filter((start) => start <= activeIndex).length * MENU_HEADING_UNITS;
   return (
     <ul
       className={cn(
-        'absolute left-0 z-20 max-h-64 w-full min-w-56 overflow-auto rounded-card bg-surface p-1 shadow-raised @max-[260px]:min-w-0',
+        'absolute left-0 z-20 w-full min-w-56 overflow-auto rounded-card bg-surface p-1 shadow-raised @max-[260px]:min-w-0',
+        compact
+          ? 'max-h-80 pl-2 [--prompt-menu-row-height:var(--spacing-control-xs)] touch:[--prompt-menu-row-height:var(--spacing-control-lg)]'
+          : 'max-h-64 [--prompt-menu-row-height:var(--spacing-row-compact)]',
         side === 'top' ? 'bottom-full mb-2' : 'top-full mt-2',
       )}
       role="listbox"
@@ -178,10 +182,12 @@ export function PromptInputMenu({
     >
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-x-1 rounded-chip bg-hover"
+        className={cn(
+          'pointer-events-none absolute right-1 h-(--prompt-menu-row-height) rounded-chip bg-hover',
+          compact ? 'left-2' : 'left-1',
+        )}
         style={{
-          top: `calc(var(--spacing) * ${activeIndex * MENU_ROW_UNITS + separatorOffset + 1})`,
-          height: `calc(var(--spacing) * ${MENU_ROW_UNITS})`,
+          top: `calc(var(--prompt-menu-row-height) * ${activeIndex} + var(--spacing) * ${headingOffset + 1})`,
           opacity: activeIndex < itemCount ? 1 : 0,
           transition:
             'top 220ms cubic-bezier(0.23,1,0.32,1), height 220ms cubic-bezier(0.23,1,0.32,1), opacity 150ms ease',
@@ -192,15 +198,17 @@ export function PromptInputMenu({
   );
 }
 
-export function PromptInputMenuSeparator() {
+export function PromptInputMenuGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <li
-      aria-hidden
-      className="flex items-center px-2"
-      role="presentation"
-      style={{ height: `calc(var(--spacing) * ${MENU_SEPARATOR_UNITS})` }}
-    >
-      <span className="h-px w-full bg-line" />
+    <li role="group" aria-label={label}>
+      <div
+        aria-hidden
+        className="flex items-center px-2 text-ui-subhead text-ink-2"
+        style={{ height: `calc(var(--spacing) * ${MENU_HEADING_UNITS})` }}
+      >
+        {label}
+      </div>
+      <ul role="presentation">{children}</ul>
     </li>
   );
 }
@@ -225,7 +233,7 @@ export function PromptInputMenuItem({
   return (
     <li
       aria-selected={selected}
-      className="relative z-10 flex h-9 w-full items-center gap-2.5 rounded-chip px-2 text-left"
+      className="relative z-10 flex h-(--prompt-menu-row-height) w-full items-center gap-2.5 rounded-chip px-2 text-left"
       id={id}
       onClick={onSelect}
       onMouseDown={(event) => event.preventDefault()}

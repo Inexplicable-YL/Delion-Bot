@@ -39,6 +39,7 @@ import { useWorkspaceStore, workspaceClient } from '../../../workspace/view';
 import { useChatTabSource } from '../ChatSource';
 import { capabilitiesClient } from '../client';
 import { SkillIcon } from './SkillIcon';
+import { visibleComposerSkills } from './skill-tokens';
 import { errorMessage } from '../../../../core/protocol/contract';
 import { showToast } from '../../../../ui/Toast';
 
@@ -132,11 +133,7 @@ export function ChatComposerMenu({
     queryFn: () => capabilitiesClient.listSkills(),
     enabled: skillsOpen && Boolean(window.delionBot),
   });
-  const visibleSkills = new Map<string, SkillView>();
-  for (const skill of skills ?? []) {
-    if (skill.enabled && (!skill.group || skill.group.id === projectId))
-      visibleSkills.set(skill.name, skill);
-  }
+  const visibleSkills = visibleComposerSkills(skills, projectId);
   const { defer, onCloseAutoFocus } = useAfterMenuClose();
   const selectProject = (nextProjectId: string | null) => {
     if (nextProjectId === projectId) return;
@@ -367,8 +364,8 @@ export function ChatComposerMenu({
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-56 rounded-panel">
             <div className="max-h-56 overflow-y-auto">
-              {visibleSkills.size ? (
-                Array.from(visibleSkills.values(), (skill) => (
+              {visibleSkills.length ? (
+                visibleSkills.map((skill) => (
                   <DropdownMenuItem
                     key={skill.name}
                     onSelect={() => defer(() => onSkill(skill))}

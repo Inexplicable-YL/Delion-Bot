@@ -990,7 +990,7 @@ describe('会话命令', () => {
     expect((await reply(first, '500m')).reply).toContain('500m tokens（受模型 1m 上限限制）');
     expect((await reply(first, '200')).reply).toContain('200k tokens');
     expect(await reply(first, '5')).toMatchObject({
-      input: '/autocompact 5',
+      input: '/自动压缩 5',
       reply: expect.stringContaining('至少 100k tokens'),
     });
     expect((await reply(first, 'bad')).reply).toContain('至少 100k tokens');
@@ -1015,7 +1015,10 @@ describe('会话命令', () => {
     await askSession(second, input);
     expect(compact).toHaveBeenCalledTimes(1);
     expect(state.prompts.every((prompt) => !prompt.includes('/autocompact'))).toBe(true);
-    expect((await reply(second, 'auto')).reply).toContain('已恢复默认');
+    expect(await reply(second, 'auto')).toMatchObject({
+      input: '/自动压缩 默认',
+      reply: expect.stringContaining('已恢复默认'),
+    });
     expect((await reply(first, '')).reply).toContain('（默认）');
   });
 

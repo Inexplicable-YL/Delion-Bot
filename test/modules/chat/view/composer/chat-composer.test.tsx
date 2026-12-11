@@ -6,6 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ChatMediaView, ContextUsageView } from '../../../../../src/core/protocol/agent';
 import { chatImageToken } from '../../../../../src/core/protocol/chat-input';
 
+const replaceWithToken = vi.hoisted(() => vi.fn());
+
 const bridge = vi.hoisted(() => {
   const bridge = {
     invoke: (_channel: string, _input: unknown): Promise<unknown> => Promise.resolve(undefined),
@@ -37,8 +39,9 @@ vi.mock('../../../../../src/modules/chat/view/composer/ComposerEditor', () => ({
     handleRef.current = {
       focus: () => {},
       insertAt: (pos, text) => onChange(`${value.slice(0, pos)}${text}${value.slice(pos)}`, tokens),
-      insertToken: () => {},
-      replaceRange: () => {},
+      replaceWithToken,
+      replaceRange: (from, to, text) =>
+        onChange(`${value.slice(0, from)}${text}${value.slice(to)}`, tokens),
       selectionStart: () => value.length,
     };
     return (
@@ -145,8 +148,76 @@ function typeText(text: string) {
   });
 }
 
+it('按中文或英文查找会话命令，选中后写入带斜杠的中文命令', async () => {
+  queryClient.setQueryDefaults(['settings', 'commands'], { staleTime: Infinity });
+  queryClient.setQueryData(['settings', 'commands'], []);
+  await act(async () => root.render(<Harness contextUsage={usage()} />));
+  typeText('/perm');
+  const option = () => host.querySelector<HTMLElement>('[role="option"]')!;
+  expect(option().textContent).toBe('权限查看或切换权限模式');
+  act(() => option().click());
+  expect(host.querySelector('textarea')?.value).toBe('/权限 ');
+
+  typeText('/自动压');
+  act(() => option().click());
+  expect(host.querySelector('textarea')?.value).toBe('/自动压缩 ');
+});
+
+it('斜杠菜单按类型分组，并把连接器和技能作为原生 token 插入', async () => {
+  const gmail = { slug: 'gmail', name: 'Gmail', logo: 'https://example.test/gmail.png' };
+  queryClient.setQueryDefaults([], { staleTime: Infinity });
+  queryClient.setQueryData(['settings', 'commands'], []);
+  queryClient.setQueryData(['connectors', 'status'], {
+    active: 'pipedream',
+    configured: { composio: false, pipedream: true },
+  });
+  queryClient.setQueryData(
+    ['connectors', 'pipedream', 'accounts'],
+    [{ status: 'ACTIVE', toolkit: { slug: gmail.slug } }],
+  );
+  queryClient.setQueryData(['connectors', 'pipedream', 'catalog'], [gmail]);
+  queryClient.setQueryData(
+    ['capabilities', 'skills'],
+    [
+      { name: 'pdf', description: '读取 PDF 文档', enabled: true, origin: 'user' },
+      { name: 'office', enabled: false, origin: 'builtin' },
+      { name: 'project-only', enabled: true, origin: 'project', group: { id: 'another-project' } },
+    ],
+  );
+  await act(async () => root.render(<Harness contextUsage={usage()} />));
+
+  const labels = () =>
+    [...host.querySelectorAll('[role="listbox"] [role="group"]')].map((group) =>
+      group.getAttribute('aria-label'),
+    );
+  const option = () => host.querySelector<HTMLElement>('[role="listbox"] [role="option"]')!;
+  typeText('/');
+  expect(labels()).toEqual(['命令', '连接器', '技能']);
+  expect(host.querySelectorAll('[aria-label="技能"] [role="option"]')).toHaveLength(1);
+
+  typeText('查看 /gm');
+  expect(labels()).toEqual(['连接器']);
+  act(() => option().click());
+  expect(replaceWithToken).toHaveBeenLastCalledWith(3, 6, {
+    kind: 'connector',
+    provider: 'pipedream',
+    ...gmail,
+  });
+
+  typeText('/pdf');
+  expect(labels()).toEqual(['技能']);
+  expect(option().textContent).toContain('读取 PDF 文档');
+  act(() => option().click());
+  expect(replaceWithToken).toHaveBeenLastCalledWith(0, 4, {
+    kind: 'skill',
+    name: 'pdf',
+    origin: 'user',
+  });
+});
+
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  Element.prototype.scrollIntoView = () => {};
   const inertObserver = class {
     observe() {}
     unobserve() {}

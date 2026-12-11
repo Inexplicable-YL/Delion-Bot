@@ -1,23 +1,23 @@
-import { SESSION_COMMANDS, type SessionCommandArgument } from '../../../../core/protocol/agent';
+import { findSessionCommand, type SessionCommandArgument } from '../../../../core/protocol/agent';
 
 export type InlineHint = { text: string; completable: boolean };
 
-export function formatCommandArgument({
-  choices = [],
-  placeholder,
-  optional,
-}: SessionCommandArgument) {
-  const usage = [...choices, ...(placeholder ? [`<${placeholder}>`] : [])].join('|');
-  return optional ? `[${usage}]` : usage;
-}
-
 export function commandArgumentHint(text: string): InlineHint | null {
-  const match = /^\/(\S+) +(\S*)$/.exec(text);
-  const command = SESSION_COMMANDS.find(({ name }) => name === match?.[1]);
-  if (!match || !command || !('argument' in command)) return null;
-  const argument: SessionCommandArgument = command.argument;
+  const match = /^\s*\/(\S+)[^\S\r\n]+(\S*)$/.exec(text);
+  if (!match) return null;
+  const command = findSessionCommand(match[1]!);
+  if (!command || !('argument' in command)) return null;
+  const { choices = [], placeholder, optional }: SessionCommandArgument = command.argument;
   const typed = match[2]!;
-  if (!typed) return { text: formatCommandArgument(argument), completable: false };
-  const choice = argument.choices?.find((value) => value.startsWith(typed) && value !== typed);
-  return choice ? { text: choice.slice(typed.length), completable: true } : null;
+  if (!typed) {
+    const usage = [
+      ...choices.map(({ label }) => label),
+      ...(placeholder ? [`<${placeholder}>`] : []),
+    ].join('|');
+    return { text: optional ? `[${usage}]` : usage, completable: false };
+  }
+  const completion = choices
+    .flatMap(({ label, value }) => [label, value])
+    .find((choice) => choice.startsWith(typed) && choice !== typed);
+  return completion ? { text: completion.slice(typed.length), completable: true } : null;
 }

@@ -14,3 +14,20 @@ it('recognizes session commands and keeps multiline arguments', () => {
   expect(parseSessionCommand('请 /compact')).toBeNull();
   expect(parseSessionCommand('/skill:review')).toBeNull();
 });
+
+it('maps Chinese command names and choices to the existing session actions', () => {
+  expect(parseSessionCommand('/权限 自动批准')).toEqual({
+    name: 'permission',
+    args: 'auto-approval',
+  });
+  expect(parseSessionCommand('/权限 full')).toEqual({ name: 'permission', args: 'full' });
+  expect(parseSessionCommand('/permission 完全访问')).toEqual({ name: 'permission', args: 'full' });
+  expect(parseSessionCommand('/plan 关闭')).toEqual({ name: 'plan', args: 'off' });
+  expect(parseSessionCommand('/自动压缩 默认')).toEqual({ name: 'autocompact', args: 'auto' });
+  expect(parseSessionCommand('/旁问 这个函数做什么？')).toEqual({
+    name: 'btw',
+    args: '这个函数做什么？',
+  });
+  expect(parseSessionCommand('计划 明天的工作')).toBeNull();
+  expect(parseSessionCommand('plan tomorrow’s work')).toBeNull();
+});

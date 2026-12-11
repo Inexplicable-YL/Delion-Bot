@@ -2,9 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import {
+  findSessionCommand,
   permissionModeSchema,
+  sessionPermissionLabels,
   type MainSessionCommand,
-  type PermissionMode,
+  type SessionCommandArgument,
   type WorkspaceChat,
 } from '../../protocol/agent';
 import { hostPorts } from '../../ports';
@@ -227,7 +229,7 @@ async function modelAutoCompactionReply(id: string, args: string): Promise<strin
       if (!fraction || unit) tokens = Number(`${amount}e${exponent}`);
     }
     if (tokens === undefined || !Number.isSafeInteger(tokens) || tokens < 100_000)
-      return `无法解析“${args}”。应为“auto”，或至少 100k tokens（例如 500k、200000，或简写为 200）。`;
+      return `无法解析“${args}”。请输入“默认”，或至少 100k tokens（例如 500k、200000，或简写为 200）。`;
   }
   const { selection } = readySelection(row(id));
   const { model } = await resolveModel(selection);
@@ -254,30 +256,20 @@ async function modelAutoCompactionReply(id: string, args: string): Promise<strin
   return `${model.name} 的自动压缩窗口：${formatTokenCount(window)} tokens（${setting === undefined ? '默认' : '来自设置'}）${capped(window)}\n\n当上下文接近该窗口大小（若模型的最大上下文窗口更小，则以更小者为准）时，自动压缩会对对话进行总结。`;
 }
 
-const permissionLabels: Record<PermissionMode, string> = {
-  plan: '计划模式',
-  approval: '请求批准',
-  'auto-approval': '自动批准',
-  full: '完全访问',
-};
-
 async function permissionReply(id: string, args: string) {
+  const options = Object.values(sessionPermissionLabels);
   if (!args) {
-    const options = permissionModeSchema.options
-      .map((mode) => `${mode}（${permissionLabels[mode]}）`)
-      .join('、');
-    return `当前权限：${permissionLabels[readPermissionMode(id)]}。
+    return `当前权限：${sessionPermissionLabels[readPermissionMode(id)]}。
 
-可选：${options}。`;
+可选：${options.join('、')}。`;
   }
   const requested = permissionModeSchema.safeParse(args);
-  if (!requested.success)
-    throw new Error(`用法：/permission [${permissionModeSchema.options.join('|')}]`);
+  if (!requested.success) throw new Error(`用法：/权限 [${options.join('|')}]`);
   await setSessionPermissionMode(id, requested.data);
   const current = readPermissionMode(id);
   return current === requested.data
-    ? `已切换为${permissionLabels[current]}。`
-    : `未切换，当前仍为${permissionLabels[current]}。`;
+    ? `已切换为${sessionPermissionLabels[current]}。`
+    : `未切换，当前仍为${sessionPermissionLabels[current]}。`;
 }
 
 export async function runLocalSessionCommand(
@@ -289,7 +281,11 @@ export async function runLocalSessionCommand(
   const entry = live.get(id);
   if (entry?.run || entry?.session.isCompacting) throw new Error('请等待当前运行结束');
   const sentAt = Date.now();
-  const input = args ? `/${name} ${args}` : `/${name}`;
+  const command = findSessionCommand(name)!;
+  const argument: SessionCommandArgument | undefined =
+    'argument' in command ? command.argument : undefined;
+  const displayedArgs = argument?.choices?.find(({ value }) => value === args)?.label ?? args;
+  const input = displayedArgs ? `/${command.label} ${displayedArgs}` : `/${command.label}`;
   let reply: string;
   try {
     if (name === 'autocompact') reply = await modelAutoCompactionReply(id, args);
@@ -342,7 +338,7 @@ export async function runSessionCommand(
       });
   } else if (name === 'name') {
     const title = args.trim();
-    if (!title) throw new Error('用法：/name 新标题');
+    if (!title) throw new Error('用法：/重命名 新标题');
     storeTitle(id, title);
   } else if (name === 'reload') {
     const entry = live.get(id);

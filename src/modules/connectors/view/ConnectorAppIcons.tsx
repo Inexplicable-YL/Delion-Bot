@@ -1,23 +1,29 @@
 import { cn } from '../../../ui/cn';
 import { useConnectorAccounts, useConnectorCatalog } from './use-connector-accounts';
 
-export function ConnectorAppIcon({ logo, size = 'md' }: { logo: string; size?: 'sm' | 'md' }) {
+const appIconSizes = {
+  xs: { frame: 'size-4 rounded-full', logo: 'size-3' },
+  sm: { frame: 'size-badge rounded-full', logo: 'size-3.5' },
+  md: { frame: 'size-10 rounded-control', logo: 'size-6' },
+};
+
+export function ConnectorAppIcon({
+  logo,
+  size = 'md',
+}: {
+  logo: string;
+  size?: keyof typeof appIconSizes;
+}) {
+  const dimensions = appIconSizes[size];
   return (
     <span
       aria-hidden="true"
       className={cn(
-        'grid shrink-0 place-items-center bg-on-media',
-        size === 'sm'
-          ? 'size-badge rounded-full border border-line'
-          : 'size-10 rounded-control border border-line',
+        'grid shrink-0 place-items-center border border-line bg-on-media',
+        dimensions.frame,
       )}
     >
-      <img
-        alt=""
-        className={cn('object-contain', size === 'sm' ? 'size-3.5' : 'size-6')}
-        loading="lazy"
-        src={logo}
-      />
+      <img alt="" className={cn('object-contain', dimensions.logo)} loading="lazy" src={logo} />
     </span>
   );
 }
