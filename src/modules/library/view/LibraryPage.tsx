@@ -41,6 +41,7 @@ import { SidebarIcon } from '../../../ui/SidebarIcon';
 import { Skeleton } from '../../../ui/Skeleton';
 import { showToast } from '../../../ui/Toast';
 import { useMediaQuery } from '../../../ui/use-media-query';
+import { withViewTransition } from '../../../ui/view-transition';
 import { useNow } from '../../../ui/use-now';
 import { cn } from '../../../ui/cn';
 import { overlayFade } from '../../../ui/motion';
@@ -268,7 +269,7 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
   };
   const setSidebarVisible = (visible: boolean) => {
     if (narrow) setDrawerOpen(visible);
-    else useLibraryPreferences.setState({ sidebarCollapsed: !visible });
+    else withViewTransition(() => useLibraryPreferences.setState({ sidebarCollapsed: !visible }));
   };
   const closeDrawer = () => {
     if (narrow) setDrawerOpen(false);

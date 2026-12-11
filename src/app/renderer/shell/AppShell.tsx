@@ -1,5 +1,4 @@
 import { useState, type ComponentType, type ReactNode } from 'react';
-import { flushSync } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Bars3Icon as Menu,
@@ -22,6 +21,7 @@ import { showToast, Toaster } from '../../../ui/Toast';
 import { DelionBotBrand } from '../../../modules/settings/view';
 import { cn } from '../../../ui/cn';
 import { useMediaQuery } from '../../../ui/use-media-query';
+import { withViewTransition } from '../../../ui/view-transition';
 import type { NavTarget } from '../../module';
 import { useNavigationStore, type AppView, type ShellPage } from '../navigation/view';
 import { NARROW_WINDOW_QUERY, type MobileDrawer } from './mobile-drawer';
@@ -267,19 +267,8 @@ export function AppShell({
     return () => window.removeEventListener('keydown', onKeyDown);
   };
 
-  const toggleSidebar = () => {
-    const apply = () => setPreference('shellSidebarCollapsed', !sidebarCollapsed);
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      apply();
-      return;
-    }
-    const transition = document.startViewTransition?.(() => flushSync(apply));
-    if (!transition) {
-      apply();
-      return;
-    }
-    void Promise.all([transition.ready, transition.finished]).catch(() => {});
-  };
+  const toggleSidebar = () =>
+    withViewTransition(() => setPreference('shellSidebarCollapsed', !sidebarCollapsed));
 
   const sidebarToggle = (
     <IconButton

@@ -302,7 +302,7 @@ export function WorkbenchShell() {
             <div
               data-workbench-surface={useSurface ? 'surface' : 'page'}
               className={cn(
-                'relative isolate flex min-h-0 flex-1 bg-page before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-surface before:transition-opacity before:duration-base before:ease-in-out motion-reduce:before:transition-none',
+                'relative isolate flex min-h-0 flex-1 bg-page before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-surface',
                 useSurface ? 'before:opacity-100' : 'before:opacity-0',
               )}
             >

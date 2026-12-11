@@ -329,7 +329,7 @@ export function WorkbenchExplorer({
       >
         <div
           className={cn(
-            'flex min-h-0 flex-1 flex-col transition-opacity duration-base motion-reduce:transition-none',
+            'flex min-h-0 flex-1 flex-col',
             !narrow && !visible && 'pointer-events-none opacity-0',
           )}
           style={narrow ? undefined : { width: effectiveWidth }}

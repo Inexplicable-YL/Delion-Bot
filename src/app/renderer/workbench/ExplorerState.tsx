@@ -3,6 +3,7 @@ import { Bars3BottomLeftIcon as PanelLeft } from '@heroicons/react/24/outline';
 import { usePreferences } from '../shell/preferences';
 import { NARROW_WINDOW_QUERY, useMobileDrawer } from '../shell/mobile-drawer';
 import { IconButton } from '../../../ui/IconButton';
+import { withViewTransition } from '../../../ui/view-transition';
 import { useWorkbenchLayout } from './layout-store';
 import { useNavigationStore } from '../navigation/view';
 
@@ -40,12 +41,15 @@ export function setExplorerVisible(visible: boolean) {
     return;
   }
   const navigation = useNavigationStore.getState();
-  if (navigation.view === 'chat' && navigation.sessionId) {
-    navigation.setSessionExplorerCollapsed(navigation.sessionId, !visible);
-    return;
-  }
-  if (visible) useWorkbenchLayout.setState({ explorerAutoCollapsed: false });
-  usePreferences.getState().setPreference('workspaceSidebarCollapsed', !visible);
+  const sessionId = navigation.view === 'chat' ? navigation.sessionId : null;
+  withViewTransition(() => {
+    if (sessionId) {
+      navigation.setSessionExplorerCollapsed(sessionId, !visible);
+      return;
+    }
+    if (visible) useWorkbenchLayout.setState({ explorerAutoCollapsed: false });
+    usePreferences.getState().setPreference('workspaceSidebarCollapsed', !visible);
+  });
 }
 
 export function ExplorerRevealButton({ className }: { className?: string }) {
