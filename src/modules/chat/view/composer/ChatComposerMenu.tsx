@@ -18,6 +18,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -33,6 +34,7 @@ import { LibraryIcon } from '../../../../ui/LibraryIcon';
 import type { SkillView, WebSearchEntrySummary } from '../../../../core/protocol/capabilities';
 import type { PermissionMode } from '../../../../core/protocol/agent';
 import { ConnectorAppIcon, type ConnectorApp } from '../../../connectors/view';
+import type { ProjectBranchKind } from '../../../workspace/contract';
 import { useWorkspaceStore, workspaceClient } from '../../../workspace/view';
 import { useChatTabSource } from '../ChatSource';
 import { capabilitiesClient } from '../client';
@@ -100,14 +102,23 @@ export function ChatComposerMenu({
     enabled: localProject && Boolean(window.delionBot),
   });
   const [branchesOpen, setBranchesOpen] = useState(false);
+  const branchSearch = useRef<HTMLInputElement>(null);
+  const [branchKeyword, setBranchKeyword] = useState('');
   const branchesQuery = useQuery({
     queryKey: ['workspace', 'branches', projectId],
-    queryFn: () => (projectId ? workspaceClient.projectBranches(projectId) : []),
+    queryFn: () => (projectId ? workspaceClient.projectBranches(projectId) : null),
     enabled: localProject && branchesOpen && Boolean(window.delionBot),
   });
+  const branchFilter = branchKeyword.trim().toLowerCase();
+  const branchGroups = (['local', 'remote'] as const).map((kind) => ({
+    kind,
+    label: kind === 'local' ? '本地分支' : '远程分支',
+    names:
+      branchesQuery.data?.[kind].filter((name) => name.toLowerCase().includes(branchFilter)) ?? [],
+  }));
   const switchBranch = useMutation({
-    mutationFn: async (name: string) => {
-      if (projectId) await workspaceClient.switchProjectBranch({ id: projectId, branch: name });
+    mutationFn: async ({ branch, kind }: { branch: string; kind: ProjectBranchKind }) => {
+      if (projectId) await workspaceClient.switchProjectBranch({ id: projectId, branch, kind });
     },
     onSuccess: () => {
       void branchQuery.refetch();
@@ -228,30 +239,84 @@ export function ChatComposerMenu({
           </DropdownMenuSub>
         )}
         {localProject && (
-          <DropdownMenuSub onOpenChange={setBranchesOpen}>
-            <DropdownMenuSubTrigger disabled={branchQuery.isLoading}>
+          <DropdownMenuSub
+            onOpenChange={(open) => {
+              setBranchesOpen(open);
+              if (open) setBranchKeyword('');
+            }}
+          >
+            <DropdownMenuSubTrigger className="whitespace-nowrap" disabled={branchQuery.isLoading}>
               <CodeBracketIcon /> 分支
               <span className="ml-auto truncate text-ui-callout text-ink-2">
                 {branchQuery.data ?? '—'}
               </span>
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="max-h-64 w-56 overflow-y-auto rounded-panel">
-              {branchesQuery.data?.length ? (
-                branchesQuery.data.map((name) => (
-                  <DropdownMenuItem
-                    key={name}
-                    disabled={switchBranch.isPending}
-                    onSelect={() => switchBranch.mutate(name)}
-                  >
-                    <span className="truncate">{name}</span>
-                    {name === branchQuery.data && <CheckIcon className="ml-auto" />}
-                  </DropdownMenuItem>
-                ))
-              ) : (
-                <p className="px-2 py-2 text-ui-callout text-ink-2" role="status">
-                  {branchesQuery.isFetching ? '读取分支…' : '没有可切换的分支'}
-                </p>
-              )}
+            <DropdownMenuSubContent
+              className="flex w-56 min-w-0 max-w-(--radix-dropdown-menu-content-available-width) flex-col overflow-hidden rounded-panel"
+              onKeyDown={(event) => {
+                if (event.key !== 'Tab') return;
+                event.preventDefault();
+                branchSearch.current?.focus();
+              }}
+            >
+              <Input
+                aria-label="搜索分支"
+                className="shrink-0 px-2"
+                onChange={(event) => setBranchKeyword(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') return;
+                  event.stopPropagation();
+                  if (event.nativeEvent.isComposing) return;
+                  if (event.key === 'ArrowDown' || event.key === 'Tab') {
+                    event.preventDefault();
+                    event.currentTarget
+                      .closest('[role="menu"]')
+                      ?.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')
+                      ?.focus();
+                  }
+                }}
+                placeholder="搜索分支…"
+                ref={branchSearch}
+                value={branchKeyword}
+                variant="ghost"
+              />
+              <DropdownMenuSeparator className="shrink-0" />
+              <div
+                className="max-h-56 min-h-0 space-y-1 overflow-y-auto"
+                data-slot="branch-list-content"
+              >
+                {branchGroups.map(({ kind, label, names }) =>
+                  names.length ? (
+                    <div key={kind} role="group" aria-label={label}>
+                      <DropdownMenuLabel>{label}</DropdownMenuLabel>
+                      {names.map((branch) => (
+                        <DropdownMenuItem
+                          key={branch}
+                          disabled={switchBranch.isPending}
+                          onSelect={() => switchBranch.mutate({ branch, kind })}
+                          title={branch}
+                        >
+                          <span className="truncate">{branch}</span>
+                          {kind === 'local' && branch === branchQuery.data && (
+                            <CheckIcon className="ml-auto" />
+                          )}
+                        </DropdownMenuItem>
+                      ))}
+                    </div>
+                  ) : null,
+                )}
+                {!branchGroups.some(({ names }) => names.length) && (
+                  <p className="px-2 py-2 text-ui-callout text-ink-2" role="status">
+                    {branchesQuery.isFetching
+                      ? '读取分支…'
+                      : branchesQuery.isError
+                        ? '无法读取分支'
+                        : branchFilter
+                          ? '没有匹配的分支'
+                          : '没有可切换的分支'}
+                  </p>
+                )}
+              </div>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
         )}

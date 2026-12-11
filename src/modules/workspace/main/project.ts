@@ -3,7 +3,11 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { remoteById } from '../../remotes';
-import { workspaceEntryIdSchema, type ProjectOpenTarget } from '../contract';
+import {
+  workspaceEntryIdSchema,
+  type ProjectBranchKind,
+  type ProjectOpenTarget,
+} from '../contract';
 import { hostPorts } from '../../../core/ports';
 import { errorMessage } from '../../../core/protocol/contract';
 import { projectDirectory } from './entries';
@@ -65,39 +69,61 @@ export async function projectBranch(id: unknown): Promise<string | null> {
   return ref?.trim().match(/^refs\/heads\/(.+)$/)?.[1] ?? null;
 }
 
-export async function projectBranches(id: unknown): Promise<string[]> {
-  if (remoteProjectOf(workspaceEntryIdSchema.parse(id))) return [];
+export async function projectBranches(id: unknown) {
+  const branches: Record<ProjectBranchKind, string[]> = { local: [], remote: [] };
+  if (remoteProjectOf(workspaceEntryIdSchema.parse(id))) return branches;
   const output = await gitOutput(
     projectDirectory(id),
-    ['for-each-ref', '--format=%(refname:lstrip=2)', '--sort=refname', 'refs/heads/'],
+    [
+      'for-each-ref',
+      '--format=%(refname:lstrip=1)%09%(symref)',
+      '--sort=refname',
+      'refs/heads/',
+      'refs/remotes/',
+    ],
     3000,
   );
-  return output
-    ? output
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean)
-    : [];
+  for (const line of output?.trim().split(/\r?\n/) ?? []) {
+    const [ref, target] = line.split('\t');
+    if (target) continue;
+    if (ref?.startsWith('heads/')) branches.local.push(ref.slice('heads/'.length));
+    if (ref?.startsWith('remotes/')) branches.remote.push(ref.slice('remotes/'.length));
+  }
+  return branches;
 }
 
-export async function switchProjectBranch(id: unknown, branch: unknown): Promise<void> {
+export async function switchProjectBranch(
+  id: unknown,
+  branch: unknown,
+  kind: ProjectBranchKind,
+): Promise<void> {
   const name = z.string().min(1).parse(branch);
   if (remoteProjectOf(workspaceEntryIdSchema.parse(id)))
     throw new Error('远程项目的分支需要在远端切换');
   const directory = projectDirectory(id);
+  const ref = kind === 'local' ? `refs/heads/${name}` : `refs/remotes/${name}`;
   if (
     name.startsWith('-') ||
-    (await gitOutput(
-      directory,
-      ['show-ref', '--verify', '--quiet', `refs/heads/${name}`],
-      3000,
-    )) === null
+    (await gitOutput(directory, ['show-ref', '--verify', '--quiet', ref], 3000)) === null
   )
-    throw new Error('请选择已有的本地分支');
+    throw new Error(kind === 'local' ? '请选择已有的本地分支' : '请选择已有的远程分支');
+  let args = ['switch', '--no-guess', '--', name];
+  if (kind === 'remote') {
+    const localName = name.slice(name.indexOf('/') + 1);
+    const upstream = await gitOutput(
+      directory,
+      ['for-each-ref', '--format=%(refname)%09%(upstream)', `refs/heads/${localName}`],
+      3000,
+    );
+    args =
+      upstream?.trim() === `refs/heads/${localName}\t${ref}`
+        ? ['switch', '--no-guess', '--', localName]
+        : ['switch', '--track', '--', ref];
+  }
   await new Promise<void>((resolve, reject) => {
     execFile(
       'git',
-      ['switch', '--no-guess', '--', name],
+      args,
       { cwd: directory, timeout: 10_000, windowsHide: true },
       (error, _stdout, stderr) =>
         error ? reject(new Error(stderr.trim() || error.message)) : resolve(),

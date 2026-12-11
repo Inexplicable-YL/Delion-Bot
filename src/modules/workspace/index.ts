@@ -114,7 +114,7 @@ export const workspaceModule = defineModule({
     openProjectDirectory: ({ id, target }) => openProjectDirectory(id, target),
     projectBranch,
     projectBranches,
-    switchProjectBranch: ({ id, branch }) => switchProjectBranch(id, branch),
+    switchProjectBranch: ({ id, branch, kind }) => switchProjectBranch(id, branch, kind),
     importFiles: async (parentId) => {
       const paths = await pickImportFiles();
       if (paths.length) importWorkspaceFiles(parentId, paths);

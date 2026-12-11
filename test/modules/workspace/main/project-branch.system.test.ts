@@ -14,7 +14,7 @@ import {
 } from '../../../../src/modules/workspace/main/project';
 import { provideTestHostPorts } from '../../../core/host-mock';
 
-it('切换已有的本地分支并拒绝其他引用', async () => {
+it('按来源列出并切换分支', async () => {
   const root = mkdtempSync(join(tmpdir(), 'delion-project-branch-'));
   const cwd = join(root, 'repo');
   try {
@@ -45,10 +45,30 @@ it('切换已有的本地分支并拒绝其他引用', async () => {
     ]);
     const { id } = linkProjectFolder(cwd);
     expect(await projectBranch(id)).toBe('main');
-    expect(await projectBranches(id)).toEqual(['feature/note', 'main']);
-    await expect(switchProjectBranch(id, 'release')).rejects.toThrow('请选择已有的本地分支');
-    await switchProjectBranch(id, 'feature/note');
+    expect(await projectBranches(id)).toEqual({ local: ['feature/note', 'main'], remote: [] });
+    await expect(switchProjectBranch(id, 'release', 'local')).rejects.toThrow(
+      '请选择已有的本地分支',
+    );
+    await switchProjectBranch(id, 'feature/note', 'local');
     expect(await projectBranch(id)).toBe('feature/note');
+
+    git('remote', 'add', 'origin', '.');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    git('update-ref', 'refs/remotes/origin/feature/remote', 'HEAD');
+    git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+    git('branch', '--set-upstream-to=origin/main', 'main');
+    expect(await projectBranches(id)).toEqual({
+      local: ['feature/note', 'main'],
+      remote: ['origin/feature/remote', 'origin/main'],
+    });
+
+    await switchProjectBranch(id, 'origin/feature/remote', 'remote');
+    expect(await projectBranch(id)).toBe('feature/remote');
+    expect(git('rev-parse', '--symbolic-full-name', '@{upstream}').toString().trim()).toBe(
+      'refs/remotes/origin/feature/remote',
+    );
+    await switchProjectBranch(id, 'origin/main', 'remote');
+    expect(await projectBranch(id)).toBe('main');
   } finally {
     closeDatabase();
     rmSync(root, { recursive: true, force: true });
