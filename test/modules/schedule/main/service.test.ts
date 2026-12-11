@@ -4,9 +4,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { scheduleEditSchema, type ScheduleFields } from '../../../../src/modules/schedule/contract';
 import { scheduleSchema } from '../../../../src/modules/schedule/data/schema';
 import {
+  clearEndedSchedules,
   createSchedule,
   editSchedule,
   getSchedule,
+  listSchedules,
   removeSchedule,
   runSchedule,
   scheduleHistory,
@@ -20,8 +22,12 @@ const chat = vi.hoisted(() => ({
   sendScheduledMessage: vi.fn(),
 }));
 const database = vi.hoisted(() => vi.fn());
+const project = vi.hoisted(() => vi.fn<() => { id: string } | null>(() => ({ id: 'project' })));
 vi.mock('../../../../src/modules/chat', () => chat);
-vi.mock('../../../../src/core/ports', () => ({ emit: vi.fn(), hostPorts: () => ({ database }) }));
+vi.mock('../../../../src/core/ports', () => ({
+  emit: vi.fn(),
+  hostPorts: () => ({ database, projects: { find: project } }),
+}));
 
 const fields: ScheduleFields = {
   title: '每日简报',
@@ -189,4 +195,136 @@ it('日历给出暂停任务未来的运行时间，以及已结束任务的历�
   const paused = runs.filter(({ id }) => id === daily.id);
   expect(paused.length).toBeGreaterThan(0);
   expect(paused.every(({ firstAt }) => Date.parse(firstAt) >= Date.now())).toBe(true);
+});
+
+const delivery = (id: string, startedAt: string) => ({
+  id,
+  scheduledAt: startedAt,
+  startedAt,
+  deliveredAt: null,
+  status: 'delivered' as const,
+  source: 'scheduled' as const,
+  session: null,
+  error: null,
+});
+
+const insertDelivery = (taskId: string, value: ReturnType<typeof delivery>, pending = 0) =>
+  db
+    .prepare(
+      'INSERT INTO schedule_deliveries (id, task_id, started_at, pending, data) VALUES (?, ?, ?, ?, ?)',
+    )
+    .run(value.id, taskId, value.startedAt, pending, JSON.stringify(value));
+
+it('拒绝不存在的任务、过期版本和调度器未启动的运行', () => {
+  const task = createSchedule(fields);
+  expect(() => getSchedule(randomUUID())).toThrow('自动化任务不存在');
+  expect(() =>
+    editSchedule({ id: task.id, revision: task.revision + 1, patch: { title: '改名' } }),
+  ).toThrow('任务已更新，请重新打开后修改');
+  expect(() => removeSchedule(randomUUID())).toThrow('自动化任务不存在');
+  expect(() => runSchedule(task.id)).toThrow('自动化任务调度器尚未启动');
+});
+
+it('投递记录按 20 条分页', () => {
+  const task = createSchedule(fields);
+  for (let index = 0; index < 21; index += 1)
+    insertDelivery(
+      task.id,
+      delivery(
+        randomUUID(),
+        new Date(Date.parse('2026-12-10T00:00:00.000Z') + index * 60_000).toISOString(),
+      ),
+    );
+  const first = scheduleHistory({ id: task.id, offset: 0 });
+  expect(first.items).toHaveLength(20);
+  expect(first.nextOffset).toBe(20);
+  expect(scheduleHistory({ id: task.id, offset: 20 })).toMatchObject({
+    items: [{ status: 'delivered' }],
+    nextOffset: null,
+  });
+});
+
+it('创建任务时校验已有对话和项目目标', () => {
+  const sessionId = randomUUID();
+  const existing = createSchedule({ ...fields, target: { kind: 'existing', sessionId } });
+  expect(chat.scheduledChat).toHaveBeenCalledWith(sessionId);
+  expect(existing.session).toMatchObject({ sessionId });
+  project.mockReturnValueOnce(null);
+  expect(() =>
+    createSchedule({ ...fields, target: { kind: 'reused', projectId: randomUUID() } }),
+  ).toThrow('所选项目已不存在');
+  expect(() =>
+    createSchedule({
+      ...fields,
+      timing: {
+        frequency: 'custom',
+        rule: 'DTSTART:20200101T090000Z\nRRULE:FREQ=DAILY;COUNT=1',
+      },
+    }),
+  ).toThrow('请选择将来的运行时间');
+});
+
+it('重启后继续投递未完成的记录', async () => {
+  const task = createSchedule(fields);
+  editSchedule({ id: task.id, revision: task.revision, patch: { enabled: false } });
+  insertDelivery(task.id, delivery(randomUUID(), '2026-12-10T00:00:00.000Z'), 1);
+  vi.setSystemTime(new Date('2026-12-10T02:00:00Z'));
+  stop = startSchedules();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(chat.sendScheduledMessage).toHaveBeenCalledOnce();
+  expect(scheduleHistory({ id: task.id, offset: 0 }).items[0]).toMatchObject({
+    status: 'delivered',
+  });
+});
+
+it('会话未接收投递时记录失败', async () => {
+  const task = createSchedule(fields);
+  chat.sendScheduledMessage.mockImplementationOnce(async () => null);
+  stop = startSchedules();
+  runSchedule(task.id);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(getSchedule(task.id).lastDelivery).toMatchObject({
+    status: 'failed',
+    error: '会话未接收任务消息',
+  });
+});
+
+it('投递进行中时不能编辑或删除', async () => {
+  const task = createSchedule(fields);
+  chat.sendScheduledMessage.mockImplementationOnce(() => new Promise(() => {}));
+  stop = startSchedules();
+  runSchedule(task.id);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(() =>
+    editSchedule({ id: task.id, revision: task.revision, patch: { title: '改名' } }),
+  ).toThrow('请等待本次投递完成');
+  expect(() => removeSchedule(task.id)).toThrow('请等待本次投递完成');
+});
+
+it('已结束的任务重新启用前必须设置新的运行时间，清理只删除已结束任务', async () => {
+  const once = createSchedule({
+    ...fields,
+    timing: {
+      frequency: 'once',
+      start: '2026-12-10T09:00',
+      timeZone: 'Asia/Shanghai',
+      interval: 1,
+      weekdays: [],
+      monthDay: 10,
+    },
+  });
+  const daily = createSchedule(fields);
+  vi.setSystemTime(new Date('2026-12-10T02:00:00Z'));
+  stop = startSchedules();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(getSchedule(once.id).nextAt).toBeNull();
+  expect(() =>
+    editSchedule({
+      id: once.id,
+      revision: getSchedule(once.id).revision,
+      patch: { enabled: true },
+    }),
+  ).toThrow('任务已结束，请先设置新的运行时间');
+  expect(clearEndedSchedules()).toBe(1);
+  expect(listSchedules().map(({ id }) => id)).toEqual([daily.id]);
 });
