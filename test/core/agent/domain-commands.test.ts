@@ -161,7 +161,7 @@ it.skipIf(!canUseSandbox).each(['approval', 'auto-approval'] as const)(
 );
 
 it.skipIf(!canUseSandbox).each(['approval', 'auto-approval'] as const)(
-  '项目管理和文件导入经审批执行，资源读取遵循文件权限：%s',
+  '项目管理和文件导入按模式决定审批，资源读取遵循文件权限：%s',
   async (mode) => {
     const owner = await session(mode);
     const original = join(owner.cwd, 'source.txt');
@@ -208,12 +208,13 @@ it.skipIf(!canUseSandbox).each(['approval', 'auto-approval'] as const)(
       db.prepare('SELECT id FROM workspace_entries WHERE id=?').get(project.entry.id),
     ).toBeUndefined();
     expect(existsSync(renamed.entry.path)).toBe(true);
-    expect(approve).toHaveBeenCalled();
+    if (mode === 'approval') expect(approve).toHaveBeenCalled();
+    else expect(approve).not.toHaveBeenCalled();
   },
 );
 
 it.skipIf(!canUseSandbox)('拒绝应用操作的审批后不创建项目，计划模式保留只读资源查询', async () => {
-  const owner = await session('auto-approval');
+  const owner = await session('approval');
   approve.mockResolvedValue({ approved: false, reason: 'rejected' });
   const result = await owner.command('create_entry', {
     parentId: null,
@@ -250,11 +251,14 @@ it('新注册的命令按作用决定 help 可见性和执行审批', async () =
   expect(json(await automatic.command('help', { command: 'new_write' }))).toMatchObject([
     { name: 'new_write' },
   ]);
-  approve.mockResolvedValueOnce({ approved: false, reason: 'rejected' });
-  expect(await automatic.command('new_write')).toMatchObject({ isError: true });
-  expect(execute).not.toHaveBeenCalled();
   expect(json(await automatic.command('new_write'))).toBe('done');
+  expect(approve).not.toHaveBeenCalled();
+  const asker = await session('approval');
+  approve.mockResolvedValueOnce({ approved: false, reason: 'rejected' });
+  expect(await asker.command('new_write')).toMatchObject({ isError: true });
   expect(execute).toHaveBeenCalledOnce();
+  expect(json(await asker.command('new_write'))).toBe('done');
+  expect(execute).toHaveBeenCalledTimes(2);
 });
 
 it.each(['plan', 'approval', 'auto-approval'] as const)(

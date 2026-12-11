@@ -89,6 +89,12 @@ function updateProjectContext(
 export { chatContract };
 export { requestChatPermission } from './main/permission-requests';
 export { notifyAwaitingAnswer } from './main/awaiting-answer';
+export {
+  createScheduledChat,
+  schedulableChats,
+  scheduledChat,
+  sendScheduledMessage,
+} from './main/scheduled-message';
 
 export function liveCompactionTranscript(sessionId: string, streaming = false) {
   const session = live.get(sessionId)?.session;

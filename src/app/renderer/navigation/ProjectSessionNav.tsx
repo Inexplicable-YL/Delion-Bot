@@ -455,9 +455,9 @@ export function ProjectSessionNav({
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col mt-nav-icons-top">
       <Button
-        className="mb-2 h-control-md shrink-0 justify-start gap-2.5 px-2"
+        className="mb-nav-row-gap h-control-md shrink-0 justify-start gap-2.5 px-2"
         onClick={onNewGeneralChat}
         size={null}
         variant="glass"
@@ -465,7 +465,7 @@ export function ProjectSessionNav({
         <NewChatIcon className="size-5" />
         <span className="truncate">新建聊天</span>
       </Button>
-      <nav aria-label="功能入口" className="grid shrink-0 gap-px" ref={dismissArchiveRef}>
+      <nav aria-label="功能入口" className="grid shrink-0 gap-nav-row-gap" ref={dismissArchiveRef}>
         {visibleEntries.map((item) => {
           const Icon = item.icon;
           const active = item.id === 'sources' ? sourcesActive : item.id === activeBusinessId;

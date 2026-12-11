@@ -34,7 +34,7 @@ const permissions = {
   },
   'auto-approval': {
     label: '自动批准',
-    detail: '自动允许只读操作和工作目录内增改，风险操作须批准。',
+    detail: '自动允许读取、联网、工作目录内增改、连接器和应用内操作；删除与根外修改须批准。',
     icon: BoltIcon,
   },
   full: {

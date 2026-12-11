@@ -7,6 +7,8 @@ const modeRules = {
   askInApprovalMode: { plan: 'never', approval: 'ask', 'auto-approval': 'never', full: 'never' },
   workspaceWrite: { plan: 'deny', approval: 'ask', 'auto-approval': 'never', full: 'never' },
   restrictedWrite: { plan: 'deny', approval: 'ask', 'auto-approval': 'ask', full: 'never' },
+  appWrite: { plan: 'deny', approval: 'ask', 'auto-approval': 'never', full: 'never' },
+  connectorWrite: { plan: 'deny', approval: 'ask', 'auto-approval': 'never', full: 'never' },
   outsidePlan: { plan: 'deny', approval: 'never', 'auto-approval': 'never', full: 'never' },
   direct: { plan: 'never', approval: 'never', 'auto-approval': 'never', full: 'never' },
   fullOnly: { plan: 'deny', approval: 'deny', 'auto-approval': 'deny', full: 'never' },
@@ -17,7 +19,7 @@ const modeRules = {
 const commandEffects = {
   help: modeRules.direct,
   read: modeRules.askInApprovalMode,
-  write: modeRules.restrictedWrite,
+  write: modeRules.appWrite,
   prepareTemporaryFiles: modeRules.workspaceWrite,
   releaseTemporaryFiles: modeRules.direct,
 } satisfies Record<CommandEffect | 'help', Record<PermissionMode, GateDecision>>;
@@ -64,7 +66,7 @@ export const permissionGates = {
     return (project ? modeRules.direct : modeRules.askUnlessFull)[mode];
   },
   connector(mode: PermissionMode, readOnly: boolean) {
-    return (readOnly ? modeRules.askInApprovalMode : modeRules.restrictedWrite)[mode];
+    return (readOnly ? modeRules.askInApprovalMode : modeRules.connectorWrite)[mode];
   },
   domainCommand(mode: PermissionMode, effect: CommandEffect | 'help' | undefined) {
     return (effect ? commandEffects[effect] : modeRules.fullOnly)[mode];

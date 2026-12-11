@@ -1,4 +1,5 @@
 import { useState, type ComponentType, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Bars3Icon as Menu,
@@ -43,6 +44,7 @@ import { NewChatIcon } from '../navigation/NewChatIcon';
 import { ConnectedAppIcons } from '../../../modules/connectors/view';
 import { UpdateBadge } from '../../../modules/update/view';
 import { navEntries, useVisibleNavEntries } from '../navigation/entries';
+import { SessionSchedules } from '../navigation/SessionSchedules';
 import { pageHasDrawer } from '../../views';
 import { IconButton } from '../../../ui/IconButton';
 import { SidebarIcon } from '../../../ui/SidebarIcon';
@@ -265,6 +267,20 @@ export function AppShell({
     return () => window.removeEventListener('keydown', onKeyDown);
   };
 
+  const toggleSidebar = () => {
+    const apply = () => setPreference('shellSidebarCollapsed', !sidebarCollapsed);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      apply();
+      return;
+    }
+    const transition = document.startViewTransition?.(() => flushSync(apply));
+    if (!transition) {
+      apply();
+      return;
+    }
+    void Promise.all([transition.ready, transition.finished]).catch(() => {});
+  };
+
   const sidebarToggle = (
     <IconButton
       aria-controls="main-nav"
@@ -272,7 +288,7 @@ export function AppShell({
       aria-label={narrow || sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'}
       className="desktop-no-drag size-control-md"
       size={null}
-      onClick={narrow ? undefined : () => setPreference('shellSidebarCollapsed', !sidebarCollapsed)}
+      onClick={narrow ? undefined : toggleSidebar}
       title={narrow || sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'}
     >
       {narrow ? <Menu /> : <SidebarIcon />}
@@ -423,6 +439,9 @@ export function AppShell({
           </div>
           <div className="flex h-full shrink-0 items-center">
             <UpdateBadge onOpen={() => useNavigationStore.getState().openSettings('general')} />
+            {(view === 'chat' || view === 'workbench') && activeSessionId && (
+              <SessionSchedules sessionId={activeSessionId} navigate={navigate} />
+            )}
             {narrow && (
               <IconButton
                 aria-label="全局搜索"
@@ -576,7 +595,7 @@ export function AppShell({
             <>
               <div className="flex h-toolbar shrink-0 items-center gap-0.5 px-1">
                 <div className="flex min-w-0 items-center gap-2 px-1">
-                  <DelionBotBrand alt="" className="size-6 shrink-0" />
+                  <DelionBotBrand alt="" className="-ml-0.5 size-6 shrink-0" />
                   <span className="truncate text-ui-title-3">Delion Bot</span>
                 </div>
                 <div className="flex-1" />

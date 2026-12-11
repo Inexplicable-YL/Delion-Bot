@@ -7,6 +7,7 @@ import { notificationsModule } from '../modules/notifications';
 import { onboardingModule } from '../modules/onboarding';
 import { remotesModule } from '../modules/remotes';
 import { reviewModule } from '../modules/review';
+import { scheduleModule } from '../modules/schedule';
 import { searchModule } from '../modules/search';
 import { settingsModule } from '../modules/settings';
 import { terminalModule } from '../modules/terminal';
@@ -21,6 +22,7 @@ export const modules: ModuleDefinition[] = [
   terminalModule,
   chatModule,
   libraryModule,
+  scheduleModule,
   reviewModule,
   connectorsModule,
   settingsModule,

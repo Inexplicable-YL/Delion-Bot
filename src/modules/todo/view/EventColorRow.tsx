@@ -31,7 +31,7 @@ export function EventColorRow({
                 'size-5 rounded-pill shadow-hairline',
                 value === key && 'ring-2 ring-accent-ink ring-offset-2 ring-offset-surface',
               )}
-              style={{ backgroundColor: `var(--cal-${key}-text)` }}
+              style={{ backgroundColor: `var(--cal-${key}-swatch)` }}
             />
           </button>
         ))}

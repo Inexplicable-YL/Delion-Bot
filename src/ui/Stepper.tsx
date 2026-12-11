@@ -1,7 +1,10 @@
 import { useState } from 'react';
+import { cn } from './cn';
 import {
   ChevronLeftIcon as ChevronLeft,
   ChevronRightIcon as ChevronRight,
+  MinusIcon,
+  PlusIcon,
 } from '@heroicons/react/24/outline';
 
 function useHoldRepeat(action: () => void, enabled: boolean) {
@@ -46,6 +49,7 @@ function StepperInput({
   onChange,
   unit,
   value,
+  variant,
 }: {
   label: string;
   max: number;
@@ -53,6 +57,7 @@ function StepperInput({
   onChange: (value: number) => void;
   unit: string;
   value: number;
+  variant: 'default' | 'regular';
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
@@ -64,10 +69,19 @@ function StepperInput({
     if (next !== value) onChange(next);
   };
   return (
-    <span className="flex h-8 min-w-16 items-center justify-end gap-0.5 rounded-control bg-field pl-2 pr-1.5 text-ui-headline tabular-nums text-ink shadow-hairline">
+    <span
+      className={cn(
+        'flex h-8 min-w-16 items-center justify-end gap-0.5 rounded-control bg-field pl-2 pr-1.5 text-ui-headline tabular-nums text-ink shadow-hairline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent',
+        variant === 'regular' &&
+          'justify-center bg-transparent px-0 text-ui-body font-normal shadow-none focus-within:outline-none',
+      )}
+    >
       <input
         aria-label={label}
-        className="w-6 bg-transparent text-right outline-none"
+        className={cn(
+          'w-6 bg-transparent text-right outline-none',
+          variant === 'regular' && 'w-8 text-center',
+        )}
         inputMode="numeric"
         onBlur={commit}
         onChange={(event) => setDraft(event.target.value.replace(/[^\d]/g, ''))}
@@ -88,6 +102,7 @@ export function StepperControl({
   input,
   label,
   onStep,
+  variant = 'default',
 }: {
   canDecrease?: boolean;
   canIncrease?: boolean;
@@ -101,13 +116,22 @@ export function StepperControl({
   };
   label: string;
   onStep: (delta: 1 | -1) => void;
+  variant?: 'default' | 'regular';
 }) {
   const increase = useHoldRepeat(() => onStep(1), canIncrease);
   const decrease = useHoldRepeat(() => onStep(-1), canDecrease);
   const buttonClass =
     'grid size-7 place-items-center rounded-control text-ink-2 transition-colors duration-base hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent select-none disabled:pointer-events-none disabled:opacity-40';
   return (
-    <div aria-label={label} className="flex items-center gap-0.5" role="group">
+    <div
+      aria-label={label}
+      className={cn(
+        'flex items-center gap-0.5',
+        variant === 'regular' &&
+          'h-control-sm rounded-control bg-field px-0.5 shadow-hairline focus-within:shadow-focus',
+      )}
+      role="group"
+    >
       <button
         aria-label={`减少${label}`}
         className={buttonClass}
@@ -115,7 +139,11 @@ export function StepperControl({
         type="button"
         {...decrease}
       >
-        <ChevronLeft className="size-4" />
+        {variant === 'regular' ? (
+          <MinusIcon className="size-4" />
+        ) : (
+          <ChevronLeft className="size-4" />
+        )}
       </button>
       {input ? (
         <StepperInput
@@ -125,6 +153,7 @@ export function StepperControl({
           onChange={input.onChange}
           unit={input.unit}
           value={input.value}
+          variant={variant}
         />
       ) : (
         <span className="grid h-8 min-w-16 place-items-center rounded-control bg-field px-2 text-ui-headline tabular-nums text-ink shadow-hairline">
@@ -138,7 +167,11 @@ export function StepperControl({
         type="button"
         {...increase}
       >
-        <ChevronRight className="size-4" />
+        {variant === 'regular' ? (
+          <PlusIcon className="size-4" />
+        ) : (
+          <ChevronRight className="size-4" />
+        )}
       </button>
     </div>
   );

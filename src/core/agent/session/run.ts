@@ -8,6 +8,7 @@ import {
   type AgentToolResult,
   type ChatAskInput,
   type ChatQueuedDraft,
+  type PermissionMode,
   type RunStatus,
   type TaskNoticeDetails,
   type WorkspaceChat,
@@ -67,6 +68,7 @@ import { permissionGates } from '../sandbox/permission-gates';
 import { gatedTools } from '../sandbox/approve-tool';
 import {
   isRemoteSession,
+  readPermissionMode,
   readySelection,
   row,
   modelAutoCompaction,
@@ -74,6 +76,7 @@ import {
   storeModel,
   storeSessionFile,
   storeTitle,
+  writePermissionMode,
 } from './store';
 import { generateSessionTitles } from './title';
 import { addPendingInput, pendingInputIds, removePendingInput, takePendingInputs } from './inputs';
@@ -560,9 +563,16 @@ export async function askSession(
   id: string,
   input: ChatAskInput,
   inputId?: string,
+  delivery?: { signal: AbortSignal; onDelivered: () => void; mode?: PermissionMode },
 ): Promise<WorkspaceChat> {
+  delivery?.signal.throwIfAborted();
   if (row(id).parent_id) throw new Error('子 Agent 的会话只读');
   const entry = await ensureLive(id);
+  delivery?.signal.throwIfAborted();
+  if (delivery && (entry.run || entry.session.isCompacting)) {
+    await (entry.run?.done ?? entry.session.waitForIdle());
+    return askSession(id, input, inputId, delivery);
+  }
   if (entry.extraCompacting) throw new Error('正在压缩上下文，请稍候');
   const current = entry.run;
   if (current && !input.replaceLastUser) {
@@ -616,9 +626,36 @@ export async function askSession(
     );
     if (userText) generateSessionTitles(id, chatInputLabel(userText, input.tokens));
   }
-  await runTurn(id, entry, turnId, input.attachments, () =>
-    entry.session.prompt(prompt, images.length ? { images } : undefined),
-  );
+  const restoreMode = delivery?.mode ? readPermissionMode(id) : null;
+  if (delivery?.mode) writePermissionMode(id, delivery.mode);
+  await runTurn(id, entry, turnId, input.attachments, async () => {
+    delivery?.signal.throwIfAborted();
+    let receiptError: unknown;
+    const unsubscribe =
+      delivery &&
+      entry.session.subscribe((event) => {
+        if (event.type === 'message_end' && event.message.role === 'user') {
+          unsubscribe?.();
+          queueMicrotask(() => {
+            const leaf = entry.session.sessionManager.getLeafEntry();
+            if (leaf?.type !== 'message' || leaf.message !== event.message) return;
+            try {
+              delivery.onDelivered();
+            } catch (error) {
+              receiptError = error;
+            }
+          });
+        }
+      });
+    try {
+      await entry.session.prompt(prompt, images.length ? { images } : undefined);
+      if (receiptError) throw receiptError;
+    } finally {
+      unsubscribe?.();
+    }
+  }).finally(() => {
+    if (restoreMode) writePermissionMode(id, restoreMode);
+  });
   return snapshot(id);
 }
 

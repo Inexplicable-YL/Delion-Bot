@@ -138,7 +138,11 @@ import {
   encodeMeta,
 } from '../../../src/core/agent/session/projection';
 import { askSession, invalidateSessions, cancelRun } from '../../../src/core/agent/session/run';
-import { listSessions, writePermissionMode } from '../../../src/core/agent/session/store';
+import {
+  listSessions,
+  readPermissionMode,
+  writePermissionMode,
+} from '../../../src/core/agent/session/store';
 import { readChatAttachment, stageChatMedia } from '../../../src/core/agent/media';
 import { loadPi, summarizeSessionTitle } from '../../../src/core/agent/pi';
 import * as chatFiles from '../../../src/core/agent/chat-files';
@@ -291,6 +295,24 @@ it('prompt 失败仍冻结此前的文件修改，不吞掉原始错误', async 
       files: [{ path: join(shareOf(chat.cwd!), 'partial.txt'), status: 'added' }],
     },
   ]);
+});
+
+it('投递指定的权限只在本次运行生效，结束后还原会话权限', async () => {
+  state.configured = true;
+  const chat = await newSession(null);
+  writePermissionMode(chat.sessionId!, 'approval');
+  let during: string | undefined;
+  state.onPrompt = () => {
+    during = readPermissionMode(chat.sessionId!);
+  };
+  await askSession(
+    chat.sessionId!,
+    { text: '任务', attachments: [], context: [], comments: [] },
+    undefined,
+    { signal: new AbortController().signal, onDelivered: () => {}, mode: 'plan' },
+  );
+  expect(during).toBe('plan');
+  expect(readPermissionMode(chat.sessionId!)).toBe('approval');
 });
 
 it.each(['toolUse', 'aborted', 'error'] as const)(

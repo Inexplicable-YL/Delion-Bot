@@ -145,7 +145,7 @@ delion-bot/
 │  │  └─ ports.ts             Host ports (HostPorts)
 │  ├─ ui/                     Design System (forked from beautiful-ui): controls, tree, file icons, zero business dependencies
 │  ├─ modules/                Feature modules (chat, connectors, document, library, notifications, onboarding,
-│  │                          remotes, review, search, settings, terminal, todo, update, workspace)
+│  │                          remotes, review, schedule, search, settings, terminal, todo, update, workspace)
 │  └─ app/                    Host and shell
 │     ├─ module.ts            Module and view definitions; the only app file modules may reference
 │     ├─ modules.ts           Main-process module list
