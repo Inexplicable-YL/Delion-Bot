@@ -36,6 +36,7 @@ const fields: ScheduleFields = {
   },
   target: { kind: 'reused', projectId: null },
   color: 'slate',
+  permission: null,
 };
 
 let db: DatabaseSync;
@@ -100,7 +101,7 @@ it('重启后只补发最近一次，并在后续运行复用同一对话', asyn
   expect(getSchedule(task.id).nextAt).toBe('2026-12-14T01:00:00.000Z');
   expect(chat.sendScheduledMessage).toHaveBeenCalledWith(
     first.session?.sessionId,
-    { title: fields.title, prompt: fields.prompt, manual: false },
+    { title: fields.title, prompt: fields.prompt, manual: false, permission: null },
     expect.anything(),
     expect.any(Function),
   );
@@ -121,6 +122,19 @@ it('编辑任务时保留已保存的颜色', () => {
   const patch = scheduleEditSchema.shape.patch.parse({ title: '新的名称' });
   const edited = editSchedule({ id: task.id, revision: task.revision, patch });
   expect(edited).toMatchObject({ title: '新的名称', color: 'blue' });
+});
+
+it('投递时带上任务设置的权限', async () => {
+  const task = createSchedule({ ...fields, permission: 'approval' });
+  stop = startSchedules();
+  runSchedule(task.id);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(chat.sendScheduledMessage).toHaveBeenCalledWith(
+    expect.any(String),
+    { title: fields.title, prompt: fields.prompt, manual: true, permission: 'approval' },
+    expect.anything(),
+    expect.any(Function),
+  );
 });
 
 it('暂停保留记录，手动投递失败可见，删除清除记录', async () => {

@@ -7,6 +7,7 @@ import type {
   scheduleWeekdays,
 } from '../contract';
 import type { CalendarEventColor } from '../../todo/contract';
+import type { PermissionMode } from '../../../core/protocol/agent';
 import { localDateTime, localTimeZone } from './schedule-format';
 
 export interface ScheduleDraft {
@@ -23,6 +24,7 @@ export interface ScheduleDraft {
   projectId: string | null;
   sessionId: string;
   color: CalendarEventColor;
+  permission: PermissionMode | null;
 }
 
 export function scheduleDraft(task?: ScheduleTask): ScheduleDraft {
@@ -46,6 +48,7 @@ export function scheduleDraft(task?: ScheduleTask): ScheduleDraft {
         : (task?.target.projectId ?? null),
     sessionId: task?.target.kind === 'existing' ? task.target.sessionId : '',
     color: task?.color ?? 'slate',
+    permission: task?.permission ?? null,
   };
 }
 
@@ -73,6 +76,7 @@ export function draftPatch(draft: ScheduleDraft, base: ScheduleTask) {
   if (JSON.stringify(timing) !== JSON.stringify(timingFromDraft(original))) patch.timing = timing;
   if (JSON.stringify(target) !== JSON.stringify(base.target)) patch.target = target;
   if (draft.color !== base.color) patch.color = draft.color;
+  if (draft.permission !== base.permission) patch.permission = draft.permission;
   return patch;
 }
 

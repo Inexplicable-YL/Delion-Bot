@@ -1,3 +1,4 @@
+import type { PermissionMode } from '../../../core/protocol/agent';
 import type { ScheduleTask, ScheduleTiming } from '../contract';
 
 export const frequencyLabels = {
@@ -21,6 +22,12 @@ export const weekdayLabels = {
   SU: '日',
 };
 export const targetLabels = { existing: '已有对话', reused: '复用同一新对话', new: '每次新建对话' };
+export const permissionLabels = {
+  plan: '计划模式',
+  approval: '请求批准',
+  'auto-approval': '自动批准',
+  full: '完全访问',
+} satisfies Record<PermissionMode, string>;
 export const taskStatusLabels = { enabled: '已启用', paused: '已暂停', ended: '已结束' };
 
 export const scheduleSorts = ['default', 'next', 'updated', 'name'] as const;

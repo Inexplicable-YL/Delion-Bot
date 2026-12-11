@@ -87,7 +87,7 @@ export function ScheduleTaskDialog({
       <DialogContent
         size="xl"
         aria-describedby={undefined}
-        className="flex max-h-task-panel min-h-0 flex-col overflow-hidden p-0"
+        className="flex max-h-task-dialog min-h-0 flex-col overflow-hidden p-0"
       >
         <div className="shrink-0 border-b border-line px-card-ui pt-card-ui pb-3">
           <DialogHeader>

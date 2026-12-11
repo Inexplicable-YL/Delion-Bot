@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { permissionModeSchema, type PermissionMode } from '../../../core/protocol/agent';
 import { errorMessage } from '../../../core/protocol/contract';
 import { ErrorText } from '../../../ui/Alert';
 import { Button } from '../../../ui/Button';
@@ -35,6 +36,7 @@ import {
   frequencyLabels,
   localDateTime,
   localTimeZone,
+  permissionLabels,
   targetLabels,
   weekdayLabels,
 } from './schedule-format';
@@ -68,7 +70,7 @@ function ColorPicker({
         <span
           aria-hidden="true"
           className="size-5 rounded-pill shadow-hairline"
-          style={{ backgroundColor: `var(--cal-${value}-text)` }}
+          style={{ backgroundColor: `var(--cal-${value}-swatch)` }}
         />
       </button>
       <div className="absolute top-full right-0 z-popover hidden w-max pt-1 group-focus-within/color:flex group-hover/color:flex">
@@ -93,7 +95,7 @@ function ColorPicker({
                   'size-5 rounded-pill shadow-hairline',
                   value === key && 'ring-2 ring-accent-ink ring-offset-2 ring-offset-surface',
                 )}
-                style={{ backgroundColor: `var(--cal-${key}-text)` }}
+                style={{ backgroundColor: `var(--cal-${key}-swatch)` }}
               />
             </button>
           ))}
@@ -232,10 +234,10 @@ export function ScheduleEditor({
         className="grid min-h-0 min-w-0 gap-app-gap overflow-y-auto px-card-ui pt-4 pb-2"
       >
         <fieldset className="@container grid min-w-0 gap-app-gap" disabled={disabled}>
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="relative">
             <Input
               aria-label="任务名称"
-              className="min-w-0 flex-1"
+              className="pl-3 pr-9"
               value={draft.title}
               maxLength={200}
               required
@@ -243,7 +245,9 @@ export function ScheduleEditor({
               placeholder="任务名称"
               onChange={(event) => change({ title: event.currentTarget.value })}
             />
-            <ColorPicker value={draft.color} onChange={(color) => change({ color })} />
+            <div className="absolute inset-y-0 right-0.5 flex items-center">
+              <ColorPicker value={draft.color} onChange={(color) => change({ color })} />
+            </div>
           </div>
           <Textarea
             aria-label="给 Agent 的指令"
@@ -490,6 +494,29 @@ export function ScheduleEditor({
                     />
                   </RuleRow>
                 )}
+                <RuleRow title="权限">
+                  <Select
+                    value={draft.permission ?? 'inherit'}
+                    disabled={disabled}
+                    onValueChange={(value) =>
+                      change({ permission: value === 'inherit' ? null : (value as PermissionMode) })
+                    }
+                  >
+                    <SelectTrigger className="text-ui-body font-normal" aria-label="权限">
+                      <SelectValue>
+                        {draft.permission ? permissionLabels[draft.permission] : '跟随目标对话'}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="inherit">跟随目标对话</SelectItem>
+                      {permissionModeSchema.options.map((value) => (
+                        <SelectItem key={value} value={value}>
+                          {permissionLabels[value]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </RuleRow>
                 {draft.target === 'new' && (
                   <p className="py-2 text-ui-body text-ink-2">至少间隔一分钟创建运行对话。</p>
                 )}

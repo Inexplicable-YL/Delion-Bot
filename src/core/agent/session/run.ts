@@ -8,6 +8,7 @@ import {
   type AgentToolResult,
   type ChatAskInput,
   type ChatQueuedDraft,
+  type PermissionMode,
   type RunStatus,
   type TaskNoticeDetails,
   type WorkspaceChat,
@@ -67,6 +68,7 @@ import { permissionGates } from '../sandbox/permission-gates';
 import { gatedTools } from '../sandbox/approve-tool';
 import {
   isRemoteSession,
+  readPermissionMode,
   readySelection,
   row,
   modelAutoCompaction,
@@ -74,6 +76,7 @@ import {
   storeModel,
   storeSessionFile,
   storeTitle,
+  writePermissionMode,
 } from './store';
 import { generateSessionTitles } from './title';
 import { addPendingInput, pendingInputIds, removePendingInput, takePendingInputs } from './inputs';
@@ -560,7 +563,7 @@ export async function askSession(
   id: string,
   input: ChatAskInput,
   inputId?: string,
-  delivery?: { signal: AbortSignal; onDelivered: () => void },
+  delivery?: { signal: AbortSignal; onDelivered: () => void; mode?: PermissionMode },
 ): Promise<WorkspaceChat> {
   delivery?.signal.throwIfAborted();
   if (row(id).parent_id) throw new Error('子 Agent 的会话只读');
@@ -623,6 +626,8 @@ export async function askSession(
     );
     if (userText) generateSessionTitles(id, chatInputLabel(userText, input.tokens));
   }
+  const restoreMode = delivery?.mode ? readPermissionMode(id) : null;
+  if (delivery?.mode) writePermissionMode(id, delivery.mode);
   await runTurn(id, entry, turnId, input.attachments, async () => {
     delivery?.signal.throwIfAborted();
     let receiptError: unknown;
@@ -648,6 +653,8 @@ export async function askSession(
     } finally {
       unsubscribe?.();
     }
+  }).finally(() => {
+    if (restoreMode) writePermissionMode(id, restoreMode);
   });
   return snapshot(id);
 }

@@ -10,8 +10,12 @@ import {
 } from '../contract';
 import { occurrenceTime, scheduleRule } from './recurrence';
 
-type StoredTask = Omit<ScheduleTask, 'lastDelivery' | 'running' | 'color' | 'updatedAt'> & {
+type StoredTask = Omit<
+  ScheduleTask,
+  'lastDelivery' | 'running' | 'color' | 'permission' | 'updatedAt'
+> & {
   color?: ScheduleTask['color'];
+  permission?: ScheduleTask['permission'];
   updatedAt?: string;
 };
 type DeliveryRow = { task_id: string; data: string };
@@ -43,6 +47,7 @@ function taskView(task: StoredTask): ScheduleTask {
   return {
     ...task,
     color: task.color ?? 'slate',
+    permission: task.permission ?? null,
     updatedAt: task.updatedAt ?? lastDelivery?.startedAt ?? null,
     nextAt:
       task.enabled && task.nextAt
@@ -247,7 +252,12 @@ function launch(task: StoredTask, delivery: ScheduleDelivery, signal: AbortSigna
       publish();
       delivery.reply = await sendScheduledMessage(
         session.sessionId,
-        { title: task.title, prompt: task.prompt, manual: delivery.source === 'manual' },
+        {
+          title: task.title,
+          prompt: task.prompt,
+          manual: delivery.source === 'manual',
+          permission: task.permission ?? null,
+        },
         signal,
         () => {
           if (signal.aborted) return;

@@ -1,4 +1,5 @@
 import { usableLlmProviders } from '../../../core/agent/providers';
+import type { PermissionMode } from '../../../core/protocol/agent';
 import { askSession } from '../../../core/agent/session/run';
 import {
   insertSession,
@@ -33,7 +34,7 @@ export function createScheduledChat(projectId: string | null, title: string) {
 
 export async function sendScheduledMessage(
   sessionId: string,
-  request: { title: string; prompt: string; manual: boolean },
+  request: { title: string; prompt: string; manual: boolean; permission: PermissionMode | null },
   signal: AbortSignal,
   onDelivered: () => void,
 ) {
@@ -48,7 +49,7 @@ export async function sendScheduledMessage(
       scheduled: { title: request.title, manual: request.manual },
     },
     undefined,
-    { signal, onDelivered },
+    { signal, onDelivered, ...(request.permission && { mode: request.permission }) },
   );
   const reply = chat.messages.findLast((message) => message.role === 'assistant');
   return reply?.content.trim() || null;

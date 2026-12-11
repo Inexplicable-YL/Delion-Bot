@@ -74,6 +74,16 @@
   --cal-slate-bg: oklch(0.93 0.004 255);
   --cal-slate-text: oklch(0.37 0.014 255);
 
+  /* 色板圆点专用：中明度，浅色下不再用深色文字色，避免整排圆点显得沉重。 */
+  --cal-rose-swatch: oklch(0.68 0.13 18);
+  --cal-peach-swatch: oklch(0.72 0.13 55);
+  --cal-sand-swatch: oklch(0.75 0.13 88);
+  --cal-sage-swatch: oklch(0.71 0.1 150);
+  --cal-teal-swatch: oklch(0.69 0.09 205);
+  --cal-blue-swatch: oklch(0.68 0.12 255);
+  --cal-lilac-swatch: oklch(0.7 0.11 300);
+  --cal-slate-swatch: oklch(0.64 0.02 255);
+
   /* 代码高亮全局唯一一套配色（CodeMirror、shiki 共用）：GitHub Light / Dark（Primer 经典版）。 */
   --syntax-bg: #f6f8fa;
   --syntax-fg: #24292e;
@@ -165,6 +175,15 @@
   --cal-lilac-text: oklch(0.864 0.055 300);
   --cal-slate-bg: oklch(0.29 0.008 255);
   --cal-slate-text: oklch(0.85 0.008 255);
+
+  --cal-rose-swatch: var(--cal-rose-text);
+  --cal-peach-swatch: var(--cal-peach-text);
+  --cal-sand-swatch: var(--cal-sand-text);
+  --cal-sage-swatch: var(--cal-sage-text);
+  --cal-teal-swatch: var(--cal-teal-text);
+  --cal-blue-swatch: var(--cal-blue-text);
+  --cal-lilac-swatch: var(--cal-lilac-text);
+  --cal-slate-swatch: var(--cal-slate-text);
 
   --syntax-bg: #24292e;
   --syntax-fg: #e1e4e8;
@@ -356,6 +375,7 @@
   --spacing-sidechat-width: 26rem;
   --spacing-inspector: 20rem;
   --spacing-task-panel: 60dvh;
+  --spacing-task-dialog: 70dvh;
   --spacing-library-search: 16rem;
   --spacing-viewport-min: 20rem;
 

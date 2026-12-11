@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { permissionModeSchema } from '../../core/protocol/agent';
 import { defineContract } from '../../core/protocol/contract';
 import { calendarEventColors } from '../todo/contract';
 
@@ -32,16 +33,19 @@ export const scheduleTargetSchema = z.discriminatedUnion('kind', [
 ]);
 
 const colorSchema = z.enum(calendarEventColors);
+const permissionSchema = permissionModeSchema.nullable();
 const scheduleFieldsBase = z.object({
   title: z.string().trim().min(1).max(200),
   prompt: z.string().trim().min(1).max(20_000),
   timing: scheduleTimingSchema,
   target: scheduleTargetSchema,
   color: colorSchema,
+  permission: permissionSchema,
 });
 
 export const scheduleFieldsSchema = scheduleFieldsBase.extend({
   color: colorSchema.default('slate'),
+  permission: permissionSchema.default(null),
 });
 
 const session = z.object({ sessionId: id, projectId, title: z.string() });
