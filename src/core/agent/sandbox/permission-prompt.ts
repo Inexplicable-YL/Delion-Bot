@@ -21,7 +21,7 @@ const modeInstructions = {
   ],
   'auto-approval': [
     'Mode: automatic approval.',
-    'File reads, web access, and verified read-only connector calls run directly. Other connector tools require approval. Shell commands run in the workspace-write sandbox.',
+    'File reads, web access, connector calls, and Delion app commands run directly. Deleting files, writing outside the session roots, and changes on an SSH project still require approval. Shell commands run in the workspace-write sandbox.',
   ],
   full: [
     'Mode: full access.',

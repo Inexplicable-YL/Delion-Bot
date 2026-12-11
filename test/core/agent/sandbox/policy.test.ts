@@ -823,23 +823,21 @@ it.each(['auto-approval', 'plan'] as const)(
     await expect(run('read_item', {})).resolves.toMatchObject({
       content: [{ text: 'read result' }],
     });
-    expect(execute).toHaveBeenNthCalledWith(1, {}, undefined, true);
-    if (mode === 'auto-approval') {
-      await expect(run('update_item', {})).resolves.toMatchObject({ isError: true });
-      expect(approveToolAction).toHaveBeenCalledWith(
-        expect.objectContaining({
-          grant: expect.objectContaining({ keys: ['connector:update_item'] }),
-        }),
-      );
-    } else expect(customTools.some(({ name }) => name === 'update_item')).toBe(false);
+    if (mode === 'plan') expect(execute).toHaveBeenNthCalledWith(1, {}, undefined, true);
+    else expect(execute).toHaveBeenNthCalledWith(1, {}, undefined);
+    if (mode === 'auto-approval')
+      await expect(run('update_item', {})).resolves.toMatchObject({
+        content: [{ text: 'read result' }],
+      });
+    else expect(customTools.some(({ name }) => name === 'update_item')).toBe(false);
     const fetched = run('web_fetch', { url: 'http://127.0.0.1/' });
     if (mode === 'auto-approval')
       await expect(fetched).resolves.toMatchObject({
         content: [{ text: expect.stringContaining('Result') }],
       });
     else await expect(fetched).rejects.toThrow('Network access not approved');
-    expect(approveToolAction).toHaveBeenCalledTimes(1);
-    expect(execute).toHaveBeenCalledTimes(1);
+    expect(approveToolAction).toHaveBeenCalledTimes(mode === 'plan' ? 1 : 0);
+    expect(execute).toHaveBeenCalledTimes(mode === 'auto-approval' ? 2 : 1);
     expect(fetch).toHaveBeenCalledTimes(mode === 'auto-approval' ? 2 : 1);
   },
 );
