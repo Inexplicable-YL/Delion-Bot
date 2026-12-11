@@ -43,7 +43,7 @@ import { ScheduleCalendar } from './ScheduleCalendar';
 import { addDays, dateKey, monthGridDays, monthLabel, startOfDay } from './schedule-calendar';
 import { scheduleColorStyle } from './schedule-color';
 import {
-  formatTiming,
+  frequencyLabels,
   scheduleRunLabel,
   scheduleSortLabels,
   scheduleSorts,
@@ -94,9 +94,9 @@ function SortMenu({
 
 function ScheduleRow({ task, onOpen }: { task: ScheduleTask; onOpen: () => void }) {
   return (
-    <li className="group flex min-h-row-comfy items-center gap-3 border-b border-line px-3 py-3 transition-colors duration-base last:border-0 hover:bg-hover">
+    <li className="border-b border-line last:border-0">
       <button
-        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        className="flex min-h-row-comfy w-full items-center gap-3 px-3 py-3 text-left transition-colors duration-base hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-ink"
         onClick={onOpen}
         title={task.title}
         type="button"
@@ -107,14 +107,14 @@ function ScheduleRow({ task, onOpen }: { task: ScheduleTask; onOpen: () => void 
         >
           <ClockIcon aria-hidden className="size-5" />
         </span>
-        <span className="truncate text-ui-body text-ink">{task.title}</span>
+        <span className="min-w-0 flex-1 truncate text-ui-body text-ink">{task.title}</span>
+        <span className="w-64 shrink-0 truncate text-ui-body text-ink-2 tabular-nums">
+          {scheduleRunLabel(task)}
+        </span>
+        <span className="hidden w-28 shrink-0 truncate text-ui-body text-ink-2 md:block">
+          {frequencyLabels[task.timing.frequency]}
+        </span>
       </button>
-      <span className="w-1/4 shrink-0 truncate text-ui-body text-ink-2 tabular-nums">
-        {scheduleRunLabel(task)}
-      </span>
-      <span className="hidden w-1/4 shrink-0 truncate text-ui-body text-ink-2 md:block">
-        {formatTiming(task.timing)}
-      </span>
     </li>
   );
 }

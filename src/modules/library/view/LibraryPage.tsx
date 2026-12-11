@@ -384,6 +384,9 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
             >
               <header className="flex flex-wrap items-center justify-between gap-app-gap">
                 <div className="flex min-w-0 items-center gap-2">
+                  <h1 className="min-w-0 truncate text-ui-large-title font-normal">
+                    {source === 'all' ? '全部' : librarySourceLabels[source]}
+                  </h1>
                   {!sidebarVisible && (
                     <IconButton
                       aria-controls="library-sidebar"
@@ -395,9 +398,6 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
                       <SidebarIcon />
                     </IconButton>
                   )}
-                  <h1 className="min-w-0 truncate text-ui-large-title font-normal">
-                    {source === 'all' ? '全部' : librarySourceLabels[source]}
-                  </h1>
                 </div>
                 <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                   <SearchInput

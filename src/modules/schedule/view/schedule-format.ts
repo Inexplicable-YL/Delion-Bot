@@ -96,27 +96,3 @@ export function localDateTime(date: Date, timeZone = localTimeZone) {
   });
   return format.format(date).replace(' ', 'T');
 }
-
-export function formatTiming(timing: ScheduleTiming) {
-  if (timing.frequency === 'custom')
-    return timing.timeZone ? `Cron · ${timing.timeZone}` : frequencyLabels.custom;
-  const { start, timeZone, interval, weekdays, monthDay } = timing;
-  const zone = timeZone === localTimeZone ? '' : ` · ${timeZone}`;
-  const time = start.slice(11);
-  switch (timing.frequency) {
-    case 'once':
-      return `${start.slice(0, 10)} ${time} · 仅一次${zone}`;
-    case 'minutes':
-      return `每 ${interval} 分钟`;
-    case 'hours':
-      return `每 ${interval} 小时`;
-    case 'daily':
-      return `${interval === 1 ? '每天' : `每 ${interval} 天`} ${time}${zone}`;
-    case 'weekdays':
-      return `${interval === 1 ? '周一至周五' : `每 ${interval} 周的周一至周五`} ${time}${zone}`;
-    case 'weekly':
-      return `${interval === 1 ? '每周' : `每 ${interval} 周`} ${weekdays.map((day) => weekdayLabels[day]).join('、')} ${time}${zone}`;
-    case 'monthly':
-      return `${interval === 1 ? '每月' : `每 ${interval} 个月`} ${monthDay} 日 ${time}${zone}`;
-  }
-}
