@@ -477,15 +477,6 @@ export function ChatComposer({
   const commandItems: MenuItem[] =
     menu?.kind === 'command'
       ? [
-          ...(newSession ? [] : (customCommands ?? []))
-            .filter(({ name }) => name.includes(menu.query))
-            .map(({ id, name, prompt }) => ({
-              id,
-              name,
-              value: prompt,
-              hint: prompt,
-              icon: <CommandLineIcon className="size-4 shrink-0 text-ink-2" />,
-            })),
           ...(sidechat || value.slice(0, menu.start).trim() ? [] : SESSION_COMMANDS)
             .filter(
               (command) =>
@@ -503,6 +494,15 @@ export function ChatComposer({
                 command: name,
               };
             }),
+          ...(customCommands ?? [])
+            .filter(({ name }) => name.includes(menu.query))
+            .map(({ id, name, prompt }) => ({
+              id,
+              name,
+              value: prompt,
+              hint: prompt,
+              icon: <CommandLineIcon className="size-4 shrink-0 text-ink-2" />,
+            })),
         ]
       : [];
   const uploadFiles = () => fileInputRef.current?.click();

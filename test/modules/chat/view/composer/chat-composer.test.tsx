@@ -338,18 +338,23 @@ it('@ 入口分组，并复用现有的会话引用和资料选择器', async ()
   expect(document.querySelector('[role="dialog"][aria-label="资料空间"]')).not.toBeNull();
 });
 
-it('新会话只列出连接器管理、计划和自动压缩', async () => {
+it('新对话在内置指令后列出自定义指令，选中后填入提示词', async () => {
+  const onSend = vi.fn();
+  const prompt = '总结';
   queryClient.setQueryDefaults(['settings', 'commands'], { staleTime: Infinity });
-  queryClient.setQueryData(
-    ['settings', 'commands'],
-    [{ id: 'custom', name: '摘要', prompt: '总结' }],
-  );
-  await act(async () => root.render(<Harness contextUsage={usage()} newSession />));
+  queryClient.setQueryData(['settings', 'commands'], [{ id: 'custom', name: '摘要', prompt }]);
+  await act(async () => root.render(<Harness contextUsage={usage()} newSession onSend={onSend} />));
   typeText('/');
-  const options = [...document.querySelectorAll('[aria-label="命令"] [role="option"]')];
-  expect(options).toHaveLength(3);
-  for (const [index, name] of ['连接器管理', '计划', '自动压缩'].entries())
+  const options = [
+    ...document.querySelectorAll<HTMLElement>('[aria-label="命令"] [role="option"]'),
+  ];
+  expect(options).toHaveLength(4);
+  for (const [index, name] of ['连接器管理', '计划', '自动压缩', '摘要'].entries())
     expect(options[index]?.textContent).toContain(name);
+
+  act(() => options.at(-1)!.click());
+  expect(host.querySelector('textarea')?.value).toBe(prompt);
+  expect(onSend).not.toHaveBeenCalled();
 });
 
 it('斜杠菜单按类型分组，并把连接器和技能作为原生 token 插入', async () => {
