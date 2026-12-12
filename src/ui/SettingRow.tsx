@@ -4,6 +4,7 @@ import { cn } from './cn';
 export function SettingRow({
   children,
   description,
+  inline,
   leading,
   nested,
   settingId,
@@ -11,6 +12,7 @@ export function SettingRow({
 }: {
   children: ReactNode;
   description?: ReactNode;
+  inline?: boolean;
   leading?: ReactNode;
   nested?: boolean;
   settingId: string;
@@ -30,16 +32,23 @@ export function SettingRow({
       )}
       data-setting-id={settingId}
     >
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+      <div className={cn('flex items-center gap-x-6 gap-y-2', !inline && 'flex-wrap')}>
         {leading ? (
           <div className="flex w-44 min-w-0 grow items-center gap-3">
             {leading}
             {label}
           </div>
         ) : (
-          <div className="w-44 grow">{label}</div>
+          <div className={inline ? 'shrink-0' : 'w-44 grow'}>{label}</div>
         )}
-        <div className="ml-auto grid content-start justify-items-end gap-2">{children}</div>
+        <div
+          className={cn(
+            'ml-auto grid content-start justify-items-end gap-2',
+            inline && 'min-w-0 flex-1',
+          )}
+        >
+          {children}
+        </div>
       </div>
     </div>
   );
