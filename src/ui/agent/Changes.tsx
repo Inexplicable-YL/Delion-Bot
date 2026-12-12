@@ -90,10 +90,13 @@ export function ChangedFile({
   return (
     <li className="flex min-h-10 min-w-0 items-center gap-2 px-3 py-1.5" data-turn-file={path}>
       <FileIcon path={path} />
-      <span className="shrink-0 truncate text-ui-body" title={path}>
+      <span className="shrink-0 truncate text-ui-body" title={directory ? path : name}>
         {name}
       </span>
-      <span className="min-w-0 flex-1 truncate text-ui-subhead text-ink-2" title={path}>
+      <span
+        className="min-w-0 flex-1 truncate text-ui-subhead text-ink-2"
+        title={directory ? path : undefined}
+      >
         {directory}
       </span>
       {counts && <DiffCountsLabel className="shrink-0" counts={counts} />}

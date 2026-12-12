@@ -27,15 +27,15 @@ function TurnFileRow({
   file: FileChangeSummary;
 }) {
   const { workbench } = useChatTabSource();
-  const displayPath = file.path;
+  const directory = /^(?:[a-z]:[\\/]|[\\/])/i.test(file.path) ? '' : dirnameOf(file.path);
   const fail = (cause: unknown) =>
     showToast({ variant: 'error', title: '打开失败', description: errorMessage(cause) });
   return (
     <ChangedFile
       counts={file.stat ?? undefined}
       deleted={file.status === 'deleted'}
-      directory={dirnameOf(displayPath)}
-      name={basenameOf(displayPath)}
+      directory={directory}
+      name={basenameOf(file.path)}
       onOpen={() => {
         void chatClient
           .locateFile({ sessionId, path: file.path })
@@ -61,7 +61,7 @@ function TurnFileRow({
           onSelect: () => void chatClient.revealFile({ sessionId, path: file.path }).catch(fail),
         },
       ]}
-      path={displayPath}
+      path={file.path}
     />
   );
 }
