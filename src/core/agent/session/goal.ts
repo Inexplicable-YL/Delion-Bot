@@ -3,6 +3,8 @@ import { sessionGoalSchema, type SessionGoal } from '../../protocol/agent';
 import { live, type Live } from './live';
 
 const GOAL = 'delion-goal';
+export const GOAL_ROUND = 'delion-goal-round';
+const ROUND_LIMIT = 256;
 
 export function restoredGoal(manager: Pick<SessionManager, 'getBranch'>): SessionGoal | undefined {
   const last = manager
@@ -15,12 +17,15 @@ export function restoredGoal(manager: Pick<SessionManager, 'getBranch'>): Sessio
 
 export function saveGoal(entry: Live, goal: SessionGoal | undefined) {
   entry.session.sessionManager.appendCustomEntry(GOAL, goal ?? null);
-  if (goal?.status === 'active' && entry.goal?.status !== 'active')
+  if (
+    goal?.status === 'active' &&
+    (entry.goal?.status !== 'active' || goal.objective !== entry.goal.objective)
+  )
     entry.goalStartRound = goal.rounds;
   entry.goal = goal;
 }
 
-export function changeGoal(entry: Live, args: string): string | undefined {
+export function changeGoal(entry: Live, args: string): 'start' | 'resume' | undefined {
   const goal = entry.goal;
   if (args === 'pause' || args === 'clear') {
     if (!goal) throw new Error('当前会话没有目标');
@@ -32,7 +37,6 @@ export function changeGoal(entry: Live, args: string): string | undefined {
     }
     return;
   }
-  if (entry.run || entry.session.isCompacting) throw new Error('请等待当前回答完成');
   const edit = /^(?:编辑|edit)(?:\s+([\s\S]+))?$/.exec(args);
   if (edit) {
     if (!goal || goal.status === 'complete') throw new Error('请先用 /目标 设置新目标');
@@ -43,15 +47,19 @@ export function changeGoal(entry: Live, args: string): string | undefined {
   if (args === 'resume') {
     if (!goal || (goal.status !== 'paused' && goal.status !== 'blocked'))
       throw new Error('只能继续已暂停或受阻的目标');
-    if (goal.rounds >= goal.maxRounds) throw new Error('已达轮次上限，请清除后重新设置目标');
     const { objective, rounds, maxRounds } = goal;
-    saveGoal(entry, { objective, status: 'active', rounds: rounds + 1, maxRounds });
-    return `继续目标：${objective}`;
+    saveGoal(entry, {
+      objective,
+      status: 'active',
+      rounds: entry.run ? rounds : rounds + 1,
+      maxRounds: rounds >= maxRounds ? maxRounds + ROUND_LIMIT : maxRounds,
+    });
+    return entry.run ? undefined : 'resume';
   }
-  if (goal && goal.status !== 'complete')
-    throw new Error('已有未完成的目标，请先暂停并编辑，或清除目标');
-  saveGoal(entry, { objective: args, status: 'active', rounds: 1, maxRounds: 256 });
-  return args;
+  if (goal && goal.status !== 'complete') throw new Error('已有未完成的目标，请编辑或清除当前目标');
+  if (entry.run || entry.session.isCompacting) throw new Error('请等待当前回答完成');
+  saveGoal(entry, { objective: args, status: 'active', rounds: 1, maxRounds: ROUND_LIMIT });
+  return 'start';
 }
 
 export function goalTools(id: string): ToolDefinition[] {
@@ -90,6 +98,10 @@ export function goalTools(id: string): ToolDefinition[] {
       ) {
         const entry = live.get(id);
         if (entry?.goal?.status !== 'active') throw new Error('No active goal.');
+        if (entry.run?.goalAtRequest !== entry.goal)
+          throw new Error(
+            'The goal changed during this response. Check the updated objective before reporting its status.',
+          );
         if (status === 'blocked' && entry.goal.rounds - entry.goalStartRound! < 2)
           throw new Error(
             'Recheck the blocker and leave the goal active until it persists for three consecutive goal rounds.',

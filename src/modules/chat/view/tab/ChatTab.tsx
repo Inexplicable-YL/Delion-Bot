@@ -186,13 +186,14 @@ function ChatComposerArea({
     <GoalBar
       key={chat.goal.objective}
       goal={chat.goal}
-      busy={chatState.busy}
+      embedded={embedded}
       onCommand={chatState.runGoal}
     />
   );
   if (request && request.kind !== 'full')
     return (
       <div className="mx-auto w-full max-w-reading shrink-0">
+        {goalBar}
         <ChatPermissionRequest
           floating={embedded}
           key={request.id}

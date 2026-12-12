@@ -22,7 +22,14 @@ import { live, sessionBranch, type Live } from './live';
 import { changeGoal } from './goal';
 import { cancelFullAccessRequest, setSessionPermissionMode } from './permissions';
 import { COMPACTION_DETAILS, entryTurnId, publish, snapshot } from './projection';
-import { askSession, disposeLive, ensureLive, sessionOpening, stopArchivedRun } from './run';
+import {
+  askSession,
+  disposeLive,
+  ensureLive,
+  resumeGoal,
+  sessionOpening,
+  stopArchivedRun,
+} from './run';
 import {
   adoptSessionFile,
   archiveProject,
@@ -333,12 +340,21 @@ export async function runSessionCommand(
   };
   if (name === 'goal') {
     if (meta.parent_id) throw new Error('子 Agent 的会话只读');
-    if (!args.trim()) return snapshot(id);
+    const text = args.trim();
+    if (!text) return snapshot(id);
     const entry = await ensureLive(id);
-    const text = changeGoal(entry, args.trim());
+    if (
+      text === 'resume' &&
+      (entry.run ? entry.run.cancelled || entry.run.finishing : entry.session.isCompacting)
+    ) {
+      await (entry.run?.done ?? entry.session.waitForIdle());
+      return runSessionCommand(id, name, text);
+    }
+    const action = changeGoal(entry, text);
     publish(id);
-    if (text) {
+    if (action) {
       try {
+        if (action === 'resume') return await resumeGoal(id, entry);
         return await askSession(id, {
           text,
           attachments: [],

@@ -121,6 +121,10 @@ it('目标在普通回复后继续，模型确认完成后停止，重开会话�
   expect(JSON.stringify(server.requests[start]?.body)).toContain('goal_objective');
   expect(result.goal).toMatchObject({ status: 'complete', rounds: 2, objective: '验证报告' });
   expect(userTurns(id).map(({ content }) => content)).toEqual(['验证报告']);
+  expect(result.messages.map(({ role }) => role)).toEqual(['user', 'assistant']);
+  expect(
+    result.messages[1]?.parts?.filter((part) => part.type === 'text').map((part) => part.text),
+  ).toEqual(['还要验证', '验证通过']);
   expect(server.requests).toHaveLength(start + 3);
   invalidateSessions();
   expect((await runSessionCommand(id, 'goal', '')).goal).toEqual(result.goal);
@@ -157,6 +161,49 @@ it('暂停中断当前目标，编辑不会触发请求，继续沿用已消耗�
   server.enqueue(reply('缺少数据'));
   const resumed = await runSessionCommand(id, 'goal', 'resume');
   expect(resumed.goal).toMatchObject({ status: 'blocked', reason: 'missing data', rounds: 4 });
+  expect(resumed.messages.map(({ role }) => role)).toEqual(['user', 'assistant']);
+  expect(resumed.messages[1]?.turnId).toBe(resumed.messages[0]!.turnId);
+  expect(resumed.messages[1]?.stopped).toBeFalsy();
+  invalidateSessions();
+  expect(openSession(id).messages).toEqual(resumed.messages);
+}, 30_000);
+
+it('目标运行中编辑与继续隐式生效，插入的用户消息在同一轮正常显示', async () => {
+  const id = (await newSession(null)).sessionId!;
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'old',
+        name: 'update_goal',
+        arguments: '{"status":"complete"}',
+      }),
+      { ...mockFrames.finishFrame('tool_calls'), delayMs: 500 },
+    ],
+  });
+  const started = nextRequest();
+  const running = runSessionCommand(id, 'goal', '检查 A');
+  await started;
+  await runSessionCommand(id, 'goal', 'edit 检查 B');
+  server.enqueue(reply('按补充要求检查', 500));
+  const inserted = nextRequest();
+  await askSession(id, input('也检查 C'));
+  const request = await inserted;
+  expect(JSON.stringify(request.body)).toContain('检查 B');
+  expect(openSession(id).goal?.status).toBe('active');
+  expect(userTurns(id).map(({ content }) => content)).toEqual(['检查 A', '也检查 C']);
+  await runSessionCommand(id, 'goal', 'pause');
+  await running;
+  const { turn } = await startSlowTurn(id);
+  const resumed = await runSessionCommand(id, 'goal', 'resume');
+  expect(resumed.goal?.status).toBe('active');
+  expect(resumed.queued).toEqual([]);
+  await runSessionCommand(id, 'goal', 'clear');
+  const result = await turn;
+  expect(result.goal).toBeUndefined();
+  expect(userTurns(id).map(({ content }) => content)).toEqual(['检查 A', '也检查 C', '先做 A']);
+  expect(new Set(result.messages.map(({ turnId }) => turnId)).size).toBe(1);
 }, 30_000);
 
 it('运行中发送的消息插进本轮：当前回复结束后送达模型，沿用本轮 turnId，附件到轮末才释放', async () => {

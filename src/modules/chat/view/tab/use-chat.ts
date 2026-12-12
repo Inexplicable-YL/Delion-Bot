@@ -257,7 +257,6 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
   const runGoal = async (args: string, draft?: typeof emptyDraft) => {
     setError(null);
     if (draft) clearDraft(sessionId);
-    setPending((count) => count + 1);
     try {
       if (
         (args === 'pause' || args === 'clear') &&
@@ -273,7 +272,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
           goal
             ? {
                 variant: 'neutral',
-                title: `目标${goalStatus[goal.status]} · ${goal.rounds}/${goal.maxRounds} 轮`,
+                title: `目标${goalStatus[goal.status]}`,
                 description: goal.objective,
               }
             : {
@@ -287,8 +286,6 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       setError(errorMessage(cause));
       if (draft && !useChatDrafts.getState().drafts[sessionId]?.prompt)
         updateDraft(sessionId, draft);
-    } finally {
-      setPending((count) => Math.max(0, count - 1));
     }
   };
 

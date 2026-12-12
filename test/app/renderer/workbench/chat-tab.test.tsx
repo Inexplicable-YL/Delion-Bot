@@ -477,11 +477,12 @@ describe('会话命令', () => {
     );
   };
 
-  it('运行时可以用目标指令暂停，状态栏操作保留输入框草稿', async () => {
+  it('悬浮聊天运行中可以原地编辑目标和暂停，目标操作保留插话草稿', async () => {
     const goal = { objective: '校对', rounds: 1, maxRounds: 256 };
-    const runCommand = vi.fn(async () => ({
+    const runCommand = vi.fn(async ({ args }: { args: string }) => ({
       ...emptyChat('first'),
-      goal: { ...goal, status: 'paused' },
+      running: args === 'resume' || args.startsWith('edit '),
+      goal: { ...goal, status: args === 'pause' ? 'paused' : 'active' },
     }));
     api['agent:run-command'] = runCommand;
     useSessions.getState().putChat('first', {
@@ -489,13 +490,48 @@ describe('会话命令', () => {
       running: true,
       goal: { ...goal, status: 'active' },
     });
-    await act(async () => root.render(<Session />));
-    await sendText('/目标 暂停');
-    expect(runCommand).toHaveBeenCalledWith({ sessionId: 'first', name: 'goal', args: 'pause' });
+    await act(async () => root.render(<Session floating />));
     await act(async () => useChatDrafts.getState().update('first', { prompt: '下一条' }));
-    await act(async () =>
-      host.querySelector<HTMLButtonElement>('[aria-label="清除目标"]')!.click(),
-    );
+    const click = async (label: string) =>
+      act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click());
+    const goalField = () => host.querySelector<HTMLTextAreaElement>('[aria-label="目标描述"]');
+    const changeGoal = async (value: string) =>
+      act(async () => {
+        const field = goalField()!;
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+          field,
+          value,
+        );
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    await click('编辑目标');
+    await changeGoal('放弃这次编辑');
+    await click('取消编辑目标');
+    await click('编辑目标');
+    expect(goalField()?.value).toBe(goal.objective);
+    await click('保存目标');
+    await click('编辑目标');
+    await changeGoal(`  ${goal.objective}  `);
+    await click('保存目标');
+    expect(runCommand).not.toHaveBeenCalled();
+    await click('编辑目标');
+    await changeGoal('  校对全文  ');
+    await click('保存目标');
+    expect(runCommand).toHaveBeenCalledTimes(1);
+    expect(runCommand).toHaveBeenLastCalledWith({
+      sessionId: 'first',
+      name: 'goal',
+      args: 'edit 校对全文',
+    });
+    await click('暂停目标');
+    expect(runCommand).toHaveBeenCalledWith({ sessionId: 'first', name: 'goal', args: 'pause' });
+    await click('继续目标');
+    expect(runCommand).toHaveBeenLastCalledWith({
+      sessionId: 'first',
+      name: 'goal',
+      args: 'resume',
+    });
+    await click('清除目标');
     expect(runCommand).toHaveBeenLastCalledWith({
       sessionId: 'first',
       name: 'goal',

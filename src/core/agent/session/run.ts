@@ -83,7 +83,7 @@ import { addPendingInput, pendingInputIds, removePendingInput, takePendingInputs
 import { repairDanglingToolResults } from './repair';
 import { beginTurn, interruptRunningTurns, settleTurn } from './turns';
 import { recordTaskCompletion } from './task-history';
-import { goalTools, restoredGoal, saveGoal } from './goal';
+import { GOAL_ROUND, goalTools, restoredGoal, saveGoal } from './goal';
 import { goalPrompt } from './goal-prompt';
 
 const openingSessions = new Map<string, Promise<Live>>();
@@ -166,7 +166,9 @@ async function openLive(id: string): Promise<Live> {
     selection,
     ...options,
     goalPrompt: () => {
-      const goal = live.get(id)?.goal;
+      const current = live.get(id);
+      const goal = current?.goal;
+      if (current?.run) current.run.goalAtRequest = goal;
       return goal?.status === 'active' ? goalPrompt(goal) : undefined;
     },
     customTools: [...options.customTools, ...extraTools(permissions?.mode ?? plan.mode)],
@@ -234,20 +236,12 @@ async function openLive(id: string): Promise<Live> {
       saveGoal(entry, {
         ...goal,
         status: 'blocked',
-        reason: '已达轮次上限，请清除后重新设置目标。',
+        reason: '已达自动执行上限。点击继续可追加执行额度。',
       });
       return;
     }
     saveGoal(entry, { ...goal, rounds: goal.rounds + 1 });
-    await session.sendCustomMessage(
-      {
-        customType: 'delion-goal-round',
-        content:
-          'Continue working toward the active goal. Check progress against the full objective.',
-        display: false,
-      },
-      { deliverAs: 'followUp' },
-    );
+    await session.sendCustomMessage(goalRoundMessage(entry.run.id), { deliverAs: 'followUp' });
     publish(id);
   };
   entry.unsubscribe = session.subscribe((event) => onEvent(id, entry, event));
@@ -538,6 +532,24 @@ export function withdrawQueued(id: string): ChatQueuedDraft | null {
   const taken = takeSteers(entry, entry.run);
   for (const { inputId } of taken) removePendingInput(id, inputId);
   return queuedDraft(taken.map(({ input }) => input));
+}
+
+const goalRoundMessage = (turnId: string) => ({
+  customType: GOAL_ROUND,
+  content: 'Continue working toward the active goal. Check progress against the full objective.',
+  display: false,
+  details: { turnId },
+});
+
+export async function resumeGoal(id: string, entry: Live): Promise<WorkspaceChat> {
+  const last = entry.session.messages.findLast((message) => message.role === 'assistant');
+  const action = last?.content.at(-1);
+  if (action?.type === 'toolCall' && action.name === askUserTool.name) return snapshot(id);
+  const turnId = unfinishedTurn(entry) ?? randomUUID();
+  await runTurn(id, entry, turnId, [], () =>
+    entry.session.sendCustomMessage(goalRoundMessage(turnId), { triggerTurn: true }),
+  );
+  return snapshot(id);
 }
 
 const noticeMessage = (notice: TaskNotice) => ({

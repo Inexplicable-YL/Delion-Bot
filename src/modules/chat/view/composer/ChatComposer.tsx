@@ -758,7 +758,9 @@ export function ChatComposer({
     <>
       {queued.length > 0 && (
         <QueuedMessages
-          className={embedded ? 'mb-1' : undefined}
+          className={
+            embedded ? 'mx-floating-chat-inset mb-1 touch:mx-floating-chat-inset-touch' : undefined
+          }
           messages={queued.map((text) => stripChatImageTokens(text) || '图片或附件')}
           onWithdraw={onWithdrawQueued}
         />

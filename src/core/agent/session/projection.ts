@@ -26,7 +26,7 @@ import {
 } from './live';
 import { modelChoice, piLoaded, requirePiSync, row, sessionCwd, type ModelChoice } from './store';
 import { splitMeta } from './message-input';
-import { restoredGoal } from './goal';
+import { GOAL_ROUND, restoredGoal } from './goal';
 import { chatInputLabel } from '../../protocol/chat-input';
 export { encodeMeta, splitMeta } from './message-input';
 
@@ -78,8 +78,11 @@ export const textOf = (content: string | (TextContent | ImageContent)[]) =>
 export function entryTurnId(entry: SessionEntry): string | undefined {
   if (entry.type === 'message' && entry.message.role === 'user')
     return splitMeta(textOf(entry.message.content)).meta.turnId;
-  if (entry.type === 'custom_message' && entry.customType === TASK_NOTICE)
-    return (entry.details as TaskNoticeDetails).turnId;
+  if (
+    entry.type === 'custom_message' &&
+    (entry.customType === TASK_NOTICE || entry.customType === GOAL_ROUND)
+  )
+    return (entry.details as { turnId?: string } | undefined)?.turnId;
 }
 
 export const queuedTexts = (steering: readonly string[]) =>
@@ -175,6 +178,16 @@ export function projectMessages(
         step.finishedAt = message.timestamp;
       }
       if (entryId && reply) reply.entryId = entryId;
+    } else if (message.role === 'custom' && message.customType === GOAL_ROUND) {
+      const turnId = (message.details as { turnId: string } | undefined)?.turnId;
+      if (turnId && turnId !== lastTurnId) {
+        lastTurnId = turnId;
+        lastUserAt = message.timestamp;
+        reply = null;
+      } else if (reply) {
+        delete reply.stopped;
+        delete reply.interrupted;
+      }
     } else if (message.role === 'custom' && message.customType === TASK_NOTICE) {
       const details = message.details as TaskNoticeDetails;
       if (details.turnId) {

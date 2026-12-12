@@ -29,6 +29,7 @@ export interface Live {
 
 export interface Run {
   id: string;
+  goalAtRequest?: SessionGoal;
   tool?: string;
   retry?: { attempt: number; maxAttempts: number };
   cancelled?: boolean;
