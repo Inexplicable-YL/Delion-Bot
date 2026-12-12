@@ -133,7 +133,7 @@ export function AppearanceSection({
       <SectionHeader title="外观" />
       <SettingsGroup>
         <div className="grid gap-3 border-b border-line py-3.5" data-setting-id="theme">
-          <h3 className="text-ui-headline text-ink">主题</h3>
+          <h3 className="text-ui-body text-ink">主题</h3>
           <div aria-label="主题" className="grid grid-cols-3 gap-2" role="group">
             {themes.map(({ id, label }) => (
               <button
@@ -155,8 +155,8 @@ export function AppearanceSection({
                 ) : null}
                 <span
                   className={cn(
-                    'text-center text-ui-subhead',
-                    theme === id ? 'font-medium text-ink' : 'text-ink-2',
+                    'text-center text-ui-subhead font-normal',
+                    theme === id ? 'text-ink' : 'text-ink-2',
                   )}
                 >
                   {label}

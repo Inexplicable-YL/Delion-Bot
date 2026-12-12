@@ -71,9 +71,9 @@ function StepperInput({
   return (
     <span
       className={cn(
-        'flex h-8 min-w-16 items-center justify-end gap-0.5 rounded-control bg-field pl-2 pr-1.5 text-ui-headline tabular-nums text-ink shadow-hairline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent',
+        'flex h-8 min-w-16 items-center justify-end gap-0.5 rounded-control bg-field pl-2 pr-1.5 text-ui-body tabular-nums text-ink shadow-hairline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent',
         variant === 'regular' &&
-          'justify-center bg-transparent px-0 text-ui-body font-normal shadow-none focus-within:outline-none',
+          'justify-center bg-transparent px-0 shadow-none focus-within:outline-none',
       )}
     >
       <input
@@ -156,7 +156,7 @@ export function StepperControl({
           variant={variant}
         />
       ) : (
-        <span className="grid h-8 min-w-16 place-items-center rounded-control bg-field px-2 text-ui-headline tabular-nums text-ink shadow-hairline">
+        <span className="grid h-8 min-w-16 place-items-center rounded-control bg-field px-2 text-ui-body tabular-nums text-ink shadow-hairline">
           {display}
         </span>
       )}

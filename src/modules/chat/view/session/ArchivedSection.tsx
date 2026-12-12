@@ -141,7 +141,7 @@ export function ArchivedSection({
                 value={query}
               />
               <Select onValueChange={setProjectFilter} value={projectFilter}>
-                <SelectTrigger aria-label="按项目筛选">
+                <SelectTrigger aria-label="按项目筛选" className="text-ui-body">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

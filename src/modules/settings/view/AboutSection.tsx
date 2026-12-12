@@ -84,7 +84,7 @@ function PersonIdentity({ person }: { person: CreditPerson }) {
           src={person.avatar}
         />
       )}
-      <span className="text-ui-headline text-ink">{person.name}</span>
+      <span className="text-ui-body text-ink">{person.name}</span>
     </div>
   );
 }

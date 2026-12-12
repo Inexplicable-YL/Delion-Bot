@@ -60,7 +60,7 @@ function SubagentLimit() {
       data-setting-id="capability-subagent-limit"
     >
       <div className="grid min-w-0 gap-0.5">
-        <span className="truncate text-ui-headline">同时运行上限</span>
+        <span className="truncate text-ui-body">同时运行上限</span>
         <span className="line-clamp-2 text-ui-subhead text-ink-2">
           全应用同时运行的子 Agent 数，超出时派发失败，不排队
         </span>
@@ -190,7 +190,7 @@ export function CapabilitiesSection() {
                       >
                         <div className="grid min-w-0 gap-0.5">
                           <div className="flex min-w-0 items-baseline gap-2">
-                            <span className="truncate text-ui-headline">{capability.label}</span>
+                            <span className="truncate text-ui-body">{capability.label}</span>
                             <span className="truncate font-mono text-ui-subhead text-ink-2">
                               {capability.name}
                             </span>

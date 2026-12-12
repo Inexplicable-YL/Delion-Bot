@@ -138,7 +138,7 @@ export function CommandsSection() {
                           <Terminal className="size-4 text-ink-2" />
                         </span>
                         <div className="grid min-w-0 gap-0.5">
-                          <strong className="truncate text-ui-body">/{command.name}</strong>
+                          <span className="truncate text-ui-body">/{command.name}</span>
                           <span
                             className="truncate text-ui-subhead text-ink-2"
                             title={command.prompt}

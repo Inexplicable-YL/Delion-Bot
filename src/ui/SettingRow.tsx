@@ -18,7 +18,7 @@ export function SettingRow({
 }) {
   const label = (
     <div className="grid content-start gap-1">
-      <h3 className="text-ui-headline text-ink">{title}</h3>
+      <h3 className="text-ui-body text-ink">{title}</h3>
       {description && <p className="text-ui-callout text-ink-2">{description}</p>}
     </div>
   );

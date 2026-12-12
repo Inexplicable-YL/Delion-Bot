@@ -76,7 +76,7 @@ export function SettingsNav({ value, onSectionChange }: SettingsNavProps) {
               <button
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex min-h-row-compact touch:min-h-row-regular shrink-0 items-center gap-2.5 rounded-control px-2.5 text-ui-button',
+                  'flex min-h-row-compact touch:min-h-row-regular shrink-0 items-center gap-2.5 rounded-control px-2.5 text-ui-body',
                   active ? 'bg-selected text-ink' : 'text-ink-2 hover:bg-hover hover:text-ink',
                 )}
                 key={id}
