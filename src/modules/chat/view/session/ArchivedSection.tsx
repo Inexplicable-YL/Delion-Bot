@@ -1,10 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  EyeIcon as Eye,
-  FolderIcon as Folder,
-  TrashIcon as Trash2,
-} from '@heroicons/react/24/outline';
+import { FolderIcon as Folder, TrashIcon as Trash2 } from '@heroicons/react/24/outline';
 import type { ChatSessionSummary } from '../../../../core/protocol/agent';
 import { chatClient } from '../client';
 import { Button } from '../../../../ui/Button';
@@ -29,11 +25,7 @@ const generalProject = '__general__';
 
 type Group = { id: string | null; name: string; sessions: ChatSessionSummary[] };
 
-export function ArchivedSection({
-  onOpenArchived,
-}: {
-  onOpenArchived: (sessionId: string, projectId: string | null, title: string) => void;
-}) {
+export function ArchivedSection() {
   const queryClient = useQueryClient();
   const archived = useQuery({
     queryKey: ['chat', 'archived'],
@@ -244,17 +236,6 @@ export function ArchivedSection({
                           </>
                         ) : (
                           <>
-                            <Button
-                              aria-label={`查看 ${session.title}`}
-                              onClick={() =>
-                                onOpenArchived(session.id, session.projectId ?? null, session.title)
-                              }
-                              size="icon-sm"
-                              title="查看对话"
-                              variant="ghost"
-                            >
-                              <Eye />
-                            </Button>
                             <Button
                               disabled={busy}
                               onClick={() => void change(session.id, false)}
