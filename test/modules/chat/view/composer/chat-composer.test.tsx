@@ -443,15 +443,18 @@ it('命中率文本只在拿到两个累计字段且分母大于 0 时才算数�
   expect(cacheHitRateText(usage({ inputTokens: 1, cachedTokens: 2 }))).toBe('66.7%');
 });
 
-it('运行中输入框有内容时按钮是发送（插队），清空后变回停止；旁问运行中始终是停止', async () => {
+it('运行中可选择排队或插入，清空后变回停止，旁问运行中始终是停止', async () => {
+  const onSend = vi.fn();
   const button = () =>
     host.querySelector<HTMLButtonElement>(
-      'button[aria-label="发送"], button[aria-label="停止执行"]',
+      'button[aria-label="插入"], button[aria-label="停止执行"]',
     )!;
-  await act(async () => root.render(<Harness busy contextUsage={usage()} />));
+  await act(async () => root.render(<Harness busy onSend={onSend} contextUsage={usage()} />));
   expect(button().getAttribute('aria-label')).toBe('停止执行');
   typeText('顺便看一下 B');
-  expect(button().getAttribute('aria-label')).toBe('发送');
+  host.querySelector<HTMLButtonElement>('button[aria-label="排队"]')!.click();
+  button().click();
+  expect(onSend.mock.calls).toEqual([['queue'], ['insert']]);
   typeText('');
   expect(button().getAttribute('aria-label')).toBe('停止执行');
 

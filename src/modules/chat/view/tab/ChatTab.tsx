@@ -25,6 +25,7 @@ import {
 } from '../../../../ui/DropdownMenu';
 import { ChatComposer } from '../composer/ChatComposer';
 import { GoalBar } from '../composer/GoalBar';
+import { MessageQueue } from '../composer/MessageQueue';
 import { addChatReferenceFolder, useChatDrafts } from '../composer/drafts';
 import { ChatPermissionRequest } from '../permission/ChatPermissionRequest';
 import { AskCard } from '../../../../ui/agent/AskCard';
@@ -182,18 +183,23 @@ function ChatComposerArea({
       showToast({ variant: 'error', title: '切换项目失败', description: errorMessage(cause) }),
   });
   const ask = chat && !chatState.busy ? pendingAsk(chat.messages) : null;
-  const goalBar = chat?.goal && chat.goal.status !== 'complete' && (
-    <GoalBar
-      key={chat.goal.objective}
-      goal={chat.goal}
-      embedded={embedded}
-      onCommand={chatState.runGoal}
-    />
+  const messageBars = (
+    <>
+      {chat?.goal && chat.goal.status !== 'complete' && (
+        <GoalBar
+          key={chat.goal.objective}
+          goal={chat.goal}
+          embedded={embedded}
+          onCommand={chatState.runGoal}
+        />
+      )}
+      <MessageQueue sessionId={sessionId} embedded={embedded} />
+    </>
   );
   if (request && request.kind !== 'full')
     return (
       <div className="mx-auto w-full max-w-reading shrink-0">
-        {goalBar}
+        {messageBars}
         <ChatPermissionRequest
           floating={embedded}
           key={request.id}
@@ -205,7 +211,7 @@ function ChatComposerArea({
   if (ask)
     return (
       <div className="mx-auto w-full max-w-reading shrink-0">
-        {goalBar}
+        {messageBars}
         <AskCard
           floating={embedded}
           groups={ask.groups}
@@ -219,7 +225,7 @@ function ChatComposerArea({
       {request && (
         <ChatPermissionRequest key={request.id} request={request} sessionId={sessionId} />
       )}
-      {goalBar}
+      {messageBars}
       <ChatComposer
         hero={hero}
         newSession={newSession}
@@ -255,12 +261,10 @@ function ChatComposerArea({
             : undefined
         }
         projectSwitching={switchProject.isPending}
-        onSend={() => {
-          if (!switchProject.isPending) void chatState.send(references, onSending);
+        onSend={(mode) => {
+          if (!switchProject.isPending) void chatState.send(references, onSending, mode);
         }}
         onStop={chatState.stop}
-        queued={chat?.queued}
-        onWithdrawQueued={chatState.withdrawQueued}
         permissionMode={chat?.subagent ? null : (chat?.permissionMode ?? null)}
         onPermissionMode={chatState.selectPermissionMode}
         referenceOptions={referenceOptions}

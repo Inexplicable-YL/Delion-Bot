@@ -4,7 +4,6 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { CommentCard } from '../../../src/ui/agent/Comment';
 import { PromptInputSubmit } from '../../../src/ui/agent/PromptInput';
-import { QueuedMessages } from '../../../src/ui/agent/QueuedMessages';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -35,18 +34,6 @@ it('提交按钮：不可发送时禁用，停止态触发 onStop', async () => 
   await act(async () => running.querySelector<HTMLButtonElement>('button')!.click());
   expect(onStop).toHaveBeenCalledOnce();
   expect(onSend).not.toHaveBeenCalled();
-});
-
-it('排队消息：有 onWithdraw 才出现撤回按钮', async () => {
-  const onWithdraw = vi.fn();
-  const without = await render(<QueuedMessages messages={['a']} />);
-  expect(without.querySelector('button')).toBeNull();
-
-  const withWithdraw = await render(
-    <QueuedMessages messages={['a', 'b']} onWithdraw={onWithdraw} />,
-  );
-  await act(async () => withWithdraw.querySelector('button')!.click());
-  expect(onWithdraw).toHaveBeenCalledOnce();
 });
 
 it('评论卡片：点击移除按钮触发 onRemove', async () => {

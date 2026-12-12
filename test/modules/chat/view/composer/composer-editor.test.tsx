@@ -47,8 +47,10 @@ function Harness({
   initial,
   initialTokens = [],
   onChange,
+  onSend = () => {},
 }: {
   initial: string;
+  onSend?: (key: 'Enter' | 'Ctrl+Enter') => void;
   initialTokens?: ChatTokenPosition[];
   onChange: (text: string, tokens: ChatTokenPosition[]) => void;
 }) {
@@ -67,7 +69,7 @@ function Harness({
         onChange(text, tokens);
       }}
       onFiles={() => {}}
-      onSend={() => {}}
+      onSend={onSend}
       placeholderText=""
       referenceOptions={[
         { key: 'src/app.ts', title: 'src/app.ts' },
@@ -85,6 +87,26 @@ async function renderEditor(value: string, onChange = vi.fn(), tokens: ChatToken
   );
   return EditorView.findFromDOM(host.querySelector<HTMLElement>('.cm-editor')!)!;
 }
+
+it('区分 Enter 和 Ctrl+Enter，Shift+Enter 只换行', () => {
+  const onSend = vi.fn();
+  act(() => root.render(<Harness initial="消息" onChange={vi.fn()} onSend={onSend} />));
+  const editor = host.querySelector<HTMLElement>('[aria-label="发送给助手"]')!;
+  for (const modifiers of [{}, { ctrlKey: true }, { shiftKey: true }]) {
+    act(() => {
+      editor.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          code: 'Enter',
+          bubbles: true,
+          cancelable: true,
+          ...modifiers,
+        }),
+      );
+    });
+  }
+  expect(onSend.mock.calls).toEqual([['Enter'], ['Ctrl+Enter']]);
+});
 
 it('输入英文命令后将名称换成中文并保留参数和光标位置', async () => {
   const onChange = vi.fn();

@@ -20,6 +20,7 @@ import {
   PhotoIcon,
   PlusIcon,
   PuzzlePieceIcon,
+  QueueListIcon,
   ShareIcon,
   TagIcon,
 } from '@heroicons/react/24/outline';
@@ -58,7 +59,6 @@ import {
   PromptInputSubmit,
   PromptInputToolbar,
 } from '../../../../ui/agent/PromptInput';
-import { QueuedMessages } from '../../../../ui/agent/QueuedMessages';
 import { useChatTabSource } from '../ChatSource';
 import type {
   ChatMediaView,
@@ -78,10 +78,10 @@ import {
   INLINE_IMAGE_MAX,
   matchChatImageTokens,
   parseChatBlocks,
-  stripChatImageTokens,
 } from '../../../../core/protocol/chat-input';
 import type { ChatReference } from '../tab/use-chat';
 import type { ChatDraftComment } from './drafts';
+import { otherSendKey, useSendShortcuts, type SendMode } from './send-shortcuts';
 import { ComposerEditor, type ComposerEditorHandle } from './ComposerEditor';
 import { ImageViewer } from '../reply/ReplyImageViewer';
 import { chatMediaUrl } from '../reply/reply-images';
@@ -271,14 +271,10 @@ export function ChatComposer({
   hideAgentActions = false,
   embedded = false,
   sidechat = false,
-  queued = [],
-  onWithdrawQueued,
   permissionMode = null,
   onPermissionMode,
   sessionId = null,
 }: {
-  queued?: string[];
-  onWithdrawQueued?: () => void;
   permissionMode?: PermissionMode | null;
   onPermissionMode?: (mode: PermissionMode) => void;
   sessionId?: string | null;
@@ -294,7 +290,7 @@ export function ChatComposer({
   value: string;
   tokens?: ChatTokenPosition[];
   onChange: (update: (current: string) => string, tokens?: ChatTokenPosition[]) => void;
-  onSend: () => void;
+  onSend: (mode: SendMode) => void;
   onStop: () => void;
   busy: boolean;
   configured: boolean;
@@ -441,10 +437,13 @@ export function ChatComposer({
         '[data-slot="compact-settings-width"]',
       );
       const { paddingLeft, paddingRight, columnGap } = getComputedStyle(prompt);
+      const queueButton = toolbar.querySelector<HTMLElement>('[data-slot="composer-queue"]');
+      const toolbarGap = parseFloat(getComputedStyle(toolbar).columnGap);
       const controlsWidth = compactTrigger
         ? compactTrigger.offsetWidth +
           submit.offsetWidth +
-          parseFloat(getComputedStyle(toolbar).columnGap)
+          toolbarGap +
+          (queueButton ? queueButton.offsetWidth + toolbarGap : 0)
         : toolbar.offsetWidth -
           (modelName?.offsetWidth
             ? modelName.offsetWidth +
@@ -726,9 +725,10 @@ export function ChatComposer({
     attachments.length > 0 ||
     loading.length > 0 ||
     comments.length > 0;
-  const send = () => {
+  const { queueKey } = useSendShortcuts();
+  const send = (mode: SendMode) => {
     if (loading.length) setFileError('附件仍在添加，完成后再发送');
-    else onSend();
+    else onSend(mode);
   };
 
   const command = sidechat ? null : parseSessionCommand(value);
@@ -740,6 +740,7 @@ export function ChatComposer({
   const sendable =
     (sendsWithoutModel || (configured && !modelUnavailable)) && !projectSwitching && canSend;
   const stoppable = busy && (sidechat || !canSend);
+  const runningInput = busy && !sidechat && canSend && !command;
 
   const selectSearchEntry = async (id: string | null) => {
     if (!window.delionBot) return;
@@ -756,15 +757,6 @@ export function ChatComposer({
   const hasNotice = Boolean(fileError ?? notice);
   const extras = (
     <>
-      {queued.length > 0 && (
-        <QueuedMessages
-          className={
-            embedded ? 'mx-floating-chat-inset mb-1 touch:mx-floating-chat-inset-touch' : undefined
-          }
-          messages={queued.map((text) => stripChatImageTokens(text) || '图片或附件')}
-          onWithdraw={onWithdrawQueued}
-        />
-      )}
       {hasNotice && (
         <PromptInputNotice
           inline={embedded}
@@ -784,7 +776,7 @@ export function ChatComposer({
     >
       {embedded ? (
         <>
-          {(queued.length > 0 || hasNotice) && <div className="pt-1">{extras}</div>}
+          {hasNotice && <div className="pt-1">{extras}</div>}
           <div className="border-t border-line" />
         </>
       ) : (
@@ -943,8 +935,9 @@ export function ChatComposer({
           onCaret={handleCaret}
           onDropHandled={() => setDragging(false)}
           onFiles={(files) => void addFiles(files)}
-          onSend={() => {
-            if (canSend && (sendsWithoutModel || !modelUnavailable)) send();
+          onSend={(key) => {
+            if (canSend && (sendsWithoutModel || !modelUnavailable))
+              send(runningInput && key === queueKey ? 'queue' : 'insert');
           }}
           placeholderText={sidechat ? '顺便问一句…' : '有什么可以帮你？'}
           referenceOptions={referenceOptions}
@@ -1007,17 +1000,35 @@ export function ChatComposer({
               side={hero ? 'bottom' : 'top'}
             />
           )}
+          {runningInput && (
+            <Button
+              aria-label="排队"
+              data-slot="composer-queue"
+              title={`排队 (${queueKey})`}
+              disabled={!sendable}
+              variant="secondary"
+              size={embedded ? 'icon' : 'icon-lg'}
+              onClick={() => send('queue')}
+            >
+              <QueueListIcon />
+            </Button>
+          )}
           <PromptInputSubmit
             contextUsage={
               configured && contextUsage
                 ? { usage: contextUsage, cacheHitRate: cacheHitRateText(contextUsage) }
                 : undefined
             }
-            onSend={send}
+            onSend={() => send('insert')}
+            sendLabel={runningInput ? '插入' : '发送'}
             onStop={onStop}
             sendable={sendable}
             sendTitle={
-              modelUnavailable && !sendsWithoutModel ? '这个会话的模型已停用，请先另选模型' : '发送'
+              modelUnavailable && !sendsWithoutModel
+                ? '这个会话的模型已停用，请先另选模型'
+                : runningInput
+                  ? `插入 (${otherSendKey(queueKey)})`
+                  : '发送'
             }
             size={embedded ? 'icon' : 'icon-lg'}
             stoppable={stoppable}

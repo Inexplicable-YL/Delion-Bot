@@ -37,6 +37,7 @@ import type { CompactionHistoryMessage, LocalCommandReply } from '../../contract
 import {
   chatImageToken,
   chatInputLabel,
+  stripChatImageTokens,
   type ChatTokenPosition,
 } from '../../../../core/protocol/chat-input';
 import { ComposerEditor, type ComposerEditorHandle } from '../composer/ComposerEditor';
@@ -847,6 +848,16 @@ export function ChatThread({
                 />
               ),
             )}
+            {chat.queued?.map((text, index) => (
+              <UserMessage
+                key={`${chat.sessionId}:insert:${index}`}
+                message={{ role: 'user', content: stripChatImageTokens(text) || '图片或附件' }}
+                onOpenSource={onOpenSource}
+                onOpenSession={onOpenSession}
+                onEdit={handleEditLast}
+                editable={false}
+              />
+            ))}
             {chat.compacting && <CompactionDivider pending />}
             {chat.retry && (
               <RetryDivider attempt={chat.retry.attempt} maxAttempts={chat.retry.maxAttempts} />

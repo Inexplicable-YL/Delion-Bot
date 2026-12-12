@@ -7,16 +7,25 @@ import type { WorkspaceChat } from '../../../../src/core/protocol/agent';
 import type { LocalCommandReply } from '../../../../src/modules/chat/contract';
 import { useSidechats } from '../../../../src/modules/chat/view/session/sidechat-store';
 
-const { api, delion } = vi.hoisted(() => {
+const { api, delion, runListeners } = vi.hoisted(() => {
+  const runListeners = new Set<
+    (event: { sessionId: string; runId: string; status: string }) => void
+  >();
   const api: Record<string, (input: never) => unknown> = {};
   const delion = {
     bridge: {
       invoke: async (channel: string, input: never) => api[channel]!(input),
-      subscribe: () => () => {},
+      subscribe: (
+        channel: string,
+        listener: (event: { sessionId: string; runId: string; status: string }) => void,
+      ) => {
+        if (channel === 'agent:run-event') runListeners.add(listener);
+        return () => runListeners.delete(listener);
+      },
     },
-  } as unknown as NonNullable<typeof window.delionBot>;
-  window.delionBot = delion;
-  return { api, delion };
+  };
+  vi.stubGlobal('delionBot', delion);
+  return { api, delion, runListeners };
 });
 import { useNavigationStore } from '../../../../src/app/renderer/navigation/view';
 import { DocumentChat } from '../../../../src/app/renderer/workbench/DocumentChat';
@@ -41,7 +50,7 @@ vi.mock('../../../../src/modules/chat/view/composer/ChatComposer', () => ({
   }: {
     value: string;
     onChange: (value: string) => void;
-    onSend: () => void;
+    onSend: (mode: 'queue' | 'insert') => void;
     onSelectProject?: (projectId: string | null) => void;
     projectSwitching?: boolean;
     notice?: string | null;
@@ -57,7 +66,8 @@ vi.mock('../../../../src/modules/chat/view/composer/ChatComposer', () => ({
           onChange={(event) => onChange(event.target.value)}
         />
       )}
-      <button disabled={projectSwitching} onClick={onSend}>
+      <button aria-label="排队" onClick={() => onSend('queue')} />
+      <button disabled={projectSwitching} onClick={() => onSend('insert')}>
         发送
       </button>
       {onSelectProject && <button onClick={() => onSelectProject('project')}>选择项目</button>}
@@ -156,7 +166,7 @@ beforeEach(() => {
       ],
     }),
   });
-  window.delionBot = delion;
+  vi.stubGlobal('delionBot', delion);
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   host = document.createElement('div');
   document.body.append(host);
@@ -476,6 +486,48 @@ describe('会话命令', () => {
       }),
     );
   };
+
+  it('悬浮聊天排队时支持直接插入、取消和编辑，完成一次只发送一条', async () => {
+    const ask = vi.spyOn(api, 'agent:ask');
+    useSessions.getState().putChat('first', { ...emptyChat('first'), running: true });
+    await act(async () => root.render(<Session floating />));
+    const click = async (label: string, index = 0) =>
+      act(async () =>
+        host.querySelectorAll<HTMLButtonElement>(`button[aria-label="${label}"]`)[index]!.click(),
+      );
+    const finish = async (status: string) =>
+      act(async () => {
+        for (const notify of runListeners) notify({ sessionId: 'first', runId: 'run', status });
+      });
+    for (const prompt of ['第一条', '提前发', '丢弃', '最后一条']) {
+      await act(async () => useChatDrafts.getState().update('first', { prompt }));
+      await click('排队');
+    }
+    await act(async () => useChatDrafts.getState().update('first', { prompt: '未发草稿' }));
+    expect(ask).not.toHaveBeenCalled();
+    await click('取消排队', 2);
+    await click('直接发送', 1);
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ text: '提前发' }));
+    await click('编辑排队消息');
+    const field = host.querySelector<HTMLTextAreaElement>('[aria-label="排队消息描述"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+        field,
+        '修改后',
+      );
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await finish('completed');
+    expect(ask).toHaveBeenCalledTimes(1);
+    await click('保存排队消息');
+    expect(ask).toHaveBeenLastCalledWith(expect.objectContaining({ text: '修改后' }));
+    await finish('stopped');
+    expect(ask).toHaveBeenCalledTimes(2);
+    await finish('completed');
+    expect(ask).toHaveBeenCalledTimes(3);
+    expect(ask).toHaveBeenLastCalledWith(expect.objectContaining({ text: '最后一条' }));
+    expect(useChatDrafts.getState().drafts.first?.prompt).toBe('未发草稿');
+  });
 
   it('悬浮聊天运行中可以原地编辑目标和暂停，目标操作保留插话草稿', async () => {
     const goal = { objective: '校对', rounds: 1, maxRounds: 256 };

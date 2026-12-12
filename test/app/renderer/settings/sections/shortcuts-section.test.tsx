@@ -34,6 +34,19 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+it('修改任一发送快捷键时，另一个键自动切换到相反操作', async () => {
+  await act(async () => root.render(<ShortcutsSection />));
+  const actions = (key: string) =>
+    container.querySelectorAll<HTMLButtonElement>(`[aria-label="${key} 发送方式"] button`);
+  const selected = (key: string) =>
+    [...actions(key)].findIndex((button) => button.getAttribute('aria-pressed') === 'true');
+  expect([selected('Enter'), selected('Ctrl+Enter')]).toEqual([0, 1]);
+  await act(async () => actions('Enter')[1]!.click());
+  expect([selected('Enter'), selected('Ctrl+Enter')]).toEqual([1, 0]);
+  await act(async () => actions('Ctrl+Enter')[1]!.click());
+  expect([selected('Enter'), selected('Ctrl+Enter')]).toEqual([0, 1]);
+});
+
 it('rejects a digit-family recording that conflicts at other digits', async () => {
   const writes: unknown[] = [];
   invoke.mockImplementation(async (channel: string, patch: unknown) => {

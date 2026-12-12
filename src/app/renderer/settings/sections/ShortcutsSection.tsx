@@ -14,6 +14,13 @@ import {
 import { useShortcuts } from '../../shell/shortcuts';
 import { SectionHeader } from '../../../../ui/SectionHeader';
 import { SettingsGroup } from '../../../../ui/SettingsGroup';
+import { SettingRow } from '../../../../ui/SettingRow';
+import { SegmentedControl } from '../../../../ui/SegmentedControl';
+import {
+  defaultSendShortcuts,
+  otherSendKey,
+  useSendShortcuts,
+} from '../../../../modules/chat/view';
 import { showToast } from '../../../../ui/Toast';
 import { ErrorText } from '../../../../ui/Alert';
 import { errorMessage } from '../../../../core/protocol/contract';
@@ -27,6 +34,7 @@ function acceleratorText(accelerator: string | null, family?: 'digit'): string {
 
 export function ShortcutsSection() {
   const bindings = useShortcuts((state) => state.bindings);
+  const { queueKey } = useSendShortcuts();
   const [recording, setRecording] = useState<ShortcutActionId | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -110,6 +118,7 @@ export function ShortcutsSection() {
               void useShortcuts
                 .getState()
                 .resetAll()
+                .then(() => useSendShortcuts.setState(defaultSendShortcuts))
                 .catch((cause: unknown) =>
                   showToast({
                     variant: 'error',
@@ -140,6 +149,21 @@ export function ShortcutsSection() {
             .join('；')}
         </p>
       )}
+      <SettingsGroup title="会话运行中">
+        {(['Enter', 'Ctrl+Enter'] as const).map((key) => (
+          <SettingRow key={key} title={key} settingId={`shortcut-send-${key}`}>
+            <SegmentedControl
+              aria-label={`${key} 发送方式`}
+              options={['insert', 'queue'] as const}
+              labels={{ insert: '插入', queue: '排队' }}
+              value={queueKey === key ? 'queue' : 'insert'}
+              onChange={(mode) =>
+                useSendShortcuts.setState({ queueKey: mode === 'queue' ? key : otherSendKey(key) })
+              }
+            />
+          </SettingRow>
+        ))}
+      </SettingsGroup>
       {shortcutGroups().map((group) => (
         <SettingsGroup key={group.title} title={group.title}>
           {group.actions.map((action) => {

@@ -1,3 +1,4 @@
+import type { SendShortcut } from './send-shortcuts';
 import { useRef, useState, type RefObject } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
@@ -57,7 +58,7 @@ type ComposerMenuApi = {
 
 type ComposerCallbacks = {
   onChange: (text: string, tokens: ChatTokenPosition[]) => void;
-  onSend: () => void;
+  onSend: (key: SendShortcut) => void;
   onCaret: (text: string, caret: number) => void;
   onFiles: (files: File[]) => void;
   onDropHandled?: () => void;
@@ -362,7 +363,7 @@ export function ComposerEditor({
   sessionCommands?: boolean;
   value: string;
   onChange: (text: string, tokens: ChatTokenPosition[]) => void;
-  onSend: () => void;
+  onSend: (key: SendShortcut) => void;
   onCaret: (text: string, caret: number) => void;
   onFiles: (files: File[]) => void;
   onDropHandled?: () => void;
@@ -457,7 +458,15 @@ export function ComposerEditor({
                 run: (target) => {
                   if (target.compositionStarted) return false;
                   if (handlers(target).onMenuKey('select')) return true;
-                  handlers(target).onSend();
+                  handlers(target).onSend('Enter');
+                  return true;
+                },
+              },
+              {
+                key: 'Ctrl-Enter',
+                run: (target) => {
+                  if (target.compositionStarted) return false;
+                  handlers(target).onSend('Ctrl+Enter');
                   return true;
                 },
               },

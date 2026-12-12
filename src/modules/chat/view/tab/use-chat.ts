@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  ChatAskInput,
   ChatComment,
   ChatMediaView,
   ChatQueuedDraft,
@@ -24,6 +25,8 @@ import { agentClient, chatClient, commandRepliesKey } from '../client';
 import { showToast } from '../../../../ui/Toast';
 import { useChatTabSource } from '../ChatSource';
 import { useSessions } from '../session/sessions';
+import { enqueueMessage } from '../session/message-queue';
+import type { SendMode } from '../composer/send-shortcuts';
 import { isSessionViewed, useRuns } from '../session/runs';
 import {
   addChatAttachment,
@@ -165,7 +168,11 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
     releaseChatMedia([id]);
   };
 
-  const send = async (references: ChatReference[], onSending?: () => void) => {
+  const send = async (
+    references: ChatReference[],
+    onSending?: () => void,
+    mode: SendMode = 'insert',
+  ) => {
     const draft = useChatDrafts.getState().drafts[sessionId] ?? emptyDraft;
     const text = draft.prompt;
     const tokens = draft.tokens;
@@ -191,13 +198,38 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       ref.session ? [{ id: ref.key, title: ref.title }] : [],
     );
     const sentAttachments = attachments;
+    const input: ChatAskInput = {
+      text,
+      tokens,
+      attachments: sentAttachments.map((item) => item.id),
+      context: sentReferences.map((ref) => ref.key),
+      ...(sentSessions.length ? { sessions: sentSessions } : {}),
+      comments,
+    };
+    const flush = async () => {
+      if (!flushReference) return;
+      for (const ref of sentReferences) {
+        if (!ref.key.startsWith('source:') && !ref.key.endsWith('/')) await flushReference(ref.key);
+      }
+    };
+    const submit = async (message: ChatAskInput) => {
+      const result = await agentClient.ask({ sessionId: requested, ...message });
+      if (result.sessionId) useSessions.getState().putChat(result.sessionId, result);
+    };
     onSending?.();
-    setPending((count) => count + 1);
     setError(null);
     if (busy && draft.referenceFolders?.length)
       updateDraft(requested, { prompt: '', tokens: [], comments: [] });
     else clearDraft(requested);
     setAttachments([]);
+    if (busy && mode === 'queue') {
+      enqueueMessage(requested, input, async (message) => {
+        await flush();
+        await submit(message);
+      });
+      return;
+    }
+    setPending((count) => count + 1);
     if (!busy)
       setSent({
         message: sentMessage(text, {
@@ -213,12 +245,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
         }),
       });
     try {
-      if (flushReference) {
-        for (const ref of sentReferences) {
-          if (ref.key.startsWith('source:') || ref.key.endsWith('/')) continue;
-          await flushReference(ref.key);
-        }
-      }
+      await flush();
     } catch (e) {
       showToast({ variant: 'error', title: '发送失败', description: errorMessage(e) });
       setSent(null);
@@ -228,16 +255,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       return;
     }
     try {
-      const result = await agentClient.ask({
-        sessionId: requested,
-        text,
-        tokens,
-        attachments: sentAttachments.map((item) => item.id),
-        context: sentReferences.map((ref) => ref.key),
-        ...(sentSessions.length ? { sessions: sentSessions } : {}),
-        comments,
-      });
-      if (result.sessionId) useSessions.getState().putChat(result.sessionId, result);
+      await submit(input);
     } catch (e) {
       setError(errorMessage(e));
       if (isSessionViewed(requested)) {
@@ -402,15 +420,6 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       .catch(() => {});
   };
 
-  const withdrawQueued = () => {
-    const requested = sessionId;
-    void agentClient['withdraw-queued']({ sessionId: requested })
-      .then((queued) => restoreQueued(requested, queued))
-      .catch((e: unknown) =>
-        showToast({ variant: 'error', title: '撤回失败', description: errorMessage(e) }),
-      );
-  };
-
   const stopTask = (taskId: string) => {
     void agentClient['stop-task']({ sessionId, taskId }).catch((e: unknown) =>
       showToast({ variant: 'error', title: '停止失败', description: errorMessage(e) }),
@@ -565,7 +574,6 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       send,
       runGoal,
       stop,
-      withdrawQueued,
       stopTask,
       editLast,
       askAbout,

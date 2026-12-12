@@ -124,9 +124,6 @@
   "test/app/renderer/shell/save-workspace.test.ts": {
     "8aa7ee253cc5c83042cf7a30b7505bb35023b897dceab60de50cce1461fcd5f8": 1
   },
-  "test/app/renderer/workbench/chat-tab.test.tsx": {
-    "68b180549e283a1f08cef730cf90d534b7ec1c936a34ebc5a7f16844da03befe": 1
-  },
   "test/app/renderer/workbench/layout-store.test.ts": {
     "074ac35c9ae1b0d1e69dafc1a599fbb6cf3faeffc7708b84fc4e60eab0b7a773": 1
   },

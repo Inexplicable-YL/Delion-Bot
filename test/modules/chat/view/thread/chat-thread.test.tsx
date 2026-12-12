@@ -342,6 +342,42 @@ it('整轮失败显示错误卡与重试，重试以原文重发', async () => {
   expect(onEditLast).toHaveBeenCalledWith('检查滚动', undefined);
 });
 
+it('插入消息立即显示在当前输出后，送达后只在实际位置显示一次', async () => {
+  const turnId = 'turn-1';
+  const messages: WorkspaceChat['messages'] = [
+    { role: 'user', content: '先做 A', turnId },
+    { role: 'assistant', content: '正在做 A', turnId, parts: [{ type: 'text', text: '正在做 A' }] },
+  ];
+  await act(async () =>
+    root.render(<ChatThread chat={{ ...chat, messages, running: true, queued: ['顺便做 B'] }} />),
+  );
+  expect(host.textContent).toMatch(/正在做 A[\s\S]*顺便做 B/);
+  expect(host.querySelectorAll('button[aria-label="复制消息"]')).toHaveLength(2);
+  await act(async () =>
+    root.render(
+      <ChatThread
+        chat={{
+          ...chat,
+          running: true,
+          queued: [],
+          messages: [
+            ...messages,
+            { role: 'user', content: '顺便做 B', turnId },
+            {
+              role: 'assistant',
+              content: '已经开始 B',
+              turnId,
+              parts: [{ type: 'text', text: '已经开始 B' }],
+            },
+          ],
+        }}
+      />,
+    ),
+  );
+  expect(host.textContent).toMatch(/正在做 A[\s\S]*顺便做 B[\s\S]*已经开始 B/);
+  expect(host.textContent?.match(/顺便做 B/g)).toHaveLength(1);
+});
+
 it.each(['project-1', null])('插队后只显示一张改动卡片 (%s)', async (projectId) => {
   const turnId = 'turn-1';
   await act(async () =>

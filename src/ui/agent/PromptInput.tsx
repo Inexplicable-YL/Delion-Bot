@@ -112,6 +112,7 @@ export function PromptInputSubmit({
   stoppable,
   sendable,
   sendTitle,
+  sendLabel = '发送',
   size = 'icon-lg',
   onSend,
   onStop,
@@ -120,11 +121,12 @@ export function PromptInputSubmit({
   stoppable: boolean;
   sendable: boolean;
   sendTitle: string;
+  sendLabel?: string;
   size?: 'icon' | 'icon-lg';
   onSend: () => void;
   onStop: () => void;
 }) {
-  const label = stoppable ? '停止执行' : '发送';
+  const label = stoppable ? '停止执行' : sendLabel;
   const Icon = stoppable ? Square : ArrowUp;
   const disabled = !stoppable && !sendable;
   const title = stoppable ? label : sendTitle;

@@ -8,6 +8,7 @@ import type {
 import { showToast } from '../../../../ui/Toast';
 import { matchChatImageTokens } from '../../../../core/protocol/chat-input';
 import { useChatDrafts } from '../composer/drafts';
+import { forgetMessageQueue } from './message-queue';
 import { releaseChatMedia } from '../reply/media';
 import {
   agentClient,
@@ -90,6 +91,7 @@ export const useSessions = create<SessionsState>((set, get) => {
         scheduleListRefresh(chat.projectId);
     },
     forgetSession: (sessionId) => {
+      forgetMessageQueue(sessionId);
       const { attachments, drafts, clear, setAttachments } = useChatDrafts.getState();
       releaseChatMedia([
         ...(attachments[sessionId] ?? []).map((item) => item.id),
