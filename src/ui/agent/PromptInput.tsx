@@ -1,6 +1,6 @@
 'use client';
 
-import type { ComponentProps, ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ArrowUpIcon as ArrowUp,
   CheckIcon as Check,
@@ -15,6 +15,8 @@ import { Popover, PopoverAnchor, PopoverContent } from '../Popover';
 import { ContextIndicator, type ContextIndicatorUsage } from './ContextIndicator';
 
 const MENU_HEADING_UNITS = 6;
+const MENU_OFFSET = 8;
+const MENU_EDGE_PADDING = 12;
 const scrollRowIntoView = (node: HTMLLIElement | null) =>
   node?.scrollIntoView({ block: 'nearest' });
 
@@ -157,7 +159,6 @@ export function PromptInputMenu({
   itemCount,
   groupStarts = [],
   onClose,
-  side = 'top',
   children,
   ...props
 }: ComponentProps<'ul'> & {
@@ -165,29 +166,95 @@ export function PromptInputMenu({
   itemCount: number;
   groupStarts?: number[];
   onClose: () => void;
-  side?: 'top' | 'bottom';
 }) {
+  const [placement, setPlacement] = useState<{
+    side: 'top' | 'bottom';
+    height: number;
+    anchorTop: number;
+  } | null>(null);
+  const [measureAnchor] = useState(() => (anchor: HTMLSpanElement | null) => {
+    const prompt = anchor?.parentElement;
+    if (!prompt) return;
+    const boundary = prompt.closest('[data-prompt-menu-boundary]');
+    const scope = prompt.closest('[data-prompt-menu-scope]');
+    const header = scope?.querySelector(':scope > [data-prompt-menu-header]');
+    const measure = () => {
+      const rootStyle = getComputedStyle(document.documentElement);
+      const rowToken = window.matchMedia?.('(pointer: coarse)').matches
+        ? '--spacing-control-lg'
+        : '--spacing-row-compact';
+      const minHeight =
+        ((MENU_HEADING_UNITS + 2) * parseFloat(rootStyle.getPropertyValue('--spacing')) +
+          parseFloat(rootStyle.getPropertyValue(rowToken))) *
+        parseFloat(rootStyle.fontSize);
+      const { top, bottom } = prompt.getBoundingClientRect();
+      const bounds = boundary?.getBoundingClientRect();
+      const boundaryTop = Math.max(0, bounds?.top ?? 0);
+      const headerBox = header?.getBoundingClientRect();
+      const safeTop = Math.max(boundaryTop, headerBox?.bottom ?? 0) + MENU_EDGE_PADDING;
+      const above = top - safeTop - MENU_OFFSET;
+      const viewportBottom = document.documentElement.clientHeight;
+      const below =
+        Math.min(viewportBottom, bounds?.bottom ?? viewportBottom) -
+        bottom -
+        MENU_EDGE_PADDING -
+        MENU_OFFSET;
+      const abovePanel =
+        headerBox && header?.getAttribute('data-prompt-menu-header') === 'floating'
+          ? headerBox.top - boundaryTop - MENU_EDGE_PADDING - MENU_OFFSET
+          : 0;
+      const anchorTop =
+        above < minHeight && abovePanel >= minHeight && headerBox ? headerBox.top - top : 0;
+      const spaceAbove = anchorTop ? abovePanel : above;
+      const side = spaceAbove >= minHeight || spaceAbove >= below ? 'top' : 'bottom';
+      const height = Math.max(0, side === 'top' ? spaceAbove : below);
+      setPlacement((current) =>
+        current?.side === side && current.height === height && current.anchorTop === anchorTop
+          ? current
+          : { side, height, anchorTop },
+      );
+    };
+    const observer = new ResizeObserver(measure);
+    for (const element of [prompt, prompt.parentElement, boundary, scope, header])
+      if (element) observer.observe(element);
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
+    measure();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, true);
+    };
+  });
   const headingOffset =
     groupStarts.filter((start) => start <= activeIndex).length * MENU_HEADING_UNITS;
   const hasGroups = groupStarts.length > 0;
   return (
     <Popover open onOpenChange={(open) => !open && onClose()}>
-      <PopoverAnchor aria-hidden="true" className="pointer-events-none absolute inset-0" />
+      <PopoverAnchor asChild>
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0"
+          ref={measureAnchor}
+          style={{ top: placement?.anchorTop }}
+        />
+      </PopoverAnchor>
       <PopoverContent
         align="start"
         asChild
         className="relative max-h-[min(calc(var(--spacing)*64),var(--radix-popover-content-available-height))] w-(--radix-popover-trigger-width) min-w-0 animate-none bg-surface! shadow-raised! backdrop-blur-none [--prompt-menu-row-height:var(--spacing-row-compact)] touch:[--prompt-menu-row-height:var(--spacing-control-lg)]"
-        collisionPadding={12}
+        collisionPadding={MENU_EDGE_PADDING}
         onCloseAutoFocus={(event) => event.preventDefault()}
         onInteractOutside={(event) => event.preventDefault()}
         onOpenAutoFocus={(event) => event.preventDefault()}
-        side={side}
-        sideOffset={8}
-        style={
-          hasGroups
-            ? { scrollPaddingTop: `calc(var(--spacing) * ${MENU_HEADING_UNITS})` }
-            : undefined
-        }
+        side={placement?.side ?? 'top'}
+        sideOffset={MENU_OFFSET}
+        style={{
+          ...(hasGroups && { scrollPaddingTop: `calc(var(--spacing) * ${MENU_HEADING_UNITS})` }),
+          ...(placement && {
+            maxHeight: `min(calc(var(--spacing) * 64), var(--radix-popover-content-available-height), ${placement.height}px)`,
+          }),
+        }}
       >
         <ul role="listbox" {...props}>
           <span

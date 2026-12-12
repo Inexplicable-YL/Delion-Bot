@@ -1,26 +1,71 @@
+import { ChatBubbleLeftIcon, FolderIcon } from '@heroicons/react/24/outline';
+import type { ComponentProps, KeyboardEvent } from 'react';
 import type { ChatToken } from '../../../../core/protocol/chat-input';
+import { InlineToken } from '../../../../ui/agent/InlineToken';
+import { cn } from '../../../../ui/cn';
+import { FileIcon } from '../../../../ui/FileIcon';
 import { SkillIcon } from './SkillIcon';
 
 export function PromptToken({ token }: { token: ChatToken }) {
   const title = `${token.name} ${token.kind === 'skill' ? '技能' : '连接器'}`;
   return (
-    <span
+    <InlineToken
       role="img"
       aria-label={title}
       title={title}
-      className="inline-flex items-center gap-1 align-text-bottom font-semibold text-accent-ink"
+      icon={
+        token.kind === 'connector' ? (
+          <img alt="" className="object-contain" draggable={false} src={token.logo} />
+        ) : (
+          <SkillIcon skill={token} size="xs" />
+        )
+      }
     >
-      {token.kind === 'connector' ? (
-        <img
-          alt=""
-          className="size-4.5 shrink-0 object-contain"
-          draggable={false}
-          src={token.logo}
-        />
-      ) : (
-        <SkillIcon skill={token} />
-      )}
       {token.name}
-    </span>
+    </InlineToken>
+  );
+}
+
+export function ChatReferenceToken({
+  kind,
+  path,
+  children,
+  activate,
+  className,
+  ...props
+}: Omit<ComponentProps<typeof InlineToken>, 'icon'> & {
+  kind: 'file' | 'folder' | 'session';
+  path: string;
+  activate?: () => void;
+}) {
+  const title = kind === 'folder' ? path.replace(/[\\/]+$/, '') : path;
+  const name = kind === 'session' ? title : title.split(/[\\/]/).at(-1) || path;
+  return (
+    <InlineToken
+      icon={
+        kind === 'session' ? (
+          <ChatBubbleLeftIcon />
+        ) : kind === 'folder' ? (
+          <FolderIcon />
+        ) : (
+          <FileIcon className="text-current" path={path} />
+        )
+      }
+      className={cn(activate && 'cursor-pointer', className)}
+      title={path}
+      {...(activate && {
+        role: 'button',
+        tabIndex: 0,
+        onClick: () => activate(),
+        onKeyDown: (event: KeyboardEvent<HTMLSpanElement>) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          activate();
+        },
+      })}
+      {...props}
+    >
+      {children ?? name}
+    </InlineToken>
   );
 }

@@ -2,7 +2,6 @@ import 'katex/dist/katex.min.css';
 
 import { createContext, use, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { FolderIcon } from '@heroicons/react/24/outline';
 import { code } from '@streamdown/code';
 import { createMathPlugin } from '@streamdown/math';
 import type { MermaidConfig } from '@streamdown/mermaid';
@@ -16,14 +15,14 @@ import {
   type LinkSafetyConfig,
 } from 'streamdown';
 import { cn } from '../../../../ui/cn';
-import { FileIcon } from '../../../../ui/FileIcon';
+import { InlineTokenIcon, inlineTokenText } from '../../../../ui/agent/InlineToken';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '../../../../ui/ContextMenu';
 import { mermaidConfig, renderMermaid } from '../../../document/view';
 import { useChatTabSource } from '../ChatSource';
 import type { ChatReference } from '../composer/drafts';
 import { matchReferenceTokens } from '../composer/reference-tokens';
 import { CHAT_TOKEN_CHARACTER, type ChatTokenPosition } from '../../../../core/protocol/chat-input';
-import { PromptToken } from '../composer/PromptToken';
+import { ChatReferenceToken, PromptToken } from '../composer/PromptToken';
 import { ReplyImages } from '../reply/ReplyImage';
 import { useReplyImageContext } from '../reply/ReplyImageContext';
 import type { ReplyImageItem } from '../reply/reply-images';
@@ -245,8 +244,10 @@ function markPromptTokens(
   });
 }
 
-function PromptTokenTag({ index }: { index: string }) {
-  return <PromptToken token={use(TokenContext)[Number(index)]!.token} />;
+function PromptTokenTag({ index }: { index?: unknown }) {
+  const tokens = use(TokenContext);
+  const item = typeof index === 'string' ? tokens[Number(index)] : undefined;
+  return item ? <PromptToken token={item.token} /> : null;
 }
 
 function remarkPromptTokens(options: { source: string; tokens: readonly ChatTokenPosition[] }) {
@@ -263,7 +264,10 @@ function splitReferences(node: MarkdownNode, options: ChatReference[]): Markdown
     parts.push({
       type: 'emphasis',
       children: [{ type: 'text', value: value.slice(start, end) }],
-      data: { hName: 'chat-reference', hProperties: { path: ref.key } },
+      data: {
+        hName: 'chat-reference',
+        hProperties: { path: ref.key, ...(ref.session && { sessionTitle: ref.title }) },
+      },
     });
     last = end;
   }
@@ -307,7 +311,8 @@ function WebLink({ bare, children }: { bare?: string; children?: ReactNode }) {
   return (
     <span
       className={cn(
-        'font-semibold text-accent-ink underline underline-offset-3',
+        inlineTokenText,
+        'underline underline-offset-3',
         bare === 'true' && 'break-all',
       )}
       data-web-link
@@ -317,31 +322,44 @@ function WebLink({ bare, children }: { bare?: string; children?: ReactNode }) {
   );
 }
 
-function WebLinkLead({ url, children }: { url: string; children?: ReactNode }) {
+function WebLinkLead({ url, children }: { url?: unknown; children?: ReactNode }) {
+  if (typeof url !== 'string') return children;
   return (
     <span className="whitespace-nowrap">
-      <WebLinkIcon className="mr-0.5 ml-0.5 inline align-text-bottom text-accent-ink" url={url} />
+      <InlineTokenIcon>
+        <WebLinkIcon url={url} />
+      </InlineTokenIcon>
       {children}
     </span>
   );
 }
 
-function markReferences(node: MarkdownNode, options: ChatReference[]): void {
+function markReferences(node: MarkdownNode, options: ChatReference[], fileLinks: boolean): void {
   if (node.type === 'link') {
-    if (node.url && localFileUrl.test(node.url))
+    if (fileLinks && node.url && localFileUrl.test(node.url))
       node.data = { hName: 'chat-file-link', hProperties: { path: decodedImagePath(node.url) } };
     else if (node.url && webUrl.test(node.url)) markWebLink(node);
     return;
   }
   if (!node.children) return;
   node.children = node.children.flatMap((child) => {
-    markReferences(child, options);
-    return splitReferences(child, options);
+    markReferences(child, options, fileLinks);
+    return options.length ? splitReferences(child, options) : [child];
   });
 }
 
+function remarkReferences({
+  options,
+  fileLinks,
+}: {
+  options: ChatReference[];
+  fileLinks: boolean;
+}) {
+  return (tree: MarkdownNode) => markReferences(tree, options, fileLinks);
+}
+
 const referenceTags = {
-  'chat-reference': ['path'],
+  'chat-reference': ['path', 'sessionTitle'],
   'chat-file-link': ['path'],
   'chat-web-lead': ['url'],
   'chat-web-link': ['bare'],
@@ -349,63 +367,50 @@ const referenceTags = {
 
 type MarkdownReferences = {
   options?: ChatReference[];
-  onOpen: (key: string) => void;
+  onOpen?: (key: string) => void;
+  onOpenSession?: (id: string) => void;
   fileMenu?: { sessionId: string; remote: boolean };
 };
 
 const ReferenceContext = createContext<MarkdownReferences | undefined>(undefined);
 
-function FileReference({
+function InlineReference({
   path,
   underline,
   children,
+  sessionTitle,
 }: {
   path: string;
   underline: boolean;
   children?: ReactNode;
+  sessionTitle?: string;
 }) {
   const references = use(ReferenceContext);
   const menu = underline ? references?.fileMenu : undefined;
-  const label = children ?? path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
-  const [first, ...rest] = typeof label === 'string' ? Array.from(label) : [];
-  const lead = typeof label === 'string' ? first : label;
-  const open = (key = path) => references?.onOpen(key);
-  const link = (activate: () => void, kind: 'file' | 'folder' = 'file') => (
-    <span
-      className={cn(
-        'cursor-pointer font-semibold text-accent-ink',
-        underline && 'underline underline-offset-3',
-      )}
-      onClick={() => activate()}
-      onKeyDown={(event) => {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
-        event.preventDefault();
-        activate();
-      }}
-      role="button"
-      tabIndex={0}
-      title={path}
+  const onOpen = sessionTitle ? references?.onOpenSession : references?.onOpen;
+  const link = (activate: (() => void) | undefined, kind: 'file' | 'folder' | 'session') => (
+    <ChatReferenceToken
+      activate={activate}
+      className={
+        underline
+          ? '[&>span:last-child]:underline [&>span:last-child]:underline-offset-3'
+          : undefined
+      }
+      kind={kind}
+      path={sessionTitle ?? path}
     >
-      <span className="whitespace-nowrap">
-        {kind === 'folder' ? (
-          <FolderIcon className="mr-0.5 ml-0.5 inline size-4 align-text-bottom" />
-        ) : (
-          <FileIcon
-            className="mr-0.5 ml-0.5 inline size-4 align-text-bottom text-accent-ink"
-            path={path}
-          />
-        )}
-        {lead}
-      </span>
-      {rest.join('')}
-    </span>
+      {children}
+    </ChatReferenceToken>
   );
   return menu ? (
-    <ReplyReference {...menu} path={path} onOpenFile={open}>
+    <ReplyReference {...menu} path={path} onOpenFile={(key) => onOpen?.(key)}>
       {link}
     </ReplyReference>
   ) : (
-    link(open)
+    link(
+      onOpen && (() => onOpen(path)),
+      sessionTitle ? 'session' : path.endsWith('/') ? 'folder' : 'file',
+    )
   );
 }
 
@@ -453,12 +458,22 @@ function ReplyReference({
 }
 
 const referenceComponents = {
-  'chat-reference': ({ path }: { path: string }) => <FileReference path={path} underline={false} />,
-  'chat-file-link': ({ path, children }: { path: string; children?: ReactNode }) => (
-    <FileReference path={path} underline>
-      {children}
-    </FileReference>
-  ),
+  'chat-reference': ({ path, sessionTitle }: { path?: unknown; sessionTitle?: unknown }) =>
+    typeof path === 'string' ? (
+      <InlineReference
+        path={path}
+        sessionTitle={typeof sessionTitle === 'string' ? sessionTitle : undefined}
+        underline={false}
+      />
+    ) : null,
+  'chat-file-link': ({ path, children }: { path?: unknown; children?: ReactNode }) =>
+    typeof path === 'string' ? (
+      <InlineReference path={path} underline>
+        {children}
+      </InlineReference>
+    ) : (
+      children
+    ),
   'chat-web-lead': WebLinkLead,
   'chat-web-link': WebLink,
 };
@@ -486,25 +501,25 @@ export function ChatMarkdown({
   const remarkPlugins: NonNullable<ComponentProps<typeof Streamdown>['remarkPlugins']> = [];
   if (tokens?.length) remarkPlugins.push([remarkPromptTokens, { source: children ?? '', tokens }]);
   if (images) remarkPlugins.push(() => markReplyImages);
-  if (references)
-    remarkPlugins.push(
-      () => (tree: MarkdownNode) => markReferences(tree, references.options ?? []),
-    );
+  remarkPlugins.push([
+    remarkReferences,
+    { options: references?.options ?? [], fileLinks: Boolean(references) },
+  ]);
   const allowedTags = {
     ...(tokens?.length ? { 'chat-token': ['index'] } : {}),
     ...(images ? replyImageTags : {}),
-    ...(references ? referenceTags : {}),
+    ...referenceTags,
   };
   const components = {
     ...(tokens?.length ? { 'chat-token': PromptTokenTag } : {}),
     ...(images ? replyComponents : chatComponents),
-    ...(references ? referenceComponents : {}),
+    ...referenceComponents,
   } as Components;
   return (
     <ReferenceContext value={references}>
       <TokenContext value={tokens ?? []}>
         <Streamdown
-          allowedTags={Object.keys(allowedTags).length ? allowedTags : undefined}
+          allowedTags={allowedTags}
           className={cn(markdownStyles, className)}
           codeBlockMaxHeight={0}
           components={components}
@@ -513,11 +528,7 @@ export function ChatMarkdown({
           mermaid={mermaidOptions()}
           mode={mode}
           plugins={chatStreamdownPlugins}
-          remarkPlugins={
-            remarkPlugins.length
-              ? [...Object.values(defaultRemarkPlugins), ...remarkPlugins]
-              : undefined
-          }
+          remarkPlugins={[...Object.values(defaultRemarkPlugins), ...remarkPlugins]}
           skipHtml
           translations={chatTranslations}
           {...props}

@@ -122,7 +122,9 @@ it('打开消息引用时先解析真实路径', async () => {
       />,
     ),
   );
-  await act(async () => host.querySelector<HTMLButtonElement>(`button[title="${path}"]`)!.click());
+  await act(async () =>
+    host.querySelector<HTMLElement>(`[role="button"][title="${path}"]`)!.click(),
+  );
   expect(open).toHaveBeenCalledWith(path);
 });
 

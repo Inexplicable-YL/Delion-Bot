@@ -301,6 +301,7 @@ export function WorkbenchShell() {
               </ErrorText>
             )}
             <div
+              data-prompt-menu-boundary=""
               data-workbench-surface={useSurface ? 'surface' : 'page'}
               className={cn(
                 'relative isolate flex min-h-0 flex-1 bg-page before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-surface',

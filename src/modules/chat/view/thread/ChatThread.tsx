@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowDownIcon as ArrowDown,
   ArrowPathIcon as ArrowPath,
-  ChatBubbleLeftIcon as MessageSquare,
   ClockIcon as Clock,
   DocumentTextIcon as FileText,
   EllipsisHorizontalIcon as Ellipsis,
@@ -41,6 +40,7 @@ import {
   type ChatTokenPosition,
 } from '../../../../core/protocol/chat-input';
 import { ComposerEditor, type ComposerEditorHandle } from '../composer/ComposerEditor';
+import { ChatReferenceToken } from '../composer/PromptToken';
 import { isFinalReply } from '../../../../core/protocol/chat-turn';
 import { IconButton } from '../../../../ui/IconButton';
 import { useMediaQuery } from '../../../../ui/use-media-query';
@@ -174,11 +174,16 @@ function UserMessage({
     setEditing(false);
     onEdit(next, draftTokens);
   };
-  const sourceOptions = sourceReferences(message.sources ?? []);
-  const inlineSources = new Set(
+  const sourceOptions = sourceReferences(message.sources ?? [], message.sessions);
+  const inlineReferences = new Set(
     matchReferenceTokens(message.content, sourceOptions).map((token) => token.ref.key),
   );
-  const looseSources = (message.sources ?? []).filter((source) => !inlineSources.has(source.key));
+  const looseSources = (message.sources ?? []).filter(
+    (source) => !inlineReferences.has(source.key),
+  );
+  const looseSessions = (message.sessions ?? []).filter(
+    (session) => !inlineReferences.has(session.id),
+  );
   const images = message.images?.length ? (
     <MessageChips>
       {message.images.map((image) => (
@@ -233,8 +238,8 @@ function UserMessage({
             className="[&_code]:bg-transparent [&_code]:px-0 [&_pre]:bg-transparent [&_[data-streamdown=code-block]]:bg-transparent [&_[data-streamdown=code-block-header]]:bg-transparent"
             mode="static"
             references={
-              onOpenSource && inlineSources.size
-                ? { options: sourceOptions, onOpen: onOpenSource }
+              inlineReferences.size
+                ? { options: sourceOptions, onOpen: onOpenSource, onOpenSession }
                 : undefined
             }
           >
@@ -256,31 +261,24 @@ function UserMessage({
           ))}
         </MessageChips>
       ) : null}
-      {looseSources.length ? (
+      {looseSources.length || looseSessions.length ? (
         <MessageChips>
           {looseSources.map((source) => (
-            <MessageChip
-              icon={<FileText className="size-4 shrink-0 text-ink-2" />}
+            <ChatReferenceToken
+              activate={onOpenSource && (() => onOpenSource(source.key))}
               key={source.key}
-              onClick={onOpenSource && (() => onOpenSource(source.key))}
+              kind={source.key.endsWith('/') ? 'folder' : 'file'}
+              path={source.title}
               title={source.title}
-            >
-              {source.title.split(/[\\/]/).at(-1)}
-            </MessageChip>
+            />
           ))}
-        </MessageChips>
-      ) : null}
-      {message.sessions?.length ? (
-        <MessageChips>
-          {message.sessions.map((session) => (
-            <MessageChip
-              icon={<MessageSquare className="size-4 shrink-0 text-ink-2" />}
+          {looseSessions.map((session) => (
+            <ChatReferenceToken
+              activate={onOpenSession && (() => onOpenSession(session.id))}
               key={session.id}
-              onClick={onOpenSession && (() => onOpenSession(session.id))}
-              title={session.title}
-            >
-              {session.title}
-            </MessageChip>
+              kind="session"
+              path={session.title}
+            />
           ))}
         </MessageChips>
       ) : null}

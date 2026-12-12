@@ -22,7 +22,7 @@ const imageMime: Record<string, string> = {
 };
 
 export const sourcesBlock = (keys: string[]) =>
-  `User-referenced files (use read as needed):\n${keys.map((key) => `- ${key}`).join('\n')}\n`;
+  `${keys.some((key) => key.endsWith('/')) ? 'User-referenced paths (use ls for directories and read for files as needed)' : 'User-referenced files (use read as needed)'}:\n${keys.map((key) => `- ${key}`).join('\n')}\n`;
 export const DOCUMENT_ATTACHMENT = 'User-uploaded document: ';
 export const textAttachmentStart = (name: string) => `<attachment name="${name}">\n`;
 export const TEXT_ATTACHMENT_END = '\n</attachment>\n';

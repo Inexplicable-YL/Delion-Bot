@@ -33,6 +33,7 @@ import {
   type ChatReference,
 } from '../composer/drafts';
 import type { ReferenceSource } from '../ChatSource';
+import { referenceContext, sourceReferences } from '../composer/reference-tokens';
 import { releaseChatMedia } from '../reply/media';
 import { openSidechat } from '../session/sidechat-store';
 import { errorMessage } from '../../../../core/protocol/contract';
@@ -171,7 +172,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       if (busy) setError('运行中不能执行命令，请等待当前回答完成');
       else if (hasImages) setError('命令不能附带图片，请先移除图片');
       else if (comments.length) setError('命令不能附带评论，请先移除评论');
-      else await runCommand(command.name, command.args, text, references);
+      else await runCommand(command.name, command.args, draft, references);
       return;
     }
     const sentReferences = references.filter((ref) => !ref.session);
@@ -184,7 +185,9 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
     onSending?.();
     setPending((count) => count + 1);
     setError(null);
-    clearDraft(requested);
+    if (busy && draft.referenceFolders?.length)
+      updateDraft(requested, { prompt: '', tokens: [], comments: [] });
+    else clearDraft(requested);
     setAttachments([]);
     if (!busy)
       setSent({
@@ -203,7 +206,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
     try {
       if (flushReference) {
         for (const ref of sentReferences) {
-          if (ref.key.startsWith('source:')) continue;
+          if (ref.key.startsWith('source:') || ref.key.endsWith('/')) continue;
           await flushReference(ref.key);
         }
       }
@@ -245,11 +248,12 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
   const runCommand = async (
     name: SessionCommandName,
     args: string,
-    text: string,
+    draft: typeof emptyDraft,
     references: ChatReference[],
   ) => {
     if (!window.delionBot) return;
     const requested = sessionId;
+    const text = draft.prompt;
     if (attachments.length) {
       setError('命令不能附带文件，请先移除附件');
       return;
@@ -295,7 +299,8 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       try {
         const files = references.filter((ref) => !ref.session);
         for (const ref of files) {
-          if (!ref.key.startsWith('source:')) await flushReference?.(ref.key);
+          if (!ref.key.startsWith('source:') && !ref.key.endsWith('/'))
+            await flushReference?.(ref.key);
         }
         await openSidechat(requested, {
           question: {
@@ -311,7 +316,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       } catch (error) {
         setError(errorMessage(error));
         if (isSessionViewed(requested) && !useChatDrafts.getState().drafts[requested]?.prompt)
-          updateDraft(requested, { prompt: text });
+          updateDraft(requested, draft);
       }
       return;
     }
@@ -374,6 +379,15 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
   ) => {
     if (!window.delionBot || busy) return;
     const requested = sessionId;
+    const last = storedChat?.messages.findLast((message) => message.role === 'user');
+    const references = referenceContext(
+      text,
+      sourceReferences(last?.sources ?? [], last?.sessions),
+    );
+    const files = references.filter((ref) => !ref.session);
+    const sessions = references.flatMap((ref) =>
+      ref.session ? [{ id: ref.key, title: ref.title }] : [],
+    );
     setPending((count) => count + 1);
     setError(null);
     if (storedChat)
@@ -381,6 +395,8 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
         message: sentMessage(text, {
           ...(comments.length ? { comments } : {}),
           ...(tokens?.length ? { tokens } : {}),
+          ...(files.length ? { sources: files.map(({ key }) => ({ key, title: key })) } : {}),
+          ...(sessions.length ? { sessions } : {}),
         }),
         keptMessages: storedChat.messages.findLastIndex((message) => message.role === 'user'),
       });
@@ -389,7 +405,8 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
         sessionId: requested,
         text,
         attachments: [],
-        context: [],
+        context: files.map(({ key }) => key),
+        ...(sessions.length ? { sessions } : {}),
         comments,
         replaceLastUser: true,
         tokens,

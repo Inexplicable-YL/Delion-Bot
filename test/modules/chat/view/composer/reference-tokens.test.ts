@@ -157,7 +157,7 @@ describe('referenceEntryCandidates（随聊只提供交付目录）', () => {
   });
 });
 
-describe('# 会话引用', () => {
+describe('@ 会话引用', () => {
   const session = (id: string, title: string, updatedAt: string, createdAt = updatedAt) => ({
     id,
     title,
@@ -182,15 +182,22 @@ describe('# 会话引用', () => {
     ]);
   });
 
-  it('#标题 解析成会话；「# 」Markdown 标题、C# 与 @ 同名都不算', () => {
+  it('同一条消息可用 @ 引用会话和文件', () => {
     const refs: ChatReference[] = [
       { key: 's1', title: '怎么复习？', session: true },
       { key: 's2', title: '期中 整理', session: true },
       ref('/p/怎么复习？'),
     ];
-    expect(referenceContext('对比 #怎么复习？ 和 #期中 整理。', refs)).toEqual([refs[0], refs[1]]);
-    expect(matchReferenceTokens('# 怎么复习？\n学 C#怎么复习？', refs)).toEqual([]);
-    expect(matchReferenceTokens('#怎么复习？。', refs)).toMatchObject([{ start: 0, end: 6 }]);
+    expect(referenceContext('对比 @怎么复习？ 和 @期中 整理。 再看 @/p/怎么复习？', refs)).toEqual(
+      refs,
+    );
+    expect(matchReferenceTokens('@怎么复习？。', refs)).toMatchObject([{ start: 0, end: 6 }]);
+  });
+
+  it('同名文件和会话各自解析到对应的引用', () => {
+    const file = ref('D:/项目/学习', '学习');
+    const [chat] = sessionReferences([session('s1', '学习', '2026-11-01T08:00:00')], null, [file]);
+    expect(referenceContext(`查看 @${chat!.title} 和 @学习`, [file, chat!])).toEqual([chat, file]);
   });
 });
 

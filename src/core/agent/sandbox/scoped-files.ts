@@ -1,7 +1,7 @@
 import { runWithDeadline } from '../timeout';
 import { execFile } from 'node:child_process';
 import { basename, dirname, isAbsolute, join, parse, posix, relative, sep } from 'node:path';
-import { lstatSync, realpathSync } from 'node:fs';
+import { lstatSync, realpathSync, statSync } from 'node:fs';
 import { isIP } from 'node:net';
 import type { ReadToolInput, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { hostPorts, requestApproval, type ApprovalRequest } from '../../ports';
@@ -286,8 +286,17 @@ export function scopedReferencePath(meta: SessionRow, input: string): string {
 export function scopedPromptPath(meta: SessionRow, input: string): string | null {
   try {
     const policy = resolvePolicy(meta);
+    const remote = Boolean(policy.directories[0]?.remote);
+    const directory = !remote && input.endsWith('/') && absoluteLocalPath(input);
+    if (directory && !insideDirectories(input, policy.directories)) {
+      const protectedPath = externalPathPolicy();
+      if (protectedPath(input)) return null;
+      const actual = realpathSync.native(input);
+      if (protectedPath(actual) || !statSync(actual).isDirectory()) return null;
+      return input;
+    }
     const source =
-      policy.directories[0]?.remote && meta.project_id && input.startsWith(`${meta.project_id}:`)
+      remote && meta.project_id && input.startsWith(`${meta.project_id}:`)
         ? input.slice(meta.project_id.length + 1)
         : input;
     const { root, key } = targetPath(
@@ -295,7 +304,12 @@ export function scopedPromptPath(meta: SessionRow, input: string): string | null
       policy.directories,
       policy.sandbox === 'danger-full-access',
     );
-    return root.remote ? posix.join(root.host, key) : join(root.host, key);
+    if (root.remote) return posix.join(root.host, key);
+    const path = join(root.host, key);
+    if (!directory) return path;
+    if (relative(path, realpathSync.native(path)) !== '' || !statSync(path).isDirectory())
+      return null;
+    return input;
   } catch {
     return null;
   }
