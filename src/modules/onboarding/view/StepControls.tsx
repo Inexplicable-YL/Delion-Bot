@@ -47,7 +47,7 @@ export function StepSelect({
 }) {
   return (
     <Select {...rest}>
-      <SelectTrigger aria-label={label} className="w-full" size="lg">
+      <SelectTrigger aria-label={label} className="w-full text-ui-body" size="lg">
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>{children}</SelectContent>

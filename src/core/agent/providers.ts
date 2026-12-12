@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import type { LlmModelSettings, LlmProviderView, LlmVerifyResult } from '../protocol/llm';
+import {
+  customApiSchema,
+  type CustomApi,
+  type LlmVerifyInput,
+  type LlmModelSettings,
+  type LlmProviderView,
+  type LlmVerifyResult,
+} from '../protocol/llm';
 import {
   LLM_MODEL_LIMIT,
   LLM_DEFAULT_CONTEXT_WINDOW,
@@ -53,6 +60,7 @@ const saveInputSchema = z
     apiKey: apiKeySchema.optional(),
     models: modelsSchema,
     modelConfigs: z.record(modelIdSchema, modelSettingsSchema).optional(),
+    api: customApiSchema.optional(),
     piProvider: piProviderSchema,
   })
   .refine(
@@ -72,6 +80,7 @@ function viewOf(provider: StoredLlmProvider): LlmProviderView {
     id: provider.id,
     name: provider.name,
     baseUrl: provider.baseUrl,
+    api: provider.api,
     models: provider.models,
     ...(provider.modelConfigs
       ? {
@@ -152,7 +161,7 @@ export async function saveLlmProvider(input: unknown): Promise<LlmProviderView> 
       });
       if (error) throw new Error(`${id}：${error}`);
     }
-  const baseUrl = builtin?.baseUrl ?? parsed.baseUrl!.replace(/\/+$/, '');
+  const baseUrl = builtin?.baseUrl ?? customBaseUrl(parsed.baseUrl!, parsed.api);
   const modelConfigs = builtin?.modelConfigs ?? parsed.modelConfigs;
   let config: StoredLlmConfig;
   try {
@@ -185,6 +194,8 @@ export async function saveLlmProvider(input: unknown): Promise<LlmProviderView> 
     };
     config.providers.push(provider);
   }
+  if (piProvider) delete provider.api;
+  else if (parsed.api) provider.api = parsed.api;
   if (modelConfigs) {
     provider.modelConfigs = Object.fromEntries(
       Object.entries(modelConfigs).map(([id, settings]) => [
@@ -223,8 +234,18 @@ export function setLlmProviderEnabled(id: string, enabled: boolean): void {
   saveLlmConfig(config);
 }
 
-function modelListEndpoints(baseUrl: string): { models: string; apiBase: string }[] {
-  const base = baseUrl.replace(/\/+$/, '');
+function customBaseUrl(url: string, api?: CustomApi) {
+  const base = url.replace(/\/+$/, '');
+  return api === 'anthropic-messages' ? base.replace(/\/v1$/, '') : base;
+}
+
+function modelListEndpoints(
+  baseUrl: string,
+  api?: CustomApi,
+): { models: string; apiBase: string }[] {
+  const base = customBaseUrl(baseUrl, api);
+  if (api === 'anthropic-messages') return [{ models: base + '/v1/models', apiBase: base }];
+  if (api === 'google-generative-ai') return [{ models: base + '/models', apiBase: base }];
   return /\/v\d+$/.test(base)
     ? [{ models: `${base}/models`, apiBase: base }]
     : [
@@ -233,7 +254,7 @@ function modelListEndpoints(baseUrl: string): { models: string; apiBase: string 
       ];
 }
 
-function parseModelList(payload: unknown): string[] | null {
+function parseModelList(payload: unknown, api?: CustomApi): string[] | null {
   const source = Array.isArray(payload)
     ? payload
     : typeof payload === 'object' && payload !== null
@@ -245,7 +266,9 @@ function parseModelList(payload: unknown): string[] | null {
     .map((item) => {
       if (typeof item === 'string') return item;
       if (typeof item === 'object' && item !== null) {
-        const { id, slug } = item as { id?: unknown; slug?: unknown };
+        const { id, slug, name } = item as { id?: unknown; slug?: unknown; name?: unknown };
+        if (api === 'google-generative-ai' && typeof name === 'string')
+          return name.replace(/^models\//, '');
         return typeof id === 'string' ? id : typeof slug === 'string' ? slug : '';
       }
       return '';
@@ -262,31 +285,38 @@ function verificationKey(input: { id?: string; apiKey?: string }): string {
   return loadLlmConfig().providers.find(({ id }) => id === input.id)?.apiKey ?? '';
 }
 
-export async function verifyLlm(input: {
-  id?: string;
-  baseUrl: string;
-  apiKey?: string;
-}): Promise<LlmVerifyResult> {
+export async function verifyLlm(input: LlmVerifyInput): Promise<LlmVerifyResult> {
   const parsed = z
-    .object({ id: idSchema.optional(), baseUrl: baseUrlSchema, apiKey: apiKeySchema.optional() })
+    .object({
+      api: customApiSchema.optional(),
+      id: idSchema.optional(),
+      baseUrl: baseUrlSchema,
+      apiKey: apiKeySchema.optional(),
+    })
     .parse(input);
   const key = verificationKey(parsed);
   if (!key) return { ok: false, message: '请先填写 API Key' };
-  const { baseUrl } = parsed;
+  const { baseUrl, api } = parsed;
+  const headers: Record<string, string> =
+    api === 'anthropic-messages'
+      ? { 'x-api-key': key, 'anthropic-version': '2023-06-01' }
+      : api === 'google-generative-ai'
+        ? { 'x-goog-api-key': key }
+        : { Authorization: 'Bearer ' + key };
   const typed = baseUrl.replace(/\/+$/, '');
   let unreachable = false;
-  for (const { models: url, apiBase } of modelListEndpoints(baseUrl)) {
+  for (const { models: url, apiBase } of modelListEndpoints(baseUrl, api)) {
     try {
       const response = await fetch(url, {
         redirect: 'error',
         signal: AbortSignal.timeout(VERIFY_TIMEOUT),
-        headers: { Authorization: `Bearer ${key}` },
+        headers,
       });
       if (response.status === 401 || response.status === 403) {
         return { ok: false, message: `密钥无效或无权限（HTTP ${response.status}）` };
       }
       if (response.ok) {
-        const models = parseModelList(await response.json().catch(() => null));
+        const models = parseModelList(await response.json().catch(() => null), api);
         if (models) {
           return {
             ok: true,
@@ -304,7 +334,7 @@ export async function verifyLlm(input: {
     ok: false,
     message: unreachable
       ? '无法连接模型服务，请检查 API 地址和网络'
-      : '该地址没有返回模型列表，请检查 API 地址（OpenAI 兼容服务通常要以 /v1 结尾）',
+      : '该地址没有返回模型列表，请检查 API 地址和协议',
   };
 }
 
@@ -312,6 +342,7 @@ export async function verifyLlmModel(input: unknown): Promise<LlmVerifyResult> {
   const parsed = z
     .object({
       id: idSchema.optional(),
+      api: customApiSchema.optional(),
       piProvider: piProviderSchema,
       baseUrl: baseUrlSchema.optional(),
       apiKey: apiKeySchema.optional(),
@@ -323,9 +354,12 @@ export async function verifyLlmModel(input: unknown): Promise<LlmVerifyResult> {
   if (!key) return { ok: false, message: '请先填写 API Key' };
   const piProvider = parsed.piProvider ?? null;
   if (!piProvider && !parsed.baseUrl) return { ok: false, message: '请先填写 API 地址' };
-  const typed = parsed.baseUrl?.replace(/\/+$/, '') ?? '';
+  const typed = customBaseUrl(parsed.baseUrl ?? '', parsed.api);
   const corrected =
-    piProvider || /\/v\d+$/.test(typed)
+    piProvider ||
+    parsed.api === 'google-generative-ai' ||
+    parsed.api === 'anthropic-messages' ||
+    /\/v\d+$/.test(typed)
       ? undefined
       : (await verifyLlm({ baseUrl: typed, apiKey: key })).baseUrl;
   const correction = corrected ? { baseUrl: corrected } : {};
@@ -333,6 +367,7 @@ export async function verifyLlmModel(input: unknown): Promise<LlmVerifyResult> {
   const effort = settings.effort ?? settings.effortLevels?.[0];
   try {
     const text = await verifyModel({
+      api: parsed.api,
       piProvider,
       baseUrl: corrected ?? typed,
       apiKey: key,

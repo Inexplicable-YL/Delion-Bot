@@ -11,7 +11,7 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import type { Api, Model } from '@earendil-works/pi-ai';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
-import type { LlmCatalogProvider } from '../protocol/llm';
+import type { CustomApi, LlmCatalogProvider } from '../protocol/llm';
 import type { StoredLlmProvider } from './llm-config';
 import {
   llmModelSettings,
@@ -117,7 +117,7 @@ function customProviderConfig(provider: StoredLlmProvider) {
   return {
     name: provider.name,
     baseUrl: provider.baseUrl.replace(/\/+$/, ''),
-    api: 'openai-completions' as const,
+    api: provider.api ?? 'openai-completions',
     apiKey: provider.apiKey,
     models: provider.models.map((id) => {
       const model = llmModelSettings(provider, id);
@@ -129,7 +129,10 @@ function customProviderConfig(provider: StoredLlmProvider) {
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
         contextWindow: model.contextWindow ?? LLM_DEFAULT_CONTEXT_WINDOW,
         maxTokens: model.maxOutputTokens ?? LLM_DEFAULT_OUTPUT_TOKENS,
-        compat: { supportsDeveloperRole: false },
+        compat:
+          !provider.api || provider.api === 'openai-completions'
+            ? { supportsDeveloperRole: false }
+            : undefined,
       };
     }),
   };
@@ -656,6 +659,7 @@ export async function summarizeSessionTitle(selection: SessionModel, question: s
 }
 
 export async function verifyModel(input: {
+  api?: CustomApi;
   piProvider: string | null;
   baseUrl: string;
   apiKey: string;
@@ -668,7 +672,7 @@ export async function verifyModel(input: {
     : {
         id: input.model,
         name: input.model,
-        api: 'openai-completions',
+        api: input.api ?? 'openai-completions',
         provider: 'delion-verify',
         baseUrl: input.baseUrl.replace(/\/+$/, ''),
         reasoning: input.reasoning,

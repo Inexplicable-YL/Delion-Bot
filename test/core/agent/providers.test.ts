@@ -15,7 +15,7 @@ import {
   verifyLlmModel,
 } from '../../../src/core/agent/providers';
 import { MockOpenAiServer, mockFrames } from './mock-openai-server';
-import { summarizeSessionTitle } from '../../../src/core/agent/pi';
+import { resolveModel, summarizeSessionTitle } from '../../../src/core/agent/pi';
 
 vi.mock('../../../src/core/agent/pi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../src/core/agent/pi')>()),
@@ -92,6 +92,30 @@ it('sends a separate title request with the selected reasoning effort', async ()
     await server.close();
   }
 }, 15_000);
+
+it.each([
+  ['openai-responses', '/v1/responses'],
+  ['anthropic-messages', '/v1/messages'],
+  ['google-generative-ai', '/v1/models/test-model:streamGenerateContent'],
+] as const)('uses %s for both saved models and probes', async (api, path) => {
+  const server = await MockOpenAiServer.start();
+  try {
+    const input = { api, baseUrl: server.baseUrl, apiKey: 'test-only', model: 'test-model' };
+    const saved = await saveLlmProvider({ ...input, name: 'test', models: [input.model] });
+    expect(saved.api).toBe(api);
+    const { model } = await resolveModel({
+      provider: config.providers[0]!,
+      model: input.model,
+      effort: null,
+    });
+    expect(model.api).toBe(api);
+    server.enqueue({ kind: 'status', status: 403, json: { error: { message: 'forbidden' } } });
+    await verifyLlmModel(input);
+    expect(server.requests[0]?.url.split('?')[0]).toBe(path);
+  } finally {
+    await server.close();
+  }
+});
 
 it('detects actual model output over the same streaming API as chat', async () => {
   const server = await MockOpenAiServer.start();
@@ -268,6 +292,34 @@ describe('verifyLlm', () => {
       headers: { 'Content-Type': 'application/json' },
     });
 
+  it('uses native authentication and imports Gemini model IDs without the resource prefix', async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(json({ models: [{ name: 'models/gemini-test' }] }))
+      .mockResolvedValueOnce(json({ data: [{ id: 'claude-test' }] }));
+    vi.stubGlobal('fetch', fetcher);
+    const baseUrl = 'https://gateway.internal';
+    const apiKey = 'test-only';
+    const gemini = await verifyLlm({
+      api: 'google-generative-ai',
+      baseUrl: baseUrl + '/v1beta',
+      apiKey,
+    });
+    expect(gemini.models).toEqual(['gemini-test']);
+    expect(fetcher).toHaveBeenCalledWith(
+      baseUrl + '/v1beta/models',
+      expect.objectContaining({ headers: { 'x-goog-api-key': apiKey } }),
+    );
+    const anthropic = await verifyLlm({ api: 'anthropic-messages', baseUrl, apiKey });
+    expect(anthropic.models).toEqual(['claude-test']);
+    expect(fetcher).toHaveBeenCalledWith(
+      baseUrl + '/v1/models',
+      expect.objectContaining({
+        headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+      }),
+    );
+  });
+
   it('reuses the stored key of a saved provider when apiKey is omitted, at whatever address is given', async () => {
     const created = await saveLlmProvider(input);
     const fetcher = vi
@@ -355,6 +407,5 @@ describe('verifyLlm', () => {
     );
     const result = await verifyLlm(verifyInput);
     expect(result.ok).toBe(false);
-    expect(result.message).toContain('/v1');
   });
 });

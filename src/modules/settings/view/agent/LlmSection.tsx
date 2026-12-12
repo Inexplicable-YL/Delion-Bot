@@ -22,13 +22,16 @@ import {
   SelectValue,
 } from '../../../../ui/Select';
 import { cn } from '../../../../ui/cn';
-import type {
-  LlmCatalogModel,
-  LlmCatalogProvider,
-  LlmModelSettings,
-  LlmProviderView,
-  LlmVerifyInput,
-  LlmVerifyResult,
+import {
+  customApiOptions,
+  customApiSchema,
+  type CustomApi,
+  type LlmCatalogModel,
+  type LlmCatalogProvider,
+  type LlmModelSettings,
+  type LlmProviderView,
+  type LlmVerifyInput,
+  type LlmVerifyResult,
 } from '../../../../core/protocol/llm';
 import {
   reasoningEffortLevels,
@@ -249,7 +252,7 @@ function CustomModelDialog({ model, settings, onClose, onSave }: ModelDialogProp
                 value={levels.includes(effort as (typeof levels)[number]) ? effort : levels[0]}
                 onValueChange={setEffort}
               >
-                <SelectTrigger aria-label="默认思考强度">
+                <SelectTrigger aria-label="默认思考强度" className="text-ui-body">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -372,7 +375,7 @@ function CatalogModelDialog({
           {levels.length > 0 ? (
             <Field label="默认思考强度">
               <Select value={effort} onValueChange={setEffort}>
-                <SelectTrigger aria-label="默认思考强度">
+                <SelectTrigger aria-label="默认思考强度" className="text-ui-body">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -566,6 +569,7 @@ function ProviderDetail({
   const [piProvider, setPiProvider] = useState<string | null>(provider?.piProvider ?? null);
   const vendor = catalog.find(({ id }) => id === piProvider);
   const [name, setName] = useState(provider?.name ?? '');
+  const [api, setApi] = useState<CustomApi>(provider?.api ?? 'openai-completions');
   const [baseUrl, setBaseUrl] = useState(provider?.baseUrl ?? '');
   const [apiKey, setApiKey] = useState('');
   const [models, setModels] = useState<string[]>(provider ? [...provider.models] : []);
@@ -600,7 +604,7 @@ function ProviderDetail({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const form = { name, baseUrl, apiKey, models, modelConfigs };
+  const form = { api, name, baseUrl, apiKey, models, modelConfigs };
 
   const invalidateDetection = () => {
     verifyConnection.reset();
@@ -621,7 +625,7 @@ function ProviderDetail({
   const payload = (next: typeof form) => ({
     id: provider?.id,
     name: next.name,
-    ...(piProvider ? {} : { baseUrl: next.baseUrl }),
+    ...(piProvider ? {} : { api: next.api, baseUrl: next.baseUrl }),
     apiKey: next.apiKey || undefined,
     models: next.models,
     modelConfigs: Object.fromEntries(
@@ -686,7 +690,7 @@ function ProviderDetail({
   const verify = () => {
     if (!window.delionBot || verifying) return;
     verifyConnection.mutate(
-      { id: provider?.id, baseUrl, apiKey: apiKey || undefined },
+      { id: provider?.id, api, baseUrl, apiKey: apiKey || undefined },
       { onSuccess: (result) => result.baseUrl && adoptApiBase(result.baseUrl) },
     );
   };
@@ -698,6 +702,7 @@ function ProviderDetail({
     const request = {
       id: provider?.id,
       piProvider,
+      api: piProvider ? undefined : api,
       baseUrl: piProvider ? undefined : baseUrl,
       apiKey: apiKey || undefined,
       model: id,
@@ -821,11 +826,11 @@ function ProviderDetail({
           <div className="grid gap-2 text-ui-body">
             厂商
             <Select onValueChange={chooseVendor} value={piProvider ?? CUSTOM}>
-              <SelectTrigger aria-label="厂商" className="w-full">
+              <SelectTrigger aria-label="厂商" className="w-full text-ui-body">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={CUSTOM}>自定义（OpenAI 兼容）</SelectItem>
+                <SelectItem value={CUSTOM}>自定义</SelectItem>
                 {catalog.map((item) => (
                   <SelectItem key={item.id} value={item.id}>
                     {item.name}
@@ -851,20 +856,48 @@ function ProviderDetail({
           />
         </Field>
         {!piProvider && (
-          <Field label="API 地址">
-            <Input
-              autoComplete="off"
-              onBlur={() => persistIfChanged()}
-              onChange={(event) => {
-                setBaseUrl(event.target.value);
-                invalidateDetection();
-              }}
-              placeholder="https://api.example.com/v1"
-              required
-              type="url"
-              value={baseUrl}
-            />
-          </Field>
+          <>
+            <div className="grid gap-2 text-ui-body">
+              API 协议
+              <Select
+                value={api}
+                disabled={
+                  verifying || Object.values(modelChecks).some((check) => check.result === null)
+                }
+                onValueChange={(value) => {
+                  const next = customApiSchema.parse(value);
+                  setApi(next);
+                  invalidateDetection();
+                  void persist({ api: next });
+                }}
+              >
+                <SelectTrigger aria-label="API 协议" className="w-full text-ui-body">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {customApiSchema.options.map((value) => (
+                    <SelectItem key={value} value={value}>
+                      {customApiOptions[value].label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <Field label="API 地址">
+              <Input
+                autoComplete="off"
+                onBlur={() => persistIfChanged()}
+                onChange={(event) => {
+                  setBaseUrl(event.target.value);
+                  invalidateDetection();
+                }}
+                placeholder={customApiOptions[api].placeholder}
+                required
+                type="url"
+                value={baseUrl}
+              />
+            </Field>
+          </>
         )}
         <div className="grid gap-2 text-ui-body">
           <span>API Key</span>
