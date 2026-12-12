@@ -109,10 +109,12 @@ function CalendarGrid({ value, onChange }: { value: string; onChange: (value: st
 }
 
 export function ScheduleDatePicker({
+  collisionBoundary,
   value,
   disabled,
   onChange,
 }: {
+  collisionBoundary?: HTMLElement | null;
   value: string;
   disabled?: boolean;
   onChange: (value: string) => void;
@@ -123,7 +125,12 @@ export function ScheduleDatePicker({
         {dateLabel.format(new Date(`${value}T00:00:00Z`))}
         <CalendarDaysIcon />
       </PickerButton>
-      <PopoverContent className="grid w-72 gap-2 p-2" align="end" aria-label="选择日期">
+      <PopoverContent
+        className="grid w-72 gap-2 p-2"
+        align="end"
+        collisionBoundary={collisionBoundary}
+        aria-label="选择日期"
+      >
         <CalendarGrid value={value} onChange={onChange} />
       </PopoverContent>
     </Popover>
@@ -236,11 +243,13 @@ function TimeColumn({
 }
 
 export function ScheduleTimePicker({
+  collisionBoundary,
   value,
   seconds,
   disabled,
   onChange,
 }: {
+  collisionBoundary?: HTMLElement | null;
   value: string;
   seconds: boolean;
   disabled?: boolean;
@@ -255,7 +264,12 @@ export function ScheduleTimePicker({
         {seconds ? `${value.slice(0, 5)}:${String(second).padStart(2, '0')}` : value.slice(0, 5)}
         <ClockIcon />
       </PickerButton>
-      <PopoverContent className="grid w-60 gap-2 p-2" align="end" aria-label="选择时间">
+      <PopoverContent
+        className="grid w-60 gap-2 p-2"
+        align="end"
+        collisionBoundary={collisionBoundary}
+        aria-label="选择时间"
+      >
         <div className={cn('grid gap-2', seconds ? 'grid-cols-3' : 'grid-cols-2')}>
           <TimeColumn
             label="时"
@@ -361,10 +375,12 @@ function ZoneOptions({ value, onChange }: { value: string; onChange: (value: str
 }
 
 export function ScheduleZonePicker({
+  collisionBoundary,
   value,
   disabled,
   onChange,
 }: {
+  collisionBoundary?: HTMLElement | null;
   value: string;
   disabled?: boolean;
   onChange: (value: string) => void;
@@ -375,7 +391,12 @@ export function ScheduleZonePicker({
         <span className="truncate">{value}</span>
         <ChevronUpDownIcon />
       </PickerButton>
-      <PopoverContent align="end" aria-label="选择时区" className="grid w-80 min-w-0 gap-2 p-2">
+      <PopoverContent
+        align="end"
+        collisionBoundary={collisionBoundary}
+        aria-label="选择时区"
+        className="grid w-80 min-w-0 gap-2 p-2"
+      >
         <ZoneOptions value={value} onChange={onChange} />
       </PopoverContent>
     </Popover>

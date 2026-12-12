@@ -379,6 +379,7 @@
   --spacing-dialog-width: calc(100% - var(--spacing-app) * 2);
   --spacing-sheet-width: calc(100% - var(--spacing-app-inset) * 2);
   --spacing-dialog: 85dvh;
+  --spacing-permission-options: 12rem;
   --spacing-permission-grants: 60dvh;
   --spacing-release-notes: 60dvh;
   --spacing-toast-mobile: calc(var(--spacing-toolbar) + var(--spacing-app-inset) * 3);

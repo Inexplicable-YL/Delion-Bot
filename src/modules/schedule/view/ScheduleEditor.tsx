@@ -117,11 +117,13 @@ function RuleRow({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export function ScheduleEditor({
+  dialogBoundary,
   task,
   locked,
   onSaved,
   onCancel,
 }: {
+  dialogBoundary: HTMLDivElement | null;
   task?: ScheduleTask;
   locked: boolean;
   onSaved?: (task: ScheduleTask) => void;
@@ -280,7 +282,7 @@ export function ScheduleEditor({
                 <SelectTrigger className="text-ui-body font-normal" aria-label="重复频率">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent align="end" collisionBoundary={dialogBoundary}>
                   {scheduleFrequencies.map((value) => (
                     <SelectItem key={value} value={value}>
                       {frequencyLabels[value]}
@@ -358,6 +360,7 @@ export function ScheduleEditor({
               <>
                 <RuleRow title={draft.frequency === 'once' ? '日期' : '开始日期'}>
                   <ScheduleDatePicker
+                    collisionBoundary={dialogBoundary}
                     value={draft.start.slice(0, 10)}
                     disabled={disabled}
                     onChange={(date) => change({ start: `${date}T${draft.start.slice(11)}` })}
@@ -365,6 +368,7 @@ export function ScheduleEditor({
                 </RuleRow>
                 <RuleRow title="时间">
                   <ScheduleTimePicker
+                    collisionBoundary={dialogBoundary}
                     value={draft.start.slice(11)}
                     seconds={draft.frequency !== 'daily'}
                     disabled={disabled}
@@ -415,7 +419,7 @@ export function ScheduleEditor({
                     <SelectTrigger className="text-ui-body font-normal" aria-label="发送到">
                       <SelectValue>{targetLabels[draft.target]}</SelectValue>
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent align="end" collisionBoundary={dialogBoundary}>
                       {Object.entries(targetLabels).map(([value, label]) => (
                         <SelectItem key={value} value={value}>
                           {label}
@@ -440,7 +444,7 @@ export function ScheduleEditor({
                         {project?.name ?? (draft.projectId ? '项目不可用' : '随聊')}
                       </SelectValue>
                     </SelectTrigger>
-                    <SelectContent className="w-72">
+                    <SelectContent align="end" collisionBoundary={dialogBoundary} className="w-48">
                       <SelectItem value="general">随聊</SelectItem>
                       {projects.map((item) => (
                         <SelectItem key={item.id} value={item.id}>
@@ -478,7 +482,11 @@ export function ScheduleEditor({
                             {draft.sessionId ? sessionName || '对话不可用' : undefined}
                           </SelectValue>
                         </SelectTrigger>
-                        <SelectContent className="w-72">
+                        <SelectContent
+                          align="end"
+                          collisionBoundary={dialogBoundary}
+                          className="w-64"
+                        >
                           {sessionOptions.map((session) => (
                             <SelectItem key={session.sessionId} value={session.sessionId}>
                               {session.title || '新对话'}
@@ -497,6 +505,7 @@ export function ScheduleEditor({
                 {zoneVisible && (
                   <RuleRow title="时区">
                     <ScheduleZonePicker
+                      collisionBoundary={dialogBoundary}
                       value={draft.timeZone}
                       disabled={disabled}
                       onChange={(timeZone) => change({ timeZone })}
@@ -516,7 +525,11 @@ export function ScheduleEditor({
                         {draft.permission ? permissionLabels[draft.permission] : '跟随目标对话'}
                       </SelectValue>
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent
+                      align="end"
+                      collisionBoundary={dialogBoundary}
+                      className="w-permission-options"
+                    >
                       <SelectItem value="inherit">跟随目标对话</SelectItem>
                       {permissionModeSchema.options.map((value) => (
                         <SelectItem key={value} value={value}>

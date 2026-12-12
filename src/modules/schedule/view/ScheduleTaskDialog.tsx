@@ -48,6 +48,7 @@ export function ScheduleTaskDialog({
   const draft = useScheduleDrafts((state) => (task ? state.entries[task.id] : undefined));
   const [tab, setTab] = useState<(typeof tabs)[number]>('rule');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [dialogBoundary, setDialogBoundary] = useState<HTMLDivElement | null>(null);
   const action = useMutation({
     mutationFn: async (kind: 'run' | 'remove') => {
       if (!task) return;
@@ -78,6 +79,7 @@ export function ScheduleTaskDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
+        ref={setDialogBoundary}
         size="xl"
         aria-describedby={undefined}
         className="flex max-h-task-dialog min-h-0 flex-col overflow-hidden p-0"
@@ -95,7 +97,7 @@ export function ScheduleTaskDialog({
                       <EllipsisHorizontalIcon />
                     </IconButton>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
+                  <DropdownMenuContent align="end" collisionBoundary={dialogBoundary}>
                     <DropdownMenuItem
                       disabled={actionsDisabled || onCooldown}
                       onSelect={() => action.mutate('run')}
@@ -166,6 +168,7 @@ export function ScheduleTaskDialog({
             </div>
           ) : (
             <ScheduleEditor
+              dialogBoundary={dialogBoundary}
               task={task}
               locked={locked}
               onCancel={onClose}

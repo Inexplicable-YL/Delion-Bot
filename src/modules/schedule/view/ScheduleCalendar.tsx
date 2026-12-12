@@ -67,7 +67,7 @@ function DayEntries({
       >
         {compact ? <CountBadge count={runs.length} /> : `另有 ${runs.length - 2} 项`}
       </PopoverTrigger>
-      <PopoverContent align="center" className="w-64">
+      <PopoverContent align="end" className="w-64">
         <p className="px-2.5 py-2 text-ui-headline">{formatMonthDay(date)}</p>
         <ul className="grid max-h-64 gap-1 overflow-y-auto p-1">
           {runs.map((run) => (

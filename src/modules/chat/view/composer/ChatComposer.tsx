@@ -329,6 +329,10 @@ export function ChatComposer({
   const hasMedia =
     images.length > 0 || attachments.length > 0 || loading.length > 0 || comments.length > 0;
   const expanded = hasMedia || (value.length > 0 && (wrapped || value.includes('\n')));
+  const compactPermissions =
+    embedded && configured && permissionMode && onPermissionMode && !sidechat
+      ? { mode: permissionMode, sessionId, onSelect: onPermissionMode }
+      : undefined;
   const inlineHint = sidechat ? null : commandArgumentHint(value);
   const [menu, setMenu] = useState<MenuState>(null);
   const [activeItemKey, setActiveItemKey] = useState<string | null>(null);
@@ -422,7 +426,8 @@ export function ChatComposer({
     const editor = prompt.querySelector<HTMLElement>('.cm-content');
     const toolbar = prompt?.querySelector<HTMLElement>('[data-slot="prompt-input-toolbar"]');
     const add = prompt?.querySelector<HTMLElement>('[data-slot="composer-add"]');
-    if (!editor || !toolbar || !add) return unsubscribe;
+    const submit = toolbar?.lastElementChild as HTMLElement | null | undefined;
+    if (!editor || !toolbar || !add || !submit) return unsubscribe;
 
     const lineContents = document.createRange();
     const measure = () => {
@@ -430,17 +435,26 @@ export function ChatComposer({
       if (!line || !prompt.clientWidth) return;
       const permission = prompt.querySelector<HTMLElement>('[data-slot="composer-permission"]');
       const modelName = toolbar.querySelector<HTMLElement>('[data-slot="composer-model-name"]');
+      const compactTrigger = toolbar.querySelector<HTMLElement>(
+        '[data-slot="compact-settings-width"]',
+      );
       const { paddingLeft, paddingRight, columnGap } = getComputedStyle(prompt);
+      const controlsWidth = compactTrigger
+        ? compactTrigger.offsetWidth +
+          submit.offsetWidth +
+          parseFloat(getComputedStyle(toolbar).columnGap)
+        : toolbar.offsetWidth -
+          (modelName?.offsetWidth
+            ? modelName.offsetWidth +
+              parseFloat(getComputedStyle(modelName.parentElement!).columnGap)
+            : 0) +
+          (permission ? permission.offsetWidth + parseFloat(columnGap) : 0);
       const inlineWidth =
         prompt.clientWidth -
         parseFloat(paddingLeft) -
         parseFloat(paddingRight) -
         add.offsetWidth -
-        toolbar.offsetWidth +
-        (modelName?.offsetWidth
-          ? modelName.offsetWidth + parseFloat(getComputedStyle(modelName.parentElement!).columnGap)
-          : 0) -
-        (permission ? permission.offsetWidth + parseFloat(columnGap) : 0) -
+        controlsWidth -
         2 * parseFloat(columnGap);
       lineContents.selectNodeContents(line);
       const twoLineHeight = 2 * parseFloat(getComputedStyle(line).lineHeight);
@@ -452,7 +466,7 @@ export function ChatComposer({
     const contentObserver = new MutationObserver(measure);
     contentObserver.observe(editor, { childList: true, subtree: true, characterData: true });
     const sizeObserver = new ResizeObserver(measure);
-    for (const element of [prompt, editor, toolbar, add]) sizeObserver.observe(element);
+    for (const element of [prompt, editor, toolbar, add, submit]) sizeObserver.observe(element);
     return () => {
       contentObserver.disconnect();
       sizeObserver.disconnect();
@@ -897,7 +911,9 @@ export function ChatComposer({
             'min-w-0',
             expanded
               ? 'basis-full px-2 py-1'
-              : 'flex-1 @max-sm:basis-full @max-sm:px-2 @max-sm:py-1',
+              : compactPermissions
+                ? 'flex-1'
+                : 'flex-1 @max-sm:basis-full @max-sm:px-2 @max-sm:py-1',
             hasMedia && 'pt-0',
           )}
           handleRef={editorRef}
@@ -929,7 +945,9 @@ export function ChatComposer({
           value={value}
         />
         <ChatComposerMenu
-          className={expanded ? '' : '-order-1 @max-sm:order-none'}
+          className={
+            expanded ? '' : compactPermissions ? '-order-1' : '-order-1 @max-sm:order-none'
+          }
           size={embedded ? 'md' : 'lg'}
           allowProjectSwitch={hero}
           projectId={projectId}
@@ -952,7 +970,7 @@ export function ChatComposer({
           onSelectSearch={sidechat ? undefined : (id) => void selectSearchEntry(id)}
           permissionMode={permissionMode}
         />
-        {permissionMode && onPermissionMode && !sidechat && (
+        {permissionMode && onPermissionMode && !sidechat && (!compactPermissions || expanded) && (
           <ChatPermissionPicker
             mode={permissionMode}
             sessionId={sessionId}
@@ -961,8 +979,16 @@ export function ChatComposer({
           />
         )}
         <PromptInputToolbar className="ml-auto min-w-0 shrink-0 justify-end">
+          {compactPermissions && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none invisible absolute w-control-xs touch:min-w-control-lg"
+              data-slot="compact-settings-width"
+            />
+          )}
           {configured && !sidechat && (
             <ChatModelPicker
+              compactPermissions={expanded ? undefined : compactPermissions}
               effort={effort}
               effortLevels={effortLevels}
               expanded={expanded}

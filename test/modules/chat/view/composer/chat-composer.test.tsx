@@ -3,7 +3,11 @@ import { act, useState, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { ChatMediaView, ContextUsageView } from '../../../../../src/core/protocol/agent';
+import type {
+  ChatMediaView,
+  ContextUsageView,
+  PermissionMode,
+} from '../../../../../src/core/protocol/agent';
 import { chatImageToken } from '../../../../../src/core/protocol/chat-input';
 
 const replaceWithToken = vi.hoisted(() => vi.fn());
@@ -80,12 +84,16 @@ function Harness({
   busy = false,
   sidechat = false,
   hero = false,
+  embedded = false,
   newSession = false,
   initialValue = '',
   initialAttachments = [],
   initialComments = [],
   referenceOptions = [],
   onAddReferenceFolder,
+  onPermissionMode,
+  onEffortSelect = () => {},
+  effortLevels = [],
   sessionId,
   onSend = () => {},
 }: {
@@ -93,12 +101,16 @@ function Harness({
   busy?: boolean;
   sidechat?: boolean;
   hero?: boolean;
+  embedded?: boolean;
   newSession?: boolean;
   initialValue?: string;
   initialAttachments?: ChatMediaView[];
   initialComments?: ChatDraftComment[];
   referenceOptions?: ChatReference[];
   onAddReferenceFolder?: (path: string) => void;
+  onPermissionMode?: (mode: PermissionMode) => void;
+  onEffortSelect?: (level: string) => void;
+  effortLevels?: string[];
   sessionId?: string;
   contextUsage: ContextUsageView;
 }) {
@@ -115,18 +127,21 @@ function Harness({
         sidechat={sidechat}
         sessionId={sessionId}
         hero={hero}
+        embedded={embedded}
         newSession={newSession}
         configured
         context={null}
         contextUsage={contextUsage}
         effort={null}
-        effortLevels={[]}
+        effortLevels={effortLevels}
         model="test-model"
         onAddAttachmentView={(view) => setAttachments((current) => [...current, view])}
         onAddReferenceFolder={onAddReferenceFolder}
         onChange={setValue}
-        onEffortSelect={() => {}}
+        onEffortSelect={onEffortSelect}
         onModelSelect={() => {}}
+        permissionMode={onPermissionMode ? 'approval' : null}
+        onPermissionMode={onPermissionMode}
         onRemoveAttachment={(id) =>
           setAttachments((current) => current.filter((item) => item.id !== id))
         }
@@ -171,6 +186,59 @@ function typeText(text: string) {
     editor.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
+
+it('悬浮聊天在单行合并权限和思考强度，换行恢复独立入口', async () => {
+  const onPermissionMode = vi.fn();
+  const onEffortSelect = vi.fn();
+  const button = (label: string) =>
+    host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+  await act(async () =>
+    root.render(
+      <Harness
+        contextUsage={usage()}
+        embedded
+        effortLevels={['low', 'high']}
+        onEffortSelect={onEffortSelect}
+        onPermissionMode={onPermissionMode}
+      />,
+    ),
+  );
+
+  const compact = button('权限与思考强度')!;
+  expect(button('Agent 权限')).toBeNull();
+  expect(button('思考强度')).toBeNull();
+  await act(async () => compact.click());
+
+  const permission = [
+    ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+  ].find((item) => item.textContent?.includes('权限') && item.textContent.includes('请求批准'))!;
+  const panel = permission.closest('[role="dialog"]')!;
+  await act(async () => permission.click());
+  expect(panel.textContent).not.toContain('Test-model');
+  const plan = [...panel.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')].find(
+    (item) => item.textContent === '计划模式',
+  )!;
+  await act(async () => plan.click());
+  expect(onPermissionMode).toHaveBeenCalledWith('plan');
+
+  const modelAndEffort = [...panel.querySelectorAll<HTMLButtonElement>('button')].find(
+    (item) => item.textContent?.includes('Test-model') && item.textContent.includes('low'),
+  );
+  expect(modelAndEffort).toBeDefined();
+  await act(async () => modelAndEffort!.click());
+  expect(document.querySelector('button[aria-label="选择模型"]')).not.toBeNull();
+  const slider = document.querySelector('[role="slider"][aria-label="思考强度"]')!;
+  act(() => slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })));
+  expect(onEffortSelect).toHaveBeenCalledWith('high');
+
+  typeText('第一行\n第二行');
+  expect(button('权限与思考强度')).toBeNull();
+  expect(button('Agent 权限')).not.toBeNull();
+  expect(button('思考强度')).not.toBeNull();
+
+  typeText('第一行');
+  expect(button('权限与思考强度')).not.toBeNull();
+});
 
 it('按中文或英文查找会话命令，选中后写入带斜杠的中文命令', async () => {
   queryClient.setQueryDefaults(['settings', 'commands'], { staleTime: Infinity });
