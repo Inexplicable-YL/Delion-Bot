@@ -159,8 +159,6 @@ export function PromptInputMenu({
   itemCount,
   groupStarts = [],
   onClose,
-  side = 'top',
-  preferAbove = false,
   children,
   ...props
 }: ComponentProps<'ul'> & {
@@ -168,8 +166,6 @@ export function PromptInputMenu({
   itemCount: number;
   groupStarts?: number[];
   onClose: () => void;
-  side?: 'top' | 'bottom';
-  preferAbove?: boolean;
 }) {
   const [placement, setPlacement] = useState<{
     side: 'top' | 'bottom';
@@ -239,8 +235,8 @@ export function PromptInputMenu({
         <span
           aria-hidden
           className="pointer-events-none absolute inset-0"
-          ref={preferAbove ? measureAnchor : undefined}
-          style={preferAbove ? { top: placement?.anchorTop } : undefined}
+          ref={measureAnchor}
+          style={{ top: placement?.anchorTop }}
         />
       </PopoverAnchor>
       <PopoverContent
@@ -251,14 +247,13 @@ export function PromptInputMenu({
         onCloseAutoFocus={(event) => event.preventDefault()}
         onInteractOutside={(event) => event.preventDefault()}
         onOpenAutoFocus={(event) => event.preventDefault()}
-        side={(preferAbove && placement?.side) || side}
+        side={placement?.side ?? 'top'}
         sideOffset={MENU_OFFSET}
         style={{
           ...(hasGroups && { scrollPaddingTop: `calc(var(--spacing) * ${MENU_HEADING_UNITS})` }),
-          ...(preferAbove &&
-            placement && {
-              maxHeight: `min(calc(var(--spacing) * 64), var(--radix-popover-content-available-height), ${placement.height}px)`,
-            }),
+          ...(placement && {
+            maxHeight: `min(calc(var(--spacing) * 64), var(--radix-popover-content-available-height), ${placement.height}px)`,
+          }),
         }}
       >
         <ul role="listbox" {...props}>

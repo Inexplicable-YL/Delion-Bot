@@ -3,11 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowDownIcon as ArrowDown,
   ArrowPathIcon as ArrowPath,
-  ChatBubbleLeftIcon as MessageSquare,
   ClockIcon as Clock,
   DocumentTextIcon as FileText,
   EllipsisHorizontalIcon as Ellipsis,
-  FolderIcon,
   PencilIcon as Pencil,
   PencilSquareIcon as NotebookPen,
 } from '@heroicons/react/24/outline';
@@ -42,6 +40,7 @@ import {
   type ChatTokenPosition,
 } from '../../../../core/protocol/chat-input';
 import { ComposerEditor, type ComposerEditorHandle } from '../composer/ComposerEditor';
+import { ChatReferenceToken } from '../composer/PromptToken';
 import { isFinalReply } from '../../../../core/protocol/chat-turn';
 import { IconButton } from '../../../../ui/IconButton';
 import { useMediaQuery } from '../../../../ui/use-media-query';
@@ -262,37 +261,24 @@ function UserMessage({
           ))}
         </MessageChips>
       ) : null}
-      {looseSources.length ? (
+      {looseSources.length || looseSessions.length ? (
         <MessageChips>
           {looseSources.map((source) => (
-            <MessageChip
-              icon={
-                source.key.endsWith('/') ? (
-                  <FolderIcon className="size-4 shrink-0 text-ink-2" />
-                ) : (
-                  <FileText className="size-4 shrink-0 text-ink-2" />
-                )
-              }
+            <ChatReferenceToken
+              activate={onOpenSource && (() => onOpenSource(source.key))}
               key={source.key}
-              onClick={onOpenSource && (() => onOpenSource(source.key))}
+              kind={source.key.endsWith('/') ? 'folder' : 'file'}
+              path={source.title}
               title={source.title}
-            >
-              {source.title.split(/[\\/]/).filter(Boolean).at(-1) ?? source.title}
-            </MessageChip>
+            />
           ))}
-        </MessageChips>
-      ) : null}
-      {looseSessions.length ? (
-        <MessageChips>
           {looseSessions.map((session) => (
-            <MessageChip
-              icon={<MessageSquare className="size-4 shrink-0 text-ink-2" />}
+            <ChatReferenceToken
+              activate={onOpenSession && (() => onOpenSession(session.id))}
               key={session.id}
-              onClick={onOpenSession && (() => onOpenSession(session.id))}
-              title={session.title}
-            >
-              {session.title}
-            </MessageChip>
+              kind="session"
+              path={session.title}
+            />
           ))}
         </MessageChips>
       ) : null}

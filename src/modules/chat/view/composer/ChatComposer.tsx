@@ -997,8 +997,6 @@ export function ChatComposer({
             id={menuListId}
             itemCount={items.length}
             onClose={() => menuApi.onKey('close')}
-            preferAbove={menu?.kind !== 'command'}
-            side={hero && menu?.kind === 'command' ? 'bottom' : 'top'}
           >
             {visibleGroups.map((group, groupIndex) => {
               const start = groupStarts[groupIndex]!;

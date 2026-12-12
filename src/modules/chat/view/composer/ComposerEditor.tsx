@@ -1,6 +1,5 @@
 import { useRef, useState, type RefObject } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { FolderIcon } from '@heroicons/react/24/outline';
 import {
   defaultKeymap,
   history,
@@ -34,7 +33,7 @@ import {
   type ViewUpdate,
 } from '@codemirror/view';
 import { cn } from '../../../../ui/cn';
-import { FileIcon } from '../../../../ui/FileIcon';
+import { InlineTokenIcon, inlineTokenText } from '../../../../ui/agent/InlineToken';
 import { findSessionCommand } from '../../../../core/protocol/agent';
 import {
   CHAT_TOKEN_CHARACTER,
@@ -46,7 +45,7 @@ import {
 import { codeHighlightStyle, markdownHighlightStyle } from '../../../document/view';
 import type { ChatReference } from './drafts';
 import { matchReferenceTokens } from './reference-tokens';
-import { PromptToken } from './PromptToken';
+import { ChatReferenceToken, PromptToken } from './PromptToken';
 import { composerLinks, type ComposerLink } from './composer-links';
 import { ComposerLinkMenu } from './ComposerLinkMenu';
 import type { InlineHint } from './command-arguments';
@@ -176,38 +175,6 @@ function completeInlineHint(view: EditorView) {
   return true;
 }
 
-const SESSION_ICON_SVG =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
-  'stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
-
-class ReferenceIconWidget extends WidgetType {
-  constructor(
-    readonly title: string,
-    readonly session = false,
-  ) {
-    super();
-  }
-  eq(other: ReferenceIconWidget) {
-    return other.title === this.title && other.session === this.session;
-  }
-  toDOM() {
-    const span = document.createElement('span');
-    span.className = 'delion-ref-icon';
-    span.setAttribute('aria-hidden', 'true');
-    span.title = this.title;
-    span.innerHTML = this.session
-      ? SESSION_ICON_SVG
-      : renderToStaticMarkup(
-          this.title.endsWith('/') ? (
-            <FolderIcon className="size-4 text-accent-ink" />
-          ) : (
-            <FileIcon className="size-4 text-accent-ink" path={this.title} />
-          ),
-        );
-    return span;
-  }
-}
-
 class WebIconWidget extends WidgetType {
   constructor(readonly url: string) {
     super();
@@ -217,34 +184,48 @@ class WebIconWidget extends WidgetType {
   }
   toDOM() {
     const span = document.createElement('span');
-    span.className = 'delion-ref-icon cm-web-link';
-    span.setAttribute('aria-hidden', 'true');
     span.innerHTML = renderToStaticMarkup(
-      <WebLinkIcon className="text-accent-ink" url={this.url} />,
+      <InlineTokenIcon className={cn(inlineTokenText, 'cm-web-link')}>
+        <WebLinkIcon url={this.url} />
+      </InlineTokenIcon>,
     );
     return span;
   }
 }
 
-class PromptTokenWidget extends WidgetType {
-  constructor(readonly token: ChatToken) {
+class InlineTokenWidget extends WidgetType {
+  constructor(readonly token: ChatToken | ChatReference) {
     super();
   }
 
-  eq(other: PromptTokenWidget) {
+  eq(other: InlineTokenWidget) {
     return JSON.stringify(this.token) === JSON.stringify(other.token);
   }
 
   toDOM() {
     const chip = document.createElement('span');
-    chip.className = 'delion-prompt-token select-none';
-    chip.innerHTML = renderToStaticMarkup(<PromptToken token={this.token} />);
+    chip.className = 'select-none selection:bg-transparent selection:text-current';
+    const token = this.token;
+    chip.innerHTML = renderToStaticMarkup(
+      'kind' in token ? (
+        <PromptToken token={token} />
+      ) : (
+        <ChatReferenceToken
+          kind={token.session ? 'session' : token.title.endsWith('/') ? 'folder' : 'file'}
+          path={token.title}
+          role="img"
+          title={token.session ? token.title : token.key}
+        />
+      ),
+    );
     return chip;
   }
 }
 const atomicReference = Decoration.mark({});
-const linkText = Decoration.mark({ class: 'cm-ref-name cm-web-link' });
-const urlText = Decoration.mark({ class: 'cm-ref-name cm-web-link cm-web-url' });
+const linkText = Decoration.mark({ class: cn(inlineTokenText, 'cm-web-link cm-web-text') });
+const urlText = Decoration.mark({
+  class: cn(inlineTokenText, 'cm-web-link cm-web-text break-all'),
+});
 const hiddenSyntax = Decoration.replace({});
 
 function referenceDecorations(view: EditorView): {
@@ -256,29 +237,11 @@ function referenceDecorations(view: EditorView): {
   const source = view.state.doc.toString();
   const ranges: Range<Decoration>[] = [];
   const references = matchReferenceTokens(source, options.files);
-  for (const token of references) {
-    const { start, end, ref } = token;
-    const directory = !ref.session && ref.title.endsWith('/');
-    const path = directory ? ref.title.slice(0, -1) : ref.title;
-    const split = ref.session ? -1 : path.lastIndexOf('/');
-    const nameStart = start + 1 + (split < 0 ? 0 : split + 1);
-    const nameEnd = directory && end - 1 > nameStart ? end - 1 : end;
-    ranges.push(
-      Decoration.mark({ class: 'cm-ref-lead' }).range(start, Math.min(nameStart + 1, end)),
-      Decoration.replace({ widget: new ReferenceIconWidget(ref.title, ref.session) }).range(
-        start,
-        nameStart,
-      ),
-      Decoration.mark({ attributes: { title: ref.title }, class: 'cm-ref-name' }).range(
-        nameStart,
-        nameEnd,
-      ),
-    );
-    if (nameEnd < end) ranges.push(Decoration.replace({}).range(nameEnd, end));
-  }
+  for (const { start, end, ref } of references)
+    ranges.push(Decoration.replace({ widget: new InlineTokenWidget(ref) }).range(start, end));
   const tokens = view.state.field(tokenField);
   for (const { at, token } of tokens) {
-    const widget = new PromptTokenWidget(token);
+    const widget = new InlineTokenWidget(token);
     ranges.push(Decoration.replace({ widget }).range(at, at + 1));
   }
   const taken: [number, number][] = [
@@ -301,7 +264,7 @@ function referenceDecorations(view: EditorView): {
       hidden.push([link.from, link.textFrom], [link.textTo, link.to]);
     }
     ranges.push(
-      Decoration.mark({ class: 'cm-ref-lead' }).range(link.from, lead),
+      Decoration.mark({ class: 'whitespace-nowrap' }).range(link.from, lead),
       (link.text === link.url ? urlText : linkText).range(link.textFrom, link.textTo),
     );
   }
@@ -361,24 +324,8 @@ const composerTheme = EditorView.theme({
   },
   '.cm-content': { caretColor: 'inherit', padding: '0' },
   '.cm-line': { padding: '0' },
-  '.delion-prompt-token::selection, .delion-prompt-token *::selection': {
-    backgroundColor: 'transparent',
-    color: 'inherit',
-  },
-  '.cm-ref-lead': { whiteSpace: 'nowrap' },
-  '.cm-ref-name': { color: 'var(--accent-ink)', fontWeight: 600 },
   '.cm-web-link': { cursor: 'pointer' },
-  '.cm-web-link *': { color: 'inherit', textDecoration: 'none' },
-  '.cm-web-url': { wordBreak: 'break-all' },
-  '.delion-ref-icon': {
-    display: 'inline-flex',
-    alignItems: 'center',
-    marginLeft: '0.125rem',
-    marginRight: '0.125rem',
-    color: 'var(--accent-ink)',
-    verticalAlign: '-0.375em',
-  },
-  '.delion-ref-icon svg': { width: '1.25rem', height: '1.25rem' },
+  '.cm-web-text *': { color: 'inherit', textDecoration: 'none' },
 });
 
 function filesFromTransfer(transfer: DataTransfer | null): File[] {

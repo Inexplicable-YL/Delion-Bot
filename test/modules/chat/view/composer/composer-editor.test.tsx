@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { deleteCharBackward, undo, redo } from '@codemirror/commands';
+import { cursorCharLeft, deleteCharBackward, undo, redo } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
@@ -72,6 +72,7 @@ function Harness({
       referenceOptions={[
         { key: 'src/app.ts', title: 'src/app.ts' },
         { key: 'D:/项目/学习 资料/', title: 'D:/项目/学习 资料/' },
+        { key: 'session-1', title: '上周讨论', session: true },
       ]}
       value={value}
     />
@@ -100,15 +101,29 @@ it('输入英文命令后将名称换成中文并保留参数和光标位置', a
   expect(view.state.selection.main.head).toBe('/自动压缩 300k'.length);
 });
 
-it.each(['src/app.ts', 'D:/项目/学习 资料/'])('退格一次删除整个 @ 引用 (%s)', async (path) => {
+it.each([
+  ['src/app.ts', 'app.ts'],
+  ['D:/项目/学习 资料/', '学习 资料'],
+  ['上周讨论', '上周讨论'],
+])('光标跳过整枚 @ 引用，退格或撤销时整体处理 (%s)', async (path, label) => {
   const onChange = vi.fn();
-  const view = await renderEditor(`看 @${path}`, onChange);
+  const text = `看 @${path}`;
+  const view = await renderEditor(text, onChange);
+  expect(host.querySelector('[role="img"]')?.textContent).toBe(label);
   act(() => {
-    view.dispatch({ selection: { anchor: view.state.doc.length } });
+    view.dispatch({ selection: { anchor: text.length } });
+    cursorCharLeft(view);
+  });
+  expect(view.state.selection.main.head).toBe('看 '.length);
+  act(() => {
+    view.dispatch({ selection: { anchor: text.length } });
     deleteCharBackward(view);
   });
-  expect(view.state.doc.toString()).toBe('看 ');
   expect(onChange).toHaveBeenLastCalledWith('看 ', []);
+  act(() => {
+    undo(view);
+  });
+  expect(onChange).toHaveBeenLastCalledWith(text, []);
 });
 
 it.each<ChatToken>([
@@ -201,8 +216,8 @@ it('剪切与粘贴保留原生 token，外部剪贴板只接收名称', async (
 
 it('输入的网页链接显示为带图标的引用，且可以逐字删除', async () => {
   const view = await renderEditor('打开 https://example.com/a，然后');
-  expect(host.querySelector('.cm-ref-name')?.textContent).toBe('https://example.com/a');
-  expect(host.querySelectorAll('.delion-ref-icon')).toHaveLength(1);
+  expect(view.contentDOM.textContent).toBe('打开 https://example.com/a，然后');
+  expect(view.contentDOM.querySelectorAll('svg')).toHaveLength(1);
   act(() => {
     view.dispatch({ selection: { anchor: '打开 https://example.com/a'.length } });
     deleteCharBackward(view);
@@ -211,11 +226,9 @@ it('输入的网页链接显示为带图标的引用，且可以逐字删除', a
 });
 
 it('Markdown 链接只显示文本，代码里的网址不显示为链接', async () => {
-  await renderEditor('[文档](https://x.com) `https://y.com`');
-  expect([...host.querySelectorAll('.cm-ref-name')].map((node) => node.textContent)).toEqual([
-    '文档',
-  ]);
-  expect(host.querySelector('.cm-content')?.textContent).not.toContain('https://x.com');
+  const view = await renderEditor('[文档](https://x.com) `https://y.com`');
+  expect(view.contentDOM.textContent).toBe('文档 `https://y.com`');
+  expect(view.contentDOM.querySelectorAll('svg')).toHaveLength(1);
 });
 
 const menuButton = (label: string) =>
@@ -226,9 +239,9 @@ const menuButton = (label: string) =>
 async function openLinkMenu(view: EditorView, pos: number) {
   act(() => view.dispatch({ selection: { anchor: pos } }));
   await act(async () =>
-    host
-      .querySelector('.cm-web-link:not(.delion-ref-icon)')!
-      .dispatchEvent(new MouseEvent('click', { bubbles: true })),
+    view
+      .domAtPos(pos)
+      .node.parentElement!.dispatchEvent(new MouseEvent('click', { bubbles: true })),
   );
 }
 
