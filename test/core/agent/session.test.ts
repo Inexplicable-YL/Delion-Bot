@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import {
   existsSync,
+  mkdtempSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -628,13 +629,34 @@ it('文件修改请求：带文件与行号进 prompt，并把文件作为引用
   });
 });
 
-it('# 引用的会话只把 id 交给模型，由它按需 session_read；历史消息带回引用', async () => {
+it('文件夹引用把目录路径交给 Agent 按需列出', async () => {
+  state.configured = true;
+  const external = mkdtempSync(join(process.cwd(), 'delion-reference-folder-'));
+  try {
+    const folder = `${external.replaceAll('\\', '/')}/整理 资料/`;
+    mkdirSync(folder);
+    const chat = await newSession(null);
+    const response = await askSession(chat.sessionId!, {
+      text: `整理 @${folder}`,
+      attachments: [],
+      context: [folder],
+      comments: [],
+    });
+    expect(state.prompts[0]).toContain('use ls for directories');
+    expect(state.prompts[0]).toContain(`- ${folder}\n`);
+    expect(response.messages[0]?.sources).toEqual([{ key: folder, title: folder }]);
+  } finally {
+    rmSync(external, { recursive: true, force: true });
+  }
+});
+
+it('引用的会话由 Agent 按需 session_read，历史消息带回引用', async () => {
   state.configured = true;
   const chat = await newSession(null);
   writePermissionMode(chat.sessionId!, 'full');
   const sessions = [{ id: 's-1', title: '复习计划' }];
   const response = await askSession(chat.sessionId!, {
-    text: '接着 #复习计划 做',
+    text: '接着 @复习计划 做',
     attachments: [],
     context: [],
     sessions,
@@ -645,7 +667,7 @@ it('# 引用的会话只把 id 交给模型，由它按需 session_read；历史
   );
   expect(response.messages[0]).toMatchObject({
     role: 'user',
-    content: '接着 #复习计划 做',
+    content: '接着 @复习计划 做',
     sessions,
   });
 });

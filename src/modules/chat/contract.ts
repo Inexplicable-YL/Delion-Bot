@@ -167,6 +167,7 @@ const procedures = {
   move: { input: z.object({ id: sessionId, projectId: z.uuid().nullable() }), output: z.void() },
   archiveProject: { input: z.uuid().nullable(), output: z.custom<string[]>() },
   export: { input: sessionId, output: z.custom<{ saved: boolean; missing: string[] }>() },
+  pickReferenceFolder: { input: sessionId, output: filePath.nullable() },
   uploadAttachments: {
     input: z.object({ sessionId, paths: z.array(filePath).min(1).max(100).optional() }),
     output: z.array(filePath),

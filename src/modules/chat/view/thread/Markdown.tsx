@@ -2,7 +2,7 @@ import 'katex/dist/katex.min.css';
 
 import { createContext, use, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { FolderIcon } from '@heroicons/react/24/outline';
+import { ChatBubbleLeftIcon, FolderIcon } from '@heroicons/react/24/outline';
 import { code } from '@streamdown/code';
 import { createMathPlugin } from '@streamdown/math';
 import type { MermaidConfig } from '@streamdown/mermaid';
@@ -263,7 +263,10 @@ function splitReferences(node: MarkdownNode, options: ChatReference[]): Markdown
     parts.push({
       type: 'emphasis',
       children: [{ type: 'text', value: value.slice(start, end) }],
-      data: { hName: 'chat-reference', hProperties: { path: ref.key } },
+      data: {
+        hName: 'chat-reference',
+        hProperties: { path: ref.key, ...(ref.session && { sessionTitle: ref.title }) },
+      },
     });
     last = end;
   }
@@ -341,7 +344,7 @@ function markReferences(node: MarkdownNode, options: ChatReference[]): void {
 }
 
 const referenceTags = {
-  'chat-reference': ['path'],
+  'chat-reference': ['path', 'sessionTitle'],
   'chat-file-link': ['path'],
   'chat-web-lead': ['url'],
   'chat-web-link': ['bare'],
@@ -349,28 +352,38 @@ const referenceTags = {
 
 type MarkdownReferences = {
   options?: ChatReference[];
-  onOpen: (key: string) => void;
+  onOpen?: (key: string) => void;
+  onOpenSession?: (id: string) => void;
   fileMenu?: { sessionId: string; remote: boolean };
 };
 
 const ReferenceContext = createContext<MarkdownReferences | undefined>(undefined);
 
-function FileReference({
+function InlineReference({
   path,
   underline,
   children,
+  sessionTitle,
 }: {
   path: string;
   underline: boolean;
   children?: ReactNode;
+  sessionTitle?: string;
 }) {
   const references = use(ReferenceContext);
   const menu = underline ? references?.fileMenu : undefined;
-  const label = children ?? path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
+  const directory = !underline && path.endsWith('/');
+  const trimmedPath = directory ? path.slice(0, -1) : path;
+  const label =
+    sessionTitle ??
+    children ??
+    (trimmedPath.slice(Math.max(trimmedPath.lastIndexOf('/'), trimmedPath.lastIndexOf('\\')) + 1) ||
+      path);
   const [first, ...rest] = typeof label === 'string' ? Array.from(label) : [];
   const lead = typeof label === 'string' ? first : label;
-  const open = (key = path) => references?.onOpen(key);
-  const link = (activate: () => void, kind: 'file' | 'folder' = 'file') => (
+  const open = (key = path) =>
+    sessionTitle ? references?.onOpenSession?.(key) : references?.onOpen?.(key);
+  const link = (activate: () => void, kind: 'file' | 'folder' | 'session' = 'file') => (
     <span
       className={cn(
         'cursor-pointer font-semibold text-accent-ink',
@@ -384,10 +397,12 @@ function FileReference({
       }}
       role="button"
       tabIndex={0}
-      title={path}
+      title={sessionTitle ?? path}
     >
       <span className="whitespace-nowrap">
-        {kind === 'folder' ? (
+        {kind === 'session' ? (
+          <ChatBubbleLeftIcon className="mr-0.5 ml-0.5 inline size-4 align-text-bottom" />
+        ) : kind === 'folder' ? (
           <FolderIcon className="mr-0.5 ml-0.5 inline size-4 align-text-bottom" />
         ) : (
           <FileIcon
@@ -405,7 +420,7 @@ function FileReference({
       {link}
     </ReplyReference>
   ) : (
-    link(open)
+    link(open, sessionTitle ? 'session' : directory ? 'folder' : 'file')
   );
 }
 
@@ -453,11 +468,13 @@ function ReplyReference({
 }
 
 const referenceComponents = {
-  'chat-reference': ({ path }: { path: string }) => <FileReference path={path} underline={false} />,
+  'chat-reference': ({ path, sessionTitle }: { path: string; sessionTitle?: string }) => (
+    <InlineReference path={path} sessionTitle={sessionTitle} underline={false} />
+  ),
   'chat-file-link': ({ path, children }: { path: string; children?: ReactNode }) => (
-    <FileReference path={path} underline>
+    <InlineReference path={path} underline>
       {children}
-    </FileReference>
+    </InlineReference>
   ),
   'chat-web-lead': WebLinkLead,
   'chat-web-link': WebLink,

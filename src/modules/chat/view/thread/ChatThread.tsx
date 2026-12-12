@@ -7,6 +7,7 @@ import {
   ClockIcon as Clock,
   DocumentTextIcon as FileText,
   EllipsisHorizontalIcon as Ellipsis,
+  FolderIcon,
   PencilIcon as Pencil,
   PencilSquareIcon as NotebookPen,
 } from '@heroicons/react/24/outline';
@@ -174,11 +175,16 @@ function UserMessage({
     setEditing(false);
     onEdit(next, draftTokens);
   };
-  const sourceOptions = sourceReferences(message.sources ?? []);
-  const inlineSources = new Set(
+  const sourceOptions = sourceReferences(message.sources ?? [], message.sessions);
+  const inlineReferences = new Set(
     matchReferenceTokens(message.content, sourceOptions).map((token) => token.ref.key),
   );
-  const looseSources = (message.sources ?? []).filter((source) => !inlineSources.has(source.key));
+  const looseSources = (message.sources ?? []).filter(
+    (source) => !inlineReferences.has(source.key),
+  );
+  const looseSessions = (message.sessions ?? []).filter(
+    (session) => !inlineReferences.has(session.id),
+  );
   const images = message.images?.length ? (
     <MessageChips>
       {message.images.map((image) => (
@@ -233,8 +239,8 @@ function UserMessage({
             className="[&_code]:bg-transparent [&_code]:px-0 [&_pre]:bg-transparent [&_[data-streamdown=code-block]]:bg-transparent [&_[data-streamdown=code-block-header]]:bg-transparent"
             mode="static"
             references={
-              onOpenSource && inlineSources.size
-                ? { options: sourceOptions, onOpen: onOpenSource }
+              inlineReferences.size
+                ? { options: sourceOptions, onOpen: onOpenSource, onOpenSession }
                 : undefined
             }
           >
@@ -260,19 +266,25 @@ function UserMessage({
         <MessageChips>
           {looseSources.map((source) => (
             <MessageChip
-              icon={<FileText className="size-4 shrink-0 text-ink-2" />}
+              icon={
+                source.key.endsWith('/') ? (
+                  <FolderIcon className="size-4 shrink-0 text-ink-2" />
+                ) : (
+                  <FileText className="size-4 shrink-0 text-ink-2" />
+                )
+              }
               key={source.key}
               onClick={onOpenSource && (() => onOpenSource(source.key))}
               title={source.title}
             >
-              {source.title.split(/[\\/]/).at(-1)}
+              {source.title.split(/[\\/]/).filter(Boolean).at(-1) ?? source.title}
             </MessageChip>
           ))}
         </MessageChips>
       ) : null}
-      {message.sessions?.length ? (
+      {looseSessions.length ? (
         <MessageChips>
-          {message.sessions.map((session) => (
+          {looseSessions.map((session) => (
             <MessageChip
               icon={<MessageSquare className="size-4 shrink-0 text-ink-2" />}
               key={session.id}

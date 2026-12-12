@@ -150,7 +150,7 @@ export type ApprovalRequest = { session: string; signal: AbortSignal } & (
 
 export interface Desktop {
   approve?(request: ApprovalRequest): Promise<Approval>;
-  pickFiles(owner: ClientHandle): Promise<string[]>;
+  pickFiles(owner: ClientHandle, kind?: 'directory'): Promise<string[]>;
   pickSavePath(owner: ClientHandle | null, options: SavePathOptions): Promise<string | null>;
   reveal(path: string): void;
   open(path: string): Promise<void>;
@@ -190,7 +190,7 @@ export function provideHostPorts(implementation: HostPorts): void {
       ...implementation,
       desktop: {
         ...desktopActions,
-        pickFiles: (owner) => waitForUser(() => desktop.pickFiles(owner)),
+        pickFiles: (owner, kind) => waitForUser(() => desktop.pickFiles(owner, kind)),
         pickSavePath: (owner, options) => waitForUser(() => desktop.pickSavePath(owner, options)),
       },
     },

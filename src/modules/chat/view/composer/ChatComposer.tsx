@@ -10,10 +10,12 @@ import {
   ClipboardDocumentListIcon,
   DocumentTextIcon as FileText,
   EnvelopeIcon,
+  FolderIcon,
   FolderOpenIcon,
   GlobeAltIcon as Globe,
   LinkIcon,
   ListBulletIcon,
+  PaperClipIcon,
   PhotoIcon,
   PlusIcon,
   PuzzlePieceIcon,
@@ -30,6 +32,7 @@ import {
 import { cn } from '../../../../ui/cn';
 import { Button } from '../../../../ui/Button';
 import { FileIcon } from '../../../../ui/FileIcon';
+import { LibraryIcon } from '../../../../ui/LibraryIcon';
 import { formatBytes } from '../../../../ui/format-bytes';
 import type { ComposerContext } from './composer-context';
 import { ChatComposerMenu } from './ChatComposerMenu';
@@ -154,17 +157,19 @@ const connectorActions = [
   },
 ];
 
-type MenuState = { kind: 'command' | 'mention' | 'session'; query: string; start: number } | null;
+type MenuState = { kind: 'command' | 'mention'; query: string; start: number } | null;
 type MenuItem =
   | ChatReference
-  | {
-      id: string;
-      name: string;
-      value: string | ChatToken;
-      icon: ReactNode;
-      hint?: string;
-      command?: SessionCommandName;
-    };
+  | ({ id: string; name: string; icon: ReactNode; hint?: string } & (
+      | { action: 'upload' | 'folder' | 'library' }
+      | { value: string | ChatToken; command?: SessionCommandName }
+    ));
+
+const fileActions = [
+  { id: 'upload', name: '添加本地文件', Icon: PaperClipIcon },
+  { id: 'folder', name: '添加本地文件夹', Icon: FolderIcon },
+  { id: 'library', name: '从资料空间添加', Icon: LibraryIcon },
+] as const;
 
 function menuItemKey(item: MenuItem) {
   return 'id' in item ? item.id : item.key;
@@ -177,9 +182,6 @@ function detectMenu(text: string, caret: number): MenuState {
   const mention = /(?:^|\s)@([^\s@]{0,50})$/.exec(before);
   if (mention)
     return { kind: 'mention', query: mention[1]!, start: caret - mention[1]!.length - 1 };
-  const session = /(?:^|\s)#([^\s#]{0,50})$/.exec(before);
-  if (session)
-    return { kind: 'session', query: session[1]!, start: caret - session[1]!.length - 1 };
   return null;
 }
 
@@ -253,6 +255,7 @@ export function ChatComposer({
   comments,
   onCommentsChange,
   onAddAttachmentView,
+  onAddReferenceFolder,
   onRemoveAttachment,
   contextUsage = null,
   notice = null,
@@ -305,6 +308,7 @@ export function ChatComposer({
   comments: ChatDraftComment[];
   onCommentsChange: (comments: ChatDraftComment[]) => void;
   onAddAttachmentView: (view: ChatMediaView) => void;
+  onAddReferenceFolder?: (path: string) => void;
   onRemoveAttachment: (id: string) => void;
   contextUsage?: ContextUsageView | null;
   hero?: boolean;
@@ -487,18 +491,31 @@ export function ChatComposer({
             }),
         ]
       : [];
-  const mentionItems =
-    menu && menu.kind !== 'command'
-      ? referenceOptions
-          .filter(
-            (option) =>
-              Boolean(option.session) === (menu.kind === 'session') &&
-              option.title.toLowerCase().includes(menu.query.toLowerCase()),
-          )
-          .slice(0, 8)
-      : [];
+  const uploadFiles = () => fileInputRef.current?.click();
+  const openLibrary = () => setLibraryOpen(true);
+  const pickReferenceFolder = async () => {
+    const editor = editorRef.current;
+    if (!sessionId) return;
+    try {
+      const path = await chatClient.pickReferenceFolder(sessionId);
+      if (!path || !editor || editor !== editorRef.current) return;
+      onAddReferenceFolder?.(path);
+      editor.insertAt(editor.selectionStart(), `@${path} `);
+      editor.focus();
+    } catch (error) {
+      setFileError(errorMessage(error));
+    }
+  };
   const query = menu?.query.toLowerCase() ?? '';
-  const menuGroups: { label: string | null; items: MenuItem[] }[] =
+  const matchingReferences =
+    menu && menu.kind !== 'command'
+      ? referenceOptions.filter((option) => option.title.toLowerCase().includes(query))
+      : [];
+  const sessionItems = matchingReferences.filter((option) => option.session).slice(0, 8);
+  const fileItems = matchingReferences
+    .filter((option) => !option.session && !option.key.endsWith('/'))
+    .slice(0, 8);
+  const menuGroups: { label: string; items: MenuItem[] }[] =
     menu?.kind === 'command'
       ? [
           { label: '命令', items: commandItems },
@@ -531,7 +548,28 @@ export function ChatComposer({
               })),
           },
         ]
-      : [{ label: null, items: mentionItems }];
+      : menu?.kind === 'mention'
+        ? [
+            {
+              label: '添加文件',
+              items: fileActions
+                .filter(
+                  ({ id, name }) =>
+                    name.includes(query) &&
+                    (id !== 'folder' || (sessionId && onAddReferenceFolder)) &&
+                    (id !== 'library' || LibraryPicker),
+                )
+                .map(({ id, name, Icon }) => ({
+                  id,
+                  name,
+                  action: id,
+                  icon: <Icon className="size-4 shrink-0 text-ink-2" />,
+                })),
+            },
+            { label: '会话', items: sessionItems },
+            { label: '本地文件', items: fileItems },
+          ]
+        : [];
   const visibleGroups = menuGroups.filter((group) => group.items.length);
   const items = visibleGroups.flatMap((group) => group.items);
   const groupStarts = visibleGroups.map((group) => items.indexOf(group.items[0]!));
@@ -554,7 +592,17 @@ export function ChatComposer({
     const item = items[position];
     if (!menu || !item) return;
     const caret = editorRef.current?.selectionStart() ?? value.length;
-    const insert = 'value' in item ? item.value : `${item.session ? '#' : '@'}${item.title} `;
+    if ('action' in item) {
+      editorRef.current?.replaceRange(menu.start, caret, '');
+      setMenu(null);
+      setActiveItemKey(null);
+      editorRef.current?.focus();
+      if (item.action === 'folder') void pickReferenceFolder();
+      else if (item.action === 'library') openLibrary();
+      else uploadFiles();
+      return;
+    }
+    const insert = 'value' in item ? item.value : `@${item.title} `;
     const opensConnectors = 'command' in item && item.command === 'connector';
     if (opensConnectors) {
       if (navigate({ page: 'connectors' })) editorRef.current?.replaceRange(menu.start, caret, '');
@@ -895,8 +943,8 @@ export function ChatComposer({
           onSkill={(skill) =>
             insertPromptToken({ kind: 'skill', name: skill.name, origin: skill.origin })
           }
-          onUpload={() => fileInputRef.current?.click()}
-          onLibrary={LibraryPicker && (() => setLibraryOpen(true))}
+          onUpload={uploadFiles}
+          onLibrary={LibraryPicker && openLibrary}
           searchEntries={searchEntries}
           searchFailed={searchFailed}
           searchSelectedId={searchSelectedId}
@@ -945,11 +993,12 @@ export function ChatComposer({
         {menuOpen && (
           <PromptInputMenu
             activeIndex={activeIndex}
-            groupStarts={menu?.kind === 'command' ? groupStarts : undefined}
+            groupStarts={groupStarts}
             id={menuListId}
             itemCount={items.length}
             onClose={() => menuApi.onKey('close')}
-            side={hero ? 'bottom' : 'top'}
+            preferAbove={menu?.kind !== 'command'}
+            side={hero && menu?.kind === 'command' ? 'bottom' : 'top'}
           >
             {visibleGroups.map((group, groupIndex) => {
               const start = groupStarts[groupIndex]!;
@@ -1005,12 +1054,10 @@ export function ChatComposer({
                   </PromptInputMenuItem>
                 );
               });
-              return group.label ? (
+              return (
                 <PromptInputMenuGroup key={group.label} label={group.label}>
                   {rows}
                 </PromptInputMenuGroup>
-              ) : (
-                rows
               );
             })}
           </PromptInputMenu>

@@ -18,8 +18,9 @@ import { useSessions } from './sessions';
 import { ChatComposer } from '../composer/ChatComposer';
 import { ChatThread } from '../thread/ChatThread';
 import type { ReferenceEntry, ReferenceSource } from '../ChatSource';
-import { emptyDraft, useChatDrafts } from '../composer/drafts';
+import { addChatReferenceFolder, emptyDraft, useChatDrafts } from '../composer/drafts';
 import { referenceContext } from '../composer/reference-tokens';
+import { useReferenceOptions } from '../composer/use-reference-options';
 import { releaseChatMedia } from '../reply/media';
 import { useChatAttachments } from '../composer/use-chat-attachments';
 import { sidechatDraftKey, useSidechats } from './sidechat-store';
@@ -33,11 +34,15 @@ export function SidechatPanel({
   files,
   flushReference,
   onOpenSource,
+  onOpenSession,
+  remote,
 }: {
   parentId: string;
   files: ReferenceEntry[];
   flushReference?: ReferenceSource['flushReference'];
   onOpenSource?: (key: string) => void;
+  onOpenSession: (id: string) => void;
+  remote: boolean;
 }) {
   const { navigate } = useChatTabSource();
   const view = useSidechats((state) => state.views[parentId]);
@@ -50,7 +55,7 @@ export function SidechatPanel({
   const [error, setError] = useState<string | null>(null);
   const entered = useSidechats((state) => state.entered[parentId] ?? false);
   const [motion, setMotion] = useState<Motion>(() => (entered ? null : 'enter'));
-  const referenceOptions = parent ? files : [];
+  const referenceOptions = useReferenceOptions(files, parent, draft.referenceFolders);
 
   const [attach] = useState(() => (element: HTMLDivElement | null) => {
     if (element) return release;
@@ -71,7 +76,8 @@ export function SidechatPanel({
   const busy = pending || view.running;
 
   const send = async () => {
-    const { prompt, tokens, comments = [] } = useChatDrafts.getState().drafts[key] ?? emptyDraft;
+    const currentDraft = useChatDrafts.getState().drafts[key] ?? emptyDraft;
+    const { prompt, tokens, comments = [] } = currentDraft;
     if (
       !window.delionBot ||
       busy ||
@@ -79,9 +85,14 @@ export function SidechatPanel({
     )
       return;
     const references = referenceContext(prompt, referenceOptions);
+    const files = references.filter((ref) => !ref.session);
+    const sessions = references.flatMap((ref) =>
+      ref.session ? [{ id: ref.key, title: ref.title }] : [],
+    );
     const flushDrafts = async () => {
-      for (const ref of references)
-        if (!ref.key.startsWith('source:')) await flushReference?.(ref.key);
+      for (const ref of files)
+        if (!ref.key.startsWith('source:') && !ref.key.endsWith('/'))
+          await flushReference?.(ref.key);
     };
     try {
       await flushDrafts();
@@ -101,7 +112,8 @@ export function SidechatPanel({
           text: prompt,
           tokens,
           attachments: sent.map((item) => item.id),
-          context: references.map((ref) => ref.key),
+          context: files.map((ref) => ref.key),
+          ...(sessions.length ? { sessions } : {}),
           comments,
         }),
       );
@@ -112,7 +124,7 @@ export function SidechatPanel({
           .getState()
           .views[parentId]?.messages.some((m) => m.role === 'user' && m.content === prompt)
       ) {
-        useChatDrafts.getState().update(key, { prompt, tokens, comments });
+        useChatDrafts.getState().update(key, currentDraft);
         setAttachments(sent);
       }
     }
@@ -184,6 +196,7 @@ export function SidechatPanel({
       {(motion === 'collapse' || motion === 'expand') && pill}
       <section
         aria-label="旁问"
+        data-prompt-menu-scope=""
         className={cn(
           'absolute right-3 top-12 z-drawer flex sidechat-height sidechat-width origin-top-right flex-col rounded-window border border-dashed border-line-strong bg-surface shadow-raised',
           motion === 'enter' && 'animate-slide-in-right',
@@ -203,7 +216,10 @@ export function SidechatPanel({
             : undefined
         }
       >
-        <header className="flex h-9 shrink-0 items-center gap-1 pl-3 pr-1.5">
+        <header
+          className="flex h-9 shrink-0 items-center gap-1 pl-3 pr-1.5"
+          data-prompt-menu-header="floating"
+        >
           {title}
           <IconButton
             aria-label="保留为新会话"
@@ -232,6 +248,7 @@ export function SidechatPanel({
               draftKey={key}
               fileSessionId={parentId}
               onOpenSource={onOpenSource}
+              onOpenSession={onOpenSession}
             />
           ) : (
             <EmptyState className="flex-1" icon={MessageCircleDashed} title="随口一问，不扰主线" />
@@ -254,6 +271,7 @@ export function SidechatPanel({
                 current.some((item) => item.id === staged.id) ? current : [...current, staged],
               )
             }
+            onAddReferenceFolder={remote ? undefined : (path) => addChatReferenceFolder(key, path)}
             onChange={(update, tokens) => {
               const state = useChatDrafts.getState();
               state.update(key, {
@@ -273,6 +291,7 @@ export function SidechatPanel({
             onStop={() => void agentClient['cancel-sidechat']({ parentId }).catch(() => {})}
             providerId={parent.providerId}
             referenceOptions={referenceOptions}
+            sessionId={parentId}
             sidechat
             value={draft.prompt}
             tokens={draft.tokens}

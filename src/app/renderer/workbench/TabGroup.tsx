@@ -143,7 +143,11 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
       {revealAnchor && !group.tabs.length && (
         <ExplorerRevealButton className="absolute left-2 top-2 z-10" />
       )}
-      <div ref={contentRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <div
+        ref={contentRef}
+        data-prompt-menu-boundary=""
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+      >
         {active ? (
           <div
             aria-labelledby={`tab-${group.id}-${active}`}

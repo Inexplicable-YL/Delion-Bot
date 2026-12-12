@@ -69,7 +69,10 @@ function Harness({
       onFiles={() => {}}
       onSend={() => {}}
       placeholderText=""
-      referenceOptions={[{ key: 'src/app.ts', title: 'src/app.ts' }]}
+      referenceOptions={[
+        { key: 'src/app.ts', title: 'src/app.ts' },
+        { key: 'D:/项目/学习 资料/', title: 'D:/项目/学习 资料/' },
+      ]}
       value={value}
     />
   );
@@ -97,9 +100,9 @@ it('输入英文命令后将名称换成中文并保留参数和光标位置', a
   expect(view.state.selection.main.head).toBe('/自动压缩 300k'.length);
 });
 
-it('退格一次删除整个 @ 文件引用', async () => {
+it.each(['src/app.ts', 'D:/项目/学习 资料/'])('退格一次删除整个 @ 引用 (%s)', async (path) => {
   const onChange = vi.fn();
-  const view = await renderEditor('看 @src/app.ts', onChange);
+  const view = await renderEditor(`看 @${path}`, onChange);
   act(() => {
     view.dispatch({ selection: { anchor: view.state.doc.length } });
     deleteCharBackward(view);

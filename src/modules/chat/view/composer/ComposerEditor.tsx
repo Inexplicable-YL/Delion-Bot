@@ -1,5 +1,6 @@
 import { useRef, useState, type RefObject } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { FolderIcon } from '@heroicons/react/24/outline';
 import {
   defaultKeymap,
   history,
@@ -196,7 +197,13 @@ class ReferenceIconWidget extends WidgetType {
     span.title = this.title;
     span.innerHTML = this.session
       ? SESSION_ICON_SVG
-      : renderToStaticMarkup(<FileIcon className="size-4 text-accent-ink" path={this.title} />);
+      : renderToStaticMarkup(
+          this.title.endsWith('/') ? (
+            <FolderIcon className="size-4 text-accent-ink" />
+          ) : (
+            <FileIcon className="size-4 text-accent-ink" path={this.title} />
+          ),
+        );
     return span;
   }
 }
@@ -251,8 +258,11 @@ function referenceDecorations(view: EditorView): {
   const references = matchReferenceTokens(source, options.files);
   for (const token of references) {
     const { start, end, ref } = token;
-    const split = ref.session ? -1 : ref.title.lastIndexOf('/');
+    const directory = !ref.session && ref.title.endsWith('/');
+    const path = directory ? ref.title.slice(0, -1) : ref.title;
+    const split = ref.session ? -1 : path.lastIndexOf('/');
     const nameStart = start + 1 + (split < 0 ? 0 : split + 1);
+    const nameEnd = directory && end - 1 > nameStart ? end - 1 : end;
     ranges.push(
       Decoration.mark({ class: 'cm-ref-lead' }).range(start, Math.min(nameStart + 1, end)),
       Decoration.replace({ widget: new ReferenceIconWidget(ref.title, ref.session) }).range(
@@ -261,9 +271,10 @@ function referenceDecorations(view: EditorView): {
       ),
       Decoration.mark({ attributes: { title: ref.title }, class: 'cm-ref-name' }).range(
         nameStart,
-        end,
+        nameEnd,
       ),
     );
+    if (nameEnd < end) ranges.push(Decoration.replace({}).range(nameEnd, end));
   }
   const tokens = view.state.field(tokenField);
   for (const { at, token } of tokens) {

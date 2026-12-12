@@ -23,6 +23,7 @@ export type ChatDraftComment = ChatComment & {
 type ChatDraft = {
   prompt: string;
   tokens?: ChatTokenPosition[];
+  referenceFolders?: string[];
   comments?: ChatDraftComment[];
   uploads?: Record<string, string>;
 };
@@ -48,6 +49,13 @@ export function appendChatComment(sessionId: string, comment: ChatDraftComment):
   update(sessionId, {
     comments: [...(drafts[sessionId]?.comments ?? []), comment],
   });
+}
+
+export function addChatReferenceFolder(draftKey: string, path: string): void {
+  const { drafts, update } = useChatDrafts.getState();
+  const referenceFolders = drafts[draftKey]?.referenceFolders ?? [];
+  if (!referenceFolders.includes(path))
+    update(draftKey, { referenceFolders: [...referenceFolders, path] });
 }
 
 export function appendChatImage(sessionId: string, image: ChatMediaView): void {
@@ -162,10 +170,17 @@ function loadStored(): Record<string, ChatDraft> {
           .array()
           .refine((tokens) => validChatTokenPositions(prompt, tokens))
           .safeParse('tokens' in value ? value.tokens : []);
+        const referenceFolders =
+          'referenceFolders' in value &&
+          Array.isArray(value.referenceFolders) &&
+          value.referenceFolders.every((path): path is string => typeof path === 'string')
+            ? value.referenceFolders
+            : [];
         drafts[key] = {
           prompt: value.prompt,
           ...(comments.length ? { comments } : {}),
           ...(tokens.success && tokens.data.length ? { tokens: tokens.data } : {}),
+          ...(referenceFolders.length ? { referenceFolders } : {}),
         };
       }
     }

@@ -26,7 +26,11 @@ import {
 } from '../../../../../src/modules/chat/view/composer/ChatComposer';
 import type { ComposerEditor } from '../../../../../src/modules/chat/view/composer/ComposerEditor';
 import { ChatTabSourceProvider } from '../../../../../src/modules/chat/view/ChatSource';
-import type { ChatDraftComment } from '../../../../../src/modules/chat/view/composer/drafts';
+import type {
+  ChatDraftComment,
+  ChatReference,
+} from '../../../../../src/modules/chat/view/composer/drafts';
+import { chatClient } from '../../../../../src/modules/chat/view/client';
 import { setChatMediaPreview } from '../../../../../src/modules/chat/view/reply/media';
 
 vi.mock('../../../../../src/modules/chat/view/composer/ComposerEditor', () => ({
@@ -37,17 +41,25 @@ vi.mock('../../../../../src/modules/chat/view/composer/ComposerEditor', () => ({
     handleRef,
     tokens = [],
   }: ComponentProps<typeof ComposerEditor>) => {
-    handleRef.current = {
-      focus: () => {},
-      insertAt: (pos, text) => onChange(`${value.slice(0, pos)}${text}${value.slice(pos)}`, tokens),
-      replaceWithToken,
-      replaceRange: (from, to, text) =>
-        onChange(`${value.slice(0, from)}${text}${value.slice(to)}`, tokens),
-      selectionStart: () => value.length,
-    };
+    const [attach] = useState(() => (element: HTMLTextAreaElement | null) => {
+      if (!element) return;
+      const replace = (from: number, to: number, text: string) =>
+        onChange(`${element.value.slice(0, from)}${text}${element.value.slice(to)}`, tokens);
+      handleRef.current = {
+        focus: () => {},
+        insertAt: (pos, text) => replace(pos, pos, text),
+        replaceWithToken,
+        replaceRange: replace,
+        selectionStart: () => element.value.length,
+      };
+      return () => {
+        handleRef.current = null;
+      };
+    });
     return (
       <textarea
         aria-label="发送给助手"
+        ref={attach}
         onChange={(event) => {
           const next = event.target.value;
           onChange(next, tokens);
@@ -72,6 +84,9 @@ function Harness({
   initialValue = '',
   initialAttachments = [],
   initialComments = [],
+  referenceOptions = [],
+  onAddReferenceFolder,
+  sessionId,
   onSend = () => {},
 }: {
   onSend?: () => void;
@@ -82,6 +97,9 @@ function Harness({
   initialValue?: string;
   initialAttachments?: ChatMediaView[];
   initialComments?: ChatDraftComment[];
+  referenceOptions?: ChatReference[];
+  onAddReferenceFolder?: (path: string) => void;
+  sessionId?: string;
   contextUsage: ContextUsageView;
 }) {
   const [value, setValue] = useState(initialValue);
@@ -95,6 +113,7 @@ function Harness({
         onCommentsChange={setComments}
         busy={busy}
         sidechat={sidechat}
+        sessionId={sessionId}
         hero={hero}
         newSession={newSession}
         configured
@@ -104,6 +123,7 @@ function Harness({
         effortLevels={[]}
         model="test-model"
         onAddAttachmentView={(view) => setAttachments((current) => [...current, view])}
+        onAddReferenceFolder={onAddReferenceFolder}
         onChange={setValue}
         onEffortSelect={() => {}}
         onModelSelect={() => {}}
@@ -112,7 +132,7 @@ function Harness({
         }
         onSend={onSend}
         onStop={() => {}}
-        referenceOptions={[]}
+        referenceOptions={referenceOptions}
         value={value}
       />
     </QueryClientProvider>
@@ -190,6 +210,62 @@ it('从命令菜单打开连接器时无需发送', async () => {
   expect(navigate).toHaveBeenCalledWith({ page: 'connectors' });
   expect(onSend).not.toHaveBeenCalled();
   expect(host.querySelector('textarea')?.value).toBe('');
+});
+
+it('@ 入口分组，并复用现有的会话引用和资料选择器', async () => {
+  queryClient.setQueryDefaults(['settings', 'commands'], { staleTime: Infinity });
+  queryClient.setQueryData(['settings', 'commands'], []);
+  const pickFolder = vi.spyOn(chatClient, 'pickReferenceFolder').mockResolvedValue('D:/学习 资料/');
+  const onAddReferenceFolder = vi.fn();
+  await act(async () =>
+    root.render(
+      <ChatTabSourceProvider
+        source={{
+          navigate: () => false,
+          opensLink: () => false,
+          workbench: { open() {}, openDocument() {}, close() {} },
+          LibraryPicker: ({ open }) => open && <div role="dialog" aria-label="资料空间" />,
+        }}
+      >
+        <Harness
+          contextUsage={usage()}
+          onAddReferenceFolder={onAddReferenceFolder}
+          sessionId="00000000-0000-4000-8000-000000000012"
+          referenceOptions={[
+            { key: 'docs/readme.md', title: 'docs/readme.md' },
+            { key: 'D:/已选文件夹/', title: 'D:/已选文件夹/' },
+            { key: 'session-1', title: '学习计划', session: true },
+          ]}
+        />
+      </ChatTabSourceProvider>,
+    ),
+  );
+  const option = (name: string) =>
+    [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')].find(
+      (item) => item.textContent === name,
+    )!;
+  typeText('@');
+  expect(
+    [...document.querySelectorAll('[role="listbox"] [role="group"]')].map((group) =>
+      group.getAttribute('aria-label'),
+    ),
+  ).toEqual(['添加文件', '会话', '本地文件']);
+  expect(document.querySelector('[aria-label="本地文件"]')?.textContent).toContain('readme.md');
+  expect(document.querySelector('[aria-label="本地文件"]')?.textContent).not.toContain(
+    '已选文件夹',
+  );
+  act(() => option('学习计划').click());
+  expect(host.querySelector('textarea')?.value).toBe('@学习计划 ');
+
+  typeText('继续看 @');
+  await act(async () => option('添加本地文件夹').click());
+  expect(pickFolder).toHaveBeenCalledOnce();
+  expect(onAddReferenceFolder).toHaveBeenCalledWith('D:/学习 资料/');
+  expect(host.querySelector('textarea')?.value).toBe('继续看 @D:/学习 资料/ ');
+
+  typeText('@');
+  act(() => option('从资料空间添加').click());
+  expect(document.querySelector('[role="dialog"][aria-label="资料空间"]')).not.toBeNull();
 });
 
 it('新会话只列出连接器管理、计划和自动压缩', async () => {

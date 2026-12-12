@@ -11,11 +11,7 @@ import {
 } from '@heroicons/react/24/outline';
 import type { TabId } from '../../../../core/protocol/workbench';
 import { matchChatImageTokens } from '../../../../core/protocol/chat-input';
-import type {
-  ChatComment,
-  ChatSessionSummary,
-  WorkspaceChat,
-} from '../../../../core/protocol/agent';
+import type { ChatComment, WorkspaceChat } from '../../../../core/protocol/agent';
 import { agentClient, chatClient, commandRepliesKey } from '../client';
 import { Button } from '../../../../ui/Button';
 import { IconButton } from '../../../../ui/IconButton';
@@ -28,7 +24,7 @@ import {
   DropdownMenuTrigger,
 } from '../../../../ui/DropdownMenu';
 import { ChatComposer } from '../composer/ChatComposer';
-import { useChatDrafts } from '../composer/drafts';
+import { addChatReferenceFolder, useChatDrafts } from '../composer/drafts';
 import { ChatPermissionRequest } from '../permission/ChatPermissionRequest';
 import { AskCard } from '../../../../ui/agent/AskCard';
 import { formatAskAnswer, pendingAsk } from '../thread/ask-card';
@@ -42,9 +38,10 @@ import {
   type ReferenceEntry,
   type ReferenceSource,
 } from '../ChatSource';
-import { useChat, useChatDraft, type ChatReference } from './use-chat';
-import { referenceContext, sessionReferences } from '../composer/reference-tokens';
-import { poolKey, updateSession, useSessions, useSessionTitle } from '../session/sessions';
+import { useChat, useChatDraft } from './use-chat';
+import { referenceContext } from '../composer/reference-tokens';
+import { useReferenceOptions } from '../composer/use-reference-options';
+import { updateSession, useSessions, useSessionTitle } from '../session/sessions';
 import { useWorkspaceStore } from '../../../workspace/view';
 import { showToast } from '../../../../ui/Toast';
 import { SidechatPanel } from '../session/SidechatPanel';
@@ -145,7 +142,7 @@ function ChatComposerArea({
   onSending?: () => void;
 }) {
   const { navigate, workbench } = useChatTabSource();
-  const { prompt, tokens, comments = noComments } = useChatDraft(sessionId);
+  const { prompt, tokens, referenceFolders, comments = noComments } = useChatDraft(sessionId);
   const pushed = useSessions((state) => state.permissions[sessionId]);
   const { data: initialRequests } = useQuery({
     queryKey: ['chat', 'permission-requests', sessionId],
@@ -153,7 +150,7 @@ function ChatComposerArea({
     enabled: Boolean(chat) && pushed === undefined && Boolean(window.delionBot),
   });
   const request = (pushed ?? initialRequests)?.[0];
-  const referenceOptions = useReferenceOptions(files, chat);
+  const referenceOptions = useReferenceOptions(files, chat, referenceFolders);
   const references = referenceContext(prompt, referenceOptions);
   const projectId = chat?.projectId ?? null;
   const project = useWorkspaceStore(
@@ -230,6 +227,9 @@ function ChatComposerArea({
         modelUnavailable={chat?.modelUnavailable ?? false}
         providerId={chat?.providerId ?? null}
         onAddAttachmentView={chatState.addAttachmentView}
+        onAddReferenceFolder={
+          chat && !project?.remoteId ? (path) => addChatReferenceFolder(sessionId, path) : undefined
+        }
         onChange={chatState.setPrompt}
         tokens={tokens}
         onEffortSelect={chatState.selectEffort}
@@ -260,16 +260,7 @@ function ChatComposerArea({
   );
 }
 
-const noReferences: ChatReference[] = [];
-const noSessions: ChatSessionSummary[] = [];
 const noComments: ChatComment[] = [];
-function useReferenceOptions(files: ReferenceEntry[], chat: WorkspaceChat | null) {
-  const projectId = chat?.projectId ?? null;
-  const sessions = useSessions((state) => state.lists[poolKey(projectId)]);
-  const sessionId = chat?.sessionId ?? null;
-  const ready = chat !== null;
-  return ready ? [...files, ...sessionReferences(sessions ?? noSessions, sessionId)] : noReferences;
-}
 
 function ChatSessionView({
   active,
@@ -293,7 +284,17 @@ function ChatSessionView({
   onSaveNote?: (text: string) => void;
 }) {
   const { navigate, workbench } = useChatTabSource();
-  const onOpenSource = (key: string) => workbench.openDocument(key);
+  const onOpenSource = (key: string) => {
+    if (!key.endsWith('/')) {
+      workbench.openDocument(key);
+      return;
+    }
+    void chatClient
+      .openReferenceDirectory({ sessionId: active, path: key })
+      .catch((cause: unknown) =>
+        showToast({ variant: 'error', title: '打开失败', description: errorMessage(cause) }),
+      );
+  };
   const startNewChat = () => navigate({ page: 'chat', projectId });
   const openSession = (id: string) => navigate({ page: 'chat', projectId, sessionId: id });
   const [attachSession, chatState] = useChat(active, referenceSource);
@@ -424,6 +425,7 @@ function ChatSessionView({
       ref={measureCompactPanel}
       role={floating ? 'region' : undefined}
       aria-label={floating ? `悬浮对话：${floatingTitle}` : '对话'}
+      data-prompt-menu-scope=""
       className={cn(
         'flex min-h-0 min-w-0 flex-col @container',
         floating
@@ -434,7 +436,10 @@ function ChatSessionView({
       )}
     >
       {floating ? (
-        <header className="flex shrink-0 items-center gap-2 p-floating-chat-inset touch:p-floating-chat-inset-touch">
+        <header
+          className="flex shrink-0 items-center gap-2 p-floating-chat-inset touch:p-floating-chat-inset-touch"
+          data-prompt-menu-header="floating"
+        >
           <IconButton
             aria-expanded={floatingExpanded}
             aria-label={floatingExpanded ? '收起会话记录' : '展开会话记录'}
@@ -516,7 +521,10 @@ function ChatSessionView({
           </DropdownMenu>
         </header>
       ) : (
-        <div className="flex min-h-toolbar shrink-0 items-center gap-1 px-app">
+        <div
+          data-prompt-menu-header=""
+          className="flex min-h-toolbar shrink-0 items-center gap-1 px-app"
+        >
           <IconButton aria-label="历史对话" onClick={() => setSessionsOpen(true)} title="历史对话">
             <History />
           </IconButton>
@@ -615,9 +623,11 @@ function ChatSessionView({
         withReferences((files) => (
           <SidechatPanel
             onOpenSource={onOpenSource}
+            onOpenSession={openSession}
             parentId={active}
             files={files}
             flushReference={referenceSource?.flushReference}
+            remote={Boolean(project?.remoteId)}
           />
         ))}
       {!floating && (

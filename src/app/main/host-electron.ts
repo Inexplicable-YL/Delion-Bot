@@ -180,13 +180,18 @@ const desktop: Desktop = {
       signal,
     );
   },
-  async pickFiles(owner) {
+  async pickFiles(owner, kind) {
     const window = windowOf(owner);
     if (!window) return [];
-    const result = await dialog.showOpenDialog(window, {
-      properties: ['openFile', 'multiSelections'],
-      filters: [{ name: '文件', extensions: ['*'] }],
-    });
+    const result = await dialog.showOpenDialog(
+      window,
+      kind === 'directory'
+        ? { title: '添加本地文件夹', properties: ['openDirectory'] }
+        : {
+            properties: ['openFile', 'multiSelections'],
+            filters: [{ name: '文件', extensions: ['*'] }],
+          },
+    );
     return result.canceled ? [] : result.filePaths;
   },
   async pickSavePath(owner, { title, defaultPath, extension }) {

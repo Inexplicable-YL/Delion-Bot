@@ -36,8 +36,6 @@ const TRAILING_PUNCT = new Set([
   '”',
 ]);
 
-const MAX_SPACE_EXTENSIONS = 8;
-
 function knownTitle(value: string, titles: Map<string, ChatReference>): string {
   let end = value.length;
   while (end > 0 && !titles.has(value.slice(0, end)) && TRAILING_PUNCT.has(value[end - 1]!))
@@ -46,31 +44,30 @@ function knownTitle(value: string, titles: Map<string, ChatReference>): string {
 }
 
 export function matchReferenceTokens(text: string, options: ChatReference[]): ReferenceToken[] {
-  const bySigil = { '@': new Map<string, ChatReference>(), '#': new Map<string, ChatReference>() };
+  const byTitle = new Map<string, ChatReference>();
+  let maxLength = 0;
   for (const ref of options) {
-    const titles = bySigil[ref.session ? '#' : '@'];
-    if (!titles.has(ref.title)) titles.set(ref.title, ref);
+    if (!byTitle.has(ref.title)) byTitle.set(ref.title, ref);
+    maxLength = Math.max(maxLength, ref.title.length);
   }
-  if (bySigil['@'].size + bySigil['#'].size === 0) return [];
+  if (!byTitle.size) return [];
   const tokens: ReferenceToken[] = [];
-  const run = /(?:^|\s)([@#])([^\s]+)/g;
-  for (const match of text.matchAll(run)) {
-    const byTitle = bySigil[match[1] as '@' | '#'];
-    const at = (match.index ?? 0) + match[0].length - match[2]!.length - 1;
-    let segEnd = at + 1 + match[2]!.length;
-    for (let extend = 0; ; extend += 1) {
+  const word = /\S*/y;
+  for (const match of text.matchAll(/(?:^|\s)@(\S+)/g)) {
+    const at = (match.index ?? 0) + match[0].length - match[1]!.length - 1;
+    if (at < (tokens.at(-1)?.end ?? 0)) continue;
+    let segEnd = at + 1 + match[1]!.length;
+    let token: ReferenceToken | undefined;
+    for (;;) {
       const candidate = knownTitle(text.slice(at + 1, segEnd), byTitle);
       const ref = byTitle.get(candidate);
-      if (ref) {
-        tokens.push({ start: at, end: at + 1 + candidate.length, ref });
-        break;
-      }
-      if (extend === MAX_SPACE_EXTENSIONS) break;
-      const space = text.indexOf(' ', segEnd);
-      if (space < 0) break;
-      const nextBlank = /\s/.exec(text.slice(space + 1));
-      segEnd = nextBlank ? space + 1 + nextBlank.index : text.length;
+      if (ref) token = { start: at, end: at + 1 + candidate.length, ref };
+      if (segEnd - at - 1 >= maxLength || text[segEnd] !== ' ') break;
+      word.lastIndex = segEnd + 1;
+      word.exec(text);
+      segEnd = word.lastIndex;
     }
+    if (token) tokens.push(token);
   }
   return tokens;
 }
@@ -86,11 +83,18 @@ export function referenceContext(text: string, options: ChatReference[]): ChatRe
   return refs;
 }
 
-export function sourceReferences(sources: { key: string }[]): ChatReference[] {
-  return sources.flatMap(({ key }) => {
-    const segments = key.split(/[\\/]/).filter(Boolean);
-    return segments.map((_, index) => ({ key, title: segments.slice(index).join('/') }));
-  });
+export function sourceReferences(
+  sources: { key: string }[],
+  sessions: { id: string; title: string }[] = [],
+): ChatReference[] {
+  return [
+    ...sessions.map(({ id, title }) => ({ key: id, title, session: true as const })),
+    ...sources.flatMap(({ key }) => {
+      if (key.endsWith('/')) return [{ key, title: key }];
+      const segments = key.split(/[\\/]/).filter(Boolean);
+      return segments.map((_, index) => ({ key, title: segments.slice(index).join('/') }));
+    }),
+  ];
 }
 
 export function fileLinkKey(path: string, cwd: string | null, remoteProjectId: string | null) {
@@ -107,16 +111,22 @@ const pad = (value: number) => String(value).padStart(2, '0');
 export function sessionReferences(
   sessions: ChatSessionSummary[],
   currentId: string | null,
+  files: ChatReference[] = [],
 ): ChatReference[] {
   const others = sessions
     .filter((session) => session.id !== currentId)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const counts = new Map<string, number>();
   for (const { title } of others) counts.set(title, (counts.get(title) ?? 0) + 1);
+  const used = new Set(files.map(({ title }) => title));
   return others.map(({ id, title, createdAt }) => {
     const at = new Date(createdAt);
     const suffix = ` · ${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
-    return { key: id, title: counts.get(title)! > 1 ? `${title}${suffix}` : title, session: true };
+    const label = counts.get(title)! > 1 || used.has(title) ? `${title}${suffix}` : title;
+    let unique = label;
+    for (let number = 2; used.has(unique); number += 1) unique = `${label} (${number})`;
+    used.add(unique);
+    return { key: id, title: unique, session: true };
   });
 }
 

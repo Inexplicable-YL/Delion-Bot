@@ -63,6 +63,7 @@ import {
 import {
   openReferenceDirectory,
   openReferenceInVsCode,
+  pickReferenceFolder,
   readReferenceFile,
   referenceFileInfo,
   referenceFilePath,
@@ -168,6 +169,7 @@ export const chatModule = defineModule({
     move: withPi(({ id, projectId }) => moveSession(id, projectId)),
     archiveProject: withPi(archiveProjectSessions),
     export: (id) => exportSession(id, hostPorts().workspaceClient()),
+    pickReferenceFolder,
     uploadAttachments,
     stageUpload: async ({ sessionId, path }) => {
       const source = await sessionUploadPath(sessionId, path);
