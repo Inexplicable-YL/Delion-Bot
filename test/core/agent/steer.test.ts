@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { StoredLlmProvider } from '../../../src/core/agent/llm-config';
-import type { MockOpenAiServer, RecordedRequest } from './mock-openai-server';
+import { mockFrames, type MockOpenAiServer, type RecordedRequest } from './mock-openai-server';
 
 const root = mkdtempSync(join(tmpdir(), 'delion-steer-'));
 const state = vi.hoisted(() => ({
@@ -30,10 +30,15 @@ vi.mock('../../../src/core/agent/environment', () => ({
     }),
   }),
 }));
-import { newSession, openSession } from '../../../src/core/agent/session/commands';
+import {
+  newSession,
+  openSession,
+  runSessionCommand,
+} from '../../../src/core/agent/session/commands';
 import {
   askSession,
   cancelRun,
+  invalidateSessions,
   shutdownSessions,
   takeRestoredInput,
   withdrawQueued,
@@ -94,6 +99,65 @@ afterAll(async () => {
   await shutdownSessions(1000);
   await stopMockModel({ server, db: state.db }, root);
 });
+
+it('目标在普通回复后继续，模型确认完成后停止，重开会话仍可查看和清除', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const start = server.requests.length;
+  server.enqueue(reply('还要验证'));
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'done',
+        name: 'update_goal',
+        arguments: '{"status":"complete"}',
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue(reply('验证通过'));
+  const result = await runSessionCommand(id, 'goal', '验证报告');
+  expect(JSON.stringify(server.requests[start]?.body)).toContain('goal_objective');
+  expect(result.goal).toMatchObject({ status: 'complete', rounds: 2, objective: '验证报告' });
+  expect(userTurns(id).map(({ content }) => content)).toEqual(['验证报告']);
+  expect(server.requests).toHaveLength(start + 3);
+  invalidateSessions();
+  expect((await runSessionCommand(id, 'goal', '')).goal).toEqual(result.goal);
+  await runSessionCommand(id, 'goal', 'clear');
+  invalidateSessions();
+  expect(openSession(id).goal).toBeUndefined();
+}, 30_000);
+
+it('暂停中断当前目标，编辑不会触发请求，继续沿用已消耗轮次', async () => {
+  const id = (await newSession(null)).sessionId!;
+  server.enqueue(reply('running', 500));
+  const started = nextRequest();
+  const running = runSessionCommand(id, 'goal', '检查 A');
+  await started;
+  await runSessionCommand(id, 'goal', 'pause');
+  expect((await running).goal?.status).toBe('paused');
+  await expect(runSessionCommand(id, 'goal', '检查 B')).rejects.toThrow();
+  const edited = await runSessionCommand(id, 'goal', '编辑 检查 B');
+  expect(edited.goal).toMatchObject({ status: 'paused', objective: '检查 B', rounds: 1 });
+  server.enqueue(reply('未找到数据'));
+  server.enqueue(reply('再次确认缺少数据'));
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'blocked',
+        name: 'update_goal',
+        arguments: '{"status":"blocked","reason":"missing data"}',
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue(reply('缺少数据'));
+  const resumed = await runSessionCommand(id, 'goal', 'resume');
+  expect(resumed.goal).toMatchObject({ status: 'blocked', reason: 'missing data', rounds: 4 });
+}, 30_000);
 
 it('运行中发送的消息插进本轮：当前回复结束后送达模型，沿用本轮 turnId，附件到轮末才释放', async () => {
   const id = (await newSession(null)).sessionId!;

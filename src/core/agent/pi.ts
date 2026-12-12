@@ -190,6 +190,7 @@ export function isPiProjectSkill(path: string, cwd: string): boolean {
 }
 
 export interface OpenSessionInput {
+  goalPrompt?: () => string | undefined;
   cwd: string;
   file?: string;
   inMemory?: SessionManager;
@@ -580,7 +581,9 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       recovered = { id: compaction.id, sections };
     }
     const nested = permissions ? null : projectInstructionText(projectInstructions?.() ?? []);
+    const goal = input.goalPrompt?.();
     const sections = {
+      ...(goal && { goal }),
       ...(compaction && recovered?.id === compaction.id && recovered.sections),
       ...(!permissions && projectInstructions && { scoped_directory_instructions: nested || null }),
       ...(collaborationPrompt !== undefined && { collaboration_mode: collaborationPrompt }),

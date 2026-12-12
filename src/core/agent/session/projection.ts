@@ -26,6 +26,7 @@ import {
 } from './live';
 import { modelChoice, piLoaded, requirePiSync, row, sessionCwd, type ModelChoice } from './store';
 import { splitMeta } from './message-input';
+import { restoredGoal } from './goal';
 import { chatInputLabel } from '../../protocol/chat-input';
 export { encodeMeta, splitMeta } from './message-input';
 
@@ -361,12 +362,13 @@ export function projectAfterCompaction(id: string, branch: SessionEntry[], strea
   return { entryId: branch[boundary]!.id, messages: suffix };
 }
 
-function readMessages(id: string): ChatMessage[] {
+function readHistory(id: string): Pick<WorkspaceChat, 'messages' | 'goal'> {
   const file = row(id).file;
-  if (!existsSync(file) || !piLoaded()) return [];
+  if (!existsSync(file) || !piLoaded()) return { messages: [] };
   try {
     const { SessionManager } = requirePiSync();
-    return storedMessages(SessionManager.open(file));
+    const manager = SessionManager.open(file);
+    return { messages: storedMessages(manager), goal: restoredGoal(manager) };
   } catch (cause) {
     throw new Error(`无法读取会话记录：${file}`, { cause });
   }
@@ -473,16 +475,19 @@ export function snapshot(id: string): WorkspaceChat {
     ...modelView(choice),
     contextUsage: usageOf(entry),
     revision: publishedRevisions.get(id) ?? 0,
-    messages: entry
-      ? entry.run
-        ? projectLiveMessages(
-            id,
-            entry.session.messages,
-            liveSteps.get(id),
-            thinkingTimes(entry.session.sessionManager, liveThinking.get(id)),
-          )
-        : storedMessages(entry.session.sessionManager)
-      : readMessages(id),
+    ...(entry
+      ? {
+          goal: entry.goal,
+          messages: entry.run
+            ? projectLiveMessages(
+                id,
+                entry.session.messages,
+                liveSteps.get(id),
+                thinkingTimes(entry.session.sessionManager, liveThinking.get(id)),
+              )
+            : storedMessages(entry.session.sessionManager),
+        }
+      : readHistory(id)),
     running: Boolean(entry?.run),
     activeTool: entry?.run?.tool,
     ...(entry?.run?.retry && { retry: entry.run.retry }),

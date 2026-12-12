@@ -5,6 +5,7 @@ import type {
   AgentToolResult,
   ChatAskInput,
   ContextUsageView,
+  SessionGoal,
   WorkspaceChat,
 } from '../../protocol/agent';
 import type { TaskNotice } from '../tasks';
@@ -12,6 +13,8 @@ import { requirePiSync, row } from './store';
 import { sessionTurnRecords, type TurnRecord } from './turns';
 
 export interface Live {
+  goal?: SessionGoal;
+  goalStartRound?: number;
   session: AgentSession;
   cwd: string;
   providerId: string;

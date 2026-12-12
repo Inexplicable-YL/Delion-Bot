@@ -708,7 +708,8 @@
                     "compact",
                     "reload",
                     "name",
-                    "plan"
+                    "plan",
+                    "goal"
                   ]
                 },
                 "args": {
@@ -1409,6 +1410,43 @@
                     }
                   ]
                 },
+                "goal": {
+                  "type": "object",
+                  "properties": {
+                    "objective": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "active",
+                        "paused",
+                        "blocked",
+                        "complete"
+                      ]
+                    },
+                    "rounds": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "maxRounds": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "objective",
+                    "status",
+                    "rounds",
+                    "maxRounds"
+                  ]
+                },
                 "running": {
                   "type": "boolean"
                 },
@@ -1729,6 +1767,43 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "goal": {
+          "type": "object",
+          "properties": {
+            "objective": {
+              "type": "string",
+              "minLength": 1
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "active",
+                "paused",
+                "blocked",
+                "complete"
+              ]
+            },
+            "rounds": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "maxRounds": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "objective",
+            "status",
+            "rounds",
+            "maxRounds"
           ]
         },
         "running": {

@@ -10,6 +10,7 @@ import {
   ClipboardDocumentListIcon,
   DocumentTextIcon as FileText,
   EnvelopeIcon,
+  FlagIcon,
   FolderIcon,
   FolderOpenIcon,
   GlobeAltIcon as Globe,
@@ -105,6 +106,7 @@ const sessionCommandIcons: Record<SessionCommandName, typeof CommandLineIcon> = 
   new: PlusIcon,
   fork: ShareIcon,
   connector: PuzzlePieceIcon,
+  goal: FlagIcon,
   plan: ClipboardDocumentListIcon,
   compact: ArrowsPointingInIcon,
   autocompact: ArrowPathRoundedSquareIcon,
@@ -731,7 +733,10 @@ export function ChatComposer({
 
   const command = sidechat ? null : parseSessionCommand(value);
   const sendsWithoutModel =
-    command?.name === 'new' || command?.name === 'fork' || command?.name === 'connector';
+    command?.name === 'new' ||
+    command?.name === 'fork' ||
+    command?.name === 'connector' ||
+    (command?.name === 'goal' && !command.args);
   const sendable =
     (sendsWithoutModel || (configured && !modelUnavailable)) && !projectSwitching && canSend;
   const stoppable = busy && (sidechat || !canSend);

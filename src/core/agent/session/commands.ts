@@ -19,6 +19,7 @@ import { commandOutputDirectory } from '../sandbox/command-output';
 import { closeSidechat, sidechatBusy } from '../sidechat';
 import { stopSessionTasks } from '../tasks';
 import { live, sessionBranch, type Live } from './live';
+import { changeGoal } from './goal';
 import { cancelFullAccessRequest, setSessionPermissionMode } from './permissions';
 import { COMPACTION_DETAILS, entryTurnId, publish, snapshot } from './projection';
 import { askSession, disposeLive, ensureLive, sessionOpening, stopArchivedRun } from './run';
@@ -274,7 +275,7 @@ async function permissionReply(id: string, args: string) {
 
 export async function runLocalSessionCommand(
   id: string,
-  name: MainSessionCommand | 'autocompact' | 'permission',
+  name: Exclude<MainSessionCommand, 'goal'> | 'autocompact' | 'permission',
   args: string,
 ) {
   if (row(id).parent_id) throw new Error('子 Agent 的会话只读');
@@ -325,11 +326,36 @@ export async function runSessionCommand(
   name: MainSessionCommand,
   args: string,
 ): Promise<WorkspaceChat> {
-  row(id);
+  const meta = row(id);
   const busy = (entry: Live | undefined) => {
     if (entry?.run) throw new Error('请等待当前回答完成');
     if (entry?.session.isCompacting) throw new Error('正在压缩上下文，请稍候');
   };
+  if (name === 'goal') {
+    if (meta.parent_id) throw new Error('子 Agent 的会话只读');
+    if (!args.trim()) return snapshot(id);
+    const entry = await ensureLive(id);
+    const text = changeGoal(entry, args.trim());
+    publish(id);
+    if (text) {
+      try {
+        return await askSession(id, {
+          text,
+          attachments: [],
+          context: [],
+          sessions: [],
+          comments: [],
+        });
+      } catch (error) {
+        if (entry.goal?.status === 'active') {
+          changeGoal(entry, 'pause');
+          publish(id);
+        }
+        throw error;
+      }
+    }
+    return snapshot(id);
+  }
   if (name === 'plan') {
     busy(live.get(id));
     await setSessionPermissionMode(id, args.trim() === 'off' ? 'auto-approval' : 'plan');

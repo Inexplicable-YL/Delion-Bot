@@ -477,6 +477,33 @@ describe('会话命令', () => {
     );
   };
 
+  it('运行时可以用目标指令暂停，状态栏操作保留输入框草稿', async () => {
+    const goal = { objective: '校对', rounds: 1, maxRounds: 256 };
+    const runCommand = vi.fn(async () => ({
+      ...emptyChat('first'),
+      goal: { ...goal, status: 'paused' },
+    }));
+    api['agent:run-command'] = runCommand;
+    useSessions.getState().putChat('first', {
+      ...emptyChat('first'),
+      running: true,
+      goal: { ...goal, status: 'active' },
+    });
+    await act(async () => root.render(<Session />));
+    await sendText('/目标 暂停');
+    expect(runCommand).toHaveBeenCalledWith({ sessionId: 'first', name: 'goal', args: 'pause' });
+    await act(async () => useChatDrafts.getState().update('first', { prompt: '下一条' }));
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[aria-label="清除目标"]')!.click(),
+    );
+    expect(runCommand).toHaveBeenLastCalledWith({
+      sessionId: 'first',
+      name: 'goal',
+      args: 'clear',
+    });
+    expect(useChatDrafts.getState().drafts.first?.prompt).toBe('下一条');
+  });
+
   it('/name 走命令通道、不发给模型，改完重读会话列表让标题生效', async () => {
     const runCommand = vi.fn(async () => [
       { input: '/name 课程周报', reply: '已将对话重命名为「课程周报」。', sentAt: 1, repliedAt: 2 },

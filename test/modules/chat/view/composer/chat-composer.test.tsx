@@ -348,8 +348,8 @@ it('新对话在内置指令后列出自定义指令，选中后填入提示词'
   const options = [
     ...document.querySelectorAll<HTMLElement>('[aria-label="命令"] [role="option"]'),
   ];
-  expect(options).toHaveLength(4);
-  for (const [index, name] of ['连接器管理', '计划', '自动压缩', '摘要'].entries())
+  expect(options).toHaveLength(5);
+  for (const [index, name] of ['连接器管理', '目标', '计划', '自动压缩', '摘要'].entries())
     expect(options[index]?.textContent).toContain(name);
 
   act(() => options.at(-1)!.click());

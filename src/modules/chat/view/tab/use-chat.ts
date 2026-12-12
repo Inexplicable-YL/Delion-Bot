@@ -40,6 +40,13 @@ import { errorMessage } from '../../../../core/protocol/contract';
 
 export type { ChatReference };
 
+export const goalStatus = {
+  active: '进行中',
+  paused: '已暂停',
+  blocked: '受阻',
+  complete: '已完成',
+};
+
 export function canSendInput(
   text: string,
   direct: boolean,
@@ -169,7 +176,9 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
     const hasImages = hasChatImages(text);
     const command = parseSessionCommand(hasImages ? stripChatImageTokens(text) : text);
     if (command) {
-      if (busy) setError('运行中不能执行命令，请等待当前回答完成');
+      if (busy && command.name !== 'goal') setError('运行中不能执行命令，请等待当前回答完成');
+      else if (command.name === 'goal' && tokens?.length)
+        setError('目标请使用纯文本，技能或连接器可在会话中另行发送');
       else if (hasImages) setError('命令不能附带图片，请先移除图片');
       else if (comments.length) setError('命令不能附带评论，请先移除评论');
       else await runCommand(command.name, command.args, draft, references);
@@ -245,6 +254,44 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
     }
   };
 
+  const runGoal = async (args: string, draft?: typeof emptyDraft) => {
+    setError(null);
+    if (draft) clearDraft(sessionId);
+    setPending((count) => count + 1);
+    try {
+      if (
+        (args === 'pause' || args === 'clear') &&
+        storedChat?.goal?.status === 'active' &&
+        storedChat.queued?.length
+      )
+        restoreQueued(sessionId, await agentClient['withdraw-queued']({ sessionId }));
+      const result = await agentClient['run-command']({ sessionId, name: 'goal', args });
+      useSessions.getState().putChat(sessionId, result);
+      if (!args && isSessionViewed(sessionId)) {
+        const goal = result.goal;
+        showToast(
+          goal
+            ? {
+                variant: 'neutral',
+                title: `目标${goalStatus[goal.status]} · ${goal.rounds}/${goal.maxRounds} 轮`,
+                description: goal.objective,
+              }
+            : {
+                variant: 'neutral',
+                title: '当前会话没有目标',
+                description: '输入 /目标 和想要完成的任务，Agent 会持续推进并验证结果。',
+              },
+        );
+      }
+    } catch (cause) {
+      setError(errorMessage(cause));
+      if (draft && !useChatDrafts.getState().drafts[sessionId]?.prompt)
+        updateDraft(sessionId, draft);
+    } finally {
+      setPending((count) => Math.max(0, count - 1));
+    }
+  };
+
   const runCommand = async (
     name: SessionCommandName,
     args: string,
@@ -258,6 +305,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       setError('命令不能附带文件，请先移除附件');
       return;
     }
+    if (name === 'goal') return runGoal(args, draft);
     setError(null);
     if (name === 'new' || name === 'connector' || name === 'fork') {
       if (args) {
@@ -518,6 +566,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       error,
       clearError: () => setError(null),
       send,
+      runGoal,
       stop,
       withdrawQueued,
       stopTask,

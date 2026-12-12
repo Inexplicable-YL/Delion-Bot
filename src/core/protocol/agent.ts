@@ -155,11 +155,21 @@ export const chatMessageSchema = z.object({
 export const permissionModeSchema = z.enum(['approval', 'plan', 'auto-approval', 'full']);
 export type PermissionMode = z.infer<typeof permissionModeSchema>;
 
+export const sessionGoalSchema = z.object({
+  objective: z.string().min(1),
+  status: z.enum(['active', 'paused', 'blocked', 'complete']),
+  rounds: z.number().int().positive(),
+  maxRounds: z.number().int().positive(),
+  reason: z.string().optional(),
+});
+export type SessionGoal = z.infer<typeof sessionGoalSchema>;
+
 export const workspaceChatSchema = z.object({
   sessionId: z.string().nullable(),
   projectId: z.string().nullable(),
   cwd: z.string().nullable(),
   permissionMode: permissionModeSchema.nullable().optional(),
+  goal: sessionGoalSchema.optional(),
   running: z.boolean().optional(),
   activeTool: z.string().optional(),
   retry: z
@@ -298,6 +308,22 @@ export const SESSION_COMMANDS = [
   { name: 'fork', label: '创建对话分支', description: '从最近一条回复创建分支' },
   { name: 'connector', label: '连接器管理', description: '打开连接器页面', showInNewSession: true },
   {
+    name: 'goal',
+    label: '目标',
+    description: '设定目标，让 Agent 持续推进并验证结果',
+    showInNewSession: true,
+    argument: {
+      choices: [
+        { value: 'pause', label: '暂停' },
+        { value: 'resume', label: '继续' },
+        { value: 'edit', label: '编辑' },
+        { value: 'clear', label: '清除' },
+      ],
+      placeholder: '目标描述',
+      optional: true,
+    },
+  },
+  {
     name: 'plan',
     label: '计划',
     description: '进入或退出计划模式',
@@ -343,7 +369,7 @@ export const SESSION_COMMANDS = [
 
 export type SessionCommandName = (typeof SESSION_COMMANDS)[number]['name'];
 
-export type MainSessionCommand = 'compact' | 'reload' | 'name' | 'plan';
+export type MainSessionCommand = 'compact' | 'reload' | 'name' | 'plan' | 'goal';
 
 export function findSessionCommand(name: string) {
   return SESSION_COMMANDS.find((command) => command.name === name || command.label === name);
@@ -431,7 +457,7 @@ export const agentContract = defineContract(
     'run-command': {
       input: z.object({
         sessionId,
-        name: z.enum(['compact', 'reload', 'name', 'plan']),
+        name: z.enum(['compact', 'reload', 'name', 'plan', 'goal']),
         args: z.string().max(2000),
       }),
       output: workspaceChatSchema,

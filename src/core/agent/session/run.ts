@@ -83,6 +83,8 @@ import { addPendingInput, pendingInputIds, removePendingInput, takePendingInputs
 import { repairDanglingToolResults } from './repair';
 import { beginTurn, interruptRunningTurns, settleTurn } from './turns';
 import { recordTaskCompletion } from './task-history';
+import { goalTools, restoredGoal, saveGoal } from './goal';
+import { goalPrompt } from './goal-prompt';
 
 const openingSessions = new Map<string, Promise<Live>>();
 
@@ -152,6 +154,7 @@ async function openLive(id: string): Promise<Live> {
         ...gatedTools(permissionGates.subagent[mode], task, id, '启动子 Agent'),
         askUserTool,
         review.tool,
+        ...goalTools(id),
       );
     }
     return tools;
@@ -162,6 +165,10 @@ async function openLive(id: string): Promise<Live> {
     file: existsSync(meta.file) ? meta.file : undefined,
     selection,
     ...options,
+    goalPrompt: () => {
+      const goal = live.get(id)?.goal;
+      return goal?.status === 'active' ? goalPrompt(goal) : undefined;
+    },
     customTools: [...options.customTools, ...extraTools(permissions?.mode ?? plan.mode)],
     ...(permissions && {
       permissions: {
@@ -197,6 +204,7 @@ async function openLive(id: string): Promise<Live> {
   if (session.sessionFile && session.sessionFile !== meta.file)
     storeSessionFile(id, session.sessionFile);
   const entry: Live = {
+    goal: restoredGoal(session.sessionManager),
     session,
     cwd,
     providerId: selection.provider.id,
@@ -208,7 +216,39 @@ async function openLive(id: string): Promise<Live> {
     for (const notice of notices)
       await session.sendCustomMessage(noticeMessage(notice), { triggerTurn: false });
     const decision = (await finishTurn?.(context, signal)) ?? undefined;
-    return decision?.action === 'end' || !notices.length ? decision : { action: 'continue' };
+    if (decision?.action === 'end') return decision;
+    if (notices.length) return { action: 'continue' };
+    const goal = entry.goal;
+    if (
+      goal?.status !== 'active' ||
+      !entry.run ||
+      entry.run.cancelled ||
+      signal?.aborted ||
+      decision ||
+      context.toolResults.length ||
+      context.message.stopReason !== 'stop' ||
+      session.agent.peekQueuedMessages().length
+    )
+      return decision;
+    if (goal.rounds >= goal.maxRounds) {
+      saveGoal(entry, {
+        ...goal,
+        status: 'blocked',
+        reason: '已达轮次上限，请清除后重新设置目标。',
+      });
+      return;
+    }
+    saveGoal(entry, { ...goal, rounds: goal.rounds + 1 });
+    await session.sendCustomMessage(
+      {
+        customType: 'delion-goal-round',
+        content:
+          'Continue working toward the active goal. Check progress against the full objective.',
+        display: false,
+      },
+      { deliverAs: 'followUp' },
+    );
+    publish(id);
   };
   entry.unsubscribe = session.subscribe((event) => onEvent(id, entry, event));
   live.set(id, entry);
@@ -640,6 +680,7 @@ export async function askSession(
     else entry.session.sessionManager.resetLeaf();
     entry.session.agent.state.messages =
       entry.session.sessionManager.buildSessionContext().messages;
+    entry.goal = restoredGoal(entry.session.sessionManager);
   }
   if (
     !input.replaceLastUser &&
@@ -791,6 +832,8 @@ async function runTurn(
       failure,
     );
     run.finishing = true;
+    if (entry.goal?.status === 'active' && (!awaitingAnswer || run.cancelled))
+      saveGoal(entry, { ...entry.goal, status: 'paused' });
     let changesError: string | undefined;
     try {
       await run.captured;

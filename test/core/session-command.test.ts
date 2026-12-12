@@ -20,11 +20,14 @@ it('maps Chinese command names and choices to the existing session actions', () 
     ['新建会话', 'new'],
     ['创建对话分支', 'fork'],
     ['连接器管理', 'connector'],
+    ['目标', 'goal'],
   ]) {
     expect(parseSessionCommand(`/${label}`)).toEqual({ name, args: '' });
     expect(parseSessionCommand(`/${name}`)).toEqual({ name, args: '' });
   }
   expect(parseSessionCommand('/plan 关闭')).toEqual({ name: 'plan', args: 'off' });
+  expect(parseSessionCommand('/目标 继续')).toEqual({ name: 'goal', args: 'resume' });
+  expect(parseSessionCommand('/目标 继续整理文件')).toEqual({ name: 'goal', args: '继续整理文件' });
   expect(parseSessionCommand('/自动压缩 默认')).toEqual({ name: 'autocompact', args: 'auto' });
   expect(parseSessionCommand('/旁问 这个函数做什么？')).toEqual({
     name: 'btw',

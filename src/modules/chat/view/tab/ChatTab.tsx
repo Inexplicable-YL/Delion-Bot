@@ -24,6 +24,7 @@ import {
   DropdownMenuTrigger,
 } from '../../../../ui/DropdownMenu';
 import { ChatComposer } from '../composer/ChatComposer';
+import { GoalBar } from '../composer/GoalBar';
 import { addChatReferenceFolder, useChatDrafts } from '../composer/drafts';
 import { ChatPermissionRequest } from '../permission/ChatPermissionRequest';
 import { AskCard } from '../../../../ui/agent/AskCard';
@@ -181,6 +182,14 @@ function ChatComposerArea({
       showToast({ variant: 'error', title: '切换项目失败', description: errorMessage(cause) }),
   });
   const ask = chat && !chatState.busy ? pendingAsk(chat.messages) : null;
+  const goalBar = chat?.goal && chat.goal.status !== 'complete' && (
+    <GoalBar
+      key={chat.goal.objective}
+      goal={chat.goal}
+      busy={chatState.busy}
+      onCommand={chatState.runGoal}
+    />
+  );
   if (request && request.kind !== 'full')
     return (
       <div className="mx-auto w-full max-w-reading shrink-0">
@@ -195,6 +204,7 @@ function ChatComposerArea({
   if (ask)
     return (
       <div className="mx-auto w-full max-w-reading shrink-0">
+        {goalBar}
         <AskCard
           floating={embedded}
           groups={ask.groups}
@@ -208,6 +218,7 @@ function ChatComposerArea({
       {request && (
         <ChatPermissionRequest key={request.id} request={request} sessionId={sessionId} />
       )}
+      {goalBar}
       <ChatComposer
         hero={hero}
         newSession={newSession}
