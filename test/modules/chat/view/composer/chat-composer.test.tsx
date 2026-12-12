@@ -228,7 +228,9 @@ it('悬浮聊天在单行合并权限和思考强度，换行恢复独立入口'
   await act(async () => modelAndEffort!.click());
   expect(document.querySelector('button[aria-label="选择模型"]')).not.toBeNull();
   const slider = document.querySelector('[role="slider"][aria-label="思考强度"]')!;
-  act(() => slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })));
+  await act(async () => {
+    slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+  });
   expect(onEffortSelect).toHaveBeenCalledWith('high');
 
   typeText('第一行\n第二行');

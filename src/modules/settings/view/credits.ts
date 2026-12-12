@@ -1,4 +1,6 @@
-import authorAvatar from '../../../../assets/credits/changyo/avatar.jpg';
+import kotodamaAvatar from '../../../../assets/credits/kotodama/avatar.jpeg';
+import changyoAvatar from '../../../../assets/credits/changyo/avatar.jpg';
+import willisAvatar from '../../../../assets/credits/willis/avatar.jpeg';
 import icebeerAvatar from '../../../../assets/credits/icebeer/avatar.jpg';
 import aizyeeeAvatar from '../../../../assets/credits/aizyeee/avatar.png';
 import aaalpsssAvatar from '../../../../assets/credits/aaalpsss/avatar.png';
@@ -34,15 +36,33 @@ export interface CreditSection {
 
 export const creditSections: CreditSection[] = [
   {
-    title: 'Original Author',
+    title: 'Author',
     people: [
       {
+        name: 'Kotodama',
+        avatar: kotodamaAvatar,
+        links: [
+          { kind: 'github', url: 'https://github.com/Inexplicable-YL' },
+          { kind: 'bilibili', url: 'https://space.bilibili.com/99325557' },
+        ],
+      },
+      {
         name: 'ChangYo',
-        avatar: authorAvatar,
+        avatar: changyoAvatar,
         links: [
           { kind: 'github', url: 'https://github.com/Chang-Yo' },
           { kind: 'blog', url: 'https://changyo.pages.dev' },
         ],
+      },
+    ],
+  },
+  {
+    title: 'Contributors',
+    people: [
+      {
+        name: 'Willis',
+        avatar: willisAvatar,
+        links: [{ kind: 'github', url: 'https://github.com/WillisChen1031' }],
       },
     ],
   },

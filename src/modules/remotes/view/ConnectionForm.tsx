@@ -111,7 +111,7 @@ export function ConnectionForm({
   return (
     <form className="grid gap-4" onSubmit={(event) => void submit(event)}>
       <button
-        className="flex w-fit items-center gap-1.5 text-ui-headline text-ink-2 transition-colors duration-base hover:text-ink"
+        className="flex w-fit items-center gap-1.5 text-ui-body text-ink-2 transition-colors duration-base hover:text-ink"
         onClick={onBack}
         type="button"
       >

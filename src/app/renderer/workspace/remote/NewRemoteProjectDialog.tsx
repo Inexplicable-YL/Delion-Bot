@@ -279,7 +279,7 @@ function NewRemoteProjectPanel({
             服务器
             <div className="flex items-center gap-2">
               <Select onValueChange={chooseValue} value={connectionId ?? ''}>
-                <SelectTrigger aria-label="服务器" className="w-full flex-1">
+                <SelectTrigger aria-label="服务器" className="w-full flex-1 text-ui-body">
                   <SelectValue placeholder="选择服务器" />
                 </SelectTrigger>
                 <SelectContent>

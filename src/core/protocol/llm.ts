@@ -1,6 +1,24 @@
 import { z } from 'zod';
 import { defineContract } from './contract';
 
+export const customApiSchema = z.enum([
+  'openai-completions',
+  'openai-responses',
+  'anthropic-messages',
+  'google-generative-ai',
+]);
+export type CustomApi = z.infer<typeof customApiSchema>;
+
+export const customApiOptions = {
+  'openai-completions': {
+    label: 'OpenAI Chat Completions',
+    placeholder: 'https://api.example.com/v1',
+  },
+  'openai-responses': { label: 'OpenAI Responses', placeholder: 'https://api.example.com/v1' },
+  'anthropic-messages': { label: 'Anthropic Messages', placeholder: 'https://api.example.com' },
+  'google-generative-ai': { label: 'Gemini API', placeholder: 'https://api.example.com/v1beta' },
+} satisfies Record<CustomApi, { label: string; placeholder: string }>;
+
 export interface LlmModelSettings {
   contextWindow?: number;
   maxOutputTokens?: number;
@@ -10,6 +28,7 @@ export interface LlmModelSettings {
 }
 
 export interface LlmProviderView {
+  api?: CustomApi;
   id: string;
   name: string;
   baseUrl: string;
@@ -20,6 +39,7 @@ export interface LlmProviderView {
 }
 
 export interface LlmSaveInput {
+  api?: CustomApi;
   id?: string;
   name: string;
   baseUrl?: string;
@@ -30,6 +50,7 @@ export interface LlmSaveInput {
 }
 
 export interface LlmVerifyInput {
+  api?: CustomApi;
   id?: string;
   baseUrl: string;
   apiKey?: string;
@@ -69,6 +90,7 @@ export const llmContract = defineContract('llm', {
   verify: {
     input: z.object({
       id: providerId.optional(),
+      api: customApiSchema.optional(),
       baseUrl: z.string(),
       apiKey: z.string().optional(),
     }),
@@ -77,6 +99,7 @@ export const llmContract = defineContract('llm', {
   verifyModel: {
     input: z.custom<{
       id?: string;
+      api?: CustomApi;
       piProvider?: string | null;
       baseUrl?: string;
       apiKey?: string;

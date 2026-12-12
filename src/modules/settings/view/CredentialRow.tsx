@@ -28,7 +28,7 @@ export function CredentialRow({
           <Icon className="size-4 text-ink-2" strokeWidth={1.8} />
         </span>
         <div className="grid min-w-0 gap-0.5">
-          <strong className="text-ui-body">{name}</strong>
+          <span className="text-ui-body">{name}</span>
           {description && (
             <span className="truncate text-ui-subhead text-ink-2" title={description}>
               {description}

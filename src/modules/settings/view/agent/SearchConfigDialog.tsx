@@ -118,7 +118,7 @@ export function SearchConfigDialog({ onClose }: { onClose: () => void }) {
                   key={entry.id}
                 >
                   <div className="min-w-0 flex-1 grid gap-0.5">
-                    <span className="truncate text-ui-headline">{entry.name}</span>
+                    <span className="truncate text-ui-body">{entry.name}</span>
                     <span className="text-ui-subhead text-ink-2">
                       {webSearchProviderLabels[entry.provider]}
                       {entry.provider === 'deepseek' ? ' · 按次计费' : ''}
@@ -400,7 +400,10 @@ function EntryForm({
             </Field>
             {keySources && keySources.length > 1 ? (
               <Select value={sourceId} onValueChange={(value) => void importKey(value)}>
-                <SelectTrigger aria-label="选择要导入密钥的 DeepSeek 供应商" className="w-full">
+                <SelectTrigger
+                  aria-label="选择要导入密钥的 DeepSeek 供应商"
+                  className="w-full text-ui-body"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -427,7 +430,7 @@ function EntryForm({
             )}
             <div className="flex items-start justify-between gap-3 rounded-card border p-3">
               <div className="grid gap-0.5">
-                <span className="text-ui-headline">网页读取也使用 DeepSeek</span>
+                <span className="text-ui-body">网页读取也使用 DeepSeek</span>
                 <span className="text-ui-subhead text-ink-2">
                   web_fetch 改走官方接口，取不到正文或 PDF 时回退本地抓取；同样按次计费。
                 </span>

@@ -1,10 +1,11 @@
-import type { LlmModelSettings } from '../protocol/llm';
+import { customApiSchema, type CustomApi, type LlmModelSettings } from '../protocol/llm';
 import { hostPorts } from '../ports';
 
 export interface StoredLlmProvider {
   id: string;
   name: string;
   baseUrl: string;
+  api?: CustomApi;
   apiKey: string;
   models: string[];
   modelConfigs?: Record<string, LlmModelSettings>;
@@ -23,6 +24,7 @@ function validProvider(value: unknown): value is StoredLlmProvider {
     typeof provider.id === 'string' &&
     typeof provider.name === 'string' &&
     typeof provider.baseUrl === 'string' &&
+    (provider.api === undefined || customApiSchema.safeParse(provider.api).success) &&
     typeof provider.apiKey === 'string' &&
     Array.isArray(provider.models) &&
     provider.models.every((model) => typeof model === 'string') &&

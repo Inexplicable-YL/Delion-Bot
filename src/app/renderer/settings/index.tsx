@@ -19,7 +19,6 @@ export function SettingsPage(props: {
   zoom: ZoomPreference;
 }) {
   const section = useNavigationStore((state) => state.settingsSection);
-  const requestChatRestore = useNavigationStore((state) => state.requestChatRestore);
   const openProject = useNavigationStore((state) => state.openProject);
   const openSettings = useNavigationStore((state) => state.openSettings);
 
@@ -32,7 +31,7 @@ export function SettingsPage(props: {
       shellSections={{
         shortcuts: <ShortcutsSection />,
         workspace: <WorkspaceSection />,
-        archived: <ArchivedSection onOpenArchived={requestChatRestore} />,
+        archived: <ArchivedSection />,
         remotes: (
           <RemoteSection
             NewProjectDialog={NewRemoteProjectDialog}

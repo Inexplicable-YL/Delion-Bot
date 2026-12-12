@@ -58,8 +58,8 @@ export function WorkspaceSection() {
     <div className="grid gap-10">
       <SectionHeader title="工作区" />
       <SettingsGroup>
-        <SettingRow settingId="work-directory" title="工作目录">
-          <div className="flex items-center justify-end gap-3">
+        <SettingRow inline settingId="work-directory" title="工作目录">
+          <div className="flex w-full min-w-0 items-center justify-end gap-3">
             <span className="truncate text-ui-subhead text-ink-2" title={directory || undefined}>
               {directory || '未选择'}
             </span>

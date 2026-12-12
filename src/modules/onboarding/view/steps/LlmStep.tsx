@@ -14,7 +14,13 @@ import { StepButton, StepSelect, type StepButtonState } from '../StepControls';
 import { StepGuide } from '../StepGuide';
 import { StepModelImportDialog } from './StepModelImport';
 import { capModels } from './model-import';
-import type { LlmCatalogProvider, LlmVerifyResult } from '../../../../core/protocol/llm';
+import {
+  customApiOptions,
+  customApiSchema,
+  type CustomApi,
+  type LlmCatalogProvider,
+  type LlmVerifyResult,
+} from '../../../../core/protocol/llm';
 import { ErrorText } from '../../../../ui/Alert';
 import { Spinner } from '../../../../ui/Spinner';
 import { IconButton } from '../../../../ui/IconButton';
@@ -29,6 +35,7 @@ const CUSTOM = 'custom';
 export function LlmStep({ onDone }: { onDone: () => void }) {
   const [vendorChoice, setVendorChoice] = useState<string | null>(null);
   const [name, setName] = useState('');
+  const [api, setApi] = useState<CustomApi>('openai-completions');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [showKey, setShowKey] = useState(false);
@@ -84,15 +91,15 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
     setVerifyResult(null);
     setImportNotice(null);
     const check = async () => {
-      setVerifyResult(
-        vendor
-          ? await llmClient.verifyModel({
-              piProvider: vendor.id,
-              apiKey: apiKey || undefined,
-              model: selected,
-            })
-          : await llmClient.verify({ baseUrl: baseUrl.trim(), apiKey: apiKey || undefined }),
-      );
+      const result = vendor
+        ? await llmClient.verifyModel({
+            piProvider: vendor.id,
+            apiKey: apiKey || undefined,
+            model: selected,
+          })
+        : await llmClient.verify({ api, baseUrl: baseUrl.trim(), apiKey: apiKey || undefined });
+      setVerifyResult(result);
+      if (result.baseUrl) setBaseUrl(result.baseUrl);
     };
     try {
       await check();
@@ -123,6 +130,7 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
         }
       : {
           name: name.trim(),
+          api,
           baseUrl: baseUrl.trim(),
           apiKey: apiKey || undefined,
           models: [selected, ...models.filter((item) => item !== selected)],
@@ -148,7 +156,7 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
       <header className="grid gap-2">
         <h2 className="text-ui-large-title">配置模型服务</h2>
         <p className="text-ui-body text-ink-2">
-          选择 Pi 内置的厂商，或自定义 OpenAI 兼容端点，密钥加密保存于本机。
+          选择 Pi 内置的厂商，或自定义模型服务，密钥加密保存于本机。
         </p>
       </header>
       <StepGuide
@@ -170,7 +178,7 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
                       {item.name}
                     </SelectItem>
                   ))}
-                  <SelectItem value={CUSTOM}>自定义（OpenAI 兼容）</SelectItem>
+                  <SelectItem value={CUSTOM}>自定义</SelectItem>
                 </StepSelect>
                 <Collapse open={custom}>
                   <div className="grid gap-4 pt-4">
@@ -185,13 +193,29 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
                         value={name}
                       />
                     </label>
+                    <StepSelect
+                      label="API 协议"
+                      value={api}
+                      disabled={verifyBusy}
+                      onValueChange={(value) => {
+                        setApi(customApiSchema.parse(value));
+                        setVerifyResult(null);
+                        setImportNotice(null);
+                      }}
+                    >
+                      {customApiSchema.options.map((value) => (
+                        <SelectItem key={value} value={value}>
+                          {customApiOptions[value].label}
+                        </SelectItem>
+                      ))}
+                    </StepSelect>
                     <label className="grid gap-2">
                       <span className="text-ui-headline text-ink-2">API 地址</span>
                       <Input
                         size="lg"
                         autoComplete="off"
                         onChange={(event) => setBaseUrl(event.target.value)}
-                        placeholder="https://api.example.com/v1"
+                        placeholder={customApiOptions[api].placeholder}
                         required
                         value={baseUrl}
                       />

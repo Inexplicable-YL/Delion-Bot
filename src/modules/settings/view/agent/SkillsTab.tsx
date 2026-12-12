@@ -231,7 +231,7 @@ export function SkillsTab() {
                     {builtinSkillIcon(skill, 'size-4') ?? skill.name.charAt(0)}
                   </span>
                   <div className="grid min-w-0 gap-0.5">
-                    <strong className="truncate text-ui-body">{skill.name}</strong>
+                    <span className="truncate text-ui-body">{skill.name}</span>
                     <span className="truncate text-ui-subhead text-ink-2" title={skill.description}>
                       {skill.description || '（无描述）'}
                     </span>
