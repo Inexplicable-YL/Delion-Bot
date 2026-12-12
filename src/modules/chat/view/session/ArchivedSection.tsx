@@ -155,9 +155,6 @@ export function ArchivedSection() {
                 全部删除
               </Button>
             </div>
-            <p className="text-ui-subhead text-ink-2">
-              恢复后重新出现在历史列表；永久删除无法撤销。共 {sessions?.length ?? 0} 条。
-            </p>
             {confirm?.kind === 'all' && (
               <Callout
                 action={
