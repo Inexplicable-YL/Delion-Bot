@@ -40,6 +40,20 @@
       backdrop-filter: url('#sidebar-lens') var(--glass-filter);
       box-shadow: var(--wallpaper-rim), var(--shadow-hairline), var(--shadow-elev-2);
     }
+    :root[data-wallpaper]
+      :is(#main-nav, .settings-sidebar, .workbench-explorer, #library-sidebar)
+      :is(
+        .bg-selected,
+        [aria-current='page']:not(.bg-selected *),
+        [data-slot='segmented-indicator']
+      ),
+    :root[data-wallpaper] .workbench-explorer [role='treeitem'][aria-selected='true']::before {
+      background:
+        linear-gradient(135deg, var(--glass-clear), transparent 70%),
+        color-mix(in srgb, var(--ink) 8%, transparent);
+      backdrop-filter: var(--wallpaper-filter);
+      box-shadow: var(--wallpaper-rim), var(--shadow-hairline);
+    }
   }
 }
 :root[data-wallpaper] .app-content .bg-page.flex-1,
@@ -66,17 +80,32 @@
   background-color: var(--wallpaper-panel);
   backdrop-filter: blur(var(--toolbar-scroll-blur));
 }
-:root[data-wallpaper] [data-assistant-body] {
+:root[data-wallpaper] [data-file-pane] {
+  --workbench-surface: transparent;
+}
+:root[data-wallpaper] [data-file-pane] .cm-scroller:has(> .cm-gutters) > .cm-content {
+  clip-path: inset(0 0 0 var(--code-scroll-left, 0px));
+}
+:root[data-wallpaper] [data-assistant-bubble]:has(> :not(:empty)) {
   --syntax-bg: var(--field);
+  display: block;
+  margin-bottom: calc(3 * var(--spacing));
   padding: calc(3 * var(--spacing)) calc(4 * var(--spacing));
   border-radius: var(--radius-card);
 }
-:root[data-wallpaper] :is([data-user-bubble], [data-assistant-body], [data-turn-changes]) {
+:root[data-wallpaper] [data-assistant-body]:last-child {
+  margin-bottom: 0;
+}
+:root[data-wallpaper]
+  :is([data-user-bubble], [data-assistant-bubble], [data-turn-changes], [data-file-pane]) {
   background-color: var(--wallpaper-reply);
   backdrop-filter: var(--wallpaper-filter);
 }
-:root[data-wallpaper] :is([data-assistant-body], [data-turn-changes]) {
+:root[data-wallpaper] :is([data-assistant-bubble], [data-turn-changes]) {
   box-shadow: var(--shadow-hairline);
+}
+:root[data-wallpaper] [data-assistant-bubble] [data-streamdown='table-header'] {
+  background-color: var(--field);
 }
 :root[data-wallpaper] [data-assistant-body] [data-streamdown='code-block'] pre {
   background-color: transparent;

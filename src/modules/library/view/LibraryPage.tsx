@@ -354,6 +354,7 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
       {opened ? (
         <div
           className={cn('flex min-h-0 min-w-0 flex-1', paneBackground)}
+          data-file-pane=""
           data-workbench-surface={sidebarVisible && !narrow ? 'surface' : 'page'}
         >
           {!sidebarVisible && (

@@ -45,6 +45,7 @@ export function SegmentedControl<T extends string>({
     >
       <span
         aria-hidden
+        data-slot="segmented-indicator"
         className={`absolute bg-surface shadow-hairline
           transition-transform duration-fast ease-spring
           ${compact ? 'inset-y-0.5 rounded-chip' : 'inset-y-1 rounded-full'} ${index === -1 ? 'hidden' : ''}`}

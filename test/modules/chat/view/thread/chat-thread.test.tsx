@@ -529,7 +529,7 @@ it('连续询问后只在最终回答下方显示改动、来源和回答操作'
   const cards = host.querySelectorAll('[data-turn-card]');
   expect(cards).toHaveLength(1);
   const trace = host.querySelector('[aria-label="对话过程"]')!;
-  expect(cards[0]!.parentElement).toBe(trace.parentElement);
+  expect(cards[0]!.previousElementSibling?.contains(trace)).toBe(true);
   expect(trace.compareDocumentPosition(cards[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(host.querySelectorAll('button[aria-label="复制回答"]')).toHaveLength(1);
   expect(host.querySelectorAll('button[aria-label="保存为笔记"]')).toHaveLength(1);

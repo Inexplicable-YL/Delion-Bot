@@ -493,25 +493,27 @@ function AssistantMessage({
       data-reply-live={live || undefined}
     >
       {!moved && (
-        <ReplyTrace
-          key={foldedTrace ? 'continued' : live ? 'live' : message.startedAt}
-          live={live}
-          complete={complete}
-          parts={parts}
-          startedAt={message.startedAt}
-          durationMs={foldedTrace?.durationMs ?? replyDuration(message)}
-          renderText={(text, streaming) => (
-            <ChatMarkdown
-              mode={streaming ? 'streaming' : 'static'}
-              isAnimating={streaming && !activeTool}
-              animated={streaming && animate && !reduced ? textAnimation : false}
-              references={onOpenFile && { onOpen: onOpenFile, fileMenu }}
-              replyImages
-            >
-              {text}
-            </ChatMarkdown>
-          )}
-        />
+        <div data-assistant-bubble className="contents">
+          <ReplyTrace
+            key={foldedTrace ? 'continued' : live ? 'live' : message.startedAt}
+            live={live}
+            complete={complete}
+            parts={parts}
+            startedAt={message.startedAt}
+            durationMs={foldedTrace?.durationMs ?? replyDuration(message)}
+            renderText={(text, streaming) => (
+              <ChatMarkdown
+                mode={streaming ? 'streaming' : 'static'}
+                isAnimating={streaming && !activeTool}
+                animated={streaming && animate && !reduced ? textAnimation : false}
+                references={onOpenFile && { onOpen: onOpenFile, fileMenu }}
+                replyImages
+              >
+                {text}
+              </ChatMarkdown>
+            )}
+          />
+        </div>
       )}
       {reason && <ErrorCard onRetry={onRetry} reason={reason} />}
       {message.stopped && !live && <p className="my-2 text-ui-body text-ink-2">已停止</p>}
