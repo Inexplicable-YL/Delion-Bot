@@ -130,14 +130,14 @@ export function CommandsSection() {
 
   return (
     <div className="grid gap-10">
-      <SectionHeader title="自定义指令" />
+      <SectionHeader title="个性化" />
       {!window.delionBot ? (
         <p className="text-ui-body text-ink-2">指令配置仅在桌面端可用。</p>
       ) : (
         <>
           <div data-setting-id="instruction">
             <SavedText
-              title="全局指令"
+              title="自定义指令"
               description="随每次对话发送给模型，留空则不发送。"
               placeholder="例如，回答先给结论再给依据，涉及日期时使用北京时间。"
               value={instructionQuery.data}
@@ -238,7 +238,7 @@ export function CommandsSection() {
             >
               {commands?.length === 0 && (
                 <p className="py-3.5 text-ui-body text-ink-2">
-                  还没有自定义指令，例如「周报」：汇总本周日程与未读邮件。
+                  还没有快捷指令，例如「周报」：汇总本周日程与未读邮件。
                 </p>
               )}
               {commands && commands.length > 0 && (

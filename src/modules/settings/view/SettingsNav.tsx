@@ -8,7 +8,7 @@ import {
   CircleStackIcon as HardDrive,
   CloudIcon as Cloud,
   CommandLineIcon as Keyboard,
-  CommandLineIcon as Terminal,
+  BookOpenIcon,
   CpuChipIcon as Bot,
   DocumentTextIcon as ScrollText,
   InformationCircleIcon as Info,
@@ -28,20 +28,20 @@ import { settingsSectionsMatching } from '../search-index';
 export type { SettingsSectionId };
 
 const sections: Array<{ id: SettingsSectionId; group: string; icon: OutlineIcon }> = [
-  { id: 'general', group: '通用', icon: SlidersHorizontal },
-  { id: 'appearance', group: '通用', icon: Palette },
-  { id: 'shortcuts', group: '通用', icon: Keyboard },
-  { id: 'notifications', group: '通用', icon: Bell },
-  { id: 'storage', group: '通用', icon: HardDrive },
-  { id: 'providers', group: 'Agent', icon: Bot },
-  { id: 'conversation', group: 'Agent', icon: ChatBubbleLeftRightIcon },
-  { id: 'statusLine', group: 'Agent', icon: ChartBarIcon },
-  { id: 'capabilities', group: 'Agent', icon: Blocks },
-  { id: 'commands', group: 'Agent', icon: Terminal },
-  { id: 'skills', group: 'Agent', icon: Puzzle },
-  { id: 'workspace', group: '工作区', icon: LayoutGrid },
-  { id: 'remotes', group: '工作区', icon: Cloud },
-  { id: 'archived', group: '工作区', icon: Archive },
+  { id: 'general', group: '偏好', icon: SlidersHorizontal },
+  { id: 'appearance', group: '偏好', icon: Palette },
+  { id: 'shortcuts', group: '偏好', icon: Keyboard },
+  { id: 'commands', group: '偏好', icon: BookOpenIcon },
+  { id: 'notifications', group: '偏好', icon: Bell },
+  { id: 'statusLine', group: '偏好', icon: ChartBarIcon },
+  { id: 'capabilities', group: '插件', icon: Blocks },
+  { id: 'skills', group: '插件', icon: Puzzle },
+  { id: 'providers', group: '管理', icon: Bot },
+  { id: 'storage', group: '管理', icon: HardDrive },
+  { id: 'remotes', group: '管理', icon: Cloud },
+  { id: 'conversation', group: '编码', icon: ChatBubbleLeftRightIcon },
+  { id: 'workspace', group: '编码', icon: LayoutGrid },
+  { id: 'archived', group: '归档', icon: Archive },
   { id: 'about', group: '其他', icon: Info },
   { id: 'privacy', group: '其他', icon: ShieldCheck },
   { id: 'terms', group: '其他', icon: ScrollText },
@@ -85,8 +85,8 @@ export function SettingsNav({ value, onSectionChange }: SettingsNavProps) {
             event.stopPropagation();
             setQuery('');
           }
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing && matches[0])
-            onSectionChange(matches[0]);
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing && groups[0]?.items[0])
+            onSectionChange(groups[0].items[0].id);
         }}
       />
       <nav

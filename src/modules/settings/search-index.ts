@@ -186,7 +186,7 @@ const settingsSearchItems: SettingsSearchItem[] = [
   {
     id: 'commands',
     section: 'commands',
-    title: '自定义指令',
+    title: '个性化',
     keywords: [
       '关于你',
       '记忆',
@@ -203,7 +203,7 @@ const settingsSearchItems: SettingsSearchItem[] = [
   {
     id: 'instruction',
     section: 'commands',
-    title: '全局指令',
+    title: '自定义指令',
     keywords: ['插件', '指令', '附加指令', '全局指令', '长期偏好', '人格', '风格', 'instruction'],
   },
   {
