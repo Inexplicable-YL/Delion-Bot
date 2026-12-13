@@ -143,7 +143,10 @@ function CapabilityCard({
   action: ReactNode;
 }) {
   return (
-    <Card variant="surface">
+    <Card
+      className="in-data-wallpaper:wallpaper-panel in-data-wallpaper:shadow-hairline"
+      variant="surface"
+    >
       <div className="flex items-center justify-between gap-4">
         <div className="flex min-w-0 items-start gap-3">
           <Icon aria-hidden="true" className="size-5 shrink-0 text-ink-2" />

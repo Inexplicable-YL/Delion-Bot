@@ -131,9 +131,41 @@
   margin-bottom: 0;
 }
 :root[data-wallpaper]
-  :is([data-user-bubble], [data-assistant-bubble], [data-turn-changes], [data-file-pane]) {
+  :is(
+    [data-user-bubble],
+    [data-assistant-bubble],
+    [data-turn-changes],
+    [data-file-pane],
+    [data-legal-pane]
+  ) {
   background-color: var(--wallpaper-reply);
   backdrop-filter: var(--wallpaper-filter);
+}
+:root[data-wallpaper] [data-legal-pane] {
+  --overlap: calc(-1 * (var(--spacing-app-gap) + var(--radius-panel)));
+  left: var(--overlap);
+  clip-path: shape(
+    from 0 0,
+    arc to var(--radius-panel) var(--radius-panel) of var(--radius-panel) cw,
+    vline to calc(100% - var(--radius-panel)),
+    arc to 0 100% of var(--radius-panel) cw,
+    line to 100% 100%,
+    line to 100% 0,
+    close
+  );
+  @media (width < 48rem) {
+    left: 0;
+    top: var(--overlap);
+    clip-path: shape(
+      from 0 0,
+      arc to var(--radius-panel) var(--radius-panel) of var(--radius-panel) ccw,
+      hline to calc(100% - var(--radius-panel)),
+      arc to 100% 0 of var(--radius-panel) ccw,
+      line to 100% 100%,
+      line to 0 100%,
+      close
+    );
+  }
 }
 :root[data-wallpaper] :is([data-assistant-bubble], [data-turn-changes]) {
   box-shadow: var(--shadow-hairline);

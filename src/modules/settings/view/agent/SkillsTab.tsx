@@ -157,6 +157,7 @@ export function SkillsTab() {
       {skills && skills.length > 0 && (
         <div className="flex items-center justify-between gap-4">
           <SegmentedControl
+            className="in-data-wallpaper:wallpaper-panel in-data-wallpaper:shadow-hairline"
             labels={FILTER_LABELS}
             onChange={setFilter}
             options={['all', ...origins]}
@@ -322,7 +323,10 @@ function SkillContentView({
         <DialogDescription className="truncate font-mono" title={skill.path}>
           {skill.path}
         </DialogDescription>
-        <Card className="mt-3 min-h-32 overflow-y-auto" variant="inset">
+        <Card
+          className="mt-3 min-h-32 overflow-y-auto in-data-wallpaper:wallpaper-panel"
+          variant="inset"
+        >
           {content === undefined && !error ? (
             <p className="flex items-center gap-2 text-ui-subhead text-ink-2" role="status">
               <Spinner />

@@ -78,7 +78,7 @@ function SavedText({
       />
       <textarea
         aria-label={title}
-        className={`${textAreaStyle} in-data-wallpaper:bg-(--glass) in-data-wallpaper:shadow-hairline-strong in-data-wallpaper:backdrop-filter-(--wallpaper-filter) in-data-wallpaper:hover:bg-(--glass-thick) in-data-wallpaper:focus:bg-(--glass-thick)`}
+        className={`${textAreaStyle} in-data-wallpaper:wallpaper-panel in-data-wallpaper:not-focus:shadow-hairline-strong in-data-wallpaper:focus:bg-(--wallpaper-panel)`}
         disabled={value === undefined || save.isPending}
         maxLength={2000}
         onChange={(event) => setEdited(event.target.value)}

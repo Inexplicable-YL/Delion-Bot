@@ -69,7 +69,7 @@ export function SettingsNav({ value, onSectionChange }: SettingsNavProps) {
     }))
     .filter(({ items }) => items.length);
   return (
-    <div className="settings-sidebar flex min-h-0 min-w-0 shrink-0 flex-col gap-2 rounded-panel glass-thick p-app-inset md:w-48 lg:w-52 xl:w-sidebar">
+    <div className="settings-sidebar flex min-h-0 min-w-0 shrink-0 flex-col gap-2 rounded-panel glass-thick p-app-inset md:w-56 lg:w-sidebar">
       <div className="relative shrink-0 p-1">
         <SearchInput
           ref={search}
