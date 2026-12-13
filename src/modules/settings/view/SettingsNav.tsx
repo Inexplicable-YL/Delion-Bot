@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   AdjustmentsHorizontalIcon as SlidersHorizontal,
   ArchiveBoxIcon as Archive,
@@ -14,12 +14,14 @@ import {
   Squares2X2Icon as LayoutGrid,
   SquaresPlusIcon as Blocks,
   SwatchIcon as Palette,
+  XMarkIcon,
 } from '@heroicons/react/24/outline';
 import type { OutlineIcon } from '../../../ui/outline-icon';
 import { settingsSectionLabels, type SettingsSectionId } from '../contract';
 import { cn } from '../../../ui/cn';
 import { horizontalWheelRef } from '../../../ui/use-horizontal-wheel';
-import { Input } from '../../../ui/Input';
+import { SearchInput } from '../../../ui/SearchInput';
+import { IconButton } from '../../../ui/IconButton';
 import { settingsSectionsMatching } from '../search-index';
 
 export type { SettingsSectionId };
@@ -58,6 +60,7 @@ type SettingsNavProps = {
 
 export function SettingsNav({ value, onSectionChange }: SettingsNavProps) {
   const [query, setQuery] = useState('');
+  const search = useRef<HTMLInputElement>(null);
   const matches = settingsSectionsMatching(query);
   const groups = sectionGroups
     .map(({ title, items }) => ({
@@ -66,30 +69,46 @@ export function SettingsNav({ value, onSectionChange }: SettingsNavProps) {
     }))
     .filter(({ items }) => items.length);
   return (
-    <div className="flex min-h-0 shrink-0 flex-col gap-2 md:w-44 lg:w-sidebar">
-      <Input
-        type="search"
-        aria-label="搜索设置"
-        placeholder="搜索设置"
-        value={query}
-        className="shrink-0"
-        onChange={(event) => setQuery(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && query) {
-            event.stopPropagation();
-            setQuery('');
-          }
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing && groups[0]?.items[0])
-            onSectionChange(groups[0].items[0].id, query);
-        }}
-      />
+    <div className="settings-sidebar flex min-h-0 min-w-0 shrink-0 flex-col gap-2 rounded-panel glass-thick p-app-inset md:w-48 lg:w-52 xl:w-sidebar">
+      <div className="relative shrink-0 p-1">
+        <SearchInput
+          ref={search}
+          role="searchbox"
+          aria-label="搜索设置"
+          placeholder="搜索设置"
+          value={query}
+          className="[&_input]:pr-9 [&_input]:shadow-none focus-within:[&_input]:shadow-focus"
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && query) {
+              event.stopPropagation();
+              setQuery('');
+            }
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing && groups[0]?.items[0])
+              onSectionChange(groups[0].items[0].id, query);
+          }}
+        />
+        {query && (
+          <IconButton
+            aria-label="清空搜索"
+            size="sm"
+            className="absolute right-1.5 top-1/2 -translate-y-1/2"
+            onClick={() => {
+              setQuery('');
+              search.current?.focus();
+            }}
+          >
+            <XMarkIcon />
+          </IconButton>
+        )}
+      </div>
       <nav
         aria-label="设置分区"
-        className="flex min-h-0 gap-1 overflow-x-auto rounded-panel glass-thick p-app-inset [scrollbar-width:none] max-md:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] md:flex-1 md:flex-col md:gap-4 md:overflow-y-auto"
+        className="flex min-h-0 gap-1 overflow-x-auto [scrollbar-width:none] md:flex-1 md:flex-col md:gap-3 md:overflow-y-auto"
         ref={horizontalWheelRef}
       >
         {!groups.length && (
-          <p role="status" className="p-2 text-ui-callout text-ink-2">
+          <p role="status" className="w-full px-2 py-3 text-center text-ui-callout text-ink-2">
             未找到相关设置
           </p>
         )}
@@ -98,7 +117,7 @@ export function SettingsNav({ value, onSectionChange }: SettingsNavProps) {
             {index > 0 && (
               <span aria-hidden="true" className="mx-1 w-px shrink-0 bg-line md:hidden" />
             )}
-            <span className="hidden h-6 items-center px-2 text-ui-subhead text-ink-2 md:flex">
+            <span className="hidden h-6 items-center px-3 text-ui-subhead text-ink-2 md:flex">
               {group.title}
             </span>
             {group.items.map(({ id, icon: Icon }) => {
@@ -107,7 +126,7 @@ export function SettingsNav({ value, onSectionChange }: SettingsNavProps) {
                 <button
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'flex min-h-row-compact touch:min-h-row-regular shrink-0 items-center gap-2.5 rounded-control px-2.5 text-ui-body',
+                    'flex min-h-row-compact touch:min-h-row-regular shrink-0 items-center gap-2.5 rounded-control px-3 text-ui-body transition-colors duration-fast focus-visible:shadow-focus',
                     active ? 'bg-selected text-ink' : 'text-ink-2 hover:bg-hover hover:text-ink',
                   )}
                   key={id}

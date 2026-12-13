@@ -26,7 +26,7 @@ function SelectTrigger({
   return (
     <SelectPrimitive.Trigger
       className={cn(
-        'flex h-control-sm touch:h-control-lg w-fit min-w-0 max-w-full items-center justify-between gap-1.5 whitespace-nowrap rounded-control bg-field px-2.5 text-ui-headline text-ink shadow-hairline outline-none transition-[background-color,box-shadow] duration-base hover:shadow-hairline-strong data-[state=open]:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:pointer-events-none disabled:opacity-50 data-[placeholder]:text-ink-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-3.5 *:data-[slot=select-value]:truncate',
+        'flex h-control-sm touch:h-control-lg w-fit min-w-0 max-w-full items-center justify-between gap-2 whitespace-nowrap rounded-control bg-field px-3 text-ui-body text-ink outline-none transition-[background-color,box-shadow] duration-base hover:bg-hover-strong data-[state=open]:bg-selected focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50 data-[placeholder]:text-ink-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-3.5 *:data-[slot=select-value]:truncate',
         triggerSizes[size],
         className,
       )}

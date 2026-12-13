@@ -67,7 +67,7 @@ function SubagentLimit() {
       </div>
       <Input
         aria-label="子 Agent 同时运行上限"
-        className="w-16 shrink-0"
+        className="w-20 shrink-0 text-center tabular-nums"
         max="16"
         min="1"
         step="1"

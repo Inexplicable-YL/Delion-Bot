@@ -15,7 +15,15 @@ import { SettingsGroup, SettingsGroupLabel } from '../../../../ui/SettingsGroup'
 import { settingsClient } from '../client';
 import { showToast } from '../../../../ui/Toast';
 import { ErrorText } from '../../../../ui/Alert';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../../../../ui/Dialog';
+import {
+  Dialog,
+  DialogClose,
+  DialogHeader,
+  DialogFooter,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from '../../../../ui/Dialog';
 import { Field } from '../../../../ui/Field';
 import { errorMessage } from '../../../../core/protocol/contract';
 
@@ -23,6 +31,9 @@ import type { Personalization } from '../../../../core/protocol/session-preferen
 import { Switch } from '../../../../ui/Switch';
 import { SettingRow } from '../../../../ui/SettingRow';
 import { ModelSetting } from './ConversationSection';
+
+const textAreaStyle =
+  'min-h-28 w-full resize-none rounded-control bg-field px-4 py-3 text-ui-body text-ink shadow-hairline outline-none transition-[background-color,box-shadow] duration-base placeholder:text-ink-2 hover:shadow-hairline-strong focus:bg-surface focus:shadow-focus disabled:opacity-50';
 
 function SavedText({
   title,
@@ -66,7 +77,7 @@ function SavedText({
       />
       <textarea
         aria-label={title}
-        className="min-h-28 rounded-card bg-field px-4 py-3 text-ui-body text-ink outline-none placeholder:text-ink-2 focus-visible:shadow-focus"
+        className={textAreaStyle}
         disabled={value === undefined || save.isPending}
         maxLength={2000}
         onChange={(event) => setEdited(event.target.value)}
@@ -101,7 +112,7 @@ export function CommandsSection() {
     queryFn: () => settingsClient.personalization(),
     enabled: Boolean(window.delionBot),
   });
-  const [managing, setManaging] = useState(false);
+  const [summaryDraft, setSummaryDraft] = useState<string | null>(null);
   const saveProfile = async (patch: Partial<Personalization>) => {
     queryClient.setQueryData(key, await settingsClient.setPersonalization(patch));
   };
@@ -203,26 +214,64 @@ export function CommandsSection() {
                 <Button
                   size="sm"
                   variant="secondary"
-                  aria-expanded={managing}
+                  aria-haspopup="dialog"
                   onClick={() => {
-                    if (!managing) void profile.refetch();
-                    setManaging(!managing);
+                    setSummaryDraft(profile.data.summary);
+                    void profile.refetch().then(({ data }) => {
+                      if (data)
+                        setSummaryDraft((current) =>
+                          current === profile.data.summary ? data.summary : current,
+                        );
+                    });
                   }}
                 >
-                  {managing ? '收起' : '管理'}
+                  管理
                 </Button>
+                <Dialog
+                  open={summaryDraft !== null}
+                  onOpenChange={(open) => {
+                    if (!open) setSummaryDraft(null);
+                  }}
+                >
+                  <DialogContent size="xl">
+                    <DialogHeader>
+                      <DialogTitle>记忆摘要</DialogTitle>
+                      <DialogClose />
+                    </DialogHeader>
+                    <DialogDescription>
+                      修改后保存即可在对话中使用。清空并保存会删除摘要。
+                    </DialogDescription>
+                    <textarea
+                      className={`${textAreaStyle} mt-4`}
+                      aria-label="记忆摘要"
+                      rows={12}
+                      maxLength={2000}
+                      value={summaryDraft ?? ''}
+                      disabled={update.isPending}
+                      placeholder="尚未生成记忆摘要"
+                      onChange={(event) => setSummaryDraft(event.target.value)}
+                    />
+                    <DialogFooter>
+                      <Button variant="secondary" onClick={() => setSummaryDraft(null)}>
+                        取消
+                      </Button>
+                      <Button
+                        variant="accent"
+                        disabled={update.isPending || summaryDraft === profile.data.summary}
+                        onClick={() => {
+                          if (summaryDraft !== null)
+                            update.mutate(
+                              { summary: summaryDraft },
+                              { onSuccess: () => setSummaryDraft(null) },
+                            );
+                        }}
+                      >
+                        {update.isPending ? '保存中…' : '保存'}
+                      </Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
               </SettingRow>
-              {managing && (
-                <div className="py-3">
-                  <SavedText
-                    title="编辑摘要"
-                    description="清空内容并保存即可删除摘要。"
-                    placeholder="还没有记忆，可在此手动填写。"
-                    value={profile.data.summary}
-                    onSave={(summary) => saveProfile({ summary })}
-                  />
-                </div>
-              )}
             </SettingsGroup>
           )}
           <div className="grid gap-2">
@@ -375,7 +424,7 @@ function CommandFormDialog({
           </Field>
           <Field label="指令内容">
             <textarea
-              className="min-h-28 rounded-control bg-field px-2.5 py-1.5 text-ui-body text-ink shadow-hairline outline-none transition-[background-color,box-shadow] duration-base placeholder:text-ink-2 focus-visible:bg-surface focus-visible:shadow-focus"
+              className={textAreaStyle}
               maxLength={2000}
               onChange={(event) => setPrompt(event.target.value)}
               placeholder="每周帮我汇总待办和未读邮件"

@@ -19,7 +19,7 @@ export function SettingRow({
   title: ReactNode;
 }) {
   const label = (
-    <div className="grid content-start gap-1">
+    <div className="grid min-w-0 content-start gap-1">
       <h3 className="text-ui-body text-ink">{title}</h3>
       {description && <p className="text-ui-callout text-ink-2">{description}</p>}
     </div>
@@ -27,12 +27,12 @@ export function SettingRow({
   return (
     <div
       className={cn(
-        'border-b border-line min-h-row-regular py-2.5 last:border-0',
+        'min-h-row-regular border-b border-line py-3.5 last:border-0',
         nested && 'ml-4',
       )}
       data-setting-id={settingId}
     >
-      <div className={cn('flex items-center gap-x-6 gap-y-2', !inline && 'flex-wrap')}>
+      <div className={cn('flex items-center gap-x-4 gap-y-3', !inline && 'flex-wrap')}>
         {leading ? (
           <div className="flex w-44 min-w-0 grow items-center gap-3">
             {leading}
@@ -43,7 +43,7 @@ export function SettingRow({
         )}
         <div
           className={cn(
-            'ml-auto grid content-start justify-items-end gap-2',
+            'ml-auto grid min-w-0 max-w-full content-start justify-items-end gap-2',
             inline && 'min-w-0 flex-1',
           )}
         >
