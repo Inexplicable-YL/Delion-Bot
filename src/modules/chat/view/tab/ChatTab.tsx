@@ -493,7 +493,7 @@ function ChatSessionView({
         'flex min-h-0 min-w-0 flex-col @container',
         floating
           ? 'absolute inset-x-app-inset bottom-app-inset z-drawer mx-auto max-w-floating-chat rounded-floating-chat bg-surface shadow-raised touch:rounded-floating-chat-touch'
-          : 'relative flex-1',
+          : 'chat-surface relative flex-1',
         floating && floatingExpanded && 'h-floating-chat-height',
         floating && floatingMode === 'minimized' && 'hidden',
       )}

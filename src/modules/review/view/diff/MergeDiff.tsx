@@ -117,7 +117,7 @@ const diffSigns = StateField.define<RangeSet<GutterMarker>>({
 const signWidth = `calc(${codeLayout.lineNumberPaddingEnd}rem + 1ch)`;
 
 const diffTheme = EditorView.theme({
-  '&': { fontSize: `${codeLayout.fontSize}rem`, backgroundColor: 'transparent' },
+  '&': { fontSize: 'var(--code-size)', backgroundColor: 'transparent' },
   '&.cm-focused': { outline: 'none' },
   '.cm-scroller': {
     fontFamily: 'var(--font-mono)',

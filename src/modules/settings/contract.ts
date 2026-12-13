@@ -80,12 +80,35 @@ export const desktopSchema = z.object({
   notifications: z.boolean().default(true),
 });
 export type DesktopPreferences = z.output<typeof desktopSchema>;
+const customColor = z
+  .string()
+  .regex(/^#[0-9a-f]{6}$/i)
+  .nullable()
+  .default(null);
+export const appearanceSchema = z.object({
+  palette: z.enum(['default', 'sand', 'slate']).default('default'),
+  accent: z.enum(['default', 'green', 'violet', 'orange']).default('default'),
+  uiFont: z.enum(['default', 'system', 'serif', 'yahei']).default('default'),
+  codeFont: z.enum(['default', 'consolas', 'cascadia', 'menlo']).default('default'),
+  codeSize: z.int().min(12).max(20).default(14),
+  chatWidth: z.int().min(0).max(100).default(0),
+  contrast: z.enum(['soft', 'default', 'strong']).default('default'),
+  lightInk: customColor,
+  lightPage: customColor,
+  darkInk: customColor,
+  darkPage: customColor,
+});
+export type AppearancePreferences = z.output<typeof appearanceSchema>;
 export const keybindingOverridesSchema = z.record(
   z.string().refine(isShortcutActionId),
   z.union([z.null(), z.string().refine(isAccelerator)]),
 );
 
 export const settingsContract = defineContract('settings', {
+  appearance: { input: z.undefined(), output: appearanceSchema },
+  setAppearance: { input: appearanceSchema, output: appearanceSchema },
+  wallpaper: { input: z.undefined(), output: z.string().nullable() },
+  setWallpaper: { input: z.enum(['choose', 'clear']), output: z.string().nullable() },
   desktop: { input: z.undefined(), output: desktopSchema },
   setDesktop: { input: desktopSchema, output: desktopSchema },
   openNotificationSettings: { input: z.undefined(), output: z.void() },

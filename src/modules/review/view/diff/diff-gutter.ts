@@ -480,7 +480,7 @@ const jumpMarker = new (class extends GutterMarker {
 })();
 
 const signWidth = `calc(${codeLayout.lineNumberPaddingEnd}rem + 1ch)`;
-const buttonSize = `calc(${codeLayout.fontSize * codeLayout.lineHeight}rem - 0.25rem)`;
+const buttonSize = `calc(var(--code-size) * ${codeLayout.lineHeight} - 0.25rem)`;
 
 export function diffGutter({ editable, split }: { editable: boolean; split: boolean }) {
   return [

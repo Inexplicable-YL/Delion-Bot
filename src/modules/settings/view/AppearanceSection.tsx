@@ -17,6 +17,7 @@ import { SectionHeader } from '../../../ui/SectionHeader';
 import { SettingRow } from '../../../ui/SettingRow';
 import { SettingsGroup } from '../../../ui/SettingsGroup';
 import { settingsClient } from './client';
+import { AppearanceOptions } from './AppearanceOptions';
 import { showToast } from '../../../ui/Toast';
 import { errorMessage } from '../../../core/protocol/contract';
 
@@ -131,16 +132,16 @@ export function AppearanceSection({
   return (
     <div className="grid gap-10">
       <SectionHeader title="外观" />
-      <SettingsGroup>
+      <SettingsGroup title="主题">
         <div className="grid gap-3 border-b border-line py-3.5" data-setting-id="theme">
-          <h3 className="text-ui-body text-ink">主题</h3>
+          <h3 className="text-ui-body text-ink">明暗模式</h3>
           <div aria-label="主题" className="grid grid-cols-3 gap-2" role="group">
             {themes.map(({ id, label }) => (
               <button
                 aria-pressed={theme === id}
                 className={cn(
                   'relative grid content-start gap-2 rounded-card border p-2 transition-colors',
-                  theme === id ? 'border-ink' : 'border-line hover:border-line-strong',
+                  theme === id ? 'border-accent-ink' : 'border-line hover:border-line-strong',
                 )}
                 disabled={themeSave.busy}
                 key={id}
@@ -165,6 +166,9 @@ export function AppearanceSection({
             ))}
           </div>
         </div>
+      </SettingsGroup>
+      {window.delionBot && <AppearanceOptions />}
+      <SettingsGroup title="显示">
         <SettingRow settingId="zoom" title="页面缩放">
           <StepperControl
             canDecrease={zoom > zoomLevels[0]}

@@ -205,6 +205,73 @@
   --syntax-caret: #c8e1ff;
 }
 
+:root {
+  --code-size: var(--text-ui-body);
+  --chat-width: 0;
+  --wallpaper-tint: color-mix(in srgb, var(--page) 86%, transparent);
+}
+
+:root[data-ui-font='system'] {
+  --font-sans: system-ui, sans-serif;
+}
+:root[data-ui-font='serif'] {
+  --font-sans: Georgia, 'Songti SC', SimSun, serif;
+}
+:root[data-ui-font='yahei'] {
+  --font-sans: 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
+}
+:root[data-code-font='consolas'] {
+  --font-mono: Consolas, monospace;
+}
+:root[data-code-font='cascadia'] {
+  --font-mono: 'Cascadia Code', 'Cascadia Mono', monospace;
+}
+:root[data-code-font='menlo'] {
+  --font-mono: Menlo, Monaco, monospace;
+}
+
+:root[data-palette='sand'] {
+  --page: light-dark(#f5f2ea, #1b1916);
+  --surface: light-dark(#fffdf7, #25221d);
+  --inset: light-dark(#efebe2, #2c2923);
+  --ink: light-dark(#30291f, #f6f0e4);
+  --syntax-bg: var(--inset);
+  --syntax-fg: var(--ink);
+}
+:root[data-palette='slate'] {
+  --page: light-dark(#eef2f7, #15191f);
+  --surface: light-dark(#f9fbff, #202630);
+  --inset: light-dark(#e7edf4, #282f39);
+  --ink: light-dark(#1b283a, #e5edf8);
+  --syntax-bg: var(--inset);
+  --syntax-fg: var(--ink);
+}
+:root[data-accent='green'] {
+  --accent: light-dark(#00844f, #39d98a);
+  --accent-ink: light-dark(#006c40, #68e6ae);
+  --accent-fill: #007246;
+}
+:root[data-accent='violet'] {
+  --accent: light-dark(#7150ce, #b39aff);
+  --accent-ink: light-dark(#6342bd, #c7b5ff);
+  --accent-fill: #704ad0;
+}
+:root[data-accent='orange'] {
+  --accent: light-dark(#bf570c, #ff9f54);
+  --accent-ink: light-dark(#a84905, #ffb678);
+  --accent-fill: #b95100;
+}
+:root[data-contrast='soft'] {
+  --line: color-mix(in srgb, var(--ink) 5%, transparent);
+  --line-strong: color-mix(in srgb, var(--ink) 10%, transparent);
+  --field: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+:root[data-contrast='strong'] {
+  --line: color-mix(in srgb, var(--ink) 18%, transparent);
+  --line-strong: color-mix(in srgb, var(--ink) 30%, transparent);
+  --field: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
 @theme inline {
   --color-canvas: var(--canvas);
   --color-ink-4: var(--ink-4);

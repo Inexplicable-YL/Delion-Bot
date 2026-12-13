@@ -5,7 +5,7 @@ import { getAgentInstruction, setAgentInstruction } from '../../core/agent/instr
 import { sessionPreferences } from '../../core/agent/session/store';
 import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
-import { settingsContract } from './contract';
+import { appearanceSchema, settingsContract } from './contract';
 import { settingsSchema } from './data/schema';
 import { exportUserData } from './main/backup';
 import { cacheSize, clearCaches } from './main/cache';
@@ -14,6 +14,7 @@ import {
   desktopPreferences,
   getTaskNotificationPrefs,
   normalizeFontSize,
+  readSetting,
   resetKeybindingOverrides,
   savedFontSize,
   savedIcon,
@@ -23,7 +24,14 @@ import {
   setTaskNotificationPrefs,
   writeSetting,
 } from './main/prefs';
-import { openAtLogin, setOpenAtLogin, setTheme, setZoom } from './main/system';
+import {
+  openAtLogin,
+  setOpenAtLogin,
+  setTheme,
+  setZoom,
+  wallpaper,
+  setWallpaper,
+} from './main/system';
 
 export { readSetting, savedIcon, savedTheme, savedZoom, writeSetting } from './main/prefs';
 export { applyTheme } from './main/system';
@@ -36,6 +44,19 @@ export const settingsModule = defineModule({
   id: 'settings',
   schema: settingsSchema,
   ipc: implement(settingsContract, {
+    appearance: () => {
+      try {
+        return appearanceSchema.parse(JSON.parse(readSetting('appearance') ?? '{}'));
+      } catch {
+        return appearanceSchema.parse({});
+      }
+    },
+    setAppearance: (next) => {
+      writeSetting('appearance', JSON.stringify(next));
+      return next;
+    },
+    wallpaper,
+    setWallpaper,
     desktop: desktopPreferences,
     setDesktop: (prefs) => {
       writeSetting('desktop', JSON.stringify(prefs));

@@ -8,6 +8,27 @@
 
 @custom-variant focus-visible (&:where([data-keyboard-focus] *):focus-visible);
 
+.chat-surface {
+  background-image: var(--chat-wallpaper, none);
+  background-position: center;
+  background-size: cover;
+}
+:root[data-wallpaper] .chat-surface {
+  background-image:
+    linear-gradient(var(--wallpaper-tint), var(--wallpaper-tint)), var(--chat-wallpaper);
+}
+.chat-surface .max-w-reading {
+  max-width: calc(var(--container-reading) + (100% - var(--container-reading)) * var(--chat-width));
+}
+:root:not([data-code-font='default'])[data-code-font] :is(.font-mono, pre, code) {
+  font-family: var(--font-mono);
+}
+.terminal-surface,
+.chat-surface pre code,
+.markdown-preview pre code {
+  font-size: var(--code-size);
+}
+
 .delion-brand-dark {
   display: none;
 }

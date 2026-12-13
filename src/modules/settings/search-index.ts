@@ -224,7 +224,8 @@ const settingsSearchItems: SettingsSearchItem[] = [
 
 export const settingsSectionSummaries: Record<SettingsSectionId, string> = {
   general: '应用、文件、导航入口与软件更新',
-  appearance: '主题、缩放、字号与图标',
+  appearance:
+    '主题配色、壁纸、界面字体、代码字体、对话宽度、强调色、前景色、背景色、页面对比度、缩放与图标',
   shortcuts: '查看与修改快捷键',
   notifications: '任务提醒',
   storage: '缓存、视频下载目录',

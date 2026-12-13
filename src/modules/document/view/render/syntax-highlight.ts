@@ -7,7 +7,6 @@ import { EditorState } from '@codemirror/state';
 const defaultCodeState = EditorState.create();
 
 export const codeLayout = {
-  fontSize: 0.875,
   lineHeight: 1.625,
   inset: 1.5,
   contentBlockPadding: 4,
