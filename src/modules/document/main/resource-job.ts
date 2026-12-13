@@ -1,11 +1,10 @@
 import { copyFile, mkdir, mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { z } from 'zod';
-import { hostPorts } from '../../../core/ports';
 import { documentJobsDirectory } from '../../../core/capabilities/documents';
 import type { ResourceRef } from '../../workspace/contract';
 import { withResourceFile } from '../../workspace';
-import { DOCUMENT_SKILL, assertDocumentDependency, documentPython } from './reader-runtime';
+import { documentToken, parseDocument } from './mineru';
 
 const jobIdSchema = z.string().regex(/^job-[A-Za-z0-9]{6}$/);
 
@@ -20,7 +19,7 @@ export async function prepareDocumentFile(
   writeInput: (path: string) => Promise<void>,
   sessionId?: string,
 ) {
-  assertDocumentDependency();
+  const token = documentToken();
   const root = documentJobsDirectory(sessionId);
   await mkdir(root, { recursive: true });
   const directories = [documentJobsDirectory()];
@@ -40,20 +39,7 @@ export async function prepareDocumentFile(
   try {
     const input = join(job, 'input');
     await writeInput(input);
-    return {
-      jobId: basename(job),
-      python: documentPython(),
-      script: join(
-        hostPorts().paths.home(),
-        '.delion-bot',
-        'skills',
-        DOCUMENT_SKILL,
-        'scripts',
-        'read.py',
-      ),
-      input,
-      output: join(job, 'output'),
-    };
+    return { jobId: basename(job), ...(await parseDocument(token, input, join(job, 'output'))) };
   } catch (error) {
     await rm(job, { recursive: true, force: true });
     throw error;

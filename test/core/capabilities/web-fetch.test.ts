@@ -13,11 +13,18 @@ import { registerDocumentReader } from '../../../src/core/capabilities/documents
 
 const profile = vi.hoisted(() => ({ root: '' }));
 profile.root = mkdtempSync(join(tmpdir(), 'delion-web-document-'));
-vi.mock('../../../src/modules/document/main/reader-runtime', () => ({
-  DOCUMENT_SKILL: 'document-reading',
-  assertDocumentDependency: vi.fn(),
-  documentPython: () => 'component/python.exe',
-}));
+vi.mock('../../../src/modules/document/main/mineru', async () => {
+  const { copyFile, mkdir } = await import('node:fs/promises');
+  return {
+    DOCUMENT_SKILL: 'document-reading',
+    documentToken: () => 'token',
+    parseDocument: async (_token: string, input: string, output: string) => {
+      await mkdir(output);
+      await copyFile(input, join(output, 'content.md'));
+      return { content: join(output, 'content.md'), characters: 0, images: [] };
+    },
+  };
+});
 
 provideTestHostPorts({ paths: { userData: () => profile.root, temp: () => profile.root } });
 registerDocumentReader({
@@ -135,9 +142,9 @@ describe('web_fetch', () => {
       readable: false,
       nextOffset: null,
       truncated: false,
-      document: { python: 'component/python.exe', jobId: expect.stringMatching(/^job-/) },
+      document: { jobId: expect.stringMatching(/^job-/) },
     });
-    expect(await readFile(pdf.document!.input, 'utf8')).toBe('%PDF-');
+    expect(await readFile(pdf.document!.content, 'utf8')).toBe('%PDF-');
     await releaseDocumentResource(pdf.document!.jobId);
   });
 
@@ -165,7 +172,7 @@ describe('web_fetch', () => {
     const pdf = await fetchWebPage('https://example.com/download');
     expect(pdf.readable).toBe(false);
     expect(pdf.truncated).toBe(false);
-    expect((await readFile(pdf.document!.input)).equals(contents)).toBe(true);
+    expect((await readFile(pdf.document!.content)).equals(contents)).toBe(true);
     await releaseDocumentResource(pdf.document!.jobId);
   });
 

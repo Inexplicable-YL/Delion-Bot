@@ -78,9 +78,6 @@
     "42933e2b8b40635f7172184654de55f9b16926ebd2d252786c48dd9b482eeb12": 1,
     "938f0b843eefde1424bdc9da9844167fccfa7f7b84abe98df95234bf1f187c6c": 1
   },
-  "src/modules/document/main/reader-runtime.ts": {
-    "049065d50e4ab02026936026018962ad69552fbbbc7aa8a18ffacacbcc743759": 1
-  },
   "src/modules/document/view/render/mermaid.ts": {
     "3e293ea719ccb24eab2c95182ebac5d01600a190f14baa0350ad86f1e71aad2a": 1
   },

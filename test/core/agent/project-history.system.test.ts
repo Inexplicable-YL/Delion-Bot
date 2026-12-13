@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { beforeEach, expect, it } from 'vitest';
 import { openProjectWindow, userProjectWrite } from '../../../src/core/agent/project-capture';
+import { gitCommit, gitGraph } from '../../../src/core/agent/project-git';
 import {
   flushProjectFiles,
   projectTimeline,
@@ -58,6 +59,44 @@ beforeEach(() => {
   write('b.md', 'committed');
   git(['add', '.']);
   git(['commit', '-qm', 'initial']);
+});
+
+it('提交图保留合并的两个父提交，区分当前分支与其他分支的历史', async () => {
+  git(['branch', '-M', 'main']);
+  git(['switch', '-qc', 'feature']);
+  write('b.md', 'feature');
+  git(['commit', '-qam', 'feature']);
+  const feature = git(['rev-parse', 'HEAD']).trim();
+  git(['switch', '-q', 'main']);
+  git(['commit', '--allow-empty', '-qm', 'empty']);
+  const main = git(['rev-parse', 'HEAD']).trim();
+  git(['merge', '-q', '--no-ff', '-m', 'merge feature', 'feature']);
+  const merge = git(['rev-parse', 'HEAD']).trim();
+  git(['switch', '-qc', 'other']);
+  git(['commit', '--allow-empty', '-qm', 'other']);
+  git(['update-ref', 'refs/remotes/origin/other', 'HEAD']);
+  git(['switch', '-q', 'main']);
+
+  const page = await gitGraph(root, 1, false);
+  expect(page.hasMore).toBe(true);
+  expect(page.commits).toMatchObject([
+    { hash: merge, current: true, branches: ['main'], parents: [main, feature] },
+  ]);
+  expect((await gitCommit(root, merge)).files).toEqual([{ path: 'b.md', status: 'modified' }]);
+  const history = await gitGraph(root, 10, false);
+  expect(history.commits.map((commit) => commit.message)).toEqual([
+    'merge feature',
+    'feature',
+    'empty',
+    'initial',
+  ]);
+  const all = await gitGraph(root, 10, true);
+  expect(all.commits[0]).toMatchObject({
+    branches: ['other'],
+    remotes: ['origin/other'],
+    current: false,
+  });
+  expect(all.commits[1]).toMatchObject({ hash: merge, current: true });
 });
 
 it('先为外部改动补一条工作区记录，再记录保存，首条记录与 HEAD 比较', async () => {

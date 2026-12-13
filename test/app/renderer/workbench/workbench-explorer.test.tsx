@@ -479,6 +479,8 @@ it('switches the project sidebar and reuses the diff tab for the same file', asy
     files: [{ path: 'src/app.ts', status: 'modified' }],
   }));
   api.readUncommittedChanges = read;
+  api.projectBranch = () => 'main';
+  api.projectGraph = () => ({ commits: [], hasMore: false });
   await render(localProject.id);
   const toggle = (name: string) =>
     Array.from(
@@ -486,7 +488,7 @@ it('switches the project sidebar and reuses the diff tab for the same file', asy
     ).find((button) => button.getAttribute('aria-label') === name)!;
 
   expect(read).not.toHaveBeenCalled();
-  await act(async () => toggle('修改').click());
+  await act(async () => toggle('改动').click());
   await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
   expect(read).toHaveBeenCalledExactlyOnceWith(localProject.id);
   const fileFilter = () => container.querySelector('[aria-label="筛选已同步内容"]')!;

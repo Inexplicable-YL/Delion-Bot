@@ -22,7 +22,7 @@ import {
 import { IconButton } from '../../../../ui/IconButton';
 import { showToast } from '../../../../ui/Toast';
 import { reviewClient } from '../client';
-import { CommitHoverCard } from './CommitHoverCard';
+import { CommitHoverCard, CommitMenuItems } from './CommitHoverCard';
 import { PROJECT_TIMELINE_PAGE_SIZE, projectTimelineQuery } from '../queries';
 import {
   reviewTabId,
@@ -122,20 +122,6 @@ export function ProjectTimeline({
       void queryClient.invalidateQueries({ queryKey: ['review', 'project-review', target] });
     openTarget(target);
   };
-  const copy = (text: string, title: string) =>
-    navigator.clipboard.writeText(text).then(
-      () => showToast({ variant: 'success', title }),
-      (cause: unknown) =>
-        showToast({ variant: 'error', title: '复制失败', description: errorMessage(cause) }),
-    );
-  const openUrl = (url: string) => window.open(url, '_blank', 'noopener,noreferrer');
-  const openOnGitHub = (hash: string) =>
-    reviewClient.projectCommitUrl({ projectId, hash }).then(
-      (url) =>
-        url ? openUrl(url) : showToast({ variant: 'error', title: '没有找到 GitHub 远程仓库' }),
-      (cause: unknown) =>
-        showToast({ variant: 'error', title: '无法打开 GitHub', description: errorMessage(cause) }),
-    );
   const commitFile = (commit: Commit) => {
     const file = commit.file ?? { path: `${data!.git!.prefix}${data!.path!}` };
     return {
@@ -249,18 +235,9 @@ export function ProjectTimeline({
           {changesTab && (
             <ContextMenuItem onSelect={() => onOpen(changesTab)}>打开更改</ContextMenuItem>
           )}
-          <ContextMenuItem onSelect={() => onOpen(commitTab)}>打开提交</ContextMenuItem>
-          <ContextMenuItem onSelect={() => void openOnGitHub(commit.hash)}>
-            在 GitHub 上打开
-          </ContextMenuItem>
-          {path !== null && selectionMenu(ref, commit.hash)}
-          <ContextMenuSeparator />
-          <ContextMenuItem onSelect={() => void copy(commit.hash, '已复制提交哈希')}>
-            复制提交哈希
-          </ContextMenuItem>
-          <ContextMenuItem onSelect={() => void copy(commit.message, '已复制提交消息')}>
-            复制提交消息
-          </ContextMenuItem>
+          <CommitMenuItems commit={commit} onOpen={() => onOpen(commitTab)} projectId={projectId}>
+            {path !== null && selectionMenu(ref, commit.hash)}
+          </CommitMenuItems>
         </>
       ),
     };
@@ -355,13 +332,7 @@ export function ProjectTimeline({
               <li key={`${item.kind}:${itemId(item)}`}>
                 <ContextMenu>
                   {item.kind === 'git' ? (
-                    <CommitHoverCard
-                      commit={item.commit}
-                      now={now}
-                      onCopy={(text, title) => void copy(text, title)}
-                      onOpenOnGitHub={openUrl}
-                      projectId={projectId}
-                    >
+                    <CommitHoverCard commit={item.commit} now={now} projectId={projectId}>
                       {trigger}
                     </CommitHoverCard>
                   ) : (

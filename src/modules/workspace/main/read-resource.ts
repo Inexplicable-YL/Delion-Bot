@@ -21,7 +21,7 @@ export function documentHint(ref: ResourceRef, title: string, format: string) {
     readable: false,
     totalCharacters: null,
     nextOffset: null,
-    hint: 'Use the document-reading skill. Run delion prepare_document to obtain temporary files and tool paths, then extract text or inspect page images. If the document components are missing, install them in Settings › Skills.',
+    hint: 'Use the document-reading skill. Run delion prepare_document to parse the document with MinerU, then read the returned Markdown and images. If the MinerU token is missing, configure it in Settings › Skills.',
   };
 }
 

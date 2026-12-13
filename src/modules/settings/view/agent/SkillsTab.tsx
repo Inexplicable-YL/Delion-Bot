@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowPathIcon as RefreshCw,
   CloudArrowUpIcon as CloudUpload,
@@ -15,7 +15,6 @@ import type {
 import type { WorkspaceEntry } from '../../../workspace/contract';
 import { Button } from '../../../../ui/Button';
 import { Card } from '../../../../ui/Card';
-import { DownloadProgressRow } from '../../../../ui/DownloadProgress';
 import { Switch } from '../../../../ui/Switch';
 import { SegmentedControl } from '../../../../ui/SegmentedControl';
 import { useWorkspaceStore } from '../../../workspace/view';
@@ -34,7 +33,7 @@ import {
 } from '../../../../ui/Dialog';
 import { capabilitiesClient } from '../client';
 import { errorMessage } from '../../../../core/protocol/contract';
-import { DocumentCapabilitiesSetup } from '../../../document/view';
+import { DocumentCapabilitiesSetup, DocumentTokenDialog } from '../../../document/view';
 import { builtinSkillIcon, skillIconSurfaceClass } from '../../../chat/view';
 
 const ORIGINS = ['builtin', 'user', 'project'] as const;
@@ -91,45 +90,19 @@ export function SkillsTab() {
   const queryClient = useQueryClient();
   const setSkills = (views: SkillView[] | undefined) =>
     queryClient.setQueryData(['capabilities', 'skills'], views);
-  const install = useMutation({
-    mutationFn: (name: string) => capabilitiesClient.installSkillDependencies(name),
-    onSuccess: setSkills,
-    onError: () => queryClient.invalidateQueries({ queryKey: ['capabilities', 'skills'] }),
-  });
-  const installing = install.isPending;
   const list = useQuery({
     queryKey: ['capabilities', 'skills'],
     queryFn: () => capabilitiesClient.listSkills(),
     enabled: Boolean(window.delionBot),
-    refetchInterval: (query) =>
-      installing || query.state.data?.some((skill) => skill.dependency?.status === 'installing')
-        ? 1000
-        : false,
   });
   const skills = list.data;
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState<'all' | SkillOrigin>('all');
   const [viewing, setViewing] = useState<SkillView | null>(null);
   const [uploading, setUploading] = useState<SkillView | null>(null);
+  const [configuringToken, setConfiguringToken] = useState(false);
 
   const refresh = () => void list.refetch();
-
-  const installDependencies = (skill: SkillView) => {
-    if (!window.delionBot || installing) return;
-    install.mutate(skill.name, {
-      onError: (cause) =>
-        showToast({ variant: 'error', title: '组件安装未完成', description: errorMessage(cause) }),
-    });
-  };
-
-  const cancelInstallation = async (name: string) => {
-    install.reset();
-    try {
-      await capabilitiesClient.cancelSkillInstallation(name);
-    } catch (cause) {
-      showToast({ variant: 'error', title: '取消失败', description: errorMessage(cause) });
-    }
-  };
 
   const toggle = async (skill: SkillView, next: boolean) => {
     if (!window.delionBot || busy) return;
@@ -249,21 +222,13 @@ export function SkillsTab() {
                           role="status"
                           title={skill.dependency.error}
                         >
-                          {skill.dependency.error ?? '组件安装失败'}
+                          {skill.dependency.error ?? '无法读取 MinerU Token'}
                         </span>
                       ) : (
                         <span className="text-ui-subhead text-ink-2" role="status">
-                          {skill.dependency.phase ?? '需要安装文档解析组件'}
+                          需要配置 MinerU Token
                         </span>
                       ))}
-                    {skill.dependency?.status === 'installing' && skill.dependency.total ? (
-                      <DownloadProgressRow
-                        barClassName="w-16 md:w-40"
-                        label={`${skill.name} 组件下载进度`}
-                        received={skill.dependency.received ?? 0}
-                        total={skill.dependency.total}
-                      />
-                    ) : null}
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
@@ -296,19 +261,9 @@ export function SkillsTab() {
                     <CloudUpload />
                   </Button>
                   {skill.dependency && skill.dependency.status !== 'ready' ? (
-                    skill.dependency.status === 'installing' || installing ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => void cancelInstallation(skill.name)}
-                      >
-                        取消安装
-                      </Button>
-                    ) : (
-                      <Button size="sm" onClick={() => installDependencies(skill)}>
-                        {skill.dependency.status === 'error' ? '重试安装' : '安装并启用'}
-                      </Button>
-                    )
+                    <Button size="sm" onClick={() => setConfiguringToken(true)}>
+                      配置 Token
+                    </Button>
                   ) : (
                     <Switch
                       checked={skill.enabled}
@@ -332,6 +287,11 @@ export function SkillsTab() {
         />
       )}
       {uploading && <SkillUploadDialog onClose={() => setUploading(null)} skill={uploading} />}
+      <DocumentTokenDialog
+        configured={false}
+        open={configuringToken}
+        onOpenChange={setConfiguringToken}
+      />
     </div>
   );
 }

@@ -82,7 +82,7 @@ it('keeps text attachments in memory and checks missing or disabled document dep
   releaseChatAttachments([view.id]);
   expect(() => readChatAttachment(view.id)).toThrow('不存在');
   state.missing = true;
-  expect(() => stageChatMedia('file.pdf', Buffer.from('%PDF-'))).toThrow('安装');
+  expect(() => stageChatMedia('file.pdf', Buffer.from('%PDF-'))).toThrow('MinerU Token');
   state.missing = false;
   state.disabled = true;
   expect(() => stageChatMedia('file.pptx', Buffer.from('PK'))).toThrow('启用');
