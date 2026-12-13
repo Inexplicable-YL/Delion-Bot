@@ -71,8 +71,11 @@
   padding: calc(3 * var(--spacing)) calc(4 * var(--spacing));
   border-radius: var(--radius-card);
 }
-:root[data-wallpaper] :is([data-assistant-body], [data-turn-changes]) {
+:root[data-wallpaper] :is([data-user-bubble], [data-assistant-body], [data-turn-changes]) {
   background-color: var(--wallpaper-reply);
+  backdrop-filter: var(--wallpaper-filter);
+}
+:root[data-wallpaper] :is([data-assistant-body], [data-turn-changes]) {
   box-shadow: var(--shadow-hairline);
 }
 :root[data-wallpaper] [data-assistant-body] [data-streamdown='code-block'] pre {

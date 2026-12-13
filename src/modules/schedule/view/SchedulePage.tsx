@@ -336,7 +336,7 @@ function ScheduleCatalog({
           />
         )}
         {catalog.isSuccess && layout === 'calendar' && (
-          <Card className="overflow-visible in-data-wallpaper:bg-(--wallpaper-panel)" asChild>
+          <Card className="overflow-visible in-data-wallpaper:wallpaper-panel" asChild>
             <section aria-labelledby="schedule-calendar-month">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-card-ui py-2">
                 <h2 className="text-ui-title-2 tabular-nums" id="schedule-calendar-month">
@@ -420,7 +420,7 @@ function ScheduleCatalog({
           </>
         )}
         {catalog.isSuccess && layout === 'list' && tasks.length > 0 && (
-          <div className="overflow-hidden rounded-card bg-surface shadow-card in-data-wallpaper:bg-(--wallpaper-panel)">
+          <div className="overflow-hidden rounded-card bg-surface shadow-card in-data-wallpaper:wallpaper-panel">
             <ul aria-label="自动化任务列表">
               {tasks.map((task) => (
                 <ScheduleRow key={task.id} task={task} onOpen={() => setOpenId(task.id)} />

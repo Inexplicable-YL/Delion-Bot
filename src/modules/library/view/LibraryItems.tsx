@@ -32,7 +32,7 @@ export function LibraryList({ items, favorites, now, actions }: LibraryItemsProp
   return (
     <ul
       aria-label="资料列表"
-      className="overflow-hidden rounded-card bg-surface shadow-card in-data-wallpaper:bg-(--wallpaper-panel)"
+      className="overflow-hidden rounded-card bg-surface shadow-card in-data-wallpaper:wallpaper-panel"
     >
       {items.map((item) => (
         <li
@@ -93,7 +93,7 @@ export function LibraryGrid({ items, favorites, now, actions }: LibraryItemsProp
             title={item.name}
             type="button"
           >
-            <span className="block aspect-4/3 overflow-hidden rounded-card bg-inset shadow-hairline transition-opacity duration-base group-hover:opacity-90 in-data-wallpaper:bg-(--wallpaper-panel)">
+            <span className="block aspect-4/3 overflow-hidden rounded-card bg-inset shadow-hairline transition-opacity duration-base group-hover:opacity-90 in-data-wallpaper:wallpaper-panel">
               <LibraryThumbnail item={item} preview />
             </span>
             <span className="grid min-w-0 px-1">

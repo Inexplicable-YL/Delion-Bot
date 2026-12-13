@@ -212,6 +212,7 @@
   --wallpaper-content: color-mix(in srgb, var(--page) 12%, transparent);
   --wallpaper-panel: color-mix(in srgb, var(--surface) 42%, transparent);
   --wallpaper-reply: color-mix(in srgb, var(--surface) 22%, transparent);
+  --wallpaper-filter: blur(4px);
   --wallpaper-glass: color-mix(in srgb, var(--glass-thick) 60%, transparent);
   --wallpaper-rim:
     inset 0 1px var(--glass-rim), inset 1px 0 var(--glass-clear), inset -1px -1px var(--line-strong);
@@ -685,6 +686,11 @@
   --zoom-image-max-height: 80cqh;
 }
 
+@utility wallpaper-panel {
+  background-color: var(--wallpaper-panel);
+  backdrop-filter: var(--wallpaper-filter);
+}
+
 @utility glass {
   background: var(--glass);
   backdrop-filter: var(--glass-filter);
@@ -746,6 +752,7 @@
     --wallpaper-content: var(--page);
     --wallpaper-panel: var(--surface);
     --wallpaper-reply: var(--surface);
+    --wallpaper-filter: none;
     --toolbar-scroll-blur: 0px;
   }
 }

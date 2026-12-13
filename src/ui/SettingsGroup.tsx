@@ -20,7 +20,7 @@ export function SettingsGroup({
         <SettingsGroupLabel action={action} description={description} title={title} />
       )}
       <Card
-        className="min-w-0 overflow-hidden py-0 shadow-hairline in-data-wallpaper:bg-(--wallpaper-panel)"
+        className="min-w-0 overflow-hidden py-0 shadow-hairline in-data-wallpaper:wallpaper-panel"
         variant="surface"
       >
         {children}
