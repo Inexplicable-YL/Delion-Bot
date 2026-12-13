@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PhotoIcon } from '@heroicons/react/24/outline';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -42,7 +42,13 @@ const labels = {
   contrast: { soft: '柔和', default: '默认', strong: '增强' },
 };
 
-export function AppearanceOptions() {
+export function AppearanceOptions({
+  themePicker,
+  fontControl,
+}: {
+  themePicker: ReactNode;
+  fontControl: ReactNode;
+}) {
   const client = useQueryClient();
   const queryKey = ['settings', 'appearance'];
   const wallpaperKey = ['settings', 'wallpaper'];
@@ -124,6 +130,22 @@ export function AppearanceOptions() {
   const { minValue, maxValue } = appearanceSchema.shape.codeSize.unwrap();
   return (
     <>
+      <SettingsGroup title="主题">
+        <SettingRow
+          settingId="theme"
+          title="明暗模式"
+          description="浅色、深色或跟随系统，适用于所有主题。"
+        >
+          {themePicker}
+        </SettingRow>
+        <SettingRow
+          settingId="palette"
+          title="主题配色"
+          description="调整界面、代码背景与文字配色。"
+        >
+          {select('palette', '主题配色')}
+        </SettingRow>
+      </SettingsGroup>
       <SettingsGroup title="壁纸">
         <SettingRow
           settingId="wallpaper"
@@ -137,7 +159,9 @@ export function AppearanceOptions() {
                 src={wallpaper.data}
               />
             ) : (
-              <PhotoIcon className="size-6 shrink-0 text-ink-2" />
+              <div className="grid h-14 w-20 shrink-0 place-items-center rounded-control bg-field">
+                <PhotoIcon className="size-5 text-ink-2" />
+              </div>
             )
           }
         >
@@ -162,15 +186,11 @@ export function AppearanceOptions() {
         </SettingRow>
       </SettingsGroup>
       <SettingsGroup title="页面偏好">
-        <SettingRow
-          settingId="palette"
-          title="主题配色"
-          description="调整界面、代码背景与文字配色。"
-        >
-          {select('palette', '主题配色')}
-        </SettingRow>
         <SettingRow settingId="ui-font" title="界面字体" description="应用于界面文字和对话正文。">
-          {select('uiFont', '界面字体')}
+          <div className="flex flex-wrap justify-end gap-2" data-setting-id="font-size">
+            {select('uiFont', '界面字体')}
+            {fontControl}
+          </div>
         </SettingRow>
         <SettingRow
           settingId="code-font"

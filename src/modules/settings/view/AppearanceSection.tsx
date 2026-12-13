@@ -22,9 +22,9 @@ import { showToast } from '../../../ui/Toast';
 import { errorMessage } from '../../../core/protocol/contract';
 
 const themes: Array<{ id: ThemePreference; label: string }> = [
-  { id: 'light', label: '浅色' },
+  { id: 'light', label: '浅色模式' },
+  { id: 'dark', label: '深色模式' },
   { id: 'system', label: '跟随系统' },
-  { id: 'dark', label: '深色' },
 ];
 
 const icons: Array<{ id: IconPreference; label: string; src: string }> = [
@@ -45,15 +45,15 @@ function ThemePreview({ mode }: { mode: ThemePreference }) {
   if (mode === 'system') {
     return (
       <div className="grid grid-cols-2 overflow-hidden rounded-control shadow-hairline">
-        <div className="theme-light grid content-center gap-2 bg-surface px-3 py-4">{bars}</div>
-        <div className="dark grid content-center gap-2 bg-surface px-3 py-4">{bars}</div>
+        <div className="theme-light grid content-center gap-1 bg-surface px-2 py-3">{bars}</div>
+        <div className="dark grid content-center gap-1 bg-surface px-2 py-3">{bars}</div>
       </div>
     );
   }
   return (
     <div
       className={cn(
-        'grid content-center gap-2 rounded-control bg-surface px-3 py-4 shadow-hairline',
+        'grid content-center gap-1 rounded-control bg-surface px-2 py-3 shadow-hairline',
         mode === 'dark' ? 'dark' : 'theme-light',
       )}
     >
@@ -129,45 +129,65 @@ export function AppearanceSection({
     void fontSave.save(() => onFontSizeChange(next));
   };
 
+  const themePicker = (
+    <div aria-label="主题" className="grid w-64 max-w-full grid-cols-3 gap-2 lg:w-80" role="group">
+      {themes.map(({ id, label }) => (
+        <button
+          aria-pressed={theme === id}
+          className={cn(
+            'relative grid content-start gap-2 rounded-card border p-1.5 transition-colors',
+            theme === id ? 'border-accent-ink' : 'border-line hover:border-line-strong',
+          )}
+          disabled={themeSave.busy}
+          key={id}
+          onClick={() => selectTheme(id)}
+          type="button"
+        >
+          <ThemePreview mode={id} />
+          {theme === id ? (
+            <span className="absolute right-1 top-1 grid size-4 place-items-center rounded-full bg-ink text-surface">
+              <Check className="size-2.5" />
+            </span>
+          ) : null}
+          <span
+            className={cn(
+              'text-center text-ui-subhead font-normal',
+              theme === id ? 'text-ink' : 'text-ink-2',
+            )}
+          >
+            {label}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+  const fontControl = (
+    <StepperControl
+      canDecrease={fontSize > fontSizeMin}
+      canIncrease={fontSize < fontSizeMax}
+      display={`${fontSize}px`}
+      input={{
+        min: fontSizeMin,
+        max: fontSizeMax,
+        unit: 'px',
+        value: fontSize,
+        onChange: selectFontSize,
+      }}
+      label="字号"
+      onStep={(delta) => selectFontSize(fontSize + delta)}
+    />
+  );
   return (
     <div className="grid gap-10">
       <SectionHeader title="外观" />
-      <SettingsGroup title="主题">
-        <div className="grid gap-3 border-b border-line py-3.5" data-setting-id="theme">
-          <h3 className="text-ui-body text-ink">明暗模式</h3>
-          <div aria-label="主题" className="grid grid-cols-3 gap-2" role="group">
-            {themes.map(({ id, label }) => (
-              <button
-                aria-pressed={theme === id}
-                className={cn(
-                  'relative grid content-start gap-2 rounded-card border p-2 transition-colors',
-                  theme === id ? 'border-accent-ink' : 'border-line hover:border-line-strong',
-                )}
-                disabled={themeSave.busy}
-                key={id}
-                onClick={() => selectTheme(id)}
-                type="button"
-              >
-                <ThemePreview mode={id} />
-                {theme === id ? (
-                  <span className="absolute right-1 top-1 grid size-4 place-items-center rounded-full bg-ink text-surface">
-                    <Check className="size-2.5" />
-                  </span>
-                ) : null}
-                <span
-                  className={cn(
-                    'text-center text-ui-subhead font-normal',
-                    theme === id ? 'text-ink' : 'text-ink-2',
-                  )}
-                >
-                  {label}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </SettingsGroup>
-      {window.delionBot && <AppearanceOptions />}
+      {window.delionBot ? (
+        <AppearanceOptions themePicker={themePicker} fontControl={fontControl} />
+      ) : (
+        <SettingsGroup title="主题">
+          {themePicker}
+          {fontControl}
+        </SettingsGroup>
+      )}
       <SettingsGroup title="显示">
         <SettingRow settingId="zoom" title="页面缩放">
           <StepperControl
@@ -181,22 +201,7 @@ export function AppearanceSection({
             }}
           />
         </SettingRow>
-        <SettingRow settingId="font-size" title="字号">
-          <StepperControl
-            canDecrease={fontSize > fontSizeMin}
-            canIncrease={fontSize < fontSizeMax}
-            display={`${fontSize}px`}
-            input={{
-              min: fontSizeMin,
-              max: fontSizeMax,
-              unit: 'px',
-              value: fontSize,
-              onChange: selectFontSize,
-            }}
-            label="字号"
-            onStep={(delta) => selectFontSize(fontSize + delta)}
-          />
-        </SettingRow>
+
         <SettingRow description="重启应用后生效。" settingId="icon" title="应用图标">
           <div aria-label="应用图标" className="flex flex-wrap items-center gap-2" role="group">
             {icons.map(({ id, label, src }) => (
