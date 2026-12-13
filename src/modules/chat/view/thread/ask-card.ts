@@ -10,7 +10,16 @@ const askGroups = z
           multiple: z.boolean().optional(),
           options: z
             .array(
-              z.object({ label: z.string().trim().min(1), description: z.string().optional() }),
+              z
+                .object({
+                  label: z.string().trim().min(1),
+                  description: z.string().optional(),
+                  recommended: z.boolean().optional(),
+                })
+                .transform(({ label, description, recommended }) => ({
+                  label: recommended ? label + '（推荐）' : label,
+                  ...(description && { description }),
+                })),
             )
             .min(1),
         }),
@@ -25,11 +34,21 @@ export const ASK_USER_TOOL = 'ask_user';
 
 export function pendingAsk(
   messages: WorkspaceChat['messages'],
+  busy = false,
 ): { id: string; groups: AskGroup[] } | null {
   const last = messages.at(-1);
   const part = last?.role === 'assistant' ? last.parts?.at(-1) : undefined;
+  const lastTool = part?.type === 'tools' ? part.results.at(-1) : undefined;
   const call: AgentToolResult | undefined =
-    part?.type === 'tools' ? part.results.at(-1) : undefined;
+    !busy && lastTool?.name === ASK_USER_TOOL
+      ? lastTool
+      : last?.role === 'assistant'
+        ? last.toolResults?.findLast(
+            (tool) =>
+              tool.name === ASK_USER_TOOL &&
+              (tool.output?.details as { async?: boolean } | undefined)?.async,
+          )
+        : undefined;
   if (call?.name !== ASK_USER_TOOL || !call.output || call.output.isError) return null;
   const parsed = askGroups.safeParse(call.input);
   return parsed.success ? { id: call.id, groups: parsed.data } : null;

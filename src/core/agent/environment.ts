@@ -36,7 +36,7 @@ import { sandboxCommandTool } from './sandbox/local-command';
 import { scopedProjectSkills, scopedSkillTool } from './sandbox/skill-tool';
 import { CommandOutput } from './sandbox/command-output';
 import { documentJobsDirectory } from '../capabilities/documents';
-import { readPermissionMode, row } from './session/store';
+import { readPermissionMode, row, sessionShell, sessionPreferences } from './session/store';
 import type { TaskParent } from './tasks';
 import { recoverProjectContext } from './session/recovery';
 import type { TimedToolDefinition } from './tool-timeout';
@@ -216,7 +216,16 @@ ${
           prompt(current, available) {
             const saved = current === 'full' && projectId ? getProjectChatContext(projectId) : null;
             return [
-              ...permissionPrompt(current, Boolean(remote), directories, available),
+              ...permissionPrompt(
+                current,
+                Boolean(remote),
+                directories,
+                available,
+                sessionShell(owner.id),
+              ),
+              !remote && available.has('delete') && !sessionPreferences().nativeDelete
+                ? 'For recoverable file deletion use the delete tool. If recoverable deletion fails, report the failure instead of bypassing it with another deletion command or inline script. Never fall back to permanent deletion. Permission checks still apply.'
+                : '',
               !remote && current !== 'plan' && available.has('sandbox_command')
                 ? `Document extraction can write to this session's temporary directory: ${documentJobsDirectory(owner.id)}. Use the job paths returned by prepare_document or web_fetch.`
                 : '',

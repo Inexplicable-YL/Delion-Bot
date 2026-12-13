@@ -75,6 +75,10 @@ export function sessionPreferences(): SessionPreferences {
   }
 }
 
+export function sessionShell(id: string) {
+  return sessionPreferencesSchema.shape.shell.catch('auto').parse(setting('session-shell:' + id));
+}
+
 export function readPermissionMode(id: string): PermissionMode {
   const mode = setting(permissionKey(id));
   if (mode === undefined) return 'auto-approval';
@@ -324,7 +328,8 @@ export function removeSession(id: string) {
   const db = hostPorts().database();
   db.transaction(() => {
     db.prepare('DELETE FROM sessions WHERE id=?').run(id);
-    db.prepare('DELETE FROM workspace_settings WHERE key IN (?, ?, ?)').run(
+    db.prepare('DELETE FROM workspace_settings WHERE key IN (?, ?, ?, ?)').run(
+      `session-shell:${id}`,
       `session-commands:${id}`,
       `session-autocompact:${id}`,
       permissionKey(id),
@@ -430,6 +435,12 @@ export function insertSession(projectId: string | null): string {
     )
     .run(id, projectId, cwd, '', now, now);
   applyDefaultPermission(id);
+  const { shell } = sessionPreferences();
+  if (shell !== 'auto')
+    hostPorts()
+      .database()
+      .prepare('INSERT OR REPLACE INTO workspace_settings VALUES (?, ?)')
+      .run('session-shell:' + id, shell);
   return id;
 }
 

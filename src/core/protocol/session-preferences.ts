@@ -13,8 +13,14 @@ export const personalizationSchema = z.object({
 });
 export type Personalization = z.infer<typeof personalizationSchema>;
 
+const questionPolicy = z.enum(['block', 'skip', 'auto']);
 export const sessionPreferencesSchema = z.object({
   defaultModel: modelChoice,
+  shell: z.enum(['auto', 'cmd', 'powershell', 'bash', 'sh']),
+  questionPolicy,
+  goalQuestionPolicy: questionPolicy,
+  planQuestionPolicy: questionPolicy,
+  nativeDelete: z.boolean(),
   permission: z.enum(['plan', 'approval', 'auto-approval']),
   generateTitle: z.boolean(),
   goalRounds: z.int().min(1).max(256),
@@ -33,13 +39,18 @@ export type SessionPreferences = z.infer<typeof sessionPreferencesSchema>;
 
 export const defaultSessionPreferences: SessionPreferences = {
   defaultModel: null,
+  shell: 'auto',
+  questionPolicy: 'auto',
+  goalQuestionPolicy: 'skip',
+  planQuestionPolicy: 'block',
+  nativeDelete: false,
   permission: 'auto-approval',
   generateTitle: true,
   goalRounds: 256,
   backgroundLimit: 10,
-  subagentLimit: 16,
-  stopSubagents: false,
-  stopCommands: false,
+  subagentLimit: 4,
+  stopSubagents: true,
+  stopCommands: true,
   notifyProgress: true,
   retries: 3,
   retryDelay: 2,

@@ -165,7 +165,7 @@ export function CommandsSection() {
               <SettingRow
                 settingId="use-memory"
                 title="使用记忆"
-                description="在回答时向会话模型提供已整理的记忆摘要。"
+                description="在回答时提供记忆摘要。关闭后也会暂停自动整理。"
               >
                 <Switch
                   label="使用记忆"
@@ -177,12 +177,12 @@ export function CommandsSection() {
               <SettingRow
                 settingId="auto-memory"
                 title="自动整理记忆"
-                description="成功回复后，将你发的消息正文和已有摘要交给记忆模型，提取长期偏好。每次会额外调用模型，可能产生费用。"
+                description="成功回复后，将你发的消息正文和已有摘要交给记忆模型，只提取明确要求长期遵守的跨项目偏好。每次会额外调用模型，可能产生费用。"
               >
                 <Switch
                   label="自动整理记忆"
-                  checked={profile.data.autoMemory}
-                  disabled={update.isPending}
+                  checked={profile.data.useMemory && profile.data.autoMemory}
+                  disabled={!profile.data.useMemory || update.isPending}
                   onChange={(autoMemory) => update.mutate({ autoMemory })}
                 />
               </SettingRow>

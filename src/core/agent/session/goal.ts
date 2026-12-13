@@ -22,6 +22,7 @@ export function saveGoal(entry: Live, goal: SessionGoal | undefined) {
     (entry.goal?.status !== 'active' || goal.objective !== entry.goal.objective)
   )
     entry.goalStartRound = goal.rounds;
+  if (goal?.status !== 'active') clearTimeout(entry.questionTimer);
   entry.goal = goal;
 }
 

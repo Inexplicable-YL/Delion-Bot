@@ -309,7 +309,7 @@ export async function runLocalSessionCommand(
     if (name === 'autocompact') {
       reply = await modelAutoCompactionReply(id, args);
       if (!sessionPreferences().autoCompact)
-        reply += '\n\n自动压缩已关闭。可在「设置 › 对话与运行」中开启。';
+        reply += '\n\n自动压缩已关闭。可在「设置 › 通用 › 偏好设置」中开启。';
     } else if (name === 'permission') reply = await permissionReply(id, args);
     else {
       const previous =

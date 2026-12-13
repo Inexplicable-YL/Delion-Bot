@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { askUserTool } from '../../../src/core/capabilities/ask-user';
 
 const ask = (options: { label: string; description?: string }[]) =>
-  askUserTool.execute(
+  askUserTool(() => 'auto').execute(
     'call',
     { questions: [{ question: '用哪种数据库？', options }] } as never,
     undefined,

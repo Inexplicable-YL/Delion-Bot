@@ -21,7 +21,7 @@ import {
   type ExecutionMode,
   type ScopedDirectory,
 } from './mode';
-import { row, type SessionRow } from '../session/store';
+import { row, sessionPreferences, type SessionRow } from '../session/store';
 import { documentJobsDirectory } from '../../capabilities/documents';
 import { permissionGates, webRouting } from './permission-gates';
 import { canRememberFileApproval } from './permission-grants';
@@ -334,6 +334,24 @@ async function runFileAction(
         return result;
       } catch {
         return { error: 'The remote file sandbox could not complete the operation.' };
+      }
+    }
+    if (request.action === 'delete' && !sessionPreferences().nativeDelete) {
+      const path = join(root.host, request.path);
+      const checked = await runLocalFileAction(
+        root.host,
+        { action: 'stat', path: request.path },
+        signal,
+      );
+      if (checked.error) return checked;
+      signal.throwIfAborted();
+      try {
+        if (!lstatSync(path).isFile() || relative(path, realpathSync.native(path)) !== '')
+          return { error: 'Only regular files can be deleted.' };
+        await hostPorts().desktop.trash(path);
+        return {};
+      } catch {
+        return { error: 'Recoverable deletion failed. Never fall back to permanent deletion.' };
       }
     }
     return runLocalFileAction(root.host, request, signal);

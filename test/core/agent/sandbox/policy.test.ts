@@ -1671,7 +1671,7 @@ describe('受限普通对话', () => {
         content: [{ text: `${sharedPath(id)}/deliverable.txt` }],
       },
     );
-    expect(existsSync(join(share, 'deliverable.txt'))).toBe(false);
+    expect(hostPorts().desktop.trash).toHaveBeenCalledWith(join(share, 'deliverable.txt'));
     expect(approve).toHaveBeenCalledTimes(5);
   });
 

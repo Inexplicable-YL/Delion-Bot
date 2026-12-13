@@ -14,7 +14,11 @@ import {
   type WorkspaceChat,
 } from '../../protocol/agent';
 import { chatInputLabel, joinChatInputs } from '../../protocol/chat-input';
-import { askUserTool } from '../../capabilities/ask-user';
+import {
+  askUserTool,
+  questionPolicyPrompt,
+  type QuestionPolicy,
+} from '../../capabilities/ask-user';
 import { planReview } from '../plan-mode';
 import { emit, hostPorts } from '../../ports';
 import * as changes from '../changes';
@@ -155,13 +159,19 @@ async function openLive(id: string): Promise<Live> {
     taskParent: parent,
   });
   const review = planReview(id);
+  const questionPolicy = (): QuestionPolicy => {
+    const prefs = sessionPreferences();
+    if (live.get(id)?.goal?.status === 'active')
+      return prefs.goalQuestionPolicy === 'skip' ? 'goal-skip' : prefs.goalQuestionPolicy;
+    return readPermissionMode(id) === 'plan' ? prefs.planQuestionPolicy : prefs.questionPolicy;
+  };
   const extraTools = (mode: ExecutionMode) => {
     const tools = taskControls(parent);
     if (delegates) {
       const task = taskTool(parent, cwd, runSubagent, mode !== 'full');
       tools.push(
         ...gatedTools(permissionGates.subagent[mode], task, id, '启动子 Agent'),
-        askUserTool,
+        askUserTool(questionPolicy),
         review.tool,
         ...goalTools(id),
       );
@@ -174,6 +184,7 @@ async function openLive(id: string): Promise<Live> {
     file: existsSync(meta.file) ? meta.file : undefined,
     selection,
     ...options,
+    questionPrompt: delegates ? () => questionPolicyPrompt(questionPolicy()) : undefined,
     goalPrompt: () => {
       const current = live.get(id);
       const goal = current?.goal;
@@ -260,6 +271,7 @@ async function openLive(id: string): Promise<Live> {
 }
 
 export function disposeLive(id: string, entry: Live): void {
+  clearTimeout(entry.questionTimer);
   void disposeSessionTasks(id).catch((error: unknown) =>
     console.error('回收会话后台任务失败', error),
   );
@@ -276,6 +288,7 @@ export async function shutdownSessions(timeoutMs: number): Promise<void> {
   const entries = [...live];
   const running = entries.flatMap(([, entry]) => (entry.run ? [entry.run] : []));
   for (const [, entry] of entries) {
+    clearTimeout(entry.questionTimer);
     if (!entry.run && !entry.session.isCompacting) continue;
     if (entry.run) entry.run.cancelled = true;
     void entry.session.abort();
@@ -520,6 +533,7 @@ export async function runSubagent(
 
 export function cancelRun(id: string): ChatQueuedDraft | null {
   const entry = live.get(id);
+  clearTimeout(entry?.questionTimer);
   const taken = entry?.run ? takeSteers(entry, entry.run) : [];
   for (const { inputId } of taken) removePendingInput(id, inputId);
   if (entry?.run) {
@@ -535,6 +549,7 @@ export function cancelRun(id: string): ChatQueuedDraft | null {
 export function stopArchivedRun(id: string): void {
   const entry = live.get(id);
   if (!entry) return;
+  clearTimeout(entry.questionTimer);
   if (entry.run) entry.run.cancelled = true;
   entry.session.abortCompaction();
   void entry.session.abort();
@@ -558,7 +573,7 @@ const goalRoundMessage = (turnId: string) => ({
 export async function resumeGoal(id: string, entry: Live): Promise<WorkspaceChat> {
   const last = entry.session.messages.findLast((message) => message.role === 'assistant');
   const action = last?.content.at(-1);
-  if (action?.type === 'toolCall' && action.name === askUserTool.name) return snapshot(id);
+  if (action?.type === 'toolCall' && action.name === 'ask_user') return snapshot(id);
   const turnId = unfinishedTurn(entry) ?? randomUUID();
   await runTurn(id, entry, turnId, [], () =>
     entry.session.sendCustomMessage(goalRoundMessage(turnId), { triggerTurn: true }),
@@ -687,6 +702,7 @@ export async function askSession(
   if (entry.session.isCompacting) throw new Error('正在压缩上下文，请稍候');
   const meta = row(id);
   if (meta.archived) throw new Error('请先恢复已归档的会话');
+  clearTimeout(entry.questionTimer);
   const { prompt, userText, images, attachments, comments, turnId } = composePrompt(
     input,
     meta,
@@ -758,9 +774,16 @@ export async function askSession(
       unsubscribe?.();
     }
   }).finally(() => {
+    if (delivery) clearTimeout(entry.questionTimer);
     if (restoreMode) writePermissionMode(id, restoreMode);
   });
-  if (status === 'completed' && !delivery && userText) {
+  if (
+    status === 'completed' &&
+    !delivery &&
+    userText &&
+    !entry.session.isStreaming &&
+    entry.session.messages.at(-1)?.role === 'assistant'
+  ) {
     void updateMemory(userText).catch(() => console.error('整理记忆失败'));
   }
   return snapshot(id);
@@ -768,7 +791,7 @@ export async function askSession(
 
 async function updateMemory(message: string) {
   const prefs = personalization();
-  if (!prefs.autoMemory) return;
+  if (!prefs.useMemory || !prefs.autoMemory) return;
   const choice = prefs.memoryModel;
   const provider =
     choice &&
@@ -786,7 +809,8 @@ async function updateMemory(message: string) {
   const summary = await summarizePreferences(selection, prefs.summary, message);
   if (!summary) return;
   const current = personalization();
-  if (current.autoMemory && current.summary === prefs.summary) savePersonalization({ summary });
+  if (current.useMemory && current.autoMemory && current.summary === prefs.summary)
+    savePersonalization({ summary });
 }
 
 type TurnStatus = 'completed' | 'failed' | 'stopped';
@@ -835,6 +859,7 @@ async function runTurn(
       finishRun = resolve;
     }),
   };
+  clearTimeout(entry.questionTimer);
   entry.run = run;
   beginTurn(id, turnId);
   liveSteps.set(id, new Map());
@@ -842,6 +867,7 @@ async function runTurn(
   runEvent(id, 'running');
   let status: TurnStatus = 'completed';
   let awaitingAnswer = false;
+  let autoAnswer: string | undefined;
   let failure: string | undefined;
   const startedAt = new Date().toISOString();
   let before: changes.DirectorySnapshot | null = null;
@@ -882,7 +908,16 @@ async function runTurn(
       failure = last.errorMessage;
     } else if (last?.role === 'assistant') {
       const final = last.content.at(-1);
-      awaitingAnswer = final?.type === 'toolCall' && final.name === askUserTool.name;
+      if (final?.type === 'toolCall' && final.name === 'ask_user') {
+        const result = entry.session.messages.findLast(
+          (message) => message.role === 'toolResult' && message.toolCallId === final.id,
+        );
+        if (result?.role === 'toolResult' && !result.isError) {
+          const details = result.details as { async?: boolean; autoAnswer?: string } | undefined;
+          awaitingAnswer = !details?.async;
+          autoAnswer = details?.autoAnswer;
+        }
+      }
     }
   } catch (error) {
     status = 'failed';
@@ -957,8 +992,32 @@ async function runTurn(
       touch(id, entry);
       runEvent(id, awaitingAnswer ? 'waiting_input' : status, undefined, turnId, changesError);
       publish(id);
-      if (awaitingAnswer) hostPorts().notifier.notifyAwaitingAnswer(id);
-      else if (
+      if (awaitingAnswer) {
+        hostPorts().notifier.notifyAwaitingAnswer(id);
+        if (!archived && !run.cancelled && autoAnswer) {
+          const content = autoAnswer;
+          entry.questionTimer = setTimeout(() => {
+            if (
+              entry.run ||
+              entry.session.isCompacting ||
+              entry.goal?.status !== 'active' ||
+              sessionPreferences().goalQuestionPolicy !== 'skip'
+            )
+              return;
+            void runTurn(id, entry, turnId, [], () =>
+              entry.session.sendCustomMessage(
+                {
+                  customType: 'delion-question-timeout',
+                  display: false,
+                  content,
+                  details: { turnId },
+                },
+                { triggerTurn: true },
+              ),
+            ).catch((error: unknown) => console.error('跳过提问后继续失败', error));
+          }, 60000);
+        }
+      } else if (
         status !== 'stopped' &&
         !child &&
         (status === 'failed' ||

@@ -156,6 +156,7 @@ import { askSession, invalidateSessions, cancelRun } from '../../../src/core/age
 import {
   listSessions,
   readPermissionMode,
+  sessionShell,
   writePermissionMode,
 } from '../../../src/core/agent/session/store';
 import { readChatAttachment, stageChatMedia } from '../../../src/core/agent/media';
@@ -235,6 +236,7 @@ it('复用空白会话时应用默认模型和权限，保留手选项，关闭�
     JSON.stringify({
       defaultModel: { providerId: 'p1', model: 'm2' },
       permission: 'approval',
+      shell: 'powershell',
       generateTitle: false,
     }),
   );
@@ -253,6 +255,8 @@ it('复用空白会话时应用默认模型和权限，保留手选项，关闭�
   await askSession(id, { text: '分析文档', attachments: [], context: [], comments: [] });
   expect(listSessions(null, '')[0]?.title).toBe('分析文档');
   expect(summarizeSessionTitle).not.toHaveBeenCalled();
+  expect(sessionShell(id)).toBe('auto');
+  expect(sessionShell((await newSession(null)).sessionId!)).toBe('powershell');
 });
 
 afterEach(() => {

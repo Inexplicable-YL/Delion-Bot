@@ -219,7 +219,13 @@ it('手动停止后台任务后将用户停止原因送入模型并继续父会�
   }
 });
 
-it('主对话停止不影响后台任务，之后正常结束的任务仍会唤醒父会话', async () => {
+it('关闭联动停止后，正常结束的后台任务仍会唤醒父会话', async ({ onTestFinished }) => {
+  state
+    .db!.prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('session-preferences', ?)")
+    .run(JSON.stringify({ stopCommands: false }));
+  onTestFinished(() => {
+    state.db!.prepare("DELETE FROM workspace_settings WHERE key='session-preferences'").run();
+  });
   const parent = (await newSession(null)).sessionId!;
   writePermissionMode(parent, 'full');
   const { requests, stop } = recorded();

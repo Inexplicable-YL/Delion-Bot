@@ -34,6 +34,7 @@ export function permissionPrompt(
   remote: boolean,
   directories: readonly Pick<ScopedDirectory, 'host'>[] = [],
   tools: ReadonlySet<string> = new Set(),
+  shell: string = 'auto',
 ): string[] {
   const full = mode === 'full';
   const windowsSandbox = process.platform === 'win32' && !full;
@@ -124,9 +125,17 @@ export function permissionPrompt(
       ? [
           '## Commands and the file sandbox',
           '- sandbox_command runs a shell command in the working directory. ' +
-            (remote || process.platform !== 'win32' || full
-              ? 'Use Bash syntax.'
-              : 'Native commands use cmd.exe syntax. Use double quotes around paths or search strings that contain spaces.'),
+            (!remote && shell === 'powershell'
+              ? [
+                  '- Selected shell: Windows PowerShell 5.1. The && and || operators are unsupported; use separate statements and explicit success checks.',
+                  '- Use $env:VAR and single quotes for literals/regex. Do not use Bash export, /dev/null, heredocs, sed -i, or backslash quoting. Do not wrap ordinary commands in powershell -Command or cmd /c.',
+                  "- Start multi-statement scripts with $ErrorActionPreference = 'Stop'. Check $LASTEXITCODE after native programs, or enable $PSNativeCommandUseErrorActionPreference when available.",
+                ].join('\n')
+              : !remote && shell === 'sh'
+                ? 'Selected shell: POSIX sh. Use POSIX shell syntax; Bash arrays, [[ ... ]] and process substitution are unavailable.'
+                : remote || process.platform !== 'win32' || (full && shell !== 'cmd')
+                  ? 'Use Bash syntax.'
+                  : 'Native commands use cmd.exe syntax. Use double quotes around paths or search strings that contain spaces.'),
           '- Avoid using the shell to run find, grep, cat, head, tail, sed, awk, or echo, unless explicitly instructed or after you have verified that a dedicated tool cannot accomplish your task. Instead, use the appropriate dedicated tool.',
           root && !chat
             ? '- For a Git project, try git status --short, git diff --stat, or git log --oneline -10. Use gh pr checks with the actual PR number to inspect CI. A Git or GitHub command may require an installed CLI, a repository, or credentials.'

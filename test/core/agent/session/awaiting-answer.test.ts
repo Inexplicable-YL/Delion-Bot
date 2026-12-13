@@ -32,13 +32,14 @@ vi.mock('../../../../src/core/agent/environment', () => ({
 import { provideTestHostPorts } from '../../host-mock';
 import { askInput, reply, startMockModel, stopMockModel } from '../../mock-model';
 import { hostPorts } from '../../../../src/core/ports';
-import { newSession } from '../../../../src/core/agent/session/commands';
+import { newSession, runSessionCommand } from '../../../../src/core/agent/session/commands';
 import {
   askSession,
   invalidateSessions,
   shutdownSessions,
 } from '../../../../src/core/agent/session/run';
 import { listSessionTurnChanges } from '../../../../src/core/agent/session/files';
+import { personalization, savePersonalization } from '../../../../src/core/agent/instruction';
 import { preloadPi } from '../../../../src/core/agent/session/store';
 
 let server: MockOpenAiServer;
@@ -57,8 +58,7 @@ afterAll(async () => {
   await stopMockModel({ server, db: state.db }, root);
 });
 
-it('询问时等待回答，重新打开后继续同一轮，最终回答后才开始新轮次', async () => {
-  const id = (await newSession(null)).sessionId!;
+function enqueueQuestion() {
   server.enqueue({
     kind: 'sse',
     frames: [
@@ -67,12 +67,19 @@ it('询问时等待回答，重新打开后继续同一轮，最终回答后才�
         id: 'call-ask',
         name: 'ask_user',
         arguments: JSON.stringify({
-          questions: [{ question: '用哪种？', options: [{ label: 'A' }, { label: 'B' }] }],
+          questions: [
+            { question: '用哪种？', options: [{ label: 'A' }, { label: 'B', recommended: true }] },
+          ],
         }),
       }),
       mockFrames.finishFrame('tool_calls'),
     ],
   });
+}
+
+it('询问时等待回答，重新打开后继续同一轮，最终回答后才开始新轮次', async () => {
+  const id = (await newSession(null)).sessionId!;
+  enqueueQuestion();
   const requests = server.requests.length;
   const waiting = await askSession(id, askInput('帮我选'));
 
@@ -94,4 +101,80 @@ it('询问时等待回答，重新打开后继续同一轮，最终回答后才�
   const next = await askSession(id, askInput('下一个问题'));
   expect(next.messages.at(-1)!.turnId).not.toBe(turnId);
   expect(await listSessionTurnChanges(id)).toHaveLength(2);
+});
+
+it('普通跳过策略立即返回并保留问题', async () => {
+  const id = (await newSession(null)).sessionId!;
+  state
+    .db!.prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('session-preferences', ?)")
+    .run(JSON.stringify({ questionPolicy: 'skip', generateTitle: false }));
+  enqueueQuestion();
+  server.enqueue(reply('继续'));
+  const completed = await askSession(id, askInput('比较两种风格'));
+  expect(completed.messages.at(-1)?.toolResults?.[0]?.output?.details).toMatchObject({
+    async: true,
+  });
+  expect(completed.messages.at(-1)?.content).toBe('继续');
+});
+
+it('目标跳过策略等待一分钟，超时后在原轮次内继续', async () => {
+  const id = (await newSession(null)).sessionId!;
+  state
+    .db!.prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('session-preferences', ?)")
+    .run(JSON.stringify({ goalRounds: 1, generateTitle: false }));
+  const requests = server.requests.length;
+  enqueueQuestion();
+  server.enqueue(reply('继续'));
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const waiting = await runSessionCommand(id, 'goal', '比较两种风格');
+    await vi.advanceTimersByTimeAsync(59999);
+    expect(server.requests.length - requests).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    vi.useRealTimers();
+    await vi.waitFor(
+      () => {
+        const turns = state
+          .db!.prepare('SELECT turn_id, state FROM agent_turns WHERE session_id=?')
+          .all(id);
+        expect(turns).toEqual([{ turn_id: waiting.messages[0]!.turnId, state: 'completed' }]);
+      },
+      { timeout: 3000 },
+    );
+    expect(server.requests.length - requests).toBe(2);
+    expect(JSON.stringify(server.requests.at(-1)?.body)).toContain(
+      JSON.stringify('"answer":"B"').slice(1, -1),
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('只将用户正文和旧摘要交给记忆模型，并读取结构化提取结果', async () => {
+  savePersonalization({ useMemory: true, autoMemory: true, summary: '原有偏好' });
+  const id = (await newSession(null)).sessionId!;
+  server.enqueue(reply('本轮正文'));
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'capture',
+        name: 'submit_memory_extraction',
+        arguments: JSON.stringify({
+          rollout_summary: '调整偏好',
+          rollout_slug: null,
+          raw_memory: '以后使用中文',
+        }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  await askSession(id, askInput('以后使用中文'));
+  await vi.waitFor(() => expect(personalization().summary).toBe('以后使用中文'), { timeout: 4000 });
+  const body = server.requests.at(-1)?.body as { messages: { content: string }[] };
+  expect(JSON.parse(body.messages.at(-1)!.content)).toEqual({
+    previousDocument: '原有偏好',
+    events: [{ role: 'user', content: '以后使用中文' }],
+  });
 });
