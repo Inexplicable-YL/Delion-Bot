@@ -27,6 +27,7 @@ import { openPiSession } from '../pi';
 import { taskTool, type SubagentResult } from '../subagent';
 import {
   stopAllTasks,
+  stopSessionTasks,
   disposeSessionTasks,
   markTaskNotified,
   taskControls,
@@ -70,6 +71,7 @@ import {
   isRemoteSession,
   readPermissionMode,
   readySelection,
+  sessionPreferences,
   row,
   modelAutoCompaction,
   storeActivity,
@@ -125,6 +127,9 @@ async function openLive(id: string): Promise<Live> {
   const parent: TaskParent = {
     id,
     permissionOwner: meta.parent_id ?? id,
+    get backgroundLimit() {
+      return sessionPreferences().backgroundLimit;
+    },
     publish: () => publish(id),
     deliver: (notice, wake) => deliverTaskNotice(id, notice, wake),
     recordCompletion: (task) => recordTaskCompletion(id, task),
@@ -513,7 +518,12 @@ export function cancelRun(id: string): ChatQueuedDraft | null {
   const entry = live.get(id);
   const taken = entry?.run ? takeSteers(entry, entry.run) : [];
   for (const { inputId } of taken) removePendingInput(id, inputId);
-  if (entry?.run) entry.run.cancelled = true;
+  if (entry?.run) {
+    entry.run.cancelled = true;
+    const { stopCommands, stopSubagents } = sessionPreferences();
+    if (stopCommands || stopSubagents)
+      stopSessionTasks(id, (kind) => (kind === 'bash' ? stopCommands : stopSubagents));
+  }
   void entry?.session.abort();
   return queuedDraft(taken.map(({ input }) => input));
 }
@@ -699,6 +709,7 @@ export async function askSession(
     meta.title_temporary &&
     !entry.session.messages.some((message) => message.role === 'user')
   ) {
+    const generateTitle = Boolean(userText) && sessionPreferences().generateTitle;
     storeTitle(
       id,
       chatInputLabel(userText, input.tokens) ||
@@ -706,9 +717,9 @@ export async function askSession(
         comments[0]?.quote ||
         attachments[0]?.name ||
         '图片请求',
-      Boolean(userText),
+      generateTitle,
     );
-    if (userText) generateSessionTitles(id, chatInputLabel(userText, input.tokens));
+    if (generateTitle) generateSessionTitles(id, chatInputLabel(userText, input.tokens));
   }
   const restoreMode = delivery?.mode ? readPermissionMode(id) : null;
   if (delivery?.mode) writePermissionMode(id, delivery.mode);
@@ -771,7 +782,13 @@ async function runTurn(
   if (meta.archived) throw new Error('请先恢复已归档的会话');
   const child = meta.parent_id !== null;
   const modelId = entry.session.model?.id;
-  const autoCompaction = modelId ? modelAutoCompaction(entry.providerId, modelId) : undefined;
+  const { autoCompact, keepRecentTokens, retries, retryDelay } = sessionPreferences();
+  entry.session.settingsManager.applyOverrides({
+    retry: { enabled: retries > 0, maxRetries: retries, baseDelayMs: retryDelay * 1000 },
+    compaction: { enabled: autoCompact, keepRecentTokens },
+  });
+  const autoCompaction =
+    autoCompact && modelId ? modelAutoCompaction(entry.providerId, modelId) : undefined;
   let finishRun!: () => void;
   const run: Run = {
     id: turnId,

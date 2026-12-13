@@ -4,6 +4,8 @@ import { AboutSection } from './AboutSection';
 import { AppearanceSection } from './AppearanceSection';
 import { CapabilitiesSection } from './agent/CapabilitiesSection';
 import { CommandsSection } from './agent/CommandsSection';
+import { ConversationSection } from './agent/ConversationSection';
+import { StatusLineSection } from './agent/StatusLineSection';
 import { GeneralSection } from './GeneralSection';
 import { LlmSection } from './agent/LlmSection';
 import { NotificationsSection } from './NotificationsSection';
@@ -44,7 +46,7 @@ export function SettingsView({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-app-gap bg-page md:flex-row">
       <SettingsNav onSectionChange={onSectionChange} value={section} />
-      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:none]">
+      <div key={section} className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-width:none]">
         <div className="mx-auto w-full max-w-reading px-app pb-8 pt-app">
           {section === 'general' && <GeneralSection navEntries={navEntries} />}
           {section === 'appearance' && (
@@ -61,6 +63,8 @@ export function SettingsView({
           {section === 'storage' && <StorageSection views={views} />}
           {shellSections[section]}
           {section === 'providers' && <LlmSection />}
+          {section === 'conversation' && <ConversationSection />}
+          {section === 'statusLine' && <StatusLineSection />}
           {section === 'capabilities' && <CapabilitiesSection />}
           {section === 'commands' && <CommandsSection />}
           {section === 'skills' && <SkillsSection />}

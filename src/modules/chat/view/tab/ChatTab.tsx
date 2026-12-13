@@ -25,7 +25,9 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '../../../../ui/DropdownMenu';
-import { ChatComposer } from '../composer/ChatComposer';
+import { ChatComposer, cacheHitRateText } from '../composer/ChatComposer';
+import { sessionPermissionLabels } from '../../../../core/protocol/agent';
+import { settingsClient } from '../../../settings/view';
 import { GoalBar } from '../composer/GoalBar';
 import { MessageQueue } from '../composer/MessageQueue';
 import { addChatReferenceFolder, useChatDrafts } from '../composer/drafts';
@@ -121,6 +123,43 @@ export function ChatTab({
       referenceSource={referenceSource}
     />
   );
+}
+
+function ChatStatusLine({ chat }: { chat: WorkspaceChat }) {
+  const { data } = useQuery({
+    queryKey: ['settings', 'statusLine'],
+    queryFn: () => settingsClient.statusLine(),
+    enabled: Boolean(window.delionBot),
+  });
+  const title = useSessionTitle(data?.includes('title') ? chat.sessionId : null);
+  if (!data?.length) return null;
+  const usage = chat.contextUsage;
+  const cache = usage && cacheHitRateText(usage);
+  const values = {
+    title,
+    directory: chat.cwd,
+    permission: chat.permissionMode && sessionPermissionLabels[chat.permissionMode],
+    model: chat.model,
+    effort: chat.effort,
+    context: usage && '容量 ' + usage.contextWindow.toLocaleString(),
+    remaining:
+      usage?.percent != null && '剩余 ' + Math.max(0, 100 - usage.percent).toFixed(1) + '%',
+    cache: cache && cache !== '—' && '缓存 ' + cache,
+    speed: usage?.tokensPerSecond && usage.tokensPerSecond.toFixed(1) + ' token/s',
+    latency: usage?.ttftMs !== undefined && '首字 ' + usage.ttftMs + ' ms',
+    tasks: chat.tasks && '后台 ' + chat.tasks.length,
+    goal: chat.goal && `目标 ${chat.goal.rounds}/${chat.goal.maxRounds}`,
+  };
+  const items = data.filter((id) => values[id]);
+  return items.length ? (
+    <div className="flex min-w-0 gap-3 overflow-x-auto px-2 pt-1 text-ui-caption tabular-nums text-ink-2">
+      {items.map((id) => (
+        <span key={id} className="shrink-0 max-w-52 truncate" title={String(values[id])}>
+          {values[id]}
+        </span>
+      ))}
+    </div>
+  ) : null;
 }
 
 function ChatComposerArea({
@@ -264,6 +303,7 @@ function ChatComposerArea({
         onDismissNotice={chatState.clearError}
         value={prompt}
       />
+      {chat && !embedded && !chat.subagent && <ChatStatusLine chat={chat} />}
     </div>
   );
 }

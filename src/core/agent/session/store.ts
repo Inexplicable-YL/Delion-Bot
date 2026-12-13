@@ -4,6 +4,11 @@ import { join, sep } from 'node:path';
 import type { ChatSessionSummary, PermissionMode } from '../../protocol/agent';
 import { hiddenWorkspaceNames } from '../../protocol/files';
 import { llmModelSettings } from '../../protocol/llm-models';
+import {
+  defaultSessionPreferences,
+  sessionPreferencesSchema,
+  type SessionPreferences,
+} from '../../protocol/session-preferences';
 import type { StoredLlmProvider } from '../llm-config';
 import { hostPorts } from '../../ports';
 import { llmProviders, usableLlmProviders } from '../providers';
@@ -55,6 +60,19 @@ function setting(key: string): string | undefined {
     hostPorts().database().prepare('SELECT value FROM workspace_settings WHERE key=?').get(key) as
       { value: string } | undefined
   )?.value;
+}
+
+export function sessionPreferences(): SessionPreferences {
+  const raw = setting('session-preferences');
+  if (!raw) return defaultSessionPreferences;
+  try {
+    return {
+      ...defaultSessionPreferences,
+      ...sessionPreferencesSchema.partial().parse(JSON.parse(raw)),
+    };
+  } catch {
+    return defaultSessionPreferences;
+  }
 }
 
 export function readPermissionMode(id: string): PermissionMode {
@@ -152,6 +170,12 @@ export function modelChoice(meta: SessionRow): ModelChoice {
 }
 
 export function defaultModelChoice(usable = usableLlmProviders()): ModelChoice {
+  const { defaultModel } = sessionPreferences();
+  if (defaultModel) {
+    const provider = usable.find(({ id }) => id === defaultModel.providerId);
+    if (provider?.models.includes(defaultModel.model))
+      return readyChoice(provider, defaultModel.model, null, false);
+  }
   const recent = hostPorts()
     .database()
     .prepare(
@@ -389,6 +413,12 @@ export function emptySessionId(projectId: string | null): string | undefined {
   )?.id;
 }
 
+export function applyDefaultPermission(id: string) {
+  const { permission } = sessionPreferences();
+  if (permission !== 'auto-approval' && setting(permissionKey(id)) === undefined)
+    writePermissionMode(id, permission);
+}
+
 export function insertSession(projectId: string | null): string {
   const id = randomUUID();
   const cwd = projectId !== null ? null : ensurePrivateSession(id);
@@ -399,6 +429,7 @@ export function insertSession(projectId: string | null): string {
       'INSERT INTO sessions (id, project_id, cwd, file, title_temporary, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)',
     )
     .run(id, projectId, cwd, '', now, now);
+  applyDefaultPermission(id);
   return id;
 }
 

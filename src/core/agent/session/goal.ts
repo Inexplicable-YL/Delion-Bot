@@ -1,10 +1,10 @@
 import type { SessionManager, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { sessionGoalSchema, type SessionGoal } from '../../protocol/agent';
 import { live, type Live } from './live';
+import { sessionPreferences } from './store';
 
 const GOAL = 'delion-goal';
 export const GOAL_ROUND = 'delion-goal-round';
-const ROUND_LIMIT = 256;
 
 export function restoredGoal(manager: Pick<SessionManager, 'getBranch'>): SessionGoal | undefined {
   const last = manager
@@ -52,13 +52,18 @@ export function changeGoal(entry: Live, args: string): 'start' | 'resume' | unde
       objective,
       status: 'active',
       rounds: entry.run ? rounds : rounds + 1,
-      maxRounds: rounds >= maxRounds ? maxRounds + ROUND_LIMIT : maxRounds,
+      maxRounds: rounds >= maxRounds ? maxRounds + sessionPreferences().goalRounds : maxRounds,
     });
     return entry.run ? undefined : 'resume';
   }
   if (goal && goal.status !== 'complete') throw new Error('已有未完成的目标，请编辑或清除当前目标');
   if (entry.run || entry.session.isCompacting) throw new Error('请等待当前回答完成');
-  saveGoal(entry, { objective: args, status: 'active', rounds: 1, maxRounds: ROUND_LIMIT });
+  saveGoal(entry, {
+    objective: args,
+    status: 'active',
+    rounds: 1,
+    maxRounds: sessionPreferences().goalRounds,
+  });
   return 'start';
 }
 

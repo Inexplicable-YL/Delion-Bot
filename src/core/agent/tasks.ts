@@ -13,6 +13,7 @@ import { finished } from 'node:stream/promises';
 import type { BashOperations, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { BackgroundTaskView, TaskNoticeDetails, TaskStatus } from '../protocol/agent';
 import { hostPorts } from '../ports';
+import { defaultSessionPreferences } from '../protocol/session-preferences';
 import { clampTimeout, deadline, timeoutOf, withDeadline } from './timeout';
 
 export interface TaskNotice {
@@ -24,6 +25,7 @@ export interface TaskNotice {
 
 export interface TaskParent {
   id: string;
+  readonly backgroundLimit?: number;
   permissionOwner?: string;
   publish(): void;
   deliver(notice: TaskNotice, wake: boolean): Promise<void>;
@@ -190,7 +192,9 @@ export function runningTasks(parentId: string): BackgroundTaskView[] {
     .map(({ id, kind, label, startedAt }) => ({ id, kind, label, startedAt }));
 }
 
-export const canStartTask = (parentId: string) => runningTasks(parentId).length < 10;
+export const canStartTask = (parent: TaskParent) =>
+  runningTasks(parent.id).length <
+  (parent.backgroundLimit ?? defaultSessionPreferences.backgroundLimit);
 
 export function stopUserTask(parentId: string, id: string) {
   ownTask(parentId, id);
@@ -204,8 +208,12 @@ export function stopTask(id: string, by: NonNullable<BackgroundTask['stoppedBy']
   task.stop();
 }
 
-export function stopSessionTasks(parentId: string) {
-  for (const task of tasks.values()) if (task.parent.id === parentId) stopTask(task.id, 'session');
+export function stopSessionTasks(
+  parentId: string,
+  matches: (kind: BackgroundTask['kind']) => boolean = () => true,
+) {
+  for (const task of tasks.values())
+    if (task.parent.id === parentId && matches(task.kind)) stopTask(task.id, 'session');
 }
 
 export async function disposeSessionTasks(parentId: string) {
@@ -433,7 +441,7 @@ export async function executeCommand(
   { kind: 'foreground'; outcome: TaskOutcome } | { kind: 'background' | 'promoted'; taskId: string }
 > {
   options.signal.throwIfAborted();
-  const admitted = parent && canStartTask(parent.id);
+  const admitted = parent && canStartTask(parent);
   if (!admitted) {
     const backgroundUnavailable = parent ? 'capacity' : 'controller';
     const reason = parent

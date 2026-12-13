@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import {
+  ChatBubbleLeftRightIcon,
+  ChartBarIcon,
   AdjustmentsHorizontalIcon as SlidersHorizontal,
   ArchiveBoxIcon as Archive,
   BellIcon as Bell,
@@ -19,6 +22,8 @@ import type { OutlineIcon } from '../../../ui/outline-icon';
 import { settingsSectionLabels, type SettingsSectionId } from '../contract';
 import { cn } from '../../../ui/cn';
 import { horizontalWheelRef } from '../../../ui/use-horizontal-wheel';
+import { Input } from '../../../ui/Input';
+import { settingsSectionsMatching } from '../search-index';
 
 export type { SettingsSectionId };
 
@@ -29,6 +34,8 @@ const sections: Array<{ id: SettingsSectionId; group: string; icon: OutlineIcon 
   { id: 'notifications', group: '通用', icon: Bell },
   { id: 'storage', group: '通用', icon: HardDrive },
   { id: 'providers', group: 'Agent', icon: Bot },
+  { id: 'conversation', group: 'Agent', icon: ChatBubbleLeftRightIcon },
+  { id: 'statusLine', group: 'Agent', icon: ChartBarIcon },
   { id: 'capabilities', group: 'Agent', icon: Blocks },
   { id: 'commands', group: 'Agent', icon: Terminal },
   { id: 'skills', group: 'Agent', icon: Puzzle },
@@ -56,42 +63,73 @@ type SettingsNavProps = {
 };
 
 export function SettingsNav({ value, onSectionChange }: SettingsNavProps) {
+  const [query, setQuery] = useState('');
+  const matches = settingsSectionsMatching(query);
+  const groups = sectionGroups
+    .map(({ title, items }) => ({
+      title,
+      items: items.filter(({ id }) => matches.includes(id)),
+    }))
+    .filter(({ items }) => items.length);
   return (
-    <nav
-      aria-label="设置分区"
-      className="flex shrink-0 gap-1 overflow-x-auto rounded-panel glass-thick p-app-inset [scrollbar-width:none] max-md:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] md:w-44 lg:w-sidebar md:flex-col md:gap-4 md:overflow-y-auto"
-      ref={horizontalWheelRef}
-    >
-      {sectionGroups.map((group, index) => (
-        <div className="flex shrink-0 gap-1 md:grid md:gap-1" key={group.title}>
-          {index > 0 && (
-            <span aria-hidden="true" className="mx-1 w-px shrink-0 bg-line md:hidden" />
-          )}
-          <span className="hidden h-6 items-center px-2 text-ui-subhead text-ink-2 md:flex">
-            {group.title}
-          </span>
-          {group.items.map(({ id, icon: Icon }) => {
-            const active = value === id;
-            return (
-              <button
-                aria-current={active ? 'page' : undefined}
-                className={cn(
-                  'flex min-h-row-compact touch:min-h-row-regular shrink-0 items-center gap-2.5 rounded-control px-2.5 text-ui-body',
-                  active ? 'bg-selected text-ink' : 'text-ink-2 hover:bg-hover hover:text-ink',
-                )}
-                key={id}
-                onClick={() => onSectionChange(id)}
-                type="button"
-              >
-                <Icon
-                  className={cn('size-5 shrink-0', active ? 'text-accent-ink' : 'text-ink-2')}
-                />
-                <span className="truncate">{settingsSectionLabels[id]}</span>
-              </button>
-            );
-          })}
-        </div>
-      ))}
-    </nav>
+    <div className="flex min-h-0 shrink-0 flex-col gap-2 md:w-44 lg:w-sidebar">
+      <Input
+        type="search"
+        aria-label="搜索设置"
+        placeholder="搜索设置"
+        value={query}
+        className="shrink-0"
+        onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && query) {
+            event.stopPropagation();
+            setQuery('');
+          }
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing && matches[0])
+            onSectionChange(matches[0]);
+        }}
+      />
+      <nav
+        aria-label="设置分区"
+        className="flex min-h-0 gap-1 overflow-x-auto rounded-panel glass-thick p-app-inset [scrollbar-width:none] max-md:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] md:flex-1 md:flex-col md:gap-4 md:overflow-y-auto"
+        ref={horizontalWheelRef}
+      >
+        {!groups.length && (
+          <p role="status" className="p-2 text-ui-callout text-ink-2">
+            未找到相关设置
+          </p>
+        )}
+        {groups.map((group, index) => (
+          <div className="flex shrink-0 gap-1 md:grid md:gap-1" key={group.title}>
+            {index > 0 && (
+              <span aria-hidden="true" className="mx-1 w-px shrink-0 bg-line md:hidden" />
+            )}
+            <span className="hidden h-6 items-center px-2 text-ui-subhead text-ink-2 md:flex">
+              {group.title}
+            </span>
+            {group.items.map(({ id, icon: Icon }) => {
+              const active = value === id;
+              return (
+                <button
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'flex min-h-row-compact touch:min-h-row-regular shrink-0 items-center gap-2.5 rounded-control px-2.5 text-ui-body',
+                    active ? 'bg-selected text-ink' : 'text-ink-2 hover:bg-hover hover:text-ink',
+                  )}
+                  key={id}
+                  onClick={() => onSectionChange(id)}
+                  type="button"
+                >
+                  <Icon
+                    className={cn('size-5 shrink-0', active ? 'text-accent-ink' : 'text-ink-2')}
+                  />
+                  <span className="truncate">{settingsSectionLabels[id]}</span>
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </nav>
+    </div>
   );
 }

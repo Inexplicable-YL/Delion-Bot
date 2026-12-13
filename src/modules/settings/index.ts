@@ -1,9 +1,10 @@
 import { BrowserWindow, type WebContents } from 'electron';
 import { defineModule } from '../../app/module';
 import { getAgentInstruction, setAgentInstruction } from '../../core/agent/instruction';
+import { sessionPreferences } from '../../core/agent/session/store';
 import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
-import { settingsContract } from './contract';
+import { settingsContract, statusLineSchema } from './contract';
 import { settingsSchema } from './data/schema';
 import { exportUserData } from './main/backup';
 import { cacheSize, clearCaches } from './main/cache';
@@ -11,6 +12,7 @@ import {
   getKeybindingOverrides,
   getTaskNotificationPrefs,
   normalizeFontSize,
+  readSetting,
   resetKeybindingOverrides,
   savedFontSize,
   savedIcon,
@@ -31,6 +33,23 @@ export const settingsModule = defineModule({
   id: 'settings',
   schema: settingsSchema,
   ipc: implement(settingsContract, {
+    sessionPreferences,
+    setSessionPreferences: (patch) => {
+      const next = { ...sessionPreferences(), ...patch };
+      writeSetting('session-preferences', JSON.stringify(next));
+      return next;
+    },
+    statusLine: () => {
+      try {
+        return statusLineSchema.parse(JSON.parse(readSetting('status-line') ?? '[]'));
+      } catch {
+        return [];
+      }
+    },
+    setStatusLine: (items) => {
+      writeSetting('status-line', JSON.stringify(items));
+      return items;
+    },
     theme: savedTheme,
     setTheme,
     icon: savedIcon,

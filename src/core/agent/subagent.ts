@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { TaskStatus, SubagentDetails } from '../protocol/agent';
 import { hostPorts } from '../ports';
 import { sessionRunning } from './session/live';
-import { insertSubagentSession, row } from './session/store';
+import { insertSubagentSession, row, sessionPreferences } from './session/store';
 import { canStartTask, taskRunning, trackTask, type TaskParent } from './tasks';
 
 const LIMIT_KEY = 'subagent-limit';
@@ -41,7 +41,7 @@ export type RunSubagent = (
   onEvent: (event: AgentSessionEvent) => void,
 ) => Promise<SubagentResult>;
 
-let running = 0;
+const running = new Map<string, string>();
 
 function targetOf(args: unknown): string {
   const input = (args ?? {}) as Record<string, unknown>;
@@ -89,11 +89,16 @@ export function taskTool(
       onUpdate,
     ) {
       const limit = readSubagentLimit();
-      if (params.background && !canStartTask(parent.id))
+      if (params.background && !canStartTask(parent))
         throw new Error('The session background job limit was reached.');
-      if (running >= limit)
+      if (running.size >= limit)
         throw new Error(
           `The subagent concurrency limit (${limit}) was reached. Wait for running subagents to finish, or ask the user to raise the limit in Settings › Built-in capabilities.`,
+        );
+      const { subagentLimit } = sessionPreferences();
+      if ([...running.values()].filter((id) => id === parent.id).length >= subagentLimit)
+        throw new Error(
+          `The session subagent limit (${subagentLimit}) was reached. Wait for a subagent to finish.`,
         );
       if (params.taskId) {
         let owner: string | null = null;
@@ -107,7 +112,7 @@ export function taskTool(
           );
       }
       const taskId = params.taskId ?? insertSubagentSession(parent.id, params.description, cwd);
-      running += 1;
+      running.set(taskId, parent.id);
       if (params.background) {
         const abort = new AbortController();
         trackTask(
@@ -118,7 +123,9 @@ export function taskTool(
             label: params.description,
             stop: () => abort.abort(),
           },
-          runSubagent(taskId, params.prompt, abort.signal, () => {}).finally(() => (running -= 1)),
+          runSubagent(taskId, params.prompt, abort.signal, () => {}).finally(() =>
+            running.delete(taskId),
+          ),
         );
         return {
           content: [
@@ -167,7 +174,7 @@ export function taskTool(
           ...(result.status === 'completed' ? {} : { isError: true }),
         };
       } finally {
-        running -= 1;
+        running.delete(taskId);
       }
     },
   };

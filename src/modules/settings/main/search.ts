@@ -1,6 +1,6 @@
 import type { SearchProvider } from '../../search';
 import { settingsSectionLabels } from '../contract';
-import { settingsSectionsMatching, settingsSectionSummaries } from './search-index';
+import { settingsSectionsMatching, settingsSectionSummaries } from '../search-index';
 
 export const settingsSearch: SearchProvider = {
   id: 'setting',
