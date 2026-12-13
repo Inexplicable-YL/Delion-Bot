@@ -68,6 +68,7 @@ function SavedText({
           <Button
             size="sm"
             variant="secondary"
+            className="in-data-wallpaper:enabled:bg-ink in-data-wallpaper:enabled:text-canvas in-data-wallpaper:enabled:hover:opacity-90 in-data-wallpaper:disabled:wallpaper-panel in-data-wallpaper:disabled:text-ink-2 in-data-wallpaper:disabled:shadow-hairline-strong in-data-wallpaper:disabled:opacity-100"
             disabled={value === undefined || save.isPending || draft === value}
             onClick={() => save.mutate(draft)}
           >
@@ -77,7 +78,7 @@ function SavedText({
       />
       <textarea
         aria-label={title}
-        className={textAreaStyle}
+        className={`${textAreaStyle} in-data-wallpaper:bg-(--glass) in-data-wallpaper:shadow-hairline-strong in-data-wallpaper:backdrop-filter-(--wallpaper-filter) in-data-wallpaper:hover:bg-(--glass-thick) in-data-wallpaper:focus:bg-(--glass-thick)`}
         disabled={value === undefined || save.isPending}
         maxLength={2000}
         onChange={(event) => setEdited(event.target.value)}
