@@ -29,6 +29,11 @@ it('maps Chinese command names and choices to the existing session actions', () 
   expect(parseSessionCommand('/目标 继续')).toEqual({ name: 'goal', args: 'resume' });
   expect(parseSessionCommand('/目标 继续整理文件')).toEqual({ name: 'goal', args: '继续整理文件' });
   expect(parseSessionCommand('/自动压缩 默认')).toEqual({ name: 'autocompact', args: 'auto' });
+  expect(parseSessionCommand('/代码审查')).toEqual({ name: 'review', args: '' });
+  expect(parseSessionCommand('/review feature main')).toEqual({
+    name: 'review',
+    args: 'feature main',
+  });
   expect(parseSessionCommand('/旁问 这个函数做什么？')).toEqual({
     name: 'btw',
     args: '这个函数做什么？',

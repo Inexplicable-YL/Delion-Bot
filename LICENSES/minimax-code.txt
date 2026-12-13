@@ -1,3 +1,9 @@
+MiniMax Code
+
+src/core/agent/session/review-prompt.ts follows the code review skill's read-only review rules and the review preparation's local-change scope.
+https://github.com/MiniMax-AI/minimax-code/blob/787f87af8420e55fb7f3c51e254db696e6eb3ab2/packages/local-runtime/assets/skills/code-review/SKILL.md
+https://github.com/MiniMax-AI/minimax-code/blob/787f87af8420e55fb7f3c51e254db696e6eb3ab2/packages/local-runtime/src/review/preparation.ts
+
 MIT License
 
 Copyright (c) 2026 MiniMax Code
