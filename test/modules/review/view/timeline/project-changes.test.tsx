@@ -108,6 +108,7 @@ beforeEach(() => {
     hasMore: false,
     head: null,
     branch: 'main',
+    defaultBranch: 'main',
     remoteNames: [],
     upstream: null,
   });
@@ -373,6 +374,7 @@ it('工作区干净时仍显示当前分支并可从图表打开提交详情', a
   api.projectGraph.mockResolvedValue({
     head: hash,
     branch: 'feature/graph',
+    defaultBranch: 'release',
     remoteNames: ['origin'],
     upstream: null,
     commits: [
@@ -385,7 +387,7 @@ it('工作区干净时仍显示当前分支并可从图表打开提交详情', a
         message: 'initial',
         current: true,
         branches: ['feature/graph', 'release', 'maintenance'],
-        remotes: ['origin/feature/graph'],
+        remotes: ['origin/feature/graph', 'origin/maintenance'],
         tags: ['v1', 'latest'],
       },
     ],
@@ -399,14 +401,8 @@ it('工作区干净时仍显示当前分支并可从图表打开提交详情', a
     commit()!.querySelectorAll('[role="img"]'),
     (badge) => badge.textContent,
   );
-  expect(badges).toEqual([
-    'feature/graph',
-    'release',
-    'maintenance',
-    'origin/feature/graph',
-    'v1',
-    'latest',
-  ]);
+  expect(badges).toEqual(['feature/graph', 'release', 'origin/feature/graph', 'v1', 'latest']);
+  expect(commit()!.getAttribute('aria-description')).toContain('origin/maintenance');
   await act(async () => commit()!.click());
   expect(onOpen).toHaveBeenCalledExactlyOnceWith(reviewTabId({ kind: 'commit', projectId, hash }));
 });
@@ -417,6 +413,7 @@ it('发布分支需确认远程目标后才执行', async () => {
     hasMore: false,
     head: 'a'.repeat(40),
     branch: 'feature',
+    defaultBranch: 'main',
     remoteNames: ['team'],
     upstream: null,
   });

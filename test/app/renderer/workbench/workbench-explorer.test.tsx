@@ -485,6 +485,7 @@ it('switches the project sidebar and reuses the diff tab for the same file', asy
     hasMore: false,
     head: null,
     branch: 'main',
+    defaultBranch: 'main',
     remoteNames: [],
     upstream: null,
   });

@@ -225,7 +225,7 @@ export async function gitGraph(directory: string, limit: number, allBranches: bo
     gitHead(directory),
     git(directory, [
       'for-each-ref',
-      '--format=%(objectname) %(refname)',
+      '--format=%(objectname) %(refname) %(symref)',
       'refs/heads',
       'refs/remotes',
       'refs/tags',
@@ -235,10 +235,22 @@ export async function gitGraph(directory: string, limit: number, allBranches: bo
     gitTracking(directory),
   ]);
   if (refs === null) throw new Error('无法读取 Git 仓库');
-  if (!head && !allBranches) return { ...tracking, head, commits: [], hasMore: false };
+  const remoteHeads = new Map<string, string>();
+  for (const [, remote, target] of refs.matchAll(
+    / refs\/remotes\/(\S+)\/HEAD refs\/remotes\/\1\/(\S+)/g,
+  )) {
+    remoteHeads.set(remote!, target!);
+  }
+  const defaultBranch =
+    remoteHeads.get(tracking.upstream?.remote ?? 'origin') ??
+    remoteHeads.get('origin') ??
+    remoteHeads.values().next().value ??
+    (/ refs\/(?:heads|remotes\/[^/]+)\/main /.test(refs) ? 'main' : 'master');
+  const info = { ...tracking, head, defaultBranch };
+  if (!head && !allBranches) return { ...info, commits: [], hasMore: false };
   const key = `${limit}\0${allBranches}\0${head}\0${refs}`;
   const cached = graphs.get(directory);
-  if (cached?.key === key) return { ...tracking, head, ...cached.graph };
+  if (cached?.key === key) return { ...info, ...cached.graph };
   const output = await git(directory, [
     'log',
     '--topo-order',
@@ -268,7 +280,7 @@ export async function gitGraph(directory: string, limit: number, allBranches: bo
   });
   const graph = { commits, hasMore: records.length > limit };
   graphs.set(directory, { key, graph });
-  return { ...tracking, head, ...graph };
+  return { ...info, ...graph };
 }
 
 export async function gitCommit(directory: string, hash: string) {

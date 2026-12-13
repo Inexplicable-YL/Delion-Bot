@@ -107,6 +107,7 @@ const procedures = {
     output: z.object({
       head: gitHash.nullable(),
       branch: z.string().nullable(),
+      defaultBranch: z.string(),
       remoteNames: z.array(z.string()),
       upstream: z
         .object({

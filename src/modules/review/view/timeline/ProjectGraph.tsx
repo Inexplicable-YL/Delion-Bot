@@ -30,7 +30,8 @@ import { TimelineSection } from './TimelineSection';
 
 const colors = ['text-accent-ink', 'text-warning', 'text-success', 'text-ink-2'];
 const tone = (index: number) => colors[index % colors.length];
-const x = (column: number) => column * 16 + 8;
+const laneWidth = 12;
+const x = (column: number) => (column + 0.5) * laneWidth;
 
 function GraphNode({
   row,
@@ -39,39 +40,44 @@ function GraphNode({
   row: ReturnType<typeof layoutCommits>[number];
   current: boolean;
 }) {
-  const columns = row.width;
+  const width = row.width * laneWidth;
   const cx = x(row.column);
+  const center = `${(cx / width) * 100}%`;
   const merge = row.outgoing.length > 1;
   return (
     <svg
       aria-hidden
-      className={cn('h-control-xs max-w-1/3 shrink-0 touch:h-control-lg', tone(row.color))}
+      className={cn('h-control-xs shrink-0 touch:h-control-lg', tone(row.color))}
       fill="none"
-      preserveAspectRatio="none"
       stroke="currentColor"
       strokeWidth="1.5"
-      style={{ width: `calc(var(--spacing-icon-sm) * ${columns})` }}
-      viewBox={`0 0 ${columns * 16} 28`}
+      width={width}
     >
-      {row.through.map(({ from, to, color }) => (
-        <path
-          className={tone(color)}
-          d={`M${x(from)} 0 C${x(from)} 16 ${x(to)} 12 ${x(to)} 28`}
-          key={from}
-        />
-      ))}
-      {row.connected && <path d={`M${cx} 0 V14`} />}
-      {row.outgoing.map(({ to, color }) => (
-        <path className={tone(color)} d={`M${cx} 14 C${cx} 22 ${x(to)} 20 ${x(to)} 28`} key={to} />
-      ))}
+      <svg preserveAspectRatio="none" viewBox={`0 0 ${width} 28`}>
+        {row.through.map(({ from, to, color }) => (
+          <path
+            className={tone(color)}
+            d={`M${x(from)} 0 C${x(from)} 16 ${x(to)} 12 ${x(to)} 28`}
+            key={from}
+          />
+        ))}
+        {row.connected && <path d={`M${cx} 0 V14`} />}
+        {row.outgoing.map(({ to, color }) => (
+          <path
+            className={tone(color)}
+            d={`M${cx} 14 C${cx} 22 ${x(to)} 20 ${x(to)} 28`}
+            key={to}
+          />
+        ))}
+      </svg>
       <circle
         className={current || merge ? 'fill-canvas' : 'fill-current'}
-        cx={cx}
-        cy="14"
-        r={current || merge ? 5 : 3}
+        cx={center}
+        cy="50%"
+        r={current || merge ? 4.5 : 3}
         strokeWidth="2"
       />
-      {merge && !current && <circle cx={cx} cy="14" fill="currentColor" r="2" stroke="none" />}
+      {merge && !current && <circle cx={center} cy="50%" fill="currentColor" r="2" stroke="none" />}
     </svg>
   );
 }
@@ -96,6 +102,8 @@ export function ProjectGraph({
   const branch = graph.data?.branch;
   const upstream = graph.data?.upstream;
   const rows = layoutCommits(commits);
+  const graphWidth = rows.reduce((max, row) => Math.max(max, row.width), 0) * laneWidth;
+  const visibleBranches = new Set([branch, graph.data?.defaultBranch]);
   const target = activeTab && parseReviewTabId(activeTab);
   const selected =
     target &&
@@ -194,7 +202,7 @@ export function ProjectGraph({
           )}
         </div>
       )}
-      <ul aria-label="Git 提交历史与分支合并关系" className="px-1">
+      <ul aria-label="Git 提交历史与分支合并关系" className="overflow-x-auto px-1">
         {commits.map((commit, index) => {
           const { hash, current, branches, remotes, tags, parents } = commit;
           const openCommit = () => onOpen(reviewTabId({ kind: 'commit', projectId, hash }));
@@ -206,24 +214,41 @@ export function ProjectGraph({
                     name: branch ?? 'HEAD',
                     Icon: ViewfinderCircleIcon,
                     color: 'bg-accent-ink',
+                    visible: true,
                   },
                 ]
               : []),
             ...branches
               .filter((name) => !current || name !== branch)
-              .map((name) => ({ label: '本地分支', name, Icon: BranchIcon, color: 'bg-warning' })),
+              .map((name) => ({
+                label: '本地分支',
+                name,
+                Icon: BranchIcon,
+                color: 'bg-warning',
+                visible: visibleBranches.has(name),
+              })),
             ...remotes.map((name) => ({
               label: '远程分支',
               name,
               Icon: CloudIcon,
               color: 'bg-chart-4',
+              visible:
+                visibleBranches.has(name.slice(name.indexOf('/') + 1)) ||
+                (upstream && name === `${upstream.remote}/${upstream.branch}`),
             })),
-            ...tags.map((name) => ({ label: '标签', name, Icon: TagIcon, color: 'bg-success' })),
+            ...tags.map((name) => ({
+              label: '标签',
+              name,
+              Icon: TagIcon,
+              color: 'bg-success',
+              visible: true,
+            })),
           ];
           const descriptions = refs.map(({ label, name }) => `${label}：${name}`);
+          const badges = refs.filter((ref) => ref.visible);
           const subject = commit.message.split('\n', 1)[0] || hash.slice(0, 7);
           return (
-            <li key={hash}>
+            <li key={hash} style={{ minWidth: `calc(${graphWidth}px + var(--spacing) * 32)` }}>
               <ContextMenu>
                 <CommitHoverCard
                   commit={commit}
@@ -266,13 +291,13 @@ export function ProjectGraph({
                         <span className={current ? 'font-semibold' : undefined}>{subject}</span>
                         <span className="ml-1.5 text-ui-caption text-ink-2">{commit.author}</span>
                       </span>
-                      {refs.length > 0 && (
+                      {badges.length > 0 && (
                         <span className="flex min-w-0 max-w-3/5 items-center gap-1 overflow-x-auto text-ui-caption text-canvas [scrollbar-width:none]">
-                          {refs.map(({ name, Icon, color }, i) => (
+                          {badges.map(({ label, name, Icon, color }, i) => (
                             <span
-                              key={descriptions[i]}
-                              title={descriptions[i]}
-                              aria-label={descriptions[i]}
+                              key={`${label}：${name}`}
+                              title={`${label}：${name}`}
+                              aria-label={`${label}：${name}`}
                               role="img"
                               className={cn(
                                 'flex min-w-control-xs items-center justify-center gap-0.5 rounded-full px-1 py-0.5',

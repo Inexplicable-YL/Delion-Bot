@@ -80,6 +80,7 @@ it('提交图保留合并的两个父提交，区分当前分支与其他分支�
   git(['switch', '-q', 'main']);
 
   const page = await gitGraph(root, 1, false);
+  expect(page.defaultBranch).toBe('main');
   expect(page.hasMore).toBe(true);
   expect(page.commits).toMatchObject([
     { hash: merge, current: true, branches: ['main'], parents: [main, feature] },
@@ -92,7 +93,9 @@ it('提交图保留合并的两个父提交，区分当前分支与其他分支�
     'empty',
     'initial',
   ]);
+  git(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/other']);
   const all = await gitGraph(root, 10, true);
+  expect(all.defaultBranch).toBe('other');
   expect(all.commits[0]).toMatchObject({
     branches: ['other'],
     remotes: ['origin/other'],
