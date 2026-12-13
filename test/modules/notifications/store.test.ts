@@ -38,7 +38,7 @@ function fakeSource(id: string) {
       saveNotificationRefresh(id, account, null);
     }),
     link: (href: Record<string, unknown>) =>
-      typeof href.page === 'string' ? { target: { page: 'todo' as const } } : null,
+      typeof href.page === 'string' ? { target: { page: 'schedule' as const } } : null,
     markRead: vi.fn<NonNullable<NoticeSource['markRead']>>(),
     markAllRead: vi.fn<NonNullable<NoticeSource['markAllRead']>>(async () => {}),
   } satisfies NoticeSource;

@@ -11,7 +11,6 @@ import { scheduleModule } from '../modules/schedule';
 import { searchModule } from '../modules/search';
 import { settingsModule } from '../modules/settings';
 import { terminalModule } from '../modules/terminal';
-import { todoModule } from '../modules/todo';
 import { updateModule } from '../modules/update';
 import { workspaceModule } from '../modules/workspace';
 
@@ -29,6 +28,5 @@ export const modules: ModuleDefinition[] = [
   updateModule,
   onboardingModule,
   searchModule,
-  todoModule,
   notificationsModule,
 ];

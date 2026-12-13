@@ -235,7 +235,6 @@ export default function App() {
           onSearch={openSearch}
           onOpenSources={() => void useNavigationStore.getState().openSources()}
           notificationCount={notifications.count}
-          todoUnreadCount={notifications.todoUnread}
           sessionsByProject={sessionsByProject}
           generalSessions={generalSessions}
           activeSessionId={activeSessionId}

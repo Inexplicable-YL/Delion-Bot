@@ -8,7 +8,6 @@ import { closeDatabase, getDatabase, openDatabase } from '../../../src/app/main/
 import { agentEnvironment } from '../../../src/core/agent/environment';
 import { loadPi, openPiSession } from '../../../src/core/agent/pi';
 import { chatSessionDirectory, writePermissionMode } from '../../../src/core/agent/session/store';
-import { todoModule } from '../../../src/modules/todo';
 import { remotesModule } from '../../../src/modules/remotes';
 import { workspaceModule } from '../../../src/modules/workspace';
 import { provideTestHostPorts } from '../host-mock';
@@ -25,7 +24,7 @@ it('记录计划模式发给模型的提示词、工具定义和命令帮助', a
         storage: () => profile,
       },
     });
-    const database = openDatabase([remotesModule, workspaceModule, todoModule]);
+    const database = openDatabase([remotesModule, workspaceModule]);
     const cwd = chatSessionDirectory(id);
     database
       .prepare(
@@ -33,7 +32,7 @@ it('记录计划模式发给模型的提示词、工具定义和命令帮助', a
       )
       .run(id, cwd, 'fixture.jsonl', '2026-01-01', '2026-01-01');
     writePermissionMode(id, 'plan');
-    todoModule.register?.();
+    workspaceModule.register?.();
     const options = await agentEnvironment().sessionOptions(null, cwd, { sessionId: id });
     const pi = await loadPi();
     const session = await openPiSession({

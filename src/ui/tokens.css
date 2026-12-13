@@ -55,7 +55,7 @@
   --shadow-overlay: 0 0 0 1px var(--line), var(--shadow-elev-3);
   --shadow-document-page: 0 0 0 1px var(--line), 0 4px 20px rgb(0 0 0 / 8%);
 
-  /* 日历候选色：低饱和灰调，浅底深字，供待办手动选择。
+  /* 日历候选色：低饱和灰调，浅底深字，供日程标记手动选择。
      名字与数据库里的事件颜色 key 一一对应，只经 var() 取用，不生成工具类。 */
   --cal-rose-bg: oklch(0.941 0.024 18);
   --cal-rose-text: oklch(0.42 0.083 18);

@@ -72,7 +72,7 @@ Tests are volatile code; keep only a small number of high-signal tests.
 - Cover only the current behavioral contract and key regression scenarios; parts that have been verified and run stably do not need tests.
 - Do not assert implementation details such as className, pixels, animations, or copy text.
 - Do not write tombstone tests (asserting that "a deleted feature continues not to exist"); write negative tests only when the absence or failure itself is part of an API, security, or persistence contract.
-- TypeScript tests live under `test/` at the repository root, organized by the relative path of `src/`. For example, tests for `src/modules/todo/main/` live in `test/modules/todo/main/`. Go `*_test.go` files stay in the corresponding package directory under `helper/`.
+- TypeScript tests live under `test/` at the repository root, organized by the relative path of `src/`. For example, tests for `src/modules/schedule/main/` live in `test/modules/schedule/main/`. Go `*_test.go` files stay in the corresponding package directory under `helper/`.
 
 ## 6. React
 
@@ -145,7 +145,7 @@ delion-bot/
 │  │  └─ ports.ts             Host ports (HostPorts)
 │  ├─ ui/                     Design System (forked from beautiful-ui): controls, tree, file icons, zero business dependencies
 │  ├─ modules/                Feature modules (chat, connectors, document, library, notifications, onboarding,
-│  │                          remotes, review, schedule, search, settings, terminal, todo, update, workspace)
+│  │                          remotes, review, schedule, search, settings, terminal, update, workspace)
 │  └─ app/                    Host and shell
 │     ├─ module.ts            Module and view definitions; the only app file modules may reference
 │     ├─ modules.ts           Main-process module list

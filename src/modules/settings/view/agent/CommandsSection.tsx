@@ -428,7 +428,7 @@ function CommandFormDialog({
               className={textAreaStyle}
               maxLength={2000}
               onChange={(event) => setPrompt(event.target.value)}
-              placeholder="每周帮我汇总待办和未读邮件"
+              placeholder="每周帮我汇总未读邮件"
               required
               rows={4}
               value={prompt}

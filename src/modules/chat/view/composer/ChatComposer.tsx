@@ -16,7 +16,6 @@ import {
   FolderOpenIcon,
   GlobeAltIcon as Globe,
   LinkIcon,
-  ListBulletIcon,
   PaperAirplaneIcon,
   PaperClipIcon,
   PhotoIcon,
@@ -106,8 +105,6 @@ import { agentClient, capabilitiesClient, chatClient, onWebSearchChanged } from 
 import { useAttachmentStaging } from './use-chat-attachments';
 import { Skeleton } from '../../../../ui/Skeleton';
 import { errorMessage } from '../../../../core/protocol/contract';
-
-const todoPrompt = '帮我查看还未完成的个人待办';
 
 const sessionCommandIcons: Record<SessionCommandName, typeof CommandLineIcon> = {
   new: PlusIcon,
@@ -396,16 +393,6 @@ export function ChatComposer({
   });
   const agentActions = [
     ...connectorOrder.map((action) => ({ ...action, available: connectedApps.has(action.slug) })),
-    {
-      icon: ListBulletIcon,
-      label: '查看待办',
-      prompt: todoPrompt,
-      available:
-        !context?.remote &&
-        skills?.some(
-          ({ name, origin, enabled }) => name === 'todo' && origin === 'builtin' && enabled,
-        ),
-    },
     {
       icon: LinkIcon,
       label: '总结网页',

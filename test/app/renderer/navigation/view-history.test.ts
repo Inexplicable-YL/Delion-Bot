@@ -124,12 +124,12 @@ describe('导航历史', () => {
 
   it('后退回到模块页面时带回离开时的跳转参数', () => {
     seed('chat', null, 's1');
-    useNavigationStore.getState().navigate({ page: 'todo', todoId: 't1' });
+    useNavigationStore.getState().navigate({ page: 'schedule', taskId: 't1' });
     useNavigationStore.getState().navigate('settings');
     useNavigationStore.getState().goBack();
     expect(useNavigationStore.getState()).toMatchObject({
-      view: 'todo',
-      target: { page: 'todo', todoId: 't1' },
+      view: 'schedule',
+      target: { page: 'schedule', taskId: 't1' },
     });
   });
 

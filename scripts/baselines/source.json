@@ -198,9 +198,6 @@
   "test/modules/settings/view/skills-tab.test.tsx": {
     "f2d1f41e4d49845e8bf0ab2c57d328daff37ce40287ff4ee68e240d8da9e65ff": 2
   },
-  "test/modules/todo/view/todo-view.test.tsx": {
-    "25948449e65fb90f6294e65ca22603d5e8d5fc6722806d59f0142aca4c0fe9fe": 1
-  },
   "test/modules/update/view/update-prompt.test.tsx": {
     "fd7427894fe0ff8839efb7ab1785c5076491eb86c6687e748bc506202d1e18cb": 1
   },

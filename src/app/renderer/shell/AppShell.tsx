@@ -8,7 +8,6 @@ import {
   ChevronDownIcon as ChevronDown,
   ChevronLeftIcon as ChevronLeft,
   ChevronRightIcon as ChevronRight,
-  ClipboardDocumentCheckIcon as SquareCheckBig,
   CodeBracketIcon as CodeXml,
   Cog6ToothIcon as Settings,
   CommandLineIcon as SquareTerminal,
@@ -128,7 +127,6 @@ type AppShellProps = {
   onNewProject: () => void;
   onSearch: () => void;
   notificationCount: number;
-  todoUnreadCount: number;
   sessionsByProject: Record<string, NavSessionSummary[]>;
   generalSessions: NavSessionSummary[];
   activeSessionId: string | null;
@@ -158,7 +156,6 @@ export function AppShell({
   onNewProject,
   onSearch,
   notificationCount,
-  todoUnreadCount,
   sessionsByProject,
   generalSessions,
   activeSessionId,
@@ -296,13 +293,6 @@ export function AppShell({
     label: '设置',
     icon: Settings,
     action: () => navigate('settings'),
-  };
-  const todoItem = {
-    id: 'todo',
-    label: '待办',
-    icon: SquareCheckBig,
-    action: () => navigate({ page: 'todo' }),
-    count: todoUnreadCount,
   };
   const notificationsItem = {
     id: 'notifications',
@@ -568,7 +558,6 @@ export function AppShell({
               [
                 newChatItem,
                 ...businessItems.filter((item) => item.id === 'sources'),
-                todoItem,
                 notificationsItem,
                 settingsItem,
               ],
@@ -593,7 +582,6 @@ export function AppShell({
                   [
                     newChatItem,
                     ...businessItems.filter((item) => item.id !== 'connectors'),
-                    todoItem,
                     notificationsItem,
                     searchItem,
                   ],
@@ -610,7 +598,7 @@ export function AppShell({
                   <span className="truncate text-ui-title-3">Delion Bot</span>
                 </div>
                 <div className="flex-1" />
-                {navItems([todoItem, notificationsItem, searchItem], 'header')}
+                {navItems([notificationsItem, searchItem], 'header')}
               </div>
               <ProjectSessionNav
                 activeBusinessId={navEntries.find((entry) => entry.id === view)?.id ?? null}

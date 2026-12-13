@@ -160,7 +160,7 @@ delion-bot/
 │  │  └─ ports.ts             宿主端口（HostPorts）
 │  ├─ ui/                     Design System（fork 自 beautiful-ui），零业务依赖
 │  ├─ modules/                功能模块（chat、connectors、document、library、notifications、onboarding、
-│  │                          remotes、review、search、settings、terminal、todo、update、workspace）
+│  │                          remotes、review、search、settings、terminal、update、workspace）
 │  └─ app/                    宿主与外壳
 │     ├─ module.ts            模块与视图定义，模块唯一可引用的 app 文件
 │     ├─ modules.ts           主进程模块清单

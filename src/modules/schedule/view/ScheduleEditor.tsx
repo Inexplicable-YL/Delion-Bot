@@ -20,9 +20,9 @@ import {
   scheduleFrequencies,
   scheduleTimingSchema,
   scheduleWeekdays,
+  type CalendarEventColor,
   type ScheduleTask,
 } from '../contract';
-import type { CalendarEventColor } from '../../todo/contract';
 import { scheduleClient, scheduleListQuery } from './client';
 import {
   draftPatch,

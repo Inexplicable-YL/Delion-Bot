@@ -94,7 +94,7 @@ export function GlobalSearchDialog({
           <Search aria-hidden="true" className="size-4 shrink-0 text-ink-2" />
           <DialogTitle className="sr-only">全局搜索</DialogTitle>
           <DialogDescription className="sr-only">
-            搜索已同步到本机的项目、聊天、待办和设置入口。
+            搜索已同步到本机的项目、聊天和设置入口。
           </DialogDescription>
           <input
             aria-activedescendant={selectedIndex >= 0 ? optionId(selectedIndex) : undefined}
@@ -110,7 +110,7 @@ export function GlobalSearchDialog({
             }}
             onCompositionEnd={(event) => setTerm(event.currentTarget.value)}
             onKeyDown={handleKeyDown}
-            placeholder="搜索项目、聊天或待办…"
+            placeholder="搜索项目、聊天或设置…"
             role="combobox"
             value={query}
           />

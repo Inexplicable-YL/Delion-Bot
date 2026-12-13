@@ -1,7 +1,19 @@
 import { z } from 'zod';
 import { permissionModeSchema } from '../../core/protocol/agent';
 import { defineContract } from '../../core/protocol/contract';
-import { calendarEventColors } from '../todo/contract';
+
+export const calendarEventColors = [
+  'rose',
+  'peach',
+  'sand',
+  'sage',
+  'teal',
+  'blue',
+  'lilac',
+  'slate',
+] as const;
+
+export type CalendarEventColor = (typeof calendarEventColors)[number];
 
 const id = z.uuid();
 const projectId = id.nullable();

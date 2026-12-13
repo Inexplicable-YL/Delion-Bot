@@ -14,7 +14,6 @@ import { scheduleContract } from '../modules/schedule/contract';
 import { searchContract } from '../modules/search/contract';
 import { settingsContract } from '../modules/settings/contract';
 import { terminalContract } from '../modules/terminal/contract';
-import { todoContract } from '../modules/todo/contract';
 import { updateContract } from '../modules/update/contract';
 import { workspaceContract } from '../modules/workspace/contract';
 
@@ -35,6 +34,5 @@ export const contracts: Contract[] = [
   updateContract,
   onboardingContract,
   searchContract,
-  todoContract,
   notificationsContract,
 ];

@@ -1,12 +1,12 @@
 import { create } from 'zustand';
 import type {
+  CalendarEventColor,
   ScheduleFields,
   ScheduleTask,
   ScheduleTiming,
   ScheduleTarget,
   scheduleWeekdays,
 } from '../contract';
-import type { CalendarEventColor } from '../../todo/contract';
 import type { PermissionMode } from '../../../core/protocol/agent';
 import { localDateTime, localTimeZone } from './schedule-format';
 
