@@ -91,7 +91,7 @@ function parseFiles(raw: string): GitFile[] {
   return files;
 }
 
-function parseCommits(output: Buffer): { commit: GitCommit; files: GitFile[] }[] {
+function parseCommits(output: Buffer): { commit: GitCommit; trailing: string }[] {
   return text(output)
     .split('\x1e')
     .slice(1)
@@ -109,7 +109,7 @@ function parseCommits(output: Buffer): { commit: GitCommit; files: GitFile[] }[]
           at: new Date(Number(seconds) * 1000).toISOString(),
           message: message.join('\x1f').trim(),
         },
-        files: parseFiles(record.slice(cut + 1)),
+        trailing: record.slice(cut + 1),
       };
     });
 }
@@ -128,10 +128,42 @@ export async function gitLog(
       ? [...args, '--', '.']
       : [...args, '--follow', '--name-status', '--', `:(top,literal)${repository.prefix}${path}`],
   );
-  const commits = parseCommits(output).map(({ commit, files }) =>
-    path === null ? commit : { ...commit, file: files[0] },
+  const commits = parseCommits(output).map(({ commit, trailing }) =>
+    path === null ? commit : { ...commit, file: parseFiles(trailing)[0] },
   );
   return { commits: commits.slice(0, limit), hasMore: commits.length > limit };
+}
+
+export async function gitGraph(directory: string, limit: number, allBranches: boolean) {
+  const [repository, head] = await Promise.all([gitRepository(directory), gitHead(directory)]);
+  if (!repository) throw new Error('无法读取 Git 仓库');
+  if (!head && !allBranches) return { commits: [], hasMore: false };
+  const output = await git(directory, [
+    'log',
+    '--topo-order',
+    '--parents',
+    '--decorate=full',
+    '--decorate-refs=refs/heads/*',
+    '--decorate-refs=refs/remotes/*',
+    `${COMMIT_FORMAT}%D`,
+    `-n${limit + 1}`,
+    ...(head ? [head] : []),
+    ...(allBranches ? ['--branches', '--remotes'] : []),
+    '--',
+    ...(repository.prefix ? ['.'] : []),
+  ]);
+  const records = parseCommits(output);
+  const commits = records.slice(0, limit).map(({ commit, trailing }) => {
+    const branches: string[] = [];
+    const remotes: string[] = [];
+    for (const ref of trailing.trim().split(', ')) {
+      if (ref.startsWith('refs/heads/')) branches.push(ref.slice('refs/heads/'.length));
+      if (ref.startsWith('refs/remotes/') && !ref.endsWith('/HEAD'))
+        remotes.push(ref.slice('refs/remotes/'.length));
+    }
+    return { ...commit, current: commit.hash === head, branches, remotes };
+  });
+  return { commits, hasMore: records.length > limit };
 }
 
 export async function gitCommit(directory: string, hash: string) {
@@ -153,7 +185,8 @@ export async function gitCommit(directory: string, hash: string) {
   );
   const count = (pattern: RegExp) => Number(pattern.exec(summary)?.[1] ?? 0);
   return {
-    ...record,
+    commit: record.commit,
+    files: parseFiles(record.trailing),
     stats: {
       files: count(/(\d+) files? changed/),
       insertions: count(/(\d+) insertions?\(\+\)/),

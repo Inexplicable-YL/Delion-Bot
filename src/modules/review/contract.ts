@@ -98,6 +98,23 @@ const procedures = {
   restoreFileVersion: { input: sharedFileVersion, output: z.void() },
   turnRevertState: { input: turnRef, output: z.enum(['unsupported', 'available', 'reverted']) },
   revertTurn: { input: turnRef, output: z.void() },
+  projectGraph: {
+    input: z.object({
+      projectId,
+      limit: z.number().int().min(1).max(10_000),
+      allBranches: z.boolean(),
+    }),
+    output: z.object({
+      commits: z.array(
+        gitCommit.extend({
+          current: z.boolean(),
+          branches: z.array(z.string()),
+          remotes: z.array(z.string()),
+        }),
+      ),
+      hasMore: z.boolean(),
+    }),
+  },
   projectTimeline: {
     input: z.object({
       projectId,

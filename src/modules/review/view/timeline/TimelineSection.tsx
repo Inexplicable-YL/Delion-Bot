@@ -79,14 +79,14 @@ export function TimelineSection({
   return (
     <section
       aria-label={title}
-      className="flex shrink-0 flex-col"
+      className="@container flex shrink-0 flex-col"
       ref={observeSize}
       style={sizes.available ? { maxHeight: sizes.chrome + maxHeight } : undefined}
     >
       {open && maxHeight > minHeight ? (
         <Resizer
           className="z-raised h-px shrink-0 bg-line"
-          label="调整时间线高度"
+          label={`调整${title}高度`}
           max={maxHeight}
           min={minHeight}
           onChange={setListHeight}
