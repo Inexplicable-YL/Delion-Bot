@@ -331,6 +331,13 @@ export const SESSION_COMMANDS = [
     argument: { choices: [{ value: 'off', label: '关闭' }], placeholder: '需求', optional: true },
   },
   {
+    name: 'review',
+    label: '代码审查',
+    description: '审查未提交的改动或分支改动',
+    showInNewSession: true,
+    argument: { placeholder: '分支 参照分支', optional: true },
+  },
+  {
     name: 'compact',
     label: '压缩',
     description: '总结对话以缩短上下文',

@@ -121,6 +121,12 @@ vi.mock('../../../src/core/agent/pi', () => ({
     };
   },
 }));
+vi.mock('../../../src/core/agent/session/review-prompt', () => ({
+  reviewPrompt: async (_meta: unknown, args: string) => {
+    if (args) throw new Error(`找不到分支「${args}」`);
+    return 'Review the current code changes.';
+  },
+}));
 vi.mock('../../../src/core/agent/environment', () => ({
   agentEnvironment: () => ({
     sessionOptions: async () => ({ customTools: [] }),
@@ -1074,6 +1080,19 @@ describe('会话命令', () => {
       reply: expect.stringContaining('已恢复默认'),
     });
     expect((await reply(first, '')).reply).toContain('（默认）');
+  });
+
+  it('/review 把审查范围附在提示词里，界面只显示命令，出错时留在本地回执', async () => {
+    state.configured = true;
+    const id = (await newSession(null)).sessionId!;
+    expect((await runLocalSessionCommand(id, 'review', 'nope')).at(-1)).toMatchObject({
+      input: '/代码审查 nope',
+      reply: '找不到分支「nope」',
+    });
+    expect(state.prompts).toEqual([]);
+    expect(await runLocalSessionCommand(id, 'review', '')).toHaveLength(1);
+    expect(state.prompts[0]).toMatch(/Review the current code changes\.\n\n\/代码审查$/);
+    expect(openSession(id).messages[0]).toMatchObject({ role: 'user', content: '/代码审查' });
   });
 
   it('回答进行中不执行命令，也不打断它', async () => {

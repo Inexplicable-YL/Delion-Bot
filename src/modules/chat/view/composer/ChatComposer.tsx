@@ -9,6 +9,7 @@ import {
   CommandLineIcon,
   ChatBubbleLeftIcon as MessageSquare,
   ClipboardDocumentListIcon,
+  CodeBracketIcon,
   DocumentTextIcon as FileText,
   EnvelopeIcon,
   FlagIcon,
@@ -112,6 +113,7 @@ const sessionCommandIcons: Record<SessionCommandName, typeof CommandLineIcon> = 
   connector: PuzzlePieceIcon,
   goal: FlagIcon,
   plan: ClipboardDocumentListIcon,
+  review: CodeBracketIcon,
   compact: ArrowsPointingInIcon,
   autocompact: ArrowPathRoundedSquareIcon,
   name: TagIcon,
@@ -1095,7 +1097,12 @@ export function ChatComposer({
                 );
               });
               return (
-                <PromptInputMenuGroup key={group.label} label={group.label}>
+                <PromptInputMenuGroup
+                  key={group.label}
+                  label={group.label}
+                  start={start}
+                  groupIndex={groupIndex}
+                >
                   {rows}
                 </PromptInputMenuGroup>
               );

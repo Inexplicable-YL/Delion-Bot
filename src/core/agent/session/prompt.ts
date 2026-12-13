@@ -66,7 +66,7 @@ function saveChatUpload(sessionId: string, name: string, bytes: Buffer): string 
 }
 
 export function composePrompt(
-  input: ChatAskInput,
+  input: ChatAskInput & { instructions?: string },
   session: SessionRow,
   turnId: string = randomUUID(),
   inputId?: string,
@@ -181,6 +181,7 @@ export function composePrompt(
           )
           .join('')}`
       : '',
+    input.instructions ? `${input.instructions}\n\n` : '',
     userText,
   ].join('');
   return { prompt, userText, images, attachments, comments, turnId };

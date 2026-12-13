@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 新增 `/代码审查`（`/review`）命令：有未提交的改动时审查工作区，否则审查当前分支相对主分支的提交，也可以指定分支和参照分支。审查只读，按优先级列出问题并给出整体结论。
 - 文档读取改用 MinerU 解析：在 设置 › 技能 或「能力拓展」填入自己的 MinerU Token 后，Agent 可读取 PDF、Word、PowerPoint 与 Excel，保留公式、表格与文中图片，扫描件自动改用 OCR。文档会上传到 MinerU 解析；不再下载本机 Python 解析组件，旧版本下载的组件留在应用数据目录的 components/document-reading 下，可手动删除。
 - 自定义模型服务可在首次引导和设置中选择 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 或 Gemini API。已有自定义服务默认沿用 Chat Completions。
 - 设置页统一了选项字重，修复存储页的空白分隔线和窄屏下工作目录换行的问题。已归档对话列表保留恢复和删除操作，移除了查看入口。

@@ -22,6 +22,7 @@ import { live, sessionBranch, type Live } from './live';
 import { changeGoal } from './goal';
 import { cancelFullAccessRequest, setSessionPermissionMode } from './permissions';
 import { COMPACTION_DETAILS, entryTurnId, publish, snapshot } from './projection';
+import { reviewPrompt } from './review-prompt';
 import {
   askSession,
   disposeLive,
@@ -37,6 +38,7 @@ import {
   childSessionIds,
   emptySessionId,
   insertSession,
+  localCommandReplies,
   modelAutoCompaction,
   modelChoice,
   preloadPi,
@@ -287,7 +289,7 @@ async function permissionReply(id: string, args: string) {
 
 export async function runLocalSessionCommand(
   id: string,
-  name: Exclude<MainSessionCommand, 'goal'> | 'autocompact' | 'permission',
+  name: Exclude<MainSessionCommand, 'goal'> | 'autocompact' | 'permission' | 'review',
   args: string,
 ) {
   if (row(id).parent_id) throw new Error('子 Agent 的会话只读');
@@ -311,7 +313,17 @@ export async function runLocalSessionCommand(
       if (!sessionPreferences().autoCompact)
         reply += '\n\n自动压缩已关闭。可在「设置 › 通用 › 偏好设置」中开启。';
     } else if (name === 'permission') reply = await permissionReply(id, args);
-    else {
+    else if (name === 'review') {
+      await askSession(id, {
+        text: input,
+        attachments: [],
+        context: [],
+        sessions: [],
+        comments: [],
+        instructions: await reviewPrompt(row(id), args),
+      });
+      return localCommandReplies(id);
+    } else {
       const previous =
         name === 'compact'
           ? sessionBranch(id).branch.findLast(({ type }) => type === 'compaction')?.id

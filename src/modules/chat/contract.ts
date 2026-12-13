@@ -128,7 +128,7 @@ const procedures = {
   runLocalCommand: {
     input: z.object({
       sessionId,
-      name: z.enum(['compact', 'autocompact', 'name', 'reload', 'plan', 'permission']),
+      name: z.enum(['compact', 'autocompact', 'name', 'reload', 'plan', 'review', 'permission']),
       args: z.string().trim().max(2000),
     }),
     output: z.array(localCommandReply),

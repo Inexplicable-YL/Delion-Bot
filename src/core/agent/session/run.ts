@@ -678,7 +678,7 @@ function queuedDraft(inputs: ChatAskInput[]): ChatQueuedDraft | null {
 
 export async function askSession(
   id: string,
-  input: ChatAskInput,
+  input: ChatAskInput & { instructions?: string },
   inputId?: string,
   delivery?: { signal: AbortSignal; onDelivered: () => void; mode?: PermissionMode },
 ): Promise<WorkspaceChat> {
