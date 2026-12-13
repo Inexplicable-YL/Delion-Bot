@@ -99,7 +99,7 @@ it('提交图保留合并的两个父提交，区分当前分支与其他分支�
   expect(all.commits[1]).toMatchObject({ hash: merge, current: true });
 });
 
-it('子目录项目的提交图显示整个仓库的历史', async () => {
+it('子目录项目的提交图显示整个仓库的历史，并在提交或切换分支后更新', async () => {
   mkdirSync(file('docs'));
   write('docs/a.md', 'docs');
   git(['add', '.']);
@@ -115,6 +115,14 @@ it('子目录项目的提交图显示整个仓库的历史', async () => {
     branches: ['main'],
   });
   expect(graph.commits).toHaveLength(3);
+
+  git(['switch', '-qc', 'feature']);
+  git(['commit', '--allow-empty', '-qm', 'feature']);
+  expect((await gitGraph(project, 10, false)).commits[0]).toMatchObject({
+    message: 'feature',
+    current: true,
+    branches: ['feature'],
+  });
 });
 
 it('先为外部改动补一条工作区记录，再记录保存，首条记录与 HEAD 比较', async () => {

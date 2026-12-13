@@ -134,10 +134,34 @@ export async function gitLog(
   return { commits: commits.slice(0, limit), hasMore: commits.length > limit };
 }
 
+interface GitGraphCommit extends GitCommit {
+  current: boolean;
+  branches: string[];
+  remotes: string[];
+}
+
+const graphs = new Map<
+  string,
+  { key: string; graph: { commits: GitGraphCommit[]; hasMore: boolean } }
+>();
+
 export async function gitGraph(directory: string, limit: number, allBranches: boolean) {
-  const [repository, head] = await Promise.all([gitRepository(directory), gitHead(directory)]);
-  if (!repository) throw new Error('无法读取 Git 仓库');
+  const [head, refs] = await Promise.all([
+    gitHead(directory),
+    git(directory, [
+      'for-each-ref',
+      '--format=%(objectname) %(refname)',
+      'refs/heads',
+      'refs/remotes',
+    ])
+      .then(text)
+      .catch(() => null),
+  ]);
+  if (refs === null) throw new Error('无法读取 Git 仓库');
   if (!head && !allBranches) return { commits: [], hasMore: false };
+  const key = `${limit}\0${allBranches}\0${head}\0${refs}`;
+  const cached = graphs.get(directory);
+  if (cached?.key === key) return cached.graph;
   const output = await git(directory, [
     'log',
     '--topo-order',
@@ -162,7 +186,9 @@ export async function gitGraph(directory: string, limit: number, allBranches: bo
     }
     return { ...commit, current: commit.hash === head, branches, remotes };
   });
-  return { commits, hasMore: records.length > limit };
+  const graph = { commits, hasMore: records.length > limit };
+  graphs.set(directory, { key, graph });
+  return graph;
 }
 
 export async function gitCommit(directory: string, hash: string) {
