@@ -10,10 +10,9 @@ export function documentJobsDirectory(sessionId?: string) {
 
 export interface PreparedDocument {
   jobId: string;
-  python: string;
-  script: string;
-  input: string;
-  output: string;
+  content: string;
+  characters: number;
+  images: string[];
 }
 
 export interface DocumentReader {
@@ -40,8 +39,8 @@ export function readyDocumentReader(): DocumentReader {
   const current = reader;
   if (current?.dependency().status !== 'ready')
     throw new LocalizedError(
-      'Install the document-reading components in Settings › Skills.',
-      '请先在设置 › 技能 安装文档读取组件',
+      'Configure the MinerU token for document reading in Settings › Skills.',
+      '请先在 设置 › 技能 配置文档读取的 MinerU Token',
     );
   return current;
 }

@@ -47,7 +47,7 @@
 - **rg/fd 落在 `~/.pi/agent/bin`，不是 `userData/pi/bin`**。bin 只认 `PI_CODING_AGENT_DIR`，Delion Bot 不设置它。`userData/pi` 里隔离的是 auth、models、sessions 与 skills，bin 是唯一例外。
 - 搜索工具**随包分发**。Pi 自身的兜底是从 GitHub 直连下载，大陆大概率失败，所以 rg/fd 经 `extraResources` 进 `resources/bin`，启动时前插 PATH 直接命中（来源与升级见 [vendor/bin/README](../vendor/bin/README.md)）。
 
-`web_fetch` 用纯 JS `@mdream/js` 转 Markdown，不执行 JavaScript。PDF 按 MIME 或文件头识别，完整下载后交给 document-reading skill 解析——**不能把网页截断的字节当成完整 PDF**。`web_search` 由用户提供搜索服务，默认关闭；`web_fetch` 默认开启。
+`web_fetch` 用纯 JS `@mdream/js` 转 Markdown，不执行 JavaScript。PDF 按 MIME 或文件头识别，完整下载后交给 MinerU 解析——**不能把网页截断的字节当成完整 PDF**。`web_search` 由用户提供搜索服务，默认关闭；`web_fetch` 默认开启。
 
 ### 2.1.1 轮次文件变化与 Git 审阅
 
@@ -74,9 +74,9 @@ Agent 通过 `delion` 工具调用领域能力。传入 `command: "help"` 可查
 
 设置 › 技能 按来源分三组：内置、本机、每个本地项目。**开关的粒度不一样**——全局 skill 按名称记禁用，项目里的按 `SKILL.md` 绝对路径记，因为同名的可以共存且互不牵连。
 
-`document-reading` 是唯一带依赖的 skill：它需要一套独立的 Python 环境（Windows 用 Python.org embeddable，Mac 用 python-build-standalone，均为 3.12.10；uv 固定，压缩包固定 SHA256），装进 `userData/components`，不要求系统 Python、Homebrew 或管理员权限。依赖只接受 PyPI 官方 wheels 与锁定 hashes，**禁止源码构建，也禁止 Agent 自行安装**。没装组件时设置页仍列出它，但显示关闭且不注入 Pi。
+`document-reading` 是唯一带依赖的 skill：它依赖用户自备的 MinerU Token（加密保存在本机凭据里）。`prepare_document` 在主进程把文档上传到 MinerU 云端解析，下载结果压缩包，只取正文 `full.md` 与 `images/`；没有文字时改用 OCR 再解析一次。Token 只在主进程使用，**不交给 Agent，也不写进会话**。没配置 Token 时设置页仍列出它，但显示关闭且不注入 Pi。
 
-文档正文的读取交给外部 Python 脚本，主进程只负责取文件与工具路径，不解析 Office/PDF。输入副本与输出都在系统临时目录，用完显式释放，不写进用户项目。GUI 的 DOCX/XLSX/PPTX 预览是**另一条独立路径**，不复用这套。
+输入副本与解析结果都在系统临时目录，用完显式释放，不写进用户项目。GUI 的 DOCX/XLSX/PPTX 预览是**另一条独立路径**，不复用这套。
 
 ### 2.3.1 第三方能力
 
@@ -126,7 +126,7 @@ Agent 通过 `delion` 工具调用领域能力。传入 `command: "help"` 可查
 - 会话的完整记录是 Pi JSONL，SQLite `sessions` 只是索引；renderer 看到的是 Pi 消息的投影。会话归属在创建时确定，不从当前工作台推断。
 - **会话层**（`core/agent/session/`）分成存储（SQLite 索引）、运行（Pi 实例与一轮执行）、投影（Pi 消息 → 界面，`<delion-meta>` 只在这里编解码）与命令（新建、分支、归档、换模型等）四块，另有轮次记录、未送达输入与中断修复三个小模块。后台任务与子 Agent 不引用会话，由运行层注入父会话的回调。
 - **上下文是 pull 模型**：@ 引用是会话 cwd 下文件的绝对路径，模型自主 read。引用以 token 内联在文本里，因此没有数量上限；附件是另一套 count（上限 5）。
-- **聊天附件**只传文件引用，不注入内容：普通聊天把发送的图片和附件存进会话工作目录的 `uploads/`，提示词列出真实绝对路径，之后可 @ 引用；项目聊天的文档附件引用 chat-media 副本，文本附件仍内联。文档由 document-reading skill 按需解析。远端项目访问不到本机解析组件，发送文档附件会提示切换本机会话。Fork 先完成聊天文件复制，再替换历史中指向原会话的路径；仅当新路径存在时替换。
+- **聊天附件**只传文件引用，不注入内容：普通聊天把发送的图片和附件存进会话工作目录的 `uploads/`，提示词列出真实绝对路径，之后可 @ 引用；项目聊天的文档附件引用 chat-media 副本，文本附件仍内联。文档由 document-reading skill 按需解析。远端项目用不到本机的文档读取命令，发送文档附件会提示切换本机会话。Fork 先完成聊天文件复制，再替换历史中指向原会话的路径；仅当新路径存在时替换。
 - **会话命令**由 Delion Bot 自己处理，Pi 的斜杠命令用于其终端界面。自定义指令须避开会话命令的名称。会话命令独立于用户消息。
 - **插队**：运行中发送走 Pi 的 `steer()`，沿用本轮 turnId，改动按轮归属，改动卡片只挂在本轮最后一段回复上。消息在交给 Pi 之前先落库：模型尚未收到时进程中断，下次打开会话把它放回输入框；停止与撤回同样把未送达的消息还给输入框。Pi 已答完、Delion Bot 还在收尾时发来的消息，等收尾结束后作为新一轮。运行中不接受 / 命令。
 - **一轮执行只有一个入口** `runTurn`：用户发送、插队收尾后的新一轮与后台任务唤醒都经过它，运行状态、改动快照与完成通知才不会漏。
@@ -279,14 +279,13 @@ Apple Silicon 则把校验后的官方 Node 解压到 `.tools/`，保留原目�
 | `pnpm smoke:runtime`                | 离线执行 Pi Bash/grep/find、真实 delion help 桥与平台工具定位      |
 | `pnpm smoke:desktop`                | 原生菜单、关闭/恢复、取消退出后终端仍存活                          |
 | `pnpm smoke:workspace`              | 工作区、模型配置与邮件草稿附件回归（macOS CI 运行）                |
-| `pnpm smoke:documents`              | Apple Silicon 文档组件真实安装与读取（显式联网、隔离数据）         |
 | `pnpm smoke:pdf`                    | PDF.js 阅读器                                                      |
 | `pnpm smoke:remote`                 | 真窗口远程冒烟：需 `DELION_REMOTE_HOST`，可选 `DELION_REMOTE_KEY`  |
 | `pnpm build:helper`                 | 重建远端 helper 静态二进制（`--all` 含 arm64）                     |
 | `pnpm fetch:remote-rg`              | 下载上传给远端的 Linux rg 到 `.build/remote-rg`（不入库）          |
 | `pnpm package:dir` / `package:dist` | 未安装的可执行目录 / 当前平台安装产物                              |
 
-`pnpm smoke` 之外的冒烟脚本、打包后目录的 `--smoke-test`、终端与 agent 冒烟的具体跑法，直接看 `package.json` 的 `scripts`——那里是权威。冒烟使用独立测试目录与脱敏数据，除显式标注联网的（`agent-smoke`、`smoke:documents`）外不发送真实请求。
+`pnpm smoke` 之外的冒烟脚本、打包后目录的 `--smoke-test`、终端与 agent 冒烟的具体跑法，直接看 `package.json` 的 `scripts`——那里是权威。冒烟使用独立测试目录与脱敏数据，除显式标注联网的（`agent-smoke`）外不发送真实请求。
 
 ## 12. 提交前检查
 
@@ -384,7 +383,7 @@ CI 在 PR 创建、提交更新、重新打开和推送到 `main` 时运行。
 | 窗口与退出     | Mac 原生按钮与导航共用一行；两端关闭都隐藏                                 | 只有真正退出才结束终端；Mac 经 Dock 唤回                                                     |
 | Shell 与环境   | 终端用用户的登录 shell；Agent 用 Mac 系统 Bash、SSH、Git，不执行登录 shell | 只写在 Zsh 初始化里的 SDK 环境终端可见、Agent 不一定可见；暂不随包引入另一套 Bash/GNU 工具链 |
 | PPTX 预览      | Mac 仅系统默认应用打开                                                     | Mac 不显示导出按钮，主进程提前拒绝转换                                                       |
-| Agent 文档读取 | 两端共用脚本与锁文件，安装器按平台选运行时                                 | 扫描件只输出页面图片，不宣称 OCR                                                             |
+| Agent 文档读取 | 两端共用 MinerU 云端解析，不装本机运行时                                   | 需要联网与用户自备的 MinerU Token，文档会上传到 MinerU                                       |
 | 分发与凭据     | 相同源码生成不同平台产物                                                   | 签名与公证已接入发布，Gatekeeper 首启与两版升级未验收                                        |
 
 **未验收**：Mac 的实际登录启动、系统级键位冲突、多显示器与动画表现；Windows 实机、真实 SSH 与 VS Code Remote-SSH 链路。模拟的平台分支测试不能替代实机回归。

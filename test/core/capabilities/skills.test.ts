@@ -87,11 +87,11 @@ afterAll(() => {
   rmSync(projects, { recursive: true, force: true });
 });
 
-it('writes the document skill but excludes it until its dependencies are installed', async () => {
+it('writes the document skill but excludes it until its MinerU token is configured', async () => {
   const [document] = await byName('document-reading');
   expect(document).toMatchObject({ enabled: false, dependency: { status: 'missing' } });
   expect(effectiveDisabledSkills().has('document-reading')).toBe(true);
-  await expect(setSkillEnabled(document!.id, true)).rejects.toThrow('安装文档读取组件');
+  await expect(setSkillEnabled(document!.id, true)).rejects.toThrow('MinerU Token');
   expect((await byName('document-reading'))[0]?.enabled).toBe(false);
 });
 

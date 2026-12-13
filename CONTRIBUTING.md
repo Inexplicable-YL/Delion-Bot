@@ -99,13 +99,13 @@ Windows CI 用 `pnpm test:coverage` 运行单测并执行覆盖率下限。各�
 | Electron 基础冒烟        | `pnpm smoke`                                                              |
 | 离线运行时与 `delion` 桥 | `pnpm smoke:runtime`                                                      |
 | 原生菜单、窗口关闭与恢复 | `pnpm smoke:desktop`                                                      |
-| 工作区、文档组件、PDF    | `pnpm smoke:workspace` / `pnpm smoke:documents` / `pnpm smoke:pdf`        |
+| 工作区、PDF              | `pnpm smoke:workspace` / `pnpm smoke:pdf`                                 |
 | 远程项目真机回归         | `pnpm test:remote`，需要 `DELION_REMOTE_HOST`，可选 `DELION_REMOTE_KEY`   |
 | 远程项目窗口冒烟         | `pnpm smoke:remote`，同样需要 `DELION_REMOTE_HOST`                        |
 | 打包目录启动             | `pnpm package:dir` 后运行 `dist/win-unpacked/Delion Bot.exe --smoke-test` |
 
 - 修改 `src/core/remote/`、`src/modules/remotes/`、`helper/` 或远端路径与上下文镜像时，必须通过 `pnpm test:remote` 在真机上执行回归；该套件在默认测试与 CI 中均会跳过。
-- 冒烟脚本使用独立测试目录与脱敏数据。除显式联网的 `agent-smoke` 与 `smoke:documents` 外，不应向真实服务发送请求。
+- 冒烟脚本使用独立测试目录与脱敏数据。除显式联网的 `agent-smoke` 外，不应向真实服务发送请求。
 - `.github/workflows/ci.yml` 在 PR 创建、提交更新、重新打开和推送到 `main` 时运行。`CI required` 汇总按路径触发的任务。Quality 检查格式、拼写和 PR 空白错误。应用改动触发代码检查，workflow 改动触发 workflow 审计。
 - 修改 `helper/` 后应执行 `pnpm build:helper --all`，重建 amd64 与 arm64 产物并一并提交；仅重建 amd64 会导致入库的 arm64 产物停留在旧版本。
 

@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 文档读取改用 MinerU 解析：在 设置 › 技能 或「能力拓展」填入自己的 MinerU Token 后，Agent 可读取 PDF、Word、PowerPoint 与 Excel，保留公式、表格与文中图片，扫描件自动改用 OCR。文档会上传到 MinerU 解析；不再下载本机 Python 解析组件，旧版本下载的组件留在应用数据目录的 components/document-reading 下，可手动删除。
 - 自定义模型服务可在首次引导和设置中选择 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 或 Gemini API。已有自定义服务默认沿用 Chat Completions。
 - 设置页统一了选项字重，修复存储页的空白分隔线和窄屏下工作目录换行的问题。已归档对话列表保留恢复和删除操作，移除了查看入口。
 - 受限模式的命令在会话目录就地运行，Agent 因此可以直接构建和修改项目文件；写入范围由操作系统的沙箱限制，沙箱不可用时命令失败并说明原因，不会退回无隔离运行。

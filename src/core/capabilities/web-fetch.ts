@@ -124,7 +124,7 @@ export async function fetchWebPage(
           ...finish(url, null, contentType || 'application/pdf', '', false),
           readable: false,
           document,
-          note: 'The URL returned a PDF and the full temporary file was saved. Use the document-reading skill with the python, script, input, and output paths in document to extract text or page images; do not call prepare_document again. Call delion release_document with document.jobId when finished.',
+          note: 'The URL returned a PDF and MinerU parsed the full file. Use the document-reading skill to read the Markdown at document.content and the images in document.images; do not call prepare_document again. Call delion release_document with document.jobId when finished.',
         };
       } catch (error) {
         throw englishError(error);

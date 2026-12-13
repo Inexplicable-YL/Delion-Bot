@@ -40,8 +40,6 @@ import {
   documentSkillsDependency,
   installDocumentSkills,
   cancelDocumentSkillsInstallation,
-  cancelDocumentInstallation,
-  installDocumentDependency,
 } from '../../modules/document';
 import { remoteById, targetOf } from '../../modules/remotes';
 import { uploadSkillToRemote } from '../../core/remote/context';
@@ -126,23 +124,17 @@ const llm = implement(llmContract, {
 const capabilities = implement(capabilitiesContract, {
   listSkills: () => listSkills(),
   installSkillDependencies: (skill) => {
-    z.enum([DOCUMENT_SKILL, 'document-skills']).parse(skill);
+    z.literal('document-skills').parse(skill);
     return invalidating(async () => {
-      if (skill === 'document-skills') {
-        await installDocumentSkills();
-        if (documentSkillsDependency().status === 'ready')
-          for (const name of DOCUMENT_SKILLS) await setGlobalSkillEnabled(name, true);
-      } else {
-        await installDocumentDependency();
-        await setGlobalSkillEnabled(DOCUMENT_SKILL, true);
-      }
+      await installDocumentSkills();
+      if (documentSkillsDependency().status === 'ready')
+        for (const name of DOCUMENT_SKILLS) await setGlobalSkillEnabled(name, true);
       return listSkills();
     });
   },
   cancelSkillInstallation: (skill) => {
-    z.enum([DOCUMENT_SKILL, 'document-skills']).parse(skill);
-    if (skill === 'document-skills') cancelDocumentSkillsInstallation();
-    else cancelDocumentInstallation();
+    z.literal('document-skills').parse(skill);
+    cancelDocumentSkillsInstallation();
   },
   setSkillEnabled: ({ id, enabled }) => invalidating(() => setSkillEnabled(id, enabled)),
   readSkill,

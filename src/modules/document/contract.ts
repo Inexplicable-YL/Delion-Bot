@@ -40,6 +40,8 @@ export const documentContract = defineContract(
       output: z.object({ sessionId: z.uuid(), path: z.string() }),
     },
     skillsDependency: { input: z.undefined(), output: z.custom<SkillDependency>() },
+    saveReaderToken: { input: z.string().trim().min(1).max(4096), output: z.void() },
+    removeReaderToken: { input: z.undefined(), output: z.void() },
     read: { input: entryId, output: document },
     readHtmlAsset: {
       input: z.object({

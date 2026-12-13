@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 
@@ -14,24 +14,30 @@ vi.mock('../../../src/core/capabilities/skills', () => ({
   readDisabledSkillPaths: () => new Set<string>(),
 }));
 vi.mock('../../../src/core/capabilities/mcp', () => ({ mcpToolDefinitions: async () => [] }));
-vi.mock('../../../src/modules/document/main/reader-runtime', () => ({
-  DOCUMENT_SKILL: 'document-reading',
-  assertDocumentDependency: () => {},
-  documentPython: () => process.execPath,
-}));
+vi.mock('../../../src/modules/document/main/mineru', async () => {
+  const { copyFile, mkdir } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  return {
+    DOCUMENT_SKILL: 'document-reading',
+    documentToken: () => 'token',
+    parseDocument: async (_token: string, input: string, output: string) => {
+      await mkdir(output);
+      await copyFile(input, join(output, 'content.md'));
+      return { content: join(output, 'content.md'), characters: 17, images: [] };
+    },
+  };
+});
 vi.mock('../../../src/core/capabilities/public-web-fetch', () => ({
   fetchPublicWebPage: (...args: Parameters<typeof fetch>) => fetch(...args),
 }));
 
 import { hostPorts, type Approval } from '../../../src/core/ports';
-import { canCreateRestrictedProcess, tempRoot } from '../host';
+import { tempRoot } from '../host';
 import { installCoreSchema, provideTestHostPorts } from '../host-mock';
 import { agentEnvironment } from '../../../src/core/agent/environment';
-import { resolvePolicy } from '../../../src/core/agent/sandbox/mode';
 import {
   chatSessionDirectory,
   insertSession,
-  row,
   writePermissionMode,
 } from '../../../src/core/agent/session/store';
 import { registerCommandDomain } from '../../../src/core/capabilities/commands';
@@ -56,8 +62,6 @@ const helper = resolve(
   process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs',
 );
 const canUseSandbox = existsSync(helper);
-const canRunRestrictedCommand =
-  canUseSandbox && (process.platform !== 'win32' || canCreateRestrictedProcess(helper));
 const db = new Database(':memory:');
 const approve = vi.fn(async (): Promise<Approval> => ({ approved: true }));
 installCoreSchema(db);
@@ -115,7 +119,7 @@ afterAll(() => {
 });
 
 it.skipIf(!canUseSandbox).each(['approval', 'auto-approval'] as const)(
-  '文档任务可准备、在沙箱内写解析结果、读取和清理：%s',
+  '文档任务可解析、读取和清理：%s',
   async (mode) => {
     const owner = await session(mode);
     const other = await session(mode);
@@ -124,28 +128,14 @@ it.skipIf(!canUseSandbox).each(['approval', 'auto-approval'] as const)(
     const job = json(
       await owner.command('prepare_document', { ref: { type: 'workspace', id: source } }),
     ) as PreparedDocument;
-    expect(dirname(dirname(job.input))).toBe(documentJobsDirectory(owner.id));
-    expect(readFileSync(job.input, 'utf8')).toBe('document contents');
-    const content = join(job.output, 'content.md');
-    expect(resolvePolicy(row(owner.id)).writableRoots).toContain(documentJobsDirectory(owner.id));
-    if (canRunRestrictedCommand) {
-      const script =
-        "const fs=require('node:fs'),p=require('node:path');fs.mkdirSync(process.argv[2],{recursive:true});fs.copyFileSync(process.argv[1],p.join(process.argv[2],'content.md'));";
-      const execution = await owner.call('sandbox_command', {
-        command: `"${process.execPath}" -e "${script}" "${job.input}" "${job.output}"`,
-      });
-      expect(json(execution), JSON.stringify(execution.content)).toMatchObject({ exitCode: 0 });
-    } else {
-      mkdirSync(job.output);
-      copyFileSync(job.input, content);
-    }
-    expect(await owner.call('read', { path: content })).toMatchObject({
+    expect(dirname(dirname(dirname(job.content)))).toBe(documentJobsDirectory(owner.id));
+    expect(await owner.call('read', { path: job.content })).toMatchObject({
       structuredContent: { output: 'document contents' },
     });
-    expect(await owner.call('grep', { path: content, pattern: 'document contents' })).toMatchObject(
-      { content: [{ text: expect.stringContaining('document contents') }] },
-    );
-    expect(await other.call('read', { path: content })).toMatchObject({ isError: true });
+    expect(
+      await owner.call('grep', { path: job.content, pattern: 'document contents' }),
+    ).toMatchObject({ content: [{ text: expect.stringContaining('document contents') }] });
+    expect(await other.call('read', { path: job.content })).toMatchObject({ isError: true });
     await expect(
       other.command('prepare_document', { ref: { type: 'workspace', id: source } }),
     ).rejects.toThrow('protected');
@@ -153,9 +143,9 @@ it.skipIf(!canUseSandbox).each(['approval', 'auto-approval'] as const)(
       other.command('read_resource', { ref: { type: 'workspace', id: source } }),
     ).rejects.toThrow('protected');
     await other.command('release_document', { jobId: job.jobId });
-    expect(existsSync(job.input)).toBe(true);
+    expect(existsSync(job.content)).toBe(true);
     await owner.command('release_document', { jobId: job.jobId });
-    expect(existsSync(dirname(job.input))).toBe(false);
+    expect(existsSync(dirname(dirname(job.content)))).toBe(false);
     expect(readFileSync(source, 'utf8')).toBe('document contents');
   },
 );
@@ -272,11 +262,11 @@ it.each(['plan', 'approval', 'auto-approval'] as const)(
       ),
     );
     const page = json(await owner.call('web_fetch', { url: 'https://example.com/report.pdf' }));
-    expect(readFileSync(page.document.input, 'utf8')).toBe('%PDF-1.7\n');
-    expect(dirname(dirname(page.document.input))).toBe(documentJobsDirectory(owner.id));
+    expect(readFileSync(page.document.content, 'utf8')).toBe('%PDF-1.7\n');
+    expect(dirname(dirname(dirname(page.document.content)))).toBe(documentJobsDirectory(owner.id));
     const approvals = approve.mock.calls.length;
     await owner.command('release_document', { jobId: page.document.jobId });
     expect(approve.mock.calls).toHaveLength(approvals);
-    expect(existsSync(dirname(page.document.input))).toBe(false);
+    expect(existsSync(dirname(dirname(page.document.content)))).toBe(false);
   },
 );
