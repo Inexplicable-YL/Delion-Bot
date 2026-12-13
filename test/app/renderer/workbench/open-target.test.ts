@@ -7,6 +7,7 @@ import {
 } from '../../../../src/app/renderer/workbench/layout-schema';
 import { useWorkbenchLayout } from '../../../../src/app/renderer/workbench/layout-store';
 import { openTarget } from '../../../../src/app/renderer/workbench/open-target';
+import { useEditorSettings } from '../../../../src/modules/document/view/viewers/editor-settings';
 
 const project = '00000000-0000-4000-8000-000000000002';
 
@@ -36,6 +37,16 @@ afterEach(() => {
 
 describe('项目工作台：文件是预览，单击就地替换', () => {
   beforeEach(() => setLayout(project));
+
+  it('开启新标签页后保留原来的预览，关闭后恢复预览替换', () => {
+    openTarget('document:a.ts');
+    useEditorSettings.setState({ newTabs: true });
+    openTarget('document:b.ts');
+    useEditorSettings.setState({ newTabs: false });
+    expect(primary().tabs).toEqual(['document:a.ts', 'document:b.ts']);
+    openTarget('document:c.ts');
+    expect(primary().tabs).toEqual(['document:c.ts', 'document:b.ts']);
+  });
 
   it('连续单击多个文件只占一个标签位，后一个替换前一个', () => {
     openTarget('document:a.ts');

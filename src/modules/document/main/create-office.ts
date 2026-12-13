@@ -27,7 +27,7 @@ export async function createOfficeDocument({
       (skill) => skill.name === format && skill.origin === 'builtin' && skill.enabled,
     )
   )
-    throw new Error(`请先在设置 › Skills 安装文档编辑扩展并启用 ${format}`);
+    throw new Error(`请先在设置 › 技能 安装文档编辑扩展并启用 ${format}`);
   const template = templates[format];
   const sessionId = insertSession(null);
   try {

@@ -4,7 +4,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 let database: DatabaseSync;
 
 import { provideTestHostPorts } from '../../../core/host-mock';
-import { getAgentInstruction, setAgentInstruction } from '../../../../src/core/agent/instruction';
+import {
+  personalContext,
+  savePersonalization,
+  getAgentInstruction,
+  setAgentInstruction,
+} from '../../../../src/core/agent/instruction';
 import { settingsContract } from '../../../../src/modules/settings/contract';
 import {
   getKeybindingOverrides,
@@ -76,6 +81,15 @@ describe('keybinding overrides', () => {
 });
 
 describe('agent instruction', () => {
+  it('uses saved memory only when enabled and keeps manually provided context separate', () => {
+    savePersonalization({ about: 'designer', summary: 'concise' });
+    expect(personalContext()).toContain('designer');
+    expect(personalContext()).not.toContain('concise');
+    savePersonalization({ useMemory: true });
+    expect(personalContext()).toContain('concise');
+    savePersonalization({ summary: '', about: '' });
+    expect(personalContext()).toBeUndefined();
+  });
   it('rejects over-long text instead of persisting it', () => {
     expect(() => setAgentInstruction('x'.repeat(2001))).toThrow();
     expect(getAgentInstruction()).toBe('');

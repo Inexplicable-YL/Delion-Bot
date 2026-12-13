@@ -1,4 +1,5 @@
-import type { SendShortcut } from './send-shortcuts';
+import { useChatDisplay } from '../display-settings';
+import { useSendShortcuts, type SendShortcut } from './send-shortcuts';
 import { useRef, useState, type RefObject } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
@@ -72,6 +73,16 @@ type LinkTarget = { link: ComposerLink; anchor: DOMRect };
 const composerCallbacks = Facet.define<ComposerCallbacks, ComposerCallbacks>({
   combine: (values) => values[0]!,
 });
+const markupConf = new Compartment();
+const markup = [
+  markdown({
+    base: markdownLanguage,
+    codeLanguages: languages,
+    extensions: { remove: ['Autolink'] },
+  }),
+  syntaxHighlighting(codeHighlightStyle),
+  syntaxHighlighting(markdownHighlightStyle),
+];
 const callbacksConf = new Compartment();
 const handlers = (view: EditorView) => view.state.facet(composerCallbacks);
 
@@ -295,6 +306,7 @@ const referencePlugin = ViewPlugin.fromClass(
       if (
         update.docChanged ||
         update.viewportChanged ||
+        update.transactions.some((tr) => tr.reconfigured) ||
         update.transactions.some((tr) =>
           tr.effects.some((effect) => effect.is(setReferenceOptions) || effect.is(setTokens)),
         )
@@ -376,6 +388,7 @@ export function ComposerEditor({
   tokens?: ChatTokenPosition[];
 }) {
   const view = useRef<EditorView | null>(null);
+  const plainText = useChatDisplay((state) => state.plainText);
   const [linkTarget, setLinkTarget] = useState<LinkTarget | null>(null);
   const callbacks: ComposerCallbacks = {
     onChange,
@@ -407,11 +420,7 @@ export function ComposerEditor({
               : [],
           ),
           callbacksConf.of(composerCallbacks.of(callbacks)),
-          markdown({
-            base: markdownLanguage,
-            codeLanguages: languages,
-            extensions: { remove: ['Autolink'] },
-          }),
+          markupConf.of(plainText ? [] : markup),
           EditorView.lineWrapping,
           referenceField,
           referencePlugin,
@@ -458,6 +467,8 @@ export function ComposerEditor({
                 run: (target) => {
                   if (target.compositionStarted) return false;
                   if (handlers(target).onMenuKey('select')) return true;
+                  if (useSendShortcuts.getState().sendKey === 'Ctrl+Enter')
+                    return insertNewlineContinueMarkup(target) || insertNewlineAndIndent(target);
                   handlers(target).onSend('Enter');
                   return true;
                 },
@@ -466,6 +477,20 @@ export function ComposerEditor({
                 key: 'Ctrl-Enter',
                 run: (target) => {
                   if (target.compositionStarted) return false;
+                  handlers(target).onSend(
+                    useSendShortcuts.getState().sendKey === 'Enter' ? 'Ctrl+Enter' : 'Enter',
+                  );
+                  return true;
+                },
+              },
+              {
+                key: 'Ctrl-Shift-Enter',
+                run: (target) => {
+                  if (
+                    target.compositionStarted ||
+                    useSendShortcuts.getState().sendKey !== 'Ctrl+Enter'
+                  )
+                    return false;
                   handlers(target).onSend('Ctrl+Enter');
                   return true;
                 },
@@ -476,8 +501,7 @@ export function ComposerEditor({
           ),
           keymap.of([...defaultKeymap, ...historyKeymap]),
           composerTheme,
-          syntaxHighlighting(codeHighlightStyle),
-          syntaxHighlighting(markdownHighlightStyle),
+
           EditorView.contentAttributes.of({ 'aria-label': '发送给助手', spellcheck: 'false' }),
           EditorView.updateListener.of((update) => {
             if (
@@ -609,6 +633,8 @@ export function ComposerEditor({
   const syncEditor = (element: HTMLDivElement | null) => {
     const current = view.current;
     if (!element || !current) return;
+    if ((markupConf.get(current.state) === markup) === plainText)
+      current.dispatch({ effects: markupConf.reconfigure(plainText ? [] : markup) });
     if (handlers(current) !== callbacks)
       current.dispatch({ effects: callbacksConf.reconfigure(composerCallbacks.of(callbacks)) });
     if (

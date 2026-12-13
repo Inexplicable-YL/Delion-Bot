@@ -216,7 +216,7 @@ export function ImageViewer({
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className={`fixed inset-0 z-scrim bg-page ${overlayFade}`} />
+        <Dialog.Overlay className={`fixed inset-0 z-scrim popup-surface bg-page ${overlayFade}`} />
         <Dialog.Content
           aria-describedby={undefined}
           aria-modal="true"

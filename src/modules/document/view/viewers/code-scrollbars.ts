@@ -13,6 +13,7 @@ export function connectCodeScrollbars(
       const offset = Math.min(left, maxOffset(element));
       if (element.scrollLeft !== offset) element.scrollLeft = offset;
     }
+    for (const pane of panes) pane.style.setProperty('--code-scroll-left', `${pane.scrollLeft}px`);
   };
   const refresh = () => {
     left = Math.min(left, Math.max(0, ...panes.map(maxOffset)));

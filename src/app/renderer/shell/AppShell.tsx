@@ -1,5 +1,6 @@
 import { useState, type ComponentType, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import sidebarLens from './sidebar-lens.svg';
 import {
   Bars3Icon as Menu,
   BellIcon as Bell,
@@ -7,7 +8,6 @@ import {
   ChevronDownIcon as ChevronDown,
   ChevronLeftIcon as ChevronLeft,
   ChevronRightIcon as ChevronRight,
-  ClipboardDocumentCheckIcon as SquareCheckBig,
   CodeBracketIcon as CodeXml,
   Cog6ToothIcon as Settings,
   CommandLineIcon as SquareTerminal,
@@ -127,7 +127,6 @@ type AppShellProps = {
   onNewProject: () => void;
   onSearch: () => void;
   notificationCount: number;
-  todoUnreadCount: number;
   sessionsByProject: Record<string, NavSessionSummary[]>;
   generalSessions: NavSessionSummary[];
   activeSessionId: string | null;
@@ -157,7 +156,6 @@ export function AppShell({
   onNewProject,
   onSearch,
   notificationCount,
-  todoUnreadCount,
   sessionsByProject,
   generalSessions,
   activeSessionId,
@@ -296,13 +294,6 @@ export function AppShell({
     icon: Settings,
     action: () => navigate('settings'),
   };
-  const todoItem = {
-    id: 'todo',
-    label: '待办',
-    icon: SquareCheckBig,
-    action: () => navigate({ page: 'todo' }),
-    count: todoUnreadCount,
-  };
   const notificationsItem = {
     id: 'notifications',
     label: '通知',
@@ -402,6 +393,27 @@ export function AppShell({
         data-density="product"
         data-sidebar={sidebarCollapsed ? 'collapsed' : 'expanded'}
       >
+        <svg aria-hidden="true" className="pointer-events-none absolute size-0">
+          <defs>
+            <filter
+              id="sidebar-lens"
+              x="0"
+              y="0"
+              width="100%"
+              height="100%"
+              colorInterpolationFilters="sRGB"
+            >
+              <feImage href={sidebarLens} preserveAspectRatio="none" result="lens" />
+              <feDisplacementMap
+                in="SourceGraphic"
+                in2="lens"
+                scale="28"
+                xChannelSelector="R"
+                yChannelSelector="G"
+              />
+            </filter>
+          </defs>
+        </svg>
         <header ref={attachShortcuts} className="app-toolbar" data-scrolled={scrolledView === view}>
           <div className="flex min-w-0 items-center gap-1">
             <div className={cn('flex justify-center', !narrow && 'w-sidebar-collapsed')}>
@@ -546,7 +558,6 @@ export function AppShell({
               [
                 newChatItem,
                 ...businessItems.filter((item) => item.id === 'sources'),
-                todoItem,
                 notificationsItem,
                 settingsItem,
               ],
@@ -571,7 +582,6 @@ export function AppShell({
                   [
                     newChatItem,
                     ...businessItems.filter((item) => item.id !== 'connectors'),
-                    todoItem,
                     notificationsItem,
                     searchItem,
                   ],
@@ -588,7 +598,7 @@ export function AppShell({
                   <span className="truncate text-ui-title-3">Delion Bot</span>
                 </div>
                 <div className="flex-1" />
-                {navItems([todoItem, notificationsItem, searchItem], 'header')}
+                {navItems([notificationsItem, searchItem], 'header')}
               </div>
               <ProjectSessionNav
                 activeBusinessId={navEntries.find((entry) => entry.id === view)?.id ?? null}

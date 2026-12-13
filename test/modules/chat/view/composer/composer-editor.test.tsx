@@ -1,4 +1,8 @@
 // @vitest-environment jsdom
+import {
+  defaultSendShortcuts,
+  useSendShortcuts,
+} from '../../../../../src/modules/chat/view/composer/send-shortcuts';
 import { act, createRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { cursorCharLeft, deleteCharBackward, undo, redo } from '@codemirror/commands';
@@ -88,24 +92,34 @@ async function renderEditor(value: string, onChange = vi.fn(), tokens: ChatToken
   return EditorView.findFromDOM(host.querySelector<HTMLElement>('.cm-editor')!)!;
 }
 
-it('区分 Enter 和 Ctrl+Enter，Shift+Enter 只换行', () => {
-  const onSend = vi.fn();
-  act(() => root.render(<Harness initial="消息" onChange={vi.fn()} onSend={onSend} />));
-  const editor = host.querySelector<HTMLElement>('[aria-label="发送给助手"]')!;
-  for (const modifiers of [{}, { ctrlKey: true }, { shiftKey: true }]) {
-    act(() => {
-      editor.dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: 'Enter',
-          code: 'Enter',
-          bubbles: true,
-          cancelable: true,
-          ...modifiers,
-        }),
-      );
-    });
+it.each(['Enter', 'Ctrl+Enter'] as const)('以 %s 发送时区分主发送、备用发送与换行', (sendKey) => {
+  useSendShortcuts.setState({ sendKey });
+  try {
+    const onSend = vi.fn();
+    act(() => root.render(<Harness initial="消息" onChange={vi.fn()} onSend={onSend} />));
+    const editor = host.querySelector<HTMLElement>('[aria-label="发送给助手"]')!;
+    const keys =
+      sendKey === 'Enter'
+        ? [{}, { ctrlKey: true }, { shiftKey: true }]
+        : [{}, { ctrlKey: true }, { ctrlKey: true, shiftKey: true }];
+    for (const modifiers of keys) {
+      act(() => {
+        editor.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            code: 'Enter',
+            bubbles: true,
+            cancelable: true,
+            ...modifiers,
+          }),
+        );
+      });
+    }
+    expect(onSend.mock.calls).toEqual([['Enter'], ['Ctrl+Enter']]);
+    expect(EditorView.findFromDOM(editor)?.state.doc.lines).toBe(2);
+  } finally {
+    useSendShortcuts.setState(defaultSendShortcuts);
   }
-  expect(onSend.mock.calls).toEqual([['Enter'], ['Ctrl+Enter']]);
 });
 
 it('输入英文命令后将名称换成中文并保留参数和光标位置', async () => {

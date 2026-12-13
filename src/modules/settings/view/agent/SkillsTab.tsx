@@ -160,7 +160,7 @@ export function SkillsTab() {
   if (!window.delionBot) {
     return (
       <div className="grid gap-10">
-        <SectionHeader title="Skills" />
+        <SectionHeader title="技能" />
         <p className="text-ui-body text-ink-2">Skills 仅在桌面端可用。</p>
       </div>
     );
@@ -178,7 +178,7 @@ export function SkillsTab() {
             <RefreshCw />
           </Button>
         }
-        title="Skills"
+        title="技能"
       />
       <DocumentCapabilitiesSetup />
       {skills && skills.length > 0 && (

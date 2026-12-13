@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { ViewDefinition } from '../../../app/module';
 import { AboutSection } from './AboutSection';
 import { AppearanceSection } from './AppearanceSection';
@@ -6,7 +6,6 @@ import { CapabilitiesSection } from './agent/CapabilitiesSection';
 import { CommandsSection } from './agent/CommandsSection';
 import { GeneralSection } from './GeneralSection';
 import { LlmSection } from './agent/LlmSection';
-import { NotificationsSection } from './NotificationsSection';
 import { PrivacySection } from './PrivacySection';
 import { SkillsSection } from './agent/SkillsSection';
 import { StorageSection } from './StorageSection';
@@ -41,10 +40,38 @@ export function SettingsView({
   theme,
   zoom,
 }: SettingsViewProps) {
+  const [target, setTarget] = useState<{ section: SettingsSectionId; keyword: string }>();
+  const locate = (node: HTMLDivElement | null) => {
+    if (!node || !target?.keyword || target.section !== section) return;
+    const find = () => {
+      const heading = Array.from(node.querySelectorAll('h2,h3')).find((item) =>
+        item.textContent?.toLowerCase().includes(target.keyword),
+      );
+      if (!heading) return false;
+      heading.scrollIntoView({ block: 'center' });
+      return true;
+    };
+    if (find()) return;
+    const observer = new MutationObserver(() => {
+      if (find()) observer.disconnect();
+    });
+    observer.observe(node, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  };
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-app-gap bg-page md:flex-row">
-      <SettingsNav onSectionChange={onSectionChange} value={section} />
-      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:none]">
+      <SettingsNav
+        onSectionChange={(section, query) => {
+          setTarget({ section, keyword: query.trim().toLowerCase() });
+          onSectionChange(section);
+        }}
+        value={section}
+      />
+      <div
+        ref={locate}
+        key={section}
+        className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-width:none]"
+      >
         <div className="mx-auto w-full max-w-reading px-app pb-8 pt-app">
           {section === 'general' && <GeneralSection navEntries={navEntries} />}
           {section === 'appearance' && (
@@ -57,7 +84,6 @@ export function SettingsView({
               zoom={zoom}
             />
           )}
-          {section === 'notifications' && <NotificationsSection />}
           {section === 'storage' && <StorageSection views={views} />}
           {shellSections[section]}
           {section === 'providers' && <LlmSection />}

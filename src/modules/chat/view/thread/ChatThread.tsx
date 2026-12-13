@@ -1,3 +1,4 @@
+import { useChatDisplay } from '../display-settings';
 import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -124,11 +125,12 @@ ${chatImageToken(id, name)}`,
 
 function ScheduledBubble({ scheduled }: { scheduled: NonNullable<ThreadMessage['scheduled']> }) {
   return (
-    <div className="flex max-w-message items-center gap-2 rounded-card border border-dashed border-line-strong bg-inset px-3.5 py-2 text-ui-chat-body text-ink">
-      <Clock aria-hidden className="size-4 shrink-0 text-ink-2" />
-      <span className="shrink-0 text-ink-2">
-        {scheduled.manual ? '自动化任务 · 手动运行' : '自动化任务'}
-      </span>
+    <div
+      data-user-bubble
+      className="flex max-w-message items-center gap-2 rounded-card border border-dashed border-line-strong bg-field px-3.5 py-2 text-ui-chat-body text-ink"
+    >
+      <Clock aria-hidden className="size-4 shrink-0" />
+      <span className="shrink-0">{scheduled.manual ? '自动化任务 · 手动运行' : '自动化任务'}</span>
       <span className="min-w-0 truncate">{scheduled.title}</span>
     </div>
   );
@@ -147,6 +149,7 @@ function UserMessage({
   onEdit: (text: string, tokens?: ChatTokenPosition[]) => void;
   editable: boolean;
 }) {
+  const plainText = useChatDisplay((state) => state.plainText);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(message.content);
   const [draftTokens, setDraftTokens] = useState(message.tokens ?? []);
@@ -235,6 +238,7 @@ function UserMessage({
       {message.content ? (
         <UserBubble>
           <ChatMarkdown
+            plainText={plainText}
             tokens={message.tokens}
             className="[&_code]:bg-transparent [&_code]:px-0 [&_pre]:bg-transparent [&_[data-streamdown=code-block]]:bg-transparent [&_[data-streamdown=code-block-header]]:bg-transparent"
             mode="static"
@@ -489,25 +493,66 @@ function AssistantMessage({
       data-reply-live={live || undefined}
     >
       {!moved && (
-        <ReplyTrace
-          key={foldedTrace ? 'continued' : live ? 'live' : message.startedAt}
-          live={live}
-          complete={complete}
-          parts={parts}
-          startedAt={message.startedAt}
-          durationMs={foldedTrace?.durationMs ?? replyDuration(message)}
-          renderText={(text, streaming) => (
-            <ChatMarkdown
-              mode={streaming ? 'streaming' : 'static'}
-              isAnimating={streaming && !activeTool}
-              animated={streaming && animate && !reduced ? textAnimation : false}
-              references={onOpenFile && { onOpen: onOpenFile, fileMenu }}
-              replyImages
-            >
-              {text}
-            </ChatMarkdown>
+        <div data-assistant-bubble className="contents">
+          <ReplyTrace
+            key={foldedTrace ? 'continued' : live ? 'live' : message.startedAt}
+            live={live}
+            complete={complete}
+            parts={parts}
+            startedAt={message.startedAt}
+            durationMs={foldedTrace?.durationMs ?? replyDuration(message)}
+            renderText={(text, streaming) => (
+              <ChatMarkdown
+                mode={streaming ? 'streaming' : 'static'}
+                isAnimating={streaming && !activeTool}
+                animated={streaming && animate && !reduced ? textAnimation : false}
+                references={onOpenFile && { onOpen: onOpenFile, fileMenu }}
+                replyImages
+              >
+                {text}
+              </ChatMarkdown>
+            )}
+          />
+          {complete && (content || Boolean(toolResults?.length)) && (
+            <MessageActions className="mt-1 opacity-100">
+              {toolResults?.length ? <ReplySources steps={toolResults} /> : null}
+              {content && <CopyAction label="复制回答" text={content} />}
+              {content && onSaveNote && (
+                <IconButton
+                  aria-label="保存为笔记"
+                  onClick={() => onSaveNote(content)}
+                  title="保存为笔记"
+                >
+                  <NotebookPen />
+                </IconButton>
+              )}
+              {(onRetry || forkEntryId) && (
+                <DropdownMenu modal={false}>
+                  <DropdownMenuTrigger asChild>
+                    <IconButton aria-label="更多操作" title="更多操作">
+                      <Ellipsis />
+                    </IconButton>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    {repliedAt !== undefined && <ReplyTime at={repliedAt} />}
+                    {onRetry && (
+                      <DropdownMenuItem onSelect={onRetry}>
+                        <ArrowPath />
+                        重试
+                      </DropdownMenuItem>
+                    )}
+                    {forkEntryId && (
+                      <DropdownMenuItem onSelect={() => onFork!(forkEntryId)}>
+                        <BranchIcon />
+                        创建对话分支
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </MessageActions>
           )}
-        />
+        </div>
       )}
       {reason && <ErrorCard onRetry={onRetry} reason={reason} />}
       {message.stopped && !live && <p className="my-2 text-ui-body text-ink-2">已停止</p>}
@@ -518,45 +563,6 @@ function AssistantMessage({
           sessionId={sessionId}
           turnId={showChanges}
         />
-      )}
-      {complete && (content || Boolean(toolResults?.length)) && (
-        <MessageActions className="mt-1 opacity-100">
-          {toolResults?.length ? <ReplySources steps={toolResults} /> : null}
-          {content && <CopyAction label="复制回答" text={content} />}
-          {content && onSaveNote && (
-            <IconButton
-              aria-label="保存为笔记"
-              onClick={() => onSaveNote(content)}
-              title="保存为笔记"
-            >
-              <NotebookPen />
-            </IconButton>
-          )}
-          {(onRetry || forkEntryId) && (
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <IconButton aria-label="更多操作" title="更多操作">
-                  <Ellipsis />
-                </IconButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                {repliedAt !== undefined && <ReplyTime at={repliedAt} />}
-                {onRetry && (
-                  <DropdownMenuItem onSelect={onRetry}>
-                    <ArrowPath />
-                    重试
-                  </DropdownMenuItem>
-                )}
-                {forkEntryId && (
-                  <DropdownMenuItem onSelect={() => onFork!(forkEntryId)}>
-                    <BranchIcon />
-                    创建对话分支
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </MessageActions>
       )}
     </AssistantMessageFrame>
   );

@@ -18,7 +18,13 @@ export {
   useChatDrafts,
 } from './composer/drafts';
 export { referenceEntryCandidates } from './composer/reference-tokens';
-export { defaultSendShortcuts, otherSendKey, useSendShortcuts } from './composer/send-shortcuts';
+export { useChatDisplay } from './display-settings';
+export {
+  alternateShortcut,
+  defaultSendShortcuts,
+  otherSendKey,
+  useSendShortcuts,
+} from './composer/send-shortcuts';
 export { PermissionNotices } from './permission/PermissionNotices';
 export { ArchivedSection } from './session/ArchivedSection';
 export { runBadge, useRuns, useSessionRunStatus } from './session/runs';

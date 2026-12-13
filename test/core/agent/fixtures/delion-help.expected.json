@@ -1,13 +1,38 @@
 [
   {
-    "name": "query_todos",
-    "description": "Find personal tasks without modifying them. Search titles and notes by keyword or filter by completion status.",
+    "name": "read_resource",
+    "description": "Read project text and notes with character-based pagination. Images are returned as images. Binary documents and attachments return instructions for the document-reading skill.",
+    "parameters": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "object",
+          "properties": {
+            "type": { "type": "string", "const": "workspace" },
+            "id": { "type": "string", "minLength": 1, "maxLength": 32767 }
+          },
+          "required": ["type", "id"],
+          "additionalProperties": false
+        },
+        "offset": { "default": 0, "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "limit": { "default": 12000, "type": "integer", "minimum": 1, "maximum": 30000 }
+      },
+      "required": ["ref"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_workspace_entries",
+    "description": "Browse or loosely filter workspace entries by name. This read-only command covers projects, folders, notes, and local files. Leave query empty to browse. Pass parentId to list only its direct children or omit it to list all entries. Returns entries and references readable with delion read_resource.",
     "parameters": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
       "properties": {
         "query": { "default": "", "type": "string", "maxLength": 500 },
-        "completed": { "type": "boolean" },
+        "parentId": {
+          "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 32767 }, { "type": "null" }]
+        },
         "offset": { "default": 0, "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "limit": { "default": 30, "type": "integer", "minimum": 1, "maximum": 100 }
       },

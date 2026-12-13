@@ -176,6 +176,7 @@ export function TerminalTab({ tabId }: { tabId: string }) {
     const themeObserver = new MutationObserver(() => {
       const style = getComputedStyle(element);
       terminal.options.theme = terminalTheme(style);
+      terminal.options.fontFamily = style.fontFamily;
       terminal.options.fontSize = parseFloat(style.fontSize);
       resize();
     });
@@ -311,7 +312,7 @@ export function TerminalTab({ tabId }: { tabId: string }) {
           else void paste();
         }}
         className={cn(
-          'min-h-0 flex-1 overflow-hidden p-2 font-mono text-ui-body text-ink',
+          'terminal-surface min-h-0 flex-1 overflow-hidden p-2 font-mono text-ui-body text-ink',
           !activeId && 'hidden',
         )}
       />

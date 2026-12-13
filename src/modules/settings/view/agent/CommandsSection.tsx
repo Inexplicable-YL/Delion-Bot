@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CommandLineIcon as Terminal,
   PencilIcon as Pencil,
@@ -15,9 +15,80 @@ import { SettingsGroup, SettingsGroupLabel } from '../../../../ui/SettingsGroup'
 import { settingsClient } from '../client';
 import { showToast } from '../../../../ui/Toast';
 import { ErrorText } from '../../../../ui/Alert';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../../../../ui/Dialog';
+import {
+  Dialog,
+  DialogClose,
+  DialogHeader,
+  DialogFooter,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from '../../../../ui/Dialog';
 import { Field } from '../../../../ui/Field';
 import { errorMessage } from '../../../../core/protocol/contract';
+
+import type { Personalization } from '../../../../core/protocol/session-preferences';
+import { Switch } from '../../../../ui/Switch';
+import { SettingRow } from '../../../../ui/SettingRow';
+import { ModelSetting } from './ConversationSection';
+
+const textAreaStyle =
+  'min-h-28 w-full resize-none rounded-control bg-field px-4 py-3 text-ui-body text-ink shadow-hairline outline-none transition-[background-color,box-shadow] duration-base placeholder:text-ink-2 hover:shadow-hairline-strong focus:bg-surface focus:shadow-focus disabled:opacity-50';
+
+function SavedText({
+  title,
+  description,
+  placeholder,
+  value,
+  onSave,
+}: {
+  title: string;
+  description: string;
+  placeholder: string;
+  value: string | undefined;
+  onSave: (next: string) => Promise<void>;
+}) {
+  const [edited, setEdited] = useState<string | null>(null);
+  const draft = edited ?? value ?? '';
+  const save = useMutation({
+    mutationFn: onSave,
+    onSuccess: () => {
+      setEdited(null);
+      showToast({ variant: 'success', title: '已保存' });
+    },
+    onError: (cause) =>
+      showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) }),
+  });
+  return (
+    <div className="grid gap-2">
+      <SettingsGroupLabel
+        title={title}
+        description={description}
+        action={
+          <Button
+            size="sm"
+            variant="secondary"
+            className="in-data-wallpaper:enabled:bg-ink in-data-wallpaper:enabled:text-canvas in-data-wallpaper:enabled:hover:opacity-90 in-data-wallpaper:disabled:wallpaper-panel in-data-wallpaper:disabled:text-ink-2 in-data-wallpaper:disabled:shadow-hairline-strong in-data-wallpaper:disabled:opacity-100"
+            disabled={value === undefined || save.isPending || draft === value}
+            onClick={() => save.mutate(draft)}
+          >
+            {save.isPending ? '保存中…' : '保存'}
+          </Button>
+        }
+      />
+      <textarea
+        aria-label={title}
+        className={`${textAreaStyle} in-data-wallpaper:bg-(--glass) in-data-wallpaper:shadow-hairline-strong in-data-wallpaper:backdrop-filter-(--wallpaper-filter) in-data-wallpaper:hover:bg-(--glass-thick) in-data-wallpaper:focus:bg-(--glass-thick)`}
+        disabled={value === undefined || save.isPending}
+        maxLength={2000}
+        onChange={(event) => setEdited(event.target.value)}
+        placeholder={placeholder}
+        rows={5}
+        value={draft}
+      />
+    </div>
+  );
+}
 
 type EditState = { mode: 'create' } | { mode: 'edit'; command: ChatCommandView } | null;
 
@@ -36,29 +107,25 @@ export function CommandsSection() {
     queryFn: () => settingsClient.instruction(),
     enabled: Boolean(window.delionBot),
   });
-  const instruction = instructionQuery.data;
-  const [edited, setEdited] = useState<string | null>(null);
-  const draft = edited ?? instruction ?? '';
-  const [instructionBusy, setInstructionBusy] = useState(false);
-
+  const key = ['settings', 'personalization'];
+  const profile = useQuery({
+    queryKey: key,
+    queryFn: () => settingsClient.personalization(),
+    enabled: Boolean(window.delionBot),
+  });
+  const [summaryDraft, setSummaryDraft] = useState<string | null>(null);
+  const saveProfile = async (patch: Partial<Personalization>) => {
+    queryClient.setQueryData(key, await settingsClient.setPersonalization(patch));
+  };
+  const update = useMutation({
+    mutationFn: saveProfile,
+    onError: (cause) =>
+      showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) }),
+  });
   const refresh = () => {
     void queryClient
       .invalidateQueries({ queryKey: ['settings', 'commands'] })
       .then(() => setConfirmId(null));
-  };
-
-  const saveInstruction = async () => {
-    if (!window.delionBot || instructionBusy || instruction === undefined) return;
-    setInstructionBusy(true);
-    try {
-      const saved = await settingsClient.setInstruction(draft);
-      queryClient.setQueryData(['settings', 'instruction'], saved);
-      setEdited(null);
-      showToast({ variant: 'success', title: '已保存' });
-    } catch (cause) {
-      showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) });
-    }
-    setInstructionBusy(false);
   };
 
   const remove = async (id: string) => {
@@ -75,41 +142,139 @@ export function CommandsSection() {
 
   return (
     <div className="grid gap-10">
-      <SectionHeader title="自定义指令" />
+      <SectionHeader title="个性化" />
       {!window.delionBot ? (
         <p className="text-ui-body text-ink-2">指令配置仅在桌面端可用。</p>
       ) : (
         <>
-          <div className="grid gap-2" data-setting-id="instruction">
-            <SettingsGroupLabel
+          <div data-setting-id="instruction">
+            <SavedText
+              title="自定义指令"
               description="随每次对话发送给模型，留空则不发送。"
-              title="全局指令"
-            />
-            <textarea
-              aria-label="全局指令"
-              className="min-h-24 rounded-control bg-field px-2.5 py-1.5 text-ui-body text-ink shadow-hairline outline-none transition-[background-color,box-shadow] duration-base placeholder:text-ink-2 focus-visible:bg-surface focus-visible:shadow-focus"
-              disabled={instruction === undefined || instructionBusy}
-              maxLength={2000}
-              onChange={(event) => {
-                setEdited(event.target.value);
+              placeholder="例如，回答先给结论再给依据，涉及日期时使用北京时间。"
+              value={instructionQuery.data}
+              onSave={async (next) => {
+                queryClient.setQueryData(
+                  ['settings', 'instruction'],
+                  await settingsClient.setInstruction(next),
+                );
               }}
-              placeholder="例如：回答先给结论再给依据，尽量简洁；涉及日期时使用北京时间。"
-              rows={4}
-              value={draft}
             />
-            <div className="flex items-center justify-end gap-2">
-              <Button
-                disabled={instruction === undefined || instructionBusy || draft === instruction}
-                onClick={() => void saveInstruction()}
-                size="sm"
-              >
-                {instructionBusy ? '保存中…' : '保存'}
-              </Button>
-            </div>
             {instructionQuery.error && (
               <ErrorText>{errorMessage(instructionQuery.error)}</ErrorText>
             )}
           </div>
+          <SavedText
+            title="关于你"
+            description="作为背景信息随对话发送给模型，独立于下方的记忆开关。"
+            placeholder="告诉 Agent 你的背景和长期偏好…"
+            value={profile.data?.about}
+            onSave={(about) => saveProfile({ about })}
+          />
+          {profile.error && <ErrorText>{errorMessage(profile.error)}</ErrorText>}
+          {profile.data && (
+            <SettingsGroup title="记忆">
+              <SettingRow
+                settingId="use-memory"
+                title="使用记忆"
+                description="在回答时提供记忆摘要。关闭后也会暂停自动整理。"
+              >
+                <Switch
+                  label="使用记忆"
+                  checked={profile.data.useMemory}
+                  disabled={update.isPending}
+                  onChange={(useMemory) => update.mutate({ useMemory })}
+                />
+              </SettingRow>
+              <SettingRow
+                settingId="auto-memory"
+                title="自动整理记忆"
+                description="成功回复后，将你发的消息正文和已有摘要交给记忆模型，只提取明确要求长期遵守的跨项目偏好。每次会额外调用模型，可能产生费用。"
+              >
+                <Switch
+                  label="自动整理记忆"
+                  checked={profile.data.useMemory && profile.data.autoMemory}
+                  disabled={!profile.data.useMemory || update.isPending}
+                  onChange={(autoMemory) => update.mutate({ autoMemory })}
+                />
+              </SettingRow>
+              <ModelSetting
+                title="记忆模型"
+                settingId="memory-model"
+                fallback="跟随默认模型"
+                description="从下一次整理开始使用，已有记忆会保留。"
+                value={profile.data.memoryModel}
+                disabled={update.isPending}
+                onChange={(memoryModel) => update.mutate({ memoryModel })}
+              />
+              <SettingRow
+                settingId="memory-summary"
+                title="记忆摘要"
+                description="查看、修改或清空保存在此设备上的长期记忆。"
+              >
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    setSummaryDraft(profile.data.summary);
+                    void profile.refetch().then(({ data }) => {
+                      if (data)
+                        setSummaryDraft((current) =>
+                          current === profile.data.summary ? data.summary : current,
+                        );
+                    });
+                  }}
+                >
+                  管理
+                </Button>
+                <Dialog
+                  open={summaryDraft !== null}
+                  onOpenChange={(open) => {
+                    if (!open) setSummaryDraft(null);
+                  }}
+                >
+                  <DialogContent size="xl">
+                    <DialogHeader>
+                      <DialogTitle>记忆摘要</DialogTitle>
+                      <DialogClose />
+                    </DialogHeader>
+                    <DialogDescription>
+                      修改后保存即可在对话中使用。清空并保存会删除摘要。
+                    </DialogDescription>
+                    <textarea
+                      className={`${textAreaStyle} mt-4`}
+                      aria-label="记忆摘要"
+                      rows={12}
+                      maxLength={2000}
+                      value={summaryDraft ?? ''}
+                      disabled={update.isPending}
+                      placeholder="尚未生成记忆摘要"
+                      onChange={(event) => setSummaryDraft(event.target.value)}
+                    />
+                    <DialogFooter>
+                      <Button variant="secondary" onClick={() => setSummaryDraft(null)}>
+                        取消
+                      </Button>
+                      <Button
+                        variant="accent"
+                        disabled={update.isPending || summaryDraft === profile.data.summary}
+                        onClick={() => {
+                          if (summaryDraft !== null)
+                            update.mutate(
+                              { summary: summaryDraft },
+                              { onSuccess: () => setSummaryDraft(null) },
+                            );
+                        }}
+                      >
+                        {update.isPending ? '保存中…' : '保存'}
+                      </Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
+              </SettingRow>
+            </SettingsGroup>
+          )}
           <div className="grid gap-2">
             <SettingsGroup
               action={
@@ -123,7 +288,7 @@ export function CommandsSection() {
             >
               {commands?.length === 0 && (
                 <p className="py-3.5 text-ui-body text-ink-2">
-                  还没有自定义指令，例如「周报」：汇总本周日程与未读邮件。
+                  还没有快捷指令，例如「周报」：汇总本周日程与未读邮件。
                 </p>
               )}
               {commands && commands.length > 0 && (
@@ -260,10 +425,10 @@ function CommandFormDialog({
           </Field>
           <Field label="指令内容">
             <textarea
-              className="min-h-28 rounded-control bg-field px-2.5 py-1.5 text-ui-body text-ink shadow-hairline outline-none transition-[background-color,box-shadow] duration-base placeholder:text-ink-2 focus-visible:bg-surface focus-visible:shadow-focus"
+              className={textAreaStyle}
               maxLength={2000}
               onChange={(event) => setPrompt(event.target.value)}
-              placeholder="每周帮我汇总待办和未读邮件"
+              placeholder="每周帮我汇总未读邮件"
               required
               rows={4}
               value={prompt}

@@ -72,15 +72,18 @@ function RunningElapsed({ running }: { running: TraceRunning }) {
 }
 
 export function Trace({
+  defaultExpanded = false,
   blocks,
   foldLabel,
   running,
 }: {
   blocks: { key: number; node: ReactNode; reply?: boolean }[];
   foldLabel?: string;
+  defaultExpanded?: boolean;
   running?: TraceRunning;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [override, setExpanded] = useState<boolean>();
+  const expanded = override ?? defaultExpanded;
   const lastIndex = blocks.length - 1;
   const waiting = blocks.length === 0;
   const folded = running

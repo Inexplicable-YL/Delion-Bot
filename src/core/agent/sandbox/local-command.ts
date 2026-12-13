@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { approvalErrorCode, hostPorts, requestApproval } from '../../ports';
 import { helperSession } from '../../remote/helper';
-import type { SessionRow } from '../session/store';
+import { sessionShell, type SessionRow } from '../session/store';
 import { executeCommand, localBash, type TaskOutcome, type TaskParent } from '../tasks';
 import { clampTimeout } from '../timeout';
 import { permissionGates } from './permission-gates';
@@ -86,7 +86,23 @@ function sandboxEnvironment(): NodeJS.ProcessEnv {
   return environment;
 }
 
-function shellCommand(command: string): string[] {
+function shellCommand(command: string, shell: ReturnType<typeof sessionShell>): string[] {
+  if (process.platform === 'win32' && shell === 'powershell')
+    return [
+      join(
+        process.env.SystemRoot ?? 'C:\\Windows',
+        'System32',
+        'WindowsPowerShell',
+        'v1.0',
+        'powershell.exe',
+      ),
+      '-NoLogo',
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      command,
+    ];
+  if (process.platform !== 'win32' && shell === 'sh') return ['/bin/sh', '-c', command];
   if (process.platform === 'win32') return ['cmd.exe', '/d', '/s', '/c', command];
   return [existsSync('/bin/bash') ? '/bin/bash' : 'bash', '-c', command];
 }
@@ -336,8 +352,10 @@ export function sandboxCommandTool(
             ...(denied && { errorCode: 'SANDBOX_DENIED' }),
           };
         }
+        const shell = sessionShell(session);
         if (effective === 'danger-full-access') {
-          const bash = process.platform === 'win32' ? hostPorts().paths.bash() : '';
+          const bash =
+            process.platform === 'win32' && shell === 'auto' ? hostPorts().paths.bash() : '';
           if (bash && existsSync(bash)) {
             const { createLocalBashOperations } = await loadPi();
             options.signal.throwIfAborted();
@@ -348,7 +366,7 @@ export function sandboxCommandTool(
             });
           }
           return spawnConfined(
-            { argv: shellCommand(command), enforcement: 'full', denialSignatures: [] },
+            { argv: shellCommand(command, shell), enforcement: 'full', denialSignatures: [] },
             {
               cwd: policy.cwd,
               signal: options.signal,
@@ -360,7 +378,7 @@ export function sandboxCommandTool(
         }
         let confined: ConfinedCommand;
         try {
-          confined = await confine(shellCommand(command), {
+          confined = await confine(shellCommand(command, shell), {
             mode: effective,
             cwd: policy.cwd,
             writableRoots: policy.writableRoots,

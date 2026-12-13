@@ -21,7 +21,7 @@ import { documentFind } from '../find/FindBubble';
 const viewerTheme = EditorView.theme({
   '&': {
     height: '100%',
-    fontSize: `${codeLayout.fontSize}rem`,
+    fontSize: 'var(--code-size)',
     backgroundColor: 'transparent',
   },
   '&.cm-focused': { outline: 'none' },

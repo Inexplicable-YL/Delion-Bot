@@ -27,15 +27,16 @@ function insideCode(state: EditorState, pos: number): boolean {
 }
 
 export function composerLinks(
-  state: EditorState,
+  state: EditorState | string,
   taken: readonly [number, number][],
 ): ComposerLink[] {
-  const source = state.doc.toString();
+  const source = typeof state === 'string' ? state : state.doc.toString();
   const links: ComposerLink[] = [];
   const free = (from: number, to: number) =>
     ![...taken, ...links.map(({ from, to }): [number, number] => [from, to])].some(
       ([start, end]) => from < end && to > start,
-    ) && !insideCode(state, from);
+    ) &&
+    (typeof state === 'string' || !insideCode(state, from));
   for (const match of source.matchAll(markdownLink)) {
     const from = match.index;
     const to = from + match[0].length;

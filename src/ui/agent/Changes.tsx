@@ -43,7 +43,7 @@ export function ChangesCard({
   const [open, setOpen] = useState(defaultOpen);
   return (
     <Card asChild>
-      <section aria-label="本轮改动" className="mt-3 text-ui-body">
+      <section aria-label="本轮改动" data-turn-changes className="mt-3 text-ui-body">
         <div className="flex items-center pr-1.5 transition-colors duration-base hover:bg-hover">
           <button
             aria-expanded={open}

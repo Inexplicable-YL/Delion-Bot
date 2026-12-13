@@ -38,7 +38,7 @@ import {
 } from '../../modules/chat';
 import { withoutToolImages } from '../../core/agent/session/projection';
 import { workspaceWindow } from './window';
-import { notifyRunFinished } from '../../modules/settings';
+import { desktopPreferences, notifyRunFinished } from '../../modules/settings';
 import { storageDirectory, writeStorage } from './storage';
 import { locateBash } from '../../modules/terminal';
 import { projectsPort } from '../../modules/remotes';
@@ -249,7 +249,13 @@ export const electronPorts: HostPorts = {
     notifyAwaitingAnswer,
     show(title, body, onClick) {
       const window = workspaceWindow();
-      if (!Notification.isSupported() || !window || window.isFocused()) return;
+      if (
+        !Notification.isSupported() ||
+        !window ||
+        window.isFocused() ||
+        !desktopPreferences().notifications
+      )
+        return;
       const toast = new Notification({ title, body });
       toast.on('click', () => {
         const target = workspaceWindow();

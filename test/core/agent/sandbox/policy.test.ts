@@ -60,7 +60,7 @@ vi.mock('../../../../src/core/agent/sandbox/confine', async (original) => ({
 }));
 
 import { registerCommandDomain } from '../../../../src/core/capabilities/commands';
-import { todoDomain } from '../../../../src/modules/todo/main/agent';
+import { workspaceDomain } from '../../../../src/modules/workspace/main/agent';
 import { agentEnvironment } from '../../../../src/core/agent/environment';
 import { confine, type ConfinedCommand } from '../../../../src/core/agent/sandbox/confine';
 import { CommandOutput } from '../../../../src/core/agent/sandbox/command-output';
@@ -657,7 +657,7 @@ it('本地命令的标准错误包含拒绝标记时才提示升权', async () =
 });
 
 it('请求批准提供联网和连接器，拒绝和取消均不调用连接器', async () => {
-  registerCommandDomain(todoDomain);
+  registerCommandDomain(workspaceDomain);
   database();
   const host = hostPorts();
   const approveToolAction = vi
@@ -723,9 +723,11 @@ it('请求批准提供联网和连接器，拒绝和取消均不调用连接器'
   await expect(
     customTools
       .find(({ name }) => name === 'delion')!
-      .execute('call', { command: 'query_todos' }, undefined, undefined, {} as never),
+      .execute('call', { command: 'list_workspace_entries' }, undefined, undefined, {} as never),
   ).resolves.toMatchObject({ isError: true });
-  expect(approveToolAction.mock.lastCall?.[0].grant?.keys).toEqual(['delion:query_todos']);
+  expect(approveToolAction.mock.lastCall?.[0].grant?.keys).toEqual([
+    'delion:list_workspace_entries',
+  ]);
   approveToolAction.mockClear();
   const denied = await customTools
     .find(({ name }) => name === 'delion')!
@@ -1359,7 +1361,7 @@ describe('受限普通对话', () => {
     ).toBe(false);
     const delion = options.customTools.find(({ name }) => name === 'delion')!;
     await expect(
-      delion.execute('call', { command: 'delete_todo' }, undefined, undefined, {} as never),
+      delion.execute('call', { command: 'remove_entry' }, undefined, undefined, {} as never),
     ).resolves.toMatchObject({ isError: true });
     const prompt = modelPrompt(options);
     expect(prompt).toContain(`${privatePath(id)}`);
@@ -1671,7 +1673,7 @@ describe('受限普通对话', () => {
         content: [{ text: `${sharedPath(id)}/deliverable.txt` }],
       },
     );
-    expect(existsSync(join(share, 'deliverable.txt'))).toBe(false);
+    expect(hostPorts().desktop.trash).toHaveBeenCalledWith(join(share, 'deliverable.txt'));
     expect(approve).toHaveBeenCalledTimes(5);
   });
 

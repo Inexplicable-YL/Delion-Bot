@@ -68,6 +68,7 @@ vi.mock('../../../src/core/agent/pi', () => ({
       state.messages.map((message, index) => ({ type: 'message', id: `e${index}`, message }));
     return {
       agent: { peekQueuedMessages: () => [] },
+      settingsManager: { applyOverrides: vi.fn() },
       get model() {
         return { id: modelId };
       },
@@ -155,6 +156,7 @@ import { askSession, invalidateSessions, cancelRun } from '../../../src/core/age
 import {
   listSessions,
   readPermissionMode,
+  sessionShell,
   writePermissionMode,
 } from '../../../src/core/agent/session/store';
 import { readChatAttachment, stageChatMedia } from '../../../src/core/agent/media';
@@ -225,6 +227,36 @@ beforeEach(() => {
       port INTEGER, key_path TEXT, created_at TEXT NOT NULL);
   `);
   installCoreSchema(state.db);
+});
+
+it('复用空白会话时应用默认模型和权限，保留手选项，关闭标题生成时使用首条消息', async () => {
+  state.configured = true;
+  const id = (await newSession(null)).sessionId!;
+  state.db!.prepare("INSERT INTO workspace_settings VALUES ('session-preferences', ?)").run(
+    JSON.stringify({
+      defaultModel: { providerId: 'p1', model: 'm2' },
+      permission: 'approval',
+      shell: 'powershell',
+      generateTitle: false,
+    }),
+  );
+  expect(await newSession(null)).toMatchObject({
+    sessionId: id,
+    model: 'm2',
+    permissionMode: 'approval',
+  });
+  await setSessionModel(id, 'p1', 'm');
+  writePermissionMode(id, 'plan');
+  expect(await newSession(null)).toMatchObject({
+    sessionId: id,
+    model: 'm',
+    permissionMode: 'plan',
+  });
+  await askSession(id, { text: '分析文档', attachments: [], context: [], comments: [] });
+  expect(listSessions(null, '')[0]?.title).toBe('分析文档');
+  expect(summarizeSessionTitle).not.toHaveBeenCalled();
+  expect(sessionShell(id)).toBe('auto');
+  expect(sessionShell((await newSession(null)).sessionId!)).toBe('powershell');
 });
 
 afterEach(() => {

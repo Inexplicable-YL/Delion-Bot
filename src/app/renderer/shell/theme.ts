@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import {
   fontSizeDefault,
+  type AppearancePreferences,
+  type Wallpaper,
   fontSizeMax,
   fontSizeMin,
   type ThemePreference,
@@ -40,6 +42,31 @@ export function connectAppearance(client: QueryClient) {
     const theme = client.getQueryData<ThemePreference>(['settings', 'theme']) ?? initialTheme();
     const fontSize = client.getQueryData<number>(['settings', 'fontSize']) ?? initialFontSize();
     applyResolvedTheme(theme, systemTheme.matches);
+    const appearance = client.getQueryData<AppearancePreferences>(['settings', 'appearance']);
+    if (appearance) {
+      const dark = root.classList.contains('dark');
+      root.dataset.palette = appearance.palette;
+      root.dataset.accent = appearance.accent;
+      root.dataset.contrast = appearance.contrast;
+      root.dataset.uiFont = appearance.uiFont;
+      root.dataset.codeFont = appearance.codeFont;
+      root.style.setProperty('--ink', (dark ? appearance.darkInk : appearance.lightInk) ?? '');
+      root.style.setProperty('--page', (dark ? appearance.darkPage : appearance.lightPage) ?? '');
+      root.style.setProperty('--chat-width', String(appearance.chatWidth / 100));
+      root.style.setProperty('--code-size', `${appearance.codeSize / 16}rem`);
+    }
+    const wallpaper = client.getQueryData<Wallpaper | null>(['settings', 'wallpaper']);
+    root.toggleAttribute('data-wallpaper', Boolean(wallpaper));
+    root.style.setProperty('--app-wallpaper', wallpaper ? `url("${wallpaper.src}")` : '');
+    root.style.setProperty(
+      '--wallpaper-position',
+      wallpaper ? `${wallpaper.x * 100}% ${wallpaper.y * 100}%` : '',
+    );
+    root.style.setProperty('--wallpaper-zoom', wallpaper ? String(wallpaper.zoom) : '');
+    root.style.setProperty(
+      '--wallpaper-ratio',
+      wallpaper ? String(wallpaper.width / wallpaper.height) : '',
+    );
     root.style.fontSize = `${fontSize}px`;
     localStorage.setItem(fontSizeStorageKey, String(fontSize));
     if (!window.delionBot) {
@@ -54,7 +81,11 @@ export function connectAppearance(client: QueryClient) {
     if (
       type === 'updated' &&
       namespace === 'settings' &&
-      (setting === 'theme' || setting === 'fontSize' || setting === 'zoom')
+      (setting === 'theme' ||
+        setting === 'fontSize' ||
+        setting === 'zoom' ||
+        setting === 'appearance' ||
+        setting === 'wallpaper')
     )
       apply();
   });
@@ -63,6 +94,18 @@ export function connectAppearance(client: QueryClient) {
 export function useAppearance() {
   const queryClient = useQueryClient();
   const enabled = Boolean(window.delionBot);
+  useQuery({
+    queryKey: ['settings', 'appearance'],
+    queryFn: () => settingsClient.appearance(),
+    enabled,
+    staleTime: Infinity,
+  });
+  useQuery({
+    queryKey: ['settings', 'wallpaper'],
+    queryFn: () => settingsClient.wallpaper(),
+    enabled,
+    staleTime: Infinity,
+  });
   const theme =
     useQuery({ queryKey: ['settings', 'theme'], queryFn: () => settingsClient.theme(), enabled })
       .data ?? initialTheme();

@@ -20,10 +20,7 @@ export function useNotificationState() {
 
 export function useNotificationCounts() {
   const { data } = useNotificationState();
-  return {
-    count: data?.snoozedUntil ? 0 : (data?.unreadCount ?? 0),
-    todoUnread: data?.items.filter((item) => item.source === 'todo' && !item.readAt).length ?? 0,
-  };
+  return { count: data?.snoozedUntil ? 0 : (data?.unreadCount ?? 0) };
 }
 
 export function openTarget(target: NotificationTarget, navigate: Navigate): boolean {

@@ -6,7 +6,6 @@ import { notificationsClient, useNotificationState } from '../../notifications/v
 import { Button } from '../../../ui/Button';
 import { Switch } from '../../../ui/Switch';
 import { SettingRow } from '../../../ui/SettingRow';
-import { SettingsGroup } from '../../../ui/SettingsGroup';
 import { settingsClient } from './client';
 import { showToast } from '../../../ui/Toast';
 import { ErrorText } from '../../../ui/Alert';
@@ -72,83 +71,79 @@ export function SystemNotifications() {
   };
 
   return (
-    <div className="grid gap-2">
-      <SettingsGroup
-        description="关闭只停用桌面弹窗，通知中心仍会收集。"
-        settingId="system-notifications"
-        title="系统通知"
+    <>
+      <SettingRow nested settingId="notify-run-failed" title="任务失败时提醒">
+        <Switch
+          checked={task?.failed ?? true}
+          disabled={task === undefined || busy}
+          label="任务失败时提醒"
+          onChange={(next) => void toggleTask('failed', next)}
+        />
+      </SettingRow>
+      <SettingRow nested settingId="notify-run-completed" title="任务完成时提醒">
+        <Switch
+          checked={task?.completed ?? false}
+          disabled={task === undefined || busy}
+          label="任务完成时提醒"
+          onChange={(next) => void toggleTask('completed', next)}
+        />
+      </SettingRow>
+      <SettingRow
+        nested
+        description={
+          snoozedUntil ? (
+            <span role="status">已暂停至 {new Date(snoozedUntil).toLocaleString('zh-CN')}</span>
+          ) : undefined
+        }
+        settingId="snooze"
+        title="暂停通知"
       >
-        <SettingRow settingId="notify-run-failed" title="任务失败时提醒">
-          <Switch
-            checked={task?.failed ?? true}
-            disabled={task === undefined || busy}
-            label="任务失败时提醒"
-            onChange={(next) => void toggleTask('failed', next)}
-          />
-        </SettingRow>
-        <SettingRow settingId="notify-run-completed" title="任务完成时提醒">
-          <Switch
-            checked={task?.completed ?? false}
-            disabled={task === undefined || busy}
-            label="任务完成时提醒"
-            onChange={(next) => void toggleTask('completed', next)}
-          />
-        </SettingRow>
-        <SettingRow
-          description={
-            snoozedUntil ? (
-              <span role="status">已暂停至 {new Date(snoozedUntil).toLocaleString('zh-CN')}</span>
-            ) : undefined
-          }
-          settingId="snooze"
-          title="暂停通知"
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            {window.delionBot ? (
-              <>
+        <div className="flex flex-wrap items-center gap-2">
+          {window.delionBot ? (
+            <>
+              <Button
+                disabled={busy}
+                onClick={() => void changeSnooze(snoozeUntil('30m'))}
+                size="sm"
+                variant="secondary"
+              >
+                30 分钟
+              </Button>
+              <Button
+                disabled={busy}
+                onClick={() => void changeSnooze(snoozeUntil('1h'))}
+                size="sm"
+                variant="secondary"
+              >
+                1 小时
+              </Button>
+              <Button
+                disabled={busy}
+                onClick={() => void changeSnooze(snoozeUntil('tomorrow'))}
+                size="sm"
+                variant="secondary"
+              >
+                明早 9 点
+              </Button>
+              {snoozedUntil ? (
                 <Button
                   disabled={busy}
-                  onClick={() => void changeSnooze(snoozeUntil('30m'))}
+                  onClick={() => void changeSnooze(null)}
                   size="sm"
-                  variant="secondary"
+                  variant="ghost"
                 >
-                  30 分钟
+                  <BellOff />
+                  恢复通知
                 </Button>
-                <Button
-                  disabled={busy}
-                  onClick={() => void changeSnooze(snoozeUntil('1h'))}
-                  size="sm"
-                  variant="secondary"
-                >
-                  1 小时
-                </Button>
-                <Button
-                  disabled={busy}
-                  onClick={() => void changeSnooze(snoozeUntil('tomorrow'))}
-                  size="sm"
-                  variant="secondary"
-                >
-                  明早 9 点
-                </Button>
-                {snoozedUntil ? (
-                  <Button
-                    disabled={busy}
-                    onClick={() => void changeSnooze(null)}
-                    size="sm"
-                    variant="ghost"
-                  >
-                    <BellOff />
-                    恢复通知
-                  </Button>
-                ) : null}
-              </>
-            ) : (
-              <span className="text-ui-subhead text-ink-2">暂停状态仅在桌面端可用。</span>
-            )}
-          </div>
-        </SettingRow>
-      </SettingsGroup>
+              ) : null}
+            </>
+          ) : (
+            <span className="text-ui-subhead text-ink-2">暂停状态仅在桌面端可用。</span>
+          )}
+        </div>
+      </SettingRow>
+
       {loadError && <ErrorText>{errorMessage(loadError)}</ErrorText>}
-    </div>
+    </>
   );
 }

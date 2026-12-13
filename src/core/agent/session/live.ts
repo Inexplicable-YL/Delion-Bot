@@ -13,6 +13,7 @@ import { requirePiSync, row } from './store';
 import { sessionTurnRecords, type TurnRecord } from './turns';
 
 export interface Live {
+  questionTimer?: NodeJS.Timeout;
   goal?: SessionGoal;
   goalStartRound?: number;
   session: AgentSession;

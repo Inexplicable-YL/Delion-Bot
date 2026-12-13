@@ -46,7 +46,7 @@ export function ToastCard({
       role={role}
       aria-label={variant === 'neutral' ? title : undefined}
       className={cn(
-        `pointer-events-auto flex w-96 max-w-full items-start gap-2.5 rounded-full glass-thick py-3 pl-4 pr-3`,
+        `pointer-events-auto flex w-96 max-w-full items-start gap-2.5 rounded-full popup-surface glass-thick py-3 pl-4 pr-3`,
         className,
       )}
     >

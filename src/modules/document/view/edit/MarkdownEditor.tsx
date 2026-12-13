@@ -51,7 +51,7 @@ import type { MarkdownSelection } from '../render/markdown-source-map';
 const editorTheme = EditorView.theme({
   '&': {
     height: '100%',
-    fontSize: `${codeLayout.fontSize}rem`,
+    fontSize: 'var(--code-size)',
     backgroundColor: 'transparent',
   },
   '&.cm-focused': { outline: 'none' },

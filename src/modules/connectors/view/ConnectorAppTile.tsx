@@ -36,7 +36,10 @@ export function ConnectorAppTile({
   const waiting = !active && authorizing;
   const status = waiting
     ? { text: '等待授权', tone: 'text-ink-2' }
-    : { text: featuredApps[app.slug].description, tone: 'text-ink-3' };
+    : {
+        text: featuredApps[app.slug].description,
+        tone: 'text-ink-2 in-data-wallpaper:text-ink/90',
+      };
   return (
     <div aria-label={app.name} className="flex min-w-0 items-center gap-3 py-2" role="group">
       <ConnectorAppIcon logo={app.logo} />

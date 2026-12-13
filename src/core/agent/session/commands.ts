@@ -32,6 +32,7 @@ import {
 } from './run';
 import {
   adoptSessionFile,
+  applyDefaultPermission,
   archiveProject,
   childSessionIds,
   emptySessionId,
@@ -44,6 +45,7 @@ import {
   removeSession,
   row,
   sessionCwd,
+  sessionPreferences,
   writePermissionMode,
   storeModel,
   storeProject,
@@ -86,7 +88,10 @@ export async function newSession(projectId: string | null): Promise<WorkspaceCha
     await preloadPi();
     empty = emptySessionId(projectId);
   }
-  if (empty && !live.get(empty)?.run) return snapshot(empty);
+  if (empty && !live.get(empty)?.run) {
+    if (!live.has(empty)) applyDefaultPermission(empty);
+    return snapshot(empty);
+  }
   return snapshot(insertSession(projectId));
 }
 
@@ -301,8 +306,11 @@ export async function runLocalSessionCommand(
   const input = displayedArgs ? `/${label} ${displayedArgs}` : `/${label}`;
   let reply: string;
   try {
-    if (name === 'autocompact') reply = await modelAutoCompactionReply(id, args);
-    else if (name === 'permission') reply = await permissionReply(id, args);
+    if (name === 'autocompact') {
+      reply = await modelAutoCompactionReply(id, args);
+      if (!sessionPreferences().autoCompact)
+        reply += '\n\n自动压缩已关闭。可在「设置 › 通用 › 偏好设置」中开启。';
+    } else if (name === 'permission') reply = await permissionReply(id, args);
     else {
       const previous =
         name === 'compact'

@@ -210,14 +210,17 @@ function ScheduleCatalog({
     setMonth(new Date(month.getFullYear(), month.getMonth() + amount, 1));
   return (
     <div
-      className="min-h-0 flex-1 overflow-y-auto bg-page text-ink"
+      className="catalog-scroll min-h-0 flex-1 overflow-y-auto bg-page text-ink"
+      data-scrolled={scrolled}
       onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}
     >
-      <div className="@container mx-auto grid w-full max-w-library content-start gap-2 px-app pb-8">
+      <div className="@container mx-auto grid w-full max-w-library grid-cols-1 content-start gap-2 px-app pb-8">
         <div
           className={cn(
-            'sticky -top-6 z-sticky -mx-app grid gap-4 border-b bg-page px-app pt-10 pb-4 transition-colors duration-base',
-            scrolled ? 'border-line' : 'border-transparent',
+            'catalog-heading sticky -top-6 z-sticky -mx-app grid gap-4 border-b px-app pt-10 pb-4 transition-colors duration-base',
+            scrolled
+              ? 'border-line bg-page/90 backdrop-blur-(--toolbar-scroll-blur)'
+              : 'border-transparent',
           )}
         >
           <header className="flex flex-wrap items-center justify-between gap-app-gap">
@@ -333,7 +336,7 @@ function ScheduleCatalog({
           />
         )}
         {catalog.isSuccess && layout === 'calendar' && (
-          <Card className="overflow-visible" asChild>
+          <Card className="overflow-visible in-data-wallpaper:wallpaper-panel" asChild>
             <section aria-labelledby="schedule-calendar-month">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-card-ui py-2">
                 <h2 className="text-ui-title-2 tabular-nums" id="schedule-calendar-month">
@@ -417,7 +420,7 @@ function ScheduleCatalog({
           </>
         )}
         {catalog.isSuccess && layout === 'list' && tasks.length > 0 && (
-          <div className="overflow-hidden rounded-card bg-surface shadow-card">
+          <div className="overflow-hidden rounded-card bg-surface shadow-card in-data-wallpaper:wallpaper-panel">
             <ul aria-label="自动化任务列表">
               {tasks.map((task) => (
                 <ScheduleRow key={task.id} task={task} onOpen={() => setOpenId(task.id)} />

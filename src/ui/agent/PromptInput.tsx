@@ -244,7 +244,7 @@ export function PromptInputMenu({
       <PopoverContent
         align="start"
         asChild
-        className="relative max-h-[min(calc(var(--spacing)*64),var(--radix-popover-content-available-height))] w-(--radix-popover-trigger-width) min-w-0 animate-none bg-surface! shadow-raised! backdrop-blur-none [--prompt-menu-row-height:var(--spacing-row-compact)] touch:[--prompt-menu-row-height:var(--spacing-control-lg)]"
+        className="relative max-h-[min(calc(var(--spacing)*64),var(--radix-popover-content-available-height))] w-(--radix-popover-trigger-width) min-w-0 animate-none not-in-data-wallpaper:bg-surface! shadow-raised! backdrop-blur-none [--prompt-menu-row-height:var(--spacing-row-compact)] touch:[--prompt-menu-row-height:var(--spacing-control-lg)]"
         collisionPadding={MENU_EDGE_PADDING}
         onCloseAutoFocus={(event) => event.preventDefault()}
         onInteractOutside={(event) => event.preventDefault()}

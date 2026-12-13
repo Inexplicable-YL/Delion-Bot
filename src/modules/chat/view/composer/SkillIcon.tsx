@@ -1,10 +1,9 @@
-import { BookOpenIcon, ClipboardDocumentCheckIcon } from '@heroicons/react/24/outline';
+import { BookOpenIcon } from '@heroicons/react/24/outline';
 import type { OutlineIcon } from '../../../../ui/outline-icon';
 import type { SkillOption } from './skill-tokens';
 import { documentSkillIcon } from '../../../document/view';
 
 const builtinSkillIcons: Record<string, OutlineIcon> = {
-  todo: ClipboardDocumentCheckIcon,
   'document-reading': BookOpenIcon,
 };
 

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { useEditorSettings } from '../../../modules/document/view/viewers/editor-settings';
 import {
   type GroupNode,
   type LayoutNode,
@@ -244,7 +245,8 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
       schedulePersist();
       return;
     }
-    const replaced = options?.preview ? group.preview : undefined;
+    const preview = options?.preview && !useEditorSettings.getState().newTabs;
+    const replaced = preview ? group.preview : undefined;
     if (!replaced && group.tabs.length >= maxTabsPerGroup) {
       notifyCapacityLimit();
       return;
@@ -260,7 +262,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
               tabId,
             ),
         active: tabId,
-        preview: options?.preview ? tabId : node.preview,
+        preview: preview ? tabId : node.preview,
       })),
       focus: groupId,
     });

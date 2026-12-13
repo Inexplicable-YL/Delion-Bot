@@ -7,6 +7,8 @@ import {
   Menu,
   nativeImage,
   nativeTheme,
+  powerMonitor,
+  powerSaveBlocker,
   screen,
   shell,
   Tray,
@@ -25,6 +27,9 @@ import {
 import { closeAllTerminals, locateBash, prependRuntimePath } from '../../modules/terminal';
 import { closeHelper } from '../../core/remote/helper';
 import { preloadPi } from '../../core/agent/session/store';
+import { live } from '../../core/agent/session/live';
+import { runningTasks } from '../../core/agent/tasks';
+import { hasUpcomingSchedules } from '../../modules/schedule';
 import { closeAllPortTunnels, closeRemoteOpens } from '../../modules/remotes';
 import { closeRemoteWatch } from '../../core/remote/watch';
 import { registerSearchProvider } from '../../modules/search';
@@ -42,6 +47,8 @@ import { electronPorts } from './host-electron';
 import { trayMenuPosition } from './tray-menu-position';
 import {
   applyTheme,
+  desktopEvents,
+  desktopPreferences,
   savedIcon,
   savedTheme,
   savedZoom,
@@ -218,7 +225,7 @@ async function createWindow(): Promise<void> {
     height: 760,
     minWidth: 600,
     minHeight: 600,
-    show: !smokeTest && !startHidden,
+    show: !smokeTest && (!startHidden || !desktopPreferences().tray),
     backgroundColor: backgroundColor(),
     icon: nativeImage.createFromPath(
       join(app.getAppPath(), 'assets', `DelionBot_${savedIcon()}_bg.png`),
@@ -230,9 +237,8 @@ async function createWindow(): Promise<void> {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      additionalArguments: [
-        ...(app.isPackaged && process.argv.includes('--updated') ? ['--delion-updated'] : []),
-      ],
+      additionalArguments:
+        app.isPackaged && process.argv.includes('--updated') ? ['--delion-updated'] : [],
     },
   });
   mainWindow = window;
@@ -247,7 +253,8 @@ async function createWindow(): Promise<void> {
   window.on('close', (event) => {
     if (quitting) return;
     event.preventDefault();
-    window.hide();
+    if (tray || smokeTest) window.hide();
+    else window.minimize();
   });
   const openLink = (url: string) => {
     if (!modules.some((module) => module.openLink?.(url))) openExternalUrl(url);
@@ -303,7 +310,47 @@ async function createWindow(): Promise<void> {
   }
   window.webContents.setZoomFactor(savedZoom());
 
-  if (!smokeTest) createTray(window);
+  if (!smokeTest) {
+    let blocker: number | undefined;
+    let timer: NodeJS.Timeout | undefined;
+    const updatePower = () => {
+      const awake =
+        timer &&
+        !powerMonitor.isOnBatteryPower() &&
+        ([...live.entries()].some(
+          ([id, entry]) => entry.run || entry.session.isCompacting || runningTasks(id).length,
+        ) ||
+          hasUpcomingSchedules());
+      if (awake && blocker === undefined)
+        blocker = powerSaveBlocker.start('prevent-app-suspension');
+      if (!awake && blocker !== undefined) {
+        powerSaveBlocker.stop(blocker);
+        blocker = undefined;
+      }
+    };
+    const applyDesktop = ({ tray: visible, keepAwake }: ReturnType<typeof desktopPreferences>) => {
+      if (visible && !tray) createTray(window);
+      if (!visible && tray) {
+        tray.destroy();
+        tray = undefined;
+        trayMenu?.hide();
+      }
+      clearInterval(timer);
+      timer = keepAwake ? setInterval(updatePower, 15000) : undefined;
+      updatePower();
+    };
+    applyDesktop(desktopPreferences());
+    desktopEvents.on('change', applyDesktop);
+    powerMonitor.on('on-battery', updatePower);
+    powerMonitor.on('on-ac', updatePower);
+    window.once('closed', () => {
+      desktopEvents.off('change', applyDesktop);
+      powerMonitor.off('on-battery', updatePower);
+      powerMonitor.off('on-ac', updatePower);
+      clearInterval(timer);
+      if (blocker !== undefined) powerSaveBlocker.stop(blocker);
+    });
+  }
 
   if (smokeTest && !terminalSmokeTest) {
     for (const name of ['white', 'black']) {

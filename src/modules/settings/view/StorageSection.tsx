@@ -10,9 +10,9 @@ export function StorageSection({ views }: { views: ViewDefinition[] }) {
   });
   return (
     <div className="grid gap-10">
-      <SectionHeader title="存储" />
-      {items.length > 0 && <SettingsGroup>{items}</SettingsGroup>}
+      <SectionHeader title="存储空间" />
       <CacheUsage />
+      {items.length > 0 && <SettingsGroup>{items}</SettingsGroup>}
     </div>
   );
 }

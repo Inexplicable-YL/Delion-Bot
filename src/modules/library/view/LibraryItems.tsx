@@ -30,7 +30,10 @@ function FavoriteMark() {
 
 export function LibraryList({ items, favorites, now, actions }: LibraryItemsProps) {
   return (
-    <ul aria-label="资料列表" className="overflow-hidden rounded-card bg-surface shadow-card">
+    <ul
+      aria-label="资料列表"
+      className="overflow-hidden rounded-card bg-surface shadow-card in-data-wallpaper:wallpaper-panel"
+    >
       {items.map((item) => (
         <li
           className="group flex min-h-row-comfy items-center gap-3 border-b border-line px-3 py-2 transition-colors duration-base last:border-0 hover:bg-hover"
@@ -42,7 +45,7 @@ export function LibraryList({ items, favorites, now, actions }: LibraryItemsProp
             title={item.name}
             type="button"
           >
-            <span className="flex size-control-md shrink-0 items-center justify-center overflow-hidden rounded-chip bg-inset">
+            <span className="flex size-control-md shrink-0 items-center justify-center overflow-hidden rounded-chip bg-inset in-data-wallpaper:bg-field">
               <LibraryThumbnail item={item} />
             </span>
             <span className="grid min-w-0">
@@ -90,7 +93,7 @@ export function LibraryGrid({ items, favorites, now, actions }: LibraryItemsProp
             title={item.name}
             type="button"
           >
-            <span className="block aspect-4/3 overflow-hidden rounded-card bg-inset shadow-hairline transition-opacity duration-base group-hover:opacity-90">
+            <span className="block aspect-4/3 overflow-hidden rounded-card bg-inset shadow-hairline transition-opacity duration-base group-hover:opacity-90 in-data-wallpaper:wallpaper-panel">
               <LibraryThumbnail item={item} preview />
             </span>
             <span className="grid min-w-0 px-1">

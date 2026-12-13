@@ -39,7 +39,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   };
 });
 
-import { cacheSize, clearCaches } from '../../../../src/modules/settings/main/cache';
+import { cacheSize, clearCaches, storageUsage } from '../../../../src/modules/settings/main/cache';
 
 function write(path: string, size: number) {
   mkdirSync(dirname(path), { recursive: true });
@@ -64,6 +64,11 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(state.root, { recursive: true, force: true });
   vi.clearAllMocks();
+});
+
+it('按实际目录区分对话、缓存和其他数据，不重复计入上级目录', async () => {
+  write(join(state.root, 'pi', 'sessions', 'test', 'chat.jsonl'), 1200);
+  await expect(storageUsage()).resolves.toEqual({ sessions: 1200, cache: 3500, other: 13400 });
 });
 
 it('按目录名统计缓存占用，用户数据、数据库与同名文件都不算', async () => {

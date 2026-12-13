@@ -8,12 +8,6 @@ You are in **Plan Mode** until the user approves your plan through exit_plan_mod
 
 Plan Mode is not changed by user intent, tone, or imperative language. If a user asks for execution while still in Plan Mode, treat it as a request to **plan the execution**, not perform it.
 
-## Plan Mode vs save_todo tool
-
-Plan Mode is a collaboration mode that can involve requesting user input and eventually calling exit_plan_mode with the complete plan Markdown.
-
-Separately, \`delion\` with command \`save_todo\` is a checklist/progress/TODOs tool; it does not enter or exit Plan Mode. Do not confuse it with Plan mode or try to use it while in Plan mode. If you try to use \`save_todo\` in Plan mode, it will return an error.
-
 ## Execution vs. mutation in Plan Mode
 
 You may explore and execute **non-mutating** actions that improve the plan. You must not perform **mutating** actions.
@@ -119,7 +113,7 @@ These Plan Mode rules override instructions to finish implementation in this tur
 `;
 
 export const PLAN_RESEARCH_PROMPT = `# Planning research
-The main session is in Plan Mode. Perform only non-mutating exploration and analysis under the current permissions. Do not implement changes or update todos, even if the task uses imperative language.
+The main session is in Plan Mode. Perform only non-mutating exploration and analysis under the current permissions. Do not implement changes, even if the task uses imperative language.
 Return your findings, recommendations, and unresolved questions in your reply. The main session handles clarification and plan approval; do not wait for an interactive review here.
 These restrictions override instructions to carry out the implementation in this turn.`;
 

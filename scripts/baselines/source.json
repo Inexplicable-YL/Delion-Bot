@@ -58,9 +58,6 @@
   "src/core/agent/tool-timeout.ts": {
     "850578a3ede4fc984aacdeb975014ed5960daaf11509c108a9675c267c4a3891": 1
   },
-  "src/core/capabilities/ask-user.ts": {
-    "1e5e0ab218bdfa2b859504741a89bab9151260487c1b53112d37bffdd09bf931": 1
-  },
   "src/core/capabilities/web-fetch.ts": {
     "6c8df91ed3be5782eba87473b72176221c9b2ca9eadc9e514fafe72cf3da5f89": 1
   },
@@ -92,10 +89,6 @@
   },
   "src/modules/notifications/main/store.ts": {
     "9ef6e77d60df26d04c595f8aa766cb77f404d59217250054176054b1d13c7869": 1
-  },
-  "src/modules/settings/main/cache.ts": {
-    "4fcdafab24561a46fb3c1feba7be893952ddbf7eb427f14de9682f15bf90fcbd": 1,
-    "df72e28cb1e793cc614b07aeab287a12cd4b9dee881945bf0172928e7d660000": 1
   },
   "src/modules/settings/main/task-notify.ts": {
     "d8d6a9f2786dc6e8230a821db2ffff202733a4e841a5b9cc29fd8ff86a5e764a": 1
@@ -204,9 +197,6 @@
   },
   "test/modules/settings/view/skills-tab.test.tsx": {
     "f2d1f41e4d49845e8bf0ab2c57d328daff37ce40287ff4ee68e240d8da9e65ff": 2
-  },
-  "test/modules/todo/view/todo-view.test.tsx": {
-    "25948449e65fb90f6294e65ca22603d5e8d5fc6722806d59f0142aca4c0fe9fe": 1
   },
   "test/modules/update/view/update-prompt.test.tsx": {
     "fd7427894fe0ff8839efb7ab1785c5076491eb86c6687e748bc506202d1e18cb": 1

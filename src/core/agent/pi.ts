@@ -23,6 +23,7 @@ import { bindToolPermissions } from './sandbox/live-permissions';
 import { bindToolTimeout } from './tool-timeout';
 import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './collaboration-prompt';
 import type { ExecutionMode } from './sandbox/mode';
+import { MEMORY_EXTRACTION_PROMPT, memoryExtractionTool, extractedPreferences } from './memory';
 import { modelInputMessages } from './session/message-input';
 
 type Sdk = typeof import('@earendil-works/pi-coding-agent');
@@ -190,6 +191,8 @@ export function isPiProjectSkill(path: string, cwd: string): boolean {
 }
 
 export interface OpenSessionInput {
+  questionPrompt?: () => string | undefined;
+  personalContext?: () => string | undefined;
   goalPrompt?: () => string | undefined;
   cwd: string;
   file?: string;
@@ -582,7 +585,11 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     }
     const nested = permissions ? null : projectInstructionText(projectInstructions?.() ?? []);
     const goal = input.goalPrompt?.();
+    const policy = input.questionPrompt?.();
+    const background = input.personalContext?.();
     const sections = {
+      ...(policy && { question_policy: policy }),
+      ...(background && { user_background: background }),
       ...(goal && { goal }),
       ...(compaction && recovered?.id === compaction.id && recovered.sections),
       ...(!permissions && projectInstructions && { scoped_directory_instructions: nested || null }),
@@ -639,6 +646,34 @@ export function writeSessionFile(header: FileEntry & { type: 'session' }, entrie
     },
   );
   return file;
+}
+
+export async function summarizePreferences(
+  selection: SessionModel,
+  summary: string,
+  message: string,
+) {
+  const { model, thinking } = await resolveModel(selection);
+  const runtime = await modelRuntime();
+  const reply = await runtime.completeSimple(
+    model,
+    {
+      systemPrompt: MEMORY_EXTRACTION_PROMPT,
+      tools: [memoryExtractionTool],
+      messages: [
+        {
+          role: 'user',
+          content: JSON.stringify({
+            previousDocument: summary,
+            events: [{ role: 'user', content: message }],
+          }),
+          timestamp: Date.now(),
+        },
+      ],
+    },
+    { reasoning: thinking === 'off' ? undefined : thinking, signal: AbortSignal.timeout(30000) },
+  );
+  return extractedPreferences(reply);
 }
 
 export async function summarizeSessionTitle(selection: SessionModel, question: string) {

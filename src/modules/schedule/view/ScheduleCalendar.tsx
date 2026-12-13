@@ -30,7 +30,8 @@ function RunChip({ run, onOpen }: { run: DayRun; onOpen: (task: ScheduleTask) =>
       aria-label={`打开 ${run.task.title}，${runRangeLabel(run)}，${label}`}
       className={cn(
         'flex min-h-control-xs w-full min-w-0 items-center gap-1.5 rounded-control px-2 text-left text-ui-caption hover:brightness-95 touch:min-h-control-lg',
-        status === 'paused' && 'border border-dashed border-line-strong bg-surface text-ink-2',
+        status === 'paused' &&
+          'border border-dashed border-line-strong bg-surface text-ink-2 in-data-wallpaper:bg-field',
         status === 'ended' && 'opacity-60',
       )}
       onClick={() => onOpen(run.task)}
@@ -114,7 +115,7 @@ export function ScheduleCalendar({
 
   return (
     <div className="@container">
-      <div className="grid grid-cols-7 border-b border-line bg-page/50">
+      <div className="grid grid-cols-7 border-b border-line bg-page/50 in-data-wallpaper:bg-field">
         {weekDays.map((day) => (
           <div className="py-2 text-center text-ui-subhead text-ink-2" key={day}>
             {day}
@@ -131,7 +132,7 @@ export function ScheduleCalendar({
             <div
               className={cn(
                 'group relative flex min-h-calendar-day-compact min-w-0 flex-col border-b border-e border-line p-1 text-left @md:min-h-calendar-day @md:p-2 [&:nth-child(7n)]:border-e-0 [&:nth-last-child(-n+7)]:border-b-0',
-                !currentMonth && 'bg-page/60 text-ink-2',
+                !currentMonth && 'bg-page/60 text-ink-2 in-data-wallpaper:bg-field',
               )}
               key={key}
             >

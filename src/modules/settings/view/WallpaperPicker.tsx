@@ -1,0 +1,194 @@
+import { useState, useSyncExternalStore } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { PhotoIcon } from '@heroicons/react/24/outline';
+import { Button } from '../../../ui/Button';
+import {
+  Dialog,
+  DialogClose,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogContent,
+  DialogFooter,
+} from '../../../ui/Dialog';
+import { SettingsGroup } from '../../../ui/SettingsGroup';
+import { Slider } from '../../../ui/Slider';
+import { showToast } from '../../../ui/Toast';
+import { errorMessage } from '../../../core/protocol/contract';
+import type { Wallpaper } from '../contract';
+import { settingsClient } from './client';
+
+function subscribeResize(listener: () => void) {
+  window.addEventListener('resize', listener);
+  return () => window.removeEventListener('resize', listener);
+}
+
+function windowRatio() {
+  return window.innerWidth / window.innerHeight;
+}
+
+export function WallpaperPicker() {
+  const client = useQueryClient();
+  const queryKey = ['settings', 'wallpaper'];
+  const { data } = useQuery({
+    queryKey,
+    queryFn: () => settingsClient.wallpaper(),
+    staleTime: Infinity,
+  });
+  const [draft, setDraft] = useState<Wallpaper | null>(null);
+  const ratio = useSyncExternalStore(subscribeResize, windowRatio);
+  const onError = (cause: unknown) =>
+    showToast({ variant: 'error', title: '壁纸设置失败', description: errorMessage(cause) });
+  const choose = useMutation({
+    mutationFn: () => settingsClient.chooseWallpaper(),
+    onSuccess: setDraft,
+    onError,
+  });
+  const save = useMutation({
+    mutationFn: (next: Wallpaper | null) => settingsClient.setWallpaper(next),
+    onSuccess: (_, next) => {
+      client.setQueryData(queryKey, next);
+      setDraft(null);
+    },
+    onError,
+  });
+  const busy = choose.isPending || save.isPending;
+  const preview = (image: Wallpaper) => {
+    const position = `${image.x * 100}% ${image.y * 100}%`;
+    return (
+      <img
+        alt="壁纸预览"
+        draggable={false}
+        className="pointer-events-none absolute inset-0 size-full object-cover"
+        style={{
+          objectPosition: position,
+          transformOrigin: position,
+          transform: `scale(${image.zoom})`,
+        }}
+        src={image.src}
+      />
+    );
+  };
+  return (
+    <SettingsGroup title="壁纸" settingId="wallpaper">
+      <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+        <div className="grid gap-2">
+          <div className="relative grid h-16 w-28 place-items-center overflow-hidden rounded-control bg-field text-ink-2">
+            {data ? preview(data) : <PhotoIcon className="size-5" />}
+          </div>
+          <p className="text-ui-callout text-ink-2">
+            {data ? '壁纸应用于整个窗口。' : '选择 PNG 或 JPEG 图片，按窗口比例调整构图。'}
+          </p>
+        </div>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {data && (
+            <>
+              <Button variant="ghost" disabled={busy} onClick={() => save.mutate(null)}>
+                移除
+              </Button>
+              <Button variant="secondary" disabled={busy} onClick={() => setDraft(data)}>
+                调整构图
+              </Button>
+            </>
+          )}
+          <Button variant="secondary" disabled={busy} onClick={() => choose.mutate()}>
+            {data ? '更换壁纸' : '添加壁纸'}
+          </Button>
+        </div>
+      </div>
+      <Dialog
+        open={!!draft}
+        onOpenChange={(open) => {
+          if (!open) setDraft(null);
+        }}
+      >
+        {draft && (
+          <DialogContent size="xl" className="max-w-3xl">
+            <DialogHeader>
+              <DialogTitle>调整壁纸构图</DialogTitle>
+              <DialogClose />
+            </DialogHeader>
+            <div className="my-4 flex flex-wrap items-center justify-between gap-2">
+              <DialogDescription className="mt-0">
+                拖动图片调整位置，滚动或拖动滑杆缩放。
+              </DialogDescription>
+              <span className="rounded-full bg-field px-3 py-1 text-ui-callout tabular-nums">
+                窗口比例 {ratio.toFixed(2)}:1
+              </span>
+            </div>
+            <div
+              role="group"
+              aria-label="壁纸构图"
+              tabIndex={0}
+              className="relative mx-auto grid w-full touch-none select-none grid-cols-3 grid-rows-3 overflow-hidden rounded-control bg-field cursor-grab active:cursor-grabbing focus-visible:shadow-focus"
+              style={{
+                aspectRatio: ratio,
+                maxWidth: `calc(var(--wallpaper-preview-height) * ${ratio})`,
+              }}
+              onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+              onPointerMove={(event) => {
+                const frame = event.currentTarget;
+                if (!frame.hasPointerCapture(event.pointerId)) return;
+                const { width, height } = frame.getBoundingClientRect();
+                const scale = Math.max(width / draft.width, height / draft.height) * draft.zoom;
+                const move = (position: number, delta: number, overflow: number) =>
+                  overflow > 0 ? Math.min(1, Math.max(0, position - delta / overflow)) : position;
+                setDraft({
+                  ...draft,
+                  x: move(draft.x, event.movementX, draft.width * scale - width),
+                  y: move(draft.y, event.movementY, draft.height * scale - height),
+                });
+              }}
+              onKeyDown={(event) => {
+                const axis =
+                  event.key === 'ArrowLeft' || event.key === 'ArrowRight'
+                    ? 'x'
+                    : event.key === 'ArrowUp' || event.key === 'ArrowDown'
+                      ? 'y'
+                      : null;
+                if (!axis) return;
+                event.preventDefault();
+                const delta = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? 0.05 : -0.05;
+                setDraft({ ...draft, [axis]: Math.min(1, Math.max(0, draft[axis] + delta)) });
+              }}
+              onWheel={(event) =>
+                setDraft({
+                  ...draft,
+                  zoom: Math.min(3, Math.max(1, draft.zoom - Math.sign(event.deltaY) * 0.1)),
+                })
+              }
+            >
+              {preview(draft)}
+              <span className="pointer-events-none relative col-start-2 row-span-3 row-start-1 border-x border-on-accent/50" />
+              <span className="pointer-events-none relative col-span-3 col-start-1 row-start-2 border-y border-on-accent/50" />
+            </div>
+            <div className="mt-3 flex items-center gap-4 text-ui-callout text-ink-2">
+              <span className="shrink-0">缩放</span>
+              <Slider
+                variant="thin"
+                ariaLabel="壁纸缩放"
+                min={1}
+                max={3}
+                step={0.05}
+                value={draft.zoom}
+                onValueChange={(zoom) => setDraft({ ...draft, zoom })}
+              />
+              <span className="tabular-nums">{draft.zoom.toFixed(2)}×</span>
+            </div>
+            <DialogFooter className="items-center border-t border-line pt-4">
+              <span className="mr-auto text-ui-callout text-ink-2">
+                图片 {draft.width} × {draft.height} 像素
+              </span>
+              <Button variant="secondary" onClick={() => setDraft(null)}>
+                取消
+              </Button>
+              <Button variant="accent" disabled={busy} onClick={() => save.mutate(draft)}>
+                应用壁纸
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
+    </SettingsGroup>
+  );
+}

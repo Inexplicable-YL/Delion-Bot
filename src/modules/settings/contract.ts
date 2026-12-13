@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
+import {
+  personalizationSchema,
+  sessionPreferencesSchema,
+} from '../../core/protocol/session-preferences';
 import { isAccelerator, isShortcutActionId, type KeybindingOverrides } from './keybindings';
 
 export * from './keybindings';
@@ -24,7 +28,6 @@ export type SettingsSectionId =
   | 'general'
   | 'appearance'
   | 'shortcuts'
-  | 'notifications'
   | 'storage'
   | 'providers'
   | 'capabilities'
@@ -41,14 +44,13 @@ export const settingsSectionLabels: Record<SettingsSectionId, string> = {
   general: '通用',
   appearance: '外观',
   shortcuts: '快捷键',
-  notifications: '通知',
-  storage: '存储',
+  storage: '存储空间',
   providers: '模型服务',
   capabilities: '内置能力',
-  commands: '自定义指令',
-  skills: 'Skills',
+  commands: '个性化',
+  skills: '技能',
   workspace: '工作区',
-  remotes: '远程',
+  remotes: '远程连接',
   archived: '已归档对话',
   about: '关于',
   privacy: '隐私条款',
@@ -69,12 +71,63 @@ export const themeSchema = z.enum(['system', 'light', 'dark']);
 export const iconSchema = z.enum(['white', 'black']);
 export const zoomSchema = z.literal(zoomLevels);
 export const taskNotificationsSchema = z.object({ completed: z.boolean(), failed: z.boolean() });
+export const desktopSchema = z.object({
+  tray: z.boolean().default(true),
+  keepAwake: z.boolean().default(false),
+  notifications: z.boolean().default(true),
+});
+export type DesktopPreferences = z.output<typeof desktopSchema>;
+const customColor = z
+  .string()
+  .regex(/^#[0-9a-f]{6}$/i)
+  .nullable()
+  .default(null);
+export const appearanceSchema = z.object({
+  palette: z.enum(['default', 'sand', 'slate']).default('default'),
+  accent: z.enum(['default', 'green', 'violet', 'orange']).default('default'),
+  uiFont: z.enum(['default', 'system', 'serif', 'yahei']).default('default'),
+  codeFont: z.enum(['default', 'consolas', 'cascadia', 'menlo']).default('default'),
+  codeSize: z.int().min(12).max(20).default(14),
+  chatWidth: z.int().min(0).max(100).default(0),
+  contrast: z.enum(['soft', 'default', 'strong']).default('default'),
+  lightInk: customColor,
+  lightPage: customColor,
+  darkInk: customColor,
+  darkPage: customColor,
+});
+export type AppearancePreferences = z.output<typeof appearanceSchema>;
+export const wallpaperFrame = z.object({
+  x: z.number().min(0).max(1).default(0.5),
+  y: z.number().min(0).max(1).default(0.5),
+  zoom: z.number().min(1).max(3).default(1),
+});
+const wallpaperSchema = wallpaperFrame.extend({
+  src: z.string().regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/),
+  width: z.int().positive(),
+  height: z.int().positive(),
+});
+export type Wallpaper = z.output<typeof wallpaperSchema>;
 export const keybindingOverridesSchema = z.record(
   z.string().refine(isShortcutActionId),
   z.union([z.null(), z.string().refine(isAccelerator)]),
 );
 
 export const settingsContract = defineContract('settings', {
+  personalization: { input: z.undefined(), output: personalizationSchema },
+  setPersonalization: { input: personalizationSchema.partial(), output: personalizationSchema },
+  appearance: { input: z.undefined(), output: appearanceSchema },
+  setAppearance: { input: appearanceSchema, output: appearanceSchema },
+  wallpaper: { input: z.undefined(), output: wallpaperSchema.nullable() },
+  chooseWallpaper: { input: z.undefined(), output: wallpaperSchema.nullable() },
+  setWallpaper: { input: wallpaperSchema.nullable(), output: z.void() },
+  desktop: { input: z.undefined(), output: desktopSchema },
+  setDesktop: { input: desktopSchema, output: desktopSchema },
+  openNotificationSettings: { input: z.undefined(), output: z.void() },
+  sessionPreferences: { input: z.undefined(), output: sessionPreferencesSchema },
+  setSessionPreferences: {
+    input: sessionPreferencesSchema.partial(),
+    output: sessionPreferencesSchema,
+  },
   theme: { input: z.undefined(), output: z.custom<ThemePreference>() },
   setTheme: { input: themeSchema, output: z.custom<ThemePreference>() },
   icon: { input: z.undefined(), output: z.custom<IconPreference>() },
@@ -96,7 +149,19 @@ export const settingsContract = defineContract('settings', {
   instruction: { input: z.undefined(), output: z.string() },
   setInstruction: { input: z.string(), output: z.string() },
   exportData: { input: z.undefined(), output: z.custom<BackupResult>() },
-  cacheSize: { input: z.undefined(), output: z.number() },
+  storageUsage: {
+    input: z.undefined(),
+    output: z.object({
+      sessions: z.number(),
+      cache: z.number(),
+      other: z.number(),
+      count: z.number(),
+      directory: z.string(),
+    }),
+  },
+  openDataDirectory: { input: z.undefined(), output: z.void() },
+  autoClean: { input: z.undefined(), output: z.boolean() },
+  setAutoClean: { input: z.boolean(), output: z.boolean() },
   clearCache: { input: z.undefined(), output: z.custom<CacheClearResult>() },
 });
 

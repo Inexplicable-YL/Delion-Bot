@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { calendarEventColors, type CalendarEventColor } from '../../todo/contract';
+import { calendarEventColors, type CalendarEventColor } from '../contract';
 
 const colorLabels: Record<CalendarEventColor, string> = {
   rose: '玫红',

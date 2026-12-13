@@ -20,9 +20,9 @@ import {
   scheduleFrequencies,
   scheduleTimingSchema,
   scheduleWeekdays,
+  type CalendarEventColor,
   type ScheduleTask,
 } from '../contract';
-import type { CalendarEventColor } from '../../todo/contract';
 import { scheduleClient, scheduleListQuery } from './client';
 import {
   draftPatch,
@@ -77,7 +77,7 @@ function ColorPicker({
       </button>
       <div className="absolute top-full right-0 z-popover hidden w-max pt-1 group-focus-within/color:flex group-hover/color:flex">
         <div
-          className="flex items-center gap-1 rounded-control bg-surface p-1 shadow-raised"
+          className="flex items-center gap-1 rounded-control popup-surface bg-surface p-1 shadow-raised"
           role="group"
           aria-label="标记颜色"
         >
@@ -225,7 +225,7 @@ export function ScheduleEditor({
   };
   return (
     <form
-      className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface"
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
         if (!saveDisabled) save.mutate();

@@ -103,7 +103,7 @@ export function BackgroundTasks({
         aria-label="后台任务与子代理"
         avoidCollisions={false}
         collisionPadding={12}
-        className="flex max-h-[min(var(--spacing-task-panel),var(--radix-popover-content-available-height))] w-72 max-w-(--radix-popover-trigger-width) animate-none flex-col overflow-hidden bg-surface! p-2 shadow-raised! backdrop-blur-none motion-safe:data-[state=closed]:animate-slide-out-right motion-safe:data-[state=open]:animate-slide-in-right"
+        className="flex max-h-[min(var(--spacing-task-panel),var(--radix-popover-content-available-height))] w-72 max-w-(--radix-popover-trigger-width) animate-none flex-col overflow-hidden not-in-data-wallpaper:bg-surface! p-2 shadow-raised! backdrop-blur-none motion-safe:data-[state=closed]:animate-slide-out-right motion-safe:data-[state=open]:animate-slide-in-right"
         side="bottom"
         sideOffset={0}
       >

@@ -33,7 +33,7 @@ export function SheetContent({
         aria-describedby={undefined}
         aria-modal="true"
         className={cn(
-          'glass-thick fixed z-overlay flex max-w-sheet flex-col rounded-panel p-app-inset',
+          'popup-surface glass-thick fixed z-overlay flex max-w-sheet flex-col rounded-panel p-app-inset',
           placements[side],
           className,
         )}

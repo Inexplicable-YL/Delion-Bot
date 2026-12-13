@@ -8,7 +8,6 @@ vi.mock('electron', () => ({
   app: { getPath: () => state.root, isPackaged: false, getAppPath: () => process.cwd() },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../todo', () => ({ getTodoState: () => ({ items: [] }) }));
 
 import { closeDatabase, getDatabase, openDatabase } from '../../../src/app/main/database';
 import { workspaceSchema } from '../../../src/modules/workspace/data/schema';

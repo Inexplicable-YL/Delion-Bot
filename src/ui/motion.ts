@@ -3,6 +3,6 @@ export const dialogIn = 'animate-dialog-in';
 
 export const dialogOverlay = `fixed inset-0 z-scrim bg-scrim ${overlayFade}`;
 
-export const dialogPanel = `fixed left-1/2 top-1/2 z-overlay w-dialog-width max-h-dialog overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-window bg-surface p-6 text-ink shadow-overlay outline-none ${dialogIn}`;
+export const dialogPanel = `fixed left-1/2 top-1/2 z-overlay w-dialog-width max-h-dialog overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-window popup-surface bg-surface p-6 text-ink shadow-overlay outline-none ${dialogIn}`;
 
 export const fadeIn = 'animate-fade-in';
