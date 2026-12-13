@@ -6,6 +6,7 @@ import {
   sessionPreferencesSchema,
   type SessionPreferences,
 } from '../../../../core/protocol/session-preferences';
+import { Button } from '../../../../ui/Button';
 import { Input } from '../../../../ui/Input';
 import { SegmentedControl } from '../../../../ui/SegmentedControl';
 import { useChatDisplay, useSendShortcuts, alternateShortcut } from '../../../chat/view';
@@ -19,6 +20,7 @@ import {
 import { SettingRow } from '../../../../ui/SettingRow';
 import { SettingsGroup } from '../../../../ui/SettingsGroup';
 import { Switch } from '../../../../ui/Switch';
+import { Textarea } from '../../../../ui/Textarea';
 import { showToast } from '../../../../ui/Toast';
 import { llmClient } from '../client';
 
@@ -142,18 +144,73 @@ export function ModelSetting({
   );
 }
 
+type SavePreferences = (
+  patch: Partial<SessionPreferences>,
+  options?: { onSuccess?: () => void },
+) => void;
+
+function ReviewRules({
+  value,
+  save,
+  isPending,
+}: {
+  value: string;
+  save: SavePreferences;
+  isPending: boolean;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <div className="grid gap-3 py-3.5" data-setting-id="review-rules">
+      <h3 className="text-ui-body text-ink">自定义审查准则</h3>
+      <Textarea
+        aria-label="自定义审查准则"
+        className="min-h-28 resize-y px-4 py-3"
+        disabled={isPending}
+        maxLength={2000}
+        onChange={(event) => setDraft(event.target.value)}
+        placeholder="输入需要长期应用的代码审查规则"
+        rows={5}
+        value={draft ?? value}
+      />
+      <Button
+        className="justify-self-end"
+        disabled={isPending || draft === null || draft === value}
+        onClick={() =>
+          save(
+            { reviewRules: draft ?? value },
+            {
+              onSuccess: () => {
+                setDraft(null);
+                showToast({ variant: 'success', title: '已保存' });
+              },
+            },
+          )
+        }
+        size="sm"
+        variant="secondary"
+      >
+        保存
+      </Button>
+    </div>
+  );
+}
+
 export function ConversationSection({
   data,
   save,
   isPending,
 }: {
   data: SessionPreferences;
-  save: (patch: Partial<SessionPreferences>) => void;
+  save: SavePreferences;
   isPending: boolean;
 }) {
   const display = useChatDisplay();
   const { queueKey, sendKey } = useSendShortcuts();
-  const displayRow = (name: keyof typeof display, title: string, description?: string) => (
+  const displayRow = (
+    name: 'expandTrace' | 'showContext' | 'plainText',
+    title: string,
+    description?: string,
+  ) => (
     <SettingRow settingId={name} title={title} description={description}>
       <Switch
         label={title}
@@ -370,6 +427,50 @@ export function ConversationSection({
         {questionRow('questionPolicy', '全局默认')}
         {questionRow('goalQuestionPolicy', '目标模式')}
         {questionRow('planQuestionPolicy', '计划模式')}
+      </SettingsGroup>
+      <SettingsGroup
+        title="代码审查"
+        description="自定义内置代码审查指令的执行方式与审查准则"
+        settingId="code-review"
+      >
+        <SettingRow settingId="review-mode" title="审查方式">
+          <Select
+            disabled={isPending}
+            value={data.reviewMode}
+            onValueChange={(value) =>
+              save({ reviewMode: sessionPreferencesSchema.shape.reviewMode.parse(value) })
+            }
+          >
+            <SelectTrigger aria-label="审查方式">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="inline">当前会话</SelectItem>
+              <SelectItem value="subagent">子 Agent</SelectItem>
+            </SelectContent>
+          </Select>
+        </SettingRow>
+        <SettingRow
+          settingId="changes-card"
+          title="对话流审查卡片"
+          description="调整对话流审查卡片是否显示被修改的文件"
+        >
+          <Select
+            value={display.changesCard}
+            onValueChange={(value) =>
+              useChatDisplay.setState({ changesCard: value === 'compact' ? 'compact' : 'detailed' })
+            }
+          >
+            <SelectTrigger aria-label="对话流审查卡片">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="compact">简约</SelectItem>
+              <SelectItem value="detailed">详细</SelectItem>
+            </SelectContent>
+          </Select>
+        </SettingRow>
+        <ReviewRules value={data.reviewRules} save={save} isPending={isPending} />
       </SettingsGroup>
       <SettingsGroup title="文件删除">
         {toggle(
