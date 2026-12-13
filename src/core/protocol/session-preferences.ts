@@ -33,6 +33,8 @@ export const sessionPreferencesSchema = z.object({
   retryDelay: z.int().min(1).max(60),
   autoCompact: z.boolean(),
   keepRecentTokens: z.int().min(1000).max(100000),
+  reviewMode: z.enum(['inline', 'subagent']),
+  reviewRules: z.string().trim().max(2000),
 });
 
 export type SessionPreferences = z.infer<typeof sessionPreferencesSchema>;
@@ -56,4 +58,6 @@ export const defaultSessionPreferences: SessionPreferences = {
   retryDelay: 2,
   autoCompact: true,
   keepRecentTokens: 20000,
+  reviewMode: 'inline',
+  reviewRules: '',
 };

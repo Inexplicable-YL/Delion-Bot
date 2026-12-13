@@ -179,6 +179,21 @@ const settingsSearchItems: SettingsSearchItem[] = [
     ],
   },
   {
+    id: 'code-review',
+    section: 'general',
+    title: '代码审查',
+    keywords: [
+      '审查方式',
+      '当前会话',
+      '子 Agent',
+      '审查卡片',
+      '简约',
+      '详细',
+      '审查准则',
+      'review',
+    ],
+  },
+  {
     id: 'capabilities',
     section: 'capabilities',
     title: '内置能力',
@@ -249,7 +264,7 @@ const settingsSearchItems: SettingsSearchItem[] = [
 ];
 
 export const settingsSectionSummaries: Record<SettingsSectionId, string> = {
-  general: '应用、文件、会话管理、偏好设置、提问设置、文件删除、通知、导航与软件更新',
+  general: '应用、文件、会话管理、偏好设置、提问设置、代码审查、文件删除、通知、导航与软件更新',
   appearance:
     '主题配色、壁纸、界面字体、代码字体、对话宽度、强调色、前景色、背景色、页面对比度、缩放与图标',
   shortcuts: '查看与修改快捷键',

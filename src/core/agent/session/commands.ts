@@ -320,7 +320,7 @@ export async function runLocalSessionCommand(
         context: [],
         sessions: [],
         comments: [],
-        instructions: await reviewPrompt(row(id), args),
+        instructions: await reviewPrompt(row(id), args, sessionPreferences()),
       });
       return localCommandReplies(id);
     } else {

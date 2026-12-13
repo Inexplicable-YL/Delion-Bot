@@ -449,6 +449,7 @@ function AssistantMessage({
   fileMenu: { sessionId: string; remote: boolean } | undefined;
 }) {
   const reduced = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const expandChanges = useChatDisplay((state) => lastReply && state.changesCard === 'detailed');
   if (message.localCommand) {
     return (
       <AssistantMessageFrame>
@@ -558,8 +559,8 @@ function AssistantMessage({
       {message.stopped && !live && <p className="my-2 text-ui-body text-ink-2">已停止</p>}
       {showChanges && (
         <TurnChangesCard
-          key={lastReply ? 'last' : 'earlier'}
-          defaultOpen={lastReply}
+          key={expandChanges ? 'open' : 'closed'}
+          defaultOpen={expandChanges}
           sessionId={sessionId}
           turnId={showChanges}
         />

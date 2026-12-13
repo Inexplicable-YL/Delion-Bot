@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { WorkspaceChat } from '../../../../../src/core/protocol/agent';
 import { ChatThread } from '../../../../../src/modules/chat/view/thread/ChatThread';
+import { useChatDisplay } from '../../../../../src/modules/chat/view/display-settings';
 import { ReplyTrace } from '../../../../../src/modules/chat/view/thread/ToolTimeline';
 import { commentRange } from '../../../../../src/modules/chat/view/reply/ReplyComment';
 import {
@@ -416,7 +417,7 @@ it.each(['project-1', null])('插队后只显示一张改动卡片 (%s)', async 
   expect(cards[0]!.parentElement!.textContent).toContain('A 和 B 都做完了');
 });
 
-it('只有最后一个回复的改动卡片默认展开', async () => {
+it('只有最后一个回复的改动卡片默认展开，简约时全部收起', async () => {
   await act(async () =>
     root.render(
       <ChatThread
@@ -447,8 +448,14 @@ it('只有最后一个回复的改动卡片默认展开', async () => {
       />,
     ),
   );
-  const cards = [...host.querySelectorAll('[data-turn-card]')];
-  expect(cards.map((card) => card.getAttribute('data-default-open'))).toEqual(['false', 'true']);
+  const openStates = () =>
+    [...host.querySelectorAll('[data-turn-card]')].map((card) =>
+      card.getAttribute('data-default-open'),
+    );
+  expect(openStates()).toEqual(['false', 'true']);
+  await act(async () => useChatDisplay.setState({ changesCard: 'compact' }));
+  expect(openStates()).toEqual(['false', 'false']);
+  await act(async () => useChatDisplay.setState({ changesCard: 'detailed' }));
 });
 
 it('连续询问后只在最终回答下方显示改动、来源和回答操作', async () => {

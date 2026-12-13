@@ -1,5 +1,6 @@
 import { runVcsReads, vcsReadCommand } from '../sandbox/read-vcs';
 import { scopedDirectories, type ScopedDirectory } from '../sandbox/mode';
+import type { SessionPreferences } from '../../protocol/session-preferences';
 import type { SessionRow } from './store';
 
 const REVIEW_GUIDELINES = `Review guidelines:
@@ -42,7 +43,7 @@ async function defaultBranch(root: ScopedDirectory) {
   return null;
 }
 
-export async function reviewPrompt(meta: SessionRow, args: string) {
+async function reviewRequest(meta: SessionRow, args: string) {
   const root = meta.project_id ? scopedDirectories(meta)[0] : undefined;
   if (!root || (await git(root, 'rev-parse', '--show-toplevel')) === null)
     throw new Error('代码审查需要在 Git 仓库的项目会话中使用');
@@ -77,4 +78,22 @@ export async function reviewPrompt(meta: SessionRow, args: string) {
         ]),
     REVIEW_GUIDELINES,
   ].join('\n\n');
+}
+
+export async function reviewPrompt(
+  meta: SessionRow,
+  args: string,
+  { reviewMode, reviewRules }: Pick<SessionPreferences, 'reviewMode' | 'reviewRules'>,
+) {
+  const review = [
+    await reviewRequest(meta, args),
+    ...(reviewRules
+      ? [
+          `Apply these user review rules when they do not conflict with the review guidelines above:\n<user-review-rules>\n${reviewRules.replaceAll('</user-review-rules>', '&lt;/user-review-rules&gt;')}\n</user-review-rules>`,
+        ]
+      : []),
+  ].join('\n\n');
+  return reviewMode === 'subagent'
+    ? `Delegate this code review to one subagent with the task tool, using the review request below unchanged as its prompt. When it replies, relay its findings and verdict to the user without reviewing the changes again. If the task tool is unavailable or the subagent fails, do the review yourself.\n\nReview request:\n\n${review}`
+    : review;
 }
