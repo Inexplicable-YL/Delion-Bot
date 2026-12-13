@@ -37,7 +37,7 @@ export function rebaseChatText(text: string, sourceId: string, targetId: string)
         (a, b) => b - a,
       );
       for (const end of ends) {
-        const raw = rest.slice(0, end).replaceAll('\\', '/');
+        const raw = rest.slice(0, end).replaceAll('\\', '/').replace(/\/+$/, '');
         let suffix = raw;
         if (match.startsWith('file:')) {
           try {
