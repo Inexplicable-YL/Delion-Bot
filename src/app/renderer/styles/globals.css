@@ -33,12 +33,16 @@
 }
 @supports (backdrop-filter: blur(1px)) {
   @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
-    :root[data-wallpaper]
-      :is(.app-sidebar, .settings-sidebar, .workbench-explorer, #library-sidebar) {
+    :root[data-wallpaper] :is(.app-sidebar, .settings-sidebar, #library-sidebar) {
       background:
         linear-gradient(135deg, var(--glass-clear), transparent 40%), var(--wallpaper-glass);
       backdrop-filter: url('#sidebar-lens') var(--glass-filter);
       box-shadow: var(--wallpaper-rim), var(--shadow-hairline), var(--shadow-elev-2);
+    }
+    :root[data-wallpaper] .workbench-explorer {
+      background: var(--wallpaper-explorer);
+      backdrop-filter: var(--wallpaper-filter);
+      box-shadow: var(--shadow-hairline);
     }
     :root[data-wallpaper]
       :is(#main-nav, .settings-sidebar, .workbench-explorer, #library-sidebar)
