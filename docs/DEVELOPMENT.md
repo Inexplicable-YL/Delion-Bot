@@ -232,11 +232,11 @@ Agent 协议（`core/protocol/agent.ts`）是另一种契约：桌面界面和�
 
 ## 10. 工具链与启动
 
-| 工具    | 版本                               | 何时需要             |
-| ------- | ---------------------------------- | -------------------- |
-| Node.js | `.node-version`                    | 总是                 |
-| pnpm    | `package.json` 的 `packageManager` | 总是                 |
-| Go      | `go.mod` 声明 1.25，CI 固定 1.27.2 | 只在改远端 helper 时 |
+| 工具    | 版本                                 | 何时需要             |
+| ------- | ------------------------------------ | -------------------- |
+| Node.js | `.node-version`                      | 总是                 |
+| pnpm    | `package.json` 的 `packageManager`   | 总是                 |
+| Go      | `go.mod` 声明 1.25.2，CI 固定 1.27.2 | 只在改远端 helper 时 |
 
 CI 从上述文件读取固定版本，本地推荐与 CI 一致；`engines` 声明兼容范围，`engineStrict` 拒绝范围之外的版本。仓库本机把工具装在被 Git 忽略的 `.tools/` 中，当前会话启用：
 
