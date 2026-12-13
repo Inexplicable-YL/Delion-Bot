@@ -346,7 +346,7 @@ async function runFileAction(
       if (checked.error) return checked;
       signal.throwIfAborted();
       try {
-        if (!lstatSync(path).isFile() || relative(path, realpathSync.native(path)) !== '')
+        if (!lstatSync(path).isFile() || relative(path, realpathSync(path)) !== '')
           return { error: 'Only regular files can be deleted.' };
         await hostPorts().desktop.trash(path);
         return {};
