@@ -231,6 +231,7 @@ export function PromptInputMenu({
   const headingOffset =
     groupStarts.filter((start) => start <= activeIndex).length * MENU_HEADING_UNITS;
   const hasGroups = groupStarts.length > 0;
+  const activeTop = `calc(var(--prompt-menu-row-height) * ${activeIndex} + var(--spacing) * ${headingOffset + 1})`;
   return (
     <Popover open onOpenChange={(open) => !open && onClose()}>
       <PopoverAnchor asChild>
@@ -252,18 +253,29 @@ export function PromptInputMenu({
         side={placement?.side ?? 'top'}
         sideOffset={MENU_OFFSET}
         style={{
-          ...(hasGroups && { scrollPaddingTop: `calc(var(--spacing) * ${MENU_HEADING_UNITS})` }),
+          ...(hasGroups && {
+            scrollPaddingTop: `calc(var(--spacing) * ${MENU_HEADING_UNITS + 1})`,
+          }),
           ...(placement && {
             maxHeight: `min(calc(var(--spacing) * 64), var(--radix-popover-content-available-height), ${placement.height}px)`,
           }),
         }}
       >
-        <ul role="listbox" {...props}>
+        <ul
+          role="listbox"
+          onScroll={({ currentTarget }) => {
+            currentTarget.style.setProperty('--prompt-menu-scroll', `${currentTarget.scrollTop}px`);
+          }}
+          {...props}
+        >
           <span
             aria-hidden
             className="pointer-events-none absolute inset-x-1 h-(--prompt-menu-row-height) rounded-chip bg-hover"
             style={{
-              top: `calc(var(--prompt-menu-row-height) * ${activeIndex} + var(--spacing) * ${headingOffset + 1})`,
+              top: activeTop,
+              clipPath: hasGroups
+                ? `inset(max(0px, var(--prompt-menu-scroll, 0px) + var(--spacing) * ${MENU_HEADING_UNITS + 1} - ${activeTop}) 0 0)`
+                : undefined,
               opacity: activeIndex < itemCount ? 1 : 0,
               transition:
                 'top 220ms cubic-bezier(0.23,1,0.32,1), height 220ms cubic-bezier(0.23,1,0.32,1), opacity 150ms ease',
@@ -276,21 +288,34 @@ export function PromptInputMenu({
   );
 }
 
-export function PromptInputMenuGroup({ label, children }: { label: string; children: ReactNode }) {
+export function PromptInputMenuGroup({
+  label,
+  start,
+  groupIndex,
+  children,
+}: {
+  label: string;
+  start: number;
+  groupIndex: number;
+  children: ReactNode;
+}) {
   return (
     <li role="group" aria-label={label}>
       <div
         aria-hidden
-        className="sticky top-0 z-sticky -mx-1 bg-surface [container-type:scroll-state]"
+        className="sticky top-0 z-sticky flex items-center px-2 text-ui-callout text-ink-2"
         style={{ height: `calc(var(--spacing) * ${MENU_HEADING_UNITS})` }}
       >
-        <div className="flex h-full items-center px-3 text-ui-callout text-ink-2">
-          {label}
-          <span className="pointer-events-none absolute inset-x-0 -top-1 h-1 bg-surface opacity-0 [@container_scroll-state(stuck:_top)]:opacity-100" />
-          <span className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-line opacity-0 [@container_scroll-state(stuck:_top)]:opacity-100" />
-        </div>
+        {label}
       </div>
-      <ul role="presentation">{children}</ul>
+      <ul
+        role="presentation"
+        style={{
+          clipPath: `inset(max(0px, var(--prompt-menu-scroll, 0px) - var(--prompt-menu-row-height) * ${start} - var(--spacing) * ${groupIndex * MENU_HEADING_UNITS}) 0 0)`,
+        }}
+      >
+        {children}
+      </ul>
     </li>
   );
 }
