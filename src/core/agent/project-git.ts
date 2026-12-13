@@ -150,7 +150,6 @@ export async function gitGraph(directory: string, limit: number, allBranches: bo
     ...(head ? [head] : []),
     ...(allBranches ? ['--branches', '--remotes'] : []),
     '--',
-    ...(repository.prefix ? ['.'] : []),
   ]);
   const records = parseCommits(output);
   const commits = records.slice(0, limit).map(({ commit, trailing }) => {

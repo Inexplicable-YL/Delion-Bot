@@ -99,6 +99,24 @@ it('提交图保留合并的两个父提交，区分当前分支与其他分支�
   expect(all.commits[1]).toMatchObject({ hash: merge, current: true });
 });
 
+it('子目录项目的提交图显示整个仓库的历史', async () => {
+  mkdirSync(file('docs'));
+  write('docs/a.md', 'docs');
+  git(['add', '.']);
+  git(['commit', '-qm', 'docs']);
+  git(['commit', '--allow-empty', '-qm', 'outside docs']);
+  git(['branch', '-M', 'main']);
+  const project = file('docs');
+
+  const graph = await gitGraph(project, 10, false);
+  expect(graph.commits[0]).toMatchObject({
+    message: 'outside docs',
+    current: true,
+    branches: ['main'],
+  });
+  expect(graph.commits).toHaveLength(3);
+});
+
 it('先为外部改动补一条工作区记录，再记录保存，首条记录与 HEAD 比较', async () => {
   write('a.md', 'edited elsewhere');
   await save('a.md', 'saved');
