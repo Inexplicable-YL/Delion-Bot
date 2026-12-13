@@ -1,4 +1,4 @@
-import { BrowserWindow, shell, type WebContents } from 'electron';
+import { BrowserWindow, session, shell, type WebContents } from 'electron';
 import { EventEmitter } from 'node:events';
 import { defineModule } from '../../app/module';
 import { getAgentInstruction, setAgentInstruction } from '../../core/agent/instruction';
@@ -8,7 +8,7 @@ import { implement } from '../../core/protocol/contract';
 import { appearanceSchema, settingsContract } from './contract';
 import { settingsSchema } from './data/schema';
 import { exportUserData } from './main/backup';
-import { cacheSize, clearCaches } from './main/cache';
+import { storageUsage, clearCaches } from './main/cache';
 import {
   getKeybindingOverrides,
   desktopPreferences,
@@ -43,6 +43,12 @@ export const desktopEvents = new EventEmitter();
 export const settingsModule = defineModule({
   id: 'settings',
   schema: settingsSchema,
+  start: () => {
+    if (readSetting('auto-clean') === '1')
+      void session.defaultSession
+        .clearCache()
+        .catch((error: unknown) => console.error('清理网络缓存失败', error));
+  },
   ipc: implement(settingsContract, {
     appearance: () => {
       try {
@@ -103,7 +109,21 @@ export const settingsModule = defineModule({
       const client = hostPorts().workspaceClient();
       return exportUserData(client && BrowserWindow.fromWebContents(client as WebContents));
     },
-    cacheSize,
+    storageUsage: async () => {
+      const { count } = hostPorts()
+        .database()
+        .prepare(
+          'SELECT COUNT(*) AS count FROM sessions WHERE parent_id IS NULL AND message_count > 0',
+        )
+        .get() as { count: number };
+      return { ...(await storageUsage()), count, directory: hostPorts().paths.userData() };
+    },
+    openDataDirectory: () => hostPorts().desktop.open(hostPorts().paths.userData()),
+    autoClean: () => readSetting('auto-clean') === '1',
+    setAutoClean: (enabled) => {
+      writeSetting('auto-clean', enabled ? '1' : '0');
+      return enabled;
+    },
     clearCache: clearCaches,
   }),
 });

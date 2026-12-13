@@ -138,7 +138,19 @@ export const settingsContract = defineContract('settings', {
   instruction: { input: z.undefined(), output: z.string() },
   setInstruction: { input: z.string(), output: z.string() },
   exportData: { input: z.undefined(), output: z.custom<BackupResult>() },
-  cacheSize: { input: z.undefined(), output: z.number() },
+  storageUsage: {
+    input: z.undefined(),
+    output: z.object({
+      sessions: z.number(),
+      cache: z.number(),
+      other: z.number(),
+      count: z.number(),
+      directory: z.string(),
+    }),
+  },
+  openDataDirectory: { input: z.undefined(), output: z.void() },
+  autoClean: { input: z.undefined(), output: z.boolean() },
+  setAutoClean: { input: z.boolean(), output: z.boolean() },
   clearCache: { input: z.undefined(), output: z.custom<CacheClearResult>() },
 });
 

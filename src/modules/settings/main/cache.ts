@@ -17,30 +17,24 @@ export const cacheDirectoryNames = new Set([
   'logs',
 ]);
 
-async function treeBytes(directory: string): Promise<number> {
-  let total = 0;
-  for (const name of await readdir(directory)) {
-    const path = join(directory, name);
-    try {
-      const info = await lstat(path);
-      if (info.isSymbolicLink()) continue;
-      total += info.isDirectory() ? await treeBytes(path) : info.size;
-    } catch {}
-  }
-  return total;
-}
-
-async function cacheBytes(directory: string): Promise<number> {
-  let total = 0;
-  for (const name of await readdir(directory)) {
-    const path = join(directory, name);
-    try {
-      const info = await lstat(path);
-      if (info.isSymbolicLink() || !info.isDirectory()) continue;
-      total += cacheDirectoryNames.has(name) ? await treeBytes(path) : await cacheBytes(path);
-    } catch {}
-  }
-  return total;
+export async function storageUsage() {
+  const root = app.getPath('userData');
+  const usage = { sessions: 0, cache: 0, other: 0 };
+  const visit = async (directory: string, category: keyof typeof usage) => {
+    for (const name of await readdir(directory)) {
+      const path = join(directory, name);
+      try {
+        const info = await lstat(path);
+        if (info.isSymbolicLink()) continue;
+        if (!info.isDirectory()) usage[category] += info.size;
+        else if (cacheDirectoryNames.has(name)) await visit(path, 'cache');
+        else if (path === join(root, 'pi', 'sessions')) await visit(path, 'sessions');
+        else await visit(path, category);
+      } catch {}
+    }
+  };
+  await visit(root, 'other');
+  return usage;
 }
 
 async function removeCaches(directory: string): Promise<boolean> {
@@ -78,7 +72,7 @@ async function releaseSessions() {
 }
 
 export function cacheSize(): Promise<number> {
-  return cacheBytes(app.getPath('userData'));
+  return storageUsage().then(({ cache }) => cache);
 }
 
 export async function clearCaches(): Promise<CacheClearResult> {
