@@ -421,7 +421,7 @@ export function ProjectSessionNav({
         {expanded && (
           <div className="grid grid-cols-1 gap-px pb-1">
             {sessions.length === 0 && (
-              <p className="flex min-h-row-compact touch:min-h-row-regular items-center pl-8 text-ui-body text-ink-4">
+              <p className="flex min-h-row-compact touch:min-h-row-regular items-center pl-8 text-ui-body text-ink-2">
                 尚无对话
               </p>
             )}
@@ -591,7 +591,7 @@ export function ProjectSessionNav({
               />
             ))}
           {!chatList.collapsed && listedChats.length === 0 && (
-            <p className="flex min-h-row-compact touch:min-h-row-regular items-center pl-2 text-ui-body text-ink-4">
+            <p className="flex min-h-row-compact touch:min-h-row-regular items-center pl-2 text-ui-body text-ink-2">
               尚无对话
             </p>
           )}

@@ -211,8 +211,8 @@
   --wallpaper-tint: color-mix(in srgb, var(--page) 58%, transparent);
   --wallpaper-content: color-mix(in srgb, var(--page) 12%, transparent);
   --wallpaper-panel: color-mix(in srgb, var(--surface) 42%, transparent);
-  --wallpaper-reply: var(--wallpaper-glass);
-  --wallpaper-explorer: color-mix(in srgb, var(--surface) 22%, transparent);
+  --wallpaper-reply: var(--wallpaper-panel);
+  --wallpaper-explorer: var(--wallpaper-glass);
   --wallpaper-filter: blur(4px);
   --wallpaper-glass: color-mix(in srgb, var(--glass-thick) 60%, transparent);
   --wallpaper-rim:

@@ -178,7 +178,9 @@ export function ConnectorProvider({
                   <h3 className="flex items-baseline gap-2 text-ui-headline text-ink">
                     {section.title}
                     {section.title === 'Connected' && (
-                      <span className="text-ui-callout text-ink-3">{section.apps.length}</span>
+                      <span className="text-ui-callout text-ink-2 in-data-wallpaper:text-ink/90">
+                        {section.apps.length}
+                      </span>
                     )}
                   </h3>
                   <div className="grid gap-x-8 gap-y-1 sm:grid-cols-2">

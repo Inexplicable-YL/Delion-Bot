@@ -513,6 +513,45 @@ function AssistantMessage({
               </ChatMarkdown>
             )}
           />
+          {complete && (content || Boolean(toolResults?.length)) && (
+            <MessageActions className="mt-1 opacity-100">
+              {toolResults?.length ? <ReplySources steps={toolResults} /> : null}
+              {content && <CopyAction label="复制回答" text={content} />}
+              {content && onSaveNote && (
+                <IconButton
+                  aria-label="保存为笔记"
+                  onClick={() => onSaveNote(content)}
+                  title="保存为笔记"
+                >
+                  <NotebookPen />
+                </IconButton>
+              )}
+              {(onRetry || forkEntryId) && (
+                <DropdownMenu modal={false}>
+                  <DropdownMenuTrigger asChild>
+                    <IconButton aria-label="更多操作" title="更多操作">
+                      <Ellipsis />
+                    </IconButton>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    {repliedAt !== undefined && <ReplyTime at={repliedAt} />}
+                    {onRetry && (
+                      <DropdownMenuItem onSelect={onRetry}>
+                        <ArrowPath />
+                        重试
+                      </DropdownMenuItem>
+                    )}
+                    {forkEntryId && (
+                      <DropdownMenuItem onSelect={() => onFork!(forkEntryId)}>
+                        <BranchIcon />
+                        创建对话分支
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </MessageActions>
+          )}
         </div>
       )}
       {reason && <ErrorCard onRetry={onRetry} reason={reason} />}
@@ -524,45 +563,6 @@ function AssistantMessage({
           sessionId={sessionId}
           turnId={showChanges}
         />
-      )}
-      {complete && (content || Boolean(toolResults?.length)) && (
-        <MessageActions className="mt-1 opacity-100">
-          {toolResults?.length ? <ReplySources steps={toolResults} /> : null}
-          {content && <CopyAction label="复制回答" text={content} />}
-          {content && onSaveNote && (
-            <IconButton
-              aria-label="保存为笔记"
-              onClick={() => onSaveNote(content)}
-              title="保存为笔记"
-            >
-              <NotebookPen />
-            </IconButton>
-          )}
-          {(onRetry || forkEntryId) && (
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <IconButton aria-label="更多操作" title="更多操作">
-                  <Ellipsis />
-                </IconButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                {repliedAt !== undefined && <ReplyTime at={repliedAt} />}
-                {onRetry && (
-                  <DropdownMenuItem onSelect={onRetry}>
-                    <ArrowPath />
-                    重试
-                  </DropdownMenuItem>
-                )}
-                {forkEntryId && (
-                  <DropdownMenuItem onSelect={() => onFork!(forkEntryId)}>
-                    <BranchIcon />
-                    创建对话分支
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </MessageActions>
       )}
     </AssistantMessageFrame>
   );

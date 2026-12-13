@@ -63,6 +63,10 @@ export function connectAppearance(client: QueryClient) {
       wallpaper ? `${wallpaper.x * 100}% ${wallpaper.y * 100}%` : '',
     );
     root.style.setProperty('--wallpaper-zoom', wallpaper ? String(wallpaper.zoom) : '');
+    root.style.setProperty(
+      '--wallpaper-ratio',
+      wallpaper ? String(wallpaper.width / wallpaper.height) : '',
+    );
     root.style.fontSize = `${fontSize}px`;
     localStorage.setItem(fontSizeStorageKey, String(fontSize));
     if (!window.delionBot) {
