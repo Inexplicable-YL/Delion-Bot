@@ -8,14 +8,79 @@
 
 @custom-variant focus-visible (&:where([data-keyboard-focus] *):focus-visible);
 
-.chat-surface {
-  background-image: var(--chat-wallpaper, none);
-  background-position: center;
-  background-size: cover;
+:root[data-wallpaper] .app-shell {
+  isolation: isolate;
+  overflow: clip;
 }
-:root[data-wallpaper] .chat-surface {
-  background-image:
-    linear-gradient(var(--wallpaper-tint), var(--wallpaper-tint)), var(--chat-wallpaper);
+:root[data-wallpaper] .app-shell::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    linear-gradient(var(--wallpaper-tint), var(--wallpaper-tint)),
+    var(--app-wallpaper) var(--wallpaper-position) / cover no-repeat;
+  transform-origin: var(--wallpaper-position);
+  transform: scale(var(--wallpaper-zoom));
+}
+:root[data-wallpaper] .app-content {
+  background: var(--wallpaper-content);
+}
+:root[data-wallpaper] .app-toolbar {
+  background: transparent;
+  backdrop-filter: none;
+}
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
+    :root[data-wallpaper]
+      :is(.app-sidebar, .settings-sidebar, .workbench-explorer, #library-sidebar) {
+      background:
+        linear-gradient(135deg, var(--glass-clear), transparent 40%), var(--wallpaper-glass);
+      backdrop-filter: url('#sidebar-lens') var(--glass-filter);
+      box-shadow: var(--wallpaper-rim), var(--shadow-hairline), var(--shadow-elev-2);
+    }
+  }
+}
+:root[data-wallpaper] .app-content .bg-page.flex-1,
+:root[data-wallpaper] .app-content [data-workbench-surface]::before {
+  background-color: transparent;
+}
+:root[data-wallpaper] .catalog-scroll {
+  anchor-name: --catalog-scroll;
+}
+:root[data-wallpaper] .catalog-heading {
+  anchor-name: --catalog-heading;
+  border-color: transparent;
+  background: transparent;
+  backdrop-filter: none;
+}
+:root[data-wallpaper] .catalog-scroll[data-scrolled='true']::after {
+  content: '';
+  position: absolute;
+  position-anchor: --catalog-heading;
+  inset: anchor(top) 0 anchor(bottom) anchor(--catalog-scroll left);
+  z-index: calc(var(--z-index-sticky) - 1);
+  pointer-events: none;
+  border-bottom: 1px solid var(--line);
+  background-color: var(--wallpaper-panel);
+  backdrop-filter: blur(var(--toolbar-scroll-blur));
+}
+:root[data-wallpaper] [data-assistant-body] {
+  --syntax-bg: var(--field);
+  padding: calc(3 * var(--spacing)) calc(4 * var(--spacing));
+  border-radius: var(--radius-card);
+}
+:root[data-wallpaper] :is([data-assistant-body], [data-turn-changes]) {
+  background-color: var(--wallpaper-reply);
+  box-shadow: var(--shadow-hairline);
+}
+:root[data-wallpaper] [data-assistant-body] [data-streamdown='code-block'] pre {
+  background-color: transparent;
+}
+:root[data-wallpaper] [data-assistant-body] [data-streamdown='code-block-header'] {
+  background-color: transparent;
+  backdrop-filter: blur(var(--toolbar-scroll-blur));
 }
 .chat-surface .max-w-reading {
   max-width: calc(var(--container-reading) + (100% - var(--container-reading)) * var(--chat-width));
@@ -227,7 +292,7 @@ svg[viewBox='0 0 24 24'][data-slot='icon']:is(.size-5, .size-6),
   backdrop-filter: blur(var(--toolbar-scroll-blur));
 }
 
-.app-toolbar[data-scrolled='true'] .glass {
+:root:not([data-wallpaper]) .app-toolbar[data-scrolled='true'] .glass {
   background: var(--field);
   backdrop-filter: none;
   box-shadow: var(--shadow-hairline);

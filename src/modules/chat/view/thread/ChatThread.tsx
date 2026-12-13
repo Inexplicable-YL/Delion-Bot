@@ -125,7 +125,7 @@ ${chatImageToken(id, name)}`,
 
 function ScheduledBubble({ scheduled }: { scheduled: NonNullable<ThreadMessage['scheduled']> }) {
   return (
-    <div className="flex max-w-message items-center gap-2 rounded-card border border-dashed border-line-strong bg-inset px-3.5 py-2 text-ui-chat-body text-ink">
+    <div className="flex max-w-message items-center gap-2 rounded-card border border-dashed border-line-strong bg-inset px-3.5 py-2 text-ui-chat-body text-ink in-data-wallpaper:bg-field">
       <Clock aria-hidden className="size-4 shrink-0 text-ink-2" />
       <span className="shrink-0 text-ink-2">
         {scheduled.manual ? '自动化任务 · 手动运行' : '自动化任务'}

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import {
   fontSizeDefault,
   type AppearancePreferences,
+  type Wallpaper,
   fontSizeMax,
   fontSizeMin,
   type ThemePreference,
@@ -54,9 +55,14 @@ export function connectAppearance(client: QueryClient) {
       root.style.setProperty('--chat-width', String(appearance.chatWidth / 100));
       root.style.setProperty('--code-size', `${appearance.codeSize / 16}rem`);
     }
-    const wallpaper = client.getQueryData<string | null>(['settings', 'wallpaper']);
+    const wallpaper = client.getQueryData<Wallpaper | null>(['settings', 'wallpaper']);
     root.toggleAttribute('data-wallpaper', Boolean(wallpaper));
-    root.style.setProperty('--chat-wallpaper', wallpaper ? `url("${wallpaper}")` : '');
+    root.style.setProperty('--app-wallpaper', wallpaper ? `url("${wallpaper.src}")` : '');
+    root.style.setProperty(
+      '--wallpaper-position',
+      wallpaper ? `${wallpaper.x * 100}% ${wallpaper.y * 100}%` : '',
+    );
+    root.style.setProperty('--wallpaper-zoom', wallpaper ? String(wallpaper.zoom) : '');
     root.style.fontSize = `${fontSize}px`;
     localStorage.setItem(fontSizeStorageKey, String(fontSize));
     if (!window.delionBot) {

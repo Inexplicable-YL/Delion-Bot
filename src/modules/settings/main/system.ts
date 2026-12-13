@@ -2,27 +2,42 @@ import { app, dialog, nativeImage, nativeTheme, type WebContents } from 'electro
 import { readFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { hostPorts } from '../../../core/ports';
-import type { ThemePreference, ZoomPreference } from '../contract';
-import { savedOpenAtLogin, writeSetting } from './prefs';
+import {
+  wallpaperFrame,
+  type Wallpaper,
+  type ThemePreference,
+  type ZoomPreference,
+} from '../contract';
+import { readSetting, savedOpenAtLogin, writeSetting } from './prefs';
 
 const wallpaperPath = () => join(app.getPath('userData'), 'chat-wallpaper.jpg');
 
 export async function wallpaper() {
-  const bytes = await readFile(wallpaperPath(), 'base64').catch(() => null);
-  return bytes && 'data:image/jpeg;base64,' + bytes;
+  const bytes = await readFile(wallpaperPath()).catch(() => null);
+  if (!bytes) return null;
+  const src = 'data:image/jpeg;base64,' + bytes.toString('base64');
+  const frame = wallpaperFrame.parse(JSON.parse(readSetting('wallpaper-frame') ?? '{}'));
+  return { src, ...nativeImage.createFromBuffer(bytes).getSize(), ...frame };
 }
 
-export async function setWallpaper(action: 'choose' | 'clear') {
-  if (action === 'clear') {
+export async function setWallpaper(next: Wallpaper | null) {
+  if (!next) {
     await rm(wallpaperPath(), { force: true });
-    return null;
+    writeSetting('wallpaper-frame', '{}');
+    return;
   }
+  const { src, x, y, zoom } = next;
+  await writeFile(wallpaperPath(), Buffer.from(src.slice(src.indexOf(',') + 1), 'base64'));
+  writeSetting('wallpaper-frame', JSON.stringify({ x, y, zoom }));
+}
+
+export async function chooseWallpaper() {
   const { filePaths } = await dialog.showOpenDialog({
     properties: ['openFile'],
     filters: [{ name: '图片', extensions: ['jpg', 'jpeg', 'png'] }],
   });
   const path = filePaths[0];
-  if (!path) return wallpaper();
+  if (!path) return null;
   const image = nativeImage.createFromPath(path);
   if (image.isEmpty()) throw new Error('无法读取图片，请选择 PNG 或 JPEG 文件。');
   const { width, height } = image.getSize();
@@ -31,8 +46,12 @@ export async function setWallpaper(action: 'choose' | 'clear') {
       ? image.resize(width > height ? { width: 2560 } : { height: 2560 })
       : image;
   const jpeg = resized.toJPEG(90);
-  await writeFile(wallpaperPath(), jpeg);
-  return 'data:image/jpeg;base64,' + jpeg.toString('base64');
+  return {
+    src: 'data:image/jpeg;base64,' + jpeg.toString('base64'),
+    width,
+    height,
+    ...wallpaperFrame.parse({}),
+  };
 }
 
 export function applyTheme(theme: ThemePreference): ThemePreference {

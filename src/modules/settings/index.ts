@@ -30,6 +30,7 @@ import {
   writeSetting,
 } from './main/prefs';
 import {
+  chooseWallpaper,
   openAtLogin,
   setOpenAtLogin,
   setTheme,
@@ -69,6 +70,7 @@ export const settingsModule = defineModule({
       return next;
     },
     wallpaper,
+    chooseWallpaper,
     setWallpaper,
     desktop: desktopPreferences,
     setDesktop: (prefs) => {

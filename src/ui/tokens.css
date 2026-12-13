@@ -208,7 +208,14 @@
 :root {
   --code-size: var(--text-ui-body);
   --chat-width: 0;
-  --wallpaper-tint: color-mix(in srgb, var(--page) 86%, transparent);
+  --wallpaper-tint: color-mix(in srgb, var(--page) 58%, transparent);
+  --wallpaper-content: color-mix(in srgb, var(--page) 12%, transparent);
+  --wallpaper-panel: color-mix(in srgb, var(--surface) 42%, transparent);
+  --wallpaper-reply: color-mix(in srgb, var(--surface) 22%, transparent);
+  --wallpaper-glass: color-mix(in srgb, var(--glass-thick) 60%, transparent);
+  --wallpaper-rim:
+    inset 0 1px var(--glass-rim), inset 1px 0 var(--glass-clear), inset -1px -1px var(--line-strong);
+  --wallpaper-preview-height: 52dvh;
 }
 
 :root[data-ui-font='system'] {
@@ -230,7 +237,8 @@
   --font-mono: Menlo, Monaco, monospace;
 }
 
-:root[data-palette='sand'] {
+:root[data-palette='sand'],
+.palette-sand {
   --page: light-dark(#f5f2ea, #1b1916);
   --surface: light-dark(#fffdf7, #25221d);
   --inset: light-dark(#efebe2, #2c2923);
@@ -238,7 +246,8 @@
   --syntax-bg: var(--inset);
   --syntax-fg: var(--ink);
 }
-:root[data-palette='slate'] {
+:root[data-palette='slate'],
+.palette-slate {
   --page: light-dark(#eef2f7, #15191f);
   --surface: light-dark(#f9fbff, #202630);
   --inset: light-dark(#e7edf4, #282f39);
@@ -246,17 +255,20 @@
   --syntax-bg: var(--inset);
   --syntax-fg: var(--ink);
 }
-:root[data-accent='green'] {
+:root[data-accent='green'],
+.accent-green {
   --accent: light-dark(#00844f, #39d98a);
   --accent-ink: light-dark(#006c40, #68e6ae);
   --accent-fill: #007246;
 }
-:root[data-accent='violet'] {
+:root[data-accent='violet'],
+.accent-violet {
   --accent: light-dark(#7150ce, #b39aff);
   --accent-ink: light-dark(#6342bd, #c7b5ff);
   --accent-fill: #704ad0;
 }
-:root[data-accent='orange'] {
+:root[data-accent='orange'],
+.accent-orange {
   --accent: light-dark(#bf570c, #ff9f54);
   --accent-ink: light-dark(#a84905, #ffb678);
   --accent-fill: #b95100;
@@ -731,6 +743,9 @@
     --glass-thick: var(--surface);
     --glass-clear: var(--color-media);
     --glass-filter: none;
+    --wallpaper-content: var(--page);
+    --wallpaper-panel: var(--surface);
+    --wallpaper-reply: var(--surface);
     --toolbar-scroll-blur: 0px;
   }
 }

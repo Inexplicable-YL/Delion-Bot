@@ -15,11 +15,14 @@ export function SettingsGroup({
   title?: ReactNode;
 }) {
   return (
-    <section className="grid gap-3" data-setting-id={settingId}>
+    <section className="grid min-w-0 gap-3" data-setting-id={settingId}>
       {(title || action) && (
         <SettingsGroupLabel action={action} description={description} title={title} />
       )}
-      <Card className="overflow-hidden py-0" variant="surface">
+      <Card
+        className="min-w-0 overflow-hidden py-0 shadow-hairline in-data-wallpaper:bg-(--wallpaper-panel)"
+        variant="surface"
+      >
         {children}
       </Card>
     </section>

@@ -169,7 +169,10 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
   const narrow = useMediaQuery(NARROW_WINDOW_QUERY);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const sidebarVisible = narrow ? drawerOpen : !sidebarCollapsed;
-  const paneBackground = sidebarVisible && !narrow ? 'bg-surface' : 'bg-page';
+  const paneBackground = cn(
+    sidebarVisible && !narrow ? 'bg-surface' : 'bg-page',
+    'in-data-wallpaper:bg-transparent',
+  );
   const [scrolled, setScrolled] = useState(false);
   const [tab, setTab] = useState<LibraryTab>('all');
   const [source, setSource] = useState<LibrarySourceFilter>('all');
@@ -387,13 +390,14 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
         </div>
       ) : (
         <div
-          className={cn('min-h-0 flex-1 overflow-y-auto', paneBackground)}
+          className={cn('catalog-scroll min-h-0 flex-1 overflow-y-auto', paneBackground)}
+          data-scrolled={scrolled}
           onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}
         >
-          <div className="@container mx-auto grid w-full max-w-library gap-2 px-app pb-8">
+          <div className="@container mx-auto grid w-full max-w-library grid-cols-1 gap-2 px-app pb-8">
             <div
               className={cn(
-                'sticky -top-6 z-sticky -mx-app grid gap-4 border-b px-app pt-10 pb-4 transition-colors duration-base',
+                'catalog-heading sticky -top-6 z-sticky -mx-app grid gap-4 border-b px-app pt-10 pb-4 transition-colors duration-base',
                 paneBackground,
                 scrolled ? 'border-line' : 'border-transparent',
               )}

@@ -315,7 +315,7 @@ export function WorkbenchExplorer({
         inert={!visible}
         tabIndex={-1}
         className={cn(
-          'min-h-0 shrink-0 flex-col overflow-hidden bg-page',
+          'workbench-explorer min-h-0 shrink-0 flex-col overflow-hidden bg-page',
           narrow &&
             'absolute inset-y-app-inset left-app-inset z-drawer w-sidebar max-w-sheet rounded-panel glass-thick animate-drawer-left',
           narrow && !visible ? 'hidden' : 'flex',

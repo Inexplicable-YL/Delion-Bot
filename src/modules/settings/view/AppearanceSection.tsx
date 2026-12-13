@@ -10,14 +10,14 @@ import {
   type ZoomPreference,
 } from '../contract';
 import { cn } from '../../../ui/cn';
-import { StepperControl } from '../../../ui/Stepper';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/Select';
 import blackLogo from '../../../../assets/DelionBot_black_bg.svg';
 import whiteLogo from '../../../../assets/DelionBot_white_bg.svg';
 import { SectionHeader } from '../../../ui/SectionHeader';
 import { SettingRow } from '../../../ui/SettingRow';
 import { SettingsGroup } from '../../../ui/SettingsGroup';
 import { settingsClient } from './client';
-import { AppearanceOptions } from './AppearanceOptions';
+import { AppearanceOptions, FontSizePicker } from './AppearanceOptions';
 import { showToast } from '../../../ui/Toast';
 import { errorMessage } from '../../../core/protocol/contract';
 
@@ -33,34 +33,6 @@ const icons: Array<{ id: IconPreference; label: string; src: string }> = [
 ];
 
 const zoomLabel = (zoom: ZoomPreference) => `${Math.round(zoom * 100)}%`;
-
-function ThemePreview({ mode }: { mode: ThemePreference }) {
-  const bars = (
-    <>
-      <span className="h-2 w-2/3 rounded-full bg-ink" />
-      <span className="h-2 w-1/2 rounded-full bg-accent" />
-      <span className="h-2 w-3/5 rounded-full bg-ink-3" />
-    </>
-  );
-  if (mode === 'system') {
-    return (
-      <div className="grid grid-cols-2 overflow-hidden rounded-control shadow-hairline">
-        <div className="theme-light grid content-center gap-1 bg-surface px-2 py-3">{bars}</div>
-        <div className="dark grid content-center gap-1 bg-surface px-2 py-3">{bars}</div>
-      </div>
-    );
-  }
-  return (
-    <div
-      className={cn(
-        'grid content-center gap-1 rounded-control bg-surface px-2 py-3 shadow-hairline',
-        mode === 'dark' ? 'dark' : 'theme-light',
-      )}
-    >
-      {bars}
-    </div>
-  );
-}
 
 function useOptionSave() {
   const [busy, setBusy] = useState(false);
@@ -134,101 +106,113 @@ export function AppearanceSection({
       {themes.map(({ id, label }) => (
         <button
           aria-pressed={theme === id}
-          className={cn(
-            'relative grid content-start gap-2 rounded-card border p-1.5 transition-colors',
-            theme === id ? 'border-accent-ink' : 'border-line hover:border-line-strong',
-          )}
+          className="group grid min-w-0 content-start gap-2 rounded-control text-ui-callout text-ink-2 transition-colors hover:text-ink aria-pressed:text-ink"
           disabled={themeSave.busy}
           key={id}
           onClick={() => selectTheme(id)}
           type="button"
         >
-          <ThemePreview mode={id} />
-          {theme === id ? (
-            <span className="absolute right-1 top-1 grid size-4 place-items-center rounded-full bg-ink text-surface">
-              <Check className="size-2.5" />
+          <span className="grid rounded-control border-2 border-line p-0.5 transition-colors group-hover:border-line-strong group-aria-pressed:border-accent-ink">
+            <span
+              className="relative flex h-12 overflow-hidden rounded-chip shadow-hairline lg:h-14"
+              aria-hidden="true"
+            >
+              {(id === 'system' ? ['light', 'dark'] : [id]).map((mode) => (
+                <span
+                  key={mode}
+                  className={cn(
+                    'absolute inset-0 grid grid-rows-3 gap-1 bg-surface p-1.5',
+                    mode === 'dark' ? 'dark' : 'theme-light',
+                    id === 'system' && mode === 'dark' && '[clip-path:inset(0_0_0_50%)]',
+                  )}
+                >
+                  <span className="rounded-chip bg-field" />
+                  <span className="rounded-chip bg-field" />
+                  <span className="aspect-square h-full justify-self-end rounded-chip bg-ink" />
+                </span>
+              ))}
             </span>
-          ) : null}
-          <span
-            className={cn(
-              'text-center text-ui-subhead font-normal',
-              theme === id ? 'text-ink' : 'text-ink-2',
-            )}
-          >
-            {label}
           </span>
+          {label}
         </button>
       ))}
     </div>
   );
   const fontControl = (
-    <StepperControl
-      canDecrease={fontSize > fontSizeMin}
-      canIncrease={fontSize < fontSizeMax}
-      display={`${fontSize}px`}
-      input={{
-        min: fontSizeMin,
-        max: fontSizeMax,
-        unit: 'px',
-        value: fontSize,
-        onChange: selectFontSize,
-      }}
+    <FontSizePicker
       label="字号"
-      onStep={(delta) => selectFontSize(fontSize + delta)}
+      min={fontSizeMin}
+      max={fontSizeMax}
+      value={fontSize}
+      onChange={selectFontSize}
     />
   );
+  const display = (
+    <>
+      <SettingRow settingId="zoom" title="页面缩放">
+        <Select
+          value={String(zoom)}
+          onValueChange={(next) => selectZoom(Number(next) as ZoomPreference)}
+        >
+          <SelectTrigger aria-label="页面缩放" className="w-24 tabular-nums">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {zoomLevels.map((level) => (
+              <SelectItem key={level} value={String(level)}>
+                {zoomLabel(level)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </SettingRow>
+
+      <SettingRow description="重启应用后生效。" settingId="icon" title="应用图标">
+        <div aria-label="应用图标" className="flex flex-wrap items-center gap-2" role="group">
+          {icons.map(({ id, label, src }) => (
+            <button
+              aria-label={label}
+              aria-pressed={icon === id}
+              className={cn(
+                'relative rounded-card border border-line p-2 transition-colors',
+                icon === id ? 'border-ink bg-hover' : 'border-line hover:bg-hover',
+              )}
+              disabled={iconSave.busy}
+              key={id}
+              onClick={() => selectIcon(id)}
+              title={label}
+              type="button"
+            >
+              <img alt="" className="size-12 rounded-control border border-line" src={src} />
+              {icon === id ? (
+                <span className="absolute -right-1.5 -top-1.5 grid size-4 place-items-center rounded-full bg-ink text-surface">
+                  <Check className="size-2.5" />
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+      </SettingRow>
+    </>
+  );
   return (
-    <div className="grid gap-10">
+    <div className="grid gap-8">
       <SectionHeader title="外观" />
       {window.delionBot ? (
-        <AppearanceOptions themePicker={themePicker} fontControl={fontControl} />
+        <AppearanceOptions themePicker={themePicker} fontControl={fontControl}>
+          {display}
+        </AppearanceOptions>
       ) : (
-        <SettingsGroup title="主题">
-          {themePicker}
-          {fontControl}
-        </SettingsGroup>
+        <>
+          <SettingsGroup title="主题">{themePicker}</SettingsGroup>
+          <SettingsGroup title="页面偏好">
+            <SettingRow settingId="font-size" title="字号">
+              {fontControl}
+            </SettingRow>
+            {display}
+          </SettingsGroup>
+        </>
       )}
-      <SettingsGroup title="显示">
-        <SettingRow settingId="zoom" title="页面缩放">
-          <StepperControl
-            canDecrease={zoom > zoomLevels[0]}
-            canIncrease={zoom < zoomLevels.at(-1)!}
-            display={zoomLabel(zoom)}
-            label="页面缩放"
-            onStep={(delta) => {
-              const next = zoomLevels[zoomLevels.indexOf(zoom) + delta];
-              if (next) selectZoom(next);
-            }}
-          />
-        </SettingRow>
-
-        <SettingRow description="重启应用后生效。" settingId="icon" title="应用图标">
-          <div aria-label="应用图标" className="flex flex-wrap items-center gap-2" role="group">
-            {icons.map(({ id, label, src }) => (
-              <button
-                aria-label={label}
-                aria-pressed={icon === id}
-                className={cn(
-                  'relative rounded-card border border-line p-2 transition-colors',
-                  icon === id ? 'border-ink bg-hover' : 'border-line hover:bg-hover',
-                )}
-                disabled={iconSave.busy}
-                key={id}
-                onClick={() => selectIcon(id)}
-                title={label}
-                type="button"
-              >
-                <img alt="" className="size-12 rounded-control border border-line" src={src} />
-                {icon === id ? (
-                  <span className="absolute -right-1.5 -top-1.5 grid size-4 place-items-center rounded-full bg-ink text-surface">
-                    <Check className="size-2.5" />
-                  </span>
-                ) : null}
-              </button>
-            ))}
-          </div>
-        </SettingRow>
-      </SettingsGroup>
     </div>
   );
 }

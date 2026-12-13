@@ -73,7 +73,7 @@ export function ScheduleRecommendations({
       <h2 className="text-ui-title-3">推荐任务</h2>
       <div className="grid min-w-0 gap-2 @2xl:grid-cols-2">
         {recommendations.map(({ title, when, description, icon: Icon }) => (
-          <Card asChild key={title}>
+          <Card asChild key={title} className="in-data-wallpaper:bg-(--wallpaper-panel)">
             <button
               type="button"
               disabled={disabled}

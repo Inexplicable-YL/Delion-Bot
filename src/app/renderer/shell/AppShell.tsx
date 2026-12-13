@@ -1,5 +1,6 @@
 import { useState, type ComponentType, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import sidebarLens from './sidebar-lens.svg';
 import {
   Bars3Icon as Menu,
   BellIcon as Bell,
@@ -402,6 +403,27 @@ export function AppShell({
         data-density="product"
         data-sidebar={sidebarCollapsed ? 'collapsed' : 'expanded'}
       >
+        <svg aria-hidden="true" className="pointer-events-none absolute size-0">
+          <defs>
+            <filter
+              id="sidebar-lens"
+              x="0"
+              y="0"
+              width="100%"
+              height="100%"
+              colorInterpolationFilters="sRGB"
+            >
+              <feImage href={sidebarLens} preserveAspectRatio="none" result="lens" />
+              <feDisplacementMap
+                in="SourceGraphic"
+                in2="lens"
+                scale="28"
+                xChannelSelector="R"
+                yChannelSelector="G"
+              />
+            </filter>
+          </defs>
+        </svg>
         <header ref={attachShortcuts} className="app-toolbar" data-scrolled={scrolledView === view}>
           <div className="flex min-w-0 items-center gap-1">
             <div className={cn('flex justify-center', !narrow && 'w-sidebar-collapsed')}>

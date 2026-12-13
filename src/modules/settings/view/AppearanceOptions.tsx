@@ -1,15 +1,17 @@
-import { useSyncExternalStore, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { PhotoIcon } from '@heroicons/react/24/outline';
 import { errorMessage } from '../../../core/protocol/contract';
 import { Button } from '../../../ui/Button';
+import { Input } from '../../../ui/Input';
+import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/Popover';
 import { SettingRow } from '../../../ui/SettingRow';
 import { SettingsGroup } from '../../../ui/SettingsGroup';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/Select';
-import { StepperControl } from '../../../ui/Stepper';
+import { Slider } from '../../../ui/Slider';
 import { showToast } from '../../../ui/Toast';
 import { appearanceSchema, type AppearancePreferences } from '../contract';
 import { settingsClient } from './client';
+import { WallpaperPicker } from './WallpaperPicker';
 
 function observeTheme(listener: () => void) {
   const observer = new MutationObserver(listener);
@@ -39,95 +41,244 @@ const labels = {
     cascadia: 'Cascadia Code',
     menlo: 'Menlo',
   },
-  contrast: { soft: '柔和', default: '默认', strong: '增强' },
 };
+const contrasts = appearanceSchema.shape.contrast.unwrap().options;
+const contrastLabels = ['柔和', '默认', '增强'];
 
-export function AppearanceOptions({
-  themePicker,
-  fontControl,
+export function FontSizePicker({
+  label,
+  value,
+  min,
+  max,
+  onChange,
 }: {
-  themePicker: ReactNode;
-  fontControl: ReactNode;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  onChange: (size: number) => void;
 }) {
-  const client = useQueryClient();
-  const queryKey = ['settings', 'appearance'];
-  const wallpaperKey = ['settings', 'wallpaper'];
-  const { data, error } = useQuery({
-    queryKey,
-    queryFn: () => settingsClient.appearance(),
-    staleTime: Infinity,
-  });
-  const wallpaper = useQuery({
-    queryKey: wallpaperKey,
-    queryFn: () => settingsClient.wallpaper(),
-    staleTime: Infinity,
-  });
-  const [mode, ink, page] = useSyncExternalStore(observeTheme, colors).split('|');
-  const onError = (cause: unknown) =>
-    showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) });
-  const { mutate: save } = useMutation({
-    mutationFn: (next: AppearancePreferences) => settingsClient.setAppearance(next),
-    onSuccess: (next) => client.setQueryData(queryKey, next),
-    onError,
-  });
-  const image = useMutation({
-    mutationFn: (action: 'choose' | 'clear') => settingsClient.setWallpaper(action),
-    onSuccess: (next) => client.setQueryData(wallpaperKey, next),
-    onError,
-  });
-  if (!data) return <p role="status">{error ? errorMessage(error) : '正在读取设置…'}</p>;
-  const select = (key: keyof typeof labels, title: string) => (
-    <Select value={data[key]} onValueChange={(next) => save({ ...data, [key]: next })}>
-      <SelectTrigger aria-label={title}>
+  return (
+    <Select value={String(value)} onValueChange={(next) => onChange(Number(next))}>
+      <SelectTrigger className="w-24 tabular-nums" aria-label={label}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        {Object.entries(labels[key]).map(([value, label]) => (
-          <SelectItem key={value} value={value}>
-            {label}
+        {Array.from({ length: max - min + 1 }, (_, i) => (
+          <SelectItem key={i} value={String(min + i)}>
+            {min + i} px
           </SelectItem>
         ))}
       </SelectContent>
     </Select>
   );
+}
+
+function ColorField({
+  title,
+  value,
+  onChange,
+}: {
+  title: string;
+  value: string;
+  onChange: (color: string) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const color = draft ?? value;
+  const parsed = appearanceSchema.shape.lightInk.safeParse(color);
+  const preview = parsed.success ? color : value;
+  return (
+    <div className="flex h-control-sm items-center gap-2 rounded-control bg-field px-2.5 hover:bg-hover-strong focus-within:shadow-focus touch:h-control-lg">
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          setDraft(null);
+        }}
+      >
+        <PopoverTrigger asChild>
+          <button
+            aria-label={title}
+            type="button"
+            className="grid size-7 shrink-0 place-items-center rounded-full focus-visible:shadow-focus"
+          >
+            <span
+              className="size-5 rounded-full shadow-hairline"
+              style={{ backgroundColor: preview }}
+            />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent aria-label={`调整${title}`} align="end" className="grid w-64 gap-2 p-4">
+          <div className="mb-1 flex items-center gap-2 text-ui-body">
+            <span
+              className="size-5 rounded-full shadow-hairline"
+              style={{ backgroundColor: preview }}
+            />
+            {title}
+            <span className="ml-auto tabular-nums uppercase text-ink-2">{preview}</span>
+          </div>
+          {['红', '绿', '蓝'].map((channel, index) => {
+            const start = 1 + index * 2;
+            const amount = parseInt(preview.slice(start, start + 2), 16);
+            return (
+              <div key={channel} className="flex items-center gap-3 text-ui-callout text-ink-2">
+                <span>{channel}</span>
+                <Slider
+                  variant="thin"
+                  ariaLabel={channel}
+                  value={amount}
+                  min={0}
+                  max={255}
+                  step={1}
+                  onValueChange={(next) =>
+                    setDraft(
+                      preview.slice(0, start) +
+                        next.toString(16).padStart(2, '0') +
+                        preview.slice(start + 2),
+                    )
+                  }
+                />
+                <span className="w-8 shrink-0 text-right tabular-nums">{amount}</span>
+              </div>
+            );
+          })}
+          <div className="mt-1 flex justify-end gap-2">
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setDraft(null);
+                setOpen(false);
+              }}
+            >
+              取消
+            </Button>
+            <Button
+              variant="accent"
+              disabled={preview === value}
+              onClick={() => {
+                onChange(preview);
+                setDraft(null);
+                setOpen(false);
+              }}
+            >
+              应用
+            </Button>
+          </div>
+        </PopoverContent>
+      </Popover>
+      <Input
+        aria-label={`${title}色值`}
+        variant="ghost"
+        className="w-20 px-0 tabular-nums uppercase"
+        readOnly={open}
+        spellCheck={false}
+        maxLength={7}
+        value={color}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') setDraft(null);
+          if (event.key === 'Enter') event.currentTarget.blur();
+        }}
+        onBlur={() => {
+          if (open) return;
+          setDraft(null);
+          if (!parsed.success)
+            showToast({ variant: 'error', title: '请输入以 # 开头的六位十六进制颜色' });
+          else if (color !== value) onChange(color);
+        }}
+      />
+    </div>
+  );
+}
+
+export function AppearanceOptions({
+  themePicker,
+  fontControl,
+  children,
+}: {
+  themePicker: ReactNode;
+  fontControl: ReactNode;
+  children: ReactNode;
+}) {
+  const client = useQueryClient();
+  const queryKey = ['settings', 'appearance'];
+  const { data, error } = useQuery({
+    queryKey,
+    queryFn: () => settingsClient.appearance(),
+    staleTime: Infinity,
+  });
+  const [mode, ink, page] = useSyncExternalStore(observeTheme, colors).split('|');
+  const [width, setWidth] = useState<number | null>(null);
+  const { mutate: save } = useMutation({
+    mutationFn: (next: AppearancePreferences) => settingsClient.setAppearance(next),
+    onSuccess: (next) => client.setQueryData(queryKey, next),
+    onError: (cause: unknown) =>
+      showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) }),
+  });
+  if (!data) return <p role="status">{error ? errorMessage(error) : '正在读取设置…'}</p>;
   const dark = mode === 'dark';
+  const select = (key: keyof typeof labels, title: string) => (
+    <Select value={data[key]} onValueChange={(next) => save({ ...data, [key]: next })}>
+      <SelectTrigger aria-label={title} className="w-40">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {Object.entries(labels[key]).map(([value, label]) => (
+          <SelectItem key={value} value={value}>
+            <span className="flex items-center gap-2">
+              {key === 'accent' && (
+                <span
+                  className={`${value === 'default' ? (dark ? 'dark' : 'theme-light') : `accent-${value}`} size-4 rounded-full bg-accent-fill`}
+                />
+              )}
+              {key === 'palette' && (
+                <span
+                  className={`${value === 'default' ? (dark ? 'dark' : 'theme-light') : `palette-${value}`} grid h-5 w-12 gap-1 rounded-chip bg-surface p-1 shadow-hairline`}
+                >
+                  <span className="rounded-full bg-inset" />
+                  <span className="w-1/2 rounded-full bg-ink" />
+                </span>
+              )}
+              {label}
+            </span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
   const color = (
     key: 'darkInk' | 'darkPage' | 'lightInk' | 'lightPage',
     title: string,
     token: string,
+    description: string,
   ) => {
     const choices = token.match(/#[0-9a-f]{6}/gi);
     const value = data[key] ?? choices?.[dark ? 1 : 0] ?? choices?.[0];
     return (
-      <SettingRow
-        settingId={key}
-        title={title}
-        description={dark ? '仅用于深色模式。' : '仅用于浅色模式。'}
-      >
-        <div className="flex items-center gap-2">
+      <SettingRow settingId={key} title={title} description={description}>
+        <div className="flex items-center gap-3">
           <Button
             variant="ghost"
-            size="sm"
             disabled={!data[key]}
             onClick={() => save({ ...data, [key]: null })}
           >
             重置
           </Button>
-          <label className="flex h-control-sm items-center gap-2 rounded-control bg-field px-2 text-ui-callout tabular-nums">
-            <input
-              aria-label={title}
-              type="color"
-              className="size-6 cursor-pointer"
+          {value && (
+            <ColorField
+              title={title}
               value={value}
-              onChange={(event) => save({ ...data, [key]: event.target.value })}
+              onChange={(next) => save({ ...data, [key]: next })}
             />
-            {value?.toUpperCase()}
-          </label>
+          )}
         </div>
       </SettingRow>
     );
   };
   const { minValue, maxValue } = appearanceSchema.shape.codeSize.unwrap();
+  const chatWidth = width ?? data.chatWidth;
+  const contrast = contrasts.indexOf(data.contrast);
   return (
     <>
       <SettingsGroup title="主题">
@@ -146,45 +297,7 @@ export function AppearanceOptions({
           {select('palette', '主题配色')}
         </SettingRow>
       </SettingsGroup>
-      <SettingsGroup title="壁纸">
-        <SettingRow
-          settingId="wallpaper"
-          title="对话背景"
-          description="选择本地 PNG 或 JPEG 图片，自动适应对话区域。"
-          leading={
-            wallpaper.data ? (
-              <img
-                className="h-14 w-20 shrink-0 rounded-control object-cover"
-                alt="壁纸预览"
-                src={wallpaper.data}
-              />
-            ) : (
-              <div className="grid h-14 w-20 shrink-0 place-items-center rounded-control bg-field">
-                <PhotoIcon className="size-5 text-ink-2" />
-              </div>
-            )
-          }
-        >
-          <div className="flex items-center gap-2">
-            {wallpaper.data && (
-              <Button
-                variant="ghost"
-                disabled={image.isPending}
-                onClick={() => image.mutate('clear')}
-              >
-                移除
-              </Button>
-            )}
-            <Button
-              variant="secondary"
-              disabled={image.isPending}
-              onClick={() => image.mutate('choose')}
-            >
-              {wallpaper.data ? '更换壁纸' : '添加壁纸'}
-            </Button>
-          </div>
-        </SettingRow>
-      </SettingsGroup>
+      <WallpaperPicker />
       <SettingsGroup title="页面偏好">
         <SettingRow settingId="ui-font" title="界面字体" description="应用于界面文字和对话正文。">
           <div className="flex flex-wrap justify-end gap-2" data-setting-id="font-size">
@@ -195,16 +308,16 @@ export function AppearanceOptions({
         <SettingRow
           settingId="code-font"
           title="代码字体"
-          description="用于代码、文件预览、差异视图和终端。未安装时使用系统等宽字体。"
+          description="用于代码、文件预览、差异视图和终端。"
         >
           <div className="flex flex-wrap justify-end gap-2">
             {select('codeFont', '代码字体')}
-            <StepperControl
+            <FontSizePicker
               label="代码字号"
-              display={String(data.codeSize)}
-              canDecrease={data.codeSize > minValue!}
-              canIncrease={data.codeSize < maxValue!}
-              onStep={(delta) => save({ ...data, codeSize: data.codeSize + delta })}
+              value={data.codeSize}
+              min={minValue!}
+              max={maxValue!}
+              onChange={(codeSize) => save({ ...data, codeSize })}
             />
           </div>
         </SettingRow>
@@ -213,20 +326,22 @@ export function AppearanceOptions({
           title="对话宽度"
           description="调整聊天内容和输入框的列宽。"
         >
-          <div className="grid w-44 gap-1">
-            <input
-              aria-label="对话宽度"
-              className="w-full accent-accent-fill"
-              type="range"
+          <div className="grid w-52 max-w-full">
+            <Slider
+              variant="thin"
+              ariaLabel="对话宽度"
               min={0}
               max={100}
               step={5}
-              value={data.chatWidth}
-              onChange={(event) => save({ ...data, chatWidth: event.target.valueAsNumber })}
+              value={chatWidth}
+              onValueChange={setWidth}
+              onValueCommit={(next) =>
+                save({ ...data, chatWidth: next }, { onSettled: () => setWidth(null) })
+              }
             />
-            <div className="flex justify-between text-ui-subhead text-ink-2">
+            <div className="flex justify-between text-ui-callout tabular-nums text-ink-2">
               <span>标准</span>
-              <span>{data.chatWidth}%</span>
+              <span>{chatWidth}%</span>
               <span>平铺</span>
             </div>
           </div>
@@ -234,15 +349,28 @@ export function AppearanceOptions({
         <SettingRow settingId="accent" title="强调色" description="用于按钮、链接和选中状态。">
           {select('accent', '强调色')}
         </SettingRow>
-        {color(dark ? 'darkInk' : 'lightInk', '前景色', ink!)}
-        {color(dark ? 'darkPage' : 'lightPage', '背景色', page!)}
+        {color(dark ? 'darkInk' : 'lightInk', '前景色', ink!, '正文和主要图标。')}
+        {color(dark ? 'darkPage' : 'lightPage', '背景色', page!, '页面和窗口背景。')}
         <SettingRow
           settingId="contrast"
           title="页面对比度"
           description="调整描边、悬停和控件的视觉强度。"
         >
-          {select('contrast', '页面对比度')}
+          <div className="flex w-52 max-w-full items-center gap-4">
+            <Slider
+              variant="thin"
+              ariaLabel="页面对比度"
+              labels={contrastLabels}
+              min={0}
+              max={contrasts.length - 1}
+              step={1}
+              value={contrast}
+              onValueChange={(index) => save({ ...data, contrast: contrasts[index]! })}
+            />
+            <span className="shrink-0 text-ui-callout">{contrastLabels[contrast]}</span>
+          </div>
         </SettingRow>
+        {children}
       </SettingsGroup>
     </>
   );

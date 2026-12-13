@@ -96,6 +96,17 @@ export const appearanceSchema = z.object({
   darkPage: customColor,
 });
 export type AppearancePreferences = z.output<typeof appearanceSchema>;
+export const wallpaperFrame = z.object({
+  x: z.number().min(0).max(1).default(0.5),
+  y: z.number().min(0).max(1).default(0.5),
+  zoom: z.number().min(1).max(3).default(1),
+});
+const wallpaperSchema = wallpaperFrame.extend({
+  src: z.string().regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/),
+  width: z.int().positive(),
+  height: z.int().positive(),
+});
+export type Wallpaper = z.output<typeof wallpaperSchema>;
 export const keybindingOverridesSchema = z.record(
   z.string().refine(isShortcutActionId),
   z.union([z.null(), z.string().refine(isAccelerator)]),
@@ -106,8 +117,9 @@ export const settingsContract = defineContract('settings', {
   setPersonalization: { input: personalizationSchema.partial(), output: personalizationSchema },
   appearance: { input: z.undefined(), output: appearanceSchema },
   setAppearance: { input: appearanceSchema, output: appearanceSchema },
-  wallpaper: { input: z.undefined(), output: z.string().nullable() },
-  setWallpaper: { input: z.enum(['choose', 'clear']), output: z.string().nullable() },
+  wallpaper: { input: z.undefined(), output: wallpaperSchema.nullable() },
+  chooseWallpaper: { input: z.undefined(), output: wallpaperSchema.nullable() },
+  setWallpaper: { input: wallpaperSchema.nullable(), output: z.void() },
   desktop: { input: z.undefined(), output: desktopSchema },
   setDesktop: { input: desktopSchema, output: desktopSchema },
   openNotificationSettings: { input: z.undefined(), output: z.void() },
