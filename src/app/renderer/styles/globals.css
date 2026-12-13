@@ -49,10 +49,10 @@
       ),
     :root[data-wallpaper] .workbench-explorer [role='treeitem'][aria-selected='true']::before {
       background:
-        linear-gradient(135deg, var(--glass-clear), transparent 70%),
-        color-mix(in srgb, var(--ink) 8%, transparent);
+        linear-gradient(135deg, var(--glass-clear), transparent 60%),
+        color-mix(in srgb, var(--ink) 7%, transparent);
       backdrop-filter: var(--wallpaper-filter);
-      box-shadow: var(--wallpaper-rim), var(--shadow-hairline);
+      box-shadow: var(--wallpaper-rim);
     }
   }
 }
