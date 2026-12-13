@@ -79,7 +79,7 @@ function sandboxEnvironment(): NodeJS.ProcessEnv {
     ...(process.platform === 'win32' ? windowsEnvironment : posixEnvironment),
     ...proxyEnvironment,
   ]) {
-    const value = source.get(name.toLowerCase());
+    const value = process.platform === 'win32' ? source.get(name.toLowerCase()) : process.env[name];
     if (value !== undefined) environment[name] = value;
   }
   environment.TERM = 'dumb';
