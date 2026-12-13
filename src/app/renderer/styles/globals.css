@@ -52,7 +52,7 @@
         linear-gradient(135deg, var(--glass-clear), transparent 60%),
         color-mix(in srgb, var(--ink) 7%, transparent);
       backdrop-filter: var(--wallpaper-filter);
-      box-shadow: var(--wallpaper-rim);
+      box-shadow: inset 0 1px var(--glass-clear);
     }
   }
 }
