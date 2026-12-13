@@ -489,7 +489,11 @@ describe('会话命令', () => {
 
   it('悬浮聊天排队时支持直接插入、取消和编辑，完成一次只发送一条', async () => {
     const ask = vi.spyOn(api, 'agent:ask');
-    useSessions.getState().putChat('first', { ...emptyChat('first'), running: true });
+    useSessions.getState().putChat('first', {
+      ...emptyChat('first'),
+      running: true,
+      goal: { objective: '校对', rounds: 1, maxRounds: 256, status: 'active' },
+    });
     await act(async () => root.render(<Session floating />));
     const click = async (label: string, index = 0) =>
       act(async () =>
@@ -505,6 +509,11 @@ describe('会话命令', () => {
     }
     await act(async () => useChatDrafts.getState().update('first', { prompt: '未发草稿' }));
     expect(ask).not.toHaveBeenCalled();
+    await click('展开查看目标');
+    expect(host.querySelector('[aria-label="对话消息"]')).toBeTruthy();
+    await click('收起会话记录');
+    await click('展开查看排队消息');
+    expect(host.querySelector('[aria-label="对话消息"]')).toBeTruthy();
     await click('取消排队', 2);
     await click('直接发送', 1);
     expect(ask).toHaveBeenCalledWith(expect.objectContaining({ text: '提前发' }));
@@ -546,6 +555,7 @@ describe('会话命令', () => {
     await act(async () => useChatDrafts.getState().update('first', { prompt: '下一条' }));
     const click = async (label: string) =>
       act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click());
+    await click('展开查看目标');
     const goalField = () => host.querySelector<HTMLTextAreaElement>('[aria-label="目标描述"]');
     const changeGoal = async (value: string) =>
       act(async () => {

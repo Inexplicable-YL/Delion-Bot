@@ -6,8 +6,10 @@ import {
   ChevronDownIcon,
   ClockIcon as History,
   EllipsisHorizontalIcon,
+  FlagIcon,
   MinusIcon,
   QuestionMarkCircleIcon as MessageCircleQuestion,
+  QueueListIcon,
 } from '@heroicons/react/24/outline';
 import type { TabId } from '../../../../core/protocol/workbench';
 import { matchChatImageTokens } from '../../../../core/protocol/chat-input';
@@ -32,6 +34,7 @@ import { AskCard } from '../../../../ui/agent/AskCard';
 import { formatAskAnswer, pendingAsk } from '../thread/ask-card';
 import { composerContext } from '../composer/composer-context';
 import { ChatSessions } from '../session/ChatSessions';
+import { useMessageQueues } from '../session/message-queue';
 import { ChatThread } from '../thread/ChatThread';
 import { ProjectSetup } from '../session/ProjectSetup';
 import {
@@ -123,6 +126,7 @@ export function ChatTab({
 function ChatComposerArea({
   chat,
   chatState,
+  messageBars,
   error,
   files,
   sessionId,
@@ -134,6 +138,7 @@ function ChatComposerArea({
 }: {
   chat: WorkspaceChat | null;
   chatState: ReturnType<typeof useChat>[1];
+  messageBars: ReactNode;
   error: string | null;
   files: ReferenceEntry[];
   sessionId: string;
@@ -183,19 +188,6 @@ function ChatComposerArea({
       showToast({ variant: 'error', title: '切换项目失败', description: errorMessage(cause) }),
   });
   const ask = chat && !chatState.busy ? pendingAsk(chat.messages) : null;
-  const messageBars = (
-    <>
-      {chat?.goal && chat.goal.status !== 'complete' && (
-        <GoalBar
-          key={chat.goal.objective}
-          goal={chat.goal}
-          embedded={embedded}
-          onCommand={chatState.runGoal}
-        />
-      )}
-      <MessageQueue sessionId={sessionId} embedded={embedded} />
-    </>
-  );
   if (request && request.kind !== 'full')
     return (
       <div className="mx-auto w-full max-w-reading shrink-0">
@@ -339,6 +331,9 @@ function ChatSessionView({
   const bubbleRef = useRef<HTMLButtonElement>(null);
   const sessionTitle = useSessionTitle(floating ? active : null);
   const floatingExpanded = floatingMode === 'expanded';
+  const compact = floating && !floatingExpanded;
+  const goal = chat?.goal?.status !== 'complete' ? chat?.goal : undefined;
+  const hasQueuedMessages = useMessageQueues((state) => Boolean(state[active]?.items.length));
   const sidechatOpen = useSidechats((state) => Boolean(state.views[active]));
   const sidechatExpanded = useSidechats(
     (state) => Boolean(state.views[active]) && !state.collapsed[active],
@@ -396,6 +391,19 @@ function ChatSessionView({
       <ChatComposerArea
         chat={chat}
         chatState={chatState}
+        messageBars={
+          <div hidden={compact}>
+            {goal && (
+              <GoalBar
+                key={goal.objective}
+                goal={goal}
+                embedded={floating}
+                onCommand={chatState.runGoal}
+              />
+            )}
+            <MessageQueue sessionId={active} embedded={floating} />
+          </div>
+        }
         error={chatState.error}
         files={files}
         sessionId={active}
@@ -512,6 +520,24 @@ function ChatSessionView({
             >
               {floatingTitle}
             </span>
+          )}
+          {compact && goal && (
+            <IconButton
+              aria-label="展开查看目标"
+              title="展开查看目标"
+              onClick={() => setFloatingMode('expanded')}
+            >
+              <FlagIcon />
+            </IconButton>
+          )}
+          {compact && hasQueuedMessages && (
+            <IconButton
+              aria-label="展开查看排队消息"
+              title="展开查看排队消息"
+              onClick={() => setFloatingMode('expanded')}
+            >
+              <QueueListIcon />
+            </IconButton>
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -678,7 +704,7 @@ function ChatSessionView({
         <IconButton
           ref={bubbleRef}
           size="lg"
-          className="glass absolute right-app bottom-3 z-drawer size-control-lg rounded-full"
+          className="absolute right-app bottom-3 z-drawer size-control-lg rounded-full bg-surface shadow-raised hover:bg-hover-strong"
           aria-label="恢复悬浮对话"
           title={floatingTitle}
           onClick={() => setFloatingMode('compact')}

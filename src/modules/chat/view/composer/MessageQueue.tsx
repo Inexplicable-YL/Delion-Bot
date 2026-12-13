@@ -13,7 +13,10 @@ export function MessageQueue({ sessionId, embedded }: { sessionId: string; embed
   const items = useMessageQueues((state) => state[sessionId]?.items);
   if (!items?.length) return null;
   return (
-    <div className="-mx-1 max-h-56 overflow-y-auto px-1 pt-1" aria-label="排队消息">
+    <div
+      className="-mx-1 -mt-1 max-h-56 overflow-y-auto px-1 pt-1 [scrollbar-width:none]"
+      aria-label="排队消息"
+    >
       {items.map((message) => {
         const { input } = message;
         const images = matchChatImageTokens(input.text);
