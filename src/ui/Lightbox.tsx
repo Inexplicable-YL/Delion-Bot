@@ -8,7 +8,9 @@ function Lightbox({ src, alt, opener }: { src: string; alt?: string; opener: HTM
   return (
     <Dialog.Root open onOpenChange={(open) => !open && closeLightbox()}>
       <Dialog.Portal>
-        <Dialog.Overlay className={`fixed inset-0 z-scrim bg-page/95 ${overlayFade}`} />
+        <Dialog.Overlay
+          className={`fixed inset-0 z-scrim popup-surface bg-page/95 ${overlayFade}`}
+        />
         <Dialog.Content
           aria-describedby={undefined}
           aria-modal="true"

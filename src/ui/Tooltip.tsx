@@ -37,7 +37,7 @@ function TooltipContent({
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
         className={cn(
-          'z-tooltip w-fit max-w-80 rounded-chip touch:hidden bg-(--tooltip-bg) px-2 py-1 text-ui-subhead text-(--tooltip-fg) shadow-tooltip animate-pop-in',
+          'z-tooltip popup-surface w-fit max-w-80 rounded-chip touch:hidden bg-(--tooltip-bg) px-2 py-1 text-ui-subhead text-(--tooltip-fg) shadow-tooltip animate-pop-in',
           className,
         )}
         data-slot="tooltip-content"

@@ -53,7 +53,7 @@ export function installTitleTooltips() {
   const tip = document.createElement('div');
   tip.setAttribute('role', 'tooltip');
   tip.className =
-    'pointer-events-none fixed top-0 left-0 z-tooltip w-fit max-w-80 rounded-chip bg-(--tooltip-bg) px-2 py-1 text-ui-subhead break-words whitespace-pre-line text-(--tooltip-fg) shadow-tooltip animate-pop-in';
+    'pointer-events-none fixed top-0 left-0 z-tooltip popup-surface w-fit max-w-80 rounded-chip bg-(--tooltip-bg) px-2 py-1 text-ui-subhead break-words whitespace-pre-line text-(--tooltip-fg) shadow-tooltip animate-pop-in';
   tip.hidden = true;
   document.body.append(tip);
 

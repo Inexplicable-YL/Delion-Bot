@@ -170,7 +170,7 @@ function FindBubble({
       role="search"
       aria-label="查找"
       className={cn(
-        'glass flex items-start gap-1 px-1 py-0.5 text-ui-callout dark:[--glass-rim:transparent]',
+        'popup-surface glass flex items-start gap-1 px-1 py-0.5 text-ui-callout dark:[--glass-rim:transparent]',
         replaceOpen ? 'rounded-card' : 'rounded-pill',
       )}
       onKeyDown={onKeyDown}

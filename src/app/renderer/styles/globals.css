@@ -33,8 +33,11 @@
 }
 @supports (backdrop-filter: blur(1px)) {
   @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
-    :root[data-wallpaper] :is(.app-sidebar, .settings-sidebar, #library-sidebar) {
+    :root[data-wallpaper] :is(.app-sidebar, .settings-sidebar, #library-sidebar, .popup-surface) {
       background-color: var(--wallpaper-glass);
+    }
+    :root[data-wallpaper] .popup-surface {
+      backdrop-filter: var(--glass-filter);
     }
     :root[data-wallpaper] .workbench-explorer {
       background-color: var(--wallpaper-explorer);

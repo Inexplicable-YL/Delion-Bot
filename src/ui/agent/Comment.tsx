@@ -21,7 +21,7 @@ export function CommentFloat({
 }) {
   return (
     <div
-      className="absolute z-20 w-max rounded-card bg-surface p-0.5 shadow-raised animate-pop-in"
+      className="absolute z-20 w-max rounded-card popup-surface bg-surface p-0.5 shadow-raised animate-pop-in"
       ref={ref}
     >
       {children}
