@@ -5,9 +5,12 @@ import {
   ClockIcon,
   DocumentDuplicateIcon,
 } from '@heroicons/react/24/outline';
+import { errorMessage } from '../../../../core/protocol/contract';
 import { Button } from '../../../../ui/Button';
+import { ContextMenuItem, ContextMenuSeparator } from '../../../../ui/ContextMenu';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '../../../../ui/HoverCard';
-import type { reviewClient } from '../client';
+import { showToast } from '../../../../ui/Toast';
+import { reviewClient } from '../client';
 import { projectCommitQuery, projectCommitUrlQuery } from '../queries';
 import { relativeTime } from './TimelineSection';
 
@@ -17,19 +20,57 @@ type Commit = NonNullable<
 
 const commitTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long', timeStyle: 'short' });
 
+const copy = (text: string, title: string) =>
+  navigator.clipboard.writeText(text).then(
+    () => showToast({ variant: 'success', title }),
+    (cause: unknown) =>
+      showToast({ variant: 'error', title: '复制失败', description: errorMessage(cause) }),
+  );
+const openUrl = (url: string) => window.open(url, '_blank', 'noopener,noreferrer');
+
+export function CommitMenuItems({
+  projectId,
+  commit,
+  onOpen,
+  children,
+}: {
+  projectId: string;
+  commit: Commit;
+  onOpen: () => void;
+  children?: ReactNode;
+}) {
+  const openOnGitHub = () =>
+    reviewClient.projectCommitUrl({ projectId, hash: commit.hash }).then(
+      (url) =>
+        url ? openUrl(url) : showToast({ variant: 'error', title: '没有找到 GitHub 远程仓库' }),
+      (cause: unknown) =>
+        showToast({ variant: 'error', title: '无法打开 GitHub', description: errorMessage(cause) }),
+    );
+  return (
+    <>
+      <ContextMenuItem onSelect={onOpen}>打开提交</ContextMenuItem>
+      <ContextMenuItem onSelect={() => void openOnGitHub()}>在 GitHub 上打开</ContextMenuItem>
+      {children}
+      <ContextMenuSeparator />
+      <ContextMenuItem onSelect={() => void copy(commit.hash, '已复制提交哈希')}>
+        复制提交哈希
+      </ContextMenuItem>
+      <ContextMenuItem onSelect={() => void copy(commit.message, '已复制提交消息')}>
+        复制提交消息
+      </ContextMenuItem>
+    </>
+  );
+}
+
 export function CommitHoverCard({
   projectId,
   commit,
   now,
-  onCopy,
-  onOpenOnGitHub,
   children,
 }: {
   projectId: string;
   commit: Commit;
   now: number;
-  onCopy: (text: string, title: string) => void;
-  onOpenOnGitHub: (url: string) => void;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -85,7 +126,7 @@ export function CommitHoverCard({
           <Button
             aria-label="复制提交哈希"
             className="font-mono"
-            onClick={() => onCopy(commit.hash, '已复制提交哈希')}
+            onClick={() => void copy(commit.hash, '已复制提交哈希')}
             size="sm"
             title={commit.hash}
             variant="ghost"
@@ -96,7 +137,7 @@ export function CommitHoverCard({
           {url.data && (
             <>
               <span aria-hidden className="h-4 w-px bg-line" />
-              <Button onClick={() => onOpenOnGitHub(url.data!)} size="sm" variant="ghost">
+              <Button onClick={() => openUrl(url.data!)} size="sm" variant="ghost">
                 <ArrowTopRightOnSquareIcon aria-hidden className="size-3.5" />在 GitHub 上打开
               </Button>
             </>

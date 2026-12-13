@@ -8,9 +8,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { FileChangeDetail } from '../../../../../src/core/protocol/agent';
 import type { UncommittedChanges } from '../../../../../src/core/protocol/changes';
 import type { DocumentContent } from '../../../../../src/modules/workspace/contract';
+import { workspaceClient } from '../../../../../src/modules/workspace/view';
+import type { reviewClient } from '../../../../../src/modules/review/view/client';
+import { layoutCommits } from '../../../../../src/modules/review/view/timeline/commit-graph';
 
 const { api, delion } = vi.hoisted(() => {
   const api = {
+    projectGraph: vi.fn<typeof reviewClient.projectGraph>(),
     readUncommittedChanges: vi.fn<(projectId: string) => Promise<UncommittedChanges>>(),
     readUncommittedFileChange:
       vi.fn<(input: { projectId: string; path: string }) => Promise<FileChangeDetail>>(),
@@ -97,6 +101,8 @@ async function render() {
 }
 
 beforeEach(() => {
+  vi.spyOn(workspaceClient, 'projectBranch').mockResolvedValue('main');
+  api.projectGraph.mockResolvedValue({ commits: [], hasMore: false });
   api.readUncommittedChanges.mockImplementation(async () => summaryFixture());
   api.readUncommittedFileChange.mockImplementation(async ({ path }) => detailOf(path));
   api.readDocument.mockResolvedValue({
@@ -130,6 +136,7 @@ afterEach(async () => {
   queryClient.clear();
   useDocumentDrafts.setState({ drafts: {} });
   vi.clearAllMocks();
+  vi.restoreAllMocks();
 });
 
 it('保留保存失败的 diff 草稿，并从错误提示重试保存', async () => {
@@ -336,11 +343,74 @@ it('切换内联和并排布局时保留展开全部的状态', async () => {
   expect(button('收起所有未修改的代码')?.getAttribute('aria-pressed')).toBe('true');
 });
 
+it('分支线连接两个父提交，并在共同祖先处汇合', () => {
+  const rows = layoutCommits([
+    { hash: 'merge', parents: ['main', 'feature'] },
+    { hash: 'feature', parents: ['base'] },
+    { hash: 'main', parents: ['base'] },
+    { hash: 'base', parents: [] },
+  ]);
+  const [merge, feature, main, base] = rows;
+  expect(merge!.outgoing.map((line) => line.to)).toEqual([main!.column, feature!.column]);
+  expect(feature!.through).toMatchObject([{ from: merge!.column, to: main!.column }]);
+  expect(main!.through).toMatchObject([{ from: feature!.outgoing[0]!.to, to: base!.column }]);
+  expect(main!.outgoing).toMatchObject([{ to: base!.column }]);
+  expect(base!.color).toBe(merge!.color);
+});
+
+it('工作区干净时仍显示当前分支并可从图表打开提交详情', async () => {
+  const hash = 'a'.repeat(40);
+  api.readUncommittedChanges.mockResolvedValue(summaryFixture({ head: hash, files: [] }));
+  vi.mocked(workspaceClient.projectBranch).mockResolvedValue('feature/graph');
+  api.projectGraph.mockResolvedValue({
+    commits: [
+      {
+        hash,
+        parents: [],
+        author: 'Tester',
+        email: 'tester@example.com',
+        at: '2026-12-01T00:00:00Z',
+        message: 'initial',
+        current: true,
+        branches: ['feature/graph'],
+        remotes: ['origin/feature/graph'],
+      },
+    ],
+    hasMore: false,
+  });
+  await render();
+  const commit = () => host.querySelector<HTMLButtonElement>('li button');
+  await vi.waitFor(() => expect(commit()).not.toBeNull());
+  expect(host.querySelector('[title="feature/graph"]')).not.toBeNull();
+  await act(async () => commit()!.click());
+  expect(onOpen).toHaveBeenCalledExactlyOnceWith(reviewTabId({ kind: 'commit', projectId, hash }));
+});
+
+it('切换图表范围只查询其他分支的记录，不切换工作区', async () => {
+  await render();
+  await vi.waitFor(() =>
+    expect(api.projectGraph).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId, allBranches: false }),
+    ),
+  );
+  const trigger = host.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+  await act(async () =>
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })),
+  );
+  const all = document.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="false"]')!;
+  await act(async () => all.click());
+  expect(api.projectGraph).toHaveBeenLastCalledWith(
+    expect.objectContaining({ projectId, allBranches: true }),
+  );
+  expect(onOpen).not.toHaveBeenCalled();
+});
+
 it('非 Git 目录不读取文件详情', async () => {
   api.readUncommittedChanges.mockResolvedValue(
     summaryFixture({ available: false, reason: 'not-git', files: [] }),
   );
   await render();
+  expect(api.projectGraph).not.toHaveBeenCalled();
   expect(api.readUncommittedFileChange).not.toHaveBeenCalled();
 });
 

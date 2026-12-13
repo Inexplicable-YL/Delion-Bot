@@ -1,16 +1,17 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowPathIcon, DocumentIcon } from '@heroicons/react/24/outline';
+import { ArrowPathIcon, DocumentIcon, ShareIcon } from '@heroicons/react/24/outline';
 import type { TabId } from '../../../../core/protocol/workbench';
 import { errorMessage } from '../../../../core/protocol/contract';
 import { cn } from '../../../../ui/cn';
 import { IconButton } from '../../../../ui/IconButton';
 import { SearchInput } from '../../../../ui/SearchInput';
-import { storageJoin } from '../../../workspace/view';
+import { storageJoin, workspaceClient } from '../../../workspace/view';
 import { fileIconUrl } from '../../../../ui/file-icon-url';
 import { projectChangesQuery } from '../queries';
 import { reviewTabId } from '../tab/tab-id';
 import { STATUS_TEXT, basenameOf, dirnameOf } from '../file-paths';
+import { ProjectGraph } from './ProjectGraph';
 
 const STATUS_MARK = {
   added: { letter: 'U', color: 'text-success' },
@@ -48,6 +49,19 @@ export function ProjectChanges({
   const queryClient = useQueryClient();
   const changes = useQuery(projectChangesQuery(projectId));
   const summary = changes.data;
+  const branch = useQuery({
+    queryKey: ['workspace', 'branch', projectId],
+    queryFn: () => workspaceClient.projectBranch(projectId),
+    enabled: Boolean(summary?.available && window.delionBot),
+    refetchInterval: 10_000,
+  });
+  const branchName =
+    branch.data ??
+    (branch.data === null && summary?.head ? `HEAD · ${summary.head.slice(0, 7)}` : null);
+  const refreshGraph = () => {
+    void branch.refetch();
+    void queryClient.invalidateQueries({ queryKey: ['review', 'projectGraph', projectId] });
+  };
   const query = filter.trim().toLowerCase();
   const files = summary?.files.filter((file) => file.path.toLowerCase().includes(query)) ?? [];
   let message: string | null = null;
@@ -68,28 +82,37 @@ export function ProjectChanges({
         placeholder="筛选改动…"
         value={filter}
       />
+      <div className="flex shrink-0 items-center gap-1.5 py-1 pr-2 pl-3 text-ink-2">
+        <h2 className="shrink-0 text-ui-callout text-ink">改动</h2>
+        {summary?.available && branchName && (
+          <span className="flex min-w-0 items-center gap-1 text-ui-caption" title={branchName}>
+            <ShareIcon aria-hidden className="size-4 shrink-0 -rotate-90" />
+            <span className="truncate">{branchName}</span>
+          </span>
+        )}
+        <span className="ml-auto text-ui-subhead tabular-nums">
+          {summary?.available && summary.files.length > 0 && summary.files.length}
+        </span>
+        <IconButton
+          aria-label="刷新改动"
+          disabled={changes.isFetching}
+          onClick={() => {
+            void changes.refetch();
+            if (summary?.available) refreshGraph();
+            void queryClient.invalidateQueries({
+              queryKey: ['review', 'uncommitted-file', projectId],
+            });
+          }}
+          size="xs"
+          title="刷新改动"
+        >
+          <ArrowPathIcon />
+        </IconButton>
+      </div>
       <div
         className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
         data-slot="project-changes-content"
       >
-        <div className="flex items-center justify-between pt-3 pr-1 pb-1 pl-3 text-ui-subhead text-ink-2">
-          <span>改动</span>
-          <IconButton
-            aria-label="刷新改动"
-            className="-my-1.5"
-            disabled={changes.isFetching}
-            onClick={() => {
-              void changes.refetch();
-              void queryClient.invalidateQueries({
-                queryKey: ['review', 'uncommitted-file', projectId],
-              });
-            }}
-            size="xs"
-            title="刷新改动"
-          >
-            <ArrowPathIcon />
-          </IconButton>
-        </div>
         {summary && summary.warnings.length > 0 && (
           <details className="px-3 pb-1 text-ui-subhead text-ink-2">
             <summary>部分改动未能完整读取</summary>
@@ -147,6 +170,15 @@ export function ProjectChanges({
             })}
         </ul>
       </div>
+      {summary?.available && (
+        <ProjectGraph
+          activeTab={activeTab}
+          branch={branch.data}
+          onOpen={onOpen}
+          onRefresh={refreshGraph}
+          projectId={projectId}
+        />
+      )}
     </>
   );
 }

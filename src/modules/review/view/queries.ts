@@ -29,6 +29,22 @@ export function fileTimelineFilesQuery() {
 
 export const PROJECT_TIMELINE_PAGE_SIZE = 50;
 
+export function projectGraphQuery(
+  projectId: string,
+  allBranches: boolean,
+  limit: number,
+  open: boolean,
+) {
+  return queryOptions({
+    queryKey: ['review', 'projectGraph', projectId, allBranches, limit],
+    queryFn: () => reviewClient.projectGraph({ projectId, allBranches, limit }),
+    enabled: open && Boolean(window.delionBot),
+    refetchInterval: 10_000,
+    placeholderData: (previous, query) =>
+      query?.queryKey[2] === projectId && query.queryKey[3] === allBranches ? previous : undefined,
+  });
+}
+
 export function projectTimelineQuery(
   projectId: string,
   path: string | null,

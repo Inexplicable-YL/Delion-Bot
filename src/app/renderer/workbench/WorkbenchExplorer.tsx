@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  ArrowsRightLeftIcon,
   ArrowUpTrayIcon as Upload,
   ChevronDoubleUpIcon as ChevronsDownUp,
   DocumentArrowUpIcon as FileInput,
@@ -9,6 +8,7 @@ import {
   FolderPlusIcon as FolderPlus,
   GlobeAltIcon as Globe,
   PlusIcon as Plus,
+  ShareIcon,
 } from '@heroicons/react/24/outline';
 import type { TabId } from '../../../core/protocol/workbench';
 import {
@@ -363,8 +363,8 @@ export function WorkbenchExplorer({
                 aria-label="项目侧栏内容"
                 className="ml-2.5 shrink-0"
                 compact
-                icons={{ files: FolderIcon, changes: ArrowsRightLeftIcon }}
-                labels={{ files: '文件', changes: '修改' }}
+                icons={{ files: FolderIcon, changes: ShareIcon }}
+                labels={{ files: '文件', changes: '改动' }}
                 onChange={setMode}
                 options={['files', 'changes']}
                 value={mode}
@@ -438,6 +438,7 @@ export function WorkbenchExplorer({
               <ProjectChanges
                 activeFile={activeDocKey}
                 activeTab={activeTab}
+                key={changesProjectId}
                 onOpen={(tabId) => {
                   openTarget(tabId);
                   if (narrow) useMobileDrawer.getState().setDrawer(null);
