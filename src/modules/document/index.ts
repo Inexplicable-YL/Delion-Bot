@@ -8,7 +8,9 @@ export {
   cancelDocumentSkillsInstallation,
 } from './main/document-skills';
 import { registerDocumentReader } from '../../core/capabilities/documents';
-import { emit } from '../../core/ports';
+import { emit, registerSecretLabel } from '../../core/ports';
+import { setGlobalSkillEnabled } from '../../core/capabilities/skills';
+import { invalidateSessions } from '../../core/agent/session/run';
 import { implement } from '../../core/protocol/contract';
 import {
   readWorkspaceEntry,
@@ -24,20 +26,19 @@ import { exportOfficePdf } from './main/office-export';
 import { documentDomain } from './main/reader-agent';
 import { createOfficeDocument } from './main/create-office';
 import { stageChatMedia } from '../../core/agent/media';
-import { DOCUMENT_SKILL, documentDependency, verifyDocumentRuntime } from './main/reader-runtime';
+import {
+  DOCUMENT_SKILL,
+  MINERU_TOKEN,
+  documentDependency,
+  removeDocumentToken,
+  saveDocumentToken,
+  verifyDocumentToken,
+} from './main/mineru';
 
 export { exportOfficePdf } from './main/office-export';
 export { prepareDocumentFile, releaseDocumentResource } from './main/resource-job';
 export { classifyOfficeFile } from './main/office-parse';
-export {
-  DOCUMENT_SKILL,
-  assertDocumentDependency,
-  cancelDocumentInstallation,
-  documentDependency,
-  documentPython,
-  documentRuntimeDirectory,
-  installDocumentDependency,
-} from './main/reader-runtime';
+export { DOCUMENT_SKILL } from './main/mineru';
 
 export const documentModule = defineModule({
   id: 'document',
@@ -45,6 +46,15 @@ export const documentModule = defineModule({
     stageRegionImage: (bytes) => stageChatMedia('文档选区.png', Buffer.from(bytes)),
     createOffice: createOfficeDocument,
     skillsDependency: documentSkillsDependency,
+    saveReaderToken: async (token) => {
+      await saveDocumentToken(token);
+      await setGlobalSkillEnabled(DOCUMENT_SKILL, true);
+      invalidateSessions();
+    },
+    removeReaderToken: () => {
+      removeDocumentToken();
+      invalidateSessions();
+    },
     read: readWorkspaceEntry,
     readHtmlAsset: ({ documentId, path }) => readHtmlAsset(documentId, path),
     saveNote: ({ id, text, revision, undoRedo }) => saveWorkspaceNote(id, text, revision, undoRedo),
@@ -59,10 +69,11 @@ export const documentModule = defineModule({
   register() {
     for (const name of DOCUMENT_SKILLS) registerBuiltinSkill({ name, files: [] });
     registerCommandDomain(documentDomain);
+    registerSecretLabel(MINERU_TOKEN, 'MinerU Token');
     registerDocumentReader({
       skill: DOCUMENT_SKILL,
       dependency: documentDependency,
-      verify: () => verifyDocumentRuntime(),
+      verify: () => verifyDocumentToken(),
       prepare: prepareDocumentFile,
     });
   },

@@ -5,11 +5,7 @@ import { provideTestHostPorts } from '../../../core/host-mock';
 import { workspaceResourceResolver } from '../../../../src/modules/workspace/main/read-resource';
 import { registerResourceResolver } from '../../../../src/core/capabilities/resources';
 
-vi.mock('../../../../src/modules/document', () => ({
-  DOCUMENT_SKILL: 'document-reading',
-  assertDocumentDependency: vi.fn(),
-  documentPython: () => 'component/python.exe',
-}));
+vi.mock('../../../../src/modules/document', () => ({ DOCUMENT_SKILL: 'document-reading' }));
 vi.mock('node:fs/promises', () => ({ mkdtemp: vi.fn(), rm: vi.fn() }));
 vi.mock('../../../../src/modules/workspace/main/documents', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../src/modules/workspace/main/documents')>()),
