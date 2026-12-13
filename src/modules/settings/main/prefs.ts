@@ -3,6 +3,7 @@ import { hostPorts } from '../../../core/ports';
 import { isAccelerator, isShortcutActionId, type KeybindingOverrides } from '../keybindings';
 import {
   fontSizeDefault,
+  desktopSchema,
   fontSizeMax,
   fontSizeMin,
   iconSchema,
@@ -37,6 +38,14 @@ export function writeSetting(key: string, value: string): void {
 
 export function savedTheme(): ThemePreference {
   return themeSchema.catch('system').parse(readSetting('theme'));
+}
+
+export function desktopPreferences() {
+  try {
+    return desktopSchema.parse(JSON.parse(readSetting('desktop') ?? '{}'));
+  } catch {
+    return desktopSchema.parse({});
+  }
 }
 
 export function savedIcon(): IconPreference {

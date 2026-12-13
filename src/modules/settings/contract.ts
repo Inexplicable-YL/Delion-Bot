@@ -74,38 +74,26 @@ export const themeSchema = z.enum(['system', 'light', 'dark']);
 export const iconSchema = z.enum(['white', 'black']);
 export const zoomSchema = z.literal(zoomLevels);
 export const taskNotificationsSchema = z.object({ completed: z.boolean(), failed: z.boolean() });
-export const statusLineLabels = {
-  directory: '工作目录',
-  title: '会话标题',
-  permission: '权限模式',
-  model: '模型',
-  effort: '推理强度',
-  context: '上下文容量',
-  remaining: '剩余上下文',
-  cache: '缓存命中率',
-  speed: '生成速度',
-  latency: '首字延迟',
-  tasks: '后台任务数',
-  goal: '目标轮数',
-};
-export type StatusLineItem = keyof typeof statusLineLabels;
-export const statusLineItems = Object.keys(statusLineLabels) as StatusLineItem[];
-export const statusLineSchema = z
-  .array(z.enum(statusLineItems))
-  .refine((items) => new Set(items).size === items.length);
+export const desktopSchema = z.object({
+  tray: z.boolean().default(true),
+  keepAwake: z.boolean().default(false),
+  notifications: z.boolean().default(true),
+});
+export type DesktopPreferences = z.output<typeof desktopSchema>;
 export const keybindingOverridesSchema = z.record(
   z.string().refine(isShortcutActionId),
   z.union([z.null(), z.string().refine(isAccelerator)]),
 );
 
 export const settingsContract = defineContract('settings', {
+  desktop: { input: z.undefined(), output: desktopSchema },
+  setDesktop: { input: desktopSchema, output: desktopSchema },
+  openNotificationSettings: { input: z.undefined(), output: z.void() },
   sessionPreferences: { input: z.undefined(), output: sessionPreferencesSchema },
   setSessionPreferences: {
     input: sessionPreferencesSchema.partial(),
     output: sessionPreferencesSchema,
   },
-  statusLine: { input: z.undefined(), output: statusLineSchema },
-  setStatusLine: { input: statusLineSchema, output: statusLineSchema },
   theme: { input: z.undefined(), output: z.custom<ThemePreference>() },
   setTheme: { input: themeSchema, output: z.custom<ThemePreference>() },
   icon: { input: z.undefined(), output: z.custom<IconPreference>() },

@@ -27,7 +27,6 @@ import {
 } from '../../../../ui/DropdownMenu';
 import { ChatComposer, cacheHitRateText } from '../composer/ChatComposer';
 import { sessionPermissionLabels } from '../../../../core/protocol/agent';
-import { settingsClient } from '../../../settings/view';
 import { GoalBar } from '../composer/GoalBar';
 import { MessageQueue } from '../composer/MessageQueue';
 import { addChatReferenceFolder, useChatDrafts } from '../composer/drafts';
@@ -128,7 +127,7 @@ export function ChatTab({
 function ChatStatusLine({ chat }: { chat: WorkspaceChat }) {
   const { data } = useQuery({
     queryKey: ['settings', 'statusLine'],
-    queryFn: () => settingsClient.statusLine(),
+    queryFn: () => chatClient.statusLine(),
     enabled: Boolean(window.delionBot),
   });
   const title = useSessionTitle(data?.includes('title') ? chat.sessionId : null);

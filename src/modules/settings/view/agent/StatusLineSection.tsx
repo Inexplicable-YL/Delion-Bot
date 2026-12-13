@@ -7,15 +7,15 @@ import { SettingsGroup } from '../../../../ui/SettingsGroup';
 import { SettingRow } from '../../../../ui/SettingRow';
 import { Switch } from '../../../../ui/Switch';
 import { showToast } from '../../../../ui/Toast';
-import { statusLineLabels, statusLineItems, type StatusLineItem } from '../../contract';
-import { settingsClient } from '../client';
+import { statusLineLabels, statusLineItems, type StatusLineItem } from '../../../chat/contract';
+import { chatClient } from '../client';
 
 export function StatusLineSection() {
   const client = useQueryClient();
   const queryKey = ['settings', 'statusLine'];
-  const { data, error } = useQuery({ queryKey, queryFn: () => settingsClient.statusLine() });
+  const { data, error } = useQuery({ queryKey, queryFn: () => chatClient.statusLine() });
   const { mutate: save, isPending } = useMutation({
-    mutationFn: (items: StatusLineItem[]) => settingsClient.setStatusLine(items),
+    mutationFn: (items: StatusLineItem[]) => chatClient.setStatusLine(items),
     onSuccess: (items) => client.setQueryData(queryKey, items),
     onError: (cause) =>
       showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) }),

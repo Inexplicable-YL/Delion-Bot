@@ -30,6 +30,7 @@ import {
   stopSessionTasks,
   disposeSessionTasks,
   markTaskNotified,
+  runningTasks,
   taskControls,
   type TaskNotice,
   type TaskParent,
@@ -602,8 +603,13 @@ async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean):
   }
   const turnId = unfinishedTurn(entry) ?? randomUUID();
   const message = noticeMessage({ ...notice, details: { ...notice.details, turnId } });
-  await runTurn(id, entry, turnId, [], () =>
-    entry.session.sendCustomMessage(message, { triggerTurn: true }),
+  await runTurn(
+    id,
+    entry,
+    turnId,
+    [],
+    () => entry.session.sendCustomMessage(message, { triggerTurn: true }),
+    'background',
   );
 }
 
@@ -777,6 +783,7 @@ async function runTurn(
   turnId: string,
   attachments: string[],
   start: () => Promise<void>,
+  source: 'direct' | 'background' = 'direct',
 ): Promise<TurnStatus> {
   const meta = row(id);
   if (meta.archived) throw new Error('请先恢复已归档的会话');
@@ -922,7 +929,15 @@ async function runTurn(
       runEvent(id, awaitingAnswer ? 'waiting_input' : status, undefined, turnId, changesError);
       publish(id);
       if (awaitingAnswer) hostPorts().notifier.notifyAwaitingAnswer(id);
-      else if (status !== 'stopped' && !child) hostPorts().notifier.notifyRunFinished(id, status);
+      else if (
+        status !== 'stopped' &&
+        !child &&
+        (status === 'failed' ||
+          source === 'direct' ||
+          sessionPreferences().notifyProgress ||
+          !runningTasks(id).length)
+      )
+        hostPorts().notifier.notifyRunFinished(id, status);
       if (entry.stale) disposeLive(id, entry);
     } finally {
       finishRun();

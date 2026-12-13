@@ -1,4 +1,5 @@
 import { defineModule } from '../../app/module';
+import { hostPorts } from '../../core/ports';
 import { registerCommandDomain } from '../../core/capabilities/commands';
 import { implement } from '../../core/protocol/contract';
 import { schedulableChats, scheduledChat } from '../chat';
@@ -17,6 +18,15 @@ import {
   scheduleOccurrences,
   startSchedules,
 } from './main/service';
+
+export function hasUpcomingSchedules() {
+  return Boolean(
+    hostPorts()
+      .database()
+      .prepare('SELECT 1 FROM schedule_tasks WHERE next_at IS NOT NULL LIMIT 1')
+      .get(),
+  );
+}
 
 export const scheduleModule = defineModule({
   id: 'schedule',

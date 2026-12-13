@@ -1,18 +1,19 @@
-import { BrowserWindow, type WebContents } from 'electron';
+import { BrowserWindow, shell, type WebContents } from 'electron';
+import { EventEmitter } from 'node:events';
 import { defineModule } from '../../app/module';
 import { getAgentInstruction, setAgentInstruction } from '../../core/agent/instruction';
 import { sessionPreferences } from '../../core/agent/session/store';
 import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
-import { settingsContract, statusLineSchema } from './contract';
+import { settingsContract } from './contract';
 import { settingsSchema } from './data/schema';
 import { exportUserData } from './main/backup';
 import { cacheSize, clearCaches } from './main/cache';
 import {
   getKeybindingOverrides,
+  desktopPreferences,
   getTaskNotificationPrefs,
   normalizeFontSize,
-  readSetting,
   resetKeybindingOverrides,
   savedFontSize,
   savedIcon,
@@ -28,27 +29,30 @@ export { readSetting, savedIcon, savedTheme, savedZoom, writeSetting } from './m
 export { applyTheme } from './main/system';
 export { settingsSearch } from './main/search';
 export { notifyRunFinished } from './main/task-notify';
+export { desktopPreferences };
+export const desktopEvents = new EventEmitter();
 
 export const settingsModule = defineModule({
   id: 'settings',
   schema: settingsSchema,
   ipc: implement(settingsContract, {
+    desktop: desktopPreferences,
+    setDesktop: (prefs) => {
+      writeSetting('desktop', JSON.stringify(prefs));
+      desktopEvents.emit('change', prefs);
+      return prefs;
+    },
+    openNotificationSettings: () =>
+      shell.openExternal(
+        process.platform === 'win32'
+          ? 'ms-settings:notifications'
+          : 'x-apple.systempreferences:com.apple.Notifications-Settings.extension',
+      ),
     sessionPreferences,
     setSessionPreferences: (patch) => {
       const next = { ...sessionPreferences(), ...patch };
       writeSetting('session-preferences', JSON.stringify(next));
       return next;
-    },
-    statusLine: () => {
-      try {
-        return statusLineSchema.parse(JSON.parse(readSetting('status-line') ?? '[]'));
-      } catch {
-        return [];
-      }
-    },
-    setStatusLine: (items) => {
-      writeSetting('status-line', JSON.stringify(items));
-      return items;
     },
     theme: savedTheme,
     setTheme,

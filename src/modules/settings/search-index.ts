@@ -1,4 +1,5 @@
-import { settingsSectionLabels, statusLineLabels, type SettingsSectionId } from './contract';
+import { settingsSectionLabels, type SettingsSectionId } from './contract';
+import { statusLineLabels } from '../chat/contract';
 
 export interface SettingsSearchItem {
   id: string;
@@ -8,6 +9,28 @@ export interface SettingsSearchItem {
 }
 
 const settingsSearchItems: SettingsSearchItem[] = [
+  {
+    id: 'desktop',
+    section: 'general',
+    title: '应用',
+    keywords: [
+      '菜单栏',
+      '系统托盘',
+      '保持唤醒',
+      '睡眠',
+      '电源',
+      '桌面通知',
+      '进度通知',
+      '数据目录',
+      'tray',
+    ],
+  },
+  {
+    id: 'files',
+    section: 'general',
+    title: '文件',
+    keywords: ['新标签页', '文件预览', '自动换行', 'word wrap', 'tabs'],
+  },
   {
     id: 'nav-entries',
     section: 'general',
@@ -200,7 +223,7 @@ const settingsSearchItems: SettingsSearchItem[] = [
 ];
 
 export const settingsSectionSummaries: Record<SettingsSectionId, string> = {
-  general: '开机自启动、导航入口与软件更新',
+  general: '应用、文件、导航入口与软件更新',
   appearance: '主题、缩放、字号与图标',
   shortcuts: '查看与修改快捷键',
   notifications: '任务提醒',
