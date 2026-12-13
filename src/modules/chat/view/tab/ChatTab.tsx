@@ -453,7 +453,7 @@ function ChatSessionView({
       className={cn(
         'flex min-h-0 min-w-0 flex-col @container',
         floating
-          ? 'absolute inset-x-app-inset bottom-app-inset z-drawer mx-auto max-w-floating-chat rounded-floating-chat bg-surface shadow-raised touch:rounded-floating-chat-touch'
+          ? 'absolute inset-x-app-inset bottom-app-inset z-drawer mx-auto max-w-floating-chat rounded-floating-chat bg-surface shadow-raised touch:rounded-floating-chat-touch in-data-wallpaper:glass-thick'
           : 'chat-surface relative flex-1',
         floating && floatingExpanded && 'h-floating-chat-height',
         floating && floatingMode === 'minimized' && 'hidden',
@@ -704,7 +704,7 @@ function ChatSessionView({
         <IconButton
           ref={bubbleRef}
           size="lg"
-          className="absolute right-app bottom-3 z-drawer size-control-lg rounded-full bg-surface shadow-raised hover:bg-hover-strong"
+          className="absolute right-app bottom-3 z-drawer size-control-lg rounded-full bg-surface shadow-raised hover:bg-hover-strong in-data-wallpaper:glass-thick"
           aria-label="恢复悬浮对话"
           title={floatingTitle}
           onClick={() => setFloatingMode('compact')}

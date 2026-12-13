@@ -133,7 +133,7 @@ export function DocumentChat({
         </ErrorBoundary>
       ) : (
         <div
-          className="absolute inset-x-app-inset bottom-app-inset z-drawer mx-auto flex min-h-floating-chat-row max-w-floating-chat items-center gap-2 rounded-floating-chat bg-surface p-floating-chat-inset text-ui-body text-ink-2 shadow-raised touch:rounded-floating-chat-touch touch:p-floating-chat-inset-touch"
+          className="absolute inset-x-app-inset bottom-app-inset z-drawer mx-auto flex min-h-floating-chat-row max-w-floating-chat items-center gap-2 rounded-floating-chat bg-surface p-floating-chat-inset text-ui-body text-ink-2 shadow-raised touch:rounded-floating-chat-touch touch:p-floating-chat-inset-touch in-data-wallpaper:glass-thick"
           role="status"
         >
           {inference.isError || draft.isError ? (
