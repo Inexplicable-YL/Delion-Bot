@@ -214,6 +214,7 @@
   --wallpaper-reply: var(--wallpaper-panel);
   --wallpaper-explorer: var(--wallpaper-glass);
   --wallpaper-filter: blur(4px);
+  --wallpaper-chat-filter: blur(2px);
   --wallpaper-glass: color-mix(in srgb, var(--glass-thick) 60%, transparent);
   --wallpaper-rim:
     inset 0 1px var(--glass-rim), inset 1px 0 var(--glass-clear), inset -1px -1px var(--line-strong);

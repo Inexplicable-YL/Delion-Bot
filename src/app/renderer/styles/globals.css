@@ -50,12 +50,9 @@
     }
     :root[data-wallpaper]
       :is(#main-nav, .settings-sidebar, .workbench-explorer, #library-sidebar)
-      :is(
-        .bg-selected,
-        [aria-current='page']:not(.bg-selected *),
-        [data-slot='segmented-indicator']
-      ),
+      :is(.bg-selected, [aria-current='page']:not(.bg-selected *)),
     :root[data-wallpaper] .workbench-explorer [role='treeitem'][aria-selected='true'] {
+      position: relative;
       isolation: isolate;
       background:
         linear-gradient(var(--wallpaper-tint), var(--wallpaper-tint)),
@@ -64,9 +61,6 @@
           fixed;
       box-shadow: none;
 
-      &:not([data-slot='segmented-indicator']) {
-        position: relative;
-      }
       &::after {
         content: '';
         pointer-events: none;
@@ -81,6 +75,18 @@
     }
     :root[data-wallpaper] .workbench-explorer [role='treeitem'][aria-selected='true']::before {
       background: transparent;
+    }
+    :root[data-wallpaper] [data-chat-pane] {
+      isolation: isolate;
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        backdrop-filter: var(--wallpaper-chat-filter);
+      }
     }
   }
 }

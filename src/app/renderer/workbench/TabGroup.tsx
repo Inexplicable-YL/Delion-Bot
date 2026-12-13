@@ -127,11 +127,13 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
   };
 
   const queryClient = useQueryClient();
+  const activeKind = active && kindOf(active);
 
   return (
     <section
       ref={listenForDragEnd}
-      data-file-pane={active && registry[kindOf(active)].file ? '' : undefined}
+      data-chat-pane={activeKind === 'chat' ? '' : undefined}
+      data-file-pane={activeKind && registry[activeKind].file ? '' : undefined}
       aria-label={active ? `工作组：${titleOf(active, queryClient)}` : '工作组'}
       className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden @container"
       onPointerDown={() => focusGroup(group.id)}
