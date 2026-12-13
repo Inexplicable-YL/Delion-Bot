@@ -1110,7 +1110,10 @@ function ProviderDetail({
                   onChange={(event) => setModelInput(event.target.value)}
                   placeholder="搜索模型…"
                 />
-                <Card asChild className="max-h-72 divide-y overflow-y-auto">
+                <Card
+                  asChild
+                  className="max-h-72 divide-y overflow-y-auto in-data-wallpaper:wallpaper-panel"
+                >
                   <ul>
                     {vendor.models
                       .filter((model) =>
@@ -1162,7 +1165,10 @@ function ProviderDetail({
                   onChange={(event) => setModelInput(event.target.value)}
                   placeholder="搜索或输入模型 ID…"
                 />
-                <Card asChild className="max-h-60 divide-y overflow-y-auto">
+                <Card
+                  asChild
+                  className="max-h-60 divide-y overflow-y-auto in-data-wallpaper:wallpaper-panel"
+                >
                   <ul>
                     {(verifyResult?.models ?? [])
                       .filter((id) => id.toLowerCase().includes(modelInput.trim().toLowerCase()))

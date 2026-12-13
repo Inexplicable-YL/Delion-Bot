@@ -8,7 +8,7 @@ const components: Components = {
   strong: ({ children }) => <strong className="font-semibold text-ink">{children}</strong>,
   ul: ({ children }) => <ul className="mt-3 grid list-disc gap-1.5 pl-4">{children}</ul>,
   blockquote: ({ children }) => (
-    <Card asChild className="text-ink [&_p]:mt-0" variant="inset">
+    <Card asChild className="text-ink in-data-wallpaper:bg-transparent [&_p]:mt-0" variant="inset">
       <blockquote>{children}</blockquote>
     </Card>
   ),
@@ -23,7 +23,7 @@ const components: Components = {
     </a>
   ),
   table: ({ children }) => (
-    <div className="mt-3 w-full overflow-x-auto">
+    <div className="mt-3 w-full overflow-x-auto in-data-wallpaper:[&_thead]:bg-transparent">
       <table className="w-full border-collapse text-ui-subhead">{children}</table>
     </div>
   ),

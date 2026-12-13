@@ -67,32 +67,41 @@ export function SettingsView({
         }}
         value={section}
       />
-      <div
-        ref={locate}
-        key={section}
-        className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-width:none]"
-      >
-        <div className="mx-auto w-full max-w-reading px-app pb-8 pt-app">
-          {section === 'general' && <GeneralSection navEntries={navEntries} />}
-          {section === 'appearance' && (
-            <AppearanceSection
-              fontSize={fontSize}
-              onFontSizeChange={onFontSizeChange}
-              onThemeChange={onThemeChange}
-              onZoomChange={onZoomChange}
-              theme={theme}
-              zoom={zoom}
-            />
-          )}
-          {section === 'storage' && <StorageSection views={views} />}
-          {shellSections[section]}
-          {section === 'providers' && <LlmSection />}
-          {section === 'capabilities' && <CapabilitiesSection />}
-          {section === 'commands' && <CommandsSection />}
-          {section === 'skills' && <SkillsSection />}
-          {section === 'about' && <AboutSection />}
-          {section === 'privacy' && <PrivacySection />}
-          {section === 'terms' && <TermsSection />}
+      <div className="relative isolate flex min-h-0 min-w-0 flex-1">
+        {(section === 'privacy' || section === 'terms') && (
+          <div
+            aria-hidden="true"
+            data-legal-pane=""
+            className="pointer-events-none absolute inset-0 -z-10"
+          />
+        )}
+        <div
+          ref={locate}
+          key={section}
+          className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-width:none]"
+        >
+          <div className="mx-auto w-full max-w-reading px-app pb-8 pt-app">
+            {section === 'general' && <GeneralSection navEntries={navEntries} />}
+            {section === 'appearance' && (
+              <AppearanceSection
+                fontSize={fontSize}
+                onFontSizeChange={onFontSizeChange}
+                onThemeChange={onThemeChange}
+                onZoomChange={onZoomChange}
+                theme={theme}
+                zoom={zoom}
+              />
+            )}
+            {section === 'storage' && <StorageSection views={views} />}
+            {shellSections[section]}
+            {section === 'providers' && <LlmSection />}
+            {section === 'capabilities' && <CapabilitiesSection />}
+            {section === 'commands' && <CommandsSection />}
+            {section === 'skills' && <SkillsSection />}
+            {section === 'about' && <AboutSection />}
+            {section === 'privacy' && <PrivacySection />}
+            {section === 'terms' && <TermsSection />}
+          </div>
         </div>
       </div>
     </div>
