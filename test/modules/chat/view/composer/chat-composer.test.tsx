@@ -463,12 +463,12 @@ it('运行中可选择排队或插入，清空后变回停止，旁问运行中�
   expect(onSend.mock.calls).toEqual([['queue'], ['insert']]);
   onSend.mockClear();
   try {
-    act(() => useSendShortcuts.setState({ queueKey: 'Enter' }));
+    await act(() => useSendShortcuts.setState({ queueKey: 'Enter' }));
     primary.click();
     alternate.click();
     expect(onSend.mock.calls).toEqual([['queue'], ['insert']]);
   } finally {
-    act(() => useSendShortcuts.setState(defaultSendShortcuts));
+    await act(() => useSendShortcuts.setState(defaultSendShortcuts));
   }
   typeText('');
   expect(button().getAttribute('aria-label')).toBe('停止执行');

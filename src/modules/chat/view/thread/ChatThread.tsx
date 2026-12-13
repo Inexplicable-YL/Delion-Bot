@@ -1,3 +1,4 @@
+import { useChatDisplay } from '../display-settings';
 import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -147,6 +148,7 @@ function UserMessage({
   onEdit: (text: string, tokens?: ChatTokenPosition[]) => void;
   editable: boolean;
 }) {
+  const plainText = useChatDisplay((state) => state.plainText);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(message.content);
   const [draftTokens, setDraftTokens] = useState(message.tokens ?? []);
@@ -235,6 +237,7 @@ function UserMessage({
       {message.content ? (
         <UserBubble>
           <ChatMarkdown
+            plainText={plainText}
             tokens={message.tokens}
             className="[&_code]:bg-transparent [&_code]:px-0 [&_pre]:bg-transparent [&_[data-streamdown=code-block]]:bg-transparent [&_[data-streamdown=code-block-header]]:bg-transparent"
             mode="static"

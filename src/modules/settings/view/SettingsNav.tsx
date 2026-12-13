@@ -1,10 +1,7 @@
 import { useState } from 'react';
 import {
-  ChatBubbleLeftRightIcon,
-  ChartBarIcon,
   AdjustmentsHorizontalIcon as SlidersHorizontal,
   ArchiveBoxIcon as Archive,
-  BellIcon as Bell,
   CircleStackIcon as HardDrive,
   CloudIcon as Cloud,
   CommandLineIcon as Keyboard,
@@ -32,14 +29,11 @@ const sections: Array<{ id: SettingsSectionId; group: string; icon: OutlineIcon 
   { id: 'appearance', group: '偏好', icon: Palette },
   { id: 'shortcuts', group: '偏好', icon: Keyboard },
   { id: 'commands', group: '偏好', icon: BookOpenIcon },
-  { id: 'notifications', group: '偏好', icon: Bell },
-  { id: 'statusLine', group: '偏好', icon: ChartBarIcon },
   { id: 'capabilities', group: '插件', icon: Blocks },
   { id: 'skills', group: '插件', icon: Puzzle },
   { id: 'providers', group: '管理', icon: Bot },
   { id: 'storage', group: '管理', icon: HardDrive },
   { id: 'remotes', group: '管理', icon: Cloud },
-  { id: 'conversation', group: '编码', icon: ChatBubbleLeftRightIcon },
   { id: 'workspace', group: '编码', icon: LayoutGrid },
   { id: 'archived', group: '归档', icon: Archive },
   { id: 'about', group: '其他', icon: Info },
@@ -59,7 +53,7 @@ const sectionGroups = sections.reduce<Array<{ title: string; items: typeof secti
 
 type SettingsNavProps = {
   value: SettingsSectionId;
-  onSectionChange: (section: SettingsSectionId) => void;
+  onSectionChange: (section: SettingsSectionId, query: string) => void;
 };
 
 export function SettingsNav({ value, onSectionChange }: SettingsNavProps) {
@@ -86,7 +80,7 @@ export function SettingsNav({ value, onSectionChange }: SettingsNavProps) {
             setQuery('');
           }
           if (event.key === 'Enter' && !event.nativeEvent.isComposing && groups[0]?.items[0])
-            onSectionChange(groups[0].items[0].id);
+            onSectionChange(groups[0].items[0].id, query);
         }}
       />
       <nav
@@ -117,7 +111,7 @@ export function SettingsNav({ value, onSectionChange }: SettingsNavProps) {
                     active ? 'bg-selected text-ink' : 'text-ink-2 hover:bg-hover hover:text-ink',
                   )}
                   key={id}
-                  onClick={() => onSectionChange(id)}
+                  onClick={() => onSectionChange(id, query)}
                   type="button"
                 >
                   <Icon

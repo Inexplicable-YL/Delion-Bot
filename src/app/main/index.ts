@@ -253,7 +253,7 @@ async function createWindow(): Promise<void> {
   window.on('close', (event) => {
     if (quitting) return;
     event.preventDefault();
-    if (tray) window.hide();
+    if (tray || smokeTest) window.hide();
     else window.minimize();
   });
   const openLink = (url: string) => {

@@ -1,3 +1,4 @@
+import { composerLinks } from '../composer/composer-links';
 import 'katex/dist/katex.min.css';
 
 import { createContext, use, type ComponentProps, type ReactElement, type ReactNode } from 'react';
@@ -481,7 +482,33 @@ const referenceComponents = {
 const markdownStyles =
   '[&_[data-streamdown=link]:has(>[data-web-link])]:no-underline [&_p]:my-2 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0 [&_li]:my-1 [&_h1]:mt-4 [&_h1]:mb-2 [&_h1]:text-ui-title-3 [&_h1]:font-semibold [&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-ui-headline [&_h3]:mt-3 [&_h3]:mb-1 [&_h3]:text-ui-headline [&_blockquote]:border-l-2 [&_blockquote]:border-line [&_blockquote]:pl-3 [&_blockquote]:text-ink-2 [&_th]:border [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:px-2 [&_td]:py-1 [&_code]:rounded [&_code]:bg-code [&_code]:px-1 [&_code]:py-0.5 [&_:not(pre)>code]:text-ui-callout [&_pre]:my-2 [&_pre]:rounded-control [&_pre]:bg-code [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden [&_[data-streamdown=code-block]]:gap-0 [&_[data-streamdown=code-block]]:rounded-card [&_[data-streamdown=code-block]]:border-0 [&_[data-streamdown=code-block]]:bg-code [&_[data-streamdown=code-block]]:p-0 [&_[data-streamdown=code-block-header]]:sticky [&_[data-streamdown=code-block-header]]:top-0 [&_[data-streamdown=code-block-header]]:z-10 [&_[data-streamdown=code-block-header]]:justify-start [&_[data-streamdown=code-block-header]]:rounded-t-card [&_[data-streamdown=code-block-header]]:bg-code [&_[data-streamdown=code-block-header]]:px-2 [&_[data-streamdown=code-block]>div:nth-child(2)]:-mt-8 [&_[data-streamdown=code-block]>div:nth-child(2)]:pr-3 [&_[data-streamdown=code-block]>div:nth-child(2)]:top-0 [&_[data-streamdown=code-block-body]]:rounded-none [&_[data-streamdown=code-block-body]]:border-none [&_[data-streamdown=code-block-body]]:bg-transparent [&_[data-streamdown=code-block-body]]:p-0 [&_[data-streamdown=code-block-body]_pre]:my-0 [&_[data-streamdown=code-block-body]_pre]:rounded-none [&_[data-streamdown=code-block-body]_pre]:rounded-b-card [&_[data-streamdown=code-block-actions]]:opacity-0 [&_[data-streamdown=code-block-actions]]:transition-opacity [&_[data-streamdown=code-block]:focus-within_[data-streamdown=code-block-actions]]:opacity-100 [&_[data-streamdown=code-block]:hover_[data-streamdown=code-block-actions]]:opacity-100 [&_div[data-streamdown=code-block-actions]]:border-0 [&_div[data-streamdown=code-block-actions]]:bg-transparent [&_div[data-streamdown=code-block-actions]]:p-0 [&_div[data-streamdown=code-block-actions]_button[data-streamdown=code-block-copy-button]]:rounded-control [&_div[data-streamdown=code-block-actions]_button[data-streamdown=code-block-copy-button]_svg]:size-3.5 [&_div[data-streamdown=code-block-actions]_button[data-streamdown=code-block-copy-button]:hover]:bg-hover-strong [&_[data-streamdown=unordered-list]]:list-outside [&_[data-streamdown=unordered-list]]:pl-5 [&_[data-streamdown=ordered-list]]:list-outside [&_[data-streamdown=ordered-list]]:pl-5 [&_[data-streamdown=code-block-header]_span:empty::after]:content-["txt"]';
 
+function remarkPlainText(source: string) {
+  return (tree: MarkdownNode) => {
+    const children: MarkdownNode[] = [];
+    let offset = 0;
+    const text = (end: number) => {
+      if (offset < end)
+        children.push({
+          type: 'text',
+          value: source.slice(offset, end),
+          position: { start: { offset }, end: { offset: end } },
+        });
+    };
+    for (const link of composerLinks(source, [])) {
+      text(link.from);
+      children.push({
+        type: 'link',
+        url: link.url,
+        children: [{ type: 'text', value: link.text }],
+      });
+      offset = link.to;
+    }
+    text(source.length);
+    tree.children = [{ type: 'paragraph', children }];
+  };
+}
 export function ChatMarkdown({
+  plainText = false,
   children,
   className,
   mode = 'static',
@@ -490,6 +517,7 @@ export function ChatMarkdown({
   tokens,
   ...props
 }: ComponentProps<typeof Streamdown> & {
+  plainText?: boolean;
   replyImages?: boolean;
   references?: MarkdownReferences;
   tokens?: readonly ChatTokenPosition[];
@@ -499,6 +527,7 @@ export function ChatMarkdown({
   const reply = useReplyImageContext();
   const images = replyImages && reply !== null;
   const remarkPlugins: NonNullable<ComponentProps<typeof Streamdown>['remarkPlugins']> = [];
+  if (plainText) remarkPlugins.push([remarkPlainText, children ?? '']);
   if (tokens?.length) remarkPlugins.push([remarkPromptTokens, { source: children ?? '', tokens }]);
   if (images) remarkPlugins.push(() => markReplyImages);
   remarkPlugins.push([
@@ -520,7 +549,7 @@ export function ChatMarkdown({
       <TokenContext value={tokens ?? []}>
         <Streamdown
           allowedTags={allowedTags}
-          className={cn(markdownStyles, className)}
+          className={cn(markdownStyles, plainText && 'whitespace-pre-wrap', className)}
           codeBlockMaxHeight={0}
           components={components}
           controls={chatControls}

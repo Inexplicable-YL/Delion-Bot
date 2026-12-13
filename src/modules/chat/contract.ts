@@ -9,26 +9,6 @@ import {
 } from '../../core/protocol/agent';
 import { defineContract } from '../../core/protocol/contract';
 
-export const statusLineLabels = {
-  directory: '工作目录',
-  title: '会话标题',
-  permission: '权限模式',
-  model: '模型',
-  effort: '推理强度',
-  context: '上下文容量',
-  remaining: '剩余上下文',
-  cache: '缓存命中率',
-  speed: '生成速度',
-  latency: '首字延迟',
-  tasks: '后台任务数',
-  goal: '目标轮数',
-};
-export type StatusLineItem = keyof typeof statusLineLabels;
-export const statusLineItems = Object.keys(statusLineLabels) as StatusLineItem[];
-export const statusLineSchema = z
-  .array(z.enum(statusLineItems))
-  .refine((items) => new Set(items).size === items.length);
-
 const sessionId = z.uuid();
 const sessionFile = z.object({ sessionId, path: z.string().min(1).max(32_767) });
 const projectId = z.uuid();
@@ -199,8 +179,6 @@ const procedures = {
     input: z.custom<{ id?: string; name: string; prompt: string }>(),
     output: z.custom<ChatCommandView>(),
   },
-  statusLine: { input: z.undefined(), output: statusLineSchema },
-  setStatusLine: { input: statusLineSchema, output: statusLineSchema },
   deleteCommand: { input: z.uuid(), output: z.void() },
   locateFile: { input: sessionFile, output: z.string() },
   referenceFilePath: { input: sessionFile, output: z.string() },

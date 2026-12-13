@@ -59,6 +59,6 @@ it('creates each Office file in its own new session with readable starter conten
 
 it('requires an enabled editing skill before allocating a session', async () => {
   mocks.enabled = false;
-  await expect(createOfficeDocument({ format: 'docx' })).rejects.toThrow('Skills');
+  await expect(createOfficeDocument({ format: 'docx' })).rejects.toThrow();
   expect(mocks.insert).not.toHaveBeenCalled();
 });

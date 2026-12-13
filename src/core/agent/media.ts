@@ -24,7 +24,7 @@ const attachments = new Map<string, { name: string } & ({ bytes: Buffer } | { pa
 
 function assertDocumentSkill(): void {
   if (readDisabledSkills().has(readyDocumentReader().skill))
-    throw new Error('请先在设置 › Skills 启用文档读取');
+    throw new Error('请先在设置 › 技能 启用文档读取');
 }
 
 function mediaDir(): string {

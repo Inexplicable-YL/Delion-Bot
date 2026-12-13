@@ -1,3 +1,4 @@
+import { useChatDisplay } from '../display-settings';
 import {
   CommandLineIcon,
   DocumentMagnifyingGlassIcon,
@@ -390,6 +391,7 @@ function ReplyTraceSection({
   startedAt?: number;
   renderReply: (text: string, key: number) => ReactNode;
 }) {
+  const expandTrace = useChatDisplay((state) => state.expandTrace);
   const [mountedAt] = useState(Date.now);
   const lastIndex = blocks.length - 1;
   const current = live ? blocks[lastIndex]?.part : undefined;
@@ -434,6 +436,7 @@ function ReplyTraceSection({
       : '已思考';
   return (
     <Trace
+      defaultExpanded={expandTrace}
       blocks={blocks.map((block, index) => ({
         key: block.key,
         node: renderBlock(block, index),

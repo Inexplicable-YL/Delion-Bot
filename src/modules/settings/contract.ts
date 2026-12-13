@@ -28,11 +28,8 @@ export type SettingsSectionId =
   | 'general'
   | 'appearance'
   | 'shortcuts'
-  | 'notifications'
   | 'storage'
   | 'providers'
-  | 'conversation'
-  | 'statusLine'
   | 'capabilities'
   | 'commands'
   | 'skills'
@@ -47,11 +44,8 @@ export const settingsSectionLabels: Record<SettingsSectionId, string> = {
   general: '通用',
   appearance: '外观',
   shortcuts: '快捷键',
-  notifications: '通知',
   storage: '存储空间',
   providers: '模型服务',
-  conversation: '对话与运行',
-  statusLine: '对话状态栏',
   capabilities: '内置能力',
   commands: '个性化',
   skills: '技能',

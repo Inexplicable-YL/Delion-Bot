@@ -1,5 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ConversationSection } from './agent/ConversationSection';
+import { SystemNotifications } from './SystemNotifications';
+import type { SessionPreferences } from '../../../core/protocol/session-preferences';
 import { useEditorSettings } from '../../document/view';
 import { useWorkspaceStore, workspaceClient } from '../../workspace/view';
 import { Button } from '../../../ui/Button';
@@ -34,9 +37,8 @@ export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
     onSuccess: (next) => queryClient.setQueryData(['settings', 'desktop'], next),
     onError: fail,
   });
-  const progress = useMutation({
-    mutationFn: (notifyProgress: boolean) =>
-      settingsClient.setSessionPreferences({ notifyProgress }),
+  const updateSession = useMutation({
+    mutationFn: (patch: Partial<SessionPreferences>) => settingsClient.setSessionPreferences(patch),
     onSuccess: (next) => queryClient.setQueryData(['settings', 'sessionPreferences'], next),
     onError: fail,
   });
@@ -101,7 +103,7 @@ export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
             'notifications',
             '桌面通知',
             <>
-              在后台收到任务、审批和待回答提醒。任务完成与失败提醒可在「通知」中分别设置。
+              在后台收到任务、审批和待回答提醒。关闭后通知中心仍会收集消息。
               {['win32', 'darwin'].includes(window.delionBot?.platform ?? '') && (
                 <Button
                   size="sm"
@@ -113,6 +115,7 @@ export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
               )}
             </>,
           )}
+          {desktop.data?.notifications && <SystemNotifications />}
           {desktop.data?.notifications && (
             <SettingRow
               nested
@@ -123,8 +126,8 @@ export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
               <Switch
                 label="子 Agent 和后台任务进度通知"
                 checked={session.data?.notifyProgress ?? false}
-                disabled={!session.data || progress.isPending}
-                onChange={(next) => progress.mutate(next)}
+                disabled={!session.data || updateSession.isPending}
+                onChange={(next) => updateSession.mutate({ notifyProgress: next })}
               />
             </SettingRow>
           )}
@@ -154,7 +157,7 @@ export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
           )}
         </SettingsGroup>
       </div>
-      <SettingsGroup title="文件">
+      <SettingsGroup title="文件" settingId="files">
         <SettingRow
           settingId="new-file-tabs"
           title="在新标签页打开文件"
@@ -178,6 +181,13 @@ export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
           />
         </SettingRow>
       </SettingsGroup>
+      {session.data && (
+        <ConversationSection
+          data={session.data}
+          save={updateSession.mutate}
+          isPending={updateSession.isPending}
+        />
+      )}
       {navEntries}
       <UpdateControl />
     </div>

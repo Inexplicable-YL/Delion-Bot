@@ -37,6 +37,15 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+it('纯文本显示保留 Markdown 标记和换行，普通网址可以打开', async () => {
+  const text = '**原文**\n# 标题\nhttps://example.org/docs';
+  await act(async () => root.render(<ChatMarkdown plainText>{text}</ChatMarkdown>));
+  expect(host.textContent).toContain('**原文**\n# 标题');
+  expect(host.querySelector('[data-streamdown=link]')?.textContent).toBe(
+    'https://example.org/docs',
+  );
+});
+
 it('static 模式保留未闭合尖括号之后的正文', async () => {
   await act(async () => {
     root.render(<ChatMarkdown>{'n<m 后面的内容'}</ChatMarkdown>);

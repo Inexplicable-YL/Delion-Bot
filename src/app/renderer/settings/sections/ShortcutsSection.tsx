@@ -17,6 +17,7 @@ import { SettingsGroup } from '../../../../ui/SettingsGroup';
 import { SettingRow } from '../../../../ui/SettingRow';
 import { SegmentedControl } from '../../../../ui/SegmentedControl';
 import {
+  alternateShortcut,
   defaultSendShortcuts,
   otherSendKey,
   useSendShortcuts,
@@ -34,7 +35,7 @@ function acceleratorText(accelerator: string | null, family?: 'digit'): string {
 
 export function ShortcutsSection() {
   const bindings = useShortcuts((state) => state.bindings);
-  const { queueKey } = useSendShortcuts();
+  const { queueKey, sendKey } = useSendShortcuts();
   const [recording, setRecording] = useState<ShortcutActionId | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -151,9 +152,13 @@ export function ShortcutsSection() {
       )}
       <SettingsGroup title="会话运行中">
         {(['Enter', 'Ctrl+Enter'] as const).map((key) => (
-          <SettingRow key={key} title={key} settingId={`shortcut-send-${key}`}>
+          <SettingRow
+            key={key}
+            title={key === 'Enter' ? sendKey : alternateShortcut(sendKey)}
+            settingId={`shortcut-send-${key}`}
+          >
             <SegmentedControl
-              aria-label={`${key} 发送方式`}
+              aria-label={`${key === 'Enter' ? sendKey : alternateShortcut(sendKey)} 发送方式`}
               options={['insert', 'queue'] as const}
               labels={{ insert: '插入', queue: '排队' }}
               value={queueKey === key ? 'queue' : 'insert'}

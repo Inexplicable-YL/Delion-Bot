@@ -1,3 +1,4 @@
+import { useChatDisplay } from '../display-settings';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -82,7 +83,12 @@ import {
 } from '../../../../core/protocol/chat-input';
 import type { ChatReference } from '../tab/use-chat';
 import type { ChatDraftComment } from './drafts';
-import { useSendShortcuts, type SendMode, type SendShortcut } from './send-shortcuts';
+import {
+  alternateShortcut,
+  useSendShortcuts,
+  type SendMode,
+  type SendShortcut,
+} from './send-shortcuts';
 import { ComposerEditor, type ComposerEditorHandle } from './ComposerEditor';
 import { ImageViewer } from '../reply/ReplyImageViewer';
 import { chatMediaUrl } from '../reply/reply-images';
@@ -728,7 +734,8 @@ export function ChatComposer({
     attachments.length > 0 ||
     loading.length > 0 ||
     comments.length > 0;
-  const { queueKey } = useSendShortcuts();
+  const { queueKey, sendKey } = useSendShortcuts();
+  const showContext = useChatDisplay((state) => state.showContext);
 
   const command = sidechat ? null : parseSessionCommand(value);
   const sendsWithoutModel =
@@ -1008,7 +1015,7 @@ export function ChatComposer({
             <Button
               aria-label={alternateLabel}
               data-slot="composer-alternate"
-              title={`${alternateLabel} (Ctrl+Enter)`}
+              title={`${alternateLabel} (${alternateShortcut(sendKey)})`}
               disabled={!sendable}
               variant="secondary"
               size={embedded ? 'icon' : 'icon-lg'}
@@ -1019,7 +1026,7 @@ export function ChatComposer({
           )}
           <PromptInputSubmit
             contextUsage={
-              configured && contextUsage
+              showContext && configured && contextUsage
                 ? { usage: contextUsage, cacheHitRate: cacheHitRateText(contextUsage) }
                 : undefined
             }
@@ -1031,8 +1038,8 @@ export function ChatComposer({
               modelUnavailable && !sendsWithoutModel
                 ? '这个会话的模型已停用，请先另选模型'
                 : runningInput
-                  ? `${primaryLabel} (Enter)`
-                  : '发送'
+                  ? `${primaryLabel} (${sendKey})`
+                  : `发送 (${sendKey})`
             }
             size={embedded ? 'icon' : 'icon-lg'}
             stoppable={stoppable}

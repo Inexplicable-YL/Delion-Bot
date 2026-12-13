@@ -41,7 +41,7 @@ export function readyDocumentReader(): DocumentReader {
   if (current?.dependency().status !== 'ready')
     throw new LocalizedError(
       'Install the document-reading components in Settings › Skills.',
-      '请先在设置 › Skills 安装文档读取组件',
+      '请先在设置 › 技能 安装文档读取组件',
     );
   return current;
 }

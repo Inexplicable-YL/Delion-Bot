@@ -43,7 +43,7 @@ import {
   registerPreviewHost,
   workspaceFilePath,
 } from '../workspace';
-import { chatContract, statusLineSchema } from './contract';
+import { chatContract } from './contract';
 import { removeUpload, sessionUploadPath, uploadAttachments } from './main/attachments';
 import { projectFileSessions } from './main/project-file-sessions';
 import {
@@ -111,24 +111,6 @@ export const chatModule = defineModule({
     registerPreviewHost('chat-media', chatMediaResponse);
   },
   ipc: implement(chatContract, {
-    statusLine: () => {
-      const row = hostPorts()
-        .database()
-        .prepare("SELECT value FROM workspace_settings WHERE key='status-line'")
-        .get() as { value: string } | undefined;
-      try {
-        return statusLineSchema.parse(JSON.parse(row?.value ?? '[]'));
-      } catch {
-        return [];
-      }
-    },
-    setStatusLine: (items) => {
-      hostPorts()
-        .database()
-        .prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('status-line', ?)")
-        .run(JSON.stringify(items));
-      return items;
-    },
     taskHistory: sessionTaskHistory,
     listSessions: ({ projectId, query }) => listSessions(projectId, query, true),
     sessionTitle: (id) => row(id).title,

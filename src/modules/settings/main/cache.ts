@@ -30,7 +30,9 @@ export async function storageUsage() {
         else if (cacheDirectoryNames.has(name)) await visit(path, 'cache');
         else if (path === join(root, 'pi', 'sessions')) await visit(path, 'sessions');
         else await visit(path, category);
-      } catch {}
+      } catch {
+        continue;
+      }
     }
   };
   await visit(root, 'other');

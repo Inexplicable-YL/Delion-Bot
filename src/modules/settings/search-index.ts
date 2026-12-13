@@ -1,5 +1,4 @@
 import { settingsSectionLabels, type SettingsSectionId } from './contract';
-import { statusLineLabels } from '../chat/contract';
 
 export interface SettingsSearchItem {
   id: string;
@@ -45,19 +44,19 @@ const settingsSearchItems: SettingsSearchItem[] = [
   },
   {
     id: 'notify-run-failed',
-    section: 'notifications',
+    section: 'general',
     title: '任务失败时提醒',
     keywords: ['通知', '任务', '失败', 'agent', '提醒', '错误'],
   },
   {
     id: 'notify-run-completed',
-    section: 'notifications',
+    section: 'general',
     title: '任务完成时提醒',
     keywords: ['通知', '任务', '完成', 'agent', '提醒'],
   },
   {
     id: 'snooze',
-    section: 'notifications',
+    section: 'general',
     title: '暂停通知',
     keywords: ['通知', '暂停', '免打扰', '静音', 'snooze'],
   },
@@ -129,9 +128,25 @@ const settingsSearchItems: SettingsSearchItem[] = [
   },
   {
     id: 'conversation',
-    section: 'conversation',
-    title: '对话与运行',
+    section: 'general',
+    title: '会话管理',
     keywords: [
+      '默认展开执行过程',
+      '上下文窗口',
+      '纯文本编辑器',
+      'Markdown',
+      'Agent 命令 Shell',
+      'PowerShell',
+      '发送快捷键',
+      '跟进消息行为',
+      '排队',
+      '立即发送',
+      'Enter',
+      '全局默认',
+      '目标模式',
+      '阻塞',
+      '跳过',
+      '原生删除',
       '默认模型',
       '新会话',
       '权限模式',
@@ -156,12 +171,6 @@ const settingsSearchItems: SettingsSearchItem[] = [
       'compact',
       'token',
     ],
-  },
-  {
-    id: 'status-line',
-    section: 'statusLine',
-    title: '对话状态栏',
-    keywords: [...Object.values(statusLineLabels), 'statusline', 'token', 'TTFT', 'cache'],
   },
   {
     id: 'capabilities',
@@ -234,15 +243,12 @@ const settingsSearchItems: SettingsSearchItem[] = [
 ];
 
 export const settingsSectionSummaries: Record<SettingsSectionId, string> = {
-  general: '应用、文件、导航入口与软件更新',
+  general: '应用、文件、会话管理、偏好设置、提问设置、文件删除、通知、导航与软件更新',
   appearance:
     '主题配色、壁纸、界面字体、代码字体、对话宽度、强调色、前景色、背景色、页面对比度、缩放与图标',
   shortcuts: '查看与修改快捷键',
-  notifications: '任务提醒',
   storage: '存储占用、对话记录、自动清理缓存、应用数据目录与本地备份',
   providers: 'AI 模型与 API 提供商',
-  conversation: '会话默认值、上下文压缩、重试与后台任务',
-  statusLine: '选择并排列输入框下方的会话信息',
   capabilities: '内置 Agent 能力开关',
   commands: '全局指令、关于你、记忆与快捷指令',
   skills: '工作目录中的技能',
