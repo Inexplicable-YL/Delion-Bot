@@ -1,7 +1,20 @@
 import { z } from 'zod';
 
+const modelChoice = z
+  .object({ providerId: z.string().min(1), model: z.string().min(1) })
+  .nullable();
+
+export const personalizationSchema = z.object({
+  about: z.string().trim().max(2000),
+  useMemory: z.boolean(),
+  autoMemory: z.boolean(),
+  memoryModel: modelChoice,
+  summary: z.string().trim().max(2000),
+});
+export type Personalization = z.infer<typeof personalizationSchema>;
+
 export const sessionPreferencesSchema = z.object({
-  defaultModel: z.object({ providerId: z.string().min(1), model: z.string().min(1) }).nullable(),
+  defaultModel: modelChoice,
   permission: z.enum(['plan', 'approval', 'auto-approval']),
   generateTitle: z.boolean(),
   goalRounds: z.int().min(1).max(256),

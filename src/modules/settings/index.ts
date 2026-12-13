@@ -1,7 +1,12 @@
 import { BrowserWindow, session, shell, type WebContents } from 'electron';
 import { EventEmitter } from 'node:events';
 import { defineModule } from '../../app/module';
-import { getAgentInstruction, setAgentInstruction } from '../../core/agent/instruction';
+import {
+  getAgentInstruction,
+  setAgentInstruction,
+  personalization,
+  savePersonalization,
+} from '../../core/agent/instruction';
 import { sessionPreferences } from '../../core/agent/session/store';
 import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
@@ -50,6 +55,8 @@ export const settingsModule = defineModule({
         .catch((error: unknown) => console.error('清理网络缓存失败', error));
   },
   ipc: implement(settingsContract, {
+    personalization,
+    setPersonalization: savePersonalization,
     appearance: () => {
       try {
         return appearanceSchema.parse(JSON.parse(readSetting('appearance') ?? '{}'));

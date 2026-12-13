@@ -7,7 +7,7 @@ import { availableCommands, executeDomainCommand } from '../capabilities/command
 import { ASK_USER_PROMPT } from '../capabilities/ask-user';
 import { commandPrompt, type Command } from '../capabilities/commands';
 import { CONTEXT_FILE_NAMES, globalContextFiles } from '../capabilities/context-files';
-import { getAgentInstruction, getProjectChatContext } from './instruction';
+import { getAgentInstruction, getProjectChatContext, personalContext } from './instruction';
 import { effectiveDisabledSkills, listGlobalSkills } from '../capabilities/skills';
 import { loadPi, type OpenSessionInput } from './pi';
 import { mcpToolDefinitions } from '../capabilities/mcp';
@@ -183,6 +183,7 @@ export function agentEnvironment() {
       };
       const customTools = await loadTools(mode);
       return {
+        personalContext,
         appendSystemPrompt: [
           agentPrompt(meta.parent_id !== null),
           projectId === null

@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
-import { sessionPreferencesSchema } from '../../core/protocol/session-preferences';
+import {
+  personalizationSchema,
+  sessionPreferencesSchema,
+} from '../../core/protocol/session-preferences';
 import { isAccelerator, isShortcutActionId, type KeybindingOverrides } from './keybindings';
 
 export * from './keybindings';
@@ -105,6 +108,8 @@ export const keybindingOverridesSchema = z.record(
 );
 
 export const settingsContract = defineContract('settings', {
+  personalization: { input: z.undefined(), output: personalizationSchema },
+  setPersonalization: { input: personalizationSchema.partial(), output: personalizationSchema },
   appearance: { input: z.undefined(), output: appearanceSchema },
   setAppearance: { input: appearanceSchema, output: appearanceSchema },
   wallpaper: { input: z.undefined(), output: z.string().nullable() },

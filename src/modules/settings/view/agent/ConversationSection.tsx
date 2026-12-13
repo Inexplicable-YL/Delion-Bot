@@ -70,21 +70,24 @@ function NumberRow({
   );
 }
 
-export function ConversationSection() {
-  const client = useQueryClient();
-  const queryKey = ['settings', 'sessionPreferences'];
-  const { data, error } = useQuery({
-    queryKey,
-    queryFn: () => settingsClient.sessionPreferences(),
-  });
+export function ModelSetting({
+  title,
+  settingId,
+  fallback,
+  description,
+  value: choice,
+  disabled,
+  onChange,
+}: {
+  title: string;
+  settingId: string;
+  fallback: string;
+  description: string;
+  value: SessionPreferences['defaultModel'];
+  disabled: boolean;
+  onChange: (value: SessionPreferences['defaultModel']) => void;
+}) {
   const providers = useQuery({ queryKey: ['llm', 'providers'], queryFn: () => llmClient.list() });
-  const { mutate: save, isPending } = useMutation({
-    mutationFn: (patch: Partial<SessionPreferences>) => settingsClient.setSessionPreferences(patch),
-    onSuccess: (next) => client.setQueryData(queryKey, next),
-    onError: (cause) =>
-      showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) }),
-  });
-  if (!data) return <p role="status">{error ? errorMessage(error) : '正在读取设置…'}</p>;
   const models = (providers.data ?? [])
     .filter((provider) => provider.enabled)
     .flatMap((provider) =>
@@ -94,9 +97,64 @@ export function ConversationSection() {
       })),
     );
   const selected = models.findIndex(
-    ({ value }) =>
-      value.providerId === data.defaultModel?.providerId && value.model === data.defaultModel.model,
+    ({ value }) => value.providerId === choice?.providerId && value.model === choice.model,
   );
+
+  return (
+    <SettingRow
+      settingId={settingId}
+      title={title}
+      description={
+        providers.error
+          ? errorMessage(providers.error)
+          : choice && selected < 0
+            ? choice.model +
+              (settingId === 'default-model'
+                ? ' 暂不可用，将跟随最近使用的模型。'
+                : ' 暂不可用，请重新选择。')
+            : description
+      }
+    >
+      <Select
+        disabled={disabled || !providers.data}
+        value={choice && selected < 0 ? 'missing' : String(selected)}
+        onValueChange={(index) => onChange(models[Number(index)]?.value ?? null)}
+      >
+        <SelectTrigger aria-label={title} className="max-w-52">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="-1">{fallback}</SelectItem>
+          {choice && selected < 0 && (
+            <SelectItem value="missing" disabled>
+              {choice.model}
+            </SelectItem>
+          )}
+          {models.map(({ label, value }, i) => (
+            <SelectItem key={value.providerId + value.model} value={String(i)}>
+              {label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </SettingRow>
+  );
+}
+
+export function ConversationSection() {
+  const client = useQueryClient();
+  const queryKey = ['settings', 'sessionPreferences'];
+  const { data, error } = useQuery({
+    queryKey,
+    queryFn: () => settingsClient.sessionPreferences(),
+  });
+  const { mutate: save, isPending } = useMutation({
+    mutationFn: (patch: Partial<SessionPreferences>) => settingsClient.setSessionPreferences(patch),
+    onSuccess: (next) => client.setQueryData(queryKey, next),
+    onError: (cause) =>
+      showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) }),
+  });
+  if (!data) return <p role="status">{error ? errorMessage(error) : '正在读取设置…'}</p>;
   const number = (name: NumberKey, title: string, description: string) => (
     <NumberRow name={name} title={title} description={description} value={data[name]} save={save} />
   );
@@ -118,40 +176,15 @@ export function ConversationSection() {
     <div className="grid gap-10">
       <SectionHeader title="对话与运行" />
       <SettingsGroup title="新会话">
-        <SettingRow
-          settingId="default-model"
+        <ModelSetting
           title="默认模型"
-          description={
-            providers.error
-              ? errorMessage(providers.error)
-              : data.defaultModel && selected < 0
-                ? data.defaultModel.model + ' 暂不可用，将跟随最近使用的模型。'
-                : '已选择模型的会话保留原设置。'
-          }
-        >
-          <Select
-            disabled={isPending || !providers.data}
-            value={data.defaultModel && selected < 0 ? 'missing' : String(selected)}
-            onValueChange={(index) => save({ defaultModel: models[Number(index)]?.value ?? null })}
-          >
-            <SelectTrigger aria-label="默认模型" className="max-w-52">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="-1">跟随最近使用</SelectItem>
-              {data.defaultModel && selected < 0 && (
-                <SelectItem value="missing" disabled>
-                  {data.defaultModel.model}
-                </SelectItem>
-              )}
-              {models.map(({ label, value }, i) => (
-                <SelectItem key={value.providerId + value.model} value={String(i)}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </SettingRow>
+          settingId="default-model"
+          fallback="跟随最近使用"
+          description="已选择模型的会话保留原设置。"
+          value={data.defaultModel}
+          disabled={isPending}
+          onChange={(defaultModel) => save({ defaultModel })}
+        />
         <SettingRow
           settingId="default-permission"
           title="默认权限"

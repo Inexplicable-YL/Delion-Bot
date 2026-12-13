@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CommandLineIcon as Terminal,
   PencilIcon as Pencil,
@@ -19,6 +19,65 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../../../
 import { Field } from '../../../../ui/Field';
 import { errorMessage } from '../../../../core/protocol/contract';
 
+import type { Personalization } from '../../../../core/protocol/session-preferences';
+import { Switch } from '../../../../ui/Switch';
+import { SettingRow } from '../../../../ui/SettingRow';
+import { ModelSetting } from './ConversationSection';
+
+function SavedText({
+  title,
+  description,
+  placeholder,
+  value,
+  onSave,
+}: {
+  title: string;
+  description: string;
+  placeholder: string;
+  value: string | undefined;
+  onSave: (next: string) => Promise<void>;
+}) {
+  const [edited, setEdited] = useState<string | null>(null);
+  const draft = edited ?? value ?? '';
+  const save = useMutation({
+    mutationFn: onSave,
+    onSuccess: () => {
+      setEdited(null);
+      showToast({ variant: 'success', title: '已保存' });
+    },
+    onError: (cause) =>
+      showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) }),
+  });
+  return (
+    <div className="grid gap-2">
+      <SettingsGroupLabel
+        title={title}
+        description={description}
+        action={
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={value === undefined || save.isPending || draft === value}
+            onClick={() => save.mutate(draft)}
+          >
+            {save.isPending ? '保存中…' : '保存'}
+          </Button>
+        }
+      />
+      <textarea
+        aria-label={title}
+        className="min-h-28 rounded-card bg-field px-4 py-3 text-ui-body text-ink outline-none placeholder:text-ink-2 focus-visible:shadow-focus"
+        disabled={value === undefined || save.isPending}
+        maxLength={2000}
+        onChange={(event) => setEdited(event.target.value)}
+        placeholder={placeholder}
+        rows={5}
+        value={draft}
+      />
+    </div>
+  );
+}
+
 type EditState = { mode: 'create' } | { mode: 'edit'; command: ChatCommandView } | null;
 
 export function CommandsSection() {
@@ -36,29 +95,25 @@ export function CommandsSection() {
     queryFn: () => settingsClient.instruction(),
     enabled: Boolean(window.delionBot),
   });
-  const instruction = instructionQuery.data;
-  const [edited, setEdited] = useState<string | null>(null);
-  const draft = edited ?? instruction ?? '';
-  const [instructionBusy, setInstructionBusy] = useState(false);
-
+  const key = ['settings', 'personalization'];
+  const profile = useQuery({
+    queryKey: key,
+    queryFn: () => settingsClient.personalization(),
+    enabled: Boolean(window.delionBot),
+  });
+  const [managing, setManaging] = useState(false);
+  const saveProfile = async (patch: Partial<Personalization>) => {
+    queryClient.setQueryData(key, await settingsClient.setPersonalization(patch));
+  };
+  const update = useMutation({
+    mutationFn: saveProfile,
+    onError: (cause) =>
+      showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) }),
+  });
   const refresh = () => {
     void queryClient
       .invalidateQueries({ queryKey: ['settings', 'commands'] })
       .then(() => setConfirmId(null));
-  };
-
-  const saveInstruction = async () => {
-    if (!window.delionBot || instructionBusy || instruction === undefined) return;
-    setInstructionBusy(true);
-    try {
-      const saved = await settingsClient.setInstruction(draft);
-      queryClient.setQueryData(['settings', 'instruction'], saved);
-      setEdited(null);
-      showToast({ variant: 'success', title: '已保存' });
-    } catch (cause) {
-      showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) });
-    }
-    setInstructionBusy(false);
   };
 
   const remove = async (id: string) => {
@@ -80,36 +135,96 @@ export function CommandsSection() {
         <p className="text-ui-body text-ink-2">指令配置仅在桌面端可用。</p>
       ) : (
         <>
-          <div className="grid gap-2" data-setting-id="instruction">
-            <SettingsGroupLabel
-              description="随每次对话发送给模型，留空则不发送。"
+          <div data-setting-id="instruction">
+            <SavedText
               title="全局指令"
-            />
-            <textarea
-              aria-label="全局指令"
-              className="min-h-24 rounded-control bg-field px-2.5 py-1.5 text-ui-body text-ink shadow-hairline outline-none transition-[background-color,box-shadow] duration-base placeholder:text-ink-2 focus-visible:bg-surface focus-visible:shadow-focus"
-              disabled={instruction === undefined || instructionBusy}
-              maxLength={2000}
-              onChange={(event) => {
-                setEdited(event.target.value);
+              description="随每次对话发送给模型，留空则不发送。"
+              placeholder="例如，回答先给结论再给依据，涉及日期时使用北京时间。"
+              value={instructionQuery.data}
+              onSave={async (next) => {
+                queryClient.setQueryData(
+                  ['settings', 'instruction'],
+                  await settingsClient.setInstruction(next),
+                );
               }}
-              placeholder="例如：回答先给结论再给依据，尽量简洁；涉及日期时使用北京时间。"
-              rows={4}
-              value={draft}
             />
-            <div className="flex items-center justify-end gap-2">
-              <Button
-                disabled={instruction === undefined || instructionBusy || draft === instruction}
-                onClick={() => void saveInstruction()}
-                size="sm"
-              >
-                {instructionBusy ? '保存中…' : '保存'}
-              </Button>
-            </div>
             {instructionQuery.error && (
               <ErrorText>{errorMessage(instructionQuery.error)}</ErrorText>
             )}
           </div>
+          <SavedText
+            title="关于你"
+            description="作为背景信息随对话发送给模型，独立于下方的记忆开关。"
+            placeholder="告诉 Agent 你的背景和长期偏好…"
+            value={profile.data?.about}
+            onSave={(about) => saveProfile({ about })}
+          />
+          {profile.error && <ErrorText>{errorMessage(profile.error)}</ErrorText>}
+          {profile.data && (
+            <SettingsGroup title="记忆">
+              <SettingRow
+                settingId="use-memory"
+                title="使用记忆"
+                description="在回答时向会话模型提供已整理的记忆摘要。"
+              >
+                <Switch
+                  label="使用记忆"
+                  checked={profile.data.useMemory}
+                  disabled={update.isPending}
+                  onChange={(useMemory) => update.mutate({ useMemory })}
+                />
+              </SettingRow>
+              <SettingRow
+                settingId="auto-memory"
+                title="自动整理记忆"
+                description="成功回复后，将你发的消息正文和已有摘要交给记忆模型，提取长期偏好。每次会额外调用模型，可能产生费用。"
+              >
+                <Switch
+                  label="自动整理记忆"
+                  checked={profile.data.autoMemory}
+                  disabled={update.isPending}
+                  onChange={(autoMemory) => update.mutate({ autoMemory })}
+                />
+              </SettingRow>
+              <ModelSetting
+                title="记忆模型"
+                settingId="memory-model"
+                fallback="跟随默认模型"
+                description="从下一次整理开始使用，已有记忆会保留。"
+                value={profile.data.memoryModel}
+                disabled={update.isPending}
+                onChange={(memoryModel) => update.mutate({ memoryModel })}
+              />
+              <SettingRow
+                settingId="memory-summary"
+                title="记忆摘要"
+                description="查看、修改或清空保存在此设备上的长期记忆。"
+              >
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-expanded={managing}
+                  onClick={() => {
+                    if (!managing) void profile.refetch();
+                    setManaging(!managing);
+                  }}
+                >
+                  {managing ? '收起' : '管理'}
+                </Button>
+              </SettingRow>
+              {managing && (
+                <div className="py-3">
+                  <SavedText
+                    title="编辑摘要"
+                    description="清空内容并保存即可删除摘要。"
+                    placeholder="还没有记忆，可在此手动填写。"
+                    value={profile.data.summary}
+                    onSave={(summary) => saveProfile({ summary })}
+                  />
+                </div>
+              )}
+            </SettingsGroup>
+          )}
           <div className="grid gap-2">
             <SettingsGroup
               action={

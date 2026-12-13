@@ -23,7 +23,9 @@ import * as projectHistory from '../project-capture';
 import { foreignChatPath } from '../chat-paths';
 import { agentEnvironment } from '../environment';
 import { chatAttachmentView, releaseChatAttachments } from '../media';
-import { openPiSession } from '../pi';
+import { openPiSession, summarizePreferences } from '../pi';
+import { personalization, savePersonalization } from '../instruction';
+import { usableLlmProviders } from '../providers';
 import { taskTool, type SubagentResult } from '../subagent';
 import {
   stopAllTasks,
@@ -70,6 +72,7 @@ import { permissionGates } from '../sandbox/permission-gates';
 import { gatedTools } from '../sandbox/approve-tool';
 import {
   isRemoteSession,
+  defaultModelChoice,
   readPermissionMode,
   readySelection,
   sessionPreferences,
@@ -729,7 +732,7 @@ export async function askSession(
   }
   const restoreMode = delivery?.mode ? readPermissionMode(id) : null;
   if (delivery?.mode) writePermissionMode(id, delivery.mode);
-  await runTurn(id, entry, turnId, input.attachments, async () => {
+  const status = await runTurn(id, entry, turnId, input.attachments, async () => {
     delivery?.signal.throwIfAborted();
     let receiptError: unknown;
     const unsubscribe =
@@ -757,7 +760,33 @@ export async function askSession(
   }).finally(() => {
     if (restoreMode) writePermissionMode(id, restoreMode);
   });
+  if (status === 'completed' && !delivery && userText) {
+    void updateMemory(userText).catch(() => console.error('整理记忆失败'));
+  }
   return snapshot(id);
+}
+
+async function updateMemory(message: string) {
+  const prefs = personalization();
+  if (!prefs.autoMemory) return;
+  const choice = prefs.memoryModel;
+  const provider =
+    choice &&
+    usableLlmProviders().find(
+      (item) => item.id === choice.providerId && item.models.includes(choice.model),
+    );
+  const fallback = !choice && defaultModelChoice();
+  const selection =
+    choice && provider
+      ? { provider, model: choice.model, effort: null }
+      : fallback && fallback.kind === 'ready'
+        ? fallback.selection
+        : null;
+  if (!selection) return;
+  const summary = await summarizePreferences(selection, prefs.summary, message);
+  if (!summary) return;
+  const current = personalization();
+  if (current.autoMemory && current.summary === prefs.summary) savePersonalization({ summary });
 }
 
 type TurnStatus = 'completed' | 'failed' | 'stopped';
