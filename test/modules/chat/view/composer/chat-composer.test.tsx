@@ -28,6 +28,10 @@ import {
   ChatComposer,
   cacheHitRateText,
 } from '../../../../../src/modules/chat/view/composer/ChatComposer';
+import {
+  defaultSendShortcuts,
+  useSendShortcuts,
+} from '../../../../../src/modules/chat/view/composer/send-shortcuts';
 import type { ComposerEditor } from '../../../../../src/modules/chat/view/composer/ComposerEditor';
 import { ChatTabSourceProvider } from '../../../../../src/modules/chat/view/ChatSource';
 import type {
@@ -452,9 +456,20 @@ it('运行中可选择排队或插入，清空后变回停止，旁问运行中�
   await act(async () => root.render(<Harness busy onSend={onSend} contextUsage={usage()} />));
   expect(button().getAttribute('aria-label')).toBe('停止执行');
   typeText('顺便看一下 B');
-  host.querySelector<HTMLButtonElement>('button[aria-label="排队"]')!.click();
-  button().click();
+  const primary = button();
+  const alternate = host.querySelector<HTMLButtonElement>('button[aria-label="排队"]')!;
+  alternate.click();
+  primary.click();
   expect(onSend.mock.calls).toEqual([['queue'], ['insert']]);
+  onSend.mockClear();
+  try {
+    act(() => useSendShortcuts.setState({ queueKey: 'Enter' }));
+    primary.click();
+    alternate.click();
+    expect(onSend.mock.calls).toEqual([['queue'], ['insert']]);
+  } finally {
+    act(() => useSendShortcuts.setState(defaultSendShortcuts));
+  }
   typeText('');
   expect(button().getAttribute('aria-label')).toBe('停止执行');
 

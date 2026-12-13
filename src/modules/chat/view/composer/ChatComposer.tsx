@@ -16,6 +16,7 @@ import {
   GlobeAltIcon as Globe,
   LinkIcon,
   ListBulletIcon,
+  PaperAirplaneIcon,
   PaperClipIcon,
   PhotoIcon,
   PlusIcon,
@@ -81,7 +82,7 @@ import {
 } from '../../../../core/protocol/chat-input';
 import type { ChatReference } from '../tab/use-chat';
 import type { ChatDraftComment } from './drafts';
-import { otherSendKey, useSendShortcuts, type SendMode } from './send-shortcuts';
+import { useSendShortcuts, type SendMode, type SendShortcut } from './send-shortcuts';
 import { ComposerEditor, type ComposerEditorHandle } from './ComposerEditor';
 import { ImageViewer } from '../reply/ReplyImageViewer';
 import { chatMediaUrl } from '../reply/reply-images';
@@ -437,13 +438,15 @@ export function ChatComposer({
         '[data-slot="compact-settings-width"]',
       );
       const { paddingLeft, paddingRight, columnGap } = getComputedStyle(prompt);
-      const queueButton = toolbar.querySelector<HTMLElement>('[data-slot="composer-queue"]');
+      const alternateButton = toolbar.querySelector<HTMLElement>(
+        '[data-slot="composer-alternate"]',
+      );
       const toolbarGap = parseFloat(getComputedStyle(toolbar).columnGap);
       const controlsWidth = compactTrigger
         ? compactTrigger.offsetWidth +
           submit.offsetWidth +
           toolbarGap +
-          (queueButton ? queueButton.offsetWidth + toolbarGap : 0)
+          (alternateButton ? alternateButton.offsetWidth + toolbarGap : 0)
         : toolbar.offsetWidth -
           (modelName?.offsetWidth
             ? modelName.offsetWidth +
@@ -726,10 +729,6 @@ export function ChatComposer({
     loading.length > 0 ||
     comments.length > 0;
   const { queueKey } = useSendShortcuts();
-  const send = (mode: SendMode) => {
-    if (loading.length) setFileError('附件仍在添加，完成后再发送');
-    else onSend(mode);
-  };
 
   const command = sidechat ? null : parseSessionCommand(value);
   const sendsWithoutModel =
@@ -741,6 +740,12 @@ export function ChatComposer({
     (sendsWithoutModel || (configured && !modelUnavailable)) && !projectSwitching && canSend;
   const stoppable = busy && (sidechat || !canSend);
   const runningInput = busy && !sidechat && canSend && !command;
+  const send = (key: SendShortcut) => {
+    if (loading.length) setFileError('附件仍在添加，完成后再发送');
+    else onSend(runningInput && key === queueKey ? 'queue' : 'insert');
+  };
+  const primaryLabel = queueKey === 'Enter' ? '排队' : '插入';
+  const alternateLabel = queueKey === 'Enter' ? '插入' : '排队';
 
   const selectSearchEntry = async (id: string | null) => {
     if (!window.delionBot) return;
@@ -936,8 +941,7 @@ export function ChatComposer({
           onDropHandled={() => setDragging(false)}
           onFiles={(files) => void addFiles(files)}
           onSend={(key) => {
-            if (canSend && (sendsWithoutModel || !modelUnavailable))
-              send(runningInput && key === queueKey ? 'queue' : 'insert');
+            if (canSend && (sendsWithoutModel || !modelUnavailable)) send(key);
           }}
           placeholderText={sidechat ? '顺便问一句…' : '有什么可以帮你？'}
           referenceOptions={referenceOptions}
@@ -1002,15 +1006,15 @@ export function ChatComposer({
           )}
           {runningInput && (
             <Button
-              aria-label="排队"
-              data-slot="composer-queue"
-              title={`排队 (${queueKey})`}
+              aria-label={alternateLabel}
+              data-slot="composer-alternate"
+              title={`${alternateLabel} (Ctrl+Enter)`}
               disabled={!sendable}
               variant="secondary"
               size={embedded ? 'icon' : 'icon-lg'}
-              onClick={() => send('queue')}
+              onClick={() => send('Ctrl+Enter')}
             >
-              <QueueListIcon />
+              {queueKey === 'Enter' ? <PaperAirplaneIcon /> : <QueueListIcon />}
             </Button>
           )}
           <PromptInputSubmit
@@ -1019,15 +1023,15 @@ export function ChatComposer({
                 ? { usage: contextUsage, cacheHitRate: cacheHitRateText(contextUsage) }
                 : undefined
             }
-            onSend={() => send('insert')}
-            sendLabel={runningInput ? '插入' : '发送'}
+            onSend={() => send('Enter')}
+            sendLabel={runningInput ? primaryLabel : '发送'}
             onStop={onStop}
             sendable={sendable}
             sendTitle={
               modelUnavailable && !sendsWithoutModel
                 ? '这个会话的模型已停用，请先另选模型'
                 : runningInput
-                  ? `插入 (${otherSendKey(queueKey)})`
+                  ? `${primaryLabel} (Enter)`
                   : '发送'
             }
             size={embedded ? 'icon' : 'icon-lg'}

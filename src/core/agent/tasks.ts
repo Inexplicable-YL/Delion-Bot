@@ -117,20 +117,18 @@ export function trackTask(
           };
         const finishedAt = Date.now();
         Object.assign(entry, { status: outcome.status, outcome, finishedAt });
-        if (!entry.attached) {
-          try {
-            entry.parent.recordCompletion?.({
-              id: entry.id,
-              kind: entry.kind,
-              label: entry.label,
-              status: outcome.status,
-              startedAt: entry.startedAt,
-              finishedAt,
-              exitCode: outcome.exitCode,
-            });
-          } catch (error) {
-            console.error('保存后台任务记录失败', error);
-          }
+        try {
+          entry.parent.recordCompletion?.({
+            id: entry.id,
+            kind: entry.kind,
+            label: entry.label,
+            status: outcome.status,
+            startedAt: entry.startedAt,
+            finishedAt,
+            exitCode: outcome.exitCode,
+          });
+        } catch (error) {
+          console.error('保存后台任务记录失败', error);
         }
         const awaited = entry.waiters?.size;
         for (const resolve of entry.waiters ?? []) resolve();
@@ -158,7 +156,7 @@ export function markTaskNotified(parentId: string, details: TaskNoticeDetails) {
 
 export function taskHistory(parentId: string) {
   return [...tasks.values()]
-    .filter((task) => task.parent.id === parentId && !task.attached)
+    .filter((task) => task.parent.id === parentId)
     .map(
       ({
         id,

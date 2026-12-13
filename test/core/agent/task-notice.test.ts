@@ -61,14 +61,14 @@ const backgroundBash = (command: string) => ({
     mockFrames.finishFrame('tool_calls'),
   ],
 });
-const foregroundBash = (command: string) => ({
+const foregroundBash = (command: string, timeout: number) => ({
   kind: 'sse' as const,
   frames: [
     mockFrames.toolCallDelta({
       index: 0,
       id: `call-${Date.now()}`,
       name: 'sandbox_command',
-      arguments: JSON.stringify({ command, timeout: 0.03 }),
+      arguments: JSON.stringify({ command, timeout }),
     }),
     mockFrames.finishFrame('tool_calls'),
   ],
@@ -242,7 +242,7 @@ it('前台命令到期转后台，原进程结束后只投递一次结果并唤�
   const parent = (await newSession(null)).sessionId!;
   writePermissionMode(parent, 'full');
   const { requests, stop } = recorded();
-  server.enqueue(foregroundBash('echo started; sleep 1; echo promoted-complete'));
+  server.enqueue(foregroundBash('echo started; sleep 1; echo promoted-complete', 0.03));
   server.enqueue(reply('等待任务完成'));
   server.enqueue(reply('任务已完成'));
   try {
@@ -255,6 +255,19 @@ it('前台命令到期转后台，原进程结束后只投递一次结果并唤�
   } finally {
     stop();
   }
+});
+
+it('前台命令返回后仍在会话任务历史中保留结果', async () => {
+  const parent = (await newSession(null)).sessionId!;
+  writePermissionMode(parent, 'full');
+  const command = 'echo foreground-complete';
+  server.enqueue(foregroundBash(command, 10));
+  server.enqueue(reply('完成'));
+  await askSession(parent, input('运行短命令'));
+  expect(runningTasks(parent)).toEqual([]);
+  expect(sessionTaskHistory(parent)).toMatchObject([
+    { kind: 'bash', label: command, status: 'completed', exitCode: 0 },
+  ]);
 });
 
 it('同一步读取已完成任务后撤销待送达通知，不重复开启一轮', async () => {
