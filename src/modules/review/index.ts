@@ -10,7 +10,7 @@ import {
   revertChatTurn,
   watchChatFiles,
 } from '../../core/agent/chat-files';
-import { gitGraph } from '../../core/agent/project-git';
+import { gitGraph, syncGitBranch } from '../../core/agent/project-git';
 import {
   compareProjectFileVersions,
   editProjectFileTimeline,
@@ -102,6 +102,8 @@ export const reviewModule = defineModule({
       readChatFileVersionChange(sessionId, fromEventId, toEventId, path),
     projectGraph: ({ projectId, limit, allBranches }) =>
       gitGraph(localProjectDirectory(projectId), limit, allBranches),
+    syncGitBranch: ({ projectId, action }) =>
+      syncGitBranch(localProjectDirectory(projectId), action),
     projectTimeline: ({ projectId, path, limit }) => projectFileTimeline(projectId, path, limit),
     readProjectFileVersion: ({ projectId, path, fromEventId, toEventId }) =>
       readProjectFileVersion(projectId, path, fromEventId, toEventId),

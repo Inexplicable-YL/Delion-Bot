@@ -15,6 +15,7 @@ import { layoutCommits } from '../../../../../src/modules/review/view/timeline/c
 const { api, delion } = vi.hoisted(() => {
   const api = {
     projectGraph: vi.fn<typeof reviewClient.projectGraph>(),
+    syncGitBranch: vi.fn<typeof reviewClient.syncGitBranch>(),
     readUncommittedChanges: vi.fn<(projectId: string) => Promise<UncommittedChanges>>(),
     readUncommittedFileChange:
       vi.fn<(input: { projectId: string; path: string }) => Promise<FileChangeDetail>>(),
@@ -102,7 +103,14 @@ async function render() {
 
 beforeEach(() => {
   vi.spyOn(workspaceClient, 'projectBranch').mockResolvedValue('main');
-  api.projectGraph.mockResolvedValue({ commits: [], hasMore: false });
+  api.projectGraph.mockResolvedValue({
+    commits: [],
+    hasMore: false,
+    head: null,
+    branch: 'main',
+    remoteNames: [],
+    upstream: null,
+  });
   api.readUncommittedChanges.mockImplementation(async () => summaryFixture());
   api.readUncommittedFileChange.mockImplementation(async ({ path }) => detailOf(path));
   api.readDocument.mockResolvedValue({
@@ -363,6 +371,10 @@ it('工作区干净时仍显示当前分支并可从图表打开提交详情', a
   api.readUncommittedChanges.mockResolvedValue(summaryFixture({ head: hash, files: [] }));
   vi.mocked(workspaceClient.projectBranch).mockResolvedValue('feature/graph');
   api.projectGraph.mockResolvedValue({
+    head: hash,
+    branch: 'feature/graph',
+    remoteNames: ['origin'],
+    upstream: null,
     commits: [
       {
         hash,
@@ -372,8 +384,9 @@ it('工作区干净时仍显示当前分支并可从图表打开提交详情', a
         at: '2026-12-01T00:00:00Z',
         message: 'initial',
         current: true,
-        branches: ['feature/graph'],
+        branches: ['feature/graph', 'release', 'maintenance'],
         remotes: ['origin/feature/graph'],
+        tags: ['v1', 'latest'],
       },
     ],
     hasMore: false,
@@ -382,15 +395,53 @@ it('工作区干净时仍显示当前分支并可从图表打开提交详情', a
   const commit = () => host.querySelector<HTMLButtonElement>('li button');
   await vi.waitFor(() => expect(commit()).not.toBeNull());
   expect(host.querySelector('[title="feature/graph"]')).not.toBeNull();
+  const badges = Array.from(
+    commit()!.querySelectorAll('[role="img"]'),
+    (badge) => badge.textContent,
+  );
+  expect(badges).toEqual([
+    'feature/graph',
+    'release',
+    'maintenance',
+    'origin/feature/graph',
+    'v1',
+    'latest',
+  ]);
   await act(async () => commit()!.click());
   expect(onOpen).toHaveBeenCalledExactlyOnceWith(reviewTabId({ kind: 'commit', projectId, hash }));
 });
 
-it('切换图表范围只查询其他分支的记录，不切换工作区', async () => {
+it('发布分支需确认远程目标后才执行', async () => {
+  api.projectGraph.mockResolvedValue({
+    commits: [],
+    hasMore: false,
+    head: 'a'.repeat(40),
+    branch: 'feature',
+    remoteNames: ['team'],
+    upstream: null,
+  });
+  api.syncGitBranch.mockResolvedValue(undefined);
+  await render();
+  const publish = () => host.querySelector<HTMLButtonElement>('[aria-label="发布分支"]');
+  await vi.waitFor(() => expect(publish()).not.toBeNull());
+  await act(async () => publish()!.click());
+  expect(api.syncGitBranch).not.toHaveBeenCalled();
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('[role="dialog"] button:last-child')!.click(),
+  );
+  await vi.waitFor(() =>
+    expect(api.syncGitBranch).toHaveBeenCalledExactlyOnceWith({
+      projectId,
+      action: { kind: 'publish', branch: 'feature', remote: 'team', target: 'feature' },
+    }),
+  );
+});
+
+it('默认展示全部分支，筛选当前分支不切换工作区', async () => {
   await render();
   await vi.waitFor(() =>
     expect(api.projectGraph).toHaveBeenCalledWith(
-      expect.objectContaining({ projectId, allBranches: false }),
+      expect.objectContaining({ projectId, allBranches: true }),
     ),
   );
   const trigger = host.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
@@ -400,7 +451,7 @@ it('切换图表范围只查询其他分支的记录，不切换工作区', asyn
   const all = document.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="false"]')!;
   await act(async () => all.click());
   expect(api.projectGraph).toHaveBeenLastCalledWith(
-    expect.objectContaining({ projectId, allBranches: true }),
+    expect.objectContaining({ projectId, allBranches: false }),
   );
   expect(onOpen).not.toHaveBeenCalled();
 });

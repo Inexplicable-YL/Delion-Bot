@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { beforeEach, expect, it } from 'vitest';
 import { openProjectWindow, userProjectWrite } from '../../../src/core/agent/project-capture';
-import { gitCommit, gitGraph } from '../../../src/core/agent/project-git';
+import { gitCommit, gitGraph, syncGitBranch } from '../../../src/core/agent/project-git';
 import {
   flushProjectFiles,
   projectTimeline,
@@ -75,6 +75,8 @@ it('提交图保留合并的两个父提交，区分当前分支与其他分支�
   git(['switch', '-qc', 'other']);
   git(['commit', '--allow-empty', '-qm', 'other']);
   git(['update-ref', 'refs/remotes/origin/other', 'HEAD']);
+  git(['tag', 'preview']);
+  git(['tag', '-a', 'v1', '-m', 'release']);
   git(['switch', '-q', 'main']);
 
   const page = await gitGraph(root, 1, false);
@@ -94,9 +96,46 @@ it('提交图保留合并的两个父提交，区分当前分支与其他分支�
   expect(all.commits[0]).toMatchObject({
     branches: ['other'],
     remotes: ['origin/other'],
+    tags: expect.arrayContaining(['preview', 'v1']),
     current: false,
   });
   expect(all.commits[1]).toMatchObject({ hash: merge, current: true });
+});
+
+it('发布设置上游，按跟踪目标推送、抓取和快进拉取', async () => {
+  git(['branch', '-M', 'main']);
+  git(['init', '--bare', '-q', '.git/remote.git']);
+  git(['remote', 'add', 'team', file('.git/remote.git')]);
+  const destination = { branch: 'main', remote: 'team', target: 'main' };
+  await syncGitBranch(root, { kind: 'publish', ...destination });
+  git(['branch', '-m', 'local']);
+  const tracking = { ...destination, branch: 'local' };
+  git(['commit', '--allow-empty', '-qm', 'send']);
+  expect((await gitGraph(root, 10, true)).upstream).toMatchObject({
+    remote: 'team',
+    branch: 'main',
+    ahead: 1,
+    behind: 0,
+  });
+  await syncGitBranch(root, { kind: 'push', ...tracking });
+  git(['switch', '-qc', 'other']);
+  git(['commit', '--allow-empty', '-qm', 'receive']);
+  const tip = git(['rev-parse', 'HEAD']).trim();
+  git(['push', '-q', file('.git/remote.git'), 'HEAD:refs/heads/main']);
+  await expect(syncGitBranch(root, { kind: 'pull', ...tracking })).rejects.toThrow();
+  git(['switch', '-q', 'local']);
+  await syncGitBranch(root, { kind: 'fetch' });
+  expect((await gitGraph(root, 10, true)).upstream).toMatchObject({ ahead: 0, behind: 1 });
+  await syncGitBranch(root, { kind: 'pull', ...tracking });
+  expect(git(['rev-parse', 'HEAD']).trim()).toBe(tip);
+  git(['switch', '-q', 'other']);
+  git(['commit', '--allow-empty', '-qm', 'remote change']);
+  git(['push', '-q', file('.git/remote.git'), 'HEAD:refs/heads/main']);
+  git(['switch', '-q', 'local']);
+  git(['commit', '--allow-empty', '-qm', 'local change']);
+  const localTip = git(['rev-parse', 'HEAD']);
+  await expect(syncGitBranch(root, { kind: 'pull', ...tracking })).rejects.toThrow();
+  expect(git(['rev-parse', 'HEAD'])).toBe(localTip);
 });
 
 it('子目录项目的提交图显示整个仓库的历史，并在提交或切换分支后更新', async () => {

@@ -66,11 +66,13 @@ export function CommitHoverCard({
   projectId,
   commit,
   now,
+  references,
   children,
 }: {
   projectId: string;
   commit: Commit;
   now: number;
+  references?: ReactNode;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -103,6 +105,7 @@ export function CommitHoverCard({
             </span>
           </div>
           <p className="text-ui-body wrap-anywhere text-ink">{subject}</p>
+          {references}
           {body && (
             <p className="max-h-48 overflow-y-auto whitespace-pre-wrap text-ui-callout wrap-anywhere text-ink-2">
               {body}

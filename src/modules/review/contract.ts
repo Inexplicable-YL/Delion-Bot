@@ -105,15 +105,43 @@ const procedures = {
       allBranches: z.boolean(),
     }),
     output: z.object({
+      head: gitHash.nullable(),
+      branch: z.string().nullable(),
+      remoteNames: z.array(z.string()),
+      upstream: z
+        .object({
+          remote: z.string(),
+          branch: z.string(),
+          ahead: z.number(),
+          behind: z.number(),
+          gone: z.boolean(),
+        })
+        .nullable(),
       commits: z.array(
         gitCommit.extend({
           current: z.boolean(),
           branches: z.array(z.string()),
           remotes: z.array(z.string()),
+          tags: z.array(z.string()),
         }),
       ),
       hasMore: z.boolean(),
     }),
+  },
+  syncGitBranch: {
+    input: z.object({
+      projectId,
+      action: z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('fetch') }),
+        z.object({
+          kind: z.enum(['pull', 'push', 'publish']),
+          branch: z.string(),
+          remote: z.string(),
+          target: z.string(),
+        }),
+      ]),
+    }),
+    output: z.void(),
   },
   projectTimeline: {
     input: z.object({

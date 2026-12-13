@@ -480,7 +480,14 @@ it('switches the project sidebar and reuses the diff tab for the same file', asy
   }));
   api.readUncommittedChanges = read;
   api.projectBranch = () => 'main';
-  api.projectGraph = () => ({ commits: [], hasMore: false });
+  api.projectGraph = () => ({
+    commits: [],
+    hasMore: false,
+    head: null,
+    branch: 'main',
+    remoteNames: [],
+    upstream: null,
+  });
   await render(localProject.id);
   const toggle = (name: string) =>
     Array.from(
