@@ -66,6 +66,10 @@ export function toolTimeoutMs(fallback: number): number {
   );
 }
 
+export function hasDeadline(code: string): boolean {
+  return activeDeadlines.getStore()?.some((limit) => limit.code === code) ?? false;
+}
+
 export async function runWithDeadline<T>(
   upstream: AbortSignal | undefined,
   timeoutMs: number,

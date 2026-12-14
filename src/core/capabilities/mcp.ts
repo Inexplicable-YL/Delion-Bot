@@ -28,6 +28,7 @@ const builtinToolNames = [
   'write',
   'edit',
   'sandbox_command',
+  'run_code',
   'grep',
   'find',
   'ls',

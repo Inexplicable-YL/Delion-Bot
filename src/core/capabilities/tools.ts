@@ -35,6 +35,13 @@ const tools: Omit<AgentCapabilityView, 'enabled'>[] = [
     domainLabel: '基础',
   },
   {
+    name: 'run_code',
+    label: '程序化工具调用',
+    description: '在 QuickJS 中组合读取、搜索与命令，只返回筛选后的结果',
+    domain: 'core',
+    domainLabel: '基础',
+  },
+  {
     name: 'grep',
     label: '搜索内容',
     description: '按内容搜索文件（ripgrep）',

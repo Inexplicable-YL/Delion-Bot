@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
@@ -78,6 +78,10 @@ const approveFileChange =
   vi.fn<(request: Extract<ApprovalRequest, { kind: 'file' }>) => Promise<Approval>>();
 const approvePlan =
   vi.fn<(request: Extract<ApprovalRequest, { kind: 'plan' }>) => Promise<Approval>>();
+const approveCommand = vi.fn<() => Promise<Approval>>(async () => ({
+  approved: false,
+  reason: 'rejected',
+}));
 provideTestHostPorts({
   database: () => state.db!,
   desktop: {
@@ -89,6 +93,7 @@ provideTestHostPorts({
           : { approved: false, reason: 'rejected' };
       if (request.kind === 'file') return approveFileChange(request);
       if (request.kind === 'plan') return approvePlan(request);
+      if (request.kind === 'command') return approveCommand();
       return { approved: false, reason: 'rejected' };
     },
   },
@@ -133,6 +138,62 @@ beforeAll(async () => {
 afterAll(async () => {
   await shutdownSessions(1000);
   await stopMockModel({ server, db: state.db }, root);
+});
+
+it('程序内的工具沿用审批，只有筛选结果进入下一轮，回复保留子调用记录', async () => {
+  const id = (await newSession(null)).sessionId!;
+  await setSessionPermissionMode(id, 'approval');
+  const directory = chatSessionDirectory(id);
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, 'sample.txt'), 'selected\nintermediate-only');
+  approveCommand.mockResolvedValueOnce({ approved: true });
+  const code = `
+    const [text, found] = await Promise.all([
+      tools.read({path: 'sample.txt'}), tools.grep({pattern: 'selected', path: 'sample.txt'})
+    ]);
+    const command = await tools.sandbox_command({command: 'echo permitted'});
+    try { await tools.sandbox_command({command: 'echo forbidden'}); }
+    catch (error) {
+      return [text.output.split('\\n')[0], found.matches.length, command.output.trim(), error.toolName];
+    }
+  `;
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'program',
+        name: 'run_code',
+        arguments: JSON.stringify({ code }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue(reply('完成'));
+  const chat = await askSession(id, input('筛选'));
+  const request = server.requests.at(-1)!.body as {
+    messages: { role: string; content: unknown }[];
+  };
+  expect(request.messages.filter((message) => message.role === 'tool')).toMatchObject([
+    { content: '["selected",1,"permitted","sandbox_command"]' },
+  ]);
+  expect(JSON.stringify(request)).not.toContain('intermediate-only');
+  expect(approveCommand).toHaveBeenCalledTimes(2);
+  expect(chat.messages.at(-1)?.toolResults).toMatchObject([
+    {
+      name: 'run_code',
+      output: {
+        details: {
+          calls: [
+            { name: 'read', status: 'ok' },
+            { name: 'grep', status: 'ok' },
+            { name: 'sandbox_command', status: 'ok' },
+            { name: 'sandbox_command', status: 'error' },
+          ],
+        },
+      },
+    },
+  ]);
 });
 
 it('完全访问在宿主明确确认后才生效', async () => {

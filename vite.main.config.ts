@@ -40,7 +40,11 @@ export default defineConfig({
   build: {
     target: 'node24',
     outDir: 'out/main',
-    lib: { entry: 'src/app/main/index.ts', formats: ['cjs'], fileName: () => 'index.cjs' },
+    lib: {
+      entry: { index: 'src/app/main/index.ts', 'quickjs-worker': 'src/app/main/quickjs-worker.ts' },
+      formats: ['cjs'],
+      fileName: (_, name) => `${name}.cjs`,
+    },
     rolldownOptions: {
       external: [
         'electron',

@@ -27,6 +27,7 @@ const testPorts: HostPorts = {
     },
     bundled: (name) => resolve(bundledInRepo[name]),
     bash: () => 'bash',
+    quickjsWorker: () => resolve('src/app/main/quickjs-worker.ts'),
   },
   secrets: {
     write: (namespace, plaintext) => void secrets.set(namespace, plaintext),

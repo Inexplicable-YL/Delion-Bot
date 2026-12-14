@@ -15,6 +15,7 @@ import {
   type TaskParent,
 } from '../../../src/core/agent/tasks';
 import { provideTestHostPorts } from '../host-mock';
+import { runWithDeadline } from '../../../src/core/agent/timeout';
 import { hostPorts, requestApproval, type Approval } from '../../../src/core/ports';
 
 provideTestHostPorts({});
@@ -116,6 +117,25 @@ it('returns the user stop reason from an attached foreground command', async () 
     outcome: { status: 'stopped', error: expect.stringContaining('The user stopped it manually') },
   });
   expect(notices).not.toHaveBeenCalled();
+});
+
+it('程序内的命令到期即停止，即便有后台容量也不移交', async () => {
+  const owner = parent();
+  const result = await runWithDeadline(undefined, 1000, 'RUN_CODE_TIMEOUT', (signal) =>
+    executeCommand(
+      owner,
+      'build',
+      { timeoutMs: 20, background: false, signal },
+      async (_command, options) => {
+        options.onStart?.();
+        return new Promise((resolve) =>
+          options.signal.addEventListener('abort', () => resolve({ status: 'stopped' })),
+        );
+      },
+    ),
+  );
+  expect(result).toMatchObject({ kind: 'foreground', outcome: { timedOut: true } });
+  expect(runningTasks(owner.id)).toEqual([]);
 });
 
 it('前台等待到期移交同一命令，输出增量读取，完成由等待者收集且不重复通知', async () => {

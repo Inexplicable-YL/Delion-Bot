@@ -129,6 +129,28 @@
     }
   },
   {
+    "name": "run_code",
+    "description": "Filter tool results in isolated QuickJS. Return a string or JSON value. Limit: 32 calls, 16384 returned characters. Set timeout on run_code itself.\ntools.read(args) → {output, truncated, next} for a text page\ntools.grep(args) → {matches, limited, skippedFiles?}\ntools.sandbox_command(args) → {exitCode, output, output_truncated?, full_output_path?} (foreground only, omit background; command timeout stops that command within the program deadline)\nExample: const [doc, hits] = await Promise.all([tools.read({path:\"README.md\"}), tools.grep({pattern:\"TODO\"})]); return {heading:doc.output.split(\"\\n\")[0], count:hits.matches.length, limited:hits.limited};",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 1, "maxLength": 32768 },
+        "description": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Briefly describe the task in the user's language."
+        },
+        "timeout": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 600,
+          "description": "Whole program in seconds including tool calls but excluding approvals. Default 120, maximum 600."
+        }
+      },
+      "required": ["code"]
+    }
+  },
+  {
     "name": "read_skill",
     "description": "List enabled skills or read the instructions of an enabled skill by name. Skill instructions do not grant additional permissions.",
     "parameters": { "type": "object", "properties": { "name": { "type": "string" } } }

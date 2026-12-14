@@ -205,6 +205,7 @@ async function openLive(id: string): Promise<Live> {
       if (chatOwner && foreignChatPath(JSON.stringify(call.input), chatOwner))
         return 'This path belongs to another chat session. Use the directories listed for this chat.';
       await live.get(id)?.run?.captured;
+      if (call.toolName === 'run_code') return;
       const actor = (chatOwner || projectOwner) && chatActor(id);
       if (actor && chatOwner) await chatFiles.beginChatTool(chatOwner, actor, call);
       if (actor && projectOwner)
@@ -320,6 +321,7 @@ export function invalidateSessions(providerId?: string) {
 const streamTimers = new Map<string, number>();
 
 function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
+  if ('parentToolCallId' in event && event.parentToolCallId) return;
   const steps = liveSteps.get(id) ?? new Map<string, AgentToolResult>();
   liveSteps.set(id, steps);
   switch (event.type) {

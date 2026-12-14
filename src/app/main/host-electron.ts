@@ -239,6 +239,7 @@ export const electronPorts: HostPorts = {
         ? join(process.resourcesPath, name)
         : join(app.getAppPath(), bundledInRepo[name]),
     bash: locateBash,
+    quickjsWorker: () => join(__dirname, 'quickjs-worker.cjs'),
   },
   secrets: {
     write: writeSealed,

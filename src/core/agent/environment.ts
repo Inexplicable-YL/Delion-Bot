@@ -12,6 +12,7 @@ import { effectiveDisabledSkills, listGlobalSkills } from '../capabilities/skill
 import { loadPi, type OpenSessionInput } from './pi';
 import { mcpToolDefinitions } from '../capabilities/mcp';
 import { readDisabledTools } from '../capabilities/tools';
+import { runCodePrompt, runCodeTool } from '../capabilities/run-code';
 import { readWebSearchConfig, webSearch } from '../capabilities/web-search';
 import { fetchWebPage } from '../capabilities/web-fetch';
 import { fetchPublicWebPage } from '../capabilities/public-web-fetch';
@@ -158,6 +159,7 @@ export function agentEnvironment() {
         return [
           ...fileTools,
           ...(command ? [command] : []),
+          runCodeTool,
           scopedSkillTool(project, skills, current === 'full' ? mirroredSkills : undefined),
           ...sessionCapabilities(meta, owner.id, current, instructions?.check),
         ];
@@ -185,6 +187,7 @@ export function agentEnvironment() {
         personalContext,
         appendSystemPrompt: [
           agentPrompt(meta.parent_id !== null),
+          disabled.has('run_code') ? '' : runCodePrompt,
           projectId === null
             ? `## Chat workspace
 - Working directory: ${directories[0]?.host}

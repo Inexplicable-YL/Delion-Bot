@@ -1,5 +1,6 @@
 import { useChatDisplay } from '../display-settings';
 import {
+  CodeBracketIcon,
   CommandLineIcon,
   DocumentMagnifyingGlassIcon,
   DocumentPlusIcon,
@@ -40,6 +41,7 @@ type Part = ChatParts[number];
 type TraceBlock = { key: number; part: Part };
 
 const verbs: Record<string, { doing: string; done: string; noun: string }> = {
+  run_code: { doing: '正在运行程序', done: '运行程序', noun: '次' },
   read: { doing: '正在读取', done: '读取', noun: '个文件' },
   write: { doing: '正在写入', done: '写入', noun: '个文件' },
   edit: { doing: '正在编辑', done: '编辑', noun: '个文件' },
@@ -63,6 +65,7 @@ function verbOf(name: string) {
 }
 
 const icons: Record<string, ReactNode> = {
+  run_code: <CodeBracketIcon className="size-4" />,
   read: <DocumentTextIcon className="size-4" />,
   write: <DocumentPlusIcon className="size-4" />,
   edit: <PencilSquareIcon className="size-4" />,
@@ -91,10 +94,35 @@ function basename(path: string) {
   return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 }
 
+type ProgramCall = {
+  id: string;
+  name: string;
+  arguments?: unknown;
+  status: 'ok' | 'error' | 'unfinished';
+  error?: string;
+};
+
+function programCalls(result: AgentToolResult) {
+  return (result.output?.details as { calls?: ProgramCall[] } | undefined)?.calls ?? [];
+}
+
 function stepTarget(result: AgentToolResult): { short: string; full: string } {
   const input = (result.input ?? {}) as Record<string, unknown>;
   const text = (key: string) => (typeof input[key] === 'string' ? (input[key] as string) : '');
   switch (result.name) {
+    case 'run_code': {
+      const calls = programCalls(result);
+      const failures = calls.filter((call) => call.status === 'error').length;
+      const target =
+        [
+          text('description'),
+          calls.length && `${calls.length} 次调用`,
+          failures && `${failures} 次失败`,
+        ]
+          .filter(Boolean)
+          .join(' · ') || 'QuickJS';
+      return { short: target, full: target };
+    }
     case 'read':
     case 'write':
     case 'edit':
@@ -189,6 +217,32 @@ function ChatToolStep({ result, live }: { result: AgentToolResult; live: boolean
         mono: ['bash', 'sandbox_command', 'grep', 'find'].includes(result.name),
       }}
     >
+      {result.name === 'run_code' && (
+        <ol className="space-y-1 text-ui-chat-body text-ink-2">
+          {programCalls(result).map((call) => {
+            const target = stepTarget({ id: call.id, name: call.name, input: call.arguments });
+            const pending = call.status === 'unfinished';
+            const verb = verbOf(call.name);
+            return (
+              <li key={call.id} className="flex items-start gap-2">
+                <span aria-hidden="true" className="shrink-0">
+                  {iconOf(call.name)}
+                </span>
+                <span className="shrink-0">
+                  {pending && status === 'running' ? verb.doing : verb.done}
+                </span>
+                <span className="min-w-0 break-words whitespace-pre-wrap font-mono">
+                  {target.full || (call.arguments ? '未指定目标' : '参数过长，已省略')}
+                  {call.status === 'error' && (
+                    <span className="text-danger"> · {call.error || '失败'}</span>
+                  )}
+                  {pending && status !== 'running' && ' · 已中断'}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
       <ToolBody failed={failed} result={result} />
     </ToolStep>
   );
@@ -274,7 +328,9 @@ function CurrentStepLabel({ result }: { result: AgentToolResult }) {
 }
 
 function traceText(text: string): string {
-  return text.replace(/`sandbox_command`|\bsandbox_command\b/g, '命令');
+  return text
+    .replace(/`sandbox_command`|\bsandbox_command\b/g, '命令')
+    .replace(/`run_code`|\brun_code\b/g, '运行程序');
 }
 
 export function ReplyTrace({

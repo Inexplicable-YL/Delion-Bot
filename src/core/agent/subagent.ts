@@ -147,6 +147,7 @@ export function taskTool(
       try {
         update();
         const result = await runSubagent(taskId, params.prompt, signal, (event) => {
+          if ('parentToolCallId' in event && event.parentToolCallId) return;
           if (event.type === 'tool_execution_start') {
             details.steps += 1;
             details.tool = { name: event.toolName, target: targetOf(event.args) };
