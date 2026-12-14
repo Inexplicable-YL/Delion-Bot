@@ -148,6 +148,7 @@ afterEach(async () => {
   useDocumentDrafts.setState({ drafts: {} });
   vi.clearAllMocks();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 it('保留保存失败的 diff 草稿，并从错误提示重试保存', async () => {
@@ -552,6 +553,45 @@ it('发布分支需确认远程目标后才执行', async () => {
       action: { kind: 'publish', branch: 'feature', remote: 'team', target: 'feature' },
     }),
   );
+});
+
+it('图表靠近底部时加载下一页，到末页后停止观察', async () => {
+  const observers = new Set<() => void>();
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      readonly enter: () => void;
+      constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+        this.enter = () => callback([{ isIntersecting: true }]);
+      }
+      observe() {
+        observers.add(this.enter);
+      }
+      disconnect() {
+        observers.delete(this.enter);
+      }
+    },
+  );
+  api.projectGraph.mockResolvedValueOnce({
+    head: 'a'.repeat(40),
+    branch: 'main',
+    defaultBranch: 'main',
+    upstream: null,
+    remoteNames: [],
+    commits: [],
+    hasMore: true,
+  });
+  await render();
+  await vi.waitFor(() => expect(observers.size).toBe(1));
+  const first = api.projectGraph.mock.calls[0]![0];
+  await act(async () => {
+    for (const enter of observers) enter();
+  });
+  await vi.waitFor(() =>
+    expect(api.projectGraph).toHaveBeenLastCalledWith({ ...first, limit: first.limit * 2 }),
+  );
+  await settle();
+  expect(observers.size).toBe(0);
 });
 
 it('默认展示全部分支，筛选当前分支不切换工作区', async () => {

@@ -81,16 +81,20 @@ export function ProjectTimeline({
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState<{ path: string | null } | null>(null);
   const [excluded, setExcluded] = useState<ReadonlySet<Source>>(new Set());
-  const [limit, setLimit] = useState(PROJECT_TIMELINE_PAGE_SIZE);
+  const [page, setPage] = useState<{ path: string | null; limit: number } | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [action, setAction] = useState<LocalAction | null>(null);
   const [draft, setDraft] = useState('');
   const queryClient = useQueryClient();
   const afterMenuClose = useAfterMenuClose();
   const path = pinned ? pinned.path : selectedPath;
-  const timeline = useQuery(projectTimelineQuery(projectId, path, limit, open));
+  const limit = page?.path === path ? page.limit : PROJECT_TIMELINE_PAGE_SIZE;
+  const timeline = useQuery(projectTimelineQuery(projectId, path, Math.min(limit, 10_000), open));
   const data = timeline.data;
-  const items = data ? mergedItems(data, excluded) : [];
+  const history = data ? mergedItems(data, excluded) : [];
+  const items = history.slice(0, limit);
+  const hasMore =
+    history.length > limit || (data?.git?.hasMore && !excluded.has('git') && limit < 10_000);
   const selected = selection?.path === path ? selection : null;
   const mutation = useMutation({
     mutationFn: (request: LocalAction) => {
@@ -303,6 +307,11 @@ export function ProjectTimeline({
         </>
       }
       message={message}
+      onLoadMore={
+        hasMore && !timeline.isFetching && !timeline.error
+          ? () => setPage({ path, limit: limit + PROJECT_TIMELINE_PAGE_SIZE })
+          : undefined
+      }
       onToggle={() => setOpen((value) => !value)}
       open={open}
       subtitle={path === null ? 'Workspace' : basenameOf(path)}
@@ -346,16 +355,6 @@ export function ProjectTimeline({
             );
           })}
         </ul>
-      )}
-      {data?.git?.hasMore && !excluded.has('git') && (
-        <button
-          className="flex min-h-control-xs w-full items-center rounded-control py-1 pr-3 pl-8 text-left text-ui-callout text-ink-2 hover:bg-hover touch:min-h-control-lg"
-          disabled={timeline.isFetching}
-          onClick={() => setLimit((current) => current + PROJECT_TIMELINE_PAGE_SIZE)}
-          type="button"
-        >
-          {timeline.isFetching ? '正在加载…' : '加载更多'}
-        </button>
       )}
       <TimelineRenameDialog
         busy={mutation.isPending}

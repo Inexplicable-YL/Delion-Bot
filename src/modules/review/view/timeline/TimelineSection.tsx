@@ -29,6 +29,7 @@ export function relativeTime(at: number, now: number): string {
 export function TimelineSection({
   open,
   onToggle,
+  onLoadMore,
   title,
   subtitle,
   actions,
@@ -37,6 +38,7 @@ export function TimelineSection({
 }: {
   open: boolean;
   onToggle: () => void;
+  onLoadMore?: () => void;
   title: string;
   subtitle: string | null;
   actions: ReactNode;
@@ -132,6 +134,25 @@ export function TimelineSection({
           </p>
         )}
         {open && children}
+        {open && onLoadMore && (
+          <div
+            aria-hidden
+            className="h-px"
+            ref={(node) => {
+              if (!node) return;
+              const observer = new IntersectionObserver(
+                ([entry]) => {
+                  if (!entry?.isIntersecting) return;
+                  observer.disconnect();
+                  onLoadMore();
+                },
+                { root: node.parentElement, rootMargin: '0px 0px 100px' },
+              );
+              observer.observe(node);
+              return () => observer.disconnect();
+            }}
+          />
+        )}
       </div>
     </section>
   );

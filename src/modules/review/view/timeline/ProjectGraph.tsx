@@ -137,6 +137,11 @@ export function ProjectGraph({
   return (
     <TimelineSection
       title="图表"
+      onLoadMore={
+        graph.data?.hasMore && limit < 10_000 && !graph.isFetching && !graph.error
+          ? () => setLimit(limit + PROJECT_TIMELINE_PAGE_SIZE)
+          : undefined
+      }
       subtitle={null}
       message={message}
       open={open}
@@ -366,16 +371,6 @@ export function ProjectGraph({
           onRefresh={onRefresh}
           onOpen={onOpen}
         />
-      )}
-      {graph.data?.hasMore && limit < 10_000 && (
-        <button
-          className="flex min-h-control-xs w-full items-center rounded-control py-1 pr-3 pl-8 text-left text-ui-callout text-ink-2 hover:bg-hover touch:min-h-control-lg"
-          disabled={graph.isFetching}
-          onClick={() => setLimit(limit + PROJECT_TIMELINE_PAGE_SIZE)}
-          type="button"
-        >
-          {graph.isFetching ? '正在加载…' : '加载更多'}
-        </button>
       )}
     </TimelineSection>
   );
