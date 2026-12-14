@@ -7,6 +7,7 @@ import type {
   PageDrawer,
   ViewDefinition,
 } from './module';
+import { chatNotices } from '../modules/chat/view';
 import { connectorsView } from '../modules/connectors/view';
 import { notificationsView } from '../modules/notifications/view';
 import { scheduleView } from '../modules/schedule/view';
@@ -16,7 +17,7 @@ const moduleViews = [scheduleView, connectorsView];
 
 export const views: ViewDefinition[] = [
   ...moduleViews,
-  notificationsView(Object.assign({}, ...moduleViews.map((view) => view.notices))),
+  notificationsView(Object.assign({}, chatNotices, ...moduleViews.map((view) => view.notices))),
   updateView,
 ];
 

@@ -8,8 +8,8 @@ import {
   type ApprovalGrant,
   type ApprovalRequest,
 } from '../../../core/ports';
-import { systemNotifyToast } from '../../notifications';
 import { chatContract, type PermissionDecision, type PermissionRequest } from '../contract';
+import { notifySession, settleSessionNotice } from './session-notices';
 
 type Decision = { decision: PermissionDecision; note?: string };
 type Resolution = Decision | { decision: 'grant'; note?: never };
@@ -25,6 +25,7 @@ const pending = new Map<
   }
 >();
 const sessionGrants = new Map<string, Map<string, string>>();
+const approvalNotices = new Map<string, string>();
 const projectGrantsKey = (projectId: string) => `project-permission-grants:${projectId}`;
 
 export interface PermissionGrantView {
@@ -185,6 +186,11 @@ export function requestChatPermission(
       if ((outcome === 'always' || outcome === 'directory') && !saved) return false;
       pending.delete(id);
       signal.removeEventListener('abort', abort);
+      const notice = approvalNotices.get(sessionId);
+      if (notice && permissionRequests(sessionId).length === 0) {
+        approvalNotices.delete(sessionId);
+        settleSessionNotice(notice);
+      }
       let approval: Approval =
         outcome === 'deny' || outcome === 'cancelled'
           ? {
@@ -234,11 +240,9 @@ export function requestChatPermission(
     signal.addEventListener('abort', abort, { once: true });
     notify();
     if (waiting) return;
-    systemNotifyToast('需要你的审批', `${session.title} · ${request.title}`, () =>
-      emit(chatContract, 'permissionRequestOpened', {
-        sessionId,
-        projectId: session.project_id,
-      }),
+    approvalNotices.set(
+      sessionId,
+      notifySession(sessionId, '需要你的审批', `${session.title} · ${request.title}`),
     );
   });
 }

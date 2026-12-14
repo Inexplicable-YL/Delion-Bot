@@ -13,7 +13,6 @@ import { pageOf, views } from '../../views';
 import type { NavSessionSummary } from '../navigation/ProjectSessionNav';
 import {
   onAgentEvent,
-  onPermissionRequestOpened,
   PermissionNotices,
   updateSession,
   useSessions,
@@ -119,9 +118,6 @@ export function connectAppEvents() {
       event.preventDefault();
   };
   window.addEventListener('beforeunload', beforeUnload);
-  onPermissionRequestOpened(({ sessionId, projectId }) =>
-    useNavigationStore.getState().openChat(sessionId, projectId),
-  );
   window.delionBot?.window.onTrayAction((action) => {
     const navigation = useNavigationStore.getState();
     if (action === 'new-chat') void navigation.newChat(null);

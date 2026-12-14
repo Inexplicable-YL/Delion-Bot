@@ -87,9 +87,6 @@
   "src/modules/notifications/main/store.ts": {
     "9ef6e77d60df26d04c595f8aa766cb77f404d59217250054176054b1d13c7869": 1
   },
-  "src/modules/settings/main/task-notify.ts": {
-    "d8d6a9f2786dc6e8230a821db2ffff202733a4e841a5b9cc29fd8ff86a5e764a": 1
-  },
   "src/modules/workspace/main/actions.ts": {
     "84746e779767c54edebe35a12089e3f718c6f6336997e73da224ae5567be2f8b": 1,
     "d48600a8f071b99536ae616fc2b9fe633e17ac5a9a6019aee2fee53807db5b47": 1

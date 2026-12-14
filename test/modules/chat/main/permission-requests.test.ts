@@ -9,6 +9,11 @@ import {
   requestChatPermission,
   revokePermissionGrant,
 } from '../../../../src/modules/chat/main/permission-requests';
+import { registerSessionNotices } from '../../../../src/modules/chat/main/session-notices';
+import { notificationState } from '../../../../src/modules/notifications/main/store';
+import { notificationsSchema } from '../../../../src/modules/notifications/data/schema';
+
+registerSessionNotices();
 
 let db: Database.Database;
 
@@ -27,6 +32,7 @@ beforeEach(() => {
       scope TEXT NOT NULL, grant_fingerprints TEXT NOT NULL, decided_at TEXT NOT NULL
     );
   `);
+  for (const table of notificationsSchema.tables) db.exec(table);
   provideTestHostPorts({ database: () => db });
 });
 
@@ -50,6 +56,29 @@ const ask = (sessionId: string, keys: string[], capability: 'command' | 'file' =
   );
 
 describe('审批请求', () => {
+  it('把同一会话的一批审批记成一条通知，全部处理后标为已读', async () => {
+    const sessionId = session(null);
+    const first = ask(sessionId, ['git status']);
+    const second = ask(sessionId, ['git diff']);
+    expect(notificationState()).toMatchObject({
+      unreadCount: 1,
+      items: [
+        {
+          source: 'chat',
+          title: '需要你的审批',
+          target: { page: 'chat', projectId: null, sessionId },
+        },
+      ],
+    });
+    const [one, two] = permissionRequests(sessionId);
+    decidePermissionRequest({ sessionId, id: one!.id, decision: 'once' });
+    await first;
+    expect(notificationState().unreadCount).toBe(1);
+    decidePermissionRequest({ sessionId, id: two!.id, decision: 'deny' });
+    await second;
+    await vi.waitFor(() => expect(notificationState().unreadCount).toBe(0));
+  });
+
   it('只接受所属会话对同一条请求的一次决定', async () => {
     const sessionId = session(null);
     const requested = requestChatPermission(
