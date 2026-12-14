@@ -69,7 +69,11 @@ import {
   referenceFileInfo,
   referenceFilePath,
 } from './main/reference-file';
-import { pruneSessionNotices, registerSessionNotices } from './main/session-notices';
+import {
+  pruneSessionNotices,
+  readSessionNotices,
+  registerSessionNotices,
+} from './main/session-notices';
 
 function withPi<I, O>(fn: (input: I) => O | Promise<O>): (input: I) => Promise<O> {
   return async (input) => {
@@ -118,6 +122,7 @@ export const chatModule = defineModule({
     taskHistory: sessionTaskHistory,
     listSessions: ({ projectId, query }) => listSessions(projectId, query, true),
     sessionTitle: (id) => row(id).title,
+    readSessionNotices,
     projectFileSessions,
     createProjectFileSession: (projectId) => {
       sessionCwd(projectId, null);

@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RunEvent } from '../../../../../src/core/protocol/agent';
 
-const runEventListeners = vi.hoisted(() => {
+const { runEventListeners, invoke } = vi.hoisted(() => {
   const listeners: Array<(event: RunEvent) => void> = [];
+  const invoke = vi.fn(async () => undefined);
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
     value: {
       delionBot: {
         bridge: {
+          invoke,
           subscribe: (channel: string, listener: (event: RunEvent) => void) => {
             if (channel === 'agent:run-event') listeners.push(listener);
             return () => {};
@@ -16,7 +18,7 @@ const runEventListeners = vi.hoisted(() => {
       },
     },
   });
-  return listeners;
+  return { runEventListeners: listeners, invoke };
 });
 import { runBadge, useRuns } from '../../../../../src/modules/chat/view/session/runs';
 
@@ -59,5 +61,20 @@ describe('runs mirror', () => {
     expect(useRuns.getState().bySession['done']).toBeUndefined();
     expect(useRuns.getState().bySession['stopped']).toBeUndefined();
     expect(useRuns.getState().bySession['live']?.status).toBe('running');
+  });
+
+  it('正在看的对话打开时和等待回答、结束时把它的通知标为已读', () => {
+    invoke.mockClear();
+    useRuns.getState().startViewing('watched');
+    runEventListeners[0]!(event('watched', 'running'));
+    runEventListeners[0]!(event('watched', 'waiting_input'));
+    runEventListeners[0]!(event('watched', 'failed'));
+    runEventListeners[0]!(event('elsewhere', 'failed'));
+    useRuns.getState().stopViewing('watched');
+    expect(invoke.mock.calls).toEqual([
+      ['chat:readSessionNotices', 'watched'],
+      ['chat:readSessionNotices', 'watched'],
+      ['chat:readSessionNotices', 'watched'],
+    ]);
   });
 });

@@ -4,6 +4,7 @@ import { provideTestHostPorts } from '../../../core/host-mock';
 import { hostPorts } from '../../../../src/core/ports';
 import {
   notifySession,
+  readSessionNotices,
   registerSessionNotices,
 } from '../../../../src/modules/chat/main/session-notices';
 import { notificationsSchema } from '../../../../src/modules/notifications/data/schema';
@@ -57,5 +58,15 @@ describe('对话通知', () => {
     db.prepare("DELETE FROM sessions WHERE id = 'session-1'").run();
     await refreshNotifications();
     expect(notificationState()).toMatchObject({ totalCount: 0, unreadCount: 0, items: [] });
+  });
+
+  it('打开对话时只把这个对话的通知标为已读', () => {
+    db.prepare("INSERT INTO sessions VALUES ('session-2', NULL)").run();
+    notifySession('session-1', '需要你的回答', '整理复习计划');
+    notifySession('session-2', '任务失败', '写周报');
+    readSessionNotices('session-1');
+    const { unreadCount, items } = notificationState();
+    expect(unreadCount).toBe(1);
+    expect(items.filter((item) => !item.readAt).map((item) => item.title)).toEqual(['任务失败']);
   });
 });

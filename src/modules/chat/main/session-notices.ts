@@ -52,6 +52,18 @@ export function notifySession(
   return id;
 }
 
+export function readSessionNotices(sessionId: string): void {
+  const db = hostPorts().database();
+  const unread = `source = ? AND read_at IS NULL AND json_extract(href, '$.sessionId') = ?`;
+  if (!db.prepare(`SELECT 1 FROM notifications WHERE ${unread}`).get(SOURCE, sessionId)) return;
+  db.prepare(`UPDATE notifications SET read_at = ? WHERE ${unread}`).run(
+    new Date().toISOString(),
+    SOURCE,
+    sessionId,
+  );
+  publishNotificationState();
+}
+
 export function settleSessionNotice(id: string): void {
   void markNotificationRead(id).catch((error: unknown) =>
     console.error('标记对话通知已读失败', error),
