@@ -43,6 +43,7 @@ import {
   registerPreviewHost,
   workspaceFilePath,
 } from '../workspace';
+import { publishNotificationState } from '../notifications';
 import { chatContract } from './contract';
 import { removeUpload, sessionUploadPath, uploadAttachments } from './main/attachments';
 import { projectFileSessions } from './main/project-file-sessions';
@@ -68,6 +69,11 @@ import {
   referenceFileInfo,
   referenceFilePath,
 } from './main/reference-file';
+import {
+  pruneSessionNotices,
+  readSessionNotices,
+  registerSessionNotices,
+} from './main/session-notices';
 
 function withPi<I, O>(fn: (input: I) => O | Promise<O>): (input: I) => Promise<O> {
   return async (input) => {
@@ -90,6 +96,7 @@ export { chatContract };
 export { uploadAttachments } from './main/attachments';
 export { requestChatPermission } from './main/permission-requests';
 export { notifyAwaitingAnswer } from './main/awaiting-answer';
+export { notifySession } from './main/session-notices';
 export {
   createScheduledChat,
   schedulableChats,
@@ -109,11 +116,13 @@ export const chatModule = defineModule({
   register: () => {
     registerPreviewHost('reply-image', replyImageResponse);
     registerPreviewHost('chat-media', chatMediaResponse);
+    registerSessionNotices();
   },
   ipc: implement(chatContract, {
     taskHistory: sessionTaskHistory,
     listSessions: ({ projectId, query }) => listSessions(projectId, query, true),
     sessionTitle: (id) => row(id).title,
+    readSessionNotices,
     projectFileSessions,
     createProjectFileSession: (projectId) => {
       sessionCwd(projectId, null);
@@ -189,6 +198,8 @@ export const chatModule = defineModule({
         throw new Error('请先归档，再从设置中永久删除');
       await deleteSession(id);
       deleteSessionLayout(id);
+      pruneSessionNotices();
+      publishNotificationState();
     }),
     saveCommand: saveChatCommand,
     deleteCommand: deleteChatCommand,

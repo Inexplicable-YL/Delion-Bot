@@ -83,6 +83,7 @@ const procedures = {
   },
   listSessions: agentContract.procedures['list-sessions'],
   sessionTitle: { input: sessionId, output: z.string() },
+  readSessionNotices: { input: sessionId, output: z.void() },
   projectFileSessions: {
     input: z.object({
       projectId,
@@ -205,7 +206,6 @@ const procedures = {
 
 export const chatContract = defineContract('chat', procedures, {
   permissionRequestsChanged: z.object({ sessionId, requests: z.array(permissionRequest) }),
-  permissionRequestOpened: z.object({ sessionId, projectId: projectId.nullable() }),
   compactionChanged: compactionTranscript.extend({ sessionId }),
   compactionStream: z.object({ sessionId, entryId: z.string(), message: chatMessageSchema }),
 });

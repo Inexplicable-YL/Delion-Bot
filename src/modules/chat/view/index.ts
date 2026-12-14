@@ -1,4 +1,4 @@
-export { agentClient, chatClient, onAgentEvent, onPermissionRequestOpened } from './client';
+export { agentClient, chatClient, onAgentEvent } from './client';
 export { builtinSkillIcon, skillIconSurfaceClass } from './composer/SkillIcon';
 export {
   ChatTabSourceProvider,
@@ -25,6 +25,7 @@ export {
   otherSendKey,
   useSendShortcuts,
 } from './composer/send-shortcuts';
+export { chatNotices } from './notices';
 export { PermissionNotices } from './permission/PermissionNotices';
 export { ArchivedSection } from './session/ArchivedSection';
 export { runBadge, useRuns, useSessionRunStatus } from './session/runs';

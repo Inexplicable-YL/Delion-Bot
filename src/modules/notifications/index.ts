@@ -12,6 +12,7 @@ import {
 
 export {
   existingNotifications,
+  markNotificationRead,
   publishNotificationState,
   registerNoticeSource,
   saveNotificationRefresh,
@@ -21,7 +22,6 @@ export {
   type NoticeSource,
   type StoredNotice,
 } from './main/store';
-export { systemNotifyToast } from './main/system';
 
 const REFRESH_MS = 2 * 60_000;
 
