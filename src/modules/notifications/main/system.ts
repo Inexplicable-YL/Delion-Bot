@@ -25,12 +25,13 @@ function snoozed(): boolean {
 
 export function showSystemNotice(
   id: string,
+  source: string,
   title: string,
   body: string,
   target: NotificationTarget,
 ): void {
   const muted = !armed || snoozed();
-  emit(notificationsContract, 'arrived', { id, target, muted });
+  emit(notificationsContract, 'arrived', { id, source, target, muted });
   if (muted) return;
   hostPorts().notifier.show(title, body, () => emit(notificationsContract, 'open', { id, target }));
 }

@@ -2,6 +2,7 @@ import type { Implementation } from '../core/protocol/contract';
 import type { ComponentType } from 'react';
 import type { Schema } from '../core/ports';
 import type { TabId } from '../core/protocol/workbench';
+import type { OutlineIcon } from '../ui/outline-icon';
 
 export interface NavTargets {}
 
@@ -61,7 +62,8 @@ export interface ViewDefinition {
 
 export interface NoticeKind {
   label: string;
-  icon: ComponentType<{ className?: string }>;
+  icon: OutlineIcon;
+  actionable?: boolean;
 }
 
 export function defineView(definition: ViewDefinition): ViewDefinition {

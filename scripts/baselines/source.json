@@ -151,9 +151,6 @@
   "test/modules/chat/view/composer/chat-composer.test.tsx": {
     "be875de4240db7c36b04e474ab63cf09e066fc8a62cbff5f3af0b0ed130f4faa": 1
   },
-  "test/modules/chat/view/permission/permission-notices.test.tsx": {
-    "28e159fef6c3780a3609df36fed62a39ef02199b6b64802ff6ab8c710f3602b7": 1
-  },
   "test/modules/chat/view/tab/chat-tab.test.tsx": {
     "30bf0ab3ded5d47f266db7322c34576d86acb1250ee5787cc2f990f978fe0e1f": 1
   },

@@ -9,9 +9,9 @@ import { GlobalSearchDialog } from '../../../modules/search/view';
 import type { ChatSessionSummary } from '../../../core/protocol/agent';
 import type { SearchHit } from '../../../modules/search/contract';
 import type { NavTarget, PageDrawer } from '../../module';
-import { pageOf, views } from '../../views';
+import { noticeKinds, pageOf, views } from '../../views';
 import type { NavSessionSummary } from '../navigation/ProjectSessionNav';
-import { onAgentEvent, updateSession, useSessions } from '../../../modules/chat/view';
+import { chatClient, onAgentEvent, updateSession, useSessions } from '../../../modules/chat/view';
 import { closeTabEverywhere, useWorkbenchLayout } from '../workbench/layout-store';
 import { walkGroups } from '../workbench/layout-schema';
 import {
@@ -28,7 +28,6 @@ import { useNavigationStore } from '../navigation/view';
 import { RestoreDialog } from '../navigation/RestoreDialog';
 import { useMobileDrawer } from './mobile-drawer';
 import { NotificationPopups, useNotificationCounts } from '../../../modules/notifications/view';
-import { chatClient } from '../../../modules/chat/view';
 import { useAppearance } from './theme';
 import { WorkbenchShell } from '../workbench/WorkbenchShell';
 import { chatSharePath } from '../workbench/share-library';
@@ -302,6 +301,7 @@ export default function App() {
           readSession={chatClient.readSessionNotices}
           activeSessionId={activeSessionId}
           inCenter={target?.page === 'notifications'}
+          kinds={noticeKinds}
           activeTaskId={target?.page === 'schedule' ? target.taskId : undefined}
           navigate={useNavigationStore.getState().navigate}
         />

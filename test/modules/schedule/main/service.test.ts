@@ -3,7 +3,6 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { scheduleEditSchema, type ScheduleFields } from '../../../../src/modules/schedule/contract';
 import { scheduleSchema } from '../../../../src/modules/schedule/data/schema';
-import { notificationsSchema } from '../../../../src/modules/notifications/data/schema';
 import {
   clearEndedSchedules,
   createSchedule,
@@ -21,13 +20,15 @@ const chat = vi.hoisted(() => ({
   createScheduledChat: vi.fn(),
   scheduledChat: vi.fn(),
   sendScheduledMessage: vi.fn(),
+  removeScheduleNotices: vi.fn(),
 }));
 const database = vi.hoisted(() => vi.fn());
+const notifier = vi.hoisted(() => ({ notifyScheduleFailed: vi.fn() }));
 const project = vi.hoisted(() => vi.fn<() => { id: string } | null>(() => ({ id: 'project' })));
 vi.mock('../../../../src/modules/chat', () => chat);
 vi.mock('../../../../src/core/ports', () => ({
   emit: vi.fn(),
-  hostPorts: () => ({ database, projects: { find: project } }),
+  hostPorts: () => ({ database, notifier, projects: { find: project } }),
 }));
 
 const fields: ScheduleFields = {
@@ -55,8 +56,6 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-10T00:00:00Z'));
   db = new DatabaseSync(':memory:');
   for (const statement of scheduleSchema.tables) db.exec(statement);
-  for (const statement of notificationsSchema.tables) db.exec(statement);
-  db.exec('CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
   database.mockReturnValue(
     Object.assign(db, {
       transaction: (write: () => void) => () => {
@@ -168,6 +167,7 @@ it('暂停保留记录，手动投递失败可见，删除清除记录', async (
   ).toBe('2026-12-11T01:00:00.000Z');
   removeSchedule(task.id);
   expect(scheduleHistory({ id: task.id, offset: 0 }).items).toEqual([]);
+  expect(chat.removeScheduleNotices).toHaveBeenCalledWith([task.id]);
 });
 
 it('日历给出暂停任务未来的运行时间，以及已结束任务的历史运行时间', async () => {
@@ -290,9 +290,11 @@ it('会话未接收投递时记录失败', async () => {
     status: 'failed',
     error: '会话未接收任务消息',
   });
-  expect(db.prepare('SELECT source, href FROM notifications').all()).toEqual([
-    { source: 'schedule', href: JSON.stringify({ taskId: task.id }) },
-  ]);
+  expect(notifier.notifyScheduleFailed).toHaveBeenCalledExactlyOnceWith(
+    task.id,
+    '每日简报',
+    '会话未接收任务消息',
+  );
 });
 
 it('投递进行中时不能编辑或删除', async () => {

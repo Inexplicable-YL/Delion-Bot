@@ -36,7 +36,12 @@ export const notificationsContract = defineContract(
   },
   {
     state,
-    arrived: z.custom<{ id: string; target: NotificationTarget; muted: boolean }>(),
+    arrived: z.custom<{
+      id: string;
+      source: string;
+      target: NotificationTarget;
+      muted: boolean;
+    }>(),
     open: z.custom<{ id: string; target: NotificationTarget }>(),
   },
 );

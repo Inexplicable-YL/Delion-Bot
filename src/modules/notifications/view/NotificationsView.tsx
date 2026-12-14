@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import {
   AdjustmentsHorizontalIcon as SlidersHorizontal,
   BellIcon as Bell,
@@ -77,6 +78,8 @@ function NotificationRow({
   onMarkRead: () => void;
 }) {
   const unread = !item.readAt;
+  const [unreadWhenShown] = useState(unread);
+  const fresh = unread || unreadWhenShown;
   return (
     <article
       ref={(node) => {
@@ -118,7 +121,7 @@ function NotificationRow({
           <span
             className={cn(
               'block break-words text-ui-body',
-              unread ? 'font-semibold' : 'font-normal',
+              fresh ? 'font-semibold' : 'font-normal',
             )}
           >
             {item.title}
@@ -136,6 +139,8 @@ function NotificationRow({
             className="mt-1 size-2 shrink-0 rounded-full bg-ink"
             role="status"
           />
+        ) : fresh ? (
+          <span className="mt-0.5 shrink-0 text-ui-subhead text-ink-2">新</span>
         ) : null}
       </button>
       {unread ? (
@@ -272,7 +277,10 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
       {state?.snoozedUntil ? (
         <div className="mt-4 flex items-start gap-2 rounded-card border border-line bg-inset px-4 py-3 text-ui-body text-ink-2">
           <BellOff aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <p>已暂停至 {new Date(state.snoozedUntil).toLocaleString('zh-CN')}；仍会收集新通知。</p>
+          <p>
+            已暂停至 {new Date(state.snoozedUntil).toLocaleString('zh-CN')}
+            ；仍会收集新通知，审批和提问仍会在应用内提醒。
+          </p>
         </div>
       ) : null}
 

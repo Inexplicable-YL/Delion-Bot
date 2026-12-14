@@ -67,7 +67,7 @@ function linkOf(source: string, href: object, id: string): NoticeLink | null {
 
 export function systemNotifyItem(notice: StoredNotice, body = ''): void {
   const link = linkOf(notice.source, notice.href, notice.id);
-  if (link) showSystemNotice(notice.id, notice.title, body, link.target);
+  if (link) showSystemNotice(notice.id, notice.source, notice.title, body, link.target);
 }
 
 export function notificationState(sources?: readonly string[]): NotificationState {

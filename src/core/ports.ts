@@ -86,6 +86,7 @@ export interface Notifier {
     detail?: string,
   ): void;
   notifyAwaitingAnswer(sessionId: string): void;
+  notifyScheduleFailed(taskId: string, title: string, error: string): void;
   show(title: string, body: string, onClick?: () => void): void;
 }
 

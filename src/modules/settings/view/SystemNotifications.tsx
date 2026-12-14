@@ -72,7 +72,12 @@ export function SystemNotifications() {
 
   return (
     <>
-      <SettingRow nested settingId="notify-run-failed" title="任务失败时提醒">
+      <SettingRow
+        nested
+        settingId="notify-run-failed"
+        title="任务失败时提醒"
+        description="包括自动化任务投递失败。"
+      >
         <Switch
           checked={task?.failed ?? true}
           disabled={task === undefined || busy}
@@ -80,9 +85,14 @@ export function SystemNotifications() {
           onChange={(next) => void toggleTask('failed', next)}
         />
       </SettingRow>
-      <SettingRow nested settingId="notify-run-completed" title="任务完成时提醒">
+      <SettingRow
+        nested
+        settingId="notify-run-completed"
+        title="任务完成时提醒"
+        description="包括目标达成、后台任务全部结束和自动化任务完成。"
+      >
         <Switch
-          checked={task?.completed ?? false}
+          checked={task?.completed ?? true}
           disabled={task === undefined || busy}
           label="任务完成时提醒"
           onChange={(next) => void toggleTask('completed', next)}

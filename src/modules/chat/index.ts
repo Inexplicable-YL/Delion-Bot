@@ -96,7 +96,7 @@ export { chatContract };
 export { uploadAttachments } from './main/attachments';
 export { requestChatPermission } from './main/permission-requests';
 export { notifyAwaitingAnswer } from './main/awaiting-answer';
-export { notifySession } from './main/session-notices';
+export { notifyScheduleTask, notifySession, removeScheduleNotices } from './main/session-notices';
 export {
   createScheduledChat,
   schedulableChats,

@@ -782,7 +782,9 @@ export async function askSession(
         unsubscribe?.();
       }
     },
-    delivery ? { title: input.scheduled!.title, delivered: () => delivered } : 'direct',
+    delivery && input.scheduled
+      ? { title: input.scheduled.title, delivered: () => delivered }
+      : 'direct',
   ).finally(() => {
     if (delivery) clearTimeout(entry.questionTimer);
     if (restoreMode) writePermissionMode(id, restoreMode);

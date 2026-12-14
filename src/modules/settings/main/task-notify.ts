@@ -1,5 +1,5 @@
 import { hostPorts, type Notifier } from '../../../core/ports';
-import { notifySession } from '../../chat';
+import { notifyScheduleTask, notifySession } from '../../chat';
 import { getTaskNotificationPrefs } from './prefs';
 
 export const notifyRunFinished: Notifier['notifyRunFinished'] = (
@@ -18,10 +18,19 @@ export const notifyRunFinished: Notifier['notifyRunFinished'] = (
       .get(sessionId) as { title: string } | undefined;
     const title = status === 'completed' ? '任务完成' : '任务失败';
     const body = detail ?? row?.title ?? 'Delion Bot 会话';
-    if (!source) return void notifySession(sessionId, title, body);
+    if (!source) return void notifySession(sessionId, title, body, 'run');
     const titles = { schedule: `自动化${title}`, goal: '目标达成', background: '后台任务全部结束' };
     notifySession(sessionId, titles[source], body, source);
   } catch (error) {
     console.error('任务结束通知失败', error);
+  }
+};
+
+export const notifyScheduleFailed: Notifier['notifyScheduleFailed'] = (taskId, title, error) => {
+  try {
+    if (!getTaskNotificationPrefs().failed) return;
+    notifyScheduleTask(taskId, '自动化任务投递失败', `${title} · ${error}`);
+  } catch (cause) {
+    console.error('自动化任务失败通知失败', cause);
   }
 };

@@ -8,8 +8,8 @@ import {
   upsertNotification,
 } from '../../notifications';
 
-const sources = ['chat', 'goal', 'background', 'schedule'] as const;
-const sessionRows = `source IN ('chat','goal','background','schedule') AND json_extract(href, '$.sessionId') IS NOT NULL`;
+const sources = ['chat', 'run', 'goal', 'background', 'schedule'] as const;
+const sessionRows = `source IN (${sources.map((source) => `'${source}'`).join(',')}) AND json_extract(href, '$.sessionId') IS NOT NULL`;
 const ACCOUNT = 'local';
 
 export function pruneSessionNotices(): void {
@@ -74,4 +74,23 @@ export function settleSessionNotice(id: string): void {
   void markNotificationRead(id).catch((error: unknown) =>
     console.error('标记对话通知已读失败', error),
   );
+}
+
+export function notifyScheduleTask(taskId: string, title: string, body: string): void {
+  const id = `schedule:${randomUUID()}`;
+  const href = { taskId };
+  upsertNotification('schedule', ACCOUNT, id, title, body, new Date().toISOString(), href);
+  systemNotifyItem({ id, source: 'schedule', title, href }, body);
+  publishNotificationState();
+}
+
+export function removeScheduleNotices(taskIds: readonly string[]): void {
+  if (!taskIds.length) return;
+  const remove = hostPorts()
+    .database()
+    .prepare(
+      `DELETE FROM notifications WHERE source = 'schedule' AND json_extract(href, '$.taskId') = ?`,
+    );
+  for (const taskId of taskIds) remove.run(taskId);
+  publishNotificationState();
 }

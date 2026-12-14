@@ -38,7 +38,11 @@ import {
 } from '../../modules/chat';
 import { withoutToolImages } from '../../core/agent/session/projection';
 import { workspaceWindow } from './window';
-import { desktopPreferences, notifyRunFinished } from '../../modules/settings';
+import {
+  desktopPreferences,
+  notifyRunFinished,
+  notifyScheduleFailed,
+} from '../../modules/settings';
 import { storageDirectory, writeStorage } from './storage';
 import { locateBash } from '../../modules/terminal';
 import { projectsPort } from '../../modules/remotes';
@@ -247,6 +251,7 @@ export const electronPorts: HostPorts = {
   notifier: {
     notifyRunFinished,
     notifyAwaitingAnswer,
+    notifyScheduleFailed,
     show(title, body, onClick) {
       const window = workspaceWindow();
       if (
