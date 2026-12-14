@@ -15,6 +15,9 @@ import { layoutCommits } from '../../../../../src/modules/review/view/timeline/c
 const { api, delion } = vi.hoisted(() => {
   const api = {
     projectGraph: vi.fn<typeof reviewClient.projectGraph>(),
+    projectCommitUrl: vi.fn<typeof reviewClient.projectCommitUrl>().mockResolvedValue(null),
+    applyCommitAction: vi.fn<typeof reviewClient.applyCommitAction>(),
+    syncGitBranch: vi.fn<typeof reviewClient.syncGitBranch>(),
     readUncommittedChanges: vi.fn<(projectId: string) => Promise<UncommittedChanges>>(),
     readUncommittedFileChange:
       vi.fn<(input: { projectId: string; path: string }) => Promise<FileChangeDetail>>(),
@@ -102,7 +105,15 @@ async function render() {
 
 beforeEach(() => {
   vi.spyOn(workspaceClient, 'projectBranch').mockResolvedValue('main');
-  api.projectGraph.mockResolvedValue({ commits: [], hasMore: false });
+  api.projectGraph.mockResolvedValue({
+    commits: [],
+    hasMore: false,
+    head: null,
+    branch: 'main',
+    defaultBranch: 'main',
+    remoteNames: [],
+    upstream: null,
+  });
   api.readUncommittedChanges.mockImplementation(async () => summaryFixture());
   api.readUncommittedFileChange.mockImplementation(async ({ path }) => detailOf(path));
   api.readDocument.mockResolvedValue({
@@ -137,6 +148,7 @@ afterEach(async () => {
   useDocumentDrafts.setState({ drafts: {} });
   vi.clearAllMocks();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 it('保留保存失败的 diff 草稿，并从错误提示重试保存', async () => {
@@ -363,6 +375,11 @@ it('工作区干净时仍显示当前分支并可从图表打开提交详情', a
   api.readUncommittedChanges.mockResolvedValue(summaryFixture({ head: hash, files: [] }));
   vi.mocked(workspaceClient.projectBranch).mockResolvedValue('feature/graph');
   api.projectGraph.mockResolvedValue({
+    head: hash,
+    branch: 'feature/graph',
+    defaultBranch: 'release',
+    remoteNames: ['origin'],
+    upstream: null,
     commits: [
       {
         hash,
@@ -372,8 +389,9 @@ it('工作区干净时仍显示当前分支并可从图表打开提交详情', a
         at: '2026-12-01T00:00:00Z',
         message: 'initial',
         current: true,
-        branches: ['feature/graph'],
-        remotes: ['origin/feature/graph'],
+        branches: ['feature/graph', 'release', 'maintenance'],
+        remotes: ['origin/feature/graph', 'origin/maintenance'],
+        tags: ['v1', 'latest'],
       },
     ],
     hasMore: false,
@@ -382,15 +400,205 @@ it('工作区干净时仍显示当前分支并可从图表打开提交详情', a
   const commit = () => host.querySelector<HTMLButtonElement>('li button');
   await vi.waitFor(() => expect(commit()).not.toBeNull());
   expect(host.querySelector('[title="feature/graph"]')).not.toBeNull();
+  const badges = Array.from(
+    commit()!.querySelectorAll('[role="img"]'),
+    (badge) => badge.textContent,
+  );
+  expect(badges).toEqual(['feature/graph', 'release', 'origin/feature/graph', 'v1', 'latest']);
+  expect(commit()!.getAttribute('aria-description')).toContain('origin/maintenance');
   await act(async () => commit()!.click());
   expect(onOpen).toHaveBeenCalledExactlyOnceWith(reviewTabId({ kind: 'commit', projectId, hash }));
 });
 
-it('切换图表范围只查询其他分支的记录，不切换工作区', async () => {
+it.each([
+  { badge: 'release', action: { kind: 'checkout', name: 'release' } },
+  { badge: null, action: { kind: 'detach' } },
+])('从图表签出所点的分支或历史提交 $badge', async ({ badge, action }) => {
+  const hash = 'b'.repeat(40);
+  api.projectGraph.mockResolvedValue({
+    head: 'a'.repeat(40),
+    branch: 'main',
+    defaultBranch: 'release',
+    remoteNames: [],
+    upstream: null,
+    hasMore: false,
+    commits: [
+      {
+        hash,
+        parents: [],
+        author: 'Tester',
+        email: 'tester@example.com',
+        at: '2026-12-01T00:00:00Z',
+        message: 'initial',
+        current: false,
+        branches: badge ? ['other', badge] : [],
+        remotes: [],
+        tags: [],
+      },
+    ],
+  });
+  await render();
+  const selector = `li button[aria-description^="${hash.slice(0, 7)}"]${badge ? ' [role="img"]' : ''}`;
+  await vi.waitFor(() => expect(host.querySelector(selector)).not.toBeNull());
+  await act(async () => {
+    host
+      .querySelector(selector)!
+      .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
+  });
+  const submenu = document.querySelector<HTMLElement>('[role="menuitem"][aria-haspopup="menu"]');
+  if (badge) await act(async () => submenu!.click());
+  else expect(submenu).toBeNull();
+  await act(async () =>
+    Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+      .find((item) => item.textContent === (badge ?? '签出（已分离）'))!
+      .click(),
+  );
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('[role="dialog"] [type="submit"]')!.click(),
+  );
+  await vi.waitFor(() =>
+    expect(api.applyCommitAction).toHaveBeenCalledExactlyOnceWith({ projectId, hash, action }),
+  );
+});
+
+it('右键创建分支需确认，取消保留原分支', async () => {
+  const hash = 'a'.repeat(40);
+  api.readUncommittedChanges.mockResolvedValue(summaryFixture({ head: hash, files: [] }));
+  api.projectGraph.mockResolvedValue({
+    head: hash,
+    branch: 'main',
+    defaultBranch: 'main',
+    remoteNames: [],
+    upstream: null,
+    hasMore: false,
+    commits: [
+      {
+        hash,
+        parents: [],
+        author: 'Tester',
+        email: 'tester@example.com',
+        at: '2026-12-01T00:00:00Z',
+        message: 'initial',
+        current: true,
+        branches: ['main'],
+        remotes: [],
+        tags: [],
+      },
+    ],
+  });
+  await render();
+  const open = async () => {
+    await vi.waitFor(() => expect(host.querySelector('li button')).not.toBeNull());
+    await act(async () => {
+      host
+        .querySelector('li button')!
+        .dispatchEvent(
+          new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }),
+        );
+    });
+    await act(async () =>
+      Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+        .find((item) => item.textContent === '创建分支…')!
+        .click(),
+    );
+  };
+  await open();
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('[role="dialog"] form button')!.click(),
+  );
+  expect(api.applyCommitAction).not.toHaveBeenCalled();
+  await open();
+  const field = document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      field,
+      'feature/test',
+    );
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('[role="dialog"] [type="submit"]')!.click(),
+  );
+  await vi.waitFor(() =>
+    expect(api.applyCommitAction).toHaveBeenCalledExactlyOnceWith({
+      projectId,
+      hash,
+      action: { kind: 'branch', name: 'feature/test' },
+    }),
+  );
+});
+
+it('发布分支需确认远程目标后才执行', async () => {
+  api.projectGraph.mockResolvedValue({
+    commits: [],
+    hasMore: false,
+    head: 'a'.repeat(40),
+    branch: 'feature',
+    defaultBranch: 'main',
+    remoteNames: ['team'],
+    upstream: null,
+  });
+  api.syncGitBranch.mockResolvedValue(undefined);
+  await render();
+  const publish = () => host.querySelector<HTMLButtonElement>('[aria-label="发布分支"]');
+  await vi.waitFor(() => expect(publish()).not.toBeNull());
+  await act(async () => publish()!.click());
+  expect(api.syncGitBranch).not.toHaveBeenCalled();
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('[role="dialog"] button:last-child')!.click(),
+  );
+  await vi.waitFor(() =>
+    expect(api.syncGitBranch).toHaveBeenCalledExactlyOnceWith({
+      projectId,
+      action: { kind: 'publish', branch: 'feature', remote: 'team', target: 'feature' },
+    }),
+  );
+});
+
+it('图表靠近底部时加载下一页，到末页后停止观察', async () => {
+  const observers = new Set<() => void>();
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      readonly enter: () => void;
+      constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+        this.enter = () => callback([{ isIntersecting: true }]);
+      }
+      observe() {
+        observers.add(this.enter);
+      }
+      disconnect() {
+        observers.delete(this.enter);
+      }
+    },
+  );
+  api.projectGraph.mockResolvedValueOnce({
+    head: 'a'.repeat(40),
+    branch: 'main',
+    defaultBranch: 'main',
+    upstream: null,
+    remoteNames: [],
+    commits: [],
+    hasMore: true,
+  });
+  await render();
+  await vi.waitFor(() => expect(observers.size).toBe(1));
+  const first = api.projectGraph.mock.calls[0]![0];
+  await act(async () => {
+    for (const enter of observers) enter();
+  });
+  await vi.waitFor(() =>
+    expect(api.projectGraph).toHaveBeenLastCalledWith({ ...first, limit: first.limit * 2 }),
+  );
+  await settle();
+  expect(observers.size).toBe(0);
+});
+
+it('默认展示全部分支，筛选当前分支不切换工作区', async () => {
   await render();
   await vi.waitFor(() =>
     expect(api.projectGraph).toHaveBeenCalledWith(
-      expect.objectContaining({ projectId, allBranches: false }),
+      expect.objectContaining({ projectId, allBranches: true }),
     ),
   );
   const trigger = host.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
@@ -400,7 +608,7 @@ it('切换图表范围只查询其他分支的记录，不切换工作区', asyn
   const all = document.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="false"]')!;
   await act(async () => all.click());
   expect(api.projectGraph).toHaveBeenLastCalledWith(
-    expect.objectContaining({ projectId, allBranches: true }),
+    expect.objectContaining({ projectId, allBranches: false }),
   );
   expect(onOpen).not.toHaveBeenCalled();
 });

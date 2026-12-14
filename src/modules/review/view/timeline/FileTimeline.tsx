@@ -23,7 +23,7 @@ import { IconButton } from '../../../../ui/IconButton';
 import { showToast } from '../../../../ui/Toast';
 import { reviewClient } from '../client';
 import { FileTimelineRestorePicker } from './FileTimelineRestorePicker';
-import { fileTimelineQuery } from '../queries';
+import { fileTimelineQuery, PROJECT_TIMELINE_PAGE_SIZE } from '../queries';
 import { reviewTabId, timelineEntryName } from '../tab/tab-id';
 import {
   relativeTime,
@@ -60,6 +60,8 @@ export function FileTimeline({
   const queryClient = useQueryClient();
   const afterMenuClose = useAfterMenuClose();
   const path = pinnedPath ?? selectedPath;
+  const [page, setPage] = useState<{ path: string | null; limit: number } | null>(null);
+  const limit = page?.path === path ? page.limit : PROJECT_TIMELINE_PAGE_SIZE;
   const timeline = useQuery(fileTimelineQuery(path, open));
   const data = timeline.data;
   const comparisonStart =
@@ -143,6 +145,11 @@ export function FileTimeline({
         </>
       }
       message={message}
+      onLoadMore={
+        data && data.entries.length > limit
+          ? () => setPage({ path, limit: limit + PROJECT_TIMELINE_PAGE_SIZE })
+          : undefined
+      }
       onToggle={() => setOpen((value) => !value)}
       open={open}
       subtitle={path && basenameOf(path)}
@@ -158,7 +165,7 @@ export function FileTimeline({
       )}
       {data && data.entries.length > 0 && (
         <ul aria-label="文件时间线">
-          {data.entries.map((entry, index, entries) => {
+          {data.entries.slice(0, limit).map((entry, index, entries) => {
             const time = relativeTime(Date.parse(entry.at), now);
             const previous = entries[index - 1];
             const file = { sessionId: data.sessionId, path: data.path };

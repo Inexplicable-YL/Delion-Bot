@@ -2,14 +2,15 @@ import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowPathIcon,
-  ChevronDownIcon,
+  ArrowDownIcon,
+  ArrowUpIcon,
   CloudIcon,
-  ShareIcon,
-  ViewfinderCircleIcon,
+  TagIcon,
 } from '@heroicons/react/24/outline';
 import { errorMessage } from '../../../../core/protocol/contract';
 import type { TabId } from '../../../../core/protocol/workbench';
 import { cn } from '../../../../ui/cn';
+import { BranchIcon } from '../../../../ui/BranchIcon';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '../../../../ui/ContextMenu';
 import {
   DropdownMenu,
@@ -21,80 +22,106 @@ import {
 import { IconButton } from '../../../../ui/IconButton';
 import { PROJECT_TIMELINE_PAGE_SIZE, projectGraphQuery } from '../queries';
 import { parseReviewTabId, reviewTabId } from '../tab/tab-id';
-import { CommitHoverCard, CommitMenuItems } from './CommitHoverCard';
+import { CommitHoverCard } from './CommitHoverCard';
+import { GraphCommitMenu, GraphActionDialog, type GraphRequest } from './GraphCommitMenu';
 import { layoutCommits } from './commit-graph';
+import { GraphSyncActions } from './GraphSyncActions';
 import { TimelineSection } from './TimelineSection';
 
 const colors = ['text-accent-ink', 'text-warning', 'text-success', 'text-ink-2'];
 const tone = (index: number) => colors[index % colors.length];
-const x = (column: number) => column * 16 + 8;
+const laneWidth = 12;
+const x = (column: number) => (column + 0.5) * laneWidth;
+
+function CurrentCommitIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden
+      className={className}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1"
+    >
+      <circle cx="8" cy="8" r="7.5" />
+      <circle cx="8" cy="8" r="4.5" />
+      <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
 
 function GraphNode({
   row,
-  columns,
   current,
 }: {
   row: ReturnType<typeof layoutCommits>[number];
-  columns: number;
   current: boolean;
 }) {
+  const width = row.width * laneWidth;
   const cx = x(row.column);
+  const center = `${(cx / width) * 100}%`;
   const merge = row.outgoing.length > 1;
   return (
     <svg
       aria-hidden
-      className={cn('h-control-xs max-w-1/3 shrink-0 touch:h-control-lg', tone(row.color))}
+      className={cn('h-control-xs shrink-0 touch:h-control-lg', tone(row.color))}
       fill="none"
-      preserveAspectRatio="none"
       stroke="currentColor"
       strokeWidth="1.5"
-      style={{ width: `calc(var(--spacing-icon-sm) * ${columns})` }}
-      viewBox={`0 0 ${columns * 16} 28`}
+      width={width}
     >
-      {row.through.map(({ from, to, color }) => (
-        <path
-          className={tone(color)}
-          d={`M${x(from)} 0 C${x(from)} 16 ${x(to)} 12 ${x(to)} 28`}
-          key={from}
-        />
-      ))}
-      {row.connected && <path d={`M${cx} 0 V14`} />}
-      {row.outgoing.map(({ to, color }) => (
-        <path className={tone(color)} d={`M${cx} 14 C${cx} 22 ${x(to)} 20 ${x(to)} 28`} key={to} />
-      ))}
+      <svg preserveAspectRatio="none" viewBox={`0 0 ${width} 28`}>
+        {row.through.map(({ from, to, color }) => (
+          <path
+            className={tone(color)}
+            d={`M${x(from)} 0 C${x(from)} 16 ${x(to)} 12 ${x(to)} 28`}
+            key={from}
+          />
+        ))}
+        {row.connected && <path d={`M${cx} 0 V14`} />}
+        {row.outgoing.map(({ to, color }) => (
+          <path
+            className={tone(color)}
+            d={`M${cx} 14 C${cx} 22 ${x(to)} 20 ${x(to)} 28`}
+            key={to}
+          />
+        ))}
+      </svg>
       <circle
         className={current || merge ? 'fill-canvas' : 'fill-current'}
-        cx={cx}
-        cy="14"
-        r={current || merge ? 5 : 3}
+        cx={center}
+        cy="50%"
+        r={current || merge ? 4.5 : 3}
         strokeWidth="2"
       />
-      {merge && <circle cx={cx} cy="14" fill="currentColor" r="2" stroke="none" />}
+      {merge && !current && <circle cx={center} cy="50%" fill="currentColor" r="2" stroke="none" />}
     </svg>
   );
 }
 
 export function ProjectGraph({
   projectId,
-  branch,
   activeTab,
   onOpen,
   onRefresh,
 }: {
   projectId: string;
-  branch: string | null | undefined;
   activeTab: TabId | null;
   onOpen: (tabId: TabId) => void;
   onRefresh: () => void;
 }) {
   const [open, setOpen] = useState(true);
-  const [allBranches, setAllBranches] = useState(false);
+  const [request, setRequest] = useState<GraphRequest | null>(null);
+  const [allBranches, setAllBranches] = useState(true);
   const [limit, setLimit] = useState(PROJECT_TIMELINE_PAGE_SIZE);
   const head = useRef<HTMLButtonElement>(null);
   const graph = useQuery(projectGraphQuery(projectId, allBranches, limit, open));
   const commits = graph.data?.commits ?? [];
+  const branch = graph.data?.branch;
+  const upstream = graph.data?.upstream;
   const rows = layoutCommits(commits);
-  const columns = Math.max(1, ...rows.map((row) => row.width));
+  const graphWidth = rows.reduce((max, row) => Math.max(max, row.width), 0) * laneWidth;
+  const visibleBranches = new Set([branch, graph.data?.defaultBranch]);
   const target = activeTab && parseReviewTabId(activeTab);
   const selected =
     target &&
@@ -110,75 +137,159 @@ export function ProjectGraph({
   return (
     <TimelineSection
       title="图表"
+      onLoadMore={
+        graph.data?.hasMore && limit < 10_000 && !graph.isFetching && !graph.error
+          ? () => setLimit(limit + PROJECT_TIMELINE_PAGE_SIZE)
+          : undefined
+      }
       subtitle={null}
       message={message}
       open={open}
       onToggle={() => setOpen(!open)}
       actions={
         <>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                aria-label={allBranches ? '筛选分支，全部分支' : '筛选分支，当前分支'}
-                className="flex min-h-control-xs shrink-0 items-center gap-1 rounded-control px-1 text-ui-subhead text-ink-2 hover:bg-hover hover:text-ink touch:min-h-control-lg"
-                title={allBranches ? '全部分支' : '当前分支'}
-                type="button"
-              >
-                <ShareIcon aria-hidden className="size-4 -rotate-90" />
-                {allBranches ? '全部' : '当前'}
-                <ChevronDownIcon aria-hidden className="size-3 @max-3xs:hidden" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuRadioGroup
-                value={allBranches ? 'all' : 'current'}
-                onValueChange={(value) => {
-                  setAllBranches(value === 'all');
-                  setLimit(PROJECT_TIMELINE_PAGE_SIZE);
-                }}
-              >
-                <DropdownMenuRadioItem value="current">当前分支</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="all">全部分支</DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <IconButton
-            aria-label="定位当前提交"
-            className="@max-3xs:hidden"
-            disabled={!commits.some((commit) => commit.current)}
-            onClick={() => head.current?.scrollIntoView({ block: 'center' })}
-            size="xs"
-            title="定位当前提交"
-          >
-            <ViewfinderCircleIcon />
-          </IconButton>
-          <IconButton
-            aria-label="刷新图表"
-            disabled={graph.isFetching}
-            onClick={onRefresh}
-            size="xs"
-            title="刷新图表"
-          >
-            <ArrowPathIcon />
-          </IconButton>
+          <div className="flex shrink-0 items-center">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  aria-label={allBranches ? '筛选分支，全部分支' : '筛选分支，当前分支'}
+                  className="flex min-h-control-xs shrink-0 items-center gap-1 rounded-control px-1 text-ui-subhead text-ink-2 hover:bg-hover hover:text-ink touch:min-h-control-lg"
+                  title={allBranches ? '全部分支' : '当前分支'}
+                  type="button"
+                >
+                  <BranchIcon className="size-4" />
+                  <span className="@max-2xs:hidden">{allBranches ? '全部' : '当前'}</span>
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuRadioGroup
+                  value={allBranches ? 'all' : 'current'}
+                  onValueChange={(value) => {
+                    setAllBranches(value === 'all');
+                    setLimit(PROJECT_TIMELINE_PAGE_SIZE);
+                  }}
+                >
+                  <DropdownMenuRadioItem value="current">当前分支</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="all">全部分支</DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <IconButton
+              aria-label="定位当前提交"
+              className="@max-3xs:hidden touch:@max-sm:hidden"
+              disabled={!commits.some((commit) => commit.current)}
+              onClick={() => head.current?.scrollIntoView({ block: 'center' })}
+              size="xs"
+              title="定位当前提交"
+            >
+              <CurrentCommitIcon className="size-4" />
+            </IconButton>
+            {graph.data && (
+              <GraphSyncActions projectId={projectId} graph={graph.data} onRefresh={onRefresh} />
+            )}
+            <IconButton
+              aria-label="刷新图表"
+              disabled={graph.isFetching}
+              onClick={onRefresh}
+              size="xs"
+              title="刷新图表"
+            >
+              <ArrowPathIcon />
+            </IconButton>
+          </div>
         </>
       }
     >
-      <ul aria-label="Git 提交历史与分支合并关系" className="px-1">
+      {upstream && (upstream.ahead > 0 || upstream.behind > 0 || upstream.gone) && (
+        <div className="flex flex-col px-3 text-ui-subhead text-ink-2" role="status">
+          {upstream.gone && (
+            <span className="truncate">
+              上游分支已不存在 · {upstream.remote}/{upstream.branch}
+            </span>
+          )}
+          {upstream.behind > 0 && (
+            <span className="flex min-h-control-xs items-center gap-1.5">
+              <ArrowDownIcon aria-hidden className="size-4 shrink-0 text-success" />
+              传入的更改 {upstream.behind}
+              <span className="min-w-0 flex-1 truncate text-ui-caption">
+                {upstream.remote}/{upstream.branch}
+              </span>
+            </span>
+          )}
+          {upstream.ahead > 0 && (
+            <span className="flex min-h-control-xs items-center gap-1.5">
+              <ArrowUpIcon aria-hidden className="size-4 shrink-0 text-accent-ink" />
+              传出的更改 {upstream.ahead}
+              <span className="min-w-0 flex-1 truncate text-ui-caption">{branch}</span>
+            </span>
+          )}
+        </div>
+      )}
+      <ul aria-label="Git 提交历史与分支合并关系" className="overflow-x-auto px-1">
         {commits.map((commit, index) => {
-          const { hash, current, branches, remotes, parents } = commit;
+          const { hash, current, branches, remotes, tags, parents } = commit;
           const openCommit = () => onOpen(reviewTabId({ kind: 'commit', projectId, hash }));
-          const label = current
-            ? branch && branches.includes(branch)
-              ? branch
-              : 'HEAD'
-            : branches[0];
-          const refs = [...branches, ...remotes].join(', ');
+          const refs = [
+            ...(current
+              ? [
+                  {
+                    label: '当前',
+                    name: branch ?? 'HEAD',
+                    Icon: CurrentCommitIcon,
+                    color: 'bg-accent-ink',
+                    visible: true,
+                  },
+                ]
+              : []),
+            ...branches
+              .filter((name) => !current || name !== branch)
+              .map((name) => ({
+                label: '本地分支',
+                name,
+                Icon: BranchIcon,
+                color: 'bg-warning',
+                visible: visibleBranches.has(name),
+              })),
+            ...remotes.map((name) => ({
+              label: '远程分支',
+              name,
+              Icon: CloudIcon,
+              color: 'bg-chart-4',
+              visible:
+                visibleBranches.has(name.slice(name.indexOf('/') + 1)) ||
+                (upstream && name === `${upstream.remote}/${upstream.branch}`),
+            })),
+            ...tags.map((name) => ({
+              label: '标签',
+              name,
+              Icon: TagIcon,
+              color: 'bg-success',
+              visible: true,
+            })),
+          ];
+          const descriptions = refs.map(({ label, name }) => `${label}：${name}`);
+          const badges = refs.filter((ref) => ref.visible);
           const subject = commit.message.split('\n', 1)[0] || hash.slice(0, 7);
           return (
-            <li key={hash}>
+            <li key={hash} style={{ minWidth: `calc(${graphWidth}px + var(--spacing) * 32)` }}>
               <ContextMenu>
-                <CommitHoverCard commit={commit} now={graph.dataUpdatedAt} projectId={projectId}>
+                <CommitHoverCard
+                  commit={commit}
+                  now={graph.dataUpdatedAt}
+                  projectId={projectId}
+                  references={
+                    refs.length > 0 && (
+                      <div className="grid max-h-32 gap-1 overflow-y-auto text-ui-subhead wrap-anywhere text-ink-2">
+                        {refs.map(({ Icon }, i) => (
+                          <p className="flex items-center gap-1" key={descriptions[i]}>
+                            <Icon aria-hidden className="size-4 shrink-0" />
+                            {descriptions[i]}
+                          </p>
+                        ))}
+                      </div>
+                    )
+                  }
+                >
                   <ContextMenuTrigger asChild>
                     <button
                       aria-current={selected === hash || undefined}
@@ -186,7 +297,7 @@ export function ProjectGraph({
                         hash.slice(0, 7),
                         current && '当前提交',
                         parents.length > 1 && '合并提交',
-                        refs,
+                        ...descriptions,
                       ]
                         .filter(Boolean)
                         .join(' · ')}
@@ -198,45 +309,68 @@ export function ProjectGraph({
                       ref={current ? head : undefined}
                       type="button"
                     >
-                      <GraphNode row={rows[index]!} columns={columns} current={current} />
+                      <GraphNode row={rows[index]!} current={current} />
                       <span className="min-w-0 flex-1 truncate">
                         <span className={current ? 'font-semibold' : undefined}>{subject}</span>
                         <span className="ml-1.5 text-ui-caption text-ink-2">{commit.author}</span>
                       </span>
-                      {(label || remotes.length > 0) && (
-                        <span
-                          className={cn(
-                            'flex max-w-2/5 items-center gap-1 rounded-full px-1.5 py-0.5 text-ui-caption',
-                            current ? 'bg-accent-tint text-accent-ink' : 'bg-hover text-ink-2',
-                          )}
-                          title={refs || label}
-                        >
-                          {remotes.length > 0 && (
-                            <CloudIcon aria-hidden className="size-4 shrink-0" />
-                          )}
-                          <span className="truncate">{label ?? remotes[0]}</span>
+                      {badges.length > 0 && (
+                        <span className="flex min-w-0 max-w-3/5 items-center gap-1 overflow-x-auto text-ui-caption text-canvas [scrollbar-width:none]">
+                          {badges.map(({ label, name, Icon, color }, i) => (
+                            <span
+                              key={`${label}：${name}`}
+                              title={`${label}：${name}`}
+                              aria-label={`${label}：${name}`}
+                              role="img"
+                              className={cn(
+                                'flex min-w-control-xs items-center justify-center gap-0.5 rounded-full px-1 py-0.5',
+                                color,
+                                i === 0 && 'min-w-14 pr-1.5',
+                                i > 0 &&
+                                  Icon !== BranchIcon &&
+                                  '@max-lg:size-5 @max-lg:min-w-0 @max-lg:shrink-0 @max-lg:p-0',
+                              )}
+                            >
+                              <Icon aria-hidden className="size-4 shrink-0" />
+                              <span
+                                className={cn(
+                                  'min-w-0 truncate',
+                                  i > 0 && Icon !== BranchIcon && '@max-lg:hidden',
+                                )}
+                              >
+                                {name}
+                              </span>
+                            </span>
+                          ))}
                         </span>
                       )}
                     </button>
                   </ContextMenuTrigger>
                 </CommitHoverCard>
-                <ContextMenuContent>
-                  <CommitMenuItems commit={commit} onOpen={openCommit} projectId={projectId} />
+                <ContextMenuContent className="min-w-56">
+                  {graph.data && (
+                    <GraphCommitMenu
+                      commit={commit}
+                      graph={graph.data}
+                      onOpen={openCommit}
+                      projectId={projectId}
+                      onRequest={setRequest}
+                    />
+                  )}
                 </ContextMenuContent>
               </ContextMenu>
             </li>
           );
         })}
       </ul>
-      {graph.data?.hasMore && limit < 10_000 && (
-        <button
-          className="flex min-h-control-xs w-full items-center rounded-control py-1 pr-3 pl-8 text-left text-ui-callout text-ink-2 hover:bg-hover touch:min-h-control-lg"
-          disabled={graph.isFetching}
-          onClick={() => setLimit(limit + PROJECT_TIMELINE_PAGE_SIZE)}
-          type="button"
-        >
-          {graph.isFetching ? '正在加载…' : '加载更多'}
-        </button>
+      {request && (
+        <GraphActionDialog
+          projectId={projectId}
+          request={request}
+          onClose={() => setRequest(null)}
+          onRefresh={onRefresh}
+          onOpen={onOpen}
+        />
       )}
     </TimelineSection>
   );

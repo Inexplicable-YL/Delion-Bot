@@ -105,15 +105,44 @@ const procedures = {
       allBranches: z.boolean(),
     }),
     output: z.object({
+      head: gitHash.nullable(),
+      branch: z.string().nullable(),
+      defaultBranch: z.string(),
+      remoteNames: z.array(z.string()),
+      upstream: z
+        .object({
+          remote: z.string(),
+          branch: z.string(),
+          ahead: z.number(),
+          behind: z.number(),
+          gone: z.boolean(),
+        })
+        .nullable(),
       commits: z.array(
         gitCommit.extend({
           current: z.boolean(),
           branches: z.array(z.string()),
           remotes: z.array(z.string()),
+          tags: z.array(z.string()),
         }),
       ),
       hasMore: z.boolean(),
     }),
+  },
+  syncGitBranch: {
+    input: z.object({
+      projectId,
+      action: z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('fetch') }),
+        z.object({
+          kind: z.enum(['pull', 'push', 'publish']),
+          branch: z.string(),
+          remote: z.string(),
+          target: z.string(),
+        }),
+      ]),
+    }),
+    output: z.void(),
   },
   projectTimeline: {
     input: z.object({
@@ -140,8 +169,25 @@ const procedures = {
     input: projectFileVersion.extend({ name: z.string().trim().min(1).max(120).nullable() }),
     output: z.void(),
   },
+  applyCommitAction: {
+    input: projectCommit.extend({
+      action: z.discriminatedUnion('kind', [
+        z.object({
+          kind: z.enum(['checkout', 'track', 'branch', 'delete', 'tag']),
+          name: z.string().min(1),
+        }),
+        z.object({ kind: z.literal('detach') }),
+        z.object({ kind: z.literal('pick'), mainline: z.number().int().positive().optional() }),
+      ]),
+    }),
+    output: z.void(),
+  },
+  comparisonBase: {
+    input: projectCommit.extend({ ref: z.string().min(1), mergeBase: z.boolean() }),
+    output: gitHash,
+  },
   readProjectCommit: {
-    input: projectCommit,
+    input: projectCommit.extend({ base: gitHash.optional() }),
     output: z.object({
       commit: gitCommit,
       files: z.array(gitFile),
@@ -153,7 +199,11 @@ const procedures = {
     }),
   },
   readProjectCommitFile: {
-    input: projectCommit.extend({ path: filePath, oldPath: filePath.optional() }),
+    input: projectCommit.extend({
+      path: filePath,
+      oldPath: filePath.optional(),
+      base: gitHash.optional(),
+    }),
     output: z.custom<FileChangeDetail>(),
   },
   projectCommitUrl: { input: projectCommit, output: z.string().nullable() },

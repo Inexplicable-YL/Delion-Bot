@@ -19,9 +19,17 @@ const STATUS_MARK = {
   renamed: { letter: 'R', label: '重命名', color: 'text-success' },
 } as const;
 
-export function CommitReview({ projectId, hash }: { projectId: string; hash: string }) {
+export function CommitReview({
+  projectId,
+  hash,
+  base,
+}: {
+  projectId: string;
+  hash: string;
+  base?: string;
+}) {
   const { open } = useReviewHost();
-  const { data, error, refetch } = useQuery(projectCommitQuery(projectId, hash));
+  const { data, error, refetch } = useQuery(projectCommitQuery(projectId, hash, true, base));
   if (error)
     return (
       <Centered role="alert">
@@ -49,7 +57,9 @@ export function CommitReview({ projectId, hash }: { projectId: string; hash: str
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
     >
       <header className="border-b border-line px-5 py-4">
-        <h1 className="text-ui-title-3 wrap-anywhere text-ink">{title}</h1>
+        <h1 className="text-ui-title-3 wrap-anywhere text-ink">
+          {base ? `${base.slice(0, 8)} → ${hash.slice(0, 8)} · ${title}` : title}
+        </h1>
         <p className="mt-1 text-ui-subhead text-ink-2">
           {commit.author} ·{' '}
           <time dateTime={commit.at}>{timelineTimeFormat.format(Date.parse(commit.at))}</time> ·{' '}
@@ -62,7 +72,7 @@ export function CommitReview({ projectId, hash }: { projectId: string; hash: str
         )}
       </header>
       {files.length === 0 ? (
-        <Centered>这个提交没有改动文件</Centered>
+        <Centered>{base ? '两个版本没有文件差异' : '这个提交没有改动文件'}</Centered>
       ) : (
         <ul aria-label="提交中的文件" className="p-2">
           {files.map((file) => {
@@ -78,6 +88,7 @@ export function CommitReview({ projectId, hash }: { projectId: string; hash: str
                     open(
                       reviewTabId({
                         kind: 'commit-file',
+                        base,
                         projectId,
                         hash,
                         path: file.path,

@@ -11,6 +11,7 @@ import type { TabId, WorkbenchOwner } from '../../../core/protocol/workbench';
 import { parseRemoteNodeId, remoteAssetUrl } from '../../../modules/remotes/contract';
 import {
   appendChatComment,
+  useChatDrafts,
   ChatTabSourceProvider,
   type ChatTabSource,
   type ReferenceEntry,
@@ -292,7 +293,21 @@ export function WorkbenchShell() {
 
   return (
     <ChatTabSourceProvider source={chatSource}>
-      <ReviewHostProvider host={chatSource.workbench}>
+      <ReviewHostProvider
+        host={{
+          ...chatSource.workbench,
+          addToChat: async (project, text) => {
+            const id =
+              project === projectId && activeTab?.startsWith('chat:')
+                ? activeTab.slice(5)
+                : await useNavigationStore.getState().newChat(project);
+            if (!id) return;
+            const { drafts, update } = useChatDrafts.getState();
+            const prompt = drafts[id]?.prompt;
+            update(id, { prompt: prompt ? `${prompt}\n${text}` : text });
+          },
+        }}
+      >
         <DocumentHostProvider host={host}>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col" ref={initializeLayout}>
             {workspaceError && (

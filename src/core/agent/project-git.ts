@@ -31,14 +31,14 @@ export interface GitRepository {
   prefix: string;
 }
 
-async function git(cwd: string, args: string[], input?: Buffer): Promise<Buffer> {
+async function git(cwd: string, args: string[], input?: Buffer, timeout = 15_000): Promise<Buffer> {
   const child = execute('git', ['-c', 'core.quotePath=false', ...args], {
     cwd,
     encoding: 'buffer',
-    timeout: 15_000,
+    timeout,
     maxBuffer: 64 * 1024 * 1024,
     windowsHide: true,
-    env: { ...process.env, LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' },
+    env: { ...process.env, LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' },
   });
   child.child.stdin?.on('error', () => {});
   child.child.stdin?.end(input ?? '');
@@ -134,10 +134,85 @@ export async function gitLog(
   return { commits: commits.slice(0, limit), hasMore: commits.length > limit };
 }
 
+async function gitTracking(directory: string) {
+  const [name, remotes] = await Promise.all([
+    git(directory, ['branch', '--show-current']),
+    git(directory, ['remote']),
+  ]);
+  const remoteNames = text(remotes).trim().split('\n').filter(Boolean);
+  const branch = text(name).trim() || null;
+  if (!branch) return { branch, remoteNames, upstream: null };
+  const refs = await git(directory, [
+    'for-each-ref',
+    '--format=%(refname)%09%(upstream:remotename)%09%(upstream:remoteref)%09%(upstream:track,nobracket)',
+    `refs/heads/${branch}`,
+  ]);
+  const [, remote, ref, track = ''] = text(refs).split('\n')[0]!.split('\t');
+  const upstream =
+    remote && ref?.startsWith('refs/heads/')
+      ? {
+          remote,
+          branch: ref.slice('refs/heads/'.length),
+          ahead: Number(/ahead (\d+)/.exec(track)?.[1] ?? 0),
+          behind: Number(/behind (\d+)/.exec(track)?.[1] ?? 0),
+          gone: track === 'gone',
+        }
+      : null;
+  return { branch, remoteNames, upstream };
+}
+
+export async function syncGitBranch(
+  directory: string,
+  action:
+    | { kind: 'fetch' }
+    | { kind: 'pull' | 'push' | 'publish'; branch: string; remote: string; target: string },
+) {
+  let args: string[];
+  if (action.kind === 'fetch') args = ['fetch', '--all'];
+  else {
+    const { branch, remoteNames, upstream } = await gitTracking(directory);
+    const { remote, target, kind } = action;
+    if (
+      !branch ||
+      branch !== action.branch ||
+      !remoteNames.includes(remote) ||
+      (kind === 'publish'
+        ? upstream || target !== branch
+        : upstream?.remote !== remote || upstream.branch !== target)
+    )
+      throw new Error('当前分支或远程目标已变化，请刷新图表后重试');
+    const destination = `refs/heads/${target}`;
+    args =
+      kind === 'pull'
+        ? ['pull', '--ff-only', '--no-rebase', '--', remote, destination]
+        : [
+            'push',
+            ...(kind === 'publish' ? ['--set-upstream'] : []),
+            '--',
+            remote,
+            `refs/heads/${branch}:${destination}`,
+          ];
+  }
+  try {
+    await git(directory, args, undefined, 120_000);
+  } catch (cause) {
+    const detail =
+      cause instanceof Error && 'stderr' in cause
+        ? String(cause.stderr)
+            .trim()
+            .replace(/(https?:\/\/)[^\s/]+@/gi, '$1')
+        : '';
+    if (detail.includes('Not possible to fast-forward'))
+      throw new Error('分支已分叉，请手动合并或变基后重试');
+    throw new Error(detail || 'Git 操作未完成，请检查网络与远程仓库权限');
+  }
+}
+
 interface GitGraphCommit extends GitCommit {
   current: boolean;
   branches: string[];
   remotes: string[];
+  tags: string[];
 }
 
 const graphs = new Map<
@@ -146,22 +221,36 @@ const graphs = new Map<
 >();
 
 export async function gitGraph(directory: string, limit: number, allBranches: boolean) {
-  const [head, refs] = await Promise.all([
+  const [head, refs, tracking] = await Promise.all([
     gitHead(directory),
     git(directory, [
       'for-each-ref',
-      '--format=%(objectname) %(refname)',
+      '--format=%(objectname) %(refname) %(symref)',
       'refs/heads',
       'refs/remotes',
+      'refs/tags',
     ])
       .then(text)
       .catch(() => null),
+    gitTracking(directory),
   ]);
   if (refs === null) throw new Error('无法读取 Git 仓库');
-  if (!head && !allBranches) return { commits: [], hasMore: false };
+  const remoteHeads = new Map<string, string>();
+  for (const [, remote, target] of refs.matchAll(
+    / refs\/remotes\/(\S+)\/HEAD refs\/remotes\/\1\/(\S+)/g,
+  )) {
+    remoteHeads.set(remote!, target!);
+  }
+  const defaultBranch =
+    remoteHeads.get(tracking.upstream?.remote ?? 'origin') ??
+    remoteHeads.get('origin') ??
+    remoteHeads.values().next().value ??
+    (/ refs\/(?:heads|remotes\/[^/]+)\/main /.test(refs) ? 'main' : 'master');
+  const info = { ...tracking, head, defaultBranch };
+  if (!head && !allBranches) return { ...info, commits: [], hasMore: false };
   const key = `${limit}\0${allBranches}\0${head}\0${refs}`;
   const cached = graphs.get(directory);
-  if (cached?.key === key) return cached.graph;
+  if (cached?.key === key) return { ...info, ...cached.graph };
   const output = await git(directory, [
     'log',
     '--topo-order',
@@ -169,35 +258,96 @@ export async function gitGraph(directory: string, limit: number, allBranches: bo
     '--decorate=full',
     '--decorate-refs=refs/heads/*',
     '--decorate-refs=refs/remotes/*',
+    '--decorate-refs=refs/tags/*',
     `${COMMIT_FORMAT}%D`,
     `-n${limit + 1}`,
     ...(head ? [head] : []),
-    ...(allBranches ? ['--branches', '--remotes'] : []),
+    ...(allBranches ? ['--branches', '--remotes', '--tags'] : []),
     '--',
   ]);
   const records = parseCommits(output);
   const commits = records.slice(0, limit).map(({ commit, trailing }) => {
     const branches: string[] = [];
     const remotes: string[] = [];
+    const tags: string[] = [];
     for (const ref of trailing.trim().split(', ')) {
+      if (ref.startsWith('tag: refs/tags/')) tags.push(ref.slice('tag: refs/tags/'.length));
       if (ref.startsWith('refs/heads/')) branches.push(ref.slice('refs/heads/'.length));
       if (ref.startsWith('refs/remotes/') && !ref.endsWith('/HEAD'))
         remotes.push(ref.slice('refs/remotes/'.length));
     }
-    return { ...commit, current: commit.hash === head, branches, remotes };
+    return { ...commit, current: commit.hash === head, branches, remotes, tags };
   });
   const graph = { commits, hasMore: records.length > limit };
   graphs.set(directory, { key, graph });
-  return graph;
+  return { ...info, ...graph };
 }
 
-export async function gitCommit(directory: string, hash: string) {
+type CommitAction =
+  | { kind: 'checkout' | 'track' | 'branch' | 'delete' | 'tag'; name: string }
+  | { kind: 'detach' }
+  | { kind: 'pick'; mainline?: number };
+
+export async function applyCommitAction(directory: string, hash: string, action: CommitAction) {
+  if ('name' in action) {
+    const prefix = action.kind === 'tag' ? 'tags' : action.kind === 'track' ? 'remotes' : 'heads';
+    const ref = `refs/${prefix}/${action.name}`;
+    if (action.name.startsWith('-') || action.name === 'HEAD') throw new Error('名称无效');
+    await git(directory, ['check-ref-format', ref]);
+    if (action.kind === 'checkout' || action.kind === 'delete' || action.kind === 'track') {
+      const tip = text(await git(directory, ['rev-parse', '--verify', ref])).trim();
+      if (tip !== hash) throw new Error('分支位置已变化，请刷新图表');
+    }
+  }
+  switch (action.kind) {
+    case 'checkout':
+      await git(directory, ['switch', '--no-guess', '--', action.name]);
+      break;
+    case 'track':
+      await git(directory, ['switch', '--track', '--', `refs/remotes/${action.name}`]);
+      break;
+    case 'detach':
+      await git(directory, ['switch', '--detach', hash]);
+      break;
+    case 'branch':
+      await git(directory, ['switch', '-c', action.name, hash]);
+      break;
+    case 'delete':
+      await git(directory, ['branch', '-d', '--', action.name]);
+      break;
+    case 'tag':
+      await git(directory, ['tag', '--', action.name, hash]);
+      break;
+    case 'pick':
+      await git(
+        directory,
+        ['cherry-pick', ...(action.mainline ? ['-m', String(action.mainline)] : []), hash],
+        undefined,
+        120_000,
+      );
+      break;
+  }
+}
+
+export async function comparisonBase(
+  directory: string,
+  hash: string,
+  ref: string,
+  mergeBase: boolean,
+) {
+  const base = text(
+    await git(directory, ['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`]),
+  ).trim();
+  return mergeBase ? text(await git(directory, ['merge-base', base, hash])).trim() : base;
+}
+
+export async function gitCommit(directory: string, hash: string, base?: string) {
   const [record] = parseCommits(
     await git(directory, [
       'show',
       '-z',
       COMMIT_FORMAT,
-      '--name-status',
+      ...(base ? ['--no-patch'] : ['--name-status']),
       '-M',
       '--diff-merges=first-parent',
       hash,
@@ -205,13 +355,21 @@ export async function gitCommit(directory: string, hash: string) {
     ]),
   );
   if (!record) throw new Error('找不到这个提交');
+  const files = base
+    ? text(await git(directory, ['diff', '--name-status', '-z', '-M', base, hash, '--']))
+    : record.trailing;
   const summary = text(
-    await git(directory, ['show', '--format=', '--shortstat', '--diff-merges=first-parent', hash]),
+    await git(
+      directory,
+      base
+        ? ['diff', '--shortstat', base, hash, '--']
+        : ['show', '--format=', '--shortstat', '--diff-merges=first-parent', hash],
+    ),
   );
   const count = (pattern: RegExp) => Number(pattern.exec(summary)?.[1] ?? 0);
   return {
     commit: record.commit,
-    files: parseFiles(record.trailing),
+    files: parseFiles(files),
     stats: {
       files: count(/(\d+) files? changed/),
       insertions: count(/(\d+) insertions?\(\+\)/),

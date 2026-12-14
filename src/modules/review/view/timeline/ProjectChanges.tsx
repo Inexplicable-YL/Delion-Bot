@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowPathIcon, DocumentIcon, ShareIcon } from '@heroicons/react/24/outline';
+import { ArrowPathIcon, DocumentIcon } from '@heroicons/react/24/outline';
 import type { TabId } from '../../../../core/protocol/workbench';
 import { errorMessage } from '../../../../core/protocol/contract';
 import { cn } from '../../../../ui/cn';
+import { BranchIcon } from '../../../../ui/BranchIcon';
 import { IconButton } from '../../../../ui/IconButton';
 import { SearchInput } from '../../../../ui/SearchInput';
 import { storageJoin, workspaceClient } from '../../../workspace/view';
@@ -62,6 +63,12 @@ export function ProjectChanges({
     void branch.refetch();
     void queryClient.invalidateQueries({ queryKey: ['review', 'projectGraph', projectId] });
   };
+  const refreshChanges = () => {
+    void changes.refetch();
+    if (summary?.available) refreshGraph();
+    void queryClient.invalidateQueries({ queryKey: ['review', 'uncommitted-file', projectId] });
+    void queryClient.invalidateQueries({ queryKey: ['review', 'projectTimeline', projectId] });
+  };
   const query = filter.trim().toLowerCase();
   const files = summary?.files.filter((file) => file.path.toLowerCase().includes(query)) ?? [];
   let message: string | null = null;
@@ -85,8 +92,11 @@ export function ProjectChanges({
       <div className="flex shrink-0 items-center gap-1.5 py-1 pr-2 pl-3 text-ink-2">
         <h2 className="shrink-0 text-ui-callout text-ink">改动</h2>
         {summary?.available && branchName && (
-          <span className="flex min-w-0 items-center gap-1 text-ui-caption" title={branchName}>
-            <ShareIcon aria-hidden className="size-4 shrink-0 -rotate-90" />
+          <span
+            className="flex min-w-0 items-center gap-1 text-ui-callout text-ink"
+            title={branchName}
+          >
+            <BranchIcon className="size-4 shrink-0" />
             <span className="truncate">{branchName}</span>
           </span>
         )}
@@ -96,13 +106,7 @@ export function ProjectChanges({
         <IconButton
           aria-label="刷新改动"
           disabled={changes.isFetching}
-          onClick={() => {
-            void changes.refetch();
-            if (summary?.available) refreshGraph();
-            void queryClient.invalidateQueries({
-              queryKey: ['review', 'uncommitted-file', projectId],
-            });
-          }}
+          onClick={refreshChanges}
           size="xs"
           title="刷新改动"
         >
@@ -173,9 +177,9 @@ export function ProjectChanges({
       {summary?.available && (
         <ProjectGraph
           activeTab={activeTab}
-          branch={branch.data}
+          key={projectId}
           onOpen={onOpen}
-          onRefresh={refreshGraph}
+          onRefresh={refreshChanges}
           projectId={projectId}
         />
       )}

@@ -726,8 +726,8 @@ export function deleteProjectHistory(projectId: string): Promise<void> {
   }).finally(() => owners.delete(projectId));
 }
 
-export async function readProjectCommit(projectId: string, hash: string) {
-  return git.gitCommit(projectDirectory(projectId), hash);
+export async function readProjectCommit(projectId: string, hash: string, base?: string) {
+  return git.gitCommit(projectDirectory(projectId), hash, base);
 }
 
 export async function readProjectCommitFile(
@@ -735,11 +735,12 @@ export async function readProjectCommitFile(
   hash: string,
   path: string,
   oldPath?: string,
+  base?: string,
 ): Promise<FileChangeDetail> {
   const directory = projectDirectory(projectId);
   return storedFileChange({
     path,
-    before: await git.gitFileAt(directory, `${hash}^`, oldPath ?? path),
+    before: await git.gitFileAt(directory, base ?? `${hash}^`, oldPath ?? path),
     after: await git.gitFileAt(directory, hash, path),
   });
 }

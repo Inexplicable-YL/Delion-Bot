@@ -61,10 +61,10 @@ export function projectTimelineQuery(
   });
 }
 
-export function projectCommitQuery(projectId: string, hash: string, enabled = true) {
+export function projectCommitQuery(projectId: string, hash: string, enabled = true, base?: string) {
   return queryOptions({
-    queryKey: ['review', 'project-review', { kind: 'commit', projectId, hash }],
-    queryFn: () => reviewClient.readProjectCommit({ projectId, hash }),
+    queryKey: ['review', 'project-review', { kind: 'commit', projectId, hash, base }],
+    queryFn: () => reviewClient.readProjectCommit({ projectId, hash, base }),
     enabled: enabled && Boolean(window.delionBot),
     staleTime: Infinity,
   });
