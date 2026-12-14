@@ -36,6 +36,7 @@ const testPorts: HostPorts = {
   notifier: {
     notifyRunFinished: vi.fn(),
     notifyAwaitingAnswer: vi.fn(),
+    notifyScheduleFailed: vi.fn(),
     show: vi.fn(),
   },
   broadcaster: {

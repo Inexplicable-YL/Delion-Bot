@@ -52,7 +52,7 @@ const settingsSearchItems: SettingsSearchItem[] = [
     id: 'notify-run-completed',
     section: 'general',
     title: '任务完成时提醒',
-    keywords: ['通知', '任务', '完成', 'agent', '提醒'],
+    keywords: ['通知', '任务', '完成', 'agent', '提醒', '目标', '自动化', '后台'],
   },
   {
     id: 'snooze',

@@ -42,7 +42,7 @@ import {
 export { readSetting, savedIcon, savedTheme, savedZoom, writeSetting } from './main/prefs';
 export { applyTheme } from './main/system';
 export { settingsSearch } from './main/search';
-export { notifyRunFinished } from './main/task-notify';
+export { notifyRunFinished, notifyScheduleFailed } from './main/task-notify';
 export { desktopPreferences };
 export const desktopEvents = new EventEmitter();
 

@@ -3,6 +3,7 @@ import type {
   NavTarget,
   NavTargets,
   Navigate,
+  NoticeKind,
   PageDefinition,
   PageDrawer,
   ViewDefinition,
@@ -15,11 +16,13 @@ import { updateView } from '../modules/update/view';
 
 const moduleViews = [scheduleView, connectorsView];
 
-export const views: ViewDefinition[] = [
-  ...moduleViews,
-  notificationsView(Object.assign({}, chatNotices, ...moduleViews.map((view) => view.notices))),
-  updateView,
-];
+export const noticeKinds: Record<string, NoticeKind> = Object.assign(
+  {},
+  chatNotices,
+  ...moduleViews.map((view) => view.notices),
+);
+
+export const views: ViewDefinition[] = [...moduleViews, notificationsView(noticeKinds), updateView];
 
 interface AnyPage {
   component: ComponentType<{ target: NavTarget; navigate: Navigate; drawer: PageDrawer | null }>;

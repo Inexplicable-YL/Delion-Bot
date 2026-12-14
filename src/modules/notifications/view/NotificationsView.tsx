@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import {
   AdjustmentsHorizontalIcon as SlidersHorizontal,
-  ArrowPathIcon as RefreshCw,
   BellIcon as Bell,
   BellSlashIcon as BellOff,
   CheckIcon as Check,
@@ -78,8 +78,36 @@ function NotificationRow({
   onMarkRead: () => void;
 }) {
   const unread = !item.readAt;
+  const [unreadWhenShown] = useState(unread);
+  const fresh = unread || unreadWhenShown;
   return (
-    <article className="relative rounded-card transition-colors duration-base hover:bg-hover">
+    <article
+      ref={(node) => {
+        if (!node || !unread) return;
+        let visible = false;
+        const read = () => {
+          if (visible && document.hasFocus() && !document.hidden) {
+            observer.disconnect();
+            window.removeEventListener('focus', read);
+            void notificationsClient.markRead(item.id).catch(notifyFailure);
+          }
+        };
+        const observer = new IntersectionObserver(
+          ([entry]) => {
+            visible = (entry?.intersectionRatio ?? 0) >= 0.5;
+            read();
+          },
+          { threshold: 0.5 },
+        );
+        observer.observe(node);
+        window.addEventListener('focus', read);
+        return () => {
+          observer.disconnect();
+          window.removeEventListener('focus', read);
+        };
+      }}
+      className="relative rounded-card transition-colors duration-base hover:bg-hover"
+    >
       <button
         className={cn(
           'flex w-full items-start gap-3 rounded-card px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent',
@@ -93,7 +121,7 @@ function NotificationRow({
           <span
             className={cn(
               'block break-words text-ui-body',
-              unread ? 'font-semibold' : 'font-normal',
+              fresh ? 'font-semibold' : 'font-normal',
             )}
           >
             {item.title}
@@ -111,6 +139,8 @@ function NotificationRow({
             className="mt-1 size-2 shrink-0 rounded-full bg-ink"
             role="status"
           />
+        ) : fresh ? (
+          <span className="mt-0.5 shrink-0 text-ui-subhead text-ink-2">新</span>
         ) : null}
       </button>
       {unread ? (
@@ -156,7 +186,6 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
     onError: notifyFailure,
   });
   const loading = action.isPending;
-  const refresh = () => action.mutate(() => notificationsClient.refresh());
   const markRead = (id: string) => action.mutate(() => notificationsClient.markRead(id));
   const snooze = (until: string | null) =>
     action.mutate(() => notificationsClient.setSnooze(until));
@@ -178,16 +207,6 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-1">
-          <Button
-            aria-label="刷新通知"
-            disabled={loading}
-            onClick={refresh}
-            size="icon-sm"
-            title="刷新通知"
-            variant="ghost"
-          >
-            <RefreshCw className={loading ? 'size-4 animate-spin' : 'size-4'} />
-          </Button>
           <Button
             aria-label="全部标为已读"
             disabled={loading || !state?.unreadCount}
@@ -258,7 +277,10 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
       {state?.snoozedUntil ? (
         <div className="mt-4 flex items-start gap-2 rounded-card border border-line bg-inset px-4 py-3 text-ui-body text-ink-2">
           <BellOff aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <p>已暂停至 {new Date(state.snoozedUntil).toLocaleString('zh-CN')}；仍会收集新通知。</p>
+          <p>
+            已暂停至 {new Date(state.snoozedUntil).toLocaleString('zh-CN')}
+            ；仍会收集新通知，审批和提问仍会在应用内提醒。
+          </p>
         </div>
       ) : null}
 

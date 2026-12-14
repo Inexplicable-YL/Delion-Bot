@@ -103,7 +103,7 @@ export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
             'notifications',
             '桌面通知',
             <>
-              在后台收到任务、审批和待回答提醒。关闭后通知中心仍会收集消息。
+              应用在后台时，用系统通知提醒任务、审批和待回答。关闭后通知中心和应用内提醒照常。
               {['win32', 'darwin'].includes(window.delionBot?.platform ?? '') && (
                 <Button
                   size="sm"
@@ -115,22 +115,20 @@ export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
               )}
             </>,
           )}
-          {desktop.data?.notifications && <SystemNotifications />}
-          {desktop.data?.notifications && (
-            <SettingRow
-              nested
-              settingId="notify-progress"
-              title="子 Agent 和后台任务进度通知"
-              description="开启任务完成提醒后，每次后台任务回报并得到回复时也提醒。关闭后仅在全部完成时提醒。"
-            >
-              <Switch
-                label="子 Agent 和后台任务进度通知"
-                checked={session.data?.notifyProgress ?? false}
-                disabled={!session.data || updateSession.isPending}
-                onChange={(next) => updateSession.mutate({ notifyProgress: next })}
-              />
-            </SettingRow>
-          )}
+          <SystemNotifications />
+          <SettingRow
+            nested
+            settingId="notify-progress"
+            title="子 Agent 和后台任务进度通知"
+            description="开启任务完成提醒后，每次后台任务回报并得到回复时也提醒。关闭后仅在全部完成时提醒。"
+          >
+            <Switch
+              label="子 Agent 和后台任务进度通知"
+              checked={session.data?.notifyProgress ?? false}
+              disabled={!session.data || updateSession.isPending}
+              onChange={(next) => updateSession.mutate({ notifyProgress: next })}
+            />
+          </SettingRow>
           <SettingRow
             settingId="working-directory"
             title="工作数据目录"

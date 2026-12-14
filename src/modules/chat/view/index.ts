@@ -26,7 +26,6 @@ export {
   useSendShortcuts,
 } from './composer/send-shortcuts';
 export { chatNotices } from './notices';
-export { PermissionNotices } from './permission/PermissionNotices';
 export { ArchivedSection } from './session/ArchivedSection';
 export { runBadge, useRuns, useSessionRunStatus } from './session/runs';
 export {

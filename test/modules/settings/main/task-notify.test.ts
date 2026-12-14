@@ -3,11 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 let database: DatabaseSync;
 
-vi.mock('../../../../src/modules/chat', () => ({ notifySession: vi.fn() }));
+vi.mock('../../../../src/modules/chat', () => ({
+  notifySession: vi.fn(),
+  notifyScheduleTask: vi.fn(),
+}));
 
 import { provideTestHostPorts } from '../../../core/host-mock';
-import { notifySession } from '../../../../src/modules/chat';
-import { notifyRunFinished } from '../../../../src/modules/settings/main/task-notify';
+import { notifyScheduleTask, notifySession } from '../../../../src/modules/chat';
+import {
+  notifyRunFinished,
+  notifyScheduleFailed,
+} from '../../../../src/modules/settings/main/task-notify';
 import { setTaskNotificationPrefs } from '../../../../src/modules/settings/main/prefs';
 
 function insert(sql: string, ...values: SQLInputValue[]) {
@@ -24,22 +30,40 @@ beforeEach(() => {
   `);
   insert("INSERT INTO sessions VALUES ('session-1', '整理复习计划')");
   vi.mocked(notifySession).mockClear();
+  vi.mocked(notifyScheduleTask).mockClear();
 });
 
 describe('notifyRunFinished', () => {
   it('notifies on failure by default and includes the session title', () => {
     notifyRunFinished('session-1', 'failed');
-    expect(notifySession).toHaveBeenCalledWith('session-1', '任务失败', '整理复习计划');
+    expect(notifySession).toHaveBeenCalledWith('session-1', '任务失败', '整理复习计划', 'run');
   });
 
-  it('does not notify on completion by default (low-noise default)', () => {
+  it('respects an explicit opt-out from completion notices', () => {
+    setTaskNotificationPrefs({ completed: false, failed: true });
     notifyRunFinished('session-1', 'completed');
     expect(notifySession).not.toHaveBeenCalled();
   });
 
-  it('respects the completed switch once enabled', () => {
-    setTaskNotificationPrefs({ completed: true, failed: true });
+  it('notifies on completion by default', () => {
     notifyRunFinished('session-1', 'completed');
-    expect(notifySession).toHaveBeenCalledWith('session-1', '任务完成', '整理复习计划');
+    expect(notifySession).toHaveBeenCalledWith('session-1', '任务完成', '整理复习计划', 'run');
+  });
+});
+
+describe('notifyScheduleFailed', () => {
+  it('records the failed delivery with the task title and error', () => {
+    notifyScheduleFailed('task-1', '每日简报', '会话已归档');
+    expect(notifyScheduleTask).toHaveBeenCalledWith(
+      'task-1',
+      '自动化任务投递失败',
+      '每日简报 · 会话已归档',
+    );
+  });
+
+  it('respects an opt-out from failure notices', () => {
+    setTaskNotificationPrefs({ completed: true, failed: false });
+    notifyScheduleFailed('task-1', '每日简报', '会话已归档');
+    expect(notifyScheduleTask).not.toHaveBeenCalled();
   });
 });

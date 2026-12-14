@@ -31,6 +31,8 @@ export interface Live {
 export interface Run {
   id: string;
   goalAtRequest?: SessionGoal;
+  completedGoal?: string;
+  receivedTask?: boolean;
   tool?: string;
   retry?: { attempt: number; maxAttempts: number };
   cancelled?: boolean;

@@ -3,6 +3,7 @@ import { subscribe } from '../../../core/protocol/contract';
 import { notificationsContract } from '../contract';
 import { notificationsPage } from './NotificationsView';
 import { openNotification } from './use-notifications';
+export { NotificationPopups } from './NotificationPopups';
 
 export {
   notificationsClient,

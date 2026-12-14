@@ -70,7 +70,7 @@ export function savedOpenAtLogin(): boolean {
   return openAtLoginSchema.parse(readSetting('open-at-login'));
 }
 
-const taskNotificationsDefaults: TaskNotificationPrefs = { completed: false, failed: true };
+const taskNotificationsDefaults: TaskNotificationPrefs = { completed: true, failed: true };
 
 export function getTaskNotificationPrefs(): TaskNotificationPrefs {
   const raw = readSetting('task-notifications');

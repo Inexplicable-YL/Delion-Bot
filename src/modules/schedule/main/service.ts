@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { errorMessage } from '../../../core/protocol/contract';
 import { emit, hostPorts } from '../../../core/ports';
-import { createScheduledChat, scheduledChat, sendScheduledMessage } from '../../chat';
+import {
+  createScheduledChat,
+  removeScheduleNotices,
+  scheduledChat,
+  sendScheduledMessage,
+} from '../../chat';
 import {
   scheduleContract,
   type ScheduleDelivery,
@@ -199,6 +204,7 @@ export function editSchedule({
 export function removeSchedule(id: string) {
   editableTask(id);
   database().prepare('DELETE FROM schedule_tasks WHERE id = ?').run(id);
+  removeScheduleNotices([id]);
   publish();
 }
 
@@ -208,6 +214,7 @@ export function clearEndedSchedules() {
   database().transaction(() => {
     for (const task of ids) remove.run(task.id);
   })();
+  removeScheduleNotices(ids.map((task) => task.id));
   publish();
   return ids.length;
 }
@@ -274,6 +281,7 @@ function launch(task: StoredTask, delivery: ScheduleDelivery, signal: AbortSigna
         delivery.status = 'failed';
         delivery.error = errorMessage(error);
         writeDelivery(task.id, delivery);
+        hostPorts().notifier.notifyScheduleFailed(task.id, task.title, delivery.error);
       }
     } finally {
       active.delete(task.id);

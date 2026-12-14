@@ -119,6 +119,7 @@ export function goalTools(id: string): ToolDefinition[] {
           status,
           ...(status === 'blocked' && { reason: reason?.trim() }),
         });
+        if (status === 'complete' && entry.run) entry.run.completedGoal = entry.goal.objective;
         return result(entry.goal);
       },
     },

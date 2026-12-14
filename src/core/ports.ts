@@ -79,8 +79,14 @@ export interface SecretStore {
 }
 
 export interface Notifier {
-  notifyRunFinished(sessionId: string, status: 'completed' | 'failed'): void;
+  notifyRunFinished(
+    sessionId: string,
+    status: 'completed' | 'failed',
+    source?: 'goal' | 'background' | 'schedule',
+    detail?: string,
+  ): void;
   notifyAwaitingAnswer(sessionId: string): void;
+  notifyScheduleFailed(taskId: string, title: string, error: string): void;
   show(title: string, body: string, onClick?: () => void): void;
 }
 
