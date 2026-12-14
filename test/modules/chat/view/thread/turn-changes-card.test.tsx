@@ -166,10 +166,10 @@ it('最后一个回复的改动卡片默认展开', async () => {
   expect(host.querySelector('button[aria-expanded]')!.getAttribute('aria-expanded')).toBe('true');
 });
 
-it('普通聊天只显示共享文件名，审阅和打开使用原路径', async () => {
+it('普通聊天显示共享目录内的相对路径，审阅和打开使用原路径', async () => {
   const cwd = `C:\\Delion Bot\\chat-share\\${sessionId}`;
   const report = `${cwd}\\report.md`;
-  const draft = `${cwd}\\notes\\draft.md`;
+  const draft = `${cwd}\\notes\\weekly\\draft.md`;
   const turn = turnFixture({
     cwd,
     files: [report, draft].map((path) => ({
@@ -186,11 +186,10 @@ it('普通聊天只显示共享文件名，审阅和打开使用原路径', asyn
 
   const [rootFile, nestedFile] = host.querySelectorAll('li');
   expect(rootFile!.querySelector('[title="report.md"]')?.textContent).toBe('report.md');
-  expect(nestedFile!.querySelector('[title="draft.md"]')?.textContent).toBe('draft.md');
-  expect(nestedFile!.textContent).not.toContain('notes');
-  expect(
-    [...nestedFile!.querySelectorAll('[title]')].map((element) => element.getAttribute('title')),
-  ).not.toContain(draft);
+  expect(nestedFile!.querySelector('[title="notes/weekly/draft.md"]')?.textContent).toBe(
+    'draft.md',
+  );
+  expect(nestedFile!.textContent).toContain('notes/weekly');
 
   await act(async () => rootFile!.querySelector('button')!.click());
   expect(workbench.open).toHaveBeenCalledWith(`review:${sessionId}:${turn.turnId}:${report}`, {

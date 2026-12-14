@@ -21,21 +21,29 @@ function TurnFileRow({
   sessionId,
   turnId,
   file,
+  cwd,
 }: {
   sessionId: string;
   turnId: string;
   file: FileChangeSummary;
+  cwd: string;
 }) {
   const { workbench } = useChatTabSource();
-  const directory = /^(?:[a-z]:[\\/]|[\\/])/i.test(file.path) ? '' : dirnameOf(file.path);
+  const suffix = file.path.slice(cwd.length);
+  const displayPath =
+    file.path.startsWith(cwd) && /^[\\/]/.test(suffix)
+      ? suffix.slice(1).replaceAll('\\', '/')
+      : /^(?:[a-z]:[\\/]|[\\/])/i.test(file.path)
+        ? basenameOf(file.path)
+        : file.path;
   const fail = (cause: unknown) =>
     showToast({ variant: 'error', title: '打开失败', description: errorMessage(cause) });
   return (
     <ChangedFile
       counts={file.stat ?? undefined}
       deleted={file.status === 'deleted'}
-      directory={directory}
-      name={basenameOf(file.path)}
+      directory={dirnameOf(displayPath)}
+      name={basenameOf(displayPath)}
       onOpen={() => {
         void chatClient
           .locateFile({ sessionId, path: file.path })
@@ -61,7 +69,7 @@ function TurnFileRow({
           onSelect: () => void chatClient.revealFile({ sessionId, path: file.path }).catch(fail),
         },
       ]}
-      path={file.path}
+      path={displayPath}
     />
   );
 }
@@ -148,7 +156,13 @@ export function TurnChangesCard({
       fileCount={record.files.length}
     >
       {record.files.map((file) => (
-        <TurnFileRow file={file} key={file.path} sessionId={sessionId} turnId={turnId} />
+        <TurnFileRow
+          cwd={record.cwd}
+          file={file}
+          key={file.path}
+          sessionId={sessionId}
+          turnId={turnId}
+        />
       ))}
     </ChangesCard>
   );
