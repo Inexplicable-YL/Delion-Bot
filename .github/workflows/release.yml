@@ -43,7 +43,7 @@ jobs:
         with:
           name: helper-linux-arm64
           path: vendor/delion-helper
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           package-manager-cache: false
@@ -206,7 +206,7 @@ jobs:
         with:
           name: helper-linux-arm64
           path: vendor/delion-helper
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           package-manager-cache: false
