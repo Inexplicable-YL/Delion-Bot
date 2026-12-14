@@ -141,7 +141,7 @@ export function DirectoryBrowser({
   };
 
   return (
-    <Card className="grid min-h-0 grid-rows-[auto_auto_1fr_auto]">
+    <Card className="grid min-h-0 grid-cols-1 grid-rows-[auto_auto_1fr_auto]">
       <div className="flex items-center gap-1.5 border-b border-line px-2 py-1.5">
         <IconButton
           size="sm"

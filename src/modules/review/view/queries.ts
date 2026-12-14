@@ -7,6 +7,7 @@ export function projectChangesQuery(projectId: string) {
     queryFn: () => reviewClient.readUncommittedChanges(projectId),
     enabled: Boolean(window.delionBot),
     staleTime: 10_000,
+    refetchInterval: 10_000,
   });
 }
 

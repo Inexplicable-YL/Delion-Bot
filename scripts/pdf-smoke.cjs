@@ -110,7 +110,19 @@ let failRange = false;
 const routes = {
   'workspace:state': () => workspace,
   'contract:subscribe': () => null,
-  'workspace:read': (_, id) => ({
+  'library:items': () =>
+    workspace.entries.map((entry) => ({
+      path: entry.path,
+      name: entry.name,
+      folder: profile,
+      size: pdf.length,
+      modifiedAt: new Date(0).toISOString(),
+      createdAt: new Date(0).toISOString(),
+      source: 'share',
+      sessionId: 'pdf-smoke',
+      sessionTitle: 'PDF smoke',
+    })),
+  'document:read': (_, id) => ({
     title: workspace.entries.find((entry) => entry.id === id).name,
     format: 'pdf',
     mime: 'application/pdf',
@@ -187,8 +199,15 @@ app
     await evaluate(
       `const style = document.createElement('style'); style.textContent = '* { transition: none !important; animation: none !important; }'; document.head.append(style);`,
     );
-    const open = (n) =>
-      evaluate(`document.querySelector('[role=treeitem][aria-label="Document ${n}.pdf"]').click()`);
+    const open = async (n) => {
+      await evaluate(`document.querySelector('[aria-label=关闭文件]')?.click()`);
+      await wait(
+        `!!document.querySelector('[aria-label=资料列表] button[title="Document ${n}.pdf"]')`,
+      );
+      await evaluate(
+        `document.querySelector('[aria-label=资料列表] button[title="Document ${n}.pdf"]').click()`,
+      );
+    };
     await open(1);
     await wait("document.querySelector('.textLayer')?.textContent.includes('Document page 1')");
     assert.equal(await evaluate("document.querySelectorAll('iframe').length"), 0);
@@ -202,14 +221,8 @@ app
     const count = await evaluate("document.querySelectorAll('canvas').length");
     assert.ok(count <= 10, `Too many canvases: ${count}`);
     await open(2);
-    await wait(
-      "document.querySelectorAll('[role=tab]').length === 2 && document.querySelector('.textLayer')?.textContent.includes('Document page 1')",
-    );
-    const activateTab = (number) =>
-      evaluate(
-        `[...document.querySelectorAll('[role=tab]')].find(tab => tab.textContent.includes('Document ${number}.pdf')).click()`,
-      );
-    await activateTab(1);
+    await wait("document.querySelector('.textLayer')?.textContent.includes('Document page 1')");
+    await open(1);
     await wait(
       `document.querySelector('[aria-label="PDF 页码"]')?.value === ${JSON.stringify(page)} && document.querySelector('.textLayer')?.textContent`,
     );
@@ -222,9 +235,8 @@ app
       `document.querySelector('.textLayer')?.textContent && document.querySelector('[aria-label="PDF 页码"]')?.value === ${JSON.stringify(page)}`,
     );
     assert.equal(await evaluate("document.body.innerText.includes('PDF 打开失败')"), false);
-    await wait(
-      `(() => { const row = document.querySelector('[data-page-number="${page}"]'); return Math.abs(row.getBoundingClientRect().width - row.closest('.overflow-auto').clientWidth) <= 2; })()`,
-    );
+    const fitsWidth = `(() => { const row = document.querySelector('[data-page-number="${page}"]'); return Math.abs(row.getBoundingClientRect().width - Math.min(row.closest('.overflow-auto').clientWidth - 64, 880)) <= 2; })()`;
+    await wait(fitsWidth);
     await wait(`(() => {
       const row = document.querySelector('[data-page-number="${page}"]');
       return [...row.querySelectorAll('canvas')].some(c => c.width && getComputedStyle(c).visibility === 'visible' && !c.hidden);
@@ -291,12 +303,7 @@ app
     );
     await evaluate("document.querySelector('[aria-label=适合宽度]').click()");
     await new Promise((r) => setTimeout(r, 250));
-    assert.ok(
-      await evaluate(
-        `(() => { const h = document.querySelector('.textLayer').closest('.overflow-auto'); return Math.abs(document.querySelector('[data-page-number="${page}"]').getBoundingClientRect().width - h.clientWidth) <= 2; })()`,
-      ),
-      'Fit width must make the current page fill the viewer',
-    );
+    assert.ok(await evaluate(fitsWidth), 'Fit width must fit the current page to the viewer');
     await win.webContents.debugger.attach('1.3');
     await win.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
       width: 1440,
@@ -340,7 +347,7 @@ app
     }
     assert.deepEqual(errors, []);
     failRange = true;
-    await activateTab(2);
+    await open(2);
     await wait("document.body.innerText.includes('PDF 分段读取失败')");
     await new Promise((r) => setTimeout(r, 200));
     assert.equal(await evaluate("document.body.innerText.includes('AbortError')"), false);

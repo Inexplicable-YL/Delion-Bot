@@ -63,7 +63,7 @@ function OptionRow({
       type="button"
     >
       <OptionLetter checked={checked} index={index} />
-      <span className="grid min-w-0 flex-1">
+      <span className="grid min-w-0 flex-1 grid-cols-1">
         <span className="truncate text-ui-body text-ink">{option.label}</span>
         {option.description && (
           <span className="text-ui-callout text-ink-2">{option.description}</span>
@@ -203,22 +203,25 @@ export function AskCard({
     <Card asChild className={cn(floating && 'rounded-t-none')} variant="surface">
       <section
         aria-label="询问"
-        className="grid gap-3"
+        className="grid grid-cols-1 gap-3"
         onKeyDown={(event) => {
           if (event.key !== 'Escape') return;
           event.preventDefault();
           submit(groups.map(() => true));
         }}
       >
-        <div className="grid gap-1">
-          <div className="whitespace-pre-wrap text-ui-headline text-ink" id={questionId}>
+        <div className="grid grid-cols-1 gap-1">
+          <div
+            className="break-words whitespace-pre-wrap text-ui-headline text-ink"
+            id={questionId}
+          >
             {group.question}
           </div>
           {multiple && <div className="text-ui-subhead text-ink-2">选择所有符合的选项</div>}
         </div>
         <div
           aria-labelledby={questionId}
-          className="-mx-2.5 grid gap-0.5"
+          className="-mx-2.5 grid grid-cols-1 gap-0.5"
           key={current}
           role={multiple ? 'group' : 'radiogroup'}
         >
@@ -245,10 +248,10 @@ export function AskCard({
             value={custom}
           />
         </div>
-        <div className="flex items-center gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-2 pt-1">
           {groups.length > 1 && <StepDots count={groups.length} current={current} />}
           <span className="text-ui-caption text-ink-2">Esc 全部跳过</span>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             {current > 0 && (
               <Button disabled={sending} onClick={() => setPage(current - 1)} variant="secondary">
                 返回

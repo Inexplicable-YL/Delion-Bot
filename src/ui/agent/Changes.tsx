@@ -52,8 +52,10 @@ export function ChangesCard({
             type="button"
           >
             <CollapseChevron className="text-ink-2" open={open} />
-            <span className="shrink-0 text-ui-body text-ink-2">本轮改动 · {fileCount} 个文件</span>
-            {counts && <DiffCountsLabel className="min-w-0" counts={counts} />}
+            <span className="min-w-0 truncate text-ui-body text-ink-2">
+              本轮改动 · {fileCount} 个文件
+            </span>
+            {counts && <DiffCountsLabel className="shrink-0" counts={counts} />}
           </button>
           {action}
         </div>
