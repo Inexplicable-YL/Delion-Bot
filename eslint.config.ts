@@ -126,4 +126,22 @@ export default [
       ],
     },
   },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'file-type',
+              importNames: ['fileTypeFromFile'],
+              message:
+                'fileTypeFromFile 在运行时才 import strtok3，打包后的 App 里找不到它；改用 fileTypeFromBlob(await openAsBlob(path))。',
+            },
+          ],
+        },
+      ],
+    },
+  },
 ];
