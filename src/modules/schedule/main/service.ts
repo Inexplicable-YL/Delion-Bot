@@ -3,6 +3,11 @@ import { errorMessage } from '../../../core/protocol/contract';
 import { emit, hostPorts } from '../../../core/ports';
 import { createScheduledChat, scheduledChat, sendScheduledMessage } from '../../chat';
 import {
+  publishNotificationState,
+  systemNotifyItem,
+  upsertNotification,
+} from '../../notifications';
+import {
   scheduleContract,
   type ScheduleDelivery,
   type ScheduleFields,
@@ -274,6 +279,13 @@ function launch(task: StoredTask, delivery: ScheduleDelivery, signal: AbortSigna
         delivery.status = 'failed';
         delivery.error = errorMessage(error);
         writeDelivery(task.id, delivery);
+        const id = `schedule:${delivery.id}`;
+        const title = '自动化任务投递失败';
+        const body = `${task.title} · ${delivery.error}`;
+        const href = { taskId: task.id };
+        upsertNotification('schedule', 'local', id, title, body, new Date().toISOString(), href);
+        systemNotifyItem({ id, source: 'schedule', title, href }, body);
+        publishNotificationState();
       }
     } finally {
       active.delete(task.id);

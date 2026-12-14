@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { chatClient, onAgentEvent } from '../client';
+import { onAgentEvent } from '../client';
 import type { RunEvent, RunStatus } from '../../../../core/protocol/agent';
 
 export interface RunMirror {
@@ -40,12 +40,6 @@ function isSettled(status: RunStatus): boolean {
   return badge !== null && badge !== 'running';
 }
 
-function readSessionNotices(sessionId: string): void {
-  void chatClient
-    .readSessionNotices(sessionId)
-    .catch((error: unknown) => console.error('标记对话通知已读失败', error));
-}
-
 export const useRuns = create<RunsState>((set, get) => ({
   bySession: {},
   viewing: {},
@@ -53,8 +47,6 @@ export const useRuns = create<RunsState>((set, get) => ({
     set((state) => ({ bySession: applyRunEvent(state.bySession, event) }));
     if (!isSessionViewed(event.sessionId)) return;
     if (isSettled(event.status)) get().markSeen(event.sessionId);
-    if (isSettled(event.status) || event.status === 'waiting_input')
-      readSessionNotices(event.sessionId);
   },
   startViewing: (sessionId) => {
     set((state) => ({
@@ -62,7 +54,6 @@ export const useRuns = create<RunsState>((set, get) => ({
     }));
     const run = get().bySession[sessionId];
     if (run && isSettled(run.status)) get().markSeen(sessionId);
-    readSessionNotices(sessionId);
   },
   stopViewing: (sessionId) =>
     set((state) => ({

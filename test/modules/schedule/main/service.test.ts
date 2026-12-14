@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { scheduleEditSchema, type ScheduleFields } from '../../../../src/modules/schedule/contract';
 import { scheduleSchema } from '../../../../src/modules/schedule/data/schema';
+import { notificationsSchema } from '../../../../src/modules/notifications/data/schema';
 import {
   clearEndedSchedules,
   createSchedule,
@@ -54,6 +55,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-10T00:00:00Z'));
   db = new DatabaseSync(':memory:');
   for (const statement of scheduleSchema.tables) db.exec(statement);
+  for (const statement of notificationsSchema.tables) db.exec(statement);
+  db.exec('CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
   database.mockReturnValue(
     Object.assign(db, {
       transaction: (write: () => void) => () => {
@@ -287,6 +290,9 @@ it('会话未接收投递时记录失败', async () => {
     status: 'failed',
     error: '会话未接收任务消息',
   });
+  expect(db.prepare('SELECT source, href FROM notifications').all()).toEqual([
+    { source: 'schedule', href: JSON.stringify({ taskId: task.id }) },
+  ]);
 });
 
 it('投递进行中时不能编辑或删除', async () => {

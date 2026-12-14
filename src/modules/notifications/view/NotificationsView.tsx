@@ -79,7 +79,33 @@ function NotificationRow({
 }) {
   const unread = !item.readAt;
   return (
-    <article className="relative rounded-card transition-colors duration-base hover:bg-hover">
+    <article
+      ref={(node) => {
+        if (!node || !unread) return;
+        let visible = false;
+        const read = () => {
+          if (visible && document.hasFocus() && !document.hidden) {
+            observer.disconnect();
+            window.removeEventListener('focus', read);
+            void notificationsClient.markRead(item.id).catch(notifyFailure);
+          }
+        };
+        const observer = new IntersectionObserver(
+          ([entry]) => {
+            visible = (entry?.intersectionRatio ?? 0) >= 0.5;
+            read();
+          },
+          { threshold: 0.5 },
+        );
+        observer.observe(node);
+        window.addEventListener('focus', read);
+        return () => {
+          observer.disconnect();
+          window.removeEventListener('focus', read);
+        };
+      }}
+      className="relative rounded-card transition-colors duration-base hover:bg-hover"
+    >
       <button
         className={cn(
           'flex w-full items-start gap-3 rounded-card px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent',

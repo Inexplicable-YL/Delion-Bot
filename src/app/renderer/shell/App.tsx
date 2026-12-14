@@ -11,12 +11,7 @@ import type { SearchHit } from '../../../modules/search/contract';
 import type { NavTarget, PageDrawer } from '../../module';
 import { pageOf, views } from '../../views';
 import type { NavSessionSummary } from '../navigation/ProjectSessionNav';
-import {
-  onAgentEvent,
-  PermissionNotices,
-  updateSession,
-  useSessions,
-} from '../../../modules/chat/view';
+import { onAgentEvent, updateSession, useSessions } from '../../../modules/chat/view';
 import { closeTabEverywhere, useWorkbenchLayout } from '../workbench/layout-store';
 import { walkGroups } from '../workbench/layout-schema';
 import {
@@ -32,7 +27,8 @@ import { showToast } from '../../../ui/Toast';
 import { useNavigationStore } from '../navigation/view';
 import { RestoreDialog } from '../navigation/RestoreDialog';
 import { useMobileDrawer } from './mobile-drawer';
-import { useNotificationCounts } from '../../../modules/notifications/view';
+import { NotificationPopups, useNotificationCounts } from '../../../modules/notifications/view';
+import { chatClient } from '../../../modules/chat/view';
 import { useAppearance } from './theme';
 import { WorkbenchShell } from '../workbench/WorkbenchShell';
 import { chatSharePath } from '../workbench/share-library';
@@ -302,11 +298,12 @@ export default function App() {
       )}
       {appVisible && <RestoreDialog />}
       {appVisible && (
-        <PermissionNotices
+        <NotificationPopups
+          readSession={chatClient.readSessionNotices}
           activeSessionId={activeSessionId}
-          onOpen={(sessionId, projectId) =>
-            void useNavigationStore.getState().openChat(sessionId, projectId)
-          }
+          inCenter={target?.page === 'notifications'}
+          activeTaskId={target?.page === 'schedule' ? target.taskId : undefined}
+          navigate={useNavigationStore.getState().navigate}
         />
       )}
       {onboarding.data && !appVisible && (

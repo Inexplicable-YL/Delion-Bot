@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RunEvent } from '../../../../../src/core/protocol/agent';
 
-const { runEventListeners, invoke } = vi.hoisted(() => {
+const { runEventListeners } = vi.hoisted(() => {
   const listeners: Array<(event: RunEvent) => void> = [];
   const invoke = vi.fn(async () => undefined);
   Object.defineProperty(globalThis, 'window', {
@@ -63,18 +63,14 @@ describe('runs mirror', () => {
     expect(useRuns.getState().bySession['live']?.status).toBe('running');
   });
 
-  it('正在看的对话打开时和等待回答、结束时把它的通知标为已读', () => {
-    invoke.mockClear();
+  it('只清除正在看的对话的结束徽标', () => {
     useRuns.getState().startViewing('watched');
     runEventListeners[0]!(event('watched', 'running'));
     runEventListeners[0]!(event('watched', 'waiting_input'));
     runEventListeners[0]!(event('watched', 'failed'));
     runEventListeners[0]!(event('elsewhere', 'failed'));
     useRuns.getState().stopViewing('watched');
-    expect(invoke.mock.calls).toEqual([
-      ['chat:readSessionNotices', 'watched'],
-      ['chat:readSessionNotices', 'watched'],
-      ['chat:readSessionNotices', 'watched'],
-    ]);
+    expect(useRuns.getState().bySession.watched).toBeUndefined();
+    expect(useRuns.getState().bySession.elsewhere?.status).toBe('failed');
   });
 });

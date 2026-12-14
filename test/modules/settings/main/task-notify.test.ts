@@ -32,13 +32,13 @@ describe('notifyRunFinished', () => {
     expect(notifySession).toHaveBeenCalledWith('session-1', '任务失败', '整理复习计划');
   });
 
-  it('does not notify on completion by default (low-noise default)', () => {
+  it('respects an explicit opt-out from completion notices', () => {
+    setTaskNotificationPrefs({ completed: false, failed: true });
     notifyRunFinished('session-1', 'completed');
     expect(notifySession).not.toHaveBeenCalled();
   });
 
-  it('respects the completed switch once enabled', () => {
-    setTaskNotificationPrefs({ completed: true, failed: true });
+  it('notifies on completion by default', () => {
     notifyRunFinished('session-1', 'completed');
     expect(notifySession).toHaveBeenCalledWith('session-1', '任务完成', '整理复习计划');
   });

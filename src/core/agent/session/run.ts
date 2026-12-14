@@ -423,6 +423,7 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
       if (event.message.role === 'custom' && event.message.customType === TASK_NOTICE) {
         const details = event.message.details as TaskNoticeDetails;
         markTaskNotified(id, details);
+        if (entry.run) entry.run.receivedTask = true;
         if (entry.run)
           entry.run.notices = entry.run.notices.filter(
             (notice) => notice.details.noticeId !== details.noticeId,
@@ -748,32 +749,41 @@ export async function askSession(
   }
   const restoreMode = delivery?.mode ? readPermissionMode(id) : null;
   if (delivery?.mode) writePermissionMode(id, delivery.mode);
-  const status = await runTurn(id, entry, turnId, input.attachments, async () => {
-    delivery?.signal.throwIfAborted();
-    let receiptError: unknown;
-    const unsubscribe =
-      delivery &&
-      entry.session.subscribe((event) => {
-        if (event.type === 'message_end' && event.message.role === 'user') {
-          unsubscribe?.();
-          queueMicrotask(() => {
-            const leaf = entry.session.sessionManager.getLeafEntry();
-            if (leaf?.type !== 'message' || leaf.message !== event.message) return;
-            try {
-              delivery.onDelivered();
-            } catch (error) {
-              receiptError = error;
-            }
-          });
-        }
-      });
-    try {
-      await entry.session.prompt(prompt, images.length ? { images } : undefined);
-      if (receiptError) throw receiptError;
-    } finally {
-      unsubscribe?.();
-    }
-  }).finally(() => {
+  let delivered = false;
+  const status = await runTurn(
+    id,
+    entry,
+    turnId,
+    input.attachments,
+    async () => {
+      delivery?.signal.throwIfAborted();
+      let receiptError: unknown;
+      const unsubscribe =
+        delivery &&
+        entry.session.subscribe((event) => {
+          if (event.type === 'message_end' && event.message.role === 'user') {
+            unsubscribe?.();
+            queueMicrotask(() => {
+              const leaf = entry.session.sessionManager.getLeafEntry();
+              if (leaf?.type !== 'message' || leaf.message !== event.message) return;
+              try {
+                delivery.onDelivered();
+                delivered = true;
+              } catch (error) {
+                receiptError = error;
+              }
+            });
+          }
+        });
+      try {
+        await entry.session.prompt(prompt, images.length ? { images } : undefined);
+        if (receiptError) throw receiptError;
+      } finally {
+        unsubscribe?.();
+      }
+    },
+    delivery ? { title: input.scheduled!.title, delivered: () => delivered } : 'direct',
+  ).finally(() => {
     if (delivery) clearTimeout(entry.questionTimer);
     if (restoreMode) writePermissionMode(id, restoreMode);
   });
@@ -836,7 +846,7 @@ async function runTurn(
   turnId: string,
   attachments: string[],
   start: () => Promise<void>,
-  source: 'direct' | 'background' = 'direct',
+  source: 'direct' | 'background' | { title: string; delivered(): boolean } = 'direct',
 ): Promise<TurnStatus> {
   const meta = row(id);
   if (meta.archived) throw new Error('请先恢复已归档的会话');
@@ -1017,15 +1027,27 @@ async function runTurn(
             ).catch((error: unknown) => console.error('跳过提问后继续失败', error));
           }, 60000);
         }
-      } else if (
-        status !== 'stopped' &&
-        !child &&
-        (status === 'failed' ||
+      } else if (status !== 'stopped' && !child) {
+        const notifier = hostPorts().notifier;
+        if (typeof source === 'object') {
+          if (source.delivered()) notifier.notifyRunFinished(id, status, 'schedule', source.title);
+        } else if (status === 'completed' && run.completedGoal) {
+          notifier.notifyRunFinished(id, status, 'goal', run.completedGoal);
+        } else if (
+          status === 'completed' &&
+          (source === 'background' || run.receivedTask) &&
+          !runningTasks(id).length &&
+          !lostNotices.length
+        ) {
+          notifier.notifyRunFinished(id, status, 'background');
+        } else if (
+          status === 'failed' ||
           source === 'direct' ||
-          sessionPreferences().notifyProgress ||
-          !runningTasks(id).length)
-      )
-        hostPorts().notifier.notifyRunFinished(id, status);
+          sessionPreferences().notifyProgress
+        ) {
+          notifier.notifyRunFinished(id, status);
+        }
+      }
       if (entry.stale) disposeLive(id, entry);
     } finally {
       finishRun();

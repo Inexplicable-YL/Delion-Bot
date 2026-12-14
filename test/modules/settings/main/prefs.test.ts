@@ -47,13 +47,13 @@ describe('font size', () => {
 describe('task notification prefs', () => {
   it('falls back to defaults on corrupt stored JSON', () => {
     insert("INSERT INTO workspace_settings VALUES ('task-notifications', 'not-json')");
-    expect(getTaskNotificationPrefs()).toEqual({ completed: false, failed: true });
+    expect(getTaskNotificationPrefs()).toEqual({ completed: true, failed: true });
   });
 
   it('rejects invalid shapes instead of persisting them', () => {
     const input = settingsContract.procedures.setTaskNotifications.input;
     expect(() => input.parse({ completed: 'yes' })).toThrow();
-    expect(getTaskNotificationPrefs()).toEqual({ completed: false, failed: true });
+    expect(getTaskNotificationPrefs()).toEqual({ completed: true, failed: true });
   });
 });
 
