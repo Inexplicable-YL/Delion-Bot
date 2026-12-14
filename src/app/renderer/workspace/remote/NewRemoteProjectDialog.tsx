@@ -92,7 +92,7 @@ export function NewRemoteProjectDialog({
           if ((event.target as Element | null)?.closest('[data-toast-host]'))
             event.preventDefault();
         }}
-        className="grid max-h-dialog max-w-xl grid-rows-[auto_1fr] gap-4 p-5"
+        className="grid max-h-dialog max-w-xl grid-cols-1 grid-rows-[auto_1fr] gap-4 p-5"
       >
         <NewRemoteProjectPanel
           importing={importing}
@@ -259,7 +259,7 @@ function NewRemoteProjectPanel({
         />
       ) : (
         <form
-          className="grid min-h-0 grid-rows-[auto_auto_1fr_auto] gap-4"
+          className="grid min-h-0 grid-cols-1 grid-rows-[auto_auto_1fr_auto] gap-4"
           onSubmit={(event) => {
             event.preventDefault();
             void importProject();
@@ -275,7 +275,7 @@ function NewRemoteProjectPanel({
             />
           </Field>
 
-          <div className="grid gap-1.5 text-ui-subhead text-ink-2">
+          <div className="grid grid-cols-1 gap-1.5 text-ui-subhead text-ink-2">
             服务器
             <div className="flex items-center gap-2">
               <Select onValueChange={chooseValue} value={connectionId ?? ''}>
@@ -338,7 +338,7 @@ function NewRemoteProjectPanel({
             </div>
           </div>
 
-          <div className="grid min-h-0 content-start gap-3">
+          <div className="grid min-h-0 grid-cols-1 content-start gap-3">
             {connections !== null && connections.length === 0 && candidates.length === 0 && (
               <div className="grid gap-2 rounded-card border border-dashed border-line px-4 py-6 text-center">
                 <p className="text-ui-body text-ink-2">还没有可用的服务器</p>
@@ -379,7 +379,7 @@ function NewRemoteProjectPanel({
             )}
           </div>
 
-          <div className="grid gap-2">
+          <div className="grid grid-cols-1 gap-2">
             {error && <ErrorText>{error}</ErrorText>}
             <div className="flex items-center justify-between gap-3">
               <p

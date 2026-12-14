@@ -19,7 +19,7 @@ export function SettingRow({
   title: ReactNode;
 }) {
   const label = (
-    <div className="grid min-w-0 content-start gap-1">
+    <div className="grid min-w-0 grid-cols-1 content-start gap-1">
       <h3 className="text-ui-body text-ink">{title}</h3>
       {description && <p className="text-ui-callout text-ink-2">{description}</p>}
     </div>

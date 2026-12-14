@@ -3,7 +3,7 @@ import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fileTypeFromFile } from 'file-type';
+import { fileTypeFromBlob } from 'file-type';
 import { fromBufferPromise } from 'yauzl';
 import { z } from 'zod';
 import type { SkillDependency } from '../../../core/protocol/capabilities';
@@ -147,7 +147,7 @@ async function unpack(archive: Buffer, output: string) {
 export async function parseDocument(token: string, input: string, output: string) {
   if ((await stat(input)).size > FILE_BYTE_LIMIT)
     throw new Error('MinerU accepts files up to 200 MB.');
-  const format = (await fileTypeFromFile(input))?.ext ?? '';
+  const format = (await fileTypeFromBlob(await openAsBlob(input)))?.ext ?? '';
   if (!FORMATS.has(format)) throw new Error('Expected a PDF, Word, PowerPoint, or Excel file.');
   const name = `document.${format}`;
   let parsed = await unpack(await extract(token, input, name, false), output);
