@@ -39,6 +39,22 @@
     :root[data-wallpaper] .popup-surface {
       backdrop-filter: var(--glass-filter);
     }
+    :root[data-wallpaper] [data-slot='dialog-content'] {
+      .task-detail-tabs {
+        background-color: color-mix(in srgb, var(--glass) 80%, transparent);
+
+        > [aria-hidden] {
+          background-color: color-mix(in srgb, var(--surface) 85%, transparent);
+        }
+      }
+      [data-slot='card'] {
+        background-color: color-mix(in srgb, var(--surface) 16%, transparent);
+        backdrop-filter: none;
+      }
+      :is(.bg-inset, input.bg-field:focus, textarea.bg-field:focus) {
+        background-color: var(--field);
+      }
+    }
     :root[data-wallpaper] .workbench-explorer {
       background-color: var(--wallpaper-explorer);
     }
@@ -68,9 +84,10 @@
         inset: 0;
         z-index: -1;
         border-radius: inherit;
+        background-color: color-mix(in srgb, var(--wallpaper-glass) 30%, transparent);
         backdrop-filter: blur(var(--glass-blur));
         box-shadow: inset 0 0 calc(2 * var(--spacing))
-          color-mix(in srgb, var(--ink) 12%, transparent);
+          color-mix(in srgb, var(--ink) 9%, transparent);
       }
     }
     :root[data-wallpaper] .workbench-explorer [role='treeitem'][aria-selected='true']::before {
