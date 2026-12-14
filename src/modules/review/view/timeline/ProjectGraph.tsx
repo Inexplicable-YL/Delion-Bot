@@ -6,7 +6,6 @@ import {
   ArrowUpIcon,
   CloudIcon,
   TagIcon,
-  ViewfinderCircleIcon,
 } from '@heroicons/react/24/outline';
 import { errorMessage } from '../../../../core/protocol/contract';
 import type { TabId } from '../../../../core/protocol/workbench';
@@ -23,7 +22,8 @@ import {
 import { IconButton } from '../../../../ui/IconButton';
 import { PROJECT_TIMELINE_PAGE_SIZE, projectGraphQuery } from '../queries';
 import { parseReviewTabId, reviewTabId } from '../tab/tab-id';
-import { CommitHoverCard, CommitMenuItems } from './CommitHoverCard';
+import { CommitHoverCard } from './CommitHoverCard';
+import { GraphCommitMenu, GraphActionDialog, type GraphRequest } from './GraphCommitMenu';
 import { layoutCommits } from './commit-graph';
 import { GraphSyncActions } from './GraphSyncActions';
 import { TimelineSection } from './TimelineSection';
@@ -32,6 +32,23 @@ const colors = ['text-accent-ink', 'text-warning', 'text-success', 'text-ink-2']
 const tone = (index: number) => colors[index % colors.length];
 const laneWidth = 12;
 const x = (column: number) => (column + 0.5) * laneWidth;
+
+function CurrentCommitIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden
+      className={className}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1"
+    >
+      <circle cx="8" cy="8" r="7.5" />
+      <circle cx="8" cy="8" r="4.5" />
+      <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
 
 function GraphNode({
   row,
@@ -94,6 +111,7 @@ export function ProjectGraph({
   onRefresh: () => void;
 }) {
   const [open, setOpen] = useState(true);
+  const [request, setRequest] = useState<GraphRequest | null>(null);
   const [allBranches, setAllBranches] = useState(true);
   const [limit, setLimit] = useState(PROJECT_TIMELINE_PAGE_SIZE);
   const head = useRef<HTMLButtonElement>(null);
@@ -159,7 +177,7 @@ export function ProjectGraph({
               size="xs"
               title="定位当前提交"
             >
-              <ViewfinderCircleIcon />
+              <CurrentCommitIcon className="size-4" />
             </IconButton>
             {graph.data && (
               <GraphSyncActions projectId={projectId} graph={graph.data} onRefresh={onRefresh} />
@@ -212,7 +230,7 @@ export function ProjectGraph({
                   {
                     label: '当前',
                     name: branch ?? 'HEAD',
-                    Icon: ViewfinderCircleIcon,
+                    Icon: CurrentCommitIcon,
                     color: 'bg-accent-ink',
                     visible: true,
                   },
@@ -324,14 +342,31 @@ export function ProjectGraph({
                     </button>
                   </ContextMenuTrigger>
                 </CommitHoverCard>
-                <ContextMenuContent>
-                  <CommitMenuItems commit={commit} onOpen={openCommit} projectId={projectId} />
+                <ContextMenuContent className="min-w-56">
+                  {graph.data && (
+                    <GraphCommitMenu
+                      commit={commit}
+                      graph={graph.data}
+                      onOpen={openCommit}
+                      projectId={projectId}
+                      onRequest={setRequest}
+                    />
+                  )}
                 </ContextMenuContent>
               </ContextMenu>
             </li>
           );
         })}
       </ul>
+      {request && (
+        <GraphActionDialog
+          projectId={projectId}
+          request={request}
+          onClose={() => setRequest(null)}
+          onRefresh={onRefresh}
+          onOpen={onOpen}
+        />
+      )}
       {graph.data?.hasMore && limit < 10_000 && (
         <button
           className="flex min-h-control-xs w-full items-center rounded-control py-1 pr-3 pl-8 text-left text-ui-callout text-ink-2 hover:bg-hover touch:min-h-control-lg"

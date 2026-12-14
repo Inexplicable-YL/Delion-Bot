@@ -86,8 +86,7 @@ export function ReviewTab({ tabId, groupId }: { tabId: TabId; groupId: string })
         <Centered>无效的审阅标签</Centered>
       </Shell>
     );
-  if (target.kind === 'commit')
-    return <CommitReview hash={target.hash} projectId={target.projectId} />;
+  if (target.kind === 'commit') return <CommitReview {...target} />;
   if (target.kind === 'snapshot' || target.kind === 'project-snapshot')
     return <SnapshotFileReview groupId={groupId} tabId={tabId} target={target} />;
 
@@ -240,6 +239,7 @@ function ProjectFileReview({
       if (target.kind === 'commit-file')
         return reviewClient.readProjectCommitFile({
           projectId,
+          base: target.base,
           hash: target.hash,
           path,
           ...(target.oldPath && { oldPath: target.oldPath }),

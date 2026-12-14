@@ -3,6 +3,7 @@ import type { TabId } from '../../../core/protocol/workbench';
 
 export interface ReviewHost {
   open(tab: TabId): void;
+  addToChat?(projectId: string, text: string): Promise<void>;
 }
 
 const detached: ReviewHost = { open: () => {} };

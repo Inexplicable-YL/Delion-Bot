@@ -10,7 +10,12 @@ import {
   revertChatTurn,
   watchChatFiles,
 } from '../../core/agent/chat-files';
-import { gitGraph, syncGitBranch } from '../../core/agent/project-git';
+import {
+  applyCommitAction,
+  comparisonBase,
+  gitGraph,
+  syncGitBranch,
+} from '../../core/agent/project-git';
 import {
   compareProjectFileVersions,
   editProjectFileTimeline,
@@ -115,9 +120,13 @@ export const reviewModule = defineModule({
       restoreProjectFileVersion(projectId, path, eventId),
     editProjectFileTimeline: ({ projectId, path, eventId, name }) =>
       editProjectFileTimeline(projectId, path, eventId, name),
-    readProjectCommit: ({ projectId, hash }) => readProjectCommit(projectId, hash),
-    readProjectCommitFile: ({ projectId, hash, path, oldPath }) =>
-      readProjectCommitFile(projectId, hash, path, oldPath),
+    applyCommitAction: ({ projectId, hash, action }) =>
+      applyCommitAction(localProjectDirectory(projectId), hash, action),
+    comparisonBase: ({ projectId, hash, ref, mergeBase }) =>
+      comparisonBase(localProjectDirectory(projectId), hash, ref, mergeBase),
+    readProjectCommit: ({ projectId, hash, base }) => readProjectCommit(projectId, hash, base),
+    readProjectCommitFile: ({ projectId, hash, path, oldPath, base }) =>
+      readProjectCommitFile(projectId, hash, path, oldPath, base),
     projectCommitUrl: ({ projectId, hash }) => projectCommitUrl(projectId, hash),
   }),
   start: () => {

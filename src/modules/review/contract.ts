@@ -169,8 +169,25 @@ const procedures = {
     input: projectFileVersion.extend({ name: z.string().trim().min(1).max(120).nullable() }),
     output: z.void(),
   },
+  applyCommitAction: {
+    input: projectCommit.extend({
+      action: z.discriminatedUnion('kind', [
+        z.object({
+          kind: z.enum(['checkout', 'track', 'branch', 'delete', 'tag']),
+          name: z.string().min(1),
+        }),
+        z.object({ kind: z.literal('detach') }),
+        z.object({ kind: z.literal('pick'), mainline: z.number().int().positive().optional() }),
+      ]),
+    }),
+    output: z.void(),
+  },
+  comparisonBase: {
+    input: projectCommit.extend({ ref: z.string().min(1), mergeBase: z.boolean() }),
+    output: gitHash,
+  },
   readProjectCommit: {
-    input: projectCommit,
+    input: projectCommit.extend({ base: gitHash.optional() }),
     output: z.object({
       commit: gitCommit,
       files: z.array(gitFile),
@@ -182,7 +199,11 @@ const procedures = {
     }),
   },
   readProjectCommitFile: {
-    input: projectCommit.extend({ path: filePath, oldPath: filePath.optional() }),
+    input: projectCommit.extend({
+      path: filePath,
+      oldPath: filePath.optional(),
+      base: gitHash.optional(),
+    }),
     output: z.custom<FileChangeDetail>(),
   },
   projectCommitUrl: { input: projectCommit, output: z.string().nullable() },

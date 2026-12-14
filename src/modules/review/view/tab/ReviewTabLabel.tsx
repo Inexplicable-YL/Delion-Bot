@@ -143,7 +143,12 @@ function ProjectVersionLabel({
   if (target.kind === 'commit-file') {
     const short = target.hash.slice(0, 8);
     return (
-      <PairLabel {...props} readOnly left={`${name} (${short}^)`} right={`${name} (${short})`} />
+      <PairLabel
+        {...props}
+        readOnly
+        left={`${name} (${target.base?.slice(0, 8) ?? `${short}^`})`}
+        right={`${name} (${short})`}
+      />
     );
   }
   if (target.kind === 'project-snapshot')
@@ -173,7 +178,7 @@ function CommitLabel({
   name,
   ...props
 }: LabelProps & { target: Extract<ReviewTabTarget, { kind: 'commit' }>; name: string }) {
-  const { data } = useQuery(projectCommitQuery(target.projectId, target.hash));
+  const { data } = useQuery(projectCommitQuery(target.projectId, target.hash, true, target.base));
   const subject = data?.commit.message.split('\n', 1)[0];
   return <Label {...props} readOnly={false} title={subject ? `${name} - ${subject}` : name} />;
 }

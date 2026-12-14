@@ -33,23 +33,19 @@ export function CommitMenuItems({
   commit,
   onOpen,
   children,
+  afterCopy,
 }: {
   projectId: string;
   commit: Commit;
   onOpen: () => void;
   children?: ReactNode;
+  afterCopy?: ReactNode;
 }) {
-  const openOnGitHub = () =>
-    reviewClient.projectCommitUrl({ projectId, hash: commit.hash }).then(
-      (url) =>
-        url ? openUrl(url) : showToast({ variant: 'error', title: '没有找到 GitHub 远程仓库' }),
-      (cause: unknown) =>
-        showToast({ variant: 'error', title: '无法打开 GitHub', description: errorMessage(cause) }),
-    );
+  const { data: url } = useQuery(projectCommitUrlQuery(projectId, commit.hash, true));
   return (
     <>
-      <ContextMenuItem onSelect={onOpen}>打开提交</ContextMenuItem>
-      <ContextMenuItem onSelect={() => void openOnGitHub()}>在 GitHub 上打开</ContextMenuItem>
+      <ContextMenuItem onSelect={onOpen}>{children ? '打开更改' : '打开提交'}</ContextMenuItem>
+      {url && <ContextMenuItem onSelect={() => openUrl(url)}>在 GitHub 上打开</ContextMenuItem>}
       {children}
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => void copy(commit.hash, '已复制提交哈希')}>
@@ -58,6 +54,7 @@ export function CommitMenuItems({
       <ContextMenuItem onSelect={() => void copy(commit.message, '已复制提交消息')}>
         复制提交消息
       </ContextMenuItem>
+      {afterCopy}
     </>
   );
 }

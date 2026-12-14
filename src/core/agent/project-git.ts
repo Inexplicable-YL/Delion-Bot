@@ -283,13 +283,71 @@ export async function gitGraph(directory: string, limit: number, allBranches: bo
   return { ...info, ...graph };
 }
 
-export async function gitCommit(directory: string, hash: string) {
+type CommitAction =
+  | { kind: 'checkout' | 'track' | 'branch' | 'delete' | 'tag'; name: string }
+  | { kind: 'detach' }
+  | { kind: 'pick'; mainline?: number };
+
+export async function applyCommitAction(directory: string, hash: string, action: CommitAction) {
+  if ('name' in action) {
+    const prefix = action.kind === 'tag' ? 'tags' : action.kind === 'track' ? 'remotes' : 'heads';
+    const ref = `refs/${prefix}/${action.name}`;
+    if (action.name.startsWith('-') || action.name === 'HEAD') throw new Error('名称无效');
+    await git(directory, ['check-ref-format', ref]);
+    if (action.kind === 'checkout' || action.kind === 'delete' || action.kind === 'track') {
+      const tip = text(await git(directory, ['rev-parse', '--verify', ref])).trim();
+      if (tip !== hash) throw new Error('分支位置已变化，请刷新图表');
+    }
+  }
+  switch (action.kind) {
+    case 'checkout':
+      await git(directory, ['switch', '--no-guess', '--', action.name]);
+      break;
+    case 'track':
+      await git(directory, ['switch', '--track', '--', `refs/remotes/${action.name}`]);
+      break;
+    case 'detach':
+      await git(directory, ['switch', '--detach', hash]);
+      break;
+    case 'branch':
+      await git(directory, ['switch', '-c', action.name, hash]);
+      break;
+    case 'delete':
+      await git(directory, ['branch', '-d', '--', action.name]);
+      break;
+    case 'tag':
+      await git(directory, ['tag', '--', action.name, hash]);
+      break;
+    case 'pick':
+      await git(
+        directory,
+        ['cherry-pick', ...(action.mainline ? ['-m', String(action.mainline)] : []), hash],
+        undefined,
+        120_000,
+      );
+      break;
+  }
+}
+
+export async function comparisonBase(
+  directory: string,
+  hash: string,
+  ref: string,
+  mergeBase: boolean,
+) {
+  const base = text(
+    await git(directory, ['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`]),
+  ).trim();
+  return mergeBase ? text(await git(directory, ['merge-base', base, hash])).trim() : base;
+}
+
+export async function gitCommit(directory: string, hash: string, base?: string) {
   const [record] = parseCommits(
     await git(directory, [
       'show',
       '-z',
       COMMIT_FORMAT,
-      '--name-status',
+      ...(base ? ['--no-patch'] : ['--name-status']),
       '-M',
       '--diff-merges=first-parent',
       hash,
@@ -297,13 +355,21 @@ export async function gitCommit(directory: string, hash: string) {
     ]),
   );
   if (!record) throw new Error('找不到这个提交');
+  const files = base
+    ? text(await git(directory, ['diff', '--name-status', '-z', '-M', base, hash, '--']))
+    : record.trailing;
   const summary = text(
-    await git(directory, ['show', '--format=', '--shortstat', '--diff-merges=first-parent', hash]),
+    await git(
+      directory,
+      base
+        ? ['diff', '--shortstat', base, hash, '--']
+        : ['show', '--format=', '--shortstat', '--diff-merges=first-parent', hash],
+    ),
   );
   const count = (pattern: RegExp) => Number(pattern.exec(summary)?.[1] ?? 0);
   return {
     commit: record.commit,
-    files: parseFiles(record.trailing),
+    files: parseFiles(files),
     stats: {
       files: count(/(\d+) files? changed/),
       insertions: count(/(\d+) insertions?\(\+\)/),

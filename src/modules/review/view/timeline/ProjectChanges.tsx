@@ -92,7 +92,10 @@ export function ProjectChanges({
       <div className="flex shrink-0 items-center gap-1.5 py-1 pr-2 pl-3 text-ink-2">
         <h2 className="shrink-0 text-ui-callout text-ink">改动</h2>
         {summary?.available && branchName && (
-          <span className="flex min-w-0 items-center gap-1 text-ui-caption" title={branchName}>
+          <span
+            className="flex min-w-0 items-center gap-1 text-ui-callout text-ink"
+            title={branchName}
+          >
             <BranchIcon className="size-4 shrink-0" />
             <span className="truncate">{branchName}</span>
           </span>

@@ -15,6 +15,8 @@ import { layoutCommits } from '../../../../../src/modules/review/view/timeline/c
 const { api, delion } = vi.hoisted(() => {
   const api = {
     projectGraph: vi.fn<typeof reviewClient.projectGraph>(),
+    projectCommitUrl: vi.fn<typeof reviewClient.projectCommitUrl>().mockResolvedValue(null),
+    applyCommitAction: vi.fn<typeof reviewClient.applyCommitAction>(),
     syncGitBranch: vi.fn<typeof reviewClient.syncGitBranch>(),
     readUncommittedChanges: vi.fn<(projectId: string) => Promise<UncommittedChanges>>(),
     readUncommittedFileChange:
@@ -405,6 +407,124 @@ it('工作区干净时仍显示当前分支并可从图表打开提交详情', a
   expect(commit()!.getAttribute('aria-description')).toContain('origin/maintenance');
   await act(async () => commit()!.click());
   expect(onOpen).toHaveBeenCalledExactlyOnceWith(reviewTabId({ kind: 'commit', projectId, hash }));
+});
+
+it.each([
+  { badge: 'release', action: { kind: 'checkout', name: 'release' } },
+  { badge: null, action: { kind: 'detach' } },
+])('从图表签出所点的分支或历史提交 $badge', async ({ badge, action }) => {
+  const hash = 'b'.repeat(40);
+  api.projectGraph.mockResolvedValue({
+    head: 'a'.repeat(40),
+    branch: 'main',
+    defaultBranch: 'release',
+    remoteNames: [],
+    upstream: null,
+    hasMore: false,
+    commits: [
+      {
+        hash,
+        parents: [],
+        author: 'Tester',
+        email: 'tester@example.com',
+        at: '2026-12-01T00:00:00Z',
+        message: 'initial',
+        current: false,
+        branches: badge ? ['other', badge] : [],
+        remotes: [],
+        tags: [],
+      },
+    ],
+  });
+  await render();
+  const selector = `li button[aria-description^="${hash.slice(0, 7)}"]${badge ? ' [role="img"]' : ''}`;
+  await vi.waitFor(() => expect(host.querySelector(selector)).not.toBeNull());
+  await act(async () => {
+    host
+      .querySelector(selector)!
+      .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
+  });
+  const submenu = document.querySelector<HTMLElement>('[role="menuitem"][aria-haspopup="menu"]');
+  if (badge) await act(async () => submenu!.click());
+  else expect(submenu).toBeNull();
+  await act(async () =>
+    Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+      .find((item) => item.textContent === (badge ?? '签出（已分离）'))!
+      .click(),
+  );
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('[role="dialog"] [type="submit"]')!.click(),
+  );
+  await vi.waitFor(() =>
+    expect(api.applyCommitAction).toHaveBeenCalledExactlyOnceWith({ projectId, hash, action }),
+  );
+});
+
+it('右键创建分支需确认，取消保留原分支', async () => {
+  const hash = 'a'.repeat(40);
+  api.readUncommittedChanges.mockResolvedValue(summaryFixture({ head: hash, files: [] }));
+  api.projectGraph.mockResolvedValue({
+    head: hash,
+    branch: 'main',
+    defaultBranch: 'main',
+    remoteNames: [],
+    upstream: null,
+    hasMore: false,
+    commits: [
+      {
+        hash,
+        parents: [],
+        author: 'Tester',
+        email: 'tester@example.com',
+        at: '2026-12-01T00:00:00Z',
+        message: 'initial',
+        current: true,
+        branches: ['main'],
+        remotes: [],
+        tags: [],
+      },
+    ],
+  });
+  await render();
+  const open = async () => {
+    await vi.waitFor(() => expect(host.querySelector('li button')).not.toBeNull());
+    await act(async () => {
+      host
+        .querySelector('li button')!
+        .dispatchEvent(
+          new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }),
+        );
+    });
+    await act(async () =>
+      Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+        .find((item) => item.textContent === '创建分支…')!
+        .click(),
+    );
+  };
+  await open();
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('[role="dialog"] form button')!.click(),
+  );
+  expect(api.applyCommitAction).not.toHaveBeenCalled();
+  await open();
+  const field = document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      field,
+      'feature/test',
+    );
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('[role="dialog"] [type="submit"]')!.click(),
+  );
+  await vi.waitFor(() =>
+    expect(api.applyCommitAction).toHaveBeenCalledExactlyOnceWith({
+      projectId,
+      hash,
+      action: { kind: 'branch', name: 'feature/test' },
+    }),
+  );
 });
 
 it('发布分支需确认远程目标后才执行', async () => {

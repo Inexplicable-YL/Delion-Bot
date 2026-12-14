@@ -4,7 +4,13 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { beforeEach, expect, it } from 'vitest';
 import { openProjectWindow, userProjectWrite } from '../../../src/core/agent/project-capture';
-import { gitCommit, gitGraph, syncGitBranch } from '../../../src/core/agent/project-git';
+import {
+  applyCommitAction,
+  comparisonBase,
+  gitCommit,
+  gitGraph,
+  syncGitBranch,
+} from '../../../src/core/agent/project-git';
 import {
   flushProjectFiles,
   projectTimeline,
@@ -103,6 +109,41 @@ it('提交图保留合并的两个父提交，区分当前分支与其他分支�
     current: false,
   });
   expect(all.commits[1]).toMatchObject({ hash: merge, current: true });
+});
+
+it('图表按所选提交签出、标记和挑拣，比较使用指定基准并保护未合并分支', async () => {
+  git(['branch', '-M', 'main']);
+  git(['config', 'user.name', 'Tester']);
+  git(['config', 'user.email', 'tester@example.com']);
+  const base = git(['rev-parse', 'HEAD']).trim();
+  await applyCommitAction(root, base, { kind: 'branch', name: 'topic' });
+  write('topic.txt', 'change');
+  git(['add', 'topic.txt']);
+  git(['commit', '-qm', 'topic']);
+  const topic = git(['rev-parse', 'HEAD']).trim();
+  await applyCommitAction(root, topic, { kind: 'tag', name: 'sample' });
+  await applyCommitAction(root, base, { kind: 'checkout', name: 'main' });
+  await expect(applyCommitAction(root, topic, { kind: 'delete', name: 'topic' })).rejects.toThrow();
+  write('main.txt', 'base');
+  git(['add', 'main.txt']);
+  git(['commit', '-qm', 'main']);
+  const main = git(['rev-parse', 'HEAD']).trim();
+  expect(await comparisonBase(root, topic, 'HEAD', true)).toBe(base);
+  expect(await comparisonBase(root, main, 'sample', false)).toBe(topic);
+  expect((await gitCommit(root, topic, main)).files).toEqual([
+    { path: 'main.txt', status: 'deleted' },
+    { path: 'topic.txt', status: 'added' },
+  ]);
+  await applyCommitAction(root, topic, { kind: 'pick' });
+  expect(readFileSync(file('topic.txt'), 'utf8')).toBe('change');
+  await applyCommitAction(root, topic, { kind: 'detach' });
+  expect(git(['branch', '--show-current']).trim()).toBe('');
+  await applyCommitAction(root, topic, { kind: 'delete', name: 'topic' });
+  expect(git(['branch', '--list', 'topic'])).toBe('');
+  git(['remote', 'add', 'team', file('.git/remote.git')]);
+  git(['update-ref', 'refs/remotes/team/topic', topic]);
+  await applyCommitAction(root, topic, { kind: 'track', name: 'team/topic' });
+  expect(git(['rev-parse', '--abbrev-ref', '@{upstream}']).trim()).toBe('team/topic');
 });
 
 it('发布设置上游，按跟踪目标推送、抓取和快进拉取', async () => {

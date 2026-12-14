@@ -1,12 +1,6 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import {
-  ArrowDownTrayIcon,
-  ArrowPathIcon,
-  ArrowUpTrayIcon,
-  CloudArrowDownIcon,
-  CloudArrowUpIcon,
-} from '@heroicons/react/24/outline';
+import { ArrowPathIcon, ArrowUpIcon, CloudIcon } from '@heroicons/react/24/outline';
 import { errorMessage } from '../../../../core/protocol/contract';
 import { Button } from '../../../../ui/Button';
 import {
@@ -71,13 +65,11 @@ export function GraphSyncActions({
   const buttons = [
     {
       kind: 'fetch',
-      Icon: CloudArrowDownIcon,
       enabled: remoteNames.length > 0,
       title: '抓取所有远程仓库',
     },
     {
       kind: 'pull',
-      Icon: ArrowDownTrayIcon,
       enabled: destination && upstream && !upstream.gone,
       title: upstream?.gone
         ? '上游分支已不存在'
@@ -87,14 +79,13 @@ export function GraphSyncActions({
     },
     {
       kind,
-      Icon: upstream ? ArrowUpTrayIcon : CloudArrowUpIcon,
       enabled: destination,
       title: upstream ? `推送到 ${remote}/${target}` : '发布分支',
     },
   ] as const;
   return (
     <>
-      {buttons.map(({ kind, Icon, enabled, title }) => {
+      {buttons.map(({ kind, enabled, title }) => {
         const busy = sync.isPending && sync.variables.kind === kind;
         return (
           <span
@@ -116,7 +107,31 @@ export function GraphSyncActions({
                 }
               }}
             >
-              {busy ? <ArrowPathIcon className="motion-safe:animate-spin" /> : <Icon />}
+              {busy ? (
+                <ArrowPathIcon className="motion-safe:animate-spin" />
+              ) : kind === 'publish' ? (
+                <span aria-hidden className="relative size-4">
+                  <CloudIcon className="absolute -top-0.5 -left-0.5 [clip-path:polygon(0_0,100%_0,100%_50%,50%_50%,50%_100%,0_100%)]" />
+                  <span className="absolute -right-0.5 -bottom-0.5 grid size-2.5 place-items-center rounded-full bg-current">
+                    <ArrowUpIcon className="size-2! stroke-[3] text-canvas" />
+                  </span>
+                </span>
+              ) : (
+                <svg
+                  aria-hidden
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.25"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M8 1v9" strokeDasharray={kind === 'fetch' ? '1 3' : undefined} />
+                  <path d={kind === 'push' ? 'M4 5l4-4 4 4' : 'M4 6l4 4 4-4'} />
+                  <path d="M1.5 13.5h4.75m3.5 0h4.75" />
+                  <circle cx="8" cy="13.5" r="1.75" />
+                </svg>
+              )}
             </IconButton>
           </span>
         );

@@ -40,6 +40,7 @@ export type ProjectTimelineReviewTarget =
       kind: 'commit-file';
       projectId: string;
       hash: string;
+      base?: string;
       oldPath?: string;
       file?: string;
       path: string;
@@ -58,7 +59,9 @@ type DiffReviewTarget =
   | { kind: 'uncommitted'; projectId: string; path: string };
 
 export type ReviewTabTarget =
-  SnapshotReviewTarget | DiffReviewTarget | { kind: 'commit'; projectId: string; hash: string };
+  | SnapshotReviewTarget
+  | DiffReviewTarget
+  | { kind: 'commit'; projectId: string; hash: string; base?: string };
 
 export function isTimelineReview(target: ReviewTabTarget | null): target is TimelineReviewTarget {
   return target?.kind === 'version' || target?.kind === 'snapshot' || target?.kind === 'comparison';
@@ -87,8 +90,8 @@ const PROJECT_SNAPSHOT_PAYLOAD = /^([0-9a-f-]{36}):project-snapshot:([0-9a-f]{40
 const PROJECT_COMPARISON_PAYLOAD =
   /^([0-9a-f-]{36}):project-comparison:([lg][0-9a-f]{40,64}):([lg][0-9a-f]{40,64}|current):([\s\S]+)$/;
 const COMMIT_FILE_PAYLOAD =
-  /^([0-9a-f-]{36}):commit-file:([0-9a-f]{40,64}):([^:]*):([^:]*):([\s\S]+)$/;
-const COMMIT_PAYLOAD = /^([0-9a-f-]{36}):commit:([0-9a-f]{40,64})$/;
+  /^([0-9a-f-]{36}):commit-file:(?:([0-9a-f]{40,64})\.\.)?([0-9a-f]{40,64}):([^:]*):([^:]*):([\s\S]+)$/;
+const COMMIT_PAYLOAD = /^([0-9a-f-]{36}):commit:(?:([0-9a-f]{40,64})\.\.)?([0-9a-f]{40,64})$/;
 
 const refId = (ref: ProjectVersionRef | null) =>
   ref === null ? 'current' : ref.kind === 'local' ? `l${ref.eventId}` : `g${ref.hash}`;
@@ -105,12 +108,18 @@ const decoders: readonly {
 }[] = [
   {
     pattern: COMMIT_PAYLOAD,
-    decode: ([, projectId, hash]) => ({ kind: 'commit', projectId: projectId!, hash: hash! }),
+    decode: ([, projectId, base, hash]) => ({
+      kind: 'commit',
+      projectId: projectId!,
+      hash: hash!,
+      ...(base && { base }),
+    }),
   },
   {
     pattern: COMMIT_FILE_PAYLOAD,
-    decode: ([, projectId, hash, oldPath, file, path]) => ({
+    decode: ([, projectId, base, hash, oldPath, file, path]) => ({
       kind: 'commit-file',
+      ...(base && { base }),
       projectId: projectId!,
       hash: hash!,
       ...(oldPath && { oldPath: decodeURIComponent(oldPath) }),
@@ -210,9 +219,9 @@ export function reviewTabId(target: ReviewTabTarget): TabId {
     case 'project-comparison':
       return `review:${target.projectId}:project-comparison:${refId(target.from)}:${refId(target.to)}:${target.path}`;
     case 'commit-file':
-      return `review:${target.projectId}:commit-file:${target.hash}:${encodeURIComponent(target.oldPath ?? '')}:${encodeURIComponent(target.file ?? '')}:${target.path}`;
+      return `review:${target.projectId}:commit-file:${target.base ? `${target.base}..` : ''}${target.hash}:${encodeURIComponent(target.oldPath ?? '')}:${encodeURIComponent(target.file ?? '')}:${target.path}`;
     case 'commit':
-      return `review:${target.projectId}:commit:${target.hash}`;
+      return `review:${target.projectId}:commit:${target.base ? `${target.base}..` : ''}${target.hash}`;
     default: {
       const unhandled: never = target;
       throw new Error(`无效的审阅标签：${String(unhandled)}`);
@@ -239,7 +248,10 @@ export function reviewedProjectPath(tabId: TabId | null, projectId: string | nul
 export function reviewTabTitle(tabId: TabId): string {
   const target = parseReviewTabId(tabId);
   if (!target) return '改动审阅';
-  if (target.kind === 'commit') return target.hash.slice(0, 8);
+  if (target.kind === 'commit')
+    return target.base
+      ? `${target.base.slice(0, 8)} → ${target.hash.slice(0, 8)}`
+      : target.hash.slice(0, 8);
   const cut = Math.max(target.path.lastIndexOf('/'), target.path.lastIndexOf('\\'));
   return cut >= 0 ? target.path.slice(cut + 1) : target.path;
 }
