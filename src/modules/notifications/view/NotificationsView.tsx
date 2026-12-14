@@ -1,7 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   AdjustmentsHorizontalIcon as SlidersHorizontal,
-  ArrowPathIcon as RefreshCw,
   BellIcon as Bell,
   BellSlashIcon as BellOff,
   CheckIcon as Check,
@@ -182,7 +181,6 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
     onError: notifyFailure,
   });
   const loading = action.isPending;
-  const refresh = () => action.mutate(() => notificationsClient.refresh());
   const markRead = (id: string) => action.mutate(() => notificationsClient.markRead(id));
   const snooze = (until: string | null) =>
     action.mutate(() => notificationsClient.setSnooze(until));
@@ -204,16 +202,6 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-1">
-          <Button
-            aria-label="刷新通知"
-            disabled={loading}
-            onClick={refresh}
-            size="icon-sm"
-            title="刷新通知"
-            variant="ghost"
-          >
-            <RefreshCw className={loading ? 'size-4 animate-spin' : 'size-4'} />
-          </Button>
           <Button
             aria-label="全部标为已读"
             disabled={loading || !state?.unreadCount}
