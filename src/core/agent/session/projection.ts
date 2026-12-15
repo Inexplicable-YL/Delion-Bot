@@ -13,6 +13,7 @@ import type {
 import { emit } from '../../ports';
 import { agentContract } from '../../protocol/agent';
 import { executionMode } from '../sandbox/mode';
+import { runningForegroundSubagents } from '../subagent';
 import { runningTasks } from '../tasks';
 import {
   live,
@@ -560,7 +561,7 @@ export function snapshot(id: string): WorkspaceChat {
     ...(entry?.run?.retry && { retry: entry.run.retry }),
     compacting: entry?.session.isCompacting ?? false,
     queued: queuedTexts(entry?.session.getSteeringMessages() ?? []),
-    tasks: runningTasks(id),
+    tasks: [...runningTasks(id), ...runningForegroundSubagents(id)],
     ...(meta.parent_id ? { subagent: { parentId: meta.parent_id, description: meta.title } } : {}),
   };
 }

@@ -1,6 +1,6 @@
 import type { AgentSessionEvent, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
-import type { TaskStatus, SubagentDetails } from '../protocol/agent';
+import type { BackgroundTaskView, TaskStatus, SubagentDetails } from '../protocol/agent';
 import { hostPorts } from '../ports';
 import { sessionRunning } from './session/live';
 import { insertSubagentSession, row, sessionPreferences } from './session/store';
@@ -41,7 +41,23 @@ export type RunSubagent = (
   onEvent: (event: AgentSessionEvent) => void,
 ) => Promise<SubagentResult>;
 
-const running = new Map<string, string>();
+const running = new Map<
+  string,
+  { parentId: string; foreground?: { task: BackgroundTaskView; abort: AbortController } }
+>();
+
+export function runningForegroundSubagents(parentId: string): BackgroundTaskView[] {
+  return [...running.values()].flatMap((entry) =>
+    entry.parentId === parentId && entry.foreground ? [entry.foreground.task] : [],
+  );
+}
+
+export function stopForegroundSubagent(parentId: string, taskId: string): boolean {
+  const entry = running.get(taskId);
+  if (entry?.parentId !== parentId || !entry.foreground) return false;
+  entry.foreground.abort.abort();
+  return true;
+}
 
 function targetOf(args: unknown): string {
   const input = (args ?? {}) as Record<string, unknown>;
@@ -96,7 +112,10 @@ export function taskTool(
           `The subagent concurrency limit (${limit}) was reached. Wait for running subagents to finish, or ask the user to raise the limit in Settings › Built-in capabilities.`,
         );
       const { subagentLimit } = sessionPreferences();
-      if ([...running.values()].filter((id) => id === parent.id).length >= subagentLimit)
+      if (
+        [...running.values()].filter((entry) => entry.parentId === parent.id).length >=
+        subagentLimit
+      )
         throw new Error(
           `The session subagent limit (${subagentLimit}) was reached. Wait for a subagent to finish.`,
         );
@@ -106,15 +125,19 @@ export function taskTool(
           owner = row(params.taskId).parent_id;
         } catch {}
         if (owner !== parent.id) throw new Error(`No such subagent: ${params.taskId}`);
-        if (taskRunning(params.taskId) || sessionRunning(params.taskId))
+        if (
+          running.has(params.taskId) ||
+          taskRunning(params.taskId) ||
+          sessionRunning(params.taskId)
+        )
           throw new Error(
             'This subagent is still running. Wait for it to finish before continuing.',
           );
       }
       const taskId = params.taskId ?? insertSubagentSession(parent.id, params.description, cwd);
-      running.set(taskId, parent.id);
+      const abort = new AbortController();
       if (params.background) {
-        const abort = new AbortController();
+        running.set(taskId, { parentId: parent.id });
         trackTask(
           {
             id: taskId,
@@ -142,11 +165,20 @@ export function taskTool(
           } satisfies SubagentDetails,
         };
       }
+      running.set(taskId, {
+        parentId: parent.id,
+        foreground: {
+          task: { id: taskId, kind: 'subagent', label: params.description, startedAt: Date.now() },
+          abort,
+        },
+      });
+      const cancellation = signal ? AbortSignal.any([signal, abort.signal]) : abort.signal;
       const details: SubagentDetails = { taskId, status: 'running', steps: 0 };
       const update = () => onUpdate?.({ content: [], details: { ...details } });
       try {
+        parent.publish();
         update();
-        const result = await runSubagent(taskId, params.prompt, signal, (event) => {
+        const result = await runSubagent(taskId, params.prompt, cancellation, (event) => {
           if ('parentToolCallId' in event && event.parentToolCallId) return;
           if (event.type === 'tool_execution_start') {
             details.steps += 1;
@@ -163,11 +195,14 @@ export function taskTool(
           steps: details.steps,
           reply: result.reply,
         };
+        const stoppedMessage = abort.signal.aborted
+          ? 'The user stopped the subagent manually. Do not restart it unless the user asks.'
+          : 'The subagent stopped.';
         const text =
           result.status === 'completed'
             ? (result.reply ?? 'The subagent returned no final reply.')
             : result.status === 'stopped'
-              ? `The subagent stopped.${result.reply ? ` Its last reply before stopping:\n${result.reply}` : ''}`
+              ? `${stoppedMessage}${result.reply ? ` Its last reply before stopping:\n${result.reply}` : ''}`
               : `The subagent failed: ${result.error ?? 'Unknown error'}`;
         return {
           content: [{ type: 'text', text: `taskId: ${taskId}\n\n${text}` }],

@@ -21,6 +21,7 @@ vi.mock('../../../src/core/agent/providers', () => ({
 }));
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 
+import { agentProtocol } from '../../../src/core/agent/protocol';
 import { newSession, openSession } from '../../../src/core/agent/session/commands';
 import { sessionBranch, sessionRunning } from '../../../src/core/agent/session/live';
 import {
@@ -32,13 +33,14 @@ import {
 import { preloadPi, writePermissionMode } from '../../../src/core/agent/session/store';
 import { sessionTaskHistory } from '../../../src/core/agent/session/task-history';
 import { sessionTurns } from '../../../src/core/agent/session-read';
-import { locateBash } from '../../../src/modules/terminal';
+import { hostPorts } from '../../../src/core/ports';
 import {
   disposeSessionTasks,
   runningTasks,
   stopUserTask,
   taskHistory,
 } from '../../../src/core/agent/tasks';
+import { locateBash } from '../../../src/modules/terminal';
 import { provideTestHostPorts } from '../host-mock';
 import {
   askInput as input,
@@ -218,6 +220,62 @@ it('手动停止后台任务后将用户停止原因送入模型并继续父会�
     ).toBe('stopped');
   } finally {
     stop();
+  }
+});
+
+it('前台子代理运行时推送到任务面板，手动停止后由原工具调用返回结果', async () => {
+  const parent = (await newSession(null)).sessionId!;
+  writePermissionMode(parent, 'full');
+  const send = vi.mocked(hostPorts().broadcaster.send);
+  send.mockClear();
+  const { requests, stop } = recorded();
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'foreground-child',
+        name: 'task',
+        arguments: JSON.stringify({ description: '检查项目', prompt: 'Inspect the project' }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue(reply('检查中', 1500));
+  server.enqueue(reply('已停止子代理'));
+  const turn = askSession(parent, input('检查项目'));
+  try {
+    const task = await vi.waitFor(() => {
+      const task = openSession(parent).tasks?.[0];
+      expect(task).toMatchObject({ kind: 'subagent', label: '检查项目' });
+      expect(send).toHaveBeenCalledWith(
+        'agent:session-update',
+        expect.objectContaining({
+          sessionId: parent,
+          chat: expect.objectContaining({ tasks: [task] }),
+        }),
+      );
+      return task!;
+    });
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    agentProtocol.call('stop-task', { sessionId: parent, taskId: task.id });
+    await turn;
+    expect(JSON.stringify(requests[2]!.body)).toContain('The user stopped the subagent manually');
+    expect(openSession(parent).tasks).toEqual([]);
+    expect(
+      openSession(parent).messages.flatMap((message) => message.toolResults ?? []),
+    ).toContainEqual(
+      expect.objectContaining({
+        name: 'task',
+        output: expect.objectContaining({
+          details: expect.objectContaining({ taskId: task.id, status: 'stopped' }),
+        }),
+      }),
+    );
+    expect(openSession(parent).messages.at(-1)).toMatchObject({ content: '已停止子代理' });
+  } finally {
+    stop();
+    await turn;
   }
 });
 

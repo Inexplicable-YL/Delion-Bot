@@ -20,6 +20,7 @@ import {
 import { askSession, cancelRun, takeRestoredInput, withdrawQueued } from './session/run';
 import { listSessions } from './session/store';
 import { askSidechat, cancelSidechat, closeSidechat, keepSidechat, openSidechat } from './sidechat';
+import { stopForegroundSubagent } from './subagent';
 import { stopUserTask } from './tasks';
 
 export const agentProtocol = implement(agentContract, {
@@ -37,7 +38,9 @@ export const agentProtocol = implement(agentContract, {
   'cancel-run': ({ sessionId }) => cancelRun(sessionId),
   'withdraw-queued': ({ sessionId }) => withdrawQueued(sessionId),
   'take-restored-input': ({ sessionId }) => takeRestoredInput(sessionId),
-  'stop-task': ({ sessionId, taskId }) => stopUserTask(sessionId, taskId),
+  'stop-task': ({ sessionId, taskId }) => {
+    if (!stopForegroundSubagent(sessionId, taskId)) stopUserTask(sessionId, taskId);
+  },
   fork: ({ sessionId, entryId }) => forkSession(sessionId, entryId),
   'list-models': () => usableLlmProviders().map(({ id, name, models }) => ({ id, name, models })),
   'set-model': ({ sessionId, providerId, model }) => setSessionModel(sessionId, providerId, model),
