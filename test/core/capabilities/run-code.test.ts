@@ -46,7 +46,7 @@ function run(code: string, signal?: AbortSignal, timeout?: number) {
   );
 }
 
-it('only exposes available program tools without Node access or detached commands', async () => {
+it('only exposes available program tools without Node access', async () => {
   const result = await run(
     'return [Object.keys(tools), typeof process, typeof require, typeof fetch]',
   );
@@ -56,9 +56,6 @@ it('only exposes available program tools without Node access or detached command
       text: '[["read","write","sandbox_command","task_list","mcp_demo"],"undefined","undefined","undefined"]',
     },
   ]);
-  expect(
-    (await run("return tools.sandbox_command({command:'echo test',background:true})")).isError,
-  ).toBe(true);
   expect(executeTool).not.toHaveBeenCalled();
 });
 

@@ -10,6 +10,7 @@ import {
   type SessionPreferences,
 } from '../../protocol/session-preferences';
 import type { StoredLlmProvider } from '../llm-config';
+import { readDisabledTools } from '../../capabilities/tools';
 import { hostPorts } from '../../ports';
 import { llmProviders, usableLlmProviders } from '../providers';
 import type { SessionModel } from '../pi';
@@ -60,6 +61,18 @@ function setting(key: string): string | undefined {
     hostPorts().database().prepare('SELECT value FROM workspace_settings WHERE key=?').get(key) as
       { value: string } | undefined
   )?.value;
+}
+
+export function sessionUsesPtc(id: string) {
+  return setting('session-ptc:' + id) === 'enabled';
+}
+
+export function setSessionPtc(id: string, enabled = !readDisabledTools().has('run_code')) {
+  hostPorts()
+    .database()
+    .prepare('INSERT OR REPLACE INTO workspace_settings VALUES (?, ?)')
+    .run('session-ptc:' + id, enabled ? 'enabled' : 'disabled');
+  return enabled;
 }
 
 export function sessionPreferences(): SessionPreferences {
@@ -328,7 +341,8 @@ export function removeSession(id: string) {
   const db = hostPorts().database();
   db.transaction(() => {
     db.prepare('DELETE FROM sessions WHERE id=?').run(id);
-    db.prepare('DELETE FROM workspace_settings WHERE key IN (?, ?, ?, ?)').run(
+    db.prepare('DELETE FROM workspace_settings WHERE key IN (?, ?, ?, ?, ?)').run(
+      'session-ptc:' + id,
       `session-shell:${id}`,
       `session-commands:${id}`,
       `session-autocompact:${id}`,
@@ -434,6 +448,7 @@ export function insertSession(projectId: string | null): string {
       'INSERT INTO sessions (id, project_id, cwd, file, title_temporary, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)',
     )
     .run(id, projectId, cwd, '', now, now);
+  setSessionPtc(id);
   applyDefaultPermission(id);
   const { shell } = sessionPreferences();
   if (shell !== 'auto')
@@ -470,6 +485,7 @@ export function adoptSessionFile(meta: SessionRow, file: string, titlePrefix: st
       now,
       now,
     );
+  setSessionPtc(id, sessionUsesPtc(meta.id));
   return id;
 }
 
@@ -495,6 +511,7 @@ export function insertSubagentSession(parentId: string, description: string, cwd
       now,
       now,
     );
+  setSessionPtc(id);
   return id;
 }
 
