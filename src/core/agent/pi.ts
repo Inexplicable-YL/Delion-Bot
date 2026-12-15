@@ -740,10 +740,18 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     if (!anchor) return context;
     const anchorMessage = prepared[anchor.index]!;
     let anchorIndex = context.indexOf(anchorMessage);
+    if (
+      anchorIndex < 0 &&
+      context[anchor.index]?.role === anchorMessage.role &&
+      context[anchor.index]?.timestamp === anchorMessage.timestamp
+    )
+      anchorIndex = anchor.index;
     if (anchorIndex < 0)
       anchorIndex = context.findIndex(
         (message) =>
-          message.role === anchorMessage.role && message.timestamp === anchorMessage.timestamp,
+          message.role === anchorMessage.role &&
+          message.timestamp === anchorMessage.timestamp &&
+          JSON.stringify(message.content) === JSON.stringify(anchorMessage.content),
       );
     if (anchorIndex < 0) return context;
     const stateKey = JSON.stringify(baseSections);
