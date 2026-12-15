@@ -10,14 +10,16 @@ import { provideTestHostPorts } from '../host-mock';
 const database = new DatabaseSync(':memory:');
 provideTestHostPorts({ database: () => database as never });
 
-it('脚本复用仅在 PTC 开启时可配置，切换基础能力保留单独设置', () => {
+it('PTC 独立于基础能力，关闭后保留脚本偏好并禁止配置', () => {
   database.exec('CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
   const script = 'save_run_code_script';
-  const core = domainTools('core');
+  const ptc = domainTools('ptc');
   expect(readDisabledTools().has(script)).toBe(true);
-  setBuiltinCapabilities(core, false);
+  setBuiltinCapabilities(domainTools('core'), false);
+  expect(readDisabledTools().has('run_code')).toBe(false);
+  setBuiltinCapabilities(ptc, false);
   expect(() => setBuiltinCapabilities([script], true)).toThrow();
-  expect(setBuiltinCapabilities(core, true)).toContainEqual(
+  expect(setBuiltinCapabilities(ptc, true)).toContainEqual(
     expect.objectContaining({ name: script, enabled: false }),
   );
   setBuiltinCapabilities([script], true);

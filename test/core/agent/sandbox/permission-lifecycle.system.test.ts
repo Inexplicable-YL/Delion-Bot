@@ -443,6 +443,19 @@ it('连接器工具过多时按需搜索调用，审批与拒绝沿用原链路'
 
     await setSessionPermissionMode(id, 'auto-approval');
     server.enqueue(
+      call('allowed', 'mcp_invoke', { tool_name: 'mcp_demo_item7', arguments: { id: 'b' } }),
+    );
+    server.enqueue(reply('完成'));
+    const chat = await askSession(id, input('继续'));
+    const native = requests.at(-1)!.body as (typeof bodies)[number];
+    const invoked = native.messages.findLast((message) => message.role === 'tool');
+    expect(JSON.stringify(invoked)).toContain('demo-result');
+    expect(chat.messages.at(-1)?.toolResults?.map(({ name }) => name)).toEqual(['mcp_demo_item7']);
+
+    state.disabled = ['save_run_code_script'];
+    const ptc = (await newSession(null)).sessionId!;
+    await setSessionPermissionMode(ptc, 'auto-approval');
+    server.enqueue(
       call('program', 'run_code', {
         code: `
           const hidden = await tools.mcp_demo_item8().catch((error) => error.message);
@@ -452,13 +465,10 @@ it('连接器工具过多时按需搜索调用，审批与拒绝沿用原链路'
         `,
       }),
     );
-    server.enqueue(
-      call('allowed', 'mcp_invoke', { tool_name: 'mcp_demo_item7', arguments: { id: 'b' } }),
-    );
     server.enqueue(reply('完成'));
-    const chat = await askSession(id, input('继续'));
-    const last = requests.at(-1)!.body as { messages: { role: string; content: unknown }[] };
-    const [program, invoked] = last.messages.filter((message) => message.role === 'tool').slice(-2);
+    const programChat = await askSession(ptc, input('用程序查找示例记录'));
+    const last = requests.at(-1)!.body as (typeof bodies)[number];
+    const program = last.messages.findLast((message) => message.role === 'tool');
     expect(program?.content).toBe(
       JSON.stringify([
         'mcp_demo_item8: Not loaded. Call tools.tool_search with its name first.',
@@ -466,13 +476,10 @@ it('连接器工具过多时按需搜索调用，审批与拒绝沿用原链路'
         false,
       ]),
     );
-    expect(JSON.stringify(invoked)).toContain('demo-result');
     expect(execute).toHaveBeenCalledTimes(2);
-    expect(chat.messages.at(-1)?.toolResults?.map(({ name }) => name)).toEqual([
-      'run_code',
-      'mcp_demo_item7',
-    ]);
+    expect(programChat.messages.at(-1)?.toolResults?.map(({ name }) => name)).toEqual(['run_code']);
   } finally {
+    state.disabled = ['run_code', 'save_run_code_script'];
     stop();
     state.mcpToolDefinitions.mockResolvedValue([]);
   }
