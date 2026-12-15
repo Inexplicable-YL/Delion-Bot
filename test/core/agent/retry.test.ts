@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { StoredLlmProvider } from '../../../src/core/agent/llm-config';
-import type { MockOpenAiServer } from './mock-openai-server';
+import { mockFrames, type MockOpenAiServer } from './mock-openai-server';
 
 const root = mkdtempSync(join(tmpdir(), 'delion-retry-'));
 const state = vi.hoisted(() => ({
@@ -99,4 +99,34 @@ it('限流响应带 Retry-After 时按服务端要求的时间等待后重试', 
   const waited = times[1]! - times[0]!;
   expect(waited).toBeGreaterThanOrEqual(950);
   expect(waited).toBeLessThan(1900);
+}, 30_000);
+
+it('同一调用反复得到相同结果时先提醒，第五次拦下并以失败结束本轮', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const start = server.requests.length;
+  for (let index = 0; index < 5; index += 1)
+    server.enqueue({
+      kind: 'sse',
+      frames: [
+        mockFrames.toolCallDelta({
+          index: 0,
+          id: `loop-${index}`,
+          name: 'ls',
+          arguments: '{"path":"."}',
+        }),
+        mockFrames.finishFrame('tool_calls'),
+      ],
+    });
+
+  await askSession(id, askInput('列一下目录'));
+
+  expect(server.requests).toHaveLength(start + 5);
+  expect(JSON.stringify(server.requests[start + 2]?.body)).not.toContain('[runaway guard]');
+  expect(JSON.stringify(server.requests[start + 3]?.body)).toContain('[runaway guard]');
+  expect(
+    hostPorts()
+      .database()
+      .prepare('SELECT state, error FROM agent_turns WHERE session_id=?')
+      .get(id),
+  ).toMatchObject({ state: 'failed', error: expect.stringContaining('ls 连续 5 次') });
 }, 30_000);

@@ -35,6 +35,7 @@ export interface Run {
   receivedTask?: boolean;
   tool?: string;
   retry?: { attempt: number; maxAttempts: number };
+  runaway?: string;
   cancelled?: boolean;
   finishing?: boolean;
   steers: { prompt: string; input: ChatAskInput; inputId: string }[];
