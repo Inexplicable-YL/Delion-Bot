@@ -3,6 +3,7 @@ import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { expect, it } from 'vitest';
 import {
   COMPACTION_DETAILS,
+  encodeMeta,
   projectAfterCompaction,
   projectCompactionHistory,
   projectLiveMessages,
@@ -10,6 +11,8 @@ import {
   thinkingKey,
   thinkingTimes,
   THINKING_TIME,
+  TURN_FAILURE,
+  turnFailures,
 } from '../../../../src/core/agent/session/projection';
 import { preloadPi, requirePiSync } from '../../../../src/core/agent/session/store';
 
@@ -50,6 +53,68 @@ it('思考时长从会话里的自定义记录还原，进行中的时长覆盖�
   });
   expect(times.get(thinkingKey(30, 0))).toEqual({ startedAt: 5000 });
   expect(times.has('broken')).toBe(false);
+});
+
+it('失控保护停下的轮次在回复末尾显示原因，已有中断说明的回复不重复', async () => {
+  await preloadPi();
+  const manager = requirePiSync().SessionManager.inMemory();
+  manager.appendCustomEntry(TURN_FAILURE, { turnId: 'loop', reason: 'ls 连续 5 次' });
+  manager.appendCustomEntry(TURN_FAILURE, { turnId: 'error', reason: '重复说明' });
+  manager.appendCustomEntry(TURN_FAILURE, { turnId: 7 });
+  const failures = turnFailures(manager);
+  expect([...failures.keys()]).toEqual(['loop', 'error']);
+  type Assistant = Extract<AgentMessage, { role: 'assistant' }>;
+  const assistant = (
+    fields: Pick<Assistant, 'content' | 'stopReason' | 'timestamp'> & Partial<Assistant>,
+  ): Assistant => ({
+    api: 'openai-completions',
+    provider: 'delion',
+    model: 'm',
+    usage: {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+    role: 'assistant',
+    ...fields,
+  });
+  const user = (turnId: string, timestamp: number): AgentMessage => ({
+    role: 'user',
+    content: `${encodeMeta({ turnId, body: turnId })}${turnId}`,
+    timestamp,
+  });
+  const messages: AgentMessage[] = [
+    user('loop', 10),
+    assistant({
+      content: [{ type: 'toolCall', id: 'c1', name: 'ls', arguments: { path: '.' } }],
+      stopReason: 'toolUse',
+      timestamp: 20,
+    }),
+    {
+      role: 'toolResult',
+      toolCallId: 'c1',
+      toolName: 'ls',
+      content: [{ type: 'text', text: '[runaway guard] Stopped' }],
+      isError: true,
+      timestamp: 30,
+    },
+    user('error', 40),
+    assistant({ content: [], stopReason: 'error', errorMessage: '服务不可用', timestamp: 50 }),
+  ];
+  const [, loop, , error] = projectMessages(
+    messages,
+    undefined,
+    false,
+    undefined,
+    undefined,
+    failures,
+  );
+  expect(loop).toMatchObject({ turnId: 'loop', interrupted: true });
+  expect(loop!.parts!.at(-1)).toEqual({ type: 'text', text: '本次执行中断：ls 连续 5 次' });
+  expect(error!.parts).toEqual([{ type: 'text', text: '本次执行中断：服务不可用' }]);
 });
 
 it('重新打开压缩会话时，分隔线在当时最后一条消息之后，模型仍只保留选中的上下文', async () => {

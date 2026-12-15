@@ -39,6 +39,8 @@ export const THINKING_TIME = 'delion-thinking-time';
 
 export const COMPACTION_DETAILS = 'delion-compaction-details';
 
+export const TURN_FAILURE = 'delion-turn-failure';
+
 const storedCompaction = z.object({
   id: z.string(),
   mode: z.enum(['manual', 'auto']),
@@ -69,6 +71,25 @@ export function thinkingTimes(
   }
   for (const [key, time] of pending ?? []) times.set(key, time);
   return times;
+}
+
+const storedFailure = z.object({ turnId: z.string(), reason: z.string() });
+
+export function turnFailures(manager: Pick<SessionManager, 'getBranch'>): Map<string, string> {
+  const failures = new Map<string, string>();
+  for (const entry of manager.getBranch()) {
+    if (entry.type !== 'custom' || entry.customType !== TURN_FAILURE) continue;
+    const stored = storedFailure.safeParse(entry.data);
+    if (stored.success) failures.set(stored.data.turnId, stored.data.reason);
+  }
+  return failures;
+}
+
+function interrupt(reply: ChatMessage, reason: string) {
+  reply.interrupted = true;
+  const notice = `本次执行中断：${reason}`;
+  reply.parts!.push({ type: 'text', text: notice });
+  reply.content = reply.content ? `${reply.content}\n\n${notice}` : notice;
 }
 
 export const textOf = (content: string | (TextContent | ImageContent)[]) =>
@@ -117,6 +138,7 @@ export function projectMessages(
   running = false,
   entryIds?: (string | undefined)[],
   thinking?: ReadonlyMap<string, ThinkingTime>,
+  failures?: ReadonlyMap<string, string>,
 ): ChatMessage[] {
   const out: ChatMessage[] = [];
   let reply: ChatMessage | null = null;
@@ -170,12 +192,7 @@ export function projectMessages(
         .parts!.flatMap((part) => (part.type === 'text' ? [part.text] : []))
         .join('\n\n');
       if (message.stopReason === 'aborted') reply.stopped = true;
-      if (message.stopReason === 'error') {
-        reply.interrupted = true;
-        const notice = `本次执行中断：${message.errorMessage ?? '未知错误'}`;
-        reply.parts!.push({ type: 'text', text: notice });
-        reply.content = reply.content ? `${reply.content}\n\n${notice}` : notice;
-      }
+      if (message.stopReason === 'error') interrupt(reply, message.errorMessage ?? '未知错误');
       reply.finishedAt = message.timestamp + (message.durationMs ?? 0);
       if (entryId) reply.entryId = entryId;
     } else if (message.role === 'toolResult') {
@@ -243,6 +260,17 @@ export function projectMessages(
       reply = null;
     }
   }
+  for (const [turnId, reason] of failures ?? []) {
+    const reply = out.findLast(
+      (message) =>
+        message.role === 'assistant' &&
+        message.turnId === turnId &&
+        !message.task &&
+        !message.extension &&
+        !message.compacted,
+    );
+    if (reply && !reply.interrupted && !reply.stopped) interrupt(reply, reason);
+  }
   const last = out.at(-1);
   if (running && last?.role === 'assistant') {
     delete last.finishedAt;
@@ -265,6 +293,7 @@ export function projectLiveMessages(
   messages: AgentMessage[],
   pending: Map<string, AgentToolResult> | undefined,
   thinking: ReadonlyMap<string, ThinkingTime>,
+  failures?: ReadonlyMap<string, string>,
 ): ChatMessage[] {
   const boundary = Math.max(
     messages.findLastIndex(({ role }) => role === 'user'),
@@ -289,6 +318,7 @@ export function projectLiveMessages(
               false,
               undefined,
               thinking,
+              failures,
             ),
           ],
         }
@@ -296,7 +326,7 @@ export function projectLiveMessages(
   liveProjection.set(id, stable);
   return [
     ...stable.messages,
-    ...projectMessages(messages.slice(boundary), pending, true, undefined, thinking),
+    ...projectMessages(messages.slice(boundary), pending, true, undefined, thinking, failures),
   ];
 }
 
@@ -316,6 +346,7 @@ function storedMessages(
       sourceEntry.type === 'message' ? sourceEntry.id : undefined,
     ),
     thinkingTimes(manager),
+    turnFailures(manager),
   );
 }
 
@@ -340,6 +371,7 @@ export function projectCompactionHistory(branch: SessionEntry[]): CompactionHist
     false,
     projected.map(({ id }) => id),
     thinkingTimes({ getBranch: () => branch }),
+    turnFailures({ getBranch: () => branch }),
   ).map((message) => {
     if (!message.compacted) return message;
     const entry = compactionEntries.next().value!;
@@ -391,6 +423,7 @@ export function projectAfterCompaction(id: string, branch: SessionEntry[], strea
     running,
     [...seed.map(() => undefined), ...finalized.map((item) => item.id)],
     thinkingTimes({ getBranch: () => branch }, liveThinking.get(id)),
+    turnFailures({ getBranch: () => branch }),
   ).slice(seed.length);
   return { entryId: branch[boundary]!.id, messages: suffix };
 }
@@ -517,6 +550,7 @@ export function snapshot(id: string): WorkspaceChat {
                 entry.session.messages,
                 liveSteps.get(id),
                 thinkingTimes(entry.session.sessionManager, liveThinking.get(id)),
+                turnFailures(entry.session.sessionManager),
               )
             : storedMessages(entry.session.sessionManager),
         }

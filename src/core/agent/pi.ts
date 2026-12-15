@@ -12,6 +12,7 @@ import type {
 import type { Api, Model } from '@earendil-works/pi-ai';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { CustomApi, LlmCatalogProvider } from '../protocol/llm';
+import { defaultSessionPreferences } from '../protocol/session-preferences';
 import type { StoredLlmProvider } from './llm-config';
 import {
   llmModelSettings,
@@ -20,6 +21,7 @@ import {
 } from '../protocol/llm-models';
 import { hostPorts } from '../ports';
 import { directOnly, runCodeCatalog } from '../capabilities/run-code';
+import { MCP_INVOKE_TOOL } from '../capabilities/tool-search';
 import { bindToolPermissions } from './sandbox/live-permissions';
 import { bindToolTimeout } from './tool-timeout';
 import { followServerRetryDelay } from './retry-hint';
@@ -240,6 +242,7 @@ export interface OpenSessionInput {
   }) => Promise<string | undefined>;
   afterTool?: (toolCallId: string) => Promise<void>;
   onRunaway?: (toolName: string) => void;
+  retryAfterLimit?: () => number;
   fileKey?: (path: string) => string | null;
   projectInstructions?: () => { path: string; content: string }[];
   recoverContext?: (
@@ -281,7 +284,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   let ptc = input.ptc?.enabled ?? false;
   const visible = (name: string) =>
     !input.disabledTools.includes(name) &&
-    (ptc || (name !== 'run_code' && name !== 'save_run_code_script'));
+    (ptc ? name !== MCP_INVOKE_TOOL : name !== 'run_code' && name !== 'save_run_code_script');
   let nextPtc = ptc;
   const executionTools = new Set<string>();
   const pendingCalls = new Map<
@@ -385,7 +388,11 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           permissionApi = api;
           registerPermissions(api, input.customTools, permissions.mode);
         }
-        followServerRetryDelay(api, settingsManager);
+        followServerRetryDelay(
+          api,
+          settingsManager,
+          () => (input.retryAfterLimit?.() ?? defaultSessionPreferences.retryAfterLimit) * 1000,
+        );
         guardRunaway(api, (toolName) => input.onRunaway?.(toolName));
         const { beforeTool, afterTool } = input;
         const readFiles = new Set<string>();
