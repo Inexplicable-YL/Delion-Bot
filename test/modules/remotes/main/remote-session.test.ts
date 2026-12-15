@@ -102,10 +102,14 @@ describe('远程会话接线', () => {
       expect(manager.getBranch().some(({ id }) => id === latest)).toBe(true);
       const messages = manager.buildSessionContext().messages;
       const context = await session.agent.transformContext!(messages);
-      expect(context.at(-1)).toMatchObject({
-        role: 'system',
-        sections: { recovered_workspace: 'restored workspace', context_budget: expect.any(String) },
-      });
+      const last = context.at(-1)!;
+      expect(last.role).toBe('user');
+      const injected = typeof last.content === 'string' ? last.content : '';
+      expect(injected).toContain('latest request');
+      expect(injected).toContain('recovered_workspace');
+      expect(injected).toContain('restored workspace');
+      expect(injected).toContain('context_budget');
+      expect(context.some((message) => message.role === 'system')).toBe(false);
       expect(recoverContext).toHaveBeenCalledTimes(1);
     } finally {
       session.dispose();
@@ -167,6 +171,68 @@ describe('远程会话接线', () => {
       expect(
         session.sessionManager.getBranch().findLast(({ type }) => type === 'compaction'),
       ).toMatchObject({ summary: expect.stringContaining(checkpoint) });
+    } finally {
+      session.dispose();
+    }
+  }, 60_000);
+
+  it('同一轮的动态上下文固定在开场消息里，后续工具步骤不改变前缀也不追加尾块', async () => {
+    const session = await openPiSession({
+      cwd: state.root,
+      selection: { provider, model: 'test-model', effort: null },
+      appendSystemPrompt: [],
+      customTools: [],
+      shellPath: '',
+      skillPaths: [],
+      globalSkillDirs: [],
+      disabledSkills: new Set(),
+      disabledTools: [],
+    });
+    try {
+      const user = (turnId: string, text: string, timestamp: number) => ({
+        role: 'user',
+        content: `<delion-meta>${JSON.stringify({ turnId, body: text })}</delion-meta>\n${text}`,
+        timestamp,
+      });
+      const firstRequest = [user('turn-1', 'Inspect the file', 1_000)] as never as Parameters<
+        NonNullable<typeof session.agent.transformContext>
+      >[0];
+      const first = await session.agent.transformContext!(firstRequest);
+      expect(first).toHaveLength(1);
+      expect(first[0]!.role).toBe('user');
+      expect(JSON.stringify(first[0]!.content)).toContain('<delion-context>');
+      expect(JSON.stringify(first[0]!.content)).toContain('context_budget');
+      expect(JSON.stringify(first.at(-1))).not.toContain('"role":"system"');
+
+      const secondRequest = [
+        ...firstRequest,
+        {
+          role: 'assistant',
+          content: [{ type: 'toolCall', id: 'call-1', name: 'read', arguments: {} }],
+          timestamp: 1_001,
+        },
+        {
+          role: 'toolResult',
+          toolCallId: 'call-1',
+          toolName: 'read',
+          content: [{ type: 'text', text: 'output' }],
+          isError: false,
+          timestamp: 1_002,
+        },
+      ] as never as typeof firstRequest;
+      const second = await session.agent.transformContext!(secondRequest);
+      expect(second.at(-1)!.role).toBe('toolResult');
+      expect(second[0]).toEqual(first[0]);
+      expect(second.some((message) => message.role === 'system')).toBe(false);
+
+      const nextTurn = [
+        ...secondRequest,
+        user('turn-2', 'Continue', 2_000),
+      ] as never as typeof firstRequest;
+      const third = await session.agent.transformContext!(nextTurn);
+      expect(JSON.stringify(third[0]!.content)).not.toContain('<delion-context>');
+      expect(JSON.stringify(third.at(-1)!.content)).toContain('<delion-context>');
+      expect(third.some((message) => message.role === 'system')).toBe(false);
     } finally {
       session.dispose();
     }
