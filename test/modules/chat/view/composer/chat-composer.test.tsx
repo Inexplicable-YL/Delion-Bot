@@ -454,26 +454,24 @@ it('命中率文本只在拿到两个累计字段且分母大于 0 时才算数�
   expect(cacheHitRateText(usage({ inputTokens: 1, cachedTokens: 2 }))).toBe('66.7%');
 });
 
-it('运行中可选择排队或插入，清空后变回停止，旁问运行中始终是停止', async () => {
+it('运行中唯一的发送按钮按配置插入或排队，清空后变回停止，旁问运行中始终是停止', async () => {
   const onSend = vi.fn();
-  const button = () =>
-    host.querySelector<HTMLButtonElement>(
-      'button[aria-label="插入"], button[aria-label="停止执行"]',
-    )!;
+  const button = () => {
+    const actions = host.querySelectorAll<HTMLButtonElement>(
+      'button[aria-label="插入"], button[aria-label="排队"], button[aria-label="停止执行"]',
+    );
+    expect(actions).toHaveLength(1);
+    return actions[0]!;
+  };
   await act(async () => root.render(<Harness busy onSend={onSend} contextUsage={usage()} />));
   expect(button().getAttribute('aria-label')).toBe('停止执行');
   typeText('顺便看一下 B');
-  const primary = button();
-  const alternate = host.querySelector<HTMLButtonElement>('button[aria-label="排队"]')!;
-  alternate.click();
-  primary.click();
-  expect(onSend.mock.calls).toEqual([['queue'], ['insert']]);
-  onSend.mockClear();
+  button().click();
+  expect(onSend.mock.calls).toEqual([['insert']]);
   try {
     await act(() => useSendShortcuts.setState({ queueKey: 'Enter' }));
-    primary.click();
-    alternate.click();
-    expect(onSend.mock.calls).toEqual([['queue'], ['insert']]);
+    button().click();
+    expect(onSend.mock.calls).toEqual([['insert'], ['queue']]);
   } finally {
     await act(() => useSendShortcuts.setState(defaultSendShortcuts));
   }

@@ -17,12 +17,10 @@ import {
   FolderOpenIcon,
   GlobeAltIcon as Globe,
   LinkIcon,
-  PaperAirplaneIcon,
   PaperClipIcon,
   PhotoIcon,
   PlusIcon,
   PuzzlePieceIcon,
-  QueueListIcon,
   ShareIcon,
   TagIcon,
 } from '@heroicons/react/24/outline';
@@ -83,12 +81,7 @@ import {
 } from '../../../../core/protocol/chat-input';
 import type { ChatReference } from '../tab/use-chat';
 import type { ChatDraftComment } from './drafts';
-import {
-  alternateShortcut,
-  useSendShortcuts,
-  type SendMode,
-  type SendShortcut,
-} from './send-shortcuts';
+import { useSendShortcuts, type SendMode, type SendShortcut } from './send-shortcuts';
 import { ComposerEditor, type ComposerEditorHandle } from './ComposerEditor';
 import { ImageViewer } from '../reply/ReplyImageViewer';
 import { chatMediaUrl } from '../reply/reply-images';
@@ -433,15 +426,9 @@ export function ChatComposer({
         '[data-slot="compact-settings-width"]',
       );
       const { paddingLeft, paddingRight, columnGap } = getComputedStyle(prompt);
-      const alternateButton = toolbar.querySelector<HTMLElement>(
-        '[data-slot="composer-alternate"]',
-      );
       const toolbarGap = parseFloat(getComputedStyle(toolbar).columnGap);
       const controlsWidth = compactTrigger
-        ? compactTrigger.offsetWidth +
-          submit.offsetWidth +
-          toolbarGap +
-          (alternateButton ? alternateButton.offsetWidth + toolbarGap : 0)
+        ? compactTrigger.offsetWidth + submit.offsetWidth + toolbarGap
         : toolbar.offsetWidth -
           (modelName?.offsetWidth
             ? modelName.offsetWidth +
@@ -741,7 +728,6 @@ export function ChatComposer({
     else onSend(runningInput && key === queueKey ? 'queue' : 'insert');
   };
   const primaryLabel = queueKey === 'Enter' ? '排队' : '插入';
-  const alternateLabel = queueKey === 'Enter' ? '插入' : '排队';
 
   const selectSearchEntry = async (id: string | null) => {
     if (!window.delionBot) return;
@@ -999,19 +985,6 @@ export function ChatComposer({
               providerId={providerId}
               side={hero ? 'bottom' : 'top'}
             />
-          )}
-          {runningInput && (
-            <Button
-              aria-label={alternateLabel}
-              data-slot="composer-alternate"
-              title={`${alternateLabel} (${alternateShortcut(sendKey)})`}
-              disabled={!sendable}
-              variant="secondary"
-              size={embedded ? 'icon' : 'icon-lg'}
-              onClick={() => send('Ctrl+Enter')}
-            >
-              {queueKey === 'Enter' ? <PaperAirplaneIcon /> : <QueueListIcon />}
-            </Button>
           )}
           <PromptInputSubmit
             contextUsage={
