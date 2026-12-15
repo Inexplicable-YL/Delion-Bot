@@ -307,7 +307,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     };
   };
   let permissionApi: ExtensionAPI | undefined;
-  const registered = new Set<string>();
+  const registered = new Map<string, ToolDefinition['exposure']>();
   let executable = new Map<string, ToolDefinition>();
   const registerPermissions = (api: ExtensionAPI, tools: ToolDefinition[], mode: ExecutionMode) => {
     if (!permissions) return;
@@ -318,8 +318,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       ]),
     );
     for (const tool of [...permissions.stableTools, ...tools]) {
-      if (registered.has(tool.name)) continue;
-      registered.add(tool.name);
+      if (registered.has(tool.name) && registered.get(tool.name) === tool.exposure) continue;
+      registered.set(tool.name, tool.exposure);
       api.registerTool({
         ...tool,
         parameters: bindToolTimeout(tool).parameters,
@@ -496,9 +496,12 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       const available = tools
         .map(({ name }) => name)
         .filter((name) => !input.disabledTools.includes(name));
+      const deferred = tools
+        .filter(({ exposure }) => exposure === 'deferred')
+        .map(({ name }) => name);
       const declared = [
         ...new Set([...permissions.stableTools.map(({ name }) => name), ...available]),
-      ].filter((name) => !input.disabledTools.includes(name));
+      ].filter((name) => !input.disabledTools.includes(name) && !deferred.includes(name));
       if (api.getActiveTools().join('\0') !== declared.join('\0')) api.setActiveTools(declared);
       const messages = sessionManager.buildSessionContext().messages;
       const changes = getToolStateChanges(
@@ -520,6 +523,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         mode: loadedMode,
         projectId: permissions.projectId,
         canReview,
+        ...(deferred.length > 0 && { deferred }),
       });
       if (!latest || latest.role !== 'custom' || latest.details !== permissionKey) {
         sessionManager.appendCustomMessageEntry(

@@ -77,6 +77,13 @@ const tools: Omit<AgentCapabilityView, 'enabled'>[] = [
     domainLabel: '网络',
   },
   {
+    name: 'tool_search',
+    label: '按需加载连接器工具',
+    description: '连接器工具较多时只提供搜索与调用入口，按需取用工具说明以节省上下文',
+    domain: 'connector',
+    domainLabel: '连接器',
+  },
+  {
     name: 'task',
     label: '派发子 Agent',
     description: '派出上下文独立的子 Agent 并行处理子任务，可在后台运行',
