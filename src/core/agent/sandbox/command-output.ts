@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { hostPorts } from '../../ports';
 import type { ScopedCommandResult } from '../../remote/helper';
 import { loadPi } from '../pi';
+import { hasDeadline } from '../timeout';
 
 const previewWindowBytes = 100 * 1024;
 export const maxCommandOutputBytes = 8 * 1024 * 1024;
@@ -12,6 +13,20 @@ const incompleteNotice = 'The command output is incomplete. Only the received co
 
 export function commandOutputDirectory(session: string) {
   return join(hostPorts().paths.userData(), 'command-output', session);
+}
+
+export async function saveToolOutput(session: string, text: string, signal?: AbortSignal) {
+  const directory = commandOutputDirectory(session);
+  const path = join(directory, `${randomUUID()}.log`);
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  try {
+    await writeFile(path, text, { flag: 'wx', mode: 0o600, signal });
+    return path;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST')
+      await rm(path, { force: true }).catch(() => {});
+    throw error;
+  }
 }
 
 export class CommandOutput {
@@ -49,41 +64,34 @@ export class CommandOutput {
   ): Promise<
     Pick<ScopedCommandResult, 'output' | 'full_output_path' | 'output_truncated' | 'output_notice'>
   > {
-    const { truncateTail } = await loadPi();
     const start = this.totalBytes % previewWindowBytes;
     const tail =
       this.totalBytes > previewWindowBytes
         ? Buffer.concat([this.tail.subarray(start), this.tail.subarray(0, start)])
         : this.tail.subarray(0, this.totalBytes);
+    const captured = this.log?.subarray(0, this.totalBytes) ?? tail;
+    const incomplete = complete ? {} : { output_truncated: true, output_notice: incompleteNotice };
+    if (hasDeadline('RUN_CODE_TIMEOUT') && this.totalBytes <= maxCommandOutputBytes)
+      return { output: captured.toString('utf8'), ...incomplete };
+    const { truncateTail } = await loadPi();
     const preview = truncateTail(tail.toString('utf8'));
     const result = { output: preview.content };
     if (this.totalBytes <= previewWindowBytes && !preview.truncated)
-      return complete
-        ? result
-        : { ...result, output_truncated: true, output_notice: incompleteNotice };
+      return { ...result, ...incomplete };
     if (this.totalBytes > maxCommandOutputBytes)
       return {
         ...result,
         output_truncated: true,
         output_notice: captureLimitNotice,
       };
-    const name = `${randomUUID()}.log`;
-    const directory = commandOutputDirectory(this.session);
-    const path = join(directory, name);
     try {
-      await mkdir(directory, { recursive: true, mode: 0o700 });
-      await writeFile(path, (this.log?.subarray(0, this.totalBytes) ?? tail).toString('utf8'), {
-        flag: 'wx',
-        mode: 0o600,
-      });
+      const path = await saveToolOutput(this.session, captured.toString('utf8'));
       return {
         ...result,
-        ...(!complete && { output_truncated: true, output_notice: incompleteNotice }),
+        ...incomplete,
         full_output_path: path,
       };
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST')
-        await rm(path, { force: true }).catch(() => {});
+    } catch {
       return {
         ...result,
         output_truncated: true,

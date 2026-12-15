@@ -1,5 +1,6 @@
 import { useChatDisplay } from '../display-settings';
 import {
+  CodeBracketIcon,
   CommandLineIcon,
   DocumentMagnifyingGlassIcon,
   DocumentPlusIcon,
@@ -24,7 +25,7 @@ import type {
 } from '../../../../core/protocol/agent';
 import { Reasoning, useReasoningSnippet } from '../../../../ui/agent/Reasoning';
 import { ToolGroup, ToolStep, type ToolStepStatus } from '../../../../ui/agent/Tool';
-import { Trace } from '../../../../ui/agent/Trace';
+import { Trace, TraceDisclosure } from '../../../../ui/agent/Trace';
 import { Button } from '../../../../ui/Button';
 import { useChatTabSource } from '../ChatSource';
 import { useConnectorCatalog, type ConnectorApp } from '../../../connectors/view';
@@ -40,6 +41,7 @@ type Part = ChatParts[number];
 type TraceBlock = { key: number; part: Part };
 
 const verbs: Record<string, { doing: string; done: string; noun: string }> = {
+  run_code: { doing: '正在运行程序', done: '运行程序', noun: '次' },
   read: { doing: '正在读取', done: '读取', noun: '个文件' },
   write: { doing: '正在写入', done: '写入', noun: '个文件' },
   edit: { doing: '正在编辑', done: '编辑', noun: '个文件' },
@@ -50,6 +52,15 @@ const verbs: Record<string, { doing: string; done: string; noun: string }> = {
   ls: { doing: '正在查看', done: '查看', noun: '个目录' },
   web_search: { doing: '正在搜索网页', done: '搜索网页', noun: '次' },
   web_fetch: { doing: '正在读取网页', done: '读取网页', noun: '个' },
+  mkdir: { doing: '正在创建目录', done: '创建目录', noun: '个目录' },
+  delete: { doing: '正在删除', done: '删除', noun: '个文件' },
+  download_file: { doing: '正在下载', done: '下载', noun: '个文件' },
+  session_read: { doing: '正在读取会话', done: '读取会话', noun: '次' },
+  session_search: { doing: '正在搜索会话', done: '搜索会话', noun: '次' },
+  delion: { doing: '正在运行 Delion 操作', done: '运行 Delion 操作', noun: '次' },
+  task_list: { doing: '正在查看后台任务', done: '查看后台任务', noun: '次' },
+  task_output: { doing: '正在读取任务输出', done: '读取任务输出', noun: '次' },
+  task_stop: { doing: '正在停止任务', done: '停止任务', noun: '次' },
   task: { doing: '子 Agent 正在处理', done: '子 Agent', noun: '个任务' },
   ask_user: { doing: '正在询问', done: '询问', noun: '次' },
   get_goal: { doing: '正在查看目标', done: '查看目标', noun: '次' },
@@ -63,6 +74,7 @@ function verbOf(name: string) {
 }
 
 const icons: Record<string, ReactNode> = {
+  run_code: <CodeBracketIcon className="size-4" />,
   read: <DocumentTextIcon className="size-4" />,
   write: <DocumentPlusIcon className="size-4" />,
   edit: <PencilSquareIcon className="size-4" />,
@@ -91,18 +103,46 @@ function basename(path: string) {
   return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 }
 
+type ProgramCall = {
+  id: string;
+  name: string;
+  arguments?: unknown;
+  status: 'ok' | 'error' | 'unfinished';
+  error?: string;
+};
+
+function programCalls(result: AgentToolResult) {
+  return (result.output?.details as { calls?: ProgramCall[] } | undefined)?.calls ?? [];
+}
+
 function stepTarget(result: AgentToolResult): { short: string; full: string } {
   const input = (result.input ?? {}) as Record<string, unknown>;
   const text = (key: string) => (typeof input[key] === 'string' ? (input[key] as string) : '');
   switch (result.name) {
+    case 'run_code': {
+      const calls = programCalls(result);
+      const failures = calls.filter((call) => call.status === 'error').length;
+      const target =
+        [
+          text('description'),
+          calls.length && `${calls.length} 次调用`,
+          failures && `${failures} 次失败`,
+        ]
+          .filter(Boolean)
+          .join(' · ') || 'QuickJS';
+      return { short: target, full: target };
+    }
     case 'read':
     case 'write':
     case 'edit':
+    case 'delete':
+    case 'mkdir':
     case 'ls': {
       const path = text('path');
       return { short: basename(path) || '.', full: path };
     }
     case 'bash':
+    case 'delion':
     case 'sandbox_command': {
       const command = text('command');
       return { short: command.split('\n')[0]!, full: command };
@@ -113,7 +153,15 @@ function stepTarget(result: AgentToolResult): { short: string; full: string } {
     case 'task':
       return { short: text('description'), full: text('prompt') };
     default: {
-      const value = [text('query'), text('url'), text('path'), text('name')].find(Boolean) ?? '';
+      const value =
+        [
+          text('query'),
+          text('url'),
+          text('path'),
+          text('name'),
+          text('sessionId'),
+          text('taskId'),
+        ].find(Boolean) ?? '';
       return { short: value, full: value };
     }
   }
@@ -154,7 +202,13 @@ function ChatToolStep({ result, live }: { result: AgentToolResult; live: boolean
         : !live && result.finishedAt === undefined
           ? 'interrupted'
           : 'done';
-  const catalog = useConnectorCatalog(isConnectorTool(result.name)).data ?? [];
+  const calls = result.name === 'run_code' ? programCalls(result) : [];
+  const previews = (result.output?.details as { previews?: Record<string, string> } | undefined)
+    ?.previews;
+  const catalog =
+    useConnectorCatalog(
+      isConnectorTool(result.name) || calls.some((call) => isConnectorTool(call.name)),
+    ).data ?? [];
   const { step, verb, target } = describeStep(result, catalog);
   const subagentTool =
     status === 'running' && result.name === 'task'
@@ -189,6 +243,50 @@ function ChatToolStep({ result, live }: { result: AgentToolResult; live: boolean
         mono: ['bash', 'sandbox_command', 'grep', 'find'].includes(result.name),
       }}
     >
+      {result.name === 'run_code' && (
+        <ol className="space-y-1 text-ui-chat-body text-ink-2">
+          {calls.map((call) => {
+            const { target, verb } = describeStep(
+              { id: call.id, name: call.name, input: call.arguments },
+              catalog,
+            );
+            const pending = call.status === 'unfinished';
+            const preview = previews?.[call.id];
+            const head = (
+              <>
+                <span className="shrink-0">
+                  {pending && status === 'running' ? verb.doing : verb.done}
+                </span>
+                <span className="min-w-0 truncate font-mono" title={target.full}>
+                  {call.arguments ? target.full : '参数过长，已省略'}
+                  {call.status === 'error' && (
+                    <span className="text-danger"> · {call.error || '失败'}</span>
+                  )}
+                  {pending && status !== 'running' && ' · 已中断'}
+                </span>
+              </>
+            );
+            return (
+              <li key={call.id}>
+                {preview ? (
+                  <TraceDisclosure icon={iconOf(call.name)} head={head}>
+                    <pre className="max-h-64 overflow-auto break-words whitespace-pre-wrap font-mono">
+                      {preview}
+                    </pre>
+                  </TraceDisclosure>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <span aria-hidden="true" className="shrink-0">
+                      {iconOf(call.name)}
+                    </span>
+                    {head}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
       <ToolBody failed={failed} result={result} />
     </ToolStep>
   );
@@ -274,7 +372,9 @@ function CurrentStepLabel({ result }: { result: AgentToolResult }) {
 }
 
 function traceText(text: string): string {
-  return text.replace(/`sandbox_command`|\bsandbox_command\b/g, '命令');
+  return text
+    .replace(/`sandbox_command`|\bsandbox_command\b/g, '命令')
+    .replace(/`run_code`|\brun_code\b/g, '运行程序');
 }
 
 export function ReplyTrace({

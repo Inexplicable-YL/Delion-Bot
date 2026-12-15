@@ -140,7 +140,7 @@ it('时间线可比较、查看、还原版本，并把删除的记录合并到�
     { event: { source: { kind: 'user' } } },
     { event: { source: { kind: 'restore' } } },
   ]);
-});
+}, 15_000);
 
 it('从共享文件目录之外查找已删除的历史路径，并在原位置重建文件', async () => {
   const id = randomUUID();

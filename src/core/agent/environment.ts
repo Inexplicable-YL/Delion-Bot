@@ -1,5 +1,6 @@
 import { dirname } from 'node:path';
 import { remotePath } from '../remote/operations';
+import type { JsonValue } from '@earendil-works/pi-ai';
 import type { Skill, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { hostPorts, requestApproval } from '../ports';
 import { syncRemoteContext, type RemoteContext } from '../remote/context';
@@ -12,6 +13,7 @@ import { effectiveDisabledSkills, listGlobalSkills } from '../capabilities/skill
 import { loadPi, type OpenSessionInput } from './pi';
 import { mcpToolDefinitions } from '../capabilities/mcp';
 import { readDisabledTools } from '../capabilities/tools';
+import { createRunCodeTool, runCodePrompt } from '../capabilities/run-code';
 import { readWebSearchConfig, webSearch } from '../capabilities/web-search';
 import { fetchWebPage } from '../capabilities/web-fetch';
 import { fetchPublicWebPage } from '../capabilities/public-web-fetch';
@@ -158,6 +160,7 @@ export function agentEnvironment() {
         return [
           ...fileTools,
           ...(command ? [command] : []),
+          createRunCodeTool(owner.id),
           scopedSkillTool(project, skills, current === 'full' ? mirroredSkills : undefined),
           ...sessionCapabilities(meta, owner.id, current, instructions?.check),
         ];
@@ -185,6 +188,7 @@ export function agentEnvironment() {
         personalContext,
         appendSystemPrompt: [
           agentPrompt(meta.parent_id !== null),
+          disabled.has('run_code') ? '' : runCodePrompt,
           projectId === null
             ? `## Chat workspace
 - Working directory: ${directories[0]?.host}
@@ -506,6 +510,7 @@ async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefin
                 : [];
             }),
           ],
+          ...(structured && { structuredContent: structured as JsonValue }),
           details: { source: result.source, links: result.links },
         };
       },

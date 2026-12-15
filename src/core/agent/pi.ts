@@ -292,6 +292,16 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             };
         }
         signal?.throwIfAborted();
+        if (permissions && tool.name === 'run_code')
+          return timed.execute(
+            id,
+            args,
+            signal,
+            onUpdate,
+            Object.create(context, {
+              tools: { value: context.tools.filter(({ name }) => executable.has(name)) },
+            }),
+          );
         return timed.execute(id, args, signal, onUpdate, context);
       },
     };
@@ -392,8 +402,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             },
           };
         });
-        api.on('tool_call', async ({ toolName, toolCallId, parentToolCallId, input: args }) => {
-          if (parentToolCallId) return;
+        api.on('tool_call', async ({ toolName, toolCallId, input: args }) => {
           if (toolName === 'edit' && typeof args.path === 'string') {
             const key = fileKey(args.path);
             if (key === null || !readFiles.has(key))
@@ -406,18 +415,14 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           const reason = await beforeTool?.({ toolName, toolCallId, input: args });
           return reason ? { block: true, reason } : undefined;
         });
-        api.on(
-          'tool_result',
-          async ({ toolName, toolCallId, parentToolCallId, input: args, isError }) => {
-            if (parentToolCallId) return;
-            pendingCalls.delete(toolCallId);
-            if (toolName === 'read' && !isError && typeof args.path === 'string') {
-              const key = fileKey(args.path);
-              if (key !== null) readFiles.add(key);
-            }
-            await afterTool?.(toolCallId);
-          },
-        );
+        api.on('tool_result', async ({ toolName, toolCallId, input: args, isError }) => {
+          pendingCalls.delete(toolCallId);
+          if (toolName === 'read' && !isError && typeof args.path === 'string') {
+            const key = fileKey(args.path);
+            if (key !== null) readFiles.add(key);
+          }
+          await afterTool?.(toolCallId);
+        });
       },
     ],
     additionalSkillPaths: input.skillPaths,

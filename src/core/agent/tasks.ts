@@ -14,7 +14,7 @@ import type { BashOperations, ToolDefinition } from '@earendil-works/pi-coding-a
 import type { BackgroundTaskView, TaskNoticeDetails, TaskStatus } from '../protocol/agent';
 import { hostPorts } from '../ports';
 import { defaultSessionPreferences } from '../protocol/session-preferences';
-import { clampTimeout, deadline, timeoutOf, withDeadline } from './timeout';
+import { clampTimeout, deadline, hasDeadline, timeoutOf, withDeadline } from './timeout';
 
 export interface TaskNotice {
   text: string;
@@ -441,12 +441,15 @@ export async function executeCommand(
   { kind: 'foreground'; outcome: TaskOutcome } | { kind: 'background' | 'promoted'; taskId: string }
 > {
   options.signal.throwIfAborted();
-  const admitted = parent && canStartTask(parent);
+  const program = hasDeadline('RUN_CODE_TIMEOUT');
+  const admitted = !program && parent && canStartTask(parent);
   if (!admitted) {
     const backgroundUnavailable = parent ? 'capacity' : 'controller';
-    const reason = parent
-      ? 'the session background job limit was reached. Use task_list and collect or stop an existing task before retrying'
-      : 'no background controller is available. Use a session with background control or increase the foreground timeout before retrying';
+    const reason = program
+      ? 'program commands are foreground only. Use a direct command for background work'
+      : parent
+        ? 'the session background job limit was reached. Use task_list and collect or stop an existing task before retrying'
+        : 'no background controller is available. Use a session with background control or increase the foreground timeout before retrying';
     if (options.background)
       return {
         kind: 'foreground',
@@ -475,7 +478,7 @@ export async function executeCommand(
             ...outcome,
             status: 'failed',
             timedOut: true,
-            backgroundUnavailable,
+            ...(!program && { backgroundUnavailable }),
             error: `The command exceeded ${options.timeoutMs / 1000}s and was stopped instead of moving to the background because ${reason}. Do not retry unchanged.`,
           }
         : outcome,

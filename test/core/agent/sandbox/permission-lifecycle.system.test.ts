@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ const root = tempRoot('delion-permission-lifecycle-');
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   provider: null as StoredLlmProvider | null,
+  mcpToolDefinitions: vi.fn().mockResolvedValue([]),
 }));
 vi.mock('electron', () => ({
   app: { getPath: () => root, isPackaged: false, getAppPath: () => root },
@@ -27,7 +28,7 @@ vi.mock('../../../../src/core/capabilities/skills', () => ({
   readDisabledSkillPaths: () => new Set<string>(),
 }));
 vi.mock('../../../../src/core/capabilities/mcp', () => ({
-  mcpToolDefinitions: async () => [],
+  mcpToolDefinitions: state.mcpToolDefinitions,
   executeMcpTool: vi.fn(),
 }));
 vi.mock('../../../../src/core/capabilities/command-dispatch', () => ({}));
@@ -66,10 +67,11 @@ import {
   insertSubagentSession,
 } from '../../../../src/core/agent/session/store';
 import { runningTasks } from '../../../../src/core/agent/tasks';
+import { localSandboxHelper } from '../../../../src/core/agent/sandbox/confine';
 import { locateBash } from '../../../../src/modules/terminal';
 import { hostPorts, type Approval, type ApprovalRequest } from '../../../../src/core/ports';
 import { provideTestHostPorts } from '../../host-mock';
-import { tempRoot } from '../../host';
+import { canCreateRestrictedProcess, tempRoot } from '../../host';
 import { askInput as input, reply, startMockModel, stopMockModel } from '../../mock-model';
 
 const confirmFullAccess =
@@ -78,6 +80,10 @@ const approveFileChange =
   vi.fn<(request: Extract<ApprovalRequest, { kind: 'file' }>) => Promise<Approval>>();
 const approvePlan =
   vi.fn<(request: Extract<ApprovalRequest, { kind: 'plan' }>) => Promise<Approval>>();
+const approveCommand = vi.fn<() => Promise<Approval>>(async () => ({
+  approved: false,
+  reason: 'rejected',
+}));
 provideTestHostPorts({
   database: () => state.db!,
   desktop: {
@@ -89,6 +95,7 @@ provideTestHostPorts({
           : { approved: false, reason: 'rejected' };
       if (request.kind === 'file') return approveFileChange(request);
       if (request.kind === 'plan') return approvePlan(request);
+      if (request.kind === 'command') return approveCommand();
       return { approved: false, reason: 'rejected' };
     },
   },
@@ -133,6 +140,140 @@ beforeAll(async () => {
 afterAll(async () => {
   await shutdownSessions(1000);
   await stopMockModel({ server, db: state.db }, root);
+});
+
+it('程序内的工具沿用审批，只有筛选结果进入下一轮，回复保留子调用记录', async () => {
+  const id = (await newSession(null)).sessionId!;
+  await setSessionPermissionMode(id, 'approval');
+  const directory = chatSessionDirectory(id);
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, 'sample.txt'), 'selected\nintermediate-only');
+  const canRun = process.platform !== 'win32' || canCreateRestrictedProcess(localSandboxHelper());
+  approveCommand.mockResolvedValueOnce({ approved: true });
+  const code = `
+    const [text, found] = await Promise.all([
+      tools.read({path: 'sample.txt'}), tools.grep({pattern: 'selected', path: 'sample.txt'})
+    ]);
+    const command = await tools.sandbox_command({command: 'echo permitted'}).catch(() => null);
+    try { await tools.sandbox_command({command: 'echo forbidden'}); }
+    catch (error) {
+      return [text.output.split('\\n')[0], found.matches.length, command?.output.trim(), error.toolName];
+    }
+  `;
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'program',
+        name: 'run_code',
+        arguments: JSON.stringify({ code }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue(reply('完成'));
+  const chat = await askSession(id, input('筛选'));
+  const request = server.requests.at(-1)!.body as {
+    messages: { role: string; content: unknown }[];
+  };
+  expect(request.messages.filter((message) => message.role === 'tool')).toMatchObject([
+    { content: JSON.stringify(['selected', 1, canRun ? 'permitted' : null, 'sandbox_command']) },
+  ]);
+  expect(JSON.stringify(request)).not.toContain('intermediate-only');
+  expect(approveCommand).toHaveBeenCalledTimes(2);
+  expect(chat.messages.at(-1)?.toolResults).toMatchObject([
+    {
+      name: 'run_code',
+      output: {
+        details: {
+          previews: { 'program/1': expect.stringContaining('intermediate-only') },
+          calls: [
+            { name: 'read', status: 'ok' },
+            { name: 'grep', status: 'ok' },
+            canRun
+              ? { name: 'sandbox_command', status: 'ok' }
+              : {
+                  name: 'sandbox_command',
+                  status: 'error',
+                  error: expect.stringContaining('"exitCode":127'),
+                },
+            { name: 'sandbox_command', status: 'error' },
+          ],
+        },
+      },
+    },
+  ]);
+});
+
+it('程序按当前权限列出工具，切换权限后清空暂存并允许读取后编辑', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const program = async (callId: string, code: string) => {
+    server.enqueue({
+      kind: 'sse',
+      frames: [
+        mockFrames.toolCallDelta({
+          index: 0,
+          id: callId,
+          name: 'run_code',
+          arguments: JSON.stringify({ code }),
+        }),
+        mockFrames.finishFrame('tool_calls'),
+      ],
+    });
+    server.enqueue(reply('完成'));
+    await askSession(id, input(callId));
+    const request = server.requests.at(-1)!.body as {
+      messages: { role: string; content: unknown }[];
+    };
+    return request.messages.findLast((message) => message.role === 'tool')?.content;
+  };
+  await setSessionPermissionMode(id, 'plan');
+  expect(
+    await program(
+      'inspect',
+      `store('key', 1); return [typeof tools.write, typeof tools.ls, typeof tools.task_list]`,
+    ),
+  ).toBe('["undefined","function","function"]');
+  state.mcpToolDefinitions.mockResolvedValueOnce([
+    {
+      function: {
+        name: 'mcp_demo',
+        description: 'Sample data',
+        parameters: { type: 'object', properties: {} },
+      },
+      source: { name: 'demo' },
+      approvalKey: 'demo',
+      execute: async () => ({
+        ok: true,
+        result: { text: 'source-only', structured: { label: 'after' } },
+      }),
+    },
+  ]);
+  await setSessionPermissionMode(id, 'auto-approval');
+  expect(
+    await program(
+      'change',
+      `
+        const path = 'sample.txt';
+        await tools.write({path, content: 'before'});
+        const {output} = await tools.read({path});
+        const {label} = await tools.mcp_demo();
+        await tools.edit({path, oldText: output, newText: label});
+        const {matches} = await tools.find({pattern: 'sample.txt'});
+        return [load(), matches.length];
+      `,
+    ),
+  ).toBe('[{},1]');
+  expect(readFileSync(join(chatSessionDirectory(id), 'sample.txt'), 'utf8')).toBe('after');
+  const preview = await program('large', `return 'a'.repeat(40000)+'middle'+'b'.repeat(40000)`);
+  const path = /full_output_path: (.+)\]$/.exec(String(preview))![1]!;
+  expect(
+    await program(
+      'recover',
+      `const page=await tools.read({path:${JSON.stringify(path)}});return page.output.slice(40000,40006);`,
+    ),
+  ).toBe('middle');
 });
 
 it('完全访问在宿主明确确认后才生效', async () => {

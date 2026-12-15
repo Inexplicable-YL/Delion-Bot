@@ -174,7 +174,19 @@ export function projectMessages(
     } else if (message.role === 'toolResult') {
       const step = steps.get(message.toolCallId);
       if (step) {
-        step.output = { ...toolOutput(message), ...(message.isError ? { isError: true } : {}) };
+        step.output = {
+          ...toolOutput(message),
+          ...(message.nestedCalls && {
+            details: {
+              ...message.nestedCalls,
+              ...(message.toolName === 'run_code' && {
+                previews: (message.details as { previews?: Record<string, string> } | undefined)
+                  ?.previews,
+              }),
+            },
+          }),
+          ...(message.isError ? { isError: true } : {}),
+        };
         step.finishedAt = message.timestamp;
       }
       if (entryId && reply) reply.entryId = entryId;

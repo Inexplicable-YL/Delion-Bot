@@ -159,6 +159,54 @@ it('对话过程显示实际命令并隐藏内部命令工具名', async () => {
   expect(host.textContent).not.toContain('sandbox_command');
 });
 
+it('程序中的调用折叠在同一步，展开后可查看各自的目标与错误', async () => {
+  const calls = [
+    { id: 'p/1', name: 'read', arguments: { path: 'report.txt' }, status: 'ok' },
+    {
+      id: 'p/2',
+      name: 'sandbox_command',
+      arguments: { command: 'git status' },
+      status: 'error',
+      error: 'denied',
+    },
+  ];
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ReplyTrace
+          durationMs={0}
+          live={false}
+          parts={[
+            {
+              type: 'tools',
+              results: [
+                {
+                  id: 'p',
+                  name: 'run_code',
+                  input: { code: 'return 1' },
+                  finishedAt: 5,
+                  output: { text: '1', details: { calls, previews: { 'p/1': 'report preview' } } },
+                },
+              ],
+            },
+          ]}
+        />
+      </QueryClientProvider>,
+    ),
+  );
+  const toggles = host.querySelectorAll<HTMLButtonElement>('button[aria-expanded]');
+  expect(toggles).toHaveLength(1);
+  expect(toggles[0]!.getAttribute('aria-expanded')).toBe('false');
+  await act(async () => toggles[0]!.click());
+  const rows = host.querySelectorAll('li');
+  expect(rows[0]?.textContent).toContain('report.txt');
+  expect(rows[1]?.textContent).toContain('git status');
+  expect(rows[1]?.textContent).toContain('denied');
+  expect(rows[0]?.textContent).not.toContain('report preview');
+  await act(async () => rows[0]!.querySelector('button')!.click());
+  expect(rows[0]?.textContent).toContain('report preview');
+});
+
 it('运行中逐段显示中间回复，完成后将过程合并折叠', async () => {
   const startedAt = Date.now() - 7_000;
   const parts: NonNullable<WorkspaceChat['messages'][number]['parts']> = [

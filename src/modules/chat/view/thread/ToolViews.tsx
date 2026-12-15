@@ -202,6 +202,24 @@ function ToolView({ result, failed }: ViewProps) {
   const input = (result.input ?? {}) as Record<string, unknown>;
   const str = (key: string) => (typeof input[key] === 'string' ? (input[key] as string) : '');
   switch (result.name) {
+    case 'run_code': {
+      const code = str('code');
+      return (
+        <>
+          <ToolCard
+            title="JavaScript"
+            icon={<CodeXml aria-hidden className="size-4 shrink-0 text-ink-2" />}
+            copyText={code}
+            bodyClassName="max-h-64 overflow-y-auto"
+          >
+            <PlainLines lines={code.split('\n')} />
+          </ToolCard>
+          {outputText(result) && (
+            <TextView result={result} failed={failed} title={failed ? '程序错误' : '返回结果'} />
+          )}
+        </>
+      );
+    }
     case 'exit_plan_mode':
       return (
         <div className="min-w-0 space-y-1.5">

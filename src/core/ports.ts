@@ -27,6 +27,7 @@ export interface Paths {
   storage(): string;
   setStorage(path: string): void;
   applicationCode?(): string;
+  quickjsWorker(): string;
   bundled(name: BundledResource): string;
   bash(): string;
 }
