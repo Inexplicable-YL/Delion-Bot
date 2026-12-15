@@ -32,7 +32,11 @@ vi.mock('../../../src/core/agent/environment', () => ({
 
 import { hostPorts } from '../../../src/core/ports';
 import { newSession } from '../../../src/core/agent/session/commands';
-import { askSession, shutdownSessions } from '../../../src/core/agent/session/run';
+import {
+  askSession,
+  OUTPUT_BUDGET_RETRIES,
+  shutdownSessions,
+} from '../../../src/core/agent/session/run';
 import { preloadPi } from '../../../src/core/agent/session/store';
 import { provideTestHostPorts } from '../host-mock';
 import { askInput, reply, startMockModel, stopMockModel } from '../mock-model';
@@ -129,4 +133,51 @@ it('同一调用反复得到相同结果时先提醒，第五次拦下并以失�
       .prepare('SELECT state, error FROM agent_turns WHERE session_id=?')
       .get(id),
   ).toMatchObject({ state: 'failed', error: expect.stringContaining('ls 连续 5 次') });
+}, 30_000);
+
+it('推理耗尽输出预算而没有回答时，同一轮自动续跑', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const start = server.requests.length;
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.reasoningDelta('还在想'),
+      mockFrames.finishFrame('length'),
+      mockFrames.usageFrame(10, 32_000),
+    ],
+  });
+  server.enqueue(reply('答案'));
+
+  const chat = await askSession(id, askInput('问题'));
+
+  expect(server.requests).toHaveLength(start + 2);
+  expect(JSON.stringify(server.requests[start + 1]?.body)).toContain('whole output budget');
+  expect(chat.messages.at(-1)?.content).toBe('答案');
+}, 30_000);
+
+it('续写达到上限仍只有推理时，本轮以失败结束并说明原因', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const start = server.requests.length;
+  for (let index = 0; index <= OUTPUT_BUDGET_RETRIES; index += 1)
+    server.enqueue({
+      kind: 'sse',
+      frames: [
+        mockFrames.reasoningDelta('还在想'),
+        mockFrames.finishFrame('length'),
+        mockFrames.usageFrame(10, 32_000),
+      ],
+    });
+
+  await askSession(id, askInput('问题'));
+
+  expect(server.requests).toHaveLength(start + OUTPUT_BUDGET_RETRIES + 1);
+  expect(
+    hostPorts()
+      .database()
+      .prepare('SELECT state, error FROM agent_turns WHERE session_id=?')
+      .get(id),
+  ).toMatchObject({
+    state: 'failed',
+    error: expect.stringContaining('仍把输出额度全部用在推理上'),
+  });
 }, 30_000);
