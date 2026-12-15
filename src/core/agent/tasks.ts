@@ -1,12 +1,4 @@
-import {
-  createWriteStream,
-  mkdirSync,
-  openSync,
-  readSync,
-  closeSync,
-  rmSync,
-  statSync,
-} from 'node:fs';
+import { createWriteStream, mkdirSync, openSync, readSync, closeSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { finished } from 'node:stream/promises';
@@ -26,6 +18,14 @@ export interface TaskNotice {
   notified?: boolean;
 }
 
+export interface StartedTask {
+  id: string;
+  kind: 'bash' | 'subagent';
+  label: string;
+  startedAt: number;
+  full_output_path?: string;
+}
+
 export type CommandLimits = Pick<
   SessionPreferences,
   'backgroundTimeout' | 'outputRateLimit' | 'outputLimit'
@@ -39,7 +39,9 @@ export interface TaskParent {
   permissionOwner?: string;
   publish(): void;
   deliver(notice: TaskNotice, wake: boolean): Promise<void>;
+  recordStart?(task: StartedTask): void;
   recordCompletion?(task: FinishedTask): void;
+  recordState?(taskId: string, state: { collected?: boolean; notified?: boolean }): void;
   trackCommand?(): Promise<() => Promise<void>> | undefined;
 }
 
@@ -57,6 +59,12 @@ export type FinishedTask = BackgroundTaskView & {
   status: TaskOutcome['status'];
   finishedAt: number;
   exitCode?: number | null;
+  error?: string;
+  errorCode?: string;
+  full_output_path?: string;
+  notified?: boolean;
+  collected?: boolean;
+  notice?: TaskNotice;
 };
 
 interface BackgroundTask {
@@ -95,7 +103,6 @@ let logDirectory: string | undefined;
 function logDir() {
   if (!logDirectory) {
     logDirectory = join(hostPorts().paths.userData(), 'background-tasks');
-    rmSync(logDirectory, { recursive: true, force: true });
     mkdirSync(logDirectory, { recursive: true });
   }
   return logDirectory;
@@ -130,6 +137,9 @@ export function trackTask(
           };
         const finishedAt = Date.now();
         Object.assign(entry, { status: outcome.status, outcome, finishedAt });
+        const awaited = entry.waiters?.size;
+        const suppressed = entry.disposed || entry.stoppedBy === 'session';
+        if (!suppressed && !entry.attached && !awaited) entry.completion = notice(entry);
         try {
           entry.parent.recordCompletion?.({
             id: entry.id,
@@ -139,24 +149,39 @@ export function trackTask(
             startedAt: entry.startedAt,
             finishedAt,
             exitCode: outcome.exitCode,
+            ...(entry.log && { full_output_path: entry.log }),
+            ...(outcome.error && { error: outcome.error }),
+            ...(outcome.errorCode && { errorCode: outcome.errorCode }),
+            notified: entry.completion?.notified ?? false,
+            collected: entry.collected ?? false,
+            ...(entry.completion && { notice: entry.completion }),
           });
         } catch (error) {
           console.error('保存后台任务记录失败', error);
         }
-        const awaited = entry.waiters?.size;
         for (const resolve of entry.waiters ?? []) resolve();
-        if (entry.disposed || entry.stoppedBy === 'session') return;
+        if (suppressed) return;
         entry.parent.publish();
-        if (entry.attached || awaited) return;
-        entry.completion = notice(entry);
+        if (entry.attached || awaited || !entry.completion) return;
         void entry.parent
           .deliver(entry.completion, entry.stoppedBy !== 'permissions')
           .catch((error: unknown) => console.error('后台任务通知投递失败', error));
       }),
   };
   tasks.set(entry.id, entry);
+  if (!entry.attached) recordStarted(entry);
   entry.parent.publish();
   return entry;
+}
+
+function recordStarted(task: BackgroundTask) {
+  task.parent.recordStart?.({
+    id: task.id,
+    kind: task.kind,
+    label: task.label,
+    startedAt: task.startedAt,
+    ...(task.log && { full_output_path: task.log }),
+  });
 }
 
 export const taskRunning = (id: string) => tasks.get(id)?.status === 'running';
@@ -595,6 +620,7 @@ export async function executeCommand(
   }
   task.attached = false;
   task.cursor = task.log ? statSync(task.log).size : 0;
+  recordStarted(task);
   return { kind: 'promoted', taskId };
 }
 
@@ -699,6 +725,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
         if (task.outcome) {
           task.collected = true;
           if (task.completion) task.completion.collected = true;
+          task.parent.recordState?.(task.id, { collected: true });
         }
         const status = task.outcome
           ? statusText(task.outcome)

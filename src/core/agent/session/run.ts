@@ -80,6 +80,7 @@ import { permissionGates } from '../sandbox/permission-gates';
 import { gatedTools } from '../sandbox/approve-tool';
 import {
   isRemoteSession,
+  childSessionIds,
   defaultModelChoice,
   readPermissionMode,
   readySelection,
@@ -96,7 +97,13 @@ import { generateSessionTitles } from './title';
 import { addPendingInput, pendingInputIds, removePendingInput, takePendingInputs } from './inputs';
 import { repairDanglingToolResults } from './repair';
 import { beginTurn, interruptRunningTurns, settleTurn } from './turns';
-import { recordTaskCompletion } from './task-history';
+import {
+  markTaskNoticeDelivered,
+  pendingTaskNotices,
+  recordTaskCompletion,
+  recordTaskStart,
+  updateTaskState,
+} from './task-history';
 import { reviewToolBlock } from './review-guard';
 import { GOAL_ROUND, goalTools, restoredGoal, saveGoal } from './goal';
 import { goalPrompt } from './goal-prompt';
@@ -151,7 +158,9 @@ async function openLive(id: string): Promise<Live> {
     },
     publish: () => publish(id),
     deliver: (notice, wake) => deliverTaskNotice(id, notice, wake),
+    recordStart: (task) => recordTaskStart(id, task),
     recordCompletion: (task) => recordTaskCompletion(id, task),
+    recordState: (taskId, state) => updateTaskState(id, taskId, state),
     ...(chatOwner && {
       trackCommand: () => {
         const actor = chatActor(id);
@@ -289,6 +298,7 @@ async function openLive(id: string): Promise<Live> {
   entry.unsubscribe = session.subscribe((event) => onEvent(id, entry, event));
   live.set(id, entry);
   interruptRunningTurns(id);
+  await deliverPendingTaskNotices(id);
   return entry;
 }
 
@@ -443,6 +453,7 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
       if (event.message.role === 'custom' && event.message.customType === TASK_NOTICE) {
         const details = event.message.details as TaskNoticeDetails;
         markTaskNotified(id, details);
+        markTaskNoticeDelivered(id, details);
         if (entry.run) entry.run.receivedTask = true;
         if (entry.run)
           entry.run.notices = entry.run.notices.filter(
@@ -566,6 +577,7 @@ export function cancelRun(id: string): ChatQueuedDraft | null {
     const { stopCommands, stopSubagents } = sessionPreferences();
     if (stopCommands || stopSubagents)
       stopSessionTasks(id, (kind) => (kind === 'bash' ? stopCommands : stopSubagents));
+    if (stopSubagents) for (const childId of childSessionIds(id)) stopSessionTasks(childId);
   }
   void entry?.session.abort();
   return queuedDraft(taken.map(({ input }) => input));
@@ -669,6 +681,16 @@ async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean):
     () => entry.session.sendCustomMessage(message, { triggerTurn: true }),
     'background',
   );
+}
+
+async function deliverPendingTaskNotices(id: string) {
+  for (const notice of pendingTaskNotices(id)) {
+    try {
+      await deliverTaskNotice(id, notice, false);
+    } catch (error) {
+      console.error('恢复后台任务通知失败', error);
+    }
+  }
 }
 
 function takeSteers(entry: Live, run: Run) {

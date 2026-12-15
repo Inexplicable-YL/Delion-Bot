@@ -50,6 +50,23 @@ const agentTaskHistory = `CREATE TABLE IF NOT EXISTS agent_task_history (
   PRIMARY KEY (session_id, task_id)
 )`;
 
+const agentTasks = `CREATE TABLE IF NOT EXISTS agent_tasks (
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  task_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  label TEXT NOT NULL,
+  status TEXT NOT NULL,
+  started_at INTEGER NOT NULL,
+  finished_at INTEGER,
+  exit_code INTEGER,
+  notified INTEGER NOT NULL DEFAULT 0,
+  collected INTEGER NOT NULL DEFAULT 0,
+  log_path TEXT,
+  error TEXT,
+  notice TEXT,
+  PRIMARY KEY (session_id, task_id)
+)`;
+
 export const coreSchema: Schema = {
   tables: [
     `CREATE TABLE IF NOT EXISTS sessions (
@@ -89,9 +106,16 @@ export const coreSchema: Schema = {
     toolAudit,
     agentTurns,
     agentInputs,
-    agentTaskHistory,
+    agentTasks,
   ],
   migrations: {
+    '20261216-agent-task-persistence': (db) => {
+      db.exec(agentTasks);
+      db.exec(`INSERT OR IGNORE INTO agent_tasks
+        (session_id, task_id, kind, label, status, started_at, finished_at, exit_code, notified)
+        SELECT session_id, task_id, kind, label, status, started_at, finished_at, exit_code, 1
+        FROM agent_task_history`);
+    },
     '20261215-tool-audit': (db) => {
       db.exec(toolAudit);
     },

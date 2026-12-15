@@ -80,6 +80,7 @@ describe('current database format', () => {
       { module: 'core', name: '20261210-agent-task-history' },
       { module: 'core', name: '20261215-ptc-scripts-opt-in' },
       { module: 'core', name: '20261215-tool-audit' },
+      { module: 'core', name: '20261216-agent-task-persistence' },
       { module: 'core', name: 'baseline' },
       { module: 'probe', name: '20260101-add-note' },
       { module: 'probe', name: 'baseline' },
@@ -110,6 +111,46 @@ describe('current database format', () => {
 
     const again = openDatabase([{ id: 'probe', schema: upgradedProbe }]);
     expect(again.prepare('SELECT id, note FROM probe').all()).toEqual([{ id: 'kept', note: null }]);
+  });
+
+  it('copies finished task history into the persisted task table when upgrading', () => {
+    freshRoot();
+    const db = openWorkspace();
+    db.prepare('INSERT INTO sessions (id, file, created_at, updated_at) VALUES (?, ?, ?, ?)').run(
+      's1',
+      '',
+      '2026-12-15T00:00:00.000Z',
+      '2026-12-15T00:00:00.000Z',
+    );
+    db.exec(`CREATE TABLE agent_task_history (
+      session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+      task_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      label TEXT NOT NULL,
+      status TEXT NOT NULL,
+      started_at INTEGER NOT NULL,
+      finished_at INTEGER NOT NULL,
+      exit_code INTEGER,
+      PRIMARY KEY (session_id, task_id)
+    )`);
+    db.prepare(
+      `INSERT INTO agent_task_history
+        (session_id, task_id, kind, label, status, started_at, finished_at, exit_code)
+       VALUES ('s1', 't1', 'bash', 'build', 'completed', 10, 20, 0)`,
+    ).run();
+    db.prepare(
+      "DELETE FROM schema_migrations WHERE module='core' AND name='20261216-agent-task-persistence'",
+    ).run();
+    db.exec('DROP TABLE agent_tasks');
+    closeDatabase();
+
+    expect(
+      openWorkspace()
+        .prepare(
+          'SELECT task_id AS id, status, started_at AS startedAt, finished_at AS finishedAt, notified FROM agent_tasks',
+        )
+        .get(),
+    ).toEqual({ id: 't1', status: 'completed', startedAt: 10, finishedAt: 20, notified: 1 });
   });
 
   it('refuses a database whose ledger has a migration this version does not know', () => {
