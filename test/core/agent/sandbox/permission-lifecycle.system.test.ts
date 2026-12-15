@@ -276,6 +276,105 @@ it('程序按当前权限列出工具，切换权限后清空暂存并允许读�
   ).toBe('middle');
 });
 
+it('连接器工具过多时按需搜索调用，审批与拒绝沿用原链路', async () => {
+  const id = (await newSession(null)).sessionId!;
+  await setSessionPermissionMode(id, 'approval');
+  const execute = vi.fn(async () => ({
+    ok: true,
+    result: { text: 'demo-result', structured: { label: 'loaded' } },
+  }));
+  state.mcpToolDefinitions.mockResolvedValue(
+    Array.from({ length: 70 }, (_, index) => ({
+      function: {
+        name: `mcp_demo_item${index}`,
+        description: `Sample record ${index}`,
+        parameters: { type: 'object', properties: { id: { type: 'string' } } },
+      },
+      source: { name: 'demo' },
+      approvalKey: `demo-${index}`,
+      readOnly: true,
+      execute,
+    })),
+  );
+  const call = (callId: string, name: string, args: unknown) => ({
+    kind: 'sse' as const,
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: callId,
+        name,
+        arguments: JSON.stringify(args),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  const requests: RecordedRequest[] = [];
+  const stop = server.onRequest((request) => requests.push(request));
+  try {
+    server.enqueue(call('early', 'mcp_invoke', { tool_name: 'mcp_demo_item7', arguments: {} }));
+    server.enqueue(call('search', 'tool_search', { query: 'mcp_demo_item7' }));
+    server.enqueue(call('denied', 'mcp_invoke', { tool_name: 'mcp_demo_item7', arguments: {} }));
+    server.enqueue(reply('完成'));
+    await askSession(id, input('查找示例记录'));
+    const bodies = requests.map(
+      ({ body }) =>
+        body as {
+          tools: { function: { name: string } }[];
+          messages: { role: string; content: unknown }[];
+        },
+    );
+    const names = bodies[0]!.tools.map(({ function: { name } }) => name);
+    expect(names).toEqual(expect.arrayContaining(['tool_search', 'mcp_invoke']));
+    expect(names.filter((name) => name.startsWith('mcp_demo'))).toEqual([]);
+    expect(JSON.stringify(bodies[0]!.messages)).toContain('- demo: 70 tools (mcp_demo_item0');
+    expect(
+      bodies
+        .slice(1)
+        .every(({ tools }) => JSON.stringify(tools) === JSON.stringify(bodies[0]!.tools)),
+    ).toBe(true);
+    const results = bodies.at(-1)!.messages.filter((message) => message.role === 'tool');
+    expect(JSON.stringify(results[0])).toContain('has not been loaded');
+    expect(JSON.stringify(results[1])).toContain('\\"name\\":\\"mcp_demo_item7\\"');
+    expect(JSON.stringify(results[2])).toContain('The operation did not run.');
+    expect(execute).not.toHaveBeenCalled();
+
+    await setSessionPermissionMode(id, 'auto-approval');
+    server.enqueue(
+      call('program', 'run_code', {
+        code: `
+          const hidden = await tools.mcp_demo_item8().catch((error) => error.message);
+          await tools.tool_search({query: 'mcp_demo_item8'});
+          const {label} = await tools.mcp_demo_item8({id: 'a'});
+          return [hidden, label, Object.keys(tools).includes('mcp_demo_item9')];
+        `,
+      }),
+    );
+    server.enqueue(
+      call('allowed', 'mcp_invoke', { tool_name: 'mcp_demo_item7', arguments: { id: 'b' } }),
+    );
+    server.enqueue(reply('完成'));
+    const chat = await askSession(id, input('继续'));
+    const last = requests.at(-1)!.body as { messages: { role: string; content: unknown }[] };
+    const [program, invoked] = last.messages.filter((message) => message.role === 'tool').slice(-2);
+    expect(program?.content).toBe(
+      JSON.stringify([
+        'mcp_demo_item8: Not loaded. Call tools.tool_search with its name first.',
+        'loaded',
+        false,
+      ]),
+    );
+    expect(JSON.stringify(invoked)).toContain('demo-result');
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(chat.messages.at(-1)?.toolResults?.map(({ name }) => name)).toEqual([
+      'run_code',
+      'mcp_demo_item7',
+    ]);
+  } finally {
+    stop();
+    state.mcpToolDefinitions.mockResolvedValue([]);
+  }
+});
+
 it('完全访问在宿主明确确认后才生效', async () => {
   const parent = (await newSession(null)).sessionId!;
   state

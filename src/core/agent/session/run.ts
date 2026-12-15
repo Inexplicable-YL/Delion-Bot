@@ -64,6 +64,7 @@ import {
   thinkingTimes,
   toolOutput,
   usageOf,
+  visibleToolCall,
   withoutToolImages,
   COMPACTION_DETAILS,
   TASK_NOTICE,
@@ -326,17 +327,14 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
   const steps = liveSteps.get(id) ?? new Map<string, AgentToolResult>();
   liveSteps.set(id, steps);
   switch (event.type) {
-    case 'tool_execution_start':
-      steps.set(event.toolCallId, {
-        id: event.toolCallId,
-        name: event.toolName,
-        input: event.args,
-        startedAt: Date.now(),
-      });
-      if (entry.run) entry.run.tool = event.toolName;
-      runEvent(id, 'running', event.toolName);
+    case 'tool_execution_start': {
+      const call = visibleToolCall(event.toolName, event.args);
+      steps.set(event.toolCallId, { id: event.toolCallId, ...call, startedAt: Date.now() });
+      if (entry.run) entry.run.tool = call.name;
+      runEvent(id, 'running', call.name);
       publish(id);
       break;
+    }
     case 'tool_execution_update': {
       const step = steps.get(event.toolCallId);
       if (step) step.output = toolOutput(event.partialResult ?? {});
