@@ -105,6 +105,27 @@ it('限流响应带 Retry-After 时按服务端要求的时间等待后重试', 
   expect(waited).toBeLessThan(1900);
 }, 30_000);
 
+it('服务端要求的等待超过设置的上限时，按上限等待后重试', async () => {
+  const preferences = state.db!.prepare(
+    "INSERT OR REPLACE INTO workspace_settings VALUES ('session-preferences', ?)",
+  );
+  preferences.run(JSON.stringify({ retryAfterLimit: 1 }));
+  const id = (await newSession(null)).sessionId!;
+  const times: number[] = [];
+  const stop = server.onRequest(() => times.push(Date.now()));
+  server.enqueue({ kind: 'status', status: 429, headers: { 'retry-after': '60' } });
+  server.enqueue(reply('按上限重试'));
+
+  const chat = await askSession(id, askInput('继续'));
+  stop();
+  preferences.run('{}');
+
+  expect(chat.messages.at(-1)?.content).toBe('按上限重试');
+  const waited = times[1]! - times[0]!;
+  expect(waited).toBeGreaterThanOrEqual(950);
+  expect(waited).toBeLessThan(1900);
+}, 30_000);
+
 it('同一调用反复得到相同结果时先提醒，第五次拦下并以失败结束本轮', async () => {
   const id = (await newSession(null)).sessionId!;
   const start = server.requests.length;
@@ -122,9 +143,14 @@ it('同一调用反复得到相同结果时先提醒，第五次拦下并以失�
       ],
     });
 
-  await askSession(id, askInput('列一下目录'));
+  const chat = await askSession(id, askInput('列一下目录'));
 
   expect(server.requests).toHaveLength(start + 5);
+  expect(chat.messages.at(-1)).toMatchObject({ interrupted: true });
+  expect(chat.messages.at(-1)?.parts?.at(-1)).toEqual({
+    type: 'text',
+    text: expect.stringMatching(/^本次执行中断：ls 连续 5 次/),
+  });
   expect(JSON.stringify(server.requests[start + 2]?.body)).not.toContain('[runaway guard]');
   expect(JSON.stringify(server.requests[start + 3]?.body)).toContain('[runaway guard]');
   expect(
@@ -168,9 +194,15 @@ it('续写达到上限仍只有推理时，本轮以失败结束并说明原因'
       ],
     });
 
-  await askSession(id, askInput('问题'));
+  const chat = await askSession(id, askInput('问题'));
 
   expect(server.requests).toHaveLength(start + OUTPUT_BUDGET_RETRIES + 1);
+  expect(chat.messages).toHaveLength(2);
+  expect(chat.messages.at(-1)).toMatchObject({ interrupted: true });
+  expect(chat.messages.at(-1)?.parts?.at(-1)).toEqual({
+    type: 'text',
+    text: expect.stringContaining('仍把输出额度全部用在推理上'),
+  });
   expect(
     hostPorts()
       .database()

@@ -469,6 +469,16 @@ it('连接器工具过多时按需搜索调用，审批与拒绝沿用原链路'
     server.enqueue(reply('完成'));
     const programChat = await askSession(ptc, input('用程序查找示例记录'));
     const last = requests.at(-1)!.body as (typeof bodies)[number];
+    const declared = last.tools.map(({ function: { name } }) => name);
+    expect(declared).toContain('run_code');
+    expect(declared.filter((name) => name.startsWith('mcp_') || name === 'tool_search')).toEqual(
+      [],
+    );
+    const context = JSON.stringify(last.messages);
+    expect(context).toContain('- demo: 70 tools (mcp_demo_item0');
+    expect(context).toContain('Inside run_code, call tools.tool_search');
+    expect(context).toContain('tools[\\"tool_search\\"]');
+    expect(context).not.toContain('tools[\\"mcp_demo_item0\\"]');
     const program = last.messages.findLast((message) => message.role === 'tool');
     expect(program?.content).toBe(
       JSON.stringify([
@@ -496,6 +506,12 @@ it('连接器工具过多时按需搜索调用，审批与拒绝沿用原链路'
       expect.objectContaining({ permission: 'denied', error_code: 'APPROVAL_REJECTED' }),
     );
     expect(programChat.messages.at(-1)?.toolResults?.map(({ name }) => name)).toEqual(['run_code']);
+    const stray = await requestTool(ptc, 'mcp_invoke', {
+      tool_name: 'mcp_demo_item8',
+      arguments: {},
+    });
+    expect(stray.output).toBe('Tool mcp_invoke not found');
+    expect(execute).toHaveBeenCalledTimes(2);
   } finally {
     state.disabled = ['run_code', 'save_run_code_script'];
     stop();
