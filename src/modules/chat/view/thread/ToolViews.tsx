@@ -203,11 +203,13 @@ function ToolView({ result, failed }: ViewProps) {
   const str = (key: string) => (typeof input[key] === 'string' ? (input[key] as string) : '');
   switch (result.name) {
     case 'run_code': {
-      const code = str('code');
+      const code = str('path')
+        ? JSON.stringify({ path: str('path'), args: input.args }, null, 2)
+        : str('code');
       return (
         <>
           <ToolCard
-            title="JavaScript"
+            title={str('path') ? '脚本与参数' : 'JavaScript'}
             icon={<CodeXml aria-hidden className="size-4 shrink-0 text-ink-2" />}
             copyText={code}
             bodyClassName="max-h-64 overflow-y-auto"

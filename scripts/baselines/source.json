@@ -25,9 +25,6 @@
   "src/core/agent/plan-mode.ts": {
     "9298d402eaa27282db6819a4768cbd251003c7832fc37c7fd8574bbc7c614a67": 1
   },
-  "src/core/agent/sandbox/local-command.ts": {
-    "f8366bdd80e5ba2ef92036e2aa79be95822b2ba680268fe4fe6ecf25eb1aa052": 1
-  },
   "src/core/agent/sandbox/scoped-files.ts": {
     "4d869b5ef188e2fa78ba019f0afafa309aadb70f0de685e8ea0011b881694de7": 1,
     "596c0ff872c178f39db08270020d354a16363de1eab3951bde582bd2b6879465": 1,

@@ -315,7 +315,7 @@ export function scopedPromptPath(meta: SessionRow, input: string): string | null
   }
 }
 
-async function runFileAction(
+export async function runFileAction(
   root: ScopedDirectory,
   request: ScopedFileOperation,
   signal: AbortSignal,

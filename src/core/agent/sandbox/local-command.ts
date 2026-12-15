@@ -213,7 +213,7 @@ export function sandboxCommandTool(
     name: 'sandbox_command',
     label: 'Sandbox command',
     description:
-      'Run a shell command in the session working directory under the current file sandbox. Writes outside the permitted roots are denied by the operating system; retry once with sandbox_permissions plus a justification when a wider mode is genuinely required. Output goes to stdout. Deadline expiry moves a running command to the background only when a controller and job capacity are available; otherwise it stops the command. Read errorCode and backgroundUnavailable before retrying.',
+      'Run a shell command in the session working directory under the current file sandbox. Writes outside the permitted roots are denied by the operating system; retry once with sandbox_permissions plus a justification when a wider mode is genuinely required. Output goes to stdout. A foreground timeout stops the command inside a program. Only native execution can automatically move timed-out commands to the background when capacity allows. Read errorCode and backgroundUnavailable before retrying.',
     parameters: {
       type: 'object',
       properties: {
@@ -222,7 +222,7 @@ export function sandboxCommandTool(
           type: 'number',
           exclusiveMinimum: 0,
           description:
-            'Execution wait in seconds, excluding user approval; default 120, capped at 600. At expiry a running command moves to the background if job capacity and a controller are available; otherwise it is stopped. When capacity is full, collect or stop an existing task before retrying.',
+            'Execution wait in seconds, excluding user approval; default 120, capped at 600. For background work, set background to true when available.',
         },
         ...(taskParent && {
           background: {
@@ -244,7 +244,7 @@ export function sandboxCommandTool(
         },
       },
       required: ['command'],
-    } as unknown as ToolDefinition['parameters'],
+    } as ToolDefinition['parameters'],
     async execute(
       _id,
       {

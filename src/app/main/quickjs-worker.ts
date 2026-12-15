@@ -8,8 +8,9 @@ import {
 
 const port = parentPort!;
 
-const { code, names, maxCalls, saved } = workerData as {
-  code: string;
+const { code, script, names, maxCalls, saved } = workerData as {
+  code?: string;
+  script?: { source: string; args: string };
   names: string[];
   maxCalls: number;
   saved: Map<string, { json: string; description: string }>;
@@ -20,6 +21,12 @@ async function run() {
   using vm = quickjs.newContext();
   vm.runtime.setMemoryLimit(32 * 1024 * 1024);
   vm.runtime.setMaxStackSize(512 * 1024);
+  if (script)
+    vm.runtime.setModuleLoader((name) => {
+      if (name !== 'saved-script.js')
+        throw new Error('Module imports are unavailable in run_code.');
+      return script.source;
+    });
   const pending = new Map<number, QuickJSDeferredPromise>();
   const outgoing: { requestId: number; name: string; args: string }[] = [];
   const refusal = (requestId: number) =>
@@ -113,8 +120,19 @@ async function run() {
             }
           }
         ]));
-        const AsyncFunction = (async () => {}).constructor;
-        const value = await new AsyncFunction("tools", "store", "load", ${JSON.stringify(code)})(tools, store, load);
+        ${
+          script
+            ? `
+          Object.assign(globalThis, {tools, store, load});
+          const module = await import("saved-script.js");
+          if (typeof module.default !== 'function') throw new TypeError('A saved script must export a default function.');
+          const value = await module.default(JSON.parse(${JSON.stringify(script.args)}));
+        `
+            : `
+          const AsyncFunction = (async () => {}).constructor;
+          const value = await new AsyncFunction("tools", "store", "load", ${JSON.stringify(code)})(tools, store, load);
+        `
+        }
         return typeof value === 'string' ? value : JSON.stringify(value) ?? '';
       })()
     `),

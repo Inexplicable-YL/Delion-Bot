@@ -105,7 +105,7 @@
   },
   {
     "name": "sandbox_command",
-    "description": "Run a shell command in the session working directory under the current file sandbox. Writes outside the permitted roots are denied by the operating system; retry once with sandbox_permissions plus a justification when a wider mode is genuinely required. Output goes to stdout. Deadline expiry moves a running command to the background only when a controller and job capacity are available; otherwise it stops the command. Read errorCode and backgroundUnavailable before retrying.",
+    "description": "Run a shell command in the session working directory under the current file sandbox. Writes outside the permitted roots are denied by the operating system; retry once with sandbox_permissions plus a justification when a wider mode is genuinely required. Output goes to stdout. A foreground timeout stops the command inside a program. Only native execution can automatically move timed-out commands to the background when capacity allows. Read errorCode and backgroundUnavailable before retrying.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -113,7 +113,7 @@
         "timeout": {
           "type": "number",
           "exclusiveMinimum": 0,
-          "description": "Execution wait in seconds, excluding user approval; default 120, capped at 600. At expiry a running command moves to the background if job capacity and a controller are available; otherwise it is stopped. When capacity is full, collect or stop an existing task before retrying."
+          "description": "Execution wait in seconds, excluding user approval; default 120, capped at 600. For background work, set background to true when available."
         },
         "sandbox_permissions": {
           "type": "string",
@@ -126,28 +126,6 @@
         }
       },
       "required": ["command"]
-    }
-  },
-  {
-    "name": "run_code",
-    "description": "Compose available file, web, session, task, Delion and MCP tools in isolated QuickJS. Return a string or JSON value. The budget is 100 calls per 120 seconds of run_code timeout, rounded up and capped at 256. Failed calls count. Returns over 64 KiB include a preview and full_output_path for read or grep.\nUse await tools.NAME(args) for available tools except run_code, ask_user, exit_plan_mode, get_goal, update_goal, task, read_skill. No arguments needed for tools with no required parameters. Results are structured data, decoded JSON or plain text (including saved paths).\ntools.read(args) → {output, truncated, next} for text\ntools.grep(args) → {matches, limited, skippedFiles?}\ntools.find(args) → {matches, limited}\ntools.ls(args) → {entries, limited}\ntools.sandbox_command(args) → {exitCode, output, output_truncated?, full_output_path?} (foreground only, omit background)\ntools.web_fetch(args) → {title, text, nextOffset, truncated, document?, ...}\ntools.session_search(args) → array of {sessionId, title, updatedAt, running}\ntools.session_read(args) → {sessionId, title, turns, before?, ...}\nExample: const {matches, limited} = await tools.find({pattern:\"*.md\"}); const pages = await Promise.all(matches.slice(0,5).map(path => tools.read({path}))); store(\"docs\", pages); return {titles: pages.map(p => p.output.split(\"\\n\")[0]), limited};",
-    "parameters": {
-      "type": "object",
-      "properties": {
-        "code": { "type": "string", "minLength": 1, "maxLength": 32768 },
-        "description": {
-          "type": "string",
-          "maxLength": 160,
-          "description": "Briefly describe the task in the user's language."
-        },
-        "timeout": {
-          "type": "number",
-          "exclusiveMinimum": 0,
-          "maximum": 600,
-          "description": "Whole program in seconds including tool calls but excluding approvals. Default 120, maximum 600."
-        }
-      },
-      "required": ["code"]
     }
   },
   {
