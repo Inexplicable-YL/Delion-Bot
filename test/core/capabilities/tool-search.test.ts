@@ -1,7 +1,8 @@
-import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import type { ExtensionToolContext, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { expect, it, vi } from 'vitest';
 import {
   createToolDisclosure,
+  definitionTokens,
   discloseConnectorTools,
   toolDisclosurePrompt,
 } from '../../../src/core/capabilities/tool-search';
@@ -27,6 +28,11 @@ const connectors = [
   ),
 ];
 
+const run = (tool: ToolDefinition, input: object, executeTool = vi.fn()) => {
+  const context: Pick<ExtensionToolContext, 'executeTool'> = { executeTool };
+  return tool.execute('call', input, undefined, undefined, context as ExtensionToolContext);
+};
+
 it('declares connector tools directly until they exceed the budget or the switch is off', () => {
   const few = connectors.slice(0, 3);
   expect(discloseConnectorTools(createToolDisclosure(), few, true)).toBe(few);
@@ -34,17 +40,74 @@ it('declares connector tools directly until they exceed the budget or the switch
   const disclosure = createToolDisclosure();
   const tools = discloseConnectorTools(disclosure, connectors, true);
   expect(disclosure.deferred).toBe(connectors);
-  expect(tools.every(({ exposure }) => exposure === 'deferred')).toBe(true);
+  expect(tools.filter(({ exposure }) => exposure !== 'deferred').map(({ name }) => name)).toEqual([
+    'tool_search',
+    'mcp_invoke',
+  ]);
+  const declared = tools.filter(({ exposure }) => exposure !== 'deferred');
+  expect(definitionTokens(declared) * 10).toBeLessThan(definitionTokens(connectors));
   const long = (text: string) =>
     Array.from({ length: 9 }, (_, index) => connector('notes', `note_${index}`, text));
   const ascii = long('a'.repeat(3_100));
   expect(discloseConnectorTools(createToolDisclosure(), ascii, true)).toBe(ascii);
   const chinese = long('笔'.repeat(3_100));
   expect(
-    discloseConnectorTools(createToolDisclosure(), chinese, true).every(
-      ({ exposure }) => exposure === 'deferred',
-    ),
-  ).toBe(true);
+    discloseConnectorTools(createToolDisclosure(), chinese, true).map(({ name }) => name),
+  ).toEqual([...chinese.map(({ name }) => name), 'tool_search', 'mcp_invoke']);
+});
+
+it('searches by keyword, server or exact name and only lets loaded tools be invoked', async () => {
+  const disclosure = createToolDisclosure();
+  const [search, invoke] = discloseConnectorTools(disclosure, connectors, true).slice(-2) as [
+    ToolDefinition,
+    ToolDefinition,
+  ];
+  const names = async (query: string, limit?: number) =>
+    (
+      (await run(search, { query, limit })).structuredContent as {
+        tools: { name: string; server: string }[];
+      }
+    ).tools.map(({ name }) => name);
+  const executeTool = vi.fn().mockResolvedValue({
+    isError: false,
+    result: { content: [{ type: 'text', text: 'created' }], details: { source: 'calendar' } },
+  });
+  await expect(
+    run(invoke, { tool_name: 'mcp_calendar_create_event', arguments: {} }, executeTool),
+  ).resolves.toMatchObject({
+    isError: true,
+    content: [{ text: expect.stringContaining('has not been loaded') }],
+  });
+  await expect(run(invoke, { tool_name: 'mcp_mail_send' }, executeTool)).resolves.toMatchObject({
+    isError: true,
+    content: [{ text: expect.stringContaining('No on-demand connector tool is named') }],
+  });
+  expect(executeTool).not.toHaveBeenCalled();
+
+  expect(await names('create calendar event')).toEqual([
+    'mcp_calendar_create_event',
+    'mcp_calendar_list_events',
+    'mcp_github_create_issue',
+  ]);
+  expect((await names('mcp_github_create_issue mcp_wiki_page_7', 2)).sort()).toEqual([
+    'mcp_github_create_issue',
+    'mcp_wiki_page_7',
+  ]);
+  expect(await names('wiki', 20)).toHaveLength(20);
+  await expect(run(search, { query: 'spreadsheet' })).resolves.toMatchObject({
+    structuredContent: { tools: [], hint: expect.stringContaining('calendar, github, wiki') },
+    details: { query: 'spreadsheet', hits: [] },
+  });
+
+  const input = { title: 'Review' };
+  await expect(
+    run(invoke, { tool_name: 'mcp_calendar_create_event', arguments: input }, executeTool),
+  ).resolves.toEqual({
+    content: [{ type: 'text', text: 'created' }],
+    details: { source: 'calendar' },
+    isError: false,
+  });
+  expect(executeTool).toHaveBeenCalledExactlyOnceWith('mcp_calendar_create_event', input);
 });
 
 it('lists servers with tool names within the catalog budget', () => {

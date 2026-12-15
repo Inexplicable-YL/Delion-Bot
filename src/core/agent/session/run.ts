@@ -19,6 +19,7 @@ import {
   questionPolicyPrompt,
   type QuestionPolicy,
 } from '../../capabilities/ask-user';
+import { MCP_INVOKE_TOOL, TOOL_SEARCH_TOOL } from '../../capabilities/tool-search';
 import { planReview } from '../plan-mode';
 import { emit, hostPorts } from '../../ports';
 import * as changes from '../changes';
@@ -205,7 +206,7 @@ async function openLive(id: string): Promise<Live> {
       if (chatOwner && foreignChatPath(JSON.stringify(call.input), chatOwner))
         return 'This path belongs to another chat session. Use the directories listed for this chat.';
       await live.get(id)?.run?.captured;
-      if (call.toolName === 'run_code') return;
+      if ([MCP_INVOKE_TOOL, TOOL_SEARCH_TOOL, 'run_code'].includes(call.toolName)) return;
       const actor = (chatOwner || projectOwner) && chatActor(id);
       if (actor && chatOwner) await chatFiles.beginChatTool(chatOwner, actor, call);
       if (actor && projectOwner)
