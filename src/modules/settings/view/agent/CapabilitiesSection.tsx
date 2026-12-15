@@ -8,7 +8,6 @@ import type { AgentCapabilityView } from '../../../../core/protocol/capabilities
 import { Button } from '../../../../ui/Button';
 import { Input } from '../../../../ui/Input';
 import { Switch } from '../../../../ui/Switch';
-import { cn } from '../../../../ui/cn';
 import { SectionHeader } from '../../../../ui/SectionHeader';
 import { SettingsGroup } from '../../../../ui/SettingsGroup';
 import { showToast } from '../../../../ui/Toast';
@@ -134,6 +133,8 @@ export function CapabilitiesSection() {
           {capabilities && (
             <div className="grid gap-10">
               {groupByDomain(capabilities).map((group) => {
+                const ptc = group.items.find((item) => item.name === 'run_code');
+                const rows = ptc ? group.items.filter((item) => item !== ptc) : group.items;
                 const toggleable = group.items.filter(
                   (item) => !item.lockedReason && item.name !== 'save_run_code_script',
                 );
@@ -155,12 +156,16 @@ export function CapabilitiesSection() {
                             <SlidersHorizontal className="size-4" />
                           </Button>
                         )}
-                        {toggleable.length > 1 && (
+                        {(ptc || toggleable.length > 1) && (
                           <Switch
                             checked={allEnabled}
                             disabled={busy}
                             indeterminate={!allEnabled && enabledCount > 0}
-                            label={`${group.label}：${allEnabled ? '全部关闭' : '全部开启'}`}
+                            label={
+                              ptc
+                                ? group.label
+                                : `${group.label}：${allEnabled ? '全部关闭' : '全部开启'}`
+                            }
                             onChange={(next) =>
                               void run(() =>
                                 capabilitiesClient.setBuiltinDomain({
@@ -179,21 +184,17 @@ export function CapabilitiesSection() {
                           <Lock aria-hidden="true" className="size-4 shrink-0" />
                           常驻能力 · {lockedReason}
                         </span>
-                      ) : undefined
+                      ) : (
+                        ptc?.description
+                      )
                     }
                     key={group.id}
                     settingId={`capabilities-${group.id}`}
                     title={group.label}
                   >
-                    {group.items.map((capability) => (
+                    {rows.map((capability) => (
                       <div
-                        className={cn(
-                          'flex items-start justify-between gap-4',
-                          capability.name === 'save_run_code_script'
-                            ? 'mb-3 ml-2 border-l pl-4'
-                            : 'border-b py-3 last:border-b-0',
-                          capability.name === 'run_code' && 'border-b-0',
-                        )}
+                        className="flex items-start justify-between gap-4 border-b py-3 last:border-0"
                         data-setting-id={`capability-${capability.name}`}
                         key={capability.name}
                       >
@@ -216,7 +217,7 @@ export function CapabilitiesSection() {
                         ) : (
                           <Switch
                             checked={capability.enabled}
-                            disabled={busy}
+                            disabled={busy || ptc?.enabled === false}
                             label={capability.label}
                             onChange={(next) =>
                               void run(() =>

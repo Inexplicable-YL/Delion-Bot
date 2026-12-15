@@ -37,7 +37,7 @@ const tools: Omit<AgentCapabilityView, 'enabled'>[] = [
   {
     name: 'run_code',
     label: '启用程序化调用',
-    description: '让 Agent 用一段程序调用多个工具，只返回筛选结果。新会话或下次上下文压缩后生效',
+    description: '新会话或下次上下文压缩后生效',
     domain: 'ptc',
     domainLabel: '程序化工具调用（PTC）',
   },
@@ -122,9 +122,7 @@ function writeDisabledTools(names: Set<string>) {
 
 export function listBuiltinCapabilities(): AgentCapabilityView[] {
   const disabled = readDisabledTools();
-  return tools
-    .filter((tool) => tool.name !== 'save_run_code_script' || !disabled.has('run_code'))
-    .map((tool) => ({ ...tool, enabled: !disabled.has(tool.name) }));
+  return tools.map((tool) => ({ ...tool, enabled: !disabled.has(tool.name) }));
 }
 
 export function setBuiltinCapabilities(names: string[], enabled: boolean): AgentCapabilityView[] {

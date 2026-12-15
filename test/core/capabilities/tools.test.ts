@@ -23,9 +23,10 @@ it('PTC 独立于基础能力，关闭后保留脚本偏好并禁止配置', () 
     expect.objectContaining({ name: script, enabled: false }),
   );
   setBuiltinCapabilities([script], true);
-  expect(setBuiltinCapabilities(['run_code'], false).some(({ name }) => name === script)).toBe(
-    false,
+  expect(setBuiltinCapabilities(ptc, false)).toContainEqual(
+    expect.objectContaining({ name: script, enabled: true }),
   );
+  expect(() => setBuiltinCapabilities([script], false)).toThrow();
   expect(setBuiltinCapabilities(['run_code'], true)).toContainEqual(
     expect.objectContaining({ name: script, enabled: true }),
   );
