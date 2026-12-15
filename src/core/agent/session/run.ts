@@ -183,6 +183,7 @@ async function openLive(id: string): Promise<Live> {
   };
   const { permissions } = options;
   const session = await openPiSession({
+    auditSessionId: id,
     cwd: plan.cwd,
     file: existsSync(meta.file) ? meta.file : undefined,
     selection,

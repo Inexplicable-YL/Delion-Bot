@@ -179,7 +179,7 @@ async function writeSessionArchive(
             timestamp,
             id: block.id,
             name: block.name,
-            arguments: block.arguments,
+            arguments: block.name === 'run_code' ? { code: '[redacted]' } : {},
           });
       }
     } else if (message.role === 'toolResult') {
@@ -189,10 +189,8 @@ async function writeSessionArchive(
         callId: message.toolCallId,
         name: message.toolName,
         isError: message.isError,
-        text: textOf(message.content),
-        images: message.content
-          .filter((block) => block.type === 'image')
-          .map((image) => addImage(image)),
+        text: '[redacted]',
+        images: [],
       });
     }
   }

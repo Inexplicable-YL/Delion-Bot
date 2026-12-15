@@ -79,6 +79,7 @@ describe('current database format', () => {
       { module: 'core', name: '20261208-agent-turns' },
       { module: 'core', name: '20261210-agent-task-history' },
       { module: 'core', name: '20261215-ptc-scripts-opt-in' },
+      { module: 'core', name: '20261215-tool-audit' },
       { module: 'core', name: 'baseline' },
       { module: 'probe', name: '20260101-add-note' },
       { module: 'probe', name: 'baseline' },

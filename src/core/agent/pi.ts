@@ -1,3 +1,4 @@
+import { toolAudit } from './tool-audit';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -194,6 +195,7 @@ export function isPiProjectSkill(path: string, cwd: string): boolean {
 }
 
 export interface OpenSessionInput {
+  auditSessionId?: string;
   questionPrompt?: () => string | undefined;
   personalContext?: () => string | undefined;
   goalPrompt?: () => string | undefined;
@@ -278,6 +280,9 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const runtime = await modelRuntime();
   const { model, thinking } = await resolveModel(input.selection);
   const { permissions } = input;
+  const audit = input.auditSessionId
+    ? toolAudit(input.auditSessionId, () => hostPorts().database())
+    : undefined;
   let ptc = input.ptc?.enabled ?? false;
   const visible = (name: string) =>
     !input.disabledTools.includes(name) &&
@@ -298,25 +303,30 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         pendingCalls.delete(id);
         if (call) {
           const reason = await input.beforeTool?.(call);
-          if (reason)
+          if (reason) {
+            audit?.deny(id);
             return {
               content: [{ type: 'text', text: reason }],
               details: undefined,
               isError: true,
             };
+          }
         }
         signal?.throwIfAborted();
-        if (permissions && tool.name === 'run_code')
-          return timed.execute(
-            id,
-            args,
-            signal,
-            onUpdate,
-            Object.create(context, {
-              tools: { value: context.tools.filter(({ name }) => executable.has(name)) },
-            }),
-          );
-        return timed.execute(id, args, signal, onUpdate, context);
+        const execute = () => {
+          if (permissions && tool.name === 'run_code')
+            return timed.execute(
+              id,
+              args,
+              signal,
+              onUpdate,
+              Object.create(context, {
+                tools: { value: context.tools.filter(({ name }) => executable.has(name)) },
+              }),
+            );
+          return timed.execute(id, args, signal, onUpdate, context);
+        };
+        return audit ? audit.execute(id, execute) : execute();
       },
     };
   };
@@ -353,7 +363,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
                   text: 'This operation is unavailable under the current session permissions.',
                 },
               ],
-              details: undefined,
+              details: { errorCode: 'PERMISSION_CHANGED' },
               isError: true,
             }
           );
@@ -433,13 +443,15 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           };
         });
         api.on('tool_call', async ({ toolName, toolCallId, parentToolCallId, input: args }) => {
-          if (ptc && !parentToolCallId && !directOnly.has(toolName))
+          if (ptc && !parentToolCallId && !directOnly.has(toolName)) {
+            if (!executable.has(toolName)) audit?.deny(toolCallId);
             return {
               block: true,
               reason: !executable.has(toolName)
                 ? `${toolName} is unavailable under current permissions.`
                 : `${toolName} did not run. Use run_code with return await tools[${JSON.stringify(toolName)}](args).`,
             };
+          }
           if (toolName === 'edit' && typeof args.path === 'string') {
             const key = fileKey(args.path);
             if (key === null || !readFiles.has(key))
@@ -507,6 +519,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     excludeTools: input.disabledTools,
   });
   let collaborationPrompt: string | null | undefined;
+  if (audit) session.subscribe(audit.observe);
   if (permissions && permissionApi) {
     const { getCurrentTools, getToolStateChanges, toToolDeclaration } =
       await import('@earendil-works/pi-ai');

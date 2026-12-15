@@ -22,7 +22,7 @@ export function bindToolPermissions(
         text: 'Session permissions changed. Follow the latest permission update.',
       },
     ],
-    details: undefined,
+    details: { errorCode: 'PERMISSION_CHANGED' },
     isError: true,
   });
   return {

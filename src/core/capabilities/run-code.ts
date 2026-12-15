@@ -168,9 +168,9 @@ export function createRunCodeTool(
       const previews: Record<string, string> = {};
       const update = () =>
         onUpdate?.({ content: [], details: { calls: [...calls], previews: { ...previews } } });
-      const finish = (text: string, isError: boolean) => ({
+      const finish = (text: string, isError: boolean, errorCode?: string) => ({
         content: [{ type: 'text' as const, text }],
-        details: { previews },
+        details: { previews, ...(errorCode && { errorCode }) },
         isError,
       });
       const executeChild = async ({ requestId, name, args: json }: Request) => {
@@ -274,6 +274,7 @@ export function createRunCodeTool(
           return finish(
             `Program timed out after ${seconds}s. Check completed effects before retrying. Split the work or increase run_code timeout up to 600 seconds.`,
             true,
+            'RUN_CODE_TIMEOUT',
           );
         signal?.throwIfAborted();
         const reason = stop.signal.reason ?? error;

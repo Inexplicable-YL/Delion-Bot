@@ -1,3 +1,4 @@
+import { recordApproval } from './agent/tool-audit';
 import { addAbortListener } from 'node:events';
 import type { Contract, EventPayload } from './protocol/contract';
 import { waitForUser } from './agent/timeout';
@@ -213,9 +214,9 @@ export async function requestApproval(request: ApprovalRequest): Promise<Approva
   const { signal } = request;
   const cancelled = { approved: false, reason: 'cancelled' } as const;
   const unavailable = { approved: false, reason: 'unavailable' } as const;
-  if (signal.aborted) return cancelled;
+  if (signal.aborted) return recordApproval(cancelled);
   const approve = ports?.approve;
-  if (!approve) return unavailable;
+  if (!approve) return recordApproval(unavailable);
 
   return waitForUser(
     () =>
@@ -243,7 +244,7 @@ export async function requestApproval(request: ApprovalRequest): Promise<Approva
           settle(signal.aborted ? cancelled : result);
         });
       }),
-  );
+  ).then(recordApproval);
 }
 
 export function emit<C extends Contract, K extends keyof C['events'] & string>(

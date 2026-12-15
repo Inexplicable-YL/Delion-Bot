@@ -7,6 +7,20 @@ export const prunePermissionDecisions = `
   WHERE rowid <= (SELECT MAX(rowid) FROM permission_decisions) - 10000;
 `;
 
+const toolAudit = `CREATE TABLE IF NOT EXISTS tool_audit (
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  trace_id TEXT NOT NULL,
+  tool_call_id TEXT NOT NULL,
+  parent_tool_call_id TEXT,
+  tool_name TEXT NOT NULL,
+  started_at INTEGER NOT NULL,
+  duration_ms INTEGER NOT NULL,
+  child_count INTEGER NOT NULL,
+  permission TEXT NOT NULL,
+  error_code TEXT,
+  PRIMARY KEY (session_id, trace_id, tool_call_id)
+)`;
+
 const agentTurns = `CREATE TABLE IF NOT EXISTS agent_turns (
   session_id TEXT NOT NULL,
   turn_id TEXT NOT NULL,
@@ -72,11 +86,15 @@ export const coreSchema: Schema = {
       BEGIN
         ${prunePermissionDecisions}
       END`,
+    toolAudit,
     agentTurns,
     agentInputs,
     agentTaskHistory,
   ],
   migrations: {
+    '20261215-tool-audit': (db) => {
+      db.exec(toolAudit);
+    },
     '20261215-ptc-scripts-opt-in': (db) => {
       db.exec(`UPDATE workspace_settings SET value=json_insert(value,'$[#]','save_run_code_script')
         WHERE key='tools-disabled'`);
