@@ -309,6 +309,9 @@ function contextAnchor(messages: readonly AgentMessage[]) {
   return undefined;
 }
 
+const contentOf = (message: object) =>
+  'content' in message ? (message as { content?: unknown }).content : undefined;
+
 function renderContextSections(sections: Record<string, string | null>) {
   const text = Object.entries(sections).flatMap(([name, value]) =>
     value === null
@@ -751,7 +754,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         (message) =>
           message.role === anchorMessage.role &&
           message.timestamp === anchorMessage.timestamp &&
-          JSON.stringify(message.content) === JSON.stringify(anchorMessage.content),
+          JSON.stringify(contentOf(message)) === JSON.stringify(contentOf(anchorMessage)),
       );
     if (anchorIndex < 0) return context;
     const stateKey = JSON.stringify(baseSections);

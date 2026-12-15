@@ -49,6 +49,9 @@ beforeEach(() => {
 afterEach(() => rmSync(state.root, { force: true, recursive: true }));
 
 describe('远程会话接线', () => {
+  const contentOf = (message: object) =>
+    'content' in message ? (message as { content?: unknown }).content : undefined;
+
   it('使用真实 cwd 和远端工具创建 Pi 会话', async () => {
     const meta = row('session');
     const { tools: files } = scopedFileTools(meta, await loadPi(), 'full');
@@ -104,7 +107,7 @@ describe('远程会话接线', () => {
       const context = await session.agent.transformContext!(messages);
       const last = context.at(-1)!;
       expect(last.role).toBe('user');
-      const injected = typeof last.content === 'string' ? last.content : '';
+      const injected = typeof contentOf(last) === 'string' ? contentOf(last) : '';
       expect(injected).toContain('latest request');
       expect(injected).toContain('recovered_workspace');
       expect(injected).toContain('restored workspace');
@@ -170,7 +173,7 @@ describe('远程会话接线', () => {
       expect(
         session.sessionManager.getBranch().findLast(({ type }) => type === 'compaction'),
       ).toMatchObject({ summary: expect.stringContaining('context overflow') });
-      expect(JSON.stringify(session.messages.map((message) => message.content))).toContain(
+      expect(JSON.stringify(session.messages.map((message) => contentOf(message)))).toContain(
         'Continue the task.',
       );
     } finally {
@@ -202,8 +205,8 @@ describe('远程会话接线', () => {
       const first = await session.agent.transformContext!(firstRequest);
       expect(first).toHaveLength(1);
       expect(first[0]!.role).toBe('user');
-      expect(JSON.stringify(first[0]!.content)).toContain('<delion-context>');
-      expect(JSON.stringify(first[0]!.content)).toContain('context_budget');
+      expect(JSON.stringify(contentOf(first[0]!))).toContain('<delion-context>');
+      expect(JSON.stringify(contentOf(first[0]!))).toContain('context_budget');
       expect(JSON.stringify(first.at(-1))).not.toContain('"role":"system"');
 
       const secondRequest = [
@@ -232,8 +235,8 @@ describe('远程会话接线', () => {
         user('turn-2', 'Continue', 2_000),
       ] as never as typeof firstRequest;
       const third = await session.agent.transformContext!(nextTurn);
-      expect(JSON.stringify(third[0]!.content)).not.toContain('<delion-context>');
-      expect(JSON.stringify(third.at(-1)!.content)).toContain('<delion-context>');
+      expect(JSON.stringify(contentOf(third[0]!))).not.toContain('<delion-context>');
+      expect(JSON.stringify(contentOf(third.at(-1)!))).toContain('<delion-context>');
       expect(third.some((message) => message.role === 'system')).toBe(false);
     } finally {
       session.dispose();
