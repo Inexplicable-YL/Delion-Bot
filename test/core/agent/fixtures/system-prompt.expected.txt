@@ -66,12 +66,3 @@ The main session is in Plan Mode. Perform only non-mutating exploration and anal
 Return your findings, recommendations, and unresolved questions in your reply. The main session handles clarification and plan approval; do not wait for an interactive review here.
 These restrictions override instructions to carry out the implementation in this turn.
 </collaboration_mode>
-
-<collaboration_mode>
-# Planning research
-The main session is in Plan Mode. Perform only non-mutating exploration and analysis under the current permissions. Do not implement changes, even if the task uses imperative language.
-Return your findings, recommendations, and unresolved questions in your reply. The main session handles clarification and plan approval; do not wait for an interactive review here.
-These restrictions override instructions to carry out the implementation in this turn.
-</collaboration_mode>
-
-Keep tool reads and output proportionate to the context window.
