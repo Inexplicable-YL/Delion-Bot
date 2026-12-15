@@ -159,7 +159,7 @@ function invokeTool(disclosure: ToolDisclosure): ToolDefinition {
     async execute(
       _id,
       { tool_name: name, arguments: input = {} }: { tool_name: string; arguments?: object },
-      _signal,
+      signal,
       _onUpdate,
       context,
     ) {
@@ -171,7 +171,7 @@ function invokeTool(disclosure: ToolDisclosure): ToolDefinition {
         return failure(
           `${name} has not been loaded. Call ${TOOL_SEARCH_TOOL} with its name first, then call ${MCP_INVOKE_TOOL} again.`,
         );
-      const { result, isError } = await context.executeTool(name, input);
+      const { result, isError } = await context.executeTool(name, input, { signal });
       return { ...result, isError };
     },
   };

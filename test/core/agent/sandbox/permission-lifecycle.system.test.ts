@@ -76,6 +76,31 @@ import { provideTestHostPorts } from '../../host-mock';
 import { canCreateRestrictedProcess, tempRoot } from '../../host';
 import { askInput as input, reply, startMockModel, stopMockModel } from '../../mock-model';
 
+const stripContext = (value: unknown): unknown => {
+  const context = /\n*<delion-context>[\s\S]*?<\/delion-context>/g;
+  if (typeof value === 'string')
+    return value.includes('<delion-context>') ? value.replace(context, '') : value;
+  if (Array.isArray(value))
+    return value.flatMap((item) => {
+      if (
+        item &&
+        typeof item === 'object' &&
+        'text' in item &&
+        typeof item.text === 'string' &&
+        item.text.includes('<delion-context>')
+      ) {
+        const text = item.text.replace(context, '');
+        return text ? [{ ...item, text }] : [];
+      }
+      return [stripContext(item)];
+    });
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, stripContext(item)]),
+    );
+  return value;
+};
+
 const confirmFullAccess =
   vi.fn<(request: Extract<ApprovalRequest, { kind: 'full' }>) => Promise<boolean>>();
 const approveFileChange =
@@ -712,7 +737,9 @@ it('运行中和回合间切换权限时更新模式指令，并维持对话和�
   const [first, second] = requests();
   expect(first!.messages[0]?.content).not.toContain(DEFAULT_PROMPT);
   expect(JSON.stringify(first!.messages)).toContain('Mode: request approval');
-  expect(second!.messages.slice(1, first!.messages.length)).toEqual(first!.messages.slice(1));
+  expect(second!.messages.slice(1, first!.messages.length).map(stripContext)).toEqual(
+    first!.messages.slice(1).map(stripContext),
+  );
   expect(second!.tools).toEqual(first!.tools);
   expect(JSON.stringify(second!.messages.slice(first!.messages.length))).toContain('Mode: plan');
 
@@ -720,11 +747,13 @@ it('运行中和回合间切换权限时更新模式指令，并维持对话和�
   server.enqueue(reply('当前自动批准'));
   await askSession(id, input('查看状态'));
   const third = requests().at(-1)!;
-  expect(third.messages[0]?.content).toContain(
-    `<collaboration_mode>\n${DEFAULT_PROMPT}\n</collaboration_mode>`,
+  expect(JSON.stringify(third.messages)).toContain(
+    JSON.stringify(`<collaboration_mode>\n${DEFAULT_PROMPT}\n</collaboration_mode>`).slice(1, -1),
   );
   expect(live.get(id)).toBe(entry);
-  expect(third.messages.slice(1, second!.messages.length)).toEqual(second!.messages.slice(1));
+  expect(third.messages.slice(1, second!.messages.length).map(stripContext)).toEqual(
+    second!.messages.slice(1).map(stripContext),
+  );
   expect(third.tools).toEqual(second!.tools);
   expect(JSON.stringify(third.messages.slice(second!.messages.length))).toContain(
     'Mode: automatic approval',
@@ -920,15 +949,16 @@ it('计划批准从下一步进入自动批准，同批写入仍被拒绝，删�
       ({ body }) => body as { tools: unknown[]; messages: { role: string; content: unknown }[] },
     );
   expect(requests[1]!.tools).toEqual(requests[0]!.tools);
-  expect(requests[0]!.messages[0]?.content).toContain(
+  const planModePrompt = JSON.stringify(
     `<collaboration_mode>\n${PLAN_PROMPT}\n</collaboration_mode>`,
-  );
-  expect(requests[1]!.messages[0]?.content).toContain(
+  ).slice(1, -1);
+  const defaultModePrompt = JSON.stringify(
     `<collaboration_mode>\n${DEFAULT_PROMPT}\n</collaboration_mode>`,
-  );
-  expect(requests[2]!.messages[0]?.content).toContain(
-    `<collaboration_mode>\n${DEFAULT_PROMPT}\n</collaboration_mode>`,
-  );
+  ).slice(1, -1);
+  expect(JSON.stringify(requests[0]!.messages)).toContain(planModePrompt);
+  expect(JSON.stringify(requests[1]!.messages)).toContain(defaultModePrompt);
+  expect(JSON.stringify(requests[2]!.messages)).toContain(defaultModePrompt);
+  expect(JSON.stringify(requests[2]!.messages)).not.toContain(planModePrompt);
 });
 
 it('继续规划的意见返回模型，且口头同意不切换权限', async () => {

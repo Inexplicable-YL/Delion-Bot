@@ -80,6 +80,7 @@ import { permissionGates } from '../sandbox/permission-gates';
 import { gatedTools } from '../sandbox/approve-tool';
 import {
   isRemoteSession,
+  childSessionIds,
   defaultModelChoice,
   readPermissionMode,
   readySelection,
@@ -96,7 +97,14 @@ import { generateSessionTitles } from './title';
 import { addPendingInput, pendingInputIds, removePendingInput, takePendingInputs } from './inputs';
 import { repairDanglingToolResults } from './repair';
 import { beginTurn, interruptRunningTurns, settleTurn } from './turns';
-import { recordTaskCompletion } from './task-history';
+import {
+  markTaskNoticeDelivered,
+  pendingTaskNotices,
+  recordTaskCompletion,
+  recordTaskStart,
+  updateTaskState,
+} from './task-history';
+import { reviewToolBlock } from './review-guard';
 import { GOAL_ROUND, goalTools, restoredGoal, saveGoal } from './goal';
 import { goalPrompt } from './goal-prompt';
 
@@ -139,6 +147,9 @@ async function openLive(id: string): Promise<Live> {
   const parent: TaskParent = {
     id,
     permissionOwner: meta.parent_id ?? id,
+    get readOnly() {
+      return live.get(id)?.run?.readOnly === true;
+    },
     get backgroundLimit() {
       return sessionPreferences().backgroundLimit;
     },
@@ -147,7 +158,9 @@ async function openLive(id: string): Promise<Live> {
     },
     publish: () => publish(id),
     deliver: (notice, wake) => deliverTaskNotice(id, notice, wake),
+    recordStart: (task) => recordTaskStart(id, task),
     recordCompletion: (task) => recordTaskCompletion(id, task),
+    recordState: (taskId, state) => updateTaskState(id, taskId, state),
     ...(chatOwner && {
       trackCommand: () => {
         const actor = chatActor(id);
@@ -215,6 +228,10 @@ async function openLive(id: string): Promise<Live> {
       if (run) run.runaway = toolName;
     },
     beforeTool: async (call) => {
+      if (live.get(id)?.run?.readOnly) {
+        const blocked = reviewToolBlock(call.toolName);
+        if (blocked) return blocked;
+      }
       if (chatOwner && foreignChatPath(JSON.stringify(call.input), chatOwner))
         return 'This path belongs to another chat session. Use the directories listed for this chat.';
       await live.get(id)?.run?.captured;
@@ -281,6 +298,7 @@ async function openLive(id: string): Promise<Live> {
   entry.unsubscribe = session.subscribe((event) => onEvent(id, entry, event));
   live.set(id, entry);
   interruptRunningTurns(id);
+  await deliverPendingTaskNotices(id);
   return entry;
 }
 
@@ -435,6 +453,7 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
       if (event.message.role === 'custom' && event.message.customType === TASK_NOTICE) {
         const details = event.message.details as TaskNoticeDetails;
         markTaskNotified(id, details);
+        markTaskNoticeDelivered(id, details);
         if (entry.run) entry.run.receivedTask = true;
         if (entry.run)
           entry.run.notices = entry.run.notices.filter(
@@ -513,6 +532,7 @@ export async function runSubagent(
   prompt: string,
   signal: AbortSignal | undefined,
   onEvent: (event: AgentSessionEvent) => void,
+  options?: { readOnly?: boolean },
 ): Promise<SubagentResult> {
   const entry = await ensureLive(id);
   if (entry.run || entry.session.isCompacting)
@@ -523,6 +543,8 @@ export async function runSubagent(
   const unsubscribe = entry.session.subscribe(onEvent);
   const stop = () => cancelRun(id);
   signal?.addEventListener('abort', stop, { once: true });
+  const previousReadOnly = entry.readOnly;
+  entry.readOnly = options?.readOnly === true;
   try {
     const status = await runTurn(id, entry, turnId, [], () =>
       entry.session.prompt(`${encodeMeta({ turnId, body: prompt })}${prompt}`),
@@ -539,6 +561,7 @@ export async function runSubagent(
       ...(last.stopReason === 'error' ? { error: last.errorMessage ?? '未知错误' } : {}),
     };
   } finally {
+    entry.readOnly = previousReadOnly;
     signal?.removeEventListener('abort', stop);
     unsubscribe();
   }
@@ -554,6 +577,7 @@ export function cancelRun(id: string): ChatQueuedDraft | null {
     const { stopCommands, stopSubagents } = sessionPreferences();
     if (stopCommands || stopSubagents)
       stopSessionTasks(id, (kind) => (kind === 'bash' ? stopCommands : stopSubagents));
+    if (stopSubagents) for (const childId of childSessionIds(id)) stopSessionTasks(childId);
   }
   void entry?.session.abort();
   return queuedDraft(taken.map(({ input }) => input));
@@ -659,6 +683,16 @@ async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean):
   );
 }
 
+async function deliverPendingTaskNotices(id: string) {
+  for (const notice of pendingTaskNotices(id)) {
+    try {
+      await deliverTaskNotice(id, notice, false);
+    } catch (error) {
+      console.error('恢复后台任务通知失败', error);
+    }
+  }
+}
+
 function takeSteers(entry: Live, run: Run) {
   return entry.session.clearQueue().steering.flatMap((prompt) => {
     const index = run.steers.findIndex((steer) => steer.inputId === splitMeta(prompt).meta.inputId);
@@ -706,7 +740,7 @@ function queuedDraft(inputs: ChatAskInput[]): ChatQueuedDraft | null {
 
 export async function askSession(
   id: string,
-  input: ChatAskInput & { instructions?: string },
+  input: ChatAskInput & { instructions?: string; readOnly?: boolean },
   inputId?: string,
   delivery?: { signal: AbortSignal; onDelivered: () => void; mode?: PermissionMode },
 ): Promise<WorkspaceChat> {
@@ -776,6 +810,8 @@ export async function askSession(
   }
   const restoreMode = delivery?.mode ? readPermissionMode(id) : null;
   if (delivery?.mode) writePermissionMode(id, delivery.mode);
+  const previousReadOnly = entry.readOnly;
+  if (input.readOnly) entry.readOnly = true;
   let delivered = false;
   const status = await runTurn(
     id,
@@ -813,6 +849,7 @@ export async function askSession(
       ? { title: input.scheduled.title, delivered: () => delivered }
       : 'direct',
   ).finally(() => {
+    if (input.readOnly) entry.readOnly = previousReadOnly;
     if (delivery) clearTimeout(entry.questionTimer);
     if (restoreMode) writePermissionMode(id, restoreMode);
   });
@@ -891,6 +928,7 @@ async function runTurn(
   let finishRun!: () => void;
   const run: Run = {
     id: turnId,
+    readOnly: entry.readOnly === true,
     cancelled: false,
     steers: [],
     notices: [],

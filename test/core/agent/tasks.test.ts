@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
@@ -13,10 +13,12 @@ vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 
 import { loadPi } from '../../../src/core/agent/pi';
 import { locateBash } from '../../../src/modules/terminal';
+import { hostPorts } from '../../../src/core/ports';
 import {
   localBash,
   startBash,
   taskControls,
+  taskOutputDirectory,
   stopSessionTasks,
   stopTask,
   type TaskNotice,
@@ -60,6 +62,16 @@ beforeEach(async () => {
 afterAll(() => {
   stopSessionTasks('parent');
   rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
+
+it('首次打开任务日志目录时保留上次运行的日志', () => {
+  const base = join(hostPorts().paths.userData(), 'background-tasks');
+  const previous = join(base, 'previous-session');
+  mkdirSync(previous, { recursive: true });
+  const log = join(previous, 'old-task.log');
+  writeFileSync(log, 'old output');
+  expect(taskOutputDirectory('current-session')).toBe(join(base, 'current-session'));
+  expect(existsSync(log)).toBe(true);
 });
 
 it('后台命令立即返回，结束后投递带输出末尾的通知', async () => {

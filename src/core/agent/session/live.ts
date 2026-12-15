@@ -16,6 +16,7 @@ export interface Live {
   questionTimer?: NodeJS.Timeout;
   goal?: SessionGoal;
   goalStartRound?: number;
+  readOnly?: boolean;
   session: AgentSession;
   cwd: string;
   providerId: string;
@@ -30,6 +31,7 @@ export interface Live {
 
 export interface Run {
   id: string;
+  readOnly?: boolean;
   goalAtRequest?: SessionGoal;
   completedGoal?: string;
   receivedTask?: boolean;

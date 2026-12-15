@@ -41,7 +41,7 @@ const state = vi.hoisted(() => ({
   contextTokens: null as number | null,
   providers: [] as StoredLlmProvider[],
   modelSwitches: [] as string[],
-  beforeTool: undefined as ((call: typeof bashCall) => Promise<void>) | undefined,
+  beforeTool: undefined as ((call: typeof bashCall) => Promise<string | undefined>) | undefined,
 }));
 vi.mock('electron', () => ({ app: { getPath: () => state.root }, shell: {} }));
 vi.mock('../../../src/core/agent/providers', () => ({
@@ -59,7 +59,7 @@ vi.mock('../../../src/core/agent/pi', () => ({
   openPiSession: async (input: {
     selection: { model: string };
     customTools: ToolDefinition[];
-    beforeTool?: (call: typeof bashCall) => Promise<void>;
+    beforeTool?: (call: typeof bashCall) => Promise<string | undefined>;
   }) => {
     state.beforeTool = input.beforeTool;
     state.tools = input.customTools;
@@ -1093,6 +1093,37 @@ describe('会话命令', () => {
     expect(await runLocalSessionCommand(id, 'review', '')).toHaveLength(1);
     expect(state.prompts[0]).toMatch(/Review the current code changes\.\n\n\/代码审查$/);
     expect(openSession(id).messages[0]).toMatchObject({ role: 'user', content: '/代码审查' });
+  });
+
+  it('/review 的只读约束拦截写工具，审查结束后恢复原有工具', async () => {
+    state.configured = true;
+    const id = (await newSession(null)).sessionId!;
+    let blocked: string | undefined;
+    let allowed: string | undefined;
+    state.onPrompt = async () => {
+      blocked = await state.beforeTool!({
+        toolName: 'write',
+        toolCallId: 'write-call',
+        input: { path: 'a.txt' },
+      });
+      allowed = await state.beforeTool!({
+        toolName: 'read',
+        toolCallId: 'read-call',
+        input: { path: 'a.txt' },
+      });
+    };
+    await runLocalSessionCommand(id, 'review', '');
+    state.onPrompt = null;
+    expect(blocked).toContain('read-only');
+    expect(blocked).toContain('"write"');
+    expect(allowed).toBeUndefined();
+    expect(
+      await state.beforeTool!({
+        toolName: 'write',
+        toolCallId: 'after-review',
+        input: { path: 'a.txt' },
+      }),
+    ).toBeUndefined();
   });
 
   it('回答进行中不执行命令，也不打断它', async () => {

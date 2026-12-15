@@ -27,6 +27,7 @@ import {
 import { closeAllTerminals, locateBash, prependRuntimePath } from '../../modules/terminal';
 import { closeHelper } from '../../core/remote/helper';
 import { preloadPi } from '../../core/agent/session/store';
+import { recoverInterruptedTasks } from '../../core/agent/session/task-history';
 import { live } from '../../core/agent/session/live';
 import { runningTasks } from '../../core/agent/tasks';
 import { hasUpcomingSchedules } from '../../modules/schedule';
@@ -185,6 +186,7 @@ const initialized = app.whenReady().then(() => {
     if (app.isPackaged && !smokeTest) startHidden ||= app.getLoginItemSettings().wasOpenedAtLogin;
   } else Menu.setApplicationMenu(null);
   openDatabase(modules);
+  recoverInterruptedTasks();
   prependRuntimePath();
   registerPreviewProtocol();
   applyTheme(savedTheme());

@@ -28,9 +28,9 @@ const connectors = [
   ),
 ];
 
-const run = (tool: ToolDefinition, input: object, executeTool = vi.fn()) => {
+const run = (tool: ToolDefinition, input: object, executeTool = vi.fn(), signal?: AbortSignal) => {
   const context: Pick<ExtensionToolContext, 'executeTool'> = { executeTool };
-  return tool.execute('call', input, undefined, undefined, context as ExtensionToolContext);
+  return tool.execute('call', input, signal, undefined, context as ExtensionToolContext);
 };
 
 it('declares connector tools directly until they exceed the budget or the switch is off', () => {
@@ -100,14 +100,17 @@ it('searches by keyword, server or exact name and only lets loaded tools be invo
   });
 
   const input = { title: 'Review' };
+  const signal = new AbortController().signal;
   await expect(
-    run(invoke, { tool_name: 'mcp_calendar_create_event', arguments: input }, executeTool),
+    run(invoke, { tool_name: 'mcp_calendar_create_event', arguments: input }, executeTool, signal),
   ).resolves.toEqual({
     content: [{ type: 'text', text: 'created' }],
     details: { source: 'calendar' },
     isError: false,
   });
-  expect(executeTool).toHaveBeenCalledExactlyOnceWith('mcp_calendar_create_event', input);
+  expect(executeTool).toHaveBeenCalledExactlyOnceWith('mcp_calendar_create_event', input, {
+    signal,
+  });
 });
 
 it('lists servers with tool names within the catalog budget', () => {

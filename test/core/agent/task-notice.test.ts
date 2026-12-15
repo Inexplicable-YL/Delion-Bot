@@ -1,5 +1,6 @@
 import { setBuiltinCapabilities } from '../../../src/core/capabilities/tools';
-import { mkdtempSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -27,11 +28,21 @@ import { sessionBranch, sessionRunning } from '../../../src/core/agent/session/l
 import {
   askSession,
   cancelRun,
+  ensureLive,
   shutdownSessions,
   withdrawQueued,
 } from '../../../src/core/agent/session/run';
-import { preloadPi, writePermissionMode } from '../../../src/core/agent/session/store';
-import { sessionTaskHistory } from '../../../src/core/agent/session/task-history';
+import {
+  insertSubagentSession,
+  preloadPi,
+  writePermissionMode,
+} from '../../../src/core/agent/session/store';
+import {
+  pendingTaskNotices,
+  recordTaskStart,
+  recoverInterruptedTasks,
+  sessionTaskHistory,
+} from '../../../src/core/agent/session/task-history';
 import { sessionTurns } from '../../../src/core/agent/session-read';
 import { hostPorts } from '../../../src/core/ports';
 import {
@@ -39,6 +50,10 @@ import {
   runningTasks,
   stopUserTask,
   taskHistory,
+  taskOutputDirectory,
+  trackTask,
+  type TaskOutcome,
+  type TaskParent,
 } from '../../../src/core/agent/tasks';
 import { locateBash } from '../../../src/modules/terminal';
 import { provideTestHostPorts } from '../host-mock';
@@ -378,4 +393,127 @@ it('同一步读取已完成任务后撤销待送达通知，不重复开启一�
   } finally {
     stop();
   }
+});
+
+it('后台命令开始时就写入任务表，结束更新状态并保留日志路径', async () => {
+  const parent = (await newSession(null)).sessionId!;
+  writePermissionMode(parent, 'full');
+  server.enqueue(backgroundBash('sleep 30'));
+  server.enqueue(reply('已启动长任务'));
+  await askSession(parent, input('启动长任务'));
+  const taskId = runningTasks(parent)[0]!.id;
+  expect(
+    state
+      .db!.prepare(
+        'SELECT status, log_path, finished_at FROM agent_tasks WHERE session_id=? AND task_id=?',
+      )
+      .get(parent, taskId),
+  ).toEqual({
+    status: 'running',
+    log_path: join(taskOutputDirectory(parent), `${taskId}.log`),
+    finished_at: null,
+  });
+  await disposeSessionTasks(parent);
+  expect(
+    state
+      .db!.prepare('SELECT status FROM agent_tasks WHERE session_id=? AND task_id=?')
+      .get(parent, taskId),
+  ).toEqual({ status: 'stopped' });
+});
+
+it('启动时把未结束任务记为失去联系，保留日志并通知一次', async () => {
+  const parent = (await newSession(null)).sessionId!;
+  const taskId = randomUUID();
+  const directory = taskOutputDirectory(parent);
+  mkdirSync(directory, { recursive: true });
+  const log = join(directory, `${taskId}.log`);
+  writeFileSync(log, 'partial build output\n');
+  recordTaskStart(parent, {
+    id: taskId,
+    kind: 'bash',
+    label: 'sleep 30',
+    startedAt: Date.now() - 5_000,
+    full_output_path: log,
+  });
+  expect(
+    state
+      .db!.prepare('SELECT status FROM agent_tasks WHERE session_id=? AND task_id=?')
+      .get(parent, taskId),
+  ).toEqual({ status: 'running' });
+
+  expect(recoverInterruptedTasks()).toBeGreaterThanOrEqual(1);
+  expect(
+    state
+      .db!.prepare(
+        'SELECT status, error, notified, finished_at FROM agent_tasks WHERE session_id=? AND task_id=?',
+      )
+      .get(parent, taskId),
+  ).toMatchObject({
+    status: 'failed',
+    error: expect.stringContaining('TASK_LOST_ON_STARTUP'),
+    notified: 0,
+    finished_at: expect.any(Number),
+  });
+  expect(readFileSync(log, 'utf8')).toBe('partial build output\n');
+  expect(sessionTaskHistory(parent)).toContainEqual(
+    expect.objectContaining({
+      id: taskId,
+      kind: 'bash',
+      label: 'sleep 30',
+      status: 'failed',
+      full_output_path: log,
+    }),
+  );
+
+  const { requests, stop } = recorded();
+  await ensureLive(parent);
+  await vi.waitFor(() =>
+    expect(
+      openSession(parent).messages.find((message) => message.task?.taskId === taskId)?.task,
+    ).toMatchObject({ taskId, kind: 'bash', label: 'sleep 30', status: 'failed' }),
+  );
+  expect(requests).toHaveLength(0);
+  stop();
+  expect(pendingTaskNotices(parent)).toEqual([]);
+  expect(
+    state
+      .db!.prepare('SELECT notified, notice FROM agent_tasks WHERE session_id=? AND task_id=?')
+      .get(parent, taskId),
+  ).toEqual({ notified: 1, notice: null });
+});
+
+it('停止父会话会递归停止已交卷子 Agent 会话里的后台任务', async () => {
+  const parent = (await newSession(null)).sessionId!;
+  const child = insertSubagentSession(parent, '已交卷子任务', root);
+  const stopped = Promise.withResolvers<TaskOutcome>();
+  let stopCalls = 0;
+  const childParent: TaskParent = {
+    id: child,
+    permissionOwner: parent,
+    publish: () => {},
+    deliver: async () => {},
+  };
+  trackTask(
+    {
+      id: randomUUID(),
+      parent: childParent,
+      kind: 'bash',
+      label: 'child background command',
+      stop: () => {
+        stopCalls += 1;
+        stopped.resolve({ status: 'stopped' });
+      },
+    },
+    stopped.promise,
+  );
+  expect(runningTasks(child)).toHaveLength(1);
+
+  server.enqueue(reply('慢慢想', 3000));
+  const turn = askSession(parent, input('想很久'));
+  await vi.waitFor(() => expect(sessionRunning(parent)).toBe(true));
+  cancelRun(parent);
+  await turn;
+  expect(stopCalls).toBe(1);
+  await vi.waitFor(() => expect(taskHistory(child)[0]?.status).toBe('stopped'));
+  expect(runningTasks(child)).toEqual([]);
 });

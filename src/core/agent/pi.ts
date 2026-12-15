@@ -30,7 +30,7 @@ import { guardRunaway } from './runaway-guard';
 import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './collaboration-prompt';
 import type { ExecutionMode } from './sandbox/mode';
 import { MEMORY_EXTRACTION_PROMPT, memoryExtractionTool, extractedPreferences } from './memory';
-import { modelInputMessages } from './session/message-input';
+import { modelInputMessages, splitMeta } from './session/message-input';
 
 type Sdk = typeof import('@earendil-works/pi-coding-agent');
 
@@ -278,6 +278,58 @@ function projectInstructionText(
     .join('\n\n');
 }
 
+function messageTurnId(message: AgentMessage) {
+  if (message.role === 'user') {
+    const text =
+      typeof message.content === 'string'
+        ? message.content
+        : message.content
+            .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+            .join('\n');
+    return splitMeta(text).meta.turnId;
+  }
+  if (message.role === 'custom') {
+    const turnId = (message.details as { turnId?: unknown } | undefined)?.turnId;
+    return typeof turnId === 'string' ? turnId : undefined;
+  }
+  return undefined;
+}
+
+function contextAnchor(messages: readonly AgentMessage[]) {
+  let turnId: string | undefined;
+  for (let index = messages.length - 1; index >= 0 && !turnId; index--)
+    turnId = messageTurnId(messages[index]!);
+  if (turnId) {
+    const index = messages.findIndex((message) => messageTurnId(message) === turnId);
+    if (index >= 0) return { turnKey: `turn:${turnId}`, index };
+  }
+  for (let index = messages.length - 1; index >= 0; index--)
+    if (messages[index]!.role === 'user')
+      return { turnKey: `message:${messages[index]!.timestamp}`, index };
+  return undefined;
+}
+
+const contentOf = (message: object) =>
+  'content' in message ? (message as { content?: unknown }).content : undefined;
+
+function renderContextSections(sections: Record<string, string | null>) {
+  const text = Object.entries(sections).flatMap(([name, value]) =>
+    value === null
+      ? [`Removed system prompt section "${name}".`]
+      : value
+        ? [`Updated system prompt section "${name}":\n\n${value}`]
+        : [],
+  );
+  return `<delion-context>\n${text.join('\n\n')}\n</delion-context>`;
+}
+
+function withContextBlock(message: AgentMessage, block: string): AgentMessage {
+  if (message.role !== 'user' && message.role !== 'custom') return message;
+  if (typeof message.content === 'string')
+    return { ...message, content: message.content ? `${message.content}\n\n${block}` : block };
+  return { ...message, content: [...message.content, { type: 'text' as const, text: block }] };
+}
+
 export async function openPiSession(input: OpenSessionInput): Promise<AgentSession> {
   const pi = await loadPi();
   const runtime = await modelRuntime();
@@ -416,10 +468,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           if (input.ptc) api.setActiveTools(declaredTools());
         });
         api.on('session_tree', () => readFiles.clear());
-        api.on('session_before_compact', ({ customInstructions, preparation }) => {
+        api.on('session_before_compact', ({ customInstructions, preparation, reason }) => {
           preparation.messagesToSummarize = modelInputMessages(preparation.messagesToSummarize);
           preparation.turnPrefixMessages = modelInputMessages(preparation.turnPrefixMessages);
-          if (customInstructions?.trim() !== '--trim') return;
+          if (customInstructions?.trim() !== '--trim' && reason !== 'overflow') return;
           const { fileOps, tokensBefore, firstKeptEntryId, turnPrefixMessages, previousSummary } =
             preparation;
           const request =
@@ -434,7 +486,9 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           return {
             compaction: {
               summary: [
-                'The oldest context was trimmed. Earlier details are available in the saved conversation.',
+                reason === 'overflow'
+                  ? 'The oldest context was trimmed to recover from a context overflow. Earlier details are available in the saved conversation.'
+                  : 'The oldest context was trimmed. Earlier details are available in the saved conversation.',
                 previousSummary?.slice(0, 4_096),
                 text && 'User request from the trimmed context:\n' + text.slice(0, 4_096),
               ]
@@ -654,16 +708,17 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const { recoverContext, projectInstructions } = input;
   const previous = session.agent.transformContext;
   let recovered: { id: string; sections: Record<string, string | null> } | undefined;
+  let pinnedContext: { turnKey: string; stateKey: string; block: string } | undefined;
   session.agent.transformContext = async (messages, signal) => {
-    const prepared = modelInputMessages(
-      messages.filter((message) => {
-        if (message.role !== 'custom') return true;
-        if (message.customType === 'delion-ptc') return ptc;
-        if (message.customType === 'delion-ptc-scripts')
-          return ptc && Boolean(input.ptc?.scriptCatalog);
-        return true;
-      }),
-    );
+    const visibleMessages = messages.filter((message) => {
+      if (message.role !== 'custom') return true;
+      if (message.customType === 'delion-ptc') return ptc;
+      if (message.customType === 'delion-ptc-scripts')
+        return ptc && Boolean(input.ptc?.scriptCatalog);
+      return true;
+    });
+    const anchor = contextAnchor(visibleMessages);
+    const prepared = modelInputMessages(visibleMessages);
     const context = previous ? await previous(prepared, signal) : prepared;
     const compaction =
       recoverContext &&
@@ -677,7 +732,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     const goal = input.goalPrompt?.();
     const policy = input.questionPrompt?.();
     const background = input.personalContext?.();
-    const sections = {
+    const baseSections = {
       ...(policy && { question_policy: policy }),
       ...(background && { user_background: background }),
       ...(goal && { goal }),
@@ -685,28 +740,46 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       ...(!permissions && projectInstructions && { scoped_directory_instructions: nested || null }),
       ...(collaborationPrompt !== undefined && { collaboration_mode: collaborationPrompt }),
     };
-    const limit = session.model?.contextWindow ?? model.contextWindow;
-    const estimated =
-      context.reduce((tokens, message) => tokens + pi.estimateTokens(message), 0) +
-      Math.ceil(JSON.stringify(sections).length / 4);
-    const known = session.getContextUsage()?.tokens ?? 0;
-    const remaining = Math.max(0, limit - Math.max(estimated, known));
-    const enriched: AgentMessage[] = [
-      ...context,
-      {
-        role: 'system',
-        content: '',
-        timestamp: Date.now(),
-        sections: {
-          ...sections,
+    if (!anchor) return context;
+    const anchorMessage = prepared[anchor.index]!;
+    let anchorIndex = context.indexOf(anchorMessage);
+    if (
+      anchorIndex < 0 &&
+      context[anchor.index]?.role === anchorMessage.role &&
+      context[anchor.index]?.timestamp === anchorMessage.timestamp
+    )
+      anchorIndex = anchor.index;
+    if (anchorIndex < 0)
+      anchorIndex = context.findIndex(
+        (message) =>
+          message.role === anchorMessage.role &&
+          message.timestamp === anchorMessage.timestamp &&
+          JSON.stringify(contentOf(message)) === JSON.stringify(contentOf(anchorMessage)),
+      );
+    if (anchorIndex < 0) return context;
+    const stateKey = JSON.stringify(baseSections);
+    if (pinnedContext?.turnKey !== anchor.turnKey || pinnedContext.stateKey !== stateKey) {
+      const limit = session.model?.contextWindow ?? model.contextWindow;
+      const estimated =
+        context.reduce((tokens, message) => tokens + pi.estimateTokens(message), 0) +
+        Math.ceil(stateKey.length / 4);
+      const known = session.getContextUsage()?.tokens ?? 0;
+      const remaining = Math.max(0, limit - Math.max(estimated, known));
+      pinnedContext = {
+        turnKey: anchor.turnKey,
+        stateKey,
+        block: renderContextSections({
+          ...baseSections,
           docs: null,
           context_budget: permissions
             ? 'Keep tool reads and output proportionate to the context window.'
             : `Approximate context: ${remaining} of ${limit} tokens remain before accounting for the next response. Keep tool reads and output proportionate to this budget.`,
-        },
-      },
-    ];
-    return enriched;
+        }),
+      };
+    }
+    return context.map((message, index) =>
+      index === anchorIndex ? withContextBlock(message, pinnedContext!.block) : message,
+    );
   };
   return session;
 }
