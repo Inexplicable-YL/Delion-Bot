@@ -463,7 +463,7 @@ svg[viewBox='0 0 24 24'][data-slot='icon']:is(.size-5, .size-6),
   width: var(--spacing-badge-dot);
   height: var(--spacing-badge-dot);
   border-radius: var(--radius-pill);
-  background: var(--ink);
+  background: var(--accent);
   box-shadow: 0 0 0 2px var(--surface);
 }
 

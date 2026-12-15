@@ -1,11 +1,14 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import {
   AdjustmentsHorizontalIcon as SlidersHorizontal,
+  ArrowTopRightOnSquareIcon as Open,
+  ArrowsUpDownIcon as ArrowsUpDown,
   BellIcon as Bell,
   BellSlashIcon as BellOff,
   CheckIcon as Check,
   ClipboardDocumentCheckIcon as CheckCheck,
+  DocumentDuplicateIcon as Copy,
 } from '@heroicons/react/24/outline';
 import type { Navigate, NoticeKind } from '../../../app/module';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -13,15 +16,25 @@ import { Callout } from '../../../ui/Alert';
 import { Button } from '../../../ui/Button';
 import { cn } from '../../../ui/cn';
 import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '../../../ui/ContextMenu';
+import { CountBadge } from '../../../ui/CountBadge';
+import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../../../ui/DropdownMenu';
 import { EmptyState } from '../../../ui/EmptyState';
+import { StatusPill } from '../../../ui/StatusPill';
 import type { NotificationItem } from '../contract';
 import { useNotificationSourceFilter } from './source-filter';
 import {
@@ -32,6 +45,9 @@ import {
 } from './use-notifications';
 
 type Kinds = Record<string, NoticeKind>;
+
+const sortLabels = { unread: '未读优先', source: '按来源', newest: '最新在前' };
+type NotificationSort = keyof typeof sortLabels;
 
 function formatTime(value: string, now: number): string {
   const date = new Date(value);
@@ -78,85 +94,74 @@ function NotificationRow({
   onMarkRead: () => void;
 }) {
   const unread = !item.readAt;
-  const [unreadWhenShown] = useState(unread);
-  const fresh = unread || unreadWhenShown;
   return (
-    <article
-      ref={(node) => {
-        if (!node || !unread) return;
-        let visible = false;
-        const read = () => {
-          if (visible && document.hasFocus() && !document.hidden) {
-            observer.disconnect();
-            window.removeEventListener('focus', read);
-            void notificationsClient.markRead(item.id).catch(notifyFailure);
-          }
-        };
-        const observer = new IntersectionObserver(
-          ([entry]) => {
-            visible = (entry?.intersectionRatio ?? 0) >= 0.5;
-            read();
-          },
-          { threshold: 0.5 },
-        );
-        observer.observe(node);
-        window.addEventListener('focus', read);
-        return () => {
-          observer.disconnect();
-          window.removeEventListener('focus', read);
-        };
-      }}
-      className="relative rounded-card transition-colors duration-base hover:bg-hover"
-    >
-      <button
-        className={cn(
-          'flex w-full items-start gap-3 rounded-card px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent',
-          unread && 'pr-14',
-        )}
-        onClick={onOpen}
-        type="button"
-      >
-        <SourceIcon kind={kinds[item.source]} />
-        <span className="min-w-0 flex-1">
-          <span
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <article className="group relative rounded-card transition-colors duration-base hover:bg-hover data-[state=open]:bg-hover">
+          <button
             className={cn(
-              'block break-words text-ui-body',
-              fresh ? 'font-semibold' : 'font-normal',
+              'flex w-full items-start gap-3 rounded-card px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent',
+              unread && 'pr-14',
             )}
+            onClick={onOpen}
+            type="button"
           >
-            {item.title}
-          </span>
-          <span className="mt-1 block break-words text-ui-body text-ink-2 line-clamp-3">
-            {item.body}
-          </span>
-          <span className="mt-2 block text-ui-subhead tabular-nums text-ink-2">
-            {kinds[item.source]?.label ?? item.source} · {formatTime(item.createdAt, now)}
-          </span>
-        </span>
+            <SourceIcon kind={kinds[item.source]} />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-2">
+                <span className="min-w-0 break-words text-ui-body font-normal">{item.title}</span>
+                {unread ? (
+                  <StatusPill className="shrink-0" size="sm" tone="accent">
+                    未读
+                  </StatusPill>
+                ) : null}
+              </span>
+              <span className="mt-1 block break-words text-ui-body text-ink-2 line-clamp-3">
+                {item.body}
+              </span>
+              <span className="mt-2 block text-ui-subhead tabular-nums text-ink-2">
+                {kinds[item.source]?.label ?? item.source} · {formatTime(item.createdAt, now)}
+              </span>
+            </span>
+          </button>
+          {unread ? (
+            <Button
+              aria-label={`将“${item.title}”标为已读`}
+              className="absolute top-1/2 right-2.5 -translate-y-1/2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 touch:opacity-100"
+              disabled={loading}
+              onClick={onMarkRead}
+              size="icon-sm"
+              title="标为已读"
+              variant="ghost"
+            >
+              <Check className="size-4" />
+            </Button>
+          ) : null}
+        </article>
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuItem onSelect={onOpen}>
+          <Open />
+          打开通知
+        </ContextMenuItem>
         {unread ? (
-          <span
-            aria-label="未读"
-            className="mt-1 size-2 shrink-0 rounded-full bg-ink"
-            role="status"
-          />
-        ) : fresh ? (
-          <span className="mt-0.5 shrink-0 text-ui-subhead text-ink-2">新</span>
+          <ContextMenuItem disabled={loading} onSelect={onMarkRead}>
+            <Check />
+            标为已读
+          </ContextMenuItem>
         ) : null}
-      </button>
-      {unread ? (
-        <Button
-          aria-label={`将“${item.title}”标为已读`}
-          className="absolute top-2.5 right-2.5"
-          disabled={loading}
-          onClick={onMarkRead}
-          size="icon-sm"
-          title="标为已读"
-          variant="ghost"
+        <ContextMenuSeparator />
+        <ContextMenuItem
+          onSelect={() => {
+            const text = [item.title, item.body].filter(Boolean).join('\n');
+            void navigator.clipboard.writeText(text).catch(notifyFailure);
+          }}
         >
-          <Check className="size-4" />
-        </Button>
-      ) : null}
-    </article>
+          <Copy />
+          复制内容
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 
@@ -167,6 +172,8 @@ export function notificationsPage(kinds: Kinds) {
 }
 
 function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kinds }) {
+  const [sort, setSort] = useState<NotificationSort>('unread');
+  const sortTitle = `排序：${sortLabels[sort]}`;
   const all = Object.keys(kinds);
   const hidden = useNotificationSourceFilter((store) => store.hidden);
   const toggleSource = useNotificationSourceFilter((store) => store.toggleSource);
@@ -189,8 +196,15 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
   const markRead = (id: string) => action.mutate(() => notificationsClient.markRead(id));
   const snooze = (until: string | null) =>
     action.mutate(() => notificationsClient.setSnooze(until));
-  const items = state?.items.filter((item) => sources.includes(item.source)) ?? [];
   const label = (source: string) => kinds[source]?.label ?? source;
+  const compareGroups = (a: NotificationItem, b: NotificationItem) => {
+    if (sort === 'unread') return Number(!!a.readAt) - Number(!!b.readAt);
+    if (sort === 'source') return label(a.source).localeCompare(label(b.source), 'zh-CN');
+    return 0;
+  };
+  const items = (state?.items ?? [])
+    .filter((item) => sources.includes(item.source))
+    .sort((a, b) => compareGroups(a, b) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
   const sourceErrors = state
     ? Object.entries(state.refresh).flatMap(([source, value]) =>
         value.error ? [`${label(source)}：${value.error}`] : [],
@@ -200,10 +214,16 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
   return (
     <div className="mx-auto flex h-full w-full max-w-reading flex-col overflow-y-auto p-app">
       <header className="flex items-center justify-between gap-3 border-b pb-4 max-md:items-start max-md:flex-col">
-        <div className="flex items-baseline gap-2">
+        <div className="flex items-center gap-2">
           <h1 className="text-ui-large-title">通知</h1>
           {state?.unreadCount ? (
-            <span className="text-ui-body tabular-nums text-ink-2">{state.unreadCount} 未读</span>
+            <span className="inline-flex" title={`${state.unreadCount} 条未读`}>
+              <CountBadge
+                className="bg-accent-fill font-medium text-on-accent"
+                count={state.unreadCount}
+              />
+              <span className="sr-only">条未读</span>
+            </span>
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-1">
@@ -227,8 +247,6 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuLabel>消息来源</DropdownMenuLabel>
-              <DropdownMenuSeparator />
               {all.map((source) => (
                 <DropdownMenuCheckboxItem
                   checked={!hidden.includes(source)}
@@ -239,6 +257,25 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
                   {label(source)}
                 </DropdownMenuCheckboxItem>
               ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button aria-label={sortTitle} size="icon-sm" title={sortTitle} variant="ghost">
+                <ArrowsUpDown className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuRadioGroup
+                value={sort}
+                onValueChange={(value) => setSort(value as NotificationSort)}
+              >
+                {Object.entries(sortLabels).map(([value, name]) => (
+                  <DropdownMenuRadioItem key={value} value={value}>
+                    {name}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
           <DropdownMenu>
@@ -254,8 +291,6 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuLabel>暂停通知</DropdownMenuLabel>
-              <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => snooze(snoozeUntil('30m'))}>
                 30 分钟
               </DropdownMenuItem>
@@ -324,17 +359,24 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
             显示最近 {state.items.length} 条，共 {state.totalCount} 条通知。
           </p>
         )}
-        {items.map((item) => (
-          <NotificationRow
-            item={item}
-            key={item.id}
-            kinds={kinds}
-            loading={loading}
-            now={now}
-            onMarkRead={() => markRead(item.id)}
-            onOpen={() => openNotification(item, navigate)}
-          />
-        ))}
+        {items.map((item, index) => {
+          const previous = items[index - 1];
+          return (
+            <Fragment key={item.id}>
+              {previous && compareGroups(previous, item) !== 0 && (
+                <hr className="mx-3 my-1 border-line" />
+              )}
+              <NotificationRow
+                item={item}
+                kinds={kinds}
+                loading={loading}
+                now={now}
+                onMarkRead={() => markRead(item.id)}
+                onOpen={() => openNotification(item, navigate)}
+              />
+            </Fragment>
+          );
+        })}
       </section>
     </div>
   );
