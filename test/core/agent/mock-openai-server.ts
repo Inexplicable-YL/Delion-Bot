@@ -7,7 +7,8 @@ export interface SseFrame {
 }
 
 export type ScriptedResponse =
-  { kind: 'sse'; frames: SseFrame[] } | { kind: 'status'; status: number; json?: unknown };
+  | { kind: 'sse'; frames: SseFrame[] }
+  | { kind: 'status'; status: number; json?: unknown; headers?: Record<string, string> };
 
 export interface RecordedRequest {
   method: string;
@@ -145,7 +146,10 @@ export class MockOpenAiServer {
       return;
     }
     if (scripted.kind === 'status') {
-      response.writeHead(scripted.status, { 'Content-Type': 'application/json' });
+      response.writeHead(scripted.status, {
+        'Content-Type': 'application/json',
+        ...scripted.headers,
+      });
       response.end(
         JSON.stringify(scripted.json ?? { error: { message: `mock ${scripted.status}` } }),
       );

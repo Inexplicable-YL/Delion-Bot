@@ -21,6 +21,7 @@ import {
 import { hostPorts } from '../ports';
 import { bindToolPermissions } from './sandbox/live-permissions';
 import { bindToolTimeout } from './tool-timeout';
+import { followServerRetryDelay } from './retry-hint';
 import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './collaboration-prompt';
 import type { ExecutionMode } from './sandbox/mode';
 import { MEMORY_EXTRACTION_PROMPT, memoryExtractionTool, extractedPreferences } from './memory';
@@ -364,6 +365,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           permissionApi = api;
           registerPermissions(api, input.customTools, permissions.mode);
         }
+        followServerRetryDelay(api, settingsManager);
         const { beforeTool, afterTool } = input;
         const readFiles = new Set<string>();
         const fileKey = input.fileKey ?? ((path: string) => toolFilePath(path, input.cwd));

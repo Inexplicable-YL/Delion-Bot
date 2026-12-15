@@ -84,3 +84,19 @@ it('模型请求最终失败时，轮次记录保留错误信息', async () => {
       .get(id),
   ).toMatchObject({ state: 'failed', error: expect.any(String) });
 }, 30_000);
+
+it('限流响应带 Retry-After 时按服务端要求的时间等待后重试', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const times: number[] = [];
+  const stop = server.onRequest(() => times.push(Date.now()));
+  server.enqueue({ kind: 'status', status: 429, headers: { 'retry-after': '1' } });
+  server.enqueue(reply('等到了'));
+
+  const chat = await askSession(id, askInput('继续'));
+  stop();
+
+  expect(chat.messages.at(-1)?.content).toBe('等到了');
+  const waited = times[1]! - times[0]!;
+  expect(waited).toBeGreaterThanOrEqual(950);
+  expect(waited).toBeLessThan(1900);
+}, 30_000);
