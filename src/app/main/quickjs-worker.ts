@@ -8,9 +8,10 @@ import {
 
 const port = parentPort!;
 
-const { code, names, maxCalls, saved } = workerData as {
+const { code, names, unloaded, maxCalls, saved } = workerData as {
   code: string;
   names: string[];
+  unloaded: string[];
   maxCalls: number;
   saved: Map<string, { json: string; description: string }>;
 };
@@ -101,18 +102,18 @@ async function run() {
           const json = get(key);
           return json === undefined ? undefined : JSON.parse(json);
         };
-        const tools = Object.fromEntries(${JSON.stringify(names)}.map(name => [name,
-          async (args = {}) => {
-            try {
-              const result = await invoke(name, JSON.stringify(args));
-              try { return JSON.parse(result); } catch { return result; }
-            } catch (error) {
-              error.toolName = name;
-              error.message = name + ": " + error.message;
-              throw error;
-            }
+        const bind = name => async (args = {}) => {
+          try {
+            const result = await invoke(name, JSON.stringify(args));
+            try { return JSON.parse(result); } catch { return result; }
+          } catch (error) {
+            error.toolName = name;
+            error.message = name + ": " + error.message;
+            throw error;
           }
-        ]));
+        };
+        const tools = Object.fromEntries(${JSON.stringify(names)}.map(name => [name, bind(name)]));
+        for (const name of ${JSON.stringify(unloaded)}) Object.defineProperty(tools, name, { value: bind(name) });
         const AsyncFunction = (async () => {}).constructor;
         const value = await new AsyncFunction("tools", "store", "load", ${JSON.stringify(code)})(tools, store, load);
         return typeof value === 'string' ? value : JSON.stringify(value) ?? '';

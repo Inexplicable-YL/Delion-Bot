@@ -4,14 +4,16 @@ import {
   CommandOutput,
   commandOutputDirectory,
 } from '../../../src/core/agent/sandbox/command-output';
-import type { ExtensionToolContext } from '@earendil-works/pi-coding-agent';
+import type { ExtensionToolContext, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { expect, it, vi } from 'vitest';
 import { createRunCodeTool } from '../../../src/core/capabilities/run-code';
+import { createToolDisclosure } from '../../../src/core/capabilities/tool-search';
 import { provideTestHostPorts } from '../host-mock';
 
 provideTestHostPorts({});
 
-const runCodeTool = createRunCodeTool('program-test');
+const disclosure = createToolDisclosure();
+const runCodeTool = createRunCodeTool('program-test', disclosure);
 const executeTool = vi.fn();
 const context: Pick<ExtensionToolContext, 'tools' | 'executeTool'> = {
   tools: [
@@ -93,7 +95,7 @@ it('commits bounded JSON copies only on successful completion in the same sessio
   expect((await run(`return [load(), load("items"), typeof load("missing")]`)).content).toEqual([
     { type: 'text', text: '[{"items":"results"},[1],"undefined"]' },
   ]);
-  const other = await createRunCodeTool('other').execute(
+  const other = await createRunCodeTool('other', createToolDisclosure()).execute(
     'other',
     { code: 'return load()' },
     undefined,
@@ -195,6 +197,31 @@ it('reuses the saved child output when the program returns it unchanged', async 
   const preview = (result.details as { previews: Record<string, string> }).previews.demo!;
   const path = /full_output_path: (.+)\]$/.exec(preview)![1]!;
   expect(result.content[0]).toMatchObject({ text: expect.stringContaining(path) });
+});
+
+it('hides on-demand connector tools until tool_search loads them', async () => {
+  disclosure.deferred = [{ name: 'mcp_demo' } as ToolDefinition];
+  executeTool.mockReset().mockImplementation(async (name: string) => {
+    if (name === 'task_list') disclosure.loaded.add('mcp_demo');
+    return {
+      toolCall: { id: name },
+      isError: false,
+      result: { content: [{ type: 'text', text: `"${name}"` }] },
+    };
+  });
+  const result = await run(`
+    const listed = Object.keys(tools).includes('mcp_demo');
+    const before = await tools.mcp_demo().catch(error => error.message);
+    await tools.task_list();
+    return [listed, before, await tools.mcp_demo()];`);
+  expect(result.content).toEqual([
+    {
+      type: 'text',
+      text: '[false,"mcp_demo: Not loaded. Call tools.tool_search with its name first.","mcp_demo"]',
+    },
+  ]);
+  expect(executeTool.mock.calls.map(([name]) => name)).toEqual(['task_list', 'mcp_demo']);
+  disclosure.deferred = [];
 });
 
 it('stops a busy VM without blocking the host', async () => {

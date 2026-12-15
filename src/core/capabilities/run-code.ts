@@ -6,6 +6,7 @@ import type { NestedToolCallRecord } from '@earendil-works/pi-ai';
 import { clampTimeout, deadline, timeoutOf, withDeadline } from '../agent/timeout';
 import { hostPorts } from '../ports';
 import { createProgramOutput } from './run-code-output';
+import { TOOL_SEARCH_TOOL, type ToolDisclosure } from './tool-search';
 
 const defaultSeconds = 120;
 const defaultCalls = 100;
@@ -43,13 +44,14 @@ const signatures: Record<string, string> = {
     '{exitCode, output, output_truncated?, full_output_path?} (foreground only, omit background)',
   web_search: '{query, provider, results}',
   web_fetch: '{title, text, nextOffset, truncated, document?, ...}',
+  [TOOL_SEARCH_TOOL]: '{tools: [{name, server, description, parameters}], hint?}',
 };
 
 type SavedValues = Map<string, { json: string; description: string }>;
 type Request = { requestId: number; name: string; args: string };
 type WorkerMessage = { calls: Request[] } | { text: string; isError: boolean; saved?: SavedValues };
 
-export function createRunCodeTool(session: string): ToolDefinition {
+export function createRunCodeTool(session: string, disclosure: ToolDisclosure): ToolDefinition {
   let saved: SavedValues = new Map();
   return {
     name: 'run_code',
@@ -69,6 +71,11 @@ export function createRunCodeTool(session: string): ToolDefinition {
             ...names
               .filter((name) => Object.hasOwn(signatures, name))
               .map((name) => `tools.${name}(args) → ${signatures[name]}`),
+            ...(names.includes(TOOL_SEARCH_TOOL)
+              ? [
+                  `On-demand connector tools are not in Object.keys(tools). Load them with tools.${TOOL_SEARCH_TOOL}({query}), then call tools.NAME.`,
+                ]
+              : []),
             ...(names.includes('read') && names.includes('find')
               ? [
                   'Example: const {matches, limited} = await tools.find({pattern:"*.md"}); const pages = await Promise.all(matches.slice(0,5).map(path => tools.read({path}))); store("docs", pages); return {titles: pages.map(p => p.output.split("\\n")[0]), limited};',
@@ -111,9 +118,12 @@ export function createRunCodeTool(session: string): ToolDefinition {
       );
       using limit = deadline(signal, seconds * 1000, 'RUN_CODE_TIMEOUT');
       limit.signal.throwIfAborted();
-      const names = bindings(context.tools);
+      const deferred = new Set(disclosure.deferred.map(({ name }) => name));
+      const callable = bindings(context.tools);
+      const names = callable.filter((name) => !deferred.has(name) || disclosure.loaded.has(name));
+      const unloaded = callable.filter((name) => !names.includes(name));
       const worker = new Worker(hostPorts().paths.quickjsWorker(), {
-        workerData: { code, names, maxCalls, saved },
+        workerData: { code, names, unloaded, maxCalls, saved },
       });
       const stop = new AbortController();
       const cancellation = AbortSignal.any([limit.signal, stop.signal]);
@@ -133,7 +143,15 @@ export function createRunCodeTool(session: string): ToolDefinition {
       });
       const executeChild = async ({ requestId, name, args: json }: Request) => {
         const args = JSON.parse(json);
-        if (!names.includes(name)) throw new Error('Tool unavailable.');
+        if (!names.includes(name) && !unloaded.includes(name)) throw new Error('Tool unavailable.');
+        if (!names.includes(name) && !disclosure.loaded.has(name)) {
+          worker.postMessage({
+            requestId,
+            text: `Not loaded. Call tools.${TOOL_SEARCH_TOOL} with its name first.`,
+            isError: true,
+          });
+          return;
+        }
         if (!args || typeof args !== 'object' || Array.isArray(args))
           throw new Error('Expected a tool argument object.');
         if (name === 'sandbox_command' && args.background)
