@@ -2,9 +2,10 @@ import { on } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Worker } from 'node:worker_threads';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
-import type { NestedToolCallRecord } from '@earendil-works/pi-ai';
+import type { ImageContent, NestedToolCallRecord, TextContent } from '@earendil-works/pi-ai';
 import { clampTimeout, deadline, timeoutOf, withDeadline } from '../agent/timeout';
 import { hostPorts } from '../ports';
+import { INLINE_IMAGE_MAX } from '../protocol/chat-input';
 import { createProgramOutput } from './run-code-output';
 import { TOOL_SEARCH_TOOL, type ToolDisclosure } from './tool-search';
 
@@ -29,11 +30,12 @@ const runCodePrompt = `## Programmatic tool calls
 - Call the tools in the latest run_code catalog only inside run_code, even for a single operation. Call visible controls directly. Never nest run_code.
 - Write an async JavaScript function body. Use await tools.NAME(args) with the listed JSON arguments. Omit args for tools with no required arguments. Object.keys(tools) lists the bindings currently available. Use Promise.all for independent reads, searches and web lookups (up to ${maxConcurrentToolCalls} at once). Other calls run alone in order. Await every call. Await dependent steps separately.
 - Return only the evidence needed. Check pagination, search limits and command output_truncated. No Node APIs, network APIs, imports or console.
+- To inspect an image, await tools.read({path}). Tool images attach automatically in call order (up to ${INLINE_IMAGE_MAX} per program, subject to model limits). Only metadata is available to the script. Read only the images you need.
 - store(key, value, description?) saves JSON for later programs in this live session (64 keys, 2 MiB total). load(key) returns a copy or undefined. load() lists keys and descriptions. Only a successful program commits stored values. Permission changes and session reloads clear them.
 - Each call follows session permissions and approvals. Calls beyond the budget do not run and resolve to {isError:true, error:{code:"PTC_TOOL_CALL_LIMIT_EXCEEDED", message, toolCallId}}. Other tool failures throw an Error with toolName and message. Handle expected errors with try/catch. Respect denials. Stopping or timing out does not undo completed operations. Check effects before retrying.`;
 const description = `Compose available file, web, session, task, Delion and MCP tools in isolated QuickJS. Return a string or JSON value. The budget is ${defaultCalls} calls per ${defaultSeconds} seconds of run_code timeout, rounded up and capped at ${maxRecordedCalls}. Failed calls count. Returns over 64 KiB include a preview and full_output_path for read or grep.`;
 const signatures: Record<string, string> = {
-  read: '{output, truncated, next} for text',
+  read: '{output, truncated, next} for text or {type:"image", mimeType, note} for images',
   ls: '{entries, limited}',
   session_search: 'array of {sessionId, title, updatedAt, running}',
   session_read: '{sessionId, title, turns, before?, ...}',
@@ -170,14 +172,35 @@ export function createRunCodeTool(
       let exclusive = false;
       let admitted = 0;
       const calls: NestedToolCallRecord[] = [];
+      const limits = context.model?.inputLimits?.images;
+      const imageLimit =
+        context.model && !context.model.input.includes('image')
+          ? 0
+          : Math.min(
+              INLINE_IMAGE_MAX,
+              limits?.maxPerMessage ?? Infinity,
+              limits?.maxPerRequest ?? Infinity,
+            );
+      const images: { index: number; image: ImageContent; note?: string }[] = [];
+      let omitted = 0;
       const previews: Record<string, string> = {};
       const update = () =>
         onUpdate?.({ content: [], details: { calls: [...calls], previews: { ...previews } } });
-      const finish = (text: string, isError: boolean, errorCode?: string) => ({
-        content: [{ type: 'text' as const, text }],
-        details: { previews, ...(errorCode && { errorCode }) },
-        isError,
-      });
+      const finish = (text: string, isError: boolean, errorCode?: string) => {
+        const content: (TextContent | ImageContent)[] = [{ type: 'text', text }];
+        for (const { image, note } of images) {
+          content.push(image);
+          if (note) content.push({ type: 'text', text: '\n' + note });
+        }
+        if (omitted)
+          content.push({
+            type: 'text',
+            text: imageLimit
+              ? `\nOmitted ${omitted} image(s) after the first ${imageLimit}. Read them in a separate program.`
+              : '\nImages omitted because the current model does not support image input.',
+          });
+        return { content, details: { previews, ...(errorCode && { errorCode }) }, isError };
+      };
       const executeChild = async ({ requestId, name, args: json }: Request) => {
         const args = JSON.parse(json);
         if (!names.includes(name) && !unloaded.includes(name)) throw new Error('Tool unavailable.');
@@ -207,29 +230,29 @@ export function createRunCodeTool(
         const text = result.content
           .flatMap((block) => (block.type === 'text' ? [block.text] : []))
           .join('\n');
-        const requiresDirect =
-          result.structuredContent === undefined &&
-          (name === 'read' || !text) &&
-          result.content.some((block) => block.type === 'image');
-        const failed = isError || requiresDirect;
-        const output = requiresDirect
-          ? 'Image content cannot be processed as text in run_code.'
-          : text;
-        const value =
-          !failed && result.structuredContent !== undefined
-            ? JSON.stringify(result.structuredContent)
-            : output;
-        previews[toolCall.id] = await programOutput(output || value, name);
+        const blocks = result.content.filter((block) => block.type === 'image');
+        let structured = result.structuredContent;
+        const first = blocks[0];
+        if (!isError && first) {
+          const note = name === 'read' ? text.split('\n').slice(1).join('\n') : undefined;
+          for (const image of blocks) images.push({ index, image, note });
+          images.sort((a, b) => a.index - b.index);
+          omitted += images.splice(imageLimit).length;
+          if (name === 'read' || (!text && structured === undefined))
+            structured = { type: first.type, mimeType: first.mimeType, note: text };
+        }
+        const value = !isError && structured !== undefined ? JSON.stringify(structured) : text;
+        previews[toolCall.id] = await programOutput(text || value, name);
         cancellation.throwIfAborted();
         calls[index] = {
           ...calls[index]!,
           id: toolCall.id,
-          status: failed ? 'error' : 'ok',
+          status: isError ? 'error' : 'ok',
           durationMs,
-          ...(failed && { error: output.slice(0, 500) }),
+          ...(isError && { error: text.slice(0, 500) }),
         };
         update();
-        worker.postMessage({ requestId, text: value, isError: failed });
+        worker.postMessage({ requestId, text: value, isError });
       };
       const pump = () => {
         while (
