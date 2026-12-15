@@ -8,7 +8,7 @@ import { hasDeadline } from '../timeout';
 
 const previewWindowBytes = 100 * 1024;
 export const maxCommandOutputBytes = 8 * 1024 * 1024;
-const captureLimitNotice = `Output exceeded the ${maxCommandOutputBytes / (1024 * 1024)} MiB capture limit. Showing the tail.`;
+const captureLimitNotice = `Output exceeded the ${maxCommandOutputBytes / (1024 * 1024)} MiB capture limit. full_output_path keeps the first ${maxCommandOutputBytes / (1024 * 1024)} MiB and the preview shows the tail.`;
 const incompleteNotice = 'The command output is incomplete. Only the received content is kept.';
 
 export function commandOutputDirectory(session: string) {
@@ -39,18 +39,19 @@ export class CommandOutput {
   append(chunk: Buffer) {
     if (!chunk.length) return;
     const total = this.totalBytes + chunk.length;
-    if (total > maxCommandOutputBytes) this.log = undefined;
-    else if (total > previewWindowBytes) {
-      if (!this.log || this.log.length < total) {
+    const logged = Math.min(this.totalBytes, maxCommandOutputBytes);
+    const kept = Math.min(total, maxCommandOutputBytes);
+    if (kept > previewWindowBytes && kept > logged) {
+      if (!this.log || this.log.length < kept) {
         const capacity = Math.min(
           maxCommandOutputBytes,
-          Math.max(total, 2 * (this.log?.length ?? previewWindowBytes)),
+          Math.max(kept, 2 * (this.log?.length ?? previewWindowBytes)),
         );
         const next = Buffer.allocUnsafe(capacity);
-        (this.log ?? this.tail).copy(next, 0, 0, this.totalBytes);
+        (this.log ?? this.tail).copy(next, 0, 0, logged);
         this.log = next;
       }
-      chunk.copy(this.log, this.totalBytes);
+      chunk.copy(this.log, logged, 0, kept - logged);
     }
     const tail = chunk.subarray(-previewWindowBytes);
     const start = (total - tail.length) % previewWindowBytes;
@@ -69,8 +70,14 @@ export class CommandOutput {
       this.totalBytes > previewWindowBytes
         ? Buffer.concat([this.tail.subarray(start), this.tail.subarray(0, start)])
         : this.tail.subarray(0, this.totalBytes);
-    const captured = this.log?.subarray(0, this.totalBytes) ?? tail;
-    const incomplete = complete ? {} : { output_truncated: true, output_notice: incompleteNotice };
+    const captured =
+      this.log?.subarray(0, Math.min(this.totalBytes, maxCommandOutputBytes)) ?? tail;
+    const incomplete =
+      this.totalBytes > maxCommandOutputBytes
+        ? { output_truncated: true, output_notice: captureLimitNotice }
+        : complete
+          ? {}
+          : { output_truncated: true, output_notice: incompleteNotice };
     if (hasDeadline('RUN_CODE_TIMEOUT') && this.totalBytes <= maxCommandOutputBytes)
       return { output: captured.toString('utf8'), ...incomplete };
     const { truncateTail } = await loadPi();
@@ -78,12 +85,6 @@ export class CommandOutput {
     const result = { output: preview.content };
     if (this.totalBytes <= previewWindowBytes && !preview.truncated)
       return { ...result, ...incomplete };
-    if (this.totalBytes > maxCommandOutputBytes)
-      return {
-        ...result,
-        output_truncated: true,
-        output_notice: captureLimitNotice,
-      };
     try {
       const path = await saveToolOutput(this.session, captured.toString('utf8'));
       return {

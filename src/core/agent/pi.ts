@@ -22,6 +22,8 @@ import { hostPorts } from '../ports';
 import { directOnly, runCodeCatalog } from '../capabilities/run-code';
 import { bindToolPermissions } from './sandbox/live-permissions';
 import { bindToolTimeout } from './tool-timeout';
+import { followServerRetryDelay } from './retry-hint';
+import { guardRunaway } from './runaway-guard';
 import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './collaboration-prompt';
 import type { ExecutionMode } from './sandbox/mode';
 import { MEMORY_EXTRACTION_PROMPT, memoryExtractionTool, extractedPreferences } from './memory';
@@ -237,6 +239,7 @@ export interface OpenSessionInput {
     input: Record<string, unknown>;
   }) => Promise<string | undefined>;
   afterTool?: (toolCallId: string) => Promise<void>;
+  onRunaway?: (toolName: string) => void;
   fileKey?: (path: string) => string | null;
   projectInstructions?: () => { path: string; content: string }[];
   recoverContext?: (
@@ -382,6 +385,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           permissionApi = api;
           registerPermissions(api, input.customTools, permissions.mode);
         }
+        followServerRetryDelay(api, settingsManager);
+        guardRunaway(api, (toolName) => input.onRunaway?.(toolName));
         const { beforeTool, afterTool } = input;
         const readFiles = new Set<string>();
         const fileKey = input.fileKey ?? ((path: string) => toolFilePath(path, input.cwd));

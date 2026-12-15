@@ -29,6 +29,7 @@ import { foreignChatPath } from '../chat-paths';
 import { agentEnvironment } from '../environment';
 import { chatAttachmentView, releaseChatAttachments } from '../media';
 import { openPiSession, summarizePreferences } from '../pi';
+import { RUNAWAY_STOP_AFTER } from '../runaway-guard';
 import { personalization, savePersonalization } from '../instruction';
 import { usableLlmProviders } from '../providers';
 import { taskTool, type SubagentResult } from '../subagent';
@@ -203,6 +204,10 @@ async function openLive(id: string): Promise<Live> {
       },
     }),
     ...(meta.parent_id ? { parentSession: row(meta.parent_id).file } : {}),
+    onRunaway: (toolName) => {
+      const run = live.get(id)?.run;
+      if (run) run.runaway = toolName;
+    },
     beforeTool: async (call) => {
       if (chatOwner && foreignChatPath(JSON.stringify(call.input), chatOwner))
         return 'This path belongs to another chat session. Use the directories listed for this chat.';
@@ -583,6 +588,21 @@ export async function resumeGoal(id: string, entry: Live): Promise<WorkspaceChat
   return snapshot(id);
 }
 
+const OUTPUT_BUDGET_RETRY = 'delion-output-budget-retry';
+export const OUTPUT_BUDGET_RETRIES = 3;
+const OUTPUT_BUDGET_PROMPT =
+  'Your previous response spent its whole output budget on reasoning and produced no answer or tool call. Think briefly this time and go straight to the answer or the next tool call.';
+
+function reasoningExhausted(message: AgentMessage | undefined) {
+  return (
+    message?.role === 'assistant' &&
+    message.stopReason === 'length' &&
+    !message.content.some(
+      (block) => block.type === 'toolCall' || (block.type === 'text' && block.text.trim()),
+    )
+  );
+}
+
 const noticeMessage = (notice: TaskNotice) => ({
   customType: TASK_NOTICE,
   content: notice.text,
@@ -913,10 +933,35 @@ async function runTurn(
     const priorCount = entry.session.messages.length;
     if (run.cancelled) status = 'stopped';
     else await start();
-    const last = entry.session.messages.slice(priorCount).findLast((m) => m.role === 'assistant');
+    const latest = () =>
+      entry.session.messages.slice(priorCount).findLast((m) => m.role === 'assistant');
+    for (
+      let retry = 0;
+      retry < OUTPUT_BUDGET_RETRIES &&
+      !run.cancelled &&
+      !run.runaway &&
+      reasoningExhausted(latest());
+      retry += 1
+    )
+      await entry.session.sendCustomMessage(
+        {
+          customType: OUTPUT_BUDGET_RETRY,
+          display: false,
+          content: OUTPUT_BUDGET_PROMPT,
+          details: { turnId },
+        },
+        { triggerTurn: true },
+      );
+    const last = latest();
     if (run.cancelled || (last?.role === 'assistant' && last.stopReason === 'aborted'))
       status = 'stopped';
-    else if (last?.role === 'assistant' && last.stopReason === 'error') {
+    else if (run.runaway) {
+      status = 'failed';
+      failure = `${run.runaway} 连续 ${RUNAWAY_STOP_AFTER} 次以相同参数得到相同结果，已停止本轮，避免继续空转。`;
+    } else if (reasoningExhausted(last)) {
+      status = 'failed';
+      failure = `模型续写 ${OUTPUT_BUDGET_RETRIES} 次后仍把输出额度全部用在推理上，没有给出回答，已停止本轮。`;
+    } else if (last?.role === 'assistant' && last.stopReason === 'error') {
       status = 'failed';
       failure = last.errorMessage;
     } else if (last?.role === 'assistant') {
