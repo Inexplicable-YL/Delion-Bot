@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
+  BACKGROUND_COMMAND_MAX_MS,
   executeCommand,
   runningTasks,
   disposeSessionTasks,
@@ -181,6 +182,30 @@ it('前台等待到期移交同一命令，输出增量读取，完成由等待�
     }),
   ]);
   await expect(call(parent(), 'task_output', { taskId: id })).rejects.toThrow();
+});
+
+it('后台命令运行满 1 小时即停止并记为失败，照常通知模型原因', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const owner = parent();
+  const result = await executeCommand(
+    owner,
+    'serve',
+    { timeoutMs: 1000, background: true, signal: new AbortController().signal },
+    async (_command, options) => {
+      options.onStart?.();
+      return new Promise((resolve) =>
+        options.signal.addEventListener('abort', () => resolve({ status: 'stopped' })),
+      );
+    },
+  );
+  expect(result.kind).toBe('background');
+  await vi.advanceTimersByTimeAsync(BACKGROUND_COMMAND_MAX_MS - 1);
+  expect(runningTasks(owner.id)).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1);
+  await vi.waitFor(() => expect(notices).toHaveBeenCalledTimes(1));
+  const [notice, wake] = notices.mock.calls[0] as [{ text: string }, boolean];
+  expect(wake).toBe(true);
+  expect(notice.text).toContain('Status: failed: The command ran for 1 hour');
 });
 
 it('前台正常完成不留下后台任务或额外完成通知', async () => {

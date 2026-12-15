@@ -79,6 +79,8 @@ const tasks = new Map<string, BackgroundTask>();
 const TAIL_CHARS = 4000;
 const NOTICE_LINES = 20;
 const OUTPUT_LIMIT = 50 * 1024;
+export const COMMAND_OUTPUT_LIMIT_BYTES = 64 * 1024 * 1024;
+export const BACKGROUND_COMMAND_MAX_MS = 60 * 60 * 1000;
 
 let logDirectory: string | undefined;
 function logDir() {
@@ -351,7 +353,7 @@ export function startBash(
   let written = 0;
   let lineBreaks = 0;
   const onData = (chunk: Buffer) => {
-    const retained = chunk.subarray(0, Math.max(0, 64 * 1024 * 1024 - written));
+    const retained = chunk.subarray(0, Math.max(0, COMMAND_OUTPUT_LIMIT_BYTES - written));
     written += retained.length;
     if (retained.length) file.write(retained);
     const task = tasks.get(id);
@@ -365,11 +367,22 @@ export function startBash(
   };
   const logClosed = finished(file, { cleanup: true });
   const tracked = parent.trackCommand?.();
+  let overran = false;
+  const runtime = setTimeout(() => {
+    overran = true;
+    abort.abort();
+  }, BACKGROUND_COMMAND_MAX_MS);
+  const overrun: TaskOutcome = {
+    status: 'failed',
+    timedOut: true,
+    errorCode: 'BACKGROUND_RUNTIME_LIMIT',
+    error: `The command ran for ${BACKGROUND_COMMAND_MAX_MS / 3_600_000} hour, the limit for background commands, and was stopped. Do not restart it unchanged; split the work or make it finish sooner.`,
+  };
   const execution = (async () => {
     try {
       await tracked;
       abort.signal.throwIfAborted();
-      return await run(command, {
+      const outcome = await run(command, {
         signal: abort.signal,
         onData,
         onStart: () => {
@@ -377,10 +390,12 @@ export function startBash(
           if (task) task.started = true;
         },
       });
+      return overran ? overrun : outcome;
     } catch (error) {
-      if (abort.signal.aborted) return { status: 'stopped' as const };
+      if (abort.signal.aborted) return overran ? overrun : { status: 'stopped' as const };
       throw error;
     } finally {
+      clearTimeout(runtime);
       file.end();
       await (
         await tracked
