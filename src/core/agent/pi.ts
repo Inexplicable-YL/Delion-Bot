@@ -465,10 +465,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           if (input.ptc) api.setActiveTools(declaredTools());
         });
         api.on('session_tree', () => readFiles.clear());
-        api.on('session_before_compact', ({ customInstructions, preparation }) => {
+        api.on('session_before_compact', ({ customInstructions, preparation, reason }) => {
           preparation.messagesToSummarize = modelInputMessages(preparation.messagesToSummarize);
           preparation.turnPrefixMessages = modelInputMessages(preparation.turnPrefixMessages);
-          if (customInstructions?.trim() !== '--trim') return;
+          if (customInstructions?.trim() !== '--trim' && reason !== 'overflow') return;
           const { fileOps, tokensBefore, firstKeptEntryId, turnPrefixMessages, previousSummary } =
             preparation;
           const request =
@@ -483,7 +483,9 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           return {
             compaction: {
               summary: [
-                'The oldest context was trimmed. Earlier details are available in the saved conversation.',
+                reason === 'overflow'
+                  ? 'The oldest context was trimmed to recover from a context overflow. Earlier details are available in the saved conversation.'
+                  : 'The oldest context was trimmed. Earlier details are available in the saved conversation.',
                 previousSummary?.slice(0, 4_096),
                 text && 'User request from the trimmed context:\n' + text.slice(0, 4_096),
               ]

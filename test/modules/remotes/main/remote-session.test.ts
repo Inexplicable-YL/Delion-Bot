@@ -116,7 +116,7 @@ describe('远程会话接线', () => {
     }
   }, 60_000);
 
-  it('自动溢出压缩会把早期工作进度交给模型总结', async () => {
+  it('上下文溢出时裁剪较早内容恢复，不再发起可能再次溢出的摘要请求', async () => {
     const session = await openPiSession({
       cwd: state.root,
       selection: { provider, model: 'test-model', effort: null },
@@ -131,11 +131,9 @@ describe('远程会话接线', () => {
     try {
       let turn = 0;
       const checkpoint = 'API verified. The next step is to integrate the UI.';
-      session.agent.streamFunction = (model, { messages }) => {
+      session.agent.streamFunction = (model) => {
         const stream = createAssistantMessageEventStream();
-        const request = JSON.stringify(messages.at(-1)?.content);
-        const summary = request?.includes('<conversation>');
-        const overflow = !summary && ++turn === 3;
+        const overflow = ++turn === 3;
         const response: AssistantMessage = {
           role: 'assistant',
           api: model.api,
@@ -149,7 +147,7 @@ describe('远程会话接线', () => {
             : [
                 {
                   type: 'text',
-                  text: summary && !request.includes(checkpoint) ? 'Missing history' : checkpoint,
+                  text: checkpoint,
                 },
               ],
           usage: {
@@ -168,9 +166,13 @@ describe('远程会话接线', () => {
       await session.prompt('Review the integration plan. '.repeat(4_000));
       await session.prompt('Continue the task.');
 
+      expect(turn).toBe(4);
       expect(
         session.sessionManager.getBranch().findLast(({ type }) => type === 'compaction'),
-      ).toMatchObject({ summary: expect.stringContaining(checkpoint) });
+      ).toMatchObject({ summary: expect.stringContaining('context overflow') });
+      expect(JSON.stringify(session.messages.map((message) => message.content))).toContain(
+        'Continue the task.',
+      );
     } finally {
       session.dispose();
     }
