@@ -153,13 +153,24 @@ it.each(promptFormats)('exports $language messages and attachments', async (head
       role: 'assistant',
       content: [
         { type: 'thinking', thinking: '内部推理' },
-        { type: 'toolCall', id: 'call-1', name: 'read', arguments: { path: 'example.m' } },
+        {
+          type: 'toolCall',
+          id: 'call-1',
+          name: 'run_code',
+          arguments: { code: 'source-secret', args: 'args-secret', path: 'path-secret' },
+        },
+        {
+          type: 'toolCall',
+          id: 'call-2',
+          name: 'save_run_code_script',
+          arguments: { code: 'saved-secret' },
+        },
       ],
     }),
     message('d', 'c', {
       role: 'toolResult',
       toolCallId: 'call-1',
-      toolName: 'read',
+      toolName: 'run_code',
       isError: false,
       content: [{ type: 'text', text: '执行结果' }, image],
       details: { internal: '内部工具详情' },
@@ -178,7 +189,7 @@ it.each(promptFormats)('exports $language messages and attachments', async (head
   });
   const files = unzipSmallFixture(await readFile(path));
   expect(files.get('media/1.png')).toEqual(png);
-  expect(files.get('media/2.png')).toEqual(png);
+  expect([...files.keys()].filter((name) => name.startsWith('media/'))).toEqual(['media/1.png']);
   expect(files.get('files/1-说明.txt')?.toString()).toBe(notes);
   expect(files.get(documentPath)).toEqual(document);
   const log = files.get('session.jsonl')!.toString('utf8');
@@ -190,6 +201,7 @@ it.each(promptFormats)('exports $language messages and attachments', async (head
     'session',
     'user',
     'user',
+    'tool_call',
     'tool_call',
     'tool_result',
     'assistant',
@@ -205,11 +217,8 @@ it.each(promptFormats)('exports $language messages and attachments', async (head
       { name: '缺失.docx', path: null },
     ],
   });
-  expect(lines[4]).toMatchObject({
-    callId: lines[3].id,
-    text: '执行结果',
-    images: [{ path: 'media/2.png' }],
-  });
+  expect(lines[5]).toMatchObject({ callId: lines[3].id, images: [] });
+  expect(log).not.toMatch(/-secret|\u6267\u884c\u7ed3\u679c/);
   expect(log).not.toMatch(/已放弃|内部|delion-meta|已删除路径/);
   expect(await readFile(boundary.file, 'utf8')).toBe(session);
   expect((await readdir(boundary.root)).some((name) => name.startsWith('.delion-export-'))).toBe(

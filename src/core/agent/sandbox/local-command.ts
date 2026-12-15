@@ -23,7 +23,7 @@ import { ownerRow, resolvePolicy, type ExecutionMode, type SandboxMode } from '.
 
 const commandResult = (value: object, isError = false) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(value) }],
-  details: undefined,
+  details: 'errorCode' in value ? { errorCode: value.errorCode } : undefined,
   ...(isError ? { isError: true } : {}),
 });
 

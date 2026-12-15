@@ -1,3 +1,4 @@
+import { toolDiagnostics } from '../../../../src/core/data/tool-diagnostics';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -487,6 +488,23 @@ it('连接器工具过多时按需搜索调用，审批与拒绝沿用原链路'
       ]),
     );
     expect(execute).toHaveBeenCalledTimes(2);
+    const diagnostics = toolDiagnostics(state.db!, ptc);
+    expect(diagnostics).toMatchObject({
+      programs: 1,
+      children: 2,
+      metrics: { run_code: { count: 1 } },
+    });
+    const rootCall = diagnostics.calls.find(({ tool }) => tool === 'run_code')!;
+    expect(rootCall.duration_ms).toBeGreaterThanOrEqual(0);
+    expect(
+      diagnostics.calls
+        .filter(({ parent_tool_call_id }) => parent_tool_call_id === rootCall.tool_call_id)
+        .map(({ permission }) => permission),
+    ).toEqual(['allowed', 'allowed']);
+    expect(JSON.stringify(diagnostics)).not.toMatch(/mcp_demo|hidden|program\/|loaded/);
+    expect(toolDiagnostics(state.db!, id).calls).toContainEqual(
+      expect.objectContaining({ permission: 'denied', error_code: 'APPROVAL_REJECTED' }),
+    );
     expect(programChat.messages.at(-1)?.toolResults?.map(({ name }) => name)).toEqual(['run_code']);
     const stray = await requestTool(ptc, 'mcp_invoke', {
       tool_name: 'mcp_demo_item8',
