@@ -1,3 +1,4 @@
+import { setBuiltinCapabilities } from '../../../src/core/capabilities/tools';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -84,6 +85,7 @@ beforeAll(async () => {
   server = mock.server;
   state.provider = mock.provider;
   state.db = mock.db;
+  setBuiltinCapabilities(['run_code'], false);
   await preloadPi();
 });
 

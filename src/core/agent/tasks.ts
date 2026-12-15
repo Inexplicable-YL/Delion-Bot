@@ -505,14 +505,15 @@ export async function executeCommand(
   options.signal.throwIfAborted();
   run = fuseOutput(run);
   const program = hasDeadline('RUN_CODE_TIMEOUT');
-  const admitted = !program && parent && canStartTask(parent);
+  const admitted = (!program || options.background) && parent && canStartTask(parent);
   if (!admitted) {
     const backgroundUnavailable = parent ? 'capacity' : 'controller';
-    const reason = program
-      ? 'program commands are foreground only. Use a direct command for background work'
-      : parent
-        ? 'the session background job limit was reached. Use task_list and collect or stop an existing task before retrying'
-        : 'no background controller is available. Use a session with background control or increase the foreground timeout before retrying';
+    const reason =
+      program && !options.background
+        ? 'foreground programs require explicit background:true for background work'
+        : parent
+          ? 'the session background job limit was reached. Use task_list and collect or stop an existing task before retrying'
+          : 'no background controller is available. Use a session with background control or increase the foreground timeout before retrying';
     if (options.background)
       return {
         kind: 'foreground',

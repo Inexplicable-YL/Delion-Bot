@@ -99,6 +99,7 @@ describe('远程会话环境', () => {
         'read',
         'read_skill',
         'run_code',
+        'save_run_code_script',
         'sandbox_command',
         'session_read',
         'session_search',

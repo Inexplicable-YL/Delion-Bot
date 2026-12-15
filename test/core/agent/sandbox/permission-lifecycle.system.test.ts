@@ -10,6 +10,7 @@ const root = tempRoot('delion-permission-lifecycle-');
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   provider: null as StoredLlmProvider | null,
+  disabled: ['run_code', 'save_run_code_script'],
   mcpToolDefinitions: vi.fn().mockResolvedValue([]),
 }));
 vi.mock('electron', () => ({
@@ -33,7 +34,7 @@ vi.mock('../../../../src/core/capabilities/mcp', () => ({
 }));
 vi.mock('../../../../src/core/capabilities/command-dispatch', () => ({}));
 vi.mock('../../../../src/core/capabilities/tools', () => ({
-  readDisabledTools: () => new Set<string>(),
+  readDisabledTools: () => new Set(state.disabled),
 }));
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 
@@ -120,8 +121,10 @@ const backgroundBash = (command: string) => ({
     mockFrames.toolCallDelta({
       index: 0,
       id: `call-${command.length}`,
-      name: 'sandbox_command',
-      arguments: JSON.stringify({ command, background: true }),
+      name: 'run_code',
+      arguments: JSON.stringify({
+        code: 'return tools.sandbox_command(' + JSON.stringify({ command, background: true }) + ')',
+      }),
     }),
     mockFrames.finishFrame('tool_calls'),
   ],
@@ -142,8 +145,106 @@ afterAll(async () => {
   await stopMockModel({ server, db: state.db }, root);
 });
 
-it('程序内的工具沿用审批，只有筛选结果进入下一轮，回复保留子调用记录', async () => {
+async function requestTool(id: string, name: string, args: object) {
+  const callId = 'call-' + server.requests.length;
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({ index: 0, id: callId, name, arguments: JSON.stringify(args) }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue(reply('完成'));
+  await askSession(id, input(callId));
+  const request = server.requests.at(-1)!.body as {
+    messages: { role: string; content: string | { text: string }[] }[];
+    tools: { function: { name: string } }[];
+  };
+  const output = request.messages.findLast((message) => message.role === 'tool')?.content;
+  if (typeof output !== 'string') throw new Error('Expected a text tool result');
+  return {
+    names: request.tools.map((item) => item.function.name),
+    text: request.messages
+      .flatMap(({ content }) =>
+        Array.isArray(content) ? content.map((block) => block.text) : [content],
+      )
+      .join('\n'),
+    output,
+  };
+}
+
+it('PTC 隐藏并拒绝直接调用，重载保持原模式，压缩后采用新设置', async () => {
+  state.disabled = ['save_run_code_script'];
   const id = (await newSession(null)).sessionId!;
+  state.disabled = ['run_code', 'save_run_code_script'];
+  const denied = await requestTool(id, 'write', { path: 'blocked.txt', content: 'no' });
+  expect(denied.names.sort()).toEqual([
+    'ask_user',
+    'exit_plan_mode',
+    'get_goal',
+    'read_skill',
+    'run_code',
+    'task',
+    'update_goal',
+  ]);
+  expect(denied.output).toContain('run_code');
+  expect(existsSync(join(chatSessionDirectory(id), 'blocked.txt'))).toBe(false);
+  await runLocalSessionCommand(id, 'reload', '');
+  const current = await requestTool(id, 'run_code', { code: 'return Object.keys(tools)' });
+  const names = JSON.parse(current.output) as string[];
+  expect(
+    [...current.text.matchAll(/^tools\["([^"]+)"\]/gm)].map((match) => match[1]!).sort(),
+  ).toEqual(names.sort());
+  const session = live.get(id)!.session;
+  vi.spyOn(session.settingsManager, 'getCompactionKeepRecentTokens').mockReturnValue(1);
+  await session.compact('--trim');
+  const native = await requestTool(id, 'write', { path: 'after.txt', content: 'yes' });
+  expect(native.names).not.toContain('run_code');
+  expect(readFileSync(join(chatSessionDirectory(id), 'after.txt'), 'utf8')).toBe('yes');
+});
+
+it('保存的脚本经审批后跨会话复用，使用调用时的工具和权限', async ({ onTestFinished }) => {
+  state.disabled = [];
+  onTestFinished(() => {
+    state.disabled = ['run_code', 'save_run_code_script'];
+  });
+  const id = (await newSession(null)).sessionId!;
+  const content =
+    'export default async function(args) { return [args.label, typeof tools.write, typeof tools.save_run_code_script, (await tools.ls()).entries.filter(name=>name.endsWith(".txt"))] }';
+  const code =
+    'return tools.save_run_code_script(' +
+    JSON.stringify({ scope: 'user', name: 'list', content }) +
+    ')';
+  approveFileChange.mockResolvedValueOnce({ approved: true });
+  const saved = await requestTool(id, 'run_code', { code });
+  const path = join(root, 'storage', 'ptc', 'list.js').replaceAll('\\', '/');
+  expect(saved.output).toEqual(JSON.stringify({ path, scope: 'user' }));
+  expect(readFileSync(path, 'utf8')).toBe(content);
+  approveFileChange.mockResolvedValueOnce({ approved: true });
+  await requestTool(id, 'run_code', {
+    code: code.replace('return [args.label', 'return [args.other'),
+  });
+  expect(readFileSync(path, 'utf8')).toBe(content);
+  const invalid = await requestTool(id, 'run_code', {
+    path: path.replace('list.js', '../list.js'),
+  });
+  expect(invalid.output).toContain('save_run_code_script');
+  const next = (await newSession(null)).sessionId!;
+  await setSessionPermissionMode(next, 'plan');
+  writeFileSync(join(chatSessionDirectory(next), 'sample.txt'), 'new');
+  const result = await requestTool(next, 'run_code', { path, args: { label: 'current' } });
+  expect(result.output).toBe('["current","undefined","undefined",["sample.txt"]]');
+  expect(result.text).toContain('Saved run_code paths');
+  state.disabled = ['save_run_code_script'];
+  await runLocalSessionCommand(next, 'reload', '');
+  const disabled = await requestTool(next, 'run_code', { path, args: { label: 'blocked' } });
+  expect(disabled.output).not.toContain('sample.txt');
+});
+
+it('程序内的工具沿用审批，只有筛选结果进入下一轮，回复保留子调用记录', async () => {
+  state.disabled = ['save_run_code_script'];
+  const id = (await newSession(null)).sessionId!;
+  state.disabled = ['run_code', 'save_run_code_script'];
   await setSessionPermissionMode(id, 'approval');
   const directory = chatSessionDirectory(id);
   mkdirSync(directory, { recursive: true });
@@ -207,7 +308,9 @@ it('程序内的工具沿用审批，只有筛选结果进入下一轮，回复�
 });
 
 it('程序按当前权限列出工具，切换权限后清空暂存并允许读取后编辑', async () => {
+  state.disabled = ['save_run_code_script'];
   const id = (await newSession(null)).sessionId!;
+  state.disabled = ['run_code', 'save_run_code_script'];
   const program = async (callId: string, code: string) => {
     server.enqueue({
       kind: 'sse',
@@ -372,7 +475,9 @@ it('聊天移入项目后使用项目提示，并追加当前项目的权限说�
 });
 
 it('降权时停止完全访问的后台命令，保留正在回答的会话', async () => {
+  state.disabled = ['save_run_code_script'];
   const id = (await newSession(null)).sessionId!;
+  state.disabled = ['run_code', 'save_run_code_script'];
   writePermissionMode(id, 'full');
   const marker = 'delion-perm-sleep-marker';
   server.enqueue(backgroundBash(`sleep 20; echo ${marker}`));

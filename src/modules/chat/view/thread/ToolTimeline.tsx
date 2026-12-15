@@ -42,6 +42,7 @@ type TraceBlock = { key: number; part: Part };
 
 const verbs: Record<string, { doing: string; done: string; noun: string }> = {
   run_code: { doing: '正在运行程序', done: '运行程序', noun: '次' },
+  save_run_code_script: { doing: '正在保存脚本', done: '保存脚本', noun: '个脚本' },
   read: { doing: '正在读取', done: '读取', noun: '个文件' },
   write: { doing: '正在写入', done: '写入', noun: '个文件' },
   edit: { doing: '正在编辑', done: '编辑', noun: '个文件' },
@@ -124,7 +125,7 @@ function stepTarget(result: AgentToolResult): { short: string; full: string } {
       const failures = calls.filter((call) => call.status === 'error').length;
       const target =
         [
-          text('description'),
+          text('description') || text('path'),
           calls.length && `${calls.length} 次调用`,
           failures && `${failures} 次失败`,
         ]
