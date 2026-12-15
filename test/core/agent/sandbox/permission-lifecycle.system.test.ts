@@ -66,10 +66,11 @@ import {
   insertSubagentSession,
 } from '../../../../src/core/agent/session/store';
 import { runningTasks } from '../../../../src/core/agent/tasks';
+import { localSandboxHelper } from '../../../../src/core/agent/sandbox/confine';
 import { locateBash } from '../../../../src/modules/terminal';
 import { hostPorts, type Approval, type ApprovalRequest } from '../../../../src/core/ports';
 import { provideTestHostPorts } from '../../host-mock';
-import { tempRoot } from '../../host';
+import { canCreateRestrictedProcess, tempRoot } from '../../host';
 import { askInput as input, reply, startMockModel, stopMockModel } from '../../mock-model';
 
 const confirmFullAccess =
@@ -146,15 +147,16 @@ it('程序内的工具沿用审批，只有筛选结果进入下一轮，回复�
   const directory = chatSessionDirectory(id);
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, 'sample.txt'), 'selected\nintermediate-only');
+  const canRun = process.platform !== 'win32' || canCreateRestrictedProcess(localSandboxHelper());
   approveCommand.mockResolvedValueOnce({ approved: true });
   const code = `
     const [text, found] = await Promise.all([
       tools.read({path: 'sample.txt'}), tools.grep({pattern: 'selected', path: 'sample.txt'})
     ]);
-    const command = await tools.sandbox_command({command: 'echo permitted'});
+    const command = await tools.sandbox_command({command: 'echo permitted'}).catch(() => null);
     try { await tools.sandbox_command({command: 'echo forbidden'}); }
     catch (error) {
-      return [text.output.split('\\n')[0], found.matches.length, command.output.trim(), error.toolName];
+      return [text.output.split('\\n')[0], found.matches.length, command?.output.trim(), error.toolName];
     }
   `;
   server.enqueue({
@@ -175,7 +177,7 @@ it('程序内的工具沿用审批，只有筛选结果进入下一轮，回复�
     messages: { role: string; content: unknown }[];
   };
   expect(request.messages.filter((message) => message.role === 'tool')).toMatchObject([
-    { content: '["selected",1,"permitted","sandbox_command"]' },
+    { content: JSON.stringify(['selected', 1, canRun ? 'permitted' : null, 'sandbox_command']) },
   ]);
   expect(JSON.stringify(request)).not.toContain('intermediate-only');
   expect(approveCommand).toHaveBeenCalledTimes(2);
@@ -187,7 +189,13 @@ it('程序内的工具沿用审批，只有筛选结果进入下一轮，回复�
           calls: [
             { name: 'read', status: 'ok' },
             { name: 'grep', status: 'ok' },
-            { name: 'sandbox_command', status: 'ok' },
+            canRun
+              ? { name: 'sandbox_command', status: 'ok' }
+              : {
+                  name: 'sandbox_command',
+                  status: 'error',
+                  error: expect.stringContaining('"exitCode":127'),
+                },
             { name: 'sandbox_command', status: 'error' },
           ],
         },

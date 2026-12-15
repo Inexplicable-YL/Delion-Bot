@@ -184,6 +184,7 @@ it('前台等待到期移交同一命令，输出增量读取，完成由等待�
 });
 
 it('前台正常完成不留下后台任务或额外完成通知', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const owner = parent();
   await expect(
     executeCommand(
