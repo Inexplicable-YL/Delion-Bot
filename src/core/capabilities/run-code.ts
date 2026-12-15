@@ -6,6 +6,7 @@ import type { NestedToolCallRecord } from '@earendil-works/pi-ai';
 import { clampTimeout, deadline, timeoutOf, withDeadline } from '../agent/timeout';
 import { hostPorts } from '../ports';
 import { createProgramOutput } from './run-code-output';
+import { TOOL_SEARCH_TOOL, type ToolDisclosure } from './tool-search';
 
 const defaultSeconds = 120;
 const defaultCalls = 100;
@@ -43,10 +44,14 @@ const signatures: Record<string, string> = {
     '{exitCode, output, output_truncated?, full_output_path?} or a task ID if the schema allows background:true',
   web_search: '{query, provider, results}',
   web_fetch: '{title, text, nextOffset, truncated, document?, ...}',
+  [TOOL_SEARCH_TOOL]: '{tools: [{name, server, description, parameters}], hint?}',
 };
 
 export function runCodeCatalog(tools: ToolDefinition[]) {
-  const children = tools.filter(({ name }) => !directOnly.has(name));
+  const children = tools.filter(
+    ({ name, exposure }) =>
+      !directOnly.has(name) && exposure !== 'deferred' && exposure !== 'model-only',
+  );
   return [
     'Current run_code tools. Use only these bindings inside run_code, even for one call. Each entry gives the JSON argument schema. Results are structured data, decoded JSON or plain text.',
     ...children.map(
@@ -67,6 +72,7 @@ type WorkerMessage = { calls: Request[] } | { text: string; isError: boolean; sa
 
 export function createRunCodeTool(
   session: string,
+  disclosure: ToolDisclosure,
   loadScript?: (path: string, signal: AbortSignal) => Promise<string>,
 ): ToolDefinition {
   let saved: SavedValues = new Map();
@@ -144,9 +150,12 @@ export function createRunCodeTool(
           ? { source: await loadScript(path, limit.signal), args: JSON.stringify(args ?? null) }
           : undefined;
       limit.signal.throwIfAborted();
-      const names = bindings(context.tools);
+      const deferred = new Set(disclosure.deferred.map(({ name }) => name));
+      const callable = bindings(context.tools);
+      const names = callable.filter((name) => !deferred.has(name) || disclosure.loaded.has(name));
+      const unloaded = callable.filter((name) => !names.includes(name));
       const worker = new Worker(hostPorts().paths.quickjsWorker(), {
-        workerData: { code, script, names, maxCalls, saved },
+        workerData: { code, script, names, unloaded, maxCalls, saved },
       });
       const stop = new AbortController();
       const cancellation = AbortSignal.any([limit.signal, stop.signal]);
@@ -166,7 +175,15 @@ export function createRunCodeTool(
       });
       const executeChild = async ({ requestId, name, args: json }: Request) => {
         const args = JSON.parse(json);
-        if (!names.includes(name)) throw new Error('Tool unavailable.');
+        if (!names.includes(name) && !unloaded.includes(name)) throw new Error('Tool unavailable.');
+        if (!names.includes(name) && !disclosure.loaded.has(name)) {
+          worker.postMessage({
+            requestId,
+            text: `Not loaded. Call tools.${TOOL_SEARCH_TOOL} with its name first.`,
+            isError: true,
+          });
+          return;
+        }
         if (!args || typeof args !== 'object' || Array.isArray(args))
           throw new Error('Expected a tool argument object.');
         const index = calls.length;

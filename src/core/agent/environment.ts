@@ -15,6 +15,12 @@ import { mcpToolDefinitions } from '../capabilities/mcp';
 import { readDisabledTools } from '../capabilities/tools';
 import { runCodeScripts } from '../capabilities/run-code-scripts';
 import { createRunCodeTool } from '../capabilities/run-code';
+import {
+  createToolDisclosure,
+  discloseConnectorTools,
+  toolDisclosurePrompt,
+  TOOL_SEARCH_TOOL,
+} from '../capabilities/tool-search';
 import { readWebSearchConfig, webSearch } from '../capabilities/web-search';
 import { fetchWebPage } from '../capabilities/web-fetch';
 import { fetchPublicWebPage } from '../capabilities/public-web-fetch';
@@ -127,6 +133,7 @@ export function agentEnvironment() {
       const instructions = project && projectInstructionGate(project);
       const disabled = readDisabledTools();
       const skillToolEnabled = !disabled.has('read_skill');
+      const disclosure = createToolDisclosure();
       const [pi, agentsFiles, skills] = await Promise.all([
         loadPi(),
         project ? scopedProjectInstructions(project) : [],
@@ -171,7 +178,7 @@ export function agentEnvironment() {
         return [
           ...fileTools,
           ...(command ? [command] : []),
-          createRunCodeTool(owner.id, scripts?.load),
+          createRunCodeTool(owner.id, disclosure, scripts?.load),
           ...(scripts && current !== 'plan' ? [scripts.saveTool(current)] : []),
           scopedSkillTool(project, skills, current === 'full' ? mirroredSkills : undefined),
           ...sessionCapabilities(meta, owner.id, current, instructions?.check),
@@ -193,7 +200,14 @@ export function agentEnvironment() {
               if (!disabledSkills.has(skill.name) && !skills?.has(skill.name))
                 mirroredSkills.set(skill.name, skill);
         }
-        return [...builtinTools(current), ...(await mcpTools(owner.id, current))];
+        return [
+          ...builtinTools(current),
+          ...discloseConnectorTools(
+            disclosure,
+            await mcpTools(owner.id, current),
+            !disabled.has(TOOL_SEARCH_TOOL),
+          ),
+        ];
       };
       const customTools = await loadTools(mode);
       return {
@@ -249,6 +263,7 @@ ${
                 ? 'Delion app commands and document jobs run on this application host. sandbox_command runs on the SSH host. Use a local session to read documents.'
                 : '',
               current === 'full' && !remote ? commandPrompt(effectiveDisabledSkills()) : '',
+              disclosure.deferred.length ? toolDisclosurePrompt(disclosure.deferred) : '',
               current === 'full' && remoteContext
                 ? remoteContext.agentsFiles
                     .filter(({ path }) => !agentsFiles.some((file) => file.path === path))
@@ -505,6 +520,7 @@ async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefin
       label: definition.name,
       description: definition.description,
       parameters: definition.parameters as ToolDefinition['parameters'],
+      namespace: { name: source.domain ? `${source.name} (${source.domain})` : source.name },
       async execute(_id, params, signal) {
         const result = verifiedRead
           ? await execute(params, signal, true)
