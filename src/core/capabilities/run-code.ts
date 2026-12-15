@@ -13,7 +13,7 @@ const defaultCalls = 100;
 const maxRecordedCalls = 256;
 const maxConcurrentToolCalls = 16;
 const parallelTools = new Set(['read', 'grep', 'ls', 'find', 'web_fetch', 'web_search']);
-const directOnly = new Set([
+export const directOnly: ReadonlySet<string> = new Set([
   'run_code',
   'ask_user',
   'exit_plan_mode',
@@ -25,9 +25,9 @@ const directOnly = new Set([
 const bindings = (tools: readonly { name: string }[]) =>
   tools.map(({ name }) => name).filter((name) => !directOnly.has(name));
 
-export const runCodePrompt = `## Programmatic tool calls
-- Prefer run_code for related operations, especially when filtering or transforming large results. Use direct calls for single operations, images, starting background work, user interaction, goals, plans and skills.
-- Write an async JavaScript function body. Use await tools.NAME(args) with the direct tool's JSON arguments. Object.keys(tools) lists the bindings currently available. Use Promise.all for independent reads, searches and web lookups (up to ${maxConcurrentToolCalls} at once). Other calls run alone in order. Await every call. Await dependent steps separately.
+const runCodePrompt = `## Programmatic tool calls
+- Call the tools in the latest run_code catalog only inside run_code, even for a single operation. Call visible controls directly. Never nest run_code.
+- Write an async JavaScript function body. Use await tools.NAME(args) with the listed JSON arguments. Omit args for tools with no required arguments. Object.keys(tools) lists the bindings currently available. Use Promise.all for independent reads, searches and web lookups (up to ${maxConcurrentToolCalls} at once). Other calls run alone in order. Await every call. Await dependent steps separately.
 - Return only the evidence needed. Check pagination, search limits and command output_truncated. No Node APIs, network APIs, imports or console.
 - store(key, value, description?) saves JSON for later programs in this live session (64 keys, 2 MiB total). load(key) returns a copy or undefined. load() lists keys and descriptions. Only a successful program commits stored values. Permission changes and session reloads clear them.
 - Each call follows session permissions and approvals. Calls beyond the budget do not run and resolve to {isError:true, error:{code:"PTC_TOOL_CALL_LIMIT_EXCEEDED", message, toolCallId}}. Other tool failures throw an Error with toolName and message. Handle expected errors with try/catch. Respect denials. Stopping or timing out does not undo completed operations. Check effects before retrying.`;
@@ -41,54 +41,72 @@ const signatures: Record<string, string> = {
   find: '{matches, limited}',
   grep: '{matches, limited, skippedFiles?}',
   sandbox_command:
-    '{exitCode, output, output_truncated?, full_output_path?} (foreground only, omit background)',
+    '{exitCode, output, output_truncated?, full_output_path?} or a task ID if the schema allows background:true',
   web_search: '{query, provider, results}',
   web_fetch: '{title, text, nextOffset, truncated, document?, ...}',
   [TOOL_SEARCH_TOOL]: '{tools: [{name, server, description, parameters}], hint?}',
 };
 
+export function runCodeCatalog(tools: ToolDefinition[]) {
+  const children = tools.filter(
+    ({ name, exposure }) =>
+      !directOnly.has(name) && exposure !== 'deferred' && exposure !== 'model-only',
+  );
+  return [
+    'Current run_code tools. Use only these bindings inside run_code, even for one call. Each entry gives the JSON argument schema. Results are structured data, decoded JSON or plain text.',
+    ...children.map(
+      ({ name, description, parameters }) =>
+        `tools[${JSON.stringify(name)}](args)${Object.hasOwn(signatures, name) ? ' → ' + signatures[name] : ''} — ${description}\nArgument schema: ${JSON.stringify(parameters)}`,
+    ),
+    ...(children.some(({ name }) => name === 'read') && children.some(({ name }) => name === 'find')
+      ? [
+          'Example: const {matches, limited} = await tools.find({pattern:"*.md"}); const pages = await Promise.all(matches.slice(0,5).map(path => tools.read({path}))); store("docs", pages); return {titles: pages.map(p => p.output.split("\\n")[0]), limited};',
+        ]
+      : []),
+  ].join('\n');
+}
+
 type SavedValues = Map<string, { json: string; description: string }>;
 type Request = { requestId: number; name: string; args: string };
 type WorkerMessage = { calls: Request[] } | { text: string; isError: boolean; saved?: SavedValues };
 
-export function createRunCodeTool(session: string, disclosure: ToolDisclosure): ToolDefinition {
+export function createRunCodeTool(
+  session: string,
+  disclosure: ToolDisclosure,
+  loadScript?: (path: string, signal: AbortSignal) => Promise<string>,
+): ToolDefinition {
   let saved: SavedValues = new Map();
   return {
     name: 'run_code',
     label: 'Run code',
-    description,
+    description: [
+      description,
+      runCodePrompt,
+      loadScript &&
+        'Provide exactly one of code or path. A saved script runs its default export with args (default null) and the tools and permissions available now.',
+    ]
+      .filter(Boolean)
+      .join('\n'),
     exposure: 'model-only',
     executionMode: 'sequential',
-    prepareLoadout({ callable }) {
-      const names = bindings(callable);
-      return {
-        descriptions: {
-          run_code: [
-            description,
-            'Use await tools.NAME(args) for available tools except ' +
-              [...directOnly].join(', ') +
-              '. No arguments needed for tools with no required parameters. Results are structured data, decoded JSON or plain text (including saved paths).',
-            ...names
-              .filter((name) => Object.hasOwn(signatures, name))
-              .map((name) => `tools.${name}(args) → ${signatures[name]}`),
-            ...(names.includes(TOOL_SEARCH_TOOL)
-              ? [
-                  `On-demand connector tools are not in Object.keys(tools). Load them with tools.${TOOL_SEARCH_TOOL}({query}), then call tools.NAME.`,
-                ]
-              : []),
-            ...(names.includes('read') && names.includes('find')
-              ? [
-                  'Example: const {matches, limited} = await tools.find({pattern:"*.md"}); const pages = await Promise.all(matches.slice(0,5).map(path => tools.read({path}))); store("docs", pages); return {titles: pages.map(p => p.output.split("\\n")[0]), limited};',
-                ]
-              : []),
-          ].join('\n'),
-        },
-      };
-    },
+    prepareLoadout: ({ registered }) => ({ hiddenDeclarations: bindings(registered) }),
     parameters: {
       type: 'object',
       properties: {
         code: { type: 'string', minLength: 1, maxLength: 32_768 },
+        ...(loadScript && {
+          path: {
+            type: 'string',
+            minLength: 1,
+            description: 'Saved script path returned by save_run_code_script.',
+          },
+          args: {
+            anyOf: ['object', 'array', 'string', 'number', 'boolean', 'null'].map((type) => ({
+              type,
+            })),
+            description: 'JSON argument for the saved script.',
+          },
+        }),
         description: {
           type: 'string',
           maxLength: 160,
@@ -102,15 +120,24 @@ export function createRunCodeTool(session: string, disclosure: ToolDisclosure): 
             'Whole program in seconds including tool calls but excluding approvals. Default 120, maximum 600.',
         },
       },
-      required: ['code'],
+      required: loadScript ? [] : ['code'],
     } as ToolDefinition['parameters'],
     async execute(
       id,
-      { code, timeout }: { code: string; timeout?: number },
+      {
+        code,
+        path,
+        args,
+        timeout,
+      }: { code?: string; path?: string; args?: unknown; timeout?: number },
       signal,
       onUpdate,
       context,
     ) {
+      if (path !== undefined && !loadScript) throw new Error('Script execution is disabled.');
+      if (Boolean(code?.trim()) === Boolean(path?.trim()))
+        throw new Error('Provide exactly one of code or path.');
+      if (args !== undefined && !path) throw new Error('Use args only with a saved script path.');
       const seconds = clampTimeout(timeout, defaultSeconds, 600);
       const maxCalls = Math.min(
         maxRecordedCalls,
@@ -118,12 +145,17 @@ export function createRunCodeTool(session: string, disclosure: ToolDisclosure): 
       );
       using limit = deadline(signal, seconds * 1000, 'RUN_CODE_TIMEOUT');
       limit.signal.throwIfAborted();
+      const script =
+        path && loadScript
+          ? { source: await loadScript(path, limit.signal), args: JSON.stringify(args ?? null) }
+          : undefined;
+      limit.signal.throwIfAborted();
       const deferred = new Set(disclosure.deferred.map(({ name }) => name));
       const callable = bindings(context.tools);
       const names = callable.filter((name) => !deferred.has(name) || disclosure.loaded.has(name));
       const unloaded = callable.filter((name) => !names.includes(name));
       const worker = new Worker(hostPorts().paths.quickjsWorker(), {
-        workerData: { code, names, unloaded, maxCalls, saved },
+        workerData: { code, script, names, unloaded, maxCalls, saved },
       });
       const stop = new AbortController();
       const cancellation = AbortSignal.any([limit.signal, stop.signal]);
@@ -154,8 +186,6 @@ export function createRunCodeTool(session: string, disclosure: ToolDisclosure): 
         }
         if (!args || typeof args !== 'object' || Array.isArray(args))
           throw new Error('Expected a tool argument object.');
-        if (name === 'sandbox_command' && args.background)
-          throw new Error('Use a direct command for background work.');
         const index = calls.length;
         const bytes = Buffer.byteLength(json);
         calls.push({
@@ -177,7 +207,9 @@ export function createRunCodeTool(session: string, disclosure: ToolDisclosure): 
           (name === 'read' || !text) &&
           result.content.some((block) => block.type === 'image');
         const failed = isError || requiresDirect;
-        const output = requiresDirect ? 'Use the tool directly for images.' : text;
+        const output = requiresDirect
+          ? 'Image content cannot be processed as text in run_code.'
+          : text;
         const value =
           !failed && result.structuredContent !== undefined
             ? JSON.stringify(result.structuredContent)

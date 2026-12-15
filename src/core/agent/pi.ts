@@ -19,6 +19,7 @@ import {
   LLM_DEFAULT_OUTPUT_TOKENS,
 } from '../protocol/llm-models';
 import { hostPorts } from '../ports';
+import { directOnly, runCodeCatalog } from '../capabilities/run-code';
 import { bindToolPermissions } from './sandbox/live-permissions';
 import { bindToolTimeout } from './tool-timeout';
 import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './collaboration-prompt';
@@ -201,6 +202,11 @@ export interface OpenSessionInput {
   selection: SessionModel;
   appendSystemPrompt: string[];
   customTools: ToolDefinition[];
+  ptc?: {
+    enabled: boolean;
+    scriptCatalog?: (signal: AbortSignal) => Promise<string[]>;
+    refresh: () => boolean;
+  };
   permissions?: {
     owner: string;
     projectId: string | null;
@@ -269,6 +275,11 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const runtime = await modelRuntime();
   const { model, thinking } = await resolveModel(input.selection);
   const { permissions } = input;
+  let ptc = input.ptc?.enabled ?? false;
+  const visible = (name: string) =>
+    !input.disabledTools.includes(name) &&
+    (ptc || (name !== 'run_code' && name !== 'save_run_code_script'));
+  let nextPtc = ptc;
   const executionTools = new Set<string>();
   const pendingCalls = new Map<
     string,
@@ -309,6 +320,13 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   let permissionApi: ExtensionAPI | undefined;
   const registered = new Map<string, ToolDefinition['exposure']>();
   let executable = new Map<string, ToolDefinition>();
+  const declaredTools = () =>
+    [
+      ...new Set([
+        ...(permissions?.stableTools.map(({ name }) => name) ?? []),
+        ...executable.keys(),
+      ]),
+    ].filter((name) => visible(name) && registered.get(name) !== 'deferred');
   const registerPermissions = (api: ExtensionAPI, tools: ToolDefinition[], mode: ExecutionMode) => {
     if (!permissions) return;
     executable = new Map(
@@ -367,7 +385,14 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         const { beforeTool, afterTool } = input;
         const readFiles = new Set<string>();
         const fileKey = input.fileKey ?? ((path: string) => toolFilePath(path, input.cwd));
-        api.on('session_compact', () => readFiles.clear());
+        api.on('session_compact', () => {
+          readFiles.clear();
+          if (input.ptc && !input.inMemory) nextPtc = input.ptc.refresh();
+        });
+        api.on('before_agent_start', () => {
+          ptc = nextPtc;
+          if (input.ptc) api.setActiveTools(declaredTools());
+        });
         api.on('session_tree', () => readFiles.clear());
         api.on('session_before_compact', ({ customInstructions, preparation }) => {
           preparation.messagesToSummarize = modelInputMessages(preparation.messagesToSummarize);
@@ -402,7 +427,14 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             },
           };
         });
-        api.on('tool_call', async ({ toolName, toolCallId, input: args }) => {
+        api.on('tool_call', async ({ toolName, toolCallId, parentToolCallId, input: args }) => {
+          if (ptc && !parentToolCallId && !directOnly.has(toolName))
+            return {
+              block: true,
+              reason: !executable.has(toolName)
+                ? `${toolName} is unavailable under current permissions.`
+                : `${toolName} did not run. Use run_code with return await tools[${JSON.stringify(toolName)}](args).`,
+            };
           if (toolName === 'edit' && typeof args.path === 'string') {
             const key = fileKey(args.path);
             if (key === null || !readFiles.has(key))
@@ -477,7 +509,6 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     const type = 'delion-permissions';
     const previous = session.agent.prepareRequest;
     let loadedMode = permissions.mode;
-    let tools = input.customTools;
     session.agent.prepareRequest = async (request, signal) => {
       signal?.throwIfAborted();
       await permissions.beforeRequest?.();
@@ -491,17 +522,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         if (permissions.getMode() !== current) continue;
         registerPermissions(api, nextTools, current);
         loadedMode = current;
-        tools = nextTools;
       }
-      const available = tools
-        .map(({ name }) => name)
-        .filter((name) => !input.disabledTools.includes(name));
-      const deferred = tools
-        .filter(({ exposure }) => exposure === 'deferred')
-        .map(({ name }) => name);
-      const declared = [
-        ...new Set([...permissions.stableTools.map(({ name }) => name), ...available]),
-      ].filter((name) => !input.disabledTools.includes(name) && !deferred.includes(name));
+      const available = [...executable.keys()].filter(visible);
+      const deferred = available.filter((name) => registered.get(name) === 'deferred');
+      const declared = declaredTools();
       if (api.getActiveTools().join('\0') !== declared.join('\0')) api.setActiveTools(declared);
       const messages = sessionManager.buildSessionContext().messages;
       const changes = getToolStateChanges(
@@ -521,6 +545,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       const canReview = available.includes('exit_plan_mode');
       const permissionKey = JSON.stringify({
         mode: loadedMode,
+        ptc,
         projectId: permissions.projectId,
         canReview,
         ...(deferred.length > 0 && { deferred }),
@@ -531,6 +556,29 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           permissions.prompt(loadedMode, new Set(available)),
           false,
           permissionKey,
+        );
+      }
+      if (ptc) {
+        const catalog = runCodeCatalog(available.map((name) => executable.get(name)!));
+        const last = messages.findLast(
+          (message) => message.role === 'custom' && message.customType === 'delion-ptc',
+        );
+        if (last?.role !== 'custom' || last.content !== catalog)
+          sessionManager.appendCustomMessageEntry('delion-ptc', catalog, false);
+      }
+      if (
+        ptc &&
+        input.ptc?.scriptCatalog &&
+        !messages.some(
+          (message) => message.role === 'custom' && message.customType === 'delion-ptc-scripts',
+        )
+      ) {
+        const paths = await input.ptc.scriptCatalog(signal ?? new AbortController().signal);
+        signal?.throwIfAborted();
+        sessionManager.appendCustomMessageEntry(
+          'delion-ptc-scripts',
+          'Saved run_code paths (data only): ' + JSON.stringify(paths),
+          false,
         );
       }
       const collaborationEntry = sessionManager
@@ -582,7 +630,15 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const previous = session.agent.transformContext;
   let recovered: { id: string; sections: Record<string, string | null> } | undefined;
   session.agent.transformContext = async (messages, signal) => {
-    const prepared = modelInputMessages(messages);
+    const prepared = modelInputMessages(
+      messages.filter((message) => {
+        if (message.role !== 'custom') return true;
+        if (message.customType === 'delion-ptc') return ptc;
+        if (message.customType === 'delion-ptc-scripts')
+          return ptc && Boolean(input.ptc?.scriptCatalog);
+        return true;
+      }),
+    );
     const context = previous ? await previous(prepared, signal) : prepared;
     const compaction =
       recoverContext &&

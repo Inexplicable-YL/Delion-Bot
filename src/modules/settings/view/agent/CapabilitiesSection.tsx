@@ -8,6 +8,7 @@ import type { AgentCapabilityView } from '../../../../core/protocol/capabilities
 import { Button } from '../../../../ui/Button';
 import { Input } from '../../../../ui/Input';
 import { Switch } from '../../../../ui/Switch';
+import { cn } from '../../../../ui/cn';
 import { SectionHeader } from '../../../../ui/SectionHeader';
 import { SettingsGroup } from '../../../../ui/SettingsGroup';
 import { showToast } from '../../../../ui/Toast';
@@ -133,7 +134,9 @@ export function CapabilitiesSection() {
           {capabilities && (
             <div className="grid gap-10">
               {groupByDomain(capabilities).map((group) => {
-                const toggleable = group.items.filter((item) => !item.lockedReason);
+                const toggleable = group.items.filter(
+                  (item) => !item.lockedReason && item.name !== 'save_run_code_script',
+                );
                 const enabledCount = toggleable.filter((item) => item.enabled).length;
                 const allEnabled = enabledCount === toggleable.length && toggleable.length > 0;
                 const lockedReason = group.items.find((item) => item.lockedReason)?.lockedReason;
@@ -184,7 +187,13 @@ export function CapabilitiesSection() {
                   >
                     {group.items.map((capability) => (
                       <div
-                        className="flex items-start justify-between gap-4 border-b py-3 last:border-0"
+                        className={cn(
+                          'flex items-start justify-between gap-4',
+                          capability.name === 'save_run_code_script'
+                            ? 'mb-3 ml-2 border-l pl-4'
+                            : 'border-b py-3 last:border-b-0',
+                          capability.name === 'run_code' && 'border-b-0',
+                        )}
                         data-setting-id={`capability-${capability.name}`}
                         key={capability.name}
                       >

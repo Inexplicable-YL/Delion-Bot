@@ -3,7 +3,7 @@ import type { AgentCapabilityView } from '../protocol/capabilities';
 import { hostPorts } from '../ports';
 
 const KEY = 'tools-disabled';
-const DEFAULT_DISABLED = ['web_search'];
+const DEFAULT_DISABLED = ['web_search', 'save_run_code_script'];
 
 const tools: Omit<AgentCapabilityView, 'enabled'>[] = [
   {
@@ -37,7 +37,14 @@ const tools: Omit<AgentCapabilityView, 'enabled'>[] = [
   {
     name: 'run_code',
     label: '程序化工具调用',
-    description: '在 QuickJS 中组合文件、命令、联网和连接器等工具，只返回筛选结果',
+    description: '在 QuickJS 中组合普通工具。新会话或下次上下文压缩后生效',
+    domain: 'core',
+    domainLabel: '基础',
+  },
+  {
+    name: 'save_run_code_script',
+    label: '保存与复用程序脚本',
+    description: '保存项目或个人脚本，按当前会话权限运行',
     domain: 'core',
     domainLabel: '基础',
   },
@@ -115,11 +122,15 @@ function writeDisabledTools(names: Set<string>) {
 
 export function listBuiltinCapabilities(): AgentCapabilityView[] {
   const disabled = readDisabledTools();
-  return tools.map((tool) => ({ ...tool, enabled: !disabled.has(tool.name) }));
+  return tools
+    .filter((tool) => tool.name !== 'save_run_code_script' || !disabled.has('run_code'))
+    .map((tool) => ({ ...tool, enabled: !disabled.has(tool.name) }));
 }
 
 export function setBuiltinCapabilities(names: string[], enabled: boolean): AgentCapabilityView[] {
   const disabled = readDisabledTools();
+  if (disabled.has('run_code') && names.includes('save_run_code_script'))
+    throw new Error('请先开启程序化工具调用');
   for (const name of names) {
     const tool = tools.find((item) => item.name === name);
     if (!tool) throw new Error(`能力不存在：${name}`);
@@ -132,5 +143,7 @@ export function setBuiltinCapabilities(names: string[], enabled: boolean): Agent
 }
 
 export function domainTools(domain: string): string[] {
-  return tools.filter((tool) => tool.domain === domain).map((tool) => tool.name);
+  return tools
+    .filter((tool) => tool.domain === domain && tool.name !== 'save_run_code_script')
+    .map((tool) => tool.name);
 }

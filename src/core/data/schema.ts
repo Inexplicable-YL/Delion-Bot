@@ -77,6 +77,10 @@ export const coreSchema: Schema = {
     agentTaskHistory,
   ],
   migrations: {
+    '20261215-ptc-scripts-opt-in': (db) => {
+      db.exec(`UPDATE workspace_settings SET value=json_insert(value,'$[#]','save_run_code_script')
+        WHERE key='tools-disabled'`);
+    },
     '20261208-agent-turns': (db) => {
       db.exec(agentTurns);
     },

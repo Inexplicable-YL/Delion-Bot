@@ -13,7 +13,8 @@ import { effectiveDisabledSkills, listGlobalSkills } from '../capabilities/skill
 import { loadPi, type OpenSessionInput } from './pi';
 import { mcpToolDefinitions } from '../capabilities/mcp';
 import { readDisabledTools } from '../capabilities/tools';
-import { createRunCodeTool, runCodePrompt } from '../capabilities/run-code';
+import { runCodeScripts } from '../capabilities/run-code-scripts';
+import { createRunCodeTool } from '../capabilities/run-code';
 import {
   createToolDisclosure,
   discloseConnectorTools,
@@ -43,7 +44,14 @@ import {
 import { sandboxCommandTool } from './sandbox/local-command';
 import { scopedProjectSkills, scopedSkillTool } from './sandbox/skill-tool';
 import { CommandOutput } from './sandbox/command-output';
-import { readPermissionMode, row, sessionShell, sessionPreferences } from './session/store';
+import {
+  readPermissionMode,
+  row,
+  sessionShell,
+  sessionPreferences,
+  sessionUsesPtc,
+  setSessionPtc,
+} from './session/store';
 import type { TaskParent } from './tasks';
 import { recoverProjectContext } from './session/recovery';
 import type { TimedToolDefinition } from './tool-timeout';
@@ -161,13 +169,17 @@ export function agentEnvironment() {
         : [];
       const skillPrompt = pi.formatSkillsForPrompt(advertisedSkills, 'indirect').trim();
       const { fileKey } = scopedFileTools(meta, pi, mode, instructions?.check);
+      const scripts = disabled.has('save_run_code_script')
+        ? undefined
+        : runCodeScripts(owner.id, project, instructions?.check);
       const builtinTools = (current: ExecutionMode) => {
         const { tools: fileTools } = scopedFileTools(meta, pi, current, instructions?.check);
         const command = sandboxCommandTool(meta, current, taskParent);
         return [
           ...fileTools,
           ...(command ? [command] : []),
-          createRunCodeTool(owner.id, disclosure),
+          createRunCodeTool(owner.id, disclosure, scripts?.load),
+          ...(scripts && current !== 'plan' ? [scripts.saveTool(current)] : []),
           scopedSkillTool(project, skills, current === 'full' ? mirroredSkills : undefined),
           ...sessionCapabilities(meta, owner.id, current, instructions?.check),
         ];
@@ -202,7 +214,6 @@ export function agentEnvironment() {
         personalContext,
         appendSystemPrompt: [
           agentPrompt(meta.parent_id !== null),
-          disabled.has('run_code') ? '' : runCodePrompt,
           projectId === null
             ? `## Chat workspace
 - Working directory: ${directories[0]?.host}
@@ -223,6 +234,11 @@ ${
           asks,
           instruction ? `## Additional user instructions\n${instruction}` : '',
         ].filter(Boolean),
+        ptc: {
+          enabled: sessionUsesPtc(sessionId),
+          scriptCatalog: scripts?.catalog,
+          refresh: () => setSessionPtc(sessionId),
+        },
         permissions: {
           owner: owner.id,
           projectId,
@@ -301,7 +317,7 @@ ${content}
         skillPaths: [],
         globalSkillDirs: [],
         disabledSkills: new Set(),
-        disabledTools: [...disabled],
+        disabledTools: [...disabled].filter((name) => name !== 'run_code'),
         customTools,
       };
     },
