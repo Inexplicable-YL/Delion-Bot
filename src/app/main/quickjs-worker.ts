@@ -8,10 +8,11 @@ import {
 
 const port = parentPort!;
 
-const { code, script, names, maxCalls, saved } = workerData as {
+const { code, script, names, unloaded, maxCalls, saved } = workerData as {
   code?: string;
   script?: { source: string; args: string };
   names: string[];
+  unloaded: string[];
   maxCalls: number;
   saved: Map<string, { json: string; description: string }>;
 };
@@ -108,18 +109,18 @@ async function run() {
           const json = get(key);
           return json === undefined ? undefined : JSON.parse(json);
         };
-        const tools = Object.fromEntries(${JSON.stringify(names)}.map(name => [name,
-          async (args = {}) => {
-            try {
-              const result = await invoke(name, JSON.stringify(args));
-              try { return JSON.parse(result); } catch { return result; }
-            } catch (error) {
-              error.toolName = name;
-              error.message = name + ": " + error.message;
-              throw error;
-            }
+        const bind = name => async (args = {}) => {
+          try {
+            const result = await invoke(name, JSON.stringify(args));
+            try { return JSON.parse(result); } catch { return result; }
+          } catch (error) {
+            error.toolName = name;
+            error.message = name + ": " + error.message;
+            throw error;
           }
-        ]));
+        };
+        const tools = Object.fromEntries(${JSON.stringify(names)}.map(name => [name, bind(name)]));
+        for (const name of ${JSON.stringify(unloaded)}) Object.defineProperty(tools, name, { value: bind(name) });
         ${
           script
             ? `

@@ -19,6 +19,7 @@ import {
   questionPolicyPrompt,
   type QuestionPolicy,
 } from '../../capabilities/ask-user';
+import { MCP_INVOKE_TOOL, TOOL_SEARCH_TOOL } from '../../capabilities/tool-search';
 import { planReview } from '../plan-mode';
 import { emit, hostPorts } from '../../ports';
 import * as changes from '../changes';
@@ -63,6 +64,7 @@ import {
   thinkingTimes,
   toolOutput,
   usageOf,
+  visibleToolCall,
   withoutToolImages,
   COMPACTION_DETAILS,
   TASK_NOTICE,
@@ -205,7 +207,7 @@ async function openLive(id: string): Promise<Live> {
       if (chatOwner && foreignChatPath(JSON.stringify(call.input), chatOwner))
         return 'This path belongs to another chat session. Use the directories listed for this chat.';
       await live.get(id)?.run?.captured;
-      if (call.toolName === 'run_code') return;
+      if ([MCP_INVOKE_TOOL, TOOL_SEARCH_TOOL, 'run_code'].includes(call.toolName)) return;
       const actor = (chatOwner || projectOwner) && chatActor(id);
       if (actor && chatOwner) await chatFiles.beginChatTool(chatOwner, actor, call);
       if (actor && projectOwner)
@@ -325,17 +327,14 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
   const steps = liveSteps.get(id) ?? new Map<string, AgentToolResult>();
   liveSteps.set(id, steps);
   switch (event.type) {
-    case 'tool_execution_start':
-      steps.set(event.toolCallId, {
-        id: event.toolCallId,
-        name: event.toolName,
-        input: event.args,
-        startedAt: Date.now(),
-      });
-      if (entry.run) entry.run.tool = event.toolName;
-      runEvent(id, 'running', event.toolName);
+    case 'tool_execution_start': {
+      const call = visibleToolCall(event.toolName, event.args);
+      steps.set(event.toolCallId, { id: event.toolCallId, ...call, startedAt: Date.now() });
+      if (entry.run) entry.run.tool = call.name;
+      runEvent(id, 'running', call.name);
       publish(id);
       break;
+    }
     case 'tool_execution_update': {
       const step = steps.get(event.toolCallId);
       if (step) step.output = toolOutput(event.partialResult ?? {});

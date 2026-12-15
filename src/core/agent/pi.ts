@@ -318,7 +318,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     };
   };
   let permissionApi: ExtensionAPI | undefined;
-  const registered = new Set<string>();
+  const registered = new Map<string, ToolDefinition['exposure']>();
   let executable = new Map<string, ToolDefinition>();
   const declaredTools = () =>
     [
@@ -326,7 +326,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         ...(permissions?.stableTools.map(({ name }) => name) ?? []),
         ...executable.keys(),
       ]),
-    ].filter(visible);
+    ].filter((name) => visible(name) && registered.get(name) !== 'deferred');
   const registerPermissions = (api: ExtensionAPI, tools: ToolDefinition[], mode: ExecutionMode) => {
     if (!permissions) return;
     executable = new Map(
@@ -336,8 +336,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       ]),
     );
     for (const tool of [...permissions.stableTools, ...tools]) {
-      if (registered.has(tool.name)) continue;
-      registered.add(tool.name);
+      if (registered.has(tool.name) && registered.get(tool.name) === tool.exposure) continue;
+      registered.set(tool.name, tool.exposure);
       api.registerTool({
         ...tool,
         parameters: bindToolTimeout(tool).parameters,
@@ -524,6 +524,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         loadedMode = current;
       }
       const available = [...executable.keys()].filter(visible);
+      const deferred = available.filter((name) => registered.get(name) === 'deferred');
       const declared = declaredTools();
       if (api.getActiveTools().join('\0') !== declared.join('\0')) api.setActiveTools(declared);
       const messages = sessionManager.buildSessionContext().messages;
@@ -547,6 +548,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         ptc,
         projectId: permissions.projectId,
         canReview,
+        ...(deferred.length > 0 && { deferred }),
       });
       if (!latest || latest.role !== 'custom' || latest.details !== permissionKey) {
         sessionManager.appendCustomMessageEntry(

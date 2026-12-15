@@ -28,6 +28,7 @@ import { modelChoice, piLoaded, requirePiSync, row, sessionCwd, type ModelChoice
 import { splitMeta } from './message-input';
 import { GOAL_ROUND, restoredGoal } from './goal';
 import { chatInputLabel } from '../../protocol/chat-input';
+import { MCP_INVOKE_TOOL } from '../../capabilities/tool-search';
 export { encodeMeta, splitMeta } from './message-input';
 
 type ChatMessage = WorkspaceChat['messages'][number];
@@ -91,6 +92,13 @@ export const queuedTexts = (steering: readonly string[]) =>
     return chatInputLabel(text, meta.tokens);
   });
 
+export function visibleToolCall(name: string, input: unknown) {
+  const call = input as { tool_name?: unknown; arguments?: unknown } | undefined;
+  return name === MCP_INVOKE_TOOL && typeof call?.tool_name === 'string'
+    ? { name: call.tool_name, input: call.arguments ?? {} }
+    : { name, input };
+}
+
 export function toolOutput(result: {
   content?: (TextContent | ImageContent)[];
   details?: unknown;
@@ -148,8 +156,7 @@ export function projectMessages(
           const step: AgentToolResult = {
             ...(pending?.get(block.id) ?? {
               id: block.id,
-              name: block.name,
-              input: block.arguments,
+              ...visibleToolCall(block.name, block.arguments),
             }),
           };
           steps.set(block.id, step);
@@ -176,15 +183,16 @@ export function projectMessages(
       if (step) {
         step.output = {
           ...toolOutput(message),
-          ...(message.nestedCalls && {
-            details: {
-              ...message.nestedCalls,
-              ...(message.toolName === 'run_code' && {
-                previews: (message.details as { previews?: Record<string, string> } | undefined)
-                  ?.previews,
-              }),
-            },
-          }),
+          ...(message.nestedCalls &&
+            message.toolName !== MCP_INVOKE_TOOL && {
+              details: {
+                ...message.nestedCalls,
+                ...(message.toolName === 'run_code' && {
+                  previews: (message.details as { previews?: Record<string, string> } | undefined)
+                    ?.previews,
+                }),
+              },
+            }),
           ...(message.isError ? { isError: true } : {}),
         };
         step.finishedAt = message.timestamp;
