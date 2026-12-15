@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactNode, type RefCallback } from 'react';
 import type { ViewDefinition } from '../../../app/module';
 import { AboutSection } from './AboutSection';
 import { AppearanceSection } from './AppearanceSection';
@@ -27,6 +27,30 @@ type SettingsViewProps = {
   zoom: ZoomPreference;
 };
 
+function locateSetting(node: HTMLDivElement, id: string) {
+  let highlighted: Element | undefined;
+  const find = () => {
+    let row = node.querySelector(`[data-setting-id="${id}"]`);
+    if (!row && (id === 'retryDelay' || id === 'retryAfterLimit'))
+      row = node.querySelector('[data-setting-id="retries"]');
+    if (!row && id === 'capability-subagent-limit')
+      row = node.querySelector('[data-setting-id="capability-task"]:has([aria-checked="false"])');
+    if (!row) return false;
+    highlighted = row.matches('section') ? row.firstElementChild! : row;
+    highlighted.scrollIntoView({ block: 'center' });
+    highlighted.setAttribute('data-setting-highlight', '');
+    return true;
+  };
+  const observer = new MutationObserver(() => {
+    if (find()) observer.disconnect();
+  });
+  if (!find()) observer.observe(node, { childList: true, subtree: true });
+  return () => {
+    observer.disconnect();
+    highlighted?.removeAttribute('data-setting-highlight');
+  };
+}
+
 export function SettingsView({
   section,
   onSectionChange,
@@ -40,29 +64,22 @@ export function SettingsView({
   theme,
   zoom,
 }: SettingsViewProps) {
-  const [target, setTarget] = useState<{ section: SettingsSectionId; keyword: string }>();
-  const locate = (node: HTMLDivElement | null) => {
-    if (!node || !target?.keyword || target.section !== section) return;
-    const find = () => {
-      const heading = Array.from(node.querySelectorAll('h2,h3')).find((item) =>
-        item.textContent?.toLowerCase().includes(target.keyword),
-      );
-      if (!heading) return false;
-      heading.scrollIntoView({ block: 'center' });
-      return true;
-    };
-    if (find()) return;
-    const observer = new MutationObserver(() => {
-      if (find()) observer.disconnect();
-    });
-    observer.observe(node, { childList: true, subtree: true });
-    return () => observer.disconnect();
-  };
+  const [target, setTarget] = useState<{
+    section: SettingsSectionId;
+    id: string;
+    locate: RefCallback<HTMLDivElement>;
+  }>();
+  const selected = target?.section === section ? target : undefined;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-app-gap bg-page md:flex-row">
       <SettingsNav
-        onSectionChange={(section, query) => {
-          setTarget({ section, keyword: query.trim().toLowerCase() });
+        selectedSetting={selected?.id}
+        onSectionChange={(section, id) => {
+          setTarget(
+            id
+              ? { section, id, locate: (node) => (node ? locateSetting(node, id) : undefined) }
+              : undefined,
+          );
           onSectionChange(section);
         }}
         value={section}
@@ -76,7 +93,7 @@ export function SettingsView({
           />
         )}
         <div
-          ref={locate}
+          ref={selected?.locate}
           key={section}
           className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-width:none]"
         >

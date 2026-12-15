@@ -660,17 +660,23 @@ svg[viewBox='0 0 24 24'][data-slot='icon']:is(.size-5, .size-6),
   }
 }
 
-@media (pointer: coarse) {
-  .touch-switch {
-    position: relative;
-  }
+[data-setting-highlight] {
+  position: relative;
+  isolation: isolate;
+}
 
-  .touch-switch::before {
-    position: absolute;
-    inset: 50% auto auto 50%;
-    width: var(--spacing-control-lg);
-    height: var(--spacing-control-lg);
-    content: '';
-    transform: translate(-50%, -50%);
-  }
+[data-setting-highlight]::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(-1 * var(--spacing-app-inset));
+  border-radius: var(--radius-card);
+  background: var(--line-strong);
+  animation: fade-out var(--transition-duration-slow) ease-out
+    calc(3 * var(--transition-duration-slower)) both;
+}
+
+section[data-setting-id] > [data-setting-highlight]::after {
+  inset-block: calc(-1 * var(--spacing-app-inset));
 }

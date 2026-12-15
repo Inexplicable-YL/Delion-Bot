@@ -150,7 +150,7 @@ export function ShortcutsSection() {
             .join('；')}
         </p>
       )}
-      <SettingsGroup title="会话运行中">
+      <SettingsGroup title="会话运行中" settingId="shortcut-send">
         {(['Enter', 'Ctrl+Enter'] as const).map((key) => (
           <SettingRow
             key={key}

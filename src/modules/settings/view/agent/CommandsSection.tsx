@@ -36,12 +36,14 @@ const textAreaStyle =
   'min-h-28 w-full resize-none rounded-control bg-field px-4 py-3 text-ui-body text-ink shadow-hairline outline-none transition-[background-color,box-shadow] duration-base placeholder:text-ink-2 hover:shadow-hairline-strong focus:bg-surface focus:shadow-focus disabled:opacity-50';
 
 function SavedText({
+  settingId,
   title,
   description,
   placeholder,
   value,
   onSave,
 }: {
+  settingId: string;
   title: string;
   description: string;
   placeholder: string;
@@ -60,7 +62,7 @@ function SavedText({
       showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) }),
   });
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-2" data-setting-id={settingId}>
       <SettingsGroupLabel
         title={title}
         description={description}
@@ -147,8 +149,9 @@ export function CommandsSection() {
         <p className="text-ui-body text-ink-2">指令配置仅在桌面端可用。</p>
       ) : (
         <>
-          <div data-setting-id="instruction">
+          <div>
             <SavedText
+              settingId="instruction"
               title="自定义指令"
               description="随每次对话发送给模型，留空则不发送。"
               placeholder="例如，回答先给结论再给依据，涉及日期时使用北京时间。"
@@ -165,6 +168,7 @@ export function CommandsSection() {
             )}
           </div>
           <SavedText
+            settingId="about-you"
             title="关于你"
             description="作为背景信息随对话发送给模型，独立于下方的记忆开关。"
             placeholder="告诉 Agent 你的背景和长期偏好…"
@@ -285,6 +289,7 @@ export function CommandsSection() {
               }
               description="输入 / 名称手动触发，仅该轮生效。"
               title="快捷指令"
+              settingId="quick-commands"
             >
               {commands?.length === 0 && (
                 <p className="py-3.5 text-ui-body text-ink-2">

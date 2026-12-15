@@ -18,6 +18,7 @@ const { api, bridge, invoke } = vi.hoisted(() => {
 });
 import { LlmSection } from '../../../../src/modules/settings/view/agent/LlmSection';
 import { GeneralSection } from '../../../../src/modules/settings/view/GeneralSection';
+import { SettingsNav } from '../../../../src/modules/settings/view/SettingsNav';
 import { dismissToast, toasts } from '../../../../src/ui/Toast';
 
 let container: HTMLDivElement;
@@ -104,6 +105,21 @@ async function fill(input: HTMLInputElement, value: string) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
+
+it('设置搜索能从同一分区分别定位 PTC 总开关和脚本子项', async () => {
+  const navigate = vi.fn();
+  await act(async () => root.render(<SettingsNav value="general" onSectionChange={navigate} />));
+  const search = container.querySelector<HTMLInputElement>('[role="searchbox"]')!;
+  await fill(search, ' pTc ');
+  await act(async () => container.querySelector<HTMLButtonElement>('nav button')!.click());
+  expect(navigate).toHaveBeenLastCalledWith('capabilities', 'capabilities-ptc');
+
+  await fill(search, '脚本');
+  await act(async () => {
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+  expect(navigate).toHaveBeenLastCalledWith('capabilities', 'capability-save_run_code_script');
+});
 
 it('discards model detection results after the API address changes', async () => {
   const provider: LlmProviderView = {

@@ -80,7 +80,7 @@ export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
     <div className="grid gap-10">
       <SectionHeader title="通用" />
       <div className="grid gap-2">
-        <SettingsGroup title="应用">
+        <SettingsGroup title="应用" settingId="desktop">
           {preference('tray', '显示在菜单栏或系统托盘', '关闭后，点击窗口关闭按钮会最小化应用。')}
           <SettingRow
             settingId="open-at-login"

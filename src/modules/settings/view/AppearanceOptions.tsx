@@ -256,7 +256,11 @@ export function AppearanceOptions({
     const choices = token.match(/#[0-9a-f]{6}/gi);
     const value = data[key] ?? choices?.[dark ? 1 : 0] ?? choices?.[0];
     return (
-      <SettingRow settingId={key} title={title} description={description}>
+      <SettingRow
+        settingId={key === 'lightInk' || key === 'darkInk' ? 'foreground' : 'background'}
+        title={title}
+        description={description}
+      >
         <div className="flex items-center gap-3">
           <Button
             variant="ghost"

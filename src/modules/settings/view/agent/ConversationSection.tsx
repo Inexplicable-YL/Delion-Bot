@@ -352,7 +352,7 @@ export function ConversationSection({
           '使用模型概括首条消息。关闭后直接使用消息开头，节省一次请求。',
         )}
       </SettingsGroup>
-      <SettingsGroup title="偏好设置">
+      <SettingsGroup title="偏好设置" settingId="preferences">
         <SettingRow
           title="发送快捷键"
           settingId="send-key"
@@ -443,6 +443,7 @@ export function ConversationSection({
       </SettingsGroup>
       <SettingsGroup
         title="提问设置"
+        settingId="questions"
         description="仅用于普通提问。计划确认和操作审批仍需单独处理。"
       >
         {questionRow('questionPolicy', '全局默认')}

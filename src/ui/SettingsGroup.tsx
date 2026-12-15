@@ -39,8 +39,8 @@ export function SettingsGroupLabel({
   title?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-      <div className="grid gap-1">
+    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 has-[[role=switch]]:flex-nowrap">
+      <div className="grid min-w-0 gap-1">
         <h2 className="text-ui-title-3 text-ink">{title ?? ''}</h2>
         {description && <p className="text-ui-callout text-ink-2">{description}</p>}
       </div>

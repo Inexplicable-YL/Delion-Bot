@@ -22,7 +22,7 @@ import { cn } from '../../../ui/cn';
 import { horizontalWheelRef } from '../../../ui/use-horizontal-wheel';
 import { SearchInput } from '../../../ui/SearchInput';
 import { IconButton } from '../../../ui/IconButton';
-import { settingsSectionsMatching } from '../search-index';
+import { settingsMatches } from '../search-index';
 
 export type { SettingsSectionId };
 
@@ -43,31 +43,50 @@ const sections: Array<{ id: SettingsSectionId; group: string; icon: OutlineIcon 
   { id: 'terms', group: '其他', icon: ScrollText },
 ];
 
-const sectionGroups = sections.reduce<Array<{ title: string; items: typeof sections }>>(
-  (groups, section) => {
-    const last = groups.at(-1);
-    if (last && last.title === section.group) last.items.push(section);
-    else groups.push({ title: section.group, items: [section] });
-    return groups;
-  },
-  [],
-);
+type NavItem = {
+  id: SettingsSectionId;
+  icon?: OutlineIcon;
+  settingId?: string;
+  label?: string;
+};
+
+type NavGroup = { title: string; icon?: OutlineIcon; items: NavItem[] };
+
+const navRow =
+  'flex min-h-row-compact min-w-0 touch:min-h-row-regular shrink-0 items-center gap-2.5 rounded-control px-3 text-left text-ui-body';
+
+const sectionGroups = sections.reduce<NavGroup[]>((groups, section) => {
+  const last = groups.at(-1);
+  if (last && last.title === section.group) last.items.push(section);
+  else groups.push({ title: section.group, items: [section] });
+  return groups;
+}, []);
 
 type SettingsNavProps = {
   value: SettingsSectionId;
-  onSectionChange: (section: SettingsSectionId, query: string) => void;
+  selectedSetting?: string;
+  onSectionChange: (section: SettingsSectionId, settingId?: string) => void;
 };
 
-export function SettingsNav({ value, onSectionChange }: SettingsNavProps) {
+export function SettingsNav({ value, selectedSetting, onSectionChange }: SettingsNavProps) {
   const [query, setQuery] = useState('');
   const search = useRef<HTMLInputElement>(null);
-  const matches = settingsSectionsMatching(query);
-  const groups = sectionGroups
-    .map(({ title, items }) => ({
-      title,
-      items: items.filter(({ id }) => matches.includes(id)),
-    }))
-    .filter(({ items }) => items.length);
+  const matches = query.trim() ? settingsMatches(query) : null;
+  const groups = matches
+    ? sections.flatMap<NavGroup>(({ id, icon }) => {
+        const items = matches.get(id);
+        if (!items) return [];
+        if (!items.length) return [{ title: '', items: [{ id, icon }] }];
+        return [
+          {
+            title: settingsSectionLabels[id],
+            icon,
+            items: items.map(([settingId, label]) => ({ id, settingId, label })),
+          },
+        ];
+      })
+    : sectionGroups;
+  const first = groups[0]?.items[0];
   return (
     <div className="settings-sidebar flex min-h-0 min-w-0 shrink-0 flex-col gap-2 rounded-panel glass-thick p-app-inset md:w-56 lg:w-sidebar">
       <div className="relative shrink-0 p-1">
@@ -84,8 +103,8 @@ export function SettingsNav({ value, onSectionChange }: SettingsNavProps) {
               event.stopPropagation();
               setQuery('');
             }
-            if (event.key === 'Enter' && !event.nativeEvent.isComposing && groups[0]?.items[0])
-              onSectionChange(groups[0].items[0].id, query);
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing && first)
+              onSectionChange(first.id, first.settingId);
           }}
         />
         {query && (
@@ -112,31 +131,49 @@ export function SettingsNav({ value, onSectionChange }: SettingsNavProps) {
             未找到相关设置
           </p>
         )}
-        {groups.map((group, index) => (
-          <div className="flex shrink-0 gap-1 md:grid md:gap-1" key={group.title}>
+        {groups.map(({ title, items, icon: GroupIcon }, index) => (
+          <div className="flex shrink-0 gap-1 md:grid md:min-w-0" key={title || items[0]!.id}>
             {index > 0 && (
               <span aria-hidden="true" className="mx-1 w-px shrink-0 bg-line md:hidden" />
             )}
-            <span className="hidden h-6 items-center px-3 text-ui-subhead text-ink-2 md:flex">
-              {group.title}
-            </span>
-            {group.items.map(({ id, icon: Icon }) => {
-              const active = value === id;
+            {title && (
+              <span
+                className={cn(
+                  'text-ink-2',
+                  GroupIcon ? navRow : 'hidden h-6 items-center px-3 text-ui-subhead md:flex',
+                )}
+              >
+                {GroupIcon && <GroupIcon className="size-5 shrink-0" />}
+                {title}
+              </span>
+            )}
+            {items.map(({ id, icon: Icon, settingId, label }) => {
+              const active = value === id && (!settingId || selectedSetting === settingId);
               return (
                 <button
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'flex min-h-row-compact touch:min-h-row-regular shrink-0 items-center gap-2.5 rounded-control px-3 text-ui-body transition-colors duration-fast focus-visible:shadow-focus',
+                    navRow,
+                    'transition-colors duration-fast focus-visible:shadow-focus',
+                    settingId && 'md:py-1',
                     active ? 'bg-selected text-ink' : 'text-ink-2 hover:bg-hover hover:text-ink',
                   )}
-                  key={id}
-                  onClick={() => onSectionChange(id, query)}
+                  key={settingId ?? id}
+                  onClick={() => onSectionChange(id, settingId)}
                   type="button"
                 >
-                  <Icon
-                    className={cn('size-5 shrink-0', active ? 'text-accent-ink' : 'text-ink-2')}
-                  />
-                  <span className="truncate">{settingsSectionLabels[id]}</span>
+                  {Icon ? (
+                    <Icon
+                      className={cn('size-5 shrink-0', active ? 'text-accent-ink' : 'text-ink-2')}
+                    />
+                  ) : (
+                    <span aria-hidden="true" className="hidden size-5 shrink-0 md:block" />
+                  )}
+                  <span
+                    className={settingId ? 'whitespace-nowrap md:whitespace-normal' : 'truncate'}
+                  >
+                    {label ?? settingsSectionLabels[id]}
+                  </span>
                 </button>
               );
             })}

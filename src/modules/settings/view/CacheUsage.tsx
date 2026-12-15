@@ -121,7 +121,7 @@ export function CacheUsage() {
           <p className="py-2 text-ui-callout text-danger">{errorMessage(size.error)}</p>
         )}
       </SettingsGroup>
-      <SettingsGroup title="存储详情" settingId="cache-usage">
+      <SettingsGroup title="存储详情">
         {usage && (
           <SettingRow
             settingId="session-storage"

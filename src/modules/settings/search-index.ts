@@ -1,273 +1,151 @@
-import { settingsSectionLabels, type SettingsSectionId } from './contract';
+import { settingsSectionLabels, shortcutActions, type SettingsSectionId } from './contract';
 
-export interface SettingsSearchItem {
-  id: string;
-  section: SettingsSectionId;
-  title: string;
-  keywords: string[];
-}
+type SearchItem = [id: string, title: string, ...keywords: string[]];
 
-const settingsSearchItems: SettingsSearchItem[] = [
-  {
-    id: 'desktop',
-    section: 'general',
-    title: '应用',
-    keywords: [
-      '菜单栏',
-      '系统托盘',
-      '保持唤醒',
-      '睡眠',
-      '电源',
-      '桌面通知',
-      '进度通知',
-      '数据目录',
-      'tray',
-    ],
-  },
-  {
-    id: 'files',
-    section: 'general',
-    title: '文件',
-    keywords: ['新标签页', '文件预览', '自动换行', 'word wrap', 'tabs'],
-  },
-  {
-    id: 'nav-entries',
-    section: 'general',
-    title: '导航入口',
-    keywords: ['通用', '侧栏', '导航', '入口', '隐藏', '显示', 'sidebar', 'nav'],
-  },
-  {
-    id: 'open-at-login',
-    section: 'general',
-    title: '开机自启动',
-    keywords: ['通用', '自启动', '开机', '启动', 'login', 'auto'],
-  },
-  {
-    id: 'notify-run-failed',
-    section: 'general',
-    title: '任务失败时提醒',
-    keywords: ['通知', '任务', '失败', 'agent', '提醒', '错误'],
-  },
-  {
-    id: 'notify-run-completed',
-    section: 'general',
-    title: '任务完成时提醒',
-    keywords: ['通知', '任务', '完成', 'agent', '提醒', '目标', '自动化', '后台'],
-  },
-  {
-    id: 'snooze',
-    section: 'general',
-    title: '暂停通知',
-    keywords: ['通知', '暂停', '免打扰', '静音', 'snooze'],
-  },
-  {
-    id: 'check-update',
-    section: 'general',
-    title: '软件更新',
-    keywords: ['通用', '更新', '升级', '版本', '检查更新', 'update', 'upgrade'],
-  },
-  {
-    id: 'cache-usage',
-    section: 'storage',
-    title: '缓存占用',
-    keywords: ['缓存', '清理', '清除', '空间', '占用', '磁盘', 'cache'],
-  },
-  {
-    id: 'theme',
-    section: 'appearance',
-    title: '主题',
-    keywords: ['外观', '深色', '浅色', '暗色', '夜间', 'dark', 'light'],
-  },
-  {
-    id: 'wallpaper',
-    section: 'appearance',
-    title: '壁纸',
-    keywords: ['背景图片', '窗口背景', '构图', 'wallpaper'],
-  },
-  {
-    id: 'zoom',
-    section: 'appearance',
-    title: '页面缩放',
-    keywords: ['外观', '缩放', '放大', '缩小', 'zoom'],
-  },
-  {
-    id: 'font-size',
-    section: 'appearance',
-    title: '字号',
-    keywords: ['外观', '字号', '文字大小', '字体', 'font'],
-  },
-  {
-    id: 'icon',
-    section: 'appearance',
-    title: '应用图标',
-    keywords: ['外观', '图标', 'logo', 'icon'],
-  },
-  {
-    id: 'shortcuts',
-    section: 'shortcuts',
-    title: '快捷键',
-    keywords: ['快捷键', '键位', '按键', '热键', 'shortcut', 'key', 'keybinding'],
-  },
-  {
-    id: 'work-directory',
-    section: 'workspace',
-    title: '工作目录',
-    keywords: ['工作区', '目录', '文件夹', '保存位置', '笔记位置', 'folder'],
-  },
-  {
-    id: 'reset-layout',
-    section: 'workspace',
-    title: '布局重置',
-    keywords: ['工作区', '布局', '重置', '分屏', '标签', 'reset'],
-  },
-  {
-    id: 'archived-chats',
-    section: 'archived',
-    title: '已归档对话',
-    keywords: ['归档', '恢复', '对话', '永久删除', '全部删除', 'archive'],
-  },
-  {
-    id: 'providers',
-    section: 'providers',
-    title: '模型服务',
-    keywords: ['模型', 'llm', 'ai', 'api', '提供商', '供应商', '密钥', 'key', '推理'],
-  },
-  {
-    id: 'conversation',
-    section: 'general',
-    title: '会话管理',
-    keywords: [
-      '默认展开执行过程',
-      '上下文窗口',
-      '纯文本编辑器',
-      'Markdown',
-      'Agent 命令 Shell',
-      'PowerShell',
-      '发送快捷键',
-      '跟进消息行为',
-      '排队',
-      '立即发送',
-      'Enter',
-      '全局默认',
-      '目标模式',
-      '阻塞',
-      '跳过',
-      '原生删除',
-      '默认模型',
-      '新会话',
+const settingsSearchItems: Partial<Record<SettingsSectionId, SearchItem[]>> = {
+  general: [
+    ['desktop', '应用'],
+    ['tray', '显示在菜单栏或系统托盘', 'tray'],
+    ['open-at-login', '开机自启动', '登录', 'login', 'auto'],
+    ['keepAwake', '保持唤醒', '睡眠', '电源'],
+    ['notifications', '桌面通知', '系统通知'],
+    ['notify-run-failed', '任务失败时提醒', '通知', 'agent', '错误'],
+    ['notify-run-completed', '任务完成时提醒', '通知', 'agent', '目标', '自动化', '后台'],
+    ['snooze', '暂停通知', '免打扰', '静音', 'snooze'],
+    ['notify-progress', '子 Agent 和后台任务进度通知'],
+    ['working-directory', '工作数据目录'],
+    ['files', '文件'],
+    ['new-file-tabs', '在新标签页打开文件', 'tabs'],
+    ['word-wrap', '文件预览自动换行', 'word wrap'],
+    ['conversation', '会话管理'],
+    ['expandTrace', '默认展开执行过程'],
+    ['showContext', '显示上下文窗口使用情况', 'token'],
+    ['plainText', '纯文本编辑器', 'Markdown'],
+    ['shell', 'Agent 命令 Shell', 'PowerShell', 'bash', 'cmd'],
+    ['subagentLimit', '子 Agent 并发上限', 'subagent'],
+    ['default-model', '默认模型', '新会话', 'default model'],
+    [
+      'default-permission',
+      '默认权限',
       '权限模式',
-      '计划模式',
       '自动批准',
       '请求批准',
-      '自动生成标题',
-      '自动压缩',
-      '上下文',
-      '保留',
-      '重试',
-      '限流',
-      '退避',
-      'Retry-After',
-      '目标轮数',
-      '后台命令',
-      '运行时长',
-      '命令输出',
-      '熔断',
-      '子 Agent',
-      '并发',
-      '停止',
-      'default model',
+      '完全访问',
       'permission',
-      'retry',
-      'goal',
-      'subagent',
-      'compact',
-      'token',
     ],
-  },
-  {
-    id: 'code-review',
-    section: 'general',
-    title: '代码审查',
-    keywords: [
-      '审查方式',
-      '当前会话',
-      '子 Agent',
-      '审查卡片',
-      '简约',
-      '详细',
-      '审查准则',
-      'review',
-    ],
-  },
-  {
-    id: 'capabilities',
-    section: 'capabilities',
-    title: '内置能力',
-    keywords: [
-      '插件',
-      '能力',
-      '工具',
-      '开关',
-      '权限',
-      'tool',
-      'capability',
-      '子 Agent',
-      '并发',
-      'subagent',
-      '联网',
-      '搜索',
-      'web',
-    ],
-  },
-  {
-    id: 'commands',
-    section: 'commands',
-    title: '个性化',
-    keywords: [
-      '关于你',
-      '记忆',
-      '个性化',
-      '插件',
-      '指令',
+    ['generateTitle', '自动生成标题'],
+    ['preferences', '偏好设置'],
+    ['send-key', '发送快捷键', 'Enter'],
+    ['follow-up', '跟进消息行为', '排队', '立即发送', '插入'],
+    ['autoCompact', '自动压缩上下文', 'compact'],
+    ['keepRecentTokens', '保留近期内容', 'token'],
+    ['retries', '自动重试次数', 'retry'],
+    ['retryDelay', '首次重试等待时间', '退避'],
+    ['retryAfterLimit', '服务端要求等待的上限', '限流', 'Retry-After', '重试'],
+    ['goalRounds', '目标轮数上限', 'goal'],
+    ['backgroundLimit', '单会话后台任务上限', '后台命令'],
+    ['stopSubagents', '停止回答时停止后台子 Agent', 'subagent'],
+    ['stopCommands', '停止回答时停止后台命令'],
+    ['backgroundTimeout', '后台命令运行时长上限'],
+    ['outputRateLimit', '命令输出速率上限', '熔断'],
+    ['outputLimit', '命令输出总量上限', '熔断'],
+    ['questions', '提问设置'],
+    ['questionPolicy', '全局默认', '提问', '阻塞', '跳过'],
+    ['goalQuestionPolicy', '目标模式', '提问', '阻塞', '跳过'],
+    ['planQuestionPolicy', '计划模式', '提问', '阻塞', '跳过'],
+    ['code-review', '代码审查', 'review'],
+    ['review-mode', '审查方式', '当前会话', '子 Agent'],
+    ['changes-card', '对话流审查卡片', '简约', '详细'],
+    ['review-rules', '自定义审查准则'],
+    ['nativeDelete', '使用原生删除工具', '文件删除', '回收站'],
+    ['nav-entries', '导航入口', '侧栏', '隐藏', '显示', 'sidebar', 'nav'],
+    ['nav-entry-sources', '资料'],
+    ['nav-entry-schedule', '自动化任务'],
+    ['nav-entry-connectors', '连接器'],
+    ['check-update', '软件更新', '升级', '版本', '检查更新', 'update', 'upgrade'],
+  ],
+  appearance: [
+    ['theme', '明暗模式', '主题', '深色', '浅色', '暗色', '夜间', 'dark', 'light', '跟随系统'],
+    ['palette', '主题配色'],
+    ['wallpaper', '壁纸', '背景图片', '窗口背景', '构图', 'wallpaper'],
+    ['ui-font', '界面字体', 'font'],
+    ['font-size', '字号', '文字大小'],
+    ['code-font', '代码字体', '代码字号', 'font'],
+    ['chat-width', '对话宽度'],
+    ['accent', '强调色'],
+    ['foreground', '前景色'],
+    ['background', '背景色'],
+    ['contrast', '页面对比度'],
+    ['zoom', '页面缩放', '放大', '缩小', 'zoom'],
+    ['icon', '应用图标', 'logo', 'icon'],
+  ],
+  shortcuts: [
+    ['shortcut-send', '会话运行中', 'Ctrl+Enter', 'Ctrl+Shift+Enter', '插入', '排队'],
+    ...shortcutActions.map<SearchItem>(({ id, label }) => [`shortcut-${id}`, label]),
+  ],
+  commands: [
+    [
+      'instruction',
+      '自定义指令',
+      '附加指令',
+      '全局指令',
+      '长期偏好',
+      '人格',
+      '风格',
+      'instruction',
       '提示词',
       'prompt',
-      '斜杠',
-      '命令',
-      'command',
     ],
-  },
-  {
-    id: 'instruction',
-    section: 'commands',
-    title: '自定义指令',
-    keywords: ['插件', '指令', '附加指令', '全局指令', '长期偏好', '人格', '风格', 'instruction'],
-  },
-  {
-    id: 'skills',
-    section: 'skills',
-    title: 'Skills',
-    keywords: ['插件', 'skills', '技能'],
-  },
-  {
-    id: 'remote-connections',
-    section: 'remotes',
-    title: '远程连接',
-    keywords: ['远程', 'ssh', '主机', '服务器', '连接', 'remote'],
-  },
-  { id: 'about', section: 'about', title: '关于', keywords: ['版本', '更新', 'credits', '关于'] },
-  {
-    id: 'privacy',
-    section: 'privacy',
-    title: '隐私条款',
-    keywords: ['隐私', '数据', '安全', '条款', 'privacy'],
-  },
-  {
-    id: 'terms',
-    section: 'terms',
-    title: '使用条款',
-    keywords: ['条款', '责任', '免责', '许可', '开源', 'terms'],
-  },
-];
+    ['about-you', '关于你'],
+    ['use-memory', '使用记忆'],
+    ['auto-memory', '自动整理记忆'],
+    ['memory-model', '记忆模型'],
+    ['memory-summary', '记忆摘要'],
+    ['quick-commands', '快捷指令', '斜杠', '命令', 'command'],
+  ],
+  capabilities: [
+    ['capability-read', '读取文件', 'read'],
+    ['capability-write', '写入文件', 'write'],
+    ['capability-edit', '编辑文件', 'edit'],
+    ['capability-sandbox_command', '执行命令', 'sandbox_command'],
+    ['capabilities-ptc', '程序化工具调用（PTC）', 'run_code', '启用程序化调用'],
+    ['capability-save_run_code_script', '保存与复用脚本', 'save_run_code_script'],
+    ['capability-grep', '搜索内容', 'grep'],
+    ['capability-find', '查找文件', 'find'],
+    ['capability-ls', '列出目录', 'ls'],
+    ['capability-web_search', '联网搜索', 'web_search', '搜索服务'],
+    ['capability-web_fetch', '读取网页', 'web_fetch'],
+    ['capability-tool_search', '按需加载连接器工具', 'tool_search'],
+    ['capability-task', '派发子 Agent', 'task', 'subagent'],
+    ['capability-subagent-limit', '同时运行上限', '子 Agent', '并发', 'subagent'],
+  ],
+  storage: [
+    ['storage-usage', '存储占用', '磁盘'],
+    ['session-storage', '对话记录'],
+    ['cache-usage', '缓存占用', '清理', '清除', '空间', '磁盘', 'cache'],
+    ['auto-clean', '启动时清理网络缓存', '自动清理缓存'],
+    ['other-storage', '其他应用数据'],
+    ['data-directory', '应用数据目录'],
+    ['backup', '本地备份', '导出'],
+  ],
+  workspace: [
+    ['work-directory', '工作目录', '文件夹', '保存位置', '笔记位置', 'folder'],
+    ['reset-layout', '布局重置', '分屏', '标签', 'reset'],
+  ],
+};
+
+const sectionKeywords: Partial<Record<SettingsSectionId, string[]>> = {
+  shortcuts: ['键位', '按键', '热键', 'shortcut', 'keybinding'],
+  archived: ['全部删除', 'archive'],
+  providers: ['llm', '供应商', '密钥', 'key', '推理'],
+  capabilities: ['插件', '工具', '权限', 'tool', 'capability'],
+  commands: ['插件'],
+  skills: ['插件', 'skills'],
+  remotes: ['服务器', 'remote'],
+  about: ['更新', 'credits'],
+  privacy: ['安全', 'privacy'],
+  terms: ['免责', '许可', '开源', 'terms'],
+};
 
 export const settingsSectionSummaries: Record<SettingsSectionId, string> = {
   general: '应用、文件、会话管理、偏好设置、提问设置、代码审查、文件删除、通知、导航与软件更新',
@@ -287,18 +165,21 @@ export const settingsSectionSummaries: Record<SettingsSectionId, string> = {
   terms: '使用本软件的责任划分',
 };
 
-export function settingsSectionsMatching(query: string): SettingsSectionId[] {
-  const keyword = query.trim().toLowerCase();
-  const sections = Object.keys(settingsSectionLabels) as SettingsSectionId[];
-  return sections.filter((section) => {
-    const items = settingsSearchItems.filter((item) => item.section === section);
-    const haystack = [
-      settingsSectionLabels[section],
-      settingsSectionSummaries[section],
-      ...items.flatMap((item) => [item.title, ...item.keywords]),
-    ]
-      .join(' ')
-      .toLowerCase();
-    return !keyword || haystack.includes(keyword);
-  });
+export function settingsMatches(query: string) {
+  const normalize = (value: string) => value.toLowerCase().replaceAll(/\s+/g, '');
+  const keyword = normalize(query);
+  const matches = (value: string) => normalize(value).includes(keyword);
+  const results = new Map<SettingsSectionId, SearchItem[]>();
+  for (const section of Object.keys(settingsSectionLabels) as SettingsSectionId[]) {
+    const items = settingsSearchItems[section]?.filter(([, ...terms]) => terms.some(matches)) ?? [];
+    if (
+      items.length ||
+      matches(settingsSectionLabels[section]) ||
+      matches(settingsSectionSummaries[section]) ||
+      sectionKeywords[section]?.some(matches)
+    ) {
+      results.set(section, items);
+    }
+  }
+  return results;
 }
