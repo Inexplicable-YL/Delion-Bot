@@ -80,6 +80,7 @@ const TAIL_CHARS = 4000;
 const NOTICE_LINES = 20;
 const OUTPUT_LIMIT = 50 * 1024;
 export const COMMAND_OUTPUT_LIMIT_BYTES = 64 * 1024 * 1024;
+export const COMMAND_OUTPUT_RATE_BYTES = 4 * 1024 * 1024;
 export const BACKGROUND_COMMAND_MAX_MS = 60 * 60 * 1000;
 
 let logDirectory: string | undefined;
@@ -427,6 +428,52 @@ export function startBash(
   return id;
 }
 
+function fuseOutput(run: BashRunner): BashRunner {
+  return async (command, options) => {
+    const fuse = new AbortController();
+    let written = 0;
+    let second = Date.now();
+    let recent = 0;
+    let reason: string | undefined;
+    const blown = (): TaskOutcome | undefined =>
+      reason && !options.signal.aborted
+        ? {
+            status: 'failed',
+            errorCode: 'COMMAND_OUTPUT_LIMIT',
+            error: `The command wrote ${reason} and was stopped with its child processes. Do not retry unchanged; reduce the output or redirect it to a file.`,
+          }
+        : undefined;
+    try {
+      const outcome = await run(command, {
+        ...options,
+        signal: AbortSignal.any([options.signal, fuse.signal]),
+        onData(chunk) {
+          written += chunk.length;
+          const now = Date.now();
+          if (now - second >= 1000) {
+            second = now;
+            recent = 0;
+          }
+          recent += chunk.length;
+          reason ??=
+            written > COMMAND_OUTPUT_LIMIT_BYTES
+              ? `more than ${COMMAND_OUTPUT_LIMIT_BYTES / (1024 * 1024)} MiB of output`
+              : recent > COMMAND_OUTPUT_RATE_BYTES
+                ? `more than ${COMMAND_OUTPUT_RATE_BYTES / (1024 * 1024)} MiB of output within one second`
+                : undefined;
+          if (reason) fuse.abort();
+          options.onData(chunk);
+        },
+      });
+      return blown() ?? outcome;
+    } catch (error) {
+      const outcome = blown();
+      if (outcome) return outcome;
+      throw error;
+    }
+  };
+}
+
 async function waitTask(task: BackgroundTask, limit: ReturnType<typeof deadline>) {
   if (task.status !== 'running') return;
   limit.signal.throwIfAborted();
@@ -456,6 +503,7 @@ export async function executeCommand(
   { kind: 'foreground'; outcome: TaskOutcome } | { kind: 'background' | 'promoted'; taskId: string }
 > {
   options.signal.throwIfAborted();
+  run = fuseOutput(run);
   const program = hasDeadline('RUN_CODE_TIMEOUT');
   const admitted = !program && parent && canStartTask(parent);
   if (!admitted) {

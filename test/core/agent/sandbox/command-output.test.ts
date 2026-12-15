@@ -8,7 +8,7 @@ import {
   maxCommandOutputBytes,
 } from '../../../../src/core/agent/sandbox/command-output';
 
-it('saves complete and incomplete captures and skips persistence past the capture cap', async () => {
+it('saves complete and incomplete captures and keeps the first capture cap past it', async () => {
   const session = randomUUID();
   const directory = commandOutputDirectory(session);
   const partialSession = randomUUID();
@@ -35,14 +35,17 @@ it('saves complete and incomplete captures and skips persistence past the captur
     expect(await readdir(partialDirectory)).toHaveLength(1);
 
     const oversized = new CommandOutput(session);
-    oversized.append(Buffer.alloc(maxCommandOutputBytes));
+    oversized.append(Buffer.alloc(maxCommandOutputBytes - 1, 'a'));
+    oversized.append(Buffer.from('bc'));
     oversized.append(last);
     const truncated = await oversized.result();
     expect(truncated.output.trimEnd().endsWith(last.toString().trimEnd())).toBe(true);
     expect(truncated.output_truncated).toBe(true);
     expect(truncated.output_notice).toContain('capture limit');
-    expect(truncated.full_output_path).toBeUndefined();
-    expect(await readdir(directory)).toHaveLength(1);
+    const kept = await readFile(join(directory, basename(truncated.full_output_path!)), 'utf8');
+    expect(kept).toHaveLength(maxCommandOutputBytes);
+    expect(kept.endsWith('ab')).toBe(true);
+    expect(await readdir(directory)).toHaveLength(2);
   } finally {
     await rm(directory, { recursive: true, force: true });
     await rm(partialDirectory, { recursive: true, force: true });

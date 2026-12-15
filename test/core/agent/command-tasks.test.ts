@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { statSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   BACKGROUND_COMMAND_MAX_MS,
+  COMMAND_OUTPUT_LIMIT_BYTES,
   executeCommand,
+  localBash,
   runningTasks,
   disposeSessionTasks,
   stopSessionCommands,
@@ -15,6 +18,7 @@ import {
   type TaskOutcome,
   type TaskParent,
 } from '../../../src/core/agent/tasks';
+import { loadPi } from '../../../src/core/agent/pi';
 import { provideTestHostPorts } from '../host-mock';
 import { runWithDeadline } from '../../../src/core/agent/timeout';
 import { hostPorts, requestApproval, type Approval } from '../../../src/core/ports';
@@ -469,3 +473,100 @@ it('命令内部等待审批不消耗前台期限，也不会因用户迟迟未�
     outcome: { status: 'completed' },
   });
 });
+
+const flood =
+  (chunk: Buffer, pace: () => void = () => {}): BashRunner =>
+  async (_command, options) => {
+    options.onStart?.();
+    while (!options.signal.aborted) {
+      options.onData(chunk);
+      pace();
+      await Promise.resolve();
+    }
+    return { status: 'stopped' };
+  };
+const foreground = { timeoutMs: 60_000, background: false };
+
+it('一秒内输出超过速率阈值时停止命令，以失败返回原因', async () => {
+  const result = await executeCommand(
+    undefined,
+    'yes',
+    { ...foreground, signal: new AbortController().signal },
+    flood(Buffer.alloc(1024 * 1024)),
+  );
+  expect(result).toMatchObject({
+    kind: 'foreground',
+    outcome: {
+      status: 'failed',
+      errorCode: 'COMMAND_OUTPUT_LIMIT',
+      error: expect.stringContaining('more than 4 MiB of output within one second'),
+    },
+  });
+});
+
+it('输出速度不高但总量超过阈值时停止命令，以失败返回原因', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  let written = 0;
+  const chunk = Buffer.alloc(2 * 1024 * 1024);
+  const result = await executeCommand(
+    undefined,
+    'tail -f',
+    { ...foreground, signal: new AbortController().signal },
+    flood(chunk, () => {
+      written += chunk.length;
+      vi.setSystemTime(Date.now() + 1000);
+    }),
+  );
+  expect(written).toBe(COMMAND_OUTPUT_LIMIT_BYTES + chunk.length);
+  expect(result).toMatchObject({
+    outcome: {
+      status: 'failed',
+      errorCode: 'COMMAND_OUTPUT_LIMIT',
+      error: expect.stringMatching(/more than 64 MiB of output and/),
+    },
+  });
+});
+
+it('输出少但耗时长的后台构建不受输出熔断影响', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  const owner = parent();
+  await executeCommand(
+    owner,
+    'build',
+    { timeoutMs: 1000, background: true, signal: new AbortController().signal },
+    async (_command, options) => {
+      options.onStart?.();
+      for (let minute = 0; minute < 50; minute += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 60_000));
+        options.onData(Buffer.alloc(1024, 'x'));
+      }
+      return { status: 'completed', exitCode: 0 };
+    },
+  );
+  await vi.advanceTimersByTimeAsync(50 * 60_000);
+  await vi.waitFor(() => expect(notices).toHaveBeenCalledTimes(1));
+  expect((notices.mock.calls[0] as [{ text: string }])[0].text).toContain('Status: completed');
+});
+
+it.skipIf(process.platform === 'win32').each(['yes', 'cat /dev/zero'])(
+  '%s 在阈值内被终止并说明原因，日志不再增长',
+  async (command) => {
+    const { createLocalBashOperations } = await loadPi();
+    const owner = parent();
+    await executeCommand(
+      owner,
+      command,
+      { timeoutMs: 1000, background: true, signal: new AbortController().signal },
+      localBash(createLocalBashOperations(), process.cwd()),
+    );
+    await vi.waitFor(() => expect(notices).toHaveBeenCalledTimes(1), { timeout: 10_000 });
+    const notice = (notices.mock.calls[0] as [{ text: string }])[0].text;
+    expect(notice).toContain('Status: failed: The command wrote more than');
+    const log = /full_output_path: (.+)/.exec(notice)![1]!;
+    const size = statSync(log).size;
+    expect(size).toBeLessThanOrEqual(COMMAND_OUTPUT_LIMIT_BYTES);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(statSync(log).size).toBe(size);
+  },
+  15_000,
+);
