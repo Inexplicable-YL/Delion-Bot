@@ -174,6 +174,37 @@ async function requestTool(id: string, name: string, args: object) {
   };
 }
 
+it('PTC 读取的图片以原生图片传给视觉模型，程序只拿到元数据', async () => {
+  const provider = state.provider!;
+  state.provider = { ...provider, modelConfigs: { 'mock-model': { vision: true } } };
+  state.disabled = ['save_run_code_script'];
+  try {
+    const id = (await newSession(null)).sessionId!;
+    const png =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQi1oAAAGyARnBUHQ0AAAAAElFTkSuQmCC';
+    writeFileSync(join(chatSessionDirectory(id), 'pixel.png'), Buffer.from(png, 'base64'));
+    const { output } = await requestTool(id, 'run_code', {
+      code: 'const image = await tools.read({path:"pixel.png"}); return [image.mimeType, typeof image.data]',
+    });
+    const { messages } = server.requests.at(-1)!.body as {
+      messages: { content: string | { type: string }[] }[];
+    };
+    const images = messages.flatMap(({ content }) =>
+      Array.isArray(content) ? content.filter((block) => block.type === 'image_url') : [],
+    );
+    expect(images).toEqual([
+      {
+        type: 'image_url',
+        image_url: { url: 'data:image/png;base64,' + png },
+      },
+    ]);
+    expect(JSON.parse(output)).toEqual(['image/png', 'undefined']);
+  } finally {
+    state.provider = provider;
+    state.disabled = ['run_code', 'save_run_code_script'];
+  }
+});
+
 it('PTC 隐藏并拒绝直接调用，重载保持原模式，压缩后采用新设置', async () => {
   state.disabled = ['save_run_code_script'];
   const id = (await newSession(null)).sessionId!;

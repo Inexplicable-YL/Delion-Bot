@@ -85,6 +85,61 @@ it('serializes mutations and exposes structured, JSON and text results', async (
   expect(events).toEqual(['write', 'done', 'mcp_demo', 'done', 'task_list', 'done']);
 });
 
+it('attaches images in call order and keeps connector data available to the program', async () => {
+  const second = Promise.withResolvers<void>();
+  const images = ['first', 'second', 'connector'].map((data) => ({
+    type: 'image',
+    mimeType: 'image/png',
+    data,
+  }));
+  executeTool.mockImplementation(async (name: string, { path }: { path?: string }) => {
+    if (path === 'first') await second.promise;
+    if (path === 'second') second.resolve();
+    return {
+      toolCall: { id: path ?? name },
+      isError: false,
+      result: path
+        ? { content: [images[path === 'first' ? 0 : 1]] }
+        : {
+            content: [{ type: 'text', text: 'preview' }, images[2]],
+            structuredContent: { count: 3 },
+          },
+    };
+  });
+  const result = await run(`
+    await Promise.all([tools.read({path:'first'}), tools.read({path:'second'})]);
+    return (await tools.mcp_demo()).count;`);
+  expect(result.content).toEqual([{ type: 'text', text: '3' }, ...images]);
+  expect(result.isError).toBe(false);
+});
+
+it('reports omitted tool images when the model accepts fewer images or only text', async () => {
+  const image = { type: 'image', mimeType: 'image/png', data: 'aW1hZ2U=' };
+  executeTool.mockResolvedValue({
+    toolCall: { id: 'demo' },
+    isError: false,
+    result: { content: [image, image] },
+  });
+  for (const count of [0, 1]) {
+    const model = {
+      input: count ? ['text', 'image'] : ['text'],
+      inputLimits: { images: { maxPerMessage: 1 } },
+    };
+    const result = await runCodeTool.execute(
+      'program',
+      { code: 'await tools.mcp_demo(); return 1' },
+      undefined,
+      undefined,
+      { ...context, model } as ExtensionToolContext,
+    );
+    expect(result.content.filter((block) => block.type === 'image')).toHaveLength(count);
+    expect(result.content.filter((block) => block.type === 'text')).toEqual([
+      { type: 'text', text: '1' },
+      { type: 'text', text: expect.any(String) },
+    ]);
+  }
+});
+
 it('commits bounded JSON copies only on successful completion in the same session', async () => {
   expect((await run(`store("items", [1], "results"); load("items").push(2)`)).isError).toBe(false);
   expect((await run(`store("items", [2]); throw Error("stop")`)).isError).toBe(true);
