@@ -160,7 +160,7 @@ export function agentEnvironment() {
         return [
           ...fileTools,
           ...(command ? [command] : []),
-          createRunCodeTool(),
+          createRunCodeTool(owner.id),
           scopedSkillTool(project, skills, current === 'full' ? mirroredSkills : undefined),
           ...sessionCapabilities(meta, owner.id, current, instructions?.check),
         ];

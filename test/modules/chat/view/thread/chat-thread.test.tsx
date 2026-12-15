@@ -185,7 +185,7 @@ it('程序中的调用折叠在同一步，展开后可查看各自的目标与�
                   name: 'run_code',
                   input: { code: 'return 1' },
                   finishedAt: 5,
-                  output: { text: '1', details: { calls } },
+                  output: { text: '1', details: { calls, previews: { 'p/1': 'report preview' } } },
                 },
               ],
             },
@@ -202,6 +202,9 @@ it('程序中的调用折叠在同一步，展开后可查看各自的目标与�
   expect(rows[0]?.textContent).toContain('report.txt');
   expect(rows[1]?.textContent).toContain('git status');
   expect(rows[1]?.textContent).toContain('denied');
+  expect(rows[0]?.textContent).not.toContain('report preview');
+  await act(async () => rows[0]!.querySelector('button')!.click());
+  expect(rows[0]?.textContent).toContain('report preview');
 });
 
 it('运行中逐段显示中间回复，完成后将过程合并折叠', async () => {

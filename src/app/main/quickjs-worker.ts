@@ -1,4 +1,4 @@
-import { once } from 'node:events';
+import { on } from 'node:events';
 import { parentPort, workerData } from 'node:worker_threads';
 import variant from '@jitl/quickjs-singlefile-cjs-release-sync';
 import {
@@ -8,12 +8,10 @@ import {
 
 const port = parentPort!;
 
-const parallel = new Set(['read', 'grep', 'ls', 'find', 'web_fetch', 'web_search']);
-const { code, names, maxCalls, maxOutput, saved } = workerData as {
+const { code, names, maxCalls, saved } = workerData as {
   code: string;
   names: string[];
   maxCalls: number;
-  maxOutput: number;
   saved: Map<string, { json: string; description: string }>;
 };
 
@@ -22,16 +20,31 @@ async function run() {
   using vm = quickjs.newContext();
   vm.runtime.setMemoryLimit(32 * 1024 * 1024);
   vm.runtime.setMaxStackSize(512 * 1024);
-  const queue: { name: string; args: string; promise: QuickJSDeferredPromise }[] = [];
+  const pending = new Map<number, QuickJSDeferredPromise>();
+  const outgoing: { requestId: number; name: string; args: string }[] = [];
+  const refusal = (requestId: number) =>
+    JSON.stringify({
+      status: 'failed',
+      isError: true,
+      data: {},
+      truncation: { truncated: 'unknown' },
+      error: {
+        code: 'PTC_TOOL_CALL_LIMIT_EXCEEDED',
+        message: `The ${maxCalls}-call limit was reached. This call did not run.`,
+        toolCallId: `ptc-${requestId}`,
+      },
+    });
   let count = 0;
   using call = vm.newFunction('call', (name, args) => {
-    if (++count > maxCalls) throw new Error('Tool call limit exceeded');
+    const requestId = ++count;
+    if (requestId > maxCalls) return vm.newString(refusal(requestId));
     if (!name || !args || vm.typeof(name) !== 'string' || vm.typeof(args) !== 'string')
       throw new Error('Expected tool name and JSON arguments');
     const json = vm.getString(args);
     if (Buffer.byteLength(json) > 256 * 1024) throw new Error('Tool arguments exceed 256 KiB');
     const promise = vm.newPromise();
-    queue.push({ name: vm.getString(name), args: json, promise });
+    pending.set(requestId, promise);
+    outgoing.push({ requestId, name: vm.getString(name), args: json });
     return promise.handle;
   });
   const bytes = (key: string, json: string, description: string) =>
@@ -72,6 +85,7 @@ async function run() {
   vm.setProp(vm.global, 'store', store);
   vm.setProp(vm.global, 'load', load);
   vm.setProp(vm.global, 'call', call);
+  const replies = on(port, 'message');
   try {
     using program = vm.unwrapResult(
       vm.evalCode(`
@@ -110,28 +124,30 @@ async function run() {
       const state = vm.getPromiseState(program);
       if (state.type !== 'pending') {
         using result = vm.unwrapResult(state);
-        if (queue.length) throw new Error('Await every tool call before returning');
-        const text = vm.getString(result);
-        if (text.length > maxOutput)
-          throw new Error('Result too large. Filter it before returning.');
-        return text;
+        if (pending.size) throw new Error('Await every tool call before returning');
+        return vm.getString(result);
       }
-      if (!queue.length) throw new Error('Program stalled with an unresolved promise');
-      const exclusive = queue.findIndex(({ name }) => !parallel.has(name));
-      const size = exclusive === 0 ? 1 : Math.min(8, exclusive < 0 ? queue.length : exclusive);
-      const batch = queue.slice(0, size);
-      port.postMessage({ calls: batch.map(({ name, args }) => ({ name, args })) });
-      const [replies] = (await once(port, 'message')) as [{ text: string; isError: boolean }[]];
-      for (const [index, reply] of replies.entries()) {
-        const { promise } = batch[index]!;
-        using value = reply.isError ? vm.newError(reply.text) : vm.newString(reply.text);
-        if (reply.isError) promise.reject(value);
-        else promise.resolve(value);
+      if (!pending.size) throw new Error('Program stalled with an unresolved promise');
+      if (outgoing.length) port.postMessage({ calls: outgoing.splice(0) });
+      const [reply] = (await replies.next()).value as [
+        { requestId: number } & ({ refused: true } | { text: string; isError: boolean }),
+      ];
+      const promise = pending.get(reply.requestId)!;
+      if ('refused' in reply) {
+        using value = vm.newString(refusal(reply.requestId));
+        promise.resolve(value);
+      } else if (reply.isError) {
+        using error = vm.newError(reply.text);
+        promise.reject(error);
+      } else {
+        using value = vm.newString(reply.text);
+        promise.resolve(value);
       }
-      queue.splice(0, size);
+      pending.delete(reply.requestId);
     }
   } finally {
-    for (const { promise } of queue) promise.dispose();
+    await replies.return?.();
+    for (const promise of pending.values()) promise.dispose();
   }
 }
 
@@ -139,7 +155,7 @@ void run().then(
   (text) => port.postMessage({ text, isError: false, saved }),
   (error: unknown) =>
     port.postMessage({
-      text: (error instanceof Error ? error.message : String(error)).slice(0, maxOutput),
+      text: error instanceof Error ? error.message : String(error),
       isError: true,
     }),
 );

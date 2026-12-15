@@ -1,13 +1,17 @@
 import { on } from 'node:events';
-import { aborted } from 'node:util';
+import { setTimeout as delay } from 'node:timers/promises';
 import { Worker } from 'node:worker_threads';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { NestedToolCallRecord } from '@earendil-works/pi-ai';
 import { clampTimeout, deadline, timeoutOf, withDeadline } from '../agent/timeout';
 import { hostPorts } from '../ports';
+import { createProgramOutput } from './run-code-output';
 
-const maxCalls = 32;
-const maxOutput = 16_384;
+const defaultSeconds = 120;
+const defaultCalls = 100;
+const maxRecordedCalls = 256;
+const maxConcurrentToolCalls = 16;
+const parallelTools = new Set(['read', 'grep', 'ls', 'find', 'web_fetch', 'web_search']);
 const directOnly = new Set([
   'run_code',
   'ask_user',
@@ -22,11 +26,11 @@ const bindings = (tools: readonly { name: string }[]) =>
 
 export const runCodePrompt = `## Programmatic tool calls
 - Prefer run_code for related operations, especially when filtering or transforming large results. Use direct calls for single operations, images, starting background work, user interaction, goals, plans and skills.
-- Write an async JavaScript function body. Use await tools.NAME(args) with the direct tool's JSON arguments. Object.keys(tools) lists the bindings currently available. Use Promise.all for independent reads, searches and web lookups (up to 8 at once). Other calls run one at a time in order. Await dependent steps separately.
+- Write an async JavaScript function body. Use await tools.NAME(args) with the direct tool's JSON arguments. Object.keys(tools) lists the bindings currently available. Use Promise.all for independent reads, searches and web lookups (up to ${maxConcurrentToolCalls} at once). Other calls run alone in order. Await every call. Await dependent steps separately.
 - Return only the evidence needed. Check pagination, search limits and command output_truncated. No Node APIs, network APIs, imports or console.
 - store(key, value, description?) saves JSON for later programs in this live session (64 keys, 2 MiB total). load(key) returns a copy or undefined. load() lists keys and descriptions. Only a successful program commits stored values. Permission changes and session reloads clear them.
-- Each call follows session permissions and approvals. Tool failures throw an Error with toolName and message. Handle expected errors with try/catch. Respect denials. Stopping or timing out does not undo completed operations. Check effects before retrying.`;
-const description = `Compose available file, web, session, task, Delion and MCP tools in isolated QuickJS. Return a string or JSON value. Limit: ${maxCalls} calls, ${maxOutput} returned characters. Set timeout on run_code itself.`;
+- Each call follows session permissions and approvals. Calls beyond the budget do not run and resolve to {isError:true, error:{code:"PTC_TOOL_CALL_LIMIT_EXCEEDED", message, toolCallId}}. Other tool failures throw an Error with toolName and message. Handle expected errors with try/catch. Respect denials. Stopping or timing out does not undo completed operations. Check effects before retrying.`;
+const description = `Compose available file, web, session, task, Delion and MCP tools in isolated QuickJS. Return a string or JSON value. The budget is ${defaultCalls} calls per ${defaultSeconds} seconds of run_code timeout, rounded up and capped at ${maxRecordedCalls}. Failed calls count. Returns over 64 KiB include a preview and full_output_path for read or grep.`;
 const signatures: Record<string, string> = {
   read: '{output, truncated, next} for text',
   ls: '{entries, limited}',
@@ -42,11 +46,10 @@ const signatures: Record<string, string> = {
 };
 
 type SavedValues = Map<string, { json: string; description: string }>;
-type WorkerMessage =
-  | { calls: { name: string; args: string }[] }
-  | { text: string; isError: boolean; saved?: SavedValues };
+type Request = { requestId: number; name: string; args: string };
+type WorkerMessage = { calls: Request[] } | { text: string; isError: boolean; saved?: SavedValues };
 
-export function createRunCodeTool(): ToolDefinition {
+export function createRunCodeTool(session: string): ToolDefinition {
   let saved: SavedValues = new Map();
   return {
     name: 'run_code',
@@ -101,93 +104,119 @@ export function createRunCodeTool(): ToolDefinition {
       onUpdate,
       context,
     ) {
-      const seconds = clampTimeout(timeout, 120, 600);
+      const seconds = clampTimeout(timeout, defaultSeconds, 600);
+      const maxCalls = Math.min(
+        maxRecordedCalls,
+        Math.ceil((seconds * defaultCalls) / defaultSeconds),
+      );
       using limit = deadline(signal, seconds * 1000, 'RUN_CODE_TIMEOUT');
       limit.signal.throwIfAborted();
       const names = bindings(context.tools);
       const worker = new Worker(hostPorts().paths.quickjsWorker(), {
-        workerData: { code, names, maxCalls, maxOutput, saved },
+        workerData: { code, names, maxCalls, saved },
       });
-      const stopped = aborted(limit.signal, worker);
+      const stop = new AbortController();
+      const cancellation = AbortSignal.any([limit.signal, stop.signal]);
+      const programOutput = createProgramOutput(session, cancellation);
+      const queue: Request[] = [];
+      const active = new Set<Promise<void>>();
+      let exclusive = false;
+      let admitted = 0;
       const calls: NestedToolCallRecord[] = [];
-      const update = () => onUpdate?.({ content: [], details: { calls: [...calls] } });
+      const previews: Record<string, string> = {};
+      const update = () =>
+        onUpdate?.({ content: [], details: { calls: [...calls], previews: { ...previews } } });
       const finish = (text: string, isError: boolean) => ({
-        content: [{ type: 'text' as const, text: text.slice(0, maxOutput) }],
-        details: undefined,
+        content: [{ type: 'text' as const, text }],
+        details: { previews },
         isError,
       });
+      const executeChild = async ({ requestId, name, args: json }: Request) => {
+        const args = JSON.parse(json);
+        if (!names.includes(name)) throw new Error('Tool unavailable.');
+        if (!args || typeof args !== 'object' || Array.isArray(args))
+          throw new Error('Expected a tool argument object.');
+        if (name === 'sandbox_command' && args.background)
+          throw new Error('Use a direct command for background work.');
+        const index = calls.length;
+        const bytes = Buffer.byteLength(json);
+        calls.push({
+          id: `${id}/${index + 1}`,
+          name,
+          ...(bytes <= 8192 ? { arguments: args } : { argumentsBytes: bytes }),
+          status: 'unfinished',
+        });
+        update();
+        const { result, isError, toolCall, durationMs } = await withDeadline(limit, () =>
+          context.executeTool(name, args, { signal: cancellation }),
+        );
+        cancellation.throwIfAborted();
+        const text = result.content
+          .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+          .join('\n');
+        const requiresDirect =
+          result.structuredContent === undefined &&
+          (name === 'read' || !text) &&
+          result.content.some((block) => block.type === 'image');
+        const failed = isError || requiresDirect;
+        const output = requiresDirect ? 'Use the tool directly for images.' : text;
+        const value =
+          !failed && result.structuredContent !== undefined
+            ? JSON.stringify(result.structuredContent)
+            : output;
+        previews[toolCall.id] = await programOutput(output || value, name);
+        cancellation.throwIfAborted();
+        calls[index] = {
+          ...calls[index]!,
+          id: toolCall.id,
+          status: failed ? 'error' : 'ok',
+          durationMs,
+          ...(failed && { error: output.slice(0, 500) }),
+        };
+        update();
+        worker.postMessage({ requestId, text: value, isError: failed });
+      };
+      const pump = () => {
+        while (
+          !cancellation.aborted &&
+          !exclusive &&
+          queue.length &&
+          active.size < maxConcurrentToolCalls
+        ) {
+          const sequential = !parallelTools.has(queue[0]!.name);
+          if (sequential && active.size) return;
+          exclusive = sequential;
+          const task = executeChild(queue.shift()!)
+            .catch((error: unknown) => stop.abort(error))
+            .finally(() => {
+              active.delete(task);
+              exclusive = false;
+              pump();
+            });
+          active.add(task);
+        }
+      };
       try {
         for await (const [message] of on(worker, 'message', {
-          signal: limit.signal,
+          signal: cancellation,
           close: ['exit'],
         }) as AsyncIterable<[WorkerMessage]>) {
-          limit.signal.throwIfAborted();
+          cancellation.throwIfAborted();
           if ('text' in message) {
+            const output = await programOutput(message.text);
+            cancellation.throwIfAborted();
             if (message.saved) saved = message.saved;
-            return finish(message.text, message.isError);
+            return finish(output, message.isError);
           }
-          const batch = message.calls.map(({ name, args }) => ({
-            name,
-            args: JSON.parse(args),
-            bytes: Buffer.byteLength(args),
-          }));
-          if (calls.length + batch.length > maxCalls)
-            return finish('Tool call limit exceeded. Split the work into smaller programs.', true);
-          for (const { name, args } of batch) {
-            if (!names.includes(name)) return finish('Tool unavailable.', true);
-            if (!args || typeof args !== 'object' || Array.isArray(args))
-              return finish('Expected a tool argument object.', true);
-            if (name === 'sandbox_command' && args.background)
-              return finish('Use a direct command for background work.', true);
+          for (const call of message.calls) {
+            if (admitted >= maxCalls)
+              worker.postMessage({ requestId: call.requestId, refused: true });
+            else {
+              admitted++;
+              queue.push(call);
+            }
           }
-          const start = calls.length;
-          for (const { name, args, bytes } of batch)
-            calls.push({
-              id: `${id}/${calls.length + 1}`,
-              name,
-              ...(bytes <= 8192 ? { arguments: args } : { argumentsBytes: bytes }),
-              status: 'unfinished',
-            });
-          update();
-          const pending = withDeadline(limit, () =>
-            Promise.all(
-              batch.map(async ({ name, args }, index) => {
-                const { result, isError, toolCall, durationMs } = await context.executeTool(
-                  name,
-                  args,
-                  { signal: limit.signal },
-                );
-                limit.signal.throwIfAborted();
-                const text = result.content
-                  .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-                  .join('\n');
-                const requiresDirect =
-                  result.structuredContent === undefined &&
-                  (name === 'read' || !text) &&
-                  result.content.some((block) => block.type === 'image');
-                const failed = isError || requiresDirect;
-                const output = requiresDirect ? 'Use the tool directly for images.' : text;
-                calls[start + index] = {
-                  ...calls[start + index]!,
-                  id: toolCall.id,
-                  status: failed ? 'error' : 'ok',
-                  durationMs,
-                  ...(failed && { error: output.slice(0, 500) }),
-                };
-                update();
-                return {
-                  text:
-                    !failed && result.structuredContent !== undefined
-                      ? JSON.stringify(result.structuredContent)
-                      : output,
-                  isError: failed,
-                };
-              }),
-            ),
-          );
-          const replies = await Promise.race([pending, stopped]);
-          limit.signal.throwIfAborted();
-          worker.postMessage(replies);
+          pump();
         }
         return finish('QuickJS worker stopped unexpectedly.', true);
       } catch (error) {
@@ -197,9 +226,14 @@ export function createRunCodeTool(): ToolDefinition {
             true,
           );
         signal?.throwIfAborted();
-        return finish(error instanceof Error ? error.message : String(error), true);
+        const reason = stop.signal.reason ?? error;
+        return finish(reason instanceof Error ? reason.message : String(reason), true);
       } finally {
+        stop.abort();
+        queue.length = 0;
         await worker.terminate();
+        if (active.size)
+          await Promise.race([Promise.allSettled(active), delay(500, undefined, { ref: false })]);
       }
     },
   };

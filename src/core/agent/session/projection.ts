@@ -176,7 +176,15 @@ export function projectMessages(
       if (step) {
         step.output = {
           ...toolOutput(message),
-          ...(message.nestedCalls && { details: message.nestedCalls }),
+          ...(message.nestedCalls && {
+            details: {
+              ...message.nestedCalls,
+              ...(message.toolName === 'run_code' && {
+                previews: (message.details as { previews?: Record<string, string> } | undefined)
+                  ?.previews,
+              }),
+            },
+          }),
           ...(message.isError ? { isError: true } : {}),
         };
         step.finishedAt = message.timestamp;

@@ -187,6 +187,7 @@ it('程序内的工具沿用审批，只有筛选结果进入下一轮，回复�
       name: 'run_code',
       output: {
         details: {
+          previews: { 'program/1': expect.stringContaining('intermediate-only') },
           calls: [
             { name: 'read', status: 'ok' },
             { name: 'grep', status: 'ok' },
@@ -265,6 +266,14 @@ it('程序按当前权限列出工具，切换权限后清空暂存并允许读�
     ),
   ).toBe('[{},1]');
   expect(readFileSync(join(chatSessionDirectory(id), 'sample.txt'), 'utf8')).toBe('after');
+  const preview = await program('large', `return 'a'.repeat(40000)+'middle'+'b'.repeat(40000)`);
+  const path = /full_output_path: (.+)\]$/.exec(String(preview))![1]!;
+  expect(
+    await program(
+      'recover',
+      `const page=await tools.read({path:${JSON.stringify(path)}});return page.output.slice(40000,40006);`,
+    ),
+  ).toBe('middle');
 });
 
 it('完全访问在宿主明确确认后才生效', async () => {

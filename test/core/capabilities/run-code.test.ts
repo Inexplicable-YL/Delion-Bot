@@ -1,3 +1,9 @@
+import { readFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import {
+  CommandOutput,
+  commandOutputDirectory,
+} from '../../../src/core/agent/sandbox/command-output';
 import type { ExtensionToolContext } from '@earendil-works/pi-coding-agent';
 import { expect, it, vi } from 'vitest';
 import { createRunCodeTool } from '../../../src/core/capabilities/run-code';
@@ -5,7 +11,7 @@ import { provideTestHostPorts } from '../host-mock';
 
 provideTestHostPorts({});
 
-const runCodeTool = createRunCodeTool();
+const runCodeTool = createRunCodeTool('program-test');
 const executeTool = vi.fn();
 const context: Pick<ExtensionToolContext, 'tools' | 'executeTool'> = {
   tools: [
@@ -87,7 +93,7 @@ it('commits bounded JSON copies only on successful completion in the same sessio
   expect((await run(`return [load(), load("items"), typeof load("missing")]`)).content).toEqual([
     { type: 'text', text: '[{"items":"results"},[1],"undefined"]' },
   ]);
-  const other = await createRunCodeTool().execute(
+  const other = await createRunCodeTool('other').execute(
     'other',
     { code: 'return load()' },
     undefined,
@@ -97,10 +103,101 @@ it('commits bounded JSON copies only on successful completion in the same sessio
   expect(other.content).toEqual([{ type: 'text', text: '{}' }]);
 });
 
-it('bounds output and stops a busy VM without blocking the host', async () => {
-  const large = await run('return "a".repeat(20000)');
-  expect(large.isError).toBe(true);
-  expect(JSON.stringify(large).length).toBeLessThan(16384);
+it('refuses only excess requests and retains results across a scaled budget', async () => {
+  executeTool.mockReset().mockImplementation(async (name: string, { path }: { path: string }) => ({
+    toolCall: { id: path },
+    isError: path === '0',
+    result: { content: [{ type: 'text', text: name }] },
+  }));
+  const result = await run(
+    `
+    const reads=await Promise.all(Array.from({length:21},(_,i)=>tools.read({path:String(i)}).catch(error=>error.toolName)));
+    const denied=await tools.write({path:"late",content:"late"});
+    return [reads[0],reads[19],reads[20].error.code,denied.isError,denied.error.toolCallId];`,
+    undefined,
+    24,
+  );
+  expect(result.content).toEqual([
+    { type: 'text', text: '["read","read","PTC_TOOL_CALL_LIMIT_EXCEEDED",true,"ptc-22"]' },
+  ]);
+  expect(executeTool).toHaveBeenCalledTimes(20);
+});
+
+it('fills released parallel slots without letting later reads overtake a waiting write', async () => {
+  const first = Promise.withResolvers<void>();
+  const events: string[] = [];
+  let active = 0;
+  let peak = 0;
+  executeTool.mockImplementation(async (name: string, { path }: { path: string }) => {
+    events.push(name + path);
+    peak = Math.max(peak, ++active);
+    if (path === '0') await first.promise;
+    if (path === '16') first.resolve();
+    await Promise.resolve();
+    active--;
+    events.push('done' + path);
+    return {
+      toolCall: { id: path },
+      isError: false,
+      result: { content: [{ type: 'text', text: path }] },
+    };
+  });
+  const result = await run(
+    `return Promise.all([...Array.from({length:17},(_,i)=>tools.read({path:String(i)})),tools.write({path:'w',content:'ok'}),tools.read({path:'last'})])`,
+  );
+  expect(result.isError).toBe(false);
+  expect(peak).toBe(16);
+  expect(events.indexOf('read16')).toBeLessThan(events.indexOf('done0'));
+  expect(events.slice(-4)).toEqual(['writew', 'donew', 'readlast', 'donelast']);
+});
+
+it('keeps command output intact inside QuickJS and saves oversized UTF-8 returns separately from display previews', async () => {
+  const body = '头' + '文'.repeat(20000) + 'middle' + '😀'.repeat(20000) + '尾';
+  executeTool.mockImplementationOnce(async () => {
+    const capture = new CommandOutput('program-test');
+    capture.append(Buffer.from(body));
+    return {
+      toolCall: { id: 'command' },
+      isError: false,
+      result: { content: [{ type: 'text', text: JSON.stringify(await capture.result()) }] },
+    };
+  });
+  const result = await run(
+    `const {output}=await tools.sandbox_command({command:'sample'}); return {data:output,found:output.includes("middle")}`,
+  );
+  expect(result.isError).toBe(false);
+  const preview = (result.details as { previews: Record<string, string> }).previews.command!;
+  const content = result.content[0]!;
+  if (content.type !== 'text') throw new Error('Expected text');
+  const text = content.text;
+  expect(Buffer.byteLength(text)).toBeLessThanOrEqual(65536);
+  expect(Buffer.byteLength(preview)).toBeLessThanOrEqual(32768);
+  for (const value of [text, preview]) {
+    expect(value).toContain('头');
+    expect(value).toContain('尾');
+    expect(value).not.toMatch(/middle|�/);
+    const path = /full_output_path: (.+)\]$/.exec(value)![1]!;
+    expect(dirname(path)).toBe(commandOutputDirectory('program-test'));
+    const full = JSON.parse(await readFile(path, 'utf8'));
+    expect(full).toEqual(value === text ? { data: body, found: true } : { output: body });
+  }
+  expect(text).toContain('"found":true');
+});
+
+it('reuses the saved child output when the program returns it unchanged', async () => {
+  const value = 'x'.repeat(70000);
+  executeTool.mockImplementationOnce(async () => ({
+    toolCall: { id: 'demo' },
+    isError: false,
+    result: { content: [{ type: 'text', text: value }] },
+  }));
+  const result = await run('return tools.mcp_demo()');
+  const preview = (result.details as { previews: Record<string, string> }).previews.demo!;
+  const path = /full_output_path: (.+)\]$/.exec(preview)![1]!;
+  expect(result.content[0]).toMatchObject({ text: expect.stringContaining(path) });
+});
+
+it('stops a busy VM without blocking the host', async () => {
   const loop = await run('while(true) {}', undefined, 0.4);
   expect(loop.isError).toBe(true);
 });

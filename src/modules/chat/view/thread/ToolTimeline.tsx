@@ -25,7 +25,7 @@ import type {
 } from '../../../../core/protocol/agent';
 import { Reasoning, useReasoningSnippet } from '../../../../ui/agent/Reasoning';
 import { ToolGroup, ToolStep, type ToolStepStatus } from '../../../../ui/agent/Tool';
-import { Trace } from '../../../../ui/agent/Trace';
+import { Trace, TraceDisclosure } from '../../../../ui/agent/Trace';
 import { Button } from '../../../../ui/Button';
 import { useChatTabSource } from '../ChatSource';
 import { useConnectorCatalog, type ConnectorApp } from '../../../connectors/view';
@@ -203,6 +203,8 @@ function ChatToolStep({ result, live }: { result: AgentToolResult; live: boolean
           ? 'interrupted'
           : 'done';
   const calls = result.name === 'run_code' ? programCalls(result) : [];
+  const previews = (result.output?.details as { previews?: Record<string, string> } | undefined)
+    ?.previews;
   const catalog =
     useConnectorCatalog(
       isConnectorTool(result.name) || calls.some((call) => isConnectorTool(call.name)),
@@ -249,21 +251,37 @@ function ChatToolStep({ result, live }: { result: AgentToolResult; live: boolean
               catalog,
             );
             const pending = call.status === 'unfinished';
-            return (
-              <li key={call.id} className="flex items-start gap-2">
-                <span aria-hidden="true" className="shrink-0">
-                  {iconOf(call.name)}
-                </span>
+            const preview = previews?.[call.id];
+            const head = (
+              <>
                 <span className="shrink-0">
                   {pending && status === 'running' ? verb.doing : verb.done}
                 </span>
-                <span className="min-w-0 break-words whitespace-pre-wrap font-mono">
+                <span className="min-w-0 truncate font-mono" title={target.full}>
                   {call.arguments ? target.full : '参数过长，已省略'}
                   {call.status === 'error' && (
                     <span className="text-danger"> · {call.error || '失败'}</span>
                   )}
                   {pending && status !== 'running' && ' · 已中断'}
                 </span>
+              </>
+            );
+            return (
+              <li key={call.id}>
+                {preview ? (
+                  <TraceDisclosure icon={iconOf(call.name)} head={head}>
+                    <pre className="max-h-64 overflow-auto break-words whitespace-pre-wrap font-mono">
+                      {preview}
+                    </pre>
+                  </TraceDisclosure>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <span aria-hidden="true" className="shrink-0">
+                      {iconOf(call.name)}
+                    </span>
+                    {head}
+                  </div>
+                )}
               </li>
             );
           })}
