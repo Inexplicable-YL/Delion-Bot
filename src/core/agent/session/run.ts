@@ -70,6 +70,7 @@ import {
   COMPACTION_DETAILS,
   TASK_NOTICE,
   THINKING_TIME,
+  TURN_FAILURE,
   splitMeta,
   textOf,
 } from './projection';
@@ -906,6 +907,7 @@ async function runTurn(
   let awaitingAnswer = false;
   let autoAnswer: string | undefined;
   let failure: string | undefined;
+  let stopNotice: string | undefined;
   const startedAt = new Date().toISOString();
   let before: changes.DirectorySnapshot | null = null;
   let captureError: string | undefined;
@@ -962,9 +964,11 @@ async function runTurn(
     else if (run.runaway) {
       status = 'failed';
       failure = `${run.runaway} 连续 ${RUNAWAY_STOP_AFTER} 次以相同参数得到相同结果，已停止本轮，避免继续空转。`;
+      stopNotice = failure;
     } else if (reasoningExhausted(last)) {
       status = 'failed';
       failure = `模型续写 ${OUTPUT_BUDGET_RETRIES} 次后仍把输出额度全部用在推理上，没有给出回答，已停止本轮。`;
+      stopNotice = failure;
     } else if (last?.role === 'assistant' && last.stopReason === 'error') {
       status = 'failed';
       failure = last.errorMessage;
@@ -1044,6 +1048,11 @@ async function runTurn(
           THINKING_TIME,
           Object.fromEntries(finishedThinking),
         );
+      if (stopNotice)
+        entry.session.sessionManager.appendCustomEntry(TURN_FAILURE, {
+          turnId,
+          reason: stopNotice,
+        });
       if (autoCompaction !== undefined && status === 'completed' && !run.cancelled)
         await compactAboveSessionThreshold(entry, autoCompaction);
       entry.run = undefined;

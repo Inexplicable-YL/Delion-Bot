@@ -143,9 +143,14 @@ it('同一调用反复得到相同结果时先提醒，第五次拦下并以失�
       ],
     });
 
-  await askSession(id, askInput('列一下目录'));
+  const chat = await askSession(id, askInput('列一下目录'));
 
   expect(server.requests).toHaveLength(start + 5);
+  expect(chat.messages.at(-1)).toMatchObject({ interrupted: true });
+  expect(chat.messages.at(-1)?.parts?.at(-1)).toEqual({
+    type: 'text',
+    text: expect.stringMatching(/^本次执行中断：ls 连续 5 次/),
+  });
   expect(JSON.stringify(server.requests[start + 2]?.body)).not.toContain('[runaway guard]');
   expect(JSON.stringify(server.requests[start + 3]?.body)).toContain('[runaway guard]');
   expect(
@@ -189,9 +194,15 @@ it('续写达到上限仍只有推理时，本轮以失败结束并说明原因'
       ],
     });
 
-  await askSession(id, askInput('问题'));
+  const chat = await askSession(id, askInput('问题'));
 
   expect(server.requests).toHaveLength(start + OUTPUT_BUDGET_RETRIES + 1);
+  expect(chat.messages).toHaveLength(2);
+  expect(chat.messages.at(-1)).toMatchObject({ interrupted: true });
+  expect(chat.messages.at(-1)?.parts?.at(-1)).toEqual({
+    type: 'text',
+    text: expect.stringContaining('仍把输出额度全部用在推理上'),
+  });
   expect(
     hostPorts()
       .database()
