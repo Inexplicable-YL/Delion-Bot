@@ -292,6 +292,16 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             };
         }
         signal?.throwIfAborted();
+        if (permissions && tool.name === 'run_code')
+          return timed.execute(
+            id,
+            args,
+            signal,
+            onUpdate,
+            Object.create(context, {
+              tools: { value: context.tools.filter(({ name }) => executable.has(name)) },
+            }),
+          );
         return timed.execute(id, args, signal, onUpdate, context);
       },
     };

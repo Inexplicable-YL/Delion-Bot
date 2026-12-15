@@ -37,7 +37,7 @@ const tools: Omit<AgentCapabilityView, 'enabled'>[] = [
   {
     name: 'run_code',
     label: '程序化工具调用',
-    description: '在 QuickJS 中组合读取、搜索与命令，只返回筛选后的结果',
+    description: '在 QuickJS 中组合文件、命令、联网和连接器等工具，只返回筛选结果',
     domain: 'core',
     domainLabel: '基础',
   },

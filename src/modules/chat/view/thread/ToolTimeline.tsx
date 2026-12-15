@@ -52,6 +52,15 @@ const verbs: Record<string, { doing: string; done: string; noun: string }> = {
   ls: { doing: '正在查看', done: '查看', noun: '个目录' },
   web_search: { doing: '正在搜索网页', done: '搜索网页', noun: '次' },
   web_fetch: { doing: '正在读取网页', done: '读取网页', noun: '个' },
+  mkdir: { doing: '正在创建目录', done: '创建目录', noun: '个目录' },
+  delete: { doing: '正在删除', done: '删除', noun: '个文件' },
+  download_file: { doing: '正在下载', done: '下载', noun: '个文件' },
+  session_read: { doing: '正在读取会话', done: '读取会话', noun: '次' },
+  session_search: { doing: '正在搜索会话', done: '搜索会话', noun: '次' },
+  delion: { doing: '正在运行 Delion 操作', done: '运行 Delion 操作', noun: '次' },
+  task_list: { doing: '正在查看后台任务', done: '查看后台任务', noun: '次' },
+  task_output: { doing: '正在读取任务输出', done: '读取任务输出', noun: '次' },
+  task_stop: { doing: '正在停止任务', done: '停止任务', noun: '次' },
   task: { doing: '子 Agent 正在处理', done: '子 Agent', noun: '个任务' },
   ask_user: { doing: '正在询问', done: '询问', noun: '次' },
   get_goal: { doing: '正在查看目标', done: '查看目标', noun: '次' },
@@ -126,11 +135,14 @@ function stepTarget(result: AgentToolResult): { short: string; full: string } {
     case 'read':
     case 'write':
     case 'edit':
+    case 'delete':
+    case 'mkdir':
     case 'ls': {
       const path = text('path');
       return { short: basename(path) || '.', full: path };
     }
     case 'bash':
+    case 'delion':
     case 'sandbox_command': {
       const command = text('command');
       return { short: command.split('\n')[0]!, full: command };
@@ -141,7 +153,15 @@ function stepTarget(result: AgentToolResult): { short: string; full: string } {
     case 'task':
       return { short: text('description'), full: text('prompt') };
     default: {
-      const value = [text('query'), text('url'), text('path'), text('name')].find(Boolean) ?? '';
+      const value =
+        [
+          text('query'),
+          text('url'),
+          text('path'),
+          text('name'),
+          text('sessionId'),
+          text('taskId'),
+        ].find(Boolean) ?? '';
       return { short: value, full: value };
     }
   }
@@ -182,7 +202,11 @@ function ChatToolStep({ result, live }: { result: AgentToolResult; live: boolean
         : !live && result.finishedAt === undefined
           ? 'interrupted'
           : 'done';
-  const catalog = useConnectorCatalog(isConnectorTool(result.name)).data ?? [];
+  const calls = result.name === 'run_code' ? programCalls(result) : [];
+  const catalog =
+    useConnectorCatalog(
+      isConnectorTool(result.name) || calls.some((call) => isConnectorTool(call.name)),
+    ).data ?? [];
   const { step, verb, target } = describeStep(result, catalog);
   const subagentTool =
     status === 'running' && result.name === 'task'
@@ -219,10 +243,12 @@ function ChatToolStep({ result, live }: { result: AgentToolResult; live: boolean
     >
       {result.name === 'run_code' && (
         <ol className="space-y-1 text-ui-chat-body text-ink-2">
-          {programCalls(result).map((call) => {
-            const target = stepTarget({ id: call.id, name: call.name, input: call.arguments });
+          {calls.map((call) => {
+            const { target, verb } = describeStep(
+              { id: call.id, name: call.name, input: call.arguments },
+              catalog,
+            );
             const pending = call.status === 'unfinished';
-            const verb = verbOf(call.name);
             return (
               <li key={call.id} className="flex items-start gap-2">
                 <span aria-hidden="true" className="shrink-0">
@@ -232,7 +258,7 @@ function ChatToolStep({ result, live }: { result: AgentToolResult; live: boolean
                   {pending && status === 'running' ? verb.doing : verb.done}
                 </span>
                 <span className="min-w-0 break-words whitespace-pre-wrap font-mono">
-                  {target.full || (call.arguments ? '未指定目标' : '参数过长，已省略')}
+                  {call.arguments ? target.full : '参数过长，已省略'}
                   {call.status === 'error' && (
                     <span className="text-danger"> · {call.error || '失败'}</span>
                   )}
