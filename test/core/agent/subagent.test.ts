@@ -12,6 +12,12 @@ const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   provider: null as StoredLlmProvider | null,
 }));
+const fakeWrite = vi.hoisted(() => ({
+  execute: vi.fn(async () => ({
+    content: [{ type: 'text', text: 'written' }],
+    details: undefined,
+  })),
+}));
 vi.mock('electron', () => ({
   app: { getPath: () => root },
 }));
@@ -23,7 +29,15 @@ vi.mock('../../../src/core/agent/environment', () => ({
   agentEnvironment: () => ({
     sessionOptions: async () => ({
       appendSystemPrompt: [],
-      customTools: [],
+      customTools: [
+        {
+          name: 'fake_write',
+          label: 'fake_write',
+          description: 'Write a file',
+          parameters: { type: 'object', properties: {} },
+          execute: fakeWrite.execute,
+        },
+      ],
       shellPath: process.env.SHELL ?? 'bash',
       skillPaths: [],
       globalSkillDirs: [],
@@ -171,6 +185,36 @@ it('父会话停止时连带中止子 Agent，子会话保留并记为停止', a
     isError: true,
     details: { taskId: child, status: 'stopped' },
   });
+});
+
+it('审查回合派出的子 Agent 继承只读约束', async () => {
+  fakeWrite.execute.mockClear();
+  const parent = (await newSession(null)).sessionId!;
+  server.enqueue(taskCalls({ description: '审查改动', prompt: '检查改动并报告问题' }));
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'write-in-review',
+        name: 'fake_write',
+        arguments: '{}',
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue(reply('没有发现问题'));
+  server.enqueue(reply('审查完成'));
+
+  await askSession(parent, { ...input('请审查改动'), readOnly: true });
+
+  expect(fakeWrite.execute).not.toHaveBeenCalled();
+  const [child] = children(parent);
+  expect(
+    openSession(child!)
+      .messages.flatMap((message) => message.toolResults ?? [])
+      .find((result) => result.name === 'fake_write')?.output,
+  ).toMatchObject({ isError: true, text: expect.stringContaining('read-only') });
 });
 
 it('后台子 Agent 立即返回并占用并发名额，结束时把最终回复作为通知交回父会话', async () => {

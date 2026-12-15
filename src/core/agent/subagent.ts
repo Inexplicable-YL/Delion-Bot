@@ -39,6 +39,7 @@ export type RunSubagent = (
   prompt: string,
   signal: AbortSignal | undefined,
   onEvent: (event: AgentSessionEvent) => void,
+  options?: { readOnly?: boolean },
 ) => Promise<SubagentResult>;
 
 const running = new Map<
@@ -134,6 +135,7 @@ export function taskTool(
             'This subagent is still running. Wait for it to finish before continuing.',
           );
       }
+      const readOnly = parent.readOnly === true;
       const taskId = params.taskId ?? insertSubagentSession(parent.id, params.description, cwd);
       const abort = new AbortController();
       if (params.background) {
@@ -146,7 +148,7 @@ export function taskTool(
             label: params.description,
             stop: () => abort.abort(),
           },
-          runSubagent(taskId, params.prompt, abort.signal, () => {}).finally(() =>
+          runSubagent(taskId, params.prompt, abort.signal, () => {}, { readOnly }).finally(() =>
             running.delete(taskId),
           ),
         );
@@ -178,17 +180,23 @@ export function taskTool(
       try {
         parent.publish();
         update();
-        const result = await runSubagent(taskId, params.prompt, cancellation, (event) => {
-          if ('parentToolCallId' in event && event.parentToolCallId) return;
-          if (event.type === 'tool_execution_start') {
-            details.steps += 1;
-            details.tool = { name: event.toolName, target: targetOf(event.args) };
-            update();
-          } else if (event.type === 'tool_execution_end') {
-            delete details.tool;
-            update();
-          }
-        });
+        const result = await runSubagent(
+          taskId,
+          params.prompt,
+          cancellation,
+          (event) => {
+            if ('parentToolCallId' in event && event.parentToolCallId) return;
+            if (event.type === 'tool_execution_start') {
+              details.steps += 1;
+              details.tool = { name: event.toolName, target: targetOf(event.args) };
+              update();
+            } else if (event.type === 'tool_execution_end') {
+              delete details.tool;
+              update();
+            }
+          },
+          { readOnly },
+        );
         const final: SubagentDetails = {
           taskId,
           status: result.status,

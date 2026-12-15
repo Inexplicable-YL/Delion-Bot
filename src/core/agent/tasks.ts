@@ -33,6 +33,7 @@ export type CommandLimits = Pick<
 
 export interface TaskParent {
   id: string;
+  readonly readOnly?: boolean;
   readonly backgroundLimit?: number;
   readonly commandLimits?: CommandLimits;
   permissionOwner?: string;

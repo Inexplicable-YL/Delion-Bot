@@ -321,6 +321,7 @@ export async function runLocalSessionCommand(
         sessions: [],
         comments: [],
         instructions: await reviewPrompt(row(id), args, sessionPreferences()),
+        readOnly: true,
       });
       return localCommandReplies(id);
     } else {
