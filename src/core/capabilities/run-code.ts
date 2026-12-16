@@ -14,6 +14,7 @@ const defaultCalls = 100;
 const maxRecordedCalls = 256;
 const maxConcurrentToolCalls = 16;
 const parallelTools = new Set(['read', 'grep', 'ls', 'find', 'web_fetch', 'web_search']);
+export const PENDING_IMAGE_COUNT = Symbol('delion-pending-image-count');
 export const directOnly: ReadonlySet<string> = new Set([
   'run_code',
   'ask_user',
@@ -173,17 +174,21 @@ export function createRunCodeTool(
       let admitted = 0;
       const calls: NestedToolCallRecord[] = [];
       const limits = context.model?.inputLimits?.images;
-      const existingImages = context.sessionManager
-        ? context.sessionManager.buildSessionProjection().messages.reduce((count, message) => {
-            const content = 'content' in message ? message.content : undefined;
-            return (
-              count +
-              (Array.isArray(content)
-                ? content.filter((block) => block.type === 'image').length
-                : 0)
-            );
-          }, 0)
-        : 0;
+      const existingImages =
+        (context.sessionManager
+          ? context.sessionManager.buildSessionProjection().messages.reduce((count, message) => {
+              const content = 'content' in message ? message.content : undefined;
+              return (
+                count +
+                (Array.isArray(content)
+                  ? content.filter((block) => block.type === 'image').length
+                  : 0)
+              );
+            }, 0)
+          : 0) +
+        ((context as typeof context & { [PENDING_IMAGE_COUNT]?: () => number })[
+          PENDING_IMAGE_COUNT
+        ]?.() ?? 0);
       const supportsImages = !context.model || context.model.input.includes('image');
       const remainingImages = Math.max(0, (limits?.maxPerRequest ?? Infinity) - existingImages);
       const imageLimit = supportsImages

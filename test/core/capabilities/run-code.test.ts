@@ -6,7 +6,7 @@ import {
 } from '../../../src/core/agent/sandbox/command-output';
 import type { ExtensionToolContext, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { expect, it, vi } from 'vitest';
-import { createRunCodeTool } from '../../../src/core/capabilities/run-code';
+import { createRunCodeTool, PENDING_IMAGE_COUNT } from '../../../src/core/capabilities/run-code';
 import { createToolDisclosure } from '../../../src/core/capabilities/tool-search';
 import { provideTestHostPorts } from '../host-mock';
 
@@ -183,6 +183,37 @@ it('deducts images already in the request from the program image budget', async 
   expect(second.content.at(-1)).toMatchObject({
     type: 'text',
     text: expect.stringContaining('no remaining image capacity'),
+  });
+});
+
+it('deducts images queued during a program from the next request budget', async () => {
+  const image = { type: 'image', mimeType: 'image/png', data: 'aW1hZ2U=' };
+  executeTool.mockReset().mockResolvedValue({
+    toolCall: { id: 'demo' },
+    isError: false,
+    result: { content: [image, image] },
+  });
+  const messages = [{ role: 'user', content: [image, image] }];
+  const requestContext = {
+    ...context,
+    model: {
+      input: ['text', 'image'],
+      inputLimits: { images: { maxPerMessage: 6, maxPerRequest: 4 } },
+    },
+    sessionManager: { buildSessionProjection: () => ({ messages }) },
+    [PENDING_IMAGE_COUNT]: () => 1,
+  } as unknown as ExtensionToolContext;
+  const result = await runCodeTool.execute(
+    'program-queued-images',
+    { code: 'await tools.mcp_demo(); return 1' },
+    undefined,
+    undefined,
+    requestContext,
+  );
+  expect(result.content.filter((block) => block.type === 'image')).toHaveLength(1);
+  expect(result.content.at(-1)).toMatchObject({
+    type: 'text',
+    text: expect.stringContaining('after the first 1'),
   });
 });
 

@@ -185,10 +185,10 @@ export function taskTool(
       const details: SubagentDetails = { taskId, status: 'running', steps: 0 };
       const update = () => onUpdate?.({ content: [], details: { ...details } });
       try {
-        parent.publish();
-        update();
         let result: SubagentResult;
         try {
+          parent.publish();
+          update();
           result = await runSubagent(
             taskId,
             params.prompt,

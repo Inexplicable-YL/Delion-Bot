@@ -312,6 +312,7 @@ async function runVcsProgram(
     args[0] === 'run' &&
     args[1] === 'view' &&
     args.some((arg) => arg === '--log' || arg === '--log-failed');
+  if (program === 'git') args = ['-c', `safe.directory=${root.host}`, ...args];
   const settings = {
     ...gitEnvironment,
     ...(program === 'gh' && ghEnvironment),

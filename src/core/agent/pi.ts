@@ -21,7 +21,7 @@ import {
   LLM_DEFAULT_OUTPUT_TOKENS,
 } from '../protocol/llm-models';
 import { hostPorts } from '../ports';
-import { directOnly, runCodeCatalog } from '../capabilities/run-code';
+import { directOnly, PENDING_IMAGE_COUNT, runCodeCatalog } from '../capabilities/run-code';
 import { MCP_INVOKE_TOOL } from '../capabilities/tool-search';
 import { bindToolPermissions } from './sandbox/live-permissions';
 import { bindToolTimeout } from './tool-timeout';
@@ -372,6 +372,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     string,
     Parameters<NonNullable<OpenSessionInput['beforeTool']>>[0]
   >();
+  let pendingImageCount = () => 0;
   const wrapToolExecution = (tool: ToolDefinition): ToolDefinition => {
     executionTools.add(tool.name);
     const timed = bindToolTimeout(tool);
@@ -393,17 +394,23 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         }
         signal?.throwIfAborted();
         const execute = () => {
+          const runCodeContext =
+            tool.name === 'run_code'
+              ? Object.create(context, {
+                  [PENDING_IMAGE_COUNT]: { value: pendingImageCount },
+                })
+              : context;
           if (permissions && tool.name === 'run_code')
             return timed.execute(
               id,
               args,
               signal,
               onUpdate,
-              Object.create(context, {
+              Object.create(runCodeContext, {
                 tools: { value: context.tools.filter(({ name }) => executable.has(name)) },
               }),
             );
-          return timed.execute(id, args, signal, onUpdate, context);
+          return timed.execute(id, args, signal, onUpdate, runCodeContext);
         };
         return audit ? audit.execute(id, execute) : execute();
       },
@@ -603,6 +610,22 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       : {}),
     excludeTools: input.disabledTools,
   });
+  pendingImageCount = () => {
+    const agent = session.agent as unknown as {
+      steeringQueue: { messages: readonly AgentMessage[] };
+      followUpQueue: { messages: readonly AgentMessage[] };
+    };
+    return [...agent.steeringQueue.messages, ...agent.followUpQueue.messages].reduce(
+      (count, message) => {
+        const content = 'content' in message ? message.content : undefined;
+        return (
+          count +
+          (Array.isArray(content) ? content.filter((block) => block.type === 'image').length : 0)
+        );
+      },
+      0,
+    );
+  };
   let collaborationPrompt: string | null | undefined;
   let activeCollaboration: string | null | undefined;
   let collaborationResolved = false;

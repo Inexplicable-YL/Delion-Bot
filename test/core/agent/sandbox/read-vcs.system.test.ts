@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { runVcsReads, vcsReadCommands } from '../../../../src/core/agent/sandbox/read-vcs';
 
 it('按操作和参数判断 Git、GitHub CLI 是否只读', () => {
@@ -161,6 +161,24 @@ it('固定 Git 输出格式并覆盖本地签名配置，只读查询不会执�
     expect(result.output).toContain('signed message');
     expect(existsSync(marker)).toBe(false);
   } finally {
+    rmSync(host, { recursive: true, force: true });
+  }
+});
+
+it('清空用户 Git 配置后仍允许读取当前仓库', async () => {
+  const host = mkdtempSync(join(tmpdir(), 'delion-read-git-owner-'));
+  const root = { host };
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: host });
+    vi.stubEnv('GIT_TEST_ASSUME_DIFFERENT_OWNER', '1');
+    const result = await runVcsReads(
+      vcsReadCommands('git status --short', 'bash', root)!,
+      root,
+      AbortSignal.timeout(8000),
+    );
+    expect(result.exitCode).toBe(0);
+  } finally {
+    vi.unstubAllEnvs();
     rmSync(host, { recursive: true, force: true });
   }
 });
