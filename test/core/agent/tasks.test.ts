@@ -111,7 +111,15 @@ it('长输出通知包含头尾和完整日志路径，task_output 仍按 offset
   const full = readFileSync(path, 'utf8');
   expect(full).toBe(Array.from({ length: 100_000 }, (_, index) => `${index + 1}\n`).join(''));
 
-  const head = await call('task_output', { taskId });
+  const page = await tool('task_output').execute(
+    'call',
+    { taskId } as never,
+    undefined,
+    undefined,
+    undefined as never,
+  );
+  expect(page.details).toMatchObject({ truncated: true });
+  const head = textOf(page);
   expect(head).toContain(`full_output_path: ${path}`);
   const size = Number(/of (\d+)/.exec(head)![1]);
   expect(size).toBeGreaterThan(500_000);

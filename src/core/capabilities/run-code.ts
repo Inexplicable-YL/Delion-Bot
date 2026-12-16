@@ -34,7 +34,7 @@ const runCodePrompt = `## Programmatic tool calls
 - Return only the evidence needed. Check pagination, search limits and command output_truncated. No Node APIs, network APIs or console. Inline programs cannot import modules.
 - To inspect an image, await tools.read({path}). Tool images attach automatically in call order, subject to the model's per-message and per-request limits and up to ${INLINE_IMAGE_MAX} per program. Only metadata is available to the script. Read only the images you need.
 - store(key, value, description?) saves JSON for later programs in this live session (64 keys, 2 MiB total). load(key) returns a copy or undefined. load() lists keys and descriptions. Only a successful program commits stored values. Permission changes and session reloads clear them.
-- Each call follows session permissions and approvals. Every call resolves to {isError,data,error,truncation:{truncated}}. Check isError before using data. On failure error has code, message, toolName and toolCallId. PTC_TOOL_CALL_LIMIT_EXCEEDED means the call did not run. Respect denials. Stopping or timing out does not undo completed operations. Check effects before retrying.`;
+- Each call follows session permissions and approvals. Every call resolves to {isError,data,error,truncation:{truncated}}. When structured data has accompanying text, result.text contains the text blocks. Check isError before using data. On failure error has code, message, toolName and toolCallId. PTC_TOOL_CALL_LIMIT_EXCEEDED means the call did not run. Respect denials. Stopping or timing out does not undo completed operations. Check effects before retrying.`;
 const description = `Compose available file, web, session, task, Delion and MCP tools in isolated QuickJS. Return a string or JSON value. The budget is ${defaultCalls} calls per ${defaultSeconds} seconds of run_code timeout, rounded up and capped at ${maxRecordedCalls}. Failed calls count. Returns over 64 KiB include a preview and full_output_path for read or grep.`;
 const signatures: Record<string, string> = {
   read: '{output, truncated, next} for text or {type:"image", mimeType, note} for images',
@@ -304,6 +304,14 @@ export function createRunCodeTool(
             structured = { type: first.type, mimeType: first.mimeType, note: text };
         }
         const value = !isError && structured !== undefined ? JSON.stringify(structured) : text;
+        const accompanyingText =
+          result.structuredContent === undefined
+            ? ''
+            : result.content
+                .flatMap((block) =>
+                  block.type === 'text' && block.text !== value ? [block.text] : [],
+                )
+                .join('\n');
         previews[toolCall.id] = await programOutput(text || value, name);
         cancellation.throwIfAborted();
         calls[index] = {
@@ -323,25 +331,24 @@ export function createRunCodeTool(
             data = text;
           }
         }
-        const details = result.details;
-        const code =
-          details && typeof details === 'object' && 'errorCode' in details
-            ? details.errorCode
-            : undefined;
-        const truncated =
-          data && typeof data === 'object'
-            ? Boolean(
-                ('truncated' in data && data.truncated) ||
-                ('output_truncated' in data && data.output_truncated) ||
-                ('limited' in data && data.limited),
-              )
-            : false;
+        const details = result.details && typeof result.details === 'object' ? result.details : {};
+        const code = 'errorCode' in details ? details.errorCode : undefined;
+        const truncated = Boolean(
+          ('truncated' in details && details.truncated === true) ||
+          (data &&
+            typeof data === 'object' &&
+            (('truncated' in data && data.truncated === true) ||
+              ('output_truncated' in data && data.output_truncated === true) ||
+              ('limited' in data && data.limited === true) ||
+              (name === 'web_fetch' && 'nextOffset' in data && data.nextOffset != null))),
+        );
         worker.postMessage({
           requestId,
           text: JSON.stringify({
             status: isError ? 'failed' : 'success',
             isError,
             data,
+            ...(accompanyingText && { text: accompanyingText }),
             truncation: { truncated },
             error: isError
               ? {

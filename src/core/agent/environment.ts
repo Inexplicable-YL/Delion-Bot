@@ -537,7 +537,8 @@ async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefin
         const { text, images = [], structured } = result.result;
         return {
           content: [
-            { type: 'text', text: structured ? `${text}\n${JSON.stringify(structured)}` : text },
+            ...(text || !structured ? [{ type: 'text' as const, text }] : []),
+            ...(structured ? [{ type: 'text' as const, text: JSON.stringify(structured) }] : []),
             ...images.flatMap(({ dataUrl }) => {
               const match = /^data:([^;]+);base64,(.*)$/s.exec(dataUrl);
               return match

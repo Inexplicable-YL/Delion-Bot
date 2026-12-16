@@ -170,9 +170,9 @@ function readableSession(id: string, projectId: string | null) {
   return found;
 }
 
-const json = (value: unknown) => ({
+const json = (value: unknown, truncated = false) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(value) }],
-  details: undefined,
+  details: truncated ? { truncated } : undefined,
 });
 
 const schema = (value: object) => value as unknown as ToolDefinition['parameters'];
@@ -238,7 +238,10 @@ Pass turns (default 10) and optionally before to page backward, or pass only tur
             ? { turnId: params.turnId }
             : { turns: params.turns, before: params.before },
         );
-        return json({ sessionId: params.sessionId, title, ...page });
+        return json(
+          { sessionId: params.sessionId, title, ...page },
+          Boolean(page.before) || page.turns.some((turn) => turn.truncated),
+        );
       },
     },
   ];

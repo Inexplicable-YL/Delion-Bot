@@ -817,9 +817,9 @@ const storedStatusText = (task: StoredTask) =>
         ...(task.error && { error: task.error }),
       });
 
-const text = (value: string) => ({
+const text = (value: string, truncated = false) => ({
   content: [{ type: 'text' as const, text: value }],
-  details: undefined,
+  details: truncated ? { truncated } : undefined,
 });
 
 export function taskControls(parent: TaskParent): ToolDefinition[] {
@@ -863,7 +863,11 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
             }),
             status: storedStatusText(task),
           }));
-        return text(JSON.stringify([...live, ...stored]));
+        const listed = [...live, ...stored];
+        return text(
+          JSON.stringify(listed),
+          listed.some((task) => task.output_truncated),
+        );
       },
     },
     {
@@ -933,6 +937,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
                   ? [`Final reply:\n${stored.reply}`]
                   : []),
             ].join('\n'),
+            stored.outputTruncated || (output && output.end < output.size),
           );
         }
         if (params.wait) {
@@ -975,6 +980,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
                 ? [`Final reply:\n${task.outcome.reply}`]
                 : []),
           ].join('\n'),
+          task.outputTruncated || (output && output.end < output.size),
         );
       },
     },

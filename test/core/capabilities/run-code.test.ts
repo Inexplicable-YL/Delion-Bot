@@ -71,7 +71,10 @@ it('serializes mutations and exposes structured, JSON and text results', async (
       toolCall: { id: name },
       isError: false,
       result: {
-        content: [{ type: 'text', text: name === 'task_list' ? '[]' : '/workspace/file' }],
+        content: [
+          { type: 'text', text: name === 'task_list' ? '[]' : '/workspace/file' },
+          ...(name === 'mcp_demo' ? [{ type: 'text', text: JSON.stringify({ count: 3 }) }] : []),
+        ],
         ...(name === 'mcp_demo' && { structuredContent: { count: 3 } }),
       },
     };
@@ -80,8 +83,10 @@ it('serializes mutations and exposes structured, JSON and text results', async (
     const [path, info, tasks] = await Promise.all([
       tools.write({path:'file',content:'a'.repeat(10000)}), tools.mcp_demo({}), tools.task_list()
     ]);
-    return [path.data, info.data.count, tasks.data.length];`);
-  expect(result.content).toEqual([{ type: 'text', text: '["/workspace/file",3,0]' }]);
+    return [path.data, info.data.count, info.text, tasks.data.length];`);
+  expect(result.content).toEqual([
+    { type: 'text', text: '["/workspace/file",3,"/workspace/file",0]' },
+  ]);
   expect(events).toEqual(['write', 'done', 'mcp_demo', 'done', 'task_list', 'done']);
 });
 
@@ -295,9 +300,14 @@ it('preserves error codes, invalid input and truncation across one program', asy
       toolCall: { id: 'program/2' },
       isError: false,
       result: { content: [], structuredContent: { output_truncated: true } },
+    })
+    .mockResolvedValueOnce({
+      toolCall: { id: 'program/3' },
+      isError: false,
+      result: { content: [{ type: 'text', text: '[]' }], details: { truncated: true } },
     });
   const result = await run(
-    'return [await tools.write({}),await tools.command({}),await tools.read(null)]',
+    'return [await tools.write({}),await tools.command({}),await tools.read(null),await tools.task_list()]',
   );
   const [output] = result.content;
   if (output?.type !== 'text') throw new Error('Missing result');
@@ -305,8 +315,9 @@ it('preserves error codes, invalid input and truncation across one program', asy
     { isError: true, error: { code: 'APPROVAL_REJECTED', toolCallId: 'program/1' } },
     { isError: false, error: null, truncation: { truncated: true } },
     { isError: true, error: { code: 'PTC_INVALID_ARGUMENTS' } },
+    { data: [], truncation: { truncated: true } },
   ]);
-  expect(executeTool).toHaveBeenCalledTimes(2);
+  expect(executeTool).toHaveBeenCalledTimes(3);
 });
 
 it('fills released parallel slots without letting later reads overtake a waiting write', async () => {
