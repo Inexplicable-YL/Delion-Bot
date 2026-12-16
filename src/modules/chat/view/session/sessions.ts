@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import type {
   AgentToolOutput,
+  ChatStreamEvent,
   ChatSessionSummary,
   WorkspaceChat,
 } from '../../../../core/protocol/agent';
@@ -150,15 +151,31 @@ onCompactionStream(({ sessionId, entryId, message }) => {
   useSessions.setState((state) => {
     const transcript = state.compacted[sessionId];
     if (transcript?.entryId !== entryId) return state;
-    const messages = mergeStreamReply(transcript.messages, message);
+    const messages = mergeStreamReply(transcript.messages, { sessionId, message });
     return { compacted: { ...state.compacted, [sessionId]: { entryId, messages } } };
   });
 });
-onAgentEvent('session-stream', ({ sessionId, message, activeTool, contextUsage }) => {
+onAgentEvent('session-stream', (frame) => {
+  const { sessionId, activeTool } = frame;
   const current = useSessions.getState().chats[sessionId];
   if (!current?.running) return;
-  const messages = mergeStreamReply(current.messages, message);
-  useSessions.getState().putChat(sessionId, { ...current, messages, activeTool, contextUsage });
+  const messages = mergeStreamReply(current.messages, frame);
+  useSessions.getState().putChat(sessionId, {
+    ...current,
+    messages,
+    activeTool,
+    ...(frame.contextUsage !== undefined && { contextUsage: frame.contextUsage }),
+  });
+  if ('delta' in frame)
+    useSessions.setState((state) => {
+      const transcript = state.compacted[sessionId];
+      if (!transcript) return state;
+      const messages = mergeStreamReply(transcript.messages, frame);
+      return {
+        ...state,
+        compacted: { ...state.compacted, [sessionId]: { ...transcript, messages } },
+      };
+    });
 });
 onAgentEvent('queue', ({ sessionId, queued }) => {
   const current = useSessions.getState().chats[sessionId];
@@ -168,8 +185,26 @@ onAgentEvent('queue', ({ sessionId, queued }) => {
 type ChatMessage = WorkspaceChat['messages'][number];
 type ToolStep = NonNullable<ChatMessage['toolResults']>[number];
 
-function mergeStreamReply(messages: ChatMessage[], message: ChatMessage): ChatMessage[] {
+export function mergeStreamReply(messages: ChatMessage[], frame: ChatStreamEvent): ChatMessage[] {
   const last = messages.at(-1);
+  if ('delta' in frame) {
+    const { delta } = frame;
+    const part = last?.parts?.at(-1);
+    if (
+      last?.role !== 'assistant' ||
+      last.finishedAt !== undefined ||
+      last.startedAt !== delta.startedAt ||
+      part?.type !== delta.type ||
+      part.text.length !== delta.offset
+    )
+      return messages;
+    const parts = [...last.parts!.slice(0, -1), { ...part, text: part.text + delta.text }];
+    return [
+      ...messages.slice(0, -1),
+      { ...last, parts, content: delta.type === 'text' ? last.content + delta.text : last.content },
+    ];
+  }
+  const { message } = frame;
   return last?.role === 'assistant' &&
     last.startedAt === message.startedAt &&
     last.finishedAt === undefined
@@ -177,7 +212,7 @@ function mergeStreamReply(messages: ChatMessage[], message: ChatMessage): ChatMe
     : [...messages, message];
 }
 
-export function keepToolImages(previous: ChatMessage | undefined, next: ChatMessage): ChatMessage {
+function keepToolImages(previous: ChatMessage | undefined, next: ChatMessage): ChatMessage {
   const images = new Map<string, NonNullable<AgentToolOutput['image']>>();
   for (const step of previous?.toolResults ?? [])
     if (step.output?.image) images.set(step.id, step.output.image);

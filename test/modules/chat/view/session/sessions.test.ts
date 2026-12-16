@@ -98,6 +98,36 @@ describe('sessions mirror store', () => {
     expect(useSessions.getState().chats['s2']?.messages).toHaveLength(1);
   });
 
+  it('appends text and reasoning at matching offsets and ignores stale deltas', () => {
+    pushUpdate('delta', {
+      ...chat('delta', 1),
+      running: true,
+      messages: [
+        {
+          role: 'assistant',
+          startedAt: 41,
+          content: '',
+          parts: [{ type: 'reasoning', text: 'a' }],
+        },
+      ],
+    });
+    const current = () => useSessions.getState().chats.delta!.messages.at(-1)!;
+    const delta = { startedAt: 41, type: 'reasoning' as const, offset: 1, text: 'b' };
+    pushStream({ sessionId: 'delta', delta });
+    expect(current()).toMatchObject({ content: '', parts: [{ text: 'ab' }] });
+    pushStream({
+      sessionId: 'delta',
+      message: {
+        ...current(),
+        content: 'x',
+        parts: [...current().parts!, { type: 'text', text: 'x' }],
+      },
+    });
+    for (let i = 0; i < 2; i++)
+      pushStream({ sessionId: 'delta', delta: { ...delta, type: 'text', text: 'y' } });
+    expect(current()).toMatchObject({ content: 'xy', parts: [{ text: 'ab' }, { text: 'xy' }] });
+  });
+
   it('流式增量不重传工具图片，替换末条消息时按 toolCallId 回填', () => {
     useSessions.setState({ chats: {} });
     const image = { mimeType: 'image/jpeg', data: 'aGVsbG8=' };

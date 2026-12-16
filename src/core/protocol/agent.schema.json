@@ -2756,31 +2756,89 @@
       ]
     },
     "ChatStreamEvent": {
-      "type": "object",
-      "properties": {
-        "sessionId": {
-          "type": "string"
-        },
-        "message": {
-          "$ref": "#/$defs/ChatMessage"
-        },
-        "activeTool": {
-          "type": "string"
-        },
-        "contextUsage": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ContextUsage"
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "sessionId": {
+              "type": "string"
             },
-            {
-              "type": "null"
+            "activeTool": {
+              "type": "string"
+            },
+            "contextUsage": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ContextUsage"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "message": {
+              "$ref": "#/$defs/ChatMessage"
             }
+          },
+          "required": [
+            "sessionId",
+            "message"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "sessionId": {
+              "type": "string"
+            },
+            "activeTool": {
+              "type": "string"
+            },
+            "contextUsage": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ContextUsage"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "delta": {
+              "type": "object",
+              "properties": {
+                "startedAt": {
+                  "type": "number"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "reasoning"
+                  ]
+                },
+                "offset": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "startedAt",
+                "type",
+                "offset",
+                "text"
+              ]
+            }
+          },
+          "required": [
+            "sessionId",
+            "delta"
           ]
         }
-      },
-      "required": [
-        "sessionId",
-        "message"
       ]
     }
   }

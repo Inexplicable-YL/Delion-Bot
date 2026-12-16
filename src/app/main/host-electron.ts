@@ -299,8 +299,10 @@ export const electronPorts: HostPorts = {
               client.send(`${chatContract.namespace}:compactionChanged`, payload);
         }
       } else if (clients.size && channel === `${agentContract.namespace}:session-stream`) {
-        const { sessionId } = args[0] as EventPayload<typeof agentContract, 'session-stream'>;
-        const transcript = liveCompactionTranscript(sessionId, true);
+        const frame = args[0] as EventPayload<typeof agentContract, 'session-stream'>;
+        const { sessionId } = frame;
+        const transcript =
+          'message' in frame ? liveCompactionTranscript(sessionId, true) : undefined;
         const message = transcript?.messages.at(-1);
         if (transcript && message?.role === 'assistant') {
           const payload: EventPayload<typeof chatContract, 'compactionStream'> = {

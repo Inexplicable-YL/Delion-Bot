@@ -207,12 +207,23 @@ export const runEventSchema = z.object({
   changesError: z.string().optional(),
 });
 
-export const chatStreamEventSchema = z.object({
+const streamFields = {
   sessionId: z.string(),
-  message: chatMessageSchema,
   activeTool: z.string().optional(),
   contextUsage: contextUsageViewSchema.nullable().optional(),
-});
+};
+export const chatStreamEventSchema = z.union([
+  z.object({ ...streamFields, message: chatMessageSchema }),
+  z.object({
+    ...streamFields,
+    delta: z.object({
+      startedAt: z.number(),
+      type: z.enum(['text', 'reasoning']),
+      offset: z.int().nonnegative(),
+      text: z.string(),
+    }),
+  }),
+]);
 
 export const chatQueueEventSchema = z.object({
   sessionId: z.string(),

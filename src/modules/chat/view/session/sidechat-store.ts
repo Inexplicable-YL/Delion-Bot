@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { ChatAskInput, SidechatView } from '../../../../core/protocol/agent';
 import { agentClient, onAgentEvent } from '../client';
-import { keepToolImages } from './sessions';
+import { mergeStreamReply } from './sessions';
 import { showToast } from '../../../../ui/Toast';
 import { emptyDraft, useChatDrafts } from '../composer/drafts';
 import { errorMessage } from '../../../../core/protocol/contract';
@@ -67,17 +67,11 @@ export async function openSidechat(
 onAgentEvent('sidechat-update', (view) => {
   if (useSidechats.getState().views[view.parentId]) useSidechats.getState().put(view);
 });
-onAgentEvent('sidechat-stream', ({ sessionId, message, activeTool }) => {
+onAgentEvent('sidechat-stream', (frame) => {
+  const { sessionId, activeTool } = frame;
   const current = useSidechats.getState().views[sessionId];
   if (!current?.running) return;
-  const last = current.messages.at(-1);
-  const replaceLast =
-    last?.role === 'assistant' &&
-    last.startedAt === message.startedAt &&
-    last.finishedAt === undefined;
-  const messages = replaceLast
-    ? [...current.messages.slice(0, -1), keepToolImages(last, message)]
-    : [...current.messages, message];
+  const messages = mergeStreamReply(current.messages, frame);
   useSidechats.getState().put({ ...current, messages, activeTool });
 });
 onAgentEvent('sidechat-closed', ({ parentId }) => useSidechats.getState().forget(parentId));
