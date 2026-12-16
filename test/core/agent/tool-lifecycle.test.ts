@@ -18,7 +18,7 @@ it.each([
     const actor = { kind: 'agent' as const, sessionId: owner, turnId: randomUUID() };
     const executed: string[] = [];
     const inputs: unknown[] = [];
-    const tools: ToolDefinition[] = ['ls', 'delion', 'sandbox_command'].map((name) => ({
+    const tools: ToolDefinition[] = ['ls', 'delion', 'command'].map((name) => ({
       name,
       label: name,
       description: name,
@@ -88,7 +88,7 @@ it.each([
         timestamp: Date.now(),
         stopReason: first ? 'toolUse' : 'stop',
         content: first
-          ? ['ls', 'ls', 'delion', 'sandbox_command'].map((name, index) => ({
+          ? ['ls', 'ls', 'delion', 'command'].map((name, index) => ({
               type: 'toolCall' as const,
               id: `call-${index}`,
               name,

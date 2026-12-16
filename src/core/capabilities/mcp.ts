@@ -27,7 +27,7 @@ const builtinToolNames = [
   'read',
   'write',
   'edit',
-  'sandbox_command',
+  'command',
   'run_code',
   'save_run_code_script',
   'grep',

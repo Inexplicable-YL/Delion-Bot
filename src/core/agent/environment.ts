@@ -261,7 +261,7 @@ ${
                 ? 'For recoverable file deletion use the delete tool. If recoverable deletion fails, report the failure instead of bypassing it with another deletion command or inline script. Never fall back to permanent deletion. Permission checks still apply.'
                 : '',
               remote && available.has('delion')
-                ? 'Delion app commands and document jobs run on this application host. sandbox_command runs on the SSH host. Use a local session to read documents.'
+                ? 'Delion app commands and document jobs run on this application host. command runs on the SSH host. Use a local session to read documents.'
                 : '',
               current === 'full' && !remote ? commandPrompt(effectiveDisabledSkills()) : '',
               disclosure.deferred.length

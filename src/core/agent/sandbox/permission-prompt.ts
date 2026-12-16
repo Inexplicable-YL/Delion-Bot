@@ -41,7 +41,7 @@ export function permissionPrompt(
   const root = directories[0]?.host;
   const chat = directories.length === 2;
   const workspace = chat ? directories[1]?.host : root;
-  const hasCommand = tools.has('sandbox_command');
+  const hasCommand = tools.has('command');
   const fileReaders = ['ls', 'read', 'find', 'grep'].filter((tool) => tools.has(tool));
   const fileWriters = ['write', 'edit', 'mkdir', 'delete'].filter((tool) => tools.has(tool));
   const web = ['web_search', 'web_fetch'].filter((tool) => tools.has(tool));
@@ -124,7 +124,7 @@ export function permissionPrompt(
     hasCommand
       ? [
           '## Commands and the file sandbox',
-          '- sandbox_command runs a shell command in the working directory. ' +
+          '- command runs a shell command in the working directory. ' +
             (!remote && shell === 'powershell'
               ? [
                   '- Selected shell: Windows PowerShell 5.1. The && and || operators are unsupported; use separate statements and explicit success checks.',

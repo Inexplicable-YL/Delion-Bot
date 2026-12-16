@@ -100,7 +100,7 @@ describe('远程会话环境', () => {
         'read_skill',
         'run_code',
         'save_run_code_script',
-        'sandbox_command',
+        'command',
         'session_read',
         'session_search',
         'web_fetch',
@@ -137,14 +137,7 @@ describe('本地会话环境', () => {
       sessionId: 'local-chat',
     });
     expect(names(options.customTools)).toEqual(
-      expect.arrayContaining([
-        'delion',
-        'sandbox_command',
-        'read',
-        'write',
-        'web_fetch',
-        'web_search',
-      ]),
+      expect.arrayContaining(['delion', 'command', 'read', 'write', 'web_fetch', 'web_search']),
     );
     const prompt = options.permissions!.prompt('full', new Set(names(options.customTools)));
     expect(prompt).toContain(`Working directory: ${localProject.replaceAll('\\', '/')}`);

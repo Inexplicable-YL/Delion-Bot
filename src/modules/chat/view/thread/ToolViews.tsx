@@ -230,7 +230,7 @@ function ToolView({ result, failed }: ViewProps) {
         </div>
       );
     case 'bash':
-    case 'sandbox_command':
+    case 'command':
       return <CommandView failed={failed} result={result} />;
     case 'write':
       return <WriteView failed={failed} result={result} />;

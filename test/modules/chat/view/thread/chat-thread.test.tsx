@@ -139,11 +139,11 @@ it('对话过程显示实际命令并隐藏内部命令工具名', async () => {
           live
           startedAt={1}
           parts={[
-            { type: 'reasoning', text: '先用 `sandbox_command` 检查工作区。' },
-            { type: 'text', text: '通过 sandbox_command 检查工作区。' },
+            { type: 'reasoning', text: '先用 `command` 检查工作区。' },
+            { type: 'text', text: '通过 command 检查工作区。' },
             {
               type: 'tools',
-              results: [{ id: 'command', name: 'sandbox_command', input: { command } }],
+              results: [{ id: 'command', name: 'command', input: { command } }],
             },
           ]}
         />
@@ -156,7 +156,7 @@ it('对话过程显示实际命令并隐藏内部命令工具名', async () => {
   expect(toggle.textContent).toContain(command);
   await act(async () => toggle.click());
   expect(host.textContent).toContain('检查工作区');
-  expect(host.textContent).not.toContain('sandbox_command');
+  expect(host.textContent).not.toContain('command');
 });
 
 it('程序中的调用折叠在同一步，展开后可查看各自的目标与错误', async () => {
@@ -164,7 +164,7 @@ it('程序中的调用折叠在同一步，展开后可查看各自的目标与�
     { id: 'p/1', name: 'read', arguments: { path: 'report.txt' }, status: 'ok' },
     {
       id: 'p/2',
-      name: 'sandbox_command',
+      name: 'command',
       arguments: { command: 'git status' },
       status: 'error',
       error: 'denied',

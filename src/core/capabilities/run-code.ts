@@ -42,7 +42,7 @@ const signatures: Record<string, string> = {
   task_list: 'array of tasks with taskId',
   find: '{matches, limited}',
   grep: '{matches, limited, skippedFiles?}',
-  sandbox_command:
+  command:
     '{exitCode, output, output_truncated?, full_output_path?} or a task ID if the schema allows background:true',
   web_search: '{query, provider, results}',
   web_fetch: '{title, text, nextOffset, truncated, document?, ...}',

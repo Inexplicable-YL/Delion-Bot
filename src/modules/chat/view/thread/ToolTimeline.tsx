@@ -47,7 +47,7 @@ const verbs: Record<string, { doing: string; done: string; noun: string }> = {
   write: { doing: '正在写入', done: '写入', noun: '个文件' },
   edit: { doing: '正在编辑', done: '编辑', noun: '个文件' },
   bash: { doing: '正在运行', done: '运行', noun: '条命令' },
-  sandbox_command: { doing: '正在运行', done: '运行', noun: '条命令' },
+  command: { doing: '正在运行', done: '运行', noun: '条命令' },
   grep: { doing: '正在搜索', done: '搜索', noun: '次' },
   find: { doing: '正在查找', done: '查找', noun: '次' },
   ls: { doing: '正在查看', done: '查看', noun: '个目录' },
@@ -80,7 +80,7 @@ const icons: Record<string, ReactNode> = {
   write: <DocumentPlusIcon className="size-4" />,
   edit: <PencilSquareIcon className="size-4" />,
   bash: <CommandLineIcon className="size-4" />,
-  sandbox_command: <CommandLineIcon className="size-4" />,
+  command: <CommandLineIcon className="size-4" />,
   grep: <MagnifyingGlassIcon className="size-4" />,
   find: <DocumentMagnifyingGlassIcon className="size-4" />,
   ls: <FolderOpenIcon className="size-4" />,
@@ -144,7 +144,7 @@ function stepTarget(result: AgentToolResult): { short: string; full: string } {
     }
     case 'bash':
     case 'delion':
-    case 'sandbox_command': {
+    case 'command': {
       const command = text('command');
       return { short: command.split('\n')[0]!, full: command };
     }
@@ -241,7 +241,7 @@ function ChatToolStep({ result, live }: { result: AgentToolResult; live: boolean
       target={{
         text: target.short,
         title: target.full,
-        mono: ['bash', 'sandbox_command', 'grep', 'find'].includes(result.name),
+        mono: ['bash', 'command', 'grep', 'find'].includes(result.name),
       }}
     >
       {result.name === 'run_code' && (
@@ -374,7 +374,7 @@ function CurrentStepLabel({ result }: { result: AgentToolResult }) {
 
 function traceText(text: string): string {
   return text
-    .replace(/`sandbox_command`|\bsandbox_command\b/g, '命令')
+    .replace(/`command`|\bcommand\b/g, '命令')
     .replace(/`run_code`|\brun_code\b/g, '运行程序');
 }
 

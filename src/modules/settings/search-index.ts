@@ -107,7 +107,7 @@ const settingsSearchItems: Partial<Record<SettingsSectionId, SearchItem[]>> = {
     ['capability-read', '读取文件', 'read'],
     ['capability-write', '写入文件', 'write'],
     ['capability-edit', '编辑文件', 'edit'],
-    ['capability-sandbox_command', '执行命令', 'sandbox_command'],
+    ['capability-command', '执行命令', 'command'],
     ['capabilities-ptc', '程序化工具调用（PTC）', 'run_code', '启用程序化调用'],
     ['capability-save_run_code_script', '保存与复用脚本', 'save_run_code_script'],
     ['capability-grep', '搜索内容', 'grep'],

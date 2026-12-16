@@ -75,7 +75,7 @@ const backgroundBash = (command: string) => ({
     mockFrames.toolCallDelta({
       index: 0,
       id: `call-${Date.now()}`,
-      name: 'sandbox_command',
+      name: 'command',
       arguments: JSON.stringify({ command, background: true }),
     }),
     mockFrames.finishFrame('tool_calls'),
@@ -87,7 +87,7 @@ const foregroundBash = (command: string, timeout: number) => ({
     mockFrames.toolCallDelta({
       index: 0,
       id: `call-${Date.now()}`,
-      name: 'sandbox_command',
+      name: 'command',
       arguments: JSON.stringify({ command, timeout }),
     }),
     mockFrames.finishFrame('tool_calls'),
@@ -177,7 +177,7 @@ it.each(['正常继续', '撤回插队消息', '停止主对话'])(
           mockFrames.toolCallDelta({
             index,
             id: `batch-${index}`,
-            name: 'sandbox_command',
+            name: 'command',
             arguments: JSON.stringify({
               command: `sleep 0.2; echo TASK_${index}`,
               background: true,

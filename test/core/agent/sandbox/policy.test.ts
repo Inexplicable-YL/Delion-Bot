@@ -111,7 +111,7 @@ const projectPath = () =>
 const commandTools =
   process.platform === 'darwin' ||
   (process.platform === 'win32' && existsSync(join('.build', 'scopedfs', 'scopedfs.exe')))
-    ? ['sandbox_command']
+    ? ['command']
     : [];
 const canUseSandbox = existsSync(
   join('.build', 'scopedfs', process.platform === 'win32' ? 'scopedfs.exe' : 'scopedfs'),
@@ -224,7 +224,7 @@ it.skipIf(
     run('write', { path: `${sharedPath(id)}/.env`, content: 'replacement' }),
   ).resolves.toMatchObject({ isError: true });
   await expect(
-    run('sandbox_command', {
+    run('command', {
       command: `"${process.execPath}" -e "process.stdout.write(require('node:fs').readFileSync(process.argv[1],'utf8'))" "${sharedPath(id)}/.env"`,
     }),
   ).resolves.toMatchObject({
@@ -242,7 +242,7 @@ it.skipIf(
   process.env.DELION_ENV_PROBE = 'inherited';
   try {
     expect(
-      await run('sandbox_command', {
+      await run('command', {
         command: `"${process.execPath}" -e "process.stdout.write(process.env.DELION_ENV_PROBE || 'missing')"`,
       }),
     ).toMatchObject({ content: [{ text: expect.stringContaining('inherited') }] });
@@ -288,7 +288,7 @@ it('完全访问的原生命令可通过带引号的真实路径写入两个目�
   const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
     sessionId: id,
   });
-  const command = customTools.find(({ name }) => name === 'sandbox_command')!;
+  const command = customTools.find(({ name }) => name === 'command')!;
   const script = join(chatSessionDirectory(id), 'write.cjs');
   writeFileSync(
     script,
@@ -392,7 +392,7 @@ it('远程命令获批后在远端沙箱就地运行', async () => {
   const { customTools } = await agentEnvironment().sessionOptions('p1', `${projectPath()}`, {
     sessionId: id,
   });
-  const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
+  const tool = customTools.find(({ name }) => name === 'command')!;
   const execute = (command: string) =>
     tool.execute('call', { command }, undefined, undefined, {} as never);
   expect(await execute('cat note.txt')).toMatchObject({ isError: true });
@@ -455,7 +455,7 @@ it.each([
   const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
     sessionId: id,
   });
-  const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
+  const tool = customTools.find(({ name }) => name === 'command')!;
   const result = await tool.execute(
     'call',
     { command: 'echo sandboxed' },
@@ -477,7 +477,7 @@ it('完全访问不进入沙箱', async () => {
   const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
     sessionId: id,
   });
-  const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
+  const tool = customTools.find(({ name }) => name === 'command')!;
   const result = await tool.execute(
     'call',
     { command: 'echo direct' },
@@ -534,7 +534,7 @@ it('受限命令保留代理环境变量', async () => {
       sessionId: id,
     });
     const result = await customTools
-      .find(({ name }) => name === 'sandbox_command')!
+      .find(({ name }) => name === 'command')!
       .execute(
         'call',
         {
@@ -563,7 +563,7 @@ it('逐次升权要求理由并只影响这一次调用', async () => {
   const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
     sessionId: id,
   });
-  const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
+  const tool = customTools.find(({ name }) => name === 'command')!;
   const execute = (input: object) => tool.execute('call', input, undefined, undefined, {} as never);
   expect(
     JSON.stringify(
@@ -683,7 +683,7 @@ it('本地命令的标准错误包含拒绝标记时才提示升权', async () =
         "process.stderr.write('Access is denied.\\n');process.exit(1)",
       ],
     });
-  const tool = customTools.find(({ name }) => name === 'sandbox_command')!;
+  const tool = customTools.find(({ name }) => name === 'command')!;
   const execute = () =>
     tool.execute('call', { command: 'touch ../x' }, undefined, undefined, {} as never);
   const normalFailure = await execute();
@@ -944,7 +944,7 @@ it.skipIf(
       content: [{ text: `${privatePath(id)}/subfolder` }],
     });
     const command = `echo changed > ${sharedPath(id)}/a.txt`;
-    const executed = await run('sandbox_command', { command });
+    const executed = await run('command', { command });
     const parsed = JSON.parse((executed as { content: { text: string }[] }).content[0]!.text);
     expect(parsed).toMatchObject({ exitCode: 0 });
     expect(readFileSync(join(chatShareDirectory(id), 'a.txt'), 'utf8')).toContain('changed');
@@ -1282,7 +1282,7 @@ describe('受限普通对话', () => {
           enforcement: 'full',
           denialSignatures: [],
         });
-        const command = await call('sandbox_command', { command: 'emit the log' });
+        const command = await call('command', { command: 'emit the log' });
         const response = command.content[0]!;
         if (response.type !== 'text') throw new Error('Expected a text command result');
         const result = JSON.parse(response.text);
@@ -1334,7 +1334,7 @@ describe('受限普通对话', () => {
           enforcement: 'full',
           denialSignatures: [],
         });
-        const partial = await call('sandbox_command', { command: 'emit partial output' });
+        const partial = await call('command', { command: 'emit partial output' });
         const partialText = partial.content[0]!;
         if (partialText.type !== 'text') throw new Error('Expected a text command result');
         expect(JSON.parse(partialText.text)).toMatchObject({
@@ -1387,7 +1387,7 @@ describe('受限普通对话', () => {
         'ls',
         'read',
         'read_skill',
-        'sandbox_command',
+        'command',
         'session_read',
         'session_search',
         'delion',
@@ -1416,7 +1416,7 @@ describe('受限普通对话', () => {
 
   it('模型提示只推荐当前启用的命令和联网工具', async () => {
     database();
-    state.disabledTools.mockReturnValue(new Set(['sandbox_command', 'web_search']));
+    state.disabledTools.mockReturnValue(new Set(['command', 'web_search']));
     const id = insertSession(null);
     writePermissionMode(id, 'plan');
     const options = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
@@ -1425,7 +1425,7 @@ describe('受限普通对话', () => {
     const prompt = modelPrompt(options);
     expect(prompt).toContain('Prefer web_fetch for web queries');
     expect(prompt).not.toContain('web_search');
-    expect(prompt).not.toContain('sandbox_command');
+    expect(prompt).not.toContain('## Commands and the file sandbox');
     expect(prompt).not.toContain('rg --files');
   });
 
@@ -1440,9 +1440,7 @@ describe('受限普通对话', () => {
     expect(modelPrompt(full)).toContain(`Working directory: ${privatePath(id)}`);
     expect(modelPrompt(full)).toContain(privatePath(id));
     const names = full.customTools.map(({ name }) => name);
-    expect(names).toEqual(
-      expect.arrayContaining(['sandbox_command', 'delion', 'web_search', 'web_fetch']),
-    );
+    expect(names).toEqual(expect.arrayContaining(['command', 'delion', 'web_search', 'web_fetch']));
     expect(names).not.toContain('bash');
     db.prepare(
       `INSERT INTO workspace_entries (id, name, kind, local_path, updated_at) VALUES ('p1', '课题', 'project', ?, 'x')`,
@@ -1454,7 +1452,7 @@ describe('受限普通对话', () => {
       sessionId: projectId,
     });
     expect(writable.customTools.map((tool) => tool.name)).toEqual(
-      expect.arrayContaining(['read', 'write', 'edit', 'delete', 'web_search', 'sandbox_command']),
+      expect.arrayContaining(['read', 'write', 'edit', 'delete', 'web_search', 'command']),
     );
     expect(scopedDirectories(row(projectId)).map(({ host }) => host)).toEqual([`${projectPath()}`]);
   });
@@ -1548,7 +1546,7 @@ describe('受限普通对话', () => {
         sessionId: id,
       })
     ).customTools;
-    const command = tools.find(({ name }) => name === 'sandbox_command')!;
+    const command = tools.find(({ name }) => name === 'command')!;
     const params = {
       command: `"${process.execPath}" -e "process.stdout.write(require('node:fs').readFileSync(process.argv[1],'utf8'))" "${sharedPath(id)}/input.txt"`,
     };

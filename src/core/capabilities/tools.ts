@@ -28,7 +28,7 @@ const tools: Omit<AgentCapabilityView, 'enabled'>[] = [
     domainLabel: '基础',
   },
   {
-    name: 'sandbox_command',
+    name: 'command',
     label: '执行命令',
     description: '按当前会话权限执行命令。',
     domain: 'core',
@@ -98,7 +98,7 @@ const tools: Omit<AgentCapabilityView, 'enabled'>[] = [
     domainLabel: '子 Agent',
   },
 ].map((tool) =>
-  ['read', 'write', 'edit', 'sandbox_command'].includes(tool.name)
+  ['read', 'write', 'edit', 'command'].includes(tool.name)
     ? { ...tool, lockedReason: 'Agent 最小工具集，不可关闭' }
     : tool,
 );

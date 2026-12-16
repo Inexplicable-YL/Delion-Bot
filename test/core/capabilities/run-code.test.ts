@@ -19,7 +19,7 @@ const context: Pick<ExtensionToolContext, 'tools' | 'executeTool'> = {
   tools: [
     'read',
     'write',
-    'sandbox_command',
+    'command',
     'task_list',
     'mcp_demo',
     'ask_user',
@@ -55,7 +55,7 @@ it('only exposes available program tools without Node access', async () => {
   expect(result.content).toEqual([
     {
       type: 'text',
-      text: '[["read","write","sandbox_command","task_list","mcp_demo"],"undefined","undefined","undefined"]',
+      text: '[["read","write","command","task_list","mcp_demo"],"undefined","undefined","undefined"]',
     },
   ]);
   expect(executeTool).not.toHaveBeenCalled();
@@ -217,7 +217,7 @@ it('keeps command output intact inside QuickJS and saves oversized UTF-8 returns
     };
   });
   const result = await run(
-    `const {output}=await tools.sandbox_command({command:'sample'}); return {data:output,found:output.includes("middle")}`,
+    `const {output}=await tools.command({command:'sample'}); return {data:output,found:output.includes("middle")}`,
   );
   expect(result.isError).toBe(false);
   const preview = (result.details as { previews: Record<string, string> }).previews.command!;
@@ -291,7 +291,7 @@ it('stops without waiting for unresponsive reads and cancels queued commands', a
     return new Promise(() => {});
   });
   const result = run(
-    "return Promise.all([tools.read({path:'a'}),tools.read({path:'b'}),tools.sandbox_command({command:'echo queued'})])",
+    "return Promise.all([tools.read({path:'a'}),tools.read({path:'b'}),tools.command({command:'echo queued'})])",
     controller.signal,
   );
   await started.promise;

@@ -149,7 +149,7 @@ const backgroundBash = (command: string) => ({
       id: `call-${command.length}`,
       name: 'run_code',
       arguments: JSON.stringify({
-        code: 'return tools.sandbox_command(' + JSON.stringify({ command, background: true }) + ')',
+        code: 'return tools.command(' + JSON.stringify({ command, background: true }) + ')',
       }),
     }),
     mockFrames.finishFrame('tool_calls'),
@@ -312,8 +312,8 @@ it('程序内的工具沿用审批，只有筛选结果进入下一轮，回复�
     const [text, found] = await Promise.all([
       tools.read({path: 'sample.txt'}), tools.grep({pattern: 'selected', path: 'sample.txt'})
     ]);
-    const command = await tools.sandbox_command({command: 'echo permitted'}).catch(() => null);
-    try { await tools.sandbox_command({command: 'echo forbidden'}); }
+    const command = await tools.command({command: 'echo permitted'}).catch(() => null);
+    try { await tools.command({command: 'echo forbidden'}); }
     catch (error) {
       return [text.output.split('\\n')[0], found.matches.length, command?.output.trim(), error.toolName];
     }
@@ -336,7 +336,7 @@ it('程序内的工具沿用审批，只有筛选结果进入下一轮，回复�
     messages: { role: string; content: unknown }[];
   };
   expect(request.messages.filter((message) => message.role === 'tool')).toMatchObject([
-    { content: JSON.stringify(['selected', 1, canRun ? 'permitted' : null, 'sandbox_command']) },
+    { content: JSON.stringify(['selected', 1, canRun ? 'permitted' : null, 'command']) },
   ]);
   expect(JSON.stringify(request)).not.toContain('intermediate-only');
   expect(approveCommand).toHaveBeenCalledTimes(2);
@@ -350,13 +350,13 @@ it('程序内的工具沿用审批，只有筛选结果进入下一轮，回复�
             { name: 'read', status: 'ok' },
             { name: 'grep', status: 'ok' },
             canRun
-              ? { name: 'sandbox_command', status: 'ok' }
+              ? { name: 'command', status: 'ok' }
               : {
-                  name: 'sandbox_command',
+                  name: 'command',
                   status: 'error',
                   error: expect.stringContaining('"exitCode":127'),
                 },
-            { name: 'sandbox_command', status: 'error' },
+            { name: 'command', status: 'error' },
           ],
         },
       },

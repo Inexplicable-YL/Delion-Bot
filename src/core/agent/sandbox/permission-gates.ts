@@ -30,7 +30,7 @@ const reviewReadOnlyTools = new Set([
   'find',
   'grep',
   'read_skill',
-  'sandbox_command',
+  'command',
   'run_code',
   'task',
   'task_list',

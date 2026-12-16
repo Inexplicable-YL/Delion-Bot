@@ -211,8 +211,8 @@ export function sandboxCommandTool(
   const session = ownerRow(meta).id;
   const remote = policy.directories[0]?.remote;
   return {
-    name: 'sandbox_command',
-    label: 'Sandbox command',
+    name: 'command',
+    label: 'Command',
     description:
       'Run a shell command in the session working directory under the current file sandbox. Writes outside the permitted roots are denied by the operating system; retry once with sandbox_permissions plus a justification when a wider mode is genuinely required. Output goes to stdout. A foreground timeout stops the command inside a program. Only native execution can automatically move timed-out commands to the background when capacity allows. Read errorCode and backgroundUnavailable before retrying.',
     parameters: {
@@ -291,7 +291,7 @@ export function sandboxCommandTool(
         return commandResult(
           {
             error:
-              'Code review is read-only: sandbox_command only runs read-only git or gh queries in the foreground. Use read, ls, find, or grep to inspect files.',
+              'Code review is read-only: command only runs read-only git or gh queries in the foreground. Use read, ls, find, or grep to inspect files.',
           },
           true,
         );

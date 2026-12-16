@@ -68,11 +68,11 @@ describe('远程会话接线', () => {
       disabledTools: [],
     });
     const tools = session.getAllTools();
-    for (const name of ['read', 'write', 'edit', 'sandbox_command', 'ls', 'find', 'grep']) {
+    for (const name of ['read', 'write', 'edit', 'command', 'ls', 'find', 'grep']) {
       expect(tools.find((tool) => tool.name === name)?.sourceInfo.source, name).toBe('sdk');
     }
     expect(session.getActiveToolNames()).toEqual(
-      expect.arrayContaining(['read', 'write', 'edit', 'sandbox_command', 'ls', 'find', 'grep']),
+      expect.arrayContaining(['read', 'write', 'edit', 'command', 'ls', 'find', 'grep']),
     );
     expect(existsSync(resolveLocal(remotePath))).toBe(false);
     session.dispose();

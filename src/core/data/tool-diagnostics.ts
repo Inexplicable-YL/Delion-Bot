@@ -10,7 +10,7 @@ const builtin = new Set([
   'find',
   'grep',
   'delete',
-  'sandbox_command',
+  'command',
   'web_search',
   'web_fetch',
   'tool_search',
