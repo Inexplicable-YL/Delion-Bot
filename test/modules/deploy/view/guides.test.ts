@@ -4,6 +4,8 @@ import { guides } from '../../../../src/modules/deploy/view/guides';
 
 const providers = {
   cloudflareScripts: 'cloudflare',
+  cloudflareZones: 'cloudflare',
+  cloudflareRoutes: 'cloudflare',
   netlifyOwner: 'netlify',
   vercelScope: 'vercel',
   vercelRole: 'vercel',
@@ -13,12 +15,9 @@ const providers = {
   edgeoneSubAccount: 'edgeone',
 } as const;
 
-const later = new Set(['cloudflareZones', 'cloudflareRoutes']);
-
 describe('credential guides', () => {
   it('use the same permission names as the save-time permission check', () => {
     for (const [key, name] of Object.entries(permissionNames)) {
-      if (later.has(key)) continue;
       const provider = providers[key as keyof typeof providers];
       expect(provider, key).toBeDefined();
       const guide = guides[provider];
@@ -33,7 +32,13 @@ describe('credential guides', () => {
   it('list each checked permission as its own row where the check names it as a row', () => {
     const rows = (provider: keyof typeof guides) =>
       guides[provider].permissions.map((permission) => permission.name);
-    expect(rows('cloudflare')).toContain(permissionNames.cloudflareScripts);
+    expect(rows('cloudflare')).toEqual(
+      expect.arrayContaining([
+        permissionNames.cloudflareScripts,
+        permissionNames.cloudflareZones,
+        permissionNames.cloudflareRoutes,
+      ]),
+    );
     expect(rows('netlify')).toContain(permissionNames.netlifyOwner);
     expect(rows('vercel')).toEqual([permissionNames.vercelScope, permissionNames.vercelRole]);
     expect(rows('edgeone')).toContain(permissionNames.edgeoneSubAccount);
