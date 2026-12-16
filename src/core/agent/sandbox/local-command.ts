@@ -275,27 +275,26 @@ export function sandboxCommandTool(
           true,
         );
       const readOnly = taskParent?.readOnly === true;
-      let reviewReads: ReturnType<typeof vcsReadCommands>;
+      let reviewReads: ReturnType<typeof vcsReadCommands> = null;
       if (readOnly) {
-        if (sandbox_permissions || background)
-          return commandResult(
-            {
-              error:
-                'Code review is read-only: sandbox_command only runs read-only git or gh queries in the foreground.',
-            },
-            true,
-          );
         const root = policy.directories[0]!;
         reviewReads =
           vcsReadCommands(command, 'bash', root) ?? vcsReadCommands(command, 'cmd', root);
-        if (!reviewReads)
-          return commandResult(
-            {
-              error:
-                'Code review is read-only: sandbox_command only runs read-only git or gh queries. Use read, ls, find, or grep to inspect files.',
-            },
-            true,
-          );
+      }
+      if (
+        permissionGates.command(policy.mode, sandbox_permissions !== undefined, {
+          readOnly,
+          allowedCommand: Boolean(reviewReads),
+          background,
+        }) === 'deny'
+      ) {
+        return commandResult(
+          {
+            error:
+              'Code review is read-only: sandbox_command only runs read-only git or gh queries in the foreground. Use read, ls, find, or grep to inspect files.',
+          },
+          true,
+        );
       }
       let wider: SandboxMode | undefined;
       try {
