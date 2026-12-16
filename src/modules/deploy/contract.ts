@@ -1,0 +1,114 @@
+import { z } from 'zod';
+import { defineContract } from '../../core/protocol/contract';
+
+export const siteProviders = ['cloudflare', 'netlify', 'vercel', 'edgeone'] as const;
+export const siteProvider = z.enum(siteProviders);
+export type SiteProvider = z.infer<typeof siteProvider>;
+
+export const providerNames: Record<SiteProvider, string> = {
+  cloudflare: 'Cloudflare',
+  netlify: 'Netlify',
+  vercel: 'Vercel',
+  edgeone: 'EdgeOne',
+};
+
+export const edgeoneSites = ['global', 'china'] as const;
+export const edgeoneAreas = ['global', 'overseas', 'mainland'] as const;
+
+const finding = z.object({ path: z.string(), rule: z.string() });
+
+export const siteStateSchema = z.object({
+  status: z.literal('ready'),
+  deployId: z.string().nullable(),
+  fileCount: z.number().int().nonnegative(),
+  totalBytes: z.number().int().nonnegative(),
+  ignored: z.array(z.string()),
+  findings: z.array(finding),
+  spa: z.boolean(),
+  deployedAt: z.iso.datetime(),
+});
+
+export const siteSchema = z.object({
+  id: z.uuid(),
+  provider: siteProvider,
+  name: z.string(),
+  projectRef: z.string(),
+  url: z.string(),
+  customDomain: z.string().nullable(),
+  workspaceDir: z.string(),
+  projectId: z.string().nullable(),
+  sessionId: z.string().nullable(),
+  lastState: siteStateSchema,
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+
+export type DeployedSite = z.infer<typeof siteSchema>;
+export type SiteState = z.infer<typeof siteStateSchema>;
+export type SensitiveFinding = z.infer<typeof finding>;
+
+export const credentialInput = z.discriminatedUnion('provider', [
+  z.object({
+    provider: z.literal('cloudflare'),
+    apiToken: z.string().trim().min(1).max(500),
+    accountId: z.string().trim().min(1).max(100),
+  }),
+  z.object({ provider: z.literal('netlify'), token: z.string().trim().min(1).max(500) }),
+  z.object({
+    provider: z.literal('vercel'),
+    token: z.string().trim().min(1).max(500),
+    teamId: z.string().trim().max(100).optional(),
+  }),
+  z.object({
+    provider: z.literal('edgeone'),
+    token: z.string().trim().min(1).max(2000),
+    site: z.enum(edgeoneSites),
+    area: z.enum(edgeoneAreas),
+  }),
+]);
+
+export type CredentialInput = z.infer<typeof credentialInput>;
+
+const credentialStatus = z.object({
+  configured: z.record(siteProvider, z.boolean()),
+  defaultProvider: siteProvider.nullable(),
+});
+
+export type CredentialStatus = z.infer<typeof credentialStatus>;
+
+const preview = z.object({
+  siteId: z.uuid(),
+  provider: siteProvider,
+  name: z.string(),
+  fileCount: z.number(),
+  totalBytes: z.number(),
+  ignored: z.array(z.string()),
+  findings: z.array(finding),
+  notices: z.array(z.string()),
+});
+
+export type RedeployPreview = z.infer<typeof preview>;
+
+export const deployContract = defineContract(
+  'deploy',
+  {
+    sites: { input: z.undefined(), output: z.array(siteSchema) },
+    remove: {
+      input: z.object({ id: z.uuid(), localOnly: z.boolean().optional() }),
+      output: z.object({ message: z.string() }),
+    },
+    preview: { input: z.uuid(), output: preview },
+    redeploy: { input: z.uuid(), output: siteSchema },
+    credentials: { input: z.undefined(), output: credentialStatus },
+    saveCredential: { input: credentialInput, output: credentialStatus },
+    removeCredential: { input: siteProvider, output: credentialStatus },
+    setDefault: { input: siteProvider.nullable(), output: credentialStatus },
+  },
+  { sites: z.undefined(), credentials: z.undefined() },
+);
+
+declare module '../../app/module' {
+  interface NavTargets {
+    sites: { siteId?: string };
+  }
+}
