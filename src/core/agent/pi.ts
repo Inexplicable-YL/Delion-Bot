@@ -755,27 +755,31 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const previous = session.agent.transformContext;
   let recovered: { id: string; sections: Record<string, string | null> } | undefined;
   session.agent.transformContext = async (messages, signal) => {
-    const visibleMessages = messages.filter((message) => {
-      if (message.role !== 'custom') return true;
-      if (message.customType === 'delion-ptc') return false;
-      if (message.customType === 'delion-ptc-scripts')
-        return ptc && Boolean(input.ptc?.scriptCatalog);
-      return true;
+    const anchor =
+      ptc && catalog
+        ? messages.findLast(
+            (message) => message.role === 'custom' && message.customType === 'delion-permissions',
+          )
+        : undefined;
+    const visibleMessages = messages.flatMap<AgentMessage>((message) => {
+      if (message.role !== 'custom') return [message];
+      if (message === anchor)
+        return [
+          message,
+          {
+            role: 'custom',
+            customType: 'delion-ptc',
+            content: catalog,
+            display: false,
+            details: undefined,
+            timestamp: message.timestamp,
+          },
+        ];
+      if (message.customType === 'delion-ptc') return [];
+      if (message.customType === 'delion-ptc-scripts' && !(ptc && input.ptc?.scriptCatalog))
+        return [];
+      return [message];
     });
-    if (ptc && catalog) {
-      const index = visibleMessages.findLastIndex(
-        (message) => message.role === 'custom' && message.customType === 'delion-permissions',
-      );
-      if (index >= 0)
-        visibleMessages.splice(index + 1, 0, {
-          role: 'custom',
-          customType: 'delion-ptc',
-          content: catalog,
-          display: false,
-          details: undefined,
-          timestamp: visibleMessages[index]!.timestamp,
-        });
-    }
     const prepared = modelInputMessages(visibleMessages);
     const context = withCollaborationPrompt(
       previous ? await previous(prepared, signal) : prepared,

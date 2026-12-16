@@ -305,12 +305,14 @@ export function createRunCodeTool(
           ...(isError && { error: text.slice(0, 500) }),
         };
         update();
-        let data: unknown = structured === undefined ? text : structured;
+        let data: unknown = structured;
 
         if (structured === undefined) {
           try {
             data = JSON.parse(text);
-          } catch {}
+          } catch {
+            data = text;
+          }
         }
         const details = result.details;
         const code =
