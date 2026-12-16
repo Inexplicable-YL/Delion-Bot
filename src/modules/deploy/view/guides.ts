@@ -101,7 +101,7 @@ export const guides: Record<SiteProvider, Guide> = {
 };
 
 const previewOnly =
-  '默认域名只能用控制台「预览」生成的链接打开，3 小时后失效（返回 401）。要长期公开，绑定已完成工信部备案的自定义域名。';
+  '默认域名不能直接打开（返回 401），只能用预览链接，3 小时后失效，在「网站」页打开或复制时会重新生成。要长期公开，绑定已完成工信部备案的自定义域名。';
 
 export const edgeoneAreaNotes = {
   global: previewOnly,
