@@ -82,10 +82,14 @@ export function runCodeScripts(
           )
             throw new Error('Saved script or module graph too large.');
           modules.set(name, source);
-          for (const match of source.matchAll(
-            /(?:^|[;\n])\s*(?:import\s*(?:[^;'"\n]*?\bfrom\s*)?|export\s+[^;'"\n]*?\bfrom\s*)['"]\.\/([^/'"\n]+)\.js['"]/g,
-          )) {
-            if (scriptName.test(match[1]!)) pending.add(match[1] + '.js');
+          for (const specifier of await hostPorts().scriptImports(source)) {
+            if (
+              !specifier.startsWith('./') ||
+              !specifier.endsWith('.js') ||
+              !scriptName.test(specifier.slice(2, -3))
+            )
+              throw new Error('Only saved sibling modules can be imported.');
+            pending.add(specifier.slice(2));
           }
         }
         return { filename, modules };
@@ -99,7 +103,7 @@ export function runCodeScripts(
         name: 'save_run_code_script',
         label: 'Save run_code script',
         description:
-          'Save a tested reusable QuickJS program as an ES module. Export default async function(args) { ... } using the current tools. Use single-line static imports from sibling files only, e.g. import {format} from "./format.js". ' +
+          'Save a tested reusable QuickJS program as an ES module. Export default async function(args) { ... } using the current tools. Use static imports from sibling files only, e.g. import {format} from "./format.js". ' +
           (project
             ? 'Prefer project scope in .delion/ptc. '
             : 'Only user scope is available here. ') +

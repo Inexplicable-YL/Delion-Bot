@@ -9,6 +9,7 @@ export type ClientHandle = object;
 
 export interface HostPorts {
   paths: Paths;
+  scriptImports(source: string): Promise<string[]>;
   secrets: SecretStore;
   notifier: Notifier;
   broadcaster: ClientBroadcaster;
