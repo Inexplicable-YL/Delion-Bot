@@ -26,8 +26,9 @@ it('keeps recent outputs intact and records nested artifacts and media without t
       calls: [{ id: '2', name: 'write', arguments: { path: 'report.md' }, status: 'ok' as const }],
     },
   };
-  const messages = Array(9).fill(output) as (typeof output)[];
+  const messages = Array(16).fill(output) as (typeof output)[];
   const prepared = trimOlderResults(messages, 8000);
+  expect(trimOlderResults([...messages, output], 8000).slice(0, 16)).toEqual(prepared);
   expect(prepared.at(-1)).toEqual(output);
   expect(prepared[0]).not.toEqual(output);
   expect(output.content[0]?.text).toHaveLength(10000);
