@@ -26,6 +26,7 @@ import { MCP_INVOKE_TOOL } from '../capabilities/tool-search';
 import { bindToolPermissions } from './sandbox/live-permissions';
 import { bindToolTimeout } from './tool-timeout';
 import { followServerRetryDelay } from './retry-hint';
+import { guardStream } from './stream-guard';
 import { guardRunaway } from './runaway-guard';
 import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './collaboration-prompt';
 import type { ExecutionMode } from './sandbox/mode';
@@ -610,6 +611,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       : {}),
     excludeTools: input.disabledTools,
   });
+  session.agent.streamFunction = guardStream(session.agent.streamFunction, pi.resizeImage);
   pendingImageCount = () => {
     const agent = session.agent as unknown as {
       steeringQueue: { messages: readonly AgentMessage[] };
