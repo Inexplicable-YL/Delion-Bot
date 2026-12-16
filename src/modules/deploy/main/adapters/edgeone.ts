@@ -126,7 +126,7 @@ export async function edgeonePreviewLink(
 }
 
 function presetAccess(site: Site, project: Project | null, custom: string | null) {
-  const direct = project?.IsTld === 1 || project?.Area === 'overseas' || site === 'global';
+  const direct = project?.IsTld === 1 || project?.Area === 'overseas';
   if (!direct && custom)
     return {
       mode: 'custom' as const,
@@ -138,7 +138,7 @@ function presetAccess(site: Site, project: Project | null, custom: string | null
       hint: {
         kind: 'preview',
         checked: false,
-        note: `${providerNames[providers[site]]}的默认域名不能直接打开（会返回 401），只能用预览链接访问，预览链接约 3 小时后失效。要长期公开访问，需要在 EdgeOne 控制台给项目绑定已备案的自定义域名。`,
+        note: '加速区域含中国大陆时，EdgeOne 的默认域名不能直接打开（会返回 401），只能用预览链接访问，预览链接约 3 小时后失效。要长期公开访问，需要在 EdgeOne 控制台给项目绑定已备案的自定义域名。',
       } as AccessHint,
     };
   if (project?.Area === 'overseas' && project.IsTld !== 1)

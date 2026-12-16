@@ -116,9 +116,12 @@ export async function siteAccessAfterDeploy(
   waitMs?: number,
 ): Promise<SiteAccess> {
   const checkedAt = new Date().toISOString();
-  if (hint && hint.kind !== 'public') return { ...hint, checkedAt };
+  const checkable = !hint || hint.kind === 'public' || hint.kind === 'preview';
+  if (hint && !checkable) return { ...hint, checkedAt };
   if (!url) return { kind: 'unchecked', note: '平台没有返回网址。', checked: false, checkedAt };
   const seen = await probe(url, signal, { waitMs });
+  if (hint?.kind === 'preview' && seen.kind !== 'public')
+    return { ...hint, checked: seen.kind === 'restricted', checkedAt };
   if (seen.kind === 'public')
     return {
       kind: 'public',
