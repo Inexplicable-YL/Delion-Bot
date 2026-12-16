@@ -453,9 +453,11 @@ function AssistantMessage({
   if (message.localCommand) {
     return (
       <AssistantMessageFrame>
-        <p className="whitespace-pre-wrap text-ui-chat-body leading-6.5 text-ink">
-          {message.content}
-        </p>
+        <div data-assistant-bubble className="contents">
+          <p className="whitespace-pre-wrap text-ui-chat-body leading-6.5 text-ink">
+            {message.content}
+          </p>
+        </div>
       </AssistantMessageFrame>
     );
   }
