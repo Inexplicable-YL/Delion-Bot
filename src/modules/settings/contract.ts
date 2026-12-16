@@ -35,6 +35,7 @@ export type SettingsSectionId =
   | 'skills'
   | 'workspace'
   | 'remotes'
+  | 'sites'
   | 'archived'
   | 'about'
   | 'privacy'
@@ -51,6 +52,7 @@ export const settingsSectionLabels: Record<SettingsSectionId, string> = {
   skills: '技能',
   workspace: '工作区',
   remotes: '远程连接',
+  sites: '网站发布',
   archived: '已归档对话',
   about: '关于',
   privacy: '隐私条款',

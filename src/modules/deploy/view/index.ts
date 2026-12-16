@@ -1,0 +1,12 @@
+import { GlobeAltIcon } from '@heroicons/react/24/outline';
+import { defineView } from '../../../app/module';
+import { SitesPage } from './SitesPage';
+
+export { CredentialsPanel } from './CredentialsPanel';
+export { SiteList } from './SiteList';
+
+export const deployView = defineView({
+  pages: {
+    sites: { component: SitesPage, nav: { label: '网站', icon: GlobeAltIcon } },
+  },
+});

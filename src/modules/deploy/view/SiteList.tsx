@@ -1,0 +1,307 @@
+import { useState, type ReactNode } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { GlobeAltIcon } from '@heroicons/react/24/outline';
+import { errorMessage } from '../../../core/protocol/contract';
+import { ErrorText } from '../../../ui/Alert';
+import { Button } from '../../../ui/Button';
+import { Card } from '../../../ui/Card';
+import {
+  ConfirmDialog,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../../ui/Dialog';
+import { EmptyState } from '../../../ui/EmptyState';
+import { formatBytes } from '../../../ui/format-bytes';
+import { StatusPill } from '../../../ui/StatusPill';
+import { showToast } from '../../../ui/Toast';
+import { providerNames, type DeployedSite } from '../contract';
+import { deployClient, sitesKey, useSites } from './client';
+
+const dateFormat = new Intl.DateTimeFormat('zh-CN', {
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+function hostOf(url: string) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+function domainUrl(domain: string) {
+  return /^https?:\/\//.test(domain) ? domain : `https://${domain}`;
+}
+
+async function copyLink(url: string) {
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast({ variant: 'success', title: '已复制链接' });
+  } catch (cause) {
+    showToast({ variant: 'error', title: '复制失败', description: errorMessage(cause) });
+  }
+}
+
+function matches(site: DeployedSite, query: string) {
+  const term = query.trim().toLocaleLowerCase();
+  return (
+    !term ||
+    [site.name, site.url, site.customDomain ?? ''].some((value) =>
+      value.toLocaleLowerCase().includes(term),
+    )
+  );
+}
+
+export function SiteList({ empty, query = '' }: { empty?: ReactNode; query?: string }) {
+  const sites = useSites();
+  const [updating, setUpdating] = useState<DeployedSite | null>(null);
+  const [removing, setRemoving] = useState<DeployedSite | null>(null);
+  if (sites.error) return <ErrorText>{errorMessage(sites.error)}</ErrorText>;
+  if (!sites.data) return null;
+  if (!sites.data.length)
+    return (
+      empty ?? (
+        <EmptyState
+          description="让 Agent 把一个含 index.html 的目录发布到网站后，会显示在这里。"
+          icon={GlobeAltIcon}
+          title="还没有发布过网站"
+        />
+      )
+    );
+  const shown = sites.data.filter((site) => matches(site, query));
+  if (!shown.length)
+    return (
+      <EmptyState
+        description={`共 ${sites.data.length} 个网站，换个关键词试试。`}
+        icon={GlobeAltIcon}
+        title="没有符合条件的网站"
+      />
+    );
+  return (
+    <>
+      <ul aria-label="已发布的网站" className="grid gap-3">
+        {shown.map((site) => (
+          <li key={site.id}>
+            <SiteRow
+              onRemove={() => setRemoving(site)}
+              onUpdate={() => setUpdating(site)}
+              site={site}
+            />
+          </li>
+        ))}
+      </ul>
+      {updating && <RedeployDialog onClose={() => setUpdating(null)} site={updating} />}
+      {removing && <RemoveDialog onClose={() => setRemoving(null)} site={removing} />}
+    </>
+  );
+}
+
+function SiteRow({
+  site,
+  onUpdate,
+  onRemove,
+}: {
+  site: DeployedSite;
+  onUpdate: () => void;
+  onRemove: () => void;
+}) {
+  const state = site.lastState;
+  const size = formatBytes(state.totalBytes);
+  return (
+    <Card className="grid min-w-0 gap-3 shadow-hairline" variant="surface">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <h3 className="min-w-0 truncate text-ui-headline text-ink">{site.name}</h3>
+        <StatusPill size="sm" tone="neutral" dot={false}>
+          {providerNames[site.provider]}
+        </StatusPill>
+        <StatusPill size="sm" tone="green">
+          已发布
+        </StatusPill>
+        {state.findings.length > 0 && (
+          <StatusPill size="sm" tone="orange">
+            发布时含疑似敏感内容
+          </StatusPill>
+        )}
+      </div>
+      <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-ui-callout">
+        <dt className="text-ink-2">网址</dt>
+        <dd className="min-w-0 truncate">
+          <a
+            className="text-accent-ink underline-offset-4 hover:underline"
+            href={site.url}
+            rel="noreferrer"
+            target="_blank"
+          >
+            {hostOf(site.url)}
+          </a>
+        </dd>
+        <dt className="text-ink-2">自定义域名</dt>
+        <dd className="min-w-0 truncate">
+          {site.customDomain ? (
+            <a
+              className="text-accent-ink underline-offset-4 hover:underline"
+              href={domainUrl(site.customDomain)}
+              rel="noreferrer"
+              target="_blank"
+            >
+              {site.customDomain}
+            </a>
+          ) : (
+            <span className="text-ink-2">未绑定</span>
+          )}
+        </dd>
+        <dt className="text-ink-2">最近部署</dt>
+        <dd className="min-w-0 text-ink">
+          {dateFormat.format(new Date(state.deployedAt))} · {state.fileCount} 个文件
+          {size ? ` · ${size}` : ''}
+        </dd>
+        <dt className="text-ink-2">目录</dt>
+        <dd className="min-w-0 truncate text-ink-2" title={site.workspaceDir}>
+          {site.workspaceDir}
+        </dd>
+      </dl>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => void copyLink(site.url)} size="sm" variant="secondary">
+          复制链接
+        </Button>
+        <Button onClick={onUpdate} size="sm" variant="secondary">
+          更新
+        </Button>
+        <Button onClick={onRemove} size="sm" variant="ghost">
+          删除
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+function RedeployDialog({ site, onClose }: { site: DeployedSite; onClose: () => void }) {
+  const cache = useQueryClient();
+  const preview = useQuery({
+    queryKey: ['deploy', 'preview', site.id],
+    queryFn: () => deployClient.preview(site.id),
+    gcTime: 0,
+    retry: false,
+  });
+  const redeploy = useMutation({
+    mutationFn: () => deployClient.redeploy(site.id),
+    onSuccess: async (next) => {
+      await cache.invalidateQueries({ queryKey: sitesKey });
+      showToast({ variant: 'success', title: `已更新 ${next.name}` });
+      onClose();
+    },
+  });
+  const plan = preview.data;
+  const size = plan ? formatBytes(plan.totalBytes) : null;
+  return (
+    <Dialog onOpenChange={(open) => !open && !redeploy.isPending && onClose()} open>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>更新网站 {site.name}</DialogTitle>
+          <DialogClose aria-label="关闭" disabled={redeploy.isPending} />
+        </DialogHeader>
+        <DialogDescription>
+          用目录当前的内容覆盖 {providerNames[site.provider]}{' '}
+          上的这个网站。更新后任何人都能访问新内容。
+        </DialogDescription>
+        {preview.error && <ErrorText className="mt-3">{errorMessage(preview.error)}</ErrorText>}
+        {!plan && !preview.error && (
+          <p className="mt-3 text-ui-callout text-ink-2">正在检查目录…</p>
+        )}
+        {plan && (
+          <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-ui-callout">
+            <dt className="text-ink-2">平台</dt>
+            <dd>{providerNames[plan.provider]}</dd>
+            <dt className="text-ink-2">操作</dt>
+            <dd>覆盖已登记的站点 {plan.name}</dd>
+            <dt className="text-ink-2">文件数</dt>
+            <dd>{plan.fileCount}</dd>
+            <dt className="text-ink-2">总大小</dt>
+            <dd>{size ?? '0 B'}</dd>
+            {plan.ignored.length > 0 && (
+              <>
+                <dt className="text-ink-2">已忽略</dt>
+                <dd className="truncate">{plan.ignored.join('、')}</dd>
+              </>
+            )}
+            {plan.findings.length > 0 && (
+              <>
+                <dt className="text-warning">疑似敏感内容</dt>
+                <dd className="grid gap-0.5 text-warning">
+                  {plan.findings.slice(0, 20).map((item) => (
+                    <span className="truncate" key={`${item.path}:${item.rule}`}>
+                      {item.path}（{item.rule}）
+                    </span>
+                  ))}
+                  {plan.findings.length > 20 && <span>另有 {plan.findings.length - 20} 处</span>}
+                </dd>
+              </>
+            )}
+            <dt className="text-ink-2">公开范围</dt>
+            <dd>互联网上任何人</dd>
+          </dl>
+        )}
+        {plan && plan.notices.length > 0 && (
+          <ul className="mt-3 grid gap-1 text-ui-subhead text-ink-2">
+            {plan.notices.map((notice) => (
+              <li key={notice}>{notice}</li>
+            ))}
+          </ul>
+        )}
+        {redeploy.error && <ErrorText className="mt-3">{errorMessage(redeploy.error)}</ErrorText>}
+        <DialogFooter>
+          <Button disabled={redeploy.isPending} onClick={onClose} variant="secondary">
+            取消
+          </Button>
+          <Button
+            disabled={!plan || redeploy.isPending}
+            onClick={() => redeploy.mutate()}
+            variant="accent"
+          >
+            {redeploy.isPending ? '正在发布…' : '确认发布'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RemoveDialog({ site, onClose }: { site: DeployedSite; onClose: () => void }) {
+  const cache = useQueryClient();
+  const remove = useMutation({
+    mutationFn: (localOnly: boolean) => deployClient.remove({ id: site.id, localOnly }),
+    onSuccess: async (result) => {
+      await cache.invalidateQueries({ queryKey: sitesKey });
+      showToast({ variant: 'success', title: result.message });
+      onClose();
+    },
+  });
+  const failed = remove.isError && remove.variables === false;
+  const platform = providerNames[site.provider];
+  return (
+    <ConfirmDialog
+      busy={remove.isPending}
+      confirmLabel={failed ? '仅从列表移除' : `在 ${platform} 上删除`}
+      description={
+        failed
+          ? `${platform} 上的删除没有成功。可以稍后重试，或只把它从这里的列表移除，平台上的网站会继续在线，需要你到 ${platform} 控制台自己删除。`
+          : `「${site.name}」会从 ${platform} 上删除并立即下线，链接随之失效。无法撤销，你本地的文件不受影响。`
+      }
+      destructive
+      error={remove.error ? errorMessage(remove.error) : null}
+      onConfirm={() => remove.mutate(failed)}
+      onOpenChange={(open) => !open && !remove.isPending && onClose()}
+      open
+      title={failed ? '删除没有完成' : '删除这个网站？'}
+    />
+  );
+}

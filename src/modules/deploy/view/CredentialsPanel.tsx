@@ -1,0 +1,298 @@
+import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { errorMessage } from '../../../core/protocol/contract';
+import { ErrorText } from '../../../ui/Alert';
+import { Button } from '../../../ui/Button';
+import {
+  ConfirmDialog,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../../ui/Dialog';
+import { Field } from '../../../ui/Field';
+import { Input } from '../../../ui/Input';
+import { SectionHeader } from '../../../ui/SectionHeader';
+import { SegmentedControl } from '../../../ui/SegmentedControl';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/Select';
+import { SettingRow } from '../../../ui/SettingRow';
+import { SettingsGroup } from '../../../ui/SettingsGroup';
+import { StatusPill } from '../../../ui/StatusPill';
+import {
+  edgeoneAreas,
+  edgeoneSites,
+  providerNames,
+  siteProviders,
+  type CredentialInput,
+  type CredentialStatus,
+  type SiteProvider,
+} from '../contract';
+import { credentialsKey, deployClient, useCredentialStatus } from './client';
+
+const guides: Record<SiteProvider, { text: string; url: string; link: string }> = {
+  cloudflare: {
+    text: '在 Cloudflare 用「Edit Cloudflare Workers」模板创建 API Token，Account ID 在 Workers 概览页右侧。',
+    url: 'https://dash.cloudflare.com/profile/api-tokens',
+    link: '前往 Cloudflare API Tokens',
+  },
+  netlify: {
+    text: '在 Netlify 的 User settings › Applications 创建 Personal access token。',
+    url: 'https://app.netlify.com/user/applications#personal-access-tokens',
+    link: '前往 Netlify',
+  },
+  vercel: {
+    text: '在 Vercel 的 Account Settings › Tokens 创建 Token。发布到团队时再填 Team ID。',
+    url: 'https://vercel.com/account/settings/tokens',
+    link: '前往 Vercel Tokens',
+  },
+  edgeone: {
+    text: '在 EdgeOne Pages 控制台创建 API Token。国际站和中国站的 Token 不能混用。',
+    url: 'https://pages.edgeone.ai/document/api-token',
+    link: '查看 EdgeOne API Token 说明',
+  },
+};
+
+const siteLabels = { global: '国际站', china: '中国站' } as const;
+const areaLabels = { global: '全球', overseas: '海外', mainland: '中国大陆' } as const;
+const none = 'none';
+
+function useCredentialMutation<T>(run: (input: T) => Promise<CredentialStatus>) {
+  const cache = useQueryClient();
+  return useMutation({
+    mutationFn: run,
+    onSuccess: (next) => cache.setQueryData(credentialsKey, next),
+  });
+}
+
+export function CredentialsPanel() {
+  const status = useCredentialStatus();
+  const [editing, setEditing] = useState<SiteProvider | null>(null);
+  const [removing, setRemoving] = useState<SiteProvider | null>(null);
+  const setDefault = useCredentialMutation((provider: SiteProvider | null) =>
+    deployClient.setDefault(provider),
+  );
+  const remove = useCredentialMutation((provider: SiteProvider) =>
+    deployClient.removeCredential(provider),
+  );
+  const data = status.data;
+  const configured = data ? siteProviders.filter((provider) => data.configured[provider]) : [];
+  return (
+    <div className="grid gap-8">
+      <SectionHeader title="网站发布" />
+      <p className="text-ui-callout text-ink-2">
+        凭据只保存在这台电脑的系统钥匙串里，只在发布时由应用直接发给对应平台，不会交给模型，也不会写进对话或日志。
+      </p>
+      {status.error && <ErrorText>{errorMessage(status.error)}</ErrorText>}
+      {data && (
+        <>
+          <SettingsGroup settingId="sites-default" title="默认平台">
+            <SettingRow
+              description="Agent 发布时没有指定平台就用这里的。只有一个平台有凭据时会直接用它。"
+              settingId="sites-default-provider"
+              title="默认发布到"
+            >
+              <Select
+                disabled={!configured.length || setDefault.isPending}
+                onValueChange={(next) =>
+                  setDefault.mutate(next === none ? null : (next as SiteProvider))
+                }
+                value={data.defaultProvider ?? none}
+              >
+                <SelectTrigger aria-label="默认发布平台" className="w-40">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={none}>不指定</SelectItem>
+                  {configured.map((provider) => (
+                    <SelectItem key={provider} value={provider}>
+                      {providerNames[provider]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {setDefault.error && <ErrorText>{errorMessage(setDefault.error)}</ErrorText>}
+            </SettingRow>
+          </SettingsGroup>
+          <SettingsGroup settingId="sites-credentials" title="平台凭据">
+            {siteProviders.map((provider) => (
+              <SettingRow
+                description={guides[provider].text}
+                key={provider}
+                settingId={`sites-credential-${provider}`}
+                title={
+                  <span className="flex items-center gap-2">
+                    {providerNames[provider]}
+                    <StatusPill size="sm" tone={data.configured[provider] ? 'green' : 'neutral'}>
+                      {data.configured[provider] ? '已保存' : '未配置'}
+                    </StatusPill>
+                  </span>
+                }
+              >
+                <div className="flex gap-2">
+                  <Button onClick={() => setEditing(provider)} size="sm" variant="secondary">
+                    {data.configured[provider] ? '更换' : '添加'}
+                  </Button>
+                  {data.configured[provider] && (
+                    <Button onClick={() => setRemoving(provider)} size="sm" variant="ghost">
+                      移除
+                    </Button>
+                  )}
+                </div>
+              </SettingRow>
+            ))}
+          </SettingsGroup>
+        </>
+      )}
+      {editing && <CredentialDialog onClose={() => setEditing(null)} provider={editing} />}
+      <ConfirmDialog
+        busy={remove.isPending}
+        confirmLabel="移除"
+        description={
+          removing
+            ? `这台电脑上保存的 ${providerNames[removing]} 凭据会被删除。已经发布的网站不受影响，但之后无法从这里更新或删除它们，直到重新添加凭据。`
+            : ''
+        }
+        destructive
+        error={remove.error ? errorMessage(remove.error) : null}
+        onConfirm={() =>
+          removing && remove.mutate(removing, { onSuccess: () => setRemoving(null) })
+        }
+        onOpenChange={(open) => !open && !remove.isPending && setRemoving(null)}
+        open={removing !== null}
+        title="移除凭据？"
+      />
+    </div>
+  );
+}
+
+function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClose: () => void }) {
+  const name = providerNames[provider];
+  const [token, setToken] = useState('');
+  const [extra, setExtra] = useState('');
+  const [site, setSite] = useState<(typeof edgeoneSites)[number]>('global');
+  const [area, setArea] = useState<(typeof edgeoneAreas)[number]>('global');
+  const save = useCredentialMutation((input: CredentialInput) =>
+    deployClient.saveCredential(input),
+  );
+  const input = (): CredentialInput => {
+    if (provider === 'cloudflare') return { provider, apiToken: token, accountId: extra };
+    if (provider === 'vercel') return { provider, token, teamId: extra || undefined };
+    if (provider === 'edgeone') return { provider, token, site, area };
+    return { provider, token };
+  };
+  const ready = token.trim() && (provider !== 'cloudflare' || extra.trim());
+  const reset = () => save.isError && save.reset();
+  return (
+    <Dialog onOpenChange={(open) => !open && !save.isPending && onClose()} open>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>配置 {name}</DialogTitle>
+          <DialogClose aria-label={`关闭 ${name} 配置`} disabled={save.isPending} />
+        </DialogHeader>
+        <DialogDescription>
+          {guides[provider].text}
+          <a
+            className="mt-1 block w-fit text-accent-ink underline-offset-4 hover:underline"
+            href={guides[provider].url}
+            rel="noreferrer"
+            target="_blank"
+          >
+            {guides[provider].link} ↗
+          </a>
+        </DialogDescription>
+        <form
+          className="mt-4 grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!save.isPending && ready) save.mutate(input(), { onSuccess: onClose });
+          }}
+        >
+          <Field label="API Token">
+            <Input
+              aria-label={`${name} API Token`}
+              autoComplete="off"
+              autoFocus
+              disabled={save.isPending}
+              type="password"
+              value={token}
+              onChange={(event) => {
+                setToken(event.target.value);
+                reset();
+              }}
+            />
+          </Field>
+          {provider === 'cloudflare' && (
+            <Field label="Account ID">
+              <Input
+                aria-label="Cloudflare Account ID"
+                autoComplete="off"
+                disabled={save.isPending}
+                value={extra}
+                onChange={(event) => {
+                  setExtra(event.target.value);
+                  reset();
+                }}
+              />
+            </Field>
+          )}
+          {provider === 'vercel' && (
+            <Field hint="个人账号留空。" label="Team ID（可选）">
+              <Input
+                aria-label="Vercel Team ID"
+                autoComplete="off"
+                disabled={save.isPending}
+                value={extra}
+                onChange={(event) => {
+                  setExtra(event.target.value);
+                  reset();
+                }}
+              />
+            </Field>
+          )}
+          {provider === 'edgeone' && (
+            <>
+              <div className="grid gap-2 text-ui-body">
+                <span>站点</span>
+                <SegmentedControl
+                  aria-label="EdgeOne 站点"
+                  labels={siteLabels}
+                  onChange={(next) => {
+                    setSite(next);
+                    reset();
+                  }}
+                  options={edgeoneSites}
+                  value={site}
+                />
+              </div>
+              <div className="grid gap-2 text-ui-body">
+                <span>加速区域</span>
+                <SegmentedControl
+                  aria-label="EdgeOne 加速区域"
+                  labels={areaLabels}
+                  onChange={setArea}
+                  options={edgeoneAreas}
+                  value={area}
+                />
+                <span className="text-ui-subhead text-ink-2">
+                  新建项目时使用。区域含中国大陆时，默认域名只能用临时链接访问，长期访问需要绑定已备案的自定义域名。
+                </span>
+              </div>
+            </>
+          )}
+          {save.error && <ErrorText>{errorMessage(save.error)}</ErrorText>}
+          <DialogFooter className="mt-0">
+            <Button disabled={save.isPending} onClick={onClose} type="button" variant="secondary">
+              取消
+            </Button>
+            <Button disabled={save.isPending || !ready} type="submit" variant="accent">
+              {save.isPending ? '正在验证…' : '验证并保存'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
