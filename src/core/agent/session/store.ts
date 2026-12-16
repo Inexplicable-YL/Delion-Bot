@@ -281,6 +281,17 @@ export function storeProject(id: string, projectId: string | null) {
   })();
 }
 
+export function compactionModel(providerId: string) {
+  return setting('compaction-model:' + providerId);
+}
+
+export function storeCompactionModel(providerId: string, model: string | null) {
+  const db = hostPorts().database();
+  const key = 'compaction-model:' + providerId;
+  if (model === null) db.prepare('DELETE FROM workspace_settings WHERE key=?').run(key);
+  else db.prepare('INSERT OR REPLACE INTO workspace_settings VALUES (?, ?)').run(key, model);
+}
+
 export function modelAutoCompaction(providerId: string, modelId: string): number | undefined {
   const tokens = setting(`model-autocompact:${providerId}:${modelId}`);
   return tokens === undefined ? undefined : Number(tokens);

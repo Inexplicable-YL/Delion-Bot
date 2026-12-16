@@ -19,6 +19,7 @@ import { commandOutputDirectory } from '../sandbox/command-output';
 import { closeSidechat, sidechatBusy } from '../sidechat';
 import { disposeSessionTasks, stopSessionTasks, taskOutputDirectory } from '../tasks';
 import { deleteSessionTaskFiles } from './task-history';
+import { compactionWindow } from './compaction';
 import { live, sessionBranch, type Live } from './live';
 import { changeGoal } from './goal';
 import { cancelFullAccessRequest, setSessionPermissionMode } from './permissions';
@@ -40,6 +41,8 @@ import {
   emptySessionId,
   insertSession,
   localCommandReplies,
+  compactionModel,
+  storeCompactionModel,
   modelAutoCompaction,
   modelChoice,
   preloadPi,
@@ -232,6 +235,14 @@ function formatTokenCount(tokens: number): string {
 }
 
 async function modelAutoCompactionReply(id: string, args: string): Promise<string> {
+  if (/^model(?:\s|$)/i.test(args)) {
+    const { provider } = readySelection(row(id)).selection;
+    const choice = args.slice(5).trim();
+    if (choice && choice !== 'auto' && !provider.models.includes(choice))
+      return '请选择当前服务商已启用的模型。';
+    if (choice) storeCompactionModel(provider.id, choice === 'auto' ? null : choice);
+    return '当前服务商的压缩模型：' + (compactionModel(provider.id) ?? '跟随会话');
+  }
   const reset = args.toLowerCase() === 'auto';
   let tokens: number | undefined;
   if (args && !reset) {
@@ -246,21 +257,16 @@ async function modelAutoCompactionReply(id: string, args: string): Promise<strin
           : 0;
       if (!fraction || unit) tokens = Number(`${amount}e${exponent}`);
     }
-    if (tokens === undefined || !Number.isSafeInteger(tokens) || tokens < 100_000)
-      return `无法解析“${args}”。请输入“默认”，或至少 100k tokens（例如 500k、200000，或简写为 200）。`;
+    if (tokens === undefined || !Number.isSafeInteger(tokens) || tokens < 1_000)
+      return `无法解析“${args}”。请输入“默认”，或至少 1k tokens（例如 8k、200000，或简写为 200）。`;
   }
   const { selection } = readySelection(row(id));
   const { model } = await resolveModel(selection);
   const providerId = selection.provider.id;
   const modelId = selection.model;
-  const defaultWindow = Math.max(
-    0,
-    model.contextWindow - (await loadPi()).DEFAULT_COMPACTION_SETTINGS.reserveTokens,
-  );
+  const defaultWindow = compactionWindow(model);
   const capped = (window: number) =>
-    window > model.contextWindow
-      ? `（受模型 ${formatTokenCount(model.contextWindow)} 上限限制）`
-      : '';
+    window > defaultWindow ? `（预留输出后上限为 ${formatTokenCount(defaultWindow)}）` : '';
   if (reset) {
     storeModelAutoCompaction(providerId, modelId, null);
     return `${model.name} 的自动压缩窗口已恢复默认：${formatTokenCount(defaultWindow)} tokens。`;
@@ -271,7 +277,7 @@ async function modelAutoCompactionReply(id: string, args: string): Promise<strin
   }
   const setting = modelAutoCompaction(providerId, modelId);
   const window = setting ?? defaultWindow;
-  return `${model.name} 的自动压缩窗口：${formatTokenCount(window)} tokens（${setting === undefined ? '默认' : '来自设置'}）${capped(window)}\n\n当上下文接近该窗口大小（若模型的最大上下文窗口更小，则以更小者为准）时，自动压缩会对对话进行总结。`;
+  return `${model.name} 的自动压缩窗口：${formatTokenCount(window)} tokens（${setting === undefined ? '默认' : '来自设置'}）${capped(window)}\n\n当上下文接近该窗口大小（上限已为输出预留空间）时，自动压缩会对对话进行总结。`;
 }
 
 async function permissionReply(id: string, args: string) {
