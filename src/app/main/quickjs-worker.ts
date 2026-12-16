@@ -10,7 +10,7 @@ const port = parentPort!;
 
 const { code, script, names, unloaded, maxCalls, saved } = workerData as {
   code?: string;
-  script?: { source: string; args: string };
+  script?: { filename: string; modules: Map<string, string>; args: string };
   names: string[];
   unloaded: string[];
   maxCalls: number;
@@ -23,11 +23,18 @@ async function run() {
   vm.runtime.setMemoryLimit(32 * 1024 * 1024);
   vm.runtime.setMaxStackSize(512 * 1024);
   if (script)
-    vm.runtime.setModuleLoader((name) => {
-      if (name !== 'saved-script.js')
-        throw new Error('Module imports are unavailable in run_code.');
-      return script.source;
-    });
+    vm.runtime.setModuleLoader(
+      (name) => {
+        const source = script.modules.get(name);
+        if (source === undefined) throw new Error('Only saved sibling modules can be imported.');
+        return source;
+      },
+      (_base, name) => {
+        if (!name.startsWith('./') || name.slice(2).includes('/'))
+          throw new Error('Only relative sibling imports are allowed.');
+        return name.slice(2);
+      },
+    );
   const pending = new Map<number, QuickJSDeferredPromise>();
   const outgoing: { requestId: number; name: string; args: string }[] = [];
   const refusal = (
@@ -53,9 +60,9 @@ async function run() {
     if (!name || !args || vm.typeof(name) !== 'string' || vm.typeof(args) !== 'string')
       throw new Error('Expected tool name and JSON arguments');
     const json = vm.getString(args);
-    if (Buffer.byteLength(json) > 256 * 1024)
+    if (Buffer.byteLength(json) > 2 * 1024 * 1024)
       return vm.newString(
-        refusal(requestId, 'PTC_ARGUMENTS_TOO_LARGE', 'Tool arguments exceed 256 KiB'),
+        refusal(requestId, 'PTC_ARGUMENTS_TOO_LARGE', 'Tool arguments exceed 2 MiB'),
       );
     const promise = vm.newPromise();
     pending.set(requestId, promise);
@@ -129,7 +136,7 @@ async function run() {
           script
             ? `
           Object.assign(globalThis, {tools, store, load});
-          const module = await import("saved-script.js");
+          const module = await import(${JSON.stringify('./' + script.filename)});
           if (typeof module.default !== 'function') throw new TypeError('A saved script must export a default function.');
           const value = await module.default(JSON.parse(${JSON.stringify(script.args)}));
         `

@@ -267,7 +267,7 @@ it('保存的脚本经审批后跨会话复用，使用调用时的工具和权�
   });
   const id = (await newSession(null)).sessionId!;
   const content =
-    'export default async function(args) { return [args.label, typeof tools.write, typeof tools.save_run_code_script, (await tools.ls()).data.entries.filter(name=>name.endsWith(".txt"))] }';
+    'import {suffix} from "./suffix.js"; export default async function(args) { return [args.label, typeof tools.write, typeof tools.save_run_code_script, (await tools.ls()).data.entries.filter(name=>name.endsWith(suffix))] }';
   const code =
     'return (await tools.save_run_code_script(' +
     JSON.stringify({ scope: 'user', name: 'list', content }) +
@@ -277,6 +277,7 @@ it('保存的脚本经审批后跨会话复用，使用调用时的工具和权�
   const path = join(root, 'storage', 'ptc', 'list.js').replaceAll('\\', '/');
   expect(saved.output).toEqual(JSON.stringify({ path, scope: 'user' }));
   expect(readFileSync(path, 'utf8')).toBe(content);
+  writeFileSync(join(root, 'storage', 'ptc', 'suffix.js'), 'export const suffix=".txt"');
   approveFileChange.mockResolvedValueOnce({ approved: true });
   await requestTool(id, 'run_code', {
     code: code.replace('return [args.label', 'return [args.other'),

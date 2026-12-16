@@ -85,6 +85,19 @@ it('serializes mutations and exposes structured, JSON and text results', async (
   expect(events).toEqual(['write', 'done', 'mcp_demo', 'done', 'task_list', 'done']);
 });
 
+it('allows large generated writes and returns a typed refusal above the argument budget', async () => {
+  executeTool
+    .mockReset()
+    .mockResolvedValueOnce({ toolCall: { id: 'write' }, isError: false, result: { content: [] } });
+  const result = await run(
+    'return [(await tools.write({content:"x".repeat(300000)})).isError,(await tools.write({content:"x".repeat(2100000)})).error.code]',
+  );
+  expect(result.content).toMatchObject([
+    { text: JSON.stringify([false, 'PTC_ARGUMENTS_TOO_LARGE']) },
+  ]);
+  expect(executeTool).toHaveBeenCalledTimes(1);
+});
+
 it('attaches images in call order and keeps connector data available to the program', async () => {
   const second = Promise.withResolvers<void>();
   const images = ['first', 'second', 'connector'].map((data) => ({

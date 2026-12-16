@@ -6,7 +6,7 @@ import { permissionGates } from '../agent/sandbox/permission-gates';
 import { runFileAction, type CheckProjectInstructions } from '../agent/sandbox/scoped-files';
 
 const scriptName = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$/;
-const maxChars = 32_768;
+export const maxProgramChars = 262_144;
 
 type SaveInput = {
   name: string;
@@ -58,15 +58,37 @@ export function runCodeScripts(
         if (!requested.startsWith(base)) continue;
         const filename = requested.slice(base.length);
         if (!filename.endsWith('.js') || !scriptName.test(filename.slice(0, -3))) break;
-        const key = target.directory + '/' + filename;
-        if (target === local) await checkInstructions?.([key], signal);
-        const result = await runFileAction(
-          target.root,
-          { action: 'read', path: key, limit: maxChars * 4 },
-          signal,
-        );
-        if (result.error) throw new Error(result.error);
-        return Buffer.from(result.data ?? '', 'base64').toString('utf8');
+        const modules = new Map<string, string>();
+        const pending = new Set([filename]);
+        let remaining = maxProgramChars * 4;
+        for (const name of pending) {
+          if (pending.size > 32) throw new Error('Use at most 32 saved modules.');
+          const key = target.directory + '/' + name;
+          if (target === local) await checkInstructions?.([key], signal);
+          const result = await runFileAction(
+            target.root,
+            { action: 'read', path: key, limit: remaining + 1 },
+            signal,
+          );
+          if (result.error) throw new Error(result.error);
+          const bytes = Buffer.from(result.data ?? '', 'base64');
+          remaining -= bytes.length;
+          const source = bytes.toString('utf8');
+          if (
+            remaining < 0 ||
+            result.nextByteOffset ||
+            result.limited ||
+            source.length > maxProgramChars
+          )
+            throw new Error('Saved script or module graph too large.');
+          modules.set(name, source);
+          for (const match of source.matchAll(
+            /(?:^|[;\n])\s*(?:import\s*(?:[^;'"\n]*?\bfrom\s*)?|export\s+[^;'"\n]*?\bfrom\s*)['"]\.\/([^/'"\n]+)\.js['"]/g,
+          )) {
+            if (scriptName.test(match[1]!)) pending.add(match[1] + '.js');
+          }
+        }
+        return { filename, modules };
       }
       throw new Error(
         'Use a path returned by save_run_code_script in this project or the user script directory.',
@@ -77,7 +99,7 @@ export function runCodeScripts(
         name: 'save_run_code_script',
         label: 'Save run_code script',
         description:
-          'Save a tested reusable QuickJS program as an ES module. Export default async function(args) { ... } using the current tools. No imports. ' +
+          'Save a tested reusable QuickJS program as an ES module. Export default async function(args) { ... } using the current tools. Use single-line static imports from sibling files only, e.g. import {format} from "./format.js". ' +
           (project
             ? 'Prefer project scope in .delion/ptc. '
             : 'Only user scope is available here. ') +
@@ -95,7 +117,7 @@ export function runCodeScripts(
             content: {
               type: 'string',
               minLength: 1,
-              maxLength: maxChars,
+              maxLength: maxProgramChars,
               description:
                 'Complete module, e.g. export default async function(args) { return Object.keys(tools) }',
             },
