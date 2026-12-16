@@ -80,7 +80,7 @@ it('serializes mutations and exposes structured, JSON and text results', async (
     const [path, info, tasks] = await Promise.all([
       tools.write({path:'file',content:'a'.repeat(10000)}), tools.mcp_demo({}), tools.task_list()
     ]);
-    return [path, info.count, tasks.length];`);
+    return [path.data, info.data.count, tasks.data.length];`);
   expect(result.content).toEqual([{ type: 'text', text: '["/workspace/file",3,0]' }]);
   expect(events).toEqual(['write', 'done', 'mcp_demo', 'done', 'task_list', 'done']);
 });
@@ -108,7 +108,7 @@ it('attaches images in call order and keeps connector data available to the prog
   });
   const result = await run(`
     await Promise.all([tools.read({path:'first'}), tools.read({path:'second'})]);
-    return (await tools.mcp_demo()).count;`);
+    return (await tools.mcp_demo()).data.count;`);
   expect(result.content).toEqual([{ type: 'text', text: '3' }, ...images]);
   expect(result.isError).toBe(false);
 });
@@ -242,16 +242,48 @@ it('refuses only excess requests and retains results across a scaled budget', as
   }));
   const result = await run(
     `
-    const reads=await Promise.all(Array.from({length:21},(_,i)=>tools.read({path:String(i)}).catch(error=>error.toolName)));
+    const reads=await Promise.all(Array.from({length:21},(_,i)=>tools.read({path:String(i)})));
     const denied=await tools.write({path:"late",content:"late"});
-    return [reads[0],reads[19],reads[20].error.code,denied.isError,denied.error.toolCallId];`,
+    return [reads[0].error.code,reads[19].data,reads[20].error.code,denied.isError,denied.error.toolCallId];`,
     undefined,
     24,
   );
   expect(result.content).toEqual([
-    { type: 'text', text: '["read","read","PTC_TOOL_CALL_LIMIT_EXCEEDED",true,"ptc-22"]' },
+    {
+      type: 'text',
+      text: '["PTC_TOOL_FAILED","read","PTC_TOOL_CALL_LIMIT_EXCEEDED",true,"ptc-22"]',
+    },
   ]);
   expect(executeTool).toHaveBeenCalledTimes(20);
+});
+
+it('preserves error codes, invalid input and truncation across one program', async () => {
+  executeTool
+    .mockReset()
+    .mockResolvedValueOnce({
+      toolCall: { id: 'program/1' },
+      isError: true,
+      result: {
+        content: [{ type: 'text', text: 'denied' }],
+        details: { errorCode: 'APPROVAL_REJECTED' },
+      },
+    })
+    .mockResolvedValueOnce({
+      toolCall: { id: 'program/2' },
+      isError: false,
+      result: { content: [], structuredContent: { output_truncated: true } },
+    });
+  const result = await run(
+    'return [await tools.write({}),await tools.command({}),await tools.read(null)]',
+  );
+  const [output] = result.content;
+  if (output?.type !== 'text') throw new Error('Missing result');
+  expect(JSON.parse(output.text)).toMatchObject([
+    { isError: true, error: { code: 'APPROVAL_REJECTED', toolCallId: 'program/1' } },
+    { isError: false, error: null, truncation: { truncated: true } },
+    { isError: true, error: { code: 'PTC_INVALID_ARGUMENTS' } },
+  ]);
+  expect(executeTool).toHaveBeenCalledTimes(2);
 });
 
 it('fills released parallel slots without letting later reads overtake a waiting write', async () => {
@@ -294,7 +326,7 @@ it('keeps command output intact inside QuickJS and saves oversized UTF-8 returns
     };
   });
   const result = await run(
-    `const {output}=await tools.command({command:'sample'}); return {data:output,found:output.includes("middle")}`,
+    `const {output}=(await tools.command({command:'sample'})).data; return {data:output,found:output.includes("middle")}`,
   );
   expect(result.isError).toBe(false);
   const preview = (result.details as { previews: Record<string, string> }).previews.command!;
@@ -322,7 +354,7 @@ it('reuses the saved child output when the program returns it unchanged', async 
     isError: false,
     result: { content: [{ type: 'text', text: value }] },
   }));
-  const result = await run('return tools.mcp_demo()');
+  const result = await run('return (await tools.mcp_demo()).data');
   const preview = (result.details as { previews: Record<string, string> }).previews.demo!;
   const path = /full_output_path: (.+)\]$/.exec(preview)![1]!;
   expect(result.content[0]).toMatchObject({ text: expect.stringContaining(path) });
@@ -340,13 +372,13 @@ it('hides on-demand connector tools until tool_search loads them', async () => {
   });
   const result = await run(`
     const listed = Object.keys(tools).includes('mcp_demo');
-    const before = await tools.mcp_demo().catch(error => error.message);
+    const before = (await tools.mcp_demo()).error.code;
     await tools.task_list();
-    return [listed, before, await tools.mcp_demo()];`);
+    return [listed, before, (await tools.mcp_demo()).data];`);
   expect(result.content).toEqual([
     {
       type: 'text',
-      text: '[false,"mcp_demo: Not loaded. Call tools.tool_search with its name first.","mcp_demo"]',
+      text: '[false,"PTC_TOOL_NOT_LOADED","mcp_demo"]',
     },
   ]);
   expect(executeTool.mock.calls.map(([name]) => name)).toEqual(['task_list', 'mcp_demo']);

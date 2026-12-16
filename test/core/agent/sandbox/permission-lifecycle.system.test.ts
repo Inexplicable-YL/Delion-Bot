@@ -209,7 +209,7 @@ it('PTC 读取的图片以原生图片传给视觉模型，程序只拿到元数
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQi1oAAAGyARnBUHQ0AAAAAElFTkSuQmCC';
     writeFileSync(join(chatSessionDirectory(id), 'pixel.png'), Buffer.from(png, 'base64'));
     const { output } = await requestTool(id, 'run_code', {
-      code: 'const image = await tools.read({path:"pixel.png"}); return [image.mimeType, typeof image.data]',
+      code: 'const image = (await tools.read({path:"pixel.png"})).data; return [image.mimeType, typeof image.data]',
     });
     const { messages } = server.requests.at(-1)!.body as {
       messages: { content: string | { type: string }[] }[];
@@ -267,11 +267,11 @@ it('保存的脚本经审批后跨会话复用，使用调用时的工具和权�
   });
   const id = (await newSession(null)).sessionId!;
   const content =
-    'export default async function(args) { return [args.label, typeof tools.write, typeof tools.save_run_code_script, (await tools.ls()).entries.filter(name=>name.endsWith(".txt"))] }';
+    'export default async function(args) { return [args.label, typeof tools.write, typeof tools.save_run_code_script, (await tools.ls()).data.entries.filter(name=>name.endsWith(".txt"))] }';
   const code =
-    'return tools.save_run_code_script(' +
+    'return (await tools.save_run_code_script(' +
     JSON.stringify({ scope: 'user', name: 'list', content }) +
-    ')';
+    ')).data';
   approveFileChange.mockResolvedValueOnce({ approved: true });
   const saved = await requestTool(id, 'run_code', { code });
   const path = join(root, 'storage', 'ptc', 'list.js').replaceAll('\\', '/');
@@ -312,11 +312,9 @@ it('程序内的工具沿用审批，只有筛选结果进入下一轮，回复�
     const [text, found] = await Promise.all([
       tools.read({path: 'sample.txt'}), tools.grep({pattern: 'selected', path: 'sample.txt'})
     ]);
-    const command = await tools.command({command: 'echo permitted'}).catch(() => null);
-    try { await tools.command({command: 'echo forbidden'}); }
-    catch (error) {
-      return [text.output.split('\\n')[0], found.matches.length, command?.output.trim(), error.toolName];
-    }
+    const command = await tools.command({command: 'echo permitted'});
+    const denied=await tools.command({command:'echo forbidden'});
+    return [text.data.output.split('\\n')[0], found.data.matches.length, command.isError?null:command.data.output.trim(), denied.error.toolName];
   `;
   server.enqueue({
     kind: 'sse',
@@ -417,10 +415,10 @@ it('程序按当前权限列出工具，切换权限后清空暂存并允许读�
       `
         const path = 'sample.txt';
         await tools.write({path, content: 'before'});
-        const {output} = await tools.read({path});
-        const {label} = await tools.mcp_demo();
+        const {output} = (await tools.read({path})).data;
+        const {label} = (await tools.mcp_demo()).data;
         await tools.edit({path, oldText: output, newText: label});
-        const {matches} = await tools.find({pattern: 'sample.txt'});
+        const {matches} = (await tools.find({pattern: 'sample.txt'})).data;
         return [load(), matches.length];
       `,
     ),
@@ -431,7 +429,7 @@ it('程序按当前权限列出工具，切换权限后清空暂存并允许读�
   expect(
     await program(
       'recover',
-      `const page=await tools.read({path:${JSON.stringify(path)}});return page.output.slice(40000,40006);`,
+      `const page=await tools.read({path:${JSON.stringify(path)}});return page.data.output.slice(40000,40006);`,
     ),
   ).toBe('middle');
 });
@@ -515,9 +513,9 @@ it('连接器工具过多时按需搜索调用，审批与拒绝沿用原链路'
     server.enqueue(
       call('program', 'run_code', {
         code: `
-          const hidden = await tools.mcp_demo_item8().catch((error) => error.message);
+          const hidden = (await tools.mcp_demo_item8()).error.code;
           await tools.tool_search({query: 'mcp_demo_item8'});
-          const {label} = await tools.mcp_demo_item8({id: 'a'});
+          const {label} = (await tools.mcp_demo_item8({id: 'a'})).data;
           return [hidden, label, Object.keys(tools).includes('mcp_demo_item9')];
         `,
       }),
@@ -536,13 +534,7 @@ it('连接器工具过多时按需搜索调用，审批与拒绝沿用原链路'
     expect(context).toContain('tools[\\"tool_search\\"]');
     expect(context).not.toContain('tools[\\"mcp_demo_item0\\"]');
     const program = last.messages.findLast((message) => message.role === 'tool');
-    expect(program?.content).toBe(
-      JSON.stringify([
-        'mcp_demo_item8: Not loaded. Call tools.tool_search with its name first.',
-        'loaded',
-        false,
-      ]),
-    );
+    expect(program?.content).toBe(JSON.stringify(['PTC_TOOL_NOT_LOADED', 'loaded', false]));
     expect(execute).toHaveBeenCalledTimes(2);
     const diagnostics = toolDiagnostics(state.db!, ptc);
     expect(diagnostics).toMatchObject({

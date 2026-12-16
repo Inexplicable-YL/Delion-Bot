@@ -30,15 +30,19 @@ async function run() {
     });
   const pending = new Map<number, QuickJSDeferredPromise>();
   const outgoing: { requestId: number; name: string; args: string }[] = [];
-  const refusal = (requestId: number) =>
+  const refusal = (
+    requestId: number,
+    code = 'PTC_TOOL_CALL_LIMIT_EXCEEDED',
+    message = 'The ' + maxCalls + '-call limit was reached. This call did not run.',
+  ) =>
     JSON.stringify({
       status: 'failed',
       isError: true,
-      data: {},
+      data: null,
       truncation: { truncated: 'unknown' },
       error: {
-        code: 'PTC_TOOL_CALL_LIMIT_EXCEEDED',
-        message: `The ${maxCalls}-call limit was reached. This call did not run.`,
+        code,
+        message,
         toolCallId: `ptc-${requestId}`,
       },
     });
@@ -49,7 +53,10 @@ async function run() {
     if (!name || !args || vm.typeof(name) !== 'string' || vm.typeof(args) !== 'string')
       throw new Error('Expected tool name and JSON arguments');
     const json = vm.getString(args);
-    if (Buffer.byteLength(json) > 256 * 1024) throw new Error('Tool arguments exceed 256 KiB');
+    if (Buffer.byteLength(json) > 256 * 1024)
+      return vm.newString(
+        refusal(requestId, 'PTC_ARGUMENTS_TOO_LARGE', 'Tool arguments exceed 256 KiB'),
+      );
     const promise = vm.newPromise();
     pending.set(requestId, promise);
     outgoing.push({ requestId, name: vm.getString(name), args: json });
@@ -110,14 +117,11 @@ async function run() {
           return json === undefined ? undefined : JSON.parse(json);
         };
         const bind = name => async (args = {}) => {
-          try {
-            const result = await invoke(name, JSON.stringify(args));
-            try { return JSON.parse(result); } catch { return result; }
-          } catch (error) {
-            error.toolName = name;
-            error.message = name + ": " + error.message;
-            throw error;
-          }
+          let json;
+          try { json = JSON.stringify(args); } catch {}
+          const result = JSON.parse(await invoke(name, json ?? 'null'));
+          if (result.isError) result.error.toolName = name;
+          return result;
         };
         const tools = Object.fromEntries(${JSON.stringify(names)}.map(name => [name, bind(name)]));
         for (const name of ${JSON.stringify(unloaded)}) Object.defineProperty(tools, name, { value: bind(name) });
@@ -149,15 +153,12 @@ async function run() {
       if (!pending.size) throw new Error('Program stalled with an unresolved promise');
       if (outgoing.length) port.postMessage({ calls: outgoing.splice(0) });
       const [reply] = (await replies.next()).value as [
-        { requestId: number } & ({ refused: true } | { text: string; isError: boolean }),
+        { requestId: number } & ({ refused: true } | { text: string }),
       ];
       const promise = pending.get(reply.requestId)!;
       if ('refused' in reply) {
         using value = vm.newString(refusal(reply.requestId));
         promise.resolve(value);
-      } else if (reply.isError) {
-        using error = vm.newError(reply.text);
-        promise.reject(error);
       } else {
         using value = vm.newString(reply.text);
         promise.resolve(value);
