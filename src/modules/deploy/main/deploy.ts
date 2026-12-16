@@ -137,7 +137,6 @@ export async function prepareDeploy(
 
 const checkAfter = '发布完会实际打开一次确认。';
 
-/** Who will be able to open the site, as far as is known before publishing. */
 export function expectedAccess({ provider, existing, credential }: PreparedDeploy) {
   const last = existing?.lastState.access;
   if (last) return `上次发布后：${last.note}`;

@@ -101,10 +101,8 @@ async function findProject(
   );
 }
 
-/** EdgeOne says a preview link stays valid for 3 hours, then the plain domain answers 401. */
 export const PREVIEW_LINK_MS = 3 * 60 * 60_000;
 
-/** Signs a fresh preview link for a preset domain that only opens with one. */
 export async function edgeonePreviewLink(
   site: Site,
   credential: EdgeOne,
@@ -127,12 +125,6 @@ export async function edgeonePreviewLink(
   };
 }
 
-/**
- * Who can open the default domain, from EdgeOne's domain rules:
- * https://edgeone.cloud.tencent.com/pages/document/162936836982489088
- * Mainland and global-with-mainland zones need a signed preview link; the zone without
- * mainland opens directly except from mainland networks. A bound custom domain opens directly.
- */
 function presetAccess(site: Site, project: Project | null, custom: string | null) {
   const direct = project?.IsTld === 1 || project?.Area === 'overseas' || site === 'global';
   if (!direct && custom)
