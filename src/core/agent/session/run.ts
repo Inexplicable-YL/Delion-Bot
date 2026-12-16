@@ -103,6 +103,7 @@ import {
   pendingTaskNotices,
   readStoredTask,
   recordTaskCompletion,
+  recordTaskProcess,
   recordTaskStart,
   updateTaskState,
 } from './task-history';
@@ -162,6 +163,8 @@ async function openLive(id: string): Promise<Live> {
     deliver: (notice, wake) => deliverTaskNotice(id, notice, wake),
     recordStart: (task) => recordTaskStart(id, task),
     recordCompletion: (task) => recordTaskCompletion(id, task),
+    recordProcess: (taskId, processId, processStart) =>
+      recordTaskProcess(id, taskId, processId, processStart),
     recordState: (taskId, state) => updateTaskState(id, taskId, state),
     readTaskRecord: (taskId) => readStoredTask(id, taskId),
     listTaskRecords: () => listStoredTasks(id),

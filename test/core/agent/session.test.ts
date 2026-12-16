@@ -135,6 +135,8 @@ vi.mock('../../../src/core/agent/environment', () => ({
 vi.mock('../../../src/core/agent/tasks', async (importOriginal) => ({
   taskControls: (await importOriginal<typeof import('../../../src/core/agent/tasks')>())
     .taskControls,
+  taskOutputDirectory: (await importOriginal<typeof import('../../../src/core/agent/tasks')>())
+    .taskOutputDirectory,
   runningTasks: () => [],
   stopAllTasks: () => {},
   stopSessionTasks: () => {},

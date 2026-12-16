@@ -140,6 +140,52 @@ it('reports omitted tool images when the model accepts fewer images or only text
   }
 });
 
+it('deducts images already in the request from the program image budget', async () => {
+  const image = { type: 'image', mimeType: 'image/png', data: 'aW1hZ2U=' };
+  executeTool.mockReset().mockResolvedValue({
+    toolCall: { id: 'demo' },
+    isError: false,
+    result: { content: [image, image, image] },
+  });
+  const messages: unknown[] = [
+    { role: 'user', content: [{ type: 'text', text: 'describe' }, image] },
+    { role: 'toolResult', content: [image, image] },
+  ];
+  const requestContext = {
+    ...context,
+    model: {
+      input: ['text', 'image'],
+      inputLimits: { images: { maxPerMessage: 6, maxPerRequest: 4 } },
+    },
+    sessionManager: { buildSessionProjection: () => ({ messages }) },
+  } as ExtensionToolContext;
+  const first = await runCodeTool.execute(
+    'program-budget',
+    { code: 'await tools.mcp_demo(); return 1' },
+    undefined,
+    undefined,
+    requestContext,
+  );
+  expect(first.content.filter((block) => block.type === 'image')).toHaveLength(1);
+  expect(first.content.at(-1)).toMatchObject({
+    type: 'text',
+    text: expect.stringContaining('after the first 1'),
+  });
+  messages.push({ role: 'toolResult', content: first.content });
+  const second = await runCodeTool.execute(
+    'program-budget',
+    { code: 'await tools.mcp_demo(); return 2' },
+    undefined,
+    undefined,
+    requestContext,
+  );
+  expect(second.content.filter((block) => block.type === 'image')).toHaveLength(0);
+  expect(second.content.at(-1)).toMatchObject({
+    type: 'text',
+    text: expect.stringContaining('no remaining image capacity'),
+  });
+});
+
 it('commits bounded JSON copies only on successful completion in the same session', async () => {
   expect((await run(`store("items", [1], "results"); load("items").push(2)`)).isError).toBe(false);
   expect((await run(`store("items", [2]); throw Error("stop")`)).isError).toBe(true);

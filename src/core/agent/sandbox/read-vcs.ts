@@ -35,91 +35,74 @@ const gitFlags = {
 };
 const diffCommands = new Set(['diff', 'log', 'show']);
 const repository = /^(?:github\.com\/)?[\w-]+\/[\w.-]+$/;
-const ghOperations = new Set([
-  'pr list',
-  'pr view',
-  'pr status',
-  'pr checks',
-  'pr diff',
-  'issue list',
-  'issue view',
-  'issue status',
-  'run list',
-  'run view',
-  'workflow list',
-  'workflow view',
-  'repo list',
-  'repo view',
-  'release list',
-  'release view',
-  'cache list',
-  'label list',
-  'search repos',
-  'search issues',
-  'search prs',
-  'search commits',
-  'search code',
-]);
-const ghValues = new Set([
-  '--json',
-  '--jq',
-  '-q',
-  '--limit',
-  '-L',
-  '--state',
-  '-s',
-  '--author',
-  '-A',
-  '--assignee',
-  '-a',
-  '--label',
-  '-l',
-  '--search',
-  '-S',
-  '--base',
-  '-B',
-  '--head',
-  '-H',
-  '--app',
-  '--branch',
-  '-b',
-  '--commit',
-  '-c',
-  '--event',
-  '-e',
-  '--status',
-  '--workflow',
-  '--user',
-  '-u',
-  '--created',
-  '--updated',
-  '--closed',
-  '--merged',
-  '--sort',
-  '--order',
-  '--owner',
-  '--language',
-  '--visibility',
-  '--job',
-  '-j',
-  '--attempt',
-  '--interval',
-]);
-const ghSwitches = new Set([
-  '--comments',
-  '--patch',
-  '--name-only',
-  '--required',
-  '--all',
-  '--verbose',
-  '-v',
-  '--exit-status',
-  '--log',
-  '--log-failed',
-  '--include-pre-releases',
-  '--include-drafts',
-  '--watch',
-]);
+const ghOperation = (positionals: number, options: string) => ({
+  positionals,
+  options: new Set(options.split(' ')),
+});
+const ghOperations = {
+  'pr list': ghOperation(
+    0,
+    '-R= --repo= --app= -a= --assignee= -A= --author= -B= --base= -H= --head= -q= --jq= --json= -l= --label= -L= --limit= -S= --search= -s= --state=',
+  ),
+  'pr view': ghOperation(1, '-R= --repo= -c --comments -q= --jq= --json='),
+  'pr status': ghOperation(0, '-R= --repo= -c --conflict-status -q= --jq= --json='),
+  'pr checks': ghOperation(1, '-R= --repo= -i= --interval= -q= --jq= --json= --required --watch'),
+  'pr diff': ghOperation(1, '-R= --repo= -e= --exclude= --patch --name-only'),
+  'issue list': ghOperation(
+    0,
+    '-R= --repo= --app= -a= --assignee= -A= --author= -q= --jq= --json= -l= --label= -L= --limit= -S= --search= -s= --state=',
+  ),
+  'issue view': ghOperation(1, '-R= --repo= -c --comments -q= --jq= --json='),
+  'issue status': ghOperation(0, '-R= --repo= -q= --jq= --json='),
+  'run list': ghOperation(
+    0,
+    '-R= --repo= -a --all -b= --branch= -c= --commit= --created= -e= --event= -q= --jq= --json= -L= --limit= -s= --status= -u= --user= -w= --workflow=',
+  ),
+  'run view': ghOperation(
+    1,
+    '-R= --repo= -a= --attempt= --exit-status -j= --job= -q= --jq= --json= --log --log-failed -v --verbose',
+  ),
+  'workflow list': ghOperation(0, '-R= --repo= -a --all -q= --jq= --json= -L= --limit='),
+  'workflow view': ghOperation(1, '-R= --repo= -r= --ref= -y --yaml'),
+  'repo list': ghOperation(
+    1,
+    '--archived --fork -q= --jq= --json= -l= --language= -L= --limit= --no-archived --source --topic= --visibility=',
+  ),
+  'repo view': ghOperation(1, '-b= --branch= -q= --jq= --json='),
+  'release list': ghOperation(
+    0,
+    '-R= --repo= --exclude-drafts --exclude-pre-releases -q= --jq= --json= -L= --limit= -O= --order=',
+  ),
+  'release view': ghOperation(1, '-R= --repo= -q= --jq= --json='),
+  'cache list': ghOperation(
+    0,
+    '-R= --repo= -q= --jq= --json= -k= --key= -L= --limit= -O= --order= -r= --ref= -S= --sort=',
+  ),
+  'label list': ghOperation(
+    0,
+    '-R= --repo= -q= --jq= --json= -L= --limit= --order= -S= --search= --sort=',
+  ),
+  'search repos': ghOperation(
+    Infinity,
+    '-q= --jq= --json= -L= --limit= --language= --license= --owner= --visibility= --created= --updated= --sort= --order=',
+  ),
+  'search issues': ghOperation(
+    Infinity,
+    '-R= --repo= -q= --jq= --json= -L= --limit= --state= --author= --assignee= --label= --language= --owner= --visibility= --created= --updated= --closed= --sort= --order=',
+  ),
+  'search prs': ghOperation(
+    Infinity,
+    '-R= --repo= -q= --jq= --json= -L= --limit= --state= --author= --assignee= --label= --language= --owner= --visibility= --created= --updated= --closed= --merged -B= --base= -H= --head= --sort= --order=',
+  ),
+  'search commits': ghOperation(
+    Infinity,
+    '-R= --repo= -q= --jq= --json= -L= --limit= --author= --committer= --hash= --owner= --sort= --order= --merge',
+  ),
+  'search code': ghOperation(
+    Infinity,
+    '-R= --repo= -q= --jq= --json= -L= --limit= --language= --extension= --filename= --match= --owner= --size=',
+  ),
+} satisfies Record<string, { positionals: number; options: Set<string> }>;
 const githubURL =
   /^https:\/\/github\.com\/[\w-]+\/[\w.-]+(?:\/(?:issues|pull|actions\/runs)\/\d+)?\/?$/i;
 const apiReadPath =
@@ -214,23 +197,31 @@ function ghRead(args: string[]) {
     }
     return !hasFields || explicitGet;
   }
-  if (!ghOperations.has(args.slice(0, 2).join(' '))) return false;
+  const operation = args.slice(0, 2).join(' ');
+  if (!Object.hasOwn(ghOperations, operation)) return false;
+  const spec = ghOperations[operation as keyof typeof ghOperations];
+  let positionals = 0;
   for (let i = 2; i < args.length; i++) {
     const arg = args[i]!;
+    if (arg === '--') return false;
     const assignment = arg.indexOf('=');
     const flag = assignment < 0 ? arg : arg.slice(0, assignment);
-    if (flag === '-R' || flag === '--repo') {
-      if (!repository.test(assignment < 0 ? (args[++i] ?? '') : arg.slice(assignment + 1)))
-        return false;
-    } else if (ghValues.has(flag)) {
+    if (arg.startsWith('-')) {
+      if (spec.options.has(flag)) {
+        if (assignment >= 0) return false;
+        continue;
+      }
+      if (!spec.options.has(`${flag}=`)) return false;
       const value = assignment < 0 ? args[++i] : arg.slice(assignment + 1);
       if (!value || (assignment < 0 && value.startsWith('-'))) return false;
+      if ((flag === '-R' || flag === '--repo') && !repository.test(value)) return false;
       if ((flag === '--jq' || flag === '-q') && /\b(?:env|ENV)\b/.test(value)) return false;
-    } else if (arg.startsWith('-')) {
-      if (!ghSwitches.has(arg)) return false;
-    } else if (/[:/\\]/.test(arg) && !githubURL.test(arg) && !repository.test(arg)) {
-      if (args[0] !== 'search') return false;
+      continue;
     }
+    positionals += 1;
+    if (positionals > spec.positionals) return false;
+    if (args[0] !== 'search' && /[:/\\]/.test(arg) && !githubURL.test(arg) && !repository.test(arg))
+      return false;
   }
   return true;
 }
@@ -239,6 +230,7 @@ const gitEnvironment = {
   GIT_OPTIONAL_LOCKS: '0',
   GIT_NO_LAZY_FETCH: '1',
   GIT_TERMINAL_PROMPT: '0',
+  GIT_PAGER: 'cat',
   GIT_CONFIG_COUNT: '0',
   GIT_CONFIG_PARAMETERS: '',
   GIT_TRACE: '0',
@@ -248,6 +240,14 @@ const gitEnvironment = {
 };
 const gitConfig = [
   '--no-pager',
+  '-c',
+  'format.pretty=medium',
+  '-c',
+  'gpg.program=delion-readonly-no-gpg',
+  '-c',
+  'gpg.ssh.program=delion-readonly-no-gpg',
+  '-c',
+  'gpg.x509.program=delion-readonly-no-gpg',
   '-c',
   'core.fsmonitor=false',
   '-c',
@@ -315,6 +315,10 @@ async function runVcsProgram(
   const settings = {
     ...gitEnvironment,
     ...(program === 'gh' && ghEnvironment),
+    ...(program === 'git' && {
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_CONFIG_GLOBAL: root.remote || process.platform !== 'win32' ? '/dev/null' : 'NUL',
+    }),
     GIT_CEILING_DIRECTORIES: (root.remote ? posix.dirname : dirname)(root.host),
   };
   if (root.remote) {

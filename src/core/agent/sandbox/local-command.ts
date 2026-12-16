@@ -133,7 +133,7 @@ function spawnConfined(
     cwd: string;
     signal: AbortSignal;
     onData: (chunk: Buffer) => void;
-    onStart?: () => void;
+    onStart?: (processId?: number) => void;
     env: NodeJS.ProcessEnv;
   },
 ): Promise<TaskOutcome> {
@@ -197,7 +197,7 @@ function spawnConfined(
       awaitIdle(code);
     });
     child.on('close', (code) => settle(outcome(code)));
-    options.onStart?.();
+    options.onStart?.(child.pid);
   });
 }
 
@@ -351,7 +351,7 @@ export function sandboxCommandTool(
         options: {
           signal: AbortSignal;
           onData: (chunk: Buffer) => void;
-          onStart?: () => void;
+          onStart?: (processId?: number) => void;
         },
       ): Promise<TaskOutcome> => {
         const append = (chunk: Buffer) => {

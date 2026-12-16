@@ -17,7 +17,8 @@ import { forkSessionFile, loadPi, resolveModel } from '../pi';
 import { usableLlmProviders } from '../providers';
 import { commandOutputDirectory } from '../sandbox/command-output';
 import { closeSidechat, sidechatBusy } from '../sidechat';
-import { stopSessionTasks } from '../tasks';
+import { disposeSessionTasks, stopSessionTasks, taskOutputDirectory } from '../tasks';
+import { deleteSessionTaskFiles } from './task-history';
 import { live, sessionBranch, type Live } from './live';
 import { changeGoal } from './goal';
 import { cancelFullAccessRequest, setSessionPermissionMode } from './permissions';
@@ -193,7 +194,7 @@ export function archiveProjectSessions(projectId: string | null): string[] {
 export async function deleteSession(id: string) {
   cancelFullAccessRequest(id);
   await closeSidechat(id);
-  stopSessionTasks(id);
+  await disposeSessionTasks(id);
   const entry = live.get(id);
   if (entry) {
     const done = entry.run?.done;
@@ -204,10 +205,12 @@ export async function deleteSession(id: string) {
   }
   for (const child of childSessionIds(id)) await deleteSession(child);
   const { file } = row(id);
+  deleteSessionTaskFiles(id);
   removeSession(id);
   await changes.deleteTurnChanges(id);
   await deleteChatFiles(id);
   await rm(commandOutputDirectory(id), { recursive: true, force: true });
+  await rm(taskOutputDirectory(id), { recursive: true, force: true });
   if (file && existsSync(file)) await hostPorts().desktop.trash(file);
 }
 

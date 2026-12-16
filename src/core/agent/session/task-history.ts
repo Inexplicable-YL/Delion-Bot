@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { hostPorts } from '../../ports';
 import type { TaskNoticeDetails } from '../../protocol/agent';
 import {
+  processStartTime,
+  removeTaskOutput,
   taskHistory,
   type FinishedTask,
   type StartedTask,
@@ -29,6 +31,8 @@ interface LostTaskRow {
   label: string;
   started_at: number;
   log_path: string | null;
+  pid: number | null;
+  process_start: string | null;
 }
 
 const database = () => hostPorts().database();
@@ -40,15 +44,29 @@ export function recordTaskStart(sessionId: string, task: StartedTask): void {
   database()
     .prepare(
       `INSERT INTO agent_tasks
-        (session_id, task_id, kind, label, status, started_at, log_path)
-       VALUES (?, ?, ?, ?, 'running', ?, ?)
+        (session_id, task_id, kind, label, status, started_at, log_path, pid, process_start,
+         cursor, output_truncated)
+       VALUES (?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ?)
        ON CONFLICT (session_id, task_id) DO UPDATE SET
          kind = excluded.kind, label = excluded.label, status = 'running',
          started_at = excluded.started_at, finished_at = NULL, exit_code = NULL,
-         error = NULL, reply = NULL, notice = NULL,
+         error = NULL, reply = NULL, notice = NULL, notified = 0, collected = 0,
+         cursor = excluded.cursor, output_truncated = excluded.output_truncated, pid = excluded.pid,
+         process_start = excluded.process_start,
          log_path = COALESCE(excluded.log_path, agent_tasks.log_path)`,
     )
-    .run(sessionId, task.id, task.kind, task.label, task.startedAt, task.full_output_path ?? null);
+    .run(
+      sessionId,
+      task.id,
+      task.kind,
+      task.label,
+      task.startedAt,
+      task.full_output_path ?? null,
+      task.processId ?? null,
+      task.processStart ?? null,
+      task.cursor ?? 0,
+      task.outputTruncated ? 1 : 0,
+    );
 }
 
 export function recordTaskCompletion(sessionId: string, task: FinishedTask): void {
@@ -57,15 +75,16 @@ export function recordTaskCompletion(sessionId: string, task: FinishedTask): voi
     .prepare(
       `INSERT INTO agent_tasks
         (session_id, task_id, kind, label, status, started_at, finished_at, exit_code,
-         notified, collected, log_path, error, reply, notice)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         notified, collected, log_path, error, reply, notice, cursor, output_truncated)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (session_id, task_id) DO UPDATE SET
          kind = excluded.kind, label = excluded.label, status = excluded.status,
          started_at = excluded.started_at, finished_at = excluded.finished_at,
          exit_code = excluded.exit_code, notified = excluded.notified,
          collected = excluded.collected,
          log_path = COALESCE(excluded.log_path, agent_tasks.log_path),
-         error = excluded.error, reply = excluded.reply, notice = excluded.notice`,
+         error = excluded.error, reply = excluded.reply, notice = excluded.notice,
+         cursor = excluded.cursor, output_truncated = excluded.output_truncated`,
     )
     .run(
       sessionId,
@@ -82,7 +101,23 @@ export function recordTaskCompletion(sessionId: string, task: FinishedTask): voi
       task.error ?? null,
       task.reply ?? null,
       task.notice ? JSON.stringify({ text: task.notice.text, details: task.notice.details }) : null,
+      task.cursor ?? 0,
+      task.outputTruncated ? 1 : 0,
     );
+}
+
+export function recordTaskProcess(
+  sessionId: string,
+  taskId: string,
+  processId: number,
+  processStart: string,
+): void {
+  database()
+    .prepare(
+      `UPDATE agent_tasks SET pid=?, process_start=?
+       WHERE session_id=? AND task_id=? AND status='running'`,
+    )
+    .run(processId, processStart, sessionId, taskId);
 }
 
 interface StoredTaskRecord {
@@ -98,6 +133,8 @@ interface StoredTaskRecord {
   log_path: string | null;
   error: string | null;
   reply: string | null;
+  cursor: number;
+  output_truncated: number;
 }
 
 function storedTask(row: StoredTaskRecord): StoredTask {
@@ -114,11 +151,13 @@ function storedTask(row: StoredTaskRecord): StoredTask {
     ...(row.log_path && { full_output_path: row.log_path }),
     ...(row.error && { error: row.error }),
     ...(row.reply !== null && { reply: row.reply }),
+    cursor: row.cursor,
+    outputTruncated: row.output_truncated === 1,
   };
 }
 
 const storedTaskColumns = `task_id, kind, label, status, started_at, finished_at, exit_code,
-  notified, collected, log_path, error, reply`;
+  notified, collected, log_path, error, reply, cursor, output_truncated`;
 
 export function readStoredTask(sessionId: string, taskId: string): StoredTask | undefined {
   const row = database()
@@ -140,7 +179,12 @@ export function listStoredTasks(sessionId: string): StoredTask[] {
 export function updateTaskState(
   sessionId: string,
   taskId: string,
-  state: { collected?: boolean; notified?: boolean },
+  state: {
+    collected?: boolean;
+    notified?: boolean;
+    cursor?: number;
+    outputTruncated?: boolean;
+  },
 ): void {
   if (state.collected !== undefined)
     database()
@@ -150,6 +194,14 @@ export function updateTaskState(
     database()
       .prepare('UPDATE agent_tasks SET notified=? WHERE session_id=? AND task_id=?')
       .run(state.notified ? 1 : 0, sessionId, taskId);
+  if (state.cursor !== undefined)
+    database()
+      .prepare('UPDATE agent_tasks SET cursor=? WHERE session_id=? AND task_id=?')
+      .run(state.cursor, sessionId, taskId);
+  if (state.outputTruncated !== undefined)
+    database()
+      .prepare('UPDATE agent_tasks SET output_truncated=? WHERE session_id=? AND task_id=?')
+      .run(state.outputTruncated ? 1 : 0, sessionId, taskId);
 }
 
 export function markTaskNoticeDelivered(sessionId: string, details: TaskNoticeDetails): void {
@@ -180,10 +232,12 @@ export function pendingTaskNotices(sessionId: string): TaskNotice[] {
 function lostTaskNotice(
   row: LostTaskRow,
   now: number,
+  orphanStopped: boolean,
 ): { text: string; details: TaskNoticeDetails; error: string } {
   const durationMs = Math.max(0, now - row.started_at);
-  const error =
-    'TASK_LOST_ON_STARTUP: The application exited before this task finished, so its final state was not recorded and the task was not restarted.';
+  const error = orphanStopped
+    ? 'TASK_LOST_ON_STARTUP: The application exited before this task finished. Its process was still running at startup and was stopped during recovery; its final exit status was not recorded.'
+    : 'TASK_LOST_ON_STARTUP: The application exited before this task finished, so its final state was not recorded and the task was not restarted.';
   const details: TaskNoticeDetails = {
     taskId: row.task_id,
     kind: row.kind,
@@ -212,10 +266,34 @@ function lostTaskNotice(
   };
 }
 
+function stopOrphanedProcess(row: LostTaskRow): boolean {
+  if (
+    process.platform === 'win32' ||
+    !row.pid ||
+    row.pid <= 0 ||
+    row.pid === process.pid ||
+    !row.process_start ||
+    processStartTime(row.pid) !== row.process_start
+  )
+    return false;
+  try {
+    process.kill(-row.pid, 'SIGKILL');
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false;
+    try {
+      process.kill(row.pid, 'SIGKILL');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
 export function recoverInterruptedTasks(now = Date.now()): number {
   const missing = database()
     .prepare(
-      `SELECT session_id, task_id, kind, label, started_at, log_path
+      `SELECT session_id, task_id, kind, label, started_at, log_path, pid, process_start
        FROM agent_tasks WHERE status='running'`,
     )
     .all() as LostTaskRow[];
@@ -227,7 +305,7 @@ export function recoverInterruptedTasks(now = Date.now()): number {
   const recover = database().transaction(() => {
     let count = 0;
     for (const row of missing) {
-      const notice = lostTaskNotice(row, now);
+      const notice = lostTaskNotice(row, now, stopOrphanedProcess(row));
       count += (
         update.run(
           now,
@@ -241,6 +319,51 @@ export function recoverInterruptedTasks(now = Date.now()): number {
     return count;
   });
   return recover();
+}
+
+const TASK_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+export function pruneTaskHistory(now = Date.now()): number {
+  const expired = database()
+    .prepare(
+      `SELECT session_id, task_id, log_path FROM agent_tasks
+       WHERE status != 'running' AND finished_at IS NOT NULL AND finished_at < ?`,
+    )
+    .all(now - TASK_RETENTION_MS) as {
+    session_id: string;
+    task_id: string;
+    log_path: string | null;
+  }[];
+  const remove = database().prepare('DELETE FROM agent_tasks WHERE session_id=? AND task_id=?');
+  return database().transaction(() => {
+    let count = 0;
+    for (const row of expired) {
+      const changes = (remove.run(row.session_id, row.task_id) as { changes: number }).changes;
+      if (!changes) continue;
+      count += changes;
+      if (row.log_path) {
+        try {
+          removeTaskOutput(row.log_path);
+        } catch (error) {
+          console.error('清理过期任务日志失败', error);
+        }
+      }
+    }
+    return count;
+  })();
+}
+
+export function deleteSessionTaskFiles(sessionId: string): void {
+  const rows = database()
+    .prepare('SELECT log_path FROM agent_tasks WHERE session_id=? AND log_path IS NOT NULL')
+    .all(sessionId) as { log_path: string }[];
+  for (const row of rows) {
+    try {
+      removeTaskOutput(row.log_path);
+    } catch (error) {
+      console.error('删除会话任务日志失败', error);
+    }
+  }
 }
 
 export function sessionTaskHistory(sessionId: string) {

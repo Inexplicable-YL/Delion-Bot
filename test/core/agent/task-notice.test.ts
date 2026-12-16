@@ -1,6 +1,8 @@
 import { setBuiltinCapabilities } from '../../../src/core/capabilities/tools';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -23,7 +25,7 @@ vi.mock('../../../src/core/agent/providers', () => ({
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 
 import { agentProtocol } from '../../../src/core/agent/protocol';
-import { newSession, openSession } from '../../../src/core/agent/session/commands';
+import { deleteSession, newSession, openSession } from '../../../src/core/agent/session/commands';
 import { sessionBranch, sessionRunning } from '../../../src/core/agent/session/live';
 import {
   askSession,
@@ -38,8 +40,11 @@ import {
   writePermissionMode,
 } from '../../../src/core/agent/session/store';
 import {
+  pruneTaskHistory,
   pendingTaskNotices,
+  readStoredTask,
   recordTaskCompletion,
+  recordTaskProcess,
   recordTaskStart,
   recoverInterruptedTasks,
   sessionTaskHistory,
@@ -48,6 +53,7 @@ import { sessionTurns } from '../../../src/core/agent/session-read';
 import { hostPorts } from '../../../src/core/ports';
 import {
   disposeSessionTasks,
+  processStartTime,
   runningTasks,
   stopSessionTasks,
   stopUserTask,
@@ -590,6 +596,7 @@ it('重启后模型仍能列出并读取持久化的后台任务与子代理结�
     full_output_path: log,
     notified: false,
     collected: false,
+    outputTruncated: true,
   });
   const subagentId = randomUUID();
   recordTaskCompletion(parent, {
@@ -619,6 +626,7 @@ it('重启后模型仍能列出并读取持久化的后台任务与子代理结�
   const { requests, stop } = recorded();
   server.enqueue(taskCall('list-stored', 'task_list', {}));
   server.enqueue(taskCall('read-bash', 'task_output', { taskId: bashId }));
+  server.enqueue(taskCall('read-bash-again', 'task_output', { taskId: bashId }));
   server.enqueue(taskCall('read-subagent', 'task_output', { taskId: subagentId }));
   server.enqueue(taskCall('stop-finished', 'task_stop', { taskId: bashId }));
   server.enqueue(reply('历史任务已核对'));
@@ -627,14 +635,21 @@ it('重启后模型仍能列出并读取持久化的后台任务与子代理结�
   } finally {
     stop();
   }
-  expect(requests).toHaveLength(5);
+  expect(requests).toHaveLength(6);
   const body = (index: number) => JSON.stringify(requests[index]!.body);
   expect(body(1)).toContain(bashId);
   expect(body(1)).toContain(subagentId);
   expect(body(1)).toContain('old build');
+  expect(body(1)).toContain('output_truncated\\":true');
   expect(body(2)).toContain('persisted output after restart');
-  expect(body(3)).toContain('Final reply:\\npersisted subagent reply');
-  expect(body(4)).toContain('The task has already finished: completed');
+  expect(body(2)).toContain('Output log exceeded 64 MiB and was truncated.');
+  const secondRead = JSON.stringify((requests[3]!.body as { messages: unknown[] }).messages.at(-1));
+  expect(secondRead).toContain(
+    `bytes ${Buffer.byteLength('persisted output after restart\n')}–${Buffer.byteLength('persisted output after restart\n')} of ${Buffer.byteLength('persisted output after restart\n')}`,
+  );
+  expect(secondRead).not.toContain('persisted output after restart\\n');
+  expect(body(4)).toContain('Final reply:\\npersisted subagent reply');
+  expect(body(5)).toContain('The task has already finished: completed');
   expect(
     state
       .db!.prepare(
@@ -647,4 +662,89 @@ it('重启后模型仍能列出并读取持久化的后台任务与子代理结�
       { id: subagentId, collected: 1 },
     ]),
   );
+});
+
+it.skipIf(process.platform === 'win32')('启动恢复会停止仍存活的已验证进程组', async () => {
+  const parent = (await newSession(null)).sessionId!;
+  const taskId = randomUUID();
+  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], {
+    detached: true,
+    stdio: 'ignore',
+  });
+  try {
+    await once(child, 'spawn');
+    const processStart = processStartTime(child.pid!);
+    expect(processStart).toBeTruthy();
+    recordTaskStart(parent, {
+      id: taskId,
+      kind: 'bash',
+      label: 'surviving process',
+      startedAt: Date.now() - 1_000,
+    });
+    recordTaskProcess(parent, taskId, child.pid!, processStart!);
+    const exited = once(child, 'exit');
+    recoverInterruptedTasks();
+    await Promise.race([
+      exited,
+      sleep(2_000).then(() => {
+        throw new Error('The recovered process group is still running.');
+      }),
+    ]);
+    const row = state
+      .db!.prepare('SELECT status, error FROM agent_tasks WHERE session_id=? AND task_id=?')
+      .get(parent, taskId) as { status: string; error: string | null };
+    expect(row.status).toBe('failed');
+    expect(row.error).toContain('still running at startup');
+  } finally {
+    try {
+      if (child.pid) process.kill(-child.pid, 'SIGKILL');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ESRCH')
+        console.error('Failed to clean up the test process group', error);
+    }
+  }
+});
+
+it('过期任务记录与日志会被清理，删除会话会删除任务日志', async () => {
+  const parent = (await newSession(null)).sessionId!;
+  const dir = taskOutputDirectory(parent);
+  mkdirSync(dir, { recursive: true });
+  const now = Date.now();
+  const oldId = randomUUID();
+  const oldLog = join(dir, `${oldId}.log`);
+  writeFileSync(oldLog, 'old task output\n');
+  recordTaskCompletion(parent, {
+    id: oldId,
+    kind: 'bash',
+    label: 'old task',
+    status: 'completed',
+    startedAt: now - 31 * 24 * 60 * 60 * 1000,
+    finishedAt: now - 30 * 24 * 60 * 60 * 1000 - 1_000,
+    exitCode: 0,
+    full_output_path: oldLog,
+    notified: false,
+    collected: false,
+  });
+  const freshId = randomUUID();
+  const freshLog = join(dir, `${freshId}.log`);
+  writeFileSync(freshLog, 'fresh task output\n');
+  recordTaskCompletion(parent, {
+    id: freshId,
+    kind: 'bash',
+    label: 'fresh task',
+    status: 'completed',
+    startedAt: now - 2_000,
+    finishedAt: now - 1_000,
+    exitCode: 0,
+    full_output_path: freshLog,
+    notified: false,
+    collected: false,
+  });
+  expect(pruneTaskHistory(now)).toBeGreaterThanOrEqual(1);
+  expect(readStoredTask(parent, oldId)).toBeUndefined();
+  expect(existsSync(oldLog)).toBe(false);
+  expect(readStoredTask(parent, freshId)).toBeDefined();
+  expect(existsSync(freshLog)).toBe(true);
+  await deleteSession(parent);
+  expect(existsSync(freshLog)).toBe(false);
 });

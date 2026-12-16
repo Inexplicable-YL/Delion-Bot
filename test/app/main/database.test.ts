@@ -82,6 +82,7 @@ describe('current database format', () => {
       { module: 'core', name: '20261215-tool-audit' },
       { module: 'core', name: '20261216-agent-task-persistence' },
       { module: 'core', name: '20261217-agent-task-reply' },
+      { module: 'core', name: '20261218-agent-task-state' },
       { module: 'core', name: 'baseline' },
       { module: 'probe', name: '20260101-add-note' },
       { module: 'probe', name: 'baseline' },
@@ -140,7 +141,7 @@ describe('current database format', () => {
        VALUES ('s1', 't1', 'bash', 'build', 'completed', 10, 20, 0)`,
     ).run();
     db.prepare(
-      "DELETE FROM schema_migrations WHERE module='core' AND name IN ('20261216-agent-task-persistence', '20261217-agent-task-reply')",
+      "DELETE FROM schema_migrations WHERE module='core' AND name IN ('20261216-agent-task-persistence', '20261217-agent-task-reply', '20261218-agent-task-state')",
     ).run();
     db.exec('DROP TABLE agent_tasks');
     closeDatabase();
@@ -160,6 +161,13 @@ describe('current database format', () => {
         )
         .get(),
     ).toEqual({ columns: 1 });
+    expect(
+      upgraded
+        .prepare(
+          "SELECT COUNT(*) AS columns FROM pragma_table_info('agent_tasks') WHERE name IN ('pid', 'process_start', 'cursor', 'output_truncated')",
+        )
+        .get(),
+    ).toEqual({ columns: 4 });
   });
 
   it('refuses a database whose ledger has a migration this version does not know', () => {
