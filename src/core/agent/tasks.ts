@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import {
   createWriteStream,
   existsSync,
@@ -5,11 +6,14 @@ import {
   openSync,
   readSync,
   closeSync,
+  rmdirSync,
+  rmSync,
   statSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { finished } from 'node:stream/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { BashOperations, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { BackgroundTaskView, TaskNoticeDetails, TaskStatus } from '../protocol/agent';
 import { hostPorts } from '../ports';
@@ -32,6 +36,10 @@ export interface StartedTask {
   label: string;
   startedAt: number;
   full_output_path?: string;
+  processId?: number;
+  processStart?: string;
+  cursor?: number;
+  outputTruncated?: boolean;
 }
 
 export type CommandLimits = Pick<
@@ -49,7 +57,16 @@ export interface TaskParent {
   deliver(notice: TaskNotice, wake: boolean): Promise<void>;
   recordStart?(task: StartedTask): void;
   recordCompletion?(task: FinishedTask): void;
-  recordState?(taskId: string, state: { collected?: boolean; notified?: boolean }): void;
+  recordProcess?(taskId: string, processId: number, processStart: string): void;
+  recordState?(
+    taskId: string,
+    state: {
+      collected?: boolean;
+      notified?: boolean;
+      cursor?: number;
+      outputTruncated?: boolean;
+    },
+  ): void;
   readTaskRecord?(taskId: string): StoredTask | undefined;
   listTaskRecords?(): StoredTask[];
   trackCommand?(): Promise<() => Promise<void>> | undefined;
@@ -76,6 +93,8 @@ export type FinishedTask = BackgroundTaskView & {
   notified?: boolean;
   collected?: boolean;
   notice?: TaskNotice;
+  cursor?: number;
+  outputTruncated?: boolean;
 };
 
 export interface StoredTask {
@@ -91,6 +110,8 @@ export interface StoredTask {
   full_output_path?: string;
   error?: string | null;
   reply?: string | null;
+  cursor: number;
+  outputTruncated: boolean;
 }
 
 interface BackgroundTask {
@@ -117,6 +138,8 @@ interface BackgroundTask {
   outputTruncated?: boolean;
   outputLines?: number;
   disposed?: boolean;
+  processId?: number;
+  processStart?: string;
 }
 
 const tasks = new Map<string, BackgroundTask>();
@@ -136,6 +159,38 @@ function logDir() {
 
 export function taskOutputDirectory(parentId: string) {
   return join(logDir(), parentId);
+}
+
+export function removeTaskOutput(path: string) {
+  const target = resolve(path);
+  const relativePath = relative(resolve(logDir()), target);
+  if (!relativePath || relativePath.startsWith('..') || isAbsolute(relativePath)) return;
+  rmSync(target, { force: true });
+  try {
+    rmdirSync(dirname(target));
+  } catch (error) {
+    if (
+      (error as NodeJS.ErrnoException).code !== 'ENOTEMPTY' &&
+      (error as NodeJS.ErrnoException).code !== 'ENOENT' &&
+      (error as NodeJS.ErrnoException).code !== 'EEXIST'
+    )
+      throw error;
+  }
+}
+
+export function processStartTime(pid: number) {
+  if (process.platform === 'win32') return undefined;
+  try {
+    const value = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], {
+      encoding: 'utf8',
+      timeout: 2_000,
+      env: { ...process.env, LC_ALL: 'C' },
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    return value || undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function trackTask(
@@ -181,6 +236,8 @@ export function trackTask(
             ...(outcome.errorCode && { errorCode: outcome.errorCode }),
             notified: entry.completion?.notified ?? false,
             collected: entry.collected ?? false,
+            cursor: entry.cursor ?? 0,
+            outputTruncated: entry.outputTruncated === true,
             ...(entry.completion && { notice: entry.completion }),
           });
         } catch (error) {
@@ -202,12 +259,18 @@ export function trackTask(
 }
 
 function recordStarted(task: BackgroundTask) {
+  const processStart =
+    task.processStart ?? (task.processId ? processStartTime(task.processId) : undefined);
+  if (processStart) task.processStart = processStart;
   task.parent.recordStart?.({
     id: task.id,
     kind: task.kind,
     label: task.label,
     startedAt: task.startedAt,
     ...(task.log && { full_output_path: task.log }),
+    ...(task.processId && processStart && { processId: task.processId, processStart }),
+    ...(task.cursor !== undefined && { cursor: task.cursor }),
+    ...(task.outputTruncated !== undefined && { outputTruncated: task.outputTruncated }),
   });
 }
 
@@ -379,7 +442,7 @@ export type BashRunner = (
     signal: AbortSignal;
     timeout?: number;
     onData: (chunk: Buffer) => void;
-    onStart?: () => void;
+    onStart?: (processId?: number) => void;
   },
 ) => Promise<TaskOutcome>;
 
@@ -424,7 +487,10 @@ export function startBash(
         lineBreaks += 1;
       if (chunk.length) task.outputLines = lineBreaks + (chunk.at(-1) === 10 ? 0 : 1);
       task.tail = (task.tail + chunk.toString()).slice(-TAIL_CHARS);
-      if (retained.length !== chunk.length) task.outputTruncated = true;
+      if (retained.length !== chunk.length && !task.outputTruncated) {
+        task.outputTruncated = true;
+        parent.recordState?.(id, { outputTruncated: true });
+      }
     }
   };
   const logClosed = finished(file, { cleanup: true });
@@ -447,9 +513,17 @@ export function startBash(
       const outcome = await run(command, {
         signal: abort.signal,
         onData,
-        onStart: () => {
+        onStart: (processId) => {
           const task = tasks.get(id);
-          if (task) task.started = true;
+          if (!task) return;
+          task.started = true;
+          if (!processId) return;
+          task.processId = processId;
+          if (task.attached) return;
+          const processStart = processStartTime(processId);
+          if (!processStart) return;
+          task.processStart = processStart;
+          parent.recordProcess?.(id, processId, processStart);
         },
       });
       return overran ? overrun : outcome;
@@ -725,7 +799,10 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
             label: task.label,
             notified: task.notified,
             collected: task.collected,
-            ...(task.full_output_path && { full_output_path: task.full_output_path }),
+            ...(task.full_output_path && {
+              full_output_path: task.full_output_path,
+              output_truncated: task.outputTruncated,
+            }),
             status: storedStatusText(task),
           }));
         return text(JSON.stringify([...live, ...stored]));
@@ -766,15 +843,29 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
         const timeoutMs = clampTimeout(params.timeout, 30, 600) * 1000;
         const task = ownTaskOrUndefined(parent.id, params.taskId);
         if (!task) {
-          const stored = parent.readTaskRecord?.(params.taskId);
+          let stored = parent.readTaskRecord?.(params.taskId);
           if (!stored) throw new Error(`No such background task: ${params.taskId}`);
+          if (params.wait && stored.status === 'running') {
+            using limit = deadline(signal, timeoutMs, 'TASK_WAIT_TIMEOUT');
+            while (stored.status === 'running' && !limit.signal.aborted) {
+              await delay(100, undefined, { signal: limit.signal }).catch(() => {});
+              const next = parent.readTaskRecord?.(params.taskId);
+              if (next) stored = next;
+            }
+            if (limit.signal.aborted && !timeoutOf(limit.signal, 'TASK_WAIT_TIMEOUT'))
+              limit.signal.throwIfAborted();
+          }
           const output =
             stored.kind === 'bash' && stored.full_output_path && existsSync(stored.full_output_path)
-              ? readLog(stored.full_output_path, params.offset)
+              ? readLog(stored.full_output_path, params.offset ?? stored.cursor)
               : undefined;
           const terminal = stored.status !== 'running';
           const collected = terminal ? true : stored.collected;
-          if (terminal) parent.recordState?.(stored.id, { collected: true });
+          if (terminal || output)
+            parent.recordState?.(stored.id, {
+              ...(terminal && { collected: true }),
+              ...(output && { cursor: output.end }),
+            });
           return text(
             [
               `Status: ${storedStatusText(stored)}`,
@@ -785,6 +876,9 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
                     `full_output_path: ${stored.full_output_path}`,
                     `Output (bytes ${output.start}–${output.end} of ${output.size}):`,
                     output.text || '(no output)',
+                    ...(stored.outputTruncated
+                      ? ['Output log exceeded 64 MiB and was truncated.']
+                      : []),
                     `nextOffset: ${output.end}`,
                   ]
                 : stored.reply
@@ -803,8 +897,12 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
         if (task.outcome) {
           task.collected = true;
           if (task.completion) task.completion.collected = true;
-          task.parent.recordState?.(task.id, { collected: true });
         }
+        if (output || task.outcome)
+          task.parent.recordState?.(task.id, {
+            ...(output && { cursor: output.end }),
+            ...(task.outcome && { collected: true }),
+          });
         const status = task.outcome
           ? statusText(task.outcome)
           : task.stoppedBy
