@@ -167,10 +167,17 @@ export function taskTool(
           } satisfies SubagentDetails,
         };
       }
+      const startedAt = Date.now();
+      parent.recordStart?.({
+        id: taskId,
+        kind: 'subagent',
+        label: params.description,
+        startedAt,
+      });
       running.set(taskId, {
         parentId: parent.id,
         foreground: {
-          task: { id: taskId, kind: 'subagent', label: params.description, startedAt: Date.now() },
+          task: { id: taskId, kind: 'subagent', label: params.description, startedAt },
           abort,
         },
       });
@@ -180,23 +187,60 @@ export function taskTool(
       try {
         parent.publish();
         update();
-        const result = await runSubagent(
-          taskId,
-          params.prompt,
-          cancellation,
-          (event) => {
-            if ('parentToolCallId' in event && event.parentToolCallId) return;
-            if (event.type === 'tool_execution_start') {
-              details.steps += 1;
-              details.tool = { name: event.toolName, target: targetOf(event.args) };
-              update();
-            } else if (event.type === 'tool_execution_end') {
-              delete details.tool;
-              update();
-            }
-          },
-          { readOnly },
-        );
+        let result: SubagentResult;
+        try {
+          result = await runSubagent(
+            taskId,
+            params.prompt,
+            cancellation,
+            (event) => {
+              if ('parentToolCallId' in event && event.parentToolCallId) return;
+              if (event.type === 'tool_execution_start') {
+                details.steps += 1;
+                details.tool = { name: event.toolName, target: targetOf(event.args) };
+                update();
+              } else if (event.type === 'tool_execution_end') {
+                delete details.tool;
+                update();
+              }
+            },
+            { readOnly },
+          );
+        } catch (error) {
+          try {
+            parent.recordCompletion?.({
+              id: taskId,
+              kind: 'subagent',
+              label: params.description,
+              status: 'failed',
+              startedAt,
+              finishedAt: Date.now(),
+              reply: null,
+              error: error instanceof Error ? error.message : String(error),
+              notified: false,
+              collected: false,
+            });
+          } catch (persistError) {
+            console.error('保存后台任务记录失败', persistError);
+          }
+          throw error;
+        }
+        try {
+          parent.recordCompletion?.({
+            id: taskId,
+            kind: 'subagent',
+            label: params.description,
+            status: result.status,
+            startedAt,
+            finishedAt: Date.now(),
+            reply: result.reply,
+            ...(result.error && { error: result.error }),
+            notified: false,
+            collected: false,
+          });
+        } catch (error) {
+          console.error('保存后台任务记录失败', error);
+        }
         const final: SubagentDetails = {
           taskId,
           status: result.status,

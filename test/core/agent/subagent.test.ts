@@ -141,17 +141,43 @@ it('子 Agent 历史为空、没有 task 工具，只把最终回复交回父会
     subagent: { parentId: parent, description: '整理笔记' },
     running: false,
   });
+  const storedSubagent = () =>
+    state
+      .db!.prepare('SELECT status, label, reply FROM agent_tasks WHERE session_id=? AND task_id=?')
+      .get(parent, child!) as { status: string; label: string; reply: string | null };
+  expect(storedSubagent()).toEqual({
+    status: 'completed',
+    label: '整理笔记',
+    reply: '要点：极限、连续',
+  });
   expect(listSessions(null, '').map(({ id }) => id)).not.toContain(child);
   await expect(askSession(child!, input('直接问子会话'))).rejects.toThrow('只读');
 
   const resumed = recorded();
   server.enqueue(taskCalls({ description: '追问', prompt: '再补充例题', taskId: child }));
-  server.enqueue(reply('例题：洛必达'));
+  server.enqueue(reply('例题：洛必达', 300));
   server.enqueue(reply('补充好了'));
-  await askSession(parent, input('让它再补充例题'));
+  let resumedRequests = 0;
+  let childSeen!: () => void;
+  const childStarted = new Promise<void>((resolve) => (childSeen = resolve));
+  const stopResumed = server.onRequest(() => {
+    if (++resumedRequests === 2) childSeen();
+  });
+  const resumedTurn = askSession(parent, input('让它再补充例题'));
+  await childStarted;
+  await vi.waitFor(() =>
+    expect(storedSubagent()).toMatchObject({ status: 'running', reply: null, label: '追问' }),
+  );
+  await resumedTurn;
+  stopResumed();
   resumed.stop();
   expect(JSON.stringify(resumed.requests[1]!.body)).toContain('要点：极限、连续');
   expect(children(parent)).toEqual([child]);
+  expect(storedSubagent()).toEqual({
+    status: 'completed',
+    label: '追问',
+    reply: '例题：洛必达',
+  });
 
   const foreign = recorded();
   server.enqueue(taskCalls({ description: '乱续', prompt: '…', taskId: 'not-a-task' }));
