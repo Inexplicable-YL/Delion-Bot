@@ -1,0 +1,36 @@
+import { expect, it } from 'vitest';
+import {
+  checkpoint,
+  compactionWindow,
+  trimOlderResults,
+} from '../../../../src/core/agent/session/compaction';
+
+it('leaves room for high output without consuming the whole context', () => {
+  expect(compactionWindow({ contextWindow: 128000, maxTokens: 32000 })).toBe(96000);
+  expect(compactionWindow({ contextWindow: 8000, maxTokens: 8000 })).toBe(4000);
+});
+
+it('keeps recent outputs intact and records nested artifacts and media without their payloads', () => {
+  const output = {
+    role: 'toolResult' as const,
+    toolCallId: '1',
+    toolName: 'run_code',
+    timestamp: 1,
+    isError: false,
+    content: [
+      { type: 'text' as const, text: 'x'.repeat(10000) },
+      { type: 'image' as const, mimeType: 'image/png', data: 'data' },
+    ],
+    nestedCalls: {
+      complete: true,
+      calls: [{ id: '2', name: 'write', arguments: { path: 'report.md' }, status: 'ok' as const }],
+    },
+  };
+  const messages = Array(9).fill(output) as (typeof output)[];
+  const prepared = trimOlderResults(messages, 8000);
+  expect(prepared.at(-1)).toEqual(output);
+  expect(prepared[0]).not.toEqual(output);
+  expect(output.content[0]?.text).toHaveLength(10000);
+  expect(checkpoint(messages)).toContain('report.md');
+  expect(checkpoint(messages)).toContain('image/png');
+});

@@ -74,6 +74,7 @@ import {
   splitMeta,
   textOf,
 } from './projection';
+import { compactionWindow } from './compaction';
 import { composePrompt } from './prompt';
 import { fullAccess, resolvePolicy, type ExecutionMode } from '../sandbox/mode';
 import { permissionGates } from '../sandbox/permission-gates';
@@ -86,6 +87,7 @@ import {
   readySelection,
   sessionPreferences,
   row,
+  compactionModel,
   modelAutoCompaction,
   storeActivity,
   storeModel,
@@ -208,6 +210,13 @@ async function openLive(id: string): Promise<Live> {
   const { permissions } = options;
   const session = await openPiSession({
     auditSessionId: id,
+    compactionSelection: () => {
+      const { provider } = readySelection(row(id)).selection;
+      const model = compactionModel(provider.id);
+      return model && provider.models.includes(model)
+        ? { provider, model, effort: null }
+        : undefined;
+    },
     cwd: plan.cwd,
     file: existsSync(meta.file) ? meta.file : undefined,
     selection,
@@ -925,14 +934,19 @@ async function runTurn(
   const meta = row(id);
   if (meta.archived) throw new Error('请先恢复已归档的会话');
   const child = meta.parent_id !== null;
-  const modelId = entry.session.model?.id;
+  const model = entry.session.model;
   const { autoCompact, keepRecentTokens, retries, retryDelay } = sessionPreferences();
+  const autoCompaction =
+    autoCompact && model ? modelAutoCompaction(entry.providerId, model.id) : undefined;
+  const window = model ? Math.min(compactionWindow(model), autoCompaction ?? Infinity) : Infinity;
   entry.session.settingsManager.applyOverrides({
     retry: { enabled: retries > 0, maxRetries: retries, baseDelayMs: retryDelay * 1000 },
-    compaction: { enabled: autoCompact, keepRecentTokens },
+    compaction: {
+      enabled: autoCompact,
+      keepRecentTokens: Math.min(keepRecentTokens, Math.floor(window / 2)),
+      ...(model && { reserveTokens: model.contextWindow - window }),
+    },
   });
-  const autoCompaction =
-    autoCompact && modelId ? modelAutoCompaction(entry.providerId, modelId) : undefined;
   let finishRun!: () => void;
   const run: Run = {
     id: turnId,

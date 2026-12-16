@@ -52,7 +52,12 @@ vi.mock('../../../src/core/agent/providers', () => ({
 vi.mock('../../../src/core/agent/pi', () => ({
   loadPi: () => import('@earendil-works/pi-coding-agent'),
   resolveModel: async ({ model }: { model: string }) => ({
-    model: { id: model, name: model === 'm' ? 'Opus 5.5' : model, contextWindow: 1_000_000 },
+    model: {
+      id: model,
+      name: model === 'm' ? 'Opus 5.5' : model,
+      maxTokens: 8192,
+      contextWindow: 1_000_000,
+    },
     thinking: 'off',
   }),
   summarizeSessionTitle: vi.fn(async () => ''),
@@ -70,7 +75,7 @@ vi.mock('../../../src/core/agent/pi', () => ({
       agent: { peekQueuedMessages: () => [] },
       settingsManager: { applyOverrides: vi.fn() },
       get model() {
-        return { id: modelId };
+        return { id: modelId, contextWindow: 1_000_000, maxTokens: 8192 };
       },
       setModel: async ({ id }: { id: string }) => {
         modelId = id;
@@ -1049,13 +1054,15 @@ describe('会话命令', () => {
     expect((await reply(first, '300000')).reply).toContain('300k tokens');
     expect((await reply(first, '300k')).reply).toContain('300k tokens');
     expect((await reply(first, '1m')).reply).toContain('1m tokens');
-    expect((await reply(first, '500m')).reply).toContain('500m tokens（受模型 1m 上限限制）');
+    expect((await reply(first, '500m')).reply).toContain(
+      '500m tokens（预留输出后上限为 983.616k）',
+    );
     expect((await reply(first, '200')).reply).toContain('200k tokens');
-    expect(await reply(first, '5')).toMatchObject({
-      input: '/自动压缩 5',
-      reply: expect.stringContaining('至少 100k tokens'),
-    });
-    expect((await reply(first, 'bad')).reply).toContain('至少 100k tokens');
+    await reply(first, '5');
+    expect((await reply(first, '')).reply).toContain('5k tokens');
+    await reply(first, 'bad');
+    expect((await reply(first, '')).reply).toContain('5k tokens');
+    await reply(first, '200');
     expect(state.messages).toEqual([]);
     expect(listSessions(null, '')).toEqual([]);
     expect(listSessions(null, '', true)).toMatchObject([{ id: first }]);

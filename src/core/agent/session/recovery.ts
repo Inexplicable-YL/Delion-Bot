@@ -20,7 +20,9 @@ export async function recoverProjectContext(
     : AbortSignal.timeout(8_000);
   const files = fileLists.safeParse(details);
   const relativePath = project.remote ? posix.relative : relative;
-  const paths = files.success ? [...files.data.modifiedFiles, ...files.data.readFiles] : [];
+  const paths = files.success
+    ? [...files.data.modifiedFiles.reverse(), ...files.data.readFiles.reverse()]
+    : [];
   const candidates = [
     ...new Set(
       paths.flatMap((path) => {

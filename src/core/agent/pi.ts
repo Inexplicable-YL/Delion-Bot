@@ -30,6 +30,7 @@ import { guardRunaway } from './runaway-guard';
 import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './collaboration-prompt';
 import type { ExecutionMode } from './sandbox/mode';
 import { MEMORY_EXTRACTION_PROMPT, memoryExtractionTool, extractedPreferences } from './memory';
+import { checkpoint, trimOlderResults } from './session/compaction';
 import { modelInputMessages } from './session/message-input';
 
 type Sdk = typeof import('@earendil-works/pi-coding-agent');
@@ -198,6 +199,7 @@ export function isPiProjectSkill(path: string, cwd: string): boolean {
 
 export interface OpenSessionInput {
   auditSessionId?: string;
+  compactionSelection?: () => SessionModel | undefined;
   questionPrompt?: () => string | undefined;
   personalContext?: () => string | undefined;
   goalPrompt?: () => string | undefined;
@@ -499,41 +501,76 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           if (input.ptc) api.setActiveTools(declaredTools());
         });
         api.on('session_tree', () => readFiles.clear());
-        api.on('session_before_compact', ({ customInstructions, preparation, reason }) => {
-          preparation.messagesToSummarize = modelInputMessages(preparation.messagesToSummarize);
-          preparation.turnPrefixMessages = modelInputMessages(preparation.turnPrefixMessages);
-          if (customInstructions?.trim() !== '--trim' && reason !== 'overflow') return;
-          const { fileOps, tokensBefore, firstKeptEntryId, turnPrefixMessages, previousSummary } =
-            preparation;
-          const request =
-            turnPrefixMessages.findLast((message) => message.role === 'user') ??
-            preparation.messagesToSummarize.findLast((message) => message.role === 'user');
-          const text =
-            typeof request?.content === 'string'
-              ? request.content
-              : request?.content
-                  .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-                  .join('\n');
-          return {
-            compaction: {
-              summary: [
-                reason === 'overflow'
-                  ? 'The oldest context was trimmed to recover from a context overflow. Earlier details are available in the saved conversation.'
-                  : 'The oldest context was trimmed. Earlier details are available in the saved conversation.',
-                previousSummary?.slice(0, 4_096),
-                text && 'User request from the trimmed context:\n' + text.slice(0, 4_096),
-              ]
-                .filter(Boolean)
-                .join('\n\n'),
-              tokensBefore,
-              firstKeptEntryId,
-              details: {
-                modifiedFiles: [...new Set([...fileOps.written, ...fileOps.edited])],
-                readFiles: [...fileOps.read],
+        api.on(
+          'session_before_compact',
+          async ({ customInstructions, preparation, reason, signal }) => {
+            preparation.messagesToSummarize = modelInputMessages(preparation.messagesToSummarize);
+            preparation.turnPrefixMessages = modelInputMessages(preparation.turnPrefixMessages);
+            const progress = checkpoint([
+              ...preparation.messagesToSummarize,
+              ...preparation.turnPrefixMessages,
+            ]);
+            const evidence =
+              progress &&
+              'Recent activity by turn (reference only, verify current state):\n' + progress;
+            if (customInstructions?.trim() !== '--trim' && reason !== 'overflow') {
+              const selection = input.compactionSelection?.();
+              if (!selection) {
+                if (evidence)
+                  preparation.previousSummary = [preparation.previousSummary, evidence]
+                    .filter(Boolean)
+                    .join('\n');
+                return;
+              }
+              const { model: summaryModel, thinking: level } = await resolveModel(selection);
+              const result = await pi.compact(
+                preparation,
+                summaryModel,
+                undefined,
+                undefined,
+                customInstructions,
+                signal,
+                level,
+                session.agent.streamFunction,
+                undefined,
+                settingsManager.getRetrySettings(),
+              );
+              if (evidence) result.summary += '\n' + evidence;
+              return { compaction: result };
+            }
+            const { fileOps, tokensBefore, firstKeptEntryId, turnPrefixMessages, previousSummary } =
+              preparation;
+            const request =
+              turnPrefixMessages.findLast((message) => message.role === 'user') ??
+              preparation.messagesToSummarize.findLast((message) => message.role === 'user');
+            const text =
+              typeof request?.content === 'string'
+                ? request.content
+                : request?.content
+                    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+                    .join('\n');
+            return {
+              compaction: {
+                summary: [
+                  reason === 'overflow'
+                    ? 'The oldest context was trimmed to recover from a context overflow. Earlier details are available in the saved conversation.'
+                    : 'The oldest context was trimmed. Earlier details are available in the saved conversation.',
+                  previousSummary?.slice(0, 4_096),
+                  evidence,
+                  text && 'User request from the trimmed context:\n' + text.slice(0, 4_096),
+                ]
+                  .filter(Boolean)
+                  .join('\n\n'),
+                tokensBefore,
+                firstKeptEntryId,
+                details: {
+                  modifiedFiles: [...new Set([...fileOps.written, ...fileOps.edited])],
+                  readFiles: [...fileOps.read],
+                },
               },
-            },
-          };
-        });
+            };
+          },
+        );
         api.on('tool_call', async ({ toolName, toolCallId, parentToolCallId, input: args }) => {
           if (ptc && !parentToolCallId && !directOnly.has(toolName)) {
             if (!executable.has(toolName)) audit?.deny(toolCallId);
@@ -777,7 +814,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         return ptc && Boolean(input.ptc?.scriptCatalog);
       return true;
     });
-    const prepared = modelInputMessages(visibleMessages);
+    const prepared = trimOlderResults(
+      modelInputMessages(visibleMessages),
+      session.model?.contextWindow ?? model.contextWindow,
+    );
     const context = withCollaborationPrompt(
       previous ? await previous(prepared, signal) : prepared,
       activeCollaboration,
