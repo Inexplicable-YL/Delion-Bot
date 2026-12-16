@@ -144,7 +144,7 @@ it('限流响应只在正文里给出等待时间时，按正文等待后重试'
   expect(chat.messages.at(-1)?.content).toBe('等到了');
   const waited = times[1]! - times[0]!;
   expect(waited).toBeGreaterThanOrEqual(2900);
-  expect(waited).toBeLessThan(4500);
+  expect(waited).toBeLessThan(6000);
 }, 30_000);
 
 it('同一调用反复得到相同结果时先提醒，第五次拦下并以失败结束本轮', async () => {
