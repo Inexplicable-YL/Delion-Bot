@@ -5,7 +5,8 @@ import {
   reserveNetlifyDeploy,
   resetNetlifyRateLimit,
 } from '../../../../../src/modules/deploy/main/adapters/netlify';
-import { context, fakePlatform, file, jsonBody } from '../fake-platform';
+import { provideTestHostPorts } from '../../../../core/host-mock';
+import { context, fakePlatform, file, jsonBody, memoryDatabase } from '../fake-platform';
 
 const credential = { token: 'fake-netlify-token' };
 const api = 'https://api.netlify.com/api/v1';
@@ -14,7 +15,10 @@ const index = file('index.html', '<h1>hi</h1>');
 const copy = file('copy/index.html', '<h1>hi</h1>');
 const spaced = file('docs/read me.txt', 'notes');
 
-beforeEach(() => resetNetlifyRateLimit());
+beforeEach(() => {
+  const db = memoryDatabase();
+  provideTestHostPorts({ database: () => db });
+});
 
 describe('deploy', () => {
   it('creates the site, uploads only the required digests and waits until ready', async () => {
@@ -126,16 +130,36 @@ describe('local deploy throttle', () => {
     expect(() => reserveNetlifyDeploy(start + 101 * 60_001)).toThrow('每天');
     expect(() => reserveNetlifyDeploy(start + 24 * 60 * 60_000 + 1)).not.toThrow();
   });
+
+  it('stops before creating a site once the minute is used up', async () => {
+    const now = Date.now();
+    for (let index = 0; index < 3; index++) reserveNetlifyDeploy(now);
+    const platform = fakePlatform();
+    await expect(
+      netlify.deploy(
+        credential,
+        { name: 'my-site', files: [index], spa: false, projectRef: null },
+        context(),
+      ),
+    ).rejects.toMatchObject({ failure: { code: 'LOCAL_RATE_LIMIT' } });
+    expect(platform.calls).toEqual([]);
+  });
 });
 
-it('verifies the token and treats a missing site as already removed', async () => {
+it('verifies the token, finds a same-named site and treats a missing site as removed', async () => {
   const signal = new AbortController().signal;
   fakePlatform()
     .on('GET', `${api}/user`, { id: 'user-1' })
+    .on('GET', `${api}/sites?name=my-site&filter=all&per_page=100`, [
+      { id: 'site-0', name: 'my-site-old' },
+      { id: 'site-1', name: 'my-site' },
+    ])
+    .on('GET', `${api}/sites?name=free&filter=all&per_page=100`, [{ id: 'site-2', name: 'free-2' }])
     .on('DELETE', `${api}/sites/gone`, () => new Response('Not Found', { status: 404 }))
     .on('DELETE', `${api}/sites/live`, () => new Response(null, { status: 204 }));
   await netlify.verify(credential, signal);
-  expect(await netlify.exists(credential, 'anything', signal)).toBe(false);
+  expect(await netlify.exists(credential, 'my-site', signal)).toBe(true);
+  expect(await netlify.exists(credential, 'free', signal)).toBe(false);
   expect(await netlify.remove(credential, 'gone', signal)).toBe('missing');
   expect(await netlify.remove(credential, 'live', signal)).toBe('removed');
 });

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { hostPorts } from '../../../../core/ports';
 import type { Credential } from '../credentials';
 import { DeployError, localFailure } from '../errors';
 import { json, send, wait, type Endpoint, type ErrorReader } from '../http';
@@ -46,10 +47,29 @@ interface Deploy {
 
 const minute = 60_000;
 const day = 24 * 60 * minute;
-const recent: number[] = [];
+const throttleKey = 'site-deploy:netlify-deploys';
+
+function savedDeploys(): unknown {
+  const row = hostPorts()
+    .database()
+    .prepare('SELECT value FROM workspace_settings WHERE key=?')
+    .get(throttleKey) as { value: string } | undefined;
+  try {
+    return row ? JSON.parse(row.value) : [];
+  } catch {
+    return [];
+  }
+}
+
+function recentDeploys(now: number): number[] {
+  const saved = savedDeploys();
+  return (Array.isArray(saved) ? saved : []).filter(
+    (time): time is number => typeof time === 'number' && time > now - day && time <= now + day,
+  );
+}
 
 export function reserveNetlifyDeploy(now = Date.now()) {
-  while (recent.length && recent[0]! <= now - day) recent.shift();
+  const recent = recentDeploys(now);
   const lastMinute = recent.filter((time) => time > now - minute).length;
   if (lastMinute >= 3 || recent.length >= 100)
     throw new DeployError({
@@ -60,14 +80,17 @@ export function reserveNetlifyDeploy(now = Date.now()) {
       message:
         lastMinute >= 3
           ? 'Netlify 限制每分钟最多 3 次部署，请稍后再试。'
-          : 'Netlify 限制每天最多 100 次部署，本机今天的次数已用完。',
+          : 'Netlify 限制每天最多 100 次部署，本机 24 小时内的次数已用完。',
       retryable: true,
     });
-  recent.push(now);
+  hostPorts()
+    .database()
+    .prepare('INSERT OR REPLACE INTO workspace_settings VALUES (?, ?)')
+    .run(throttleKey, JSON.stringify([...recent, now]));
 }
 
 export function resetNetlifyRateLimit() {
-  recent.length = 0;
+  hostPorts().database().prepare('DELETE FROM workspace_settings WHERE key=?').run(throttleKey);
 }
 
 const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
@@ -82,13 +105,21 @@ export const netlify: Adapter<Netlify> = {
     );
   },
 
-  async exists() {
-    return false;
+  async exists(credential, name, signal) {
+    const query = new URLSearchParams({ name, filter: 'all', per_page: '100' });
+    const sites = await json<Site[]>(
+      endpoint('lookup', signal),
+      `${base}/sites?${query.toString()}`,
+      { headers: headers(credential) },
+      readNetlifyError,
+    );
+    return (sites ?? []).some((site) => site.name === name);
   },
 
   async deploy(credential, request, context) {
     const { signal } = context;
     const pollMs = context.pollMs ?? 2_000;
+    reserveNetlifyDeploy();
     const site = request.projectRef
       ? await json<Site>(
           endpoint('lookup', signal),
@@ -115,7 +146,6 @@ export const netlify: Adapter<Netlify> = {
       digests[`/${file.path}`] = sha;
       if (!bySha.has(sha)) bySha.set(sha, file);
     }
-    reserveNetlifyDeploy();
     let deploy = await json<Deploy>(
       endpoint('deploy', signal),
       `${base}/sites/${encodeURIComponent(site.id)}/deploys`,

@@ -83,6 +83,7 @@ export const jsonBody = (call: Call) => JSON.parse(String(call.body)) as Record<
 
 export function memoryDatabase(): SqlDatabase {
   const db = new Database(':memory:');
+  db.exec('CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
   for (const statement of deploySchema.tables) db.exec(statement);
   return db;
 }
