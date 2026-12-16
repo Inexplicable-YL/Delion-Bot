@@ -78,7 +78,7 @@ export const guides: Record<SiteProvider, Guide> = {
       '复制 Token（只显示一次），粘贴到下面。',
     ],
     access:
-      '正式域名（如 项目名.vercel.app）任何人都能打开。带随机后缀的部署地址默认开着 Deployment Protection，要登录 Vercel 才能看。分享时用正式域名，不用改这个设置。',
+      '正式域名（如 项目名.vercel.app）任何人都能打开，带随机后缀的部署地址要登录 Vercel，分享用正式域名。团队的 Deployment Protection 选了 All Deployments 的话正式域名也要登录，改回 Standard Protection 就行。',
   },
   edgeone: {
     summary: '在国际站 Makers 控制台的 API Token 页创建，中国站的 Token 不能用。',
