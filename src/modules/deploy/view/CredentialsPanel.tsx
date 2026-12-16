@@ -35,8 +35,8 @@ import { edgeoneAreaNotes, guides, type Guide } from './guides';
 
 const accountIdPlace = 'Account ID 在 Cloudflare 的 Workers & Pages 页面 Account Details 里。';
 const areaLabels = {
-  global: '全球（含中国大陆）',
-  overseas: '全球（不含中国大陆）',
+  global: '全球含大陆',
+  overseas: '全球不含大陆',
   mainland: '中国大陆',
 } as const;
 const none = 'none';
