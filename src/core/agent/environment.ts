@@ -531,7 +531,7 @@ async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefin
         if (!result.ok)
           return {
             content: [{ type: 'text', text: result.error.message }],
-            details: undefined,
+            details: { errorCode: result.error.code },
             isError: true,
           };
         const { text, images = [], structured } = result.result;

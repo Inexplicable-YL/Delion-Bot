@@ -6,6 +6,7 @@ import type { ImageContent, NestedToolCallRecord, TextContent } from '@earendil-
 import { clampTimeout, deadline, timeoutOf, withDeadline } from '../agent/timeout';
 import { hostPorts } from '../ports';
 import { INLINE_IMAGE_MAX } from '../protocol/chat-input';
+import { maxProgramChars, type runCodeScripts } from './run-code-scripts';
 import { createProgramOutput } from './run-code-output';
 import { TOOL_SEARCH_TOOL, type ToolDisclosure } from './tool-search';
 
@@ -30,10 +31,10 @@ const bindings = (tools: readonly { name: string }[]) =>
 const runCodePrompt = `## Programmatic tool calls
 - Call the tools in the latest run_code catalog only inside run_code, even for a single operation. Call visible controls directly. Never nest run_code.
 - Write an async JavaScript function body. Use await tools.NAME(args) with the listed JSON arguments. Omit args for tools with no required arguments. Object.keys(tools) lists the bindings currently available. Use Promise.all for independent reads, searches and web lookups (up to ${maxConcurrentToolCalls} at once). Other calls run alone in order. Await every call. Await dependent steps separately.
-- Return only the evidence needed. Check pagination, search limits and command output_truncated. No Node APIs, network APIs, imports or console.
+- Return only the evidence needed. Check pagination, search limits and command output_truncated. No Node APIs, network APIs or console. Inline programs cannot import modules.
 - To inspect an image, await tools.read({path}). Tool images attach automatically in call order, subject to the model's per-message and per-request limits and up to ${INLINE_IMAGE_MAX} per program. Only metadata is available to the script. Read only the images you need.
 - store(key, value, description?) saves JSON for later programs in this live session (64 keys, 2 MiB total). load(key) returns a copy or undefined. load() lists keys and descriptions. Only a successful program commits stored values. Permission changes and session reloads clear them.
-- Each call follows session permissions and approvals. Calls beyond the budget do not run and resolve to {isError:true, error:{code:"PTC_TOOL_CALL_LIMIT_EXCEEDED", message, toolCallId}}. Other tool failures throw an Error with toolName and message. Handle expected errors with try/catch. Respect denials. Stopping or timing out does not undo completed operations. Check effects before retrying.`;
+- Each call follows session permissions and approvals. Every call resolves to {isError,data,error,truncation:{truncated}}. Check isError before using data. On failure error has code, message, toolName and toolCallId. PTC_TOOL_CALL_LIMIT_EXCEEDED means the call did not run. Respect denials. Stopping or timing out does not undo completed operations. Check effects before retrying.`;
 const description = `Compose available file, web, session, task, Delion and MCP tools in isolated QuickJS. Return a string or JSON value. The budget is ${defaultCalls} calls per ${defaultSeconds} seconds of run_code timeout, rounded up and capped at ${maxRecordedCalls}. Failed calls count. Returns over 64 KiB include a preview and full_output_path for read or grep.`;
 const signatures: Record<string, string> = {
   read: '{output, truncated, next} for text or {type:"image", mimeType, note} for images',
@@ -50,16 +51,45 @@ const signatures: Record<string, string> = {
   [TOOL_SEARCH_TOOL]: '{tools: [{name, server, description, parameters}], hint?}',
 };
 
+function argumentType(schema: unknown, depth = 0): string {
+  if (!schema || typeof schema !== 'object' || depth > 5) return 'unknown';
+  if ('enum' in schema && Array.isArray(schema.enum))
+    return schema.enum.map((value) => JSON.stringify(value)).join('|');
+  if ('const' in schema) return JSON.stringify(schema.const);
+  const union = 'anyOf' in schema ? schema.anyOf : 'oneOf' in schema ? schema.oneOf : undefined;
+  if (Array.isArray(union)) return union.map((value) => argumentType(value, depth + 1)).join('|');
+  if ('properties' in schema && schema.properties && typeof schema.properties === 'object') {
+    const required = 'required' in schema && Array.isArray(schema.required) ? schema.required : [];
+    return (
+      '{' +
+      Object.entries(schema.properties)
+        .map(
+          ([key, value]) =>
+            (/^[a-z_$][\w$]*$/i.test(key) ? key : JSON.stringify(key)) +
+            (required.includes(key) ? ':' : '?:') +
+            argumentType(value, depth + 1),
+        )
+        .join(',') +
+      '}'
+    );
+  }
+  if (!('type' in schema)) return 'unknown';
+  if (schema.type === 'array')
+    return 'Array<' + argumentType('items' in schema ? schema.items : undefined, depth + 1) + '>';
+  if (schema.type === 'integer') return 'number';
+  return typeof schema.type === 'string' ? schema.type : 'unknown';
+}
+
 export function runCodeCatalog(tools: ToolDefinition[]) {
   const children = tools.filter(
     ({ name, exposure }) =>
       !directOnly.has(name) && exposure !== 'deferred' && exposure !== 'model-only',
   );
   return [
-    'Current run_code tools. Use only these bindings inside run_code, even for one call. Each entry gives the JSON argument schema. Results are structured data, decoded JSON or plain text.',
+    'Current run_code tools. Use only these bindings inside run_code, even for one call. TypeScript signatures describe JSON arguments and result.data. Success data is structured content, decoded JSON or plain text.',
     ...children.map(
       ({ name, description, parameters }) =>
-        `tools[${JSON.stringify(name)}](args)${Object.hasOwn(signatures, name) ? ' → ' + signatures[name] : ''} — ${description}\nArgument schema: ${JSON.stringify(parameters)}`,
+        `tools[${JSON.stringify(name)}](args:${argumentType(parameters)})${Object.hasOwn(signatures, name) ? ' → ' + signatures[name] : ''} — ${description.split('\n')[0]!.slice(0, 240)}`,
     ),
     ...(children.some(({ name }) => name === TOOL_SEARCH_TOOL)
       ? [
@@ -68,7 +98,7 @@ export function runCodeCatalog(tools: ToolDefinition[]) {
       : []),
     ...(children.some(({ name }) => name === 'read') && children.some(({ name }) => name === 'find')
       ? [
-          'Example: const {matches, limited} = await tools.find({pattern:"*.md"}); const pages = await Promise.all(matches.slice(0,5).map(path => tools.read({path}))); store("docs", pages); return {titles: pages.map(p => p.output.split("\\n")[0]), limited};',
+          'Example: const found = await tools.find({pattern:"*.md"}); if(found.isError) return found.error; const {matches,limited} = found.data; const pages = await Promise.all(matches.slice(0,5).map(path => tools.read({path}))); store("docs", pages); return {titles: pages.map(p => p.isError ? p.error : p.data.output.split("\\n")[0]), limited};',
         ]
       : []),
   ].join('\n');
@@ -81,7 +111,7 @@ type WorkerMessage = { calls: Request[] } | { text: string; isError: boolean; sa
 export function createRunCodeTool(
   session: string,
   disclosure: ToolDisclosure,
-  loadScript?: (path: string, signal: AbortSignal) => Promise<string>,
+  loadScript?: ReturnType<typeof runCodeScripts>['load'],
 ): ToolDefinition {
   let saved: SavedValues = new Map();
   return {
@@ -101,7 +131,7 @@ export function createRunCodeTool(
     parameters: {
       type: 'object',
       properties: {
-        code: { type: 'string', minLength: 1, maxLength: 32_768 },
+        code: { type: 'string', minLength: 1, maxLength: maxProgramChars },
         ...(loadScript && {
           path: {
             type: 'string',
@@ -155,7 +185,7 @@ export function createRunCodeTool(
       limit.signal.throwIfAborted();
       const script =
         path && loadScript
-          ? { source: await loadScript(path, limit.signal), args: JSON.stringify(args ?? null) }
+          ? { ...(await loadScript(path, limit.signal)), args: JSON.stringify(args ?? null) }
           : undefined;
       limit.signal.throwIfAborted();
       const deferred = new Set(disclosure.deferred.map(({ name }) => name));
@@ -219,16 +249,24 @@ export function createRunCodeTool(
       const executeChild = async ({ requestId, name, args: json }: Request) => {
         const args = JSON.parse(json);
         if (!names.includes(name) && !unloaded.includes(name)) throw new Error('Tool unavailable.');
-        if (!names.includes(name) && !disclosure.loaded.has(name)) {
+        const refuse = (code: string, message: string) =>
           worker.postMessage({
             requestId,
-            text: `Not loaded. Call tools.${TOOL_SEARCH_TOOL} with its name first.`,
-            isError: true,
+            text: JSON.stringify({
+              status: 'failed',
+              isError: true,
+              data: null,
+              truncation: { truncated: 'unknown' },
+              error: { code, message, toolName: name, toolCallId: 'ptc-' + requestId },
+            }),
           });
-          return;
-        }
+        if (!names.includes(name) && !disclosure.loaded.has(name))
+          return refuse(
+            'PTC_TOOL_NOT_LOADED',
+            'Not loaded. Call tools.' + TOOL_SEARCH_TOOL + ' with its name first.',
+          );
         if (!args || typeof args !== 'object' || Array.isArray(args))
-          throw new Error('Expected a tool argument object.');
+          return refuse('PTC_INVALID_ARGUMENTS', 'Expected a tool argument object.');
         const index = calls.length;
         const bytes = Buffer.byteLength(json);
         calls.push({
@@ -267,7 +305,45 @@ export function createRunCodeTool(
           ...(isError && { error: text.slice(0, 500) }),
         };
         update();
-        worker.postMessage({ requestId, text: value, isError });
+        let data: unknown = structured;
+
+        if (structured === undefined) {
+          try {
+            data = JSON.parse(text);
+          } catch {
+            data = text;
+          }
+        }
+        const details = result.details;
+        const code =
+          details && typeof details === 'object' && 'errorCode' in details
+            ? details.errorCode
+            : undefined;
+        const truncated =
+          data && typeof data === 'object'
+            ? Boolean(
+                ('truncated' in data && data.truncated) ||
+                ('output_truncated' in data && data.output_truncated) ||
+                ('limited' in data && data.limited),
+              )
+            : false;
+        worker.postMessage({
+          requestId,
+          text: JSON.stringify({
+            status: isError ? 'failed' : 'success',
+            isError,
+            data,
+            truncation: { truncated },
+            error: isError
+              ? {
+                  code: typeof code === 'string' ? code : 'PTC_TOOL_FAILED',
+                  message: text,
+                  toolName: name,
+                  toolCallId: toolCall.id,
+                }
+              : null,
+          }),
+        });
       };
       const pump = () => {
         while (

@@ -370,6 +370,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     !input.disabledTools.includes(name) &&
     (ptc ? name !== MCP_INVOKE_TOOL : name !== 'run_code' && name !== 'save_run_code_script');
   let nextPtc = ptc;
+  let catalog = '';
   const executionTools = new Set<string>();
   const pendingCalls = new Map<
     string,
@@ -715,12 +716,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         );
       }
       if (ptc) {
-        const catalog = runCodeCatalog(available.map((name) => executable.get(name)!));
-        const last = messages.findLast(
-          (message) => message.role === 'custom' && message.customType === 'delion-ptc',
-        );
-        if (last?.role !== 'custom' || last.content !== catalog)
-          sessionManager.appendCustomMessageEntry('delion-ptc', catalog, false);
+        catalog = runCodeCatalog(available.map((name) => executable.get(name)!));
       }
       if (
         ptc &&
@@ -798,12 +794,30 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const previous = session.agent.transformContext;
   let recovered: { id: string; sections: Record<string, string | null> } | undefined;
   session.agent.transformContext = async (messages, signal) => {
-    const visibleMessages = messages.filter((message) => {
-      if (message.role !== 'custom') return true;
-      if (message.customType === 'delion-ptc') return ptc;
-      if (message.customType === 'delion-ptc-scripts')
-        return ptc && Boolean(input.ptc?.scriptCatalog);
-      return true;
+    const anchor =
+      ptc && catalog
+        ? messages.findLast(
+            (message) => message.role === 'custom' && message.customType === 'delion-permissions',
+          )
+        : undefined;
+    const visibleMessages = messages.flatMap<AgentMessage>((message) => {
+      if (message.role !== 'custom') return [message];
+      if (message === anchor)
+        return [
+          message,
+          {
+            role: 'custom',
+            customType: 'delion-ptc',
+            content: catalog,
+            display: false,
+            details: undefined,
+            timestamp: message.timestamp,
+          },
+        ];
+      if (message.customType === 'delion-ptc') return [];
+      if (message.customType === 'delion-ptc-scripts' && !(ptc && input.ptc?.scriptCatalog))
+        return [];
+      return [message];
     });
     const prepared = trimOlderResults(
       modelInputMessages(visibleMessages),

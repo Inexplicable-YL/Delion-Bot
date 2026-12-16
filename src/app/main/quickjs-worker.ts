@@ -10,7 +10,7 @@ const port = parentPort!;
 
 const { code, script, names, unloaded, maxCalls, saved } = workerData as {
   code?: string;
-  script?: { source: string; args: string };
+  script?: { filename: string; modules: Map<string, string>; args: string };
   names: string[];
   unloaded: string[];
   maxCalls: number;
@@ -23,22 +23,33 @@ async function run() {
   vm.runtime.setMemoryLimit(32 * 1024 * 1024);
   vm.runtime.setMaxStackSize(512 * 1024);
   if (script)
-    vm.runtime.setModuleLoader((name) => {
-      if (name !== 'saved-script.js')
-        throw new Error('Module imports are unavailable in run_code.');
-      return script.source;
-    });
+    vm.runtime.setModuleLoader(
+      (name) => {
+        const source = script.modules.get(name);
+        if (source === undefined) throw new Error('Only saved sibling modules can be imported.');
+        return source;
+      },
+      (_base, name) => {
+        if (!name.startsWith('./') || name.slice(2).includes('/'))
+          throw new Error('Only relative sibling imports are allowed.');
+        return name.slice(2);
+      },
+    );
   const pending = new Map<number, QuickJSDeferredPromise>();
   const outgoing: { requestId: number; name: string; args: string }[] = [];
-  const refusal = (requestId: number) =>
+  const refusal = (
+    requestId: number,
+    code = 'PTC_TOOL_CALL_LIMIT_EXCEEDED',
+    message = 'The ' + maxCalls + '-call limit was reached. This call did not run.',
+  ) =>
     JSON.stringify({
       status: 'failed',
       isError: true,
-      data: {},
+      data: null,
       truncation: { truncated: 'unknown' },
       error: {
-        code: 'PTC_TOOL_CALL_LIMIT_EXCEEDED',
-        message: `The ${maxCalls}-call limit was reached. This call did not run.`,
+        code,
+        message,
         toolCallId: `ptc-${requestId}`,
       },
     });
@@ -49,7 +60,10 @@ async function run() {
     if (!name || !args || vm.typeof(name) !== 'string' || vm.typeof(args) !== 'string')
       throw new Error('Expected tool name and JSON arguments');
     const json = vm.getString(args);
-    if (Buffer.byteLength(json) > 256 * 1024) throw new Error('Tool arguments exceed 256 KiB');
+    if (Buffer.byteLength(json) > 2 * 1024 * 1024)
+      return vm.newString(
+        refusal(requestId, 'PTC_ARGUMENTS_TOO_LARGE', 'Tool arguments exceed 2 MiB'),
+      );
     const promise = vm.newPromise();
     pending.set(requestId, promise);
     outgoing.push({ requestId, name: vm.getString(name), args: json });
@@ -110,14 +124,11 @@ async function run() {
           return json === undefined ? undefined : JSON.parse(json);
         };
         const bind = name => async (args = {}) => {
-          try {
-            const result = await invoke(name, JSON.stringify(args));
-            try { return JSON.parse(result); } catch { return result; }
-          } catch (error) {
-            error.toolName = name;
-            error.message = name + ": " + error.message;
-            throw error;
-          }
+          let json;
+          try { json = JSON.stringify(args); } catch {}
+          const result = JSON.parse(await invoke(name, json ?? 'null'));
+          if (result.isError) result.error.toolName = name;
+          return result;
         };
         const tools = Object.fromEntries(${JSON.stringify(names)}.map(name => [name, bind(name)]));
         for (const name of ${JSON.stringify(unloaded)}) Object.defineProperty(tools, name, { value: bind(name) });
@@ -125,7 +136,7 @@ async function run() {
           script
             ? `
           Object.assign(globalThis, {tools, store, load});
-          const module = await import("saved-script.js");
+          const module = await import(${JSON.stringify('./' + script.filename)});
           if (typeof module.default !== 'function') throw new TypeError('A saved script must export a default function.');
           const value = await module.default(JSON.parse(${JSON.stringify(script.args)}));
         `
@@ -149,15 +160,12 @@ async function run() {
       if (!pending.size) throw new Error('Program stalled with an unresolved promise');
       if (outgoing.length) port.postMessage({ calls: outgoing.splice(0) });
       const [reply] = (await replies.next()).value as [
-        { requestId: number } & ({ refused: true } | { text: string; isError: boolean }),
+        { requestId: number } & ({ refused: true } | { text: string }),
       ];
       const promise = pending.get(reply.requestId)!;
       if ('refused' in reply) {
         using value = vm.newString(refusal(reply.requestId));
         promise.resolve(value);
-      } else if (reply.isError) {
-        using error = vm.newError(reply.text);
-        promise.reject(error);
       } else {
         using value = vm.newString(reply.text);
         promise.resolve(value);
