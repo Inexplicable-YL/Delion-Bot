@@ -85,6 +85,17 @@ it('serializes mutations and exposes structured, JSON and text results', async (
   expect(events).toEqual(['write', 'done', 'mcp_demo', 'done', 'task_list', 'done']);
 });
 
+it('terminates the program when a nested call stops the turn', async () => {
+  executeTool.mockReset().mockResolvedValue({
+    toolCall: { id: 'stop' },
+    isError: true,
+    result: { content: [{ type: 'text', text: 'stop' }], terminate: true },
+  });
+  const result = await run('await tools.read({}); await tools.write({}); return "continued"');
+  expect(result).toMatchObject({ isError: true, terminate: true });
+  expect(executeTool).toHaveBeenCalledTimes(1);
+});
+
 it('allows large generated writes and returns a typed refusal above the argument budget', async () => {
   executeTool
     .mockReset()
@@ -201,10 +212,10 @@ it('deducts images already in the request from the program image budget', async 
 
 it('deducts images queued during a program from the next request budget', async () => {
   const image = { type: 'image', mimeType: 'image/png', data: 'aW1hZ2U=' };
-  executeTool.mockReset().mockResolvedValue({
-    toolCall: { id: 'demo' },
-    isError: false,
-    result: { content: [image, image] },
+  let queued = 0;
+  executeTool.mockReset().mockImplementation(async () => {
+    queued++;
+    return { toolCall: { id: 'demo' }, isError: false, result: { content: [image, image] } };
   });
   const messages: unknown[] = [{ role: 'user', content: [image, image] }];
   const requestContext = {
@@ -220,7 +231,7 @@ it('deducts images queued during a program from the next request budget', async 
     { code: 'await tools.mcp_demo(); return 1' },
     undefined,
     undefined,
-    Object.assign(requestContext, { [PENDING_IMAGE_COUNT]: () => 1 }),
+    Object.assign(requestContext, { [PENDING_IMAGE_COUNT]: () => queued }),
   );
   expect(result.content.filter((block) => block.type === 'image')).toHaveLength(1);
   expect(result.content.at(-1)).toMatchObject({

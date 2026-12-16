@@ -200,29 +200,14 @@ export function createRunCodeTool(
       const programOutput = createProgramOutput(session, cancellation);
       const queue: Request[] = [];
       const active = new Set<Promise<void>>();
+      let terminate = false;
       let exclusive = false;
       let admitted = 0;
       const calls: NestedToolCallRecord[] = [];
       const limits = context.model?.inputLimits?.images;
-      const existingImages =
-        (context.sessionManager
-          ? context.sessionManager.buildSessionProjection().messages.reduce((count, message) => {
-              const content = 'content' in message ? message.content : undefined;
-              return (
-                count +
-                (Array.isArray(content)
-                  ? content.filter((block) => block.type === 'image').length
-                  : 0)
-              );
-            }, 0)
-          : 0) +
-        ((context as typeof context & { [PENDING_IMAGE_COUNT]?: () => number })[
-          PENDING_IMAGE_COUNT
-        ]?.() ?? 0);
       const supportsImages = !context.model || context.model.input.includes('image');
-      const remainingImages = Math.max(0, (limits?.maxPerRequest ?? Infinity) - existingImages);
-      const imageLimit = supportsImages
-        ? Math.min(INLINE_IMAGE_MAX, limits?.maxPerMessage ?? Infinity, remainingImages)
+      const maxImages = supportsImages
+        ? Math.min(INLINE_IMAGE_MAX, limits?.maxPerMessage ?? Infinity)
         : 0;
       const images: { index: number; image: ImageContent; note?: string }[] = [];
       let omitted = 0;
@@ -231,6 +216,25 @@ export function createRunCodeTool(
         onUpdate?.({ content: [], details: { calls: [...calls], previews: { ...previews } } });
       const finish = (text: string, isError: boolean, errorCode?: string) => {
         const content: (TextContent | ImageContent)[] = [{ type: 'text', text }];
+        let imageLimit = maxImages;
+        if (images.length && limits?.maxPerRequest !== undefined) {
+          const history = context.sessionManager?.buildSessionProjection().messages ?? [];
+          const existing = history.reduce((count, message) => {
+            const content = 'content' in message ? message.content : undefined;
+            return (
+              count +
+              (Array.isArray(content)
+                ? content.filter((block) => block.type === 'image').length
+                : 0)
+            );
+          }, 0);
+          const queued =
+            (context as typeof context & { [PENDING_IMAGE_COUNT]?: () => number })[
+              PENDING_IMAGE_COUNT
+            ]?.() ?? 0;
+          imageLimit = Math.max(0, Math.min(maxImages, limits.maxPerRequest - existing - queued));
+          omitted += images.splice(imageLimit).length;
+        }
         for (const { image, note } of images) {
           content.push(image);
           if (note) content.push({ type: 'text', text: '\n' + note });
@@ -283,6 +287,11 @@ export function createRunCodeTool(
         const text = result.content
           .flatMap((block) => (block.type === 'text' ? [block.text] : []))
           .join('\n');
+        if (result.terminate) {
+          terminate = true;
+          stop.abort(new Error(text));
+          return;
+        }
         const blocks = result.content.filter((block) => block.type === 'image');
         let structured = result.structuredContent;
         const first = blocks[0];
@@ -290,7 +299,7 @@ export function createRunCodeTool(
           const note = name === 'read' ? text.split('\n').slice(1).join('\n') : undefined;
           for (const image of blocks) images.push({ index, image, note });
           images.sort((a, b) => a.index - b.index);
-          omitted += images.splice(imageLimit).length;
+          omitted += images.splice(maxImages).length;
           if (name === 'read' || (!text && structured === undefined))
             structured = { type: first.type, mimeType: first.mimeType, note: text };
         }
@@ -397,7 +406,10 @@ export function createRunCodeTool(
           );
         signal?.throwIfAborted();
         const reason = stop.signal.reason ?? error;
-        return finish(reason instanceof Error ? reason.message : String(reason), true);
+        return {
+          ...finish(reason instanceof Error ? reason.message : String(reason), true),
+          terminate,
+        };
       } finally {
         stop.abort();
         queue.length = 0;

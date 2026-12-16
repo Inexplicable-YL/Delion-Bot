@@ -199,6 +199,34 @@ async function requestTool(id: string, name: string, args: object) {
   };
 }
 
+it('preserves structured results through nested reminders and ends the turn at the fifth call', async () => {
+  state.disabled = ['save_run_code_script'];
+  try {
+    const id = (await newSession(null)).sessionId!;
+    const start = server.requests.length;
+    server.enqueue({
+      kind: 'sse',
+      frames: [
+        mockFrames.toolCallDelta({
+          index: 0,
+          id: 'repeat',
+          name: 'run_code',
+          arguments: JSON.stringify({
+            code: 'for(let i=0;i<5;i++) { const r=await tools.ls({path:"."}); if(!Array.isArray(r.data.entries)) throw Error("lost structure"); } return "continued"',
+          }),
+        }),
+        mockFrames.finishFrame('tool_calls'),
+      ],
+    });
+    const chat = await askSession(id, input('repeat'));
+    expect(server.requests).toHaveLength(start + 1);
+    expect(chat.messages.at(-1)).toMatchObject({ interrupted: true });
+    expect(chat.messages.at(-1)?.toolResults?.[0]?.output?.isError).toBe(true);
+  } finally {
+    state.disabled = ['run_code', 'save_run_code_script'];
+  }
+}, 20000);
+
 it('PTC 读取的图片以原生图片传给视觉模型，程序只拿到元数据', async () => {
   const provider = state.provider!;
   state.provider = { ...provider, modelConfigs: { 'mock-model': { vision: true } } };
