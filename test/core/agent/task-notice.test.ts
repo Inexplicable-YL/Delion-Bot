@@ -39,6 +39,7 @@ import {
 } from '../../../src/core/agent/session/store';
 import {
   pendingTaskNotices,
+  recordTaskCompletion,
   recordTaskStart,
   recoverInterruptedTasks,
   sessionTaskHistory,
@@ -48,6 +49,7 @@ import { hostPorts } from '../../../src/core/ports';
 import {
   disposeSessionTasks,
   runningTasks,
+  stopSessionTasks,
   stopUserTask,
   taskHistory,
   taskOutputDirectory,
@@ -516,4 +518,133 @@ it('停止父会话会递归停止已交卷子 Agent 会话里的后台任务', 
   expect(stopCalls).toBe(1);
   await vi.waitFor(() => expect(taskHistory(child)[0]?.status).toBe('stopped'));
   expect(runningTasks(child)).toEqual([]);
+});
+
+it('只停止子 Agent 时不会递归停止子会话的后台命令', async ({ onTestFinished }) => {
+  state
+    .db!.prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('session-preferences', ?)")
+    .run(JSON.stringify({ stopCommands: false, stopSubagents: true }));
+  onTestFinished(() => {
+    state.db!.prepare("DELETE FROM workspace_settings WHERE key='session-preferences'").run();
+  });
+  const parent = (await newSession(null)).sessionId!;
+  const child = insertSubagentSession(parent, '已交卷子任务', root);
+  const stopped = Promise.withResolvers<TaskOutcome>();
+  let stopCalls = 0;
+  const childParent: TaskParent = {
+    id: child,
+    permissionOwner: parent,
+    publish: () => {},
+    deliver: async () => {},
+  };
+  trackTask(
+    {
+      id: randomUUID(),
+      parent: childParent,
+      kind: 'bash',
+      label: 'child background command',
+      stop: () => {
+        stopCalls += 1;
+        stopped.resolve({ status: 'stopped' });
+      },
+    },
+    stopped.promise,
+  );
+  server.enqueue(reply('慢慢想', 3000));
+  const turn = askSession(parent, input('想很久'));
+  await vi.waitFor(() => expect(sessionRunning(parent)).toBe(true));
+  cancelRun(parent);
+  await turn;
+  expect(stopCalls).toBe(0);
+  expect(runningTasks(child)).toHaveLength(1);
+
+  stopSessionTasks(child);
+  expect(stopCalls).toBe(1);
+  await vi.waitFor(() => expect(taskHistory(child)[0]?.status).toBe('stopped'));
+});
+
+it('重启后模型仍能列出并读取持久化的后台任务与子代理结果', async () => {
+  const parent = (await newSession(null)).sessionId!;
+  writePermissionMode(parent, 'full');
+  const startedAt = Date.now() - 2_000;
+  const bashId = randomUUID();
+  const directory = taskOutputDirectory(parent);
+  mkdirSync(directory, { recursive: true });
+  const log = join(directory, `${bashId}.log`);
+  writeFileSync(log, 'persisted output after restart\n');
+  recordTaskStart(parent, {
+    id: bashId,
+    kind: 'bash',
+    label: 'old build',
+    startedAt,
+    full_output_path: log,
+  });
+  recordTaskCompletion(parent, {
+    id: bashId,
+    kind: 'bash',
+    label: 'old build',
+    status: 'completed',
+    startedAt,
+    finishedAt: startedAt + 1_000,
+    exitCode: 0,
+    full_output_path: log,
+    notified: false,
+    collected: false,
+  });
+  const subagentId = randomUUID();
+  recordTaskCompletion(parent, {
+    id: subagentId,
+    kind: 'subagent',
+    label: 'old review',
+    status: 'completed',
+    startedAt: startedAt + 100,
+    finishedAt: startedAt + 500,
+    exitCode: null,
+    reply: 'persisted subagent reply',
+    notified: false,
+    collected: false,
+  });
+  const taskCall = (id: string, name: string, args: object) => ({
+    kind: 'sse' as const,
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id,
+        name,
+        arguments: JSON.stringify(args),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  const { requests, stop } = recorded();
+  server.enqueue(taskCall('list-stored', 'task_list', {}));
+  server.enqueue(taskCall('read-bash', 'task_output', { taskId: bashId }));
+  server.enqueue(taskCall('read-subagent', 'task_output', { taskId: subagentId }));
+  server.enqueue(taskCall('stop-finished', 'task_stop', { taskId: bashId }));
+  server.enqueue(reply('历史任务已核对'));
+  try {
+    await askSession(parent, input('查看之前的后台任务'));
+  } finally {
+    stop();
+  }
+  expect(requests).toHaveLength(5);
+  const body = (index: number) => JSON.stringify(requests[index]!.body);
+  expect(body(1)).toContain(bashId);
+  expect(body(1)).toContain(subagentId);
+  expect(body(1)).toContain('old build');
+  expect(body(2)).toContain('persisted output after restart');
+  expect(body(3)).toContain('Final reply:\\npersisted subagent reply');
+  expect(body(4)).toContain('The task has already finished: completed');
+  expect(
+    state
+      .db!.prepare(
+        'SELECT task_id AS id, collected FROM agent_tasks WHERE session_id=? ORDER BY task_id',
+      )
+      .all(parent),
+  ).toEqual(
+    expect.arrayContaining([
+      { id: bashId, collected: 1 },
+      { id: subagentId, collected: 1 },
+    ]),
+  );
 });

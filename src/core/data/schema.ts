@@ -63,6 +63,7 @@ const agentTasks = `CREATE TABLE IF NOT EXISTS agent_tasks (
   collected INTEGER NOT NULL DEFAULT 0,
   log_path TEXT,
   error TEXT,
+  reply TEXT,
   notice TEXT,
   PRIMARY KEY (session_id, task_id)
 )`;
@@ -109,8 +110,26 @@ export const coreSchema: Schema = {
     agentTasks,
   ],
   migrations: {
+    '20261217-agent-task-reply': (db) => {
+      db.exec('ALTER TABLE agent_tasks ADD COLUMN reply TEXT');
+    },
     '20261216-agent-task-persistence': (db) => {
-      db.exec(agentTasks);
+      db.exec(`CREATE TABLE IF NOT EXISTS agent_tasks (
+        session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        task_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        label TEXT NOT NULL,
+        status TEXT NOT NULL,
+        started_at INTEGER NOT NULL,
+        finished_at INTEGER,
+        exit_code INTEGER,
+        notified INTEGER NOT NULL DEFAULT 0,
+        collected INTEGER NOT NULL DEFAULT 0,
+        log_path TEXT,
+        error TEXT,
+        notice TEXT,
+        PRIMARY KEY (session_id, task_id)
+      )`);
       db.exec(`INSERT OR IGNORE INTO agent_tasks
         (session_id, task_id, kind, label, status, started_at, finished_at, exit_code, notified)
         SELECT session_id, task_id, kind, label, status, started_at, finished_at, exit_code, 1

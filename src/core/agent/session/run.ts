@@ -99,7 +99,9 @@ import { repairDanglingToolResults } from './repair';
 import { beginTurn, interruptRunningTurns, settleTurn } from './turns';
 import {
   markTaskNoticeDelivered,
+  listStoredTasks,
   pendingTaskNotices,
+  readStoredTask,
   recordTaskCompletion,
   recordTaskStart,
   updateTaskState,
@@ -161,6 +163,8 @@ async function openLive(id: string): Promise<Live> {
     recordStart: (task) => recordTaskStart(id, task),
     recordCompletion: (task) => recordTaskCompletion(id, task),
     recordState: (taskId, state) => updateTaskState(id, taskId, state),
+    readTaskRecord: (taskId) => readStoredTask(id, taskId),
+    listTaskRecords: () => listStoredTasks(id),
     ...(chatOwner && {
       trackCommand: () => {
         const actor = chatActor(id);
@@ -575,9 +579,10 @@ export function cancelRun(id: string): ChatQueuedDraft | null {
   if (entry?.run) {
     entry.run.cancelled = true;
     const { stopCommands, stopSubagents } = sessionPreferences();
-    if (stopCommands || stopSubagents)
-      stopSessionTasks(id, (kind) => (kind === 'bash' ? stopCommands : stopSubagents));
-    if (stopSubagents) for (const childId of childSessionIds(id)) stopSessionTasks(childId);
+    const matches = (kind: 'bash' | 'subagent') => (kind === 'bash' ? stopCommands : stopSubagents);
+    if (stopCommands || stopSubagents) stopSessionTasks(id, matches);
+    if (stopSubagents)
+      for (const childId of childSessionIds(id)) stopSessionTasks(childId, matches);
   }
   void entry?.session.abort();
   return queuedDraft(taken.map(({ input }) => input));

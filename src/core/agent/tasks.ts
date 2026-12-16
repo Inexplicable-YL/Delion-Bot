@@ -1,4 +1,12 @@
-import { createWriteStream, mkdirSync, openSync, readSync, closeSync, statSync } from 'node:fs';
+import {
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  closeSync,
+  statSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { finished } from 'node:stream/promises';
@@ -42,6 +50,8 @@ export interface TaskParent {
   recordStart?(task: StartedTask): void;
   recordCompletion?(task: FinishedTask): void;
   recordState?(taskId: string, state: { collected?: boolean; notified?: boolean }): void;
+  readTaskRecord?(taskId: string): StoredTask | undefined;
+  listTaskRecords?(): StoredTask[];
   trackCommand?(): Promise<() => Promise<void>> | undefined;
 }
 
@@ -59,6 +69,7 @@ export type FinishedTask = BackgroundTaskView & {
   status: TaskOutcome['status'];
   finishedAt: number;
   exitCode?: number | null;
+  reply?: string | null;
   error?: string;
   errorCode?: string;
   full_output_path?: string;
@@ -66,6 +77,21 @@ export type FinishedTask = BackgroundTaskView & {
   collected?: boolean;
   notice?: TaskNotice;
 };
+
+export interface StoredTask {
+  id: string;
+  kind: 'bash' | 'subagent';
+  label: string;
+  status: TaskStatus;
+  startedAt: number;
+  finishedAt: number | null;
+  exitCode: number | null;
+  notified: boolean;
+  collected: boolean;
+  full_output_path?: string;
+  error?: string | null;
+  reply?: string | null;
+}
 
 interface BackgroundTask {
   id: string;
@@ -149,6 +175,7 @@ export function trackTask(
             startedAt: entry.startedAt,
             finishedAt,
             exitCode: outcome.exitCode,
+            reply: outcome.reply ?? null,
             ...(entry.log && { full_output_path: entry.log }),
             ...(outcome.error && { error: outcome.error }),
             ...(outcome.errorCode && { errorCode: outcome.errorCode }),
@@ -644,6 +671,20 @@ function ownTask(parentId: string, id: string): BackgroundTask {
   return task;
 }
 
+const ownTaskOrUndefined = (parentId: string, id: string) => {
+  const task = tasks.get(id);
+  return task?.parent.id === parentId ? task : undefined;
+};
+
+const storedStatusText = (task: StoredTask) =>
+  task.status === 'running'
+    ? 'running'
+    : statusText({
+        status: task.status,
+        ...(task.exitCode !== null && { exitCode: task.exitCode }),
+        ...(task.error && { error: task.error }),
+      });
+
 const text = (value: string) => ({
   content: [{ type: 'text' as const, text: value }],
   details: undefined,
@@ -658,27 +699,36 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
         'List this session’s running and finished background tasks. notified means the completion notification was delivered. collected means task_output read the completed result, suppressing any undelivered notification. output_truncated describes the stored log, not the notification preview. Use read or grep with full_output_path. Use ls or find on its parent directory to inspect this session’s logs.',
       parameters: { type: 'object', properties: {} } as ToolDefinition['parameters'],
       async execute() {
-        return text(
-          JSON.stringify(
-            [...tasks.values()]
-              .filter((task) => task.parent.id === parent.id)
-              .map((task) => ({
-                taskId: task.id,
-                kind: task.kind,
-                label: task.label,
-                notified: task.completion?.notified ?? false,
-                collected: task.collected ?? false,
-                ...(task.log
-                  ? { full_output_path: task.log, output_truncated: task.outputTruncated ?? false }
-                  : {}),
-                status: task.outcome
-                  ? statusText(task.outcome)
-                  : task.stoppedBy
-                    ? 'stopping'
-                    : 'running',
-              })),
-          ),
-        );
+        const live = [...tasks.values()]
+          .filter((task) => task.parent.id === parent.id)
+          .map((task) => ({
+            taskId: task.id,
+            kind: task.kind,
+            label: task.label,
+            notified: task.completion?.notified ?? false,
+            collected: task.collected ?? false,
+            ...(task.log
+              ? { full_output_path: task.log, output_truncated: task.outputTruncated ?? false }
+              : {}),
+            status: task.outcome
+              ? statusText(task.outcome)
+              : task.stoppedBy
+                ? 'stopping'
+                : 'running',
+          }));
+        const liveIds = new Set(live.map(({ taskId }) => taskId));
+        const stored = (parent.listTaskRecords?.() ?? [])
+          .filter((task) => !liveIds.has(task.id))
+          .map((task) => ({
+            taskId: task.id,
+            kind: task.kind,
+            label: task.label,
+            notified: task.notified,
+            collected: task.collected,
+            ...(task.full_output_path && { full_output_path: task.full_output_path }),
+            status: storedStatusText(task),
+          }));
+        return text(JSON.stringify([...live, ...stored]));
       },
     },
     {
@@ -714,7 +764,35 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
         signal,
       ) {
         const timeoutMs = clampTimeout(params.timeout, 30, 600) * 1000;
-        const task = ownTask(parent.id, params.taskId);
+        const task = ownTaskOrUndefined(parent.id, params.taskId);
+        if (!task) {
+          const stored = parent.readTaskRecord?.(params.taskId);
+          if (!stored) throw new Error(`No such background task: ${params.taskId}`);
+          const output =
+            stored.kind === 'bash' && stored.full_output_path && existsSync(stored.full_output_path)
+              ? readLog(stored.full_output_path, params.offset)
+              : undefined;
+          const terminal = stored.status !== 'running';
+          const collected = terminal ? true : stored.collected;
+          if (terminal) parent.recordState?.(stored.id, { collected: true });
+          return text(
+            [
+              `Status: ${storedStatusText(stored)}`,
+              `notified: ${stored.notified}`,
+              `collected: ${collected}`,
+              ...(output
+                ? [
+                    `full_output_path: ${stored.full_output_path}`,
+                    `Output (bytes ${output.start}–${output.end} of ${output.size}):`,
+                    output.text || '(no output)',
+                    `nextOffset: ${output.end}`,
+                  ]
+                : stored.reply
+                  ? [`Final reply:\n${stored.reply}`]
+                  : []),
+            ].join('\n'),
+          );
+        }
         if (params.wait) {
           using limit = deadline(signal, timeoutMs, 'TASK_WAIT_TIMEOUT');
           await waitTask(task, limit);
@@ -765,7 +843,16 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
         required: ['taskId'],
       } as unknown as ToolDefinition['parameters'],
       async execute(_id, params: { taskId: string }) {
-        const task = ownTask(parent.id, params.taskId);
+        const task = ownTaskOrUndefined(parent.id, params.taskId);
+        if (!task) {
+          const stored = parent.readTaskRecord?.(params.taskId);
+          if (!stored) throw new Error(`No such background task: ${params.taskId}`);
+          if (stored.status === 'running')
+            return text(
+              'This task is no longer tracked by this process, so it cannot be stopped here.',
+            );
+          return text(`The task has already finished: ${storedStatusText(stored)}`);
+        }
         if (task.status !== 'running')
           return text(`The task has already finished: ${statusText(task.outcome!)}`);
         stopTask(task.id, 'model');
