@@ -10,6 +10,7 @@ import { clampTimeout } from '../timeout';
 import { permissionGates } from './permission-gates';
 import { deniedMessage } from './approve-tool';
 import { CommandOutput } from './command-output';
+import { runVcsReads, vcsReadCommands } from './read-vcs';
 import { loadPi } from '../pi';
 import {
   confine,
@@ -273,6 +274,28 @@ export function sandboxCommandTool(
           { error: 'Background execution requires a command runner and a task controller.' },
           true,
         );
+      const readOnly = taskParent?.readOnly === true;
+      let reviewReads: ReturnType<typeof vcsReadCommands> = null;
+      if (readOnly) {
+        const root = policy.directories[0]!;
+        reviewReads =
+          vcsReadCommands(command, 'bash', root) ?? vcsReadCommands(command, 'cmd', root);
+      }
+      if (
+        permissionGates.command(policy.mode, sandbox_permissions !== undefined, {
+          readOnly,
+          allowedCommand: Boolean(reviewReads),
+          background,
+        }) === 'deny'
+      ) {
+        return commandResult(
+          {
+            error:
+              'Code review is read-only: sandbox_command only runs read-only git or gh queries in the foreground. Use read, ls, find, or grep to inspect files.',
+          },
+          true,
+        );
+      }
       let wider: SandboxMode | undefined;
       try {
         wider = escalationTarget(policy.sandbox, sandbox_permissions, justification);
@@ -307,6 +330,18 @@ export function sandboxCommandTool(
             true,
           );
         cancellation.throwIfAborted();
+      }
+      if (readOnly) {
+        const result = await runVcsReads(reviewReads!, policy.directories[0]!, cancellation);
+        return commandResult(
+          {
+            exitCode: result.exitCode ?? null,
+            output: result.output,
+            ...(result.error && { error: result.error }),
+            ...(result.output_truncated && { output_truncated: true }),
+          },
+          result.exitCode !== 0,
+        );
       }
       const capture = new CommandOutput(session);
       let deniedMode: SandboxMode | undefined;

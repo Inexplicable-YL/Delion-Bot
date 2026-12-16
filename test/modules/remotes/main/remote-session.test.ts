@@ -106,14 +106,25 @@ describe('远程会话接线', () => {
       const messages = manager.buildSessionContext().messages;
       const context = await session.agent.transformContext!(messages);
       const last = context.at(-1)!;
-      expect(last.role).toBe('user');
+      expect(last.role).toBe('custom');
       const injected = typeof contentOf(last) === 'string' ? contentOf(last) : '';
-      expect(injected).toContain('latest request');
       expect(injected).toContain('recovered_workspace');
       expect(injected).toContain('restored workspace');
       expect(injected).toContain('context_budget');
+      expect(context.some((message) => message.role === 'user')).toBe(true);
       expect(context.some((message) => message.role === 'system')).toBe(false);
       expect(recoverContext).toHaveBeenCalledTimes(1);
+      expect(
+        manager
+          .getBranch()
+          .filter(
+            (entry) => entry.type === 'custom_message' && entry.customType === 'delion-context',
+          ),
+      ).toHaveLength(1);
+      const repeated = await session.agent.transformContext!(
+        session.sessionManager.buildSessionContext().messages,
+      );
+      expect(repeated).toHaveLength(context.length);
     } finally {
       session.dispose();
     }
@@ -181,7 +192,8 @@ describe('远程会话接线', () => {
     }
   }, 60_000);
 
-  it('同一轮的动态上下文固定在开场消息里，后续工具步骤不改变前缀也不追加尾块', async () => {
+  it('动态上下文作为持久隐藏消息追加，后续工具步骤和下一轮都不改写已有前缀', async () => {
+    let background = 'Use concise answers.';
     const session = await openPiSession({
       cwd: state.root,
       selection: { provider, model: 'test-model', effort: null },
@@ -192,6 +204,7 @@ describe('远程会话接线', () => {
       globalSkillDirs: [],
       disabledSkills: new Set(),
       disabledTools: [],
+      personalContext: () => background,
     });
     try {
       const user = (turnId: string, text: string, timestamp: number) => ({
@@ -203,14 +216,17 @@ describe('远程会话接线', () => {
         NonNullable<typeof session.agent.transformContext>
       >[0];
       const first = await session.agent.transformContext!(firstRequest);
-      expect(first).toHaveLength(1);
+      expect(first).toHaveLength(2);
       expect(first[0]!.role).toBe('user');
-      expect(JSON.stringify(contentOf(first[0]!))).toContain('<delion-context>');
-      expect(JSON.stringify(contentOf(first[0]!))).toContain('context_budget');
+      expect(contentOf(first[0]!)).toBe('Inspect the file');
+      expect(first[1]).toMatchObject({ role: 'custom', customType: 'delion-context' });
+      expect(JSON.stringify(contentOf(first[1]!))).toContain('<delion-context>');
+      expect(JSON.stringify(contentOf(first[1]!))).toContain('context_budget');
+      expect(JSON.stringify(contentOf(first[1]!))).toContain('Use concise answers.');
       expect(JSON.stringify(first.at(-1))).not.toContain('"role":"system"');
 
       const secondRequest = [
-        ...firstRequest,
+        ...first,
         {
           role: 'assistant',
           content: [{ type: 'toolCall', id: 'call-1', name: 'read', arguments: {} }],
@@ -226,18 +242,92 @@ describe('远程会话接线', () => {
         },
       ] as never as typeof firstRequest;
       const second = await session.agent.transformContext!(secondRequest);
-      expect(second.at(-1)!.role).toBe('toolResult');
-      expect(second[0]).toEqual(first[0]);
+      expect(second).toEqual(secondRequest);
       expect(second.some((message) => message.role === 'system')).toBe(false);
 
+      background = 'Prefer concrete examples.';
       const nextTurn = [
-        ...secondRequest,
+        ...second,
         user('turn-2', 'Continue', 2_000),
       ] as never as typeof firstRequest;
       const third = await session.agent.transformContext!(nextTurn);
-      expect(JSON.stringify(contentOf(third[0]!))).not.toContain('<delion-context>');
-      expect(JSON.stringify(contentOf(third.at(-1)!))).toContain('<delion-context>');
+      expect(third).toHaveLength(nextTurn.length + 1);
+      expect(third.slice(0, second.length)).toEqual(second);
+      expect(contentOf(third[second.length]!)).toBe('Continue');
+      expect(JSON.stringify(contentOf(third.at(-1)!))).toContain('Prefer concrete examples.');
+      expect(JSON.stringify(contentOf(third[1]!))).toContain('Use concise answers.');
       expect(third.some((message) => message.role === 'system')).toBe(false);
+
+      const afterTools = [
+        ...third,
+        {
+          role: 'assistant',
+          content: [{ type: 'toolCall', id: 'call-2', name: 'read', arguments: {} }],
+          timestamp: 2_001,
+        },
+        {
+          role: 'toolResult',
+          toolCallId: 'call-2',
+          toolName: 'read',
+          content: [{ type: 'text', text: 'more output' }],
+          isError: false,
+          timestamp: 2_002,
+        },
+      ] as never as typeof firstRequest;
+      expect(await session.agent.transformContext!(afterTools)).toEqual(afterTools);
+      expect(
+        session.sessionManager
+          .getBranch()
+          .filter(
+            (entry) => entry.type === 'custom_message' && entry.customType === 'delion-context',
+          ),
+      ).toHaveLength(2);
+    } finally {
+      session.dispose();
+    }
+  }, 60_000);
+
+  it('压缩摘要后没有开场用户消息时仍追加当前动态上下文', async () => {
+    const session = await openPiSession({
+      cwd: state.root,
+      selection: { provider, model: 'test-model', effort: null },
+      appendSystemPrompt: [],
+      customTools: [],
+      shellPath: '',
+      skillPaths: [],
+      globalSkillDirs: [],
+      disabledSkills: new Set(),
+      disabledTools: [],
+      personalContext: () => 'Remember the design constraints.',
+    });
+    try {
+      const splitTurn = [
+        {
+          role: 'compactionSummary',
+          summary: 'Earlier work covered the parser.',
+          tokensBefore: 5000,
+          timestamp: 1_000,
+        },
+        {
+          role: 'assistant',
+          content: [{ type: 'toolCall', id: 'call-1', name: 'read', arguments: {} }],
+          timestamp: 1_001,
+        },
+        {
+          role: 'toolResult',
+          toolCallId: 'call-1',
+          toolName: 'read',
+          content: [{ type: 'text', text: 'output' }],
+          isError: false,
+          timestamp: 1_002,
+        },
+      ] as never as Parameters<NonNullable<typeof session.agent.transformContext>>[0];
+      const context = await session.agent.transformContext!(splitTurn);
+      expect(context).toHaveLength(splitTurn.length + 1);
+      const injected = context.at(-1)!;
+      expect(injected).toMatchObject({ role: 'custom', customType: 'delion-context' });
+      expect(JSON.stringify(contentOf(injected))).toContain('Remember the design constraints.');
+      expect(JSON.stringify(contentOf(injected))).toContain('context_budget');
     } finally {
       session.dispose();
     }

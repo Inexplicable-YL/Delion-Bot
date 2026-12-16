@@ -30,7 +30,7 @@ import { guardRunaway } from './runaway-guard';
 import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './collaboration-prompt';
 import type { ExecutionMode } from './sandbox/mode';
 import { MEMORY_EXTRACTION_PROMPT, memoryExtractionTool, extractedPreferences } from './memory';
-import { modelInputMessages, splitMeta } from './session/message-input';
+import { modelInputMessages } from './session/message-input';
 
 type Sdk = typeof import('@earendil-works/pi-coding-agent');
 
@@ -278,39 +278,70 @@ function projectInstructionText(
     .join('\n\n');
 }
 
-function messageTurnId(message: AgentMessage) {
-  if (message.role === 'user') {
-    const text =
-      typeof message.content === 'string'
-        ? message.content
-        : message.content
-            .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-            .join('\n');
-    return splitMeta(text).meta.turnId;
-  }
-  if (message.role === 'custom') {
-    const turnId = (message.details as { turnId?: unknown } | undefined)?.turnId;
-    return typeof turnId === 'string' ? turnId : undefined;
-  }
-  return undefined;
+const RUNTIME_CONTEXT = 'delion-context';
+const COLLABORATION_STATE = 'delion-collaboration-state';
+
+type RuntimeContextSections = Record<string, string | null>;
+
+interface RuntimeContextDetails {
+  sections: RuntimeContextSections;
+  full: boolean;
 }
 
-function contextAnchor(messages: readonly AgentMessage[]) {
-  let turnId: string | undefined;
-  for (let index = messages.length - 1; index >= 0 && !turnId; index--)
-    turnId = messageTurnId(messages[index]!);
-  if (turnId) {
-    const index = messages.findIndex((message) => messageTurnId(message) === turnId);
-    if (index >= 0) return { turnKey: `turn:${turnId}`, index };
-  }
-  for (let index = messages.length - 1; index >= 0; index--)
-    if (messages[index]!.role === 'user')
-      return { turnKey: `message:${messages[index]!.timestamp}`, index };
-  return undefined;
+function runtimeContextDetails(message: AgentMessage): RuntimeContextDetails | undefined {
+  if (message.role !== 'custom' || message.customType !== RUNTIME_CONTEXT) return undefined;
+  const details = message.details as Partial<RuntimeContextDetails> | undefined;
+  return details &&
+    typeof details.full === 'boolean' &&
+    details.sections &&
+    typeof details.sections === 'object'
+    ? (details as RuntimeContextDetails)
+    : undefined;
 }
 
-const contentOf = (message: object) =>
-  'content' in message ? (message as { content?: unknown }).content : undefined;
+function sameContextSections(left: RuntimeContextSections, right: RuntimeContextSections) {
+  const keys = Object.keys(left);
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every((key) => Object.hasOwn(right, key) && left[key] === right[key])
+  );
+}
+
+function changedContextSections(previous: RuntimeContextSections, current: RuntimeContextSections) {
+  const entries: RuntimeContextSections = {};
+  for (const [name, value] of Object.entries(current))
+    if (!Object.hasOwn(previous, name) || previous[name] !== value) entries[name] = value;
+  for (const name of Object.keys(previous)) if (!Object.hasOwn(current, name)) entries[name] = null;
+  return entries;
+}
+
+function withCollaborationPrompt(messages: AgentMessage[], prompt: string | null | undefined) {
+  let applied = false;
+  const result = messages.map((message) => {
+    if (message.role !== 'system') return message;
+    const sections = message.sections;
+    if (!prompt) {
+      if (!sections || !Object.hasOwn(sections, 'collaboration_mode')) return message;
+      const { collaboration_mode: _, ...rest } = sections;
+      return { ...message, sections: rest };
+    }
+    if (!applied) {
+      applied = true;
+      return { ...message, sections: { ...sections, collaboration_mode: prompt } };
+    }
+    if (!sections || !Object.hasOwn(sections, 'collaboration_mode')) return message;
+    const { collaboration_mode: _, ...rest } = sections;
+    return { ...message, sections: rest };
+  });
+  if (prompt && !applied)
+    result.unshift({
+      role: 'system' as const,
+      content: '',
+      sections: { collaboration_mode: prompt },
+      timestamp: 0,
+    });
+  return result;
+}
 
 function renderContextSections(sections: Record<string, string | null>) {
   const text = Object.entries(sections).flatMap(([name, value]) =>
@@ -321,13 +352,6 @@ function renderContextSections(sections: Record<string, string | null>) {
         : [],
   );
   return `<delion-context>\n${text.join('\n\n')}\n</delion-context>`;
-}
-
-function withContextBlock(message: AgentMessage, block: string): AgentMessage {
-  if (message.role !== 'user' && message.role !== 'custom') return message;
-  if (typeof message.content === 'string')
-    return { ...message, content: message.content ? `${message.content}\n\n${block}` : block };
-  return { ...message, content: [...message.content, { type: 'text' as const, text: block }] };
 }
 
 export async function openPiSession(input: OpenSessionInput): Promise<AgentSession> {
@@ -580,6 +604,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     excludeTools: input.disabledTools,
   });
   let collaborationPrompt: string | null | undefined;
+  let activeCollaboration: string | null | undefined;
+  let collaborationResolved = false;
   if (audit) session.subscribe(audit.observe);
   if (permissions && permissionApi) {
     const { getCurrentTools, getToolStateChanges, toToolDeclaration } =
@@ -660,18 +686,33 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           false,
         );
       }
-      const collaborationEntry = sessionManager
-        .getBranch()
-        .findLast(
-          (entry) =>
-            entry.type === 'message' &&
-            entry.message.role === 'system' &&
-            entry.message.sections?.collaboration_mode,
-        );
-      const activeCollaboration =
-        collaborationEntry?.type === 'message' && collaborationEntry.message.role === 'system'
-          ? collaborationEntry.message.sections?.collaboration_mode
-          : undefined;
+      if (!collaborationResolved) {
+        const collaborationState = sessionManager
+          .getBranch()
+          .findLast((entry) => entry.type === 'custom' && entry.customType === COLLABORATION_STATE);
+        const storedPrompt =
+          collaborationState?.type === 'custom' &&
+          collaborationState.data &&
+          typeof collaborationState.data === 'object' &&
+          'prompt' in collaborationState.data
+            ? (collaborationState.data as { prompt: unknown }).prompt
+            : undefined;
+        const collaborationEntry = sessionManager
+          .getBranch()
+          .findLast(
+            (entry) =>
+              entry.type === 'message' &&
+              entry.message.role === 'system' &&
+              entry.message.sections?.collaboration_mode,
+          );
+        activeCollaboration =
+          storedPrompt === null || typeof storedPrompt === 'string'
+            ? storedPrompt
+            : collaborationEntry?.type === 'message' && collaborationEntry.message.role === 'system'
+              ? collaborationEntry.message.sections?.collaboration_mode
+              : undefined;
+        collaborationResolved = true;
+      }
       const planPrompt = `<collaboration_mode>\n${PLAN_PROMPT}\n</collaboration_mode>`;
       const researchPrompt = `<collaboration_mode>\n${PLAN_RESEARCH_PROMPT}\n</collaboration_mode>`;
       collaborationPrompt =
@@ -684,13 +725,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             : activeCollaboration === researchPrompt || (!canReview && activeCollaboration)
               ? null
               : activeCollaboration;
-      if (collaborationPrompt !== undefined && collaborationPrompt !== activeCollaboration)
-        sessionManager.appendMessage({
-          role: 'system',
-          content: '',
-          timestamp: Date.now(),
-          sections: { collaboration_mode: collaborationPrompt },
-        });
+      if (collaborationPrompt !== undefined && collaborationPrompt !== activeCollaboration) {
+        activeCollaboration = collaborationPrompt;
+        sessionManager.appendCustomEntry(COLLABORATION_STATE, { prompt: collaborationPrompt });
+      }
       const project = projectInstructionText(input.projectInstructions?.() ?? []);
       if (project) {
         const content = `Use the latest instructions for each project directory.\n\n${project}`;
@@ -708,7 +746,6 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const { recoverContext, projectInstructions } = input;
   const previous = session.agent.transformContext;
   let recovered: { id: string; sections: Record<string, string | null> } | undefined;
-  let pinnedContext: { turnKey: string; stateKey: string; block: string } | undefined;
   session.agent.transformContext = async (messages, signal) => {
     const visibleMessages = messages.filter((message) => {
       if (message.role !== 'custom') return true;
@@ -717,9 +754,11 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         return ptc && Boolean(input.ptc?.scriptCatalog);
       return true;
     });
-    const anchor = contextAnchor(visibleMessages);
     const prepared = modelInputMessages(visibleMessages);
-    const context = previous ? await previous(prepared, signal) : prepared;
+    const context = withCollaborationPrompt(
+      previous ? await previous(prepared, signal) : prepared,
+      activeCollaboration,
+    );
     const compaction =
       recoverContext &&
       session.sessionManager.getBranch().findLast(({ type }) => type === 'compaction');
@@ -732,54 +771,62 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     const goal = input.goalPrompt?.();
     const policy = input.questionPrompt?.();
     const background = input.personalContext?.();
-    const baseSections = {
+    const baseSections: RuntimeContextSections = {
       ...(policy && { question_policy: policy }),
       ...(background && { user_background: background }),
       ...(goal && { goal }),
       ...(compaction && recovered?.id === compaction.id && recovered.sections),
       ...(!permissions && projectInstructions && { scoped_directory_instructions: nested || null }),
-      ...(collaborationPrompt !== undefined && { collaboration_mode: collaborationPrompt }),
     };
-    if (!anchor) return context;
-    const anchorMessage = prepared[anchor.index]!;
-    let anchorIndex = context.indexOf(anchorMessage);
-    if (
-      anchorIndex < 0 &&
-      context[anchor.index]?.role === anchorMessage.role &&
-      context[anchor.index]?.timestamp === anchorMessage.timestamp
-    )
-      anchorIndex = anchor.index;
-    if (anchorIndex < 0)
-      anchorIndex = context.findIndex(
-        (message) =>
-          message.role === anchorMessage.role &&
-          message.timestamp === anchorMessage.timestamp &&
-          JSON.stringify(contentOf(message)) === JSON.stringify(contentOf(anchorMessage)),
-      );
-    if (anchorIndex < 0) return context;
-    const stateKey = JSON.stringify(baseSections);
-    if (pinnedContext?.turnKey !== anchor.turnKey || pinnedContext.stateKey !== stateKey) {
-      const limit = session.model?.contextWindow ?? model.contextWindow;
-      const estimated =
-        context.reduce((tokens, message) => tokens + pi.estimateTokens(message), 0) +
-        Math.ceil(stateKey.length / 4);
-      const known = session.getContextUsage()?.tokens ?? 0;
-      const remaining = Math.max(0, limit - Math.max(estimated, known));
-      pinnedContext = {
-        turnKey: anchor.turnKey,
-        stateKey,
-        block: renderContextSections({
-          ...baseSections,
-          docs: null,
-          context_budget: permissions
-            ? 'Keep tool reads and output proportionate to the context window.'
-            : `Approximate context: ${remaining} of ${limit} tokens remain before accounting for the next response. Keep tool reads and output proportionate to this budget.`,
-        }),
-      };
+    let boundary = -1;
+    for (let index = context.length - 1; index >= 0; index--) {
+      const role = context[index]!.role;
+      if (role === 'compactionSummary' || role === 'branchSummary') {
+        boundary = index;
+        break;
+      }
     }
-    return context.map((message, index) =>
-      index === anchorIndex ? withContextBlock(message, pinnedContext!.block) : message,
-    );
+    let latest: RuntimeContextDetails | undefined;
+    let complete = false;
+    for (let index = context.length - 1; index > boundary; index--) {
+      const details = runtimeContextDetails(context[index]!);
+      if (!details) continue;
+      latest ??= details;
+      if (details.full) {
+        complete = true;
+        break;
+      }
+    }
+    if (latest && complete && sameContextSections(latest.sections, baseSections)) return context;
+    const limit = session.model?.contextWindow ?? model.contextWindow;
+    const stateKey = JSON.stringify(baseSections);
+    const estimated =
+      context.reduce((tokens, message) => tokens + pi.estimateTokens(message), 0) +
+      Math.ceil(stateKey.length / 4);
+    const known = session.getContextUsage()?.tokens ?? 0;
+    const remaining = Math.max(0, limit - Math.max(estimated, known));
+    const contextBudget = permissions
+      ? 'Keep tool reads and output proportionate to the context window.'
+      : `Approximate context: ${remaining} of ${limit} tokens remain before accounting for the next response. Keep tool reads and output proportionate to this budget.`;
+    const details: RuntimeContextDetails = { sections: baseSections, full: !complete };
+    const content = renderContextSections({
+      ...(latest && complete
+        ? changedContextSections(latest.sections, baseSections)
+        : { ...baseSections, docs: null }),
+      context_budget: contextBudget,
+    });
+    session.sessionManager.appendCustomMessageEntry(RUNTIME_CONTEXT, content, false, details);
+    return [
+      ...context,
+      {
+        role: 'custom' as const,
+        customType: RUNTIME_CONTEXT,
+        content,
+        display: false,
+        details,
+        timestamp: Date.now(),
+      },
+    ];
   };
   return session;
 }

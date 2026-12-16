@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
@@ -67,7 +68,12 @@ import { CommandOutput } from '../../../../src/core/agent/sandbox/command-output
 import { sandboxCommandTool } from '../../../../src/core/agent/sandbox/local-command';
 import { scopedFileTools } from '../../../../src/core/agent/sandbox/scoped-files';
 import { loadPi } from '../../../../src/core/agent/pi';
-import { disposeSessionTasks, startBash, taskHistory } from '../../../../src/core/agent/tasks';
+import {
+  disposeSessionTasks,
+  startBash,
+  taskHistory,
+  type TaskParent,
+} from '../../../../src/core/agent/tasks';
 import * as publicWeb from '../../../../src/core/capabilities/public-web-fetch';
 import { saveWebSearchEntry } from '../../../../src/core/capabilities/web-search';
 import { resolvePolicy, scopedDirectories } from '../../../../src/core/agent/sandbox/mode';
@@ -483,6 +489,39 @@ it('完全访问不进入沙箱', async () => {
   expect(parsed).toMatchObject({ exitCode: 0 });
   expect(parsed.output).toContain('direct');
   expect(vi.mocked(confine)).not.toHaveBeenCalled();
+});
+
+it('审查只读任务只允许前台只读 git 或 gh 查询', async () => {
+  database();
+  const id = insertSession(null);
+  writePermissionMode(id, 'full');
+  const cwd = chatSessionDirectory(id);
+  execFileSync('git', ['init', '-q'], { cwd });
+  writeFileSync(join(cwd, 'tracked.txt'), 'changed');
+  const parent: TaskParent = {
+    id,
+    readOnly: true,
+    publish: () => {},
+    deliver: async () => {},
+  };
+  const tool = sandboxCommandTool(row(id), 'full', parent)!;
+  const execute = (command: string, extra: object = {}) =>
+    tool.execute('call', { command, ...extra }, undefined, undefined, {} as never);
+  const output = (result: { content: { type: string; text?: string }[] }) =>
+    JSON.parse(
+      result.content.flatMap((block) => (block.type === 'text' ? [block.text ?? ''] : [])).join(''),
+    ) as { output?: string; error?: string };
+  const blockedWrite = await execute('echo written > tracked.txt');
+  expect(blockedWrite).toMatchObject({ isError: true });
+  expect(output(blockedWrite).error).toContain('read-only');
+  expect(readFileSync(join(cwd, 'tracked.txt'), 'utf8')).toBe('changed');
+  const blockedMutation = await execute('git add tracked.txt');
+  expect(output(blockedMutation).error).toContain('read-only');
+  const blockedBackground = await execute('git status', { background: true });
+  expect(output(blockedBackground).error).toContain('read-only');
+  const status = await execute('git status --short');
+  expect(status.isError).not.toBe(true);
+  expect(output(status).output).toContain('?? tracked.txt');
 });
 
 it('受限命令保留代理环境变量', async () => {

@@ -24,6 +24,21 @@ const commandEffects = {
   releaseTemporaryFiles: modeRules.direct,
 } satisfies Record<CommandEffect | 'help', Record<PermissionMode, GateDecision>>;
 
+const reviewReadOnlyTools = new Set([
+  'read',
+  'ls',
+  'find',
+  'grep',
+  'read_skill',
+  'sandbox_command',
+  'run_code',
+  'task',
+  'task_list',
+  'task_output',
+  'task_stop',
+  'ask_user',
+]);
+
 export const webRouting = {
   plan: 'public',
   approval: 'default',
@@ -32,8 +47,17 @@ export const webRouting = {
 } as const satisfies Record<PermissionMode, 'public' | 'default'>;
 
 export const permissionGates = {
-  command(mode: PermissionMode, escalating: boolean) {
+  command(
+    mode: PermissionMode,
+    escalating: boolean,
+    review?: { readOnly: boolean; allowedCommand: boolean; background: boolean },
+  ) {
+    if (review?.readOnly && (review.background || escalating || !review.allowedCommand))
+      return 'deny';
     return escalating ? 'ask' : modeRules.askInApprovalMode[mode];
+  },
+  reviewTool(toolName: string) {
+    return reviewReadOnlyTools.has(toolName) ? 'never' : 'deny';
   },
   documentAttachment: modeRules.outsidePlan,
   sessionReference: modeRules.outsidePlan,
