@@ -1,9 +1,11 @@
+import { clipboard } from 'electron';
 import { defineModule } from '../../app/module';
 import { registerCommandDomain } from '../../core/capabilities/commands';
 import { registerSiteDeployer } from '../../core/capabilities/site-deploy';
 import { registerSecretLabel } from '../../core/ports';
+import { ToolError } from '../../core/capabilities/domain-tools';
 import { implement } from '../../core/protocol/contract';
-import { deployContract, providerNames, type DeployedSite } from './contract';
+import { deployContract, providerNames, type DeployedSite, type SiteProvider } from './contract';
 import { deploySchema } from './data/schema';
 import { adapterFor } from './main/adapters';
 import { deployDomain } from './main/agent';
@@ -22,7 +24,17 @@ import { removeSite } from './main/remove';
 
 export type { DeployedSite };
 
-function described(error: unknown): Error {
+function described(error: unknown, provider: SiteProvider): Error {
+  const code =
+    error instanceof DeployError
+      ? error.failure.code
+      : error instanceof ToolError
+        ? error.code
+        : null;
+  if (code === 'NOT_CONFIGURED')
+    return new Error(
+      `这台电脑上还没有 ${providerNames[provider]} 的凭据。请先在「设置 › 网站发布」添加，再回来操作。`,
+    );
   if (error instanceof DeployError) {
     const { failure } = error;
     const where = failure.provider ? `${providerNames[failure.provider]}：` : '';
@@ -54,7 +66,7 @@ export const deployModule = defineModule({
     sites: listSites,
     async remove({ id, localOnly }) {
       const result = await removeSite(id, { localOnly });
-      if (!result.ok) throw described(new DeployError(result.error));
+      if (!result.ok) throw described(new DeployError(result.error), getSite(id).provider);
       return {
         message: 'message' in result ? result.message : '已移除本机登记，平台上的项目保留。',
       };
@@ -75,7 +87,7 @@ export const deployModule = defineModule({
             .map((field) => field.value),
         };
       } catch (error) {
-        throw described(error);
+        throw described(error, getSite(id).provider);
       }
     },
     async redeploy(id) {
@@ -89,8 +101,12 @@ export const deployModule = defineModule({
         });
         return site;
       } catch (error) {
-        throw described(error);
+        throw described(error, getSite(id).provider);
       }
+    },
+    async copyLink(id) {
+      await clipboard.writeText(getSite(id).url);
+      return undefined;
     },
     credentials: credentialStatus,
     async saveCredential(input) {
@@ -99,7 +115,7 @@ export const deployModule = defineModule({
           adapterFor(provider).verify(credential as never, AbortSignal.timeout(20_000)),
         );
       } catch (error) {
-        throw described(error);
+        throw described(error, input.provider);
       }
     },
     removeCredential,

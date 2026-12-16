@@ -99,6 +99,7 @@ export const deployContract = defineContract(
     },
     preview: { input: z.uuid(), output: preview },
     redeploy: { input: z.uuid(), output: siteSchema },
+    copyLink: { input: z.uuid(), output: z.undefined() },
     credentials: { input: z.undefined(), output: credentialStatus },
     saveCredential: { input: credentialInput, output: credentialStatus },
     removeCredential: { input: siteProvider, output: credentialStatus },

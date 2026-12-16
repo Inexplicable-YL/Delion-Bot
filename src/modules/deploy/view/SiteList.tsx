@@ -20,7 +20,7 @@ import { formatBytes } from '../../../ui/format-bytes';
 import { StatusPill } from '../../../ui/StatusPill';
 import { showToast } from '../../../ui/Toast';
 import { providerNames, type DeployedSite } from '../contract';
-import { deployClient, sitesKey, useSites } from './client';
+import { deployClient, sitesKey, useCredentialStatus, useSites } from './client';
 
 const dateFormat = new Intl.DateTimeFormat('zh-CN', {
   year: 'numeric',
@@ -42,12 +42,12 @@ function domainUrl(domain: string) {
   return /^https?:\/\//.test(domain) ? domain : `https://${domain}`;
 }
 
-async function copyLink(url: string) {
+async function copyLink(site: DeployedSite) {
   try {
-    await navigator.clipboard.writeText(url);
-    showToast({ variant: 'success', title: '已复制链接' });
-  } catch (cause) {
-    showToast({ variant: 'error', title: '复制失败', description: errorMessage(cause) });
+    await deployClient.copyLink(site.id);
+    showToast({ variant: 'success', title: '已复制链接', description: site.url });
+  } catch {
+    showToast({ variant: 'error', title: '复制失败', description: `请手动复制：${site.url}` });
   }
 }
 
@@ -73,10 +73,12 @@ export function SiteList({
   empty,
   query = '',
   sort = 'modified',
+  onOpenSettings,
 }: {
   empty?: ReactNode;
   query?: string;
   sort?: SiteSort;
+  onOpenSettings?: () => void;
 }) {
   const sites = useSites();
   const [updating, setUpdating] = useState<DeployedSite | null>(null);
@@ -115,7 +117,13 @@ export function SiteList({
           </li>
         ))}
       </ul>
-      {updating && <RedeployDialog onClose={() => setUpdating(null)} site={updating} />}
+      {updating && (
+        <RedeployDialog
+          onClose={() => setUpdating(null)}
+          onOpenSettings={onOpenSettings}
+          site={updating}
+        />
+      )}
       {removing && <RemoveDialog onClose={() => setRemoving(null)} site={removing} />}
     </>
   );
@@ -186,7 +194,7 @@ function SiteRow({
         </dd>
       </dl>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => void copyLink(site.url)} size="sm" variant="secondary">
+        <Button onClick={() => void copyLink(site)} size="sm" variant="secondary">
           复制链接
         </Button>
         <Button onClick={onUpdate} size="sm" variant="secondary">
@@ -200,11 +208,22 @@ function SiteRow({
   );
 }
 
-function RedeployDialog({ site, onClose }: { site: DeployedSite; onClose: () => void }) {
+function RedeployDialog({
+  site,
+  onClose,
+  onOpenSettings,
+}: {
+  site: DeployedSite;
+  onClose: () => void;
+  onOpenSettings?: () => void;
+}) {
   const cache = useQueryClient();
+  const status = useCredentialStatus();
+  const missing = status.data ? !status.data.configured[site.provider] : false;
   const preview = useQuery({
     queryKey: ['deploy', 'preview', site.id],
     queryFn: () => deployClient.preview(site.id),
+    enabled: status.isSuccess && !missing,
     gcTime: 0,
     retry: false,
   });
@@ -229,8 +248,14 @@ function RedeployDialog({ site, onClose }: { site: DeployedSite; onClose: () => 
           用目录当前的内容覆盖 {providerNames[site.provider]}{' '}
           上的这个网站。更新后任何人都能访问新内容。
         </DialogDescription>
+        {missing && (
+          <ErrorText className="mt-3">
+            这台电脑上还没有 {providerNames[site.provider]} 的凭据。请先在「设置 ›
+            网站发布」添加，再回来更新。
+          </ErrorText>
+        )}
         {preview.error && <ErrorText className="mt-3">{errorMessage(preview.error)}</ErrorText>}
-        {!plan && !preview.error && (
+        {!plan && !preview.error && !missing && (
           <p className="mt-3 text-ui-callout text-ink-2">正在检查目录…</p>
         )}
         {plan && (
@@ -278,13 +303,19 @@ function RedeployDialog({ site, onClose }: { site: DeployedSite; onClose: () => 
           <Button disabled={redeploy.isPending} onClick={onClose} variant="secondary">
             取消
           </Button>
-          <Button
-            disabled={!plan || redeploy.isPending}
-            onClick={() => redeploy.mutate()}
-            variant="accent"
-          >
-            {redeploy.isPending ? '正在发布…' : '确认发布'}
-          </Button>
+          {missing && onOpenSettings ? (
+            <Button onClick={onOpenSettings} variant="accent">
+              打开网站发布设置
+            </Button>
+          ) : (
+            <Button
+              disabled={!plan || redeploy.isPending}
+              onClick={() => redeploy.mutate()}
+              variant="accent"
+            >
+              {redeploy.isPending ? '正在发布…' : '确认发布'}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -301,20 +332,25 @@ function RemoveDialog({ site, onClose }: { site: DeployedSite; onClose: () => vo
       onClose();
     },
   });
+  const status = useCredentialStatus();
+  const missing = status.data ? !status.data.configured[site.provider] : false;
   const failed = remove.isError && remove.variables === false;
+  const localOnly = failed || missing;
   const platform = providerNames[site.provider];
   return (
     <ConfirmDialog
       busy={remove.isPending}
-      confirmLabel={failed ? '仅从列表移除' : `在 ${platform} 上删除`}
+      confirmLabel={localOnly ? '仅从列表移除' : `在 ${platform} 上删除`}
       description={
-        failed
-          ? `${platform} 上的删除没有成功。可以稍后重试，或只把它从这里的列表移除，平台上的网站会继续在线，需要你到 ${platform} 控制台自己删除。`
-          : `「${site.name}」会从 ${platform} 上删除并立即下线，链接随之失效。无法撤销，你本地的文件不受影响。`
+        missing && !failed
+          ? `这台电脑上还没有 ${platform} 的凭据，无法从 ${platform} 删除「${site.name}」。可以先在「设置 › 网站发布」添加凭据再来删除，或只把它从这里的列表移除，平台上的网站会继续在线。`
+          : failed
+            ? `${platform} 上的删除没有成功。可以稍后重试，或只把它从这里的列表移除，平台上的网站会继续在线，需要你到 ${platform} 控制台自己删除。`
+            : `「${site.name}」会从 ${platform} 上删除并立即下线，链接随之失效。无法撤销，你本地的文件不受影响。`
       }
       destructive
       error={remove.error ? errorMessage(remove.error) : null}
-      onConfirm={() => remove.mutate(failed)}
+      onConfirm={() => remove.mutate(localOnly)}
       onOpenChange={(open) => !open && !remove.isPending && onClose()}
       open
       title={failed ? '删除没有完成' : '删除这个网站？'}

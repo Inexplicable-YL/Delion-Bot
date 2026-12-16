@@ -28,7 +28,7 @@ export function SitesPage({ navigate }: { navigate: Navigate }) {
             还没有保存任何平台的凭据。发布前请先在「设置 › 网站发布」添加至少一个平台。
           </p>
         )}
-        <SiteList />
+        <SiteList onOpenSettings={() => navigate({ page: 'settings', section: 'sites' })} />
       </div>
     </div>
   );
