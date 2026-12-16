@@ -24,7 +24,6 @@ import { SettingsGroup } from '../../../ui/SettingsGroup';
 import { StatusPill } from '../../../ui/StatusPill';
 import {
   edgeoneAreas,
-  edgeoneSites,
   providerNames,
   siteProviders,
   type CredentialInput,
@@ -37,12 +36,12 @@ const guides: Record<SiteProvider, string> = {
   cloudflare: 'Token 页面会预选发布所需的权限，粘贴 API Token 后自动读取 Account ID。',
   netlify: '在 Netlify 的 Personal access tokens 点 New access token 创建。',
   vercel: '在 Vercel 的 Account Tokens 页面创建 Token。',
-  edgeone: '在 Makers 控制台的 API Token 标签页创建，国际站和中国站的 Token 不能混用。',
+  edgeone: '在国际站 Makers 控制台的 API Token 标签页创建，中国站的 Token 不能用。',
+  'edgeone-china': '在中国站 Makers 控制台的 API Token 标签页创建，国际站的 Token 不能用。',
 };
 
 const accountIdPlace =
   'Account ID 在 Cloudflare 控制台 Workers & Pages 页面右侧的 Account Details 里。';
-const siteLabels = { global: '国际站', china: '中国站' } as const;
 const areaLabels = { global: '全球', overseas: '海外', mainland: '中国大陆' } as const;
 const none = 'none';
 
@@ -159,12 +158,11 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
   const name = providerNames[provider];
   const [token, setToken] = useState('');
   const [extra, setExtra] = useState('');
-  const [site, setSite] = useState<(typeof edgeoneSites)[number]>('global');
   const [area, setArea] = useState<(typeof edgeoneAreas)[number]>('global');
   const save = useCredentialMutation((input: CredentialInput) =>
     deployClient.saveCredential(input),
   );
-  const open = useMutation({ mutationFn: () => deployClient.openTokenPage({ provider, site }) });
+  const open = useMutation({ mutationFn: () => deployClient.openTokenPage(provider) });
   const lookup = useMutation({
     mutationFn: (apiToken: string) => deployClient.cloudflareAccounts(apiToken),
   });
@@ -199,7 +197,7 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
   const input = (): CredentialInput => {
     if (provider === 'cloudflare') return { provider, apiToken: token, accountId: extra };
     if (provider === 'vercel') return { provider, token, teamId: extra || undefined };
-    if (provider === 'edgeone') return { provider, token, site, area };
+    if (provider === 'edgeone' || provider === 'edgeone-china') return { provider, token, area };
     return { provider, token };
   };
   const ready = token.trim() && (provider !== 'cloudflare' || extra.trim());
@@ -220,7 +218,7 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
             type="button"
             variant="link"
           >
-            前往 {name} {provider === 'edgeone' && siteLabels[site]}创建 Token
+            前往 {name} 创建 Token
             <ArrowUpRightIcon />
           </Button>
         </DialogDescription>
@@ -302,35 +300,21 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
               />
             </Field>
           )}
-          {provider === 'edgeone' && (
-            <>
-              <div className="grid gap-2 text-ui-body">
-                <span>站点</span>
-                <SegmentedControl
-                  aria-label="EdgeOne 站点"
-                  labels={siteLabels}
-                  onChange={(next) => {
-                    setSite(next);
-                    reset();
-                  }}
-                  options={edgeoneSites}
-                  value={site}
-                />
-              </div>
-              <div className="grid gap-2 text-ui-body">
-                <span>加速区域</span>
-                <SegmentedControl
-                  aria-label="EdgeOne 加速区域"
-                  labels={areaLabels}
-                  onChange={setArea}
-                  options={edgeoneAreas}
-                  value={area}
-                />
-                <span className="text-ui-subhead text-ink-2">
-                  新建项目时使用。区域含中国大陆时，默认域名只能用临时链接访问，长期访问需要绑定已备案的自定义域名。
-                </span>
-              </div>
-            </>
+          {(provider === 'edgeone' || provider === 'edgeone-china') && (
+            <div className="grid gap-2 text-ui-body">
+              <span>加速区域</span>
+              <SegmentedControl
+                aria-label={`${name} 加速区域`}
+                labels={areaLabels}
+                onChange={setArea}
+                options={edgeoneAreas}
+                value={area}
+              />
+              <span className="text-ui-subhead text-ink-2">
+                新建项目时使用。全球包含中国大陆，海外不含中国大陆。区域含中国大陆时，自定义域名要先完成工信部备案，默认域名在大陆只能用
+                3 小时有效的预览链接访问。
+              </span>
+            </div>
           )}
           {save.error && <ErrorText>{errorMessage(save.error)}</ErrorText>}
           <DialogFooter className="mt-0">
