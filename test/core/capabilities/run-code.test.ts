@@ -6,7 +6,11 @@ import {
 } from '../../../src/core/agent/sandbox/command-output';
 import type { ExtensionToolContext, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { expect, it, vi } from 'vitest';
-import { createRunCodeTool, PENDING_IMAGE_COUNT } from '../../../src/core/capabilities/run-code';
+import {
+  createRunCodeTool,
+  PENDING_IMAGE_COUNT,
+  runCodeCatalog,
+} from '../../../src/core/capabilities/run-code';
 import { createToolDisclosure } from '../../../src/core/capabilities/tool-search';
 import { provideTestHostPorts } from '../host-mock';
 
@@ -47,6 +51,33 @@ function run(code: string, signal?: AbortSignal, timeout?: number) {
     context as ExtensionToolContext,
   );
 }
+
+it('keeps argument constraints and alternative required fields in the program catalog', () => {
+  const catalog = runCodeCatalog([
+    {
+      name: 'lookup',
+      label: 'lookup',
+      description: 'Lookup\nPass exactly one identifier.',
+      execute: vi.fn(),
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: ['integer', 'null'], minimum: 1, maximum: 42 },
+          path: { type: 'string', pattern: '^/', minLength: 2 },
+          wait: { type: 'number', exclusiveMinimum: 0, description: 'Defaults to 120 seconds.' },
+        },
+        required: ['wait'],
+        oneOf: [{ required: ['id'] }, { required: ['path'] }],
+      } as ToolDefinition['parameters'],
+    },
+  ]);
+  expect(catalog).toContain('id?:integer|null');
+  expect(catalog).toContain('minimum=1 maximum=42');
+  expect(catalog).toContain('pattern="^/"');
+  expect(catalog).toContain('wait:number [exclusiveMinimum=0 Defaults to 120 seconds.]');
+  expect(catalog).toContain('oneOf({id:unknown}|{path:unknown})');
+  expect(catalog).toContain('Pass exactly one identifier.');
+});
 
 it('only exposes available program tools without Node access', async () => {
   const result = await run(

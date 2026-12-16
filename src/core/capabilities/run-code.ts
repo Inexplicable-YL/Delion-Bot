@@ -52,32 +52,69 @@ const signatures: Record<string, string> = {
 };
 
 function argumentType(schema: unknown, depth = 0): string {
+  if (schema === false) return 'never';
   if (!schema || typeof schema !== 'object' || depth > 5) return 'unknown';
-  if ('enum' in schema && Array.isArray(schema.enum))
-    return schema.enum.map((value) => JSON.stringify(value)).join('|');
-  if ('const' in schema) return JSON.stringify(schema.const);
-  const union = 'anyOf' in schema ? schema.anyOf : 'oneOf' in schema ? schema.oneOf : undefined;
-  if (Array.isArray(union)) return union.map((value) => argumentType(value, depth + 1)).join('|');
-  if ('properties' in schema && schema.properties && typeof schema.properties === 'object') {
-    const required = 'required' in schema && Array.isArray(schema.required) ? schema.required : [];
-    return (
-      '{' +
-      Object.entries(schema.properties)
-        .map(
-          ([key, value]) =>
-            (/^[a-z_$][\w$]*$/i.test(key) ? key : JSON.stringify(key)) +
-            (required.includes(key) ? ':' : '?:') +
-            argumentType(value, depth + 1),
-        )
-        .join(',') +
-      '}'
+  const {
+    type,
+    properties,
+    required,
+    items,
+    enum: choices,
+    const: literal,
+    anyOf,
+    oneOf,
+    allOf,
+    description,
+    ...constraints
+  } = schema as Record<string, unknown>;
+  const nested = (value: unknown) => argumentType(value, depth + 1);
+  const parts: string[] = [];
+  if (Array.isArray(choices)) parts.push(choices.map((value) => JSON.stringify(value)).join('|'));
+  else if (literal !== undefined) parts.push(JSON.stringify(literal));
+  else {
+    const fields =
+      properties && typeof properties === 'object'
+        ? (properties as Record<string, unknown>)
+        : undefined;
+    const mandatory = new Set(
+      Array.isArray(required) ? required.filter((key) => typeof key === 'string') : [],
     );
+    const types = Array.isArray(type)
+      ? type
+      : [type ?? (fields || mandatory.size ? 'object' : undefined)];
+    const variants = types
+      .map((kind) => {
+        if (kind === 'object' && (fields || mandatory.size)) {
+          const keys = new Set([...Object.keys(fields ?? {}), ...mandatory]);
+          return (
+            '{' +
+            [...keys]
+              .map(
+                (key) =>
+                  (/^[a-z_$][\w$]*$/i.test(key) ? key : JSON.stringify(key)) +
+                  (mandatory.has(key) ? ':' : '?:') +
+                  nested(fields?.[key]),
+              )
+              .join(',') +
+            '}'
+          );
+        }
+        if (kind === 'array') return `Array<${nested(items)}>`;
+        return typeof kind === 'string' ? kind : '';
+      })
+      .filter(Boolean);
+    if (variants.length) parts.push(variants.join('|'));
   }
-  if (!('type' in schema)) return 'unknown';
-  if (schema.type === 'array')
-    return 'Array<' + argumentType('items' in schema ? schema.items : undefined, depth + 1) + '>';
-  if (schema.type === 'integer') return 'number';
-  return typeof schema.type === 'string' ? schema.type : 'unknown';
+  if (Array.isArray(anyOf)) parts.push(anyOf.map(nested).join('|'));
+  if (Array.isArray(oneOf)) parts.push(`oneOf(${oneOf.map(nested).join('|')})`);
+  if (Array.isArray(allOf)) parts.push(...allOf.map(nested));
+  const signature =
+    parts.length > 1 ? parts.map((part) => `(${part})`).join('&') : (parts[0] ?? 'unknown');
+  const notes = Object.entries(constraints)
+    .filter(([key]) => !['$schema', 'title', 'examples'].includes(key))
+    .map(([key, value]) => `${key}=${JSON.stringify(value)}`);
+  if (typeof description === 'string' && description) notes.push(description.trim());
+  return notes.length ? `${signature} [${notes.join(' ')}]` : signature;
 }
 
 export function runCodeCatalog(tools: ToolDefinition[]) {
@@ -86,10 +123,10 @@ export function runCodeCatalog(tools: ToolDefinition[]) {
       !directOnly.has(name) && exposure !== 'deferred' && exposure !== 'model-only',
   );
   return [
-    'Current run_code tools. Use only these bindings inside run_code, even for one call. TypeScript signatures describe JSON arguments and result.data. Success data is structured content, decoded JSON or plain text.',
+    'Current run_code tools. Use only these bindings inside run_code, even for one call. Signatures describe JSON arguments and result.data. Brackets after types describe constraints. oneOf requires exactly one match. Success data is structured content, decoded JSON or plain text.',
     ...children.map(
       ({ name, description, parameters }) =>
-        `tools[${JSON.stringify(name)}](args:${argumentType(parameters)})${Object.hasOwn(signatures, name) ? ' → ' + signatures[name] : ''} — ${description.split('\n')[0]!.slice(0, 240)}`,
+        `tools[${JSON.stringify(name)}](args:${argumentType(parameters)})${Object.hasOwn(signatures, name) ? ' → ' + signatures[name] : ''} — ${description.trim()}`,
     ),
     ...(children.some(({ name }) => name === TOOL_SEARCH_TOOL)
       ? [
