@@ -152,6 +152,25 @@ COS 请求签名（临时密钥）：
 - 官方 CLI：npm 包 [`edgeone`](https://www.npmjs.com/package/edgeone) 1.7.10（网关地址、`TokenPing`、`Area` 取值、部署轮询与临时链接逻辑；只读源码，未运行）
 - [COS 请求签名](https://cloud.tencent.com/document/product/436/7778)
 
+## 获取凭据
+
+设置 › 网站发布 的凭据弹窗里有「前往 … 创建 Token」按钮，用系统默认浏览器打开平台自己的 Token 页面。地址写死在主进程代码里；界面只传平台和 EdgeOne 站点，由主进程用 `shell.openExternal` 打开。
+
+| 平台           | 打开的页面                                                                                                      | 说明                                                                                                                                                                    |
+| -------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cloudflare     | `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=…&accountId=*&zoneId=all&name=Delion%20Bot` | 用户 Token 模板链接，预选 `workers_scripts` 编辑和 `account_settings` 读取。用户 Token 模板里对不上的权限键会被静默丢弃，只用文档列出的键，类型写 `edit` 不写 `write`。 |
+| Netlify        | `https://app.netlify.com/user/applications#personal-access-tokens`                                              | Personal access tokens，点 New access token。                                                                                                                           |
+| Vercel         | `https://vercel.com/account/tokens`                                                                             | Scope 选团队或项目的 Token 不需要 `teamId`；Full Account Token 发布到团队时才需要，Team ID 在团队 Settings › General。                                                  |
+| EdgeOne 国际站 | `https://console.tencentcloud.com/edgeone/makers`                                                               | 国际站文档没有给 API Token 标签页的直达地址，打开 Makers 控制台后切到「API Token」。                                                                                    |
+| EdgeOne 中国站 | `https://console.cloud.tencent.com/edgeone/pages?tab=api`                                                       | 中国站文档给出的 API Token 标签页地址。                                                                                                                                 |
+
+来源：
+
+- [API token template URLs](https://developers.cloudflare.com/fundamentals/api/how-to/account-owned-token-template/)
+- [Netlify：Get started with the API](https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/)
+- [Vercel：Access tokens](https://vercel.com/docs/accounts/access-tokens)、[Find your team ID](https://vercel.com/docs/accounts#find-your-team-id)
+- [EdgeOne：API Token（国际站）](https://pages.edgeone.ai/document/api-token)、[API Token（中国站）](https://cloud.tencent.com/document/product/1552/127422)
+
 ## 敏感内容扫描
 
 打包前扫描，命中时列出文件与规则名，要求用户确认后才继续；扫描结果写入站点登记的最近部署记录。命中的内容不进日志、不进工具结果。

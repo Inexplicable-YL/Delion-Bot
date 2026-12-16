@@ -104,6 +104,10 @@ export const deployContract = defineContract(
     saveCredential: { input: credentialInput, output: credentialStatus },
     removeCredential: { input: siteProvider, output: credentialStatus },
     setDefault: { input: siteProvider.nullable(), output: credentialStatus },
+    openTokenPage: {
+      input: z.object({ provider: siteProvider, site: z.enum(edgeoneSites) }),
+      output: z.void(),
+    },
   },
   { sites: z.undefined(), credentials: z.undefined() },
 );

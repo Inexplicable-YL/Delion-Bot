@@ -1,3 +1,4 @@
+import { ArrowUpRightIcon } from '@heroicons/react/24/outline';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -32,27 +33,14 @@ import {
 } from '../contract';
 import { credentialsKey, deployClient, useCredentialStatus } from './client';
 
-const guides: Record<SiteProvider, { text: string; url: string; link: string }> = {
-  cloudflare: {
-    text: '在 Cloudflare 用「Edit Cloudflare Workers」模板创建 API Token，Account ID 在 Workers 概览页右侧。',
-    url: 'https://dash.cloudflare.com/profile/api-tokens',
-    link: '前往 Cloudflare API Tokens',
-  },
-  netlify: {
-    text: '在 Netlify 的 User settings › Applications 创建 Personal access token。',
-    url: 'https://app.netlify.com/user/applications#personal-access-tokens',
-    link: '前往 Netlify',
-  },
-  vercel: {
-    text: '在 Vercel 的 Account Settings › Tokens 创建 Token。发布到团队时再填 Team ID。',
-    url: 'https://vercel.com/account/settings/tokens',
-    link: '前往 Vercel Tokens',
-  },
-  edgeone: {
-    text: '在 EdgeOne Pages 控制台创建 API Token。国际站和中国站的 Token 不能混用。',
-    url: 'https://pages.edgeone.ai/document/api-token',
-    link: '查看 EdgeOne API Token 说明',
-  },
+const guides: Record<SiteProvider, string> = {
+  cloudflare:
+    '打开的 Cloudflare 页面已选好 Workers Scripts 编辑和 Account Settings 读取权限，创建后把 API Token 粘贴回来，Account ID 会自动读取。',
+  netlify: '在 Netlify 的 Personal access tokens 点 New access token 创建，复制后粘贴回来。',
+  vercel:
+    '在 Vercel 的 Account Tokens 页面创建 Token。Scope 选团队时不用填 Team ID；选 Full Account 又要发布到团队时，再填团队 Settings › General 里的 Team ID。',
+  edgeone:
+    '在 Makers 控制台的 API Token 标签页创建。国际站和中国站的 Token 不能混用，先选好下面的站点再打开。',
 };
 
 const siteLabels = { global: '国际站', china: '中国站' } as const;
@@ -119,7 +107,7 @@ export function CredentialsPanel() {
           <SettingsGroup settingId="sites-credentials" title="平台凭据">
             {siteProviders.map((provider) => (
               <SettingRow
-                description={guides[provider].text}
+                description={guides[provider]}
                 key={provider}
                 settingId={`sites-credential-${provider}`}
                 title={
@@ -177,6 +165,7 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
   const save = useCredentialMutation((input: CredentialInput) =>
     deployClient.saveCredential(input),
   );
+  const open = useMutation({ mutationFn: () => deployClient.openTokenPage({ provider, site }) });
   const input = (): CredentialInput => {
     if (provider === 'cloudflare') return { provider, apiToken: token, accountId: extra };
     if (provider === 'vercel') return { provider, token, teamId: extra || undefined };
@@ -193,16 +182,19 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
           <DialogClose aria-label={`关闭 ${name} 配置`} disabled={save.isPending} />
         </DialogHeader>
         <DialogDescription>
-          {guides[provider].text}
-          <a
-            className="mt-1 block w-fit text-accent-ink underline-offset-4 hover:underline"
-            href={guides[provider].url}
-            rel="noreferrer"
-            target="_blank"
+          {guides[provider]}
+          <Button
+            className="mt-1 flex w-fit px-0"
+            onClick={() => open.mutate()}
+            size="sm"
+            type="button"
+            variant="link"
           >
-            {guides[provider].link} ↗
-          </a>
+            前往 {name} {provider === 'edgeone' && siteLabels[site]}创建 Token
+            <ArrowUpRightIcon />
+          </Button>
         </DialogDescription>
+        {open.error && <ErrorText>{errorMessage(open.error)}</ErrorText>}
         <form
           className="mt-4 grid gap-4"
           onSubmit={(event) => {

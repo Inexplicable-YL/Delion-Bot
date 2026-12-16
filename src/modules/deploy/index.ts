@@ -21,6 +21,7 @@ import { confirmationFields, prepareDeploy, runDeploy, siteDeployer } from './ma
 import { DeployError } from './main/errors';
 import { getSite, listSites } from './main/registry';
 import { removeSite } from './main/remove';
+import { openTokenPage } from './main/token-pages';
 
 export type { DeployedSite };
 
@@ -120,5 +121,6 @@ export const deployModule = defineModule({
     },
     removeCredential,
     setDefault: setDefaultProvider,
+    openTokenPage,
   }),
 });
