@@ -184,11 +184,11 @@ Delion Bot 用三条命令绑定自定义域名：`site_domain_options`（查已
 
 ### Cloudflare
 
-| 权限                                                | 要求   | 原因                                                                                                                                                                                                                                                                                                                   |
-| --------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 帐户 › Workers 脚本 › 编辑（Workers Scripts Write） | 必需   | 适配器调用的 `GET workers/subdomain`、`GET workers/scripts`、`GET workers/domains`、`POST assets-upload-session`、`PUT scripts/{name}`、`POST scripts/{name}/subdomain`、`DELETE scripts/{name}`，API 参考都把它列为可接受的 Token 权限。上传文件那一步用上传会话的 JWT，不看 Token 权限。只选「读取」不能上传和发布。 |
-| 帐户 › 帐户设置 › 读取（Account Settings Read）     | 可选   | 只用于 `GET /accounts` 自动读出 Account ID。Cloudflare 自己的「Edit Cloudflare Workers」模板也带这一项。**未核实**：只有 Workers 脚本权限时 `GET /accounts` 能否列出账号，文档没写；读不到时可手动填 Account ID。                                                                                                      |
-| 区域 › 区域 › 读取；区域 › Workers 路由 › 编辑      | 绑定时 | 只在绑定自定义域名时需要：`GET /zones` 查出账号里的域名，`PUT workers/domains` 把域名绑到 Worker；「区域资源」要包含这个域名。只发布到 `workers.dev` 地址时不需要。                                                                                                                                                    |
+| 权限                                                | 要求   | 原因                                                                                                                                                                                                                                                                                                                            |
+| --------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 帐户 › Workers 脚本 › 编辑（Workers Scripts Write） | 必需   | 适配器调用的 `GET workers/subdomain`、`GET workers/scripts`、`GET workers/domains`、`POST assets-upload-session`、`PUT scripts/{name}`、`POST scripts/{name}/subdomain`、`DELETE scripts/{name}`，API 参考都把它列为可接受的 Token 权限。上传文件那一步用上传会话的 JWT，不看 Token 权限。只选「读取」不能上传和发布。          |
+| 帐户 › 帐户设置 › 读取（Account Settings Read）     | 可选   | 只用于 `GET /accounts` 自动读出 Account ID。Cloudflare 自己的「Edit Cloudflare Workers」模板也带这一项。**未核实**：只有 Workers 脚本权限时 `GET /accounts` 能否列出账号，文档没写；读不到时可手动填 Account ID。                                                                                                               |
+| 区域 › 区域 › 读取；区域 › Workers 路由 › 编辑      | 绑定时 | 只在绑定自定义域名时需要：`GET /zones` 查出账号里的域名，`PUT workers/domains` 把域名绑到 Worker；「区域资源」要包含这个域名。`PUT workers/domains` 的 API 参考只列了帐户级的 Workers 脚本编辑，但 Workers 角色与权限页写明添加自定义域名还要在每个相关区域有 Workers 路由编辑，两项都要。只发布到 `workers.dev` 地址时不需要。 |
 
 - 帐户范围：策略里选「包括」，帐户选「所有帐户」或要发布到的那个帐户；选指定帐户时，Account ID 要填那个帐户的。
 - 前置条件：帐户已分配 `workers.dev` 子域名（Workers & Pages 页面的 Your subdomain），否则保存时校验失败。
@@ -283,7 +283,7 @@ Delion Bot 用三条命令绑定自定义域名：`site_domain_options`（查已
 
 - 只读接口分不出「编辑」和「读取」：Cloudflare 的 Workers 脚本和 Workers 路由只选了「读取」也能通过检查，要到发布或绑定域名时才报错。能确认的办法是对不存在的名字发一次 DELETE，这会动用户账号的写权限，目前不做。
 - 查不到的：EdgeOne 子账号策略里有没有 `teo:CreatePagesResources` 等写操作；Netlify 团队是否默认把新项目设为私有（接口没有这个字段）；Netlify 新建站点落在哪个团队，所以只在本人不是任何团队 Owner 时提示。
-- Cloudflare 的 OpenAPI 把 `PUT /accounts/{id}/workers/domains`（Workers 自定义域名）列为接受 Workers 脚本编辑，没有列 Workers 路由；这里按绑定方案先要求区域读取和 Workers 路由编辑，绑定实现定下后再核对。
+- Cloudflare 的 OpenAPI 把 `PUT /accounts/{id}/workers/domains`（Workers 自定义域名）列为接受 Workers 脚本编辑，没有列 Workers 路由；[Workers 角色与权限](https://developers.cloudflare.com/workers/authorization/workers/)写明 API Token 添加自定义域名还要「区域 › Workers 路由 › 编辑」，范围是相关区域，所以两项都检查。
 
 ## 获取凭据
 
