@@ -78,7 +78,7 @@ Agent 通过 `delion` 工具调用领域能力。传入 `command: "help"` 可查
 
 ### 2.3 skills
 
-内置 Skills（schedule、document-reading）由各模块注册，由应用写入 `~/.delion-bot/skills` 并交给 Pi。
+内置 Skills（schedule、document-reading、deploy-site）由各模块注册，由应用写入 `~/.delion-bot/skills` 并交给 Pi。
 
 设置 › 技能 按来源分三组：内置、本机、每个本地项目。**开关的粒度不一样**——全局 skill 按名称记禁用，项目里的按 `SKILL.md` 绝对路径记，因为同名的可以共存且互不牵连。
 
@@ -91,6 +91,18 @@ Agent 通过 `delion` 工具调用领域能力。传入 `command: "help"` 可查
 第三方只经 Agent Skills 与 MCP 接入（见 [ADR 0002](adr/0002-pi-private-engine.md)、[ADR 0003](adr/0003-skills-and-mcp.md)）。会话的资源加载器关闭扩展、提示模板与主题，项目里的 `.pi/extensions`、`.pi/prompts` 与主题一律不加载。
 
 应用退出在 `before-quit` 拦一次，等后台任务收尾——**不能拦在 `will-quit`**，被拦下后 Electron 不再响应后续 `app.quit()`。
+
+### 2.3.2 网站发布
+
+`site_deploy` 是 core 的工具（`core/capabilities/site-deploy.ts` 声明接口与说明，`core/agent/environment.ts` 按权限门 `siteDeploy` 挂进会话），实现由 `modules/deploy` 在 `register()` 里经 `registerSiteDeployer` 提供，做法同文档读取器。远程项目会话不提供这个工具。模块另注册 `site` 命令域（`site_list` 只读、`site_delete` 写）与 `deploy-site` Skill。
+
+- **目录校验**（`main/site-files.ts`）：工作区围栏（字面路径与 realpath 各查一次）→ lstat 真实目录 → 根 `index.html` 为常规文件 → 遍历跳过符号链接、忽略 `.git`、`node_modules`、`.DS_Store`、`.env*`，相对路径用 POSIX 分隔符 → 空站点拒绝 → 通用与平台上限。拒绝把 `.html` 文件当 `path`。只读用户文件，单页应用的回退配置在内存里生成。
+- **确认**：计划模式与审查只读拒绝；请求批准与自动批准都弹确认；完全访问直接发布，但命中疑似敏感内容时仍弹确认。确认框列出平台、新建或覆盖、文件数、总大小、忽略项与命中的路径和规则名。
+- **新建与更新**：更新必须带登记表里的 `siteId`，平台与项目名沿用登记值。新建时平台上已有同名项目但不在登记表里，直接拒绝，不覆盖。
+- **登记表**：`deployed_sites` 由模块自己的 `data/schema.ts` 建在 `delion.db`（ADR [0006](adr/0006-data-ownership.md)），只在平台返回成功后写入。资料的「网站」子项与「网站」页只读这张表，不按扩展名收集本地 HTML。
+- **凭据**：`site-deploy` 命名空间按平台保存 JSON，`site-deploy-default` 保存默认平台，都经 `safeStorage`。保存前用只读接口校验，失败不保存。Token 只在主进程的请求头里出现，不进模型上下文、会话记录和日志；工具结果只回平台名、网址和错误原文。
+- **错误**：平台错误原文透出，附 `retryable`。网络错误码、超时、Electron `net::ERR_*`（证书类除外）与 408、429、5xx 可重试。
+- **外部事实与验收**：四个平台的接口、限额与来源记在 [部署说明](deploy.md)。真机发布、更新、删除与中国大陆可达性**未验收**，单测只用离线夹具。
 
 ### 2.4 GUI
 

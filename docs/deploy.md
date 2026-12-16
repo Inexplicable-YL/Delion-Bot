@@ -12,28 +12,31 @@ Delion Bot 不提供托管、官方部署或官方 CDN。网站发布到用户�
 - 目录校验顺序：工作区围栏 → `lstat` 确认是真实目录 → 根目录 `index.html` 必须是常规文件（不跟随符号链接）→ 遍历跳过所有符号链接，忽略 `.git`、`node_modules`、`.DS_Store`、`.env*` → 相对路径一律用 POSIX 分隔符 → 空站点拒绝 → 体积与文件数上限。
 - 通用上限：总大小 200 MiB，文件数 20,000。平台上限更低时按平台上限预检。
 - 平台拒绝时，错误原文原样返回，只额外标注 HTTP 状态和是否可重试，不在客户端把错误码翻译成自造文案。
-- 判为可重试：网络层错误（`EAI_AGAIN`、`ECONNABORTED`、`ECONNREFUSED`、`ECONNRESET`、`ENETDOWN`、`ENETUNREACH`、`ENOTFOUND`、`ETIMEDOUT`、`fetch failed`、请求超时），HTTP 408、429、500、502、503、504。其余 4xx 不可重试。
-- 中国大陆用户：Cloudflare `workers.dev`、Netlify `netlify.app`、Vercel `vercel.app` 默认子域名在大陆经常无法直连。站点登记支持自定义域名，部署结果同时返回默认地址和自定义域名地址。域名解析与平台侧绑定由用户在平台控制台完成。
+- 判为可重试：网络层错误（`EAI_AGAIN`、`ECONNABORTED`、`ECONNREFUSED`、`ECONNRESET`、`ENETDOWN`、`ENETUNREACH`、`ENOTFOUND`、`ETIMEDOUT`、undici 的 `UND_ERR_CONNECT_TIMEOUT`、`UND_ERR_SOCKET`、`fetch failed`、请求超时，以及 Electron `net.fetch` 的 `net::ERR_*`，但 `CERT`、`SSL` 类证书错误除外），HTTP 408、429、500、502、503、504。其余 4xx 不可重试。
+- 中国大陆用户：Cloudflare `workers.dev`、Netlify `netlify.app`、Vercel `vercel.app` 默认子域名在大陆经常无法直连。自定义域名不在应用里填写：每次部署成功后从平台读出已绑定的域名，与默认地址一起写进登记表并返回。域名解析与平台侧绑定由用户在平台控制台完成。
+- 新建与更新由用户明确选择。更新必须带登记表里的站点 ID，平台与项目名沿用登记值。新建时平台上已有同名项目但不在登记表里，直接拒绝并提示换名，不覆盖。
+- 登记表只在平台返回成功后写入；失败、取消或超时都不写。
 
 ## Cloudflare（Workers 静态资源）
 
 定稿：用 **Workers Static Assets** 直传，不用 Pages Direct Upload。Cloudflare 对新项目推荐 Workers，两者文件上限相同。站点对应一个 Worker 脚本，`project_ref` 记脚本名。
 
-| 项目             | 内容                                                                                                                                                                                                                                                                           |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 鉴权             | API Token，`Authorization: Bearer <token>`；另需 Account ID。Token 需要 Workers Scripts 写权限。                                                                                                                                                                               |
-| 凭据校验（只读） | `GET /client/v4/accounts/{account_id}/workers/subdomain`，返回 `result.subdomain`，同时用于拼默认地址。                                                                                                                                                                        |
-| 1. 上传会话      | `POST /client/v4/accounts/{account_id}/workers/scripts/{script_name}/assets-upload-session`，请求体 `{ manifest: { "/路径": { hash, size } } }`，清单须列全部文件。返回 `result.jwt`（1 小时有效）和 `result.buckets`（待上传哈希分组）；`buckets` 为空时 `jwt` 已是完成令牌。 |
-| 2. 上传文件      | `POST /client/v4/accounts/{account_id}/workers/assets/upload?base64=true`，`multipart/form-data`，`Authorization: Bearer <上传 jwt>`。每个分组一次请求，字段名是哈希，值是文件 base64 内容，Content-Type 即访问时的类型。最后一次返回 201 和完成令牌。                         |
-| 3. 发布版本      | `PUT /client/v4/accounts/{account_id}/workers/scripts/{script_name}`，`multipart/form-data`，`metadata` 部分为 `{ assets: { jwt, config: { html_handling, not_found_handling } }, compatibility_date }`。                                                                      |
-| 4. 启用子域名    | `POST /client/v4/accounts/{account_id}/workers/scripts/{script_name}/subdomain`，`{ enabled: true }`。                                                                                                                                                                         |
-| 删除             | `DELETE /client/v4/accounts/{account_id}/workers/scripts/{script_name}`。                                                                                                                                                                                                      |
-| 列表             | `GET /client/v4/accounts/{account_id}/workers/scripts`，新建前用来检查脚本名是否已被占用，避免覆盖已有 Worker。                                                                                                                                                                |
-| 默认地址         | `https://{script_name}.{subdomain}.workers.dev`                                                                                                                                                                                                                                |
-| 文件哈希         | 32 位十六进制，文档只要求同一内容哈希一致。实现沿用文档示例：`sha256(base64 内容 + 扩展名)` 取前 32 位。                                                                                                                                                                       |
-| 限额             | 每个版本的静态资源数：Free 20,000，付费 100,000；单文件 25 MiB。                                                                                                                                                                                                               |
-| SPA              | `not_found_handling: "single-page-application"`；非 SPA 且有 `404.html` 时用 `"404-page"`，否则 `"none"`。                                                                                                                                                                     |
-| 错误             | 响应体 `{ success, errors: [{ code, message }] }`，原样透出 `errors[].message` 与 `code`。                                                                                                                                                                                     |
+| 项目             | 内容                                                                                                                                                                                                                                                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 鉴权             | API Token，`Authorization: Bearer <token>`；另需 Account ID。Token 需要 Workers Scripts 写权限。                                                                                                                                                                                             |
+| 凭据校验（只读） | `GET /client/v4/accounts/{account_id}/workers/subdomain`，返回 `result.subdomain`，同时用于拼默认地址。                                                                                                                                                                                      |
+| 1. 上传会话      | `POST /client/v4/accounts/{account_id}/workers/scripts/{script_name}/assets-upload-session`，请求体 `{ manifest: { "/路径": { hash, size } } }`，清单须列全部文件。返回 `result.jwt`（1 小时有效）和 `result.buckets`（待上传哈希分组）；`buckets` 为空时 `jwt` 已是完成令牌。               |
+| 2. 上传文件      | `POST /client/v4/accounts/{account_id}/workers/assets/upload?base64=true`，`multipart/form-data`，`Authorization: Bearer <上传 jwt>`。每个分组一次请求，字段名是哈希，值是文件 base64 内容，Content-Type 即访问时的类型。最后一次返回 201 和完成令牌。                                       |
+| 3. 发布版本      | `PUT /client/v4/accounts/{account_id}/workers/scripts/{script_name}`，`multipart/form-data`，`metadata` 部分为 `{ assets: { jwt, config: { html_handling, not_found_handling } }, compatibility_date }`。实现用 `html_handling: "auto-trailing-slash"`、`compatibility_date: "2025-09-01"`。 |
+| 4. 启用子域名    | `POST /client/v4/accounts/{account_id}/workers/scripts/{script_name}/subdomain`，`{ enabled: true }`。                                                                                                                                                                                       |
+| 删除             | `DELETE /client/v4/accounts/{account_id}/workers/scripts/{script_name}`。                                                                                                                                                                                                                    |
+| 列表             | `GET /client/v4/accounts/{account_id}/workers/scripts`，新建前用来检查脚本名是否已被占用，避免覆盖已有 Worker。                                                                                                                                                                              |
+| 自定义域名       | `GET /client/v4/accounts/{account_id}/workers/domains?service={script_name}`，取第一个 `enabled` 不为 false 的 `hostname`；这一步失败不影响部署结果。                                                                                                                                        |
+| 默认地址         | `https://{script_name}.{subdomain}.workers.dev`                                                                                                                                                                                                                                              |
+| 文件哈希         | 32 位十六进制，文档只要求同一内容哈希一致。实现沿用文档示例：`sha256(base64 内容 + 扩展名)` 取前 32 位。                                                                                                                                                                                     |
+| 限额             | 每个版本的静态资源数：Free 20,000，付费 100,000；单文件 25 MiB。                                                                                                                                                                                                                             |
+| SPA              | `not_found_handling: "single-page-application"`；非 SPA 且有 `404.html` 时用 `"404-page"`，否则 `"none"`。                                                                                                                                                                                   |
+| 错误             | 响应体 `{ success, errors: [{ code, message }] }`，原样透出 `errors[].message` 与 `code`。                                                                                                                                                                                                   |
 
 待真机核实：
 
@@ -48,6 +51,7 @@ Delion Bot 不提供托管、官方部署或官方 CDN。网站发布到用户�
 - [Get a Workers Subdomain](https://developers.cloudflare.com/api/resources/workers/subresources/subdomains/methods/get/)
 - [Update Worker Script Subdomain](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/subdomain/methods/create/)
 - [Delete Worker](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/methods/delete/)
+- [List Domains（Worker 自定义域名）](https://developers.cloudflare.com/api/resources/workers/subresources/domains/methods/list/)
 - [Scripts（List Worker Scripts，脚本名字段为 `id`）](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/)
 - [Pages 限额（对照）](https://developers.cloudflare.com/pages/platform/limits/)
 
@@ -57,13 +61,14 @@ Delion Bot 不提供托管、官方部署或官方 CDN。网站发布到用户�
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 鉴权             | Personal Access Token，`Authorization: Bearer <token>`；请求带 `User-Agent`。基址 `https://api.netlify.com/api/v1/`。                                                                                                                            |
 | 凭据校验（只读） | `GET /api/v1/user`                                                                                                                                                                                                                               |
-| 建站             | `POST /api/v1/sites`，请求体 `{ name, custom_domain? }`；`project_ref` 记站点 `id`。                                                                                                                                                             |
+| 建站             | `POST /api/v1/sites`，请求体 `{ name }`；`project_ref` 记站点 `id`。`netlify.app` 子域名全平台唯一，名称已被占用时平台拒绝，错误原文透出。                                                                                                       |
 | 部署（摘要直传） | `POST /api/v1/sites/{site_id}/deploys`，请求体 `{ files: { "/路径": sha1 }, async: true }`。返回 `id` 与 `required`（平台还没有的 sha1）。                                                                                                       |
 | 补传文件         | 每个缺失的 sha1 选一个路径：`PUT /api/v1/deploys/{deploy_id}/files/{路径}`，`Content-Type: application/octet-stream`。路径逐段转义，不能含 `#`、`?`。上传可安全重试。                                                                            |
 | 等待完成         | 超过 30 秒的请求会被平台中断，所以用 `async: true`，轮询 `GET /api/v1/deploys/{deploy_id}`。`state` 依次为 `preparing` → `prepared` / `uploading` / `uploaded` → `ready`；`ready` 即上线，`error` 为失败。`prepared` 之后才有完整的 `required`。 |
 | 删除             | `DELETE /api/v1/sites/{site_id}`                                                                                                                                                                                                                 |
+| 自定义域名       | 站点的 `custom_domain`。                                                                                                                                                                                                                         |
 | 默认地址         | 站点的 `ssl_url`（`https://{name}.netlify.app`）                                                                                                                                                                                                 |
-| 限速             | 通用 500 次/分钟；部署 **3 次/分钟、100 次/天**。响应头 `X-RateLimit-Limit`、`X-RateLimit-Remaining`、`X-RateLimit-Reset`。客户端在本机按站点之外的全局计数先行拦截第 4 次/分钟的部署，并返回可重试。                                            |
+| 限速             | 通用 500 次/分钟；部署 **3 次/分钟、100 次/天**。响应头 `X-RateLimit-Limit`、`X-RateLimit-Remaining`、`X-RateLimit-Reset`。客户端在本机按全部站点合计，先行拦截每分钟第 4 次、每天第 101 次部署，返回可重试。计数只在内存里，重启应用后清零。    |
 | 限额             | zip 部署上限 25,000 个文件；摘要部署按同一数字预检。                                                                                                                                                                                             |
 | SPA              | 目录里没有 `_redirects` 时，在部署清单里追加生成的 `_redirects`（`/* /index.html 200`），不改用户源文件。                                                                                                                                        |
 | 错误             | 响应体为 JSON 时透出 `message`/`error`，否则透出原始文本。                                                                                                                                                                                       |
@@ -84,7 +89,9 @@ Delion Bot 不提供托管、官方部署或官方 CDN。网站发布到用户�
 | 创建部署         | `POST /v13/deployments`，请求体 `{ name, project?, files: [{ file, sha, size }], target: "production", projectSettings: { framework: null, buildCommand: null, outputDirectory: null, installCommand: null, devCommand: null } }`。首次部署必须带 `projectSettings`。同名项目由平台复用，原地更新时再传 `project`。`project_ref` 记返回的 `projectId`。 |
 | 等待完成         | 轮询 `GET /v13/deployments/{id}`，`readyState` 取值 `BLOCKED`、`BUILDING`、`CANCELED`、`ERROR`、`INITIALIZING`、`QUEUED`、`READY`。`READY` 为成功，`ERROR`/`CANCELED` 为失败，失败原因看 `errorCode`、`errorMessage`。                                                                                                                                  |
 | 删除             | `DELETE /v9/projects/{idOrName}`，成功 204。                                                                                                                                                                                                                                                                                                            |
-| 默认地址         | 部署的 `alias[0]`（生产别名）；没有别名时用 `https://{url}`。                                                                                                                                                                                                                                                                                           |
+| 查重             | 新建前 `GET /v9/projects/{name}`，404 表示名称可用。                                                                                                                                                                                                                                                                                                    |
+| 默认地址         | 部署 `alias` 里第一个以 `.vercel.app` 结尾的别名；没有时用 `https://{url}`。                                                                                                                                                                                                                                                                            |
+| 自定义域名       | `alias` 里第一个不以 `.vercel.app` 结尾的别名。**待真机核实**：文档没写自定义域名一定出现在部署的 `alias` 里。                                                                                                                                                                                                                                          |
 | 限速             | Hobby：每天 100 次、每小时 100 次、5 分钟内 60 次；Pro：每天 6,000 次、每小时 450 次。429 响应带 `Retry-After` 与 `X-RateLimit-*`。                                                                                                                                                                                                                     |
 | 限额             | 每次部署源文件 15,000 个；静态文件上传总量 Hobby 100 MB、Pro 1 GB。按 15,000 个文件硬性预检；总量超过 100 MB 时只在确认信息里提示（Pro 账号可能允许）。                                                                                                                                                                                                 |
 | 条款             | Hobby 方案仅限个人或非商业用途（服务条款第 4 节原文："You shall only use the Services under a Hobby plan for your personal or non-commercial use."）。确认信息里提示。                                                                                                                                                                                  |
@@ -133,7 +140,7 @@ COS 请求签名（临时密钥）：
 6. `Signature = HMAC-SHA1(SignKey, StringToSign)` 的十六进制。
 7. `Authorization = q-sign-algorithm=sha1&q-ak=...&q-sign-time=KeyTime&q-key-time=KeyTime&q-header-list=...&q-url-param-list=...&q-signature=...`。
 
-中国大陆可达性是 EdgeOne 适配器的验收项：`global` 区域的默认域名需临时令牌访问；长期访问请绑定已备案的自定义域名。
+中国大陆可达性是 EdgeOne 适配器的验收项：中国站上区域含中国大陆（`global` 或 `mainland`）的项目，默认域名只能用临时链接访问；长期访问请绑定已备案的自定义域名。
 
 来源：
 
@@ -162,3 +169,18 @@ COS 请求签名（临时密钥）：
 | EdgeOne    | 未验收   | 未验收   | 未验收 | 未验收           | 未验收             |
 
 失败路径（Token 失效、超限额、站点名冲突、超时）各平台都需记录错误原文与「可重试」标注是否正确。
+
+### 手动验收步骤
+
+用自己的平台账号在打包好的应用里逐个平台执行，结果填进上表。Token 只在 设置 › 网站发布 里填写，不要贴进对话。
+
+1. **凭据**：在 设置 › 网站发布 添加该平台凭据。故意填一个错的 Token，确认提示平台原文且没有保存；再填正确的，确认显示「已保存」。第一个保存的平台自动成为默认平台。
+2. **准备站点**：在工作区建 `site-check/`，放 `index.html`、一张图片、一个子目录页面 `about/index.html`，再放一个 `.env` 和一个指向工作区外文件的符号链接。
+3. **首次发布**：在对话里让 Delion 发布 `site-check`。确认它先说明网站会公开、问新建还是更新；审批卡显示平台、新建、文件数、总大小、已忽略 `.env`、跳过的符号链接。批准后打开返回的网址，三个页面都能访问，`.env` 和链接文件访问不到。「网站」页面和 资料 › 网站 出现这条记录。
+4. **原地更新**：改 `index.html` 的文字，在「网站」页面点「更新」，确认弹窗写着覆盖已登记站点；发布后同一网址显示新内容，列表仍只有一条。
+5. **名称冲突**：用平台控制台建一个同名项目（Netlify 用别人已占用的子域名），再让 Delion 新建同名站点，确认被拒绝且平台上的项目没被覆盖。
+6. **敏感内容**：在页面里放一段明显伪造的、形如 GitHub Token 的字符串，确认完全访问模式下也会弹出「含疑似敏感内容」的审批，工具结果和日志里没有该字符串。
+7. **超时与断网**：发布过程中断开网络，确认结果标为可重试、登记表没有新记录；恢复网络后重试成功。
+8. **超限额**：Netlify 一分钟内连续发布 4 次，确认第 4 次被本机限流并标为可重试。
+9. **删除**：在「网站」页面删除站点，确认平台上的项目被删掉、列表移除；再试一次平台删除失败的情况（先把 Token 撤销），确认可以选择「仅从列表移除」。
+10. **中国大陆可达性**：在大陆网络下分别打开默认地址和已绑定的自定义域名，记录能否直连；EdgeOne 中国站区域含中国大陆时，确认返回了临时链接且能打开。
