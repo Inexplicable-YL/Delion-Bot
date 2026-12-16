@@ -57,6 +57,27 @@ func TestListMarksOnlyIncompleteListings(t *testing.T) {
 	}
 }
 
+func TestListPagesWithNextOffset(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("f-%d", i)), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := context.Background()
+	first := Run(ctx, dir, Request{Action: "ls", Path: ".", Limit: 2})
+	if !first.Limited || first.NextOffset != 2 || len(first.Entries) != 2 || first.Entries[0] != "f-0" {
+		t.Fatalf("first page: %+v", first)
+	}
+	rest := Run(ctx, dir, Request{Action: "ls", Path: ".", Limit: 2, Offset: 2})
+	if rest.Limited || rest.NextOffset != 0 || len(rest.Entries) != 1 || rest.Entries[0] != "f-2" {
+		t.Fatalf("last page: %+v", rest)
+	}
+}
+
 func TestExcludedPathsApplyBeforeListingAndSearching(t *testing.T) {
 	directory := t.TempDir()
 	for _, name := range []string{"public", "private", "private-backup"} {

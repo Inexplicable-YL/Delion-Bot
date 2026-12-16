@@ -1085,7 +1085,7 @@ it.each(['auto-approval', 'approval'] as const)(
 );
 
 describe('受限普通对话', () => {
-  it.skipIf(!canUseSandbox)('grep 与 find 用 next.offset 继续读取余下的匹配', async () => {
+  it.skipIf(!canUseSandbox)('grep、find 与 ls 用 next.offset 继续读取余下的结果', async () => {
     database();
     const id = insertSession(null);
     writePermissionMode(id, 'auto-approval');
@@ -1098,17 +1098,27 @@ describe('受限普通对话', () => {
       tools
         .find((tool) => tool.name === name)!
         .execute('call', params, undefined, undefined, {} as never);
-    const page = async (params: object) =>
+    const page = async (name: string, params: object) =>
       JSON.parse(
-        ((await call('grep', params)) as { content: { text: string }[] }).content[0]!.text,
-      ) as { matches: unknown[]; limited: boolean; next?: { offset: number } };
-    const first = await page({ path: dir, pattern: 'needle', limit: 2 });
+        ((await call(name, params)) as { content: { text: string }[] }).content[0]!.text,
+      ) as { matches?: unknown[]; entries?: string[]; limited: boolean; next?: { offset: number } };
+    const first = await page('grep', { path: dir, pattern: 'needle', limit: 2 });
     expect(first).toMatchObject({ limited: true, next: { offset: 2 } });
     expect(first.matches).toHaveLength(2);
-    const rest = await page({ path: dir, pattern: 'needle', limit: 2, offset: first.next!.offset });
+    const rest = await page('grep', {
+      path: dir,
+      pattern: 'needle',
+      limit: 2,
+      offset: first.next!.offset,
+    });
     expect(rest.limited).toBe(false);
     expect(rest.next).toBeUndefined();
     expect(rest.matches).toHaveLength(1);
+    const listed = await page('ls', { path: dir, limit: 1 });
+    expect(listed).toMatchObject({ entries: ['a.txt'], limited: true, next: { offset: 1 } });
+    const second = await page('ls', { path: dir, offset: listed.next!.offset });
+    expect(second).toMatchObject({ entries: ['b.txt'], limited: false });
+    expect(second.next).toBeUndefined();
   });
 
   it.skipIf(!canUseSandbox).each(['plan', 'full'] as const)(

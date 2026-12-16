@@ -518,8 +518,10 @@ const textResult = (text: string, isError = false) => ({
   ...(isError ? { isError: true } : {}),
 });
 
-function listResult({ entries = [], limited = false }: ScopedFileResponse) {
-  return textResult(JSON.stringify({ entries, limited }));
+function listResult({ entries = [], limited = false, nextOffset }: ScopedFileResponse) {
+  return textResult(
+    JSON.stringify({ entries, limited, ...(nextOffset && { next: { offset: nextOffset } }) }),
+  );
 }
 
 function readPageResult(result: ScopedFileResponse) {
@@ -801,7 +803,6 @@ export function scopedFileTools(
           {
             action,
             pattern: params.pattern,
-            ...(action === 'ls' && { limit: pi.DEFAULT_MAX_BYTES }),
             ...(params.limit !== undefined && { limit: params.limit }),
             ...(params.offset !== undefined && { offset: params.offset }),
           },
@@ -979,6 +980,7 @@ export function scopedFileTools(
   const path = { type: 'string' };
   const string = { type: 'string' };
   const limit = { type: 'integer', minimum: 1, maximum: 200 };
+  const listLimit = { type: 'integer', minimum: 1, maximum: 1000 };
   const offset = { type: 'integer', minimum: 0 };
   const parameters = (properties: Record<string, object>, required: string[]) =>
     ({ type: 'object', properties, required }) as unknown as ToolDefinition['parameters'];
@@ -986,8 +988,8 @@ export function scopedFileTools(
     read,
     createTool(
       'ls',
-      'List up to 1,000 directory entries. If limited is true, the listing is incomplete. Local sessions also accept absolute local paths.',
-      parameters({ path }, []),
+      'List directory entries sorted by name, up to 1,000 per call. Local sessions also accept absolute local paths. When the result carries next, call again with that offset to read on.',
+      parameters({ path, limit: listLimit, offset }, []),
     ),
     createTool(
       'find',

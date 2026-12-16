@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 )
 
@@ -171,25 +172,29 @@ func execute(ctx context.Context, root *os.Root, input Request) Response {
 			return Response{Error: "Unable to list the directory."}
 		}
 		defer file.Close()
-		const limit = 1000
-		var entries []string
-		for {
-			names, err := file.Readdirnames(limit + 1 - len(entries))
-			if err != nil && !errors.Is(err, io.EOF) {
-				return Response{Error: "Unable to list the directory."}
-			}
-			for _, name := range names {
-				if !internalName(name) && !excludedPath(path.Join(input.Path, name), input.ExcludedPaths) && !(dir.Name() == "/" && systemDirectoryName(name)) {
-					entries = append(entries, name)
-				}
-			}
-			if len(entries) > limit {
-				return Response{Entries: entries[:limit], Limited: true}
-			}
-			if errors.Is(err, io.EOF) {
-				return Response{Entries: entries}
+		names, err := file.Readdirnames(-1)
+		if err != nil && !errors.Is(err, io.EOF) {
+			return Response{Error: "Unable to list the directory."}
+		}
+		entries := make([]string, 0, len(names))
+		for _, name := range names {
+			if !internalName(name) && !excludedPath(path.Join(input.Path, name), input.ExcludedPaths) && !(dir.Name() == "/" && systemDirectoryName(name)) {
+				entries = append(entries, name)
 			}
 		}
+		sort.Strings(entries)
+		limit := 1000
+		if input.Limit > 0 && int(input.Limit) < limit {
+			limit = int(input.Limit)
+		}
+		if input.Offset >= len(entries) {
+			return Response{Entries: []string{}}
+		}
+		entries = entries[input.Offset:]
+		if len(entries) > limit {
+			return Response{Entries: entries[:limit], Limited: true, NextOffset: int64(input.Offset + limit)}
+		}
+		return Response{Entries: entries}
 	case "mkdir":
 		created, err := openDirectory(dir, name, true)
 		if err != nil {

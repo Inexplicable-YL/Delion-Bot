@@ -31,10 +31,14 @@
   },
   {
     "name": "ls",
-    "description": "List up to 1,000 directory entries. If limited is true, the listing is incomplete. Local sessions also accept absolute local paths.",
+    "description": "List directory entries sorted by name, up to 1,000 per call. Local sessions also accept absolute local paths. When the result carries next, call again with that offset to read on.",
     "parameters": {
       "type": "object",
-      "properties": { "path": { "type": "string" } },
+      "properties": {
+        "path": { "type": "string" },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "offset": { "type": "integer", "minimum": 0 }
+      },
       "required": []
     }
   },
