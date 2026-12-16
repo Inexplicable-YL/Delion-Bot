@@ -1,6 +1,7 @@
 import type { Agent } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type { resizeImage } from '@earendil-works/pi-coding-agent';
+import { ReplyLoopGuard, replyLoopMessage } from './reply-loop-guard';
 import { requestMedia } from './request-media';
 
 function repeatingReply(tail: string) {
@@ -73,6 +74,7 @@ export function guardStream(
         );
         let first = true;
         const tails = { text_delta: '', thinking_delta: '' };
+        const loopGuard = new ReplyLoopGuard();
         let retry = false;
         for await (const event of source) {
           if (signal.aborted) return;
@@ -102,6 +104,8 @@ export function guardStream(
             tails[event.type] = (tails[event.type] + event.delta).slice(-4096);
             if (repeatingReply(tails[event.type]))
               return fail('Model stopped after repeated output');
+            const trip = loopGuard.feed(event);
+            if (trip) return fail(replyLoopMessage(trip));
           }
           output.push(event);
           if (event.type === 'done' || event.type === 'error') return;

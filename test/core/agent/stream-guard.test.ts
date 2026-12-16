@@ -6,6 +6,7 @@ import {
   type Model,
 } from '@earendil-works/pi-ai';
 import { isRetryableAssistantError } from '@earendil-works/pi-ai/utils/retry';
+import { ReplyLoopGuard } from '../../../src/core/agent/reply-loop-guard';
 import { guardStream } from '../../../src/core/agent/stream-guard';
 import { requestMedia } from '../../../src/core/agent/request-media';
 
@@ -92,6 +93,45 @@ it.each(['cancel', 'idle'])('preserves streamed text and usage on %s', async (re
     usage: { input: 32 },
     stopReason: reason === 'cancel' ? 'aborted' : 'error',
   });
+});
+
+it('stops a reply that says the same line again in another case', async () => {
+  const run = guardStream(() => {
+    const stream = createAssistantMessageEventStream();
+    stream.push({ type: 'start', partial });
+    for (let index = 0; index < 300; index++) {
+      let bits = 0;
+      for (let value = index; value; value >>>= 1) bits += value & 1;
+      stream.push({
+        type: 'text_delta',
+        partial,
+        contentIndex: 0,
+        delta: `${['Let me write it.', 'let me write it.', 'LET ME WRITE IT.'][bits % 3]} `,
+      });
+    }
+    return stream;
+  }, vi.fn());
+  const result = await (await run(model, context)).result();
+  expect(result.stopReason).toBe('error');
+  expect(result.errorMessage).toMatch(/stuck in a loop/);
+});
+
+it('stops a reasoning channel that repeats a few words without a break', () => {
+  const guard = new ReplyLoopGuard();
+  const delta = (text: string) =>
+    ({ type: 'thinking_delta', contentIndex: 0, delta: text, partial }) as const;
+  expect(guard.feed(delta('mcp '.repeat(3200)))).toMatchObject({
+    kind: 'runOn',
+    reasoning: true,
+  });
+});
+
+it('keeps a long reply whose lines all differ', () => {
+  const guard = new ReplyLoopGuard();
+  const delta = (text: string) =>
+    ({ type: 'text_delta', contentIndex: 0, delta: text, partial }) as const;
+  for (let index = 0; index < 300; index++)
+    expect(guard.feed(delta(`Answer ${index} covers another point. `))).toBeUndefined();
 });
 
 it.each([300000, 3600000])(
