@@ -8,6 +8,7 @@ import type {
   McpServerPatch,
   McpServerView,
 } from '../protocol/capabilities';
+import { mcpOAuth } from './mcp-oauth';
 import { hostPorts } from '../ports';
 
 interface DynamicToolDefinition {
@@ -105,6 +106,7 @@ export type ManagedMcpServerConfig = McpServerConfig & { approvalId?: string };
 
 interface ManagedServer {
   config: ManagedMcpServerConfig;
+  oauth?: ReturnType<typeof mcpOAuth>;
   client: InstanceType<McpSdk['McpClient']> | null;
   status: McpServerView['status'];
   toolCount: number | null;
@@ -149,9 +151,16 @@ function scrubbedEnvironment(configured: Record<string, string>): Record<string,
   return { ...environment, ...configured };
 }
 
-function createTransport(sdk: McpSdk, config: McpServerConfig): McpTransport {
+async function createTransport(
+  sdk: McpSdk,
+  { config, oauth }: ManagedServer,
+): Promise<McpTransport> {
   if (config.transport === 'http')
-    return new sdk.StreamableHttpTransport({ url: config.url, headers: { ...config.headers } });
+    return new sdk.StreamableHttpTransport({
+      url: config.url,
+      headers: { ...config.headers },
+      authProvider: await oauth?.provider(),
+    });
   return new sdk.StdioTransport({
     command: config.command,
     args: config.args,
@@ -162,8 +171,10 @@ function createTransport(sdk: McpSdk, config: McpServerConfig): McpTransport {
 
 function connectError(sdk: McpSdk, error: unknown): string {
   if (error instanceof sdk.McpTimeoutError) return `连接超时（${CONNECT_TIMEOUT_MS / 1000}s）`;
+  if (error instanceof Error && error.name === 'McpOAuthAuthorizationRequiredError')
+    return '需要授权，请点击重连，在浏览器中登录。';
   if (error instanceof sdk.McpAuthRequiredError)
-    return '服务器要求授权（HTTP 401），Delion Bot 暂不支持 OAuth 登录；如服务支持访问令牌，可在请求头中填写 Authorization';
+    return '服务器要求授权（HTTP 401），请检查请求头。';
   if (error instanceof TypeError && error.cause instanceof Error)
     return `${error.message}（${error.cause.message}）`;
   return errorMessage(error);
@@ -177,7 +188,8 @@ export function provideManagedMcp(configs: () => Promise<ManagedMcpServerConfig[
 
 async function syncFromConfigs(): Promise<Set<string>> {
   const managed = await managedConfigs();
-  const configs = [...readMcpConfigs(), ...managed];
+  const custom = readMcpConfigs();
+  const configs = [...custom, ...managed];
   for (const [id, entry] of servers)
     if (!configs.some((config) => config.id === id)) {
       void closeConnection(entry);
@@ -196,6 +208,14 @@ async function syncFromConfigs(): Promise<Set<string>> {
         tools: [],
         connecting: null,
       });
+    const entry = servers.get(config.id)!;
+    if (
+      custom.includes(config) &&
+      config.transport === 'http' &&
+      !Object.keys(config.headers).some((key) => key.toLowerCase() === 'authorization')
+    ) {
+      if (entry.oauth?.serverUrl !== config.url) entry.oauth = mcpOAuth(config.id, config.url);
+    } else delete entry.oauth;
   }
   return new Set(managed.map((config) => config.id));
 }
@@ -263,15 +283,17 @@ async function withTimeout<T>(
   }
 }
 
-function connectServer(entry: ManagedServer): Promise<void> {
+function connectServer(entry: ManagedServer, open?: (url: string) => Promise<void>): Promise<void> {
   if (entry.connecting) return entry.connecting;
   entry.connecting = (async () => {
     await closeConnection(entry);
     entry.status = 'connecting';
     const sdk = await loadMcpSdk();
     const client = new sdk.McpClient(CLIENT_INFO);
-    const transport = createTransport(sdk, entry.config);
+    let transport: McpTransport | undefined;
     try {
+      if (open) await entry.oauth?.signIn(open);
+      transport = await createTransport(sdk, entry);
       await withTimeout(
         client.connect(transport),
         CONNECT_TIMEOUT_MS,
@@ -299,7 +321,7 @@ function connectServer(entry: ManagedServer): Promise<void> {
       dropAdoptedTools(entry);
       entry.toolCount = null;
       entry.status = 'error';
-      entry.error = `${connectError(sdk, error)}${stderrTail(sdk, transport)}`;
+      entry.error = `${connectError(sdk, error)}${transport ? stderrTail(sdk, transport) : ''}`;
     } finally {
       entry.connecting = null;
     }
@@ -336,7 +358,7 @@ export async function mcpToolDefinitions(managedOnly = false): Promise<DynamicTo
           (entry) =>
             entry.status !== 'connected' && (!managedOnly || entry.config.transport === 'http'),
         )
-        .map(connectServer),
+        .map((entry) => connectServer(entry)),
     );
   } catch {
     return [];
@@ -559,7 +581,14 @@ export async function updateMcpServer(id: string, patch: McpServerPatch): Promis
   const next = mcpConfigSchema.parse({ ...previous, ...patch, transport: previous.transport });
   const configChanged =
     JSON.stringify({ ...next, enabled: previous.enabled }) !== JSON.stringify(previous);
+  if (
+    previous.transport === 'http' &&
+    next.transport === 'http' &&
+    (previous.url !== next.url || JSON.stringify(previous.headers) !== JSON.stringify(next.headers))
+  )
+    hostPorts().secrets.remove('mcp-oauth-' + id);
   configs[index] = next;
+  if (patch.headers) delete servers.get(id)?.oauth;
   saveMcpServers(configs);
   await syncFromConfigs();
   const entry = findServer(id);
@@ -574,15 +603,19 @@ export async function updateMcpServer(id: string, patch: McpServerPatch): Promis
 export async function removeMcpServer(id: string): Promise<McpServerView[]> {
   const configs = readMcpConfigs();
   if (!configs.some((config) => config.id === id)) throw new Error('MCP 服务器不存在');
+  hostPorts().secrets.remove('mcp-oauth-' + id);
   saveMcpServers(configs.filter((config) => config.id !== id));
   await syncFromConfigs();
   return listMcpServers();
 }
 
-export async function refreshMcpServer(id: string): Promise<McpServerView[]> {
+export async function refreshMcpServer(
+  id: string,
+  open?: (url: string) => Promise<void>,
+): Promise<McpServerView[]> {
   await syncFromConfigs();
   const entry = findServer(id);
   if (!entry.config.enabled) return listMcpServers();
-  await connectServer(entry);
+  await connectServer(entry, open);
   return listMcpServers();
 }

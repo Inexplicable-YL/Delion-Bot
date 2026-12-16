@@ -241,6 +241,37 @@ describe('MCP 配置管理与持久化', () => {
 
 describe('Streamable HTTP', () => {
   const server = createServer((request, response) => {
+    const issuer = new URL(url).origin;
+    if (request.url?.startsWith('/.well-known/oauth-protected-resource')) {
+      response
+        .writeHead(200, { 'content-type': 'application/json' })
+        .end(JSON.stringify({ resource: url, authorization_servers: [issuer] }));
+      return;
+    }
+    if (request.url?.startsWith('/.well-known/oauth-authorization-server')) {
+      response.writeHead(200, { 'content-type': 'application/json' }).end(
+        JSON.stringify({
+          issuer,
+          authorization_endpoint: issuer + '/authorize',
+          token_endpoint: issuer + '/token',
+          registration_endpoint: issuer + '/register',
+          response_types_supported: ['code'],
+          code_challenge_methods_supported: ['S256'],
+        }),
+      );
+      return;
+    }
+    if (request.url === '/register' || request.url === '/token') {
+      const register = request.url === '/register';
+      response
+        .writeHead(register ? 201 : 200, { 'content-type': 'application/json' })
+        .end(
+          JSON.stringify(
+            register ? { client_id: 'client' } : { access_token: 't', token_type: 'Bearer' },
+          ),
+        );
+      return;
+    }
     if (request.headers.authorization !== 'Bearer t') {
       response.writeHead(401, { 'www-authenticate': 'Bearer' }).end();
       return;
@@ -291,6 +322,24 @@ describe('Streamable HTTP', () => {
     server.close();
   });
 
+  it('uses interactive OAuth only on reconnect and clears stored credentials on removal', async () => {
+    const [server] = await addMcpServer({ name: 'oauth', transport: 'http', url, headers: {} });
+    expect(server?.status).toBe('error');
+    const id = server!.id;
+    const [connected] = await refreshMcpServer(id, async (link) => {
+      const params = new URL(link).searchParams;
+      expect(params.get('code_challenge_method')).toBe('S256');
+      const callback = new URL(params.get('redirect_uri')!);
+      callback.searchParams.set('state', params.get('state')!);
+      callback.searchParams.set('code', 'local-code');
+      await fetch(callback);
+    });
+    expect(connected).toMatchObject({ status: 'connected', error: null });
+    expect((await refreshMcpServer(id))[0]?.status).toBe('connected');
+    expect(hostPorts().secrets.read('mcp-oauth-' + id)).toBeTruthy();
+    await removeMcpServer(id);
+    expect(hostPorts().secrets.read('mcp-oauth-' + id)).toBeNull();
+  });
   it('带请求头连接、发现并调用工具；请求头只存在加密文件里', async () => {
     const [view] = await addMcpServer({
       name: 'remote',
