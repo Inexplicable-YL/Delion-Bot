@@ -158,6 +158,26 @@ COS 请求签名（临时密钥）：
 - 官方 CLI：npm 包 [`edgeone`](https://www.npmjs.com/package/edgeone) 1.7.10（网关地址、`TokenPing`、`Area` 取值、部署轮询与临时链接逻辑；只读源码，未运行）
 - [COS 请求签名](https://cloud.tencent.com/document/product/436/7778)
 
+## 自定义域名
+
+Delion Bot 用三条命令绑定自定义域名：`site_domain_options`（查已绑定的域名和账号里能用的域名）、`site_domain_bind`（绑定，先弹确认卡）、`site_domain_status`（用户加好记录后再查一次）。「网站」页每行的「自定义域名」按钮做同样的事。用户没说用哪个域名时，先查，再让用户选。应用不改别的平台上的 DNS，只把要加的记录原样告诉用户。
+
+| 平台       | 能查到的域名                                                          | 绑定接口                                                                 | 解析                                                                                                                                                              |
+| ---------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cloudflare | `GET /zones?account.id=`（要「区域 › 区域 › 读取」）                  | `PUT /accounts/{id}/workers/domains`（要「区域 › Workers 路由 › 编辑」） | 只能绑本账号里已生效的域名，记录和证书由 Cloudflare 自动添加；主机名上已有 CNAME 时拒绝。                                                                         |
+| Netlify    | `GET /dns_zones`（Netlify DNS 里的域名）                              | `PATCH /sites/{id}` 的 `custom_domain` 或 `domain_aliases`               | 域名在 Netlify DNS 时 `PUT /sites/{id}/dns` 自动加记录；否则子域名加 CNAME 指向 `<name>.netlify.app`，根域名加 A `75.2.60.5`。                                    |
+| Vercel     | `GET /v5/domains`（`serviceType` 为 `zeit.world` 表示 DNS 在 Vercel） | `POST /v10/projects/{id}/domains`，409 时取已有的                        | DNS 在 Vercel 时自动配置；否则按 `GET /v6/domains/{d}/config` 的 `recommendedCNAME`、`recommendedIPv4` 给记录，域名在别的账号用过时先加 `verification` 里的 TXT。 |
+| EdgeOne    | 查不到，Pages Token 没有列域名的接口                                  | `CreatePagesZoneCustomDomain`，再 `DescribePagesZoneCustomDomains`       | 按返回的 `Cname` 和 `OwnershipVerification` 给 CNAME 和 TXT；`Status` 为 `Pass` 才算通过。区域含中国大陆时域名要先完成工信部备案。                                |
+
+平台说绑定好以后，应用用未登录的方式打开一次 `https://<域名>/`：打得开才记为已生效并存进本机登记，之后复制和打开链接用这个域名；打不开就记为等待解析，用户加好记录后再查。删除网站时，用户手动加过的 DNS 记录不会自动删除，删除结果里会提醒。删除 Vercel 项目时域名一起移除；Cloudflare 和 Netlify 删除后域名绑定会怎样，文档没写，**未核实**。
+
+来源：
+
+- [Cloudflare Workers 自定义域名 API](https://developers.cloudflare.com/api/resources/workers/subresources/domains/)
+- [Netlify 外部 DNS 配置](https://docs.netlify.com/manage/domains/configure-domains/configure-external-dns/)
+- [Vercel 添加域名](https://vercel.com/docs/domains/working-with-domains/add-a-domain)
+- EdgeOne Makers：npm 包 `edgeone-makers-sdk` 0.5.4 的域名接口（只读源码）
+
 ## 需要的权限与配置步骤
 
 设置 › 网站发布 的每个凭据弹窗都列出「需要的权限」、编号的「配置步骤」（三步以内）和「谁能打开网站」，文字在 `src/modules/deploy/view/guides.ts`；EdgeOne 的访问规则跟着所选加速区域显示在区域选择下面。平台改了界面或权限名，这里和 `guides.ts` 一起改。下表的「必需」按适配器实际调用的接口核对；标「未核实」的是文档没写清、要真机确认的。
@@ -168,7 +188,7 @@ COS 请求签名（临时密钥）：
 | --------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 帐户 › Workers 脚本 › 编辑（Workers Scripts Write） | 必需   | 适配器调用的 `GET workers/subdomain`、`GET workers/scripts`、`GET workers/domains`、`POST assets-upload-session`、`PUT scripts/{name}`、`POST scripts/{name}/subdomain`、`DELETE scripts/{name}`，API 参考都把它列为可接受的 Token 权限。上传文件那一步用上传会话的 JWT，不看 Token 权限。只选「读取」不能上传和发布。 |
 | 帐户 › 帐户设置 › 读取（Account Settings Read）     | 可选   | 只用于 `GET /accounts` 自动读出 Account ID。Cloudflare 自己的「Edit Cloudflare Workers」模板也带这一项。**未核实**：只有 Workers 脚本权限时 `GET /accounts` 能否列出账号，文档没写；读不到时可手动填 Account ID。                                                                                                      |
-| 区域（Zone）权限                                    | 不需要 | 只发布到 `workers.dev` 默认地址；自定义域名由用户在控制台绑定，应用只读取。                                                                                                                                                                                                                                            |
+| 区域 › 区域 › 读取；区域 › Workers 路由 › 编辑      | 绑定时 | 只在绑定自定义域名时需要：`GET /zones` 查出账号里的域名，`PUT workers/domains` 把域名绑到 Worker；「区域资源」要包含这个域名。只发布到 `workers.dev` 地址时不需要。                                                                                                                                                    |
 
 - 帐户范围：策略里选「包括」，帐户选「所有帐户」或要发布到的那个帐户；选指定帐户时，Account ID 要填那个帐户的。
 - 前置条件：帐户已分配 `workers.dev` 子域名（Workers & Pages 页面的 Your subdomain），否则保存时校验失败。
