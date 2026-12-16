@@ -30,7 +30,7 @@ const runCodePrompt = `## Programmatic tool calls
 - Call the tools in the latest run_code catalog only inside run_code, even for a single operation. Call visible controls directly. Never nest run_code.
 - Write an async JavaScript function body. Use await tools.NAME(args) with the listed JSON arguments. Omit args for tools with no required arguments. Object.keys(tools) lists the bindings currently available. Use Promise.all for independent reads, searches and web lookups (up to ${maxConcurrentToolCalls} at once). Other calls run alone in order. Await every call. Await dependent steps separately.
 - Return only the evidence needed. Check pagination, search limits and command output_truncated. No Node APIs, network APIs, imports or console.
-- To inspect an image, await tools.read({path}). Tool images attach automatically in call order (up to ${INLINE_IMAGE_MAX} per program, subject to model limits). Only metadata is available to the script. Read only the images you need.
+- To inspect an image, await tools.read({path}). Tool images attach automatically in call order, subject to the model's per-message and per-request limits and up to ${INLINE_IMAGE_MAX} per program. Only metadata is available to the script. Read only the images you need.
 - store(key, value, description?) saves JSON for later programs in this live session (64 keys, 2 MiB total). load(key) returns a copy or undefined. load() lists keys and descriptions. Only a successful program commits stored values. Permission changes and session reloads clear them.
 - Each call follows session permissions and approvals. Calls beyond the budget do not run and resolve to {isError:true, error:{code:"PTC_TOOL_CALL_LIMIT_EXCEEDED", message, toolCallId}}. Other tool failures throw an Error with toolName and message. Handle expected errors with try/catch. Respect denials. Stopping or timing out does not undo completed operations. Check effects before retrying.`;
 const description = `Compose available file, web, session, task, Delion and MCP tools in isolated QuickJS. Return a string or JSON value. The budget is ${defaultCalls} calls per ${defaultSeconds} seconds of run_code timeout, rounded up and capped at ${maxRecordedCalls}. Failed calls count. Returns over 64 KiB include a preview and full_output_path for read or grep.`;
@@ -173,14 +173,22 @@ export function createRunCodeTool(
       let admitted = 0;
       const calls: NestedToolCallRecord[] = [];
       const limits = context.model?.inputLimits?.images;
-      const imageLimit =
-        context.model && !context.model.input.includes('image')
-          ? 0
-          : Math.min(
-              INLINE_IMAGE_MAX,
-              limits?.maxPerMessage ?? Infinity,
-              limits?.maxPerRequest ?? Infinity,
+      const existingImages = context.sessionManager
+        ? context.sessionManager.buildSessionProjection().messages.reduce((count, message) => {
+            const content = 'content' in message ? message.content : undefined;
+            return (
+              count +
+              (Array.isArray(content)
+                ? content.filter((block) => block.type === 'image').length
+                : 0)
             );
+          }, 0)
+        : 0;
+      const supportsImages = !context.model || context.model.input.includes('image');
+      const remainingImages = Math.max(0, (limits?.maxPerRequest ?? Infinity) - existingImages);
+      const imageLimit = supportsImages
+        ? Math.min(INLINE_IMAGE_MAX, limits?.maxPerMessage ?? Infinity, remainingImages)
+        : 0;
       const images: { index: number; image: ImageContent; note?: string }[] = [];
       let omitted = 0;
       const previews: Record<string, string> = {};
@@ -195,9 +203,11 @@ export function createRunCodeTool(
         if (omitted)
           content.push({
             type: 'text',
-            text: imageLimit
-              ? `\nOmitted ${omitted} image(s) after the first ${imageLimit}. Read them in a separate program.`
-              : '\nImages omitted because the current model does not support image input.',
+            text: !supportsImages
+              ? '\nImages omitted because the current model does not support image input.'
+              : imageLimit
+                ? `\nOmitted ${omitted} image(s) after the first ${imageLimit}. A run_code result can include up to ${imageLimit} images here.`
+                : `\nOmitted ${omitted} image(s) because the current request has no remaining image capacity.`,
           });
         return { content, details: { previews, ...(errorCode && { errorCode }) }, isError };
       };
