@@ -184,23 +184,15 @@ export function removeTaskOutput(path: string) {
 export function processStartTime(pid: number) {
   if (process.platform === 'win32') {
     try {
-      const powershell = join(
-        process.env.SystemRoot ?? 'C:\\Windows',
-        'System32',
-        'WindowsPowerShell',
-        'v1.0',
-        'powershell.exe',
-      );
       const value = execFileSync(
-        powershell,
-        [
-          '-NoLogo',
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToUniversalTime().ToString("O")`,
-        ],
-        { encoding: 'utf8', timeout: 4_000, stdio: ['ignore', 'pipe', 'ignore'] },
+        join(hostPorts().paths.bundled('scopedfs'), 'scopedfs.exe'),
+        ['--process-start', String(pid)],
+        {
+          encoding: 'utf8',
+          timeout: 4_000,
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'ignore'],
+        },
       ).trim();
       return value || undefined;
     } catch {
