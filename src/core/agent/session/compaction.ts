@@ -1,5 +1,7 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 
+import { splitMeta } from './message-input';
+
 export function compactionWindow(model: { contextWindow: number; maxTokens: number }) {
   const reserve = Math.max(16_384, model.maxTokens);
   return model.contextWindow - Math.min(reserve, Math.floor(model.contextWindow / 2));
@@ -10,6 +12,15 @@ export function checkpoint(messages: AgentMessage[]) {
   for (const message of messages) {
     if (message.role === 'user' || !segments.length) segments.push([]);
     const section = segments.at(-1)!;
+    if (message.role === 'user') {
+      const text =
+        typeof message.content === 'string'
+          ? message.content
+          : message.content.find((block) => block.type === 'text')?.text;
+      const meta = text && splitMeta(text).meta;
+      if (meta)
+        for (const image of meta.images ?? []) section.push('image ' + image.name.slice(0, 256));
+    }
     if (message.role === 'assistant') {
       for (const call of message.content)
         if (

@@ -31,7 +31,8 @@ vi.mock('../../../src/core/agent/environment', () => ({
 }));
 
 import { hostPorts } from '../../../src/core/ports';
-import { newSession } from '../../../src/core/agent/session/commands';
+import { live } from '../../../src/core/agent/session/live';
+import { newSession, runLocalSessionCommand } from '../../../src/core/agent/session/commands';
 import {
   askSession,
   OUTPUT_BUDGET_RETRIES,
@@ -213,3 +214,26 @@ it('续写达到上限仍只有推理时，本轮以失败结束并说明原因'
     error: expect.stringContaining('仍把输出额度全部用在推理上'),
   });
 }, 30_000);
+
+it('routes compaction to the configured model without changing the conversation model', async () => {
+  const provider = state.provider!;
+  state.provider = { ...provider, models: [...provider.models, 'summary-model'] };
+  const id = (await newSession(null)).sessionId!;
+  try {
+    await runLocalSessionCommand(id, 'autocompact', 'model summary-model');
+    for (const text of ['one', 'two']) {
+      server.enqueue(reply(text));
+      await askSession(id, askInput(text));
+    }
+    const session = live.get(id)!.session;
+    vi.spyOn(session.settingsManager, 'getCompactionKeepRecentTokens').mockReturnValue(1);
+    server.enqueue(reply('checkpoint'));
+    server.enqueue(reply('recent turn'));
+    await session.compact();
+    expect(server.requests.at(-1)?.body).toMatchObject({ model: 'summary-model' });
+    expect(session.model?.id).toBe('mock-model');
+  } finally {
+    await runLocalSessionCommand(id, 'autocompact', 'model auto');
+    state.provider = provider;
+  }
+}, 20000);

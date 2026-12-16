@@ -504,12 +504,12 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         api.on(
           'session_before_compact',
           async ({ customInstructions, preparation, reason, signal }) => {
-            preparation.messagesToSummarize = modelInputMessages(preparation.messagesToSummarize);
-            preparation.turnPrefixMessages = modelInputMessages(preparation.turnPrefixMessages);
             const progress = checkpoint([
               ...preparation.messagesToSummarize,
               ...preparation.turnPrefixMessages,
             ]);
+            preparation.messagesToSummarize = modelInputMessages(preparation.messagesToSummarize);
+            preparation.turnPrefixMessages = modelInputMessages(preparation.turnPrefixMessages);
             const evidence =
               progress &&
               'Recent activity by turn (reference only, verify current state):\n' + progress;
