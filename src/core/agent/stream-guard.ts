@@ -60,7 +60,10 @@ export function guardStream(
       options?.signal?.throwIfAborted();
       options?.signal?.addEventListener('abort', cancel, { once: true });
       for (const fallback of [false, true]) {
-        timer = setTimeout(() => fail('No model event within 300 seconds'), 300_000);
+        timer = setTimeout(
+          () => fail('Request timed out: no model event within 300 seconds'),
+          300_000,
+        );
         const media = await requestMedia(context.messages, model, resize, signal, fallback);
         signal.throwIfAborted();
         const source = await stream(
@@ -90,7 +93,10 @@ export function guardStream(
           if (first) {
             first = false;
             clearTimeout(timer);
-            timer = setTimeout(() => fail('Model stream idle for one hour'), 3_600_000);
+            timer = setTimeout(
+              () => fail('Stream timed out: no model event for one hour'),
+              3_600_000,
+            );
           } else timer.refresh();
           if (event.type === 'text_delta' || event.type === 'thinking_delta') {
             tails[event.type] = (tails[event.type] + event.delta).slice(-4096);

@@ -5,6 +5,7 @@ import {
   type AssistantMessage,
   type Model,
 } from '@earendil-works/pi-ai';
+import { isRetryableAssistantError } from '@earendil-works/pi-ai/utils/retry';
 import { guardStream } from '../../../src/core/agent/stream-guard';
 import { requestMedia } from '../../../src/core/agent/request-media';
 
@@ -93,6 +94,23 @@ it.each(['cancel', 'idle'])('preserves streamed text and usage on %s', async (re
   });
 });
 
+it.each([300000, 3600000])(
+  'reports a watchdog silence of %ims as a timeout the session retries',
+  async (silence) => {
+    vi.useFakeTimers();
+    const run = guardStream((_model, _context) => {
+      const stream = createAssistantMessageEventStream();
+      if (silence > 300000) stream.push({ type: 'start', partial });
+      return stream;
+    }, vi.fn());
+    const result = await run(model, context);
+    await vi.advanceTimersByTimeAsync(silence);
+    const message = await result.result();
+    expect(message.stopReason).toBe('error');
+    expect(isRetryableAssistantError(message)).toBe(true);
+  },
+);
+
 it.each(['text_delta', 'thinking_delta'] as const)('stops a looping %s', async (type) => {
   const run = guardStream(() => {
     const stream = createAssistantMessageEventStream();
@@ -106,7 +124,9 @@ it.each(['text_delta', 'thinking_delta'] as const)('stops a looping %s', async (
       });
     return stream;
   }, vi.fn());
-  expect((await (await run(model, context)).result()).stopReason).toBe('error');
+  const result = await (await run(model, context)).result();
+  expect(result.stopReason).toBe('error');
+  expect(isRetryableAssistantError(result)).toBe(false);
 });
 
 it('keeps recent images within budget and retries a 413 once on a smaller request copy', async () => {
