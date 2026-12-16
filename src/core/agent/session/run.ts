@@ -63,6 +63,7 @@ import {
   thinkingKey,
   toolOutput,
   visibleToolCall,
+  usageOf,
   COMPACTION_DETAILS,
   TASK_NOTICE,
   THINKING_TIME,
@@ -527,7 +528,15 @@ function stream(
       -1,
     );
   });
-  if (frame) emit(agentContract, 'session-stream', frame);
+  if (frame) {
+    const usage = usageOf(entry);
+    const tokens = update && 'partial' in update && update.partial.usage.totalTokens;
+    frame.contextUsage =
+      usage && tokens
+        ? { ...usage, tokens, percent: (100 * tokens) / usage.contextWindow, estimated: false }
+        : usage;
+    emit(agentContract, 'session-stream', frame);
+  }
 }
 
 function touch(id: string, entry: Live) {

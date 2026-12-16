@@ -68,6 +68,31 @@ it.each([true, false])(
   },
 );
 
+it.each(['cancel', 'idle'])('preserves streamed text and usage on %s', async (reason) => {
+  vi.useFakeTimers();
+  const controller = new AbortController();
+  const source = createAssistantMessageEventStream();
+  const run = guardStream(() => source, vi.fn());
+  const output = await run(model, context, { signal: controller.signal });
+  const message: AssistantMessage = {
+    ...partial,
+    content: [{ type: 'text', text: 'partial answer' }],
+    usage: { ...partial.usage, input: 32 },
+  };
+  source.push({ type: 'start', partial });
+  source.push({ type: 'text_delta', partial: message, contentIndex: 0, delta: 'partial answer' });
+  await vi.advanceTimersByTimeAsync(1);
+  if (reason === 'cancel') controller.abort();
+  else await vi.advanceTimersByTimeAsync(3600000);
+  const result = await output.result();
+  message.content.length = 0;
+  expect(result).toMatchObject({
+    content: [{ type: 'text', text: 'partial answer' }],
+    usage: { input: 32 },
+    stopReason: reason === 'cancel' ? 'aborted' : 'error',
+  });
+});
+
 it.each(['text_delta', 'thinking_delta'] as const)('stops a looping %s', async (type) => {
   const run = guardStream(() => {
     const stream = createAssistantMessageEventStream();
@@ -118,4 +143,28 @@ it('keeps recent images within budget and retries a 413 once on a smaller reques
   expect((await (await run(model, context)).result()).stopReason).toBe('error');
   expect(counts).toEqual([2, 0]);
   expect(context.messages).toEqual(original);
+});
+
+it('enforces the encoded image limit and includes resizing in the first event deadline', async () => {
+  vi.useFakeTimers();
+  const small = { ...model, inputLimits: { images: { resize: { maxBytes: 7 } } } };
+  const input = normalizeContext({
+    messages: [
+      {
+        role: 'user',
+        timestamp: 1,
+        content: [{ type: 'image', mimeType: 'image/png', data: 'aW1hZ2U=' }],
+      },
+    ],
+  });
+  const resize = vi.fn(async () => null);
+  expect(
+    (await requestMedia(input.messages, small, resize, new AbortController().signal)).count,
+  ).toBe(0);
+  expect(resize).toHaveBeenCalledOnce();
+  const stream = vi.fn();
+  const output = await guardStream(stream, () => new Promise(() => {}))(small, input);
+  await vi.advanceTimersByTimeAsync(300000);
+  expect((await output.result()).stopReason).toBe('error');
+  expect(stream).not.toHaveBeenCalled();
 });
