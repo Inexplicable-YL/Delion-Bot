@@ -127,6 +127,26 @@ it('服务端要求的等待超过设置的上限时，按上限等待后重试'
   expect(waited).toBeLessThan(1900);
 }, 30_000);
 
+it('限流响应只在正文里给出等待时间时，按正文等待后重试', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const times: number[] = [];
+  const stop = server.onRequest(() => times.push(Date.now()));
+  server.enqueue({
+    kind: 'status',
+    status: 429,
+    json: { error: { message: 'Rate limit reached. Please try again in 3s.', type: 'requests' } },
+  });
+  server.enqueue(reply('等到了'));
+
+  const chat = await askSession(id, askInput('继续'));
+  stop();
+
+  expect(chat.messages.at(-1)?.content).toBe('等到了');
+  const waited = times[1]! - times[0]!;
+  expect(waited).toBeGreaterThanOrEqual(2900);
+  expect(waited).toBeLessThan(4500);
+}, 30_000);
+
 it('同一调用反复得到相同结果时先提醒，第五次拦下并以失败结束本轮', async () => {
   const id = (await newSession(null)).sessionId!;
   const start = server.requests.length;
