@@ -206,7 +206,7 @@ it('deducts images queued during a program from the next request budget', async 
     isError: false,
     result: { content: [image, image] },
   });
-  const messages = [{ role: 'user', content: [image, image] }];
+  const messages: unknown[] = [{ role: 'user', content: [image, image] }];
   const requestContext = {
     ...context,
     model: {
@@ -214,14 +214,13 @@ it('deducts images queued during a program from the next request budget', async 
       inputLimits: { images: { maxPerMessage: 6, maxPerRequest: 4 } },
     },
     sessionManager: { buildSessionProjection: () => ({ messages }) },
-    [PENDING_IMAGE_COUNT]: () => 1,
-  } as unknown as ExtensionToolContext;
+  } as ExtensionToolContext;
   const result = await runCodeTool.execute(
     'program-queued-images',
     { code: 'await tools.mcp_demo(); return 1' },
     undefined,
     undefined,
-    requestContext,
+    Object.assign(requestContext, { [PENDING_IMAGE_COUNT]: () => 1 }),
   );
   expect(result.content.filter((block) => block.type === 'image')).toHaveLength(1);
   expect(result.content.at(-1)).toMatchObject({
