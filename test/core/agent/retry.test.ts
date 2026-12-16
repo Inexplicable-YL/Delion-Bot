@@ -215,6 +215,48 @@ it('续写达到上限仍只有推理时，本轮以失败结束并说明原因'
   });
 }, 30_000);
 
+it('模型对工具结果给出空回复时，追问一次后拿到回答', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const start = server.requests.length;
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({ index: 0, id: 'ls-empty', name: 'ls', arguments: '{"path":"."}' }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue({ kind: 'sse', frames: [mockFrames.finishFrame('stop')] });
+  server.enqueue(reply('结论'));
+
+  const chat = await askSession(id, askInput('列一下目录'));
+
+  expect(server.requests).toHaveLength(start + 3);
+  expect(JSON.stringify(server.requests[start + 2]?.body)).toContain('previous response was empty');
+  expect(chat.messages.at(-1)?.content).toBe('结论');
+}, 30_000);
+
+it('模型连续两次空回复时本轮以失败结束并说明原因', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const start = server.requests.length;
+  for (let index = 0; index < 2; index += 1)
+    server.enqueue({ kind: 'sse', frames: [mockFrames.finishFrame('stop')] });
+
+  const chat = await askSession(id, askInput('问题'));
+
+  expect(server.requests).toHaveLength(start + 2);
+  expect(chat.messages.at(-1)).toMatchObject({ interrupted: true });
+  expect(chat.messages.at(-1)?.parts?.at(-1)).toEqual({
+    type: 'text',
+    text: expect.stringContaining('空回复'),
+  });
+  expect(
+    hostPorts()
+      .database()
+      .prepare('SELECT state, error FROM agent_turns WHERE session_id=?')
+      .get(id),
+  ).toMatchObject({ state: 'failed', error: expect.stringContaining('空回复') });
+}, 30_000);
+
 it('routes compaction to the configured model without changing the conversation model', async () => {
   const provider = state.provider!;
   state.provider = { ...provider, models: [...provider.models, 'summary-model'] };
