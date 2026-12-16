@@ -14,7 +14,7 @@ interface TerminalStore {
   pending: TerminalEvent[];
   inFlight: string[];
   load: (projectId: string) => Promise<TerminalSession[]>;
-  create: (projectId: string) => Promise<void>;
+  create: (projectId: string, cwd?: string) => Promise<void>;
   close: (projectId: string, id: string) => Promise<void>;
   select: (projectId: string, id: string | null) => void;
 }
@@ -83,11 +83,11 @@ export const useTerminalStore = create<TerminalStore>((set, get) => {
         release(token);
       }
     },
-    async create(projectId) {
+    async create(projectId, cwd) {
       const id = crypto.randomUUID();
       hold(id);
       try {
-        const item = await terminalClient.create({ projectId, id });
+        const item = await terminalClient.create({ projectId, id, cwd });
         install(projectId, [item], true);
         get().select(projectId, item.id);
       } finally {

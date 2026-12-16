@@ -34,6 +34,7 @@ import {
   DropdownMenuTrigger,
   useAfterMenuClose,
 } from '../../../ui/DropdownMenu';
+import { useTerminalStore } from '../../../modules/terminal/view';
 import { ProjectFileTree, type EntryAction } from '../../../modules/workspace/view';
 import { useSessionTitle } from '../../../modules/chat/view';
 import { chatUploadsPath, sessionShare } from './share-library';
@@ -606,6 +607,15 @@ export function WorkbenchExplorer({
                       onImportFiles={share || rootId ? importDroppedAnywhere : undefined}
                       onMove={remoteRoot ? undefined : move}
                       onOpenProject={openProject}
+                      onOpenTerminal={
+                        projectId && !remoteRoot && !share
+                          ? (cwd) =>
+                              void runEntryWork(async () => {
+                                await useTerminalStore.getState().create(projectId, cwd);
+                                useAppNavigation.getState().openTerminal(projectId);
+                              })
+                          : undefined
+                      }
                       onOpenToSide={openToSide}
                       onActivate={keepDocument}
                       onRemoteAction={remoteAction}

@@ -2,7 +2,7 @@ import { app } from 'electron';
 import { spawn, type IPty } from 'node-pty';
 import { lstatSync } from 'node:fs';
 import { userInfo } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, relative, isAbsolute, sep } from 'node:path';
 import { emit } from '../../../core/ports';
 import { locateSsh, shellQuote } from '../../../core/remote/transport';
 import { remoteById } from '../../remotes';
@@ -48,7 +48,7 @@ export function listTerminals(projectId: string): TerminalSession[] {
     .map((item) => ({ ...item.snapshot }));
 }
 
-export function createTerminal(projectId: string, id: string): TerminalSession {
+export function createTerminal(projectId: string, id: string, cwd?: string): TerminalSession {
   const location = projectLocation(projectId);
   if (sessions.has(id)) throw new Error('终端会话已存在');
   let pty: IPty;
@@ -74,10 +74,15 @@ export function createTerminal(projectId: string, id: string): TerminalSession {
     });
     title = connection.label;
   } else {
+    if (cwd) {
+      const path = relative(location.path, cwd);
+      if (isAbsolute(path) || path === '..' || path.startsWith('..' + sep))
+        throw new Error('终端目录必须位于项目内');
+    }
     const shell = systemShell();
     pty = spawn(shell.file, shell.args, {
       name: 'xterm-256color',
-      cwd: location.path,
+      cwd: cwd ?? location.path,
       cols: 80,
       rows: 24,
       ...(process.platform === 'win32' ? { useConptyDll: true } : {}),

@@ -21,6 +21,7 @@ import {
 import { workspaceDomain } from './main/agent';
 import {
   createWorkspaceEntry,
+  copyFolder,
   importWorkspaceFiles,
   linkProjectFolder,
   removeWorkspaceEntry,
@@ -119,6 +120,7 @@ export const workspaceModule = defineModule({
       const paths = await pickImportFiles();
       if (paths.length) importWorkspaceFiles(parentId, paths);
     },
+    copyFolder: ({ id, parentId }) => copyFolder(id, parentId),
     importDroppedFiles: ({ parentId, paths }) => {
       importWorkspaceFiles(parentId, paths);
     },
