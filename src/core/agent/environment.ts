@@ -15,6 +15,7 @@ import { mcpToolDefinitions } from '../capabilities/mcp';
 import { readDisabledTools } from '../capabilities/tools';
 import { runCodeScripts } from '../capabilities/run-code-scripts';
 import { createRunCodeTool } from '../capabilities/run-code';
+import { createProgramOutput } from '../capabilities/run-code-output';
 import {
   createToolDisclosure,
   discloseConnectorTools,
@@ -535,10 +536,13 @@ async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefin
             isError: true,
           };
         const { text, images = [], structured } = result.result;
+        const output = createProgramOutput(session, signal ?? new AbortController().signal);
+        const body = [text, structured ? JSON.stringify(structured) : '']
+          .filter(Boolean)
+          .join('\n');
         return {
           content: [
-            ...(text || !structured ? [{ type: 'text' as const, text }] : []),
-            ...(structured ? [{ type: 'text' as const, text: JSON.stringify(structured) }] : []),
+            { type: 'text' as const, text: await output(body) },
             ...images.flatMap(({ dataUrl }) => {
               const match = /^data:([^;]+);base64,(.*)$/s.exec(dataUrl);
               return match
