@@ -34,13 +34,10 @@ import {
 import { credentialsKey, deployClient, useCredentialStatus } from './client';
 
 const guides: Record<SiteProvider, string> = {
-  cloudflare:
-    '打开的 Cloudflare 页面已选好 Workers Scripts 编辑和 Account Settings 读取权限，创建后把 API Token 粘贴回来，Account ID 会自动读取。',
-  netlify: '在 Netlify 的 Personal access tokens 点 New access token 创建，复制后粘贴回来。',
-  vercel:
-    '在 Vercel 的 Account Tokens 页面创建 Token。Scope 选团队时不用填 Team ID；选 Full Account 又要发布到团队时，再填团队 Settings › General 里的 Team ID。',
-  edgeone:
-    '在 Makers 控制台的 API Token 标签页创建。国际站和中国站的 Token 不能混用，先选好下面的站点再打开。',
+  cloudflare: 'Token 页面会预选发布所需的权限，粘贴 API Token 后自动读取 Account ID。',
+  netlify: '在 Netlify 的 Personal access tokens 点 New access token 创建。',
+  vercel: '在 Vercel 的 Account Tokens 页面创建 Token。',
+  edgeone: '在 Makers 控制台的 API Token 标签页创建，国际站和中国站的 Token 不能混用。',
 };
 
 const accountIdPlace =
@@ -289,7 +286,10 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
             </Field>
           )}
           {provider === 'vercel' && (
-            <Field hint="个人账号留空。" label="Team ID（可选）">
+            <Field
+              hint="个人账号，或 Token 的 Scope 已选团队时留空；Full Account Token 发布到团队时，填团队 Settings › General 里的 Team ID。"
+              label="Team ID（可选）"
+            >
               <Input
                 aria-label="Vercel Team ID"
                 autoComplete="off"
