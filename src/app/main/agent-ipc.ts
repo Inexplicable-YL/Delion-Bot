@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron';
+import { ipcMain, shell } from 'electron';
 import { z } from 'zod';
 import { checkWorkspaceSender } from './window';
 import {
@@ -165,7 +165,8 @@ const capabilities = implement(capabilitiesContract, {
   updateMcpServer: ({ id, patch }) =>
     invalidating(() => updateMcpServer(id, mcpServerPatchSchema.parse(patch))),
   removeMcpServer: (id) => invalidating(() => removeMcpServer(id)),
-  refreshMcpServer: (id) => invalidating(() => refreshMcpServer(id)),
+  refreshMcpServer: (id) =>
+    invalidating(() => refreshMcpServer(id, (url) => shell.openExternal(url))),
   listBuiltinCapabilities: () => listBuiltinCapabilities(),
   setBuiltinCapability: ({ name, enabled }) =>
     changingWebSearch(() => setBuiltinCapabilities([name], enabled)),
