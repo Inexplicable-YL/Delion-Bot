@@ -250,6 +250,21 @@ COS 请求签名（临时密钥）：
 - [域名概览（国际站）](https://pages.edgeone.ai/document/domain-overview)、[域名与加速区域（中国站）](https://cloud.tencent.com/document/product/1552/127403)
 - [错误码（中国站，401 鉴权信息失效）](https://cloud.tencent.com/document/product/1552/127391)、[Error codes（国际站）](https://pages.edgeone.ai/document/error-codes)、[改名公告](https://pages.edgeone.ai/resources/announcement-makers-rename)
 
+### 保存时检查权限
+
+点「验证并保存」时先只读检查 Token 的权限，代码在 `src/modules/deploy/main/permissions.ts`。只调 GET 和平台的只读接口，不创建、修改或删除任何东西；某个检查请求失败（网络错误、平台 5xx）就跳过这一项，不当成缺权限。Token 照样保存，弹窗留着列出缺的项、标出哪些是发布必需的，点「完成」关闭；什么都不缺时照旧直接关闭。缺了必需权限时平台的校验接口也会拒绝，这时只要权限检查已经确认 Token 本身有效就照样保存；Token 本身无效（检查不出缺项）时和以前一样不保存。权限名集中在 `permissions.ts` 的 `permissionNames`，和 `guides.ts` 用同一套名字，平台改名两处一起改。
+
+| 平台       | 检查方式                                                                                                                                                                                                         | 能查出的缺项                                                                                                            |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Cloudflare | `GET /user/tokens/verify` 与 `GET /accounts/{id}/tokens/verify` 任一为 active 后，查 `GET workers/subdomain`、`GET /zones?account.id=…`，再查第一个区域的 `GET workers/routes`，401/403 记为缺                   | Workers 脚本 · 编辑（必需）、区域 · 读取、Workers 路由 · 编辑（绑定域名时）                                             |
+| Netlify    | `GET /user` 取用户 ID，`GET /accounts` 的 `owner_ids`；每个团队都不含本人时记为缺                                                                                                                                | 团队 Owner 角色（删除时）                                                                                               |
+| Vercel     | `GET /v2/user` 返回 403 且不是 `invalidToken` 记为只限项目的 Token；`GET /v5/user/tokens/current` 的 Scope 加上填的 Team ID 或默认团队，查 `GET /v2/teams/{id}` 的 `membership` 和 `defaultDeploymentProtection` | Scope 或团队访问、Viewer 等只读角色、Create Project、Full Production Deployment（必需）；默认保护全部部署（公开访问时） |
+| EdgeOne    | `TokenPing` 通过后调 `DescribePagesProjects`，错误码以 `AuthFailure`、`UnauthorizedOperation`、`OperationDenied` 开头记为缺                                                                                      | 子账号授权（必需）                                                                                                      |
+
+- 只读接口分不出「编辑」和「读取」：Cloudflare 的 Workers 脚本和 Workers 路由只选了「读取」也能通过检查，要到发布或绑定域名时才报错。能确认的办法是对不存在的名字发一次 DELETE，这会动用户账号的写权限，目前不做。
+- 查不到的：EdgeOne 子账号策略里有没有 `teo:CreatePagesResources` 等写操作；Netlify 团队是否默认把新项目设为私有（接口没有这个字段）；Netlify 新建站点落在哪个团队，所以只在本人不是任何团队 Owner 时提示。
+- Cloudflare 的 OpenAPI 把 `PUT /accounts/{id}/workers/domains`（Workers 自定义域名）列为接受 Workers 脚本编辑，没有列 Workers 路由；这里按绑定方案先要求区域读取和 Workers 路由编辑，绑定实现定下后再核对。
+
 ## 获取凭据
 
 设置 › 网站发布 的凭据弹窗里有「前往 … 创建 Token」按钮，用系统默认浏览器打开平台自己的 Token 页面。地址写死在主进程代码里；界面只传平台，由主进程用 `shell.openExternal` 打开。
