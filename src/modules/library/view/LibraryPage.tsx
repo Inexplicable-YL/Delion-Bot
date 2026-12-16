@@ -475,8 +475,19 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
             </div>
             {!window.delionBot ? (
               <EmptyState title="请在 Delion Bot 桌面端使用资料" />
+            ) : tab === 'web' && source !== 'all' ? (
+              <EmptyState
+                action={
+                  <Button onClick={() => setSource('all')} size="sm" variant="secondary">
+                    查看全部来源
+                  </Button>
+                }
+                description="网站来自发布记录，不属于对话文件或上传附件。"
+                icon={FunnelIcon}
+                title="这个来源下没有网站"
+              />
             ) : tab === 'web' ? (
-              <SiteList query={query} />
+              <SiteList query={query} sort={sort} />
             ) : items.isError ? (
               <ErrorText size="sm">{errorMessage(items.error)}</ErrorText>
             ) : items.isPending ? (

@@ -61,7 +61,23 @@ function matches(site: DeployedSite, query: string) {
   );
 }
 
-export function SiteList({ empty, query = '' }: { empty?: ReactNode; query?: string }) {
+type SiteSort = 'modified' | 'name' | 'size';
+
+const siteOrder: Record<SiteSort, (a: DeployedSite, b: DeployedSite) => number> = {
+  modified: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
+  name: (a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }),
+  size: (a, b) => b.lastState.totalBytes - a.lastState.totalBytes,
+};
+
+export function SiteList({
+  empty,
+  query = '',
+  sort = 'modified',
+}: {
+  empty?: ReactNode;
+  query?: string;
+  sort?: SiteSort;
+}) {
   const sites = useSites();
   const [updating, setUpdating] = useState<DeployedSite | null>(null);
   const [removing, setRemoving] = useState<DeployedSite | null>(null);
@@ -77,7 +93,7 @@ export function SiteList({ empty, query = '' }: { empty?: ReactNode; query?: str
         />
       )
     );
-  const shown = sites.data.filter((site) => matches(site, query));
+  const shown = sites.data.filter((site) => matches(site, query)).toSorted(siteOrder[sort]);
   if (!shown.length)
     return (
       <EmptyState
