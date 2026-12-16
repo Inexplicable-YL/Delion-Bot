@@ -31,14 +31,7 @@ import {
   type SiteProvider,
 } from '../contract';
 import { credentialsKey, deployClient, useCredentialStatus } from './client';
-
-const guides: Record<SiteProvider, string> = {
-  cloudflare: 'Token 页面会预选发布所需的权限，粘贴 API Token 后自动读取 Account ID。',
-  netlify: '在 Netlify 的 Personal access tokens 点 New access token 创建。',
-  vercel: '在 Vercel 的 Account Tokens 页面创建 Token。',
-  edgeone: '在国际站 Makers 控制台的 API Token 标签页创建，中国站的 Token 不能用。',
-  'edgeone-china': '在中国站 Makers 控制台的 API Token 标签页创建，国际站的 Token 不能用。',
-};
+import { guides, type Guide } from './guides';
 
 const accountIdPlace =
   'Account ID 在 Cloudflare 控制台 Workers & Pages 页面右侧的 Account Details 里。';
@@ -105,7 +98,7 @@ export function CredentialsPanel() {
           <SettingsGroup settingId="sites-credentials" title="平台凭据">
             {siteProviders.map((provider) => (
               <SettingRow
-                description={guides[provider]}
+                description={guides[provider].summary}
                 key={provider}
                 settingId={`sites-credential-${provider}`}
                 title={
@@ -204,13 +197,13 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
   const reset = () => save.isError && save.reset();
   return (
     <Dialog onOpenChange={(open) => !open && !save.isPending && onClose()} open>
-      <DialogContent>
+      <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>配置 {name}</DialogTitle>
           <DialogClose aria-label={`关闭 ${name} 配置`} disabled={save.isPending} />
         </DialogHeader>
         <DialogDescription>
-          {guides[provider]}
+          {guides[provider].summary}
           <Button
             className="mt-1 flex w-fit px-0"
             onClick={() => open.mutate()}
@@ -223,6 +216,7 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
           </Button>
         </DialogDescription>
         {open.error && <ErrorText>{errorMessage(open.error)}</ErrorText>}
+        <GuideDetails guide={guides[provider]} />
         <form
           className="mt-4 grid gap-4"
           onSubmit={(event) => {
@@ -328,5 +322,36 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function GuideDetails({ guide }: { guide: Guide }) {
+  return (
+    <div className="mt-4 grid gap-4 text-ui-callout">
+      <section className="grid gap-2">
+        <h3 className="text-ui-headline text-ink">需要的权限</h3>
+        <ul className="grid gap-2">
+          {guide.permissions.map((permission) => (
+            <li className="grid gap-0.5" key={permission.name}>
+              <span className="flex flex-wrap items-center gap-2 text-ink">
+                {permission.name}
+                <StatusPill size="sm" tone={permission.need === '必需' ? 'accent' : 'neutral'}>
+                  {permission.need}
+                </StatusPill>
+              </span>
+              <span className="text-ink-2">{permission.why}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="grid gap-2">
+        <h3 className="text-ui-headline text-ink">配置步骤</h3>
+        <ol className="grid list-decimal gap-1.5 pl-5 text-ink-2 marker:text-ink-2">
+          {guide.steps.map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
+      </section>
+    </div>
   );
 }
