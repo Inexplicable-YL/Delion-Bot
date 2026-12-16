@@ -1,0 +1,164 @@
+# 静态网站部署：平台事实
+
+本页记录 Delion Bot 接入的四个静态网站平台的部署接口、鉴权方式、限额、限速、错误与重试语义。适配器代码按本页实现；平台改了接口，先改本页，再改适配器。
+
+Delion Bot 不提供托管、官方部署或官方 CDN。网站发布到用户自己的平台账号，凭据由用户自行申请并保存在本机（见[产品边界](what-we-not-do.md)）。
+
+> 验收状态：四个平台的真机发布、原地更新、删除与中国大陆直连可达性**尚未验收**。本页内容来自官方文档与官方开源工具，单测只用录制的响应，不连网络。真机结果补录在[验收记录](#验收记录)。
+
+## 通用规则
+
+- 只部署静态文件，不支持 SSR、服务端运行时或 Serverless 函数。
+- 目录校验顺序：工作区围栏 → `lstat` 确认是真实目录 → 根目录 `index.html` 必须是常规文件（不跟随符号链接）→ 遍历跳过所有符号链接，忽略 `.git`、`node_modules`、`.DS_Store`、`.env*` → 相对路径一律用 POSIX 分隔符 → 空站点拒绝 → 体积与文件数上限。
+- 通用上限：总大小 200 MiB，文件数 20,000。平台上限更低时按平台上限预检。
+- 平台拒绝时，错误原文原样返回，只额外标注 HTTP 状态和是否可重试，不在客户端把错误码翻译成自造文案。
+- 判为可重试：网络层错误（`EAI_AGAIN`、`ECONNABORTED`、`ECONNREFUSED`、`ECONNRESET`、`ENETDOWN`、`ENETUNREACH`、`ENOTFOUND`、`ETIMEDOUT`、`fetch failed`、请求超时），HTTP 408、429、500、502、503、504。其余 4xx 不可重试。
+- 中国大陆用户：Cloudflare `workers.dev`、Netlify `netlify.app`、Vercel `vercel.app` 默认子域名在大陆经常无法直连。站点登记支持自定义域名，部署结果同时返回默认地址和自定义域名地址。域名解析与平台侧绑定由用户在平台控制台完成。
+
+## Cloudflare（Workers 静态资源）
+
+定稿：用 **Workers Static Assets** 直传，不用 Pages Direct Upload。Cloudflare 对新项目推荐 Workers，两者文件上限相同。站点对应一个 Worker 脚本，`project_ref` 记脚本名。
+
+| 项目             | 内容                                                                                                                                                                                                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 鉴权             | API Token，`Authorization: Bearer <token>`；另需 Account ID。Token 需要 Workers Scripts 写权限。                                                                                                                                                                               |
+| 凭据校验（只读） | `GET /client/v4/accounts/{account_id}/workers/subdomain`，返回 `result.subdomain`，同时用于拼默认地址。                                                                                                                                                                        |
+| 1. 上传会话      | `POST /client/v4/accounts/{account_id}/workers/scripts/{script_name}/assets-upload-session`，请求体 `{ manifest: { "/路径": { hash, size } } }`，清单须列全部文件。返回 `result.jwt`（1 小时有效）和 `result.buckets`（待上传哈希分组）；`buckets` 为空时 `jwt` 已是完成令牌。 |
+| 2. 上传文件      | `POST /client/v4/accounts/{account_id}/workers/assets/upload?base64=true`，`multipart/form-data`，`Authorization: Bearer <上传 jwt>`。每个分组一次请求，字段名是哈希，值是文件 base64 内容，Content-Type 即访问时的类型。最后一次返回 201 和完成令牌。                         |
+| 3. 发布版本      | `PUT /client/v4/accounts/{account_id}/workers/scripts/{script_name}`，`multipart/form-data`，`metadata` 部分为 `{ assets: { jwt, config: { html_handling, not_found_handling } }, compatibility_date }`。                                                                      |
+| 4. 启用子域名    | `POST /client/v4/accounts/{account_id}/workers/scripts/{script_name}/subdomain`，`{ enabled: true }`。                                                                                                                                                                         |
+| 删除             | `DELETE /client/v4/accounts/{account_id}/workers/scripts/{script_name}`。                                                                                                                                                                                                      |
+| 列表             | `GET /client/v4/accounts/{account_id}/workers/scripts`，新建前用来检查脚本名是否已被占用，避免覆盖已有 Worker。                                                                                                                                                                |
+| 默认地址         | `https://{script_name}.{subdomain}.workers.dev`                                                                                                                                                                                                                                |
+| 文件哈希         | 32 位十六进制，文档只要求同一内容哈希一致。实现沿用文档示例：`sha256(base64 内容 + 扩展名)` 取前 32 位。                                                                                                                                                                       |
+| 限额             | 每个版本的静态资源数：Free 20,000，付费 100,000；单文件 25 MiB。                                                                                                                                                                                                               |
+| SPA              | `not_found_handling: "single-page-application"`；非 SPA 且有 `404.html` 时用 `"404-page"`，否则 `"none"`。                                                                                                                                                                     |
+| 错误             | 响应体 `{ success, errors: [{ code, message }] }`，原样透出 `errors[].message` 与 `code`。                                                                                                                                                                                     |
+
+待真机核实：
+
+- 只有静态资源、不带 `main_module` 的 Worker 能否经 API 直接上传。Wrangler 文档写明静态资源 Worker 可省略 `main`；API 文档示例都带脚本。若平台拒绝，错误原文会透出。
+- 新脚本默认是否已开启 `workers.dev` 子域名。实现总是显式开启一次。
+
+来源：
+
+- [Direct Uploads（Workers 静态资源直传）](https://developers.cloudflare.com/workers/static-assets/direct-upload/)
+- [静态资源上限提升公告（2025-09-02）](https://developers.cloudflare.com/changelog/post/2025-09-02-increased-static-asset-limits/)
+- [Wrangler 配置：assets、not_found_handling、html_handling](https://developers.cloudflare.com/workers/wrangler/configuration/)
+- [Get a Workers Subdomain](https://developers.cloudflare.com/api/resources/workers/subresources/subdomains/methods/get/)
+- [Update Worker Script Subdomain](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/subdomain/methods/create/)
+- [Delete Worker](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/methods/delete/)
+- [Scripts（List Worker Scripts，脚本名字段为 `id`）](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/)
+- [Pages 限额（对照）](https://developers.cloudflare.com/pages/platform/limits/)
+
+## Netlify
+
+| 项目             | 内容                                                                                                                                                                                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 鉴权             | Personal Access Token，`Authorization: Bearer <token>`；请求带 `User-Agent`。基址 `https://api.netlify.com/api/v1/`。                                                                                                                            |
+| 凭据校验（只读） | `GET /api/v1/user`                                                                                                                                                                                                                               |
+| 建站             | `POST /api/v1/sites`，请求体 `{ name, custom_domain? }`；`project_ref` 记站点 `id`。                                                                                                                                                             |
+| 部署（摘要直传） | `POST /api/v1/sites/{site_id}/deploys`，请求体 `{ files: { "/路径": sha1 }, async: true }`。返回 `id` 与 `required`（平台还没有的 sha1）。                                                                                                       |
+| 补传文件         | 每个缺失的 sha1 选一个路径：`PUT /api/v1/deploys/{deploy_id}/files/{路径}`，`Content-Type: application/octet-stream`。路径逐段转义，不能含 `#`、`?`。上传可安全重试。                                                                            |
+| 等待完成         | 超过 30 秒的请求会被平台中断，所以用 `async: true`，轮询 `GET /api/v1/deploys/{deploy_id}`。`state` 依次为 `preparing` → `prepared` / `uploading` / `uploaded` → `ready`；`ready` 即上线，`error` 为失败。`prepared` 之后才有完整的 `required`。 |
+| 删除             | `DELETE /api/v1/sites/{site_id}`                                                                                                                                                                                                                 |
+| 默认地址         | 站点的 `ssl_url`（`https://{name}.netlify.app`）                                                                                                                                                                                                 |
+| 限速             | 通用 500 次/分钟；部署 **3 次/分钟、100 次/天**。响应头 `X-RateLimit-Limit`、`X-RateLimit-Remaining`、`X-RateLimit-Reset`。客户端在本机按站点之外的全局计数先行拦截第 4 次/分钟的部署，并返回可重试。                                            |
+| 限额             | zip 部署上限 25,000 个文件；摘要部署按同一数字预检。                                                                                                                                                                                             |
+| SPA              | 目录里没有 `_redirects` 时，在部署清单里追加生成的 `_redirects`（`/* /index.html 200`），不改用户源文件。                                                                                                                                        |
+| 错误             | 响应体为 JSON 时透出 `message`/`error`，否则透出原始文本。                                                                                                                                                                                       |
+
+来源：
+
+- [Get started with the Netlify API（鉴权、限速、摘要部署、async 轮询、zip 上限）](https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/)
+- [Netlify Open API 参考（getCurrentUser、createSite、deleteSite）](https://open-api.netlify.com/)
+- [错误参考](https://docs.netlify.com/resources/troubleshooting/error-reference)
+
+## Vercel
+
+| 项目             | 内容                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 鉴权             | Access Token，`Authorization: Bearer <token>`；团队账号另传 `teamId` 查询参数。基址 `https://api.vercel.com`。                                                                                                                                                                                                                                          |
+| 凭据校验（只读） | `GET /v2/user`                                                                                                                                                                                                                                                                                                                                          |
+| 上传文件         | `POST /v2/files`，`Content-Type: application/octet-stream`，头 `x-vercel-digest: <sha1>`、`Content-Length`。200 表示已上传或已存在；400 为摘要或大小不符。                                                                                                                                                                                              |
+| 创建部署         | `POST /v13/deployments`，请求体 `{ name, project?, files: [{ file, sha, size }], target: "production", projectSettings: { framework: null, buildCommand: null, outputDirectory: null, installCommand: null, devCommand: null } }`。首次部署必须带 `projectSettings`。同名项目由平台复用，原地更新时再传 `project`。`project_ref` 记返回的 `projectId`。 |
+| 等待完成         | 轮询 `GET /v13/deployments/{id}`，`readyState` 取值 `BLOCKED`、`BUILDING`、`CANCELED`、`ERROR`、`INITIALIZING`、`QUEUED`、`READY`。`READY` 为成功，`ERROR`/`CANCELED` 为失败，失败原因看 `errorCode`、`errorMessage`。                                                                                                                                  |
+| 删除             | `DELETE /v9/projects/{idOrName}`，成功 204。                                                                                                                                                                                                                                                                                                            |
+| 默认地址         | 部署的 `alias[0]`（生产别名）；没有别名时用 `https://{url}`。                                                                                                                                                                                                                                                                                           |
+| 限速             | Hobby：每天 100 次、每小时 100 次、5 分钟内 60 次；Pro：每天 6,000 次、每小时 450 次。429 响应带 `Retry-After` 与 `X-RateLimit-*`。                                                                                                                                                                                                                     |
+| 限额             | 每次部署源文件 15,000 个；静态文件上传总量 Hobby 100 MB、Pro 1 GB。按 15,000 个文件硬性预检；总量超过 100 MB 时只在确认信息里提示（Pro 账号可能允许）。                                                                                                                                                                                                 |
+| 条款             | Hobby 方案仅限个人或非商业用途（服务条款第 4 节原文："You shall only use the Services under a Hobby plan for your personal or non-commercial use."）。确认信息里提示。                                                                                                                                                                                  |
+| SPA              | 目录里没有 `vercel.json` 时，在清单里追加生成的 `vercel.json`（`rewrites` 全部指向 `/index.html`）。                                                                                                                                                                                                                                                    |
+| 错误             | 响应体 `{ error: { code, message } }`，原样透出。                                                                                                                                                                                                                                                                                                       |
+
+来源：
+
+- [Create a new deployment](https://vercel.com/docs/rest-api/deployments/create-a-new-deployment)
+- [Upload deployment files](https://vercel.com/docs/rest-api/deployments/upload-deployment-files)
+- [Get a deployment by ID or URL](https://vercel.com/docs/rest-api/deployments/get-a-deployment-by-id-or-url)
+- [Delete a Project](https://vercel.com/docs/rest-api/projects/delete-a-project)
+- [Get the User](https://vercel.com/docs/rest-api/user/get-the-user)
+- [Limits](https://vercel.com/docs/limits)
+- [Hobby 方案](https://vercel.com/docs/plans/hobby)
+- [服务条款](https://vercel.com/legal/terms)
+
+## EdgeOne（Makers / Pages）
+
+Phase 0 结论：官方文档里的 Makers API（`makers.intl.tencentcloudapi.com`，版本 2026-11-13）用腾讯云 SecretId/SecretKey 的 TC3-HMAC-SHA256 签名，需要用户提供云账号 API 密钥。官方 MCP 与 CLI 用的是另一条路径：控制台「API Token」标签页生成的 Token，经 Pages 网关调用。实现选 **API Token + 网关**，用户只需一个可设过期时间的 Token，不需要云账号主密钥。
+
+| 项目             | 内容                                                                                                                                                                                                                                                                               |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 鉴权             | `Authorization: Bearer <API Token>`。Token 在 Makers 控制台「API Token」标签页创建，有效期 1 天到 1 年。                                                                                                                                                                           |
+| 站点             | `global` 用 `https://pages-api.edgeone.ai/v1`（国际站），`china` 用 `https://pages-api.cloud.tencent.com/v1`（中国站），Token 只能用在签发它的站点。                                                                                                                               |
+| 请求格式         | `POST` JSON `{ Action, ...参数 }`；响应 `{ Code, Message, RequestId, Data: { Response } }`，`Code` 为 0 表示成功。失败也可能放在 `Data.Response.Error.Message`。                                                                                                                   |
+| 凭据校验（只读） | `{ Action: "TokenPing" }`；HTTP 非 2xx 或 `Code` 为 109、`Message` 提到 region 时，表示 Token 不属于该站点。                                                                                                                                                                       |
+| 查项目           | `DescribePagesProjects`，`{ Filters: [{ Name: "Name" \| "ProjectId", Values: [...] }], Offset, Limit, OrderBy: "CreatedOn" }`，返回 `Projects[]`（`ProjectId`、`Name`、`PresetDomain`、`CustomDomains[{ Domain, Status }]`、`IsTld`、`Area`）。                                    |
+| 建项目           | `CreatePagesProject`，`{ Name, Provider: "Upload", Channel: "Custom", Area }`。`Area` 取 `global`（含中国大陆）、`overseas` 或 `mainland`，默认 `global`。`project_ref` 记 `ProjectId`。                                                                                           |
+| 取上传凭证       | `DescribePagesCosTempToken`，`{ ProjectId }`，返回 `Bucket`、`Region`、`TargetPath`、`ExpiredTime` 与临时密钥 `Credentials{ TmpSecretId, TmpSecretKey, Token }`。                                                                                                                  |
+| 上传文件         | 逐个 `PUT https://{Bucket}.cos.{Region}.myqcloud.com/{TargetPath}/{相对路径}`，用临时密钥做 COS 请求签名（`q-sign-algorithm=sha1`），并带 `x-cos-security-token`。                                                                                                                 |
+| 发布             | `CreatePagesDeployment`，`{ ProjectId, ViaMeta: "Upload", Provider: "Upload", Env: "Production", DistType: "Folder", TempBucketPath: TargetPath }`，返回 `DeploymentId`。                                                                                                          |
+| 等待完成         | `DescribePagesDeployments`，`{ ProjectId, Offset: 0, Limit: 50, OrderBy: "CreatedOn", Order: "Desc" }`，找到本次 `DeploymentId`；`Status` 为 `Process`/`Pending` 时继续等，`Success` 为成功，其他为失败。官方 CLI 每 5 秒查一次。                                                  |
+| 访问地址         | 已通过校验（`Status: "Pass"`）的自定义域名直接可用。默认域名 `PresetDomain` 仅在 `IsTld` 为 1、项目区域为 `overseas` 或用国际站网关时可直接访问；否则要用 `DescribePagesEncipherToken`（`{ Text: 域名 }`）换取 `Token`、`Timestamp`，拼成带 `eo_token`、`eo_time` 参数的临时链接。 |
+| 删除             | `DeletePagesProject`，`{ ProjectId }`。**未核实**：官方 CLI 与 MCP 都没有删除操作，名称按 Makers API 的 `DeleteProject` 与网关命名规律推断。平台拒绝时错误原文透出，可在控制台手动删除。                                                                                           |
+| 限额             | 文档未写明；只按通用上限预检。                                                                                                                                                                                                                                                     |
+| 错误码           | Makers API 公开的错误码：`FailedOperation`、`InvalidParameter`、`InvalidParameter.Security`、`LimitExceeded`、`LimitExceeded.Quota`、`ResourceNotFound`、`ResourceUnavailable`。网关错误原样透出 `Code` 与 `Message`。                                                             |
+
+COS 请求签名（临时密钥）：
+
+1. `KeyTime = 开始时间;结束时间`（Unix 秒）。
+2. `SignKey = HMAC-SHA1(SecretKey, KeyTime)` 的十六进制。
+3. 参与签名的请求头与查询参数：键转小写后 URL 编码，值 URL 编码，按键排序；键用 `;` 连接得到列表，`键=值` 用 `&` 连接得到字符串。
+4. `HttpString = 小写方法\n路径\n参数串\n头串\n`。
+5. `StringToSign = sha1\nKeyTime\nsha1(HttpString)\n`。
+6. `Signature = HMAC-SHA1(SignKey, StringToSign)` 的十六进制。
+7. `Authorization = q-sign-algorithm=sha1&q-ak=...&q-sign-time=KeyTime&q-key-time=KeyTime&q-header-list=...&q-url-param-list=...&q-signature=...`。
+
+中国大陆可达性是 EdgeOne 适配器的验收项：`global` 区域的默认域名需临时令牌访问；长期访问请绑定已备案的自定义域名。
+
+来源：
+
+- [Makers API 概览与接口列表](https://pages.edgeone.ai/document/api-86300)
+- [API Token](https://pages.edgeone.ai/document/api-token)
+- [Makers API 错误码](https://pages.edgeone.ai/document/api-86321)
+- 官方 MCP：[TencentEdgeOne/edgeone-makers-mcp](https://github.com/TencentEdgeOne/edgeone-makers-mcp)（提交 `ef1ab92`，`tools/deploy_folder_or_zip.ts`）
+- 官方 CLI：npm 包 [`edgeone`](https://www.npmjs.com/package/edgeone) 1.7.10（网关地址、`TokenPing`、`Area` 取值、部署轮询与临时链接逻辑；只读源码，未运行）
+- [COS 请求签名](https://cloud.tencent.com/document/product/436/7778)
+
+## 敏感内容扫描
+
+打包前扫描，命中时列出文件与规则名，要求用户确认后才继续；扫描结果写入站点登记的最近部署记录。命中的内容不进日志、不进工具结果。
+
+- 文件名规则（本项目自定）：`.env*`（默认已忽略，不会进入清单）、`id_rsa`、`id_dsa`、`id_ecdsa`、`id_ed25519`、`*.p12`、`*.pfx`、`*.keystore`、`*.jks`、`.npmrc`、`.netrc`、`.pgpass`、`.git-credentials`。
+- 内容规则取 [gitleaks v8.30.1 默认配置](https://github.com/gitleaks/gitleaks/blob/master/config/gitleaks.toml) 的子集，规则名沿用 gitleaks：`private-key`、`aws-access-token`、`github-pat`、`github-fine-grained-pat`、`github-oauth`、`github-app-token`、`github-refresh-token`、`gitlab-pat`、`slack-bot-token`、`slack-user-token`、`slack-app-token`、`stripe-access-token`、`openai-api-key`、`anthropic-api-key`、`gcp-api-key`、`npm-access-token`、`shopify-access-token`、`digitalocean-pat`、`huggingface-access-token`、`linear-api-key`、`sendgrid-api-token`、`alibaba-access-key-id`、`postman-api-token`、`databricks-api-token`、`pypi-upload-token`。正则从 Go RE2 语法改写为 JavaScript 等价写法，并用 gitleaks 的关键词先行过滤。`generic-api-key`、`jwt` 误报太多，不纳入。
+- 只扫描 2 MiB 以内、不含 NUL 字节的文本文件。
+
+## 验收记录
+
+| 平台       | 首次发布 | 原地更新 | 删除   | 默认地址大陆直连 | 自定义域名大陆直连 |
+| ---------- | -------- | -------- | ------ | ---------------- | ------------------ |
+| Cloudflare | 未验收   | 未验收   | 未验收 | 未验收           | 未验收             |
+| Netlify    | 未验收   | 未验收   | 未验收 | 未验收           | 未验收             |
+| Vercel     | 未验收   | 未验收   | 未验收 | 未验收           | 未验收             |
+| EdgeOne    | 未验收   | 未验收   | 未验收 | 未验收           | 未验收             |
+
+失败路径（Token 失效、超限额、站点名冲突、超时）各平台都需记录错误原文与「可重试」标注是否正确。
