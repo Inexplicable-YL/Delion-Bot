@@ -40,19 +40,29 @@
   },
   {
     "name": "find",
-    "description": "Find names by glob pattern in workspace directories, ordinary local external directories, or this session’s saved output directory. Protected paths are excluded.",
+    "description": "Find names by glob pattern in workspace directories, ordinary local external directories, or this session’s saved output directory. Protected paths are excluded. At most 200 matches are returned; when the result carries next, call again with that offset to read on. limited without next means some content was not searched or returned.",
     "parameters": {
       "type": "object",
-      "properties": { "path": { "type": "string" }, "pattern": { "type": "string" } },
+      "properties": {
+        "path": { "type": "string" },
+        "pattern": { "type": "string" },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 200 },
+        "offset": { "type": "integer", "minimum": 0 }
+      },
       "required": ["pattern"]
     }
   },
   {
     "name": "grep",
-    "description": "Find text matching a regular expression in workspace files, ordinary local external paths, or this session’s saved logs. Protected paths are excluded. If limited is true, some content was not searched or returned.",
+    "description": "Find text matching a regular expression in workspace files, ordinary local external paths, or this session’s saved logs. Protected paths are excluded. At most 200 matches are returned; when the result carries next, call again with that offset to read on. limited without next means some content was not searched or returned.",
     "parameters": {
       "type": "object",
-      "properties": { "path": { "type": "string" }, "pattern": { "type": "string" } },
+      "properties": {
+        "path": { "type": "string" },
+        "pattern": { "type": "string" },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 200 },
+        "offset": { "type": "integer", "minimum": 0 }
+      },
       "required": ["pattern"]
     }
   },

@@ -43,6 +43,8 @@ type FileRequest = {
   oldText?: string;
   newText?: string;
   pattern?: string;
+  offset?: number;
+  limit?: number;
 };
 type Action = Exclude<ScopedFileOperation['action'], 'stat' | 'create' | 'read' | 'instructions'>;
 
@@ -417,6 +419,7 @@ export type CommandInspection = Pick<
   | 'maxDepth'
   | 'filesOnly'
   | 'skipHidden'
+  | 'offset'
   | 'limit'
   | 'byteOffset'
   | 'lineOffset'
@@ -798,7 +801,9 @@ export function scopedFileTools(
           {
             action,
             pattern: params.pattern,
-            limit: action === 'ls' ? pi.DEFAULT_MAX_BYTES : undefined,
+            ...(action === 'ls' && { limit: pi.DEFAULT_MAX_BYTES }),
+            ...(params.limit !== undefined && { limit: params.limit }),
+            ...(params.offset !== undefined && { offset: params.offset }),
           },
           cancellation,
           unrestricted,
@@ -818,6 +823,7 @@ export function scopedFileTools(
           JSON.stringify({
             matches,
             limited: Boolean(result.limited),
+            ...(result.nextOffset && { next: { offset: result.nextOffset } }),
             ...(result.skippedFiles && { skippedFiles: result.skippedFiles }),
           }),
         );
@@ -972,6 +978,8 @@ export function scopedFileTools(
   });
   const path = { type: 'string' };
   const string = { type: 'string' };
+  const limit = { type: 'integer', minimum: 1, maximum: 200 };
+  const offset = { type: 'integer', minimum: 0 };
   const parameters = (properties: Record<string, object>, required: string[]) =>
     ({ type: 'object', properties, required }) as unknown as ToolDefinition['parameters'];
   const tools = [
@@ -983,13 +991,13 @@ export function scopedFileTools(
     ),
     createTool(
       'find',
-      'Find names by glob pattern in workspace directories, ordinary local external directories, or this session’s saved output directory. Protected paths are excluded.',
-      parameters({ path, pattern: string }, ['pattern']),
+      'Find names by glob pattern in workspace directories, ordinary local external directories, or this session’s saved output directory. Protected paths are excluded. At most 200 matches are returned; when the result carries next, call again with that offset to read on. limited without next means some content was not searched or returned.',
+      parameters({ path, pattern: string, limit, offset }, ['pattern']),
     ),
     createTool(
       'grep',
-      'Find text matching a regular expression in workspace files, ordinary local external paths, or this session’s saved logs. Protected paths are excluded. If limited is true, some content was not searched or returned.',
-      parameters({ path, pattern: string }, ['pattern']),
+      'Find text matching a regular expression in workspace files, ordinary local external paths, or this session’s saved logs. Protected paths are excluded. At most 200 matches are returned; when the result carries next, call again with that offset to read on. limited without next means some content was not searched or returned.',
+      parameters({ path, pattern: string, limit, offset }, ['pattern']),
     ),
   ];
   if (!readOnly && directories.length) {

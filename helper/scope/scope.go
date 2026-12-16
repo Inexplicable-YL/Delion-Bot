@@ -30,6 +30,7 @@ type Request struct {
 	FilesOnly     bool
 	SkipHidden    bool
 	Context       int
+	Offset        int
 	Limit         int64
 	LineOffset    int64
 	LineLimit     int64

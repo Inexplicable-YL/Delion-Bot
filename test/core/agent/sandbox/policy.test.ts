@@ -1085,6 +1085,32 @@ it.each(['auto-approval', 'approval'] as const)(
 );
 
 describe('受限普通对话', () => {
+  it.skipIf(!canUseSandbox)('grep 与 find 用 next.offset 继续读取余下的匹配', async () => {
+    database();
+    const id = insertSession(null);
+    writePermissionMode(id, 'auto-approval');
+    const dir = sharedPath(id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'a.txt'), 'needle\nneedle\n');
+    writeFileSync(join(dir, 'b.txt'), 'needle\n');
+    const { tools } = scopedFileTools(row(id), await loadPi(), 'auto-approval');
+    const call = (name: string, params: object) =>
+      tools
+        .find((tool) => tool.name === name)!
+        .execute('call', params, undefined, undefined, {} as never);
+    const page = async (params: object) =>
+      JSON.parse(
+        ((await call('grep', params)) as { content: { text: string }[] }).content[0]!.text,
+      ) as { matches: unknown[]; limited: boolean; next?: { offset: number } };
+    const first = await page({ path: dir, pattern: 'needle', limit: 2 });
+    expect(first).toMatchObject({ limited: true, next: { offset: 2 } });
+    expect(first.matches).toHaveLength(2);
+    const rest = await page({ path: dir, pattern: 'needle', limit: 2, offset: first.next!.offset });
+    expect(rest.limited).toBe(false);
+    expect(rest.next).toBeUndefined();
+    expect(rest.matches).toHaveLength(1);
+  });
+
   it.skipIf(!canUseSandbox).each(['plan', 'full'] as const)(
     'SSH 会话的本机输出仍通过本机文件工具读取：%s',
     async (mode) => {
