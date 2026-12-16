@@ -37,8 +37,7 @@ export function guardRunaway(api: ExtensionAPI, onStop: (toolName: string) => vo
   api.on('turn_start', () => {
     step += 1;
   });
-  api.on('tool_call', ({ toolName, parentToolCallId, input }) => {
-    if (parentToolCallId) return;
+  api.on('tool_call', ({ toolName, input }) => {
     if (stopped) return { block: true, reason: stopReason, terminate: true };
     const streak = streaks.get(fingerprint(toolName, input));
     if (!streak || streak.count < RUNAWAY_STOP_AFTER - 1 || waits(toolName, input)) return;
@@ -46,8 +45,8 @@ export function guardRunaway(api: ExtensionAPI, onStop: (toolName: string) => vo
     onStop(toolName);
     return { block: true, reason: stopReason, terminate: true };
   });
-  api.on('tool_result', ({ toolName, parentToolCallId, input, content, isError }) => {
-    if (parentToolCallId || stopped) return;
+  api.on('tool_result', ({ toolName, input, content, isError }) => {
+    if (stopped) return;
     const action = fingerprint(toolName, input);
     const result = fingerprint(content, isError);
     const previous = streaks.get(action);

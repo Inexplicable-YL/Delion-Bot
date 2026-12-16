@@ -1,0 +1,114 @@
+import type { Agent } from '@earendil-works/pi-agent-core';
+import type { AssistantMessage } from '@earendil-works/pi-ai';
+import type { resizeImage } from '@earendil-works/pi-coding-agent';
+import { requestMedia } from './request-media';
+
+function repeatingReply(tail: string) {
+  if (tail.length < 512) return false;
+  for (let width = 4; width <= Math.min(512, tail.length / 8); width++) {
+    if (tail.at(-1) !== tail.at(-1 - width)) continue;
+    const unit = tail.slice(-width);
+    if (!/[\p{L}\p{N}]/u.test(unit)) continue;
+    if (tail.endsWith(unit.repeat(Math.max(8, Math.ceil(512 / width))))) return true;
+  }
+  return false;
+}
+
+export function guardStream(
+  stream: Agent['streamFunction'],
+  resize: typeof resizeImage,
+): Agent['streamFunction'] {
+  return async (model, context, options) => {
+    const { createAssistantMessageEventStream } = await import('@earendil-works/pi-ai');
+    const output = createAssistantMessageEventStream();
+    const controller = new AbortController();
+    const signal = options?.signal
+      ? AbortSignal.any([options.signal, controller.signal])
+      : controller.signal;
+    const started = Date.now();
+    let timer: NodeJS.Timeout;
+    const fail = (message: string) => {
+      clearTimeout(timer);
+      options?.signal?.removeEventListener('abort', cancel);
+      const reason = options?.signal?.aborted ? 'aborted' : 'error';
+      const error: AssistantMessage = {
+        role: 'assistant',
+        api: model.api,
+        provider: model.provider,
+        model: model.id,
+        timestamp: started,
+        stopReason: reason,
+        errorMessage: message,
+        content: [],
+        usage: {
+          input: 0,
+          output: 0,
+          totalTokens: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+      };
+      output.push({ type: 'error', reason, error });
+      controller.abort();
+    };
+    const cancel = () => fail('Request cancelled');
+    const run = async () => {
+      options?.signal?.throwIfAborted();
+      options?.signal?.addEventListener('abort', cancel, { once: true });
+      for (const fallback of [false, true]) {
+        const media = await requestMedia(context.messages, model, resize, signal, fallback);
+        signal.throwIfAborted();
+        timer = setTimeout(() => fail('No model event within 300 seconds'), 300_000);
+        const source = await stream(
+          model,
+          { ...context, messages: media.messages },
+          { ...options, signal },
+        );
+        let first = true;
+        const tails = { text_delta: '', thinking_delta: '' };
+        let retry = false;
+        for await (const event of source) {
+          if (signal.aborted) return;
+          if (
+            first &&
+            !fallback &&
+            media.count &&
+            event.type === 'error' &&
+            /\b413\b|payload too large|request entity too large/i.test(
+              event.error.errorMessage ?? '',
+            )
+          ) {
+            clearTimeout(timer);
+            retry = true;
+            break;
+          }
+          if (first) {
+            first = false;
+            clearTimeout(timer);
+            timer = setTimeout(() => fail('Model stream idle for one hour'), 3_600_000);
+          } else timer.refresh();
+          if (event.type === 'text_delta' || event.type === 'thinking_delta') {
+            tails[event.type] = (tails[event.type] + event.delta).slice(-4096);
+            if (repeatingReply(tails[event.type]))
+              return fail('Model stopped after repeated output');
+          }
+          output.push(event);
+          if (event.type === 'done' || event.type === 'error') return;
+        }
+        if (!retry) {
+          output.end(await source.result());
+          return;
+        }
+      }
+    };
+    void run()
+      .catch((error: unknown) => fail(error instanceof Error ? error.message : String(error)))
+      .finally(() => {
+        clearTimeout(timer);
+        options?.signal?.removeEventListener('abort', cancel);
+        output.end();
+      });
+    return output;
+  };
+}
