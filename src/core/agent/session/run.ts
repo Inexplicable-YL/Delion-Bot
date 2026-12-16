@@ -56,17 +56,13 @@ import {
 import {
   encodeMeta,
   entryTurnId,
-  projectLiveMessages,
   projectMessages,
   publish,
   queuedTexts,
   snapshot,
   thinkingKey,
-  thinkingTimes,
   toolOutput,
-  usageOf,
   visibleToolCall,
-  withoutToolImages,
   COMPACTION_DETAILS,
   TASK_NOTICE,
   THINKING_TIME,
@@ -93,6 +89,7 @@ import {
   storeTitle,
   writePermissionMode,
 } from './store';
+import { streamReply } from './stream';
 import { generateSessionTitles } from './title';
 import { addPendingInput, pendingInputIds, removePendingInput, takePendingInputs } from './inputs';
 import { repairDanglingToolResults } from './repair';
@@ -319,7 +316,6 @@ export function disposeLive(id: string, entry: Live): void {
   liveProjection.delete(id);
   publishedMessages.delete(id);
   publishedRevisions.delete(id);
-  streamTimers.delete(id);
   entry.session.dispose();
 }
 
@@ -355,8 +351,6 @@ export function invalidateSessions(providerId?: string) {
     }
   }
 }
-
-const streamTimers = new Map<string, number>();
 
 function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
   if ('parentToolCallId' in event && event.parentToolCallId) return;
@@ -417,11 +411,16 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
         const time = times.get(thinkingKey(update.partial.timestamp, update.contentIndex));
         if (time) time.finishedAt = Date.now();
       }
-      stream(id, entry);
+      stream(id, entry, update);
       break;
     }
     case 'compaction_end': {
       if (event.result) {
+        liveProjection.delete(id);
+        if (entry.run) {
+          delete entry.run.history;
+          delete entry.run.usage;
+        }
         const { tokensBefore, estimatedTokensAfter } = event.result;
         if (estimatedTokensAfter !== undefined) entry.compactedTokens = estimatedTokensAfter;
         const sessionManager = entry.session.sessionManager;
@@ -492,25 +491,28 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
   }
 }
 
-function stream(id: string, entry: Live) {
-  const now = Date.now();
-  if (now - (streamTimers.get(id) ?? 0) < 100) return;
-  streamTimers.set(id, now);
-  const streaming = entry.session.state.streamingMessage;
-  const messages = projectLiveMessages(
-    id,
-    streaming ? [...entry.session.messages, streaming] : entry.session.messages,
-    liveSteps.get(id),
-    thinkingTimes(entry.session.sessionManager, liveThinking.get(id)),
-  );
-  const last = messages.at(-1);
-  if (last?.role === 'assistant')
-    emit(agentContract, 'session-stream', {
-      sessionId: id,
-      message: withoutToolImages(last),
-      activeTool: entry.run?.tool,
-      contextUsage: usageOf(entry),
-    });
+function stream(
+  id: string,
+  entry: Live,
+  update?: Extract<AgentSessionEvent, { type: 'message_update' }>['assistantMessageEvent'],
+) {
+  const run = entry.run;
+  if (!run) return;
+  const frame = streamReply(run, id, run.tool, update, () => {
+    const source = entry.session.messages;
+    const current = source.slice(
+      Math.max(
+        0,
+        source.findLastIndex((message) => message.role === 'user'),
+      ),
+    );
+    const partial = entry.session.state.streamingMessage;
+    if (partial) current.push(partial);
+    return projectMessages(current, liveSteps.get(id), true, undefined, liveThinking.get(id)).at(
+      -1,
+    );
+  });
+  if (frame) emit(agentContract, 'session-stream', frame);
 }
 
 function touch(id: string, entry: Live) {
@@ -935,6 +937,7 @@ async function runTurn(
     autoCompact && modelId ? modelAutoCompaction(entry.providerId, modelId) : undefined;
   let finishRun!: () => void;
   const run: Run = {
+    streamedAt: 0,
     id: turnId,
     readOnly: entry.readOnly === true,
     cancelled: false,

@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import type { AgentSession, SessionEntry, SessionManager } from '@earendil-works/pi-coding-agent';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
@@ -304,12 +304,14 @@ export function projectLiveMessages(
   const reusable =
     cached &&
     cached.source.length <= boundary &&
-    cached.source.every((message, index) => message === messages[index])
+    (cached.input === messages ||
+      cached.source.every((message, index) => message === messages[index]))
       ? cached
-      : { source: [], messages: [] };
+      : { input: messages, source: [], messages: [] };
   const stable =
     boundary > reusable.source.length
       ? {
+          input: messages,
           source: messages.slice(0, boundary),
           messages: [
             ...reusable.messages,
@@ -429,13 +431,21 @@ export function projectAfterCompaction(id: string, branch: SessionEntry[], strea
   return { entryId: branch[boundary]!.id, messages: suffix };
 }
 
-function readHistory(id: string): Pick<WorkspaceChat, 'messages' | 'goal'> {
-  const file = row(id).file;
+type History = Pick<WorkspaceChat, 'messages' | 'goal'>;
+const recentHistory = new Map<string, { mtime: bigint; size: bigint; history: History }>();
+
+function readHistory(file: string): History {
   if (!existsSync(file) || !piLoaded()) return { messages: [] };
   try {
+    const { mtimeNs: mtime, size } = statSync(file, { bigint: true });
+    const cached = recentHistory.get(file);
+    if (cached && cached.mtime === mtime && cached.size === size) return cached.history;
     const { SessionManager } = requirePiSync();
     const manager = SessionManager.open(file);
-    return { messages: storedMessages(manager), goal: restoredGoal(manager) };
+    const history = { messages: storedMessages(manager), goal: restoredGoal(manager) };
+    recentHistory.clear();
+    recentHistory.set(file, { mtime, size, history });
+    return history;
   } catch (cause) {
     throw new Error(`无法读取会话记录：${file}`, { cause });
   }
@@ -459,8 +469,12 @@ export function withoutToolImages(message: ChatMessage): ChatMessage {
 
 export function usageOf(entry: Live | undefined): ContextUsageView | null {
   if (!entry) return null;
+  const last = entry.session.messages.at(-1);
+  if (entry.run?.usage && entry.run.usage.last === last) return entry.run.usage.value;
   const usage = contextUsageView(entry.session.getSessionStats(), entry.compactedTokens);
-  return usage && { ...usage, ...entry.generationMetrics };
+  const value = usage && { ...usage, ...entry.generationMetrics };
+  if (entry.run) entry.run.usage = { last, value };
+  return value;
 }
 
 export function contextUsageView(
@@ -521,6 +535,14 @@ function modelView(choice: ModelChoice) {
 
 export function snapshot(id: string): WorkspaceChat {
   const entry = live.get(id);
+  if (entry?.run) {
+    delete entry.run.cursor;
+    entry.run.history ??= {
+      thinking: thinkingTimes(entry.session.sessionManager),
+      failures: turnFailures(entry.session.sessionManager),
+    };
+    for (const [key, time] of liveThinking.get(id) ?? []) entry.run.history.thinking.set(key, time);
+  }
   const meta = row(id);
   let choice: ModelChoice = { kind: 'none' };
   try {
@@ -550,12 +572,12 @@ export function snapshot(id: string): WorkspaceChat {
                 id,
                 entry.session.messages,
                 liveSteps.get(id),
-                thinkingTimes(entry.session.sessionManager, liveThinking.get(id)),
-                turnFailures(entry.session.sessionManager),
+                entry.run.history!.thinking,
+                entry.run.history!.failures,
               )
             : storedMessages(entry.session.sessionManager),
         }
-      : readHistory(id)),
+      : readHistory(meta.file)),
     running: Boolean(entry?.run),
     activeTool: entry?.run?.tool,
     ...(entry?.run?.retry && { retry: entry.run.retry }),
@@ -569,7 +591,8 @@ export function snapshot(id: string): WorkspaceChat {
 export function publish(id: string) {
   const { messages, revision: base, ...chat } = snapshot(id);
   const previous = publishedMessages.get(id) ?? [];
-  let from = 0;
+  const stable = liveProjection.get(id)?.messages;
+  let from = stable?.length && previous[stable.length - 1] === stable.at(-1) ? stable.length : 0;
   while (
     from < messages.length &&
     from < previous.length &&

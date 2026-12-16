@@ -12,27 +12,20 @@ import { releaseChatAttachments } from './media';
 import { foreignChatPath } from './chat-paths';
 import { loadPi, openPiSession, writeSessionFile } from './pi';
 import { usableLlmProviders } from './providers';
+import { streamReply, type ReplyStream } from './session/stream';
 import { live } from './session/live';
-import {
-  projectMessages,
-  snapshot,
-  splitMeta,
-  textOf,
-  toolOutput,
-  withoutToolImages,
-} from './session/projection';
+import { projectMessages, snapshot, splitMeta, textOf, toolOutput } from './session/projection';
 import { composePrompt } from './session/prompt';
 import { resolvePolicy } from './sandbox/mode';
 import { adoptSessionFile, readySelection, row } from './session/store';
 import { emit } from '../ports';
 
-interface Side {
+interface Side extends ReplyStream {
   session: AgentSession;
   providerId: string;
   baseEntryIds: Set<string>;
   run?: { cancelled: boolean; tool?: string; done: Promise<void> };
   steps: Map<string, AgentToolResult>;
-  streamedAt: number;
   unsubscribe: () => void;
 }
 
@@ -57,26 +50,22 @@ function view(parentId: string, side: Side): SidechatView {
 }
 
 function publish(parentId: string, side: Side) {
+  delete side.cursor;
   emit(agentContract, 'sidechat-update', view(parentId, side));
 }
 
-function stream(parentId: string, side: Side) {
-  const now = Date.now();
-  if (now - side.streamedAt < 100) return;
-  side.streamedAt = now;
-  const streaming = side.session.state.streamingMessage;
-  const ownMessages = messages(side);
-  const last = projectMessages(
-    streaming ? [...ownMessages, streaming] : ownMessages,
-    side.steps,
-    true,
-  ).at(-1);
-  if (last?.role === 'assistant')
-    emit(agentContract, 'sidechat-stream', {
-      sessionId: parentId,
-      message: withoutToolImages(last),
-      activeTool: side.run?.tool,
-    });
+function stream(
+  parentId: string,
+  side: Side,
+  update?: Extract<AgentSessionEvent, { type: 'message_update' }>['assistantMessageEvent'],
+) {
+  const frame = streamReply(side, parentId, side.run?.tool, update, () => {
+    const current = messages(side);
+    const partial = side.session.state.streamingMessage;
+    if (partial) current.push(partial);
+    return projectMessages(current, side.steps, true).at(-1);
+  });
+  if (frame) emit(agentContract, 'sidechat-stream', frame);
 }
 
 function onEvent(parentId: string, side: Side, event: AgentSessionEvent) {
@@ -112,7 +101,7 @@ function onEvent(parentId: string, side: Side, event: AgentSessionEvent) {
       break;
     }
     case 'message_update':
-      stream(parentId, side);
+      stream(parentId, side, event.assistantMessageEvent);
       break;
     case 'message_end':
       queueMicrotask(() => publish(parentId, side));
@@ -179,7 +168,10 @@ async function createSide(parentId: string): Promise<Side> {
 export async function openSidechat(parentId: string): Promise<SidechatView> {
   if (row(parentId).archived) throw new Error('请先恢复已归档的会话');
   const existing = sides.get(parentId);
-  if (existing) return view(parentId, existing);
+  if (existing) {
+    delete existing.cursor;
+    return view(parentId, existing);
+  }
   let pending = opening.get(parentId);
   if (!pending) {
     pending = createSide(parentId).finally(() => opening.delete(parentId));

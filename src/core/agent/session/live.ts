@@ -9,6 +9,7 @@ import type {
   WorkspaceChat,
 } from '../../protocol/agent';
 import type { TaskNotice } from '../tasks';
+import type { ReplyStream } from './stream';
 import { requirePiSync, row } from './store';
 import { sessionTurnRecords, type TurnRecord } from './turns';
 
@@ -29,9 +30,11 @@ export interface Live {
   generationMetrics?: Pick<ContextUsageView, 'ttftMs' | 'tokensPerSecond'>;
 }
 
-export interface Run {
+export interface Run extends ReplyStream {
   id: string;
   readOnly?: boolean;
+  history?: { thinking: Map<string, ThinkingTime>; failures: Map<string, string> };
+  usage?: { last: AgentMessage | undefined; value: ContextUsageView | null };
   goalAtRequest?: SessionGoal;
   completedGoal?: string;
   receivedTask?: boolean;
@@ -58,7 +61,7 @@ type ChatMessage = WorkspaceChat['messages'][number];
 
 export const liveProjection = new Map<
   string,
-  { source: AgentMessage[]; messages: ChatMessage[] }
+  { source: AgentMessage[]; input: AgentMessage[]; messages: ChatMessage[] }
 >();
 
 export const publishedRevisions = new Map<string, number>();
