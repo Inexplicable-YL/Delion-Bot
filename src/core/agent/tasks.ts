@@ -13,9 +13,9 @@ import {
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { finished } from 'node:stream/promises';
-import { setTimeout as delay } from 'node:timers/promises';
 import type { BashOperations, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { BackgroundTaskView, TaskNoticeDetails, TaskStatus } from '../protocol/agent';
+import type { RemoteTarget } from '../remote/transport';
 import { hostPorts } from '../ports';
 import {
   defaultSessionPreferences,
@@ -38,6 +38,7 @@ export interface StartedTask {
   full_output_path?: string;
   processId?: number;
   processStart?: string;
+  remoteTarget?: RemoteTarget;
   cursor?: number;
   outputTruncated?: boolean;
 }
@@ -53,6 +54,7 @@ export interface TaskParent {
   readonly backgroundLimit?: number;
   readonly commandLimits?: CommandLimits;
   permissionOwner?: string;
+  readonly remoteTarget?: RemoteTarget;
   publish(): void;
   deliver(notice: TaskNotice, wake: boolean): Promise<void>;
   recordStart?(task: StartedTask): void;
@@ -140,6 +142,7 @@ interface BackgroundTask {
   disposed?: boolean;
   processId?: number;
   processStart?: string;
+  remoteTarget?: RemoteTarget;
 }
 
 const tasks = new Map<string, BackgroundTask>();
@@ -179,7 +182,31 @@ export function removeTaskOutput(path: string) {
 }
 
 export function processStartTime(pid: number) {
-  if (process.platform === 'win32') return undefined;
+  if (process.platform === 'win32') {
+    try {
+      const powershell = join(
+        process.env.SystemRoot ?? 'C:\\Windows',
+        'System32',
+        'WindowsPowerShell',
+        'v1.0',
+        'powershell.exe',
+      );
+      const value = execFileSync(
+        powershell,
+        [
+          '-NoLogo',
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToUniversalTime().ToString("O")`,
+        ],
+        { encoding: 'utf8', timeout: 4_000, stdio: ['ignore', 'pipe', 'ignore'] },
+      ).trim();
+      return value || undefined;
+    } catch {
+      return undefined;
+    }
+  }
   try {
     const value = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], {
       encoding: 'utf8',
@@ -190,6 +217,33 @@ export function processStartTime(pid: number) {
     return value || undefined;
   } catch {
     return undefined;
+  }
+}
+
+export function stopProcessTree(pid: number) {
+  if (process.platform === 'win32') {
+    try {
+      execFileSync(
+        join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe'),
+        ['/PID', String(pid), '/T', '/F'],
+        { stdio: 'ignore', timeout: 5_000 },
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  try {
+    process.kill(-pid, 'SIGKILL');
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false;
+    try {
+      process.kill(pid, 'SIGKILL');
+      return true;
+    } catch {
+      return false;
+    }
   }
 }
 
@@ -269,6 +323,7 @@ function recordStarted(task: BackgroundTask) {
     startedAt: task.startedAt,
     ...(task.log && { full_output_path: task.log }),
     ...(task.processId && processStart && { processId: task.processId, processStart }),
+    ...(task.remoteTarget && { remoteTarget: task.remoteTarget }),
     ...(task.cursor !== undefined && { cursor: task.cursor }),
     ...(task.outputTruncated !== undefined && { outputTruncated: task.outputTruncated }),
   });
@@ -440,6 +495,7 @@ export type BashRunner = (
   command: string,
   options: {
     signal: AbortSignal;
+    taskId?: string;
     timeout?: number;
     onData: (chunk: Buffer) => void;
     onStart?: (processId?: number) => void;
@@ -512,6 +568,7 @@ export function startBash(
       abort.signal.throwIfAborted();
       const outcome = await run(command, {
         signal: abort.signal,
+        taskId: id,
         onData,
         onStart: (processId) => {
           const task = tasks.get(id);
@@ -553,6 +610,7 @@ export function startBash(
           : new Promise<void>((resolve, reject) =>
               file.write('', (error) => (error ? reject(error) : resolve())),
             ),
+      ...(parent.remoteTarget && { remoteTarget: parent.remoteTarget }),
     },
     Promise.allSettled([execution, logClosed]).then(([outcome, logResult]) => {
       if (outcome.status === 'rejected') throw outcome.reason;
@@ -812,7 +870,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
       name: 'task_output',
       label: 'task_output',
       description:
-        'Inspect a background command or subagent. Command output continues from the previous read. Pass offset to reread a byte range, or pass full_output_path to read or grep. Use ls or find on its parent directory to inspect this session’s logs. Set wait to await completion for a bounded time without cancelling the task on expiry. Reading a completed result sets collected to true and suppresses any undelivered notification. notified reports whether the completion notification was delivered. A timed-out wait does not collect the result. Completion otherwise sends a notification, so polling is unnecessary.',
+        'Inspect a background command or subagent. Command output continues from the previous read. Pass offset to reread a byte range, or pass full_output_path to read or grep. Use ls or find on its parent directory to inspect this session’s logs. Set wait to await completion for a bounded time without cancelling a task still tracked by this process. Reading a completed result sets collected to true and suppresses any undelivered notification. notified reports whether the completion notification was delivered. A timed-out wait does not collect the result. Completion otherwise sends a notification, so polling is unnecessary.',
       parameters: {
         type: 'object',
         properties: {
@@ -845,16 +903,6 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
         if (!task) {
           let stored = parent.readTaskRecord?.(params.taskId);
           if (!stored) throw new Error(`No such background task: ${params.taskId}`);
-          if (params.wait && stored.status === 'running') {
-            using limit = deadline(signal, timeoutMs, 'TASK_WAIT_TIMEOUT');
-            while (stored.status === 'running' && !limit.signal.aborted) {
-              await delay(100, undefined, { signal: limit.signal }).catch(() => {});
-              const next = parent.readTaskRecord?.(params.taskId);
-              if (next) stored = next;
-            }
-            if (limit.signal.aborted && !timeoutOf(limit.signal, 'TASK_WAIT_TIMEOUT'))
-              limit.signal.throwIfAborted();
-          }
           const output =
             stored.kind === 'bash' && stored.full_output_path && existsSync(stored.full_output_path)
               ? readLog(stored.full_output_path, params.offset ?? stored.cursor)

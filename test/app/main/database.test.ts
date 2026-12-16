@@ -83,6 +83,7 @@ describe('current database format', () => {
       { module: 'core', name: '20261216-agent-task-persistence' },
       { module: 'core', name: '20261217-agent-task-reply' },
       { module: 'core', name: '20261218-agent-task-state' },
+      { module: 'core', name: '20261219-agent-task-cleanup' },
       { module: 'core', name: 'baseline' },
       { module: 'probe', name: '20260101-add-note' },
       { module: 'probe', name: 'baseline' },
@@ -141,7 +142,7 @@ describe('current database format', () => {
        VALUES ('s1', 't1', 'bash', 'build', 'completed', 10, 20, 0)`,
     ).run();
     db.prepare(
-      "DELETE FROM schema_migrations WHERE module='core' AND name IN ('20261216-agent-task-persistence', '20261217-agent-task-reply', '20261218-agent-task-state')",
+      "DELETE FROM schema_migrations WHERE module='core' AND name IN ('20261216-agent-task-persistence', '20261217-agent-task-reply', '20261218-agent-task-state', '20261219-agent-task-cleanup')",
     ).run();
     db.exec('DROP TABLE agent_tasks');
     closeDatabase();
@@ -164,10 +165,10 @@ describe('current database format', () => {
     expect(
       upgraded
         .prepare(
-          "SELECT COUNT(*) AS columns FROM pragma_table_info('agent_tasks') WHERE name IN ('pid', 'process_start', 'cursor', 'output_truncated')",
+          "SELECT COUNT(*) AS columns FROM pragma_table_info('agent_tasks') WHERE name IN ('pid', 'process_start', 'cursor', 'output_truncated', 'remote_target', 'cleanup_pending')",
         )
         .get(),
-    ).toEqual({ columns: 4 });
+    ).toEqual({ columns: 6 });
   });
 
   it('refuses a database whose ledger has a migration this version does not know', () => {

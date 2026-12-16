@@ -40,6 +40,7 @@ import {
   writePermissionMode,
 } from '../../../src/core/agent/session/store';
 import {
+  cleanupRecoveredRemoteTasks,
   pruneTaskHistory,
   pendingTaskNotices,
   readStoredTask,
@@ -55,6 +56,7 @@ import {
   disposeSessionTasks,
   processStartTime,
   runningTasks,
+  stopProcessTree,
   stopSessionTasks,
   stopUserTask,
   taskHistory,
@@ -664,7 +666,7 @@ it('重启后模型仍能列出并读取持久化的后台任务与子代理结�
   );
 });
 
-it.skipIf(process.platform === 'win32')('启动恢复会停止仍存活的已验证进程组', async () => {
+it('启动恢复会停止仍存活的已验证进程组', async () => {
   const parent = (await newSession(null)).sessionId!;
   const taskId = randomUUID();
   const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], {
@@ -696,13 +698,72 @@ it.skipIf(process.platform === 'win32')('启动恢复会停止仍存活的已验
     expect(row.status).toBe('failed');
     expect(row.error).toContain('still running at startup');
   } finally {
+    if (child.pid) stopProcessTree(child.pid);
+  }
+});
+
+it.skipIf(process.platform === 'win32')('启动恢复会停止组长已退出但仍在运行的进程组', async () => {
+  const parent = (await newSession(null)).sessionId!;
+  const taskId = randomUUID();
+  const leader = spawn(
+    process.execPath,
+    [
+      '-e',
+      "require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' }); setTimeout(() => process.exit(0), 200);",
+    ],
+    { detached: true, stdio: 'ignore' },
+  );
+  const pid = leader.pid!;
+  const exited = once(leader, 'exit');
+  try {
+    await once(leader, 'spawn');
+    const processStart = processStartTime(pid);
+    expect(processStart).toBeTruthy();
+    recordTaskStart(parent, {
+      id: taskId,
+      kind: 'bash',
+      label: 'leader exited',
+      startedAt: Date.now() - 1_000,
+    });
+    recordTaskProcess(parent, taskId, pid, processStart!);
+    await exited;
+    expect(() => process.kill(-pid, 0)).not.toThrow();
+    recoverInterruptedTasks();
+    await vi.waitFor(() => expect(() => process.kill(-pid, 0)).toThrow(), { timeout: 3_000 });
+  } finally {
     try {
-      if (child.pid) process.kill(-child.pid, 'SIGKILL');
+      process.kill(-pid, 'SIGKILL');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ESRCH')
         console.error('Failed to clean up the test process group', error);
     }
   }
+});
+
+it('启动恢复会取消仍可能运行的远端任务并清除清理标记', async () => {
+  const parent = (await newSession(null)).sessionId!;
+  const taskId = randomUUID();
+  recordTaskStart(parent, {
+    id: taskId,
+    kind: 'bash',
+    label: 'remote build',
+    startedAt: Date.now() - 1_000,
+    remoteTarget: { host: 'remote.example', port: 22 },
+  });
+  recoverInterruptedTasks();
+  expect(
+    state
+      .db!.prepare('SELECT cleanup_pending FROM agent_tasks WHERE session_id=? AND task_id=?')
+      .get(parent, taskId),
+  ).toEqual({ cleanup_pending: 1 });
+  const stop = vi.fn(async () => {});
+  await expect(cleanupRecoveredRemoteTasks(parent, stop)).resolves.toBe(1);
+  expect(stop).toHaveBeenCalledWith({ host: 'remote.example', port: 22 }, taskId);
+  expect(
+    state
+      .db!.prepare('SELECT cleanup_pending FROM agent_tasks WHERE session_id=? AND task_id=?')
+      .get(parent, taskId),
+  ).toEqual({ cleanup_pending: 0 });
 });
 
 it('过期任务记录与日志会被清理，删除会话会删除任务日志', async () => {

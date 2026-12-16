@@ -97,6 +97,7 @@ import { addPendingInput, pendingInputIds, removePendingInput, takePendingInputs
 import { repairDanglingToolResults } from './repair';
 import { beginTurn, interruptRunningTurns, settleTurn } from './turns';
 import {
+  cleanupRecoveredRemoteTasks,
   markTaskNoticeDelivered,
   listStoredTasks,
   pendingTaskNotices,
@@ -149,6 +150,7 @@ async function openLive(id: string): Promise<Live> {
   const parent: TaskParent = {
     id,
     permissionOwner: meta.parent_id ?? id,
+    ...(remote && { remoteTarget: remote.target }),
     get readOnly() {
       return live.get(id)?.run?.readOnly === true;
     },
@@ -312,6 +314,10 @@ async function openLive(id: string): Promise<Live> {
   live.set(id, entry);
   interruptRunningTurns(id);
   await deliverPendingTaskNotices(id);
+  if (remote)
+    void cleanupRecoveredRemoteTasks(id).catch((error: unknown) =>
+      console.error('取消失联远端任务失败', error),
+    );
   return entry;
 }
 

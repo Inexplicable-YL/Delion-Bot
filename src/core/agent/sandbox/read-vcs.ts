@@ -88,11 +88,11 @@ const ghOperations = {
   ),
   'search issues': ghOperation(
     Infinity,
-    '-R= --repo= -q= --jq= --json= -L= --limit= --state= --author= --assignee= --label= --language= --owner= --visibility= --created= --updated= --closed= --sort= --order=',
+    '-R= --repo= --app= -q= --jq= --json= -L= --limit= --state= --author= --assignee= --label= --language= --owner= --visibility= --created= --updated= --closed= --sort= --order=',
   ),
   'search prs': ghOperation(
     Infinity,
-    '-R= --repo= -q= --jq= --json= -L= --limit= --state= --author= --assignee= --label= --language= --owner= --visibility= --created= --updated= --closed= --merged -B= --base= -H= --head= --sort= --order=',
+    '-R= --repo= --app= -q= --jq= --json= -L= --limit= --state= --author= --assignee= --label= --language= --owner= --visibility= --created= --updated= --closed= --merged -B= --base= -H= --head= --sort= --order=',
   ),
   'search commits': ghOperation(
     Infinity,
@@ -208,7 +208,8 @@ function ghRead(args: string[]) {
     const flag = assignment < 0 ? arg : arg.slice(0, assignment);
     if (arg.startsWith('-')) {
       if (spec.options.has(flag)) {
-        if (assignment >= 0) return false;
+        if (assignment >= 0 && !['true', 'false'].includes(arg.slice(assignment + 1).toLowerCase()))
+          return false;
         continue;
       }
       if (!spec.options.has(`${flag}=`)) return false;

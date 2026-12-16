@@ -217,8 +217,8 @@ export function taskTool(
               finishedAt: Date.now(),
               reply: null,
               error: error instanceof Error ? error.message : String(error),
-              notified: false,
-              collected: false,
+              notified: true,
+              collected: true,
             });
           } catch (persistError) {
             console.error('保存后台任务记录失败', persistError);
@@ -235,8 +235,8 @@ export function taskTool(
             finishedAt: Date.now(),
             reply: result.reply,
             ...(result.error && { error: result.error }),
-            notified: false,
-            collected: false,
+            notified: true,
+            collected: true,
           });
         } catch (error) {
           console.error('保存后台任务记录失败', error);

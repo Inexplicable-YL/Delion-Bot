@@ -143,12 +143,22 @@ it('子 Agent 历史为空、没有 task 工具，只把最终回复交回父会
   });
   const storedSubagent = () =>
     state
-      .db!.prepare('SELECT status, label, reply FROM agent_tasks WHERE session_id=? AND task_id=?')
-      .get(parent, child!) as { status: string; label: string; reply: string | null };
+      .db!.prepare(
+        'SELECT status, label, reply, notified, collected FROM agent_tasks WHERE session_id=? AND task_id=?',
+      )
+      .get(parent, child!) as {
+      status: string;
+      label: string;
+      reply: string | null;
+      notified: number;
+      collected: number;
+    };
   expect(storedSubagent()).toEqual({
     status: 'completed',
     label: '整理笔记',
     reply: '要点：极限、连续',
+    notified: 1,
+    collected: 1,
   });
   expect(listSessions(null, '').map(({ id }) => id)).not.toContain(child);
   await expect(askSession(child!, input('直接问子会话'))).rejects.toThrow('只读');
@@ -177,6 +187,8 @@ it('子 Agent 历史为空、没有 task 工具，只把最终回复交回父会
     status: 'completed',
     label: '追问',
     reply: '例题：洛必达',
+    notified: 1,
+    collected: 1,
   });
 
   const foreign = recorded();

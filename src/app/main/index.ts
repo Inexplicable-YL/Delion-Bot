@@ -27,7 +27,11 @@ import {
 import { closeAllTerminals, locateBash, prependRuntimePath } from '../../modules/terminal';
 import { closeHelper } from '../../core/remote/helper';
 import { preloadPi } from '../../core/agent/session/store';
-import { pruneTaskHistory, recoverInterruptedTasks } from '../../core/agent/session/task-history';
+import {
+  cleanupRecoveredRemoteTasks,
+  pruneTaskHistory,
+  recoverInterruptedTasks,
+} from '../../core/agent/session/task-history';
 import { live } from '../../core/agent/session/live';
 import { runningTasks } from '../../core/agent/tasks';
 import { hasUpcomingSchedules } from '../../modules/schedule';
@@ -187,6 +191,9 @@ const initialized = app.whenReady().then(() => {
   } else Menu.setApplicationMenu(null);
   openDatabase(modules);
   recoverInterruptedTasks();
+  void cleanupRecoveredRemoteTasks().catch((error: unknown) =>
+    console.error('取消失联远端任务失败', error),
+  );
   pruneTaskHistory();
   prependRuntimePath();
   registerPreviewProtocol();

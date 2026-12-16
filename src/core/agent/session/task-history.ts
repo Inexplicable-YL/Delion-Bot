@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { hostPorts } from '../../ports';
+import { helperSession } from '../../remote/helper';
+import type { RemoteTarget } from '../../remote/transport';
 import type { TaskNoticeDetails } from '../../protocol/agent';
 import {
   processStartTime,
   removeTaskOutput,
+  stopProcessTree,
   taskHistory,
   type FinishedTask,
   type StartedTask,
@@ -33,11 +36,28 @@ interface LostTaskRow {
   log_path: string | null;
   pid: number | null;
   process_start: string | null;
+  remote_target: string | null;
 }
 
 const database = () => hostPorts().database();
 const sessionExists = (id: string) =>
   Boolean(database().prepare('SELECT 1 FROM sessions WHERE id=?').get(id));
+const parseRemoteTarget = (value: string | null): RemoteTarget | undefined => {
+  if (!value) return undefined;
+  try {
+    const target = JSON.parse(value) as Partial<RemoteTarget>;
+    return typeof target.host === 'string' && target.host
+      ? {
+          host: target.host,
+          ...(typeof target.port === 'number' && { port: target.port }),
+          ...(typeof target.keyPath === 'string' && { keyPath: target.keyPath }),
+        }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+const remoteCleanup = new Set<string>();
 
 export function recordTaskStart(sessionId: string, task: StartedTask): void {
   if (!sessionExists(sessionId)) return;
@@ -45,14 +65,15 @@ export function recordTaskStart(sessionId: string, task: StartedTask): void {
     .prepare(
       `INSERT INTO agent_tasks
         (session_id, task_id, kind, label, status, started_at, log_path, pid, process_start,
-         cursor, output_truncated)
-       VALUES (?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ?)
+         cursor, output_truncated, remote_target, cleanup_pending)
+       VALUES (?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, 0)
        ON CONFLICT (session_id, task_id) DO UPDATE SET
          kind = excluded.kind, label = excluded.label, status = 'running',
          started_at = excluded.started_at, finished_at = NULL, exit_code = NULL,
          error = NULL, reply = NULL, notice = NULL, notified = 0, collected = 0,
          cursor = excluded.cursor, output_truncated = excluded.output_truncated, pid = excluded.pid,
          process_start = excluded.process_start,
+         remote_target = excluded.remote_target, cleanup_pending = 0,
          log_path = COALESCE(excluded.log_path, agent_tasks.log_path)`,
     )
     .run(
@@ -66,6 +87,7 @@ export function recordTaskStart(sessionId: string, task: StartedTask): void {
       task.processStart ?? null,
       task.cursor ?? 0,
       task.outputTruncated ? 1 : 0,
+      task.remoteTarget ? JSON.stringify(task.remoteTarget) : null,
     );
 }
 
@@ -233,11 +255,14 @@ function lostTaskNotice(
   row: LostTaskRow,
   now: number,
   orphanStopped: boolean,
+  remote: boolean,
 ): { text: string; details: TaskNoticeDetails; error: string } {
   const durationMs = Math.max(0, now - row.started_at);
-  const error = orphanStopped
-    ? 'TASK_LOST_ON_STARTUP: The application exited before this task finished. Its process was still running at startup and was stopped during recovery; its final exit status was not recorded.'
-    : 'TASK_LOST_ON_STARTUP: The application exited before this task finished, so its final state was not recorded and the task was not restarted.';
+  const error = remote
+    ? 'TASK_LOST_ON_STARTUP: The application exited before this remote task finished. Its final state was not recorded and a cancellation was requested on the remote host.'
+    : orphanStopped
+      ? 'TASK_LOST_ON_STARTUP: The application exited before this task finished. Its process was still running at startup and was stopped during recovery; its final exit status was not recorded.'
+      : 'TASK_LOST_ON_STARTUP: The application exited before this task finished, so its final state was not recorded and the task was not restarted.';
   const details: TaskNoticeDetails = {
     taskId: row.task_id,
     kind: row.kind,
@@ -267,33 +292,22 @@ function lostTaskNotice(
 }
 
 function stopOrphanedProcess(row: LostTaskRow): boolean {
-  if (
-    process.platform === 'win32' ||
-    !row.pid ||
-    row.pid <= 0 ||
-    row.pid === process.pid ||
-    !row.process_start ||
-    processStartTime(row.pid) !== row.process_start
-  )
-    return false;
+  if (!row.pid || row.pid <= 0 || row.pid === process.pid || !row.process_start) return false;
+  const current = processStartTime(row.pid);
+  if (current === row.process_start) return stopProcessTree(row.pid);
+  if (current !== undefined || process.platform === 'win32') return false;
   try {
-    process.kill(-row.pid, 'SIGKILL');
-    return true;
+    process.kill(-row.pid, 0);
+    return stopProcessTree(row.pid);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false;
-    try {
-      process.kill(row.pid, 'SIGKILL');
-      return true;
-    } catch {
-      return false;
-    }
+    return (error as NodeJS.ErrnoException).code !== 'ESRCH' && stopProcessTree(row.pid);
   }
 }
 
 export function recoverInterruptedTasks(now = Date.now()): number {
   const missing = database()
     .prepare(
-      `SELECT session_id, task_id, kind, label, started_at, log_path, pid, process_start
+      `SELECT session_id, task_id, kind, label, started_at, log_path, pid, process_start, remote_target
        FROM agent_tasks WHERE status='running'`,
     )
     .all() as LostTaskRow[];
@@ -305,7 +319,8 @@ export function recoverInterruptedTasks(now = Date.now()): number {
   const recover = database().transaction(() => {
     let count = 0;
     for (const row of missing) {
-      const notice = lostTaskNotice(row, now, stopOrphanedProcess(row));
+      const remote = parseRemoteTarget(row.remote_target);
+      const notice = lostTaskNotice(row, now, !remote && stopOrphanedProcess(row), Boolean(remote));
       count += (
         update.run(
           now,
@@ -315,10 +330,59 @@ export function recoverInterruptedTasks(now = Date.now()): number {
           row.task_id,
         ) as { changes: number }
       ).changes;
+      if (remote)
+        database()
+          .prepare('UPDATE agent_tasks SET cleanup_pending=1 WHERE session_id=? AND task_id=?')
+          .run(row.session_id, row.task_id);
     }
     return count;
   });
   return recover();
+}
+
+export async function cleanupRecoveredRemoteTasks(
+  sessionId?: string,
+  cancel: (target: RemoteTarget, taskId: string) => Promise<void> = (target, taskId) =>
+    helperSession(target).cancelTask(taskId),
+): Promise<number> {
+  const rows = (
+    sessionId
+      ? database()
+          .prepare(
+            `SELECT session_id, task_id, remote_target FROM agent_tasks
+             WHERE cleanup_pending=1 AND session_id=?`,
+          )
+          .all(sessionId)
+      : database()
+          .prepare(
+            'SELECT session_id, task_id, remote_target FROM agent_tasks WHERE cleanup_pending=1',
+          )
+          .all()
+  ) as { session_id: string; task_id: string; remote_target: string | null }[];
+  let cleaned = 0;
+  for (const row of rows) {
+    const key = `${row.session_id}\0${row.task_id}`;
+    if (remoteCleanup.has(key)) continue;
+    const target = parseRemoteTarget(row.remote_target);
+    if (!target) continue;
+    remoteCleanup.add(key);
+    try {
+      await cancel(target, row.task_id);
+      database()
+        .prepare('UPDATE agent_tasks SET cleanup_pending=0 WHERE session_id=? AND task_id=?')
+        .run(row.session_id, row.task_id);
+      cleaned += 1;
+    } catch (error) {
+      if (error instanceof Error && 'status' in error && error.status === 404) {
+        database()
+          .prepare('UPDATE agent_tasks SET cleanup_pending=0 WHERE session_id=? AND task_id=?')
+          .run(row.session_id, row.task_id);
+      }
+    } finally {
+      remoteCleanup.delete(key);
+    }
+  }
+  return cleaned;
 }
 
 const TASK_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;

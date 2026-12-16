@@ -10,8 +10,8 @@ import { clampTimeout } from '../timeout';
 import { permissionGates } from './permission-gates';
 import { deniedMessage } from './approve-tool';
 import { CommandOutput } from './command-output';
-import { runVcsReads, vcsReadCommands } from './read-vcs';
 import { loadPi } from '../pi';
+import { runVcsReads, vcsReadCommands } from './read-vcs';
 import {
   confine,
   escalationTarget,
@@ -350,6 +350,7 @@ export function sandboxCommandTool(
         _command: string,
         options: {
           signal: AbortSignal;
+          taskId?: string;
           onData: (chunk: Buffer) => void;
           onStart?: (processId?: number) => void;
         },
@@ -362,6 +363,7 @@ export function sandboxCommandTool(
           options.onStart?.();
           let outputTail = '';
           const result = await helperSession(remote).exec(command, {
+            ...(options.taskId && { id: options.taskId }),
             cwd: policy.cwd,
             signal: options.signal,
             onData(chunk) {

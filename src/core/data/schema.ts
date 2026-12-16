@@ -67,6 +67,8 @@ const agentTasks = `CREATE TABLE IF NOT EXISTS agent_tasks (
   notice TEXT,
   pid INTEGER,
   process_start TEXT,
+  remote_target TEXT,
+  cleanup_pending INTEGER NOT NULL DEFAULT 0,
   cursor INTEGER NOT NULL DEFAULT 0,
   output_truncated INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (session_id, task_id)
@@ -114,6 +116,10 @@ export const coreSchema: Schema = {
     agentTasks,
   ],
   migrations: {
+    '20261219-agent-task-cleanup': (db) => {
+      db.exec('ALTER TABLE agent_tasks ADD COLUMN remote_target TEXT');
+      db.exec('ALTER TABLE agent_tasks ADD COLUMN cleanup_pending INTEGER NOT NULL DEFAULT 0');
+    },
     '20261218-agent-task-state': (db) => {
       db.exec('ALTER TABLE agent_tasks ADD COLUMN pid INTEGER');
       db.exec('ALTER TABLE agent_tasks ADD COLUMN process_start TEXT');
