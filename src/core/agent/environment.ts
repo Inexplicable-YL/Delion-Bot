@@ -7,6 +7,14 @@ import { syncRemoteContext, type RemoteContext } from '../remote/context';
 import { availableCommands, executeDomainCommand } from '../capabilities/command-dispatch';
 import { ASK_USER_PROMPT } from '../capabilities/ask-user';
 import { commandPrompt, type Command } from '../capabilities/commands';
+import {
+  SITE_DEPLOY_DESCRIPTION,
+  SITE_DEPLOY_TOOL,
+  siteDeployer,
+  type SiteDeployContext,
+  type SiteDeployInput,
+  type SiteDeployOutcome,
+} from '../capabilities/site-deploy';
 import { CONTEXT_FILE_NAMES, globalContextFiles } from '../capabilities/context-files';
 import { getAgentInstruction, getProjectChatContext, personalContext } from './instruction';
 import { effectiveDisabledSkills, listGlobalSkills } from '../capabilities/skills';
@@ -369,6 +377,84 @@ function sessionCapabilities(
       ),
     ),
     domainTool(session, mode),
+    ...siteDeployTools(meta, session, mode, Boolean(remote)),
+  ];
+}
+
+const siteDeployParameters: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    path: { type: 'string', description: 'Absolute path of the site directory.' },
+    projectName: {
+      type: 'string',
+      description: 'Site name on the platform: lowercase letters, digits and hyphens.',
+    },
+    provider: { type: 'string', enum: ['cloudflare', 'netlify', 'vercel', 'edgeone'] },
+    siteId: {
+      type: 'string',
+      description: 'Registered site id from site_list, only when updating.',
+    },
+    spa: {
+      type: 'boolean',
+      description: 'Serve index.html for unknown paths (single-page app).',
+    },
+  },
+  required: ['path', 'projectName'],
+};
+
+function siteDeployTools(
+  meta: ReturnType<typeof row>,
+  session: string,
+  mode: ExecutionMode,
+  remote: boolean,
+): TimedToolDefinition[] {
+  const deployer = siteDeployer();
+  const decision = permissionGates.siteDeploy[mode];
+  if (!deployer || remote || decision === 'deny') return [];
+  const result = (outcome: SiteDeployOutcome) => ({
+    ...text(outcome),
+    isError: !outcome.ok,
+  });
+  return [
+    {
+      timeoutMs: 600_000,
+      name: SITE_DEPLOY_TOOL,
+      label: SITE_DEPLOY_TOOL,
+      description: SITE_DEPLOY_DESCRIPTION,
+      parameters: siteDeployParameters as ToolDefinition['parameters'],
+      async execute(_id, params: SiteDeployInput, signal, onUpdate) {
+        const cancellation = signal ?? new AbortController().signal;
+        const context: SiteDeployContext = {
+          sessionId: session,
+          projectId: meta.project_id,
+          roots: scopedDirectories(meta)
+            .filter((directory) => !directory.remote && !directory.external)
+            .map((directory) => directory.host),
+          signal: cancellation,
+          progress: (stage) =>
+            onUpdate?.({ content: [{ type: 'text', text: stage }], details: undefined }),
+        };
+        const prepared = await deployer.prepare(params, context);
+        if ('outcome' in prepared) return result(prepared.outcome);
+        const { plan } = prepared;
+        if (decision === 'ask' || plan.findings.length > 0) {
+          const approval = await requestApproval({
+            kind: 'tool',
+            session,
+            title: plan.findings.length > 0 ? '公开发布网站（含疑似敏感内容）' : '公开发布网站',
+            fields: plan.fields,
+            signal: cancellation,
+          });
+          if (!approval.approved)
+            return result({
+              ok: false,
+              message: deniedMessage('Site deploy not approved', approval),
+            });
+          cancellation.throwIfAborted();
+        }
+        return result(await plan.run(context));
+      },
+    },
   ];
 }
 

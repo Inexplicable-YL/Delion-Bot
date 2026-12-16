@@ -65,6 +65,7 @@ export const permissionGates = {
   webSearch: modeRules.askInApprovalMode,
   webFetch: modeRules.askInApprovalMode,
   nonPublicWebFetch: modeRules.nonPublicWebFetch,
+  siteDeploy: modeRules.restrictedWrite,
   file(
     mode: PermissionMode,
     {
