@@ -49,7 +49,7 @@ export async function requestMedia(
       let candidate = image;
       const maxBytes = Math.min(
         limits?.resize?.maxBytes ?? Infinity,
-        Math.floor((bytes - 128) * 0.75),
+        bytes - 128,
         fallback ? 512 * 1024 : Infinity,
       );
       if (maxBytes <= 0) break;
@@ -57,14 +57,14 @@ export async function requestMedia(
         fallback ||
         limits?.resize?.maxHeight ||
         limits?.resize?.maxWidth ||
-        image.data.length > (maxBytes * 4) / 3
+        image.data.length > maxBytes
       ) {
         signal.throwIfAborted();
         const result = await resize(Buffer.from(image.data, 'base64'), image.mimeType, {
           ...limits?.resize,
           maxBytes,
         });
-        if (!result) continue;
+        if (!result || result.data.length > maxBytes) continue;
         candidate = { type: 'image', data: result.data, mimeType: result.mimeType };
       }
       const size = candidate.data.length + Buffer.byteLength(candidate.mimeType) + 64;

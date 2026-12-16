@@ -10,6 +10,10 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--process-start" {
+		processStartMain(os.Args[2])
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "--confine" {
 		confineMain(os.Args[2:])
 		return

@@ -63,6 +63,7 @@ import {
   thinkingKey,
   toolOutput,
   visibleToolCall,
+  usageOf,
   COMPACTION_DETAILS,
   TASK_NOTICE,
   THINKING_TIME,
@@ -70,7 +71,7 @@ import {
   splitMeta,
   textOf,
 } from './projection';
-import { compactionWindow } from './compaction';
+import { compactionWindow, hasCompactionProgress } from './compaction';
 import { composePrompt } from './prompt';
 import { fullAccess, resolvePolicy, type ExecutionMode } from '../sandbox/mode';
 import { permissionGates } from '../sandbox/permission-gates';
@@ -83,6 +84,7 @@ import {
   readySelection,
   sessionPreferences,
   row,
+  requirePiSync,
   compactionModel,
   modelAutoCompaction,
   storeActivity,
@@ -527,7 +529,15 @@ function stream(
       -1,
     );
   });
-  if (frame) emit(agentContract, 'session-stream', frame);
+  if (frame) {
+    const usage = usageOf(entry);
+    const tokens = update && 'partial' in update && update.partial.usage.totalTokens;
+    frame.contextUsage =
+      usage && tokens
+        ? { ...usage, tokens, percent: (100 * tokens) / usage.contextWindow, estimated: false }
+        : usage;
+    emit(agentContract, 'session-stream', frame);
+  }
 }
 
 function touch(id: string, entry: Live) {
@@ -920,6 +930,12 @@ async function compactAboveSessionThreshold(entry: Live, threshold: number) {
   const { session } = entry;
   const usage = session.getContextUsage();
   if (usage?.tokens == null || usage.tokens < Math.min(threshold, usage.contextWindow)) return;
+  if (
+    !hasCompactionProgress(session.sessionManager.getBranch(), threshold, (message) =>
+      requirePiSync().estimateTokens(message),
+    )
+  )
+    return;
   entry.extraCompacting = true;
   try {
     await session.compact();
@@ -1005,7 +1021,7 @@ async function runTurn(
         },
       );
     if (autoCompaction !== undefined && !run.cancelled)
-      await compactAboveSessionThreshold(entry, autoCompaction);
+      await compactAboveSessionThreshold(entry, window);
     const priorCount = entry.session.messages.length;
     if (run.cancelled) status = 'stopped';
     else await start();
@@ -1124,7 +1140,7 @@ async function runTurn(
           reason: stopNotice,
         });
       if (autoCompaction !== undefined && status === 'completed' && !run.cancelled)
-        await compactAboveSessionThreshold(entry, autoCompaction);
+        await compactAboveSessionThreshold(entry, window);
       entry.run = undefined;
       liveSteps.delete(id);
       liveProjection.delete(id);

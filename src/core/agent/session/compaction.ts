@@ -1,10 +1,27 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
-
+import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { splitMeta } from './message-input';
 
 export function compactionWindow(model: { contextWindow: number; maxTokens: number }) {
   const reserve = Math.max(16_384, model.maxTokens);
   return model.contextWindow - Math.min(reserve, Math.floor(model.contextWindow / 2));
+}
+
+export function hasCompactionProgress(
+  branch: SessionEntry[],
+  window: number,
+  estimate: (message: AgentMessage) => number,
+) {
+  const previous = branch.findLastIndex((entry) => entry.type === 'compaction');
+  if (previous < 0) return true;
+  let needed = Math.min(8192, Math.ceil(window / 2));
+  for (let i = branch.length - 1; i > previous; i--) {
+    const entry = branch[i]!;
+    if (entry.type !== 'message') continue;
+    needed -= estimate(entry.message);
+    if (needed <= 0) return true;
+  }
+  return false;
 }
 
 export function checkpoint(messages: AgentMessage[]) {
@@ -63,9 +80,9 @@ export function checkpoint(messages: AgentMessage[]) {
 
 export function trimOlderResults(messages: AgentMessage[], window: number) {
   const limit = Math.max(1024, Math.min(8192, Math.floor(window / 8)));
+  const boundary = Math.floor(messages.length / 8) * 8 - 8;
   return messages.map((message, index) => {
-    if (message.role !== 'toolResult' || index >= messages.length - 8 || message.isError)
-      return message;
+    if (message.role !== 'toolResult' || index >= boundary || message.isError) return message;
     if (
       !['read', 'grep', 'find', 'ls', 'command', 'web_fetch', 'run_code'].includes(message.toolName)
     )

@@ -25,30 +25,33 @@ export function guardStream(
     const signal = options?.signal
       ? AbortSignal.any([options.signal, controller.signal])
       : controller.signal;
-    const started = Date.now();
+    let partial: AssistantMessage | undefined;
     let timer: NodeJS.Timeout;
     const fail = (message: string) => {
+      if (controller.signal.aborted) return;
       clearTimeout(timer);
       options?.signal?.removeEventListener('abort', cancel);
       const reason = options?.signal?.aborted ? 'aborted' : 'error';
-      const error: AssistantMessage = {
-        role: 'assistant',
-        api: model.api,
-        provider: model.provider,
-        model: model.id,
-        timestamp: started,
-        stopReason: reason,
-        errorMessage: message,
-        content: [],
-        usage: {
-          input: 0,
-          output: 0,
-          totalTokens: 0,
-          cacheRead: 0,
-          cacheWrite: 0,
-          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-        },
-      };
+      const error: AssistantMessage = partial
+        ? { ...structuredClone(partial), stopReason: reason, errorMessage: message }
+        : {
+            role: 'assistant',
+            api: model.api,
+            provider: model.provider,
+            model: model.id,
+            timestamp: Date.now(),
+            stopReason: reason,
+            errorMessage: message,
+            content: [],
+            usage: {
+              input: 0,
+              output: 0,
+              totalTokens: 0,
+              cacheRead: 0,
+              cacheWrite: 0,
+              cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+            },
+          };
       output.push({ type: 'error', reason, error });
       controller.abort();
     };
@@ -57,9 +60,9 @@ export function guardStream(
       options?.signal?.throwIfAborted();
       options?.signal?.addEventListener('abort', cancel, { once: true });
       for (const fallback of [false, true]) {
+        timer = setTimeout(() => fail('No model event within 300 seconds'), 300_000);
         const media = await requestMedia(context.messages, model, resize, signal, fallback);
         signal.throwIfAborted();
-        timer = setTimeout(() => fail('No model event within 300 seconds'), 300_000);
         const source = await stream(
           model,
           { ...context, messages: media.messages },
@@ -70,6 +73,7 @@ export function guardStream(
         let retry = false;
         for await (const event of source) {
           if (signal.aborted) return;
+          if ('partial' in event) partial = event.partial;
           if (
             first &&
             !fallback &&

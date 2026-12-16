@@ -1,3 +1,4 @@
+import { scriptImports } from '../../src/app/main/script-imports';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -16,6 +17,7 @@ const bundledInRepo: Record<BundledResource, string> = {
 };
 
 const testPorts: HostPorts = {
+  scriptImports,
   paths: {
     userData: () => scratch,
     home: () => scratch,

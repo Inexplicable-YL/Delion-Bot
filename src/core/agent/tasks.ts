@@ -184,23 +184,15 @@ export function removeTaskOutput(path: string) {
 export function processStartTime(pid: number) {
   if (process.platform === 'win32') {
     try {
-      const powershell = join(
-        process.env.SystemRoot ?? 'C:\\Windows',
-        'System32',
-        'WindowsPowerShell',
-        'v1.0',
-        'powershell.exe',
-      );
       const value = execFileSync(
-        powershell,
-        [
-          '-NoLogo',
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToUniversalTime().ToString("O")`,
-        ],
-        { encoding: 'utf8', timeout: 4_000, stdio: ['ignore', 'pipe', 'ignore'] },
+        join(hostPorts().paths.bundled('scopedfs'), 'scopedfs.exe'),
+        ['--process-start', String(pid)],
+        {
+          encoding: 'utf8',
+          timeout: 4_000,
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'ignore'],
+        },
       ).trim();
       return value || undefined;
     } catch {
@@ -817,9 +809,9 @@ const storedStatusText = (task: StoredTask) =>
         ...(task.error && { error: task.error }),
       });
 
-const text = (value: string) => ({
+const text = (value: string, truncated = false) => ({
   content: [{ type: 'text' as const, text: value }],
-  details: undefined,
+  details: truncated ? { truncated } : undefined,
 });
 
 export function taskControls(parent: TaskParent): ToolDefinition[] {
@@ -863,7 +855,11 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
             }),
             status: storedStatusText(task),
           }));
-        return text(JSON.stringify([...live, ...stored]));
+        const listed = [...live, ...stored];
+        return text(
+          JSON.stringify(listed),
+          listed.some((task) => task.output_truncated),
+        );
       },
     },
     {
@@ -933,6 +929,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
                   ? [`Final reply:\n${stored.reply}`]
                   : []),
             ].join('\n'),
+            stored.outputTruncated || (output && output.end < output.size),
           );
         }
         if (params.wait) {
@@ -975,6 +972,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
                 ? [`Final reply:\n${task.outcome.reply}`]
                 : []),
           ].join('\n'),
+          task.outputTruncated || (output && output.end < output.size),
         );
       },
     },

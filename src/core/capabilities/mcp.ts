@@ -112,7 +112,7 @@ interface ManagedServer {
   toolCount: number | null;
   error: string | null;
   tools: { namespaced: string; tool: Tool }[];
-  connecting: Promise<void> | null;
+  connecting: { done: Promise<void>; open?: (url: string) => Promise<void> } | null;
 }
 
 const servers = new Map<string, ManagedServer>();
@@ -192,8 +192,7 @@ async function syncFromConfigs(): Promise<Set<string>> {
   const configs = [...custom, ...managed];
   for (const [id, entry] of servers)
     if (!configs.some((config) => config.id === id)) {
-      void closeConnection(entry);
-      servers.delete(id);
+      void discardServer(entry);
     }
   for (const config of configs) {
     const existing = servers.get(config.id);
@@ -210,12 +209,16 @@ async function syncFromConfigs(): Promise<Set<string>> {
       });
     const entry = servers.get(config.id)!;
     if (
+      config.enabled &&
       custom.includes(config) &&
       config.transport === 'http' &&
       !Object.keys(config.headers).some((key) => key.toLowerCase() === 'authorization')
     ) {
       if (entry.oauth?.serverUrl !== config.url) entry.oauth = mcpOAuth(config.id, config.url);
-    } else delete entry.oauth;
+    } else {
+      entry.oauth?.dispose();
+      delete entry.oauth;
+    }
   }
   return new Set(managed.map((config) => config.id));
 }
@@ -226,6 +229,7 @@ function dropAdoptedTools(entry: ManagedServer): void {
 }
 
 async function closeConnection(entry: ManagedServer): Promise<void> {
+  entry.connecting = null;
   const client = entry.client;
   entry.client = null;
   dropAdoptedTools(entry);
@@ -233,6 +237,12 @@ async function closeConnection(entry: ManagedServer): Promise<void> {
   entry.error = null;
   entry.status = 'disconnected';
   if (client) await client.close().catch(() => {});
+}
+
+function discardServer(entry: ManagedServer) {
+  entry.oauth?.dispose();
+  servers.delete(entry.config.id);
+  return closeConnection(entry);
 }
 
 function reservedToolNames(exclude: ManagedServer): Set<string> {
@@ -284,49 +294,75 @@ async function withTimeout<T>(
 }
 
 function connectServer(entry: ManagedServer, open?: (url: string) => Promise<void>): Promise<void> {
-  if (entry.connecting) return entry.connecting;
-  entry.connecting = (async () => {
-    await closeConnection(entry);
-    entry.status = 'connecting';
+  if (entry.connecting) {
+    if (open) entry.connecting.open = open;
+    return entry.connecting.done;
+  }
+  const closing = closeConnection(entry);
+  const attempt = { open, done: closing };
+  entry.connecting = attempt;
+  entry.status = 'connecting';
+  attempt.done = (async () => {
+    await closing;
     const sdk = await loadMcpSdk();
-    const client = new sdk.McpClient(CLIENT_INFO);
+    const oauth = entry.oauth;
     let transport: McpTransport | undefined;
+    const connect = async () => {
+      const client = new sdk.McpClient(CLIENT_INFO);
+      try {
+        transport = await createTransport(sdk, entry);
+        if (entry.connecting !== attempt) return;
+        await withTimeout(
+          client.connect(transport),
+          CONNECT_TIMEOUT_MS,
+          () => new sdk.McpTimeoutError(CONNECT_TIMEOUT_MS),
+        );
+        if (entry.connecting !== attempt) return;
+        const tools = await withTimeout(
+          client.listTools(),
+          CONNECT_TIMEOUT_MS,
+          () => new sdk.McpTimeoutError(CONNECT_TIMEOUT_MS),
+        );
+        if (entry.connecting !== attempt) return;
+        client.onClose(() => {
+          if (entry.client !== client) return;
+          entry.client = null;
+          dropAdoptedTools(entry);
+          entry.toolCount = null;
+          entry.status = 'error';
+          entry.error = '连接已断开';
+        });
+        entry.client = client;
+        adoptTools(entry, tools);
+        entry.status = 'connected';
+      } finally {
+        if (entry.client !== client) await client.close().catch(() => {});
+      }
+    };
     try {
-      if (open) await entry.oauth?.signIn(open);
-      transport = await createTransport(sdk, entry);
-      await withTimeout(
-        client.connect(transport),
-        CONNECT_TIMEOUT_MS,
-        () => new sdk.McpTimeoutError(CONNECT_TIMEOUT_MS),
-      );
-      client.onClose(() => {
-        if (entry.client !== client) return;
-        entry.client = null;
-        dropAdoptedTools(entry);
-        entry.toolCount = null;
-        entry.status = 'error';
-        entry.error = '连接已断开';
-      });
-      const tools = await withTimeout(
-        client.listTools(),
-        CONNECT_TIMEOUT_MS,
-        () => new sdk.McpTimeoutError(CONNECT_TIMEOUT_MS),
-      );
-      entry.client = client;
-      adoptTools(entry, tools);
-      entry.status = 'connected';
+      if (entry.connecting !== attempt) return;
+      try {
+        await connect();
+      } catch (error) {
+        if (
+          entry.connecting !== attempt ||
+          !oauth ||
+          !attempt.open ||
+          !(error instanceof Error && error.name === 'McpOAuthAuthorizationRequiredError')
+        )
+          throw error;
+        await oauth.signIn(attempt.open);
+        if (entry.connecting === attempt) await connect();
+      }
     } catch (error) {
-      await client.close().catch(() => {});
-      entry.client = null;
-      dropAdoptedTools(entry);
-      entry.toolCount = null;
+      if (entry.connecting !== attempt) return;
       entry.status = 'error';
       entry.error = `${connectError(sdk, error)}${transport ? stderrTail(sdk, transport) : ''}`;
     } finally {
-      entry.connecting = null;
+      if (entry.connecting === attempt) entry.connecting = null;
     }
   })();
-  return entry.connecting;
+  return attempt.done;
 }
 
 function serverView(entry: ManagedServer): McpServerView {
@@ -581,6 +617,9 @@ export async function updateMcpServer(id: string, patch: McpServerPatch): Promis
   const next = mcpConfigSchema.parse({ ...previous, ...patch, transport: previous.transport });
   const configChanged =
     JSON.stringify({ ...next, enabled: previous.enabled }) !== JSON.stringify(previous);
+  const existing = servers.get(id);
+  const closing =
+    existing && (configChanged || !next.enabled) ? discardServer(existing) : undefined;
   if (
     previous.transport === 'http' &&
     next.transport === 'http' &&
@@ -588,24 +627,22 @@ export async function updateMcpServer(id: string, patch: McpServerPatch): Promis
   )
     hostPorts().secrets.remove('mcp-oauth-' + id);
   configs[index] = next;
-  if (patch.headers) delete servers.get(id)?.oauth;
   saveMcpServers(configs);
+  await closing;
   await syncFromConfigs();
   const entry = findServer(id);
-  if (!entry.config.enabled) {
-    await closeConnection(entry);
-  } else if (configChanged || patch.enabled === true) {
-    await connectServer(entry);
-  }
+  if (entry.config.enabled && (configChanged || patch.enabled === true)) await connectServer(entry);
   return listMcpServers();
 }
 
 export async function removeMcpServer(id: string): Promise<McpServerView[]> {
   const configs = readMcpConfigs();
   if (!configs.some((config) => config.id === id)) throw new Error('MCP 服务器不存在');
+  const entry = servers.get(id);
+  const closing = entry && discardServer(entry);
   hostPorts().secrets.remove('mcp-oauth-' + id);
   saveMcpServers(configs.filter((config) => config.id !== id));
-  await syncFromConfigs();
+  await closing;
   return listMcpServers();
 }
 

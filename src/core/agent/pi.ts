@@ -31,7 +31,7 @@ import { guardRunaway } from './runaway-guard';
 import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './collaboration-prompt';
 import type { ExecutionMode } from './sandbox/mode';
 import { MEMORY_EXTRACTION_PROMPT, memoryExtractionTool, extractedPreferences } from './memory';
-import { checkpoint, trimOlderResults } from './session/compaction';
+import { checkpoint, hasCompactionProgress, trimOlderResults } from './session/compaction';
 import { modelInputMessages, splitMeta } from './session/message-input';
 
 type Sdk = typeof import('@earendil-works/pi-coding-agent');
@@ -494,7 +494,11 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         const { beforeTool, afterTool } = input;
         const readFiles = new Set<string>();
         const fileKey = input.fileKey ?? ((path: string) => toolFilePath(path, input.cwd));
-        api.on('session_compact', () => {
+        let pendingCheckpoint = '';
+        api.on('session_compact', ({ fromExtension }) => {
+          if (!fromExtension && pendingCheckpoint)
+            sessionManager.appendCustomMessageEntry('delion-checkpoint', pendingCheckpoint, false);
+          pendingCheckpoint = '';
           readFiles.clear();
           if (input.ptc && !input.inMemory) nextPtc = input.ptc.refresh();
         });
@@ -505,7 +509,14 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         api.on('session_tree', () => readFiles.clear());
         api.on(
           'session_before_compact',
-          async ({ customInstructions, preparation, reason, signal }) => {
+          async ({ customInstructions, preparation, reason, signal, branchEntries }) => {
+            const window =
+              (session.model ?? model).contextWindow - preparation.settings.reserveTokens;
+            if (
+              reason === 'threshold' &&
+              !hasCompactionProgress(branchEntries, window, pi.estimateTokens)
+            )
+              return { cancel: true };
             const progress = checkpoint([
               ...preparation.messagesToSummarize,
               ...preparation.turnPrefixMessages,
@@ -516,14 +527,9 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
               progress &&
               'Recent activity by turn (reference only, verify current state):\n' + progress;
             if (customInstructions?.trim() !== '--trim' && reason !== 'overflow') {
+              pendingCheckpoint = evidence;
               const selection = input.compactionSelection?.();
-              if (!selection) {
-                if (evidence)
-                  preparation.previousSummary = [preparation.previousSummary, evidence]
-                    .filter(Boolean)
-                    .join('\n');
-                return;
-              }
+              if (!selection) return;
               const { model: summaryModel, thinking: level } = await resolveModel(selection);
               const result = await pi.compact(
                 preparation,

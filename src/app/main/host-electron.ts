@@ -1,3 +1,4 @@
+import { scriptImports } from './script-imports';
 import {
   BrowserWindow,
   Notification,
@@ -222,6 +223,7 @@ const desktop: Desktop = {
 };
 
 export const electronPorts: HostPorts = {
+  scriptImports,
   paths: {
     userData: () => app.getPath('userData'),
     home: () => app.getPath('home'),

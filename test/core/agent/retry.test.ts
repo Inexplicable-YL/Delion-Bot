@@ -237,3 +237,54 @@ it('routes compaction to the configured model without changing the conversation 
     state.provider = provider;
   }
 }, 20000);
+
+it('retains checkpoints on summary model failure and waits for new content after a large summary', async () => {
+  const provider = state.provider!;
+  state.provider = { ...provider, models: [...provider.models, 'summary-model'] };
+  const id = (await newSession(null)).sessionId!;
+  try {
+    await runLocalSessionCommand(id, 'autocompact', 'model summary-model');
+    server.enqueue({
+      kind: 'sse',
+      frames: [
+        mockFrames.toolCallDelta({
+          index: 0,
+          id: 'artifact',
+          name: 'read',
+          arguments: JSON.stringify({ path: 'report.md' }),
+        }),
+        mockFrames.finishFrame('tool_calls'),
+      ],
+    });
+    server.enqueue(reply('one'));
+    await askSession(id, askInput('one'));
+    server.enqueue(reply('two'));
+    await askSession(id, askInput('two'));
+    const session = live.get(id)!.session;
+    vi.spyOn(session.settingsManager, 'getCompactionKeepRecentTokens').mockReturnValue(1);
+    server.enqueue({ kind: 'status', status: 400 });
+    server.enqueue(reply(Array.from({ length: 500 }, (_, i) => 'summary ' + i).join(' ')));
+    server.enqueue(reply('tail'));
+    await session.compact();
+    expect(server.requests.at(-1)?.body).toMatchObject({ model: 'mock-model' });
+    await runLocalSessionCommand(id, 'autocompact', '1k');
+    const start = server.requests.length;
+    for (const text of ['three', 'four']) {
+      server.enqueue({
+        kind: 'sse',
+        frames: [
+          mockFrames.textDelta(text),
+          mockFrames.finishFrame('stop'),
+          mockFrames.usageFrame(3000, 1),
+        ],
+      });
+      await askSession(id, askInput(text));
+    }
+    expect(server.requests).toHaveLength(start + 2);
+    expect(JSON.stringify(server.requests.at(-1)?.body)).toContain('report.md');
+  } finally {
+    await runLocalSessionCommand(id, 'autocompact', 'auto');
+    await runLocalSessionCommand(id, 'autocompact', 'model auto');
+    state.provider = provider;
+  }
+}, 20000);
