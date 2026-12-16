@@ -31,7 +31,7 @@ import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './collaborati
 import type { ExecutionMode } from './sandbox/mode';
 import { MEMORY_EXTRACTION_PROMPT, memoryExtractionTool, extractedPreferences } from './memory';
 import { checkpoint, trimOlderResults } from './session/compaction';
-import { modelInputMessages } from './session/message-input';
+import { modelInputMessages, splitMeta } from './session/message-input';
 
 type Sdk = typeof import('@earendil-works/pi-coding-agent');
 
@@ -647,22 +647,11 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       : {}),
     excludeTools: input.disabledTools,
   });
-  pendingImageCount = () => {
-    const agent = session.agent as unknown as {
-      steeringQueue: { messages: readonly AgentMessage[] };
-      followUpQueue: { messages: readonly AgentMessage[] };
-    };
-    return [...agent.steeringQueue.messages, ...agent.followUpQueue.messages].reduce(
-      (count, message) => {
-        const content = 'content' in message ? message.content : undefined;
-        return (
-          count +
-          (Array.isArray(content) ? content.filter((block) => block.type === 'image').length : 0)
-        );
-      },
+  pendingImageCount = () =>
+    [...session.getSteeringMessages(), ...session.getFollowUpMessages()].reduce(
+      (count, prompt) => count + (splitMeta(prompt).meta.images?.length ?? 0),
       0,
     );
-  };
   let collaborationPrompt: string | null | undefined;
   let activeCollaboration: string | null | undefined;
   let collaborationResolved = false;
