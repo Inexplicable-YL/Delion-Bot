@@ -172,6 +172,24 @@ Cloudflare 的 API Token 粘贴进来（或输入框失焦）后，主进程用�
 - [Vercel：Access tokens](https://vercel.com/docs/accounts/access-tokens)、[Find your team ID](https://vercel.com/docs/accounts#find-your-team-id)
 - [EdgeOne：API Token（国际站）](https://pages.edgeone.ai/document/api-token)、[API Token（中国站）](https://cloud.tencent.com/document/product/1552/127422)
 
+### 以后改成浏览器授权
+
+现在四个平台都用 Token。Cloudflare 和 Netlify 可以改成在默认浏览器里授权，前提是维护者先在这两个平台用自己的账号注册 Delion Bot 应用；Vercel 和 EdgeOne 暂时做不了。
+
+- Cloudflare：在账号的 Manage Account › OAuth clients（或 `POST /client/v4/accounts/{account_id}/oauth_clients`）建自管 OAuth 客户端。桌面应用用 PKCE（`S256`）、`token_endpoint_auth_method: none`，不需要 client secret；`grant_types` 填 `authorization_code` 和 `refresh_token`。新客户端默认 private，只有本账号成员能授权；要让所有用户授权必须改成 public，这一步不可逆，并且要用 DNS TXT 记录（`cloudflare_oauth_client_publisher=…`）验证 `client_uri` 的域名，还要有名称、logo 和至少一个非身份 scope。Scope 名和 API Token 权限名一致，以 `GET /client/v4/oauth/scopes` 为准。文档没写授权与换 Token 的端点地址、`redirect_uris` 是否接受 `http://127.0.0.1:端口` 这类 loopback 地址、refresh token 有效期，注册后要先实测。
+- Netlify：在 User settings › Applications 建 OAuth app 拿 Client ID。文档示例走 `https://app.netlify.com/authorize?client_id=…&response_type=token&redirect_uri=…&state=…`，Token 放在回调地址的 hash 里，本地回调页要用一小段脚本把它交回主进程，并核对 `state`。文档没提 PKCE、refresh token 和有效期，要实测。
+- Vercel：Sign in with Vercel 能拿到身份和 refresh token，但调用 Deployments、Projects 等 API 的权限目前是 private beta，先不做。
+- EdgeOne：`edgeone login` 只给自家 CLI 用，文档没有面向第三方应用的授权流程，保留 API Token。
+
+实现时沿用现有做法：`src/core/capabilities/mcp-oauth.ts` 已有 loopback 回调（`listenForLoopbackSignIn`）和用 `hostPorts().secrets` 保存授权状态的写法；授权页地址同样只从主进程写死的表里打开；access token 和 refresh token 只存在主进程和系统钥匙串里，不进渲染进程、模型、对话记录和日志。授权失败时仍可手动填 Token。
+
+来源：
+
+- [Cloudflare：Create your OAuth client](https://developers.cloudflare.com/fundamentals/oauth/create-an-oauth-client/)、[Create OAuth Client API](https://developers.cloudflare.com/api/resources/iam/subresources/oauth_clients/methods/create/)
+- [Netlify：Generating personal access tokens with Netlify OAuth](https://developers.netlify.com/guides/generating-personal-access-tokens-with-netlify-oauth/)
+- [Vercel：Scopes and Permissions](https://vercel.com/docs/sign-in-with-vercel/scopes-and-permissions)
+- [EdgeOne Pages CLI](https://pages.edgeone.ai/document/edgeone-cli)
+
 ## 敏感内容扫描
 
 打包前扫描，命中时列出文件与规则名，要求用户确认后才继续；扫描结果写入站点登记的最近部署记录。命中的内容不进日志、不进工具结果。
