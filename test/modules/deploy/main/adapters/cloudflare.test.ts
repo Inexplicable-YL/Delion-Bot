@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assetsConfig,
   cloudflare,
+  cloudflareAccounts,
   cloudflareHash,
 } from '../../../../../src/modules/deploy/main/adapters/cloudflare';
 import { DeployError } from '../../../../../src/modules/deploy/main/errors';
@@ -169,4 +170,49 @@ it('looks up existing scripts by name and treats a missing script as already rem
   expect(await cloudflare.exists(credential, 'taken', signal)).toBe(false);
   expect(await cloudflare.remove(credential, 'gone', signal)).toBe('missing');
   expect(await cloudflare.remove(credential, 'live', signal)).toBe('removed');
+});
+
+it('lists the accounts a token can read, keeping only id and name', async () => {
+  const accounts = 'https://api.cloudflare.com/client/v4/accounts?per_page=50';
+  const signal = new AbortController().signal;
+  const platform = fakePlatform()
+    .on('GET', accounts, {
+      ...ok([
+        {
+          id: 'acct-1',
+          name: 'Personal',
+          type: 'standard',
+          settings: { enforce_twofactor: false },
+          created_on: '2024-01-01T00:00:00Z',
+        },
+        { id: 'acct-2', name: 'Team', type: 'enterprise' },
+      ]),
+      result_info: { page: 1, per_page: 50, count: 2, total_count: 2 },
+    })
+    .on(
+      'GET',
+      accounts,
+      () =>
+        new Response(
+          JSON.stringify({
+            success: false,
+            errors: [{ code: 1000, message: 'Invalid API Token' }],
+          }),
+          { status: 401 },
+        ),
+    );
+
+  expect(await cloudflareAccounts('fake-cloudflare-token', signal)).toEqual([
+    { id: 'acct-1', name: 'Personal' },
+    { id: 'acct-2', name: 'Team' },
+  ]);
+  expect(platform.calls[0]!.headers.authorization).toBe('Bearer fake-cloudflare-token');
+  await expect(cloudflareAccounts('bad-token', signal)).rejects.toMatchObject({
+    failure: {
+      provider: 'cloudflare',
+      stage: 'accounts',
+      status: 401,
+      message: 'Invalid API Token',
+    },
+  });
 });

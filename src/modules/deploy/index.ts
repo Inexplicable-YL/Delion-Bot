@@ -8,6 +8,7 @@ import { implement } from '../../core/protocol/contract';
 import { deployContract, providerNames, type DeployedSite, type SiteProvider } from './contract';
 import { deploySchema } from './data/schema';
 import { adapterFor } from './main/adapters';
+import { cloudflareAccounts } from './main/adapters/cloudflare';
 import { deployDomain } from './main/agent';
 import {
   CREDENTIALS_NAMESPACE,
@@ -121,6 +122,13 @@ export const deployModule = defineModule({
     },
     removeCredential,
     setDefault: setDefaultProvider,
+    async cloudflareAccounts(apiToken) {
+      try {
+        return await cloudflareAccounts(apiToken, AbortSignal.timeout(20_000));
+      } catch (error) {
+        throw described(error, 'cloudflare');
+      }
+    },
     openTokenPage,
   }),
 });

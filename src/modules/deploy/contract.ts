@@ -104,6 +104,10 @@ export const deployContract = defineContract(
     saveCredential: { input: credentialInput, output: credentialStatus },
     removeCredential: { input: siteProvider, output: credentialStatus },
     setDefault: { input: siteProvider.nullable(), output: credentialStatus },
+    cloudflareAccounts: {
+      input: z.string().trim().min(1).max(500),
+      output: z.array(z.object({ id: z.string(), name: z.string() })),
+    },
     openTokenPage: {
       input: z.object({ provider: siteProvider, site: z.enum(edgeoneSites) }),
       output: z.void(),

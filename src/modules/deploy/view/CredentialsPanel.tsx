@@ -43,6 +43,8 @@ const guides: Record<SiteProvider, string> = {
     '在 Makers 控制台的 API Token 标签页创建。国际站和中国站的 Token 不能混用，先选好下面的站点再打开。',
 };
 
+const accountIdPlace =
+  'Account ID 在 Cloudflare 控制台 Workers & Pages 页面右侧的 Account Details 里。';
 const siteLabels = { global: '国际站', china: '中国站' } as const;
 const areaLabels = { global: '全球', overseas: '海外', mainland: '中国大陆' } as const;
 const none = 'none';
@@ -71,7 +73,7 @@ export function CredentialsPanel() {
     <div className="grid gap-8">
       <SectionHeader title="网站发布" />
       <p className="text-ui-callout text-ink-2">
-        凭据经系统钥匙串加密后只保存在这台电脑上，只在发布时由应用直接发给对应平台，不会交给模型，也不会写进对话或日志。
+        凭据经系统钥匙串加密后只保存在这台电脑上，只在填写验证和发布时由应用直接发给对应平台，不会交给模型，也不会写进对话或日志。
       </p>
       {status.error && <ErrorText>{errorMessage(status.error)}</ErrorText>}
       {data && (
@@ -166,6 +168,37 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
     deployClient.saveCredential(input),
   );
   const open = useMutation({ mutationFn: () => deployClient.openTokenPage({ provider, site }) });
+  const lookup = useMutation({
+    mutationFn: (apiToken: string) => deployClient.cloudflareAccounts(apiToken),
+  });
+  const findAccounts = (value: string) => {
+    const apiToken = value.trim();
+    if (provider !== 'cloudflare' || !apiToken) return;
+    if (apiToken === lookup.variables && !lookup.isError) return;
+    lookup.mutate(apiToken, {
+      onSuccess: (accounts) =>
+        setExtra((current) =>
+          accounts.length === 1
+            ? accounts[0]!.id
+            : accounts.length && !accounts.some((account) => account.id === current.trim())
+              ? ''
+              : current,
+        ),
+    });
+  };
+  const current = lookup.variables === token.trim();
+  const accounts = current ? lookup.data : undefined;
+  const accountHint = !current
+    ? '粘贴 API Token 后会自动读取。'
+    : lookup.isPending
+      ? '正在读取 Cloudflare 账号…'
+      : lookup.error
+        ? `没能自动读取账号（${errorMessage(lookup.error)}），请手动填写。${accountIdPlace}`
+        : accounts?.length === 1
+          ? `已读出账号「${accounts[0]!.name}」并填好 Account ID。`
+          : accounts?.length
+            ? `这个 Token 能访问 ${accounts.length} 个账号，选要发布到的那个。`
+            : `这个 Token 读不到任何账号，请手动填写。${accountIdPlace}`;
   const input = (): CredentialInput => {
     if (provider === 'cloudflare') return { provider, apiToken: token, accountId: extra };
     if (provider === 'vercel') return { provider, token, teamId: extra || undefined };
@@ -210,24 +243,49 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
               disabled={save.isPending}
               type="password"
               value={token}
+              onBlur={() => findAccounts(token)}
               onChange={(event) => {
                 setToken(event.target.value);
                 reset();
+                if ((event.nativeEvent as InputEvent).inputType === 'insertFromPaste')
+                  findAccounts(event.target.value);
               }}
             />
           </Field>
           {provider === 'cloudflare' && (
-            <Field label="Account ID">
-              <Input
-                aria-label="Cloudflare Account ID"
-                autoComplete="off"
-                disabled={save.isPending}
-                value={extra}
-                onChange={(event) => {
-                  setExtra(event.target.value);
-                  reset();
-                }}
-              />
+            <Field hint={accountHint} label="Account ID">
+              {accounts && accounts.length > 1 ? (
+                <Select
+                  disabled={save.isPending}
+                  onValueChange={(next) => {
+                    setExtra(next);
+                    reset();
+                  }}
+                  value={extra}
+                >
+                  <SelectTrigger aria-label="Cloudflare 账号" className="w-full">
+                    <SelectValue placeholder="选择账号" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {accounts.map((account) => (
+                      <SelectItem key={account.id} value={account.id}>
+                        {account.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  aria-label="Cloudflare Account ID"
+                  autoComplete="off"
+                  disabled={save.isPending}
+                  value={extra}
+                  onChange={(event) => {
+                    setExtra(event.target.value);
+                    reset();
+                  }}
+                />
+              )}
             </Field>
           )}
           {provider === 'vercel' && (

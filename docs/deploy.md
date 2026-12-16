@@ -164,9 +164,10 @@ COS 请求签名（临时密钥）：
 | EdgeOne 国际站 | `https://console.tencentcloud.com/edgeone/makers`                                                               | 国际站文档没有给 API Token 标签页的直达地址，打开 Makers 控制台后切到「API Token」。                                                                                    |
 | EdgeOne 中国站 | `https://console.cloud.tencent.com/edgeone/pages?tab=api`                                                       | 中国站文档给出的 API Token 标签页地址。                                                                                                                                 |
 
+Cloudflare 的 API Token 粘贴进来（或输入框失焦）后，主进程用这个 Token 只读调用 `GET /client/v4/accounts?per_page=50`，只取每个账号的 `id` 和 `name` 返回界面：只有一个账号就自动填好 Account ID；有多个就按名字选；调用失败或读不到账号时提示原因，仍可手动填写。只读第一页 50 个账号，更多的账号手动填。保存时照旧先用 `GET /workers/subdomain` 验证，验证失败不保存。
 来源：
 
-- [API token template URLs](https://developers.cloudflare.com/fundamentals/api/how-to/account-owned-token-template/)
+- [API token template URLs](https://developers.cloudflare.com/fundamentals/api/how-to/account-owned-token-template/)、[List Accounts](https://developers.cloudflare.com/api/resources/accounts/methods/list/)
 - [Netlify：Get started with the API](https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/)
 - [Vercel：Access tokens](https://vercel.com/docs/accounts/access-tokens)、[Find your team ID](https://vercel.com/docs/accounts#find-your-team-id)
 - [EdgeOne：API Token（国际站）](https://pages.edgeone.ai/document/api-token)、[API Token（中国站）](https://cloud.tencent.com/document/product/1552/127422)

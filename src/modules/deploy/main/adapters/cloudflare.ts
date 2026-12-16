@@ -54,6 +54,10 @@ async function api<T>(
     },
     readCloudflareError,
   );
+  return unwrap(envelope, stage);
+}
+
+function unwrap<T>(envelope: Envelope<T> | null, stage: string) {
   if (!envelope?.success) {
     const { code, message } = readCloudflareError(envelope, '');
     throw new DeployError({
@@ -66,6 +70,16 @@ async function api<T>(
     });
   }
   return envelope.result;
+}
+
+export async function cloudflareAccounts(apiToken: string, signal: AbortSignal) {
+  const envelope = await json<Envelope<{ id: string; name: string }[]>>(
+    endpoint('accounts', signal),
+    `${base}/accounts?per_page=50`,
+    { headers: { Authorization: `Bearer ${apiToken}` } },
+    readCloudflareError,
+  );
+  return unwrap(envelope, 'accounts').map(({ id, name }) => ({ id, name }));
 }
 
 export function cloudflareHash(path: string, content: Buffer) {
