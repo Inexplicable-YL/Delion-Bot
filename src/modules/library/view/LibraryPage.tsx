@@ -12,6 +12,7 @@ import {
 import { errorMessage } from '../../../core/protocol/contract';
 import { CHAT_TOKEN_CHARACTER } from '../../../core/protocol/chat-input';
 import { agentClient, removeChatUpload, useChatDrafts, useSessions } from '../../chat/view';
+import { SiteList } from '../../deploy/view';
 import { documentClient } from '../../document/view';
 import type { OfficeDocumentFormat } from '../../document/contract';
 import { CreateFileMenu } from './CreateFileMenu';
@@ -474,6 +475,8 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
             </div>
             {!window.delionBot ? (
               <EmptyState title="请在 Delion Bot 桌面端使用资料" />
+            ) : tab === 'web' ? (
+              <SiteList query={query} />
             ) : items.isError ? (
               <ErrorText size="sm">{errorMessage(items.error)}</ErrorText>
             ) : items.isPending ? (
