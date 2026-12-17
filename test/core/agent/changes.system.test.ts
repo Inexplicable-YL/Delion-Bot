@@ -285,3 +285,30 @@ it('轮前快照落盘后，中断再继续同一轮仍以轮前状态为基线'
     existsSync(join(profile.path, 'chat-changes', sessionId, 'before', `${turnId}.json.gz`)),
   ).toBe(false);
 });
+
+it('keeps snapshots when a rewrite exceeds the patch budget while retaining localized diffs', async () => {
+  const turn = randomUUID();
+  const old = Array.from({ length: 3000 }, (_, i) => 'old-' + i + '\n').join('');
+  const updated = old.replaceAll('old-', 'new-');
+  writeFileSync(join(cwd, 'rewrite.txt'), old);
+  writeFileSync(join(cwd, 'small.txt'), old);
+  const before = await captureDirectory(cwd);
+  writeFileSync(join(cwd, 'rewrite.txt'), updated);
+  writeFileSync(join(cwd, 'small.txt'), old.replace('old-1234\n', 'revised\n'));
+  writeFileSync(join(cwd, 'added.txt'), updated);
+  await freezeTurnChanges(sessionId, turn, cwd, new Date().toISOString(), 'completed', before);
+  expect(await readTurnFileChange(sessionId, turn, 'rewrite.txt')).toMatchObject({
+    before: old,
+    after: updated,
+    patch: null,
+    note: expect.any(String),
+  });
+  expect(diffStatOf((await readTurnFileChange(sessionId, turn, 'small.txt')).patch)).toEqual({
+    added: 1,
+    deleted: 1,
+  });
+  expect(diffStatOf((await readTurnFileChange(sessionId, turn, 'added.txt')).patch)).toEqual({
+    added: 3000,
+    deleted: 0,
+  });
+});

@@ -320,7 +320,7 @@ function detail(file: SavedChange, gitPatch?: string): FileChangeDetail {
           file.after?.text ?? '',
           undefined,
           undefined,
-          { context: 3, timeout: 100 },
+          { context: 3, timeout: 100, ...(file.before && file.after && { maxEditLength: 2000 }) },
         ) ?? null)
       : null);
   return {
@@ -331,7 +331,7 @@ function detail(file: SavedChange, gitPatch?: string): FileChangeDetail {
     note:
       file.before?.note ??
       file.after?.note ??
-      (summary.textDiff && patch === null ? '差异计算超时，仍可读取前后文本' : null),
+      (summary.textDiff && patch === null ? '差异计算超出上限，仍可读取前后文本' : null),
   };
 }
 
