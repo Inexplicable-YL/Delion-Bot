@@ -323,6 +323,11 @@ function recordStarted(task: BackgroundTask) {
 
 export const taskRunning = (id: string) => tasks.get(id)?.status === 'running';
 
+export function forgetFinishedTask(id: string) {
+  if (tasks.get(id)?.status === 'running') return;
+  tasks.delete(id);
+}
+
 export function markTaskNotified(parentId: string, details: TaskNoticeDetails) {
   const task = tasks.get(details.taskId);
   if (task?.parent.id === parentId && task.completion?.details.noticeId === details.noticeId)

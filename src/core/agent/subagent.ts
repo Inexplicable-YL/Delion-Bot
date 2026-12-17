@@ -4,7 +4,7 @@ import type { BackgroundTaskView, TaskStatus, SubagentDetails } from '../protoco
 import { hostPorts } from '../ports';
 import { sessionRunning } from './session/live';
 import { insertSubagentSession, row, sessionPreferences } from './session/store';
-import { canStartTask, taskRunning, trackTask, type TaskParent } from './tasks';
+import { canStartTask, forgetFinishedTask, taskRunning, trackTask, type TaskParent } from './tasks';
 
 const LIMIT_KEY = 'subagent-limit';
 const SUBAGENT_LIMIT = { min: 1, max: 16, default: 4 };
@@ -137,6 +137,7 @@ export function taskTool(
       }
       const readOnly = parent.readOnly === true;
       const taskId = params.taskId ?? insertSubagentSession(parent.id, params.description, cwd);
+      if (params.taskId) forgetFinishedTask(taskId);
       const abort = new AbortController();
       if (params.background) {
         running.set(taskId, { parentId: parent.id });
