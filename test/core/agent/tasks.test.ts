@@ -418,3 +418,52 @@ it('filters and pages historical tasks deterministically without collecting thei
   expect(last.nextOffset).toBeUndefined();
   expect(owner.recordState).not.toHaveBeenCalled();
 });
+
+it('distinguishes a missing log from an empty command and preserves its pending notification', async () => {
+  const owner = parent('lost-log');
+  const empty = join(root, 'empty-output.log');
+  writeFileSync(empty, '');
+  owner.readTaskRecord = (id) => ({
+    id,
+    kind: 'bash',
+    label: 'test',
+    status: 'completed',
+    startedAt: 1,
+    finishedAt: 2,
+    exitCode: 0,
+    notified: false,
+    collected: false,
+    outputTruncated: false,
+    cursor: 0,
+    full_output_path: id === 'empty' ? empty : join(root, 'unavailable.log'),
+  });
+  owner.recordState = vi.fn();
+  const output = taskControls(owner).find((tool) => tool.name === 'task_output')!;
+  const read = async (taskId: string) =>
+    JSON.parse(
+      textOf(
+        await output.execute(
+          'read',
+          { taskId, format: 'json' },
+          undefined,
+          undefined,
+          undefined as never,
+        ),
+      ),
+    );
+  expect(await read('missing')).toMatchObject({
+    outputUnavailable: true,
+    truncated: true,
+    status: 'completed',
+    exitCode: 0,
+    collected: false,
+  });
+  expect(owner.recordState).not.toHaveBeenCalled();
+  expect(await read('empty')).toMatchObject({
+    output: '',
+    size: 0,
+    collected: true,
+    truncated: false,
+  });
+  expect(owner.recordState).toHaveBeenCalledWith('empty', { cursor: 0, collected: true });
+});

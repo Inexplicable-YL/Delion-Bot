@@ -901,7 +901,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
       name: 'task_output',
       label: 'task_output',
       description:
-        'Inspect a background command or subagent. Command output continues from the previous read. Subagent replies start at byte zero unless offset is given. Continue long replies with nextOffset. Pass offset to reread a byte range, or pass full_output_path to read or grep. Use ls or find on its parent directory to inspect this session’s logs. Set wait to await completion for a bounded time without cancelling a task still tracked by this process. Reading a completed result sets collected to true and suppresses any undelivered notification. notified reports whether the completion notification was delivered. A timed-out wait does not collect the result. Completion otherwise sends a notification, so polling is unnecessary.',
+        'Inspect a background command or subagent. Command output continues from the previous read. Subagent replies start at byte zero unless offset is given. Continue long replies with nextOffset. Pass offset to reread a byte range, or pass full_output_path to read or grep. Use ls or find on its parent directory to inspect this session’s logs. Set wait to await completion for a bounded time without cancelling a task still tracked by this process. Reading a completed result sets collected to true and suppresses any undelivered notification. A missing log sets outputUnavailable and leaves any pending notification intact. notified reports whether the completion notification was delivered. A timed-out wait does not collect the result. Completion otherwise sends a notification, so polling is unnecessary.',
       parameters: {
         type: 'object',
         properties: {
@@ -964,10 +964,12 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
                 )
               : undefined;
           const terminal = stored.status !== 'running';
-          const collected = terminal ? true : stored.collected;
-          if (terminal || output)
+          const collect =
+            terminal && (!stored.full_output_path || stored.kind !== 'bash' || Boolean(output));
+          const collected = collect || stored.collected;
+          if (collect || output)
             parent.recordState?.(stored.id, {
-              ...(terminal && { collected: true }),
+              ...(collect && { collected: true }),
               ...(output && params.offset === undefined && { cursor: output.end }),
             });
           return taskOutputResult(
@@ -999,23 +1001,24 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
           waitTimedOut = Boolean(timeoutOf(limit.signal, 'TASK_WAIT_TIMEOUT')) && !task.outcome;
         }
         const output =
-          task.kind === 'bash'
+          task.kind === 'bash' && task.log && existsSync(task.log)
             ? readLog(
-                task.log!,
+                task.log,
                 params.offset ?? task.cursor,
                 params.limit,
                 !task.outcome && !task.outputTruncated,
               )
             : undefined;
         if (output && params.offset === undefined) task.cursor = output.end;
-        if (task.outcome) {
+        const collect = task.outcome && (task.kind !== 'bash' || !task.log || output);
+        if (collect) {
           task.collected = true;
           if (task.completion) task.completion.collected = true;
         }
-        if (output || task.outcome)
+        if (output || collect)
           task.parent.recordState?.(task.id, {
             ...(output && params.offset === undefined && { cursor: output.end }),
-            ...(task.outcome && { collected: true }),
+            ...(collect && { collected: true }),
           });
         const status = task.outcome
           ? statusText(task.outcome)

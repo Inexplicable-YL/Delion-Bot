@@ -34,7 +34,8 @@ export function taskOutputResult(task: TaskOutput, format: 'json' | 'text' = 'te
       : undefined;
   const page = output ?? report;
   const hasMore = Boolean(page && page.end < page.size);
-  const truncated = Boolean(task.outputTruncated || hasMore);
+  const outputUnavailable = task.kind === 'bash' && Boolean(log) && !output;
+  const truncated = Boolean(task.outputTruncated || hasMore || outputUnavailable);
   const details = truncated ? { truncated } : undefined;
   if (format === 'json') {
     const result = {
@@ -53,6 +54,7 @@ export function taskOutputResult(task: TaskOutput, format: 'json' | 'text' = 'te
       waitTimedOut: task.waitTimedOut ?? false,
       notified: task.notified,
       collected: task.collected,
+      ...(outputUnavailable && { outputUnavailable: true }),
       output_truncated: task.outputTruncated ?? false,
       truncated,
       ...(page && { offset: page.start, nextOffset: page.end, size: page.size, hasMore }),
@@ -78,6 +80,8 @@ export function taskOutputResult(task: TaskOutput, format: 'json' | 'text' = 'te
     );
     if (active.length) lines.push('Active tools: ' + active.join(', '));
   }
+  if (outputUnavailable)
+    lines.push('The command log is unavailable. The reported task status is still valid.');
   if (output) {
     lines.push(
       'full_output_path: ' + log,
