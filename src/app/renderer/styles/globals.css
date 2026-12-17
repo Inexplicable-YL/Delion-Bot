@@ -35,7 +35,7 @@
   @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
     :root[data-wallpaper] {
       --hover-strong: color-mix(in srgb, var(--ink) 10%, transparent);
-      --selected: color-mix(in srgb, var(--ink) 16%, transparent);
+      --selected: color-mix(in srgb, var(--surface) 40%, transparent);
     }
     :root[data-wallpaper] [data-tab][data-active='true'] {
       background-color: color-mix(in srgb, var(--surface) 10%, transparent);
