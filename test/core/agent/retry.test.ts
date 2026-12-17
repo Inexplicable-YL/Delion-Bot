@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type Database from 'better-sqlite3';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { StoredLlmProvider } from '../../../src/core/agent/llm-config';
@@ -313,24 +313,23 @@ it('模型连续两次空回复时本轮以失败结束并说明原因', async (
 }, 30_000);
 
 it('counts a tokenized empty end of turn from Messages and Responses as a final reply', () => {
-  const message = (api: string, input: number) =>
-    ({
-      role: 'assistant',
-      api,
-      provider: 'p',
-      model: 'm',
-      content: [],
-      stopReason: 'stop',
-      timestamp: 1,
-      usage: {
-        input,
-        output: 0,
-        cacheRead: 0,
-        cacheWrite: 0,
-        totalTokens: input,
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-      },
-    }) as unknown as AgentMessage;
+  const message = (api: AssistantMessage['api'], input: number): AssistantMessage => ({
+    role: 'assistant',
+    api,
+    provider: 'p',
+    model: 'm',
+    content: [],
+    stopReason: 'stop',
+    timestamp: 1,
+    usage: {
+      input,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: input,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+  });
   expect(emptyReply(message('anthropic-messages', 12))).toBe(false);
   expect(emptyReply(message('openai-responses', 12))).toBe(false);
   expect(emptyReply(message('openai-completions', 12))).toBe(true);
