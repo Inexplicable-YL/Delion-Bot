@@ -2,6 +2,24 @@ import { expect, it } from 'vitest';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import { streamReply, type ReplyStream } from '../../../../src/core/agent/session/stream';
 
+it('keeps partial tool arguments out of the stream and delivers the completed call', () => {
+  const state: ReplyStream = { streamedAt: 0 };
+  const toolCall = { type: 'toolCall' as const, id: '1', name: 'read', arguments: { path: 'a' } };
+  const partial = { timestamp: 1, content: [toolCall] } as unknown as AssistantMessage;
+  const snapshot = () => ({
+    role: 'assistant' as const,
+    content: '',
+    toolResults: [{ id: '1', name: 'read', input: toolCall.arguments }],
+  });
+  const block = { contentIndex: 0, partial };
+  expect(
+    streamReply(state, 's', undefined, { ...block, type: 'toolcall_delta', delta: 'a' }, snapshot),
+  ).toBeUndefined();
+  expect(
+    streamReply(state, 's', undefined, { ...block, type: 'toolcall_end', toolCall }, snapshot),
+  ).toMatchObject({ message: snapshot() });
+});
+
 it('sends a baseline then only the new output for a growing text block', () => {
   const state: ReplyStream = { streamedAt: 0 };
   let snapshots = 0;

@@ -94,6 +94,7 @@ export interface Notifier {
 }
 
 export interface ClientBroadcaster {
+  viewedSessions?: ReadonlySet<string>;
   subscribe(client: ClientHandle): void;
   send(channel: string, ...args: unknown[]): void;
 }

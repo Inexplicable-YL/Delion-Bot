@@ -35,6 +35,7 @@ import { askInput, reply, startMockModel, stopMockModel } from '../../mock-model
 import { hostPorts } from '../../../../src/core/ports';
 import { newSession, runSessionCommand } from '../../../../src/core/agent/session/commands';
 import { askSession, shutdownSessions } from '../../../../src/core/agent/session/run';
+import { setViewedSessions, snapshot } from '../../../../src/core/agent/session/projection';
 import { preloadPi } from '../../../../src/core/agent/session/store';
 
 let server: MockOpenAiServer;
@@ -58,6 +59,42 @@ beforeEach(() => {
 afterAll(async () => {
   await shutdownSessions(1000);
   await stopMockModel({ server, db: state.db }, root);
+});
+
+it('后台会话停止推送中间内容，切回时补齐正在生成的回复，切走后仍交付最终结果', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const { broadcaster } = hostPorts();
+  const send = vi.mocked(broadcaster.send);
+  send.mockClear();
+  setViewedSessions([]);
+  server.enqueue(reply('好了', 800));
+  const result = askSession(id, askInput('整理一下'));
+  try {
+    await vi.waitFor(() => expect(snapshot(id).messages.at(-1)?.content).toBe('好'), {
+      timeout: 5000,
+    });
+    expect(send).not.toHaveBeenCalledWith('agent:session-stream', expect.anything());
+    expect(send).not.toHaveBeenCalledWith('agent:session-update', expect.anything());
+    setViewedSessions([id]);
+    expect(send).toHaveBeenCalledWith(
+      'agent:session-update',
+      expect.objectContaining({
+        from: 0,
+        messages: expect.arrayContaining([expect.objectContaining({ content: '好' })]),
+      }),
+    );
+    setViewedSessions([]);
+    await result;
+    expect(send).toHaveBeenCalledWith(
+      'agent:session-update',
+      expect.objectContaining({
+        chat: expect.objectContaining({ running: false }),
+        messages: expect.arrayContaining([expect.objectContaining({ content: '好了' })]),
+      }),
+    );
+  } finally {
+    delete broadcaster.viewedSessions;
+  }
 });
 
 it('普通对话结束时按普通任务提醒', async () => {

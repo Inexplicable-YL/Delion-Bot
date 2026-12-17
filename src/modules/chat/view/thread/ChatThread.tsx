@@ -45,7 +45,6 @@ import { ComposerEditor, type ComposerEditorHandle } from '../composer/ComposerE
 import { ChatReferenceToken } from '../composer/PromptToken';
 import { isFinalReply } from '../../../../core/protocol/chat-turn';
 import { IconButton } from '../../../../ui/IconButton';
-import { useMediaQuery } from '../../../../ui/use-media-query';
 import { useNow } from '../../../../ui/use-now';
 import { Shimmer } from '../../../../ui/Shimmer';
 import { useChatTabSource } from '../ChatSource';
@@ -61,8 +60,6 @@ import { chatMediaUrl } from '../reply/reply-images';
 import { chatClient } from '../client';
 import { fileLinkKey, matchReferenceTokens, sourceReferences } from '../composer/reference-tokens';
 import { useWorkspaceStore } from '../../../workspace/view';
-
-const textAnimation = { animation: 'fadeIn', sep: 'char' } as const;
 
 function MessageImage({ id, name }: { id: string; name: string }) {
   const { data: url } = useQuery({
@@ -424,7 +421,6 @@ function AssistantMessage({
   lastReply,
   followedByTaskNotice,
   turnEnd,
-  animate,
   activeTool,
   sessionId,
   onSaveNote,
@@ -439,7 +435,6 @@ function AssistantMessage({
   lastReply: boolean;
   followedByTaskNotice: boolean;
   turnEnd: boolean;
-  animate: boolean;
   activeTool: string | undefined;
   sessionId: string | null;
   onSaveNote: ((text: string) => void) | undefined;
@@ -448,7 +443,6 @@ function AssistantMessage({
   onOpenFile: ((path: string) => void) | undefined;
   fileMenu: { sessionId: string; remote: boolean } | undefined;
 }) {
-  const reduced = useMediaQuery('(prefers-reduced-motion: reduce)');
   const expandChanges = useChatDisplay((state) => lastReply && state.changesCard === 'detailed');
   if (message.localCommand) {
     return (
@@ -508,7 +502,7 @@ function AssistantMessage({
               <ChatMarkdown
                 mode={streaming ? 'streaming' : 'static'}
                 isAnimating={streaming && !activeTool}
-                animated={streaming && animate && !reduced ? textAnimation : false}
+                animated={false}
                 references={onOpenFile && { onOpen: onOpenFile, fileMenu }}
                 replyImages
               >
@@ -705,12 +699,6 @@ export function ChatThread({
       startedAt: lastMessage.startedAt,
       turnId: lastMessage.turnId,
     });
-  const [resumedReplyAt] = useState(() => {
-    const last = chat.messages.at(-1);
-    return chat.running && last?.role === 'assistant' && last.content.trim()
-      ? last.startedAt
-      : undefined;
-  });
 
   const lastVisibleUserIndex = messages.findLastIndex((message) => message.role === 'user');
   const lastUserIndex = messages.findLastIndex(
@@ -848,7 +836,6 @@ export function ChatThread({
                   live={streaming && index === messages.length - 1 && !message.localCommand}
                   lastReply={index === lastReplyIndex}
                   turnEnd={message.turnId !== undefined && turnEnds.get(message.turnId) === index}
-                  animate={message.startedAt !== resumedReplyAt}
                   message={message}
                   foldedTrace={foldedTraces.get(index)}
                   activeTool={

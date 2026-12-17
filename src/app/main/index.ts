@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { closeDatabase, openDatabase } from './database';
-import { checkWorkspaceSender } from './window';
+import { checkWorkspaceSender, sendToRenderer } from './window';
 import type { TrayAction } from '../preload/api';
 import {
   attachContextMenu,
@@ -155,7 +155,7 @@ const initialized = app.whenReady().then(() => {
     const action = (value: TrayAction) => () => {
       if (!mainWindow || mainWindow.isDestroyed()) return;
       showMainWindow(mainWindow);
-      mainWindow.webContents.send('window:tray-action', value);
+      sendToRenderer(mainWindow.webContents, 'window:tray-action', value);
     };
     Menu.setApplicationMenu(
       Menu.buildFromTemplate([
@@ -307,7 +307,7 @@ async function createWindow(): Promise<void> {
   session.setPermissionCheckHandler(allowClipboard);
 
   const sendWindowState = () => {
-    window.webContents.send('window:state', { maximized: window.isMaximized() });
+    sendToRenderer(window.webContents, 'window:state', { maximized: window.isMaximized() });
   };
   window.on('maximize', sendWindowState);
   window.on('unmaximize', sendWindowState);
@@ -441,14 +441,14 @@ function createTray(window: BrowserWindow): void {
         label: '新建对话',
         click: () => {
           showMainWindow(window);
-          window.webContents.send('window:tray-action', 'new-chat');
+          sendToRenderer(window.webContents, 'window:tray-action', 'new-chat');
         },
       },
       {
         label: '新建项目',
         click: () => {
           showMainWindow(window);
-          window.webContents.send('window:tray-action', 'new-project');
+          sendToRenderer(window.webContents, 'window:tray-action', 'new-project');
         },
       },
       { type: 'separator' },
@@ -532,7 +532,7 @@ ipcMain.on('tray-menu:select', (event, action: unknown) => {
   }
   if (!mainWindow || mainWindow.isDestroyed()) return;
   showMainWindow(mainWindow);
-  if (action !== 'open') mainWindow.webContents.send('window:tray-action', action);
+  if (action !== 'open') sendToRenderer(mainWindow.webContents, 'window:tray-action', action);
 });
 
 ipcMain.on('tray-menu:dismiss', (event) => {

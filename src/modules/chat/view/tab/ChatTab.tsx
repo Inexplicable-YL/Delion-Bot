@@ -354,6 +354,7 @@ function ChatSessionView({
   const { data: taskHistory } = useQuery({
     queryKey: ['chat', 'task-history', active, chat?.revision],
     queryFn: () => chatClient.taskHistory(active),
+    gcTime: 0,
     enabled: !floating && chat !== null && Boolean(window.delionBot),
     placeholderData: (previous) => previous,
   });
