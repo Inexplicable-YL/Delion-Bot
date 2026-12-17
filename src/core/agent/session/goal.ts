@@ -102,7 +102,7 @@ export function goalTools(id: string): ToolDefinition[] {
       name: 'get_goal',
       label: 'get_goal',
       description:
-        'Get the current session goal, status, round budget and blocker, or null if no goal exists. For an active goal, set includeActivity to review tool outcomes since its last start, edit or resume, and running goal tasks. Counts cover the inspected history only; partial indicates omitted history or operations. Use activityRound to audit one round in the current active span, latest operations first by page. Pass history.next as activityCursor with the same round for earlier pages, then use previousRound to move back. Counts cover the entire selected round.',
+        'Get the current session goal, status, round budget and blocker, or null if no goal exists. For an active goal, set includeActivity to review tool outcomes since its last start, edit or resume, and running goal tasks. Counts cover the inspected history only; partial indicates omitted history or operations. Use activityRound to audit one round in the current active span, latest operations first by page. Pass history.next as activityCursor with the same round for earlier pages, then use previousRound to move back. Counts cover the entire selected round. Tasks show the last observed status per task in that round. Use task_output for the current status and report.',
       parameters: {
         type: 'object',
         properties: {
@@ -112,9 +112,10 @@ export function goalTools(id: string): ToolDefinition[] {
             type: 'object',
             properties: {
               marker: { type: 'string', minLength: 1 },
-              before: { type: 'integer', minimum: 1 },
+              before: { type: 'integer', minimum: 0 },
+              tasksBefore: { type: 'integer', minimum: 0 },
             },
-            required: ['marker', 'before'],
+            required: ['marker', 'before', 'tasksBefore'],
           },
         },
       } as ToolDefinition['parameters'],

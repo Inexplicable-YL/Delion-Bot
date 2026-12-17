@@ -16,6 +16,7 @@ const taskFacts = taskNoticeDetailsSchema
 export type TaskFacts = z.infer<typeof taskFacts>;
 export type CommandFacts = z.infer<typeof commandFacts>;
 
+const subagentFacts = taskFacts.pick({ taskId: true, status: true });
 const executionFacts = z.object({
   command: commandFacts.optional(),
   task: taskFacts.optional(),
@@ -24,6 +25,11 @@ export type ExecutionFacts = z.infer<typeof executionFacts>;
 const nestedFacts = z.object({ executionFacts: z.record(z.string(), executionFacts) });
 
 export function toolFacts(name: string, details: unknown): ExecutionFacts | undefined {
+  if (name === 'task') {
+    const subagent = subagentFacts.safeParse(details).data;
+    if (subagent) return { task: { ...subagent, kind: 'subagent' } };
+    return;
+  }
   if (name !== 'command' && name !== 'task_output') return;
   const facts = executionFacts.safeParse(details).data;
   if (name === 'command' && facts?.command) return { command: facts.command };

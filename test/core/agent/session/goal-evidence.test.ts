@@ -209,8 +209,63 @@ it('excludes earlier goals and paused spans and rejects cursors from a different
     result('now', 'read', false),
   ] as SessionEntry[];
   expect(() => goalRoundHistory(branch, goal, 1)).toThrow();
-  expect(() => goalRoundHistory(branch, goal, 2, { marker: 'previous', before: 1 })).toThrow();
+  expect(() =>
+    goalRoundHistory(branch, goal, 2, { marker: 'previous', before: 1, tasksBefore: 0 }),
+  ).toThrow();
   const current = goalRoundHistory(branch, goal, 2);
   expect(current.counts.error).toBe(0);
   expect(current.previousRound).toBeUndefined();
+});
+
+it('pages completed tasks independently of tool calls and retains only the latest observation in a round', () => {
+  const task = result('worker', 'task', false);
+  const branch = [
+    { ...marker, id: 'current' },
+    {
+      ...task,
+      message: {
+        ...task.message,
+        details: { taskId: 'worker', status: 'completed', reply: 'private report' },
+      },
+    },
+    ...Array.from({ length: 27 }, (_, i) => ({
+      type: 'custom_message',
+      customType: 'delion-task',
+      details: {
+        taskId: String(i),
+        kind: 'bash',
+        status: 'failed',
+        exitCode: 17,
+        label: 'private label',
+        noticeId: String(i),
+        durationMs: 10,
+      },
+    })),
+    {
+      type: 'custom_message',
+      customType: 'delion-task',
+      details: {
+        taskId: '0',
+        kind: 'bash',
+        status: 'completed',
+        exitCode: 0,
+        label: 'private label',
+        noticeId: 'new',
+        durationMs: 20,
+      },
+    },
+  ] as SessionEntry[];
+  let page = goalRoundHistory(branch, goal, 2);
+  expect(page.taskCounts).toMatchObject({ completed: 2, failed: 26 });
+  expect(page.tasks.at(-1)).toMatchObject({ taskId: '0', exitCode: 0 });
+  const tasks = [...page.tasks];
+  while (page.next) {
+    page = goalRoundHistory(branch, goal, 2, page.next);
+    expect(page.operations).toHaveLength(0);
+    tasks.unshift(...page.tasks);
+  }
+  expect(tasks).toHaveLength(28);
+  expect(tasks[0]).toEqual({ kind: 'subagent', taskId: 'worker', status: 'completed' });
+  expect(tasks[1]).toMatchObject({ status: 'failed', exitCode: 17 });
+  expect(JSON.stringify(tasks)).not.toContain('private');
 });

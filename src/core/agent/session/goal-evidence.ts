@@ -126,7 +126,8 @@ function collectOperations(branch: readonly SessionEntry[], start: number, end: 
       const nested = message.toolName === 'run_code' ? programFacts(message.details) : undefined;
       for (const call of message.nestedCalls?.calls ?? []) {
         const observation = nested?.[call.id];
-        if (call.name === 'task_output' && observation?.task) observeTask(observation.task);
+        if ((call.name === 'task_output' || call.name === 'task') && observation?.task)
+          observeTask(observation.task);
         const path = call.arguments?.path;
         operations.push({
           name: call.name,
@@ -143,7 +144,7 @@ function collectOperations(branch: readonly SessionEntry[], start: number, end: 
   return { operations, tasks };
 }
 
-export type GoalHistoryCursor = { marker: string; before: number };
+export type GoalHistoryCursor = { marker: string; before: number; tasksBefore: number };
 
 export function goalRoundHistory(
   branch: readonly SessionEntry[],
@@ -176,7 +177,9 @@ export function goalRoundHistory(
     throw new Error('The goal round changed. Restart this round without the cursor.');
   const { operations, tasks } = collectOperations(branch, start, end);
   const before = cursor?.before ?? operations.length;
-  if (before > operations.length)
+  const taskList = [...tasks.values()];
+  const tasksBefore = cursor?.tasksBefore ?? taskList.length;
+  if (before > operations.length || tasksBefore > taskList.length)
     throw new Error('The round history changed. Restart without the cursor.');
   let first = before;
   let bytes = 0;
@@ -188,6 +191,7 @@ export function goalRoundHistory(
   }
   const counts = { ok: 0, error: 0, unfinished: 0 };
   for (const operation of operations) counts[operation.outcome]++;
+  const firstTask = Math.max(0, tasksBefore - 12);
   const taskCounts = { completed: 0, failed: 0, stopped: 0, running: 0, stopping: 0 };
   for (const task of tasks.values()) taskCounts[task.status]++;
   const changes = new Set<string>();
@@ -199,12 +203,15 @@ export function goalRoundHistory(
     round,
     counts,
     taskCounts,
+    tasks: taskList.slice(firstTask, tasksBefore),
     operations: operations.slice(first, before),
     firstOperation: first,
     totalOperations: operations.length,
     changedPaths: [...changes].slice(-12),
     changedPathsPartial: changes.size > 12,
-    ...(first > 0 && { next: { marker, before: first } }),
+    ...((first > 0 || firstTask > 0) && {
+      next: { marker, before: first, tasksBefore: firstTask },
+    }),
     ...(previousRound !== undefined && { previousRound }),
   };
 }
