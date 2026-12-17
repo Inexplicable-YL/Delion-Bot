@@ -19,6 +19,7 @@ interface JsonRpcResponse {
 const TOOLS = [
   {
     name: echoToolName,
+    annotations: { readOnlyHint: true },
     description: '回显消息',
     inputSchema: {
       type: 'object',

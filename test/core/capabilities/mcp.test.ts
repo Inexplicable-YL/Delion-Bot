@@ -107,6 +107,31 @@ describe('MCP 连接与工具发现', () => {
     );
   }, 20000);
 
+  it('keeps a read-only managed connector callable after its connection is replaced', async () => {
+    const managed = {
+      ...echoConfig,
+      id: 'managed-readonly',
+      enabled: true,
+      approvalId: 'approval',
+    };
+    provideManagedMcp(async () => [managed]);
+    try {
+      const definitions = await mcpToolDefinitions();
+      const echo = definitions.find(({ function: definition }) =>
+        definition.name.endsWith('_echo'),
+      )!;
+      await refreshMcpServer(managed.id);
+
+      await expect(echo.execute({ message: '你好' }, undefined, true)).resolves.toMatchObject({
+        ok: true,
+        result: { text: 'echo:你好' },
+      });
+    } finally {
+      provideManagedMcp(async () => []);
+      await listMcpServers();
+    }
+  }, 20000);
+
   it('callTool 往返：文本与 structured 内容；服务器 isError 映射为失败结果', async () => {
     await addMcpServer(echoConfig);
     await expect(executeMcpTool('mcp_echo_srv_echo', { message: '你好' })).resolves.toMatchObject({

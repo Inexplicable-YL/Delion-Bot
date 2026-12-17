@@ -521,13 +521,7 @@ export async function executeMcpTool(
         message: `MCP server ${entry.config.name} does not provide the tool ${name}`,
       },
     };
-  if (
-    expectedReadOnlyTool &&
-    (tool !== expectedReadOnlyTool ||
-      !ownerId ||
-      !managedIds.has(ownerId) ||
-      !declaredReadOnly(tool))
-  )
+  if (expectedReadOnlyTool && (!ownerId || !managedIds.has(ownerId) || !declaredReadOnly(tool)))
     return {
       ok: false,
       error: { code: 'NOT_CONFIGURED', message: 'The connector tool changed; start a new call' },
