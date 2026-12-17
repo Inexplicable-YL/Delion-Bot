@@ -26,6 +26,11 @@ type ListedTask = {
   exitCode?: number;
 };
 
+type TaskCursor = Pick<ListedTask, 'startedAt' | 'taskId'>;
+function newestFirst(a: TaskCursor, b: TaskCursor) {
+  return b.startedAt - a.startedAt || a.taskId.localeCompare(b.taskId);
+}
+
 export function taskList(
   parent: TaskParent,
   liveTasks: (taskId?: string) => ListedTask[],
@@ -35,7 +40,7 @@ export function taskList(
     name: 'task_list',
     label: 'task_list',
     description:
-      'List this session’s running and finished background tasks without reading outputs or changing delivery state. Use taskId to inspect a known task. Set unreadOnly to find finished results not yet collected, including those already notified. notified filters by completion notification delivery. collected means task_output read the completed result, suppressing any undelivered notification. previewTruncated marks shortened labels or status text. output_truncated describes the stored log. Follow nextOffset for more tasks. Use read or grep with full_output_path. Use ls or find on its parent directory to inspect this session’s logs.',
+      'List this session’s running and finished background tasks without reading outputs or changing delivery state. Use taskId to inspect a known task. Set unreadOnly to find finished results not yet collected, including those already notified. notified filters by completion notification delivery. collected means task_output read the completed result, suppressing any undelivered notification. previewTruncated marks shortened labels or status text. output_truncated describes the stored log. Pass nextCursor as cursor with the same filters when collecting results between pages. Use offset for a fixed list. Use read or grep with full_output_path. Use ls or find on its parent directory to inspect this session’s logs.',
     parameters: {
       type: 'object',
       properties: {
@@ -46,6 +51,11 @@ export function taskList(
         kind: { type: 'string', enum: ['bash', 'subagent'] },
         limit: { type: 'integer', minimum: 1, maximum: 100 },
         offset: { type: 'integer', minimum: 0 },
+        cursor: {
+          type: 'object',
+          properties: { startedAt: { type: 'integer' }, taskId: { type: 'string', minLength: 1 } },
+          required: ['startedAt', 'taskId'],
+        },
       },
     } as ToolDefinition['parameters'],
     async execute(
@@ -56,6 +66,7 @@ export function taskList(
         notified,
         state,
         kind,
+        cursor,
         offset = 0,
         limit = 50,
       }: {
@@ -64,10 +75,12 @@ export function taskList(
         notified?: boolean;
         state?: StoredTask['status'];
         kind?: StoredTask['kind'];
+        cursor?: TaskCursor;
         offset?: number;
         limit?: number;
       },
     ) {
+      if (cursor && offset) throw new Error('Use either cursor or offset, not both.');
       const live = liveTasks(taskId);
       const liveIds = new Set(live.map((task) => task.taskId));
       const records =
@@ -98,10 +111,12 @@ export function taskList(
             (notified === undefined || task.notified === notified) &&
             (!unreadOnly || (task.state !== 'running' && !task.collected)),
         )
-        .sort((a, b) => b.startedAt - a.startedAt || a.taskId.localeCompare(b.taskId));
+        .sort(newestFirst);
+      const first = cursor ? listed.findIndex((task) => newestFirst(task, cursor) > 0) : offset;
+      const start = first < 0 ? listed.length : first;
       const page = [];
-      let available = maxListBytes - 128;
-      for (const task of listed.slice(offset, offset + limit)) {
+      let available = maxListBytes - 256;
+      for (const task of listed.slice(start, start + limit)) {
         const label = preview(task.label);
         const status = preview(task.status);
         const row =
@@ -113,13 +128,22 @@ export function taskList(
         page.push(row);
         available -= size;
       }
-      const nextOffset = offset + page.length;
+      const nextOffset = start + page.length;
       const more = nextOffset < listed.length;
 
+      const last = page.at(-1);
       const result =
-        offset === 0 && !more
+        !cursor && offset === 0 && !more
           ? page
-          : { tasks: page, total: listed.length, ...(more && { nextOffset }) };
+          : {
+              tasks: page,
+              total: listed.length,
+              ...(more &&
+                last && {
+                  nextOffset,
+                  nextCursor: { startedAt: last.startedAt, taskId: last.taskId },
+                }),
+            };
       const truncated =
         more || page.some((task) => task.output_truncated || 'previewTruncated' in task);
       return {

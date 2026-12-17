@@ -416,7 +416,13 @@ it('filters and pages historical tasks deterministically without collecting thei
   const last = await page(first.nextOffset);
   expect(last).toMatchObject({ total: 3, tasks: [{ taskId: 'second', collected: false }] });
   expect(last.nextOffset).toBeUndefined();
+  const unread = await page(0, { unreadOnly: true });
   saved[0]!.collected = true;
+  saved[1]!.collected = true;
+  const remaining = await page(0, { unreadOnly: true, cursor: unread.nextCursor });
+  expect(remaining.tasks).toMatchObject([{ taskId: 'second' }]);
+  expect(remaining.nextCursor).toBeUndefined();
+  saved[1]!.collected = false;
   saved[1]!.notified = true;
   expect(await page(0, { unreadOnly: true })).toMatchObject([
     { taskId: 'first' },
