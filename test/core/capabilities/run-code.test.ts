@@ -1,3 +1,4 @@
+import { programTruncation } from '../../../src/core/capabilities/run-code-output';
 import { readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import {
@@ -700,4 +701,14 @@ it('reclaims UTF-8 storage on replacement and commits deletions only after progr
     { type: 'text', text: JSON.stringify(['\u4e2d\u6587', 5, true, false, 0]) },
   ]);
   expect((await program('return load()')).content).toEqual([{ type: 'text', text: '{}' }]);
+});
+
+it('continues a changing unread task listing and separates output matches from text pages', () => {
+  const cursor = { startedAt: 73, taskId: 'build' };
+  expect(programTruncation('task_list', { nextCursor: cursor, nextOffset: 10 }, {})).toMatchObject({
+    next: { cursor },
+  });
+  expect(
+    programTruncation('recall_output', { nextMatchOffset: 20000, nextOffset: 4096 }, {}),
+  ).toMatchObject({ next: { offset: 20000 }, nextPage: { offset: 4096 } });
 });

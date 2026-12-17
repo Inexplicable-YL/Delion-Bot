@@ -95,6 +95,25 @@ export function programTruncation(name: string, data: unknown, details: object) 
     typeof data.before === 'string'
   )
     return { truncated: true, hasMore: true, next: { before: data.before } };
+  if (
+    name === 'task_list' &&
+    'nextCursor' in data &&
+    data.nextCursor &&
+    typeof data.nextCursor === 'object'
+  )
+    return { truncated: true, hasMore: true, next: { cursor: data.nextCursor } };
+  if (
+    name === 'recall_output' &&
+    'nextMatchOffset' in data &&
+    typeof data.nextMatchOffset === 'number'
+  )
+    return {
+      truncated: true,
+      hasMore: true,
+      next: { offset: data.nextMatchOffset },
+      ...('nextOffset' in data &&
+        typeof data.nextOffset === 'number' && { nextPage: { offset: data.nextOffset } }),
+    };
   if (name === 'task_output' && 'hasMore' in data && typeof data.hasMore === 'boolean') {
     const hasMore = data.hasMore && 'nextOffset' in data && typeof data.nextOffset === 'number';
     return {
