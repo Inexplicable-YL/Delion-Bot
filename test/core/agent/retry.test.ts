@@ -1,6 +1,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type Database from 'better-sqlite3';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { StoredLlmProvider } from '../../../src/core/agent/llm-config';
@@ -329,7 +330,7 @@ it('counts a tokenized empty end of turn from Messages and Responses as a final 
         totalTokens: input,
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
       },
-    }) as const;
+    }) as unknown as AgentMessage;
   expect(emptyReply(message('anthropic-messages', 12))).toBe(false);
   expect(emptyReply(message('openai-responses', 12))).toBe(false);
   expect(emptyReply(message('openai-completions', 12))).toBe(true);
