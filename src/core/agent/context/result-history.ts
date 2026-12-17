@@ -12,6 +12,30 @@ const resultMetadata = z.object({
   captureIncomplete: z.boolean().optional(),
 });
 
+const recallDetails = z.object({
+  source: z.object({
+    ref: z.string().regex(/^[a-f0-9]{20}$/),
+    offset: z.number().int().nonnegative(),
+  }),
+});
+
+export function recoveryHint(message: Result) {
+  if (hasResultHistory(message.toolName))
+    return 'Use recall_output with ref ' + resultRef(message) + ' for the saved text.';
+  if (message.toolName === 'recall_output') {
+    const source = recallDetails.safeParse(message.details).data?.source;
+    if (source)
+      return (
+        'Use recall_output with ref ' +
+        source.ref +
+        ' and offset ' +
+        source.offset +
+        ' to read this page again.'
+      );
+  }
+  return 'Read the source again if needed.';
+}
+
 const historyTools = new Set([
   'read',
   'grep',
@@ -152,7 +176,12 @@ export const recallOutputTool: ToolDefinition = {
     const truncated = 'before' in result || 'nextOffset' in result || 'nextMatchOffset' in result;
     return {
       content: [{ type: 'text', text: JSON.stringify(result) }],
-      details: truncated ? { truncated } : undefined,
+      details:
+        'ref' in result && result.ref
+          ? { source: { ref: result.ref, offset: result.offset }, ...(truncated && { truncated }) }
+          : truncated
+            ? { truncated }
+            : undefined,
     };
   },
 };

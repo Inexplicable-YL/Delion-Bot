@@ -1,5 +1,5 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
-import { hasResultHistory, resultRef } from './result-history';
+import { hasResultHistory, recoveryHint } from './result-history';
 
 const trimmable = (name: string) => name === 'recall_output' || hasResultHistory(name);
 
@@ -56,11 +56,7 @@ function preview(parts: readonly string[], budget: number, marker: string, split
 
 function shortenedResult(message: Result, budget: number) {
   const parts = message.content.flatMap((block) => (block.type === 'text' ? [block.text] : []));
-  const marker = hasResultHistory(message.toolName)
-    ? '\n[Older output shortened. Use recall_output with ref ' +
-      resultRef(message) +
-      ' for the saved text.]\n'
-    : omission;
+  const marker = '\n[Older output shortened. ' + recoveryHint(message) + ']\n';
   const { first, last } = preview(parts, budget, marker, parts.length > 1);
   const content: Result['content'] = [];
   let index = 0;

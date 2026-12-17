@@ -1,7 +1,11 @@
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { expect, it } from 'vitest';
-import { recallOutput, resultRef } from '../../../../src/core/agent/context/result-history';
+import {
+  recallOutput,
+  recallOutputTool,
+  resultRef,
+} from '../../../../src/core/agent/context/result-history';
 import { trimOlderResults } from '../../../../src/core/agent/context/result-budget';
 
 const output = (timestamp: number, text: string, toolName = 'command') => ({
@@ -156,4 +160,24 @@ it('seeks non-overlapping matches in one saved result without moving the ordinar
     text: '',
   });
   expect(recallOutput(branch, { ref, offset: 0 })).toMatchObject({ offset: 0, nextOffset: 16384 });
+});
+
+it('keeps the original output reference and resolved match position when a recalled page is shortened again', async () => {
+  const source = output(8, 'x'.repeat(19000) + 'match' + 'z'.repeat(24000));
+  const ref = resultRef(source);
+  const page = await recallOutputTool.execute(
+    'page',
+    { ref, query: 'match' },
+    undefined,
+    undefined,
+    { sessionManager: { getBranch: () => [entry(source)] } } as never,
+  );
+  const reply: AgentMessage = JSON.parse(
+    JSON.stringify({ ...output(9, '', 'recall_output'), ...page }),
+  );
+  const [shortened] = trimOlderResults([reply], 2048);
+  if (shortened?.role !== 'toolResult') throw Error('missing shortened page');
+  const preview = shortened.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
+  expect(preview).toContain('ref ' + ref + ' and offset 19000');
+  expect(recallOutput([entry(source), entry(reply)], {}).items).toHaveLength(1);
 });
