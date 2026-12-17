@@ -2,6 +2,7 @@ import type { Agent } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type { resizeImage } from '@earendil-works/pi-coding-agent';
 import { ReplyLoopGuard, replyLoopMessage } from './reply-loop-guard';
+import { StreamWatchdog } from './stream-watchdog';
 import { requestMedia } from './request-media';
 
 function repeatingReply(tail: string) {
@@ -45,10 +46,9 @@ export function guardStream(
       ? AbortSignal.any([options.signal, controller.signal])
       : controller.signal;
     let partial: AssistantMessage | undefined;
-    let timer: NodeJS.Timeout;
     const fail = (message: string) => {
       if (controller.signal.aborted) return;
-      clearTimeout(timer);
+      watchdog.dispose();
       options?.signal?.removeEventListener('abort', cancel);
       const reason = options?.signal?.aborted ? 'aborted' : 'error';
       const error: AssistantMessage = partial
@@ -74,15 +74,14 @@ export function guardStream(
       output.push({ type: 'error', reason, error });
       controller.abort();
     };
+    const watchdog = new StreamWatchdog(fail);
     const cancel = () => fail('Request cancelled');
     const run = async () => {
       options?.signal?.throwIfAborted();
       options?.signal?.addEventListener('abort', cancel, { once: true });
       for (const fallback of [false, true]) {
-        timer = setTimeout(
-          () => fail('Request timed out: no model event within 300 seconds'),
-          300_000,
-        );
+        watchdog.beginAttempt();
+        partial = undefined;
         const media = await waitFor(
           requestMedia(context.messages, model, resize, signal, fallback),
           signal,
@@ -94,7 +93,6 @@ export function guardStream(
           ),
           signal,
         );
-        let first = true;
         let committed = false;
         const tails = { text_delta: '', thinking_delta: '' };
         const loopGuard = new ReplyLoopGuard();
@@ -117,19 +115,11 @@ export function guardStream(
                 event.error.errorMessage ?? '',
               )
             ) {
-              clearTimeout(timer);
               retry = true;
               break;
             }
             if (event.type !== 'start') committed = true;
-            if (first) {
-              first = false;
-              clearTimeout(timer);
-              timer = setTimeout(
-                () => fail('Stream timed out: no model event for one hour'),
-                3_600_000,
-              );
-            } else timer.refresh();
+            watchdog.received();
             if (event.type === 'text_delta' || event.type === 'thinking_delta') {
               tails[event.type] = (tails[event.type] + event.delta).slice(-4096);
               if (repeatingReply(tails[event.type]))
@@ -158,7 +148,7 @@ export function guardStream(
     void run()
       .catch((error: unknown) => fail(error instanceof Error ? error.message : String(error)))
       .finally(() => {
-        clearTimeout(timer);
+        watchdog.dispose();
         options?.signal?.removeEventListener('abort', cancel);
         output.end();
       });

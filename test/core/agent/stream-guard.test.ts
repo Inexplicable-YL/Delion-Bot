@@ -50,23 +50,37 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it('bounds the entire request even when the provider keeps sending events', async () => {
+  vi.useFakeTimers();
+  const source = createAssistantMessageEventStream();
+  let signal: AbortSignal | undefined;
+  const output = await guardStream((_model, _context, options) => {
+    signal = options?.signal;
+    return source;
+  }, vi.fn())(model, context);
+  for (let minute = 0; minute < 20; minute++) {
+    source.push({ type: 'text_delta', partial, contentIndex: 0, delta: String(minute) });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(signal?.aborted).toBe(minute === 19);
+  }
+  expect(isRetryableAssistantError(await output.result())).toBe(true);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 it.each([true, false])(
-  'ends silent streams and cancels the provider (started=%s)',
-  async (started) => {
+  'gives a stalled stream a chance to recover after resume (recovers=%s)',
+  async (recovers) => {
     vi.useFakeTimers();
-    let signal: AbortSignal | undefined;
-    const run = guardStream((_model, _context, options) => {
-      signal = options?.signal;
-      const stream = createAssistantMessageEventStream();
-      if (started) stream.push({ type: 'start', partial });
-      return stream;
-    }, vi.fn());
-    const result = await run(model, context);
-    await vi.advanceTimersByTimeAsync(300000);
-    expect(signal?.aborted).toBe(!started);
-    if (started) await vi.advanceTimersByTimeAsync(3300000);
-    expect(signal?.aborted).toBe(true);
-    expect((await result.result()).stopReason).toBe('error');
+    const source = createAssistantMessageEventStream();
+    const output = await guardStream(() => source, vi.fn())(model, context);
+    source.push({ type: 'start', partial });
+    await vi.advanceTimersByTimeAsync(5000);
+    vi.setSystemTime(Date.now() + 90_000);
+    await vi.advanceTimersByTimeAsync(10_000);
+    if (recovers) source.push({ type: 'text_delta', partial, contentIndex: 0, delta: 'ok' });
+    await vi.advanceTimersByTimeAsync(30_000);
+    source.push({ type: 'done', reason: 'stop', message: { ...partial, stopReason: 'stop' } });
+    expect((await output.result()).stopReason).toBe(recovers ? 'stop' : 'error');
   },
 );
 
@@ -85,7 +99,7 @@ it.each(['cancel', 'idle'])('preserves streamed text and usage on %s', async (re
   source.push({ type: 'text_delta', partial: message, contentIndex: 0, delta: 'partial answer' });
   await vi.advanceTimersByTimeAsync(1);
   if (reason === 'cancel') controller.abort();
-  else await vi.advanceTimersByTimeAsync(3600000);
+  else await vi.advanceTimersByTimeAsync(300000);
   const result = await output.result();
   message.content.length = 0;
   expect(result).toMatchObject({
@@ -134,17 +148,17 @@ it('keeps a long reply whose lines all differ', () => {
     expect(guard.feed(delta(`Answer ${index} covers another point. `))).toBeUndefined();
 });
 
-it.each([300000, 3600000])(
-  'reports a watchdog silence of %ims as a timeout the session retries',
-  async (silence) => {
+it.each([false, true])(
+  'reports a watchdog silence (started=%s) as a timeout the session retries',
+  async (started) => {
     vi.useFakeTimers();
     const run = guardStream((_model, _context) => {
       const stream = createAssistantMessageEventStream();
-      if (silence > 300000) stream.push({ type: 'start', partial });
+      if (started) stream.push({ type: 'start', partial });
       return stream;
     }, vi.fn());
     const result = await run(model, context);
-    await vi.advanceTimersByTimeAsync(silence);
+    await vi.advanceTimersByTimeAsync(300000);
     const message = await result.result();
     expect(message.stopReason).toBe('error');
     expect(isRetryableAssistantError(message)).toBe(true);
