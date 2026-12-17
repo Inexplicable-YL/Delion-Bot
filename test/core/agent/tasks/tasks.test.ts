@@ -395,12 +395,12 @@ it('filters and pages historical tasks deterministically without collecting thei
   owner.listTaskRecords = () => saved;
   owner.recordState = vi.fn();
   const list = taskControls(owner).find((tool) => tool.name === 'task_list')!;
-  const page = async (offset: number) =>
+  const page = async (offset: number, filters: object = {}) =>
     JSON.parse(
       textOf(
         await list.execute(
           'list',
-          { kind: 'subagent', state: 'completed', limit: 2, offset },
+          { kind: 'subagent', state: 'completed', limit: 2, offset, ...filters },
           undefined,
           undefined,
           undefined as never,
@@ -416,6 +416,17 @@ it('filters and pages historical tasks deterministically without collecting thei
   const last = await page(first.nextOffset);
   expect(last).toMatchObject({ total: 3, tasks: [{ taskId: 'second', collected: false }] });
   expect(last.nextOffset).toBeUndefined();
+  saved[0]!.collected = true;
+  saved[1]!.notified = true;
+  expect(await page(0, { unreadOnly: true })).toMatchObject([
+    { taskId: 'first' },
+    { taskId: 'second' },
+  ]);
+  expect(await page(0, { unreadOnly: true, notified: false })).toMatchObject([
+    { taskId: 'second' },
+  ]);
+  expect(await page(0, { taskId: 'third' })).toMatchObject([{ taskId: 'third', collected: true }]);
+  expect(await page(0, { taskId: 'unknown' })).toEqual([]);
   expect(owner.recordState).not.toHaveBeenCalled();
 });
 

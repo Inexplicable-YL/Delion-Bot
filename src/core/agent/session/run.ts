@@ -183,7 +183,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
       recordTaskProcess(id, taskId, processId, processStart),
     recordState: (taskId, state) => updateTaskState(id, taskId, state),
     readTaskRecord: (taskId) => readStoredTask(id, taskId),
-    listTaskRecords: () => listStoredTasks(id),
+    listTaskRecords: (taskId) => listStoredTasks(id, taskId),
     ...(chatOwner && {
       trackCommand: () => {
         const actor = chatActor(id);
