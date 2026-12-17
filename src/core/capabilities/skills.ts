@@ -87,7 +87,7 @@ function globalSkills(): (SkillView & { disableModelInvocation?: boolean })[] {
       )
         continue;
       seen.add(entry.name);
-      const content = readFileSync(path, 'utf8');
+      const content = readFileSync(path, 'utf8').replace(/^\uFEFF/, '');
       const description = /^description:\s*(.*)$/m.exec(content)?.[1]?.trim() ?? '';
       const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(content)?.[1] ?? '';
       const disableModelInvocation = /^disable-model-invocation:\s*true(?:\s*#.*)?\s*$/im.test(

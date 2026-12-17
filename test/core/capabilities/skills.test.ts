@@ -139,6 +139,20 @@ it('does not advertise or open a global skill that disables model invocation', a
   });
 });
 
+it('still honors disable-model-invocation when the skill frontmatter starts with a BOM', async () => {
+  const path = join(home, '.delion-bot', 'skills', 'bom-only', 'SKILL.md');
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(
+    path,
+    '\uFEFF---\nname: bom-only\ndescription: Hidden workflow\ndisable-model-invocation: true\n---\nInstructions.\n',
+  );
+  const tool = scopedSkillTool();
+  const execute = (name?: string) =>
+    tool.execute('call', { name }, undefined, undefined, {} as never);
+  expect(JSON.stringify(await execute())).not.toContain('bom-only');
+  expect(await execute('bom-only')).toMatchObject({ isError: true });
+});
+
 describe('分组', () => {
   it('按项目列出 .agents/skills，同名 Skill 各自开关、不碰全局名单', async () => {
     const alpha = addProject('p-alpha', 'alpha');
