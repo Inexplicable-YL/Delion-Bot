@@ -777,16 +777,31 @@ export async function executeCommand(
 
 function readLog(log: string, offset: number | undefined, limit = OUTPUT_LIMIT) {
   const size = statSync(log).size;
-  const start = Math.min(offset ?? Math.max(0, size - OUTPUT_LIMIT), size);
-  const length = Math.min(limit, size - start);
-  const buffer = Buffer.alloc(length);
+  const requested = Math.min(Math.max(0, offset ?? Math.max(0, size - limit)), size);
   const fd = openSync(log, 'r');
   try {
+    const byte = (position: number) => {
+      const value = Buffer.alloc(1);
+      readSync(fd, value, 0, 1, position);
+      return value[0]!;
+    };
+    let start = requested;
+    while (start < size && (byte(start) & 0xc0) === 0x80) start++;
+    let end = Math.min(size, start + limit);
+    if (end < size) {
+      while (end > start && (byte(end) & 0xc0) === 0x80) end--;
+      if (end === start) {
+        end = start + 1;
+        while (end < size && (byte(end) & 0xc0) === 0x80) end++;
+      }
+    }
+    const length = end - start;
+    const buffer = Buffer.alloc(length);
     readSync(fd, buffer, 0, length, start);
+    return { text: buffer.toString(), start, end, size };
   } finally {
     closeSync(fd);
   }
-  return { text: buffer.toString(), start, end: start + length, size };
 }
 
 function ownTask(parentId: string, id: string): BackgroundTask {
@@ -908,7 +923,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
           if (terminal || output)
             parent.recordState?.(stored.id, {
               ...(terminal && { collected: true }),
-              ...(output && { cursor: output.end }),
+              ...(output && params.offset === undefined && { cursor: output.end }),
             });
           return text(
             [
@@ -938,14 +953,14 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
         }
         const output =
           task.kind === 'bash' ? readLog(task.log!, params.offset ?? task.cursor) : undefined;
-        if (output) task.cursor = output.end;
+        if (output && params.offset === undefined) task.cursor = output.end;
         if (task.outcome) {
           task.collected = true;
           if (task.completion) task.completion.collected = true;
         }
         if (output || task.outcome)
           task.parent.recordState?.(task.id, {
-            ...(output && { cursor: output.end }),
+            ...(output && params.offset === undefined && { cursor: output.end }),
             ...(task.outcome && { collected: true }),
           });
         const status = task.outcome

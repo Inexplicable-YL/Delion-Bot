@@ -132,6 +132,30 @@ it('长输出通知包含头尾和完整日志路径，task_output 仍按 offset
   expect(await call('task_output', { taskId, offset: size })).toContain('(no output)');
 });
 
+it('keeps UTF-8 boundaries and only advances the cursor for continuation reads', async () => {
+  const content = '\u6c49\u5b57'.repeat(20_000);
+  const taskId = startBash(parent('parent'), 'emit hanzi', async (_command, options) => {
+    options.onData(Buffer.from(content));
+    return { status: 'completed', exitCode: 0 };
+  });
+  const first = await call('task_output', { taskId, wait: true });
+  const next = Number(/nextOffset: (\d+)/.exec(first)![1]);
+  expect(first).not.toContain('\uFFFD');
+  expect(next).toBeLessThanOrEqual(50 * 1024);
+  expect(next).toBeGreaterThan(50 * 1024 - 4);
+  expect(first).toContain(`Output (bytes 0–${next} of ${Buffer.byteLength(content)}):`);
+
+  const explicit = await call('task_output', { taskId, offset: next });
+  const following = Number(/nextOffset: (\d+)/.exec(explicit)![1]);
+  expect(explicit).toContain(`Output (bytes ${next}–${following} of ${Buffer.byteLength(content)}`);
+  const continued = await call('task_output', { taskId });
+  expect(continued).toContain(
+    `Output (bytes ${next}–${following} of ${Buffer.byteLength(content)}`,
+  );
+  expect(explicit).not.toContain('\uFFFD');
+  expect(continued).not.toContain('\uFFFD');
+});
+
 it.each(['\n', '\r\n'])('跨输出块统计省略行数，末行无需换行（%j）', async (newline) => {
   const content = Array.from({ length: 100 }, (_, index) => `line ${index}`).join(newline);
   const taskId = startBash(parent('parent'), 'emit lines', async (_command, options) => {
