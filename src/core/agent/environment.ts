@@ -558,38 +558,20 @@ async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefin
         const result = verifiedRead
           ? await execute(params, signal, true)
           : await execute(params, signal);
-        if (!result.ok) {
-          const payload = result.result;
-          const body = [
-            result.error.message,
-            payload?.structured !== undefined ? JSON.stringify(payload.structured) : '',
-          ]
-            .filter(Boolean)
-            .join('\n');
-          return {
-            content: [{ type: 'text' as const, text: body }, ...mcpImageBlocks(payload?.images)],
-            details: { errorCode: result.error.code },
-            ...(payload?.structured !== undefined && {
-              structuredContent: payload.structured as JsonValue,
-            }),
-            isError: true,
-          };
-        }
-        const { text, images = [], structured } = result.result;
-        const output = createProgramOutput(session, signal ?? new AbortController().signal);
-        const body = [text, structured !== undefined ? JSON.stringify(structured) : '']
-          .filter(Boolean)
-          .join('\n');
+        const { structured, images } = result.result ?? {};
+        const text = result.ok ? result.result.text : result.error.message;
+        const nested = hasDeadline('RUN_CODE_TIMEOUT');
+        const json = !nested && structured !== undefined ? JSON.stringify(structured) : '';
+        const body = json && text !== json ? [text, json].filter(Boolean).join('\n') : text;
+        const output = nested
+          ? body
+          : await createProgramOutput(session, signal ?? new AbortController().signal)(body);
         return {
-          content: [
-            {
-              type: 'text' as const,
-              text: hasDeadline('RUN_CODE_TIMEOUT') ? body : await output(body),
-            },
-            ...mcpImageBlocks(images),
-          ],
+          content: [{ type: 'text' as const, text: output }, ...mcpImageBlocks(images)],
           ...(structured !== undefined && { structuredContent: structured as JsonValue }),
-          details: { source: result.source, links: result.links },
+          ...(result.ok
+            ? { details: { source: result.source, links: result.links } }
+            : { isError: true, details: { errorCode: result.error.code } }),
         };
       },
     };

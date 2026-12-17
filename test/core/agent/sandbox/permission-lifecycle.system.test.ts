@@ -445,13 +445,13 @@ it('程序按当前权限列出工具，切换权限后清空暂存并允许读�
         const path = 'sample.txt';
         await tools.write({path, content: 'before'});
         const {output} = (await tools.read({path})).data;
-        const {label} = (await tools.mcp_demo()).data;
+        const {data:{label},text} = await tools.mcp_demo();
         await tools.edit({path, oldText: output, newText: label});
         const {matches} = (await tools.find({pattern: 'sample.txt'})).data;
-        return [load(), matches.length];
+        return [load(), matches.length, text];
       `,
     ),
-  ).toBe('[{},1]');
+  ).toBe('[{},1,"source-only"]');
   expect(readFileSync(join(chatSessionDirectory(id), 'sample.txt'), 'utf8')).toBe('after');
   const preview = await program('large', `return 'a'.repeat(40000)+'middle'+'b'.repeat(40000)`);
   const path = /full_output_path: (.+)\]$/.exec(String(preview))![1]!;
