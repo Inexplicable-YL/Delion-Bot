@@ -271,3 +271,37 @@ it('carries the latest real request through repeated trims without nesting gener
     summary: 'original summary',
   });
 });
+
+it('retains the original request and subsequent corrections from the same turn across trim boundaries', () => {
+  const user = (turnId: string, body: string) => ({
+    role: 'user' as const,
+    content: encodeMeta({ turnId, body }) + 'extra file preview ' + body,
+    timestamp: 1,
+  });
+  const options = { window: 8192, activity: '', overflow: true };
+  const first = trimSummary({
+    ...options,
+    previousDetails: undefined,
+    messages: [
+      user('other', 'unrelated'),
+      user('current', 'refactor the parser'),
+      user('current', 'preserve the public API'),
+    ],
+  });
+  const second = trimSummary({
+    ...options,
+    previousDetails: { trim: first.trim },
+    previousSummary: first.summary,
+    messages: [user('current', 'also run the tests')],
+  });
+  expect(second.trim.request).toBe(
+    'refactor the parser\n\npreserve the public API\n\nalso run the tests',
+  );
+  const third = trimSummary({
+    ...options,
+    previousDetails: { trim: second.trim },
+    previousSummary: second.summary,
+    messages: [user('later', 'review a different project')],
+  });
+  expect(third.trim.request).toBe('review a different project');
+});

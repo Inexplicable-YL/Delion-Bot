@@ -7,6 +7,7 @@ const previousTrim = z.object({
   trim: z.object({
     summary: z.string(),
     request: z.string(),
+    requestTurn: z.string().optional(),
     reply: z.string(),
     activity: z.string(),
   }),
@@ -23,21 +24,34 @@ export function trimSummary(input: {
   const stored = previousTrim.safeParse(input.previousDetails);
   const previous = stored.success ? stored.data.trim : undefined;
   const latestUser = input.messages.findLastIndex((message) => message.role === 'user');
-  const user = input.messages[latestUser];
-  let request = '';
-  if (user?.role === 'user') {
+  const requests: string[] = [];
+  let requestTurn = latestUser < 0 ? previous?.requestTurn : undefined;
+  for (let i = latestUser; i >= 0; i--) {
+    const user = input.messages[i]!;
+    if (user.role !== 'user') continue;
     const parts =
       typeof user.content === 'string'
         ? [user.content]
         : user.content.flatMap((block) => (block.type === 'text' ? [block.text] : []));
-    request = parts
-      .map((part) => {
-        const { meta } = splitMeta(part);
-        return meta.body?.trim() && !meta.tokens?.length ? meta.body : modelMessageText(part);
-      })
+    const messages = parts.map((part) => ({ part, meta: splitMeta(part).meta }));
+    const turn = messages[0]?.meta.turnId;
+    if (i === latestUser) requestTurn = turn;
+    else if (!turn || turn !== requestTurn) break;
+    const body = messages
+      .map(({ meta, part }) =>
+        meta.body?.trim() && !meta.tokens?.length ? meta.body : modelMessageText(part),
+      )
       .join('\n')
       .trim();
+    if (body) requests.push(body);
+    if (!turn) break;
   }
+  if (
+    previous?.request &&
+    (latestUser < 0 || (requestTurn && previous.requestTurn === requestTurn))
+  )
+    requests.push(previous.request);
+  const request = requests.reverse().join('\n\n');
   let reply = '';
   for (let i = input.messages.length - 1; i > latestUser; i--) {
     const message = input.messages[i]!;
@@ -55,10 +69,8 @@ export function trimSummary(input: {
   }
   const limit = Math.max(512, Math.min(12000, Math.floor(input.window / 2)));
   const trim = {
-    request: excerpt(
-      request || (latestUser < 0 ? previous?.request : '') || '',
-      Math.floor(limit * 0.35),
-    ),
+    ...(requestTurn && { requestTurn }),
+    request: excerpt(request, Math.floor(limit * 0.35)),
     reply: excerpt(
       reply || (latestUser < 0 ? previous?.reply : '') || '',
       Math.floor(limit * 0.15),
