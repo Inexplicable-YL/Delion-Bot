@@ -40,7 +40,8 @@ const signatures: Record<string, string> = {
   read: '{output, truncated, next} for text (up to 512 KiB per page; pass ...next with path to continue) or {type:"image", mimeType, note} for images',
   ls: '{entries, limited}',
   session_search: 'array of {sessionId, title, updatedAt, running}',
-  session_read: '{sessionId, title, turns, before?, ...}',
+  session_read:
+    '{sessionId, title, turns, before?, ...} or {turnId, section, text, offset, length, nextOffset?} for one original field',
   task_list: 'array of tasks with taskId',
   find: '{matches, limited}',
   grep: '{matches, limited, skippedFiles?}',

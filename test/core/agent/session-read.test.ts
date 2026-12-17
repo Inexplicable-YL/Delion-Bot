@@ -229,6 +229,35 @@ describe('pageTurns', () => {
 });
 
 describe('session_search / session_read', () => {
+  it('recovers long user and reply fields across Unicode-safe pages in the authorized session', async () => {
+    const manager = SessionManager.create(root, join(root, 'sessions'));
+    const request = 'x'.repeat(19999) + '\u{1f30d}' + 'more'.repeat(6500);
+    const answer = '\u56de'.repeat(20500) + 'done';
+    manager.appendMessage(user(request, 'long'));
+    manager.appendMessage(assistant(answer));
+    state
+      .db!.prepare(
+        `INSERT INTO sessions (id,project_id,file,title,message_count,created_at,updated_at) VALUES ('long-page','pages',?,'pages',1,'2026-11-01','2026-11-02')`,
+      )
+      .run(manager.getSessionFile());
+    const args = { sessionId: 'long-page', turnId: 'long' };
+    for (const [section, original] of Object.entries({ user: request, reply: answer })) {
+      let offset = 0;
+      let received = '';
+      for (let n = 0; n < 4; n++) {
+        const page = await call('pages', 'session_read', { ...args, section, offset });
+        expect(Buffer.from(page.text).toString()).toBe(page.text);
+        received += page.text;
+        if (page.nextOffset === undefined) break;
+        offset = page.nextOffset;
+      }
+      expect(received).toBe(original);
+    }
+    await expect(
+      call('pages', 'session_read', { ...args, section: 'user', offset: 20000 }),
+    ).rejects.toThrow();
+    await expect(call('p1', 'session_read', { ...args, section: 'user' })).rejects.toThrow();
+  });
   const tool = (projectId: string | null, name: string) =>
     sessionTools(projectId).find((item) => item.name === name)!;
   const call = async (projectId: string | null, name: string, params: object) =>
