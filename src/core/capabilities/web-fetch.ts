@@ -133,7 +133,7 @@ export async function fetchWebPage(
         await peeked.response.body?.cancel().catch(() => {});
       }
     }
-    if (/^(image|audio|video)\//.test(contentType)) {
+    if (/^(image|audio|video)\//i.test(contentType)) {
       await peeked.response.body?.cancel();
       throw new Error('The URL is a media file, not a web page');
     }

@@ -83,6 +83,17 @@ describe('web_fetch', () => {
     );
     expect((await fetchWebPage('https://example.com/cafe')).text).toContain('café');
   });
+  it('rejects media responses regardless of Content-Type casing', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(Uint8Array.of(0, 1, 2), {
+          headers: { 'content-type': 'Image/PNG' },
+        }),
+      ),
+    );
+    await expect(fetchWebPage('https://example.com/image')).rejects.toThrow('media file');
+  });
   it('直接调用时等待批准也不消耗网络预算', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
     const approval = Promise.withResolvers<boolean>();
