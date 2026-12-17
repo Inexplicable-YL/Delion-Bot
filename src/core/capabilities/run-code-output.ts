@@ -134,6 +134,12 @@ export function programTruncation(name: string, data: unknown, details: object) 
     };
   if (
     name === 'recall_output' &&
+    'nextCallOffset' in data &&
+    typeof data.nextCallOffset === 'number'
+  )
+    return { truncated: true, hasMore: true, next: { callOffset: data.nextCallOffset } };
+  if (
+    name === 'recall_output' &&
     'nextArtifactOffset' in data &&
     typeof data.nextArtifactOffset === 'number'
   )

@@ -215,3 +215,37 @@ it('pages saved program files without treating tool output text or other tool de
   expect(() => recallOutput([entry(fake)], { ref, artifactOffset: 0 })).toThrow();
   expect(() => recallOutput(branch, { ref: resultRef(fake), artifactOffset: 0 })).toThrow();
 });
+
+it('pages saved child outcomes and links their files without exposing arguments or previews', () => {
+  const calls = Array.from({ length: 21 }, (_, i) => ({
+    id: 'cmd-' + i,
+    name: 'command',
+    status: 'ok' as const,
+    arguments: { command: 'private' },
+  }));
+  const source = {
+    ...output(9, 'summary', 'run_code'),
+    nestedCalls: { calls, complete: false },
+    details: {
+      previews: { 'cmd-0': 'private' },
+      executionFacts: { 'cmd-0': { command: { exitCode: 9, output: 'private' } } },
+      savedOutputs: [
+        { path: 'out.log', bytes: 999, kind: 'display', tool: 'command', callId: 'cmd-0' },
+      ],
+    },
+  };
+  const branch = [entry(source)];
+  const ref = resultRef(source);
+  const first = recallOutput(branch, { ref, callOffset: 0 });
+  if (!('calls' in first)) throw Error('missing call page');
+  expect(first).toMatchObject({ callCount: 21, callsComplete: false, nextCallOffset: 20 });
+  expect(first.calls[0]).toMatchObject({
+    callId: 'cmd-0',
+    command: { exitCode: 9 },
+    artifactOffset: 0,
+  });
+  expect(JSON.stringify(first)).not.toContain('private');
+  expect(recallOutput(branch, { ref, callOffset: first.nextCallOffset })).toMatchObject({
+    calls: [{ callId: 'cmd-20' }],
+  });
+});
