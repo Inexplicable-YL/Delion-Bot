@@ -118,3 +118,29 @@ it('keeps the upstream image estimate when a bounded header cannot supply dimens
     expect(messageTokens(message, estimateTokens)).toBe(estimateTokens(message));
   }
 });
+
+it('counts the active system message once after changing models', () => {
+  const initial = {
+    role: 'system' as const,
+    content: '',
+    sections: { role: 'old system', skills: 'persisted' },
+    timestamp: 1,
+  };
+  const updated = {
+    role: 'system' as const,
+    content: '',
+    sections: { role: 'updated system' },
+    timestamp: 3,
+  };
+  const projected = estimateRequestUsage(
+    [initial, user, answer, updated],
+    { ...model, id: 'new' },
+    estimate,
+    [],
+  );
+  expect(projected).toEqual({ tokens: 30, trailing: 30, reported: 0 });
+  const merged = estimateRequestUsage([initial, updated], model, estimateTokens, []);
+  expect(merged.tokens).toBe(
+    estimateTokens({ ...updated, sections: { role: 'updated system', skills: 'persisted' } }),
+  );
+});

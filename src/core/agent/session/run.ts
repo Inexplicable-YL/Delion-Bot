@@ -72,7 +72,7 @@ import {
   textOf,
   turnFailures,
 } from './projection';
-import { messageTokens } from './context-usage';
+import { messageTokens, projectedUsage } from './context-usage';
 import { compactionWindow, hasCompactionProgress } from './compaction';
 import { composePrompt } from './prompt';
 import { fullAccess, resolvePolicy, type ExecutionMode } from '../sandbox/mode';
@@ -1005,7 +1005,7 @@ type TurnStatus = 'completed' | 'failed' | 'stopped';
 
 async function compactAboveSessionThreshold(entry: Live, threshold: number) {
   const { session } = entry;
-  const usage = session.getContextUsage();
+  const usage = projectedUsage(session, session.getContextUsage());
   if (usage?.tokens == null || usage.tokens < Math.min(threshold, usage.contextWindow)) return;
   if (
     !hasCompactionProgress(session.sessionManager.getBranch(), threshold, (message) =>

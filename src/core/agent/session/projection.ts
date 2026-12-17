@@ -1,4 +1,5 @@
 import { TASK_NOTICE } from '../execution-facts';
+import { projectedUsage } from './context-usage';
 import { isSteeringBoundary } from '../stream-steering';
 import { existsSync, statSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
@@ -479,7 +480,9 @@ export function usageOf(entry: Live | undefined): ContextUsageView | null {
   if (!entry) return null;
   const last = entry.session.messages.at(-1);
   if (entry.run?.usage && entry.run.usage.last === last) return entry.run.usage.value;
-  const usage = contextUsageView(entry.session.getSessionStats(), entry.compactedTokens);
+  const stats = entry.session.getSessionStats();
+  const contextUsage = projectedUsage(entry.session, stats.contextUsage);
+  const usage = contextUsageView({ ...stats, contextUsage }, entry.compactedTokens);
   const value = usage && { ...usage, ...entry.generationMetrics };
   if (entry.run) entry.run.usage = { last, value };
   return value;

@@ -1,4 +1,6 @@
-import type { SessionEntry } from '@earendil-works/pi-coding-agent';
+import { getCurrentSystemMessage } from '@earendil-works/pi-ai';
+import { piLoaded, requirePiSync } from './store';
+import type { AgentSession, SessionEntry } from '@earendil-works/pi-coding-agent';
 import { imageTokens } from './image-tokens';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 
@@ -10,8 +12,11 @@ function extraBytes(text: string) {
   return Buffer.byteLength(text) - text.length;
 }
 
-export function messageTokens(message: AgentMessage, estimate: (message: AgentMessage) => number) {
-  const base = estimate(message);
+export function messageTokens(
+  message: AgentMessage,
+  estimate: (message: AgentMessage) => number,
+  base = estimate(message),
+) {
   if (!base) return 0;
   let extra = 0;
   let visualAdjustment = 0;
@@ -83,6 +88,7 @@ export function estimateRequestUsage(
   }
   let trailing = 0;
   let canUseReported = true;
+  const systems: Extract<AgentMessage, { role: 'system' }>[] = [];
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i]!;
     if (message.role === 'compactionSummary' || message.role === 'branchSummary')
@@ -103,10 +109,44 @@ export function estimateRequestUsage(
         const usage = message.usage;
         const reported =
           usage.totalTokens || usage.input + usage.output + usage.cacheRead + usage.cacheWrite;
-        if (reported > 0) return { tokens: reported + trailing, reported, trailing };
+        if (reported > 0) {
+          for (const system of systems) trailing += messageTokens(system, estimate);
+          return { tokens: reported + trailing, reported, trailing };
+        }
       }
     }
-    trailing += messageTokens(message, estimate);
+    if (message.role === 'system') systems.push(message);
+    else trailing += messageTokens(message, estimate);
+  }
+  if (systems.length) {
+    const current = getCurrentSystemMessage(systems.reverse());
+    if (current) trailing += messageTokens(current, estimate);
   }
   return { tokens: trailing, reported: 0, trailing };
+}
+
+export function projectedUsage(
+  session: Pick<AgentSession, 'messages'>,
+  usage: ReturnType<AgentSession['getContextUsage']>,
+) {
+  if (usage?.tokens == null || !piLoaded()) return usage;
+  const { estimateTokens } = requirePiSync();
+  const messages = session.messages;
+  let tokens = usage.tokens;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]!;
+    if (
+      message.role === 'assistant' &&
+      message.stopReason !== 'error' &&
+      message.stopReason !== 'aborted'
+    ) {
+      const { totalTokens, input, output, cacheRead, cacheWrite } = message.usage;
+      if (totalTokens || input + output + cacheRead + cacheWrite > 0) break;
+    }
+    if (message.role === 'system') continue;
+    const original = estimateTokens(message);
+    tokens += messageTokens(message, estimateTokens, original) - original;
+  }
+  if (tokens === usage.tokens) return usage;
+  return { ...usage, tokens, percent: (tokens / usage.contextWindow) * 100 };
 }
