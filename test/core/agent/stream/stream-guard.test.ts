@@ -537,3 +537,34 @@ it('preserves a usable image when a newer strip or tiny image would consume the 
   expect(result.messages[0]?.content).toMatchObject([valid, { type: 'text' }, { type: 'text' }]);
   expect(history[0]?.content.every((item) => item.type === 'image')).toBe(true);
 });
+
+it('rejects a blank summary before file lists can hide it while allowing normal empty replies', async () => {
+  let compacting = true;
+  const listen = vi.fn(() => () => {});
+  const guarded = guardStream(
+    () => {
+      const source = createAssistantMessageEventStream();
+      source.push({
+        type: 'done',
+        reason: 'stop',
+        message: {
+          ...partial,
+          stopReason: 'stop',
+          content: [
+            { type: 'thinking', thinking: 'internal' },
+            { type: 'text', text: '  ' },
+          ],
+        },
+      });
+      return source;
+    },
+    async () => null,
+    listen,
+    () => compacting,
+  );
+  const request = async () => (await guarded(model, normalizeContext({ messages: [] }))).result();
+  expect(await request()).toMatchObject({ stopReason: 'error' });
+  expect(listen).not.toHaveBeenCalled();
+  compacting = false;
+  expect(await request()).toMatchObject({ stopReason: 'stop' });
+});

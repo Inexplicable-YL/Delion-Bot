@@ -41,8 +41,18 @@ export function guardStream(
   stream: Agent['streamFunction'],
   resize: typeof resizeImage,
   listenForSteering?: (interrupt: () => void) => () => void,
+  isCompacting?: () => boolean,
 ): Agent['streamFunction'] {
   return async (model, context, options) => {
+    const summary = isCompacting?.() ?? false;
+    const checkSummary = (message: AssistantMessage) => {
+      if (
+        summary &&
+        message.stopReason === 'stop' &&
+        !message.content.some((block) => block.type === 'text' && block.text.trim())
+      )
+        throw new Error('The model returned an empty compaction summary.');
+    };
     const { createAssistantMessageEventStream } = await import('@earendil-works/pi-ai');
     const output = createAssistantMessageEventStream();
     const controller = new AbortController();
@@ -92,15 +102,16 @@ export function guardStream(
     const run = async () => {
       options?.signal?.throwIfAborted();
       options?.signal?.addEventListener('abort', cancel, { once: true });
-      release = listenForSteering?.(() => {
-        if (signal.aborted) return;
-        stopListening();
-        watchdog.dispose();
-        const message = { ...emptyReply(), responseId: steeringBoundaryId };
-        metrics?.finish(message);
-        output.push({ type: 'done', reason: 'stop', message });
-        controller.abort();
-      });
+      if (!summary)
+        release = listenForSteering?.(() => {
+          if (signal.aborted) return;
+          stopListening();
+          watchdog.dispose();
+          const message = { ...emptyReply(), responseId: steeringBoundaryId };
+          metrics?.finish(message);
+          output.push({ type: 'done', reason: 'stop', message });
+          controller.abort();
+        });
       let fallback: ReturnType<typeof mediaRetry>;
       for (;;) {
         metrics = observeStream(fallback);
@@ -158,6 +169,7 @@ export function guardStream(
               const trip = loopGuard.feed(event);
               if (trip) return fail(replyLoopMessage(trip), 'reply_loop');
             }
+            if (event.type === 'done') checkSummary(event.message);
             toolArguments.observe(event);
             output.push(event);
             if (event.type === 'done' || event.type === 'error') {
@@ -170,6 +182,7 @@ export function guardStream(
           else {
             const final = await waitFor(source.result(), signal);
             stopListening();
+            checkSummary(final);
             toolArguments.finish(final);
             metrics?.finish(final);
             output.end(final);

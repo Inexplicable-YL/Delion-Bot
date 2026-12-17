@@ -395,10 +395,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           );
           if (plan.kind === 'cancel') return { cancel: true };
           if (plan.kind === 'trim') return { compaction: plan.compaction };
-          if (!plan.target) {
-            pendingCheckpoint = plan.evidence;
-            return;
-          }
+          pendingCheckpoint = plan.evidence;
+          if (!plan.target) return;
           const { model: summaryModel, thinking: level } = plan.target;
           const result = await pi.compact(
             event.preparation,
@@ -513,6 +511,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     session.agent.streamFunction,
     pi.resizeImage,
     (interrupt) => listenForSteering(session, interrupt),
+    () => session.isCompacting,
   );
   pendingImageCount = () =>
     [...session.getSteeringMessages(), ...session.getFollowUpMessages()].reduce(
