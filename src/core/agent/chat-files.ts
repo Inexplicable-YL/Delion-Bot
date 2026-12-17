@@ -1,3 +1,4 @@
+import { readOnlyTools, pathTools } from './capture-tools';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, watch } from 'node:fs';
 import {
@@ -41,26 +42,6 @@ const privateRuntime = new Set(['.home', '.cache']);
 const roots = { privacy: 'chat-sessions', share: 'chat-share' } as const;
 type Root = keyof typeof roots;
 const uuid = /^[0-9a-f-]{36}$/i;
-const readOnlyTools = new Set([
-  'read',
-  'read_skill',
-  'ls',
-  'grep',
-  'find',
-  'web_search',
-  'web_fetch',
-  'session_search',
-  'session_read',
-  'task',
-  'task_output',
-  'task_list',
-  'task_stop',
-  'ask_user',
-  'get_goal',
-  'update_goal',
-  'exit_plan_mode',
-]);
-const pathTools = new Set(['write', 'edit', 'delete', 'mkdir', 'download_file']);
 
 interface FileVersion {
   resource: string;

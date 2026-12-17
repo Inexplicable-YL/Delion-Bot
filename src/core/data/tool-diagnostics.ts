@@ -21,6 +21,7 @@ const builtin = new Set([
   'task_stop',
   'session_search',
   'session_read',
+  'recall_output',
   'mkdir',
   'read_skill',
   'ask_user',

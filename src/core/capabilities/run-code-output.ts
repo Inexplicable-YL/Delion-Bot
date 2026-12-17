@@ -89,7 +89,11 @@ export function programTruncation(name: string, data: unknown, details: object) 
       : {};
   if (name === 'session_search' && 'next' in data && data.next && typeof data.next === 'object')
     return { truncated: true, hasMore: true, next: { cursor: data.next } };
-  if (name === 'session_read' && 'before' in data && typeof data.before === 'string')
+  if (
+    (name === 'session_read' || name === 'recall_output') &&
+    'before' in data &&
+    typeof data.before === 'string'
+  )
     return { truncated: true, hasMore: true, next: { before: data.before } };
   if (name === 'task_output' && 'hasMore' in data && typeof data.hasMore === 'boolean') {
     const hasMore = data.hasMore && 'nextOffset' in data && typeof data.nextOffset === 'number';
@@ -115,7 +119,10 @@ export function programTruncation(name: string, data: unknown, details: object) 
       return { truncated: true, hasMore: true, next: { offset: data.nextOffset, schemaOffset: 0 } };
   }
   if (
-    (name === 'web_fetch' || name === 'session_read' || name === 'task_list') &&
+    (name === 'web_fetch' ||
+      name === 'session_read' ||
+      name === 'recall_output' ||
+      name === 'task_list') &&
     'nextOffset' in data &&
     typeof data.nextOffset === 'number'
   )

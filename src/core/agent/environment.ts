@@ -27,6 +27,7 @@ import {
 import { readWebSearchConfig, webSearch } from '../capabilities/web-search';
 import { fetchWebPage } from '../capabilities/web-fetch';
 import { fetchPublicWebPage } from '../capabilities/public-web-fetch';
+import { recallOutputTool } from './session/result-history';
 import { sessionTools } from './session-read';
 import { executionMode, ownerRow, scopedDirectories, type ExecutionMode } from './sandbox/mode';
 import { permissionGates, webRouting } from './sandbox/permission-gates';
@@ -387,6 +388,7 @@ function sessionCapabilities(
       }),
     ),
     webFetchTool(mode, session),
+    recallOutputTool,
     ...sessionTools(meta.project_id).flatMap((tool) =>
       gatedTools(
         permissionGates.sessionRead(mode, Boolean(meta.project_id)),

@@ -1,20 +1,7 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import { hasResultHistory, resultRef } from './result-history';
 
-const trimmableTools = new Set([
-  'read',
-  'grep',
-  'find',
-  'ls',
-  'command',
-  'web_fetch',
-  'web_search',
-  'task_output',
-  'run_code',
-  'delion',
-  'read_skill',
-]);
-
-const trimmable = (name: string) => trimmableTools.has(name) || name.startsWith('mcp_');
+const trimmable = (name: string) => name === 'recall_output' || hasResultHistory(name);
 
 type Result = Extract<AgentMessage, { role: 'toolResult' }>;
 
@@ -27,23 +14,28 @@ function resultSize(message: Result) {
   return size;
 }
 
-function preview(text: string, budget: number) {
+function preview(text: string, budget: number, marker = omission) {
   const bytes = Buffer.from(text);
   if (bytes.length <= budget) return text;
-  if (budget < Buffer.byteLength(omission)) return budget >= 3 ? '...' : '';
-  const keep = budget - Buffer.byteLength(omission);
+  if (budget < Buffer.byteLength(marker)) return budget >= 3 ? '...' : '';
+  const keep = budget - Buffer.byteLength(marker);
   let start = Math.floor(keep * 0.55);
   let end = bytes.length - (keep - start);
   while (start > 0 && (bytes[start]! & 0xc0) === 0x80) start--;
   while (end < bytes.length && (bytes[end]! & 0xc0) === 0x80) end++;
-  return bytes.toString('utf8', 0, start) + omission + bytes.toString('utf8', end);
+  return bytes.toString('utf8', 0, start) + marker + bytes.toString('utf8', end);
 }
 
 function shortenedResult(message: Result, budget: number) {
   const text = message.content
     .flatMap((block) => (block.type === 'text' ? [block.text] : []))
     .join('\n');
-  const shortened = preview(text, budget);
+  const marker = hasResultHistory(message.toolName)
+    ? '\n[Older output shortened. Use recall_output with ref ' +
+      resultRef(message) +
+      ' for the saved text.]\n'
+    : omission;
+  const shortened = preview(text, budget, marker);
   const content: Result['content'] = [];
   const last = message.content.findLastIndex((block) => block.type === 'text');
   let first = true;
@@ -51,15 +43,15 @@ function shortenedResult(message: Result, budget: number) {
     if (block.type !== 'text') content.push(block);
     else if (first) {
       first = false;
-      const split = shortened.indexOf(omission);
+      const split = shortened.indexOf(marker);
       content.push({
         ...block,
-        text: index === last || split < 0 ? shortened : shortened.slice(0, split + omission.length),
+        text: index === last || split < 0 ? shortened : shortened.slice(0, split + marker.length),
       });
-    } else if (index === last && shortened.includes(omission)) {
+    } else if (index === last && shortened.includes(marker)) {
       content.push({
         ...block,
-        text: shortened.slice(shortened.indexOf(omission) + omission.length),
+        text: shortened.slice(shortened.indexOf(marker) + marker.length),
       });
     }
   }

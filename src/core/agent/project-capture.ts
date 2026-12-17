@@ -1,3 +1,4 @@
+import { readOnlyTools, pathTools } from './capture-tools';
 import { lstatSync, readFileSync, type Stats } from 'node:fs';
 import { lstat, readFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
@@ -35,26 +36,6 @@ import {
 } from './project-history';
 
 const FILE_LIMIT = 10_000;
-const readOnlyTools = new Set([
-  'read',
-  'read_skill',
-  'ls',
-  'grep',
-  'find',
-  'web_search',
-  'web_fetch',
-  'session_search',
-  'session_read',
-  'task',
-  'task_output',
-  'task_list',
-  'task_stop',
-  'ask_user',
-  'get_goal',
-  'update_goal',
-  'exit_plan_mode',
-]);
-const pathTools = new Set(['write', 'edit', 'delete', 'mkdir', 'download_file']);
 
 type Captured = { kind: 'file'; state: State | null } | { kind: 'directory' };
 
@@ -138,7 +119,8 @@ async function recordScope(
     await record(projectId, owner, resource, before, current.state, source);
     return;
   }
-  for (const history of [...owner.histories!.values()])
+  const historiesBeforeRecording = [...owner.histories!.values()];
+  for (const history of historiesBeforeRecording)
     if (history.resource.startsWith(`${resource}/`))
       await record(
         projectId,
