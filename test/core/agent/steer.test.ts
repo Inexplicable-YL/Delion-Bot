@@ -168,7 +168,39 @@ it('暂停中断当前目标，编辑不会触发请求，继续沿用已消耗�
   await expect(runSessionCommand(id, 'goal', '检查 B')).rejects.toThrow();
   const edited = await runSessionCommand(id, 'goal', '编辑 检查 B');
   expect(edited.goal).toMatchObject({ status: 'paused', objective: '检查 B', rounds: 1 });
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'observe-0',
+        name: 'update_goal',
+        arguments: JSON.stringify({
+          status: 'active',
+          blockerKey: 'missing-data',
+          reason: 'checked 0',
+        }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
   server.enqueue(reply('未找到数据'));
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'observe-1',
+        name: 'update_goal',
+        arguments: JSON.stringify({
+          status: 'active',
+          blockerKey: 'missing-data',
+          reason: 'checked 1',
+        }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
   server.enqueue(reply('再次确认缺少数据'));
   server.enqueue({
     kind: 'sse',
@@ -177,7 +209,7 @@ it('暂停中断当前目标，编辑不会触发请求，继续沿用已消耗�
         index: 0,
         id: 'blocked',
         name: 'update_goal',
-        arguments: '{"status":"blocked","reason":"missing data"}',
+        arguments: '{"status":"blocked","blockerKey":"missing-data","reason":"missing data"}',
       }),
       mockFrames.finishFrame('tool_calls'),
     ],

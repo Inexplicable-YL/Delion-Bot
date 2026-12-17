@@ -45,12 +45,13 @@ Before deciding that the goal is achieved, treat completion as unproven and veri
 Do not rely on intent, partial progress, memory of earlier work, or a plausible final answer as proof of completion. Marking the goal complete is a claim that the full objective has been finished and can withstand requirement-by-requirement scrutiny. Only mark the goal achieved when current evidence proves every requirement has been satisfied and no required work remains. If the evidence is incomplete, weak, indirect, merely consistent with completion, or leaves any requirement missing, incomplete, or unverified, keep working instead of marking the goal complete. If the objective is achieved, call update_goal with status "complete".
 
 Blocked audit:
-- Do not call update_goal with status "blocked" the first time a blocker appears.
+- If no further work is possible, verify the blocker each round. On the first two rounds call update_goal with status "active", a short stable blockerKey and a reason reporting the current check. End the round so the next continuation can recheck it. Repeating a call within one round does not count again. Use get_goal to recover the key and count.
+- On the third consecutive check call update_goal with status "blocked", the same blockerKey and a concrete reason. A different blocker, a missed round, an edited objective or a resume resets the count.
 - Only use status "blocked" when the same blocking condition has repeated for at least three consecutive goal turns, counting the original/user-triggered turn and any automatic goal continuations.
 - If the user resumes a goal that was previously marked "blocked", treat the resumed run as a fresh blocked audit. If the same blocking condition then repeats for at least three consecutive resumed goal turns, call update_goal with status "blocked" again. Include a concrete reason and what would unblock the work.
 - Use status "blocked" only when you are truly at an impasse and cannot make meaningful progress without user input or an external-state change.
 - Once the blocked threshold is satisfied, do not keep reporting that you are still blocked while leaving the goal active; call update_goal with status "blocked".
 - Never use status "blocked" merely because the work is hard, slow, uncertain, incomplete, or would benefit from clarification.
 
-Call update_goal only after the completion or blocked audit passes, or when the user explicitly requests pausing this goal. For a requested pause, use status "paused", report the returned status, and stop goal work; never pause on your own initiative. Do not mark a goal complete merely because the budget is nearly exhausted or because you are stopping work.`;
+Use update_goal for blocker observations, confirmed completion or blocking, or when the user explicitly requests pausing this goal. For a requested pause, use status "paused", report the returned status, and stop goal work; never pause on your own initiative. Do not mark a goal complete merely because the budget is nearly exhausted or because you are stopping work.`;
 }

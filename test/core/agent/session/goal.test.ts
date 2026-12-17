@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { saveGoal } from '../../../../src/core/agent/session/goal';
-import type { Live } from '../../../../src/core/agent/session/live';
+import { goalTools, saveGoal } from '../../../../src/core/agent/session/goal';
+import { live, type Live } from '../../../../src/core/agent/session/live';
 
 afterEach(() => vi.useRealTimers());
 
@@ -17,4 +17,39 @@ it('clears a pending goal auto-answer timer when the objective is edited', () =>
   vi.advanceTimersByTime(60_000);
 
   expect(fired).not.toHaveBeenCalled();
+});
+
+it('counts one observation per round and resets a blocker after a gap, new condition or changed objective', async ({
+  onTestFinished,
+}) => {
+  const id = 'goal-audit';
+  const entry = {
+    session: { sessionManager: { appendCustomEntry: vi.fn() } },
+    run: {},
+  } as unknown as Live;
+  live.set(id, entry);
+  onTestFinished(() => {
+    live.delete(id);
+  });
+  const update = goalTools(id).find((tool) => tool.name === 'update_goal')!;
+  const check = (rounds: number, blockerKey: string, status = 'active', objective = 'goal') => {
+    saveGoal(entry, { objective, status: 'active', rounds, maxRounds: 20 });
+    entry.run!.goalAtRequest = entry.goal;
+    return update.execute(
+      'check',
+      { status, blockerKey, reason: 'checked at ' + rounds },
+      undefined,
+      undefined,
+      undefined as never,
+    );
+  };
+  await check(5, 'offline');
+  await check(5, 'offline');
+  await expect(check(6, 'offline', 'blocked')).rejects.toThrow();
+  await check(8, 'offline');
+  await check(9, 'missing');
+  await check(10, 'missing', 'active', 'edited');
+  await expect(check(11, 'missing', 'blocked', 'edited')).rejects.toThrow();
+  await check(12, 'missing', 'blocked', 'edited');
+  expect(entry.goal).toMatchObject({ status: 'blocked', reason: 'checked at 12' });
 });

@@ -16,7 +16,7 @@ import { sessionTurnRecords, type TurnRecord } from './turns';
 export interface Live {
   questionTimer?: NodeJS.Timeout;
   goal?: SessionGoal;
-  goalStartRound?: number;
+  goalBlocker?: { key: string; round: number; consecutive: number };
   readOnly?: boolean;
   session: AgentSession;
   cwd: string;

@@ -19,10 +19,12 @@ export function saveGoal(entry: Live, goal: SessionGoal | undefined) {
   entry.session.sessionManager.appendCustomEntry(GOAL, goal ?? null);
   const objectiveChanged = goal?.objective !== entry.goal?.objective;
   if (
-    goal?.status === 'active' &&
-    (entry.goal?.status !== 'active' || goal.objective !== entry.goal.objective)
+    goal?.status !== 'active' ||
+    entry.goal?.status !== 'active' ||
+    objectiveChanged ||
+    (entry.goalBlocker && goal.rounds > entry.goalBlocker.round + 1)
   )
-    entry.goalStartRound = goal.rounds;
+    delete entry.goalBlocker;
   if (goal?.status !== 'active' || objectiveChanged) clearTimeout(entry.questionTimer);
   entry.goal = goal;
 }
@@ -70,8 +72,13 @@ export function changeGoal(entry: Live, args: string): 'start' | 'resume' | unde
 }
 
 export function goalTools(id: string): ToolDefinition[] {
-  const result = (goal?: SessionGoal) => ({
-    content: [{ type: 'text' as const, text: JSON.stringify(goal ?? null) }],
+  const result = (goal?: SessionGoal, blocker?: Live['goalBlocker']) => ({
+    content: [
+      {
+        type: 'text' as const,
+        text: JSON.stringify(goal ? { ...goal, ...(blocker && { blocker }) } : null),
+      },
+    ],
     details: undefined,
   });
   return [
@@ -81,27 +88,46 @@ export function goalTools(id: string): ToolDefinition[] {
       description:
         'Get the current session goal, status, round budget and blocker, or null if no goal exists.',
       parameters: { type: 'object', properties: {} } as ToolDefinition['parameters'],
-      execute: async () => result(live.get(id)?.goal),
+      execute: async () => {
+        const entry = live.get(id);
+        return result(entry?.goal, entry?.goalBlocker);
+      },
     },
     {
       name: 'update_goal',
       label: 'update_goal',
       description:
-        'Update the active goal only after the completion or blocked audit passes, or pause it on explicit user request. Report the result to the user.',
+        'Record a verified blocker with status active, blockerKey and reason. Only mark blocked after three consecutive rounds with the same key. Mark complete after verification, or pause only at user request.',
       parameters: {
         type: 'object',
         properties: {
-          status: { type: 'string', enum: ['complete', 'blocked', 'paused'] },
+          status: { type: 'string', enum: ['active', 'complete', 'blocked', 'paused'] },
+          blockerKey: {
+            type: 'string',
+            minLength: 1,
+            maxLength: 128,
+            description:
+              'Stable identifier for the same external blocker. Reuse across rounds even when the explanation changes.',
+          },
           reason: {
             type: 'string',
-            description: 'Required for blocked. Explain the blocker and how to resolve it.',
+            description:
+              'Required for active blocker observations and blocked. State what you checked and what would unblock work.',
           },
         },
         required: ['status'],
       } as ToolDefinition['parameters'],
       async execute(
         _call,
-        { status, reason }: { status: 'complete' | 'blocked' | 'paused'; reason?: string },
+        {
+          status,
+          reason,
+          blockerKey,
+        }: {
+          status: 'active' | 'complete' | 'blocked' | 'paused';
+          reason?: string;
+          blockerKey?: string;
+        },
       ) {
         const entry = live.get(id);
         if (entry?.goal?.status !== 'active') throw new Error('No active goal.');
@@ -109,12 +135,29 @@ export function goalTools(id: string): ToolDefinition[] {
           throw new Error(
             'The goal changed during this response. Check the updated objective before reporting its status.',
           );
-        if (status === 'blocked' && entry.goal.rounds - entry.goalStartRound! < 2)
-          throw new Error(
-            'Recheck the blocker and leave the goal active until it persists for three consecutive goal rounds.',
-          );
-        if (status === 'blocked' && !reason?.trim())
-          throw new Error('Provide a reason for the blocker.');
+        if (status === 'active' || status === 'blocked') {
+          const key = blockerKey?.trim().normalize('NFKC').toLowerCase();
+          if (!key || !reason?.trim())
+            throw new Error(
+              'Provide a stable blockerKey and a reason describing the current check.',
+            );
+          const round = entry.goal.rounds;
+          const previous = entry.goalBlocker;
+          const consecutive =
+            previous?.key !== key
+              ? 1
+              : previous.round === round
+                ? previous.consecutive
+                : previous.round === round - 1
+                  ? previous.consecutive + 1
+                  : 1;
+          entry.goalBlocker = { key, round, consecutive };
+          if (status === 'active') return result(entry.goal, entry.goalBlocker);
+          if (consecutive < 3)
+            throw new Error(
+              `This blocker has been checked in ${consecutive} of 3 consecutive rounds. Leave the goal active and recheck it next round.`,
+            );
+        }
         saveGoal(entry, {
           ...entry.goal,
           status,
