@@ -478,3 +478,53 @@ it('distinguishes a missing log from an empty command and preserves its pending 
   });
   expect(owner.recordState).toHaveBeenCalledWith('empty', { cursor: 0, collected: true });
 });
+
+it('pages large task metadata by encoded size and keeps stable ids for continuation', async () => {
+  const owner = parent('large-task-history');
+  const saved = Array.from({ length: 80 }, (_, i) => ({
+    id: String(i),
+    kind: 'bash' as const,
+    label: 'build ' + '\u{1F680}'.repeat(1000) + ' end',
+    status: 'failed' as const,
+    startedAt: 100 - i,
+    finishedAt: 200,
+    exitCode: 1,
+    error: 'details'.repeat(1000),
+    notified: false,
+    collected: false,
+    outputTruncated: false,
+    cursor: 0,
+  }));
+  owner.listTaskRecords = () => saved;
+  const list = taskControls(owner).find((tool) => tool.name === 'task_list')!;
+  const ids: string[] = [];
+  let offset = 0;
+  while (ids.length < saved.length) {
+    const result = await list.execute(
+      'list',
+      { offset, limit: 100 },
+      undefined,
+      undefined,
+      undefined as never,
+    );
+    const raw = textOf(result);
+    expect(Buffer.byteLength(raw)).toBeLessThanOrEqual(32 * 1024);
+    const page = JSON.parse(raw) as {
+      tasks: { taskId: string; previewTruncated: boolean; label: string }[];
+      nextOffset?: number;
+      total: number;
+    };
+    expect(page.total).toBe(saved.length);
+    expect(page.tasks.length).toBeGreaterThan(0);
+    for (const task of page.tasks) {
+      expect(task.previewTruncated).toBe(true);
+      expect(task.label.endsWith(' end')).toBe(true);
+      expect(task.label.isWellFormed()).toBe(true);
+      ids.push(task.taskId);
+    }
+    if (page.nextOffset === undefined) break;
+    expect(page.nextOffset).toBe(ids.length);
+    offset = page.nextOffset;
+  }
+  expect(ids).toEqual(saved.map((task) => task.id));
+});
