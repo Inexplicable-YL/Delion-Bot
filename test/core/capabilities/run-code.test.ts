@@ -683,3 +683,21 @@ it('preserves a thrown error and pending effects after an earlier successful too
   });
   expect(executeTool).toHaveBeenCalledTimes(1);
 });
+
+it('reclaims UTF-8 storage on replacement and commits deletions only after program success', async () => {
+  const isolated = createRunCodeTool('store-test', createToolDisclosure());
+  const program = (code: string) =>
+    isolated.execute('store', { code }, undefined, undefined, context as ExtensionToolContext);
+  const initial = await program('store("note","\u4e2d\u6587","label");return storageUsage()');
+  const [text] = initial.content;
+  if (text?.type !== 'text') throw new Error('Missing storage usage');
+  expect(JSON.parse(text.text)).toMatchObject({ keys: 1, bytes: 17 });
+  expect((await program('forget("note");throw Error("rollback")')).isError).toBe(true);
+  const result = await program(
+    'const prior=load("note");store("note",1);const used=storageUsage().bytes;return [prior,used,forget("note"),forget("note"),storageUsage().bytes]',
+  );
+  expect(result.content).toEqual([
+    { type: 'text', text: JSON.stringify(['\u4e2d\u6587', 5, true, false, 0]) },
+  ]);
+  expect((await program('return load()')).content).toEqual([{ type: 'text', text: '{}' }]);
+});
