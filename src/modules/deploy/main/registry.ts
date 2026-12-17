@@ -67,6 +67,7 @@ function unpublished(raw: string | null): Unpublished | null {
 }
 
 function site(row: Row): DeployedSite {
+  const offline = unpublished(row.unpublished);
   return {
     id: row.id,
     provider: siteProvider.parse(row.provider),
@@ -80,7 +81,8 @@ function site(row: Row): DeployedSite {
     sessionId: row.session_id,
     lastState: siteStateSchema.parse(JSON.parse(row.last_state)),
     title: row.title,
-    unpublishedAt: unpublished(row.unpublished)?.at ?? null,
+    unpublishedAt: offline?.at ?? null,
+    unpublishedDomains: offline?.domains.map(({ hostname }) => hostname) ?? [],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

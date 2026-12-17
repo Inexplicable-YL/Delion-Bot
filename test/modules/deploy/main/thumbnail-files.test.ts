@@ -24,6 +24,7 @@ const site = (overrides: Partial<DeployedSite> = {}): DeployedSite => ({
   pendingDomains: [],
   title: null,
   unpublishedAt: null,
+  unpublishedDomains: [],
   workspaceDir: '/workspace/site',
   projectId: null,
   sessionId: null,

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowPathIcon,
   ArrowUpRightIcon,
+  ClipboardDocumentIcon,
   Cog6ToothIcon,
   GlobeAltIcon,
   LinkIcon,
@@ -30,9 +31,10 @@ import {
 } from '../../../ui/DropdownMenu';
 import { EmptyState } from '../../../ui/EmptyState';
 import { formatBytes } from '../../../ui/format-bytes';
+import { StatusPill } from '../../../ui/StatusPill';
 import { showToast } from '../../../ui/Toast';
 import { useNow } from '../../../ui/use-now';
-import { providerNames, siteTitle, type DeployedSite } from '../contract';
+import { domainStateLabels, providerNames, siteTitle, type DeployedSite } from '../contract';
 import { deployClient, sitesKey, useCredentialStatus, useDomainStatus, useSites } from './client';
 import { DomainDialog } from './DomainDialog';
 import { editSite } from './site-chat';
@@ -41,6 +43,7 @@ import {
   dateFormat,
   openPreview,
   previewOnly,
+  shownAccess,
   siteAddress,
   updatedLabel,
 } from './site-links';
@@ -168,22 +171,40 @@ export function SiteList({
   );
 }
 
-function OpenInBrowser({ site }: { site: DeployedSite }) {
-  const className =
-    'inline-flex items-center gap-0.5 rounded-chip text-ink-3 opacity-0 transition-opacity duration-base hover:text-ink focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent-ink group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100';
-  if (previewOnly(site))
-    return (
-      <button className={className} onClick={() => void openPreview(site)} type="button">
-        用预览链接打开
-        <ArrowUpRightIcon className="size-3.5" />
-      </button>
-    );
+const hoverAction =
+  'inline-flex items-center gap-1 rounded-chip text-ink-3 opacity-0 transition-opacity duration-base hover:text-ink focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent-ink group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100';
+
+function HoverActions({ site }: { site: DeployedSite }) {
+  const preview = previewOnly(site);
   return (
-    <a className={className} href={siteAddress(site)} rel="noreferrer" target="_blank">
-      在浏览器中打开
-      <ArrowUpRightIcon className="size-3.5" />
-    </a>
+    <>
+      {preview ? (
+        <button className={hoverAction} onClick={() => void openPreview(site)} type="button">
+          用预览链接打开
+          <ArrowUpRightIcon className="size-3.5" />
+        </button>
+      ) : (
+        <a className={hoverAction} href={siteAddress(site)} rel="noreferrer" target="_blank">
+          在浏览器中打开
+          <ArrowUpRightIcon className="size-3.5" />
+        </a>
+      )}
+      <button
+        className={hoverAction}
+        onClick={() => void copyLink(site)}
+        title={preview ? '预览链接约 3 小时内有效' : undefined}
+        type="button"
+      >
+        <ClipboardDocumentIcon className="size-3.5" />
+        {preview ? '复制预览链接' : '复制网址'}
+      </button>
+    </>
   );
+}
+
+function rowStatus(site: DeployedSite) {
+  if (site.unpublishedAt) return { label: '已撤销发布', tone: 'orange' as const };
+  return shownAccess(site)?.pill ?? null;
 }
 
 function SiteRow({
@@ -205,24 +226,52 @@ function SiteRow({
   const offline = Boolean(site.unpublishedAt);
   const deployed = site.lastState.deployedAt;
   const address = siteAddress(site);
+  const status = rowStatus(site);
+  const waiting = offline
+    ? []
+    : site.pendingDomains.filter((entry) => entry.domain !== site.customDomain);
   return (
     <li className="group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-card p-3 transition-colors duration-base hover:bg-hover has-aria-expanded:bg-hover">
       <div className="flex min-w-0 items-center gap-4">
         <SiteThumbnail className="w-40" site={site} />
         <div className="grid min-w-0 gap-1">
-          <h3 className="min-w-0 truncate text-ui-title-2 text-ink">{siteTitle(site)}</h3>
+          <div className="flex min-w-0 items-center gap-2">
+            <h3 className="min-w-0 truncate text-ui-title-2 text-ink">{siteTitle(site)}</h3>
+            {status && (
+              <StatusPill className="shrink-0" size="sm" tone={status.tone}>
+                {status.label}
+              </StatusPill>
+            )}
+            {site.lastState.findings.length > 0 && (
+              <StatusPill className="shrink-0" size="sm" tone="orange">
+                含疑似敏感内容
+              </StatusPill>
+            )}
+          </div>
           <p className="min-w-0 truncate text-ui-body text-ink-3" title={address}>
             {address}
           </p>
+          {waiting.length > 0 && (
+            <p className="flex min-w-0 flex-wrap gap-x-3 text-ui-callout text-ink-2">
+              {waiting.map((entry) => (
+                <span className="min-w-0 truncate" key={entry.domain}>
+                  {entry.domain} ·{' '}
+                  <span className="text-warning">{domainStateLabels[entry.state]}</span>
+                </span>
+              ))}
+            </p>
+          )}
           <p className="flex min-w-0 flex-wrap items-center gap-x-3 text-ui-callout text-ink-3">
-            <time dateTime={deployed} title={`最近部署：${dateFormat.format(new Date(deployed))}`}>
-              {updatedLabel(deployed, now)}
-            </time>
-            {offline ? (
-              <span className="text-warning">已撤销发布</span>
-            ) : (
-              <OpenInBrowser site={site} />
-            )}
+            <span>
+              {providerNames[site.provider]} ·{' '}
+              <time
+                dateTime={deployed}
+                title={`最近部署：${dateFormat.format(new Date(deployed))}`}
+              >
+                {updatedLabel(deployed, now)}
+              </time>
+            </span>
+            {!offline && <HoverActions site={site} />}
           </p>
         </div>
       </div>

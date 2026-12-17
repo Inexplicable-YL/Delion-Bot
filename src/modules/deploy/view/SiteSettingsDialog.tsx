@@ -70,8 +70,8 @@ function SiteDomains({
   if (offline)
     return (
       <p className="text-ui-subhead text-ink-3">
-        {site.provider === 'cloudflare' && shown.length
-          ? `恢复上线时会重新绑定 ${shown.map(({ domain }) => domain).join('、')}。`
+        {site.provider === 'cloudflare' && site.unpublishedDomains.length
+          ? `恢复上线时会重新绑定 ${site.unpublishedDomains.join('、')}。`
           : '恢复上线后才能查看或添加域名。'}
       </p>
     );
@@ -186,7 +186,9 @@ export function SiteSettingsDialog({
   const access = shownAccess(site);
   const state = site.lastState;
   const size = formatBytes(state.totalBytes);
-  const domains = registryDomains(site).map(({ domain }) => domain);
+  const domains = site.unpublishedAt
+    ? site.unpublishedDomains
+    : (live.data ?? registryDomains(site)).map(({ domain }) => domain);
   const findings = state.findings.length;
   return (
     <>

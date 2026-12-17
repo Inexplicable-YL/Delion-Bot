@@ -87,6 +87,7 @@ export const siteSchema = z.object({
   lastState: siteStateSchema,
   title: z.string().nullable(),
   unpublishedAt: z.iso.datetime().nullable(),
+  unpublishedDomains: z.array(z.string()),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });

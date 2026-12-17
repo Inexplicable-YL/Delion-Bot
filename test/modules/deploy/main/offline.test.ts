@@ -85,6 +85,7 @@ describe('unpublishSite', () => {
     expect(unpublishedState(worker.id)?.domains).toEqual([
       { hostname: 'www.example.test', zoneId: 'zone-1' },
     ]);
+    expect(getSite(worker.id).unpublishedDomains).toEqual(['www.example.test']);
 
     platform
       .on('POST', `${cloudflare}/workers/scripts/my-site/subdomain`, ok({ enabled: true }))
@@ -100,6 +101,7 @@ describe('unpublishSite', () => {
       zone_id: 'zone-1',
     });
     expect(getSite(worker.id).unpublishedAt).toBeNull();
+    expect(getSite(worker.id).unpublishedDomains).toEqual([]);
   });
 
   it('changes nothing when Cloudflare refuses to turn off workers.dev', async () => {
