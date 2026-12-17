@@ -240,6 +240,7 @@ export function taskTool(
           }
           throw error;
         }
+        let report = result.reply;
         try {
           parent.recordCompletion?.({
             id: taskId,
@@ -253,13 +254,11 @@ export function taskTool(
             notified: true,
             collected: true,
           });
+          if (result.reply && parent.recordCompletion && parent.readTaskRecord)
+            report = replyPreview(taskId, result.reply);
         } catch (error) {
           console.error('保存后台任务记录失败', error);
         }
-        const report =
-          result.reply && parent.readTaskRecord && parent.recordCompletion
-            ? replyPreview(taskId, result.reply)
-            : result.reply;
         const final: SubagentDetails = {
           taskId,
           status: result.status,

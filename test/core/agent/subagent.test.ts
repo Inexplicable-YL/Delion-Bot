@@ -1,3 +1,4 @@
+import { taskTool } from '../../../src/core/agent/subagent';
 import { invalidateSessions } from '../../../src/core/agent/session/run';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -117,6 +118,40 @@ beforeAll(async () => {
 afterAll(async () => {
   await shutdownSessions(1000);
   await stopMockModel({ server, db: state.db }, root);
+});
+
+it('delivers the complete foreground report when the task history write fails', async ({
+  onTestFinished,
+}) => {
+  const parent = (await newSession(null)).sessionId!;
+  onTestFinished(async () => {
+    await deleteSession(parent);
+  });
+  const report = 'a'.repeat(16000) + 'important evidence' + 'z'.repeat(16000);
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  onTestFinished(() => errors.mockRestore());
+  const delegate = taskTool(
+    {
+      id: parent,
+      publish: () => {},
+      deliver: async () => {},
+      recordCompletion() {
+        throw new Error('history unavailable');
+      },
+      readTaskRecord: () => undefined,
+    },
+    root,
+    async () => ({ status: 'completed', reply: report }),
+    true,
+  );
+  const result = await delegate.execute(
+    'delegate',
+    { description: 'inspect', prompt: 'read' },
+    undefined,
+    undefined,
+    undefined as never,
+  );
+  expect(result.content).toMatchObject([{ type: 'text', text: expect.stringContaining(report) }]);
 });
 
 it('keeps an explicitly read-only delegation restricted across follow-ups from a writable parent', async () => {
