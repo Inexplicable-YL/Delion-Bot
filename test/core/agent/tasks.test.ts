@@ -318,3 +318,37 @@ it('distinguishes unread bytes from a truncated log in structured command pages'
   });
   expect(first.output + last.output).toBe('start' + String.fromCodePoint(0x1f30d) + 'end');
 });
+
+it('distinguishes an expired wait from a failed command without collecting the pending result', async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const taskId = startBash(parent('parent'), 'fail later', async () => {
+    await pending;
+    return { status: 'failed', exitCode: 17, error: 'build failed', errorCode: 'BUILD_FAILED' };
+  });
+  try {
+    const waiting = JSON.parse(
+      await call('task_output', { taskId, wait: true, timeout: 0.01, format: 'json' }),
+    );
+    expect(waiting).toMatchObject({
+      status: 'running',
+      kind: 'bash',
+      waitTimedOut: true,
+      collected: false,
+    });
+  } finally {
+    finish();
+  }
+  const failed = JSON.parse(await call('task_output', { taskId, wait: true, format: 'json' }));
+  expect(failed).toMatchObject({
+    status: 'failed',
+    exitCode: 17,
+    error: 'build failed',
+    errorCode: 'BUILD_FAILED',
+    waitTimedOut: false,
+    collected: true,
+  });
+  expect(failed.durationMs).toBeGreaterThanOrEqual(0);
+});

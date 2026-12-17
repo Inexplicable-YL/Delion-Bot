@@ -1,10 +1,19 @@
+import type { TaskStatus } from '../protocol/agent';
 import type { readLog } from './task-log';
 
 type OutputPage = ReturnType<typeof readLog>;
 
 interface TaskOutput {
   taskId: string;
-  status: string;
+  status: TaskStatus | 'stopping';
+  statusText: string;
+  kind: 'bash' | 'subagent';
+  exitCode?: number | null;
+  error?: string | null;
+  errorCode?: string;
+  waitTimedOut?: boolean;
+  startedAt: number;
+  finishedAt?: number | null;
   notified: boolean;
   collected: boolean;
   output?: OutputPage;
@@ -22,6 +31,16 @@ export function taskOutputResult(task: TaskOutput, format: 'json' | 'text' = 'te
     const result = {
       taskId: task.taskId,
       status: task.status,
+      kind: task.kind,
+      startedAt: task.startedAt,
+      ...(task.finishedAt != null && {
+        finishedAt: task.finishedAt,
+        durationMs: Math.max(0, task.finishedAt - task.startedAt),
+      }),
+      ...(task.exitCode != null && { exitCode: task.exitCode }),
+      ...(task.error && { error: task.error }),
+      ...(task.errorCode && { errorCode: task.errorCode }),
+      waitTimedOut: task.waitTimedOut ?? false,
       notified: task.notified,
       collected: task.collected,
       output_truncated: task.outputTruncated ?? false,
@@ -46,7 +65,8 @@ export function taskOutputResult(task: TaskOutput, format: 'json' | 'text' = 'te
     };
   }
   const lines = [
-    'Status: ' + task.status,
+    'Status: ' + task.statusText,
+    ...(task.waitTimedOut ? ['Wait timed out. The task is still running.'] : []),
     'notified: ' + task.notified,
     'collected: ' + task.collected,
   ];

@@ -939,7 +939,13 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
           return taskOutputResult(
             {
               taskId: stored.id,
-              status: storedStatusText(stored),
+              status: stored.status,
+              statusText: storedStatusText(stored),
+              kind: stored.kind,
+              startedAt: stored.startedAt,
+              finishedAt: stored.finishedAt,
+              exitCode: stored.exitCode,
+              error: stored.error,
               notified: stored.notified,
               collected,
               output,
@@ -950,9 +956,11 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
             params.format,
           );
         }
+        let waitTimedOut = false;
         if (params.wait) {
           using limit = deadline(signal, timeoutMs, 'TASK_WAIT_TIMEOUT');
           await waitTask(task, limit);
+          waitTimedOut = Boolean(timeoutOf(limit.signal, 'TASK_WAIT_TIMEOUT')) && !task.outcome;
         }
         const output =
           task.kind === 'bash'
@@ -981,7 +989,15 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
         return taskOutputResult(
           {
             taskId: task.id,
-            status,
+            status: task.outcome?.status ?? (task.stoppedBy ? 'stopping' : 'running'),
+            statusText: status,
+            waitTimedOut,
+            kind: task.kind,
+            startedAt: task.startedAt,
+            finishedAt: task.finishedAt,
+            exitCode: task.outcome?.exitCode,
+            error: task.outcome?.error,
+            errorCode: task.outcome?.errorCode,
             notified: task.completion?.notified ?? false,
             collected: task.collected ?? false,
             output,
