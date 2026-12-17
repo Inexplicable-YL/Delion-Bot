@@ -22,6 +22,8 @@ const site = (overrides: Partial<DeployedSite> = {}): DeployedSite => ({
   url: 'https://my-site.netlify.app',
   customDomain: null,
   pendingDomains: [],
+  title: null,
+  unpublishedAt: null,
   workspaceDir: '/workspace/site',
   projectId: null,
   sessionId: null,

@@ -7,6 +7,7 @@ import {
   domainTarget,
   isEdgeOne,
   providerNames,
+  siteTitle,
   type SiteProvider,
 } from '../../contract';
 import {
@@ -59,7 +60,7 @@ export const deployDomain = {
   commands: {
     site_list: tool(
       'read',
-      'List registered websites and which publishing platforms have credentials. Run before site_deploy so the user can choose between a new site and updating one of these. customDomain is a custom domain that opens; pendingDomains are custom domains bound that do not open yet (run site_domain_status for their state).',
+      'List registered websites and which publishing platforms have credentials. Run before site_deploy so the user can choose between a new site and updating one of these. title is the name shown to the user; unpublished sites are offline and cannot be updated until the user brings them back online on the 网站 page. customDomain is a custom domain that opens; pendingDomains are custom domains bound that do not open yet (run site_domain_status for their state).',
       z.object({}),
       () => {
         const status = credentialStatus();
@@ -67,8 +68,10 @@ export const deployDomain = {
           sites: listSites().map((site) => ({
             siteId: site.id,
             name: site.name,
+            title: siteTitle(site),
             provider: site.provider,
             url: site.url,
+            unpublished: Boolean(site.unpublishedAt),
             customDomain: site.customDomain ? `https://${site.customDomain}` : null,
             pendingDomains: pendingDomains(site.id),
             directory: site.workspaceDir,

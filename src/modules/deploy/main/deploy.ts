@@ -101,6 +101,12 @@ export async function prepareDeploy(
       'validate',
       `站点 ${existing.name} 登记在 ${providerNames[existing.provider]}，更新时不能换平台。要发布到其他平台请新建站点。`,
     );
+  if (existing?.unpublishedAt)
+    throw localFailure(
+      'validate',
+      `网站 ${existing.name} 已撤销发布，更新前请先在「网站」页的站点设置里恢复上线。`,
+      existing.provider,
+    );
   const provider = existing?.provider ?? resolveProvider(parsed.data.provider);
   const credential = credentialFor(provider);
   const name = existing?.name ?? parsed.data.projectName;

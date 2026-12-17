@@ -33,6 +33,9 @@ function oldDatabase(table: string, migrations: string[], insert: string) {
   return openDatabase([{ id: 'deploy', schema: deploySchema }]);
 }
 
+const current = () =>
+  deploySchema.tables[0]!.replace('      title TEXT,\n      unpublished TEXT,\n', '');
+
 const siteColumns = (db: ReturnType<typeof openDatabase>) =>
   (db.prepare('PRAGMA table_info(deployed_sites)').all() as { name: string }[]).map(
     (column) => column.name,
@@ -40,7 +43,7 @@ const siteColumns = (db: ReturnType<typeof openDatabase>) =>
 
 describe('deploySchema', () => {
   it('adds the pending domains column to a site table that predates it and keeps its rows', () => {
-    const before = deploySchema.tables[0]!.replace('      pending_domains TEXT,\n', '');
+    const before = current().replace('      pending_domains TEXT,\n', '');
     const upgraded = oldDatabase(
       before,
       [],
@@ -54,7 +57,7 @@ describe('deploySchema', () => {
   });
 
   it('moves the one pending domain of the previous version into the list and drops the old columns', () => {
-    const before = deploySchema.tables[0]!.replace(
+    const before = current().replace(
       '      pending_domains TEXT,\n',
       '      pending_domain TEXT,\n      pending_state TEXT,\n',
     );
@@ -75,5 +78,21 @@ describe('deploySchema', () => {
     ]);
     expect(siteColumns(upgraded)).not.toContain('pending_domain');
     expect(siteColumns(upgraded)).not.toContain('pending_state');
+  });
+
+  it('adds the display name and offline columns to a site table that predates them', () => {
+    const upgraded = oldDatabase(
+      current(),
+      [
+        '20261217-site-pending-domain',
+        '20261217-site-pending-state',
+        '20261218-site-pending-domains',
+      ],
+      `INSERT INTO deployed_sites (${columns}) VALUES ('s1', 'netlify', 'my-site', 'site-1', 'https://my-site.netlify.app', NULL, '/site', '{}', 'now', 'now')`,
+    );
+
+    expect(upgraded.prepare('SELECT id, title, unpublished FROM deployed_sites').all()).toEqual([
+      { id: 's1', title: null, unpublished: null },
+    ]);
   });
 });

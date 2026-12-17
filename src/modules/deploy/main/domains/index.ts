@@ -4,6 +4,7 @@ import {
   domainName,
   isEdgeOne,
   providerNames,
+  siteTitle,
   takesOtherApex,
   type DeployedSite,
   type DomainBinding,
@@ -220,8 +221,19 @@ async function checked(site: DeployedSite, bindings: PlatformBinding[], signal: 
   return settled;
 }
 
-export async function domainStatus(siteId: string, signal: AbortSignal) {
+function onlineSite(siteId: string) {
   const site = getSite(siteId);
+  if (site.unpublishedAt)
+    throw localFailure(
+      'check',
+      `网站 ${siteTitle(site)} 已撤销发布，恢复上线后再查看或绑定域名。`,
+      site.provider,
+    );
+  return site;
+}
+
+export async function domainStatus(siteId: string, signal: AbortSignal) {
+  const site = onlineSite(siteId);
   const bindings = await adapterFor(site.provider).bindings(
     credentialFor(site.provider),
     site,
@@ -323,7 +335,7 @@ export function dnsPlan(site: DeployedSite, apex: string) {
 }
 
 export async function domainOptions(siteId: string, signal: AbortSignal): Promise<DomainOptions> {
-  const site = getSite(siteId);
+  const site = onlineSite(siteId);
   const [bound, { choices, lookupErrors }] = await Promise.all([
     domainStatus(siteId, signal),
     listChoices(site, signal),
@@ -332,7 +344,7 @@ export async function domainOptions(siteId: string, signal: AbortSignal): Promis
 }
 
 async function resolveTarget(siteId: string, target: DomainTarget, signal: AbortSignal) {
-  const site = getSite(siteId);
+  const site = onlineSite(siteId);
   const parsed = domainName.safeParse(composeDomain(target));
   if (!parsed.success)
     throw localFailure('check', parsed.error.issues[0]?.message ?? '域名格式不对。', site.provider);

@@ -38,7 +38,8 @@ import { checkCertificateKey } from './main/domains/edgeone-certificate';
 import { DeployError, plainCredentialRefusal } from './main/errors';
 import { visitorLink } from './main/links';
 import { permissionGaps } from './main/permissions';
-import { getSite, listSites } from './main/registry';
+import { republishSite, unpublishSite } from './main/offline';
+import { getSite, listSites, setSiteTitle } from './main/registry';
 import { removeSite } from './main/remove';
 import { siteThumbnail } from './main/thumbnails';
 import { openCertificateKeyPage, openTokenPage } from './main/token-pages';
@@ -129,6 +130,21 @@ export const deployModule = defineModule({
           progress: () => {},
         });
         return site;
+      } catch (error) {
+        throw described(error, getSite(id).provider);
+      }
+    },
+    rename: ({ id, title }) => setSiteTitle(id, title),
+    async unpublish(id) {
+      try {
+        return await unpublishSite(id, AbortSignal.timeout(60_000));
+      } catch (error) {
+        throw described(error, getSite(id).provider);
+      }
+    },
+    async republish(id) {
+      try {
+        return await republishSite(id, AbortSignal.timeout(60_000));
       } catch (error) {
         throw described(error, getSite(id).provider);
       }

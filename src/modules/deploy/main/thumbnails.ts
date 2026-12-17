@@ -87,6 +87,7 @@ export function siteThumbnail(site: DeployedSite): Promise<string | null> {
   const job = (async () => {
     const saved = await readThumbnail(name);
     if (saved) return dataUrl(saved);
+    if (site.unpublishedAt) return null;
     const failed = failedAt.get(name);
     if (failed && Date.now() - failed < RETRY_AFTER_MS) return null;
     const image = await enqueue(() => capture(address));

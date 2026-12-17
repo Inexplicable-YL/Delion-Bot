@@ -14,6 +14,8 @@ export const deploySchema: Schema = {
       project_id TEXT,
       session_id TEXT,
       last_state TEXT NOT NULL,
+      title TEXT,
+      unpublished TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       UNIQUE (provider, project_ref)
@@ -31,6 +33,10 @@ export const deploySchema: Schema = {
         UPDATE deployed_sites SET pending_domains = json_array(json_object('domain', pending_domain, 'state', CASE pending_state WHEN 'certificate' THEN 'certificate' ELSE 'pending' END)) WHERE pending_domain IS NOT NULL;
         ALTER TABLE deployed_sites DROP COLUMN pending_domain;
         ALTER TABLE deployed_sites DROP COLUMN pending_state;`);
+    },
+    '20261219-site-title-unpublished': (db) => {
+      db.exec(`ALTER TABLE deployed_sites ADD COLUMN title TEXT;
+        ALTER TABLE deployed_sites ADD COLUMN unpublished TEXT;`);
     },
   },
 };

@@ -85,11 +85,28 @@ export const siteSchema = z.object({
   projectId: z.string().nullable(),
   sessionId: z.string().nullable(),
   lastState: siteStateSchema,
+  title: z.string().nullable(),
+  unpublishedAt: z.iso.datetime().nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
 
 export type DeployedSite = z.infer<typeof siteSchema>;
+
+export const siteTitle = (site: Pick<DeployedSite, 'name' | 'title'>) => site.title ?? site.name;
+
+export const siteTitleInput = z
+  .string()
+  .trim()
+  .min(1, '请填写站点名称')
+  .max(80, '站点名称最多 80 个字');
+
+export const unpublishable = (provider: SiteProvider) => !isEdgeOne(provider);
+
+export const unpublishRefusal = (provider: SiteProvider) =>
+  unpublishable(provider)
+    ? null
+    : `${providerNames[provider]} 暂时不能只下线网站。要让网站打不开，只能删除。`;
 export type SiteState = z.infer<typeof siteStateSchema>;
 export type SensitiveFinding = z.infer<typeof finding>;
 
@@ -306,6 +323,9 @@ export const deployContract = defineContract(
     },
     preview: { input: z.uuid(), output: preview },
     redeploy: { input: z.uuid(), output: siteSchema },
+    rename: { input: z.object({ id: z.uuid(), title: siteTitleInput }), output: siteSchema },
+    unpublish: { input: z.uuid(), output: z.object({ message: z.string() }) },
+    republish: { input: z.uuid(), output: z.object({ message: z.string() }) },
     copyLink: { input: z.uuid(), output: link },
     openPreview: { input: z.uuid(), output: link },
     thumbnail: { input: z.uuid(), output: z.string().nullable() },

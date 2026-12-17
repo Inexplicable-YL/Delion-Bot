@@ -33,6 +33,7 @@ import {
   findSite,
   recordDeployment,
   setPendingDomain,
+  setUnpublished,
 } from '../../../../../src/modules/deploy/main/registry';
 import { provideTestHostPorts } from '../../../../core/host-mock';
 import { fakePlatform, jsonBody, memoryDatabase, type Call } from '../fake-platform';
@@ -963,5 +964,30 @@ describe('domainStatus', () => {
 
     expect(await domainStatus(netlifySite.id, signal)).toEqual([]);
     expect(findSite(netlifySite.id)?.pendingDomains).toEqual([]);
+  });
+});
+
+describe('an unpublished site', () => {
+  it('refuses to look up, check or bind domains and keeps the saved domain', async () => {
+    const worker = site('cloudflare', 'my-site', 'www.example.test');
+    setUnpublished(worker.id, {
+      at: '2026-12-17T00:00:00.000Z',
+      domains: [{ hostname: 'www.example.test', zoneId: 'zone-root' }],
+    });
+    const platform = fakePlatform();
+    const target = { apex: 'example.test', subdomain: 'www' };
+
+    for (const attempt of [
+      domainStatus(worker.id, signal),
+      domainOptions(worker.id, signal),
+      checkDomain(worker.id, target, signal),
+      bindDomain(worker.id, target, signal),
+    ])
+      await expect(attempt).rejects.toThrow(
+        '网站 my-site 已撤销发布，恢复上线后再查看或绑定域名。',
+      );
+
+    expect(platform.calls).toEqual([]);
+    expect(findSite(worker.id)?.customDomain).toBe('www.example.test');
   });
 });

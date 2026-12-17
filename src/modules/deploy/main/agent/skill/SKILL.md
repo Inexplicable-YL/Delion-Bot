@@ -28,7 +28,7 @@ Run the `delion` command `site_list`. It returns the websites published from thi
 
 ## 3. Let the user choose new or update
 
-Show the user the matching entries from `site_list` and ask them to choose: create a new site, or update one of the registered sites. Do not decide for them. Tell them the site will be public.
+Show the user the matching entries from `site_list` and ask them to choose: create a new site, or update one of the registered sites. Do not decide for them. Tell them the site will be public. Call each site by its `title`. A site marked `unpublished` was taken offline by the user on the 网站 page: it cannot be updated or given a domain until the user brings it back online there (站点设置 › 恢复上线), so say that instead of trying.
 
 - New site: pick a short `projectName` (lowercase letters, digits, hyphens). Omit `siteId`.
   - If this computer already registered a site with that name, the tool refuses and returns its `siteId`. Ask the user whether to update that site (call again with the `siteId`) or use another name.

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
 import { emit, hostPorts } from '../../../core/ports';
 import { toolError } from '../../../core/capabilities/domain-tools';
 import {
@@ -23,12 +24,14 @@ interface Row {
   project_id: string | null;
   session_id: string | null;
   last_state: string;
+  title: string | null;
+  unpublished: string | null;
   created_at: string;
   updated_at: string;
 }
 
 const columns =
-  'id, provider, name, project_ref, url, custom_domain, pending_domains, workspace_dir, project_id, session_id, last_state, created_at, updated_at';
+  'id, provider, name, project_ref, url, custom_domain, pending_domains, workspace_dir, project_id, session_id, last_state, title, unpublished, created_at, updated_at';
 
 const database = () => hostPorts().database();
 
@@ -47,6 +50,22 @@ function pending(raw: string | null): PendingDomain[] {
 
 const stored = (list: PendingDomain[]) => (list.length ? JSON.stringify(list) : null);
 
+const unpublishedSchema = z.object({
+  at: z.iso.datetime(),
+  domains: z.array(z.object({ hostname: z.string(), zoneId: z.string() })),
+});
+
+export type Unpublished = z.infer<typeof unpublishedSchema>;
+
+function unpublished(raw: string | null): Unpublished | null {
+  if (!raw) return null;
+  try {
+    return unpublishedSchema.parse(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
 function site(row: Row): DeployedSite {
   return {
     id: row.id,
@@ -60,6 +79,8 @@ function site(row: Row): DeployedSite {
     projectId: row.project_id,
     sessionId: row.session_id,
     lastState: siteStateSchema.parse(JSON.parse(row.last_state)),
+    title: row.title,
+    unpublishedAt: unpublished(row.unpublished)?.at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -142,7 +163,9 @@ export function recordDeployment(deployment: Deployment): DeployedSite {
         id,
       );
     else
-      db.prepare(`INSERT INTO deployed_sites (${columns}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      db.prepare(
+        `INSERT INTO deployed_sites (${columns}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      ).run(
         id,
         deployment.provider,
         deployment.name,
@@ -154,6 +177,8 @@ export function recordDeployment(deployment: Deployment): DeployedSite {
         deployment.projectId,
         deployment.sessionId,
         state,
+        null,
+        null,
         now,
         now,
       );
@@ -197,6 +222,29 @@ export function clearPendingDomain(id: string, domain: string) {
     id,
     saved.filter((entry) => entry.domain !== domain),
   );
+}
+
+export function setSiteTitle(id: string, title: string): DeployedSite {
+  const site = getSite(id);
+  const next = title === site.name ? null : title;
+  if (site.title !== next) {
+    database().prepare('UPDATE deployed_sites SET title=? WHERE id=?').run(next, id);
+    emit(deployContract, 'sites', undefined);
+  }
+  return getSite(id);
+}
+
+export function unpublishedState(id: string): Unpublished | null {
+  const row = database().prepare('SELECT unpublished FROM deployed_sites WHERE id=?').get(id) as
+    Pick<Row, 'unpublished'> | undefined;
+  return unpublished(row?.unpublished ?? null);
+}
+
+export function setUnpublished(id: string, state: Unpublished | null): void {
+  database()
+    .prepare('UPDATE deployed_sites SET unpublished=? WHERE id=?')
+    .run(state ? JSON.stringify(unpublishedSchema.parse(state)) : null, id);
+  emit(deployContract, 'sites', undefined);
 }
 
 export function forgetSite(id: string): void {
