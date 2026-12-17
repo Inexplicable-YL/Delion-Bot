@@ -230,6 +230,7 @@ export interface OpenSessionInput {
     getMode: () => ExecutionMode;
     beforeRequest?: () => Promise<void>;
     stableTools: ToolDefinition[];
+    prepareTools?: (tools: ToolDefinition[], contextWindow: number) => ToolDefinition[];
     loadTools: (mode: ExecutionMode) => Promise<ToolDefinition[]>;
     prompt: (mode: ExecutionMode, available: ReadonlySet<string>) => string;
   };
@@ -438,8 +439,18 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         ...executable.keys(),
       ]),
     ].filter((name) => visible(name) && registered.get(name) !== 'deferred');
-  const registerPermissions = (api: ExtensionAPI, tools: ToolDefinition[], mode: ExecutionMode) => {
+  let permissionTools = input.customTools;
+  let registeredWindow = model.contextWindow;
+  const registerPermissions = (
+    api: ExtensionAPI,
+    definitions: ToolDefinition[],
+    mode: ExecutionMode,
+    contextWindow = model.contextWindow,
+  ) => {
     if (!permissions) return;
+    permissionTools = definitions;
+    registeredWindow = contextWindow;
+    const tools = permissions.prepareTools?.(definitions, contextWindow) ?? definitions;
     executable = new Map(
       tools.map((tool) => [
         tool.name,
@@ -712,9 +723,11 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         const nextTools = await permissions.loadTools(current);
         signal?.throwIfAborted();
         if (permissions.getMode() !== current) continue;
-        registerPermissions(api, nextTools, current);
+        registerPermissions(api, nextTools, current, request.model.contextWindow);
         loadedMode = current;
       }
+      if (permissions.prepareTools && registeredWindow !== request.model.contextWindow)
+        registerPermissions(api, permissionTools, loadedMode, request.model.contextWindow);
       const available = [...executable.keys()].filter(visible);
       const deferred = available.filter((name) => registered.get(name) === 'deferred');
       const declared = declaredTools();

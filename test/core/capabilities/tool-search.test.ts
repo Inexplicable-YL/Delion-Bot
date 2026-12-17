@@ -194,3 +194,27 @@ it('requires ordered fragments before invoking a definition larger than the resp
   });
   expect(disclosure.loaded.has(large.name)).toBe(true);
 });
+
+it('recomputes disclosure for smaller windows and drops loaded schemas when definitions change', async () => {
+  const disclosure = createToolDisclosure();
+  const pool = connectors.slice(0, 20);
+  expect(discloseConnectorTools(disclosure, pool, true, 128000)).toBe(pool);
+  const search = discloseConnectorTools(disclosure, pool, true, 8000).find(
+    (tool) => tool.name === 'tool_search',
+  )!;
+  await run(search, { query: pool[0]!.name });
+  expect(disclosure.loaded.has(pool[0]!.name)).toBe(true);
+  const refreshed = pool.map((tool) => ({ ...tool }));
+  discloseConnectorTools(disclosure, refreshed, true, 8000);
+  expect(disclosure.loaded.has(pool[0]!.name)).toBe(true);
+  refreshed[0] = {
+    ...pool[0]!,
+    parameters: {
+      type: 'object',
+      properties: { day: { type: 'number' } },
+    } as ToolDefinition['parameters'],
+  };
+  discloseConnectorTools(disclosure, refreshed, true, 8000);
+  expect(disclosure.loaded.has(pool[0]!.name)).toBe(false);
+  expect(discloseConnectorTools(disclosure, refreshed, true, 128000)).toBe(refreshed);
+});

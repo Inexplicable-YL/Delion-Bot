@@ -198,6 +198,8 @@ export function agentEnvironment() {
           ...sessionCapabilities(meta, owner.id, current, instructions?.check),
         ];
       };
+      let connectorTools = new Set<ToolDefinition>();
+      let connectorWindow = Infinity;
       const loadTools = async (current: ExecutionMode) => {
         if (current === 'full' && remote && projectId && !remoteContext) {
           remoteContext = await syncRemoteContext({
@@ -214,14 +216,9 @@ export function agentEnvironment() {
               if (!disabledSkills.has(skill.name) && !skills?.has(skill.name))
                 mirroredSkills.set(skill.name, skill);
         }
-        return [
-          ...builtinTools(current),
-          ...discloseConnectorTools(
-            disclosure,
-            await mcpTools(owner.id, current),
-            !disabled.has(TOOL_SEARCH_TOOL),
-          ),
-        ];
+        const connectors = await mcpTools(owner.id, current);
+        connectorTools = new Set(connectors);
+        return [...builtinTools(current), ...connectors];
       };
       const customTools = await loadTools(mode);
       return {
@@ -259,6 +256,19 @@ ${
           mode,
           getMode: () => readPermissionMode(owner.id),
           stableTools: builtinTools('full'),
+          prepareTools(tools, contextWindow) {
+            connectorWindow = contextWindow;
+            const connectors = tools.filter((tool) => connectorTools.has(tool));
+            return [
+              ...tools.filter((tool) => !connectorTools.has(tool)),
+              ...discloseConnectorTools(
+                disclosure,
+                connectors,
+                !disabled.has(TOOL_SEARCH_TOOL),
+                contextWindow,
+              ),
+            ];
+          },
           loadTools,
           prompt(current, available) {
             const saved = current === 'full' && projectId ? getProjectChatContext(projectId) : null;
@@ -278,7 +288,11 @@ ${
                 : '',
               current === 'full' && !remote ? commandPrompt(effectiveDisabledSkills()) : '',
               disclosure.deferred.length
-                ? toolDisclosurePrompt(disclosure.deferred, available.has(MCP_INVOKE_TOOL))
+                ? toolDisclosurePrompt(
+                    disclosure.deferred,
+                    available.has(MCP_INVOKE_TOOL),
+                    connectorWindow,
+                  )
                 : '',
               current === 'full' && remoteContext
                 ? remoteContext.agentsFiles

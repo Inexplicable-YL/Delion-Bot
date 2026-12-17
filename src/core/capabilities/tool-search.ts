@@ -17,9 +17,14 @@ const maxLimit = 20;
 export interface ToolDisclosure {
   deferred: ToolDefinition[];
   loaded: Set<string>;
+  loadedSchemas: Map<string, string>;
 }
 
-export const createToolDisclosure = (): ToolDisclosure => ({ deferred: [], loaded: new Set() });
+export const createToolDisclosure = (): ToolDisclosure => ({
+  deferred: [],
+  loaded: new Set(),
+  loadedSchemas: new Map(),
+});
 
 export const definitionTokens = (tools: readonly ToolDefinition[]) =>
   tools.reduce(
@@ -32,20 +37,36 @@ const serverOf = (tool: ToolDefinition) => tool.namespace?.name ?? '';
 
 function servers(tools: readonly ToolDefinition[]) {
   const groups = new Map<string, string[]>();
-  for (const tool of tools)
-    groups.set(serverOf(tool), [...(groups.get(serverOf(tool)) ?? []), tool.name]);
+  for (const tool of tools) {
+    const server = serverOf(tool);
+    const group = groups.get(server);
+    if (group) group.push(tool.name);
+    else groups.set(server, [tool.name]);
+  }
   return groups;
 }
 
-export function toolDisclosurePrompt(tools: readonly ToolDefinition[], direct = true) {
-  let budget = catalogTokens;
-  const lines = [...servers(tools)].map(([server, names]) => {
-    const listed = names.join(', ');
-    budget -= estimateTokens(listed);
-    return budget >= 0
-      ? `- ${server}: ${names.length} tools (${listed})`
-      : `- ${server}: ${names.length} tools`;
-  });
+export function toolDisclosurePrompt(
+  tools: readonly ToolDefinition[],
+  direct = true,
+  contextWindow = Infinity,
+) {
+  const groups = servers(tools);
+  const lines: string[] = [];
+  let remaining = Math.min(catalogTokens, Math.floor(contextWindow / 20));
+  for (const [server, names] of groups) {
+    const header = `- ${server}: ${names.length} tools`;
+    const full = header + ' (' + names.join(', ') + ')';
+    const line = estimateTokens(full) + 1 <= remaining ? full : header;
+    const cost = estimateTokens(line) + 1;
+    if (cost > remaining) continue;
+    lines.push(line);
+    remaining -= cost;
+  }
+  if (lines.length < groups.size)
+    lines.push(
+      `- ${groups.size - lines.length} more servers. Search by keyword across all servers.`,
+    );
   return `## On-demand connector tools
 ${
   direct
@@ -62,8 +83,16 @@ const failure = (text: string) => ({
   isError: true,
 });
 
+function schemaKey(tool: ToolDefinition) {
+  return JSON.stringify([serverOf(tool), tool.parameters]);
+}
+
 function searchTool(disclosure: ToolDisclosure): ToolDefinition {
   const rank = createConnectorIndex(disclosure.deferred);
+  const loaded = (tool: ToolDefinition) => {
+    disclosure.loaded.add(tool.name);
+    disclosure.loadedSchemas.set(tool.name, schemaKey(tool));
+  };
   const fragments = new Map<string, { offset: number; json: string }>();
   return {
     name: TOOL_SEARCH_TOOL,
@@ -109,7 +138,7 @@ function searchTool(disclosure: ToolDisclosure): ToolDefinition {
         signal?.throwIfAborted();
         if (complete) {
           fragments.delete(name);
-          disclosure.loaded.add(name);
+          loaded(matches[offset]!);
         } else fragments.set(name, { offset: fragment.next!, json });
         const result = {
           tools: [],
@@ -130,7 +159,7 @@ function searchTool(disclosure: ToolDisclosure): ToolDefinition {
       if (schemaOffset)
         return failure('No schema continuation for this search. Start again at schemaOffset 0.');
       const hits = page.tools;
-      for (const { name } of hits) disclosure.loaded.add(name);
+      for (const tool of matches.slice(offset, offset + hits.length)) loaded(tool);
       const result = hits.length
         ? {
             tools: hits,
@@ -190,14 +219,28 @@ export function discloseConnectorTools(
   disclosure: ToolDisclosure,
   connectors: ToolDefinition[],
   enabled: boolean,
+  contextWindow = Infinity,
 ): ToolDefinition[] {
+  const budget = Math.min(deferredDefinitionTokens, Math.floor(contextWindow * 0.15));
   disclosure.deferred =
-    enabled &&
-    (connectors.length > deferredToolCount ||
-      definitionTokens(connectors) > deferredDefinitionTokens)
+    enabled && (connectors.length > deferredToolCount || definitionTokens(connectors) > budget)
       ? connectors
       : [];
-  if (!disclosure.deferred.length) return connectors;
+  if (!disclosure.deferred.length) {
+    disclosure.loaded.clear();
+    disclosure.loadedSchemas.clear();
+    return connectors;
+  }
+  if (disclosure.loaded.size) {
+    const current = new Map(connectors.map((tool) => [tool.name, tool]));
+    for (const name of disclosure.loaded) {
+      const tool = current.get(name);
+      if (!tool || disclosure.loadedSchemas.get(name) !== schemaKey(tool)) {
+        disclosure.loaded.delete(name);
+        disclosure.loadedSchemas.delete(name);
+      }
+    }
+  }
   return [
     ...connectors.map((tool) => ({ ...tool, exposure: 'deferred' as const })),
     searchTool(disclosure),
