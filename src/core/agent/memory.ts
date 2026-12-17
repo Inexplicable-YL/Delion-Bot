@@ -5,13 +5,13 @@ export const MEMORY_EXTRACTION_PROMPT = `你是记忆抽取器。只整理用户
 
 ### 输出（严格）
 
-必须且只调用一次工具 \`submit_memory_extraction\` 提交抽取结果，三个参数全部提供：
+必须且只调用一次工具 \`submit_memory_extraction\` 提交抽取结果，以下三个参数全部提供：
 
 - \`rollout_summary\`：会话复盘摘要，说明用户目标、主要任务、执行过程中的关键证据、结果和未完成事项。区分已完成、失败、未验证与仅讨论的内容，保留重要来源线索。
 - \`rollout_slug\`：简短会话名称；无法确定时使用 null 或空串。只用于内容标注，无需生成文件名。
 - \`raw_memory\`：供后续整理复用的 Markdown 记忆正文，遵循下方结构与判断规则。
 
-没有值得保存的内容时，仍调用该工具，参数为 \`{"rollout_summary":"","rollout_slug":null,"raw_memory":""}\`。两个正文字段必须同时为空或同时有内容。普通回复文字不参与交付，工具参数外无需重复正文；不添加其他参数，不写 frontmatter。
+没有值得保存的内容时，仍调用该工具，参数为 \`{"rollout_summary":"","rollout_slug":null,"raw_memory":""}\`。更新偏好时两个正文字段均需有内容。唯一例外：用户在本次输入中明确要求忘记偏好，且删除后不再剩下任何条目时，将 raw_memory 设为空串，在 rollout_summary 说明删除原因，并在 clear_request 中逐字引用用户要求忘记的完整原话。其他情况省略 clear_request。普通回复文字不参与交付，工具参数外无需重复正文；不添加其他参数，不写 frontmatter。
 三个字段使用会话的主导语言。raw_memory 只写完整更新后的全局偏好列表，不写项目事实、任务状态、会话约定、权限、敏感信息或联系方式。每条新增偏好必须有用户原话作为证据。
 
 按顺序逐步判断：第 1、2 步决定一句话能不能写成偏好，第 3、4 步决定 \`准入:\` 与 \`适用:\` 的取值。不因措辞强烈、任务重要或 assistant 多次执行而跳过任何一步：
@@ -28,6 +28,7 @@ const extraction = z.strictObject({
   rollout_summary: z.string().trim(),
   rollout_slug: z.string().nullable(),
   raw_memory: z.string().trim().max(2000),
+  clear_request: z.string().trim().min(1).optional(),
 });
 
 export const memoryExtractionTool: Tool = {
@@ -36,11 +37,13 @@ export const memoryExtractionTool: Tool = {
   parameters: z.toJSONSchema(extraction, { target: 'draft-7' }) as Tool['parameters'],
 };
 
-export function extractedPreferences(reply: AssistantMessage) {
+export function extractedPreferences(reply: AssistantMessage, message: string) {
   if (reply.stopReason !== 'toolUse') return;
   const calls = reply.content.filter((block) => block.type === 'toolCall');
   if (calls.length !== 1 || calls[0]?.name !== memoryExtractionTool.name) return;
   const result = extraction.safeParse(calls[0].arguments);
-  if (result.success && result.data.rollout_summary && result.data.raw_memory)
-    return result.data.raw_memory;
+  if (!result.success || !result.data.rollout_summary) return;
+  const { raw_memory, clear_request } = result.data;
+  if (clear_request) return !raw_memory && message.includes(clear_request) ? '' : undefined;
+  return raw_memory || undefined;
 }

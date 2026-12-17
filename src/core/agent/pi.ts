@@ -1027,7 +1027,7 @@ export async function summarizePreferences(
     },
     { reasoning: thinking === 'off' ? undefined : thinking, signal: AbortSignal.timeout(30000) },
   );
-  return extractedPreferences(reply);
+  return extractedPreferences(reply, message);
 }
 
 export async function summarizeSessionTitle(selection: SessionModel, question: string) {

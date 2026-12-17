@@ -984,7 +984,7 @@ async function updateMemory(message: string) {
         : null;
   if (!selection) return;
   const summary = await summarizePreferences(selection, prefs.summary, message);
-  if (!summary) return;
+  if (summary === undefined || summary === prefs.summary) return;
   const current = personalization();
   if (current.useMemory && current.autoMemory && current.summary === prefs.summary)
     savePersonalization({ summary });

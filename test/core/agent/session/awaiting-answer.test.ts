@@ -178,3 +178,43 @@ it('只将用户正文和旧摘要交给记忆模型，并读取结构化提取�
     events: [{ role: 'user', content: '以后使用中文' }],
   });
 });
+
+it('clears the last automatic preference only for a quoted request and keeps the manual profile', async ({
+  onTestFinished,
+}) => {
+  const previous = personalization();
+  onTestFinished(() => {
+    savePersonalization(previous);
+  });
+  savePersonalization({
+    about: 'manual profile',
+    useMemory: true,
+    autoMemory: true,
+    summary: 'Prefer metric units.',
+  });
+  const id = (await newSession(null)).sessionId!;
+  const message = 'Forget my preference for metric units.';
+  server.enqueue(reply('Acknowledged'));
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'forget',
+        name: 'submit_memory_extraction',
+        arguments: JSON.stringify({
+          rollout_summary: 'Removed the only preference',
+          rollout_slug: null,
+          raw_memory: '',
+          clear_request: message,
+        }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  await askSession(id, askInput(message));
+  await vi.waitFor(
+    () => expect(personalization()).toMatchObject({ about: 'manual profile', summary: '' }),
+    { timeout: 4000 },
+  );
+});
