@@ -369,7 +369,16 @@ export function createRunCodeTool(
           }
         }
         const details = result.details && typeof result.details === 'object' ? result.details : {};
-        const code = 'errorCode' in details ? details.errorCode : undefined;
+        const nestedError =
+          'error' in details && details.error && typeof details.error === 'object'
+            ? details.error
+            : undefined;
+        const code =
+          'errorCode' in details
+            ? details.errorCode
+            : nestedError && 'code' in nestedError
+              ? nestedError.code
+              : undefined;
         const truncated = Boolean(
           ('truncated' in details && details.truncated === true) ||
           (data &&

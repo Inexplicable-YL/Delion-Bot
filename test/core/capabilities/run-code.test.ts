@@ -351,6 +351,19 @@ it('preserves error codes, invalid input and truncation across one program', asy
   expect(executeTool).toHaveBeenCalledTimes(3);
 });
 
+it('preserves the timeout code of a nested tool for the program', async () => {
+  executeTool.mockReset().mockResolvedValue({
+    toolCall: { id: 'program/1' },
+    isError: true,
+    result: {
+      content: [{ type: 'text', text: 'Error: tool call timed out after 10ms' }],
+      details: { error: { name: 'ToolTimeoutError', code: 'TOOL_TIMEOUT', timeoutMs: 10 } },
+    },
+  });
+  const result = await run('return (await tools.read({})).error.code');
+  expect(result.content).toEqual([{ type: 'text', text: 'TOOL_TIMEOUT' }]);
+});
+
 it('fills released parallel slots without letting later reads overtake a waiting write', async () => {
   const first = Promise.withResolvers<void>();
   const events: string[] = [];
