@@ -74,6 +74,14 @@ function handle(message: JsonRpcRequest) {
     const args = message.params?.arguments ?? {};
     if (name === echoToolName) {
       if (args.message === 'never-reply') return;
+      if (args.message === 'long-plain') {
+        write({
+          jsonrpc: '2.0',
+          id: message.id,
+          result: { content: [{ type: 'text', text: 'x'.repeat(70_000) }] },
+        });
+        return;
+      }
       write({
         jsonrpc: '2.0',
         id: message.id,

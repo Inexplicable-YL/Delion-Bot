@@ -127,3 +127,31 @@ it('keeps defined falsy connector data and failure details in model tool results
   expect(failureBody).toContain('RATE_LIMITED');
   expect(failureBody).toContain('[Image omitted due to model request limits]');
 }, 30_000);
+
+it('keeps a large plain connector result intact for a run_code child', async () => {
+  if (!(await listMcpServers()).length) await addMcpServer(echoConfig);
+  const id = (await newSession(null)).sessionId!;
+  setSessionPtc(id, true);
+  const start = server.requests.length;
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'long-plain',
+        name: 'run_code',
+        arguments: JSON.stringify({
+          code: "const r=await tools.mcp_echo_srv_echo({message:'long-plain'}); return [r.isError,r.data.length,r.truncation.truncated]",
+        }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue(reply('完成'));
+
+  const chat = await askSession(id, askInput('读取完整长文本'));
+
+  expect(chat.messages.at(-1)?.content).toBe('完成');
+  const body = JSON.stringify(server.requests[start + 1]?.body);
+  expect(body).toContain('[false,70000,false]');
+}, 30_000);

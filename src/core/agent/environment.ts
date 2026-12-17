@@ -58,6 +58,7 @@ import type { TaskParent } from './tasks';
 import { recoverProjectContext } from './session/recovery';
 import type { TimedToolDefinition } from './tool-timeout';
 import { WEB_TIMEOUT_MS } from '../capabilities/web-timeout';
+import { hasDeadline } from './timeout';
 
 const ROLE = `## Role
 You are the agent in Delion Bot, a local-first personal agent workbench. Delion is the product; these instructions are authoritative for this session.
@@ -562,7 +563,13 @@ async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefin
           .filter(Boolean)
           .join('\n');
         return {
-          content: [{ type: 'text' as const, text: await output(body) }, ...mcpImageBlocks(images)],
+          content: [
+            {
+              type: 'text' as const,
+              text: hasDeadline('RUN_CODE_TIMEOUT') ? body : await output(body),
+            },
+            ...mcpImageBlocks(images),
+          ],
           ...(structured !== undefined && { structuredContent: structured as JsonValue }),
           details: { source: result.source, links: result.links },
         };
