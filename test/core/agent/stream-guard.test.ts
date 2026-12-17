@@ -169,6 +169,30 @@ it.each(['text_delta', 'thinking_delta'] as const)('stops a looping %s', async (
   expect(isRetryableAssistantError(result)).toBe(false);
 });
 
+it('releases a provider iterator that ignores cancellation when the watchdog fires', async () => {
+  vi.useFakeTimers();
+  let released = false;
+  const pending = new Promise<never>(() => {});
+  const source = {
+    [Symbol.asyncIterator]() {
+      return {
+        next: () => pending,
+        return: async () => {
+          released = true;
+          return { done: true as const, value: undefined };
+        },
+      };
+    },
+    result: () => pending,
+  };
+  const run = guardStream(() => source as never, vi.fn());
+  const output = await run(model, context);
+  await vi.advanceTimersByTimeAsync(300000);
+
+  expect((await output.result()).stopReason).toBe('error');
+  expect(released).toBe(true);
+});
+
 it.each([false, true])(
   'keeps recent images within budget and retries a 413 once on a smaller request copy (started=%s)',
   async (started) => {
