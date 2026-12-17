@@ -31,11 +31,9 @@ import {
   memoryExtractionTool,
   extractedPreferences,
 } from './prompt/memory';
-import { trimSummary } from './context/trim-summary';
-import { activityCheckpoint, includeCheckpointFiles } from './context/checkpoint';
-import { estimateRequestUsage, messageTokens, textTokens } from './context/context-usage';
-import { compactionWindow, hasCompactionProgress } from './context/compaction';
-import { prepareSummaryResults, trimOlderResults } from './context/result-budget';
+import { planCompaction } from './context/compaction-plan';
+import { estimateRequestUsage, textTokens } from './context/context-usage';
+import { trimOlderResults } from './context/result-budget';
 import { removeOrphanToolResults } from './session/repair';
 import { modelInputMessages, splitMeta } from './session/message-input';
 import {
@@ -387,85 +385,36 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           if (input.ptc) api.setActiveTools(declaredTools());
         });
         api.on('session_tree', () => readFiles.clear());
-        api.on(
-          'session_before_compact',
-          async ({ customInstructions, preparation, reason, signal, branchEntries }) => {
-            const window =
-              (session.model ?? model).contextWindow - preparation.settings.reserveTokens;
-            if (
-              reason === 'threshold' &&
-              !hasCompactionProgress(branchEntries, window, (message) =>
-                messageTokens(message, pi.estimateTokens),
-              )
-            )
-              return { cancel: true };
-            pendingCheckpoint = '';
-            const messages = [
-              ...preparation.messagesToSummarize,
-              ...preparation.turnPrefixMessages,
-            ];
-            const progress = activityCheckpoint(messages);
-            const previous = branchEntries.findLast((entry) => entry.type === 'compaction');
-            includeCheckpointFiles(
-              preparation.fileOps,
-              progress.changes,
-              previous?.type === 'compaction' ? previous.details : undefined,
-            );
-            const evidence =
-              progress.text &&
-              'Recent activity by turn (reference only, verify current state):\n' + progress.text;
-            if (customInstructions?.trim() !== '--trim' && reason !== 'overflow') {
-              const summarized = modelInputMessages(preparation.messagesToSummarize);
-              const prefix = modelInputMessages(preparation.turnPrefixMessages);
-              const selection = input.compactionSelection?.();
-              const target = selection ? await resolveModel(selection) : undefined;
-              const summaryWindow = target
-                ? Math.min(window, compactionWindow(target.model))
-                : window;
-              const prepared = prepareSummaryResults([...summarized, ...prefix], summaryWindow);
-              preparation.messagesToSummarize = prepared.slice(0, summarized.length);
-              preparation.turnPrefixMessages = prepared.slice(summarized.length);
-              pendingCheckpoint = evidence;
-              if (!target) return;
-              const { model: summaryModel, thinking: level } = target;
-              const result = await pi.compact(
-                preparation,
-                summaryModel,
-                undefined,
-                undefined,
-                customInstructions,
-                signal,
-                level,
-                session.agent.streamFunction,
-                undefined,
-                settingsManager.getRetrySettings(),
-              );
-              if (evidence) result.summary += '\n' + evidence;
-              return { compaction: result };
-            }
-            const { fileOps, tokensBefore, firstKeptEntryId, previousSummary } = preparation;
-            const { summary, trim } = trimSummary({
-              messages,
-              previousSummary,
-              previousDetails: previous?.type === 'compaction' ? previous.details : undefined,
-              activity: progress.text,
-              overflow: reason === 'overflow',
-              window,
-            });
-            return {
-              compaction: {
-                summary,
-                tokensBefore,
-                firstKeptEntryId,
-                details: {
-                  trim,
-                  modifiedFiles: [...new Set([...fileOps.written, ...fileOps.edited])],
-                  readFiles: [...fileOps.read],
-                },
-              },
-            };
-          },
-        );
+        api.on('session_before_compact', async (event) => {
+          pendingCheckpoint = '';
+          const plan = await planCompaction(
+            event,
+            (session.model ?? model).contextWindow,
+            pi.estimateTokens,
+            input.compactionSelection,
+          );
+          if (plan.kind === 'cancel') return { cancel: true };
+          if (plan.kind === 'trim') return { compaction: plan.compaction };
+          if (!plan.target) {
+            pendingCheckpoint = plan.evidence;
+            return;
+          }
+          const { model: summaryModel, thinking: level } = plan.target;
+          const result = await pi.compact(
+            event.preparation,
+            summaryModel,
+            undefined,
+            undefined,
+            event.customInstructions,
+            event.signal,
+            level,
+            session.agent.streamFunction,
+            undefined,
+            settingsManager.getRetrySettings(),
+          );
+          if (plan.evidence) result.summary += '\n' + plan.evidence;
+          return { compaction: result };
+        });
         api.on('tool_call', async ({ toolName, toolCallId, parentToolCallId, input: args }) => {
           if (ptc && !parentToolCallId && !directOnly.has(toolName)) {
             if (!executable.has(toolName)) audit?.deny(toolCallId);
