@@ -56,6 +56,7 @@ import {
 import { askSession, cancelRun, shutdownSessions } from '../../../src/core/agent/session/run';
 import { listSessions, preloadPi } from '../../../src/core/agent/session/store';
 import { readStoredTask } from '../../../src/core/agent/session/task-history';
+import { sessionTurnRecords } from '../../../src/core/agent/session/turns';
 import { taskHistory } from '../../../src/core/agent/tasks';
 import { hostPorts } from '../../../src/core/ports';
 import { provideTestHostPorts } from '../host-mock';
@@ -336,9 +337,12 @@ it('forwards the concrete failure reason when a subagent exhausts empty replies'
 
   await askSession(parent, input('派一个会空回复的子 Agent'));
 
+  const child = children(parent)[0]!;
+  const failure = [...sessionTurnRecords(child).values()].find(({ state }) => state === 'failed');
+  expect(failure?.error).toBeTruthy();
   expect(taskResults(parent)[0]!.output).toMatchObject({
     isError: true,
-    text: expect.stringContaining('模型连续两次返回空回复'),
+    text: expect.stringContaining(failure!.error!),
   });
-  expect(readStoredTask(parent, children(parent)[0]!)?.error).toContain('模型连续两次返回空回复');
+  expect(readStoredTask(parent, child)?.error).toBe(failure!.error);
 }, 30_000);
