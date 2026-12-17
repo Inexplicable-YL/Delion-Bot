@@ -95,6 +95,8 @@ it('limits the audit to the active span after resuming a paused goal', () => {
     result('after', 'edit', false),
   ] as SessionEntry[];
   expect(goalEvidence(branch, goal)).toEqual({
+    scope: 'recent',
+    countsPartial: false,
     partial: true,
     counts: { ok: 1, error: 0, unfinished: 0 },
     recent: [{ name: 'edit', outcome: 'ok' }],
@@ -305,4 +307,30 @@ it('distinguishes a successful tool response from command success in direct and 
     { command: { timedOut: true }, outcome: 'error' },
     { command: { exitCode: 7 }, outcome: 'error', nested: true, programRef: expect.any(String) },
   ]);
+});
+
+it('counts earlier failures beyond the recent window without merging pre-resume activity', () => {
+  const previous = { ...marker, data: { ...goal, status: 'paused' as const, rounds: 1 } };
+  const branch = [
+    marker,
+    result('old', 'write', true),
+    previous,
+    marker,
+    result('first', 'command', true),
+    ...Array.from({ length: 215 }, (_, i) => result('r' + i, 'read', false)),
+  ] as SessionEntry[];
+  expect(goalEvidence(branch, goal)).toMatchObject({
+    scope: 'recent',
+    countsPartial: true,
+    counts: { ok: 200, error: 0 },
+  });
+  const span = goalEvidence(branch, goal, 'span');
+  expect(span).toMatchObject({
+    scope: 'span',
+    partial: true,
+    countsPartial: false,
+    counts: { ok: 215, error: 1, unfinished: 0 },
+    recentIssues: [{ name: 'command' }],
+  });
+  expect(span.recent).toHaveLength(24);
 });

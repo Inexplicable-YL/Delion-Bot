@@ -25,28 +25,34 @@ type Operation = {
   programRef?: string;
 };
 
-export function goalEvidence(branch: readonly SessionEntry[], goal: SessionGoal) {
+export function goalEvidence(
+  branch: readonly SessionEntry[],
+  goal: SessionGoal,
+  scope: 'recent' | 'span' = 'recent',
+) {
   let start = branch.length;
   let messages = 0;
-  let partial = false;
+  let countsPartial = false;
+  let resumed = false;
   for (let i = branch.length - 1; i >= 0; i--) {
     const entry = branch[i]!;
     if (entry.type === 'custom' && entry.customType === GOAL) {
       const previous = sessionGoalSchema.safeParse(entry.data);
       if (!previous.success || previous.data.objective !== goal.objective) break;
       if (previous.data.status !== 'active') {
-        partial = true;
+        resumed = true;
         break;
       }
       start = i;
       if (previous.data.rounds === 1) break;
     }
     if (
+      scope === 'recent' &&
       (entry.type === 'message' ||
         (entry.type === 'custom_message' && entry.customType === TASK_NOTICE)) &&
       ++messages > 200
     ) {
-      partial = true;
+      countsPartial = true;
       start = i + 1;
       break;
     }
@@ -60,7 +66,9 @@ export function goalEvidence(branch: readonly SessionEntry[], goal: SessionGoal)
   );
   const issues = operations.filter((operation) => operation.outcome !== 'ok');
   return {
-    partial: partial || operations.length > 24 || tasks.size > 12,
+    scope,
+    countsPartial,
+    partial: resumed || countsPartial || operations.length > 24 || tasks.size > 12,
     counts,
     recent: operations.slice(-24),
     ...(issues.length && { recentIssues: issues.slice(-8) }),

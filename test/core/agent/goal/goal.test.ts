@@ -141,6 +141,34 @@ it('keeps the objective active until a failed check is accounted for', async ({
   const finish = (reason?: string) =>
     tool.execute('end', { status: 'complete', reason }, undefined, undefined, undefined as never);
   await expect(finish()).rejects.toThrow(/command/);
+  const earlier = entry.session.sessionManager.getBranch();
+  vi.mocked(entry.session.sessionManager.getBranch).mockReturnValue([
+    ...earlier,
+    ...Array.from({ length: 205 }, (_, i) => ({
+      type: 'message',
+      message: {
+        role: 'toolResult',
+        toolName: 'read',
+        toolCallId: 'read-' + i,
+        isError: false,
+        content: [],
+        timestamp: 10 + i,
+      },
+    })),
+  ] as ReturnType<Live['session']['sessionManager']['getBranch']>);
+  await expect(finish()).rejects.toThrow(/command/);
+  const inspect = goalTools(id).find((tool) => tool.name === 'get_goal')!;
+  const report = await inspect.execute(
+    'inspect',
+    { activityScope: 'span' },
+    undefined,
+    undefined,
+    undefined as never,
+  );
+  const block = report.content[0]!;
+  expect(block.type === 'text' && JSON.parse(block.text)).toMatchObject({
+    activity: { counts: { error: 1, ok: 205 }, countsPartial: false },
+  });
   vi.mocked(entry.session.sessionManager.getBranch).mockReturnValue([
     { type: 'custom', customType: 'delion-goal', data: goal },
     {
