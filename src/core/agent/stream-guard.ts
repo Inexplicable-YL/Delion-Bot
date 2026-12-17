@@ -1,3 +1,4 @@
+import { steeringBoundaryId } from './stream-steering';
 import { observeStream, type StreamTimeout } from './stream-diagnostics';
 import type { Agent } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
@@ -38,6 +39,7 @@ function waitFor<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
 export function guardStream(
   stream: Agent['streamFunction'],
   resize: typeof resizeImage,
+  listenForSteering?: (interrupt: () => void) => () => void,
 ): Agent['streamFunction'] {
   return async (model, context, options) => {
     const { createAssistantMessageEventStream } = await import('@earendil-works/pi-ai');
@@ -48,31 +50,38 @@ export function guardStream(
       : controller.signal;
     let partial: AssistantMessage | undefined;
     let metrics: ReturnType<typeof observeStream>;
+    const emptyReply = (): AssistantMessage => ({
+      role: 'assistant',
+      api: model.api,
+      provider: model.provider,
+      model: model.id,
+      timestamp: Date.now(),
+      stopReason: 'stop',
+      content: [],
+      usage: {
+        input: 0,
+        output: 0,
+        totalTokens: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+    });
+    let release: (() => void) | undefined;
+    const stopListening = () => {
+      release?.();
+      release = undefined;
+    };
     const fail = (message: string, kind?: StreamTimeout | 'reply_loop') => {
       if (controller.signal.aborted) return;
       watchdog.dispose();
       options?.signal?.removeEventListener('abort', cancel);
       const reason = options?.signal?.aborted ? 'aborted' : 'error';
-      const error: AssistantMessage = partial
-        ? { ...structuredClone(partial), stopReason: reason, errorMessage: message }
-        : {
-            role: 'assistant',
-            api: model.api,
-            provider: model.provider,
-            model: model.id,
-            timestamp: Date.now(),
-            stopReason: reason,
-            errorMessage: message,
-            content: [],
-            usage: {
-              input: 0,
-              output: 0,
-              totalTokens: 0,
-              cacheRead: 0,
-              cacheWrite: 0,
-              cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-            },
-          };
+      const error: AssistantMessage = {
+        ...(partial ? structuredClone(partial) : emptyReply()),
+        stopReason: reason,
+        errorMessage: message,
+      };
       metrics?.finish(error, kind);
       output.push({ type: 'error', reason, error });
       controller.abort();
@@ -82,6 +91,14 @@ export function guardStream(
     const run = async () => {
       options?.signal?.throwIfAborted();
       options?.signal?.addEventListener('abort', cancel, { once: true });
+      release = listenForSteering?.(() => {
+        if (signal.aborted) return;
+        stopListening();
+        watchdog.dispose();
+        const message = { ...emptyReply(), responseId: steeringBoundaryId };
+        output.push({ type: 'done', reason: 'stop', message });
+        controller.abort();
+      });
       let fallback: ReturnType<typeof mediaRetry>;
       for (;;) {
         metrics = observeStream(fallback);
@@ -126,7 +143,10 @@ export function guardStream(
                 break;
               }
             }
-            if (event.type !== 'start') committed = true;
+            if (event.type !== 'start') {
+              committed = true;
+              stopListening();
+            }
             watchdog.received();
             if (event.type === 'text_delta' || event.type === 'thinking_delta') {
               tails[event.type] = (tails[event.type] + event.delta).slice(-4096);
@@ -145,6 +165,7 @@ export function guardStream(
           if (retry) fallback = retry;
           else {
             const final = await waitFor(source.result(), signal);
+            stopListening();
             metrics?.finish(final);
             output.end(final);
             return;
@@ -162,6 +183,7 @@ export function guardStream(
       .finally(() => {
         watchdog.dispose();
         options?.signal?.removeEventListener('abort', cancel);
+        stopListening();
         output.end();
       });
     return output;

@@ -1,3 +1,4 @@
+import { listenForSteering } from './stream-steering';
 import { toolAudit } from './tool-audit';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
@@ -665,7 +666,11 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       : {}),
     excludeTools: input.disabledTools,
   });
-  session.agent.streamFunction = guardStream(session.agent.streamFunction, pi.resizeImage);
+  session.agent.streamFunction = guardStream(
+    session.agent.streamFunction,
+    pi.resizeImage,
+    (interrupt) => listenForSteering(session, interrupt),
+  );
   pendingImageCount = () =>
     [...session.getSteeringMessages(), ...session.getFollowUpMessages()].reduce(
       (count, prompt) => count + (splitMeta(prompt).meta.images?.length ?? 0),

@@ -1,3 +1,4 @@
+import { isSteeringBoundary } from '../stream-steering';
 import { existsSync, statSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import type { AgentSession, SessionEntry, SessionManager } from '@earendil-works/pi-coding-agent';
@@ -153,6 +154,7 @@ export function projectMessages(
   let lastTurnId: string | undefined;
   const steps = new Map<string, AgentToolResult>();
   for (const [index, message] of messages.entries()) {
+    if (isSteeringBoundary(message)) continue;
     const entryId = entryIds?.[index];
     if (message.role === 'user') {
       lastUserAt = message.timestamp;

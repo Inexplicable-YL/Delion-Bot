@@ -355,3 +355,58 @@ it('reports separate redacted attempts for media fallback and transport failure'
     diagnostics.unsubscribe(collect);
   }
 });
+
+it('releases a silent provider on steering and leaves the turn signal available for resending', async () => {
+  const turn = new AbortController();
+  const source = createAssistantMessageEventStream();
+  let request: AbortSignal | undefined;
+  let steer: (() => void) | undefined;
+  const run = guardStream(
+    (_model, _context, options) => {
+      request = options?.signal;
+      return source;
+    },
+    vi.fn(),
+    (interrupt) => {
+      steer = interrupt;
+      return () => {
+        steer = undefined;
+      };
+    },
+  );
+  const output = await run(model, context, { signal: turn.signal });
+  source.push({ type: 'start', partial });
+  await vi.waitFor(() => expect(request).toBeDefined());
+  steer?.();
+  expect(await output.result()).toMatchObject({ stopReason: 'stop', content: [] });
+  expect(request?.aborted).toBe(true);
+  expect(turn.signal.aborted).toBe(false);
+  expect(steer).toBeUndefined();
+});
+
+it('stops accepting preemption once the model has delivered content', async () => {
+  const source = createAssistantMessageEventStream();
+  let steer: (() => void) | undefined;
+  const run = guardStream(
+    () => source,
+    vi.fn(),
+    (interrupt) => {
+      steer = interrupt;
+      return () => {
+        steer = undefined;
+      };
+    },
+  );
+  const output = await run(model, context);
+  const iterator = output[Symbol.asyncIterator]();
+  source.push({ type: 'text_delta', partial, contentIndex: 0, delta: 'visible' });
+  await iterator.next();
+  expect(steer).toBeUndefined();
+  const message: AssistantMessage = {
+    ...partial,
+    stopReason: 'stop',
+    content: [{ type: 'text', text: 'visible' }],
+  };
+  source.push({ type: 'done', reason: 'stop', message });
+  expect(await output.result()).toEqual(message);
+});

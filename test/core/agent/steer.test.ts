@@ -77,6 +77,30 @@ const nextRequest = () =>
     });
   });
 
+it('delivers steering once while waiting for first output and keeps the transcript free of placeholders', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const count = server.requests.length;
+  const delayed = reply('obsolete');
+  server.enqueue({
+    ...delayed,
+    frames: delayed.frames.map((frame, index) =>
+      index === 0 ? { ...frame, delayMs: 3500 } : frame,
+    ),
+  });
+  server.enqueue(reply('corrected'));
+  const started = nextRequest();
+  const turn = askSession(id, input('original'));
+  await started;
+  await askSession(id, input('correction'));
+  await turn;
+  expect(server.requests.length - count).toBe(2);
+  expect(contents(id)).toEqual(['original', 'correction', 'corrected']);
+  expect(lastRequest().match(/correction/g)).toHaveLength(1);
+  expect(pendingCount(id)).toBe(0);
+  invalidateSessions();
+  expect(contents(id)).toEqual(['original', 'correction', 'corrected']);
+}, 15000);
+
 async function startSlowTurn(id: string) {
   server.enqueue(reply('first', 500));
   const started = nextRequest();
