@@ -37,7 +37,7 @@ const runCodePrompt = `## Programmatic tool calls
 - Each call follows session permissions and approvals. Every call resolves to {isError,data,error,truncation:{truncated}}. When structured data has accompanying text, result.text contains the text blocks. Check isError before using data. On failure error has code, message, toolName and toolCallId. PTC_TOOL_CALL_LIMIT_EXCEEDED means the call did not run. PTC_RESULT_TOO_LARGE means it ran but the result exceeded 2 MiB. Check error.toolSucceeded and read error.full_output_path when present. Respect denials. Stopping or timing out does not undo completed operations. Check effects before retrying.`;
 const description = `Compose available file, web, session, task, Delion and MCP tools in isolated QuickJS. Return a string or JSON value. The budget is ${defaultCalls} calls per ${defaultSeconds} seconds of run_code timeout, rounded up and capped at ${maxRecordedCalls}. Failed calls count. Returns over 64 KiB include a preview and full_output_path for read or grep.`;
 const signatures: Record<string, string> = {
-  read: '{output, truncated, next} for text or {type:"image", mimeType, note} for images',
+  read: '{output, truncated, next} for text (up to 512 KiB per page; pass ...next with path to continue) or {type:"image", mimeType, note} for images',
   ls: '{entries, limited}',
   session_search: 'array of {sessionId, title, updatedAt, running}',
   session_read: '{sessionId, title, turns, before?, ...}',

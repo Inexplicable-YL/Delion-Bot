@@ -453,14 +453,21 @@ it('程序按当前权限列出工具，切换权限后清空暂存并允许读�
     ),
   ).toBe('[{},1,"source-only"]');
   expect(readFileSync(join(chatSessionDirectory(id), 'sample.txt'), 'utf8')).toBe('after');
-  const preview = await program('large', `return 'a'.repeat(40000)+'middle'+'b'.repeat(40000)`);
+  const preview = await program(
+    'large',
+    `return 'a'.repeat(524287)+String.fromCodePoint(0x1f30d)+'tail'`,
+  );
   const path = /full_output_path: (.+)\]$/.exec(String(preview))![1]!;
   expect(
     await program(
       'recover',
-      `const page=await tools.read({path:${JSON.stringify(path)}});return page.data.output.slice(40000,40006);`,
+      `const path=${JSON.stringify(path)};
+      const first=await tools.read({path,byteOffset:0});
+      const second=await tools.read({path,...first.data.next});
+      const text=first.data.output+second.data.output;
+      return [first.data.output.length,first.truncation.truncated,second.truncation.truncated,text==='a'.repeat(524287)+String.fromCodePoint(0x1f30d)+'tail'];`,
     ),
-  ).toBe('middle');
+  ).toBe('[524287,true,false,true]');
 });
 
 it('连接器工具过多时按需搜索调用，审批与拒绝沿用原链路', async () => {
