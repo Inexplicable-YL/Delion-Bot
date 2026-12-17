@@ -153,3 +153,44 @@ it('matches compound connector names, parameter names and multilingual descripti
   });
   expect(disclosure.loaded.size).toBe(3);
 });
+
+it('pages ranked search results without admitting tools outside the returned page', async () => {
+  const disclosure = createToolDisclosure();
+  const search = discloseConnectorTools(disclosure, connectors, true).find(
+    (tool) => tool.name === 'tool_search',
+  )!;
+  const first = await run(search, { query: 'wiki', limit: 3 });
+  expect(first.structuredContent).toMatchObject({ nextOffset: 3, truncated: true });
+  expect(disclosure.loaded.size).toBe(3);
+  const second = await run(search, { query: 'wiki', offset: 3, limit: 3 });
+  expect(second.structuredContent).toMatchObject({ nextOffset: 6 });
+  expect(disclosure.loaded.size).toBe(6);
+});
+
+it('requires ordered fragments before invoking a definition larger than the response budget', async () => {
+  const disclosure = createToolDisclosure();
+  const large = connector('archive', 'restore', String.fromCodePoint(0x1f30d).repeat(18000));
+  const search = discloseConnectorTools(disclosure, [large, ...connectors], true).find(
+    (tool) => tool.name === 'tool_search',
+  )!;
+  expect((await run(search, { query: large.name, schemaOffset: 20 })).isError).toBe(true);
+  let schemaOffset: number | undefined = 0;
+  let json = '';
+  do {
+    expect(disclosure.loaded.has(large.name)).toBe(false);
+    const response = await run(search, { query: large.name, schemaOffset });
+    const page = response.structuredContent as {
+      schema: { text: string };
+      nextSchemaOffset?: number;
+    };
+    json += page.schema.text;
+    schemaOffset = page.nextSchemaOffset;
+  } while (schemaOffset !== undefined);
+  expect(JSON.parse(json)).toEqual({
+    name: large.name,
+    server: 'archive',
+    description: large.description,
+    parameters: large.parameters,
+  });
+  expect(disclosure.loaded.has(large.name)).toBe(true);
+});

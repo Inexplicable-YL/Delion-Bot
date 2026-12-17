@@ -48,7 +48,8 @@ const signatures: Record<string, string> = {
     '{exitCode, output, output_truncated?, full_output_path?} or a task ID if the schema allows background:true',
   web_search: '{query, provider, results}',
   web_fetch: '{title, text, nextOffset, truncated, document?, ...}',
-  [TOOL_SEARCH_TOOL]: '{tools: [{name, server, description, parameters}], hint?}',
+  [TOOL_SEARCH_TOOL]:
+    '{tools: [{name, server, description, parameters}], hint?, nextOffset?, schema?, nextSchemaOffset?}',
 };
 
 function argumentType(schema: unknown, depth = 0): string {
