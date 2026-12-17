@@ -94,9 +94,17 @@ export function removeDocumentToken(): void {
   hostPorts().secrets.remove(MINERU_TOKEN);
 }
 
-async function extract(token: string, path: string, name: string, ocr: boolean) {
+async function extract(
+  token: string,
+  path: string,
+  name: string,
+  ocr: boolean,
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted();
   const { batch_id, file_urls } = await call(token, '/file-urls/batch', uploadSchema, {
     method: 'POST',
+    ...(signal && { signal }),
     body: JSON.stringify({
       files: [{ name, is_ocr: ocr }],
       model_version: 'vlm',
@@ -108,15 +116,26 @@ async function extract(token: string, path: string, name: string, ocr: boolean) 
   const upload = await hostPorts().network.fetch(file_urls[0]!, {
     method: 'PUT',
     body: await openAsBlob(path),
+    ...(signal && { signal }),
   });
   if (!upload.ok) throw new Error(`Upload to MinerU failed (HTTP ${upload.status}).`);
   const deadline = Date.now() + PARSE_TIMEOUT_MS;
   for (;;) {
-    await delay(POLL_INTERVAL_MS);
-    const [result] = (await call(token, `/extract-results/batch/${batch_id}`, resultSchema))
-      .extract_result;
+    await delay(POLL_INTERVAL_MS, undefined, signal ? { signal } : undefined);
+    signal?.throwIfAborted();
+    const [result] = (
+      await call(
+        token,
+        `/extract-results/batch/${batch_id}`,
+        resultSchema,
+        signal ? { signal } : undefined,
+      )
+    ).extract_result;
     if (result!.state === 'done' && result!.full_zip_url) {
-      const archive = await hostPorts().network.fetch(result!.full_zip_url);
+      const archive = await hostPorts().network.fetch(
+        result!.full_zip_url,
+        signal ? { signal } : undefined,
+      );
       if (!archive.ok) throw new Error(`MinerU result download failed (HTTP ${archive.status}).`);
       return Buffer.from(await archive.arrayBuffer());
     }
@@ -126,16 +145,18 @@ async function extract(token: string, path: string, name: string, ocr: boolean) 
   }
 }
 
-async function unpack(archive: Buffer, output: string) {
+async function unpack(archive: Buffer, output: string, signal?: AbortSignal) {
   await rm(output, { recursive: true, force: true });
   await mkdir(join(output, 'images'), { recursive: true });
   const zip = await fromBufferPromise(archive, { lazyEntries: true });
   let markdown = '';
   const images: string[] = [];
   for await (const entry of zip.eachEntry()) {
+    signal?.throwIfAborted();
     const image = /^images\/([\w.-]+)$/.exec(entry.fileName)?.[1];
     if (entry.fileName !== 'full.md' && !image) continue;
     const data = await buffer(await zip.openReadStreamPromise(entry));
+    signal?.throwIfAborted();
     if (image) {
       images.push(join(output, 'images', image));
       await writeFile(images.at(-1)!, data);
@@ -144,15 +165,24 @@ async function unpack(archive: Buffer, output: string) {
   return { markdown, images };
 }
 
-export async function parseDocument(token: string, input: string, output: string) {
+export async function parseDocument(
+  token: string,
+  input: string,
+  output: string,
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted();
   if ((await stat(input)).size > FILE_BYTE_LIMIT)
     throw new Error('MinerU accepts files up to 200 MB.');
   const format = (await fileTypeFromBlob(await openAsBlob(input)))?.ext ?? '';
   if (!FORMATS.has(format)) throw new Error('Expected a PDF, Word, PowerPoint, or Excel file.');
   const name = `document.${format}`;
-  let parsed = await unpack(await extract(token, input, name, false), output);
-  if (!parsed.markdown.trim())
-    parsed = await unpack(await extract(token, input, name, true), output);
+  let parsed = await unpack(await extract(token, input, name, false, signal), output, signal);
+  if (!parsed.markdown.trim()) {
+    signal?.throwIfAborted();
+    parsed = await unpack(await extract(token, input, name, true, signal), output, signal);
+  }
+  signal?.throwIfAborted();
   const content = join(output, 'content.md');
   await writeFile(content, parsed.markdown);
   return { content, characters: parsed.markdown.length, images: parsed.images };

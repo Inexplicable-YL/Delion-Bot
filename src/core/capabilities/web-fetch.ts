@@ -117,8 +117,9 @@ export async function fetchWebPage(
     if (looksLikePdf) {
       try {
         const document = await readyDocumentReader().prepare(
-          (path) => saveDocument(peeked.response, path),
+          (path) => saveDocument(peeked.response, path, signal),
           sessionId,
+          signal,
         );
         return {
           ...finish(url, null, contentType || 'application/pdf', '', false),
@@ -179,7 +180,7 @@ async function peekResponse(response: Response) {
   return { response: new Response(body, { headers: response.headers }), prefix };
 }
 
-async function saveDocument(response: Response, path: string): Promise<void> {
+async function saveDocument(response: Response, path: string, signal?: AbortSignal): Promise<void> {
   if (Number(response.headers.get('content-length')) > DOCUMENT_BYTE_LIMIT)
     throw new Error(
       'The document exceeds the 128 MiB download limit, so the truncated content was not parsed',
@@ -190,8 +191,10 @@ async function saveDocument(response: Response, path: string): Promise<void> {
   try {
     if (!reader) throw new Error('The document response was empty');
     for (;;) {
+      signal?.throwIfAborted();
       const { done, value } = await reader.read();
       if (done) break;
+      signal?.throwIfAborted();
       length += value.length;
       if (length > DOCUMENT_BYTE_LIMIT)
         throw new Error(
