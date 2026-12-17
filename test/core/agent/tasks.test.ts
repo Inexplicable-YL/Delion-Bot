@@ -135,6 +135,18 @@ it('长输出通知包含头尾和完整日志路径，task_output 仍按 offset
   expect(await call('task_output', { taskId, offset: size })).toContain('(no output)');
 });
 
+it('pages through invalid UTF-8 without skipping the rest of the log', async () => {
+  const taskId = startBash(parent('parent'), 'binary output', async (_command, options) => {
+    options.onData(Buffer.alloc(60_000, 0x80));
+    options.onData(Buffer.from('end of log'));
+    return { status: 'completed', exitCode: 0 };
+  });
+  const first = await call('task_output', { taskId, wait: true });
+  expect(first).toContain('\uFFFD');
+  expect(first).not.toContain('end of log');
+  expect(await call('task_output', { taskId })).toContain('end of log');
+});
+
 it('keeps UTF-8 boundaries and only advances the cursor for continuation reads', async () => {
   const content = '\u6c49\u5b57'.repeat(20_000);
   const taskId = startBash(parent('parent'), 'emit hanzi', async (_command, options) => {
