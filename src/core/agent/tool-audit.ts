@@ -43,6 +43,9 @@ const knownErrors = new Set([
   'SANDBOX_ESCALATION_UNAVAILABLE',
   'BASH_TIMEOUT',
   'RUN_CODE_TIMEOUT',
+  'PTC_PROGRAM_FAILED',
+  'PTC_UNAWAITED_CALLS',
+  'PTC_WORKER_EXIT',
   'TOOL_TIMEOUT',
   'INVALID_INPUT',
   'NOT_CONFIGURED',
@@ -73,6 +76,39 @@ function errorCode(result: unknown, permission: Permission) {
 
 export function toolAudit(sessionId: string, database: () => Pick<SqlDatabase, 'prepare'>) {
   const active = new Map<string, Call>();
+  const record = (call: Call, duration_ms: number, error_code: string | null) => {
+    active.delete(call.tool_call_id);
+    if (error_code === 'SANDBOX_DENIED' || error_code === 'PERMISSION_CHANGED')
+      call.permission = 'denied';
+    events.publish({
+      type: 'tool_execution_end',
+      session_id: sessionId,
+      ...call,
+      duration_ms,
+      error_code,
+    });
+    try {
+      database()
+        .prepare(
+          `INSERT INTO tool_audit (session_id, trace_id, tool_call_id, parent_tool_call_id, tool_name, started_at, duration_ms, child_count, permission, error_code)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          sessionId,
+          call.trace_id,
+          call.tool_call_id,
+          call.parent_tool_call_id,
+          call.tool_name,
+          call.started_at,
+          duration_ms,
+          call.child_count,
+          call.permission,
+          error_code,
+        );
+    } catch {
+      console.error('Could not record tool audit event');
+    }
+  };
   return {
     execute<T>(id: string, run: () => T) {
       const call = active.get(id);
@@ -85,7 +121,12 @@ export function toolAudit(sessionId: string, database: () => Pick<SqlDatabase, '
       if (call) call.permission = 'blocked';
     },
     observe(event: AgentSessionEvent) {
-      if (event.type === 'agent_end') active.clear();
+      if (event.type === 'agent_end') {
+        const now = Date.now();
+        for (const call of active.values())
+          record(call, Math.max(0, now - call.started_at), 'TOOL_INTERRUPTED');
+        return;
+      }
       if (event.type === 'tool_execution_start') {
         const parent = event.parentToolCallId ? active.get(event.parentToolCallId) : undefined;
         if (parent) parent.child_count++;
@@ -103,39 +144,9 @@ export function toolAudit(sessionId: string, database: () => Pick<SqlDatabase, '
       } else if (event.type === 'tool_execution_end') {
         const call = active.get(event.toolCallId);
         if (!call) return;
-        active.delete(event.toolCallId);
         const duration_ms = event.durationMs ?? Math.max(0, Date.now() - call.started_at);
         const error_code = event.isError ? errorCode(event.result, call.permission) : null;
-        if (error_code === 'SANDBOX_DENIED' || error_code === 'PERMISSION_CHANGED')
-          call.permission = 'denied';
-        events.publish({
-          type: event.type,
-          session_id: sessionId,
-          ...call,
-          duration_ms,
-          error_code,
-        });
-        try {
-          database()
-            .prepare(
-              `INSERT INTO tool_audit (session_id, trace_id, tool_call_id, parent_tool_call_id, tool_name, started_at, duration_ms, child_count, permission, error_code)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            )
-            .run(
-              sessionId,
-              call.trace_id,
-              call.tool_call_id,
-              call.parent_tool_call_id,
-              call.tool_name,
-              call.started_at,
-              duration_ms,
-              call.child_count,
-              call.permission,
-              error_code,
-            );
-        } catch {
-          console.error('Could not record tool audit event');
-        }
+        record(call, duration_ms, error_code);
       }
     },
   };

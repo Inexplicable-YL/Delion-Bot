@@ -76,3 +76,44 @@ it('并发子调用独立记录审批结果，诊断按会话隔离且保留父�
     db.close();
   }
 });
+
+it('accounts for interrupted children once and exports only known failure categories', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = OFF');
+  installCoreSchema(db);
+  try {
+    const audit = toolAudit('session', () => db);
+    const root = { toolCallId: 'program-secret', toolName: 'run_code' };
+    const child = {
+      toolCallId: 'child-secret',
+      parentToolCallId: root.toolCallId,
+      toolName: 'task_output',
+    };
+    audit.observe({ ...root, type: 'tool_execution_start', args: { code: 'script-secret' } });
+    audit.observe({ ...child, type: 'tool_execution_start', args: { taskId: 'task-secret' } });
+    audit.execute(child.toolCallId, () => {});
+    audit.observe({
+      ...root,
+      type: 'tool_execution_end',
+      result: { details: { errorCode: 'PTC_UNAWAITED_CALLS' } },
+      isError: true,
+    });
+    audit.observe({ type: 'agent_end', messages: [], willRetry: false });
+    audit.observe({
+      ...child,
+      type: 'tool_execution_end',
+      result: { content: [{ type: 'text', text: 'late secret' }] },
+      isError: false,
+    });
+    const report = toolDiagnostics(db, 'session');
+    expect(report.calls).toHaveLength(2);
+    expect(report.metrics.run_code?.errors).toEqual({ PTC_UNAWAITED_CALLS: 1 });
+    expect(report.metrics.task_output?.errors).toEqual({ TOOL_INTERRUPTED: 1 });
+    expect(report.calls.find((call) => call.tool === 'task_output')?.parent_tool_call_id).toBe(
+      report.calls.find((call) => call.tool === 'run_code')?.tool_call_id,
+    );
+    expect(JSON.stringify(report)).not.toContain('secret');
+  } finally {
+    db.close();
+  }
+});
