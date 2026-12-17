@@ -17,6 +17,16 @@ const { code, script, names, unloaded, maxCalls, saved } = workerData as {
   saved: Map<string, { json: string; description: string }>;
 };
 
+class UnawaitedToolsError extends Error {
+  readonly pending: number[];
+  readonly unsent: { requestId: number; name: string }[];
+  constructor(pending: number[], unsent: { requestId: number; name: string }[]) {
+    super('Await every tool call before returning.');
+    this.pending = pending;
+    this.unsent = unsent;
+  }
+}
+
 async function run() {
   const quickjs = await newQuickJSWASMModuleFromVariant(variant);
   using vm = quickjs.newContext();
@@ -154,7 +164,11 @@ async function run() {
       const state = vm.getPromiseState(program);
       if (state.type !== 'pending') {
         using result = vm.unwrapResult(state);
-        if (pending.size) throw new Error('Await every tool call before returning');
+        if (pending.size)
+          throw new UnawaitedToolsError(
+            [...pending.keys()],
+            outgoing.map(({ requestId, name }) => ({ requestId, name })),
+          );
         return vm.getString(result);
       }
       if (!pending.size) throw new Error('Program stalled with an unresolved promise');
@@ -184,5 +198,8 @@ void run().then(
     port.postMessage({
       text: error instanceof Error ? error.message : String(error),
       isError: true,
+      ...(error instanceof UnawaitedToolsError && {
+        unawaited: { pending: error.pending, unsent: error.unsent },
+      }),
     }),
 );

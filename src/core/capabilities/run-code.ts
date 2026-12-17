@@ -30,7 +30,7 @@ const bindings = (tools: readonly { name: string }[]) =>
 
 const runCodePrompt = `## Programmatic tool calls
 - Call the tools in the latest run_code catalog only inside run_code, even for a single operation. Call visible controls directly. Never nest run_code.
-- Write an async JavaScript function body. Use await tools.NAME(args) with the listed JSON arguments. Omit args for tools with no required arguments. Object.keys(tools) lists the bindings currently available. Use Promise.all for independent reads, searches and web lookups (up to ${maxConcurrentToolCalls} at once). Other calls run alone in order. Await every call. Await dependent steps separately.
+- Write an async JavaScript function body. Use await tools.NAME(args) with the listed JSON arguments. Omit args for tools with no required arguments. Object.keys(tools) lists the bindings currently available. Use Promise.all for independent reads, searches and web lookups (up to ${maxConcurrentToolCalls} at once). Other calls run alone in order. Await every call. Await dependent steps separately. PTC_UNAWAITED_CALLS reports unsent and queued calls that did not run, and started calls whose effects must be checked before retrying.
 - Return only the evidence needed. Check pagination, search limits and command output_truncated. No Node APIs, network APIs or console. Inline programs cannot import modules.
 - To inspect an image, await tools.read({path}). Tool images attach automatically in call order, subject to the model's per-message and per-request limits and up to ${INLINE_IMAGE_MAX} per program. Only metadata is available to the script. Read only the images you need.
 - store(key, value, description?) saves JSON for later programs in this live session (64 keys, 2 MiB total). load(key) returns a copy or undefined. load() lists keys and descriptions. Only a successful program commits stored values. Permission changes and session reloads clear them.
@@ -148,7 +148,14 @@ export function runCodeCatalog(tools: ToolDefinition[]) {
 
 type SavedValues = Map<string, { json: string; description: string }>;
 type Request = { requestId: number; name: string; args: string };
-type WorkerMessage = { calls: Request[] } | { text: string; isError: boolean; saved?: SavedValues };
+type WorkerMessage =
+  | { calls: Request[] }
+  | {
+      text: string;
+      isError: boolean;
+      saved?: SavedValues;
+      unawaited?: { pending: number[]; unsent: { requestId: number; name: string }[] };
+    };
 
 export function createRunCodeTool(
   session: string,
@@ -261,6 +268,7 @@ export function createRunCodeTool(
       const active = new Set<Promise<void>>();
       let terminate = false;
       let exclusive = false;
+      const dispatched = new Map<number, string>();
       let admitted = 0;
       const calls: NestedToolCallRecord[] = [];
       const limits = context.model?.inputLimits?.images;
@@ -330,6 +338,7 @@ export function createRunCodeTool(
           );
         if (!args || typeof args !== 'object' || Array.isArray(args))
           return refuse('PTC_INVALID_ARGUMENTS', 'Expected a tool argument object.');
+        dispatched.set(requestId, name);
         const index = calls.length;
         const bytes = Buffer.byteLength(json);
         calls.push({
@@ -452,6 +461,28 @@ export function createRunCodeTool(
         }) as AsyncIterable<[WorkerMessage]>) {
           cancellation.throwIfAborted();
           if ('text' in message) {
+            if (message.unawaited) {
+              const { pending, unsent } = message.unawaited;
+              const queued = queue.map(({ requestId, name }) => ({ requestId, name }));
+              const started = pending.flatMap((requestId) => {
+                const name = dispatched.get(requestId);
+                return name ? [{ requestId, name }] : [];
+              });
+              const code = 'PTC_UNAWAITED_CALLS';
+              return finish(
+                JSON.stringify({
+                  code,
+                  message:
+                    message.text +
+                    ' Unsent and queued calls did not run. Check effects of started calls before retrying.',
+                  unsent,
+                  queued,
+                  started,
+                }),
+                true,
+                code,
+              );
+            }
             const output = await programOutput(message.text);
             cancellation.throwIfAborted();
             if (message.saved) saved = message.saved;

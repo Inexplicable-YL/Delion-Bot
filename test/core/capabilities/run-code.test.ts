@@ -612,3 +612,52 @@ it('passes continuation arguments through QuickJS and stops at the last retained
     { truncated: true, hasMore: true, next: { byteOffset: 17 } },
   ]);
 });
+
+it('reports unawaited calls before dispatch and does not commit program storage', async () => {
+  executeTool.mockReset();
+  const result = await run(
+    `store('partial',1); tools.write({path:'file',content:'private'}); return 'ok';`,
+  );
+  expect(result.isError).toBe(true);
+  expect(result.details).toMatchObject({ errorCode: 'PTC_UNAWAITED_CALLS' });
+  const [output] = result.content;
+  if (output?.type !== 'text') throw new Error('Missing result');
+  expect(JSON.parse(output.text)).toMatchObject({
+    unsent: [{ name: 'write', requestId: 1 }],
+    queued: [],
+    started: [],
+  });
+  expect(output.text).not.toContain('private');
+  expect(executeTool).not.toHaveBeenCalled();
+  expect((await run('return typeof load("partial")')).content).toEqual([
+    { type: 'text', text: 'undefined' },
+  ]);
+});
+
+it('separates an interrupted read from a queued write on early return', async () => {
+  let pending: AbortSignal | undefined;
+  executeTool.mockReset().mockImplementation((_name, { path }, { signal }) => {
+    if (path === 'slow') {
+      pending = signal;
+      return new Promise((_resolve, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true }),
+      );
+    }
+    return Promise.resolve({ toolCall: { id: 'done' }, isError: false, result: { content: [] } });
+  });
+  const result = await run(`
+    tools.read({path:'slow'});
+    const done=tools.read({path:'ready'});
+    tools.write({path:'late',content:'later'});
+    await done;
+  `);
+  const [output] = result.content;
+  if (output?.type !== 'text') throw new Error('Missing result');
+  expect(JSON.parse(output.text)).toMatchObject({
+    unsent: [],
+    queued: [{ requestId: 3, name: 'write' }],
+    started: [{ requestId: 1, name: 'read' }],
+  });
+  expect(pending?.aborted).toBe(true);
+  expect(executeTool).toHaveBeenCalledTimes(2);
+});
