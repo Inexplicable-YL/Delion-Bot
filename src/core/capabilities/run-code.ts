@@ -332,12 +332,12 @@ export function createRunCodeTool(
         const blocks = result.content.filter((block) => block.type === 'image');
         let structured = result.structuredContent;
         const first = blocks[0];
-        if (!isError && first) {
+        if (first) {
           const note = name === 'read' ? text.split('\n').slice(1).join('\n') : undefined;
           for (const image of blocks) images.push({ index, image, note });
           images.sort((a, b) => a.index - b.index);
           omitted += images.splice(maxImages).length;
-          if (name === 'read' || (!text && structured === undefined))
+          if (!isError && (name === 'read' || (!text && structured === undefined)))
             structured = { type: first.type, mimeType: first.mimeType, note: text };
         }
         const value = !isError && structured !== undefined ? JSON.stringify(structured) : text;

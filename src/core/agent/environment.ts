@@ -514,6 +514,13 @@ function webFetchTool(mode: ExecutionMode, session: string): TimedToolDefinition
   };
 }
 
+function mcpImageBlocks(images: readonly { dataUrl: string }[] = []) {
+  return images.flatMap(({ dataUrl }) => {
+    const match = /^data:([^;]+);base64,(.*)$/s.exec(dataUrl);
+    return match ? [{ type: 'image' as const, mimeType: match[1]!, data: match[2]! }] : [];
+  });
+}
+
 async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefinition[]> {
   const unverifiedGate = permissionGates.connector(mode, false);
   const managedOnly = unverifiedGate === 'deny';
@@ -532,28 +539,31 @@ async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefin
         const result = verifiedRead
           ? await execute(params, signal, true)
           : await execute(params, signal);
-        if (!result.ok)
+        if (!result.ok) {
+          const payload = result.result;
+          const body = [
+            result.error.message,
+            payload?.structured !== undefined ? JSON.stringify(payload.structured) : '',
+          ]
+            .filter(Boolean)
+            .join('\n');
           return {
-            content: [{ type: 'text', text: result.error.message }],
+            content: [{ type: 'text' as const, text: body }, ...mcpImageBlocks(payload?.images)],
             details: { errorCode: result.error.code },
+            ...(payload?.structured !== undefined && {
+              structuredContent: payload.structured as JsonValue,
+            }),
             isError: true,
           };
+        }
         const { text, images = [], structured } = result.result;
         const output = createProgramOutput(session, signal ?? new AbortController().signal);
-        const body = [text, structured ? JSON.stringify(structured) : '']
+        const body = [text, structured !== undefined ? JSON.stringify(structured) : '']
           .filter(Boolean)
           .join('\n');
         return {
-          content: [
-            { type: 'text' as const, text: await output(body) },
-            ...images.flatMap(({ dataUrl }) => {
-              const match = /^data:([^;]+);base64,(.*)$/s.exec(dataUrl);
-              return match
-                ? [{ type: 'image' as const, mimeType: match[1]!, data: match[2]! }]
-                : [];
-            }),
-          ],
-          ...(structured && { structuredContent: structured as JsonValue }),
+          content: [{ type: 'text' as const, text: await output(body) }, ...mcpImageBlocks(images)],
+          ...(structured !== undefined && { structuredContent: structured as JsonValue }),
           details: { source: result.source, links: result.links },
         };
       },

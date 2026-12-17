@@ -364,6 +364,23 @@ it('preserves the timeout code of a nested tool for the program', async () => {
   expect(result.content).toEqual([{ type: 'text', text: 'TOOL_TIMEOUT' }]);
 });
 
+it('keeps structured failure data and images from a nested connector result', async () => {
+  const image = { type: 'image' as const, mimeType: 'image/png', data: 'aW1hZ2U=' };
+  executeTool.mockReset().mockResolvedValue({
+    toolCall: { id: 'connector/1' },
+    isError: true,
+    result: {
+      content: [{ type: 'text', text: 'off\nfalse' }, image],
+      structuredContent: false,
+      details: { errorCode: 'UPSTREAM_ERROR' },
+    },
+  });
+  const result = await run(
+    'const failed = await tools.mcp_demo({}); return [failed.isError, failed.data, failed.error.code]',
+  );
+  expect(result.content).toEqual([{ type: 'text', text: '[true,false,"UPSTREAM_ERROR"]' }, image]);
+});
+
 it('fills released parallel slots without letting later reads overtake a waiting write', async () => {
   const first = Promise.withResolvers<void>();
   const events: string[] = [];

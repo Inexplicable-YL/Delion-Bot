@@ -83,3 +83,47 @@ it('连接器返回超长文本时只给出预览并保存完整输出', async (
   expect(saved.length).toBeGreaterThan(70_000);
   expect(saved.toString('utf8').startsWith('echo:')).toBe(true);
 }, 30_000);
+
+it('keeps defined falsy connector data and failure details in model tool results', async () => {
+  if (!(await listMcpServers()).length) await addMcpServer(echoConfig);
+  const id = (await newSession(null)).sessionId!;
+  setSessionPtc(id, false);
+  const start = server.requests.length;
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'echo-off',
+        name: 'mcp_echo_srv_echo',
+        arguments: JSON.stringify({ message: 'false-structured' }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue(reply('完成'));
+
+  const chat = await askSession(id, askInput('回显关闭状态'));
+
+  expect(chat.messages.at(-1)?.content).toBe('完成');
+  expect(JSON.stringify(server.requests[start + 1]?.body)).toContain('off\\nfalse');
+
+  const failureStart = server.requests.length;
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'connector-fail',
+        name: 'mcp_echo_srv_fail',
+        arguments: '{}',
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue(reply('处理失败'));
+  await askSession(id, askInput('调用失败工具'));
+  const failureBody = JSON.stringify(server.requests[failureStart + 1]?.body);
+  expect(failureBody).toContain('RATE_LIMITED');
+  expect(failureBody).toContain('[Image omitted due to model request limits]');
+}, 30_000);

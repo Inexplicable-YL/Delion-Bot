@@ -77,16 +77,33 @@ function handle(message: JsonRpcRequest) {
       write({
         jsonrpc: '2.0',
         id: message.id,
-        result: {
-          content: [{ type: 'text', text: `echo:${String(args.message ?? '')}` }],
-          structuredContent: { echoed: true },
-        },
+        result:
+          args.message === 'false-structured'
+            ? {
+                content: [{ type: 'text', text: 'off' }],
+                structuredContent: false,
+              }
+            : {
+                content: [{ type: 'text', text: `echo:${String(args.message ?? '')}` }],
+                structuredContent: { echoed: true },
+              },
       });
     } else if (name === 'fail') {
       write({
         jsonrpc: '2.0',
         id: message.id,
-        result: { content: [{ type: 'text', text: '服务器内部失败' }], isError: true },
+        result: {
+          content: [
+            { type: 'text', text: '服务器内部失败' },
+            {
+              type: 'image',
+              mimeType: 'image/png',
+              data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQi1oAAAGyARnBUHQ0AAAAAElFTkSuQmCC',
+            },
+          ],
+          structuredContent: { code: 'RATE_LIMITED', retryAfter: 30 },
+          isError: true,
+        },
       });
     } else if (name === 'die') {
       write({

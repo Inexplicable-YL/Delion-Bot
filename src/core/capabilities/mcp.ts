@@ -454,7 +454,7 @@ function toolResultPayload(sdk: McpSdk, result: CallToolResult) {
   return {
     text,
     ...(images.length ? { images } : {}),
-    ...(result.structuredContent ? { structured: result.structuredContent } : {}),
+    ...(result.structuredContent !== undefined && { structured: result.structuredContent }),
   };
 }
 
@@ -471,7 +471,11 @@ export async function executeMcpTool(
       source: { name: string; domain?: string };
       links: { title: string; url: string }[];
     }
-  | { ok: false; error: { code: string; message: string } }
+  | {
+      ok: false;
+      error: { code: string; message: string };
+      result?: ReturnType<typeof toolResultPayload>;
+    }
 > {
   let managedIds: Set<string>;
   try {
@@ -556,6 +560,7 @@ export async function executeMcpTool(
           code: 'UPSTREAM_ERROR',
           message: payload.text || `MCP tool ${name} failed`,
         },
+        result: payload,
       };
     }
     const { config } = entry;

@@ -90,9 +90,20 @@ describe('MCP 连接与工具发现', () => {
       ok: true,
       result: { text: 'echo:你好', structured: { echoed: true } },
     });
-    await expect(executeMcpTool('mcp_echo_srv_fail', {})).resolves.toMatchObject({
+    await expect(
+      executeMcpTool('mcp_echo_srv_echo', { message: 'false-structured' }),
+    ).resolves.toMatchObject({ ok: true, result: { text: 'off', structured: false } });
+    const failed = await executeMcpTool('mcp_echo_srv_fail', {});
+    expect(failed).toMatchObject({
       ok: false,
       error: { code: 'UPSTREAM_ERROR', message: '服务器内部失败' },
+      result: {
+        text: '服务器内部失败',
+        structured: { code: 'RATE_LIMITED', retryAfter: 30 },
+        images: [
+          expect.objectContaining({ dataUrl: expect.stringMatching(/^data:image\/png;base64,/) }),
+        ],
+      },
     });
   }, 20000);
 
