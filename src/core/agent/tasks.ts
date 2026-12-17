@@ -905,7 +905,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
           },
         },
         required: ['taskId'],
-      } as unknown as ToolDefinition['parameters'],
+      } as ToolDefinition['parameters'],
       async execute(
         _id,
         params: {

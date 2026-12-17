@@ -1,16 +1,24 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { goalTools, saveGoal } from '../../../../src/core/agent/session/goal';
-import { live, type Live } from '../../../../src/core/agent/session/live';
+import { live, type Live, type Run } from '../../../../src/core/agent/session/live';
 
 afterEach(() => vi.useRealTimers());
+
+function goalEntry(steering: string[] = []): Live {
+  const session: Pick<Live['session'], 'getSteeringMessages'> & {
+    sessionManager: Pick<Live['session']['sessionManager'], 'appendCustomEntry'>;
+  } = {
+    getSteeringMessages: () => steering,
+    sessionManager: { appendCustomEntry: vi.fn() },
+  };
+  return { session } as Live;
+}
 
 it('clears a pending goal auto-answer timer when the objective is edited', () => {
   vi.useFakeTimers();
   const fired = vi.fn();
-  const entry: Live = {
-    goal: { objective: '检查 A', status: 'active', rounds: 1, maxRounds: 5 },
-    session: { getSteeringMessages: () => [], sessionManager: { appendCustomEntry: vi.fn() } },
-  } as never;
+  const entry = goalEntry();
+  entry.goal = { objective: '检查 A', status: 'active', rounds: 1, maxRounds: 5 };
   entry.questionTimer = setTimeout(fired, 60_000) as never;
 
   saveGoal(entry, { objective: '检查 B', status: 'active', rounds: 1, maxRounds: 5 });
@@ -23,10 +31,9 @@ it('counts one observation per round and resets a blocker after a gap, new condi
   onTestFinished,
 }) => {
   const id = 'goal-audit';
-  const entry = {
-    session: { getSteeringMessages: () => [], sessionManager: { appendCustomEntry: vi.fn() } },
-    run: { notices: [] },
-  } as unknown as Live;
+  const entry = goalEntry();
+  const run: Pick<Run, 'notices'> = { notices: [] };
+  entry.run = run as Run;
   live.set(id, entry);
   onTestFinished(() => {
     live.delete(id);
@@ -68,13 +75,10 @@ it('keeps a goal active until queued inputs and new task results have been revie
   };
   const entry = {
     goal,
-    session: {
-      getSteeringMessages: () => steering,
-      sessionManager: { appendCustomEntry: vi.fn() },
-    },
+    ...goalEntry(steering),
     goalTasks: new Set(['build', 'preview']),
     run: { goalAtRequest: goal, notices },
-  } as unknown as Live;
+  } as Live;
   live.set(id, entry);
   onTestFinished(() => {
     live.delete(id);

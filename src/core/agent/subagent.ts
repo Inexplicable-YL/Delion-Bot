@@ -98,7 +98,7 @@ export function taskTool(
         },
       },
       required: ['description', 'prompt'],
-    } as unknown as ToolDefinition['parameters'],
+    } as ToolDefinition['parameters'],
     async execute(
       _id,
       params: {
