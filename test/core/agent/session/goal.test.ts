@@ -9,7 +9,7 @@ it('clears a pending goal auto-answer timer when the objective is edited', () =>
   const fired = vi.fn();
   const entry: Live = {
     goal: { objective: '检查 A', status: 'active', rounds: 1, maxRounds: 5 },
-    session: { sessionManager: { appendCustomEntry: vi.fn() } },
+    session: { getSteeringMessages: () => [], sessionManager: { appendCustomEntry: vi.fn() } },
   } as never;
   entry.questionTimer = setTimeout(fired, 60_000) as never;
 
@@ -24,8 +24,8 @@ it('counts one observation per round and resets a blocker after a gap, new condi
 }) => {
   const id = 'goal-audit';
   const entry = {
-    session: { sessionManager: { appendCustomEntry: vi.fn() } },
-    run: {},
+    session: { getSteeringMessages: () => [], sessionManager: { appendCustomEntry: vi.fn() } },
+    run: { notices: [] },
   } as unknown as Live;
   live.set(id, entry);
   onTestFinished(() => {
@@ -52,4 +52,52 @@ it('counts one observation per round and resets a blocker after a gap, new condi
   await expect(check(11, 'missing', 'blocked', 'edited')).rejects.toThrow();
   await check(12, 'missing', 'blocked', 'edited');
   expect(entry.goal).toMatchObject({ status: 'blocked', reason: 'checked at 12' });
+});
+
+it('keeps a goal active until queued inputs and new task results have been reviewed', async ({
+  onTestFinished,
+}) => {
+  const id = 'goal-settlement';
+  const steering = ['added requirement'];
+  const notices = [{ collected: false }];
+  const goal = {
+    objective: 'publish local preview',
+    status: 'active' as const,
+    rounds: 1,
+    maxRounds: 8,
+  };
+  const entry = {
+    goal,
+    session: {
+      getSteeringMessages: () => steering,
+      sessionManager: { appendCustomEntry: vi.fn() },
+    },
+    goalTasks: new Set(['build', 'preview']),
+    run: { goalAtRequest: goal, notices },
+  } as unknown as Live;
+  live.set(id, entry);
+  onTestFinished(() => {
+    live.delete(id);
+  });
+  const tool = goalTools(id).find((tool) => tool.name === 'update_goal')!;
+  const finish = () =>
+    tool.execute(
+      'settle',
+      {
+        status: 'complete',
+        ongoingTasks: [{ taskId: 'preview', reason: 'The user requested a running preview.' }],
+      },
+      undefined,
+      undefined,
+      undefined as never,
+    );
+  await expect(finish()).rejects.toThrow(/user message/);
+  steering.length = 0;
+  await expect(finish()).rejects.toThrow(/task result/);
+  notices.length = 0;
+  await expect(finish()).rejects.toThrow(/build/);
+  expect(entry.goal?.status).toBe('active');
+  entry.goalTasks!.delete('build');
+  await finish();
+  expect(entry.goal?.status).toBe('complete');
 });

@@ -32,6 +32,7 @@ Fidelity:
 - Treat alignment as movement toward the requested end state. An edit is aligned only if it makes the requested final state more true; useful-looking behavior that preserves a different end state is misaligned.
 
 Completion audit:
+- Review new user messages and pending task results before settlement. Wait for background work started for this objective. If the requested outcome itself includes a running service, list its taskId and the concrete reason to keep it running in ongoingTasks when marking complete.
 Before deciding that the goal is achieved, treat completion as unproven and verify it against the actual current state:
 - Derive concrete requirements from the objective and any referenced files, plans, specifications, issues, or user instructions.
 - Preserve the original scope; do not redefine success around the work that already exists.

@@ -18,6 +18,8 @@ export function restoredGoal(manager: Pick<SessionManager, 'getBranch'>): Sessio
 export function saveGoal(entry: Live, goal: SessionGoal | undefined) {
   entry.session.sessionManager.appendCustomEntry(GOAL, goal ?? null);
   const objectiveChanged = goal?.objective !== entry.goal?.objective;
+  if (!goal || goal.status === 'complete') delete entry.goalTasks;
+  else if (goal.status === 'active') entry.goalTasks ??= new Set();
   if (
     goal?.status !== 'active' ||
     entry.goal?.status !== 'active' ||
@@ -102,6 +104,19 @@ export function goalTools(id: string): ToolDefinition[] {
         type: 'object',
         properties: {
           status: { type: 'string', enum: ['active', 'complete', 'blocked', 'paused'] },
+          ongoingTasks: {
+            type: 'array',
+            description:
+              'For completion only: identify any goal tasks that are meant to remain running and why. Wait for all other results.',
+            items: {
+              type: 'object',
+              properties: {
+                taskId: { type: 'string', minLength: 1 },
+                reason: { type: 'string', minLength: 1, maxLength: 512 },
+              },
+              required: ['taskId', 'reason'],
+            },
+          },
           blockerKey: {
             type: 'string',
             minLength: 1,
@@ -123,10 +138,12 @@ export function goalTools(id: string): ToolDefinition[] {
           status,
           reason,
           blockerKey,
+          ongoingTasks = [],
         }: {
           status: 'active' | 'complete' | 'blocked' | 'paused';
           reason?: string;
           blockerKey?: string;
+          ongoingTasks?: { taskId: string; reason: string }[];
         },
       ) {
         const entry = live.get(id);
@@ -135,6 +152,26 @@ export function goalTools(id: string): ToolDefinition[] {
           throw new Error(
             'The goal changed during this response. Check the updated objective before reporting its status.',
           );
+        if (status !== 'paused') {
+          if (entry.session.getSteeringMessages().length)
+            throw new Error(
+              'A new user message is waiting. Read it and reassess the goal before updating its status.',
+            );
+          if (entry.run.notices.some((notice) => !notice.collected))
+            throw new Error('A task result is waiting. Check it before updating the goal.');
+        }
+        if (status === 'complete' || status === 'blocked') {
+          const pending = [...(entry.goalTasks ?? [])].filter(
+            (taskId) =>
+              status !== 'complete' ||
+              !ongoingTasks.some((task) => task.taskId === taskId && task.reason.trim()),
+          );
+          if (pending.length)
+            throw new Error(
+              'Goal work is still running. Collect these results before settlement: ' +
+                pending.join(', '),
+            );
+        }
         if (status === 'active' || status === 'blocked') {
           const key = blockerKey?.trim().normalize('NFKC').toLowerCase();
           if (!key || !reason?.trim())

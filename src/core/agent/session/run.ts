@@ -167,8 +167,15 @@ async function openLive(id: string): Promise<Live> {
     },
     publish: () => publish(id),
     deliver: (notice, wake) => deliverTaskNotice(id, notice, wake),
-    recordStart: (task) => recordTaskStart(id, task),
-    recordCompletion: (task) => recordTaskCompletion(id, task),
+    recordStart(task) {
+      recordTaskStart(id, task);
+      const current = live.get(id);
+      if (current?.goal?.status === 'active') current.goalTasks?.add(task.id);
+    },
+    recordCompletion(task) {
+      live.get(id)?.goalTasks?.delete(task.id);
+      recordTaskCompletion(id, task);
+    },
     recordProcess: (taskId, processId, processStart) =>
       recordTaskProcess(id, taskId, processId, processStart),
     recordState: (taskId, state) => updateTaskState(id, taskId, state),
