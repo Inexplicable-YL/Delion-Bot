@@ -24,6 +24,7 @@ type Operation = {
   command?: CommandFacts;
   outputRef?: string;
   programRef?: string;
+  callOffset?: number;
 };
 
 export type GoalIssueCursor = { reviewRef: string; before: number; tasksBefore: number };
@@ -166,7 +167,7 @@ function collectOperations(branch: readonly SessionEntry[], start: number, end: 
       if (facts?.command) operation.command = facts.command;
       if (facts?.task) observeTask(facts.task);
       const nested = message.toolName === 'run_code' ? programFacts(message.details) : undefined;
-      for (const call of message.nestedCalls?.calls ?? []) {
+      for (const [callOffset, call] of (message.nestedCalls?.calls ?? []).entries()) {
         const observation = nested?.[call.id];
         if (
           (call.name === 'task_output' || call.name === 'task_list' || call.name === 'task') &&
@@ -178,7 +179,7 @@ function collectOperations(branch: readonly SessionEntry[], start: number, end: 
           name: call.name,
           outcome: call.status,
           nested: true,
-          ...(operation.outputRef && { programRef: operation.outputRef }),
+          ...(operation.outputRef && { programRef: operation.outputRef, callOffset }),
           ...(call.name === 'command' && observation?.command && { command: observation.command }),
           ...(fileTools.has(call.name) && typeof path === 'string' && { path: excerpt(path, 256) }),
         });

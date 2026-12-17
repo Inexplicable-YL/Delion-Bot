@@ -165,7 +165,15 @@ it('keeps a large plain connector result intact for a run_code child', async () 
   const program = index.items?.[0];
   if (!program) throw Error('Missing program result');
   expect(program.artifactCount).toBe(1);
-  const page = recallOutput(branch, { ref: program.ref, artifactOffset: 0 });
+  const actions = recallOutput(branch, { ref: program.ref, callOffset: 0 });
+  if (!('calls' in actions)) throw Error('Missing program calls');
+  expect(actions.calls).toMatchObject([
+    { tool: 'mcp_echo_srv_echo', status: 'ok', artifactOffset: 0 },
+  ]);
+  const page = recallOutput(branch, {
+    ref: program.ref,
+    artifactOffset: actions.calls[0]!.artifactOffset,
+  });
   const file = 'artifacts' in page ? page.artifacts?.[0] : undefined;
   if (!file) throw Error('Missing saved file');
   expect(file).toMatchObject({ kind: 'display', tool: 'mcp_echo_srv_echo' });

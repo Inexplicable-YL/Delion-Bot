@@ -115,7 +115,7 @@ export function activityCheckpoint(messages: readonly AgentMessage[]) {
         record(name + ' ' + JSON.stringify(excerpt(text, 400)));
       }
       const nested = name === 'run_code' ? programFacts(message.details) : undefined;
-      for (const call of message.nestedCalls?.calls ?? []) {
+      for (const [callOffset, call] of (message.nestedCalls?.calls ?? []).entries()) {
         const path = call.arguments?.path;
         if (call.status === 'ok' && fileTools.has(call.name) && typeof path === 'string')
           file(call.name, path);
@@ -127,7 +127,7 @@ export function activityCheckpoint(messages: readonly AgentMessage[]) {
               excerpt(call.name, 100),
               call.status,
               outcome,
-              programRef && 'program ref=' + programRef,
+              programRef && 'program ref=' + programRef + ' callOffset=' + callOffset,
             ]
               .filter(Boolean)
               .join(' '),

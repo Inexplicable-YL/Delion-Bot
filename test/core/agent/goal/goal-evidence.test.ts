@@ -65,6 +65,7 @@ it('isolates the active goal and distinguishes nested effects from a failed pare
   expect(evidence.counts).toEqual({ ok: 1, error: 2, unfinished: 1 });
   expect(evidence.recent).toContainEqual({
     programRef: expect.any(String),
+    callOffset: 0,
     name: 'write',
     nested: true,
     path: 'saved.md',
@@ -141,7 +142,13 @@ it('separates successful reads from the terminal status and de-duplicates task p
   const audit = goalEvidence(branch, goal);
   expect(audit.counts).toEqual({ ok: 3, error: 1, unfinished: 0 });
   expect(audit.observedTasks).toMatchObject({ total: 1, failedOrStopped: 1, recentIssues: [task] });
-  expect(audit.recentIssues).toMatchObject([{ name: 'command', command: { exitCode: 3 } }]);
+  expect(audit.recentIssues).toMatchObject([
+    { name: 'command', command: { exitCode: 3 }, callOffset: 1 },
+  ]);
+  const issue = audit.recentIssues![0]!;
+  expect(
+    recallOutput(branch, { ref: issue.programRef, callOffset: issue.callOffset }),
+  ).toMatchObject({ calls: [{ callId: 'check', tool: 'command', command: { exitCode: 3 } }] });
   expect(JSON.stringify(audit)).not.toContain('private');
 });
 
