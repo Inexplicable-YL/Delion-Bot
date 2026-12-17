@@ -1,3 +1,4 @@
+import type { SubagentProgressView } from './subagent-progress';
 import type { TaskStatus } from '../protocol/agent';
 import type { readLog } from './task-log';
 
@@ -5,6 +6,7 @@ type OutputPage = ReturnType<typeof readLog>;
 
 interface TaskOutput {
   taskId: string;
+  progress?: SubagentProgressView;
   status: TaskStatus | 'stopping';
   statusText: string;
   kind: 'bash' | 'subagent';
@@ -30,6 +32,7 @@ export function taskOutputResult(task: TaskOutput, format: 'json' | 'text' = 'te
   if (format === 'json') {
     const result = {
       taskId: task.taskId,
+      ...(task.progress && { progress: task.progress }),
       status: task.status,
       kind: task.kind,
       startedAt: task.startedAt,
@@ -70,6 +73,13 @@ export function taskOutputResult(task: TaskOutput, format: 'json' | 'text' = 'te
     'notified: ' + task.notified,
     'collected: ' + task.collected,
   ];
+  if (task.progress) {
+    const { completed, failed, active, interrupted } = task.progress;
+    lines.push(
+      `Tools: ${completed} completed, ${failed} failed, ${interrupted} interrupted, ${active.length} active.`,
+    );
+    if (active.length) lines.push('Active tools: ' + active.join(', '));
+  }
   if (output) {
     lines.push(
       'full_output_path: ' + log,

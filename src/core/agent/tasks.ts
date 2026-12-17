@@ -1,3 +1,4 @@
+import type { SubagentProgress } from './subagent-progress';
 import { taskOutputResult } from './task-output';
 import { StringDecoder } from 'node:string_decoder';
 import { readLog, taskPageBytes } from './task-log';
@@ -131,6 +132,7 @@ interface BackgroundTask {
   settled: Promise<void>;
   log?: string;
   tail: string;
+  progress?: SubagentProgress;
   attached?: boolean;
   waiters?: Set<() => void>;
   started?: boolean;
@@ -256,6 +258,7 @@ export function trackTask(
         error: error instanceof Error ? error.message : String(error),
       }))
       .then((outcome) => {
+        entry.progress?.finish();
         if (entry.stoppedBy === 'user')
           outcome = {
             ...outcome,
@@ -1004,6 +1007,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
             log: task.log,
             outputTruncated: task.outputTruncated,
             reply: task.outcome?.reply,
+            progress: task.progress?.snapshot(),
           },
           params.format,
         );

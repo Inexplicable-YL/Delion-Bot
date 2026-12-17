@@ -1,3 +1,4 @@
+import { SubagentProgress } from './subagent-progress';
 import type { AgentSessionEvent, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
 import type { BackgroundTaskView, TaskStatus, SubagentDetails } from '../protocol/agent';
@@ -58,14 +59,6 @@ export function stopForegroundSubagent(parentId: string, taskId: string): boolea
   if (entry?.parentId !== parentId || !entry.foreground) return false;
   entry.foreground.abort.abort();
   return true;
-}
-
-function targetOf(args: unknown): string {
-  const input = (args ?? {}) as Record<string, unknown>;
-  const target = ['command', 'path', 'pattern', 'query', 'url']
-    .map((key) => input[key])
-    .find((item): item is string => typeof item === 'string');
-  return target?.split('\n')[0] ?? '';
 }
 
 const DESCRIPTION = `Delegate an independent task to a subagent and return its final reply. Use a subagent for self-contained work that would otherwise fill your context, or for independent parts that can run in parallel. Do not delegate work you can finish in a few tool calls, and do not repeat work already given to a subagent.
@@ -154,6 +147,7 @@ export function taskTool(
       const taskId = params.taskId ?? insertSubagentSession(parent.id, params.description, cwd);
       if (params.taskId) forgetFinishedTask(taskId);
       const abort = new AbortController();
+      const progress = new SubagentProgress();
       if (params.background) {
         running.set(taskId, { parentId: parent.id });
         trackTask(
@@ -163,10 +157,17 @@ export function taskTool(
             kind: 'subagent',
             label: params.description,
             stop: () => abort.abort(),
+            progress,
           },
-          runSubagent(taskId, params.prompt, abort.signal, () => {}, restrictions).finally(() =>
-            running.delete(taskId),
-          ),
+          runSubagent(
+            taskId,
+            params.prompt,
+            abort.signal,
+            (event) => {
+              progress.observe(event);
+            },
+            restrictions,
+          ).finally(() => running.delete(taskId)),
         );
         return {
           content: [
@@ -210,15 +211,12 @@ export function taskTool(
             params.prompt,
             cancellation,
             (event) => {
-              if ('parentToolCallId' in event && event.parentToolCallId) return;
-              if (event.type === 'tool_execution_start') {
-                details.steps += 1;
-                details.tool = { name: event.toolName, target: targetOf(event.args) };
-                update();
-              } else if (event.type === 'tool_execution_end') {
-                delete details.tool;
-                update();
-              }
+              if (!progress.observe(event)) return;
+              details.steps = progress.steps;
+              const current = progress.current;
+              if (current) details.tool = current;
+              else delete details.tool;
+              update();
             },
             restrictions,
           );
