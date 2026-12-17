@@ -1,3 +1,4 @@
+import { invalidateSessions } from '../../../src/core/agent/session/run';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -117,6 +118,41 @@ afterAll(async () => {
   await shutdownSessions(1000);
   await stopMockModel({ server, db: state.db }, root);
 });
+
+it('keeps an explicitly read-only delegation restricted across follow-ups from a writable parent', async () => {
+  fakeWrite.execute.mockClear();
+  const parent = (await newSession(null)).sessionId!;
+  const delegate = async (readOnly: boolean, taskId?: string) => {
+    const args = { description: 'Inspect', prompt: 'Review the files', readOnly, taskId };
+    server.enqueue(taskCalls(args));
+    server.enqueue({
+      kind: 'sse',
+      frames: [
+        mockFrames.toolCallDelta({
+          index: 0,
+          id: taskId ? 'resumed-write' : 'initial-write',
+          name: 'fake_write',
+          arguments: '{}',
+        }),
+        mockFrames.finishFrame('tool_calls'),
+      ],
+    });
+    server.enqueue(reply('inspection done'));
+    server.enqueue(reply('reported'));
+    await askSession(parent, input(taskId ? 'follow up' : 'inspect'));
+  };
+  await delegate(true);
+  const [child] = children(parent);
+  expect(child).toBeDefined();
+  invalidateSessions();
+  await delegate(false, child);
+  const attempts = openSession(child!)
+    .messages.flatMap((message) => message.toolResults ?? [])
+    .filter((result) => result.name === 'fake_write');
+  expect(attempts).toHaveLength(2);
+  expect(attempts.every((result) => result.output?.isError)).toBe(true);
+  expect(fakeWrite.execute).not.toHaveBeenCalled();
+}, 30000);
 
 it('子 Agent 历史为空、没有 task 工具，只把最终回复交回父会话；续接时保留它自己的对话', async () => {
   const parent = (await newSession(null)).sessionId!;

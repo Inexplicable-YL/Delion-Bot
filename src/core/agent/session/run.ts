@@ -565,12 +565,14 @@ function runEvent(
   });
 }
 
+const SUBAGENT_READ_ONLY = 'delion-subagent-read-only';
+
 export async function runSubagent(
   id: string,
   prompt: string,
   signal: AbortSignal | undefined,
   onEvent: (event: AgentSessionEvent) => void,
-  options?: { readOnly?: boolean },
+  options?: { readOnly?: boolean; restrictToReads?: boolean },
 ): Promise<SubagentResult> {
   const entry = await ensureLive(id);
   if (entry.run || entry.session.isCompacting)
@@ -585,10 +587,18 @@ export async function runSubagent(
   const stop = () => cancelRun(id);
   signal?.addEventListener('abort', stop, { once: true });
   const previousReadOnly = entry.readOnly;
-  entry.readOnly = options?.readOnly === true;
   try {
+    const manager = entry.session.sessionManager;
+    const locked = manager
+      .getBranch()
+      .some((record) => record.type === 'custom' && record.customType === SUBAGENT_READ_ONLY);
+    if (options?.restrictToReads && !locked) manager.appendCustomEntry(SUBAGENT_READ_ONLY, true);
+    entry.readOnly = locked || options?.readOnly === true || options?.restrictToReads === true;
+    const instruction = entry.readOnly
+      ? 'This delegation is read-only. Inspect and report findings without changing files or external state.\n\n'
+      : '';
     const status = await runTurn(id, entry, turnId, [], () =>
-      entry.session.prompt(`${encodeMeta({ turnId, body: prompt })}${prompt}`),
+      entry.session.prompt(`${encodeMeta({ turnId, body: prompt })}${instruction}${prompt}`),
     );
     if (last?.role !== 'assistant') return { status, reply: null };
     const reply = last.content

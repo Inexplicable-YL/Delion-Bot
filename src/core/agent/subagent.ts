@@ -39,7 +39,7 @@ export type RunSubagent = (
   prompt: string,
   signal: AbortSignal | undefined,
   onEvent: (event: AgentSessionEvent) => void,
-  options?: { readOnly?: boolean },
+  options?: { readOnly?: boolean; restrictToReads?: boolean },
 ) => Promise<SubagentResult>;
 
 const running = new Map<
@@ -70,6 +70,7 @@ function targetOf(args: unknown): string {
 
 const DESCRIPTION = `Delegate an independent task to a subagent and return its final reply. Use a subagent for self-contained work that would otherwise fill your context, or for independent parts that can run in parallel. Do not delegate work you can finish in a few tool calls, and do not repeat work already given to a subagent.
 The subagent shares your working directory and tools, except that it cannot delegate. It cannot see your conversation history. Give it the background, goal, expected result, and files it may edit. Assign distinct files to parallel subagents to avoid overwriting their changes.
+Set readOnly to true for research and review. This locks the subagent to read-only tools on this and later calls with the same taskId. Create a different task for edits.
 Multiple task calls in one reply run in parallel. Reuse the returned taskId to follow up with the same subagent and retain its conversation history.
 Set background to true to return taskId immediately. Completion delivers the final reply automatically, so do not poll; continue other work and use task_output only when you need the current progress, or task_stop to stop it.
 The subagent's final report is not shown to the user: relay what matters. Never fabricate or predict a pending subagent's results; the notification is never something you write yourself. If the user asks before it arrives, say it is still running.`;
@@ -92,6 +93,11 @@ export function taskTool(
         description: { type: 'string', description: 'Short task name shown to the user.' },
         prompt: { type: 'string', description: 'Complete instructions for the subagent.' },
         taskId: { type: 'string', description: 'Resume this subagent. Omit to create a new one.' },
+        readOnly: {
+          type: 'boolean',
+          description:
+            'Limit this subagent to read-only work, including later resumes. Cannot relax parent restrictions.',
+        },
         background: {
           type: 'boolean',
           description: 'Set to true to return immediately and run in the background.',
@@ -101,7 +107,13 @@ export function taskTool(
     } as unknown as ToolDefinition['parameters'],
     async execute(
       _id,
-      params: { description: string; prompt: string; taskId?: string; background?: boolean },
+      params: {
+        description: string;
+        prompt: string;
+        taskId?: string;
+        background?: boolean;
+        readOnly?: boolean;
+      },
       signal,
       onUpdate,
     ) {
@@ -135,7 +147,10 @@ export function taskTool(
             'This subagent is still running. Wait for it to finish before continuing.',
           );
       }
-      const readOnly = parent.readOnly === true;
+      const restrictions = {
+        readOnly: parent.readOnly === true || params.readOnly === true,
+        restrictToReads: params.readOnly === true,
+      };
       const taskId = params.taskId ?? insertSubagentSession(parent.id, params.description, cwd);
       if (params.taskId) forgetFinishedTask(taskId);
       const abort = new AbortController();
@@ -149,7 +164,7 @@ export function taskTool(
             label: params.description,
             stop: () => abort.abort(),
           },
-          runSubagent(taskId, params.prompt, abort.signal, () => {}, { readOnly }).finally(() =>
+          runSubagent(taskId, params.prompt, abort.signal, () => {}, restrictions).finally(() =>
             running.delete(taskId),
           ),
         );
@@ -205,7 +220,7 @@ export function taskTool(
                 update();
               }
             },
-            { readOnly },
+            restrictions,
           );
         } catch (error) {
           try {
