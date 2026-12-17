@@ -91,6 +91,7 @@ import {
   storeModel,
   storeSessionFile,
   storeTitle,
+  sessionUserMessageCount,
   writePermissionMode,
 } from './store';
 import { streamReply } from './stream';
@@ -542,7 +543,7 @@ function stream(
 }
 
 function touch(id: string, entry: Live) {
-  storeActivity(id, entry.session.messages.filter((m) => m.role === 'user').length);
+  storeActivity(id, sessionUserMessageCount(entry.session.sessionManager));
 }
 
 function runEvent(

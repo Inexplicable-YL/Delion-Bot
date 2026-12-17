@@ -14,7 +14,38 @@ import {
   TURN_FAILURE,
   turnFailures,
 } from '../../../../src/core/agent/session/projection';
-import { preloadPi, requirePiSync } from '../../../../src/core/agent/session/store';
+import {
+  preloadPi,
+  requirePiSync,
+  sessionUserMessageCount,
+} from '../../../../src/core/agent/session/store';
+
+it('counts user messages from branch history after compaction hides them from the projection', async () => {
+  await preloadPi();
+  const manager = requirePiSync().SessionManager.inMemory();
+  manager.appendMessage({ role: 'user', content: '最早的问题', timestamp: 1 });
+  const kept = manager.appendMessage({
+    role: 'assistant',
+    content: [{ type: 'text', text: '保留的回复' }],
+    api: 'openai-completions',
+    provider: 'delion',
+    model: 'm',
+    stopReason: 'stop',
+    usage: {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+    timestamp: 2,
+  });
+  manager.appendCompaction('摘要', kept, 100);
+
+  expect(manager.buildSessionContext().messages.some(({ role }) => role === 'user')).toBe(false);
+  expect(sessionUserMessageCount(manager)).toBe(1);
+});
 
 it('思考时长从会话里的自定义记录还原，进行中的时长覆盖已保存值', () => {
   const branch = [
