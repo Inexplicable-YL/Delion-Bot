@@ -183,7 +183,11 @@ describe('远程会话接线', () => {
       expect(turn).toBe(4);
       expect(
         session.sessionManager.getBranch().findLast(({ type }) => type === 'compaction'),
-      ).toMatchObject({ summary: expect.stringContaining('context overflow') });
+      ).toMatchObject({
+        details: {
+          trim: { reply: checkpoint, request: expect.stringContaining('Check the API.') },
+        },
+      });
       expect(JSON.stringify(session.messages.map((message) => contentOf(message)))).toContain(
         'Continue the task.',
       );

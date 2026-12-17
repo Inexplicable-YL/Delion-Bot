@@ -238,7 +238,7 @@ it('PTC 读取的图片以原生图片传给视觉模型，程序只拿到元数
   try {
     const id = (await newSession(null)).sessionId!;
     const png =
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQi1oAAAGyARnBUHQ0AAAAAElFTkSuQmCC';
+      'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAAAAACPAi4CAAAAG0lEQVR4nO3BgQAAAADDoPlT3+AEVQEAAAB8AxBAAAFGOA0dAAAAAElFTkSuQmCC';
     writeFileSync(join(chatSessionDirectory(id), 'pixel.png'), Buffer.from(png, 'base64'));
     const { output } = await requestTool(id, 'run_code', {
       code: 'const image = (await tools.read({path:"pixel.png"})).data; return [image.mimeType, typeof image.data]',
