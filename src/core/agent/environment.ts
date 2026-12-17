@@ -165,7 +165,10 @@ export function agentEnvironment() {
         ? [
             ...(skills?.values() ?? []),
             ...skillReferences(
-              listGlobalSkills().filter(({ enabled, name }) => enabled && !skills?.has(name)),
+              listGlobalSkills().filter(
+                ({ enabled, name, disableModelInvocation }) =>
+                  enabled && !disableModelInvocation && !skills?.has(name),
+              ),
             ),
           ]
         : [];

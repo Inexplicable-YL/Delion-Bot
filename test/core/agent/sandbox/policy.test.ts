@@ -18,7 +18,13 @@ const state = vi.hoisted(() => ({
   scopedFile: vi.fn(),
   remoteExec: vi.fn(),
   disabledTools: vi.fn(() => new Set<string>()),
-  globalSkills: [] as { name: string; description: string; enabled: boolean; path: string }[],
+  globalSkills: [] as {
+    name: string;
+    description: string;
+    enabled: boolean;
+    path: string;
+    disableModelInvocation?: boolean;
+  }[],
   mcpDefinitions:
     vi.fn<
       () => ReturnType<
@@ -1284,6 +1290,13 @@ describe('受限普通对话', () => {
             enabled: true,
             path: join(root, 'home', '.delion-bot', 'skills', 'global-skill', 'SKILL.md'),
           },
+          {
+            name: 'hidden-global-skill',
+            description: 'Never advertised workflow',
+            enabled: true,
+            path: join(root, 'home', '.delion-bot', 'skills', 'hidden-global-skill', 'SKILL.md'),
+            disableModelInvocation: true,
+          },
         ];
         const id = insertSession('p1');
         const options = await agentEnvironment().sessionOptions('p1', `${projectPath()}`, {
@@ -1297,6 +1310,7 @@ describe('受限普通对话', () => {
         expect(options.scopedResources?.skillPrompt).not.toContain('Read the test fixtures.');
         expect(options.scopedResources?.skillPrompt).toContain('Use the global workflow');
         expect(options.scopedResources?.skillPrompt).toContain(state.globalSkills[0]!.path);
+        expect(options.scopedResources?.skillPrompt).not.toContain('Never advertised workflow');
         const call = (name: string, params: unknown) =>
           options.customTools
             .find((tool) => tool.name === name)!

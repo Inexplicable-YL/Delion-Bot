@@ -39,11 +39,6 @@ export function ensureBuiltinSkills(): void {
     }
 }
 
-function description(path: string): string {
-  const match = /^description:\s*(.*)$/m.exec(readFileSync(path, 'utf8'));
-  return match?.[1]?.trim() ?? '';
-}
-
 export function readDisabledSkills(): Set<string> {
   const row = hostPorts()
     .database()
@@ -75,9 +70,9 @@ export function readDisabledSkillPaths(): Set<string> {
   }
 }
 
-function globalSkills(): SkillView[] {
+function globalSkills(): (SkillView & { disableModelInvocation?: boolean })[] {
   const disabled = readDisabledSkills();
-  const skills: SkillView[] = [];
+  const skills: (SkillView & { disableModelInvocation?: boolean })[] = [];
   const seen = new Set<string>();
   const builtin = new Set(builtinSkills().map((skill) => skill.name));
   const reader = documentReader();
@@ -92,18 +87,25 @@ function globalSkills(): SkillView[] {
       )
         continue;
       seen.add(entry.name);
+      const content = readFileSync(path, 'utf8');
+      const description = /^description:\s*(.*)$/m.exec(content)?.[1]?.trim() ?? '';
+      const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(content)?.[1] ?? '';
+      const disableModelInvocation = /^disable-model-invocation:\s*true(?:\s*#.*)?\s*$/im.test(
+        frontmatter,
+      );
       const origin: SkillOrigin =
         directory === builtinSkillsDirectory() && builtin.has(entry.name) ? 'builtin' : 'user';
       skills.push({
         id: path,
         name: entry.name,
-        description: description(path),
+        description,
         enabled:
           !disabled.has(entry.name) &&
           (entry.name !== reader?.skill || reader.dependency().status === 'ready'),
         path,
         origin,
         dependency: entry.name === reader?.skill ? reader.dependency() : undefined,
+        ...(disableModelInvocation && { disableModelInvocation }),
       });
     }
   }
@@ -135,7 +137,7 @@ async function projectSkills(
   return lists.flat();
 }
 
-export function listGlobalSkills(): SkillView[] {
+export function listGlobalSkills(): (SkillView & { disableModelInvocation?: boolean })[] {
   ensureBuiltinSkills();
   return globalSkills();
 }
