@@ -410,37 +410,41 @@ it('retains checkpoints on summary model failure and waits for new content after
   }
 }, 20000);
 
-it('recovers from failed automatic summarization using local history without another model call', async () => {
-  const id = (await newSession(null)).sessionId!;
-  try {
-    server.enqueue(reply('first reply'));
-    await askSession(id, askInput('original task'));
-    server.enqueue({
-      kind: 'sse',
-      frames: [
-        mockFrames.textDelta('successful work'),
-        mockFrames.finishFrame('stop'),
-        mockFrames.usageFrame(3000, 1),
-      ],
-    });
-    await askSession(id, askInput('recent step'));
-    const session = live.get(id)!.session;
-    vi.spyOn(session.settingsManager, 'getCompactionKeepRecentTokens').mockReturnValue(1);
-    await runLocalSessionCommand(id, 'autocompact', '1k');
-    const start = server.requests.length;
-    server.enqueue({ kind: 'status', status: 400 });
-    server.enqueue(reply('resumed'));
-    const result = await askSession(id, askInput('continue'));
-    expect(result.messages.at(-1)?.content).toBe('resumed');
-    const compacted = session.sessionManager
-      .getBranch()
-      .findLast((entry) => entry.type === 'compaction');
-    expect(compacted).toMatchObject({
-      type: 'compaction',
-      details: { trim: { request: 'recent step' } },
-    });
-    expect(server.requests).toHaveLength(start + 2);
-  } finally {
-    await runLocalSessionCommand(id, 'autocompact', 'auto');
-  }
-}, 20000);
+it.each(['http error', 'blank response'])(
+  'recovers from a summary %s using local history without another model call',
+  async (failure) => {
+    const id = (await newSession(null)).sessionId!;
+    try {
+      server.enqueue(reply('first reply'));
+      await askSession(id, askInput('original task'));
+      server.enqueue({
+        kind: 'sse',
+        frames: [
+          mockFrames.textDelta('successful work'),
+          mockFrames.finishFrame('stop'),
+          mockFrames.usageFrame(3000, 1),
+        ],
+      });
+      await askSession(id, askInput('recent step'));
+      const session = live.get(id)!.session;
+      vi.spyOn(session.settingsManager, 'getCompactionKeepRecentTokens').mockReturnValue(1);
+      await runLocalSessionCommand(id, 'autocompact', '1k');
+      const start = server.requests.length;
+      server.enqueue(failure === 'http error' ? { kind: 'status', status: 400 } : reply('  \n  '));
+      server.enqueue(reply('resumed'));
+      const result = await askSession(id, askInput('continue'));
+      expect(result.messages.at(-1)?.content).toBe('resumed');
+      const compacted = session.sessionManager
+        .getBranch()
+        .findLast((entry) => entry.type === 'compaction');
+      expect(compacted).toMatchObject({
+        type: 'compaction',
+        details: { trim: { request: 'recent step' } },
+      });
+      expect(server.requests).toHaveLength(start + 2);
+    } finally {
+      await runLocalSessionCommand(id, 'autocompact', 'auto');
+    }
+  },
+  20000,
+);
