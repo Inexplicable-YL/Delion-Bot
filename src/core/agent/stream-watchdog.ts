@@ -1,3 +1,5 @@
+import type { StreamTimeout } from './stream-diagnostics';
+
 const firstEventMs = 300_000;
 const idleMs = 300_000;
 const requestMs = 20 * 60_000;
@@ -12,7 +14,7 @@ export class StreamWatchdog {
   private started = false;
   private timer: NodeJS.Timeout;
 
-  constructor(private readonly fail: (message: string) => void) {
+  constructor(private readonly fail: (message: string, kind: StreamTimeout) => void) {
     this.timer = setTimeout(this.check, checkMs);
   }
 
@@ -34,15 +36,20 @@ export class StreamWatchdog {
 
   private readonly check = () => {
     const now = Date.now();
-    if (now >= this.deadline) return this.fail('Request timed out: exceeded 20 minutes');
+    if (now >= this.deadline)
+      return this.fail('Request timed out: exceeded 20 minutes', 'request_timeout');
     if (now >= this.resumeDeadline)
-      return this.fail('Stream timed out: no model event after a prolonged pause');
+      return this.fail(
+        'Stream timed out: no model event after a prolonged pause',
+        'resume_timeout',
+      );
     const eventDeadline = this.lastProgress + (this.started ? idleMs : firstEventMs);
     if (now >= eventDeadline)
       return this.fail(
         this.started
           ? 'Stream timed out: no model event for 300 seconds'
           : 'Request timed out: no model event within 300 seconds',
+        this.started ? 'idle_timeout' : 'first_event_timeout',
       );
     if (now - this.lastCheck > resumeGraceMs && this.lastProgress <= this.lastCheck)
       this.resumeDeadline = now + resumeGraceMs;

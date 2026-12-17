@@ -1,3 +1,4 @@
+import { observeStream, type StreamTimeout } from './stream-diagnostics';
 import type { Agent } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type { resizeImage } from '@earendil-works/pi-coding-agent';
@@ -46,7 +47,8 @@ export function guardStream(
       ? AbortSignal.any([options.signal, controller.signal])
       : controller.signal;
     let partial: AssistantMessage | undefined;
-    const fail = (message: string) => {
+    let metrics: ReturnType<typeof observeStream>;
+    const fail = (message: string, kind?: StreamTimeout | 'reply_loop') => {
       if (controller.signal.aborted) return;
       watchdog.dispose();
       options?.signal?.removeEventListener('abort', cancel);
@@ -71,6 +73,7 @@ export function guardStream(
               cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
             },
           };
+      metrics?.finish(error, kind);
       output.push({ type: 'error', reason, error });
       controller.abort();
     };
@@ -81,6 +84,7 @@ export function guardStream(
       options?.signal?.addEventListener('abort', cancel, { once: true });
       let fallback: ReturnType<typeof mediaRetry>;
       for (;;) {
+        metrics = observeStream(fallback);
         watchdog.beginAttempt();
         partial = undefined;
         const media = await waitFor(
@@ -88,6 +92,7 @@ export function guardStream(
           signal,
         );
         signal.throwIfAborted();
+        if (metrics) metrics.images = media.count;
         const source = await waitFor(
           Promise.resolve(
             stream(model, { ...context, messages: media.messages }, { ...options, signal }),
@@ -106,6 +111,7 @@ export function guardStream(
             if (next.done) break;
             const event = next.value;
             if (signal.aborted) return;
+            metrics?.observe(event);
             if ('partial' in event) partial = event.partial;
             if (
               event.type === 'error' &&
@@ -115,26 +121,32 @@ export function guardStream(
               media.count
             ) {
               retry = mediaRetry(event.error.errorMessage ?? '');
-              if (retry) break;
+              if (retry) {
+                metrics?.finish(event.error, 'media', retry);
+                break;
+              }
             }
             if (event.type !== 'start') committed = true;
             watchdog.received();
             if (event.type === 'text_delta' || event.type === 'thinking_delta') {
               tails[event.type] = (tails[event.type] + event.delta).slice(-4096);
               if (repeatingReply(tails[event.type]))
-                return fail('Model stopped after repeated output');
+                return fail('Model stopped after repeated output', 'reply_loop');
               const trip = loopGuard.feed(event);
-              if (trip) return fail(replyLoopMessage(trip));
+              if (trip) return fail(replyLoopMessage(trip), 'reply_loop');
             }
             output.push(event);
             if (event.type === 'done' || event.type === 'error') {
+              metrics?.finish(event.type === 'done' ? event.message : event.error);
               finished = true;
               return;
             }
           }
           if (retry) fallback = retry;
           else {
-            output.end(await waitFor(source.result(), signal));
+            const final = await waitFor(source.result(), signal);
+            metrics?.finish(final);
+            output.end(final);
             return;
           }
         } finally {

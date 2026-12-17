@@ -1,3 +1,4 @@
+import { channel } from 'node:diagnostics_channel';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   createAssistantMessageEventStream,
@@ -313,3 +314,44 @@ it.each([
     expect(requests).toEqual(attempts === 2 ? [2, 0] : [2]);
   },
 );
+
+it('reports separate redacted attempts for media fallback and transport failure', async () => {
+  const events: unknown[] = [];
+  const diagnostics = channel('delion.agent.model.attempt');
+  const collect = (value: unknown) => events.push(value);
+  diagnostics.subscribe(collect);
+  try {
+    let attempt = 0;
+    const run = guardStream(
+      () => {
+        const source = createAssistantMessageEventStream();
+        source.push({ type: 'start', partial });
+        if (attempt)
+          source.push({ type: 'text_delta', partial, contentIndex: 0, delta: 'private reply' });
+        const errorMessage = attempt++ ? 'ECONNRESET private host' : '413 private URL';
+        source.push({
+          type: 'error',
+          reason: 'error',
+          error: { ...partial, stopReason: 'error', errorMessage },
+        });
+        return source;
+      },
+      async () => null,
+    );
+    const output = await run(model, context);
+    await output.result();
+    expect(events).toMatchObject([
+      { failure: 'media', mediaRetry: 'reduce', eventCount: 2, imageCount: 2, firstOutputMs: null },
+      {
+        failure: 'network',
+        mediaFallback: 'reduce',
+        eventCount: 3,
+        imageCount: 0,
+        firstOutputMs: expect.any(Number),
+      },
+    ]);
+    expect(JSON.stringify(events)).not.toContain('private');
+  } finally {
+    diagnostics.unsubscribe(collect);
+  }
+});
