@@ -1,3 +1,4 @@
+import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 
 export function textTokens(text: string) {
@@ -52,7 +53,20 @@ export function estimateRequestUsage(
   messages: readonly AgentMessage[],
   model: { id: string; provider: string },
   estimate: (message: AgentMessage) => number,
+  branch: readonly SessionEntry[],
 ) {
+  const boundary = branch.findLastIndex(
+    (entry) => entry.type === 'compaction' || entry.type === 'context_edit',
+  );
+  let reportedAfterBoundary: Set<number> | undefined;
+  if (boundary >= 0) {
+    reportedAfterBoundary = new Set();
+    for (let index = boundary + 1; index < branch.length; index++) {
+      const entry = branch[index]!;
+      if (entry.type === 'message' && entry.message.role === 'assistant')
+        reportedAfterBoundary.add(entry.message.timestamp);
+    }
+  }
   let trailing = 0;
   let canUseReported = true;
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -65,7 +79,12 @@ export function estimateRequestUsage(
       message.stopReason !== 'aborted' &&
       message.stopReason !== 'error'
     ) {
-      if (message.model !== model.id || message.provider !== model.provider) canUseReported = false;
+      if (
+        message.model !== model.id ||
+        message.provider !== model.provider ||
+        (reportedAfterBoundary && !reportedAfterBoundary.has(message.timestamp))
+      )
+        canUseReported = false;
       else {
         const usage = message.usage;
         const reported =

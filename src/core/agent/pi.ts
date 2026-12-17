@@ -897,18 +897,25 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     }
     if (latest && complete && sameContextSections(latest.sections, baseSections)) return context;
     const limit = session.model?.contextWindow ?? model.contextWindow;
-    const estimate = estimateRequestUsage(context, session.model ?? model, pi.estimateTokens);
     const sections =
       latest && complete
         ? changedContextSections(latest.sections, baseSections)
         : { ...baseSections, docs: null };
-    const remaining = Math.max(
-      0,
-      limit - estimate.tokens - textTokens(renderContextSections(sections)),
-    );
-    const contextBudget = permissions
-      ? 'Keep tool reads and output proportionate to the context window.'
-      : `Approximate context: ${remaining} of ${limit} tokens remain before accounting for the next response. Keep tool reads and output proportionate to this budget.`;
+    let contextBudget = 'Keep tool reads and output proportionate to the context window.';
+    if (!permissions) {
+      const history = session.sessionManager.getBranch();
+      const estimate = estimateRequestUsage(
+        context,
+        session.model ?? model,
+        pi.estimateTokens,
+        history,
+      );
+      const remaining = Math.max(
+        0,
+        limit - estimate.tokens - textTokens(renderContextSections(sections)),
+      );
+      contextBudget = `Approximate context: ${remaining} of ${limit} tokens remain before accounting for the next response. Keep tool reads and output proportionate to this budget.`;
+    }
     const details: RuntimeContextDetails = { sections: baseSections, full: !complete };
     const content = renderContextSections({
       ...sections,

@@ -28,15 +28,17 @@ const answer = {
 
 it('anchors the tail at a matching provider measurement and includes cached input once', () => {
   const tail = { ...user, content: String.fromCodePoint(0x4e2d).repeat(40) };
-  const usage = estimateRequestUsage([user, answer, tail], model, estimate);
+  const usage = estimateRequestUsage([user, answer, tail], model, estimate, []);
   expect(usage).toEqual({ tokens: 392, reported: 362, trailing: 30 });
-  expect(estimateRequestUsage([user, answer, tail], { ...model, id: 'two' }, estimate)).toEqual({
-    tokens: 50,
-    reported: 0,
-    trailing: 50,
-  });
+  expect(estimateRequestUsage([user, answer, tail], { ...model, id: 'two' }, estimate, [])).toEqual(
+    {
+      tokens: 50,
+      reported: 0,
+      trailing: 50,
+    },
+  );
   const summary = { role: 'compactionSummary', summary: 'history' } as AgentMessage;
-  expect(estimateRequestUsage([answer, summary, tail], model, estimate).reported).toBe(0);
+  expect(estimateRequestUsage([answer, summary, tail], model, estimate, []).reported).toBe(0);
 });
 
 it('accounts for multibyte tool content without charging for encoded image bytes', () => {
@@ -49,4 +51,28 @@ it('accounts for multibyte tool content without charging for encoded image bytes
   } as AgentMessage;
   expect(messageTokens(message, () => 1210)).toBe(1230);
   expect(messageTokens(user, estimate)).toBe(10);
+});
+
+it('excludes retained replies until a measurement is recorded on the new branch segment', () => {
+  const summary = { role: 'compactionSummary', summary: 'history' } as AgentMessage;
+  const previous = { type: 'message', message: answer };
+  const boundary = { type: 'compaction' };
+  const branch = [previous, boundary];
+  const projected = [summary, answer, user];
+  expect(estimateRequestUsage(projected, model, estimate, branch as never)).toEqual({
+    tokens: 30,
+    reported: 0,
+    trailing: 30,
+  });
+  const latest = { ...answer, timestamp: 3 };
+  const updated = [...branch, { type: 'message', message: latest }];
+  expect(
+    estimateRequestUsage([...projected, latest], model, estimate, updated as never).reported,
+  ).toBe(362);
+  expect(
+    estimateRequestUsage([...projected, latest], model, estimate, [
+      ...updated,
+      { type: 'context_edit' },
+    ] as never).reported,
+  ).toBe(0);
 });
