@@ -1,5 +1,6 @@
 import { channel } from 'node:diagnostics_channel';
 import type { AssistantMessage, AssistantMessageEvent } from '@earendil-works/pi-ai';
+import { isSteeringBoundary } from './stream-steering';
 import { mediaRetry } from './request-media';
 
 const attempts = channel('delion.agent.model.attempt');
@@ -83,7 +84,7 @@ export class StreamDiagnostics {
       time === undefined ? null : Math.round(time - this.started);
     const usage = message.usage;
     attempts.publish({
-      outcome: message.stopReason,
+      outcome: isSteeringBoundary(message) ? 'steered' : message.stopReason,
       failure:
         message.stopReason === 'error'
           ? (failure ?? failureKind(message.errorMessage ?? ''))

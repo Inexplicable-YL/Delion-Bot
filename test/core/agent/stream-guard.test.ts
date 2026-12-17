@@ -376,11 +376,24 @@ it('releases a silent provider on steering and leaves the turn signal available 
       };
     },
   );
-  const output = await run(model, context, { signal: turn.signal });
-  source.push({ type: 'start', partial });
-  await vi.waitFor(() => expect(request).toBeDefined());
-  steer?.();
-  expect(await output.result()).toMatchObject({ stopReason: 'stop', content: [] });
+  const diagnostics = channel('delion.agent.model.attempt');
+  const collect = vi.fn();
+  diagnostics.subscribe(collect);
+  try {
+    const output = await run(model, context, { signal: turn.signal });
+    source.push({ type: 'start', partial });
+    await vi.waitFor(() => expect(request).toBeDefined());
+    steer?.();
+    expect(await output.result()).toMatchObject({ stopReason: 'stop', content: [] });
+    expect(collect).toHaveBeenCalledTimes(1);
+    expect(collect.mock.calls[0]?.[0]).toMatchObject({
+      outcome: 'steered',
+      failure: null,
+      firstOutputMs: null,
+    });
+  } finally {
+    diagnostics.unsubscribe(collect);
+  }
   expect(request?.aborted).toBe(true);
   expect(turn.signal.aborted).toBe(false);
   expect(steer).toBeUndefined();

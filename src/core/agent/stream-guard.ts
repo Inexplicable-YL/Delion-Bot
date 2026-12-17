@@ -97,6 +97,7 @@ export function guardStream(
         stopListening();
         watchdog.dispose();
         const message = { ...emptyReply(), responseId: steeringBoundaryId };
+        metrics?.finish(message);
         output.push({ type: 'done', reason: 'stop', message });
         controller.abort();
       });
