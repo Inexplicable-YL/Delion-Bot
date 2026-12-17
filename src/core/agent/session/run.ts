@@ -99,7 +99,7 @@ import { streamReply } from './stream';
 import { generateSessionTitles } from './title';
 import { addPendingInput, pendingInputIds, removePendingInput, takePendingInputs } from './inputs';
 import { repairDanglingToolResults } from './repair';
-import { beginTurn, interruptRunningTurns, isTurnCompleted, settleTurn } from './turns';
+import { beginTurn, interruptRunningTurns, settleTurn } from './turns';
 import {
   cleanupRecoveredRemoteTasks,
   markTaskNoticeDelivered,
@@ -661,7 +661,7 @@ export async function resumeGoal(id: string, entry: Live): Promise<WorkspaceChat
   const last = entry.session.messages.findLast((message) => message.role === 'assistant');
   const action = last?.content.at(-1);
   if (action?.type === 'toolCall' && action.name === 'ask_user') return snapshot(id);
-  const turnId = unfinishedTurn(id, entry) ?? randomUUID();
+  const turnId = unfinishedTurn(entry) ?? randomUUID();
   await runTurn(id, entry, turnId, [], () =>
     entry.session.sendCustomMessage(goalRoundMessage(turnId), { triggerTurn: true }),
   );
@@ -692,22 +692,23 @@ const countedReplies = new Set([
   'openai-codex-responses',
 ]);
 
-export function emptyReply(message: AgentMessage | undefined) {
-  return (
-    message?.role === 'assistant' &&
-    message.stopReason === 'stop' &&
-    !message.content.some(
+function emptyReplyDisposition(message: AgentMessage | undefined) {
+  if (
+    message?.role !== 'assistant' ||
+    message.stopReason !== 'stop' ||
+    message.content.some(
       (block) => block.type === 'toolCall' || (block.type === 'text' && block.text.trim()),
-    ) &&
-    !(
-      countedReplies.has(message.api) &&
-      message.usage.input +
-        message.usage.output +
-        message.usage.cacheRead +
-        message.usage.cacheWrite >
-        0
     )
-  );
+  )
+    return;
+  const { input, output, cacheRead, cacheWrite } = message.usage;
+  return countedReplies.has(message.api) && input + output + cacheRead + cacheWrite > 0
+    ? 'final'
+    : 'retry';
+}
+
+export function emptyReply(message: AgentMessage | undefined) {
+  return emptyReplyDisposition(message) === 'retry';
 }
 
 const noticeMessage = (notice: TaskNotice) => ({
@@ -721,13 +722,17 @@ function undeliveredNotices(run: Run): TaskNotice[] {
   return run.notices.filter((notice) => !notice.collected);
 }
 
-function unfinishedTurn(id: string, entry: Live): string | undefined {
+function unfinishedTurn(entry: Live): string | undefined {
   const last = projectMessages(entry.session.messages).findLast(
     (message) => !message.extension && !message.compacted,
   );
   if (!last) return undefined;
   if (last.task) return last.task.turnId;
-  if (!last.turnId || isFinalReply(last) || isTurnCompleted(id, last.turnId)) return;
+  if (isFinalReply(last)) return;
+  if (last.role === 'assistant' && !last.interrupted && !last.stopped) {
+    const reply = entry.session.messages.findLast((message) => message.role === 'assistant');
+    if (emptyReplyDisposition(reply) === 'final') return;
+  }
   return last.turnId;
 }
 
@@ -749,7 +754,7 @@ async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean):
     await (run ? run.done : entry.session.waitForIdle());
     return deliverTaskNotice(id, notice, wake);
   }
-  const turnId = unfinishedTurn(id, entry) ?? randomUUID();
+  const turnId = unfinishedTurn(entry) ?? randomUUID();
   const message = noticeMessage({ ...notice, details: { ...notice.details, turnId } });
   await runTurn(
     id,
@@ -846,7 +851,7 @@ export async function askSession(
   const { prompt, userText, images, attachments, comments, turnId } = composePrompt(
     input,
     meta,
-    input.replaceLastUser ? undefined : unfinishedTurn(id, entry),
+    input.replaceLastUser ? undefined : unfinishedTurn(entry),
     inputId,
   );
   if (input.replaceLastUser) {

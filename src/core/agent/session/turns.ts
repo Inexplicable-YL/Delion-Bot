@@ -50,15 +50,6 @@ export function interruptRunningTurns(sessionId: string): void {
     .run(new Date().toISOString(), sessionId);
 }
 
-export function isTurnCompleted(sessionId: string, turnId: string): boolean {
-  return Boolean(
-    hostPorts()
-      .database()
-      .prepare("SELECT 1 FROM agent_turns WHERE session_id=? AND turn_id=? AND state='completed'")
-      .get(sessionId, turnId),
-  );
-}
-
 export function sessionTurnRecords(sessionId: string): Map<string, TurnRecord> {
   const rows = hostPorts()
     .database()
