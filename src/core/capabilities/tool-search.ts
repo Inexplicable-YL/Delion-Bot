@@ -1,3 +1,4 @@
+import { createConnectorIndex } from './connector-index';
 import type { JsonValue } from '@earendil-works/pi-ai';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 
@@ -36,42 +37,6 @@ export const definitionTokens = (tools: readonly ToolDefinition[]) =>
 
 const serverOf = (tool: ToolDefinition) => tool.namespace?.name ?? '';
 
-const words = (text: string) =>
-  new Set(text.toLowerCase().match(/\p{Script=Han}|[\p{L}\p{N}]+/gu) ?? []);
-
-function rank(query: string, tools: readonly ToolDefinition[]) {
-  const names = new Set(query.split(/[\s,]+/));
-  const terms = words(query);
-  return tools
-    .map((tool, index) => {
-      const fields = [
-        [words(tool.name), 4],
-        [words(serverOf(tool)), 2],
-        [words(`${tool.description} ${JSON.stringify(tool.parameters)}`), 1],
-      ] as const;
-      let matched = 0;
-      let score = 0;
-      for (const term of terms) {
-        const weight = fields.reduce(
-          (sum, [field, value]) => sum + (field.has(term) ? value : 0),
-          0,
-        );
-        if (weight) matched++;
-        score += weight;
-      }
-      return { tool, exact: names.has(tool.name), matched, score, index };
-    })
-    .filter(({ exact, matched }) => exact || matched)
-    .sort(
-      (a, b) =>
-        Number(b.exact) - Number(a.exact) ||
-        b.matched - a.matched ||
-        b.score - a.score ||
-        a.index - b.index,
-    )
-    .map(({ tool }) => tool);
-}
-
 function servers(tools: readonly ToolDefinition[]) {
   const groups = new Map<string, string[]>();
   for (const tool of tools)
@@ -105,6 +70,7 @@ const failure = (text: string) => ({
 });
 
 function searchTool(disclosure: ToolDisclosure): ToolDefinition {
+  const rank = createConnectorIndex(disclosure.deferred);
   return {
     name: TOOL_SEARCH_TOOL,
     label: 'Tool search',
@@ -118,7 +84,7 @@ function searchTool(disclosure: ToolDisclosure): ToolDefinition {
       required: ['query'],
     } as ToolDefinition['parameters'],
     async execute(_id, { query, limit = defaultLimit }: { query: string; limit?: number }) {
-      const hits = rank(query, disclosure.deferred).slice(0, limit);
+      const hits = rank(query).slice(0, limit);
       for (const { name } of hits) disclosure.loaded.add(name);
       const result = hits.length
         ? {

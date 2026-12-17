@@ -133,3 +133,23 @@ it('程序化工具调用开启时提示改为在 run_code 里搜索', () => {
   expect(ptc).not.toContain('mcp_invoke');
   expect(ptc).toContain('- calendar: 1 tools (mcp_calendar_list_events)');
 });
+
+it('matches compound connector names, parameter names and multilingual descriptions without loading unrelated schemas', async () => {
+  const disclosure = createToolDisclosure();
+  const multilingual = connector('drive', 'getPDFReport', '\u67e5\u8be2\u6708\u5ea6\u62a5\u544a');
+  multilingual.parameters = {
+    type: 'object',
+    properties: { reportMonth: { type: 'string' } },
+  } as ToolDefinition['parameters'];
+  const tools = discloseConnectorTools(disclosure, [...connectors, multilingual], true);
+  const search = tools.find((tool) => tool.name === 'tool_search')!;
+  for (const query of ['pdf report', 'report month', '\u6708\u5ea6\u62a5\u544a']) {
+    const result = await run(search, { query, limit: 1 });
+    expect(result.details).toMatchObject({ hits: [multilingual.name] });
+  }
+  const exact = await run(search, { query: 'MCP_GITHUB_CREATE_ISSUE, mcp_calendar_list_events' });
+  expect(exact.details).toMatchObject({
+    hits: ['mcp_github_create_issue', 'mcp_calendar_list_events'],
+  });
+  expect(disclosure.loaded.size).toBe(3);
+});
