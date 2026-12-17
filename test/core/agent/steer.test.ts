@@ -136,7 +136,12 @@ it('目标在普通回复后继续，模型确认完成后停止，重开会话�
         name: 'update_goal',
         arguments: '{"status":"complete"}',
       }),
-      mockFrames.toolCallDelta({ index: 1, id: 'inspect', name: 'get_goal', arguments: '{}' }),
+      mockFrames.toolCallDelta({
+        index: 1,
+        id: 'inspect',
+        name: 'get_goal',
+        arguments: '{"includeActivity":true}',
+      }),
       mockFrames.finishFrame('tool_calls'),
     ],
   });
@@ -168,7 +173,11 @@ it('目标在普通回复后继续，模型确认完成后停止，重开会话�
   ).messages;
   expect(
     JSON.parse(tools.find((message) => message.tool_call_id === 'inspect')!.content),
-  ).toMatchObject({ status: 'active', rounds: 1 });
+  ).toMatchObject({
+    status: 'active',
+    rounds: 1,
+    activity: { counts: { ok: 0, error: 0, unfinished: 0 }, runningTasks: [] },
+  });
   invalidateSessions();
   expect((await runSessionCommand(id, 'goal', '')).goal).toEqual(result.goal);
   await runSessionCommand(id, 'goal', 'clear');

@@ -1,9 +1,9 @@
 import type { SessionManager, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { sessionGoalSchema, type SessionGoal } from '../../protocol/agent';
+import { GOAL, goalEvidence } from './goal-evidence';
 import { live, type Live } from './live';
 import { sessionPreferences } from './store';
 
-const GOAL = 'delion-goal';
 export const GOAL_ROUND = 'delion-goal-round';
 
 export function restoredGoal(manager: Pick<SessionManager, 'getBranch'>): SessionGoal | undefined {
@@ -74,11 +74,17 @@ export function changeGoal(entry: Live, args: string): 'start' | 'resume' | unde
 }
 
 export function goalTools(id: string): ToolDefinition[] {
-  const result = (goal?: SessionGoal, blocker?: Live['goalBlocker']) => ({
+  const result = (
+    goal?: SessionGoal,
+    blocker?: Live['goalBlocker'],
+    activity?: ReturnType<typeof goalEvidence> & { runningTasks: string[] },
+  ) => ({
     content: [
       {
         type: 'text' as const,
-        text: JSON.stringify(goal ? { ...goal, ...(blocker && { blocker }) } : null),
+        text: JSON.stringify(
+          goal ? { ...goal, ...(blocker && { blocker }), ...(activity && { activity }) } : null,
+        ),
       },
     ],
     details: undefined,
@@ -88,11 +94,21 @@ export function goalTools(id: string): ToolDefinition[] {
       name: 'get_goal',
       label: 'get_goal',
       description:
-        'Get the current session goal, status, round budget and blocker, or null if no goal exists.',
-      parameters: { type: 'object', properties: {} } as ToolDefinition['parameters'],
-      execute: async () => {
+        'Get the current session goal, status, round budget and blocker, or null if no goal exists. For an active goal, set includeActivity to review tool outcomes since its last start, edit or resume, and running goal tasks. Counts cover the inspected history only; partial indicates omitted history or operations.',
+      parameters: {
+        type: 'object',
+        properties: { includeActivity: { type: 'boolean' } },
+      } as ToolDefinition['parameters'],
+      execute: async (_id, { includeActivity }: { includeActivity?: boolean }) => {
         const entry = live.get(id);
-        return result(entry?.goal, entry?.goalBlocker);
+        const activity =
+          includeActivity && entry?.goal?.status === 'active'
+            ? {
+                ...goalEvidence(entry.session.sessionManager.getBranch(), entry.goal),
+                runningTasks: [...(entry.goalTasks ?? [])],
+              }
+            : undefined;
+        return result(entry?.goal, entry?.goalBlocker, activity);
       },
     },
     {
