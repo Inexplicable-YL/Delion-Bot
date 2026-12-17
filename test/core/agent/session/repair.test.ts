@@ -135,3 +135,33 @@ describe('repair of interrupted tool calls', () => {
     expect(removeOrphanToolResults(messages)).toEqual([live, result('live'), aborted]);
   });
 });
+
+it('accepts each parallel result once within its batch and rejects stale or mislabelled results', () => {
+  const first = assistantWith([call('a'), call('b'), call('lost')]);
+  const next = assistantWith([call('a')]);
+  const result = (toolCallId: string, toolName = 'bash') => ({
+    role: 'toolResult' as const,
+    toolCallId,
+    toolName,
+    content: [{ type: 'text' as const, text: toolCallId }],
+    isError: false,
+    timestamp: 3,
+  });
+  const a = result('a');
+  const b = result('b');
+  const later = { ...a, timestamp: 4 };
+  const user = { role: 'user' as const, content: 'continue', timestamp: 5 };
+  const replay = removeOrphanToolResults([
+    first,
+    result('a', 'other'),
+    b,
+    a,
+    b,
+    next,
+    result('lost'),
+    later,
+    user,
+    later,
+  ]);
+  expect(replay).toEqual([first, b, a, next, later, user]);
+});
