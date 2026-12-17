@@ -133,3 +133,27 @@ it('seeks to a literal hit spanning text blocks separated by images without retu
   expect(recallOutput(branch, { ref, offset: list.items[0]!.length })).toMatchObject({ text: '' });
   expect(recallOutput(branch, { query: 'private' })).toMatchObject({ items: [] });
 });
+
+it('seeks non-overlapping matches in one saved result without moving the ordinary page cursor', () => {
+  const log = {
+    ...output(5, ''),
+    content: ['first error', 'context', 'skip'.repeat(9000) + 'error', 'context'].map((text) => ({
+      type: 'text' as const,
+      text,
+    })),
+  };
+  const branch = [entry(log)];
+  const ref = resultRef(log);
+  const query = 'error\ncontext';
+  const first = recallOutput(branch, { ref, query });
+  if (!('nextMatchOffset' in first)) throw Error('missing match');
+  expect(first).toMatchObject({ offset: 6, matched: true });
+  const second = recallOutput(branch, { ref, query, offset: first.nextMatchOffset });
+  expect(second).toMatchObject({ offset: first.nextMatchOffset, matched: true, text: query });
+  expect(second).not.toHaveProperty('nextMatchOffset');
+  expect(recallOutput(branch, { ref, query, offset: first.nextMatchOffset! + 1 })).toMatchObject({
+    matched: false,
+    text: '',
+  });
+  expect(recallOutput(branch, { ref, offset: 0 })).toMatchObject({ offset: 0, nextOffset: 16384 });
+});

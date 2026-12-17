@@ -13,11 +13,17 @@ function* textParts(message: Result) {
   }
 }
 
-export function findResultText(message: Result, query: string) {
+export function findResultText(message: Result, query: string, offset = 0) {
   let position = 0;
   let tail = '';
   const acrossBlocks = query.includes('\n');
-  for (const part of textParts(message)) {
+  for (const block of textParts(message)) {
+    if (position + block.length <= offset) {
+      position += block.length;
+      continue;
+    }
+    const part = position < offset ? block.slice(offset - position) : block;
+    position = Math.max(position, offset);
     if (acrossBlocks && tail) {
       const boundary = tail + part.slice(0, query.length - 1);
       const at = boundary.indexOf(query);
