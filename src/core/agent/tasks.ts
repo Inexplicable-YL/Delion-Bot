@@ -1,7 +1,7 @@
 import type { SubagentProgress } from './subagent-progress';
 import { taskOutputResult } from './task-output';
 import { StringDecoder } from 'node:string_decoder';
-import { readLog, taskPageBytes } from './task-log';
+import { readLog, replyPreview, taskPageBytes } from './task-log';
 import { execFileSync } from 'node:child_process';
 import {
   createWriteStream,
@@ -477,7 +477,7 @@ function notice(task: BackgroundTask): TaskNotice {
           ? `Output:\n\`\`\`\n${outputText}\n\`\`\``
           : 'No output.'
       : outcome.reply
-        ? `Final reply:\n${outcome.reply}`
+        ? `Final reply:\n${replyPreview(task.id, outcome.reply)}`
         : 'No final reply.',
   ];
   return {
@@ -870,7 +870,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
       name: 'task_output',
       label: 'task_output',
       description:
-        'Inspect a background command or subagent. Command output continues from the previous read. Pass offset to reread a byte range, or pass full_output_path to read or grep. Use ls or find on its parent directory to inspect this session’s logs. Set wait to await completion for a bounded time without cancelling a task still tracked by this process. Reading a completed result sets collected to true and suppresses any undelivered notification. notified reports whether the completion notification was delivered. A timed-out wait does not collect the result. Completion otherwise sends a notification, so polling is unnecessary.',
+        'Inspect a background command or subagent. Command output continues from the previous read. Subagent replies start at byte zero unless offset is given. Continue long replies with nextOffset. Pass offset to reread a byte range, or pass full_output_path to read or grep. Use ls or find on its parent directory to inspect this session’s logs. Set wait to await completion for a bounded time without cancelling a task still tracked by this process. Reading a completed result sets collected to true and suppresses any undelivered notification. notified reports whether the completion notification was delivered. A timed-out wait does not collect the result. Completion otherwise sends a notification, so polling is unnecessary.',
       parameters: {
         type: 'object',
         properties: {
@@ -885,7 +885,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
             minimum: 4,
             maximum: taskPageBytes,
             description:
-              'Command log page size in bytes. Defaults to 51200. Use nextOffset to continue on a character boundary.',
+              'Command log or subagent report page size in bytes. Defaults to 51200. Use nextOffset to continue on a character boundary.',
           },
           taskId: { type: 'string' },
           offset: {
@@ -955,6 +955,8 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
               log: stored.full_output_path,
               outputTruncated: stored.outputTruncated,
               reply: stored.reply,
+              offset: params.offset,
+              limit: params.limit,
             },
             params.format,
           );
@@ -1007,6 +1009,8 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
             log: task.log,
             outputTruncated: task.outputTruncated,
             reply: task.outcome?.reply,
+            offset: params.offset,
+            limit: params.limit,
             progress: task.progress?.snapshot(),
           },
           params.format,

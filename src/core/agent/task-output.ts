@@ -1,6 +1,6 @@
 import type { SubagentProgressView } from './subagent-progress';
 import type { TaskStatus } from '../protocol/agent';
-import type { readLog } from './task-log';
+import { replyPage, type readLog } from './task-log';
 
 type OutputPage = ReturnType<typeof readLog>;
 
@@ -22,11 +22,18 @@ interface TaskOutput {
   log?: string;
   outputTruncated?: boolean;
   reply?: string | null;
+  offset?: number;
+  limit?: number;
 }
 
 export function taskOutputResult(task: TaskOutput, format: 'json' | 'text' = 'text') {
   const { output, log, reply } = task;
-  const hasMore = Boolean(output && output.end < output.size);
+  const report =
+    task.kind === 'subagent' && reply != null
+      ? replyPage(reply, task.offset, task.limit)
+      : undefined;
+  const page = output ?? report;
+  const hasMore = Boolean(page && page.end < page.size);
   const truncated = Boolean(task.outputTruncated || hasMore);
   const details = truncated ? { truncated } : undefined;
   if (format === 'json') {
@@ -48,18 +55,9 @@ export function taskOutputResult(task: TaskOutput, format: 'json' | 'text' = 'te
       collected: task.collected,
       output_truncated: task.outputTruncated ?? false,
       truncated,
-      ...(output
-        ? {
-            full_output_path: log!,
-            output: output.text,
-            offset: output.start,
-            nextOffset: output.end,
-            size: output.size,
-            hasMore,
-          }
-        : reply != null
-          ? { reply }
-          : {}),
+      ...(page && { offset: page.start, nextOffset: page.end, size: page.size, hasMore }),
+      ...(output && { full_output_path: log!, output: output.text }),
+      ...(report && { reply: report.text }),
     };
     return {
       content: [{ type: 'text' as const, text: JSON.stringify(result) }],
@@ -89,6 +87,13 @@ export function taskOutputResult(task: TaskOutput, format: 'json' | 'text' = 'te
     if (task.outputTruncated)
       lines.push(`Output log was truncated. Retained ${output.size} bytes.`);
     lines.push('nextOffset: ' + output.end);
-  } else if (reply) lines.push('Final reply:\n' + reply);
+  } else if (report) {
+    lines.push('Final reply:\n' + report.text);
+    if (hasMore || report.start > 0)
+      lines.push(
+        `Reply bytes ${report.start}-${report.end} of ${report.size}`,
+        `nextOffset: ${report.end}`,
+      );
+  }
   return { content: [{ type: 'text' as const, text: lines.join('\n') }], details };
 }

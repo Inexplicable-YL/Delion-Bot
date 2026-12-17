@@ -352,3 +352,27 @@ it('distinguishes an expired wait from a failed command without collecting the p
   });
   expect(failed.durationMs).toBeGreaterThanOrEqual(0);
 });
+
+it('recovers a long subagent report page by page after a bounded completion notice', async () => {
+  const reply = 'opening' + String.fromCodePoint(0x1f30d).repeat(30000) + 'closing';
+  const taskId = 'report-pages';
+  trackTask(
+    { id: taskId, kind: 'subagent', label: 'inspect', parent: parent('parent'), stop: () => {} },
+    Promise.resolve({ status: 'completed', reply }),
+  );
+  const { notice } = await noticeOf(taskId);
+  expect(notice.text).toContain('opening');
+  expect(notice.text).toContain('closing');
+  expect(Buffer.byteLength(notice.text)).toBeLessThan(16000);
+  let offset = 0;
+  let assembled = '';
+  do {
+    const page = JSON.parse(await call('task_output', { taskId, format: 'json', offset }));
+    expect(page.offset).toBe(offset);
+    expect(page.nextOffset).toBeGreaterThan(offset);
+    assembled += page.reply;
+    offset = page.nextOffset;
+    if (!page.hasMore) break;
+  } while (offset < Buffer.byteLength(reply));
+  expect(assembled).toBe(reply);
+});

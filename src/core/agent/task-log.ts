@@ -52,3 +52,25 @@ export function readLog(
     closeSync(fd);
   }
 }
+
+export function replyPage(reply: string, offset = 0, limit = taskPageBytes) {
+  const bytes = Buffer.from(reply);
+  let start = Math.min(offset, bytes.length);
+  while (start < bytes.length && (bytes[start]! & 0xc0) === 0x80) start++;
+  let end = Math.min(start + limit, bytes.length);
+  while (end < bytes.length && (bytes[end]! & 0xc0) === 0x80) end--;
+  return { text: bytes.toString('utf8', start, end), start, end, size: bytes.length };
+}
+
+const previewBytes = 12 * 1024;
+
+export function replyPreview(taskId: string, reply: string) {
+  if (Buffer.byteLength(reply) <= previewBytes) return reply;
+  const head = replyPage(reply, 0, (previewBytes * 2) / 3);
+  const tail = replyPage(reply, head.size - previewBytes / 3, previewBytes / 3);
+  return [
+    head.text,
+    `[Report shortened. Read all ${head.size} bytes with task_output using taskId ${taskId}, offset 0, then each nextOffset.]`,
+    tail.text,
+  ].join('\n\n');
+}

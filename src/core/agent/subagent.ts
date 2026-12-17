@@ -1,3 +1,4 @@
+import { replyPreview } from './task-log';
 import { SubagentProgress } from './subagent-progress';
 import type { AgentSessionEvent, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
@@ -255,6 +256,10 @@ export function taskTool(
         } catch (error) {
           console.error('保存后台任务记录失败', error);
         }
+        const report =
+          result.reply && parent.readTaskRecord && parent.recordCompletion
+            ? replyPreview(taskId, result.reply)
+            : result.reply;
         const final: SubagentDetails = {
           taskId,
           status: result.status,
@@ -266,9 +271,9 @@ export function taskTool(
           : 'The subagent stopped.';
         const text =
           result.status === 'completed'
-            ? (result.reply ?? 'The subagent returned no final reply.')
+            ? (report ?? 'The subagent returned no final reply.')
             : result.status === 'stopped'
-              ? `${stoppedMessage}${result.reply ? ` Its last reply before stopping:\n${result.reply}` : ''}`
+              ? `${stoppedMessage}${report ? ` Its last reply before stopping:\n${report}` : ''}`
               : `The subagent failed: ${result.error ?? 'Unknown error'}`;
         return {
           content: [{ type: 'text', text: `taskId: ${taskId}\n\n${text}` }],
