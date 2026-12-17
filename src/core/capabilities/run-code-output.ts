@@ -72,3 +72,46 @@ export function createProgramOutput(session: string, signal: AbortSignal) {
     return (child ? headTail(text, remaining) : returnPreview(text, remaining)) + '\n\n' + note;
   };
 }
+
+const maxChildResultBytes = 2 * 1024 * 1024;
+
+export async function deliverProgramResult(
+  session: string,
+  signal: AbortSignal,
+  text: string,
+  call: { name: string; id: string; isError: boolean; code: unknown },
+) {
+  const bytes = Buffer.byteLength(text);
+  if (bytes <= maxChildResultBytes) return { text };
+  let path: string | undefined;
+  try {
+    path = await saveToolOutput(session, text, signal);
+  } catch {
+    signal.throwIfAborted();
+  }
+  const message =
+    'Tool ' +
+    (call.isError ? 'failed' : 'completed') +
+    '. The result exceeds 2 MiB. Check completed effects before retrying.';
+  const note = path
+    ? '[Use read or grep with full_output_path: ' + path + ']'
+    : '[Could not save the full result.]';
+  const preview = headTail(text, displayBytes - Buffer.byteLength(note) - 2) + '\n\n' + note;
+  return {
+    preview,
+    text: JSON.stringify({
+      status: 'failed',
+      isError: true,
+      data: null,
+      truncation: { truncated: true, bytes },
+      error: {
+        code: call.isError && typeof call.code === 'string' ? call.code : 'PTC_RESULT_TOO_LARGE',
+        message: message + ' ' + note,
+        toolName: call.name,
+        toolCallId: call.id,
+        toolSucceeded: !call.isError,
+        full_output_path: path,
+      },
+    }),
+  };
+}

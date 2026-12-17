@@ -526,3 +526,43 @@ it('returns the structured timeout result when loading a saved script times out'
     content: [{ text: expect.stringContaining('Program timed out after 0.02s') }],
   });
 });
+
+it.each([true, false])(
+  'keeps oversized call results readable without replaying the tool (failed=%s)',
+  async (isError) => {
+    const data = { body: 'x'.repeat(2 * 1024 * 1024), tail: 42 };
+    executeTool.mockResolvedValueOnce({
+      toolCall: { id: 'large' },
+      isError,
+      result: {
+        content: [{ type: 'text', text: 'summary' }],
+        structuredContent: data,
+        details: isError ? { errorCode: 'REMOTE_FAILED' } : {},
+      },
+    });
+    const response = await run('return await tools.mcp_demo({})');
+    const content = response.content[0]!;
+    if (content.type !== 'text') throw Error('Expected text');
+    const result = JSON.parse(content.text);
+    expect(result).toMatchObject({
+      isError: true,
+      data: null,
+      truncation: { truncated: true },
+      error: {
+        code: isError ? 'REMOTE_FAILED' : 'PTC_RESULT_TOO_LARGE',
+        toolSucceeded: !isError,
+        toolCallId: 'large',
+      },
+    });
+    expect(dirname(result.error.full_output_path)).toBe(commandOutputDirectory('program-test'));
+    const stored = await readFile(result.error.full_output_path, 'utf8');
+    const envelope = JSON.parse(stored);
+    expect(envelope.data).toEqual(data);
+    expect(envelope.isError).toBe(isError);
+    expect(isError ? envelope.error.message : envelope.text).toBe('summary');
+    expect(result.truncation.bytes).toBe(Buffer.byteLength(stored));
+    const preview = (response.details as { previews: Record<string, string> }).previews.large!;
+    expect(Buffer.byteLength(preview)).toBeLessThanOrEqual(32768);
+    expect(preview).toContain(result.error.full_output_path);
+  },
+);
