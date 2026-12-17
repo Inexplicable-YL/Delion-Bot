@@ -30,9 +30,6 @@
     "596c0ff872c178f39db08270020d354a16363de1eab3951bde582bd2b6879465": 1,
     "908ff5de8912fcb66c09bd9d1a95fd6037f2a0675093432719bd1c16a72b2334": 1
   },
-  "src/core/agent/sandbox/skill-tool.ts": {
-    "0b6a73b09786aa648a84cfbdf735f581c0ea4c63e8a08fbf0c73b75aac422ae1": 1
-  },
   "src/core/agent/session-read.ts": {
     "38acd6caf1ac460762f82aac1ec3db4759accecef2152e11bcf54a9bf164934e": 1
   },

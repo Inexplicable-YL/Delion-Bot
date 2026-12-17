@@ -111,3 +111,35 @@ it('refuses a project skill disabled after the catalog was built', async () => {
     content: [{ text: 'The skill does not exist or is disabled.' }],
   });
 });
+
+it('searches enabled project skills across pages without leaking manual or disabled entries', async () => {
+  const project = { host: join(root, 'project') };
+  writeSkill('one', 'one', 'Data validation');
+  writeSkill('two', 'two', 'Validate DATA');
+  writeSkill('manual', 'manual', 'Data validation', 'disable-model-invocation: true\n');
+  const path = writeSkill('disabled', 'disabled', 'Data validation');
+  const catalog = await scopedProjectSkills(project);
+  state.disabled = new Set([resolve(path)]);
+  const tool = scopedSkillTool(project, catalog, catalog);
+  const list = async (offset: number) => {
+    const result = await tool.execute(
+      'list',
+      { query: '\uff24\uff41\uff54\uff41 valid', offset, limit: 1 },
+      undefined,
+      undefined,
+      {} as never,
+    );
+    const [content] = result.content;
+    if (content?.type !== 'text') throw new Error('Missing page');
+    return JSON.parse(content.text);
+  };
+  const first = await list(0);
+  expect(first.total).toBe(2);
+  const second = await list(first.nextOffset);
+  expect(second.nextOffset).toBeUndefined();
+  expect(
+    [first.skills[0].name, second.skills[0].name].sort((a: string, b: string) =>
+      a.localeCompare(b),
+    ),
+  ).toEqual(['one', 'two']);
+});
