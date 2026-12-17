@@ -32,6 +32,7 @@ import { guardRunaway } from './runaway-guard';
 import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './collaboration-prompt';
 import type { ExecutionMode } from './sandbox/mode';
 import { MEMORY_EXTRACTION_PROMPT, memoryExtractionTool, extractedPreferences } from './memory';
+import { trimSummary } from './session/trim-summary';
 import { activityCheckpoint, includeCheckpointFiles } from './session/checkpoint';
 import { hasCompactionProgress } from './session/compaction';
 import { prepareSummaryResults, trimOlderResults } from './session/result-budget';
@@ -522,25 +523,27 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
               !hasCompactionProgress(branchEntries, window, pi.estimateTokens)
             )
               return { cancel: true };
-            const progress = activityCheckpoint([
+            pendingCheckpoint = '';
+            const messages = [
               ...preparation.messagesToSummarize,
               ...preparation.turnPrefixMessages,
-            ]);
+            ];
+            const progress = activityCheckpoint(messages);
             const previous = branchEntries.findLast((entry) => entry.type === 'compaction');
             includeCheckpointFiles(
               preparation.fileOps,
               progress.changes,
               previous?.type === 'compaction' ? previous.details : undefined,
             );
-            const summarized = modelInputMessages(preparation.messagesToSummarize);
-            const prefix = modelInputMessages(preparation.turnPrefixMessages);
-            const prepared = prepareSummaryResults([...summarized, ...prefix], window);
-            preparation.messagesToSummarize = prepared.slice(0, summarized.length);
-            preparation.turnPrefixMessages = prepared.slice(summarized.length);
             const evidence =
               progress.text &&
               'Recent activity by turn (reference only, verify current state):\n' + progress.text;
             if (customInstructions?.trim() !== '--trim' && reason !== 'overflow') {
+              const summarized = modelInputMessages(preparation.messagesToSummarize);
+              const prefix = modelInputMessages(preparation.turnPrefixMessages);
+              const prepared = prepareSummaryResults([...summarized, ...prefix], window);
+              preparation.messagesToSummarize = prepared.slice(0, summarized.length);
+              preparation.turnPrefixMessages = prepared.slice(summarized.length);
               pendingCheckpoint = evidence;
               const selection = input.compactionSelection?.();
               if (!selection) return;
@@ -560,32 +563,22 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
               if (evidence) result.summary += '\n' + evidence;
               return { compaction: result };
             }
-            const { fileOps, tokensBefore, firstKeptEntryId, turnPrefixMessages, previousSummary } =
-              preparation;
-            const request =
-              turnPrefixMessages.findLast((message) => message.role === 'user') ??
-              preparation.messagesToSummarize.findLast((message) => message.role === 'user');
-            const text =
-              typeof request?.content === 'string'
-                ? request.content
-                : request?.content
-                    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-                    .join('\n');
+            const { fileOps, tokensBefore, firstKeptEntryId, previousSummary } = preparation;
+            const { summary, trim } = trimSummary({
+              messages,
+              previousSummary,
+              previousDetails: previous?.type === 'compaction' ? previous.details : undefined,
+              activity: progress.text,
+              overflow: reason === 'overflow',
+              window,
+            });
             return {
               compaction: {
-                summary: [
-                  reason === 'overflow'
-                    ? 'The oldest context was trimmed to recover from a context overflow. Earlier details are available in the saved conversation.'
-                    : 'The oldest context was trimmed. Earlier details are available in the saved conversation.',
-                  previousSummary?.slice(0, 4_096),
-                  evidence,
-                  text && 'User request from the trimmed context:\n' + text.slice(0, 4_096),
-                ]
-                  .filter(Boolean)
-                  .join('\n\n'),
+                summary,
                 tokensBefore,
                 firstKeptEntryId,
                 details: {
+                  trim,
                   modifiedFiles: [...new Set([...fileOps.written, ...fileOps.edited])],
                   readFiles: [...fileOps.read],
                 },

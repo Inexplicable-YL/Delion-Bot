@@ -10,7 +10,7 @@ export const fileLists = z.object({
 const fileTools = new Set(['read', 'write', 'edit', 'delete']);
 const taskTools = new Set(['task', 'task_output', 'task_list']);
 
-function excerpt(text: string, limit: number) {
+export function excerpt(text: string, limit: number) {
   if (text.length <= limit) return text;
   const head = Math.floor((limit - 3) / 2);
   const tail = limit - 3 - head;

@@ -1,3 +1,5 @@
+import { trimSummary } from '../../../../src/core/agent/session/trim-summary';
+import { encodeMeta } from '../../../../src/core/agent/session/message-input';
 import {
   trimOlderResults,
   prepareSummaryResults,
@@ -213,4 +215,59 @@ it('budgets generated edits and scripts on summary copies while preserving call 
   expect(Buffer.byteLength(JSON.stringify(copy))).toBeLessThan(9000);
   expect(message.content[0]!.arguments.oldText).toHaveLength(90000);
   expect(message.content[1]!.arguments.code).toHaveLength(90000);
+});
+
+it('carries the latest real request through repeated trims without nesting generated summaries', () => {
+  const body = 'initial requirement ' + 'x'.repeat(9000) + ' final constraint';
+  const first = trimSummary({
+    messages: [
+      {
+        role: 'user',
+        content: encodeMeta({ turnId: 'secret', body }) + 'large attachment preview ' + body,
+        timestamp: 1,
+      },
+      {
+        role: 'assistant',
+        stopReason: 'stop',
+        content: [
+          { type: 'thinking', thinking: 'private thoughts' },
+          { type: 'text', text: 'verified build' },
+        ],
+      },
+    ] as never,
+    previousSummary: 'original summary',
+    previousDetails: undefined,
+    activity: 'edit index.ts',
+    overflow: true,
+    window: 8192,
+  });
+  expect(first.trim.request.startsWith('initial requirement')).toBe(true);
+  expect(first.trim.request.endsWith('final constraint')).toBe(true);
+  expect(first.trim.reply).toBe('verified build');
+  expect(first.summary).not.toMatch(/secret|private thoughts|attachment preview/);
+  let current = first;
+  for (let i = 0; i < 6; i++)
+    current = trimSummary({
+      messages: [],
+      previousSummary: current.summary,
+      previousDetails: { trim: current.trim },
+      activity: '',
+      overflow: true,
+      window: 8192,
+    });
+  expect(current).toEqual(first);
+  const next = trimSummary({
+    messages: [{ role: 'user', content: 'new direction', timestamp: 2 }],
+    previousSummary: current.summary,
+    previousDetails: { trim: current.trim },
+    activity: 'read new.txt',
+    overflow: false,
+    window: 8192,
+  });
+  expect(next.trim).toEqual({
+    request: 'new direction',
+    reply: '',
+    activity: 'read new.txt',
+    summary: 'original summary',
+  });
 });
