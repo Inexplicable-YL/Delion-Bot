@@ -169,41 +169,45 @@ it.each(['text_delta', 'thinking_delta'] as const)('stops a looping %s', async (
   expect(isRetryableAssistantError(result)).toBe(false);
 });
 
-it('keeps recent images within budget and retries a 413 once on a smaller request copy', async () => {
-  const original = structuredClone(context.messages);
-  const limited = await requestMedia(
-    context.messages,
-    { ...model, inputLimits: { images: { maxPerRequest: 1 } } },
-    vi.fn(),
-    new AbortController().signal,
-  );
-  expect(limited.count).toBe(1);
-  expect(limited.messages[1]).toEqual(original[1]);
-  const counts: number[] = [];
-  const run = guardStream(
-    (_model, request) => {
-      counts.push(
-        request.messages.filter(
-          (m) =>
-            m.role === 'user' &&
-            typeof m.content !== 'string' &&
-            m.content.some((b) => b.type === 'image'),
-        ).length,
-      );
-      const stream = createAssistantMessageEventStream();
-      stream.push({
-        type: 'error',
-        reason: 'error',
-        error: { ...partial, stopReason: 'error', errorMessage: '413' },
-      });
-      return stream;
-    },
-    async () => null,
-  );
-  expect((await (await run(model, context)).result()).stopReason).toBe('error');
-  expect(counts).toEqual([2, 0]);
-  expect(context.messages).toEqual(original);
-});
+it.each([false, true])(
+  'keeps recent images within budget and retries a 413 once on a smaller request copy (started=%s)',
+  async (started) => {
+    const original = structuredClone(context.messages);
+    const limited = await requestMedia(
+      context.messages,
+      { ...model, inputLimits: { images: { maxPerRequest: 1 } } },
+      vi.fn(),
+      new AbortController().signal,
+    );
+    expect(limited.count).toBe(1);
+    expect(limited.messages[1]).toEqual(original[1]);
+    const counts: number[] = [];
+    const run = guardStream(
+      (_model, request) => {
+        counts.push(
+          request.messages.filter(
+            (m) =>
+              m.role === 'user' &&
+              typeof m.content !== 'string' &&
+              m.content.some((b) => b.type === 'image'),
+          ).length,
+        );
+        const stream = createAssistantMessageEventStream();
+        if (started) stream.push({ type: 'start', partial });
+        stream.push({
+          type: 'error',
+          reason: 'error',
+          error: { ...partial, stopReason: 'error', errorMessage: '413' },
+        });
+        return stream;
+      },
+      async () => null,
+    );
+    expect((await (await run(model, context)).result()).stopReason).toBe('error');
+    expect(counts).toEqual([2, 0]);
+    expect(context.messages).toEqual(original);
+  },
+);
 
 it('enforces the encoded image limit and includes resizing in the first event deadline', async () => {
   vi.useFakeTimers();

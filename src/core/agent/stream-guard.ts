@@ -73,6 +73,7 @@ export function guardStream(
           { ...options, signal },
         );
         let first = true;
+        let committed = false;
         const tails = { text_delta: '', thinking_delta: '' };
         const loopGuard = new ReplyLoopGuard();
         let retry = false;
@@ -80,7 +81,7 @@ export function guardStream(
           if (signal.aborted) return;
           if ('partial' in event) partial = event.partial;
           if (
-            first &&
+            !committed &&
             !fallback &&
             media.count &&
             event.type === 'error' &&
@@ -92,6 +93,7 @@ export function guardStream(
             retry = true;
             break;
           }
+          if (event.type !== 'start') committed = true;
           if (first) {
             first = false;
             clearTimeout(timer);
