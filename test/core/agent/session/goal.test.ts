@@ -141,9 +141,26 @@ it('keeps the objective active until a failed check is accounted for', async ({
   const finish = (reason?: string) =>
     tool.execute('end', { status: 'complete', reason }, undefined, undefined, undefined as never);
   await expect(finish()).rejects.toThrow(/command/);
+  vi.mocked(entry.session.sessionManager.getBranch).mockReturnValue([
+    { type: 'custom', customType: 'delion-goal', data: entry.goal },
+    {
+      type: 'custom_message',
+      customType: 'delion-task',
+      details: {
+        taskId: 'build',
+        kind: 'bash',
+        label: 'build',
+        durationMs: 17,
+        noticeId: 'finished',
+        status: 'failed',
+        exitCode: 3,
+      },
+    },
+  ] as ReturnType<Live['session']['sessionManager']['getBranch']>);
+  await expect(finish()).rejects.toThrow();
   expect(entry.goal?.status).toBe('active');
-  await finish(
-    'The invalid file was rejected with the expected exit code. A valid input succeeded.',
-  );
-  expect(entry.goal?.status).toBe('complete');
+  const reason =
+    'The invalid file was rejected with the expected exit code. A valid input succeeded.';
+  await finish(reason);
+  expect(entry.goal).toMatchObject({ status: 'complete', reason });
 });

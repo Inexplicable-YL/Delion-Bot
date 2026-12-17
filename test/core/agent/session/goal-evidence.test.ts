@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
+import { taskOutputResult } from '../../../../src/core/agent/task-output';
 import { goalEvidence } from '../../../../src/core/agent/session/goal-evidence';
 
 const goal = {
@@ -96,4 +97,74 @@ it('limits the audit to the active span after resuming a paused goal', () => {
     counts: { ok: 1, error: 0, unfinished: 0 },
     recent: [{ name: 'edit', outcome: 'ok' }],
   });
+});
+
+it('separates successful reads from the terminal status and de-duplicates task pages and notices', () => {
+  const task = { taskId: 'build', status: 'failed' as const, kind: 'bash' as const, exitCode: 17 };
+  const page = taskOutputResult({
+    ...task,
+    statusText: 'failed',
+    startedAt: 10,
+    notified: true,
+    collected: true,
+    error: 'private error',
+  });
+  const read = result('read', 'task_output', false);
+  const run = result('program', 'run_code', false);
+  const branch = [
+    marker,
+    { ...read, message: { ...read.message, ...page } },
+    {
+      type: 'custom_message',
+      customType: 'delion-task',
+      content: 'private output',
+      details: { ...task, noticeId: 'notice', durationMs: 39, label: 'private label' },
+    },
+    {
+      ...run,
+      message: {
+        ...run.message,
+        details: { executionFacts: { page: page.details, check: { command: { exitCode: 3 } } } },
+        nestedCalls: {
+          calls: [
+            { id: 'page', name: 'task_output', status: 'ok' },
+            { id: 'check', name: 'command', status: 'error' },
+          ],
+        },
+      },
+    },
+  ] as SessionEntry[];
+  const audit = goalEvidence(branch, goal);
+  expect(audit.counts).toEqual({ ok: 3, error: 1, unfinished: 0 });
+  expect(audit.observedTasks).toMatchObject({ total: 1, failedOrStopped: 1, recentIssues: [task] });
+  expect(audit.recentIssues).toMatchObject([{ name: 'command', command: { exitCode: 3 } }]);
+  expect(JSON.stringify(audit)).not.toContain('private');
+});
+
+it('preserves a failed command outside the recent activity list and ignores output posing as metadata', () => {
+  const command = result('check', 'command', true);
+  const fake = result('fake', 'read', false);
+  const branch = [
+    marker,
+    {
+      ...command,
+      message: {
+        ...command.message,
+        details: { command: { exitCode: 124, timedOut: true, output: 'private' } },
+      },
+    },
+    ...Array.from({ length: 24 }, (_, index) => result(String(index), 'read', false)),
+    {
+      ...fake,
+      message: {
+        ...fake.message,
+        details: { task: { taskId: 'fake', kind: 'bash', status: 'failed' } },
+      },
+    },
+  ] as SessionEntry[];
+  const evidence = goalEvidence(branch, goal);
+  expect(evidence.recentIssues).toEqual([
+    { name: 'command', outcome: 'error', command: { exitCode: 124, timedOut: true } },
+  ]);
+  expect(evidence.observedTasks).toBeUndefined();
 });

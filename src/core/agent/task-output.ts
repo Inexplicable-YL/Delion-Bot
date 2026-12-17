@@ -36,7 +36,15 @@ export function taskOutputResult(task: TaskOutput, format: 'json' | 'text' = 'te
   const hasMore = Boolean(page && page.end < page.size);
   const outputUnavailable = task.kind === 'bash' && Boolean(log) && !output;
   const truncated = Boolean(task.outputTruncated || hasMore || outputUnavailable);
-  const details = truncated ? { truncated } : undefined;
+  const details = {
+    task: {
+      taskId: task.taskId,
+      kind: task.kind,
+      status: task.status,
+      ...(task.exitCode != null && { exitCode: task.exitCode }),
+    },
+    ...(truncated && { truncated }),
+  };
   if (format === 'json') {
     const result = {
       taskId: task.taskId,

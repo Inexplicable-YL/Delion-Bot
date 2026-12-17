@@ -1,3 +1,4 @@
+import { toolFacts, type ExecutionFacts } from '../agent/execution-facts';
 import { on } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Worker } from 'node:worker_threads';
@@ -279,6 +280,7 @@ export function createRunCodeTool(
       const images: { index: number; image: ImageContent; note?: string }[] = [];
       let omitted = 0;
       const previews: Record<string, string> = {};
+      const executionFacts = new Map<string, ExecutionFacts>();
       const update = () =>
         onUpdate?.({ content: [], details: { calls: [...calls], previews: { ...previews } } });
       const finish = (text: string, isError: boolean, errorCode?: string) => {
@@ -321,6 +323,7 @@ export function createRunCodeTool(
           content,
           details: {
             previews,
+            ...(executionFacts.size && { executionFacts: Object.fromEntries(executionFacts) }),
             ...(errorCode && { errorCode }),
             ...(isError && (calls.length || queue.length) ? { callCounts: counts } : {}),
           },
@@ -397,6 +400,8 @@ export function createRunCodeTool(
           durationMs,
           ...(isError && { error: text.slice(0, 500) }),
         };
+        const facts = toolFacts(name, result.details);
+        if (facts) executionFacts.set(toolCall.id, facts);
         let data: unknown = structured;
 
         if (structured === undefined) {

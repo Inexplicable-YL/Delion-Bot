@@ -1,3 +1,4 @@
+import { TASK_NOTICE } from '../execution-facts';
 import { isSteeringBoundary } from '../stream-steering';
 import { existsSync, statSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
@@ -35,7 +36,7 @@ export { encodeMeta, splitMeta } from './message-input';
 
 type ChatMessage = WorkspaceChat['messages'][number];
 
-export const TASK_NOTICE = 'delion-task';
+export { TASK_NOTICE } from '../execution-facts';
 
 export const THINKING_TIME = 'delion-thinking-time';
 

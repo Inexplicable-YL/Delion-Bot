@@ -197,14 +197,13 @@ export function goalTools(id: string): ToolDefinition[] {
             );
         }
         if (status === 'complete' && !reason?.trim()) {
-          const { counts, recent } = goalEvidence(
+          const { counts, recentIssues, observedTasks } = goalEvidence(
             entry.session.sessionManager.getBranch(),
             entry.goal,
           );
-          if (counts.error || counts.unfinished) {
-            const names = [
-              ...new Set(recent.filter((item) => item.outcome !== 'ok').map((item) => item.name)),
-            ];
+          const taskIssues = observedTasks?.failedOrStopped ?? 0;
+          if (counts.error || counts.unfinished || taskIssues) {
+            const names = [...new Set(recentIssues?.map((item) => item.name))];
             throw new Error(
               'Recent goal history contains ' +
                 counts.error +
@@ -212,6 +211,7 @@ export function goalTools(id: string): ToolDefinition[] {
                 counts.unfinished +
                 ' unfinished operations' +
                 (names.length ? ' (' + names.join(', ') + ')' : '') +
+                (taskIssues ? ' and ' + taskIssues + ' failed or stopped tasks' : '') +
                 '. Check get_goal with includeActivity. Resolve outstanding work first. For expected or superseded failures, include the verification evidence in reason when marking complete.',
             );
           }
@@ -242,7 +242,8 @@ export function goalTools(id: string): ToolDefinition[] {
         saveGoal(entry, {
           ...entry.goal,
           status,
-          ...(status === 'blocked' && { reason: reason?.trim() }),
+          ...((status === 'blocked' || status === 'complete') &&
+            reason?.trim() && { reason: reason.trim() }),
         });
         if (status === 'complete' && entry.run) entry.run.completedGoal = entry.goal.objective;
         return result(entry.goal);

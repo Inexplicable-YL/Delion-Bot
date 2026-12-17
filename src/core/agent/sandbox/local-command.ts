@@ -25,7 +25,14 @@ import { ownerRow, resolvePolicy, type ExecutionMode, type SandboxMode } from '.
 
 const commandResult = (value: object, isError = false) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(value) }],
-  details: 'errorCode' in value ? { errorCode: value.errorCode } : undefined,
+  details: {
+    ...('errorCode' in value && { errorCode: value.errorCode }),
+    command: {
+      ...('exitCode' in value && value.exitCode != null && { exitCode: value.exitCode }),
+      ...('timedOut' in value && value.timedOut === true && { timedOut: true }),
+      ...('taskId' in value && { taskId: value.taskId }),
+    },
+  },
   ...(isError ? { isError: true } : {}),
 });
 

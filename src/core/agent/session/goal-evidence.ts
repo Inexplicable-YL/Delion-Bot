@@ -1,5 +1,12 @@
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
-import { sessionGoalSchema, type SessionGoal } from '../../protocol/agent';
+import {
+  TASK_NOTICE,
+  toolFacts,
+  programFacts,
+  type CommandFacts,
+  type TaskFacts,
+} from '../execution-facts';
+import { taskNoticeDetailsSchema, sessionGoalSchema, type SessionGoal } from '../../protocol/agent';
 import { excerpt } from './checkpoint';
 
 export const GOAL = 'delion-goal';
@@ -12,6 +19,7 @@ type Operation = {
   outcome: 'ok' | 'error' | 'unfinished';
   path?: string;
   nested?: true;
+  command?: CommandFacts;
 };
 
 export function goalEvidence(branch: readonly SessionEntry[], goal: SessionGoal) {
@@ -30,16 +38,36 @@ export function goalEvidence(branch: readonly SessionEntry[], goal: SessionGoal)
       start = i;
       if (previous.data.rounds === 1) break;
     }
-    if (entry.type === 'message' && ++messages > 200) {
+    if (
+      (entry.type === 'message' ||
+        (entry.type === 'custom_message' && entry.customType === TASK_NOTICE)) &&
+      ++messages > 200
+    ) {
       partial = true;
       start = i + 1;
       break;
     }
   }
+  const tasks = new Map<string, TaskFacts>();
+  const observeTask = (task: TaskFacts) => {
+    tasks.delete(task.taskId);
+    tasks.set(task.taskId, task);
+  };
   const pending = new Map<string, Operation>();
   const operations: Operation[] = [];
   for (let index = start; index < branch.length; index++) {
     const entry = branch[index]!;
+    if (entry.type === 'custom_message' && entry.customType === TASK_NOTICE) {
+      const notice = taskNoticeDetailsSchema.safeParse(entry.details).data;
+      if (notice)
+        observeTask({
+          taskId: notice.taskId,
+          kind: notice.kind,
+          status: notice.status,
+          ...(notice.exitCode != null && { exitCode: notice.exitCode }),
+        });
+      continue;
+    }
     if (entry.type !== 'message') continue;
     const message = entry.message;
     if (message.role === 'assistant') {
@@ -55,18 +83,27 @@ export function goalEvidence(branch: readonly SessionEntry[], goal: SessionGoal)
         pending.set(call.id, operation);
       }
     } else if (message.role === 'toolResult' && !controls.has(message.toolName)) {
-      const operation = pending.get(message.toolCallId);
-      const outcome = message.isError ? 'error' : 'ok';
-      if (operation?.name === message.toolName) {
-        operation.outcome = outcome;
-        pending.delete(message.toolCallId);
-      } else operations.push({ name: message.toolName, outcome });
+      const matching = pending.get(message.toolCallId);
+      const operation: Operation =
+        matching?.name === message.toolName
+          ? matching
+          : { name: message.toolName, outcome: 'unfinished' };
+      if (operation !== matching) operations.push(operation);
+      pending.delete(message.toolCallId);
+      operation.outcome = message.isError ? 'error' : 'ok';
+      const facts = toolFacts(message.toolName, message.details);
+      if (facts?.command) operation.command = facts.command;
+      if (facts?.task) observeTask(facts.task);
+      const nested = message.toolName === 'run_code' ? programFacts(message.details) : undefined;
       for (const call of message.nestedCalls?.calls ?? []) {
+        const observation = nested?.[call.id];
+        if (call.name === 'task_output' && observation?.task) observeTask(observation.task);
         const path = call.arguments?.path;
         operations.push({
           name: call.name,
           outcome: call.status,
           nested: true,
+          ...(call.name === 'command' && observation?.command && { command: observation.command }),
           ...(fileTools.has(call.name) && typeof path === 'string' && { path: excerpt(path, 256) }),
         });
       }
@@ -74,5 +111,23 @@ export function goalEvidence(branch: readonly SessionEntry[], goal: SessionGoal)
   }
   const counts = { ok: 0, error: 0, unfinished: 0 };
   for (const operation of operations) counts[operation.outcome]++;
-  return { partial: partial || operations.length > 24, counts, recent: operations.slice(-24) };
+  const observed = [...tasks.values()];
+  const taskIssues = observed.filter(
+    (task) => task.status === 'failed' || task.status === 'stopped',
+  );
+  const issues = operations.filter((operation) => operation.outcome !== 'ok');
+  return {
+    partial: partial || operations.length > 24 || tasks.size > 12,
+    counts,
+    recent: operations.slice(-24),
+    ...(issues.length && { recentIssues: issues.slice(-8) }),
+    ...(tasks.size && {
+      observedTasks: {
+        total: tasks.size,
+        failedOrStopped: taskIssues.length,
+        recent: observed.slice(-12),
+        recentIssues: taskIssues.slice(-8),
+      },
+    }),
+  };
 }
