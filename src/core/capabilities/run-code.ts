@@ -1,3 +1,4 @@
+import { ProgramTaskReads } from '../agent/tasks/program-reads';
 import { toolFacts, type ExecutionFacts } from '../agent/tools/execution-facts';
 import { on } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -271,6 +272,7 @@ export function createRunCodeTool(
       });
       const stop = new AbortController();
       const cancellation = AbortSignal.any([limit.signal, stop.signal]);
+      const taskReads = new ProgramTaskReads();
       const savedOutputs: SavedProgramOutput[] = [];
       const programOutput = createProgramOutput(session, cancellation, (output) =>
         savedOutputs.push(output),
@@ -373,7 +375,7 @@ export function createRunCodeTool(
         });
         update();
         const { result, isError, toolCall, durationMs } = await withDeadline(limit, () =>
-          context.executeTool(name, args, { signal: cancellation }),
+          taskReads.run(() => context.executeTool(name, args, { signal: cancellation })),
         );
         cancellation.throwIfAborted();
         const text = result.content
@@ -513,6 +515,7 @@ export function createRunCodeTool(
             }
             const output = await programOutput(message.text);
             cancellation.throwIfAborted();
+            if (!message.isError) taskReads.commit();
             if (message.saved) saved = message.saved;
             return finish(
               output,

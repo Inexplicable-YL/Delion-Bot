@@ -1,6 +1,9 @@
+import { taskControls, type TaskParent } from '../../../src/core/agent/tasks/tasks';
+import { mkdtempDisposableSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { programTruncation } from '../../../src/core/capabilities/run-code-output';
 import { readFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   CommandOutput,
   commandOutputDirectory,
@@ -728,4 +731,55 @@ it('continues a changing unread task listing and separates output matches from t
   expect(
     programTruncation('recall_output', { nextMatchOffset: 20000, nextOffset: 4096 }, {}),
   ).toMatchObject({ next: { offset: 20000 }, nextPage: { offset: 4096 } });
+});
+
+it('commits nested task reads only when the enclosing program returns successfully', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'ptc-read-'));
+  const path = join(dir.path, 'output.log');
+  writeFileSync(path, 'abcdefgh');
+  const recordState = vi.fn();
+  const owner: TaskParent = {
+    id: 'program-test',
+    publish: () => {},
+    deliver: async () => {},
+    recordState,
+    readTaskRecord: (id) => ({
+      id,
+      kind: 'bash',
+      label: 'test',
+      status: 'completed',
+      startedAt: 1,
+      finishedAt: 2,
+      exitCode: 0,
+      notified: false,
+      collected: false,
+      full_output_path: path,
+      cursor: 0,
+      outputTruncated: false,
+    }),
+  };
+  owner.listTaskRecords = () => [owner.readTaskRecord!('log')!];
+  const tools = taskControls(owner);
+  const execute = async (name: string, args: object) => ({
+    toolCall: { id: 'r' },
+    isError: false,
+    result: await tools
+      .find((t) => t.name === name)!
+      .execute('r', args, undefined, undefined, undefined as never),
+  });
+  const read = "await tools.task_output({taskId:'log',format:'json',limit:4})";
+  executeTool.mockImplementationOnce(execute);
+  const failed = await run(read + ";throw Error('discard')");
+  expect(failed.isError).toBe(true);
+  expect(recordState).not.toHaveBeenCalled();
+  executeTool
+    .mockImplementationOnce(execute)
+    .mockImplementationOnce(execute)
+    .mockImplementationOnce(execute);
+  const success = await run(
+    `const first=${read}; const unread=await tools.task_list({unreadOnly:true}); const second=${read}; return [first.data.output,unread.data,second.data.output]`,
+  );
+  expect(success.content[0]).toMatchObject({ text: JSON.stringify(['abcd', [], 'efgh']) });
+  expect(recordState).toHaveBeenCalledTimes(1);
+  expect(recordState).toHaveBeenCalledWith('log', { cursor: 8, collected: true });
 });

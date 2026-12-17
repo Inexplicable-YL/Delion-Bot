@@ -1,3 +1,4 @@
+import { pendingTaskRead, recordTaskRead } from './program-reads';
 import { taskList } from './task-list';
 import type { SubagentProgress } from './subagent-progress';
 import { taskOutputResult } from './task-output';
@@ -902,15 +903,16 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
         signal,
       ) {
         const timeoutMs = clampTimeout(params.timeout, 30, 600) * 1000;
+        const pendingRead = pendingTaskRead(params.taskId);
         const task = ownTaskOrUndefined(parent.id, params.taskId);
         if (!task) {
-          let stored = parent.readTaskRecord?.(params.taskId);
+          const stored = parent.readTaskRecord?.(params.taskId);
           if (!stored) throw new Error(`No such background task: ${params.taskId}`);
           const output =
             stored.kind === 'bash' && stored.full_output_path && existsSync(stored.full_output_path)
               ? readLog(
                   stored.full_output_path,
-                  params.offset ?? stored.cursor,
+                  params.offset ?? pendingRead?.cursor ?? stored.cursor,
                   params.limit,
                   stored.status === 'running' && !stored.outputTruncated,
                 )
@@ -918,12 +920,15 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
           const terminal = stored.status !== 'running';
           const collect =
             terminal && (!stored.full_output_path || stored.kind !== 'bash' || Boolean(output));
-          const collected = collect || stored.collected;
-          if (collect || output)
-            parent.recordState?.(stored.id, {
+          const collected = collect || pendingRead?.collected || stored.collected;
+          recordTaskRead(
+            stored.id,
+            {
               ...(collect && { collected: true }),
               ...(output && params.offset === undefined && { cursor: output.end }),
-            });
+            },
+            (state) => parent.recordState?.(stored.id, state),
+          );
           return taskOutputResult(
             {
               taskId: stored.id,
@@ -956,22 +961,27 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
           task.kind === 'bash' && task.log && existsSync(task.log)
             ? readLog(
                 task.log,
-                params.offset ?? task.cursor,
+                params.offset ?? pendingRead?.cursor ?? task.cursor,
                 params.limit,
                 !task.outcome && !task.outputTruncated,
               )
             : undefined;
-        if (output && params.offset === undefined) task.cursor = output.end;
-        const collect = task.outcome && (task.kind !== 'bash' || !task.log || output);
-        if (collect) {
-          task.collected = true;
-          if (task.completion) task.completion.collected = true;
-        }
-        if (output || collect)
-          task.parent.recordState?.(task.id, {
+        const collect = Boolean(task.outcome && (task.kind !== 'bash' || !task.log || output));
+        recordTaskRead(
+          task.id,
+          {
             ...(output && params.offset === undefined && { cursor: output.end }),
             ...(collect && { collected: true }),
-          });
+          },
+          (state) => {
+            task.parent.recordState?.(task.id, state);
+            if (state.cursor !== undefined) task.cursor = state.cursor;
+            if (state.collected) {
+              task.collected = true;
+              if (task.completion) task.completion.collected = true;
+            }
+          },
+        );
         const status = task.outcome
           ? statusText(task.outcome)
           : task.stoppedBy
@@ -990,7 +1000,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
             error: task.outcome?.error,
             errorCode: task.outcome?.errorCode,
             notified: task.completion?.notified ?? false,
-            collected: task.collected ?? false,
+            collected: Boolean(collect || pendingRead?.collected || task.collected),
             output,
             log: task.log,
             outputTruncated: task.outputTruncated,

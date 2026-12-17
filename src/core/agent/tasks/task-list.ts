@@ -1,3 +1,4 @@
+import { pendingTaskRead } from './program-reads';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { StoredTask, TaskParent } from './tasks';
 
@@ -104,6 +105,9 @@ export function taskList(
           status: describe(task),
         }));
       const listed = [...live, ...stored]
+        .map((task) =>
+          pendingTaskRead(task.taskId)?.collected ? { ...task, collected: true } : task,
+        )
         .filter(
           (task) =>
             (!kind || task.kind === kind) &&
