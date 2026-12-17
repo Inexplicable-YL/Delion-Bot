@@ -7,6 +7,7 @@ import {
   type TaskFacts,
 } from '../execution-facts';
 import { taskNoticeDetailsSchema, sessionGoalSchema, type SessionGoal } from '../../protocol/agent';
+import { hasResultHistory, resultRef } from './result-history';
 import { excerpt } from './checkpoint';
 
 export const GOAL = 'delion-goal';
@@ -20,6 +21,8 @@ type Operation = {
   path?: string;
   nested?: true;
   command?: CommandFacts;
+  outputRef?: string;
+  programRef?: string;
 };
 
 export function goalEvidence(branch: readonly SessionEntry[], goal: SessionGoal) {
@@ -91,6 +94,7 @@ export function goalEvidence(branch: readonly SessionEntry[], goal: SessionGoal)
       if (operation !== matching) operations.push(operation);
       pending.delete(message.toolCallId);
       operation.outcome = message.isError ? 'error' : 'ok';
+      if (hasResultHistory(message.toolName)) operation.outputRef = resultRef(message);
       const facts = toolFacts(message.toolName, message.details);
       if (facts?.command) operation.command = facts.command;
       if (facts?.task) observeTask(facts.task);
@@ -103,6 +107,7 @@ export function goalEvidence(branch: readonly SessionEntry[], goal: SessionGoal)
           name: call.name,
           outcome: call.status,
           nested: true,
+          ...(operation.outputRef && { programRef: operation.outputRef }),
           ...(call.name === 'command' && observation?.command && { command: observation.command }),
           ...(fileTools.has(call.name) && typeof path === 'string' && { path: excerpt(path, 256) }),
         });

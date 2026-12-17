@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { taskOutputResult } from '../../../../src/core/agent/task-output';
+import { recallOutput } from '../../../../src/core/agent/session/result-history';
 import { goalEvidence } from '../../../../src/core/agent/session/goal-evidence';
 
 const goal = {
@@ -63,6 +64,7 @@ it('isolates the active goal and distinguishes nested effects from a failed pare
   const evidence = goalEvidence(branch, goal);
   expect(evidence.counts).toEqual({ ok: 1, error: 2, unfinished: 1 });
   expect(evidence.recent).toContainEqual({
+    programRef: expect.any(String),
     name: 'write',
     nested: true,
     path: 'saved.md',
@@ -163,8 +165,11 @@ it('preserves a failed command outside the recent activity list and ignores outp
     },
   ] as SessionEntry[];
   const evidence = goalEvidence(branch, goal);
-  expect(evidence.recentIssues).toEqual([
+  const ref = evidence.recentIssues?.[0]?.outputRef;
+  expect(recallOutput(branch, { ref })).toMatchObject({ text: 'private output', isError: true });
+  expect(evidence.recentIssues).toMatchObject([
     { name: 'command', outcome: 'error', command: { exitCode: 124, timedOut: true } },
   ]);
+  expect(JSON.stringify(evidence)).not.toContain('private');
   expect(evidence.observedTasks).toBeUndefined();
 });
