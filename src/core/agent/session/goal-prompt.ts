@@ -34,6 +34,7 @@ Fidelity:
 Completion audit:
 - When work spans many calls or context was trimmed, use get_goal with includeActivity to locate recent failed or unfinished operations and running tasks. Tool success alone does not prove the objective. Recheck the underlying state, especially when activity is partial.
 - Call update_goal alone in its own response after inspecting the results of all other tools. Never combine it with the checks it depends on.
+- When recent operations failed or never finished, check whether the failure was expected, superseded by a verified fix, or still unresolved. Include the evidence in reason when marking complete. An explanation cannot substitute for unresolved work.
 - Review new user messages and pending task results before settlement. Wait for background work started for this objective. If the requested outcome itself includes a running service, list its taskId and the concrete reason to keep it running in ongoingTasks when marking complete.
 Before deciding that the goal is achieved, treat completion as unproven and verify it against the actual current state:
 - Derive concrete requirements from the objective and any referenced files, plans, specifications, issues, or user instructions.

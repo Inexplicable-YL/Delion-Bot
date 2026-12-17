@@ -6,10 +6,10 @@ afterEach(() => vi.useRealTimers());
 
 function goalEntry(steering: string[] = []): Live {
   const session: Pick<Live['session'], 'getSteeringMessages'> & {
-    sessionManager: Pick<Live['session']['sessionManager'], 'appendCustomEntry'>;
+    sessionManager: Pick<Live['session']['sessionManager'], 'appendCustomEntry' | 'getBranch'>;
   } = {
     getSteeringMessages: () => steering,
-    sessionManager: { appendCustomEntry: vi.fn() },
+    sessionManager: { appendCustomEntry: vi.fn(), getBranch: () => [] },
   };
   return { session } as Live;
 }
@@ -103,5 +103,47 @@ it('keeps a goal active until queued inputs and new task results have been revie
   expect(entry.goal?.status).toBe('active');
   entry.goalTasks!.delete('build');
   await finish();
+  expect(entry.goal?.status).toBe('complete');
+});
+
+it('keeps the objective active until a failed check is accounted for', async ({
+  onTestFinished,
+}) => {
+  const id = 'goal-review-failure';
+  const entry = goalEntry();
+  const goal = {
+    objective: 'verify input rejection',
+    status: 'active' as const,
+    rounds: 1,
+    maxRounds: 5,
+  };
+  saveGoal(entry, goal);
+  const run: Pick<Run, 'notices' | 'goalAtRequest'> = { notices: [], goalAtRequest: goal };
+  entry.run = run as Run;
+  vi.spyOn(entry.session.sessionManager, 'getBranch').mockReturnValue([
+    { type: 'custom', customType: 'delion-goal', data: goal },
+    {
+      type: 'message',
+      message: {
+        role: 'toolResult',
+        toolName: 'command',
+        toolCallId: 'test',
+        isError: true,
+        content: [],
+      },
+    },
+  ] as ReturnType<Live['session']['sessionManager']['getBranch']>);
+  live.set(id, entry);
+  onTestFinished(() => {
+    live.delete(id);
+  });
+  const tool = goalTools(id).find((tool) => tool.name === 'update_goal')!;
+  const finish = (reason?: string) =>
+    tool.execute('end', { status: 'complete', reason }, undefined, undefined, undefined as never);
+  await expect(finish()).rejects.toThrow(/command/);
+  expect(entry.goal?.status).toBe('active');
+  await finish(
+    'The invalid file was rejected with the expected exit code. A valid input succeeded.',
+  );
   expect(entry.goal?.status).toBe('complete');
 });

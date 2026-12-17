@@ -143,7 +143,7 @@ export function goalTools(id: string): ToolDefinition[] {
           reason: {
             type: 'string',
             description:
-              'Required for active blocker observations and blocked. State what you checked and what would unblock work.',
+              'Required for blocker checks. For completion after recent failed or unfinished operations, explain the evidence that resolves them or why the outcomes were expected.',
           },
         },
         required: ['status'],
@@ -195,6 +195,26 @@ export function goalTools(id: string): ToolDefinition[] {
               'Goal work is still running. Collect these results before settlement: ' +
                 pending.join(', '),
             );
+        }
+        if (status === 'complete' && !reason?.trim()) {
+          const { counts, recent } = goalEvidence(
+            entry.session.sessionManager.getBranch(),
+            entry.goal,
+          );
+          if (counts.error || counts.unfinished) {
+            const names = [
+              ...new Set(recent.filter((item) => item.outcome !== 'ok').map((item) => item.name)),
+            ];
+            throw new Error(
+              'Recent goal history contains ' +
+                counts.error +
+                ' failed and ' +
+                counts.unfinished +
+                ' unfinished operations' +
+                (names.length ? ' (' + names.join(', ') + ')' : '') +
+                '. Check get_goal with includeActivity. Resolve outstanding work first. For expected or superseded failures, include the verification evidence in reason when marking complete.',
+            );
+          }
         }
         if (status === 'active' || status === 'blocked') {
           const key = blockerKey?.trim().normalize('NFKC').toLowerCase();
