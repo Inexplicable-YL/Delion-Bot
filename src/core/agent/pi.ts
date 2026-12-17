@@ -1,5 +1,5 @@
-import { listenForSteering } from './stream-steering';
-import { toolAudit } from './tool-audit';
+import { listenForSteering } from './stream/stream-steering';
+import { toolAudit } from './tools/tool-audit';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -18,23 +18,33 @@ import { hostPorts } from '../ports';
 import { directOnly, PENDING_IMAGE_COUNT, runCodeCatalog } from '../capabilities/run-code';
 import { MCP_INVOKE_TOOL } from '../capabilities/tool-search';
 import { bindToolPermissions } from './sandbox/live-permissions';
-import { bindToolTimeout } from './tool-timeout';
-import { followServerRetryDelay } from './retry-hint';
-import { exceedsEditBudget } from './edit-budget';
-import { roundedIntegerPath } from './tool-argument-stream';
-import { guardStream } from './stream-guard';
-import { guardRunaway } from './runaway-guard';
-import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './collaboration-prompt';
+import { bindToolTimeout } from './tools/tool-timeout';
+import { followServerRetryDelay } from './stream/retry-hint';
+import { exceedsEditBudget } from './tools/edit-budget';
+import { roundedIntegerPath } from './stream/tool-argument-stream';
+import { guardStream } from './stream/stream-guard';
+import { guardRunaway } from './tools/runaway-guard';
+import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './prompt/collaboration-prompt';
 import type { ExecutionMode } from './sandbox/mode';
-import { MEMORY_EXTRACTION_PROMPT, memoryExtractionTool, extractedPreferences } from './memory';
-import { trimSummary } from './session/trim-summary';
-import { activityCheckpoint, includeCheckpointFiles } from './session/checkpoint';
-import { estimateRequestUsage, messageTokens, textTokens } from './session/context-usage';
-import { compactionWindow, hasCompactionProgress } from './session/compaction';
-import { prepareSummaryResults, trimOlderResults } from './session/result-budget';
+import {
+  MEMORY_EXTRACTION_PROMPT,
+  memoryExtractionTool,
+  extractedPreferences,
+} from './prompt/memory';
+import { trimSummary } from './context/trim-summary';
+import { activityCheckpoint, includeCheckpointFiles } from './context/checkpoint';
+import { estimateRequestUsage, messageTokens, textTokens } from './context/context-usage';
+import { compactionWindow, hasCompactionProgress } from './context/compaction';
+import { prepareSummaryResults, trimOlderResults } from './context/result-budget';
 import { removeOrphanToolResults } from './session/repair';
 import { modelInputMessages, splitMeta } from './session/message-input';
-import { loadPi, modelRuntime, piAgentDir, resolveModel, type SessionModel } from './model-runtime';
+import {
+  loadPi,
+  modelRuntime,
+  piAgentDir,
+  resolveModel,
+  type SessionModel,
+} from './model/model-runtime';
 export {
   loadPi,
   piAgentDir,
@@ -42,7 +52,7 @@ export {
   llmCatalog,
   verifyModel,
   type SessionModel,
-} from './model-runtime';
+} from './model/model-runtime';
 function piSessionsDir(): string {
   return join(piAgentDir(), 'sessions');
 }

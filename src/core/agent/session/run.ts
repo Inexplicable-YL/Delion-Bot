@@ -20,19 +20,19 @@ import {
   type QuestionPolicy,
 } from '../../capabilities/ask-user';
 import { MCP_INVOKE_TOOL, TOOL_SEARCH_TOOL } from '../../capabilities/tool-search';
-import { planReview } from '../plan-mode';
+import { planReview } from '../prompt/plan-mode';
 import { emit, hostPorts } from '../../ports';
-import * as changes from '../changes';
-import * as chatFiles from '../chat-files';
-import * as projectHistory from '../project-capture';
-import { foreignChatPath } from '../chat-paths';
+import * as changes from '../files/changes';
+import * as chatFiles from '../files/chat-files';
+import * as projectHistory from '../files/project-capture';
+import { foreignChatPath } from '../files/chat-paths';
 import { agentEnvironment } from '../environment';
-import { chatAttachmentView, releaseChatAttachments } from '../media';
+import { chatAttachmentView, releaseChatAttachments } from '../files/media';
 import { openPiSession, summarizePreferences } from '../pi';
-import { RUNAWAY_STOP_AFTER } from '../runaway-guard';
-import { personalization, savePersonalization } from '../instruction';
-import { usableLlmProviders } from '../providers';
-import { taskTool, type SubagentResult } from '../subagent';
+import { RUNAWAY_STOP_AFTER } from '../tools/runaway-guard';
+import { personalization, savePersonalization } from '../prompt/instruction';
+import { usableLlmProviders } from '../model/providers';
+import { taskTool, type SubagentResult } from '../tasks/subagent';
 import {
   stopAllTasks,
   stopSessionTasks,
@@ -42,7 +42,7 @@ import {
   taskControls,
   type TaskNotice,
   type TaskParent,
-} from '../tasks';
+} from '../tasks/tasks';
 import {
   live,
   liveProjection,
@@ -72,8 +72,8 @@ import {
   textOf,
   turnFailures,
 } from './projection';
-import { messageTokens, projectedUsage } from './context-usage';
-import { compactionWindow, hasCompactionProgress } from './compaction';
+import { messageTokens, projectedUsage } from '../context/context-usage';
+import { compactionWindow, hasCompactionProgress } from '../context/compaction';
 import { composePrompt } from './prompt';
 import { fullAccess, resolvePolicy, type ExecutionMode } from '../sandbox/mode';
 import { permissionGates } from '../sandbox/permission-gates';
@@ -111,10 +111,10 @@ import {
   recordTaskProcess,
   recordTaskStart,
   updateTaskState,
-} from './task-history';
-import { reviewToolBlock } from './review-guard';
-import { GOAL_ROUND, goalTools, restoredGoal, saveGoal } from './goal';
-import { goalPrompt } from './goal-prompt';
+} from '../tasks/task-history';
+import { reviewToolBlock } from '../prompt/review-guard';
+import { GOAL_ROUND, goalTools, restoredGoal, saveGoal } from '../goal/goal';
+import { goalPrompt } from '../goal/goal-prompt';
 
 const openingSessions = new Map<string, { opening: Promise<Live>; cancel: AbortController }>();
 let closingSessions: Promise<void> | undefined;

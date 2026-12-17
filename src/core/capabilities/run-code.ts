@@ -1,10 +1,10 @@
-import { toolFacts, type ExecutionFacts } from '../agent/execution-facts';
+import { toolFacts, type ExecutionFacts } from '../agent/tools/execution-facts';
 import { on } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Worker } from 'node:worker_threads';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { ImageContent, NestedToolCallRecord, TextContent } from '@earendil-works/pi-ai';
-import { clampTimeout, deadline, timeoutOf, withDeadline } from '../agent/timeout';
+import { clampTimeout, deadline, timeoutOf, withDeadline } from '../agent/tools/timeout';
 import { hostPorts } from '../ports';
 import { INLINE_IMAGE_MAX } from '../protocol/chat-input';
 import { maxProgramChars, type runCodeScripts } from './run-code-scripts';

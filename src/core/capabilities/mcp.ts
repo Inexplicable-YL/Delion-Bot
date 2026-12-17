@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { toolTimeoutMs } from '../agent/timeout';
+import { toolTimeoutMs } from '../agent/tools/timeout';
 import type { CallToolResult, McpTransport, Tool } from '@earendil-works/pi-mcp';
 import { z } from 'zod';
 import type {

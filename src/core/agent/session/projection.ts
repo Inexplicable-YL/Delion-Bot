@@ -1,6 +1,6 @@
-import { TASK_NOTICE } from '../execution-facts';
-import { projectedUsage } from './context-usage';
-import { isSteeringBoundary } from '../stream-steering';
+import { TASK_NOTICE } from '../tools/execution-facts';
+import { projectedUsage } from '../context/context-usage';
+import { isSteeringBoundary } from '../stream/stream-steering';
 import { existsSync, statSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import type { AgentSession, SessionEntry, SessionManager } from '@earendil-works/pi-coding-agent';
@@ -16,8 +16,8 @@ import type {
 import { emit, hostPorts } from '../../ports';
 import { agentContract } from '../../protocol/agent';
 import { executionMode } from '../sandbox/mode';
-import { runningForegroundSubagents } from '../subagent';
-import { runningTasks } from '../tasks';
+import { runningForegroundSubagents } from '../tasks/subagent';
+import { runningTasks } from '../tasks/tasks';
 import {
   live,
   liveProjection,
@@ -30,14 +30,14 @@ import {
 } from './live';
 import { modelChoice, piLoaded, requirePiSync, row, sessionCwd, type ModelChoice } from './store';
 import { splitMeta } from './message-input';
-import { GOAL_ROUND, restoredGoal } from './goal';
+import { GOAL_ROUND, restoredGoal } from '../goal/goal';
 import { chatInputLabel } from '../../protocol/chat-input';
 import { MCP_INVOKE_TOOL } from '../../capabilities/tool-search';
 export { encodeMeta, splitMeta } from './message-input';
 
 type ChatMessage = WorkspaceChat['messages'][number];
 
-export { TASK_NOTICE } from '../execution-facts';
+export { TASK_NOTICE } from '../tools/execution-facts';
 
 export const THINKING_TIME = 'delion-thinking-time';
 

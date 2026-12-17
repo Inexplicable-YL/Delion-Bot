@@ -16,7 +16,7 @@ vi.mock('../../../../src/core/capabilities/skills', () => ({
 }));
 import { provideTestHostPorts } from '../../../core/host-mock';
 import { registerDocumentReader } from '../../../../src/core/capabilities/documents';
-import { stageChatMedia } from '../../../../src/core/agent/media';
+import { stageChatMedia } from '../../../../src/core/agent/files/media';
 import { chatMediaResponse } from '../../../../src/modules/chat/main/reply-image';
 
 beforeEach(() => provideTestHostPorts({ paths: { userData: () => state.root } }));

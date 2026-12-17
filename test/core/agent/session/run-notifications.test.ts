@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import type { StoredLlmProvider } from '../../../../src/core/agent/llm-config';
+import type { StoredLlmProvider } from '../../../../src/core/agent/model/llm-config';
 import { mockFrames, type MockOpenAiServer } from '../mock-openai-server';
 
 const root = mkdtempSync(join(tmpdir(), 'delion-run-notify-'));
@@ -12,7 +12,7 @@ const state = vi.hoisted(() => ({
   provider: null as StoredLlmProvider | null,
 }));
 vi.mock('electron', () => ({ app: { getPath: () => root }, shell: {} }));
-vi.mock('../../../../src/core/agent/providers', () => ({
+vi.mock('../../../../src/core/agent/model/providers', () => ({
   llmProviders: () => [state.provider],
   usableLlmProviders: () => [state.provider],
 }));

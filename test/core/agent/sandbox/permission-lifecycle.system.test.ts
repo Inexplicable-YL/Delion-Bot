@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import type { StoredLlmProvider } from '../../../../src/core/agent/llm-config';
+import type { StoredLlmProvider } from '../../../../src/core/agent/model/llm-config';
 import { mockFrames, type MockOpenAiServer, type RecordedRequest } from '../mock-openai-server';
 
 const root = tempRoot('delion-permission-lifecycle-');
@@ -17,7 +17,7 @@ const state = vi.hoisted(() => ({
 vi.mock('electron', () => ({
   app: { getPath: () => root, isPackaged: false, getAppPath: () => root },
 }));
-vi.mock('../../../../src/core/agent/providers', () => ({
+vi.mock('../../../../src/core/agent/model/providers', () => ({
   llmProviders: () => (state.provider ? [state.provider] : []),
   usableLlmProviders: () => (state.provider ? [state.provider] : []),
 }));
@@ -44,7 +44,7 @@ import {
   PLAN_PROMPT,
   PLAN_RESEARCH_PROMPT,
   DEFAULT_PROMPT,
-} from '../../../../src/core/agent/collaboration-prompt';
+} from '../../../../src/core/agent/prompt/collaboration-prompt';
 import {
   archiveProjectSessions,
   moveSession,
@@ -59,7 +59,11 @@ import {
   runSubagent,
   shutdownSessions,
 } from '../../../../src/core/agent/session/run';
-import { askSidechat, openSidechat, closeSidechat } from '../../../../src/core/agent/sidechat';
+import {
+  askSidechat,
+  openSidechat,
+  closeSidechat,
+} from '../../../../src/core/agent/session/sidechat';
 import {
   chatSessionDirectory,
   chatShareDirectory,
@@ -68,7 +72,7 @@ import {
   writePermissionMode,
   insertSubagentSession,
 } from '../../../../src/core/agent/session/store';
-import { runningTasks } from '../../../../src/core/agent/tasks';
+import { runningTasks } from '../../../../src/core/agent/tasks/tasks';
 import { localSandboxHelper } from '../../../../src/core/agent/sandbox/confine';
 import { locateBash } from '../../../../src/modules/terminal';
 import { hostPorts, type Approval, type ApprovalRequest } from '../../../../src/core/ports';

@@ -4,7 +4,7 @@ import Database from 'better-sqlite3';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { Message } from '@earendil-works/pi-ai';
 
-vi.mock('../../../../src/core/agent/providers', () => ({
+vi.mock('../../../../src/core/agent/model/providers', () => ({
   llmProviders: () => [],
   usableLlmProviders: () => [],
 }));

@@ -1,5 +1,5 @@
 import { isAbsolute, posix, relative, sep } from 'node:path';
-import { fileLists } from './checkpoint';
+import { fileLists } from '../context/checkpoint';
 import { globalContextFiles } from '../../capabilities/context-files';
 import type { ScopedDirectory } from '../sandbox/mode';
 import { runVcsReads, vcsReadCommands } from '../sandbox/read-vcs';

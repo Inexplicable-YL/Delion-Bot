@@ -10,10 +10,10 @@ import {
   sessionPreferencesSchema,
   type SessionPreferences,
 } from '../../protocol/session-preferences';
-import type { StoredLlmProvider } from '../llm-config';
+import type { StoredLlmProvider } from '../model/llm-config';
 import { readDisabledTools } from '../../capabilities/tools';
 import { hostPorts } from '../../ports';
-import { llmProviders, usableLlmProviders } from '../providers';
+import { llmProviders, usableLlmProviders } from '../model/providers';
 import type { SessionModel } from '../pi';
 import { forgetSessionInputs } from './inputs';
 import { forgetSessionTurns } from './turns';

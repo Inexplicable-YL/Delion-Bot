@@ -1,4 +1,4 @@
-import { hasDeadline, runWithDeadline } from '../timeout';
+import { hasDeadline, runWithDeadline } from '../tools/timeout';
 import { execFile } from 'node:child_process';
 import { basename, dirname, isAbsolute, join, parse, posix, relative, sep } from 'node:path';
 import { lstatSync, realpathSync, statSync } from 'node:fs';
@@ -29,7 +29,7 @@ import { deniedMessage } from './approve-tool';
 import { fetchPublicWebPage } from '../../capabilities/public-web-fetch';
 import { CONTEXT_FILE_NAMES } from '../../capabilities/context-files';
 import { commandOutputDirectory } from './command-output';
-import { taskOutputDirectory } from '../tasks';
+import { taskOutputDirectory } from '../tasks/tasks';
 import { loadPi } from '../pi';
 import { localSandboxHelper } from './confine';
 

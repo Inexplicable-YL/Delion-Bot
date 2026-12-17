@@ -1,5 +1,5 @@
 import { lookup } from 'node:dns/promises';
-import { waitForUser } from '../agent/timeout';
+import { waitForUser } from '../agent/tools/timeout';
 import { request as httpRequest, type RequestOptions } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { BlockList, isIP } from 'node:net';

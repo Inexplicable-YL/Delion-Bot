@@ -1,4 +1,4 @@
-import { isSteeringBoundary } from '../stream-steering';
+import { isSteeringBoundary } from '../stream/stream-steering';
 import type { WorkspaceChat } from '../../protocol/agent';
 import { chatInputParts } from '../../protocol/chat-input';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';

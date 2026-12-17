@@ -1,11 +1,11 @@
 import { defineModule } from '../../app/module';
-import { sessionTaskHistory } from '../../core/agent/session/task-history';
+import { sessionTaskHistory } from '../../core/agent/tasks/task-history';
 import { statSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { basename, isAbsolute, normalize } from 'node:path';
-import { deleteChatCommand, saveChatCommand } from '../../core/agent/chat-commands';
-import { getProjectChatContext, setProjectChatContext } from '../../core/agent/instruction';
-import { stageChatMedia } from '../../core/agent/media';
+import { deleteChatCommand, saveChatCommand } from '../../core/agent/session/chat-commands';
+import { getProjectChatContext, setProjectChatContext } from '../../core/agent/prompt/instruction';
+import { stageChatMedia } from '../../core/agent/files/media';
 import { CHAT_DOCUMENT_MAX_BYTES } from '../../core/protocol/chat-input';
 import {
   archiveProjectSessions,
@@ -35,7 +35,7 @@ import {
   projectCompactionHistory,
   setViewedSessions,
 } from '../../core/agent/session/projection';
-import { exportSession } from '../../core/agent/session-export';
+import { exportSession } from '../../core/agent/session/session-export';
 import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
 import {

@@ -1,4 +1,4 @@
-import { usableLlmProviders } from '../../../core/agent/providers';
+import { usableLlmProviders } from '../../../core/agent/model/providers';
 import type { PermissionMode } from '../../../core/protocol/agent';
 import { askSession } from '../../../core/agent/session/run';
 import {

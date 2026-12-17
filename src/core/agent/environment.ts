@@ -9,7 +9,7 @@ import { ToolError } from '../capabilities/domain-tools';
 import { ASK_USER_PROMPT } from '../capabilities/ask-user';
 import { commandPrompt, type Command } from '../capabilities/commands';
 import { CONTEXT_FILE_NAMES, globalContextFiles } from '../capabilities/context-files';
-import { getAgentInstruction, getProjectChatContext, personalContext } from './instruction';
+import { getAgentInstruction, getProjectChatContext, personalContext } from './prompt/instruction';
 import { effectiveDisabledSkills, listGlobalSkills } from '../capabilities/skills';
 import { loadPi, type OpenSessionInput } from './pi';
 import { mcpToolDefinitions } from '../capabilities/mcp';
@@ -27,8 +27,8 @@ import {
 import { readWebSearchConfig, webSearch } from '../capabilities/web-search';
 import { fetchWebPage } from '../capabilities/web-fetch';
 import { fetchPublicWebPage } from '../capabilities/public-web-fetch';
-import { recallOutputTool } from './session/result-history';
-import { sessionTools } from './session-read';
+import { recallOutputTool } from './context/result-history';
+import { sessionTools } from './session/session-read';
 import { executionMode, ownerRow, scopedDirectories, type ExecutionMode } from './sandbox/mode';
 import { permissionGates, webRouting } from './sandbox/permission-gates';
 import { permissionPrompt } from './sandbox/permission-prompt';
@@ -57,11 +57,11 @@ import {
   sessionUsesPtc,
   setSessionPtc,
 } from './session/store';
-import type { TaskParent } from './tasks';
+import type { TaskParent } from './tasks/tasks';
 import { recoverProjectContext } from './session/recovery';
-import type { TimedToolDefinition } from './tool-timeout';
+import type { TimedToolDefinition } from './tools/tool-timeout';
 import { WEB_TIMEOUT_MS } from '../capabilities/web-timeout';
-import { hasDeadline } from './timeout';
+import { hasDeadline } from './tools/timeout';
 import type { SkillOrigin } from '../protocol/capabilities';
 
 const ROLE = `## Role

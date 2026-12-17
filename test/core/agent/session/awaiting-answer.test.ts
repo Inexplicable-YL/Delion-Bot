@@ -11,7 +11,7 @@ const state = vi.hoisted(() => ({
   provider: null as unknown,
 }));
 vi.mock('electron', () => ({ app: { getPath: () => root }, shell: {} }));
-vi.mock('../../../../src/core/agent/providers', () => ({
+vi.mock('../../../../src/core/agent/model/providers', () => ({
   llmProviders: () => [state.provider],
   usableLlmProviders: () => [state.provider],
 }));
@@ -39,7 +39,10 @@ import {
   shutdownSessions,
 } from '../../../../src/core/agent/session/run';
 import { listSessionTurnChanges } from '../../../../src/core/agent/session/files';
-import { personalization, savePersonalization } from '../../../../src/core/agent/instruction';
+import {
+  personalization,
+  savePersonalization,
+} from '../../../../src/core/agent/prompt/instruction';
 import { preloadPi } from '../../../../src/core/agent/session/store';
 
 let server: MockOpenAiServer;

@@ -1,7 +1,7 @@
 import type { WorkspaceChat, PermissionMode } from '../../protocol/agent';
 import { requestApproval } from '../../ports';
 import { cancelPermissionOperations } from '../sandbox/live-permissions';
-import { stopSessionCommands } from '../tasks';
+import { stopSessionCommands } from '../tasks/tasks';
 import { publish, snapshot } from './projection';
 import { readPermissionMode, row, writePermissionMode } from './store';
 

@@ -13,7 +13,7 @@ vi.mock('../../../src/core/capabilities/tools', async (importOriginal) => {
     },
   };
 });
-vi.mock('../../../src/core/agent/llm-config', () => ({
+vi.mock('../../../src/core/agent/model/llm-config', () => ({
   loadLlmConfig: () => ({
     providers: [
       {

@@ -11,7 +11,7 @@ import { loadPi, openPiSession } from '../../../../src/core/agent/pi';
 import { sandboxCommandTool } from '../../../../src/core/agent/sandbox/local-command';
 import { scopedFileTools } from '../../../../src/core/agent/sandbox/scoped-files';
 import { row } from '../../../../src/core/agent/session/store';
-import type { StoredLlmProvider } from '../../../../src/core/agent/llm-config';
+import type { StoredLlmProvider } from '../../../../src/core/agent/model/llm-config';
 import { provideTestHostPorts } from '../../../core/host-mock';
 
 const remotePath = '/root/proj';

@@ -1,5 +1,5 @@
 import { defineModule } from '../../app/module';
-import { readUncommittedChanges, readUncommittedFileChange } from '../../core/agent/changes';
+import { readUncommittedChanges, readUncommittedFileChange } from '../../core/agent/files/changes';
 import {
   chatTurnReverted,
   compareChatFileVersions,
@@ -9,13 +9,13 @@ import {
   restoreChatFileVersion,
   revertChatTurn,
   watchChatFiles,
-} from '../../core/agent/chat-files';
+} from '../../core/agent/files/chat-files';
 import {
   applyCommitAction,
   comparisonBase,
   gitGraph,
   syncGitBranch,
-} from '../../core/agent/project-git';
+} from '../../core/agent/files/project-git';
 import {
   compareProjectFileVersions,
   editProjectFileTimeline,
@@ -28,7 +28,7 @@ import {
   restoreProjectFileVersion,
   revertProjectTurn,
   watchProjectHistory,
-} from '../../core/agent/project-history';
+} from '../../core/agent/files/project-history';
 import {
   chatFileTimeline,
   projectFileTimeline,

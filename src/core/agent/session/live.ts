@@ -8,7 +8,7 @@ import type {
   SessionGoal,
   WorkspaceChat,
 } from '../../protocol/agent';
-import type { TaskNotice } from '../tasks';
+import type { TaskNotice } from '../tasks/tasks';
 import type { ReplyStream } from './stream';
 import { requirePiSync, row } from './store';
 import { sessionTurnRecords, type TurnRecord } from './turns';

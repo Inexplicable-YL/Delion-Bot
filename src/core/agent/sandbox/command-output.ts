@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { hostPorts } from '../../ports';
 import type { ScopedCommandResult } from '../../remote/helper';
 import { loadPi } from '../pi';
-import { hasDeadline } from '../timeout';
+import { hasDeadline } from '../tools/timeout';
 
 const previewWindowBytes = 100 * 1024;
 export const maxCommandOutputBytes = 8 * 1024 * 1024;
