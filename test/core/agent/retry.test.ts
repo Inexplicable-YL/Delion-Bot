@@ -35,6 +35,7 @@ import { live } from '../../../src/core/agent/session/live';
 import { newSession, runLocalSessionCommand } from '../../../src/core/agent/session/commands';
 import {
   askSession,
+  emptyReply,
   OUTPUT_BUDGET_RETRIES,
   shutdownSessions,
 } from '../../../src/core/agent/session/run';
@@ -276,6 +277,31 @@ it('模型连续两次空回复时本轮以失败结束并说明原因', async (
       .get(id),
   ).toMatchObject({ state: 'failed', error: expect.stringContaining('空回复') });
 }, 30_000);
+
+it('counts a tokenized empty end of turn from Messages and Responses as a final reply', () => {
+  const message = (api: string, input: number) =>
+    ({
+      role: 'assistant',
+      api,
+      provider: 'p',
+      model: 'm',
+      content: [],
+      stopReason: 'stop',
+      timestamp: 1,
+      usage: {
+        input,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: input,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+    }) as const;
+  expect(emptyReply(message('anthropic-messages', 12))).toBe(false);
+  expect(emptyReply(message('openai-responses', 12))).toBe(false);
+  expect(emptyReply(message('openai-completions', 12))).toBe(true);
+  expect(emptyReply(message('anthropic-messages', 0))).toBe(true);
+});
 
 it('routes compaction to the configured model without changing the conversation model', async () => {
   const provider = state.provider!;

@@ -671,12 +671,26 @@ function reasoningExhausted(message: AgentMessage | undefined) {
   );
 }
 
-function emptyReply(message: AgentMessage | undefined) {
+const countedReplies = new Set([
+  'anthropic-messages',
+  'openai-responses',
+  'openai-codex-responses',
+]);
+
+export function emptyReply(message: AgentMessage | undefined) {
   return (
     message?.role === 'assistant' &&
     message.stopReason === 'stop' &&
     !message.content.some(
       (block) => block.type === 'toolCall' || (block.type === 'text' && block.text.trim()),
+    ) &&
+    !(
+      countedReplies.has(message.api) &&
+      message.usage.input +
+        message.usage.output +
+        message.usage.cacheRead +
+        message.usage.cacheWrite >
+        0
     )
   );
 }
