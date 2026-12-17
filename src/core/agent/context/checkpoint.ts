@@ -1,5 +1,7 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
+import { programFacts, toolFacts, type ExecutionFacts } from '../tools/execution-facts';
+import { hasResultHistory, resultRef } from './result-history';
 import { splitMeta } from '../session/message-input';
 
 export const fileLists = z.object({
@@ -8,7 +10,30 @@ export const fileLists = z.object({
 });
 
 const fileTools = new Set(['read', 'write', 'edit', 'delete']);
-const taskTools = new Set(['task', 'task_output', 'task_list']);
+function executionSummary(name: string, facts: ExecutionFacts | undefined) {
+  if (name === 'command' && facts?.command) {
+    const { exitCode, timedOut, taskId } = facts.command;
+    return [
+      exitCode != null && 'exit=' + exitCode,
+      timedOut && 'timed out',
+      taskId && 'task=' + JSON.stringify(excerpt(taskId, 96)),
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
+  if ((name === 'task' || name === 'task_output') && facts?.task) {
+    const { taskId, status, kind, exitCode } = facts.task;
+    return [
+      kind,
+      JSON.stringify(excerpt(taskId, 96)),
+      status,
+      exitCode != null && 'exit=' + exitCode,
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
+  return '';
+}
 
 export function excerpt(text: string, limit: number) {
   if (text.length <= limit) return text;
@@ -53,6 +78,7 @@ export function activityCheckpoint(messages: readonly AgentMessage[]) {
           record('image ' + JSON.stringify(excerpt(image.name, 256)));
     }
     if (message.role === 'assistant') {
+      pending.clear();
       for (const call of message.content) {
         if (call.type !== 'toolCall' || !fileTools.has(call.name)) continue;
         const { path } = call.arguments;
@@ -67,21 +93,46 @@ export function activityCheckpoint(messages: readonly AgentMessage[]) {
           record('failed ' + direct.name + ' ' + JSON.stringify(excerpt(direct.path, 256)));
         else file(direct.name, direct.path);
       }
+      const name = message.toolName;
+      const facts = executionSummary(name, toolFacts(name, message.details));
+      const programRef = name === 'run_code' ? resultRef(message) : undefined;
+      if (
+        facts ||
+        name === 'command' ||
+        name === 'run_code' ||
+        name === 'task_output' ||
+        (message.isError && !direct)
+      ) {
+        const ref =
+          hasResultHistory(name) && 'recall_output ref=' + (programRef ?? resultRef(message));
+        record(
+          [message.isError && 'failed', excerpt(name, 100), facts, ref].filter(Boolean).join(' '),
+        );
+      } else if (name === 'task' || name === 'task_list') {
+        const text = message.content
+          .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+          .join(' ');
+        record(name + ' ' + JSON.stringify(excerpt(text, 400)));
+      }
+      const nested = name === 'run_code' ? programFacts(message.details) : undefined;
       for (const call of message.nestedCalls?.calls ?? []) {
         const path = call.arguments?.path;
         if (call.status === 'ok' && fileTools.has(call.name) && typeof path === 'string')
           file(call.name, path);
-      }
-      if (taskTools.has(message.toolName)) {
-        const text = message.content
-          .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-          .join(' ');
-        record(
-          (message.isError ? 'failed ' : '') +
-            message.toolName +
-            ' ' +
-            JSON.stringify(excerpt(text, 400)),
-        );
+        const outcome = executionSummary(call.name, nested?.[call.id]);
+        if (outcome || call.status !== 'ok') {
+          record(
+            [
+              'nested',
+              excerpt(call.name, 100),
+              call.status,
+              outcome,
+              programRef && 'program ref=' + programRef,
+            ]
+              .filter(Boolean)
+              .join(' '),
+          );
+        }
       }
     }
     if (

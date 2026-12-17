@@ -1,3 +1,4 @@
+import { resultRef } from '../../../../src/core/agent/context/result-history';
 import { trimSummary } from '../../../../src/core/agent/context/trim-summary';
 import { encodeMeta } from '../../../../src/core/agent/session/message-input';
 import {
@@ -352,4 +353,42 @@ it('bounds simultaneous fresh results and large errors while retaining recent te
     expect(text.isWellFormed()).toBe(true);
   }
   expect(messages[1]?.content[0]?.text).toBe(huge);
+});
+
+it('retains direct and nested execution evidence without embedding output in a checkpoint', () => {
+  const direct = {
+    role: 'toolResult' as const,
+    toolName: 'command',
+    toolCallId: 'build',
+    timestamp: 1,
+    isError: true,
+    content: [{ type: 'text' as const, text: 'private output' }],
+    details: { command: { exitCode: 124, timedOut: true } },
+  };
+  const program = {
+    ...direct,
+    toolName: 'run_code',
+    toolCallId: 'check',
+    isError: false,
+    details: {
+      executionFacts: {
+        check: { command: { exitCode: 17 } },
+        page: { task: { kind: 'bash', taskId: 'job', status: 'completed', exitCode: 0 } },
+      },
+    },
+    nestedCalls: {
+      complete: true,
+      calls: [
+        { id: 'check', name: 'command', arguments: {}, status: 'ok' as const },
+        { id: 'page', name: 'task_output', arguments: {}, status: 'ok' as const },
+      ],
+    },
+  };
+  const { text } = activityCheckpoint([direct, program]);
+  expect(text).toContain(resultRef(direct));
+  expect(text).toContain(resultRef(program));
+  expect(text).toContain('exit=124 timed out');
+  expect(text).toContain('exit=17');
+  expect(text).toContain('"job" completed exit=0');
+  expect(text).not.toContain('private output');
 });
