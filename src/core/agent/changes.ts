@@ -8,6 +8,7 @@ import { createTwoFilesPatch } from 'diff';
 import type { UncommittedChanges } from '../protocol/changes';
 import type { FileChangeDetail, FileChangeSummary, TurnChanges } from '../protocol/agent';
 import { diffStatOf } from '../protocol/diff';
+import { maxDiffDistance } from './edit-budget';
 import { hostPorts } from '../ports';
 
 const execute = promisify(execFile);
@@ -320,7 +321,11 @@ function detail(file: SavedChange, gitPatch?: string): FileChangeDetail {
           file.after?.text ?? '',
           undefined,
           undefined,
-          { context: 3, timeout: 100, ...(file.before && file.after && { maxEditLength: 2000 }) },
+          {
+            context: 3,
+            timeout: 100,
+            ...(file.before && file.after && { maxEditLength: maxDiffDistance }),
+          },
         ) ?? null)
       : null);
   return {

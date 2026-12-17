@@ -28,6 +28,7 @@ import { MCP_INVOKE_TOOL } from '../capabilities/tool-search';
 import { bindToolPermissions } from './sandbox/live-permissions';
 import { bindToolTimeout } from './tool-timeout';
 import { followServerRetryDelay } from './retry-hint';
+import { exceedsEditBudget } from './edit-budget';
 import { roundedIntegerPath } from './tool-argument-stream';
 import { guardStream } from './stream-guard';
 import { guardRunaway } from './runaway-guard';
@@ -616,6 +617,12 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             const key = fileKey(args.path);
             if (key === null || !readFiles.has(key))
               return { block: true, reason: 'Read the file before changing it.' };
+            if (Array.isArray(args.edits) && exceedsEditBudget(args.edits))
+              return {
+                block: true,
+                reason:
+                  'This edit would compare too many changed lines. Split the replacements into smaller targeted edits. No changes were written.',
+              };
           }
           if (executionTools.has(toolName)) {
             pendingCalls.set(toolCallId, { toolName, toolCallId, input: args });
