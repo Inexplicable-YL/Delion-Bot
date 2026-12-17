@@ -103,6 +103,14 @@ it('distinguishes an external command log from an incomplete capture without tru
   const response = recallOutput([entry(complete), entry(incomplete), entry(unrelated)], {});
   if (!response.items) throw Error('missing list');
   expect(response.items[0]).not.toHaveProperty('full_output_path');
+  const saved = {
+    ...unrelated,
+    details: { savedConnectorPath: 'outputs/connector.log', truncated: true },
+  };
+  expect(recallOutput([entry(saved)], { ref: resultRef(saved) })).toMatchObject({
+    full_output_path: 'outputs/connector.log',
+    sourceTruncated: true,
+  });
   expect(response.items[1]).toMatchObject({
     full_output_path: path,
     captureIncomplete: true,

@@ -578,15 +578,22 @@ async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefin
         const nested = hasDeadline('RUN_CODE_TIMEOUT');
         const json = !nested && structured !== undefined ? JSON.stringify(structured) : '';
         const body = json && text !== json ? [text, json].filter(Boolean).join('\n') : text;
+        let savedPath: string | undefined;
         const output = nested
           ? body
-          : await createProgramOutput(session, signal ?? new AbortController().signal)(body);
+          : await createProgramOutput(session, signal ?? new AbortController().signal, (file) => {
+              savedPath = file.path;
+            })(body);
+        const preview =
+          output === body
+            ? {}
+            : { truncated: true, ...(savedPath && { savedConnectorPath: savedPath }) };
         return {
           content: [{ type: 'text' as const, text: output }, ...mcpImageBlocks(images)],
           ...(structured !== undefined && { structuredContent: structured as JsonValue }),
           ...(result.ok
-            ? { details: { source: result.source, links: result.links } }
-            : { isError: true, details: { errorCode: result.error.code } }),
+            ? { details: { source: result.source, links: result.links, ...preview } }
+            : { isError: true, details: { errorCode: result.error.code, ...preview } }),
         };
       },
     };

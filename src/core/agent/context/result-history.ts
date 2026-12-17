@@ -9,6 +9,7 @@ const pageCount = 20;
 const resultMetadata = z.object({
   truncated: z.boolean().optional(),
   outputPath: z.string().optional(),
+  savedConnectorPath: z.string().optional(),
   captureIncomplete: z.boolean().optional(),
 });
 
@@ -105,6 +106,8 @@ function metadata(message: Result, ref: string, files = programFiles(message)) {
     ...(files?.length && { artifactCount: files.length }),
     ...(images && { imagesOmitted: images }),
     ...(details?.truncated && { sourceTruncated: true }),
+    ...(message.toolName.startsWith('mcp_') &&
+      details?.savedConnectorPath && { full_output_path: details.savedConnectorPath }),
     ...(message.toolName === 'command' &&
       details?.outputPath && { full_output_path: details.outputPath }),
     ...(message.toolName === 'command' &&
