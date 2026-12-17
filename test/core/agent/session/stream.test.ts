@@ -72,3 +72,21 @@ it('sends a baseline then only the new output for a growing text block', () => {
   expect(snapshots).toBe(1);
   expect(sent).toBeLessThan(cumulative / 50);
 });
+
+it('replaces a rewritten partial response before resuming incremental delivery', () => {
+  const state: ReplyStream = { streamedAt: 0 };
+  const update = (text: string) => {
+    state.streamedAt = 0;
+    const partial = partialReply([{ type: 'text', text }]);
+    return streamReply(
+      state,
+      's',
+      undefined,
+      { type: 'text_delta', contentIndex: 0, partial, delta: text.slice(-1) },
+      () => ({ role: 'assistant', startedAt: 1, content: text, parts: [{ type: 'text', text }] }),
+    );
+  };
+  expect(update('old')).toMatchObject({ message: { content: 'old' } });
+  expect(update('new start')).toMatchObject({ message: { content: 'new start' } });
+  expect(update('new start!')).toMatchObject({ delta: { offset: 9, text: '!' } });
+});
