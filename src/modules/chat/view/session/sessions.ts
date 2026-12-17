@@ -33,6 +33,7 @@ interface SessionsState {
   refreshTimers: Record<string, ReturnType<typeof setTimeout>>;
   refresh: (projectId: string | null) => Promise<void>;
   putChat: (sessionId: string, chat: WorkspaceChat) => void;
+  recoverStream: (sessionId: string) => Promise<void>;
   forgetSession: (sessionId: string) => void;
 }
 
@@ -58,6 +59,7 @@ export function useSessionTitle(sessionId: string | null) {
 const listRefreshDelayMs = 300;
 
 export const useSessions = create<SessionsState>((set, get) => {
+  const recovering = new Set<ChatMessage[]>();
   const scheduleListRefresh = (projectId: string | null) => {
     const key = poolKey(projectId);
     clearTimeout(get().refreshTimers[key]);
@@ -90,6 +92,24 @@ export const useSessions = create<SessionsState>((set, get) => {
       set((state) => ({ chats: { ...state.chats, [sessionId]: chat } }));
       if ((previous?.messages.length ?? 0) !== chat.messages.length)
         scheduleListRefresh(chat.projectId);
+    },
+    recoverStream: async (sessionId) => {
+      const previous = get().chats[sessionId];
+      if (!previous?.running || recovering.has(previous.messages)) return;
+      recovering.add(previous.messages);
+      try {
+        const fresh = await agentClient['open-session']({ sessionId });
+        const current = get().chats[sessionId];
+        if (
+          !current?.running ||
+          current.messages !== previous.messages ||
+          current.revision !== previous.revision
+        )
+          return;
+        get().putChat(sessionId, { ...fresh, queued: current.queued });
+      } finally {
+        recovering.delete(previous.messages);
+      }
     },
     forgetSession: (sessionId) => {
       forgetMessageQueue(sessionId);
@@ -160,6 +180,21 @@ onAgentEvent('session-stream', (frame) => {
   const current = useSessions.getState().chats[sessionId];
   if (!current?.running) return;
   const messages = mergeStreamReply(current.messages, frame);
+  if ('delta' in frame && messages === current.messages) {
+    const last = messages.at(-1);
+    const part = last?.parts?.at(-1);
+    const { delta } = frame;
+    if (
+      !last ||
+      last.role === 'user' ||
+      (last.startedAt === delta.startedAt &&
+        last.finishedAt === undefined &&
+        part?.type === delta.type &&
+        part.text.length < delta.offset)
+    )
+      void useSessions.getState().recoverStream(sessionId).catch(console.error);
+    return;
+  }
   useSessions.getState().putChat(sessionId, {
     ...current,
     messages,
