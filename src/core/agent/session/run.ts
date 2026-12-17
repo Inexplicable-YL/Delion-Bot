@@ -72,6 +72,7 @@ import {
   textOf,
   turnFailures,
 } from './projection';
+import { messageTokens } from './context-usage';
 import { compactionWindow, hasCompactionProgress } from './compaction';
 import { composePrompt } from './prompt';
 import { fullAccess, resolvePolicy, type ExecutionMode } from '../sandbox/mode';
@@ -980,7 +981,7 @@ async function compactAboveSessionThreshold(entry: Live, threshold: number) {
   if (usage?.tokens == null || usage.tokens < Math.min(threshold, usage.contextWindow)) return;
   if (
     !hasCompactionProgress(session.sessionManager.getBranch(), threshold, (message) =>
-      requirePiSync().estimateTokens(message),
+      messageTokens(message, requirePiSync().estimateTokens),
     )
   )
     return;

@@ -34,6 +34,7 @@ import type { ExecutionMode } from './sandbox/mode';
 import { MEMORY_EXTRACTION_PROMPT, memoryExtractionTool, extractedPreferences } from './memory';
 import { trimSummary } from './session/trim-summary';
 import { activityCheckpoint, includeCheckpointFiles } from './session/checkpoint';
+import { estimateRequestUsage, messageTokens, textTokens } from './session/context-usage';
 import { hasCompactionProgress } from './session/compaction';
 import { prepareSummaryResults, trimOlderResults } from './session/result-budget';
 import { removeOrphanToolResults } from './session/repair';
@@ -520,7 +521,9 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
               (session.model ?? model).contextWindow - preparation.settings.reserveTokens;
             if (
               reason === 'threshold' &&
-              !hasCompactionProgress(branchEntries, window, pi.estimateTokens)
+              !hasCompactionProgress(branchEntries, window, (message) =>
+                messageTokens(message, pi.estimateTokens),
+              )
             )
               return { cancel: true };
             pendingCheckpoint = '';
@@ -894,20 +897,21 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     }
     if (latest && complete && sameContextSections(latest.sections, baseSections)) return context;
     const limit = session.model?.contextWindow ?? model.contextWindow;
-    const stateKey = JSON.stringify(baseSections);
-    const estimated =
-      context.reduce((tokens, message) => tokens + pi.estimateTokens(message), 0) +
-      Math.ceil(stateKey.length / 4);
-    const known = session.getContextUsage()?.tokens ?? 0;
-    const remaining = Math.max(0, limit - Math.max(estimated, known));
+    const estimate = estimateRequestUsage(context, session.model ?? model, pi.estimateTokens);
+    const sections =
+      latest && complete
+        ? changedContextSections(latest.sections, baseSections)
+        : { ...baseSections, docs: null };
+    const remaining = Math.max(
+      0,
+      limit - estimate.tokens - textTokens(renderContextSections(sections)),
+    );
     const contextBudget = permissions
       ? 'Keep tool reads and output proportionate to the context window.'
       : `Approximate context: ${remaining} of ${limit} tokens remain before accounting for the next response. Keep tool reads and output proportionate to this budget.`;
     const details: RuntimeContextDetails = { sections: baseSections, full: !complete };
     const content = renderContextSections({
-      ...(latest && complete
-        ? changedContextSections(latest.sections, baseSections)
-        : { ...baseSections, docs: null }),
+      ...sections,
       context_budget: contextBudget,
     });
     session.sessionManager.appendCustomMessageEntry(RUNTIME_CONTEXT, content, false, details);

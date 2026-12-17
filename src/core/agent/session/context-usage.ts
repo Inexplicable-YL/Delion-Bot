@@ -1,0 +1,79 @@
+import type { AgentMessage } from '@earendil-works/pi-agent-core';
+
+export function textTokens(text: string) {
+  return Math.ceil(Buffer.byteLength(text) / 4);
+}
+
+function extraBytes(text: string) {
+  return Buffer.byteLength(text) - text.length;
+}
+
+export function messageTokens(message: AgentMessage, estimate: (message: AgentMessage) => number) {
+  const base = estimate(message);
+  if (!base) return 0;
+  let extra = 0;
+  switch (message.role) {
+    case 'user':
+    case 'toolResult':
+    case 'custom':
+      if (typeof message.content === 'string') extra = extraBytes(message.content);
+      else
+        for (const block of message.content)
+          if (block.type === 'text') extra += extraBytes(block.text);
+      break;
+    case 'assistant':
+      for (const block of message.content) {
+        if (block.type === 'text') extra += extraBytes(block.text);
+        else if (block.type === 'thinking') extra += extraBytes(block.thinking);
+        else if (block.type === 'toolCall')
+          extra += extraBytes(block.name) + extraBytes(JSON.stringify(block.arguments));
+      }
+      break;
+    case 'system':
+      if (typeof message.content === 'string') extra = extraBytes(message.content);
+      else for (const block of message.content) extra += extraBytes(block.text);
+      if (message.sections)
+        for (const section of Object.values(message.sections))
+          if (section) extra += extraBytes(section);
+      if (message.toolsAdded) extra += extraBytes(JSON.stringify(message.toolsAdded));
+      break;
+    case 'compactionSummary':
+    case 'branchSummary':
+      extra = extraBytes(message.summary);
+      break;
+    case 'bashExecution':
+      extra = extraBytes(message.command) + extraBytes(message.output);
+      break;
+  }
+  return base + Math.ceil(extra / 4);
+}
+
+export function estimateRequestUsage(
+  messages: readonly AgentMessage[],
+  model: { id: string; provider: string },
+  estimate: (message: AgentMessage) => number,
+) {
+  let trailing = 0;
+  let canUseReported = true;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]!;
+    if (message.role === 'compactionSummary' || message.role === 'branchSummary')
+      canUseReported = false;
+    if (
+      canUseReported &&
+      message.role === 'assistant' &&
+      message.stopReason !== 'aborted' &&
+      message.stopReason !== 'error'
+    ) {
+      if (message.model !== model.id || message.provider !== model.provider) canUseReported = false;
+      else {
+        const usage = message.usage;
+        const reported =
+          usage.totalTokens || usage.input + usage.output + usage.cacheRead + usage.cacheWrite;
+        if (reported > 0) return { tokens: reported + trailing, reported, trailing };
+      }
+    }
+    trailing += messageTokens(message, estimate);
+  }
+  return { tokens: trailing, reported: 0, trailing };
+}
