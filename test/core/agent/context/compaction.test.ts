@@ -417,3 +417,34 @@ it('keeps whole activity records across repeated trims within the same turn', ()
     'edit src/another-file.ts',
   ]);
 });
+
+it('keeps the original result edges around images when the output itself contains the recovery marker', () => {
+  const block = (text: string) => ({ type: 'text' as const, text });
+  const image = { type: 'image' as const, data: 'image', mimeType: 'image/png' };
+  const source = {
+    role: 'toolResult' as const,
+    toolName: 'command',
+    toolCallId: 'build',
+    timestamp: 11,
+    isError: false,
+    content: [block(''), image, block('')],
+  };
+  const marker =
+    '\n[Older output shortened. Use recall_output with ref ' +
+    resultRef(source) +
+    ' for the saved text.]\n';
+  source.content = [
+    block('header' + marker + 'more'),
+    block('\u{1f30d}'.repeat(500000)),
+    image,
+    block('tail'),
+  ];
+  const [prepared] = trimOlderResults([source], 4096) as (typeof source)[];
+  const [head, media, tail] = prepared!.content;
+  expect(media).toBe(image);
+  if (head?.type !== 'text' || tail?.type !== 'text') throw Error('missing result edges');
+  expect(head.text.startsWith('header' + marker + 'more')).toBe(true);
+  expect(tail.text.endsWith('\ntail')).toBe(true);
+  expect(head.text + tail.text).not.toContain('\ufffd');
+  expect(Buffer.byteLength(head.text + '\n' + tail.text)).toBeLessThanOrEqual(8192);
+});

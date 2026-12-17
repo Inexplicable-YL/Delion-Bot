@@ -18,46 +18,56 @@ function resultSize(message: Result) {
   return size;
 }
 
-function preview(text: string, budget: number, marker = omission) {
-  const bytes = Buffer.from(text);
-  if (bytes.length <= budget) return text;
-  if (budget < Buffer.byteLength(marker)) return budget >= 3 ? '...' : '';
-  const keep = budget - Buffer.byteLength(marker);
-  let start = Math.floor(keep * 0.55);
-  let end = bytes.length - (keep - start);
-  while (start > 0 && (bytes[start]! & 0xc0) === 0x80) start--;
-  while (end < bytes.length && (bytes[end]! & 0xc0) === 0x80) end++;
-  return bytes.toString('utf8', 0, start) + marker + bytes.toString('utf8', end);
+function textEdge(parts: readonly string[], budget: number, tail: boolean) {
+  if (!budget) return '';
+  const pieces: string[] = [];
+  let remaining = budget;
+  for (let n = 0; n < parts.length && remaining > 0; n++) {
+    if (n) {
+      pieces.push('\n');
+      remaining--;
+    }
+    if (!remaining) break;
+    const text = parts[tail ? parts.length - 1 - n : n]!;
+    const sample = tail ? text.slice(-remaining - 1) : text.slice(0, remaining + 1);
+    const bytes = Buffer.from(sample);
+    if (bytes.length <= remaining) {
+      pieces.push(text);
+      remaining -= bytes.length;
+      continue;
+    }
+    let cut = tail ? bytes.length - remaining : remaining;
+    while ((bytes[cut]! & 0xc0) === 0x80) cut += tail ? 1 : -1;
+    pieces.push(tail ? bytes.toString('utf8', cut) : bytes.toString('utf8', 0, cut));
+    break;
+  }
+  return (tail ? pieces.reverse() : pieces).join('');
+}
+
+function preview(parts: readonly string[], budget: number, marker: string, split: boolean) {
+  const available = budget - Buffer.byteLength(marker);
+  if (available < 0) return { first: budget >= 3 ? '...' : '', last: '' };
+  const keep = Math.max(0, available - (split ? 1 : 0));
+  const head = Math.floor(keep * 0.55);
+  const first = textEdge(parts, head, false) + marker;
+  const last = textEdge(parts, keep - head, true);
+  return split ? { first, last } : { first: first + last, last: '' };
 }
 
 function shortenedResult(message: Result, budget: number) {
-  const text = message.content
-    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-    .join('\n');
+  const parts = message.content.flatMap((block) => (block.type === 'text' ? [block.text] : []));
   const marker = hasResultHistory(message.toolName)
     ? '\n[Older output shortened. Use recall_output with ref ' +
       resultRef(message) +
       ' for the saved text.]\n'
     : omission;
-  const shortened = preview(text, budget, marker);
+  const { first, last } = preview(parts, budget, marker, parts.length > 1);
   const content: Result['content'] = [];
-  const last = message.content.findLastIndex((block) => block.type === 'text');
-  let first = true;
-  for (const [index, block] of message.content.entries()) {
+  let index = 0;
+  for (const block of message.content) {
     if (block.type !== 'text') content.push(block);
-    else if (first) {
-      first = false;
-      const split = shortened.indexOf(marker);
-      content.push({
-        ...block,
-        text: index === last || split < 0 ? shortened : shortened.slice(0, split + marker.length),
-      });
-    } else if (index === last && shortened.includes(marker)) {
-      content.push({
-        ...block,
-        text: shortened.slice(shortened.indexOf(marker) + marker.length),
-      });
-    }
+    else if (++index === 1) content.push({ ...block, text: first });
+    else if (index === parts.length && last) content.push({ ...block, text: last });
   }
   return { ...message, content };
 }
@@ -143,7 +153,10 @@ export function prepareSummaryResults(messages: AgentMessage[], window: number) 
             if (block.type !== 'toolCall') return;
             content[blockIndex] = {
               ...block,
-              arguments: { ...block.arguments, [key]: preview(text, budget) },
+              arguments: {
+                ...block.arguments,
+                [key]: preview([text], budget, omission, false).first,
+              },
             };
             prepared[index] = { ...message, content };
           },
