@@ -72,7 +72,7 @@ describe('web_fetch', () => {
     }
   });
   it('honors a quoted charset parameter when decoding the response', async () => {
-    const bytes = Buffer.from('<p>caf\xe9</p>', 'latin1');
+    const bytes = Buffer.from('<p>café</p>', 'latin1');
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
@@ -108,7 +108,7 @@ describe('web_fetch', () => {
   });
   it('honors an http-equiv charset declaration and UTF-16 BOM', async () => {
     const legacy = Buffer.from(
-      '<meta http-equiv="Content-Type" content="text/html; charset=windows-1252"><p>caf\xe9</p>',
+      '<meta http-equiv="Content-Type" content="text/html; charset=windows-1252"><p>café</p>',
       'latin1',
     );
     vi.stubGlobal(
