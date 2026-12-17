@@ -99,7 +99,7 @@ import { streamReply } from './stream';
 import { generateSessionTitles } from './title';
 import { addPendingInput, pendingInputIds, removePendingInput, takePendingInputs } from './inputs';
 import { repairDanglingToolResults } from './repair';
-import { beginTurn, interruptRunningTurns, settleTurn } from './turns';
+import { beginTurn, interruptRunningTurns, isTurnCompleted, settleTurn } from './turns';
 import {
   cleanupRecoveredRemoteTasks,
   markTaskNoticeDelivered,
@@ -661,7 +661,7 @@ export async function resumeGoal(id: string, entry: Live): Promise<WorkspaceChat
   const last = entry.session.messages.findLast((message) => message.role === 'assistant');
   const action = last?.content.at(-1);
   if (action?.type === 'toolCall' && action.name === 'ask_user') return snapshot(id);
-  const turnId = unfinishedTurn(entry) ?? randomUUID();
+  const turnId = unfinishedTurn(id, entry) ?? randomUUID();
   await runTurn(id, entry, turnId, [], () =>
     entry.session.sendCustomMessage(goalRoundMessage(turnId), { triggerTurn: true }),
   );
@@ -721,13 +721,14 @@ function undeliveredNotices(run: Run): TaskNotice[] {
   return run.notices.filter((notice) => !notice.collected);
 }
 
-function unfinishedTurn(entry: Live): string | undefined {
+function unfinishedTurn(id: string, entry: Live): string | undefined {
   const last = projectMessages(entry.session.messages).findLast(
     (message) => !message.extension && !message.compacted,
   );
   if (!last) return undefined;
   if (last.task) return last.task.turnId;
-  return isFinalReply(last) ? undefined : last.turnId;
+  if (!last.turnId || isFinalReply(last) || isTurnCompleted(id, last.turnId)) return;
+  return last.turnId;
 }
 
 async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean): Promise<void> {
@@ -748,7 +749,7 @@ async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean):
     await (run ? run.done : entry.session.waitForIdle());
     return deliverTaskNotice(id, notice, wake);
   }
-  const turnId = unfinishedTurn(entry) ?? randomUUID();
+  const turnId = unfinishedTurn(id, entry) ?? randomUUID();
   const message = noticeMessage({ ...notice, details: { ...notice.details, turnId } });
   await runTurn(
     id,
@@ -845,7 +846,7 @@ export async function askSession(
   const { prompt, userText, images, attachments, comments, turnId } = composePrompt(
     input,
     meta,
-    input.replaceLastUser ? undefined : unfinishedTurn(entry),
+    input.replaceLastUser ? undefined : unfinishedTurn(id, entry),
     inputId,
   );
   if (input.replaceLastUser) {
@@ -1257,7 +1258,7 @@ async function runTurn(
       finishRun();
     }
     if (!archived) {
-      if (!run.cancelled)
+      if (!run.cancelled || run.cancelled === 'goal')
         for (const steer of orphaned)
           void askSession(id, steer.input, steer.inputId).catch((error: unknown) =>
             console.error('插队消息发送失败', error),
