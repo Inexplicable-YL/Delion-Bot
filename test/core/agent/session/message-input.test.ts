@@ -60,6 +60,21 @@ it('leaves the session metadata out of model input', () => {
   });
 });
 
+it('preserves image hints appended after a tokenized prompt body', () => {
+  const body = `${CHAT_TOKEN_CHARACTER} ${CHAT_TOKEN_CHARACTER} 修改文档`;
+  const prefix = 'reference context\n';
+  const stored =
+    encodeMeta({ turnId: 'turn', body, tokens, bodyOffset: prefix.length }) +
+    prefix +
+    body +
+    '\n\n[Image converted to 1024x768.]';
+  const model = modelMessageText(stored);
+  expect(model).toContain('reference context\nUse the docx skill.');
+  expect(model).toContain('Composio toolset googledocs');
+  expect(model).toContain('修改文档\n\n[Image converted to 1024x768.]');
+  expect(model).not.toContain('reference context\nreference context');
+});
+
 it('restoring queued inputs preserves token identities and adjusts their positions', () => {
   const restored = joinChatInputs([
     { text: `先处理 ${CHAT_TOKEN_CHARACTER}`, tokens: [{ ...tokens[0]!, at: 4 }] },

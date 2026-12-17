@@ -27,11 +27,13 @@ const waits = (toolName: string, input: Record<string, unknown>) =>
 
 export function guardRunaway(api: ExtensionAPI, onStop: (toolName: string) => void) {
   const streaks = new Map<string, { result: string; count: number; step: number }>();
+  const reminders = new Set<string>();
   let step = 0;
   let stopped = false;
   const stopReason = `[runaway guard] Stopped: the same call returned the same result ${RUNAWAY_STOP_AFTER - 1} times in a row. End the turn and tell the user what is blocking you.`;
   api.on('agent_start', () => {
     streaks.clear();
+    reminders.clear();
     stopped = false;
   });
   api.on('turn_start', () => {
@@ -45,15 +47,28 @@ export function guardRunaway(api: ExtensionAPI, onStop: (toolName: string) => vo
     onStop(toolName);
     return { block: true, reason: stopReason, terminate: true };
   });
-  api.on('tool_result', ({ toolName, input, content, isError }) => {
-    if (stopped) return;
-    const action = fingerprint(toolName, input);
-    const result = fingerprint(content, isError);
-    const previous = streaks.get(action);
-    const count =
-      previous && previous.result === result && step - previous.step <= 2 ? previous.count + 1 : 1;
-    streaks.set(action, { result, count, step });
-    if (count === RUNAWAY_REMIND_AFTER)
-      return { content: [...content, { type: 'text' as const, text: REMINDER }] };
-  });
+  api.on(
+    'tool_result',
+    ({ toolName, toolCallId, parentToolCallId, input, content, structuredContent, isError }) => {
+      if (stopped) return;
+      const action = fingerprint(toolName, input);
+      const result = fingerprint(content, structuredContent, isError);
+      const previous = streaks.get(action);
+      const count =
+        previous && previous.result === result && step - previous.step <= 2
+          ? previous.count + 1
+          : 1;
+      streaks.set(action, { result, count, step });
+      const remind = reminders.delete(toolCallId) || count === RUNAWAY_REMIND_AFTER;
+      if (!remind) return;
+      if (parentToolCallId) {
+        reminders.add(parentToolCallId);
+        return;
+      }
+      return {
+        content: [...content, { type: 'text' as const, text: REMINDER }],
+        structuredContent,
+      };
+    },
+  );
 }

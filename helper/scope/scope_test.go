@@ -57,6 +57,27 @@ func TestListMarksOnlyIncompleteListings(t *testing.T) {
 	}
 }
 
+func TestListPagesWithNextOffset(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("f-%d", i)), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := context.Background()
+	first := Run(ctx, dir, Request{Action: "ls", Path: ".", Limit: 2})
+	if !first.Limited || first.NextOffset != 2 || len(first.Entries) != 2 || first.Entries[0] != "f-0" {
+		t.Fatalf("first page: %+v", first)
+	}
+	rest := Run(ctx, dir, Request{Action: "ls", Path: ".", Limit: 2, Offset: 2})
+	if rest.Limited || rest.NextOffset != 0 || len(rest.Entries) != 1 || rest.Entries[0] != "f-2" {
+		t.Fatalf("last page: %+v", rest)
+	}
+}
+
 func TestExcludedPathsApplyBeforeListingAndSearching(t *testing.T) {
 	directory := t.TempDir()
 	for _, name := range []string{"public", "private", "private-backup"} {
@@ -137,6 +158,45 @@ func TestReadPagesAndIncompleteSearch(t *testing.T) {
 	search := Run(ctx, dir, Request{Action: "grep", Path: ".", Pattern: "target"})
 	if !search.Limited || search.SkippedFiles != 1 || len(search.Matches) != 1 || search.Matches[0].Path != "small.txt" {
 		t.Fatalf("incomplete search: %+v", search)
+	}
+}
+
+func TestSearchPagesWithNextOffset(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"a.txt": strings.Repeat("needle\n", 2),
+		"b.txt": strings.Repeat("needle\n", 3),
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := context.Background()
+	first := Run(ctx, dir, Request{Action: "grep", Path: ".", Pattern: "needle", Limit: 2})
+	if len(first.Matches) != 2 || !first.Limited || first.NextOffset != 2 {
+		t.Fatalf("first page: %+v", first)
+	}
+	second := Run(ctx, dir, Request{Action: "grep", Path: ".", Pattern: "needle", Limit: 2, Offset: int(first.NextOffset)})
+	if len(second.Matches) != 2 || !second.Limited || second.NextOffset != 4 || second.Matches[0].Path != "b.txt" {
+		t.Fatalf("second page: %+v", second)
+	}
+	last := Run(ctx, dir, Request{Action: "grep", Path: ".", Pattern: "needle", Limit: 2, Offset: int(second.NextOffset)})
+	if len(last.Matches) != 1 || last.Limited || last.NextOffset != 0 {
+		t.Fatalf("last page: %+v", last)
+	}
+	past := Run(ctx, dir, Request{Action: "grep", Path: ".", Pattern: "needle", Offset: 99})
+	if len(past.Matches) != 0 || past.Limited {
+		t.Fatalf("offset past the matches: %+v", past)
+	}
+	found := Run(ctx, dir, Request{Action: "find", Path: ".", Pattern: "*.txt", Limit: 1})
+	if len(found.Entries) != 1 || !found.Limited || found.NextOffset != 1 {
+		t.Fatalf("first find page: %+v", found)
+	}
+	if rest := Run(ctx, dir, Request{Action: "find", Path: ".", Pattern: "*.txt", Limit: 1, Offset: 1}); len(rest.Entries) != 1 || rest.Limited || rest.NextOffset != 0 {
+		t.Fatalf("last find page: %+v", rest)
 	}
 }
 

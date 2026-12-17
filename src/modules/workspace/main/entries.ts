@@ -12,6 +12,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { cp } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { hostPorts } from '../../../core/ports';
@@ -281,6 +282,17 @@ export function updateWorkspaceEntry(id: string, input: unknown): WorkspaceEntry
     nextId = to;
   }
   return { id: nextId, ...(from !== to ? { fromPath: from, toPath: to } : {}) };
+}
+
+export async function copyFolder(id: string, parentId: string | null) {
+  checkParent(parentId);
+  const source = entryLocalPath(entry(id));
+  const target = availablePath(containerPath(parentId), basename(source), true);
+  await userFileWrite(
+    [target],
+    () => cp(source, target, { recursive: true, force: false, errorOnExist: true }),
+    'workspace',
+  );
 }
 
 export function importWorkspaceFiles(parentId: string | null, paths: string[]): WorkspaceEntry[] {

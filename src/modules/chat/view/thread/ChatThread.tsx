@@ -1,9 +1,11 @@
 import { useChatDisplay } from '../display-settings';
-import { useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowDownIcon as ArrowDown,
   ArrowPathIcon as ArrowPath,
+  ChevronUpIcon,
   ClockIcon as Clock,
   DocumentTextIcon as FileText,
   EllipsisHorizontalIcon as Ellipsis,
@@ -11,6 +13,7 @@ import {
   PencilSquareIcon as NotebookPen,
 } from '@heroicons/react/24/outline';
 import { BranchIcon } from '../../../../ui/BranchIcon';
+import { Button } from '../../../../ui/Button';
 import { Card } from '../../../../ui/Card';
 import {
   DropdownMenu,
@@ -45,7 +48,6 @@ import { ComposerEditor, type ComposerEditorHandle } from '../composer/ComposerE
 import { ChatReferenceToken } from '../composer/PromptToken';
 import { isFinalReply } from '../../../../core/protocol/chat-turn';
 import { IconButton } from '../../../../ui/IconButton';
-import { useMediaQuery } from '../../../../ui/use-media-query';
 import { useNow } from '../../../../ui/use-now';
 import { Shimmer } from '../../../../ui/Shimmer';
 import { useChatTabSource } from '../ChatSource';
@@ -61,8 +63,6 @@ import { chatMediaUrl } from '../reply/reply-images';
 import { chatClient } from '../client';
 import { fileLinkKey, matchReferenceTokens, sourceReferences } from '../composer/reference-tokens';
 import { useWorkspaceStore } from '../../../workspace/view';
-
-const textAnimation = { animation: 'fadeIn', sep: 'char' } as const;
 
 function MessageImage({ id, name }: { id: string; name: string }) {
   const { data: url } = useQuery({
@@ -352,6 +352,67 @@ function splitInterrupt(parts: ReplyParts) {
 
 type ThreadMessage = CompactionHistoryMessage & { localCommand?: true };
 
+const historyPageSize = 32;
+
+function mergeCommands(
+  transcript: ThreadMessage[],
+  commands: (ThreadMessage & { startedAt: number })[],
+) {
+  if (!commands.length) return { messages: transcript, remaining: commands };
+  const messages: ThreadMessage[] = [];
+  let cursor = 0;
+  for (const message of transcript) {
+    while (cursor < commands.length && commands[cursor]!.startedAt < (message.startedAt ?? 0)) {
+      messages.push(commands[cursor++]!);
+    }
+    messages.push(message);
+  }
+  return { messages, remaining: commands.slice(cursor) };
+}
+
+function threadWindow(
+  history: ThreadMessage[],
+  current: ThreadMessage[],
+  requested: number | null,
+  streaming: boolean,
+) {
+  const length = history.length + current.length;
+  let start = Math.max(0, Math.min(requested ?? length, length - historyPageSize));
+  const at = (index: number) =>
+    index < history.length ? history[index] : current[index - history.length];
+  while (start > 0) {
+    const message = at(start)!;
+    const previous = at(start - 1)!;
+    if (
+      (message.turnId && message.turnId === previous.turnId) ||
+      (message.role === 'assistant' && previous.role === 'user') ||
+      message.task ||
+      previous.task
+    ) {
+      start--;
+    } else break;
+  }
+  const messages =
+    start < history.length
+      ? history.slice(start).concat(current)
+      : current.slice(start - history.length);
+  let lastInput = length - 1;
+  while (lastInput >= 0 && at(lastInput)!.role !== 'user') lastInput--;
+  let replyStartedAt = at(lastInput + 1)?.startedAt;
+  const lastMessage = messages.at(-1);
+  if (streaming && lastMessage?.role === 'user' && !lastMessage.localCommand) {
+    replyStartedAt = lastMessage.startedAt;
+    messages.push({
+      role: 'assistant',
+      content: '',
+      parts: [],
+      startedAt: lastMessage.startedAt,
+      turnId: lastMessage.turnId,
+    });
+  }
+  return { messages, start, lastInput, replyStartedAt };
+}
+
 function traceParts(message: ThreadMessage): ReplyParts {
   return message.task
     ? [{ type: 'task', task: message.task, text: message.content }]
@@ -424,7 +485,6 @@ function AssistantMessage({
   lastReply,
   followedByTaskNotice,
   turnEnd,
-  animate,
   activeTool,
   sessionId,
   onSaveNote,
@@ -439,7 +499,6 @@ function AssistantMessage({
   lastReply: boolean;
   followedByTaskNotice: boolean;
   turnEnd: boolean;
-  animate: boolean;
   activeTool: string | undefined;
   sessionId: string | null;
   onSaveNote: ((text: string) => void) | undefined;
@@ -448,7 +507,6 @@ function AssistantMessage({
   onOpenFile: ((path: string) => void) | undefined;
   fileMenu: { sessionId: string; remote: boolean } | undefined;
 }) {
-  const reduced = useMediaQuery('(prefers-reduced-motion: reduce)');
   const expandChanges = useChatDisplay((state) => lastReply && state.changesCard === 'detailed');
   if (message.localCommand) {
     return (
@@ -508,7 +566,7 @@ function AssistantMessage({
               <ChatMarkdown
                 mode={streaming ? 'streaming' : 'static'}
                 isAnimating={streaming && !activeTool}
-                animated={streaming && animate && !reduced ? textAnimation : false}
+                animated={false}
                 references={onOpenFile && { onOpen: onOpenFile, fileMenu }}
                 replyImages
               >
@@ -571,6 +629,9 @@ function AssistantMessage({
   );
 }
 
+const AssistantRow = memo(AssistantMessage);
+const UserRow = memo(UserMessage);
+
 function RetryDivider({ attempt, maxAttempts }: { attempt: number; maxAttempts: number }) {
   return (
     <div className="my-6 flex items-center gap-3 text-ui-body text-ink-2" role="status">
@@ -593,7 +654,7 @@ export function ChatThread({
   onSidechat,
   onAskImage,
   draftKey,
-  fileSessionId = chat.sessionId,
+  fileSessionId: fileSession,
   compactionHistory,
   messagesAfterCompaction,
   commandReplies,
@@ -613,6 +674,7 @@ export function ChatThread({
   onFork?: (entryId: string) => void;
 }) {
   const replyDraftKey = draftKey === undefined ? chat.sessionId : draftKey;
+  const fileSessionId = fileSession === undefined ? chat.sessionId : fileSession;
   const { openReplyFile } = useChatTabSource();
   const remoteProject = useWorkspaceStore((state) =>
     state.workspace.entries.some((entry) => entry.id === chat.projectId && entry.remoteId),
@@ -626,6 +688,7 @@ export function ChatThread({
     });
   const scrollRef = useRef<HTMLDivElement>(null);
   const [atBottom, setAtBottom] = useState(true);
+  const [historyStart, setHistoryStart] = useState<number | null>(null);
   const [scroll] = useState(() => {
     let followBottom = false;
     let lineHeight = 0;
@@ -642,6 +705,7 @@ export function ChatThread({
       if (atBottomNow) followBottom = true;
       else if (element.scrollTop < lastTop) followBottom = false;
       lastTop = element.scrollTop;
+      return atBottomNow;
     };
     return {
       update,
@@ -662,10 +726,9 @@ export function ChatThread({
     };
   });
 
-  const first = chat.messages[0];
-  const transcript: ThreadMessage[] = compactionHistory
-    ? [...compactionHistory, ...(messagesAfterCompaction ?? [])]
-    : first?.compacted
+  const transcript = compactionHistory
+    ? (messagesAfterCompaction ?? [])
+    : chat.messages[0]?.compacted
       ? chat.messages.slice(1)
       : chat.messages;
   const local = (commandReplies ?? [])
@@ -682,37 +745,18 @@ export function ChatThread({
         ] satisfies ThreadMessage[],
     )
     .sort((a, b) => a.startedAt - b.startedAt);
-  const messages: ThreadMessage[] = [];
-  let cursor = 0;
-  for (const message of transcript) {
-    while (cursor < local.length && local[cursor]!.startedAt < (message.startedAt ?? 0)) {
-      messages.push(local[cursor++]!);
-    }
-    messages.push(message);
-  }
-  messages.push(...local.slice(cursor));
-  const historyLength = messages.findLastIndex((message) => message.compacted) + 1;
+  const history = mergeCommands(compactionHistory ?? [], local);
+  const current = mergeCommands(transcript, history.remaining);
   const streaming = Boolean(chat.running);
-  const lastMessage = messages.at(-1);
-  if (streaming && !chat.compacting && lastMessage?.role === 'user' && !lastMessage.localCommand)
-    messages.push({
-      role: 'assistant',
-      content: '',
-      parts: [],
-      startedAt: lastMessage.startedAt,
-      turnId: lastMessage.turnId,
-    });
-  const [resumedReplyAt] = useState(() => {
-    const last = chat.messages.at(-1);
-    return chat.running && last?.role === 'assistant' && last.content.trim()
-      ? last.startedAt
-      : undefined;
-  });
-
-  const lastVisibleUserIndex = messages.findLastIndex((message) => message.role === 'user');
-  const lastUserIndex = messages.findLastIndex(
-    (message) => message.role === 'user' && !message.localCommand,
+  const { messages, start, lastInput, replyStartedAt } = threadWindow(
+    history.messages,
+    current.remaining.length ? current.messages.concat(current.remaining) : current.messages,
+    historyStart,
+    streaming && !chat.compacting,
   );
+  const historyLength = messages.findLastIndex((message) => message.compacted) + 1;
+
+  const lastUser = transcript.findLast((message) => message.role === 'user');
 
   const turnEnds = new Map<string, number>();
   messages.forEach((message, index) => {
@@ -728,12 +772,11 @@ export function ChatThread({
       !message.localCommand,
   );
 
-  const replyStartedAt = messages[lastVisibleUserIndex + 1]?.startedAt;
+  const anchorKey = `${chat.sessionId}:${lastInput}:${replyStartedAt ?? ''}`;
   const observeScroll = (content: HTMLDivElement | null) => {
     if (!content) return;
     const viewport = content.parentElement as HTMLDivElement;
-    const key = `${chat.sessionId}:${lastVisibleUserIndex}:${replyStartedAt ?? ''}`;
-    scroll.anchorTo(key, viewport, streaming);
+    scroll.anchorTo(anchorKey, viewport, streaming);
     const resize = () => scroll.resize(viewport);
     resize();
     let frame = 0;
@@ -751,9 +794,8 @@ export function ChatThread({
 
   const handleEditLast = (text: string, tokens?: ChatTokenPosition[]) =>
     onEditLast?.(text, undefined, tokens);
-  const lastUser = lastUserIndex >= 0 ? messages[lastUserIndex] : undefined;
   const retry =
-    onEditLast && lastUser && lastUserIndex >= historyLength && !lastUser.scheduled
+    onEditLast && lastUser && !lastUser.scheduled
       ? () => {
           const tokens = (lastUser.images ?? []).map((image) =>
             chatImageToken(image.id, image.name),
@@ -763,6 +805,7 @@ export function ChatThread({
           else onEditLast(text, lastUser.comments);
         }
       : undefined;
+  const fileMenu = fileSessionId ? { sessionId: fileSessionId, remote: remoteProject } : undefined;
 
   return (
     <div className="relative min-h-0 flex-1">
@@ -770,7 +813,9 @@ export function ChatThread({
         ref={scrollRef}
         className="size-full overflow-y-auto [overflow-anchor:none]"
         aria-label="对话消息"
-        onScroll={(event) => scroll.update(event.currentTarget)}
+        onScroll={(event) => {
+          if (scroll.update(event.currentTarget) && historyStart !== null) setHistoryStart(null);
+        }}
         onClickCapture={(event) => {
           if ((event.target as HTMLElement).closest('[data-trace-toggle]'))
             scroll.setFollowing(false);
@@ -785,10 +830,27 @@ export function ChatThread({
             ref={observeScroll}
             className="relative mx-auto w-full max-w-reading px-app py-app-gap"
           >
+            {start > 0 && (
+              <div className="mb-5 flex justify-center">
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    const viewport = scrollRef.current!;
+                    const distance = viewport.scrollHeight - viewport.scrollTop;
+                    scroll.setFollowing(false);
+                    flushSync(() => setHistoryStart(Math.max(0, start - historyPageSize)));
+                    viewport.scrollTop = viewport.scrollHeight - distance;
+                  }}
+                >
+                  <ChevronUpIcon aria-hidden />
+                  查看更早的消息
+                </Button>
+              </div>
+            )}
             {messages.map((message, index) =>
               message.compacted ? (
                 <CompactionDivider
-                  key={message.entryId ?? `${chat.sessionId}:${index}`}
+                  key={message.entryId ?? `${chat.sessionId}:${start + index}`}
                   mode={message.compaction?.mode}
                   releasedTokens={message.compaction?.releasedTokens}
                 >
@@ -801,22 +863,22 @@ export function ChatThread({
               ) : message.extension ? (
                 <ExtensionMessage
                   customType={message.extension.customType}
-                  key={`${chat.sessionId}:${index}`}
+                  key={`${chat.sessionId}:${start + index}`}
                 >
                   <ChatMarkdown className="text-ui-body" mode="static">
                     {message.content}
                   </ChatMarkdown>
                 </ExtensionMessage>
               ) : message.role === 'user' ? (
-                <UserMessage
-                  key={`${chat.sessionId}:${index}`}
+                <UserRow
+                  key={`${chat.sessionId}:${start + index}`}
                   message={message}
                   onOpenSource={onOpenSource}
                   onOpenSession={onOpenSession}
                   onEdit={handleEditLast}
                   editable={
                     index >= historyLength &&
-                    index === lastUserIndex &&
+                    message === lastUser &&
                     !streaming &&
                     onEditLast !== undefined
                   }
@@ -825,16 +887,16 @@ export function ChatThread({
                 <Card
                   aria-label="后台任务回执"
                   className="my-3 w-full bg-field px-3 py-0 shadow-hairline"
-                  key={`${chat.sessionId}:${index}`}
+                  key={`${chat.sessionId}:${start + index}`}
                   role="group"
                   variant="inset"
                 >
                   <TaskNoticeStep standalone task={message.task} text={message.content} />
                 </Card>
               ) : (
-                <AssistantMessage
+                <AssistantRow
                   followedByTaskNotice={Boolean(messages[index + 1]?.task)}
-                  key={`${chat.sessionId}:${index}`}
+                  key={`${chat.sessionId}:${start + index}`}
                   sessionId={chat.sessionId}
                   onRetry={
                     index === messages.length - 1 && !streaming && !message.localCommand
@@ -844,21 +906,22 @@ export function ChatThread({
                   live={streaming && index === messages.length - 1 && !message.localCommand}
                   lastReply={index === lastReplyIndex}
                   turnEnd={message.turnId !== undefined && turnEnds.get(message.turnId) === index}
-                  animate={message.startedAt !== resumedReplyAt}
                   message={message}
                   foldedTrace={foldedTraces.get(index)}
-                  activeTool={chat.activeTool}
+                  activeTool={
+                    streaming && index === messages.length - 1 && !message.localCommand
+                      ? chat.activeTool
+                      : undefined
+                  }
                   onSaveNote={onSaveNote}
                   onFork={streaming || index < historyLength ? undefined : onFork}
                   onOpenFile={openFile}
-                  fileMenu={
-                    fileSessionId ? { sessionId: fileSessionId, remote: remoteProject } : undefined
-                  }
+                  fileMenu={fileMenu}
                 />
               ),
             )}
             {chat.queued?.map((text, index) => (
-              <UserMessage
+              <UserRow
                 key={`${chat.sessionId}:insert:${index}`}
                 message={{ role: 'user', content: stripChatImageTokens(text) || '图片或附件' }}
                 onOpenSource={onOpenSource}

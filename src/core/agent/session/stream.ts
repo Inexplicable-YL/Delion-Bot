@@ -1,4 +1,5 @@
 import type { AssistantMessageEvent } from '@earendil-works/pi-ai';
+import { hostPorts } from '../../ports';
 import type { ChatStreamEvent, WorkspaceChat } from '../../protocol/agent';
 import { withoutToolImages } from './projection';
 
@@ -16,7 +17,9 @@ export function streamReply(
 ): ChatStreamEvent | undefined {
   const delta =
     update?.type === 'text_delta' || update?.type === 'thinking_delta' ? update : undefined;
-  if (!delta) delete state.cursor;
+  const hidden = hostPorts().broadcaster.viewedSessions?.has(sessionId) === false;
+  if (!delta || hidden) delete state.cursor;
+  if (hidden || update?.type === 'toolcall_delta') return;
   const now = Date.now();
   if (now - state.streamedAt < 100) return;
   state.streamedAt = now;

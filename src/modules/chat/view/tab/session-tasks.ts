@@ -1,20 +1,15 @@
 import type { SubagentDetails, WorkspaceChat } from '../../../../core/protocol/agent';
 import type { BackgroundTaskItem } from '../../../../ui/agent/BackgroundTasks';
 
-export function sessionTasks(
-  chat: WorkspaceChat,
-  history: WorkspaceChat['messages'] = [],
-  taskHistory: BackgroundTaskItem[] = [],
-  clearedBefore: Partial<Record<BackgroundTaskItem['kind'], number>> = {},
-): BackgroundTaskItem[] {
-  const tasks = new Map<string, BackgroundTaskItem>();
-  for (const message of [...history, ...chat.messages]) {
+export function messageTasks(messages: WorkspaceChat['messages']): BackgroundTaskItem[] {
+  const tasks: BackgroundTaskItem[] = [];
+  for (const message of messages) {
     for (const result of message.toolResults ?? []) {
       if (result.name !== 'task') continue;
       const details = result.output?.details as SubagentDetails | undefined;
       if (!details || details.status === 'running') continue;
       const input = result.input as { description: string };
-      tasks.set(details.taskId, {
+      tasks.push({
         id: details.taskId,
         kind: 'subagent',
         label: input.description,
@@ -26,7 +21,7 @@ export function sessionTasks(
     const task = message.task;
     if (task) {
       const finishedAt = message.startedAt;
-      tasks.set(task.taskId, {
+      tasks.push({
         id: task.taskId,
         kind: task.kind,
         label: task.label,
@@ -38,6 +33,18 @@ export function sessionTasks(
       });
     }
   }
+  return tasks;
+}
+
+export function sessionTasks(
+  chat: WorkspaceChat,
+  history: BackgroundTaskItem[] = [],
+  taskHistory: BackgroundTaskItem[] = [],
+  clearedBefore: Partial<Record<BackgroundTaskItem['kind'], number>> = {},
+): BackgroundTaskItem[] {
+  const tasks = new Map<string, BackgroundTaskItem>();
+  for (const task of history) tasks.set(task.id, task);
+  for (const task of messageTasks(chat.messages)) tasks.set(task.id, task);
   for (const task of taskHistory) tasks.set(task.id, task);
   for (const task of chat.tasks ?? []) tasks.set(task.id, { ...task, status: 'running' });
   return [...tasks.values()]

@@ -18,7 +18,13 @@ const state = vi.hoisted(() => ({
   scopedFile: vi.fn(),
   remoteExec: vi.fn(),
   disabledTools: vi.fn(() => new Set<string>()),
-  globalSkills: [] as { name: string; description: string; enabled: boolean; path: string }[],
+  globalSkills: [] as {
+    name: string;
+    description: string;
+    enabled: boolean;
+    path: string;
+    disableModelInvocation?: boolean;
+  }[],
   mcpDefinitions:
     vi.fn<
       () => ReturnType<
@@ -1085,6 +1091,88 @@ it.each(['auto-approval', 'approval'] as const)(
 );
 
 describe('受限普通对话', () => {
+  it.skipIf(!canUseSandbox)('grep、find 与 ls 用 next.offset 继续读取余下的结果', async () => {
+    database();
+    const id = insertSession(null);
+    writePermissionMode(id, 'auto-approval');
+    const dir = sharedPath(id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'a.txt'), 'needle\nneedle\n');
+    writeFileSync(join(dir, 'b.txt'), 'needle\n');
+    const { tools } = scopedFileTools(row(id), await loadPi(), 'auto-approval');
+    const call = (name: string, params: object) =>
+      tools
+        .find((tool) => tool.name === name)!
+        .execute('call', params, undefined, undefined, {} as never);
+    const page = async (name: string, params: object) =>
+      JSON.parse(
+        ((await call(name, params)) as { content: { text: string }[] }).content[0]!.text,
+      ) as { matches?: unknown[]; entries?: string[]; limited: boolean; next?: { offset: number } };
+    const first = await page('grep', { path: dir, pattern: 'needle', limit: 2 });
+    expect(first).toMatchObject({ limited: true, next: { offset: 2 } });
+    expect(first.matches).toHaveLength(2);
+    const rest = await page('grep', {
+      path: dir,
+      pattern: 'needle',
+      limit: 2,
+      offset: first.next!.offset,
+    });
+    expect(rest.limited).toBe(false);
+    expect(rest.next).toBeUndefined();
+    expect(rest.matches).toHaveLength(1);
+    const listed = await page('ls', { path: dir, limit: 1 });
+    expect(listed).toMatchObject({ entries: ['a.txt'], limited: true, next: { offset: 1 } });
+    const second = await page('ls', { path: dir, offset: listed.next!.offset });
+    expect(second).toMatchObject({ entries: ['b.txt'], limited: false });
+    expect(second.next).toBeUndefined();
+  });
+
+  it.skipIf(!canUseSandbox)(
+    'read recognizes supported images by signature and rejects other binary files',
+    async () => {
+      database();
+      const id = insertSession(null);
+      writePermissionMode(id, 'auto-approval');
+      const dir = sharedPath(id);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, 'shot.bin'),
+        Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQi1oAAAGyARnBUHQ0AAAAAElFTkSuQmCC',
+          'base64',
+        ),
+      );
+      const png = readFileSync(join(dir, 'shot.bin'));
+      writeFileSync(join(dir, 'notes.png'), 'first line\nsecond line');
+      writeFileSync(join(dir, 'formats.txt'), 'header\nGIF89a');
+      writeFileSync(join(dir, 'mislabeled.jpg'), png);
+      writeFileSync(join(dir, 'blob.dat'), Uint8Array.of(0, 1, 2, 255, 254));
+      const { tools } = scopedFileTools(row(id), await loadPi(), 'auto-approval');
+      const read = (name: string, range: object = {}) =>
+        tools
+          .find((tool) => tool.name === 'read')!
+          .execute('call', { path: join(dir, name), ...range }, undefined, undefined, {} as never);
+      expect(await read('shot.bin')).toMatchObject({
+        content: expect.arrayContaining([
+          expect.objectContaining({ type: 'image', mimeType: 'image/png' }),
+        ]),
+      });
+      expect(await read('notes.png', { offset: 2 })).toMatchObject({
+        structuredContent: { output: 'second line' },
+      });
+      for (const range of [{ offset: 2 }, { byteOffset: 7 }])
+        expect(await read('formats.txt', range)).toMatchObject({
+          structuredContent: { output: 'GIF89a' },
+        });
+      expect(await read('mislabeled.jpg')).toMatchObject({
+        content: expect.arrayContaining([
+          expect.objectContaining({ type: 'image', mimeType: 'image/png' }),
+        ]),
+      });
+      expect(await read('blob.dat')).toMatchObject({ isError: true });
+    },
+  );
+
   it.skipIf(!canUseSandbox).each(['plan', 'full'] as const)(
     'SSH 会话的本机输出仍通过本机文件工具读取：%s',
     async (mode) => {
@@ -1248,6 +1336,13 @@ describe('受限普通对话', () => {
             enabled: true,
             path: join(root, 'home', '.delion-bot', 'skills', 'global-skill', 'SKILL.md'),
           },
+          {
+            name: 'hidden-global-skill',
+            description: 'Never advertised workflow',
+            enabled: true,
+            path: join(root, 'home', '.delion-bot', 'skills', 'hidden-global-skill', 'SKILL.md'),
+            disableModelInvocation: true,
+          },
         ];
         const id = insertSession('p1');
         const options = await agentEnvironment().sessionOptions('p1', `${projectPath()}`, {
@@ -1261,6 +1356,7 @@ describe('受限普通对话', () => {
         expect(options.scopedResources?.skillPrompt).not.toContain('Read the test fixtures.');
         expect(options.scopedResources?.skillPrompt).toContain('Use the global workflow');
         expect(options.scopedResources?.skillPrompt).toContain(state.globalSkills[0]!.path);
+        expect(options.scopedResources?.skillPrompt).not.toContain('Never advertised workflow');
         const call = (name: string, params: unknown) =>
           options.customTools
             .find((tool) => tool.name === name)!

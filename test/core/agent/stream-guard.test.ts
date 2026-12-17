@@ -5,6 +5,8 @@ import {
   type AssistantMessage,
   type Model,
 } from '@earendil-works/pi-ai';
+import { isRetryableAssistantError } from '@earendil-works/pi-ai/utils/retry';
+import { ReplyLoopGuard } from '../../../src/core/agent/reply-loop-guard';
 import { guardStream } from '../../../src/core/agent/stream-guard';
 import { requestMedia } from '../../../src/core/agent/request-media';
 
@@ -68,6 +70,87 @@ it.each([true, false])(
   },
 );
 
+it.each(['cancel', 'idle'])('preserves streamed text and usage on %s', async (reason) => {
+  vi.useFakeTimers();
+  const controller = new AbortController();
+  const source = createAssistantMessageEventStream();
+  const run = guardStream(() => source, vi.fn());
+  const output = await run(model, context, { signal: controller.signal });
+  const message: AssistantMessage = {
+    ...partial,
+    content: [{ type: 'text', text: 'partial answer' }],
+    usage: { ...partial.usage, input: 32 },
+  };
+  source.push({ type: 'start', partial });
+  source.push({ type: 'text_delta', partial: message, contentIndex: 0, delta: 'partial answer' });
+  await vi.advanceTimersByTimeAsync(1);
+  if (reason === 'cancel') controller.abort();
+  else await vi.advanceTimersByTimeAsync(3600000);
+  const result = await output.result();
+  message.content.length = 0;
+  expect(result).toMatchObject({
+    content: [{ type: 'text', text: 'partial answer' }],
+    usage: { input: 32 },
+    stopReason: reason === 'cancel' ? 'aborted' : 'error',
+  });
+});
+
+it('stops a reply that says the same line again in another case', async () => {
+  const run = guardStream(() => {
+    const stream = createAssistantMessageEventStream();
+    stream.push({ type: 'start', partial });
+    for (let index = 0; index < 300; index++) {
+      let bits = 0;
+      for (let value = index; value; value >>>= 1) bits += value & 1;
+      stream.push({
+        type: 'text_delta',
+        partial,
+        contentIndex: 0,
+        delta: `${['Let me write it.', 'let me write it.', 'LET ME WRITE IT.'][bits % 3]} `,
+      });
+    }
+    return stream;
+  }, vi.fn());
+  const result = await (await run(model, context)).result();
+  expect(result.stopReason).toBe('error');
+  expect(result.errorMessage).toMatch(/stuck in a loop/);
+});
+
+it('stops a reasoning channel that repeats a few words without a break', () => {
+  const guard = new ReplyLoopGuard();
+  const delta = (text: string) =>
+    ({ type: 'thinking_delta', contentIndex: 0, delta: text, partial }) as const;
+  expect(guard.feed(delta('mcp '.repeat(3200)))).toMatchObject({
+    kind: 'runOn',
+    reasoning: true,
+  });
+});
+
+it('keeps a long reply whose lines all differ', () => {
+  const guard = new ReplyLoopGuard();
+  const delta = (text: string) =>
+    ({ type: 'text_delta', contentIndex: 0, delta: text, partial }) as const;
+  for (let index = 0; index < 300; index++)
+    expect(guard.feed(delta(`Answer ${index} covers another point. `))).toBeUndefined();
+});
+
+it.each([300000, 3600000])(
+  'reports a watchdog silence of %ims as a timeout the session retries',
+  async (silence) => {
+    vi.useFakeTimers();
+    const run = guardStream((_model, _context) => {
+      const stream = createAssistantMessageEventStream();
+      if (silence > 300000) stream.push({ type: 'start', partial });
+      return stream;
+    }, vi.fn());
+    const result = await run(model, context);
+    await vi.advanceTimersByTimeAsync(silence);
+    const message = await result.result();
+    expect(message.stopReason).toBe('error');
+    expect(isRetryableAssistantError(message)).toBe(true);
+  },
+);
+
 it.each(['text_delta', 'thinking_delta'] as const)('stops a looping %s', async (type) => {
   const run = guardStream(() => {
     const stream = createAssistantMessageEventStream();
@@ -81,41 +164,95 @@ it.each(['text_delta', 'thinking_delta'] as const)('stops a looping %s', async (
       });
     return stream;
   }, vi.fn());
-  expect((await (await run(model, context)).result()).stopReason).toBe('error');
+  const result = await (await run(model, context)).result();
+  expect(result.stopReason).toBe('error');
+  expect(isRetryableAssistantError(result)).toBe(false);
 });
 
-it('keeps recent images within budget and retries a 413 once on a smaller request copy', async () => {
-  const original = structuredClone(context.messages);
-  const limited = await requestMedia(
-    context.messages,
-    { ...model, inputLimits: { images: { maxPerRequest: 1 } } },
-    vi.fn(),
-    new AbortController().signal,
-  );
-  expect(limited.count).toBe(1);
-  expect(limited.messages[1]).toEqual(original[1]);
-  const counts: number[] = [];
-  const run = guardStream(
-    (_model, request) => {
-      counts.push(
-        request.messages.filter(
-          (m) =>
-            m.role === 'user' &&
-            typeof m.content !== 'string' &&
-            m.content.some((b) => b.type === 'image'),
-        ).length,
-      );
-      const stream = createAssistantMessageEventStream();
-      stream.push({
-        type: 'error',
-        reason: 'error',
-        error: { ...partial, stopReason: 'error', errorMessage: '413' },
-      });
-      return stream;
+it('releases a provider iterator that ignores cancellation when the watchdog fires', async () => {
+  vi.useFakeTimers();
+  let released = false;
+  const pending = new Promise<never>(() => {});
+  const source = {
+    [Symbol.asyncIterator]() {
+      return {
+        next: () => pending,
+        return: async () => {
+          released = true;
+          return { done: true as const, value: undefined };
+        },
+      };
     },
-    async () => null,
-  );
-  expect((await (await run(model, context)).result()).stopReason).toBe('error');
-  expect(counts).toEqual([2, 0]);
-  expect(context.messages).toEqual(original);
+    result: () => pending,
+  };
+  const run = guardStream(() => source as never, vi.fn());
+  const output = await run(model, context);
+  await vi.advanceTimersByTimeAsync(300000);
+
+  expect((await output.result()).stopReason).toBe('error');
+  expect(released).toBe(true);
+});
+
+it.each([false, true])(
+  'keeps recent images within budget and retries a 413 once on a smaller request copy (started=%s)',
+  async (started) => {
+    const original = structuredClone(context.messages);
+    const limited = await requestMedia(
+      context.messages,
+      { ...model, inputLimits: { images: { maxPerRequest: 1 } } },
+      vi.fn(),
+      new AbortController().signal,
+    );
+    expect(limited.count).toBe(1);
+    expect(limited.messages[1]).toEqual(original[1]);
+    const counts: number[] = [];
+    const run = guardStream(
+      (_model, request) => {
+        counts.push(
+          request.messages.filter(
+            (m) =>
+              m.role === 'user' &&
+              typeof m.content !== 'string' &&
+              m.content.some((b) => b.type === 'image'),
+          ).length,
+        );
+        const stream = createAssistantMessageEventStream();
+        if (started) stream.push({ type: 'start', partial });
+        stream.push({
+          type: 'error',
+          reason: 'error',
+          error: { ...partial, stopReason: 'error', errorMessage: '413' },
+        });
+        return stream;
+      },
+      async () => null,
+    );
+    expect((await (await run(model, context)).result()).stopReason).toBe('error');
+    expect(counts).toEqual([2, 0]);
+    expect(context.messages).toEqual(original);
+  },
+);
+
+it('enforces the encoded image limit and includes resizing in the first event deadline', async () => {
+  vi.useFakeTimers();
+  const small = { ...model, inputLimits: { images: { resize: { maxBytes: 7 } } } };
+  const input = normalizeContext({
+    messages: [
+      {
+        role: 'user',
+        timestamp: 1,
+        content: [{ type: 'image', mimeType: 'image/png', data: 'aW1hZ2U=' }],
+      },
+    ],
+  });
+  const resize = vi.fn(async () => null);
+  expect(
+    (await requestMedia(input.messages, small, resize, new AbortController().signal)).count,
+  ).toBe(0);
+  expect(resize).toHaveBeenCalledOnce();
+  const stream = vi.fn();
+  const output = await guardStream(stream, () => new Promise(() => {}))(small, input);
+  await vi.advanceTimersByTimeAsync(300000);
+  expect((await output.result()).stopReason).toBe('error');
+  expect(stream).not.toHaveBeenCalled();
 });

@@ -5,7 +5,7 @@ import { lstatSync, realpathSync, statSync } from 'node:fs';
 import { isIP } from 'node:net';
 import type { ReadToolInput, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { hostPorts, requestApproval, type ApprovalRequest } from '../../ports';
-import { imageMimeOf } from '../../protocol/files';
+import { imageMimeOf, imageMimeOfBytes, isTextContent } from '../../protocol/files';
 import {
   helperSession,
   type ScopedFileOperation,
@@ -43,6 +43,8 @@ type FileRequest = {
   oldText?: string;
   newText?: string;
   pattern?: string;
+  offset?: number;
+  limit?: number;
 };
 type Action = Exclude<ScopedFileOperation['action'], 'stat' | 'create' | 'read' | 'instructions'>;
 
@@ -417,6 +419,7 @@ export type CommandInspection = Pick<
   | 'maxDepth'
   | 'filesOnly'
   | 'skipHidden'
+  | 'offset'
   | 'limit'
   | 'byteOffset'
   | 'lineOffset'
@@ -515,8 +518,10 @@ const textResult = (text: string, isError = false) => ({
   ...(isError ? { isError: true } : {}),
 });
 
-function listResult({ entries = [], limited = false }: ScopedFileResponse) {
-  return textResult(JSON.stringify({ entries, limited }));
+function listResult({ entries = [], limited = false, nextOffset }: ScopedFileResponse) {
+  return textResult(
+    JSON.stringify({ entries, limited, ...(nextOffset && { next: { offset: nextOffset } }) }),
+  );
 }
 
 function readPageResult(result: ScopedFileResponse) {
@@ -701,31 +706,57 @@ function pagedReadTool(
     async execute(id, params: ReadToolInput & { byteOffset?: number }, signal, onUpdate, context) {
       const cancellation = signal ?? new AbortController().signal;
       if (cancellation.aborted) return textResult('The operation was cancelled.', true);
-      const mime = imageMimeOf(params.path);
-      const image = mime && mime !== 'image/svg+xml';
-      const range = !image
-        ? params.byteOffset == null
+      const extensionMime = imageMimeOf(params.path);
+      let fullFile = Boolean(extensionMime && extensionMime !== 'image/svg+xml');
+      const range =
+        params.byteOffset == null
           ? { lineOffset: params.offset ?? 1, lineLimit: params.limit ?? pi.DEFAULT_MAX_LINES }
-          : { byteOffset: params.byteOffset }
-        : undefined;
-      const limit = image ? MAX_IMAGE_BYTES : MAX_READ_BYTES;
-      const result = await readFile(
-        params.path,
-        { action: 'read', limit, ...range },
-        cancellation,
-        context?.cwd || cwd,
-      );
+          : { byteOffset: params.byteOffset };
+      const readText = () =>
+        readFile(
+          params.path,
+          { action: 'read', limit: MAX_READ_BYTES, ...range },
+          cancellation,
+          context?.cwd || cwd,
+        );
+      const readImage = () =>
+        readFile(
+          params.path,
+          { action: 'read', limit: MAX_IMAGE_BYTES },
+          cancellation,
+          context?.cwd || cwd,
+        );
+      let result = await (fullFile ? readImage() : readText());
       if (result.error) return textResult(result.error, true);
-      if (image) {
+      const firstPage =
+        params.byteOffset == null ? (params.offset ?? 1) === 1 : params.byteOffset === 0;
+      let bytes = Buffer.from(result.data ?? '', 'base64');
+      if (!fullFile && firstPage && imageMimeOfBytes(bytes)) {
+        result = await readImage();
+        if (result.error) return textResult(result.error, true);
+        bytes = Buffer.from(result.data ?? '', 'base64');
+        fullFile = true;
+      }
+      const mime = fullFile ? imageMimeOfBytes(bytes) : undefined;
+      if (mime) {
         const imageReader = pi.createReadToolDefinition(cwd, {
           operations: {
             access: async () => cancellation.throwIfAborted(),
-            readFile: async () => Buffer.from(result.data ?? '', 'base64'),
+            readFile: async () => bytes,
             detectImageMimeType: async () => mime,
           },
         });
         return imageReader.execute(id, { path: 'image' }, cancellation, onUpdate, context);
       }
+      if (fullFile) {
+        result = await readText();
+        if (result.error) return textResult(result.error, true);
+        bytes = Buffer.from(result.data ?? '', 'base64');
+      }
+      if (
+        !isTextContent(bytes, Boolean(result.nextByteOffset || result.nextOffset || result.limited))
+      )
+        return textResult('The file is binary, not a supported image or UTF-8 text.', true);
       return readPageResult(result);
     },
   } as ToolDefinition;
@@ -798,7 +829,8 @@ export function scopedFileTools(
           {
             action,
             pattern: params.pattern,
-            limit: action === 'ls' ? pi.DEFAULT_MAX_BYTES : undefined,
+            ...(params.limit !== undefined && { limit: params.limit }),
+            ...(params.offset !== undefined && { offset: params.offset }),
           },
           cancellation,
           unrestricted,
@@ -818,6 +850,7 @@ export function scopedFileTools(
           JSON.stringify({
             matches,
             limited: Boolean(result.limited),
+            ...(result.nextOffset && { next: { offset: result.nextOffset } }),
             ...(result.skippedFiles && { skippedFiles: result.skippedFiles }),
           }),
         );
@@ -972,24 +1005,27 @@ export function scopedFileTools(
   });
   const path = { type: 'string' };
   const string = { type: 'string' };
+  const limit = { type: 'integer', minimum: 1, maximum: 200 };
+  const listLimit = { type: 'integer', minimum: 1, maximum: 1000 };
+  const offset = { type: 'integer', minimum: 0 };
   const parameters = (properties: Record<string, object>, required: string[]) =>
     ({ type: 'object', properties, required }) as unknown as ToolDefinition['parameters'];
   const tools = [
     read,
     createTool(
       'ls',
-      'List up to 1,000 directory entries. If limited is true, the listing is incomplete. Local sessions also accept absolute local paths.',
-      parameters({ path }, []),
+      'List directory entries sorted by name, up to 1,000 per call. Local sessions also accept absolute local paths. When the result carries next, call again with that offset to read on.',
+      parameters({ path, limit: listLimit, offset }, []),
     ),
     createTool(
       'find',
-      'Find names by glob pattern in workspace directories, ordinary local external directories, or this session’s saved output directory. Protected paths are excluded.',
-      parameters({ path, pattern: string }, ['pattern']),
+      'Find names by glob pattern in workspace directories, ordinary local external directories, or this session’s saved output directory. Protected paths are excluded. At most 200 matches are returned; when the result carries next, call again with that offset to read on. limited without next means some content was not searched or returned.',
+      parameters({ path, pattern: string, limit, offset }, ['pattern']),
     ),
     createTool(
       'grep',
-      'Find text matching a regular expression in workspace files, ordinary local external paths, or this session’s saved logs. Protected paths are excluded. If limited is true, some content was not searched or returned.',
-      parameters({ path, pattern: string }, ['pattern']),
+      'Find text matching a regular expression in workspace files, ordinary local external paths, or this session’s saved logs. Protected paths are excluded. At most 200 matches are returned; when the result carries next, call again with that offset to read on. limited without next means some content was not searched or returned.',
+      parameters({ path, pattern: string, limit, offset }, ['pattern']),
     ),
   ];
   if (!readOnly && directories.length) {

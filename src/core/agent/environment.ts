@@ -5,6 +5,7 @@ import type { Skill, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { hostPorts, requestApproval } from '../ports';
 import { syncRemoteContext, type RemoteContext } from '../remote/context';
 import { availableCommands, executeDomainCommand } from '../capabilities/command-dispatch';
+import { ToolError } from '../capabilities/domain-tools';
 import { ASK_USER_PROMPT } from '../capabilities/ask-user';
 import { commandPrompt, type Command } from '../capabilities/commands';
 import {
@@ -23,6 +24,7 @@ import { mcpToolDefinitions } from '../capabilities/mcp';
 import { readDisabledTools } from '../capabilities/tools';
 import { runCodeScripts } from '../capabilities/run-code-scripts';
 import { createRunCodeTool } from '../capabilities/run-code';
+import { createProgramOutput } from '../capabilities/run-code-output';
 import {
   createToolDisclosure,
   discloseConnectorTools,
@@ -67,6 +69,8 @@ import type { TaskParent } from './tasks';
 import { recoverProjectContext } from './session/recovery';
 import type { TimedToolDefinition } from './tool-timeout';
 import { WEB_TIMEOUT_MS } from '../capabilities/web-timeout';
+import { hasDeadline } from './timeout';
+import type { SkillOrigin } from '../protocol/capabilities';
 
 const ROLE = `## Role
 You are the agent in Delion Bot, a local-first personal agent workbench. Delion is the product; these instructions are authoritative for this session.
@@ -119,8 +123,8 @@ ${ACCURACY_RULES}
 
 ## Reply language and format
 ${REPLY_RULES}
-- Display images with Markdown syntax: \`![description](path)\`. Use the verified absolute file path.
-- Refer to existing files with Markdown links: \`[filename](path)\`.`;
+- Use verified absolute paths for local files and images. Always enclose the path in angle brackets so spaces work: \`[filename](<path>)\` and \`![description](<path>)\`.
+- To show images together, put one image per line with no blank lines between them. A blank line starts a new group, so a blank line between every image displays each one separately. For many images, prefer a blank line after every 8 images.`;
 
 const CHAT_HISTORY_PROMPT = `## Local file history
 Delion automatically records changes to tracked chat files, like VS Code Local History. The user can compare and restore versions of shared files from the file timeline. Nearby edits may be grouped. Files over 5 MiB have metadata only.
@@ -152,6 +156,7 @@ export function agentEnvironment() {
       ]);
       let remoteContext: RemoteContext | undefined;
       const mirroredSkills = new Map<string, Skill>();
+      const selectedSkills = new Map<string, SkillOrigin>();
       const skillReferences = (
         items: {
           name: string;
@@ -174,7 +179,10 @@ export function agentEnvironment() {
         ? [
             ...(skills?.values() ?? []),
             ...skillReferences(
-              listGlobalSkills().filter(({ enabled, name }) => enabled && !skills?.has(name)),
+              listGlobalSkills().filter(
+                ({ enabled, name, disableModelInvocation }) =>
+                  enabled && !disableModelInvocation && !skills?.has(name),
+              ),
             ),
           ]
         : [];
@@ -191,7 +199,12 @@ export function agentEnvironment() {
           ...(command ? [command] : []),
           createRunCodeTool(owner.id, disclosure, scripts?.load),
           ...(scripts && current !== 'plan' ? [scripts.saveTool(current)] : []),
-          scopedSkillTool(project, skills, current === 'full' ? mirroredSkills : undefined),
+          scopedSkillTool(
+            project,
+            skills,
+            current === 'full' ? mirroredSkills : undefined,
+            selectedSkills,
+          ),
           ...sessionCapabilities(meta, owner.id, current, instructions?.check),
         ];
       };
@@ -313,6 +326,7 @@ ${content}
         },
         restricted: true,
         scopedResources: {
+          selectedSkills,
           agentsFiles: [...globalContextFiles(), ...agentsFiles].map(({ path, content }) => ({
             path: path,
             content: content,
@@ -481,14 +495,23 @@ function domainTool(session: string, mode: ExecutionMode): ToolDefinition {
       required: ['command'],
     } as unknown as ToolDefinition['parameters'],
     async execute(_id, { command, input = {} }: { command: string; input?: object }) {
-      const capture = new CommandOutput(session);
-      capture.append(
-        Buffer.from(JSON.stringify(await executeDomainCommand(command, input, allowed, session))),
-      );
-      const { output, ...metadata } = await capture.result();
-      return metadata.full_output_path || metadata.output_truncated
-        ? text({ output, ...metadata })
-        : { content: [{ type: 'text', text: output }], details: undefined };
+      try {
+        const capture = new CommandOutput(session);
+        capture.append(
+          Buffer.from(JSON.stringify(await executeDomainCommand(command, input, allowed, session))),
+        );
+        const { output, ...metadata } = await capture.result();
+        return metadata.full_output_path || metadata.output_truncated
+          ? text({ output, ...metadata })
+          : { content: [{ type: 'text', text: output }], details: undefined };
+      } catch (error) {
+        if (!(error instanceof ToolError)) throw error;
+        return {
+          content: [{ type: 'text' as const, text: error.message }],
+          details: { errorCode: error.code },
+          isError: true,
+        };
+      }
     },
   };
   const approved = approveTool(tool, session, '运行 Delion 操作', undefined, (input) => {
@@ -612,6 +635,13 @@ function webFetchTool(mode: ExecutionMode, session: string): TimedToolDefinition
   };
 }
 
+function mcpImageBlocks(images: readonly { dataUrl: string }[] = []) {
+  return images.flatMap(({ dataUrl }) => {
+    const match = /^data:([^;]+);base64,(.*)$/s.exec(dataUrl);
+    return match ? [{ type: 'image' as const, mimeType: match[1]!, data: match[2]! }] : [];
+  });
+}
+
 async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefinition[]> {
   const unverifiedGate = permissionGates.connector(mode, false);
   const managedOnly = unverifiedGate === 'deny';
@@ -630,24 +660,37 @@ async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefin
         const result = verifiedRead
           ? await execute(params, signal, true)
           : await execute(params, signal);
-        if (!result.ok)
+        if (!result.ok) {
+          const payload = result.result;
+          const body = [
+            result.error.message,
+            payload?.structured !== undefined ? JSON.stringify(payload.structured) : '',
+          ]
+            .filter(Boolean)
+            .join('\n');
           return {
-            content: [{ type: 'text', text: result.error.message }],
+            content: [{ type: 'text' as const, text: body }, ...mcpImageBlocks(payload?.images)],
             details: { errorCode: result.error.code },
+            ...(payload?.structured !== undefined && {
+              structuredContent: payload.structured as JsonValue,
+            }),
             isError: true,
           };
+        }
         const { text, images = [], structured } = result.result;
+        const output = createProgramOutput(session, signal ?? new AbortController().signal);
+        const body = [text, structured !== undefined ? JSON.stringify(structured) : '']
+          .filter(Boolean)
+          .join('\n');
         return {
           content: [
-            { type: 'text', text: structured ? `${text}\n${JSON.stringify(structured)}` : text },
-            ...images.flatMap(({ dataUrl }) => {
-              const match = /^data:([^;]+);base64,(.*)$/s.exec(dataUrl);
-              return match
-                ? [{ type: 'image' as const, mimeType: match[1]!, data: match[2]! }]
-                : [];
-            }),
+            {
+              type: 'text' as const,
+              text: hasDeadline('RUN_CODE_TIMEOUT') ? body : await output(body),
+            },
+            ...mcpImageBlocks(images),
           ],
-          ...(structured && { structuredContent: structured as JsonValue }),
+          ...(structured !== undefined && { structuredContent: structured as JsonValue }),
           details: { source: result.source, links: result.links },
         };
       },

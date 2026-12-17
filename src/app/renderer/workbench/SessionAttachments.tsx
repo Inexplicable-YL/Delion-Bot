@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import {
   ArrowDownTrayIcon,
+  ArrowTopRightOnSquareIcon,
   Bars3BottomRightIcon,
   ChatBubbleLeftIcon,
   EllipsisHorizontalIcon,
@@ -18,6 +19,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../../../ui/DropdownMenu';
 import { IconButton } from '../../../ui/IconButton';
@@ -155,6 +157,25 @@ export function SessionAttachments({
                 </IconButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
+                <DropdownMenuItem onSelect={() => onOpenToSide(item.id)}>
+                  <Bars3BottomRightIcon />
+                  在侧边打开
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() =>
+                    void workspaceClient.openFile(item.id).catch((error: unknown) =>
+                      showToast({
+                        variant: 'error',
+                        title: '打开失败',
+                        description: errorMessage(error),
+                      }),
+                    )
+                  }
+                >
+                  <ArrowTopRightOnSquareIcon />
+                  用系统默认程序打开
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem
                   disabled={addToChat.isPending}
                   onSelect={() => addToChat.mutate(item.id)}
@@ -176,10 +197,7 @@ export function SessionAttachments({
                   <ArrowDownTrayIcon />
                   下载
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onOpenToSide(item.id)}>
-                  <Bars3BottomRightIcon />
-                  在侧边打开
-                </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => setRemoving(item)} variant="destructive">
                   <TrashIcon />
                   移动到回收站

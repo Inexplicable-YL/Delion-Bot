@@ -53,11 +53,13 @@ it('给出 foldLabel 时过程块被隐藏，展开后可见，最后一块始�
       foldLabel="已处理"
     />,
   );
-  const process = host.querySelector('p')!.parentElement!;
-  expect(process.hidden).toBe(true);
-  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click());
-  expect(process.hidden).toBe(false);
-  expect(host.querySelectorAll('[hidden]')).toHaveLength(0);
+  const toggle = host.querySelector('button')!;
+  const reply = host.querySelector('p')!;
+  expect(host.querySelectorAll('p')).toHaveLength(1);
+  await act(async () => toggle.click());
+  expect(host.querySelectorAll('p')).toHaveLength(2);
+  await act(async () => toggle.click());
+  expect([...host.querySelectorAll('p')]).toEqual([reply]);
 });
 
 it('运行中过程折叠为当前步骤一行，展开后显示处理时长与完整过程，正文始终可见', async () => {
@@ -78,9 +80,9 @@ it('运行中过程折叠为当前步骤一行，展开后显示处理时长与�
   );
   const toggle = host.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
   expect(toggle.textContent).toContain('运行 pnpm test');
-  expect(host.querySelector('[hidden]')!.textContent).toBe('思考工具');
+  expect(host.querySelectorAll('p')).toHaveLength(1);
   await act(async () => toggle.click());
   expect(toggle.textContent).toContain('处理中 5 秒');
-  expect(host.querySelectorAll('[hidden]')).toHaveLength(0);
+  expect(host.querySelectorAll('p')).toHaveLength(3);
   expect(host.textContent).toContain('正文');
 });

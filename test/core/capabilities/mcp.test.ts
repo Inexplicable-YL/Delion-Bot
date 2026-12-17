@@ -84,15 +84,74 @@ describe('MCP 连接与工具发现', () => {
     expect((echo.function.parameters as { type: string }).type).toBe('object');
   }, 20000);
 
+  it('returns enabled custom tools on the first discovery after loading stored configuration', async () => {
+    hostPorts().secrets.write(
+      'mcp-servers',
+      JSON.stringify([
+        {
+          id: crypto.randomUUID(),
+          name: 'restored-echo',
+          transport: 'stdio',
+          enabled: true,
+          command: process.execPath,
+          args: [echoServer],
+          env: {},
+        },
+      ]),
+    );
+
+    const definitions = await mcpToolDefinitions();
+
+    expect(definitions.map(({ function: definition }) => definition.name)).toContain(
+      'mcp_restored_echo_echo',
+    );
+  }, 20000);
+
+  it('keeps a read-only managed connector callable after its connection is replaced', async () => {
+    const managed = {
+      ...echoConfig,
+      id: 'managed-readonly',
+      enabled: true,
+      approvalId: 'approval',
+    };
+    provideManagedMcp(async () => [managed]);
+    try {
+      const definitions = await mcpToolDefinitions();
+      const echo = definitions.find(({ function: definition }) =>
+        definition.name.endsWith('_echo'),
+      )!;
+      await refreshMcpServer(managed.id);
+
+      await expect(echo.execute({ message: '你好' }, undefined, true)).resolves.toMatchObject({
+        ok: true,
+        result: { text: 'echo:你好' },
+      });
+    } finally {
+      provideManagedMcp(async () => []);
+      await listMcpServers();
+    }
+  }, 20000);
+
   it('callTool 往返：文本与 structured 内容；服务器 isError 映射为失败结果', async () => {
     await addMcpServer(echoConfig);
     await expect(executeMcpTool('mcp_echo_srv_echo', { message: '你好' })).resolves.toMatchObject({
       ok: true,
       result: { text: 'echo:你好', structured: { echoed: true } },
     });
-    await expect(executeMcpTool('mcp_echo_srv_fail', {})).resolves.toMatchObject({
+    await expect(
+      executeMcpTool('mcp_echo_srv_echo', { message: 'false-structured' }),
+    ).resolves.toMatchObject({ ok: true, result: { text: 'off', structured: false } });
+    const failed = await executeMcpTool('mcp_echo_srv_fail', {});
+    expect(failed).toMatchObject({
       ok: false,
       error: { code: 'UPSTREAM_ERROR', message: '服务器内部失败' },
+      result: {
+        text: '服务器内部失败',
+        structured: { code: 'RATE_LIMITED', retryAfter: 30 },
+        images: [
+          expect.objectContaining({ dataUrl: expect.stringMatching(/^data:image\/png;base64,/) }),
+        ],
+      },
     });
   }, 20000);
 
@@ -340,6 +399,53 @@ describe('Streamable HTTP', () => {
     await removeMcpServer(id);
     expect(hostPorts().secrets.read('mcp-oauth-' + id)).toBeNull();
   });
+  it.each([true, false])(
+    'authorizes on the first reconnect after restart (background discovery=%s)',
+    async (background) => {
+      const id = crypto.randomUUID();
+      hostPorts().secrets.write(
+        'mcp-servers',
+        JSON.stringify([
+          { id, name: 'restored', transport: 'http', enabled: true, url, headers: {} },
+        ]),
+      );
+      if (background) await mcpToolDefinitions();
+      const open = vi.fn(async (link: string) => {
+        const params = new URL(link).searchParams;
+        const callback = new URL(params.get('redirect_uri')!);
+        callback.searchParams.set('state', params.get('state')!);
+        callback.searchParams.set('code', 'local-code');
+        await fetch(callback);
+      });
+      expect((await refreshMcpServer(id, open))[0]?.status).toBe('connected');
+      expect(open).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each(['remove', 'disable', 'edit'])(
+    'cancels a pending browser login on %s',
+    async (action) => {
+      const [server] = await addMcpServer({ name: 'pending', transport: 'http', url, headers: {} });
+      const id = server!.id;
+      const opened = Promise.withResolvers<string>();
+      const login = refreshMcpServer(id, async (link) => opened.resolve(link));
+      const callback = new URL(new URL(await opened.promise).searchParams.get('redirect_uri')!);
+      if (action === 'remove') await removeMcpServer(id);
+      else
+        await updateMcpServer(
+          id,
+          action === 'disable' ? { enabled: false } : { headers: { Authorization: 'Bearer t' } },
+        );
+      await login;
+      await expect(fetch(callback)).rejects.toThrow();
+      const views = await listMcpServers();
+      expect(views[0]?.status).toBe(
+        action === 'remove' ? undefined : action === 'disable' ? 'disconnected' : 'connected',
+      );
+      if (action !== 'disable') expect(hostPorts().secrets.read('mcp-oauth-' + id)).toBeNull();
+    },
+  );
+
   it('带请求头连接、发现并调用工具；请求头只存在加密文件里', async () => {
     const [view] = await addMcpServer({
       name: 'remote',

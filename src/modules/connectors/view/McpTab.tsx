@@ -36,6 +36,7 @@ export function McpTab() {
   const open = expanded ?? empty;
   const setServers = (views: McpServerView[] | undefined) =>
     queryClient.setQueryData(['capabilities', 'mcpServers'], views);
+  const [reconnecting, setReconnecting] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<McpEditState>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -60,13 +61,14 @@ export function McpTab() {
 
   const reconnect = async (id: string) => {
     if (!window.delionBot || busy) return;
-    setBusy(true);
+    setReconnecting(id);
     try {
-      setServers(await capabilitiesClient.refreshMcpServer(id));
+      await capabilitiesClient.refreshMcpServer(id);
+      await list.refetch();
     } catch (cause) {
       showToast({ variant: 'error', title: '重连失败', description: errorMessage(cause) });
     }
-    setBusy(false);
+    setReconnecting(null);
   };
 
   const remove = async (id: string) => {
@@ -105,7 +107,10 @@ export function McpTab() {
           <SettingsGroup>
             <ul className="grid">
               {servers.map((server) => {
-                const badge = mcpStatusBadge(server.status, server.toolCount);
+                const badge = mcpStatusBadge(
+                  reconnecting === server.id && server.enabled ? 'connecting' : server.status,
+                  server.toolCount,
+                );
                 return (
                   <li
                     className="flex items-center justify-between gap-4 border-b py-3 last:border-0"
@@ -126,7 +131,7 @@ export function McpTab() {
                           {badge.label}
                         </span>
                       </div>
-                      {server.status === 'error' && server.error ? (
+                      {reconnecting !== server.id && server.status === 'error' && server.error ? (
                         <p className="truncate text-ui-subhead text-danger" title={server.error}>
                           {server.error}
                         </p>
@@ -141,7 +146,7 @@ export function McpTab() {
                       />
                       <Button
                         aria-label={`重连 ${server.name}`}
-                        disabled={busy || !server.enabled}
+                        disabled={busy || !!reconnecting || !server.enabled}
                         onClick={() => void reconnect(server.id)}
                         size="icon-sm"
                         variant="ghost"

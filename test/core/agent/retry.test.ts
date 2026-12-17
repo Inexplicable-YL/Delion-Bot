@@ -1,6 +1,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type Database from 'better-sqlite3';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { StoredLlmProvider } from '../../../src/core/agent/llm-config';
@@ -35,6 +36,7 @@ import { live } from '../../../src/core/agent/session/live';
 import { newSession, runLocalSessionCommand } from '../../../src/core/agent/session/commands';
 import {
   askSession,
+  emptyReply,
   OUTPUT_BUDGET_RETRIES,
   shutdownSessions,
 } from '../../../src/core/agent/session/run';
@@ -127,6 +129,26 @@ it('服务端要求的等待超过设置的上限时，按上限等待后重试'
   expect(waited).toBeLessThan(1900);
 }, 30_000);
 
+it('限流响应只在正文里给出等待时间时，按正文等待后重试', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const times: number[] = [];
+  const stop = server.onRequest(() => times.push(Date.now()));
+  server.enqueue({
+    kind: 'status',
+    status: 429,
+    json: { error: { message: 'Rate limit reached. Please try again in 3s.', type: 'requests' } },
+  });
+  server.enqueue(reply('等到了'));
+
+  const chat = await askSession(id, askInput('继续'));
+  stop();
+
+  expect(chat.messages.at(-1)?.content).toBe('等到了');
+  const waited = times[1]! - times[0]!;
+  expect(waited).toBeGreaterThanOrEqual(2900);
+  expect(waited).toBeLessThan(6000);
+}, 30_000);
+
 it('同一调用反复得到相同结果时先提醒，第五次拦下并以失败结束本轮', async () => {
   const id = (await newSession(null)).sessionId!;
   const start = server.requests.length;
@@ -182,6 +204,39 @@ it('推理耗尽输出预算而没有回答时，同一轮自动续跑', async (
   expect(chat.messages.at(-1)?.content).toBe('答案');
 }, 30_000);
 
+it('自动压缩缩短历史后仍识别本轮推理耗尽并续跑', async () => {
+  const id = (await newSession(null)).sessionId!;
+  server.enqueue(reply('先回答'));
+  await askSession(id, askInput('先问'));
+  await runLocalSessionCommand(id, 'autocompact', '1k');
+  const start = server.requests.length;
+  try {
+    server.enqueue({
+      kind: 'sse',
+      frames: [
+        mockFrames.reasoningDelta(
+          Array.from(
+            { length: 300 },
+            (_, index) => `Reasoning step ${index}: check the state. `,
+          ).join(''),
+        ),
+        mockFrames.finishFrame('length'),
+        mockFrames.usageFrame(3000, 32_000),
+      ],
+    });
+    server.enqueue(reply('摘要'));
+    server.enqueue(reply('当前轮摘要'));
+    server.enqueue(reply('答案'));
+
+    const chat = await askSession(id, askInput('问题'));
+
+    expect(chat.messages.at(-1)?.content).toBe('答案');
+    expect(server.requests).toHaveLength(start + 4);
+  } finally {
+    await runLocalSessionCommand(id, 'autocompact', 'auto');
+  }
+}, 30_000);
+
 it('续写达到上限仍只有推理时，本轮以失败结束并说明原因', async () => {
   const id = (await newSession(null)).sessionId!;
   const start = server.requests.length;
@@ -215,6 +270,72 @@ it('续写达到上限仍只有推理时，本轮以失败结束并说明原因'
   });
 }, 30_000);
 
+it('模型对工具结果给出空回复时，追问一次后拿到回答', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const start = server.requests.length;
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({ index: 0, id: 'ls-empty', name: 'ls', arguments: '{"path":"."}' }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue({ kind: 'sse', frames: [mockFrames.finishFrame('stop')] });
+  server.enqueue(reply('结论'));
+
+  const chat = await askSession(id, askInput('列一下目录'));
+
+  expect(server.requests).toHaveLength(start + 3);
+  expect(JSON.stringify(server.requests[start + 2]?.body)).toContain('previous response was empty');
+  expect(chat.messages.at(-1)?.content).toBe('结论');
+}, 30_000);
+
+it('模型连续两次空回复时本轮以失败结束并说明原因', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const start = server.requests.length;
+  for (let index = 0; index < 2; index += 1)
+    server.enqueue({ kind: 'sse', frames: [mockFrames.finishFrame('stop')] });
+
+  const chat = await askSession(id, askInput('问题'));
+
+  expect(server.requests).toHaveLength(start + 2);
+  expect(chat.messages.at(-1)).toMatchObject({ interrupted: true });
+  expect(chat.messages.at(-1)?.parts?.at(-1)).toEqual({
+    type: 'text',
+    text: expect.stringContaining('空回复'),
+  });
+  expect(
+    hostPorts()
+      .database()
+      .prepare('SELECT state, error FROM agent_turns WHERE session_id=?')
+      .get(id),
+  ).toMatchObject({ state: 'failed', error: expect.stringContaining('空回复') });
+}, 30_000);
+
+it('counts a tokenized empty end of turn from Messages and Responses as a final reply', () => {
+  const message = (api: AssistantMessage['api'], input: number): AssistantMessage => ({
+    role: 'assistant',
+    api,
+    provider: 'p',
+    model: 'm',
+    content: [],
+    stopReason: 'stop',
+    timestamp: 1,
+    usage: {
+      input,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: input,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+  });
+  expect(emptyReply(message('anthropic-messages', 12))).toBe(false);
+  expect(emptyReply(message('openai-responses', 12))).toBe(false);
+  expect(emptyReply(message('openai-completions', 12))).toBe(true);
+  expect(emptyReply(message('anthropic-messages', 0))).toBe(true);
+});
+
 it('routes compaction to the configured model without changing the conversation model', async () => {
   const provider = state.provider!;
   state.provider = { ...provider, models: [...provider.models, 'summary-model'] };
@@ -233,6 +354,57 @@ it('routes compaction to the configured model without changing the conversation 
     expect(server.requests.at(-1)?.body).toMatchObject({ model: 'summary-model' });
     expect(session.model?.id).toBe('mock-model');
   } finally {
+    await runLocalSessionCommand(id, 'autocompact', 'model auto');
+    state.provider = provider;
+  }
+}, 20000);
+
+it('retains checkpoints on summary model failure and waits for new content after a large summary', async () => {
+  const provider = state.provider!;
+  state.provider = { ...provider, models: [...provider.models, 'summary-model'] };
+  const id = (await newSession(null)).sessionId!;
+  try {
+    await runLocalSessionCommand(id, 'autocompact', 'model summary-model');
+    server.enqueue({
+      kind: 'sse',
+      frames: [
+        mockFrames.toolCallDelta({
+          index: 0,
+          id: 'artifact',
+          name: 'read',
+          arguments: JSON.stringify({ path: 'report.md' }),
+        }),
+        mockFrames.finishFrame('tool_calls'),
+      ],
+    });
+    server.enqueue(reply('one'));
+    await askSession(id, askInput('one'));
+    server.enqueue(reply('two'));
+    await askSession(id, askInput('two'));
+    const session = live.get(id)!.session;
+    vi.spyOn(session.settingsManager, 'getCompactionKeepRecentTokens').mockReturnValue(1);
+    server.enqueue({ kind: 'status', status: 400 });
+    server.enqueue(reply(Array.from({ length: 500 }, (_, i) => 'summary ' + i).join(' ')));
+    server.enqueue(reply('tail'));
+    await session.compact();
+    expect(server.requests.at(-1)?.body).toMatchObject({ model: 'mock-model' });
+    await runLocalSessionCommand(id, 'autocompact', '1k');
+    const start = server.requests.length;
+    for (const text of ['three', 'four']) {
+      server.enqueue({
+        kind: 'sse',
+        frames: [
+          mockFrames.textDelta(text),
+          mockFrames.finishFrame('stop'),
+          mockFrames.usageFrame(3000, 1),
+        ],
+      });
+      await askSession(id, askInput(text));
+    }
+    expect(server.requests).toHaveLength(start + 2);
+    expect(JSON.stringify(server.requests.at(-1)?.body)).toContain('report.md');
+  } finally {
+    await runLocalSessionCommand(id, 'autocompact', 'auto');
     await runLocalSessionCommand(id, 'autocompact', 'model auto');
     state.provider = provider;
   }

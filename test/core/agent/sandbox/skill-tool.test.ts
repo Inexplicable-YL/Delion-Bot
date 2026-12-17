@@ -84,6 +84,14 @@ it('discovers local project skills with Pi rules and skips disabled, duplicate, 
     filePath: join(root, 'project', '.agents/skills/hidden/SKILL.md'),
     disableModelInvocation: true,
   });
+  const result = await scopedSkillTool({ host: join(root, 'project') }, skills).execute(
+    'call',
+    { name: 'hidden' },
+    undefined,
+    undefined,
+    {} as never,
+  );
+  expect(result).toMatchObject({ isError: true });
 });
 
 it('refuses a project skill disabled after the catalog was built', async () => {

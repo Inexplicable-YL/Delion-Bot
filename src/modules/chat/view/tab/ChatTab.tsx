@@ -53,7 +53,7 @@ import { SidechatPanel } from '../session/SidechatPanel';
 import { openSidechat, useSidechats } from '../session/sidechat-store';
 import { errorMessage } from '../../../../core/protocol/contract';
 import { BackgroundTasks } from '../../../../ui/agent/BackgroundTasks';
-import { sessionTasks } from './session-tasks';
+import { messageTasks, sessionTasks } from './session-tasks';
 import { useTaskHistory } from './task-history';
 import { formatDuration } from '../thread/ToolTimeline';
 import { openSubagent } from '../thread/ToolViews';
@@ -344,8 +344,12 @@ function ChatSessionView({
   const liveTranscript = useSessions((state) => state.compacted[active]);
   const { data: transcript } = useQuery({
     queryKey: ['chat', 'compaction-history', active, liveTranscript?.entryId],
-    queryFn: () => chatClient.compactionHistory(active),
+    queryFn: async () => {
+      const transcript = await chatClient.compactionHistory(active);
+      return transcript && { ...transcript, tasks: messageTasks(transcript.history) };
+    },
     enabled: compacted,
+    gcTime: 0,
     placeholderData: (previous) => previous,
   });
   const messagesAfterCompaction =
@@ -354,11 +358,15 @@ function ChatSessionView({
   const { data: taskHistory } = useQuery({
     queryKey: ['chat', 'task-history', active, chat?.revision],
     queryFn: () => chatClient.taskHistory(active),
+    gcTime: 0,
     enabled: !floating && chat !== null && Boolean(window.delionBot),
     placeholderData: (previous) => previous,
   });
   const clearedBefore = useTaskHistory((state) => state.clearedBefore[active]);
-  const tasks = chat ? sessionTasks(chat, transcript?.history, taskHistory, clearedBefore) : [];
+  const history = compacted ? transcript?.history : undefined;
+  const tasks = chat
+    ? sessionTasks(chat, compacted ? transcript?.tasks : undefined, taskHistory, clearedBefore)
+    : [];
   const conversation =
     chat &&
     (busy || chat.messages.length > 0 || commandReplies?.length || chat.running || subagent);
@@ -585,11 +593,8 @@ function ChatSessionView({
           )}
           <ChatSessionMenu
             sessionId={active}
-            messages={
-              compacted
-                ? [...(transcript?.history ?? []), ...(messagesAfterCompaction ?? [])]
-                : (chat?.messages ?? [])
-            }
+            history={history}
+            messages={(compacted ? messagesAfterCompaction : chat?.messages) ?? []}
             canDownload={Boolean(
               window.delionBot &&
               chat?.messages.length &&
@@ -620,7 +625,7 @@ function ChatSessionView({
         <ChatThread
           chat={chat}
           commandReplies={commandReplies}
-          compactionHistory={compacted ? transcript?.history : undefined}
+          compactionHistory={history}
           messagesAfterCompaction={compacted ? (messagesAfterCompaction ?? undefined) : undefined}
           onAskImage={subagent ? undefined : askAbout}
           onEditLast={subagent ? undefined : (...args) => void editLast(...args)}

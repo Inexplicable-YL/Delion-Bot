@@ -184,23 +184,15 @@ export function removeTaskOutput(path: string) {
 export function processStartTime(pid: number) {
   if (process.platform === 'win32') {
     try {
-      const powershell = join(
-        process.env.SystemRoot ?? 'C:\\Windows',
-        'System32',
-        'WindowsPowerShell',
-        'v1.0',
-        'powershell.exe',
-      );
       const value = execFileSync(
-        powershell,
-        [
-          '-NoLogo',
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToUniversalTime().ToString("O")`,
-        ],
-        { encoding: 'utf8', timeout: 4_000, stdio: ['ignore', 'pipe', 'ignore'] },
+        join(hostPorts().paths.bundled('scopedfs'), 'scopedfs.exe'),
+        ['--process-start', String(pid)],
+        {
+          encoding: 'utf8',
+          timeout: 4_000,
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'ignore'],
+        },
       ).trim();
       return value || undefined;
     } catch {
@@ -330,6 +322,13 @@ function recordStarted(task: BackgroundTask) {
 }
 
 export const taskRunning = (id: string) => tasks.get(id)?.status === 'running';
+
+export function forgetFinishedTask(id: string) {
+  const task = tasks.get(id);
+  if (task?.status === 'running') return;
+  if (task?.completion) task.completion.collected = true;
+  tasks.delete(id);
+}
 
 export function markTaskNotified(parentId: string, details: TaskNoticeDetails) {
   const task = tasks.get(details.taskId);
@@ -785,16 +784,30 @@ export async function executeCommand(
 
 function readLog(log: string, offset: number | undefined, limit = OUTPUT_LIMIT) {
   const size = statSync(log).size;
-  const start = Math.min(offset ?? Math.max(0, size - OUTPUT_LIMIT), size);
-  const length = Math.min(limit, size - start);
-  const buffer = Buffer.alloc(length);
+  const requested = Math.min(Math.max(0, offset ?? Math.max(0, size - limit)), size);
   const fd = openSync(log, 'r');
   try {
-    readSync(fd, buffer, 0, length, start);
+    const buffer = Buffer.alloc(Math.min(size - requested, limit + 4));
+    const length = readSync(fd, buffer, 0, buffer.length, requested);
+    const continuation = (index: number) => (buffer[index]! & 0xc0) === 0x80;
+    let start = 0;
+    while (requested > 0 && start < length && start < 3 && continuation(start)) start++;
+    if (start < length && continuation(start)) start = 0;
+    const boundary = Math.min(length, start + limit);
+    let end = boundary;
+    if (end < length) {
+      while (boundary - end < 3 && continuation(end)) end--;
+      if (continuation(end)) end = boundary;
+    }
+    return {
+      text: buffer.toString('utf8', start, end),
+      start: requested + start,
+      end: requested + end,
+      size,
+    };
   } finally {
     closeSync(fd);
   }
-  return { text: buffer.toString(), start, end: start + length, size };
 }
 
 function ownTask(parentId: string, id: string): BackgroundTask {
@@ -817,9 +830,9 @@ const storedStatusText = (task: StoredTask) =>
         ...(task.error && { error: task.error }),
       });
 
-const text = (value: string) => ({
+const text = (value: string, truncated = false) => ({
   content: [{ type: 'text' as const, text: value }],
-  details: undefined,
+  details: truncated ? { truncated } : undefined,
 });
 
 export function taskControls(parent: TaskParent): ToolDefinition[] {
@@ -863,7 +876,11 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
             }),
             status: storedStatusText(task),
           }));
-        return text(JSON.stringify([...live, ...stored]));
+        const listed = [...live, ...stored];
+        return text(
+          JSON.stringify(listed),
+          listed.some((task) => task.output_truncated),
+        );
       },
     },
     {
@@ -912,7 +929,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
           if (terminal || output)
             parent.recordState?.(stored.id, {
               ...(terminal && { collected: true }),
-              ...(output && { cursor: output.end }),
+              ...(output && params.offset === undefined && { cursor: output.end }),
             });
           return text(
             [
@@ -933,6 +950,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
                   ? [`Final reply:\n${stored.reply}`]
                   : []),
             ].join('\n'),
+            stored.outputTruncated || (output && output.end < output.size),
           );
         }
         if (params.wait) {
@@ -941,14 +959,14 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
         }
         const output =
           task.kind === 'bash' ? readLog(task.log!, params.offset ?? task.cursor) : undefined;
-        if (output) task.cursor = output.end;
+        if (output && params.offset === undefined) task.cursor = output.end;
         if (task.outcome) {
           task.collected = true;
           if (task.completion) task.completion.collected = true;
         }
         if (output || task.outcome)
           task.parent.recordState?.(task.id, {
-            ...(output && { cursor: output.end }),
+            ...(output && params.offset === undefined && { cursor: output.end }),
             ...(task.outcome && { collected: true }),
           });
         const status = task.outcome
@@ -975,6 +993,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
                 ? [`Final reply:\n${task.outcome.reply}`]
                 : []),
           ].join('\n'),
+          task.outputTruncated || (output && output.end < output.size),
         );
       },
     },

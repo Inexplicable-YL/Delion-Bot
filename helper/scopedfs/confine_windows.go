@@ -11,8 +11,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -102,6 +104,25 @@ type tokenDefaultDacl struct {
 func fail(format string, arguments ...any) {
 	fmt.Fprintf(os.Stderr, "delion-sandbox: %s\n", fmt.Sprintf(format, arguments...))
 	os.Exit(sandboxUnavailableExit)
+}
+
+func processStartMain(rawPID string) {
+	const processQueryLimitedInformation = 0x1000
+	pid, err := strconv.ParseUint(rawPID, 10, 32)
+	if err != nil {
+		os.Exit(1)
+	}
+	process, err := syscall.OpenProcess(processQueryLimitedInformation, false, uint32(pid))
+	if err != nil {
+		os.Exit(1)
+	}
+	var created, exited, kernel, user syscall.Filetime
+	err = syscall.GetProcessTimes(process, &created, &exited, &kernel, &user)
+	syscall.CloseHandle(process)
+	if err != nil {
+		os.Exit(1)
+	}
+	fmt.Println(time.Unix(0, created.Nanoseconds()).UTC().Format("2006-01-02T15:04:05.0000000Z"))
 }
 
 func confineMain(args []string) {

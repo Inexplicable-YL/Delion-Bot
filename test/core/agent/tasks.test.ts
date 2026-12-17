@@ -17,8 +17,11 @@ import { hostPorts } from '../../../src/core/ports';
 import {
   localBash,
   startBash,
+  forgetFinishedTask,
   taskControls,
+  taskHistory,
   taskOutputDirectory,
+  trackTask,
   stopSessionTasks,
   stopTask,
   type TaskNotice,
@@ -111,7 +114,15 @@ it('长输出通知包含头尾和完整日志路径，task_output 仍按 offset
   const full = readFileSync(path, 'utf8');
   expect(full).toBe(Array.from({ length: 100_000 }, (_, index) => `${index + 1}\n`).join(''));
 
-  const head = await call('task_output', { taskId });
+  const page = await tool('task_output').execute(
+    'call',
+    { taskId } as never,
+    undefined,
+    undefined,
+    undefined as never,
+  );
+  expect(page.details).toMatchObject({ truncated: true });
+  const head = textOf(page);
   expect(head).toContain(`full_output_path: ${path}`);
   const size = Number(/of (\d+)/.exec(head)![1]);
   expect(size).toBeGreaterThan(500_000);
@@ -122,6 +133,42 @@ it('长输出通知包含头尾和完整日志路径，task_output 仍按 offset
   expect(head).toContain('Output (bytes 0–51200');
   expect(head).toMatch(/:\n1\n2\n3\n/);
   expect(await call('task_output', { taskId, offset: size })).toContain('(no output)');
+});
+
+it('pages through invalid UTF-8 without skipping the rest of the log', async () => {
+  const taskId = startBash(parent('parent'), 'binary output', async (_command, options) => {
+    options.onData(Buffer.alloc(60_000, 0x80));
+    options.onData(Buffer.from('end of log'));
+    return { status: 'completed', exitCode: 0 };
+  });
+  const first = await call('task_output', { taskId, wait: true });
+  expect(first).toContain('\uFFFD');
+  expect(first).not.toContain('end of log');
+  expect(await call('task_output', { taskId })).toContain('end of log');
+});
+
+it('keeps UTF-8 boundaries and only advances the cursor for continuation reads', async () => {
+  const content = '\u6c49\u5b57'.repeat(20_000);
+  const taskId = startBash(parent('parent'), 'emit hanzi', async (_command, options) => {
+    options.onData(Buffer.from(content));
+    return { status: 'completed', exitCode: 0 };
+  });
+  const first = await call('task_output', { taskId, wait: true });
+  const next = Number(/nextOffset: (\d+)/.exec(first)![1]);
+  expect(first).not.toContain('\uFFFD');
+  expect(next).toBeLessThanOrEqual(50 * 1024);
+  expect(next).toBeGreaterThan(50 * 1024 - 4);
+  expect(first).toContain(`Output (bytes 0–${next} of ${Buffer.byteLength(content)}):`);
+
+  const explicit = await call('task_output', { taskId, offset: next });
+  const following = Number(/nextOffset: (\d+)/.exec(explicit)![1]);
+  expect(explicit).toContain(`Output (bytes ${next}–${following} of ${Buffer.byteLength(content)}`);
+  const continued = await call('task_output', { taskId });
+  expect(continued).toContain(
+    `Output (bytes ${next}–${following} of ${Buffer.byteLength(content)}`,
+  );
+  expect(explicit).not.toContain('\uFFFD');
+  expect(continued).not.toContain('\uFFFD');
 });
 
 it.each(['\n', '\r\n'])('跨输出块统计省略行数，末行无需换行（%j）', async (newline) => {
@@ -191,4 +238,24 @@ it('别的会话的任务查不到', async () => {
       .execute('call', { taskId } as never, undefined, undefined, undefined as never),
   ).rejects.toThrow('No such background task');
   await noticeOf(taskId);
+});
+
+it('retiring a finished task invalidates its pending completion notice', async () => {
+  const entry = trackTask(
+    {
+      id: 'retire-me',
+      parent: parent('parent'),
+      kind: 'bash',
+      label: 'old task',
+      stop: () => {},
+    },
+    Promise.resolve({ status: 'completed' as const, exitCode: 0 }),
+  );
+  await entry.settled;
+  expect(entry.completion?.collected).toBeUndefined();
+
+  forgetFinishedTask('retire-me');
+
+  expect(entry.completion?.collected).toBe(true);
+  expect(taskHistory('parent').find((task) => task.id === 'retire-me')).toBeUndefined();
 });

@@ -129,6 +129,10 @@ export const workspaceContract = defineContract(
       output: z.void(),
     },
     importFiles: { input: entryId.nullable(), output: z.void() },
+    copyFolder: {
+      input: z.object({ id: entryId, parentId: entryId.nullable() }),
+      output: z.void(),
+    },
     importDroppedFiles: {
       input: z.object({ parentId: entryId.nullable(), paths: localPaths.min(1) }),
       output: z.void(),

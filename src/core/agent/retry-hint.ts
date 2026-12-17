@@ -63,6 +63,36 @@ export function serverRetryDelayMs(
   return Math.min(maxDelayMs, Math.max(0, Math.ceil(delay)));
 }
 
+const MESSAGE_RETRY_MINUTES =
+  /(?:please\s+)?(?:try\s+again|retry)\s+(?:in|after)\s+(\d+)\s*m(?:in(?:ute)?s?)?\s*(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s)/i;
+const MESSAGE_RETRY_SINGLE =
+  /(?:please\s+)?(?:try\s+again|retry)\s+(?:in|after)\s+(\d+(?:\.\d+)?)\s*(ms|milliseconds?|seconds?|secs?|s|m|min(?:ute)?s?)/i;
+const MESSAGE_RETRY_DELAY = /"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/i;
+
+function messageDelayMs(text: string): number | undefined {
+  const minutes = MESSAGE_RETRY_MINUTES.exec(text);
+  if (minutes?.[1] && minutes[2]) return Number(minutes[1]) * 60_000 + Number(minutes[2]) * 1_000;
+  const single = MESSAGE_RETRY_SINGLE.exec(text);
+  if (single?.[1] && single[2]) {
+    const unit = single[2].toLowerCase();
+    const unitMs =
+      unit.startsWith('ms') || unit.startsWith('millisecond')
+        ? 1
+        : unit.startsWith('m')
+          ? 60_000
+          : 1_000;
+    return Number(single[1]) * unitMs;
+  }
+  const delay = MESSAGE_RETRY_DELAY.exec(text);
+  return delay?.[1] ? Number(delay[1]) * 1_000 : undefined;
+}
+
+export function messageRetryDelayMs(text: string, maxDelayMs: number): number | undefined {
+  const delay = messageDelayMs(text);
+  if (delay === undefined || !Number.isFinite(delay)) return undefined;
+  return Math.min(maxDelayMs, Math.max(0, Math.ceil(delay)));
+}
+
 type RetryDelays = { baseDelayMs: number; maxAgentDelayMs: number };
 
 export function followServerRetryDelay(
@@ -71,21 +101,33 @@ export function followServerRetryDelay(
   maxDelayMs: () => number,
 ) {
   let applied: (RetryDelays & { delayMs: number }) | undefined;
-  api.on('after_provider_response', ({ status, headers }) => {
-    const current = settings.getRetrySettings();
-    const previous = applied;
-    if (previous) {
-      const restore = (key: keyof RetryDelays) =>
-        current[key] === previous.delayMs ? previous[key] : current[key];
-      settings.applyOverrides({
-        retry: { baseDelayMs: restore('baseDelayMs'), maxAgentDelayMs: restore('maxAgentDelayMs') },
-      });
-      applied = undefined;
-    }
-    const delayMs = serverRetryDelayMs(status, headers, maxDelayMs());
-    if (delayMs === undefined) return;
+  const apply = (delayMs: number) => {
     const { baseDelayMs, maxAgentDelayMs } = settings.getRetrySettings();
     applied = { delayMs, baseDelayMs, maxAgentDelayMs };
     settings.applyOverrides({ retry: { baseDelayMs: delayMs, maxAgentDelayMs: delayMs } });
+  };
+  const restore = () => {
+    const previous = applied;
+    if (!previous) return;
+    const current = settings.getRetrySettings();
+    const value = (key: keyof RetryDelays) =>
+      current[key] === previous.delayMs ? previous[key] : current[key];
+    settings.applyOverrides({
+      retry: { baseDelayMs: value('baseDelayMs'), maxAgentDelayMs: value('maxAgentDelayMs') },
+    });
+    applied = undefined;
+  };
+  api.on('after_provider_response', ({ status, headers }) => {
+    restore();
+    const delayMs = serverRetryDelayMs(status, headers, maxDelayMs());
+    if (delayMs !== undefined) apply(delayMs);
+  });
+  api.on('agent_settled', restore);
+  api.on('message_end', ({ message }) => {
+    if (applied || message.role !== 'assistant' || message.stopReason !== 'error') return;
+    const delayMs = message.errorMessage
+      ? messageRetryDelayMs(message.errorMessage, maxDelayMs())
+      : undefined;
+    if (delayMs !== undefined) apply(delayMs);
   });
 }

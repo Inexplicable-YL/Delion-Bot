@@ -122,6 +122,40 @@ it('受限技能按已启用的名称读取，并隐藏目录路径', async () =
   expect(await execute(join(home, 'SKILL.md'))).toMatchObject({ isError: true });
 });
 
+it('opens a manual-only global skill only while explicitly selected', async () => {
+  const path = join(home, '.delion-bot', 'skills', 'manual-only', 'SKILL.md');
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(
+    path,
+    '---\nname: manual-only\ndescription: Only when the user asks\ndisable-model-invocation: true\n---\nInstructions.\n',
+  );
+  const selected = new Map<string, 'user'>();
+  const tool = scopedSkillTool(undefined, undefined, undefined, selected);
+  const execute = (name?: string) =>
+    tool.execute('call', { name }, undefined, undefined, {} as never);
+  selected.set('manual-only', 'user');
+  expect(JSON.stringify(await execute())).not.toContain('manual-only');
+  expect(await execute('manual-only')).toMatchObject({
+    content: [{ text: readFileSync(path, 'utf8') }],
+  });
+  selected.clear();
+  expect(await execute('manual-only')).toMatchObject({ isError: true });
+});
+
+it('still honors disable-model-invocation when the skill frontmatter starts with a BOM', async () => {
+  const path = join(home, '.delion-bot', 'skills', 'bom-only', 'SKILL.md');
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(
+    path,
+    '\uFEFF---\nname: bom-only\ndescription: Hidden workflow\ndisable-model-invocation: true\n---\nInstructions.\n',
+  );
+  const tool = scopedSkillTool();
+  const execute = (name?: string) =>
+    tool.execute('call', { name }, undefined, undefined, {} as never);
+  expect(JSON.stringify(await execute())).not.toContain('bom-only');
+  expect(await execute('bom-only')).toMatchObject({ isError: true });
+});
+
 describe('分组', () => {
   it('按项目列出 .agents/skills，同名 Skill 各自开关、不碰全局名单', async () => {
     const alpha = addProject('p-alpha', 'alpha');

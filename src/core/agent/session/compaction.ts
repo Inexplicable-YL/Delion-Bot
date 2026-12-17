@@ -1,10 +1,29 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
-
+import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { splitMeta } from './message-input';
+import { requirePiSync } from './store';
 
 export function compactionWindow(model: { contextWindow: number; maxTokens: number }) {
   const reserve = Math.max(16_384, model.maxTokens);
   return model.contextWindow - Math.min(reserve, Math.floor(model.contextWindow / 2));
+}
+
+export function hasCompactionProgress(
+  branch: SessionEntry[],
+  window: number,
+  estimate: (message: AgentMessage) => number,
+) {
+  const previous = branch.findLastIndex((entry) => entry.type === 'compaction');
+  if (previous < 0) return true;
+  const { sessionEntryToContextMessages } = requirePiSync();
+  let needed = Math.min(8192, Math.ceil(window / 2));
+  for (let i = branch.length - 1; i > previous; i--) {
+    for (const message of sessionEntryToContextMessages(branch[i]!)) {
+      needed -= estimate(message);
+      if (needed <= 0) return true;
+    }
+  }
+  return false;
 }
 
 export function checkpoint(messages: AgentMessage[]) {
@@ -61,15 +80,26 @@ export function checkpoint(messages: AgentMessage[]) {
     .slice(-3000);
 }
 
+const trimmableTools = new Set([
+  'read',
+  'grep',
+  'find',
+  'ls',
+  'command',
+  'web_fetch',
+  'run_code',
+  'delion',
+  'read_skill',
+]);
+
+const trimmable = (name: string) => trimmableTools.has(name) || name.startsWith('mcp_');
+
 export function trimOlderResults(messages: AgentMessage[], window: number) {
   const limit = Math.max(1024, Math.min(8192, Math.floor(window / 8)));
+  const boundary = Math.floor(messages.length / 8) * 8 - 8;
   return messages.map((message, index) => {
-    if (message.role !== 'toolResult' || index >= messages.length - 8 || message.isError)
-      return message;
-    if (
-      !['read', 'grep', 'find', 'ls', 'command', 'web_fetch', 'run_code'].includes(message.toolName)
-    )
-      return message;
+    if (message.role !== 'toolResult' || index >= boundary || message.isError) return message;
+    if (!trimmable(message.toolName)) return message;
     return {
       ...message,
       content: message.content.map((block) =>

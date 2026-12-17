@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { memo, useState, type ReactNode } from 'react';
 import { CheckIcon as Check, DocumentDuplicateIcon as Copy } from '@heroicons/react/24/outline';
 
 export type ToolCardProps = {
@@ -75,7 +75,7 @@ export function ToolCard({
   );
 }
 
-export function PlainLines({ lines }: { lines: string[] }) {
+export const PlainLines = memo(function PlainLines({ lines }: { lines: string[] }) {
   return (
     <div className="py-3 font-mono text-ui-chat-body text-ink-2">
       <div className="relative">
@@ -89,4 +89,4 @@ export function PlainLines({ lines }: { lines: string[] }) {
       </div>
     </div>
   );
-}
+});

@@ -14,6 +14,24 @@ const PAGE_BYTE_LIMIT = 2 * 1024 * 1024;
 const DOCUMENT_BYTE_LIMIT = 128 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
 const TEXT_LIMIT = 20000;
+const CHARSET_SNIFF_BYTES = 4096;
+
+function declaredCharset(bytes: Uint8Array): string | undefined {
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return 'utf-8';
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return 'utf-16le';
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return 'utf-16be';
+  const head = Buffer.from(bytes.subarray(0, CHARSET_SNIFF_BYTES)).toString('latin1');
+  for (const [tag] of head.matchAll(/<meta\b[^>]*>/gi)) {
+    const charset = /\bcharset\s*=\s*["']?\s*([^"'\s;/>]+)/i.exec(tag);
+    if (charset) return charset[1];
+    if (!/\bhttp-equiv\s*=\s*["']?\s*content-type/i.test(tag)) continue;
+    const content = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
+    if (!content) continue;
+    const value = /\bcharset\s*=\s*([^"'\s;]+)/i.exec(content[1] ?? content[2] ?? content[3] ?? '');
+    if (value) return value[1];
+  }
+  return undefined;
+}
 
 interface WebPageContent {
   source: { url: string; fetchedAt: string };
@@ -117,8 +135,9 @@ export async function fetchWebPage(
     if (looksLikePdf) {
       try {
         const document = await readyDocumentReader().prepare(
-          (path) => saveDocument(peeked.response, path),
+          (path) => saveDocument(peeked.response, path, signal),
           sessionId,
+          signal,
         );
         return {
           ...finish(url, null, contentType || 'application/pdf', '', false),
@@ -132,15 +151,16 @@ export async function fetchWebPage(
         await peeked.response.body?.cancel().catch(() => {});
       }
     }
-    if (/^(image|audio|video)\//.test(contentType)) {
+    if (/^(image|audio|video)\//i.test(contentType)) {
       await peeked.response.body?.cancel();
       throw new Error('The URL is a media file, not a web page');
     }
     const { bytes, truncated: bytesTruncated } = await readCapped(peeked.response);
-    const charset = /charset=([\w-]+)/i.exec(contentType)?.[1];
+    const charset = /;\s*charset\s*=\s*(?:"([^"]+)"|([^;\s]+))/i.exec(contentType);
+    const declared = charset ? (charset[1] ?? charset[2]) : declaredCharset(bytes);
     let source: string;
     try {
-      source = new TextDecoder(charset).decode(bytes);
+      source = new TextDecoder(declared).decode(bytes);
     } catch {
       source = new TextDecoder().decode(bytes);
     }
@@ -179,7 +199,7 @@ async function peekResponse(response: Response) {
   return { response: new Response(body, { headers: response.headers }), prefix };
 }
 
-async function saveDocument(response: Response, path: string): Promise<void> {
+async function saveDocument(response: Response, path: string, signal?: AbortSignal): Promise<void> {
   if (Number(response.headers.get('content-length')) > DOCUMENT_BYTE_LIMIT)
     throw new Error(
       'The document exceeds the 128 MiB download limit, so the truncated content was not parsed',
@@ -190,8 +210,10 @@ async function saveDocument(response: Response, path: string): Promise<void> {
   try {
     if (!reader) throw new Error('The document response was empty');
     for (;;) {
+      signal?.throwIfAborted();
       const { done, value } = await reader.read();
       if (done) break;
+      signal?.throwIfAborted();
       length += value.length;
       if (length > DOCUMENT_BYTE_LIMIT)
         throw new Error(

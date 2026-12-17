@@ -19,10 +19,11 @@ interface JsonRpcResponse {
 const TOOLS = [
   {
     name: echoToolName,
+    annotations: { readOnlyHint: true },
     description: '回显消息',
     inputSchema: {
       type: 'object',
-      properties: { message: 'string' },
+      properties: { message: { type: 'string' } },
       required: ['message'],
     },
   },
@@ -74,19 +75,44 @@ function handle(message: JsonRpcRequest) {
     const args = message.params?.arguments ?? {};
     if (name === echoToolName) {
       if (args.message === 'never-reply') return;
+      if (args.message === 'long-plain') {
+        write({
+          jsonrpc: '2.0',
+          id: message.id,
+          result: { content: [{ type: 'text', text: 'x'.repeat(70_000) }] },
+        });
+        return;
+      }
       write({
         jsonrpc: '2.0',
         id: message.id,
-        result: {
-          content: [{ type: 'text', text: `echo:${String(args.message ?? '')}` }],
-          structuredContent: { echoed: true },
-        },
+        result:
+          args.message === 'false-structured'
+            ? {
+                content: [{ type: 'text', text: 'off' }],
+                structuredContent: false,
+              }
+            : {
+                content: [{ type: 'text', text: `echo:${String(args.message ?? '')}` }],
+                structuredContent: { echoed: true },
+              },
       });
     } else if (name === 'fail') {
       write({
         jsonrpc: '2.0',
         id: message.id,
-        result: { content: [{ type: 'text', text: '服务器内部失败' }], isError: true },
+        result: {
+          content: [
+            { type: 'text', text: '服务器内部失败' },
+            {
+              type: 'image',
+              mimeType: 'image/png',
+              data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQi1oAAAGyARnBUHQ0AAAAAElFTkSuQmCC',
+            },
+          ],
+          structuredContent: { code: 'RATE_LIMITED', retryAfter: 30 },
+          isError: true,
+        },
       });
     } else if (name === 'die') {
       write({

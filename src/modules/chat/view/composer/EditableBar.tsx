@@ -41,6 +41,7 @@ export function EditableBar({
 
   return (
     <div
+      data-composer-bar
       className={cn(
         'rounded-card bg-surface px-3 py-1 text-ui-body shadow-hairline',
         embedded ? 'mx-floating-chat-inset mb-1 touch:mx-floating-chat-inset-touch' : 'mb-2',

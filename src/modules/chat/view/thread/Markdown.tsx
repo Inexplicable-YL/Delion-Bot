@@ -1,8 +1,16 @@
 import { composerLinks } from '../composer/composer-links';
 import 'katex/dist/katex.min.css';
 
-import { createContext, use, type ComponentProps, type ReactElement, type ReactNode } from 'react';
+import {
+  createContext,
+  isValidElement,
+  use,
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import { useQuery } from '@tanstack/react-query';
+import type { Processor } from 'unified';
 import { code } from '@streamdown/code';
 import { createMathPlugin } from '@streamdown/math';
 import type { MermaidConfig } from '@streamdown/mermaid';
@@ -24,7 +32,7 @@ import type { ChatReference } from '../composer/drafts';
 import { matchReferenceTokens } from '../composer/reference-tokens';
 import { CHAT_TOKEN_CHARACTER, type ChatTokenPosition } from '../../../../core/protocol/chat-input';
 import { ChatReferenceToken, PromptToken } from '../composer/PromptToken';
-import { ReplyImages } from '../reply/ReplyImage';
+import { FileLinkContext, ReplyImages } from '../reply/ReplyImage';
 import { useReplyImageContext } from '../reply/ReplyImageContext';
 import type { ReplyImageItem } from '../reply/reply-images';
 import { ReplyFileMenu } from '../reply/ReplyFileMenu';
@@ -278,6 +286,32 @@ function splitReferences(node: MarkdownNode, options: ChatReference[]): Markdown
 }
 
 const localFileUrl = /^(?:[a-z]:[\\/]|(?![#?]|\/\/)[^:]+$)/i;
+const unquotedDestination = /\]\(((?:[^()<>\r\n]|\([^()\r\n]*\))+)\)/g;
+
+function remarkLocalPaths(this: Processor) {
+  return (tree: MarkdownNode, file: { toString(): string }) => {
+    const source = file.toString();
+    if (!source.includes('](') || !source.includes(' ')) return;
+    let fixed = '';
+    let offset = 0;
+    const visit = (node: MarkdownNode) => {
+      if (node.type === 'link') return;
+      if (node.type === 'text' && node.position) {
+        const start = node.position.start.offset;
+        const text = source.slice(start, node.position.end.offset);
+        for (const match of text.matchAll(unquotedDestination)) {
+          const path = match[1]!.trim();
+          if (!path.includes(' ') || !localFileUrl.test(path)) continue;
+          fixed += source.slice(offset, start + match.index) + '](<' + path + '>)';
+          offset = start + match.index + match[0].length;
+        }
+      }
+      node.children?.forEach(visit);
+    };
+    visit(tree);
+    if (offset) return this.parse(fixed + source.slice(offset));
+  };
+}
 
 const webUrl = /^https?:\/\//i;
 
@@ -389,20 +423,25 @@ function InlineReference({
   const references = use(ReferenceContext);
   const menu = underline ? references?.fileMenu : undefined;
   const onOpen = sessionTitle ? references?.onOpenSession : references?.onOpen;
-  const link = (activate: (() => void) | undefined, kind: 'file' | 'folder' | 'session') => (
-    <ChatReferenceToken
-      activate={activate}
-      className={
-        underline
-          ? '[&>span:last-child]:underline [&>span:last-child]:underline-offset-3'
-          : undefined
-      }
-      kind={kind}
-      path={sessionTitle ?? path}
-    >
-      {children}
-    </ChatReferenceToken>
-  );
+  const link = (activate: (() => void) | undefined, kind: 'file' | 'folder' | 'session') =>
+    isValidElement(children) && children.type === ReplyImagesTag ? (
+      <button type="button" className="max-w-full cursor-pointer" title={path} onClick={activate}>
+        {children}
+      </button>
+    ) : (
+      <ChatReferenceToken
+        activate={activate}
+        className={
+          underline
+            ? '[&>span:last-child]:underline [&>span:last-child]:underline-offset-3'
+            : undefined
+        }
+        kind={kind}
+        path={sessionTitle ?? path}
+      >
+        {children}
+      </ChatReferenceToken>
+    );
   return menu ? (
     <ReplyReference {...menu} path={path} onOpenFile={(key) => onOpen?.(key)}>
       {link}
@@ -469,9 +508,11 @@ const referenceComponents = {
     ) : null,
   'chat-file-link': ({ path, children }: { path?: unknown; children?: ReactNode }) =>
     typeof path === 'string' ? (
-      <InlineReference path={path} underline>
-        {children}
-      </InlineReference>
+      <FileLinkContext value>
+        <InlineReference path={path} underline>
+          {children}
+        </InlineReference>
+      </FileLinkContext>
     ) : (
       children
     ),
@@ -574,7 +615,10 @@ export function ChatMarkdown({
   const images = replyImages && reply !== null;
   const remarkPlugins: NonNullable<ComponentProps<typeof Streamdown>['remarkPlugins']> = [];
   if (plainText) remarkPlugins.push([remarkPlainText, children ?? '']);
-  else if (!tokens?.length) remarkPlugins.push(remarkLinkEmphasis);
+  else if (!tokens?.length) {
+    if (images || references) remarkPlugins.push(remarkLocalPaths);
+    remarkPlugins.push(remarkLinkEmphasis);
+  }
   if (tokens?.length) remarkPlugins.push([remarkPromptTokens, { source: children ?? '', tokens }]);
   if (images) remarkPlugins.push(() => markReplyImages);
   remarkPlugins.push([

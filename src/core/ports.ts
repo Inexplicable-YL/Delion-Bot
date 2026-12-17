@@ -9,6 +9,7 @@ export type ClientHandle = object;
 
 export interface HostPorts {
   paths: Paths;
+  scriptImports(source: string): Promise<string[]>;
   secrets: SecretStore;
   notifier: Notifier;
   broadcaster: ClientBroadcaster;
@@ -93,6 +94,7 @@ export interface Notifier {
 }
 
 export interface ClientBroadcaster {
+  viewedSessions?: ReadonlySet<string>;
   subscribe(client: ClientHandle): void;
   send(channel: string, ...args: unknown[]): void;
 }

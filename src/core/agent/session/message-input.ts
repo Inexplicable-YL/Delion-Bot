@@ -7,6 +7,7 @@ const META_SUFFIX = '</delion-meta>\n';
 
 type UserMessageMeta = Omit<Partial<WorkspaceChat['messages'][number]>, 'attachments'> & {
   body?: string;
+  bodyOffset?: number;
   inputId?: string;
   attachments?: { id?: string; name: string; path?: string }[];
 };
@@ -38,6 +39,14 @@ export function modelMessageText(content: string): string {
       return `Handle this request through the connected ${part.name} connector (${provider} toolset ${part.slug}). First list the tools available in that toolset, then call the appropriate operation.`;
     })
     .join('');
+  if (
+    meta.bodyOffset !== undefined &&
+    meta.bodyOffset >= 0 &&
+    rest.slice(meta.bodyOffset, meta.bodyOffset + text.length) === text
+  )
+    return (
+      rest.slice(0, meta.bodyOffset) + instructions + rest.slice(meta.bodyOffset + text.length)
+    );
   return rest.slice(0, rest.length - text.length) + instructions;
 }
 

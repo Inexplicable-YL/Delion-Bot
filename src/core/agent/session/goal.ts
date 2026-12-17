@@ -17,12 +17,13 @@ export function restoredGoal(manager: Pick<SessionManager, 'getBranch'>): Sessio
 
 export function saveGoal(entry: Live, goal: SessionGoal | undefined) {
   entry.session.sessionManager.appendCustomEntry(GOAL, goal ?? null);
+  const objectiveChanged = goal?.objective !== entry.goal?.objective;
   if (
     goal?.status === 'active' &&
     (entry.goal?.status !== 'active' || goal.objective !== entry.goal.objective)
   )
     entry.goalStartRound = goal.rounds;
-  if (goal?.status !== 'active') clearTimeout(entry.questionTimer);
+  if (goal?.status !== 'active' || objectiveChanged) clearTimeout(entry.questionTimer);
   entry.goal = goal;
 }
 
@@ -32,8 +33,8 @@ export function changeGoal(entry: Live, args: string): 'start' | 'resume' | unde
     if (!goal) throw new Error('当前会话没有目标');
     if (args === 'pause' && goal.status !== 'active') throw new Error('目标未在执行');
     saveGoal(entry, args === 'clear' ? undefined : { ...goal, status: 'paused' });
-    if (goal.status === 'active' && entry.run) {
-      entry.run.cancelled = true;
+    if (goal.status === 'active' && entry.run && !entry.run.cancelled) {
+      entry.run.cancelled = 'goal';
       void entry.session.abort();
     }
     return;

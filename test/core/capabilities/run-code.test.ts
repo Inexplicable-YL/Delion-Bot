@@ -6,7 +6,11 @@ import {
 } from '../../../src/core/agent/sandbox/command-output';
 import type { ExtensionToolContext, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { expect, it, vi } from 'vitest';
-import { createRunCodeTool, PENDING_IMAGE_COUNT } from '../../../src/core/capabilities/run-code';
+import {
+  createRunCodeTool,
+  PENDING_IMAGE_COUNT,
+  runCodeCatalog,
+} from '../../../src/core/capabilities/run-code';
 import { createToolDisclosure } from '../../../src/core/capabilities/tool-search';
 import { provideTestHostPorts } from '../host-mock';
 
@@ -48,6 +52,33 @@ function run(code: string, signal?: AbortSignal, timeout?: number) {
   );
 }
 
+it('keeps argument constraints and alternative required fields in the program catalog', () => {
+  const catalog = runCodeCatalog([
+    {
+      name: 'lookup',
+      label: 'lookup',
+      description: 'Lookup\nPass exactly one identifier.',
+      execute: vi.fn(),
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: ['integer', 'null'], minimum: 1, maximum: 42 },
+          path: { type: 'string', pattern: '^/', minLength: 2 },
+          wait: { type: 'number', exclusiveMinimum: 0, description: 'Defaults to 120 seconds.' },
+        },
+        required: ['wait'],
+        oneOf: [{ required: ['id'] }, { required: ['path'] }],
+      } as ToolDefinition['parameters'],
+    },
+  ]);
+  expect(catalog).toContain('id?:integer|null');
+  expect(catalog).toContain('minimum=1 maximum=42');
+  expect(catalog).toContain('pattern="^/"');
+  expect(catalog).toContain('wait:number [exclusiveMinimum=0 Defaults to 120 seconds.]');
+  expect(catalog).toContain('oneOf({id:unknown}|{path:unknown})');
+  expect(catalog).toContain('Pass exactly one identifier.');
+});
+
 it('only exposes available program tools without Node access', async () => {
   const result = await run(
     'return [Object.keys(tools), typeof process, typeof require, typeof fetch]',
@@ -71,7 +102,10 @@ it('serializes mutations and exposes structured, JSON and text results', async (
       toolCall: { id: name },
       isError: false,
       result: {
-        content: [{ type: 'text', text: name === 'task_list' ? '[]' : '/workspace/file' }],
+        content: [
+          { type: 'text', text: name === 'task_list' ? '[]' : '/workspace/file' },
+          ...(name === 'mcp_demo' ? [{ type: 'text', text: JSON.stringify({ count: 3 }) }] : []),
+        ],
         ...(name === 'mcp_demo' && { structuredContent: { count: 3 } }),
       },
     };
@@ -80,9 +114,22 @@ it('serializes mutations and exposes structured, JSON and text results', async (
     const [path, info, tasks] = await Promise.all([
       tools.write({path:'file',content:'a'.repeat(10000)}), tools.mcp_demo({}), tools.task_list()
     ]);
-    return [path.data, info.data.count, tasks.data.length];`);
-  expect(result.content).toEqual([{ type: 'text', text: '["/workspace/file",3,0]' }]);
+    return [path.data, info.data.count, info.text, tasks.data.length];`);
+  expect(result.content).toEqual([
+    { type: 'text', text: '["/workspace/file",3,"/workspace/file",0]' },
+  ]);
   expect(events).toEqual(['write', 'done', 'mcp_demo', 'done', 'task_list', 'done']);
+});
+
+it('terminates the program when a nested call stops the turn', async () => {
+  executeTool.mockReset().mockResolvedValue({
+    toolCall: { id: 'stop' },
+    isError: true,
+    result: { content: [{ type: 'text', text: 'stop' }], terminate: true },
+  });
+  const result = await run('await tools.read({}); await tools.write({}); return "continued"');
+  expect(result).toMatchObject({ isError: true, terminate: true });
+  expect(executeTool).toHaveBeenCalledTimes(1);
 });
 
 it('allows large generated writes and returns a typed refusal above the argument budget', async () => {
@@ -201,10 +248,10 @@ it('deducts images already in the request from the program image budget', async 
 
 it('deducts images queued during a program from the next request budget', async () => {
   const image = { type: 'image', mimeType: 'image/png', data: 'aW1hZ2U=' };
-  executeTool.mockReset().mockResolvedValue({
-    toolCall: { id: 'demo' },
-    isError: false,
-    result: { content: [image, image] },
+  let queued = 0;
+  executeTool.mockReset().mockImplementation(async () => {
+    queued++;
+    return { toolCall: { id: 'demo' }, isError: false, result: { content: [image, image] } };
   });
   const messages: unknown[] = [{ role: 'user', content: [image, image] }];
   const requestContext = {
@@ -220,7 +267,7 @@ it('deducts images queued during a program from the next request budget', async 
     { code: 'await tools.mcp_demo(); return 1' },
     undefined,
     undefined,
-    Object.assign(requestContext, { [PENDING_IMAGE_COUNT]: () => 1 }),
+    Object.assign(requestContext, { [PENDING_IMAGE_COUNT]: () => queued }),
   );
   expect(result.content.filter((block) => block.type === 'image')).toHaveLength(1);
   expect(result.content.at(-1)).toMatchObject({
@@ -284,9 +331,14 @@ it('preserves error codes, invalid input and truncation across one program', asy
       toolCall: { id: 'program/2' },
       isError: false,
       result: { content: [], structuredContent: { output_truncated: true } },
+    })
+    .mockResolvedValueOnce({
+      toolCall: { id: 'program/3' },
+      isError: false,
+      result: { content: [{ type: 'text', text: '[]' }], details: { truncated: true } },
     });
   const result = await run(
-    'return [await tools.write({}),await tools.command({}),await tools.read(null)]',
+    'return [await tools.write({}),await tools.command({}),await tools.read(null),await tools.task_list()]',
   );
   const [output] = result.content;
   if (output?.type !== 'text') throw new Error('Missing result');
@@ -294,8 +346,39 @@ it('preserves error codes, invalid input and truncation across one program', asy
     { isError: true, error: { code: 'APPROVAL_REJECTED', toolCallId: 'program/1' } },
     { isError: false, error: null, truncation: { truncated: true } },
     { isError: true, error: { code: 'PTC_INVALID_ARGUMENTS' } },
+    { data: [], truncation: { truncated: true } },
   ]);
-  expect(executeTool).toHaveBeenCalledTimes(2);
+  expect(executeTool).toHaveBeenCalledTimes(3);
+});
+
+it('preserves the timeout code of a nested tool for the program', async () => {
+  executeTool.mockReset().mockResolvedValue({
+    toolCall: { id: 'program/1' },
+    isError: true,
+    result: {
+      content: [{ type: 'text', text: 'Error: tool call timed out after 10ms' }],
+      details: { error: { name: 'ToolTimeoutError', code: 'TOOL_TIMEOUT', timeoutMs: 10 } },
+    },
+  });
+  const result = await run('return (await tools.read({})).error.code');
+  expect(result.content).toEqual([{ type: 'text', text: 'TOOL_TIMEOUT' }]);
+});
+
+it('keeps structured failure data and images from a nested connector result', async () => {
+  const image = { type: 'image' as const, mimeType: 'image/png', data: 'aW1hZ2U=' };
+  executeTool.mockReset().mockResolvedValue({
+    toolCall: { id: 'connector/1' },
+    isError: true,
+    result: {
+      content: [{ type: 'text', text: 'off\nfalse' }, image],
+      structuredContent: false,
+      details: { errorCode: 'UPSTREAM_ERROR' },
+    },
+  });
+  const result = await run(
+    'const failed = await tools.mcp_demo({}); return [failed.isError, failed.data, failed.error.code]',
+  );
+  expect(result.content).toEqual([{ type: 'text', text: '[true,false,"UPSTREAM_ERROR"]' }, image]);
 });
 
 it('fills released parallel slots without letting later reads overtake a waiting write', async () => {
@@ -419,4 +502,27 @@ it('stops without waiting for unresponsive reads and cancels queued commands', a
   controller.abort();
   await expect(result).rejects.toMatchObject({ name: 'AbortError' });
   expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
+});
+
+it('returns the structured timeout result when loading a saved script times out', async () => {
+  const loaded = createRunCodeTool(
+    'script-timeout-test',
+    disclosure,
+    (_path, signal) =>
+      new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      }),
+  );
+  const result = await loaded.execute(
+    'program',
+    { path: 'slow.js', timeout: 0.02 },
+    undefined,
+    undefined,
+    context as ExtensionToolContext,
+  );
+  expect(result).toMatchObject({
+    isError: true,
+    details: { previews: {}, errorCode: 'RUN_CODE_TIMEOUT' },
+    content: [{ text: expect.stringContaining('Program timed out after 0.02s') }],
+  });
 });

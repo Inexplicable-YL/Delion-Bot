@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { SNIFF_BYTES, fileFormatOf, isTextContent } from '../../src/core/protocol/files';
+import {
+  SNIFF_BYTES,
+  fileFormatOf,
+  imageMimeOfBytes,
+  isTextContent,
+} from '../../src/core/protocol/files';
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
@@ -31,5 +36,20 @@ describe('isTextContent', () => {
     const cut = utf8('ab中').subarray(0, 4);
     expect(isTextContent(cut, true)).toBe(true);
     expect(isTextContent(cut, false)).toBe(false);
+  });
+});
+
+describe('imageMimeOfBytes', () => {
+  it('recognizes supported image signatures without relying on a file extension', () => {
+    expect(imageMimeOfBytes(Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a))).toBe(
+      'image/png',
+    );
+    expect(imageMimeOfBytes(Uint8Array.of(0xff, 0xd8, 0xff, 0xe0))).toBe('image/jpeg');
+    expect(imageMimeOfBytes(utf8('GIF89a'))).toBe('image/gif');
+    expect(imageMimeOfBytes(Uint8Array.of(...utf8('RIFF'), 0, 0, 0, 0, ...utf8('WEBP')))).toBe(
+      'image/webp',
+    );
+    expect(imageMimeOfBytes(utf8('plain text'))).toBeUndefined();
+    expect(imageMimeOfBytes(utf8('BM is not enough'))).toBeUndefined();
   });
 });

@@ -132,6 +132,29 @@ describe('sessionTurns', () => {
     ]);
   });
 
+  it('records a resumed goal round as a new turn when its turnId changes', () => {
+    const manager = SessionManager.inMemory(root);
+    manager.appendMessage(user('原任务', 'g1'));
+    manager.appendMessage(assistant('第一轮结论'));
+    manager.appendCustomMessageEntry(
+      'delion-goal-round',
+      'Continue working toward the active goal.',
+      false,
+      { turnId: 'g2' },
+    );
+    manager.appendMessage(assistant('第二轮结论'));
+
+    expect(sessionTurns(manager.getBranch())).toMatchObject([
+      { turnId: 'g1', user: '原任务', reply: '第一轮结论', status: 'completed' },
+      {
+        turnId: 'g2',
+        user: 'Continue working toward the active goal.',
+        reply: '第二轮结论',
+        status: 'completed',
+      },
+    ]);
+  });
+
   it('插队消息与所在轮共用 turnId，并进同一轮；附件、@ 引用与 # 会话只列名称', () => {
     const manager = SessionManager.inMemory(root);
     manager.appendMessage(

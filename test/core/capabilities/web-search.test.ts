@@ -169,3 +169,33 @@ it('自定义端点不含 {query} 时仍按 SearXNG 追加参数', async () => {
     vi.unstubAllGlobals();
   }
 });
+
+it('keeps replacement-like text and placeholders in custom search templates literal', async () => {
+  const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () =>
+    Response.json({ results: [] }),
+  );
+  vi.stubGlobal('fetch', fetch);
+  try {
+    saveWebSearchEntry({
+      name: 'literal',
+      provider: 'custom',
+      url: 'https://search.example/v1',
+      body: '{ "query": "{query}", "count": {count} }',
+    });
+    await webSearch('price $& {count}', 3);
+    const [, init] = fetch.mock.calls[0]!;
+    expect(JSON.parse(init?.body as string)).toEqual({ query: 'price $& {count}', count: 3 });
+
+    saveWebSearchEntry({
+      name: 'get-template',
+      provider: 'custom',
+      url: 'https://search.example/search?count={count}',
+    });
+    await webSearch('a b', 3);
+    expect(fetch.mock.calls.at(-1)?.[0]).toBe(
+      'https://search.example/search?count=3&q=a+b&format=json',
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

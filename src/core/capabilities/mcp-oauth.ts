@@ -7,16 +7,21 @@ import { hostPorts } from '../ports';
 
 export function mcpOAuth(id: string, serverUrl: string) {
   const namespace = 'mcp-oauth-' + id;
+  const lifetime = new AbortController();
+  const interactive = new AbortController();
   let pending = Promise.resolve();
+  let disposing: Promise<void> | undefined;
   let challenge: OAuthChallenge | undefined;
   const store: McpOAuthServerStore = {
     load() {
+      lifetime.signal.throwIfAborted();
       const saved = hostPorts().secrets.read(namespace);
       if (!saved) return;
       const state = JSON.parse(saved) as McpOAuthState;
       if (state.serverUrl === serverUrl) return state;
     },
     save(state) {
+      lifetime.signal.throwIfAborted();
       hostPorts().secrets.write(namespace, JSON.stringify(state));
     },
     withRefreshLock(fn) {
@@ -31,6 +36,11 @@ export function mcpOAuth(id: string, serverUrl: string) {
   const client = { serverUrl, store, clientName: 'Delion Bot', settings: {} };
   return {
     serverUrl,
+    store,
+    dispose() {
+      interactive.abort();
+      return (disposing ??= pending.then(() => lifetime.abort()));
+    },
     async provider() {
       const { createMcpAuthProvider } = await import('@earendil-works/pi-mcp/oauth');
       return createMcpAuthProvider({
@@ -42,11 +52,17 @@ export function mcpOAuth(id: string, serverUrl: string) {
       });
     },
     async signIn(open: (url: string) => Promise<void>) {
-      if (!challenge) return;
+      interactive.signal.throwIfAborted();
+      lifetime.signal.throwIfAborted();
       const oauth = await import('@earendil-works/pi-mcp/oauth');
       const { callback, redirectUrl } = await oauth.listenForLoopbackSignIn(client);
       try {
-        const signal = AbortSignal.timeout(180_000);
+        const signal = AbortSignal.any([
+          interactive.signal,
+          lifetime.signal,
+          AbortSignal.timeout(180_000),
+        ]);
+        signal.throwIfAborted();
         const options = { ...client, challenge, redirectUrl, signal };
         const authorization = await oauth.startMcpSignIn(options);
         if (authorization.kind === 'redirect') {
@@ -58,6 +74,7 @@ export function mcpOAuth(id: string, serverUrl: string) {
             )
           )
             throw new Error('不支持的授权地址');
+          signal.throwIfAborted();
           const [response] = await Promise.all([
             oauth.waitForLoopbackSignIn({ callback, authorization, signal }),
             open(url.href),

@@ -63,14 +63,16 @@ import {
   thinkingKey,
   toolOutput,
   visibleToolCall,
+  usageOf,
   COMPACTION_DETAILS,
   TASK_NOTICE,
   THINKING_TIME,
   TURN_FAILURE,
   splitMeta,
   textOf,
+  turnFailures,
 } from './projection';
-import { compactionWindow } from './compaction';
+import { compactionWindow, hasCompactionProgress } from './compaction';
 import { composePrompt } from './prompt';
 import { fullAccess, resolvePolicy, type ExecutionMode } from '../sandbox/mode';
 import { permissionGates } from '../sandbox/permission-gates';
@@ -83,12 +85,14 @@ import {
   readySelection,
   sessionPreferences,
   row,
+  requirePiSync,
   compactionModel,
   modelAutoCompaction,
   storeActivity,
   storeModel,
   storeSessionFile,
   storeTitle,
+  sessionUserMessageCount,
   writePermissionMode,
 } from './store';
 import { streamReply } from './stream';
@@ -456,6 +460,7 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
     }
     case 'message_end':
       if (event.message.role === 'assistant') {
+        if (entry.run) entry.run.lastAssistant = event.message;
         const { usage, stopReason } = event.message;
         const { outputTiming } = entry;
         delete entry.outputTiming;
@@ -527,11 +532,19 @@ function stream(
       -1,
     );
   });
-  if (frame) emit(agentContract, 'session-stream', frame);
+  if (frame) {
+    const usage = usageOf(entry);
+    const tokens = update && 'partial' in update && update.partial.usage.totalTokens;
+    frame.contextUsage =
+      usage && tokens
+        ? { ...usage, tokens, percent: (100 * tokens) / usage.contextWindow, estimated: false }
+        : usage;
+    emit(agentContract, 'session-stream', frame);
+  }
 }
 
 function touch(id: string, entry: Live) {
-  storeActivity(id, entry.session.messages.filter((m) => m.role === 'user').length);
+  storeActivity(id, sessionUserMessageCount(entry.session.sessionManager));
 }
 
 function runEvent(
@@ -563,8 +576,11 @@ export async function runSubagent(
     throw new Error('这个子 Agent 还在运行，等它结束再续接');
   if (signal?.aborted) return { status: 'stopped', reply: null };
   const turnId = randomUUID();
-  const priorCount = entry.session.messages.length;
-  const unsubscribe = entry.session.subscribe(onEvent);
+  let last: AgentMessage | undefined;
+  const unsubscribe = entry.session.subscribe((event) => {
+    if (event.type === 'message_end' && event.message.role === 'assistant') last = event.message;
+    onEvent(event);
+  });
   const stop = () => cancelRun(id);
   signal?.addEventListener('abort', stop, { once: true });
   const previousReadOnly = entry.readOnly;
@@ -573,16 +589,25 @@ export async function runSubagent(
     const status = await runTurn(id, entry, turnId, [], () =>
       entry.session.prompt(`${encodeMeta({ turnId, body: prompt })}${prompt}`),
     );
-    const last = entry.session.messages.slice(priorCount).findLast((m) => m.role === 'assistant');
     if (last?.role !== 'assistant') return { status, reply: null };
     const reply = last.content
       .flatMap((block) => (block.type === 'text' ? [block.text] : []))
       .join('\n\n')
       .trim();
+    const failure = turnFailures(entry.session.sessionManager).findLast(
+      (item) => item.turnId === turnId,
+    )?.reason;
     return {
       status,
       reply: reply || null,
-      ...(last.stopReason === 'error' ? { error: last.errorMessage ?? '未知错误' } : {}),
+      ...(status === 'failed'
+        ? {
+            error:
+              last.stopReason === 'error'
+                ? (last.errorMessage ?? '未知错误')
+                : (failure ?? '未知错误'),
+          }
+        : {}),
     };
   } finally {
     entry.readOnly = previousReadOnly;
@@ -647,6 +672,9 @@ const OUTPUT_BUDGET_RETRY = 'delion-output-budget-retry';
 export const OUTPUT_BUDGET_RETRIES = 3;
 const OUTPUT_BUDGET_PROMPT =
   'Your previous response spent its whole output budget on reasoning and produced no answer or tool call. Think briefly this time and go straight to the answer or the next tool call.';
+const EMPTY_REPLY_RETRY = 'delion-empty-reply-retry';
+const EMPTY_REPLY_PROMPT =
+  'Your previous response was empty: it contained no text and no tool call. Reply to the user now with a concise answer, or call the tool the task still needs.';
 
 function reasoningExhausted(message: AgentMessage | undefined) {
   return (
@@ -656,6 +684,31 @@ function reasoningExhausted(message: AgentMessage | undefined) {
       (block) => block.type === 'toolCall' || (block.type === 'text' && block.text.trim()),
     )
   );
+}
+
+const countedReplies = new Set([
+  'anthropic-messages',
+  'openai-responses',
+  'openai-codex-responses',
+]);
+
+function emptyReplyDisposition(message: AgentMessage | undefined) {
+  if (
+    message?.role !== 'assistant' ||
+    message.stopReason !== 'stop' ||
+    message.content.some(
+      (block) => block.type === 'toolCall' || (block.type === 'text' && block.text.trim()),
+    )
+  )
+    return;
+  const { input, output, cacheRead, cacheWrite } = message.usage;
+  return countedReplies.has(message.api) && input + output + cacheRead + cacheWrite > 0
+    ? 'final'
+    : 'retry';
+}
+
+export function emptyReply(message: AgentMessage | undefined) {
+  return emptyReplyDisposition(message) === 'retry';
 }
 
 const noticeMessage = (notice: TaskNotice) => ({
@@ -675,7 +728,12 @@ function unfinishedTurn(entry: Live): string | undefined {
   );
   if (!last) return undefined;
   if (last.task) return last.task.turnId;
-  return isFinalReply(last) ? undefined : last.turnId;
+  if (isFinalReply(last)) return;
+  if (last.role === 'assistant' && !last.interrupted && !last.stopped) {
+    const reply = entry.session.messages.findLast((message) => message.role === 'assistant');
+    if (emptyReplyDisposition(reply) === 'final') return;
+  }
+  return last.turnId;
 }
 
 async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean): Promise<void> {
@@ -920,6 +978,12 @@ async function compactAboveSessionThreshold(entry: Live, threshold: number) {
   const { session } = entry;
   const usage = session.getContextUsage();
   if (usage?.tokens == null || usage.tokens < Math.min(threshold, usage.contextWindow)) return;
+  if (
+    !hasCompactionProgress(session.sessionManager.getBranch(), threshold, (message) =>
+      requirePiSync().estimateTokens(message),
+    )
+  )
+    return;
   entry.extraCompacting = true;
   try {
     await session.compact();
@@ -1005,12 +1069,10 @@ async function runTurn(
         },
       );
     if (autoCompaction !== undefined && !run.cancelled)
-      await compactAboveSessionThreshold(entry, autoCompaction);
-    const priorCount = entry.session.messages.length;
+      await compactAboveSessionThreshold(entry, window);
     if (run.cancelled) status = 'stopped';
     else await start();
-    const latest = () =>
-      entry.session.messages.slice(priorCount).findLast((m) => m.role === 'assistant');
+    const latest = () => run.lastAssistant;
     for (
       let retry = 0;
       retry < OUTPUT_BUDGET_RETRIES &&
@@ -1028,6 +1090,16 @@ async function runTurn(
         },
         { triggerTurn: true },
       );
+    if (!run.cancelled && !run.runaway && emptyReply(latest()))
+      await entry.session.sendCustomMessage(
+        {
+          customType: EMPTY_REPLY_RETRY,
+          display: false,
+          content: EMPTY_REPLY_PROMPT,
+          details: { turnId },
+        },
+        { triggerTurn: true },
+      );
     const last = latest();
     if (run.cancelled || (last?.role === 'assistant' && last.stopReason === 'aborted'))
       status = 'stopped';
@@ -1038,6 +1110,10 @@ async function runTurn(
     } else if (reasoningExhausted(last)) {
       status = 'failed';
       failure = `模型续写 ${OUTPUT_BUDGET_RETRIES} 次后仍把输出额度全部用在推理上，没有给出回答，已停止本轮。`;
+      stopNotice = failure;
+    } else if (emptyReply(last)) {
+      status = 'failed';
+      failure = '模型连续两次返回空回复，没有文字也没有工具调用，已停止本轮。';
       stopNotice = failure;
     } else if (last?.role === 'assistant' && last.stopReason === 'error') {
       status = 'failed';
@@ -1122,9 +1198,12 @@ async function runTurn(
         entry.session.sessionManager.appendCustomEntry(TURN_FAILURE, {
           turnId,
           reason: stopNotice,
+          ...(run.lastAssistant?.role === 'assistant' && {
+            at: run.lastAssistant.timestamp + (run.lastAssistant.durationMs ?? 0),
+          }),
         });
       if (autoCompaction !== undefined && status === 'completed' && !run.cancelled)
-        await compactAboveSessionThreshold(entry, autoCompaction);
+        await compactAboveSessionThreshold(entry, window);
       entry.run = undefined;
       liveSteps.delete(id);
       liveProjection.delete(id);
@@ -1184,7 +1263,7 @@ async function runTurn(
       finishRun();
     }
     if (!archived) {
-      if (!run.cancelled)
+      if (!run.cancelled || run.cancelled === 'goal')
         for (const steer of orphaned)
           void askSession(id, steer.input, steer.inputId).catch((error: unknown) =>
             console.error('插队消息发送失败', error),

@@ -247,6 +247,7 @@ export interface ScopedFileOperation {
   filesOnly?: boolean;
   skipHidden?: boolean;
   context?: number;
+  offset?: number;
   limit?: number;
   lineOffset?: number;
   lineLimit?: number;

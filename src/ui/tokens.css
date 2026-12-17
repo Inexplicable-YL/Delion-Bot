@@ -301,7 +301,7 @@
   --color-hover: var(--hover);
   /* 同一档灰按用途分三个名字，可以各自调值：加深的悬停、选中与按下、中性填充。 */
   --color-hover-strong: var(--hover-strong);
-  --color-selected: var(--hover-strong);
+  --color-selected: var(--selected, var(--hover-strong));
   --color-fill: var(--hover-strong);
   --color-field: var(--field);
   --color-line: var(--line);

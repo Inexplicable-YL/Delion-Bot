@@ -20,7 +20,10 @@ export const terminalContract = defineContract(
   'terminal',
   {
     list: { input: id, output: z.custom<TerminalSession[]>() },
-    create: { input: z.object({ projectId: id, id }), output: z.custom<TerminalSession>() },
+    create: {
+      input: z.object({ projectId: id, id, cwd: z.string().min(1).optional() }),
+      output: z.custom<TerminalSession>(),
+    },
     write: { input: z.object({ id, data: z.string().max(2_000_000) }), output: z.void() },
     resize: { input: z.object({ id, cols: size, rows: size }), output: z.void() },
     close: { input: id, output: z.void() },

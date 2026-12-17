@@ -34,7 +34,7 @@ const runCodePrompt = `## Programmatic tool calls
 - Return only the evidence needed. Check pagination, search limits and command output_truncated. No Node APIs, network APIs or console. Inline programs cannot import modules.
 - To inspect an image, await tools.read({path}). Tool images attach automatically in call order, subject to the model's per-message and per-request limits and up to ${INLINE_IMAGE_MAX} per program. Only metadata is available to the script. Read only the images you need.
 - store(key, value, description?) saves JSON for later programs in this live session (64 keys, 2 MiB total). load(key) returns a copy or undefined. load() lists keys and descriptions. Only a successful program commits stored values. Permission changes and session reloads clear them.
-- Each call follows session permissions and approvals. Every call resolves to {isError,data,error,truncation:{truncated}}. Check isError before using data. On failure error has code, message, toolName and toolCallId. PTC_TOOL_CALL_LIMIT_EXCEEDED means the call did not run. Respect denials. Stopping or timing out does not undo completed operations. Check effects before retrying.`;
+- Each call follows session permissions and approvals. Every call resolves to {isError,data,error,truncation:{truncated}}. When structured data has accompanying text, result.text contains the text blocks. Check isError before using data. On failure error has code, message, toolName and toolCallId. PTC_TOOL_CALL_LIMIT_EXCEEDED means the call did not run. Respect denials. Stopping or timing out does not undo completed operations. Check effects before retrying.`;
 const description = `Compose available file, web, session, task, Delion and MCP tools in isolated QuickJS. Return a string or JSON value. The budget is ${defaultCalls} calls per ${defaultSeconds} seconds of run_code timeout, rounded up and capped at ${maxRecordedCalls}. Failed calls count. Returns over 64 KiB include a preview and full_output_path for read or grep.`;
 const signatures: Record<string, string> = {
   read: '{output, truncated, next} for text or {type:"image", mimeType, note} for images',
@@ -52,32 +52,69 @@ const signatures: Record<string, string> = {
 };
 
 function argumentType(schema: unknown, depth = 0): string {
+  if (schema === false) return 'never';
   if (!schema || typeof schema !== 'object' || depth > 5) return 'unknown';
-  if ('enum' in schema && Array.isArray(schema.enum))
-    return schema.enum.map((value) => JSON.stringify(value)).join('|');
-  if ('const' in schema) return JSON.stringify(schema.const);
-  const union = 'anyOf' in schema ? schema.anyOf : 'oneOf' in schema ? schema.oneOf : undefined;
-  if (Array.isArray(union)) return union.map((value) => argumentType(value, depth + 1)).join('|');
-  if ('properties' in schema && schema.properties && typeof schema.properties === 'object') {
-    const required = 'required' in schema && Array.isArray(schema.required) ? schema.required : [];
-    return (
-      '{' +
-      Object.entries(schema.properties)
-        .map(
-          ([key, value]) =>
-            (/^[a-z_$][\w$]*$/i.test(key) ? key : JSON.stringify(key)) +
-            (required.includes(key) ? ':' : '?:') +
-            argumentType(value, depth + 1),
-        )
-        .join(',') +
-      '}'
+  const {
+    type,
+    properties,
+    required,
+    items,
+    enum: choices,
+    const: literal,
+    anyOf,
+    oneOf,
+    allOf,
+    description,
+    ...constraints
+  } = schema as Record<string, unknown>;
+  const nested = (value: unknown) => argumentType(value, depth + 1);
+  const parts: string[] = [];
+  if (Array.isArray(choices)) parts.push(choices.map((value) => JSON.stringify(value)).join('|'));
+  else if (literal !== undefined) parts.push(JSON.stringify(literal));
+  else {
+    const fields =
+      properties && typeof properties === 'object'
+        ? (properties as Record<string, unknown>)
+        : undefined;
+    const mandatory = new Set(
+      Array.isArray(required) ? required.filter((key) => typeof key === 'string') : [],
     );
+    const types = Array.isArray(type)
+      ? type
+      : [type ?? (fields || mandatory.size ? 'object' : undefined)];
+    const variants = types
+      .map((kind) => {
+        if (kind === 'object' && (fields || mandatory.size)) {
+          const keys = new Set([...Object.keys(fields ?? {}), ...mandatory]);
+          return (
+            '{' +
+            [...keys]
+              .map(
+                (key) =>
+                  (/^[a-z_$][\w$]*$/i.test(key) ? key : JSON.stringify(key)) +
+                  (mandatory.has(key) ? ':' : '?:') +
+                  nested(fields?.[key]),
+              )
+              .join(',') +
+            '}'
+          );
+        }
+        if (kind === 'array') return `Array<${nested(items)}>`;
+        return typeof kind === 'string' ? kind : '';
+      })
+      .filter(Boolean);
+    if (variants.length) parts.push(variants.join('|'));
   }
-  if (!('type' in schema)) return 'unknown';
-  if (schema.type === 'array')
-    return 'Array<' + argumentType('items' in schema ? schema.items : undefined, depth + 1) + '>';
-  if (schema.type === 'integer') return 'number';
-  return typeof schema.type === 'string' ? schema.type : 'unknown';
+  if (Array.isArray(anyOf)) parts.push(anyOf.map(nested).join('|'));
+  if (Array.isArray(oneOf)) parts.push(`oneOf(${oneOf.map(nested).join('|')})`);
+  if (Array.isArray(allOf)) parts.push(...allOf.map(nested));
+  const signature =
+    parts.length > 1 ? parts.map((part) => `(${part})`).join('&') : (parts[0] ?? 'unknown');
+  const notes = Object.entries(constraints)
+    .filter(([key]) => !['$schema', 'title', 'examples'].includes(key))
+    .map(([key, value]) => `${key}=${JSON.stringify(value)}`);
+  if (typeof description === 'string' && description) notes.push(description.trim());
+  return notes.length ? `${signature} [${notes.join(' ')}]` : signature;
 }
 
 export function runCodeCatalog(tools: ToolDefinition[]) {
@@ -86,10 +123,10 @@ export function runCodeCatalog(tools: ToolDefinition[]) {
       !directOnly.has(name) && exposure !== 'deferred' && exposure !== 'model-only',
   );
   return [
-    'Current run_code tools. Use only these bindings inside run_code, even for one call. TypeScript signatures describe JSON arguments and result.data. Success data is structured content, decoded JSON or plain text.',
+    'Current run_code tools. Use only these bindings inside run_code, even for one call. Signatures describe JSON arguments and result.data. Brackets after types describe constraints. oneOf requires exactly one match. Success data is structured content, decoded JSON or plain text.',
     ...children.map(
       ({ name, description, parameters }) =>
-        `tools[${JSON.stringify(name)}](args:${argumentType(parameters)})${Object.hasOwn(signatures, name) ? ' → ' + signatures[name] : ''} — ${description.split('\n')[0]!.slice(0, 240)}`,
+        `tools[${JSON.stringify(name)}](args:${argumentType(parameters)})${Object.hasOwn(signatures, name) ? ' → ' + signatures[name] : ''} — ${description.trim()}`,
     ),
     ...(children.some(({ name }) => name === TOOL_SEARCH_TOOL)
       ? [
@@ -183,11 +220,28 @@ export function createRunCodeTool(
       );
       using limit = deadline(signal, seconds * 1000, 'RUN_CODE_TIMEOUT');
       limit.signal.throwIfAborted();
-      const script =
-        path && loadScript
-          ? { ...(await loadScript(path, limit.signal)), args: JSON.stringify(args ?? null) }
-          : undefined;
-      limit.signal.throwIfAborted();
+      const timeoutResult = () => ({
+        content: [
+          {
+            type: 'text' as const,
+            text: `Program timed out after ${seconds}s. Check completed effects before retrying. Split the work or increase run_code timeout up to 600 seconds.`,
+          },
+        ],
+        details: { previews: {}, errorCode: 'RUN_CODE_TIMEOUT' },
+        isError: true,
+      });
+      let script;
+      try {
+        script =
+          path && loadScript
+            ? { ...(await loadScript(path, limit.signal)), args: JSON.stringify(args ?? null) }
+            : undefined;
+        limit.signal.throwIfAborted();
+      } catch (error) {
+        if (timeoutOf(limit.signal, 'RUN_CODE_TIMEOUT')) return timeoutResult();
+        signal?.throwIfAborted();
+        throw error;
+      }
       const deferred = new Set(disclosure.deferred.map(({ name }) => name));
       const callable = bindings(context.tools);
       const names = callable.filter((name) => !deferred.has(name) || disclosure.loaded.has(name));
@@ -200,29 +254,14 @@ export function createRunCodeTool(
       const programOutput = createProgramOutput(session, cancellation);
       const queue: Request[] = [];
       const active = new Set<Promise<void>>();
+      let terminate = false;
       let exclusive = false;
       let admitted = 0;
       const calls: NestedToolCallRecord[] = [];
       const limits = context.model?.inputLimits?.images;
-      const existingImages =
-        (context.sessionManager
-          ? context.sessionManager.buildSessionProjection().messages.reduce((count, message) => {
-              const content = 'content' in message ? message.content : undefined;
-              return (
-                count +
-                (Array.isArray(content)
-                  ? content.filter((block) => block.type === 'image').length
-                  : 0)
-              );
-            }, 0)
-          : 0) +
-        ((context as typeof context & { [PENDING_IMAGE_COUNT]?: () => number })[
-          PENDING_IMAGE_COUNT
-        ]?.() ?? 0);
       const supportsImages = !context.model || context.model.input.includes('image');
-      const remainingImages = Math.max(0, (limits?.maxPerRequest ?? Infinity) - existingImages);
-      const imageLimit = supportsImages
-        ? Math.min(INLINE_IMAGE_MAX, limits?.maxPerMessage ?? Infinity, remainingImages)
+      const maxImages = supportsImages
+        ? Math.min(INLINE_IMAGE_MAX, limits?.maxPerMessage ?? Infinity)
         : 0;
       const images: { index: number; image: ImageContent; note?: string }[] = [];
       let omitted = 0;
@@ -231,6 +270,25 @@ export function createRunCodeTool(
         onUpdate?.({ content: [], details: { calls: [...calls], previews: { ...previews } } });
       const finish = (text: string, isError: boolean, errorCode?: string) => {
         const content: (TextContent | ImageContent)[] = [{ type: 'text', text }];
+        let imageLimit = maxImages;
+        if (images.length && limits?.maxPerRequest !== undefined) {
+          const history = context.sessionManager?.buildSessionProjection().messages ?? [];
+          const existing = history.reduce((count, message) => {
+            const content = 'content' in message ? message.content : undefined;
+            return (
+              count +
+              (Array.isArray(content)
+                ? content.filter((block) => block.type === 'image').length
+                : 0)
+            );
+          }, 0);
+          const queued =
+            (context as typeof context & { [PENDING_IMAGE_COUNT]?: () => number })[
+              PENDING_IMAGE_COUNT
+            ]?.() ?? 0;
+          imageLimit = Math.max(0, Math.min(maxImages, limits.maxPerRequest - existing - queued));
+          omitted += images.splice(imageLimit).length;
+        }
         for (const { image, note } of images) {
           content.push(image);
           if (note) content.push({ type: 'text', text: '\n' + note });
@@ -283,18 +341,31 @@ export function createRunCodeTool(
         const text = result.content
           .flatMap((block) => (block.type === 'text' ? [block.text] : []))
           .join('\n');
+        if (result.terminate) {
+          terminate = true;
+          stop.abort(new Error(text));
+          return;
+        }
         const blocks = result.content.filter((block) => block.type === 'image');
         let structured = result.structuredContent;
         const first = blocks[0];
-        if (!isError && first) {
+        if (first) {
           const note = name === 'read' ? text.split('\n').slice(1).join('\n') : undefined;
           for (const image of blocks) images.push({ index, image, note });
           images.sort((a, b) => a.index - b.index);
-          omitted += images.splice(imageLimit).length;
-          if (name === 'read' || (!text && structured === undefined))
+          omitted += images.splice(maxImages).length;
+          if (!isError && (name === 'read' || (!text && structured === undefined)))
             structured = { type: first.type, mimeType: first.mimeType, note: text };
         }
         const value = !isError && structured !== undefined ? JSON.stringify(structured) : text;
+        const accompanyingText =
+          result.structuredContent === undefined
+            ? ''
+            : result.content
+                .flatMap((block) =>
+                  block.type === 'text' && block.text !== value ? [block.text] : [],
+                )
+                .join('\n');
         previews[toolCall.id] = await programOutput(text || value, name);
         cancellation.throwIfAborted();
         calls[index] = {
@@ -314,25 +385,33 @@ export function createRunCodeTool(
             data = text;
           }
         }
-        const details = result.details;
-        const code =
-          details && typeof details === 'object' && 'errorCode' in details
-            ? details.errorCode
+        const details = result.details && typeof result.details === 'object' ? result.details : {};
+        const nestedError =
+          'error' in details && details.error && typeof details.error === 'object'
+            ? details.error
             : undefined;
-        const truncated =
-          data && typeof data === 'object'
-            ? Boolean(
-                ('truncated' in data && data.truncated) ||
-                ('output_truncated' in data && data.output_truncated) ||
-                ('limited' in data && data.limited),
-              )
-            : false;
+        const code =
+          'errorCode' in details
+            ? details.errorCode
+            : nestedError && 'code' in nestedError
+              ? nestedError.code
+              : undefined;
+        const truncated = Boolean(
+          ('truncated' in details && details.truncated === true) ||
+          (data &&
+            typeof data === 'object' &&
+            (('truncated' in data && data.truncated === true) ||
+              ('output_truncated' in data && data.output_truncated === true) ||
+              ('limited' in data && data.limited === true) ||
+              (name === 'web_fetch' && 'nextOffset' in data && data.nextOffset != null))),
+        );
         worker.postMessage({
           requestId,
           text: JSON.stringify({
             status: isError ? 'failed' : 'success',
             isError,
             data,
+            ...(accompanyingText && { text: accompanyingText }),
             truncation: { truncated },
             error: isError
               ? {
@@ -390,14 +469,13 @@ export function createRunCodeTool(
         return finish('QuickJS worker stopped unexpectedly.', true);
       } catch (error) {
         if (timeoutOf(limit.signal, 'RUN_CODE_TIMEOUT'))
-          return finish(
-            `Program timed out after ${seconds}s. Check completed effects before retrying. Split the work or increase run_code timeout up to 600 seconds.`,
-            true,
-            'RUN_CODE_TIMEOUT',
-          );
+          return finish(timeoutResult().content[0]!.text, true, 'RUN_CODE_TIMEOUT');
         signal?.throwIfAborted();
         const reason = stop.signal.reason ?? error;
-        return finish(reason instanceof Error ? reason.message : String(reason), true);
+        return {
+          ...finish(reason instanceof Error ? reason.message : String(reason), true),
+          terminate,
+        };
       } finally {
         stop.abort();
         queue.length = 0;

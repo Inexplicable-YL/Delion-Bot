@@ -8,6 +8,9 @@ The review settings follow MiniMax Code's review modes (inline in the current se
 https://github.com/MiniMax-AI/minimax-code/blob/787f87af8420e55fb7f3c51e254db696e6eb3ab2/packages/config/src/review-config.ts
 https://github.com/MiniMax-AI/minimax-code/blob/787f87af8420e55fb7f3c51e254db696e6eb3ab2/packages/local-runtime/src/review/preferences.ts
 
+src/core/agent/reply-loop-guard.ts adapts MiniMax Code's reply loop guard: a reply's lines and sentences form a window of 256 units, and a window holding at most 16 different units, or long units cut over the same few words, is a loop.
+https://github.com/MiniMax-AI/minimax-code/blob/787f87af8420e55fb7f3c51e254db696e6eb3ab2/packages/agent-core/src/pi-turn-runner/llm-reply-loop-guard.ts
+
 MIT License
 
 Copyright (c) 2026 MiniMax Code

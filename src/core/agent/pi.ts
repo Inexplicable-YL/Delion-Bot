@@ -13,6 +13,7 @@ import type {
 import type { Api, Model } from '@earendil-works/pi-ai';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { CustomApi, LlmCatalogProvider } from '../protocol/llm';
+import type { SkillOrigin } from '../protocol/capabilities';
 import { defaultSessionPreferences } from '../protocol/session-preferences';
 import type { StoredLlmProvider } from './llm-config';
 import {
@@ -31,7 +32,8 @@ import { guardRunaway } from './runaway-guard';
 import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './collaboration-prompt';
 import type { ExecutionMode } from './sandbox/mode';
 import { MEMORY_EXTRACTION_PROMPT, memoryExtractionTool, extractedPreferences } from './memory';
-import { checkpoint, trimOlderResults } from './session/compaction';
+import { checkpoint, hasCompactionProgress, trimOlderResults } from './session/compaction';
+import { removeOrphanToolResults } from './session/repair';
 import { modelInputMessages, splitMeta } from './session/message-input';
 
 type Sdk = typeof import('@earendil-works/pi-coding-agent');
@@ -230,6 +232,7 @@ export interface OpenSessionInput {
   shellPath: string;
   skillPaths: string[];
   scopedResources?: {
+    selectedSkills: Map<string, SkillOrigin>;
     agentsFiles: { path: string; content: string }[];
     skillPrompt: string;
   };
@@ -494,7 +497,11 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         const { beforeTool, afterTool } = input;
         const readFiles = new Set<string>();
         const fileKey = input.fileKey ?? ((path: string) => toolFilePath(path, input.cwd));
-        api.on('session_compact', () => {
+        let pendingCheckpoint = '';
+        api.on('session_compact', ({ fromExtension }) => {
+          if (!fromExtension && pendingCheckpoint)
+            sessionManager.appendCustomMessageEntry('delion-checkpoint', pendingCheckpoint, false);
+          pendingCheckpoint = '';
           readFiles.clear();
           if (input.ptc && !input.inMemory) nextPtc = input.ptc.refresh();
         });
@@ -505,7 +512,14 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         api.on('session_tree', () => readFiles.clear());
         api.on(
           'session_before_compact',
-          async ({ customInstructions, preparation, reason, signal }) => {
+          async ({ customInstructions, preparation, reason, signal, branchEntries }) => {
+            const window =
+              (session.model ?? model).contextWindow - preparation.settings.reserveTokens;
+            if (
+              reason === 'threshold' &&
+              !hasCompactionProgress(branchEntries, window, pi.estimateTokens)
+            )
+              return { cancel: true };
             const progress = checkpoint([
               ...preparation.messagesToSummarize,
               ...preparation.turnPrefixMessages,
@@ -516,14 +530,9 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
               progress &&
               'Recent activity by turn (reference only, verify current state):\n' + progress;
             if (customInstructions?.trim() !== '--trim' && reason !== 'overflow') {
+              pendingCheckpoint = evidence;
               const selection = input.compactionSelection?.();
-              if (!selection) {
-                if (evidence)
-                  preparation.previousSummary = [preparation.previousSummary, evidence]
-                    .filter(Boolean)
-                    .join('\n');
-                return;
-              }
+              if (!selection) return;
               const { model: summaryModel, thinking: level } = await resolveModel(selection);
               const result = await pi.compact(
                 preparation,
@@ -659,6 +668,20 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   let activeCollaboration: string | null | undefined;
   let collaborationResolved = false;
   if (audit) session.subscribe(audit.observe);
+  if (scopedResources) {
+    const { selectedSkills } = scopedResources;
+    session.subscribe((event) => {
+      if (event.type === 'agent_settled') selectedSkills.clear();
+      if (event.type !== 'message_end' || event.message.role !== 'user') return;
+      const { content } = event.message;
+      const text =
+        typeof content === 'string'
+          ? content
+          : content.find((block) => block.type === 'text')?.text;
+      for (const { token } of splitMeta(text ?? '').meta.tokens ?? [])
+        if (token.kind === 'skill') selectedSkills.set(token.name, token.origin);
+    });
+  }
   if (permissions && permissionApi) {
     const { getCurrentTools, getToolStateChanges, toToolDeclaration } =
       await import('@earendil-works/pi-ai');
@@ -820,7 +843,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       return [message];
     });
     const prepared = trimOlderResults(
-      modelInputMessages(visibleMessages),
+      removeOrphanToolResults(modelInputMessages(visibleMessages)),
       session.model?.contextWindow ?? model.contextWindow,
     );
     const context = withCollaborationPrompt(

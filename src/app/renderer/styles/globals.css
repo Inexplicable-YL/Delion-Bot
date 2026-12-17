@@ -33,6 +33,32 @@
 }
 @supports (backdrop-filter: blur(1px)) {
   @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
+    :root[data-wallpaper] {
+      --hover-strong: color-mix(in srgb, var(--ink) 10%, transparent);
+      --selected: color-mix(in srgb, var(--surface) 40%, transparent);
+    }
+    :root[data-wallpaper] [data-tab][data-active='true'] {
+      background-color: color-mix(in srgb, var(--surface) 10%, transparent);
+      backdrop-filter: var(--wallpaper-filter);
+    }
+    :root[data-wallpaper] [data-slot='segmented-control'] {
+      background-color: var(--field);
+
+      > [aria-hidden] {
+        background-color: var(--selected);
+      }
+    }
+    :root[data-wallpaper] :is(input, textarea).bg-field:focus {
+      background-color: var(--wallpaper-panel);
+    }
+    @layer utilities {
+      :where(:root[data-wallpaper] [data-chat-pane]) .bg-inset {
+        background-color: var(--field);
+      }
+      :where(:root[data-wallpaper] [data-chat-pane]) .bg-surface {
+        background-color: var(--wallpaper-panel);
+      }
+    }
     :root[data-wallpaper] :is(.app-sidebar, .settings-sidebar, #library-sidebar, .popup-surface) {
       background-color: var(--wallpaper-glass);
     }
@@ -40,13 +66,6 @@
       backdrop-filter: var(--glass-filter);
     }
     :root[data-wallpaper] [data-slot='dialog-content'] {
-      .task-detail-tabs {
-        background-color: color-mix(in srgb, var(--glass) 80%, transparent);
-
-        > [aria-hidden] {
-          background-color: color-mix(in srgb, var(--surface) 85%, transparent);
-        }
-      }
       [data-slot='card'] {
         background-color: color-mix(in srgb, var(--surface) 16%, transparent);
         backdrop-filter: none;
@@ -150,6 +169,7 @@
 :root[data-wallpaper]
   :is(
     [data-user-bubble],
+    [data-composer-bar],
     [data-assistant-bubble],
     [data-turn-changes],
     [data-file-pane],

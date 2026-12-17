@@ -2,7 +2,10 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { SessionManager as Manager } from '@earendil-works/pi-coding-agent';
 import { loadPi } from '../../../../src/core/agent/pi';
 import { preloadPi } from '../../../../src/core/agent/session/store';
-import { repairDanglingToolResults } from '../../../../src/core/agent/session/repair';
+import {
+  removeOrphanToolResults,
+  repairDanglingToolResults,
+} from '../../../../src/core/agent/session/repair';
 import '../../host-mock';
 
 let SessionManager: typeof Manager;
@@ -20,7 +23,10 @@ const call = (id: string, name = 'bash') =>
     arguments: { command: 'ls' },
   }) as const;
 
-const assistantWith = (calls: readonly ReturnType<typeof call>[]) =>
+const assistantWith = (
+  calls: readonly ReturnType<typeof call>[],
+  stopReason: 'toolUse' | 'error' | 'aborted' = 'toolUse',
+) =>
   ({
     role: 'assistant',
     content: calls,
@@ -28,7 +34,7 @@ const assistantWith = (calls: readonly ReturnType<typeof call>[]) =>
     provider: 'p',
     model: 'm',
     usage: {},
-    stopReason: 'toolUse',
+    stopReason,
     timestamp: 2,
   }) as never;
 
@@ -97,5 +103,35 @@ describe('repair of interrupted tool calls', () => {
     const before = manager.getBranch().length;
     repairDanglingToolResults(manager);
     expect(manager.getBranch().length).toBe(before);
+  });
+
+  it.each(['error', 'aborted'] as const)(
+    'does not answer calls of an interrupted %s assistant message',
+    (stopReason) => {
+      const manager = SessionManager.inMemory();
+      manager.appendMessage({ role: 'user', content: 'run it', timestamp: 1 });
+      manager.appendMessage(assistantWith([call('call-1')], stopReason));
+      const before = manager.getBranch().length;
+
+      repairDanglingToolResults(manager);
+
+      expect(manager.getBranch().length).toBe(before);
+    },
+  );
+
+  it('removes tool results whose assistant call is not replayed', () => {
+    const live = assistantWith([call('live')]);
+    const aborted = assistantWith([call('aborted')], 'aborted');
+    const result = (toolCallId: string) => ({
+      role: 'toolResult' as const,
+      toolCallId,
+      toolName: 'bash',
+      content: [{ type: 'text' as const, text: 'done' }],
+      isError: false,
+      timestamp: 3,
+    });
+    const messages = [live, result('live'), aborted, result('aborted')] as never[];
+
+    expect(removeOrphanToolResults(messages)).toEqual([live, result('live'), aborted]);
   });
 });

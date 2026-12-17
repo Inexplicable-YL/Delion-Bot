@@ -19,7 +19,7 @@ export const terminalModule = defineModule({
   id: 'terminal',
   ipc: implement(terminalContract, {
     list: listTerminals,
-    create: ({ projectId, id }) => createTerminal(projectId, id),
+    create: ({ projectId, id, cwd }) => createTerminal(projectId, id, cwd),
     write: ({ id, data }) => writeTerminal(id, data),
     resize: ({ id, cols, rows }) => resizeTerminal(id, cols, rows),
     close: closeTerminal,
