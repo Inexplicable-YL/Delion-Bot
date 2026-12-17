@@ -179,11 +179,11 @@ function storedTask(row: StoredTaskRecord): StoredTask {
 }
 
 const storedTaskColumns = `task_id, kind, label, status, started_at, finished_at, exit_code,
-  notified, collected, log_path, error, reply, cursor, output_truncated`;
+  notified, collected, log_path, error, cursor, output_truncated`;
 
 export function readStoredTask(sessionId: string, taskId: string): StoredTask | undefined {
   const row = database()
-    .prepare(`SELECT ${storedTaskColumns} FROM agent_tasks WHERE session_id=? AND task_id=?`)
+    .prepare(`SELECT ${storedTaskColumns}, reply FROM agent_tasks WHERE session_id=? AND task_id=?`)
     .get(sessionId, taskId) as StoredTaskRecord | undefined;
   return row && storedTask(row);
 }
@@ -192,7 +192,7 @@ export function listStoredTasks(sessionId: string): StoredTask[] {
   return (
     database()
       .prepare(
-        `SELECT ${storedTaskColumns} FROM agent_tasks WHERE session_id=? ORDER BY started_at, task_id`,
+        `SELECT ${storedTaskColumns}, NULL AS reply FROM agent_tasks WHERE session_id=? ORDER BY started_at, task_id`,
       )
       .all(sessionId) as StoredTaskRecord[]
   ).map(storedTask);

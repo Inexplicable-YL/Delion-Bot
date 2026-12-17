@@ -376,3 +376,45 @@ it('recovers a long subagent report page by page after a bounded completion noti
   } while (offset < Buffer.byteLength(reply));
   expect(assembled).toBe(reply);
 });
+
+it('filters and pages historical tasks deterministically without collecting their reports', async () => {
+  const owner = parent('task-history-page');
+  const saved = ['third', 'first', 'second', 'ignored'].map((id) => ({
+    id,
+    kind: 'subagent' as const,
+    label: id,
+    status: id === 'ignored' ? ('failed' as const) : ('completed' as const),
+    startedAt: id === 'third' ? 3 : 2,
+    finishedAt: 4,
+    exitCode: null,
+    notified: false,
+    collected: false,
+    outputTruncated: false,
+    cursor: 0,
+  }));
+  owner.listTaskRecords = () => saved;
+  owner.recordState = vi.fn();
+  const list = taskControls(owner).find((tool) => tool.name === 'task_list')!;
+  const page = async (offset: number) =>
+    JSON.parse(
+      textOf(
+        await list.execute(
+          'list',
+          { kind: 'subagent', state: 'completed', limit: 2, offset },
+          undefined,
+          undefined,
+          undefined as never,
+        ),
+      ),
+    );
+  const first = await page(0);
+  expect(first).toMatchObject({
+    total: 3,
+    tasks: [{ taskId: 'third' }, { taskId: 'first' }],
+    nextOffset: 2,
+  });
+  const last = await page(first.nextOffset);
+  expect(last).toMatchObject({ total: 3, tasks: [{ taskId: 'second', collected: false }] });
+  expect(last.nextOffset).toBeUndefined();
+  expect(owner.recordState).not.toHaveBeenCalled();
+});

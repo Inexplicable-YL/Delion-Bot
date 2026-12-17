@@ -825,12 +825,31 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
       label: 'task_list',
       description:
         'List this session’s running and finished background tasks. notified means the completion notification was delivered. collected means task_output read the completed result, suppressing any undelivered notification. output_truncated describes the stored log, not the notification preview. Use read or grep with full_output_path. Use ls or find on its parent directory to inspect this session’s logs.',
-      parameters: { type: 'object', properties: {} } as ToolDefinition['parameters'],
-      async execute() {
+      parameters: {
+        type: 'object',
+        properties: {
+          state: { type: 'string', enum: ['running', 'completed', 'failed', 'stopped'] },
+          kind: { type: 'string', enum: ['bash', 'subagent'] },
+          limit: { type: 'integer', minimum: 1, maximum: 100 },
+          offset: { type: 'integer', minimum: 0 },
+        },
+      } as ToolDefinition['parameters'],
+      async execute(
+        _id,
+        {
+          state,
+          kind,
+          offset = 0,
+          limit = 50,
+        }: { state?: TaskStatus; kind?: StoredTask['kind']; offset?: number; limit?: number },
+      ) {
         const live = [...tasks.values()]
           .filter((task) => task.parent.id === parent.id)
           .map((task) => ({
             taskId: task.id,
+            state: task.status,
+            startedAt: task.startedAt,
+            ...(task.finishedAt != null && { finishedAt: task.finishedAt }),
             kind: task.kind,
             label: task.label,
             notified: task.completion?.notified ?? false,
@@ -849,6 +868,9 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
           .filter((task) => !liveIds.has(task.id))
           .map((task) => ({
             taskId: task.id,
+            state: task.status,
+            startedAt: task.startedAt,
+            ...(task.finishedAt != null && { finishedAt: task.finishedAt }),
             kind: task.kind,
             label: task.label,
             notified: task.notified,
@@ -859,10 +881,19 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
             }),
             status: storedStatusText(task),
           }));
-        const listed = [...live, ...stored];
+        const listed = [...live, ...stored]
+          .filter((task) => (!kind || task.kind === kind) && (!state || task.state === state))
+          .sort((a, b) => b.startedAt - a.startedAt || a.taskId.localeCompare(b.taskId));
+        const page = listed.slice(offset, offset + limit);
+        const nextOffset = offset + page.length;
+        const more = nextOffset < listed.length;
         return text(
-          JSON.stringify(listed),
-          listed.some((task) => task.output_truncated),
+          JSON.stringify(
+            offset === 0 && !more
+              ? page
+              : { tasks: page, total: listed.length, ...(more && { nextOffset }) },
+          ),
+          more || page.some((task) => task.output_truncated),
         );
       },
     },

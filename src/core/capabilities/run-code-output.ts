@@ -115,7 +115,7 @@ export function programTruncation(name: string, data: unknown, details: object) 
       return { truncated: true, hasMore: true, next: { offset: data.nextOffset, schemaOffset: 0 } };
   }
   if (
-    (name === 'web_fetch' || name === 'session_read') &&
+    (name === 'web_fetch' || name === 'session_read' || name === 'task_list') &&
     'nextOffset' in data &&
     typeof data.nextOffset === 'number'
   )
