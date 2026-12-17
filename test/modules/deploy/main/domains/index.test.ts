@@ -710,17 +710,25 @@ describe('checkDomain', () => {
     });
 
     listed(fakePlatform(), {}).on('POST', /pages-api/, projects('global'));
-    const mainland = await checkDomain(pages.id, { apex: 'ift.onl', subdomain: 'test3' }, signal);
+    const mainland = await checkDomain(
+      pages.id,
+      { apex: 'example.dev', subdomain: 'test3' },
+      signal,
+    );
     expect(mainland.conflicts[0]).toEqual({
       blocking: false,
       ask: true,
-      message: expect.stringContaining('test3.ift.onl 的后缀 .onl 不在常见的可备案后缀里'),
+      message: expect.stringContaining('test3.example.dev 的后缀 .dev 不在常见的可备案后缀里'),
     });
     expect(checkSummary(mainland, { asked: false })).not.toContain('可备案');
     expect(checkSummary(mainland)).toContain('可备案');
 
     listed(fakePlatform(), {}).on('POST', /pages-api/, projects('overseas'));
-    const overseas = await checkDomain(pages.id, { apex: 'ift.onl', subdomain: 'test3' }, signal);
+    const overseas = await checkDomain(
+      pages.id,
+      { apex: 'example.dev', subdomain: 'test3' },
+      signal,
+    );
     expect(overseas.conflicts.some((conflict) => conflict.ask)).toBe(false);
 
     listed(fakePlatform(), {}).on('POST', /pages-api/, projects('mainland'));

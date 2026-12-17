@@ -42,7 +42,7 @@ describe('contentRules', () => {
     expect(contentRules(`//registry:_authToken=${fake.npm}\n`)).toEqual(['npm-access-token']);
   });
 
-  it('ignores ordinary page text and look-alikes that are too short', () => {
+  it('ignores ordinary page text and lookalike values that are too short', () => {
     expect(contentRules('<h1>Welcome</h1><p>ghp_short akia sk_test_</p>')).toEqual([]);
     expect(contentRules('-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----')).toEqual([]);
   });

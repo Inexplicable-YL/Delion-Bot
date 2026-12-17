@@ -125,7 +125,7 @@ it('puts a conflict that needs the user’s word first and says when the certifi
     async () => {},
   );
   const edgeone = recordDeployment({ ...deployment, provider: 'edgeone', projectRef: 'pages-1' });
-  const target = { siteId: edgeone.id, apex: 'ift.onl', subdomain: 'test3' };
+  const target = { siteId: edgeone.id, apex: 'example.dev', subdomain: 'test3' };
   const certificate = () =>
     confirmation(target).fields.find((field) => field.label === '证书')?.value;
 
@@ -140,12 +140,12 @@ it('puts a conflict that needs the user’s word first and says when the certifi
   );
 
   vi.mocked(recentCheck).mockReturnValue({
-    domain: 'test3.ift.onl',
+    domain: 'test3.example.dev',
     checked: ['Delion Bot 里登记的网站'],
-    conflicts: [{ blocking: false, ask: true, message: '后缀 .onl 多半做不了工信部备案。' }],
+    conflicts: [{ blocking: false, ask: true, message: '后缀 .dev 多半做不了工信部备案。' }],
   });
   const fields = confirmation(target).fields;
-  expect(fields[0]).toEqual({ label: '请先确认', value: '后缀 .onl 多半做不了工信部备案。' });
+  expect(fields[0]).toEqual({ label: '请先确认', value: '后缀 .dev 多半做不了工信部备案。' });
   expect(fields.map((field) => field.label)).not.toContain('备案');
-  expect(fields.find((field) => field.label === '冲突检查')?.value).not.toContain('.onl');
+  expect(fields.find((field) => field.label === '冲突检查')?.value).not.toContain('.dev');
 });
