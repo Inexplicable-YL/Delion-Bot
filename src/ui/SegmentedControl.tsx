@@ -25,6 +25,7 @@ export function SegmentedControl<T extends string>({
   const inset = compact ? 'var(--spacing) * 0.5' : 'var(--spacing)';
   return (
     <div
+      data-slot="segmented-control"
       className={`relative inline-grid select-none glass
         ${compact ? 'rounded-control p-0.5' : 'rounded-full p-1'} ${className}`}
       style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}

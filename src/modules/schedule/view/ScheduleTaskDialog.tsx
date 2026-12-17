@@ -135,7 +135,7 @@ export function ScheduleTaskDialog({
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <SegmentedControl
                 aria-label="任务详情"
-                className="task-detail-tabs [&_button]:font-normal"
+                className="[&_button]:font-normal"
                 options={tabs}
                 labels={tabLabels}
                 value={tab}
