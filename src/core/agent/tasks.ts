@@ -324,7 +324,9 @@ function recordStarted(task: BackgroundTask) {
 export const taskRunning = (id: string) => tasks.get(id)?.status === 'running';
 
 export function forgetFinishedTask(id: string) {
-  if (tasks.get(id)?.status === 'running') return;
+  const task = tasks.get(id);
+  if (task?.status === 'running') return;
+  if (task?.completion) task.completion.collected = true;
   tasks.delete(id);
 }
 

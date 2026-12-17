@@ -17,8 +17,11 @@ import { hostPorts } from '../../../src/core/ports';
 import {
   localBash,
   startBash,
+  forgetFinishedTask,
   taskControls,
+  taskHistory,
   taskOutputDirectory,
+  trackTask,
   stopSessionTasks,
   stopTask,
   type TaskNotice,
@@ -223,4 +226,24 @@ it('别的会话的任务查不到', async () => {
       .execute('call', { taskId } as never, undefined, undefined, undefined as never),
   ).rejects.toThrow('No such background task');
   await noticeOf(taskId);
+});
+
+it('retiring a finished task invalidates its pending completion notice', async () => {
+  const entry = trackTask(
+    {
+      id: 'retire-me',
+      parent: parent('parent'),
+      kind: 'bash',
+      label: 'old task',
+      stop: () => {},
+    },
+    Promise.resolve({ status: 'completed' as const, exitCode: 0 }),
+  );
+  await entry.settled;
+  expect(entry.completion?.collected).toBeUndefined();
+
+  forgetFinishedTask('retire-me');
+
+  expect(entry.completion?.collected).toBe(true);
+  expect(taskHistory('parent').find((task) => task.id === 'retire-me')).toBeUndefined();
 });
