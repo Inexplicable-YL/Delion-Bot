@@ -44,6 +44,28 @@ export interface DomainAdapter<Credential> {
     signal: AbortSignal,
   ): Promise<Owner>;
   pointsHere(answer: Answer, site: DeployedSite): boolean;
+  dnsRecords?(
+    credential: Credential,
+    site: DeployedSite,
+    domain: string,
+    signal: AbortSignal,
+  ): Promise<Answer[] | null>;
+}
+
+const answerTypes = new Set<string>(['A', 'AAAA', 'CNAME']);
+
+export function recordAnswers(records: { type: string; value: string }[]): Answer[] {
+  return records.flatMap(({ type, value }) =>
+    answerTypes.has(type)
+      ? [{ type: type as Answer['type'], value: value.replace(/\.$/, '').toLowerCase() }]
+      : [],
+  );
+}
+
+export function deepestZone<T extends { name: string }>(domain: string, zones: T[]) {
+  return zones
+    .filter((zone) => coveredBy(domain, zone.name))
+    .toSorted((a, b) => b.name.length - a.name.length)[0];
 }
 
 const secondLevel = new Set([

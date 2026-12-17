@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowPathIcon,
   ArrowUpRightIcon,
-  ChevronDownIcon,
   Cog6ToothIcon,
   GlobeAltIcon,
+  LinkIcon,
   PencilSquareIcon,
-  ArrowPathIcon,
 } from '@heroicons/react/24/outline';
 import type { Navigate } from '../../../app/module';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -30,20 +30,17 @@ import {
 } from '../../../ui/DropdownMenu';
 import { EmptyState } from '../../../ui/EmptyState';
 import { formatBytes } from '../../../ui/format-bytes';
-import { StatusPill } from '../../../ui/StatusPill';
 import { showToast } from '../../../ui/Toast';
 import { useNow } from '../../../ui/use-now';
-import { domainStateLabels, providerNames, siteTitle, type DeployedSite } from '../contract';
-import { deployClient, sitesKey, useCredentialStatus, useSites } from './client';
+import { providerNames, siteTitle, type DeployedSite } from '../contract';
+import { deployClient, sitesKey, useCredentialStatus, useDomainStatus, useSites } from './client';
 import { DomainDialog } from './DomainDialog';
 import { editSite } from './site-chat';
 import {
   copyLink,
   dateFormat,
-  hostOf,
   openPreview,
   previewOnly,
-  shownAccess,
   siteAddress,
   updatedLabel,
 } from './site-links';
@@ -120,8 +117,17 @@ export function SiteList({
   const settings = settingsId ? sites.data.find((site) => site.id === settingsId) : undefined;
   return (
     <>
-      <div className="min-w-0 overflow-hidden rounded-card bg-surface shadow-hairline in-data-wallpaper:wallpaper-panel">
-        <ul aria-label="已发布的网站" className="divide-y divide-line">
+      <section
+        aria-labelledby="site-list-heading"
+        className="grid min-w-0 gap-1 in-data-wallpaper:rounded-card in-data-wallpaper:p-2 in-data-wallpaper:wallpaper-panel"
+      >
+        <h2
+          className="border-b border-line px-3 pb-2 text-ui-callout text-ink-3"
+          id="site-list-heading"
+        >
+          网站
+        </h2>
+        <ul aria-label="已发布的网站" className="grid gap-1">
           {shown.map((site) => (
             <SiteRow
               editing={edit.isPending}
@@ -134,7 +140,7 @@ export function SiteList({
             />
           ))}
         </ul>
-      </div>
+      </section>
       {settings && (
         <SiteSettingsDialog
           onClose={() => setSettingsId(null)}
@@ -164,18 +170,18 @@ export function SiteList({
 
 function OpenInBrowser({ site }: { site: DeployedSite }) {
   const className =
-    'inline-flex items-center gap-0.5 rounded-chip text-accent-ink underline-offset-4 opacity-0 transition-opacity duration-base hover:underline focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent-ink group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100';
+    'inline-flex items-center gap-0.5 rounded-chip text-ink-3 opacity-0 transition-opacity duration-base hover:text-ink focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent-ink group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100';
   if (previewOnly(site))
     return (
       <button className={className} onClick={() => void openPreview(site)} type="button">
         用预览链接打开
-        <ArrowUpRightIcon className="size-3" />
+        <ArrowUpRightIcon className="size-3.5" />
       </button>
     );
   return (
     <a className={className} href={siteAddress(site)} rel="noreferrer" target="_blank">
       在浏览器中打开
-      <ArrowUpRightIcon className="size-3" />
+      <ArrowUpRightIcon className="size-3.5" />
     </a>
   );
 }
@@ -195,60 +201,36 @@ function SiteRow({
   onUpdate: () => void;
   onSettings: () => void;
 }) {
-  const access = shownAccess(site);
+  useDomainStatus(site);
   const offline = Boolean(site.unpublishedAt);
-  const waiting = site.pendingDomains.filter((entry) => entry.domain !== site.customDomain);
   const deployed = site.lastState.deployedAt;
+  const address = siteAddress(site);
   return (
-    <li className="group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-4 py-3 transition-colors duration-base hover:bg-hover">
-      <div className="flex min-w-0 items-center gap-3">
-        <SiteThumbnail className="w-24" site={site} />
-        <div className="grid min-w-0 gap-0.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="min-w-0 truncate text-ui-headline text-ink">{siteTitle(site)}</h3>
-            <StatusPill dot={false} size="sm" tone="neutral">
-              {providerNames[site.provider]}
-            </StatusPill>
-            {offline ? (
-              <StatusPill size="sm" tone="orange">
-                已撤销发布
-              </StatusPill>
-            ) : (
-              access && (
-                <StatusPill size="sm" tone={access.pill.tone}>
-                  {access.pill.label}
-                </StatusPill>
-              )
-            )}
-            {site.lastState.findings.length > 0 && (
-              <StatusPill size="sm" tone="orange">
-                发布时含疑似敏感内容
-              </StatusPill>
-            )}
-          </div>
-          <p className="min-w-0 truncate text-ui-callout text-ink-2" title={siteAddress(site)}>
-            {hostOf(siteAddress(site))}
+    <li className="group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-card p-3 transition-colors duration-base hover:bg-hover has-aria-expanded:bg-hover">
+      <div className="flex min-w-0 items-center gap-4">
+        <SiteThumbnail className="w-40" site={site} />
+        <div className="grid min-w-0 gap-1">
+          <h3 className="min-w-0 truncate text-ui-title-2 text-ink">{siteTitle(site)}</h3>
+          <p className="min-w-0 truncate text-ui-body text-ink-3" title={address}>
+            {address}
           </p>
-          <p className="flex min-w-0 flex-wrap items-center gap-x-3 text-ui-subhead text-ink-3">
+          <p className="flex min-w-0 flex-wrap items-center gap-x-3 text-ui-callout text-ink-3">
             <time dateTime={deployed} title={`最近部署：${dateFormat.format(new Date(deployed))}`}>
               {updatedLabel(deployed, now)}
             </time>
-            {!offline && <OpenInBrowser site={site} />}
+            {offline ? (
+              <span className="text-warning">已撤销发布</span>
+            ) : (
+              <OpenInBrowser site={site} />
+            )}
           </p>
-          {waiting.length > 0 && (
-            <p className="min-w-0 truncate text-ui-subhead text-ink-2">
-              {waiting
-                .map((entry) => `${entry.domain} · ${domainStateLabels[entry.state]}`)
-                .join('，')}
-            </p>
-          )}
         </div>
       </div>
-      <div className="flex items-center justify-end gap-2">
+      <div className="flex items-center justify-end gap-1">
         <Button
+          className="rounded-control text-ink"
           disabled={offline}
           onClick={() => void copyLink(site)}
-          size="sm"
           title={
             offline
               ? '网站已撤销发布，恢复上线后才能分享。'
@@ -256,18 +238,22 @@ function SiteRow({
                 ? '复制预览链接，约 3 小时内有效'
                 : '复制网址'
           }
-          variant="secondary"
+          variant="ghost"
         >
+          <LinkIcon />
           分享
         </Button>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button aria-label={`管理 ${siteTitle(site)}`} size="sm" variant="secondary">
+            <Button
+              aria-label={`管理 ${siteTitle(site)}`}
+              className="rounded-control text-ink"
+              variant="ghost"
+            >
               管理
-              <ChevronDownIcon className="size-3.5" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-36">
+          <DropdownMenuContent align="end" className="min-w-40">
             {onEdit && (
               <DropdownMenuItem disabled={editing} onSelect={onEdit}>
                 <PencilSquareIcon />

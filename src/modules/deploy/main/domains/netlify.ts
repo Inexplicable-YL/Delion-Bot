@@ -6,7 +6,14 @@ import {
   netlifyHeaders,
   readNetlifyError,
 } from '../adapters/netlify';
-import { apexOf, coveredBy, type DomainAdapter, type PlatformBinding } from './types';
+import {
+  apexOf,
+  coveredBy,
+  deepestZone,
+  recordAnswers,
+  type DomainAdapter,
+  type PlatformBinding,
+} from './types';
 
 type Netlify = Credential<'netlify'>;
 
@@ -18,7 +25,14 @@ interface NetlifySite {
 }
 
 interface DnsZone {
+  id?: string;
   name: string;
+}
+
+interface DnsZoneRecord {
+  hostname: string;
+  type: string;
+  value: string;
 }
 
 const site = (credential: Netlify, ref: string, signal: AbortSignal) =>
@@ -127,6 +141,22 @@ export const netlifyDomains: DomainAdapter<Netlify> = {
     answer.type === 'CNAME'
       ? /\.netlify\.(app|com)$/.test(answer.value)
       : answer.value === '75.2.60.5',
+
+  async dnsRecords(credential, _deployed, domain, signal) {
+    const zone = deepestZone(domain, await dnsZones(credential, signal));
+    if (!zone?.id) return null;
+    const records = await json<DnsZoneRecord[]>(
+      netlifyEndpoint('zones', signal),
+      `${netlifyBase}/dns_zones/${encodeURIComponent(zone.id)}/dns_records`,
+      { headers: netlifyHeaders(credential) },
+      readNetlifyError,
+    );
+    return recordAnswers(
+      (records ?? []).filter(
+        (record) => record.hostname.replace(/\.$/, '').toLowerCase() === domain,
+      ),
+    );
+  },
 
   async bindings(credential, deployed, signal) {
     const [current, zones] = await Promise.all([

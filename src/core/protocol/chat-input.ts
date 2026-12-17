@@ -16,6 +16,11 @@ export const chatTokenSchema = z.discriminatedUnion('kind', [
     name: z.string().min(1).max(255),
     logo: z.string().max(8192),
   }),
+  z.object({
+    kind: z.literal('site'),
+    id: z.string().min(1).max(255),
+    name: z.string().min(1).max(255),
+  }),
 ]);
 
 export const chatTokenPositionSchema = z.object({

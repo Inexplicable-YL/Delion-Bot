@@ -34,14 +34,16 @@ const endpoint = (stage: string, signal?: AbortSignal): Endpoint => ({
 const account = (credential: Cloudflare, path: string) =>
   `${base}/accounts/${encodeURIComponent(credential.accountId)}${path}`;
 
-async function api<T>(
+type Init = Omit<RequestInit, 'headers'> & { headers?: Record<string, string> };
+
+function request<T>(
   credential: Cloudflare,
   stage: string,
   path: string,
-  init: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> },
+  init: Init,
   signal?: AbortSignal,
 ) {
-  const envelope = await json<Envelope<T>>(
+  return json<Envelope<T>>(
     endpoint(stage, signal),
     account(credential, path),
     {
@@ -54,7 +56,27 @@ async function api<T>(
     },
     readCloudflareError,
   );
-  return unwrap(envelope, stage);
+}
+
+async function api<T>(
+  credential: Cloudflare,
+  stage: string,
+  path: string,
+  init: Init,
+  signal?: AbortSignal,
+) {
+  return unwrap(await request<T>(credential, stage, path, init, signal), stage);
+}
+
+async function write(
+  credential: Cloudflare,
+  stage: string,
+  path: string,
+  init: Init,
+  signal?: AbortSignal,
+) {
+  const envelope = await request(credential, stage, path, init, signal);
+  if (envelope !== null) unwrap(envelope, stage);
 }
 
 function unwrap<T>(envelope: Envelope<T> | null, stage: string) {
@@ -65,7 +87,9 @@ function unwrap<T>(envelope: Envelope<T> | null, stage: string) {
       stage,
       status: 200,
       code,
-      message,
+      message:
+        message ||
+        (envelope ? 'Cloudflare 说没有成功，但没有给出原因。' : 'Cloudflare 没有返回结果。'),
       retryable: false,
     });
   }
@@ -234,5 +258,10 @@ export const cloudflare: Adapter<Cloudflare> = {
   },
 };
 
-export { api as cloudflareApi, base as cloudflareBase, unwrap as unwrapCloudflare };
+export {
+  api as cloudflareApi,
+  base as cloudflareBase,
+  unwrap as unwrapCloudflare,
+  write as cloudflareWrite,
+};
 export type { Envelope as CloudflareEnvelope };

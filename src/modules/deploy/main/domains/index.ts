@@ -368,14 +368,15 @@ export function recentCheck(siteId: string, domain: string) {
   return entry && Date.now() - entry.at < 10 * 60_000 ? entry.check : null;
 }
 
-function dnsConflict(
+type Conflict = DomainCheck['conflicts'][number];
+
+function dnsNote(
   site: DeployedSite,
   domain: string,
   apex: string,
   answers: Answer[],
   wildcard: Answer[],
-) {
-  const platform = providerNames[site.provider];
+): Conflict | 'elsewhere' | null {
   if (!answers.length) return null;
   if (domain !== apex && same(answers, wildcard))
     return {
@@ -385,15 +386,59 @@ function dnsConflict(
   if (answers.some((answer) => adapterFor(site.provider).pointsHere(answer, site)))
     return {
       blocking: false,
-      message: `${domain} 已经解析到 ${platform}（${shown(answers)}）。`,
+      message: `${domain} 已经解析到 ${providerNames[site.provider]}（${shown(answers)}）。`,
+    };
+  return 'elsewhere';
+}
+
+function platformConflict(site: DeployedSite, domain: string, records: Answer[]): Conflict | null {
+  const platform = providerNames[site.provider];
+  if (!records.length) return null;
+  if (records.some((answer) => adapterFor(site.provider).pointsHere(answer, site)))
+    return {
+      blocking: false,
+      message: `${platform} 的 DNS 记录里，${domain} 已经指向 ${platform}（${shown(records)}）。`,
     };
   return {
     blocking: true,
     message:
       site.provider === 'cloudflare'
-        ? `${domain} 在 DNS 里已经有记录（${shown(answers)}）。Cloudflare 不能把已有记录的名字绑给 Worker：先在 Cloudflare 的 DNS 记录里删掉它，或者换一个子域名。`
-        : `${domain} 在 DNS 里已经有记录（${shown(answers)}），指向别处。绑定后要把它改成平台给出的值，原来用这个名字的服务会打不开。确定不要了就先删掉旧记录再检查，或者换一个子域名。`,
+        ? `Cloudflare 的 DNS 记录里已经有 ${domain}（${shown(records)}）。Cloudflare 不能把已有记录的名字绑给 Worker：先在 Cloudflare 的 DNS 记录里删掉它，或者换一个子域名。`
+        : `${platform} 的 DNS 记录里已经有 ${domain}（${shown(records)}），指向别处。绑定后要把它改成平台给出的值，原来用这个名字的服务会打不开。确定不要了就先删掉旧记录再检查，或者换一个子域名。`,
   };
+}
+
+function localConflict(
+  site: DeployedSite,
+  domain: string,
+  answers: Answer[],
+  unread: string | null,
+): Conflict {
+  const platform = providerNames[site.provider];
+  const why = unread
+    ? `没能读 ${platform} 上的 DNS 记录（${unread}），只能按公共 DNS 查到的结果判断。`
+    : '';
+  return {
+    blocking: false,
+    ask: true,
+    message:
+      site.provider === 'cloudflare'
+        ? `公共 DNS 查询查到 ${domain} 已经有记录（${shown(answers)}）。${why}刚删掉的记录在 DNS 缓存里还会留一阵：确定已经在 Cloudflare 删掉这条记录，可以仍然绑定，Cloudflare 绑定时会再检查，真有记录会拒绝；否则先删掉它，或者换一个子域名。`
+        : `公共 DNS 查询查到 ${domain} 已经有记录（${shown(answers)}），指向别处。${why}绑定后要把它改成平台给出的值，原来用这个名字的服务会打不开。刚删掉的记录在 DNS 缓存里也会留一阵：确定这条记录不要了或已经删掉，可以仍然绑定，或者换一个子域名。`,
+  };
+}
+
+async function platformRecords(site: DeployedSite, domain: string, signal: AbortSignal) {
+  const adapter = adapterFor(site.provider);
+  if (!adapter.dnsRecords) return { records: null, unread: null };
+  try {
+    return {
+      records: await adapter.dnsRecords(credentialFor(site.provider), site, domain, signal),
+      unread: null,
+    };
+  } catch (error) {
+    return { records: null, unread: message(error) };
+  }
 }
 
 export async function checkDomain(
@@ -439,19 +484,32 @@ export async function checkDomain(
       blocking: false,
       message: `没能查 ${platform} 上有没有别的网站用了 ${domain}（${message(owner.reason)}）。`,
     });
-  if (answers.status === 'fulfilled') {
-    checked.push('公共 DNS 解析');
-    const found = here
+  const note =
+    here || answers.status === 'rejected'
       ? null
-      : dnsConflict(
+      : dnsNote(
           site,
           domain,
           target.apex,
           answers.value,
           wildcard.status === 'fulfilled' ? wildcard.value : [],
         );
-    if (found) conflicts.push(found);
-  } else
+  if (answers.status === 'fulfilled') checked.push('公共 DNS 查询');
+  if (!here && (note === 'elsewhere' || answers.status === 'rejected')) {
+    const { records, unread } = await platformRecords(site, domain, signal);
+    if (records) {
+      checked.push(`${platform} 上的 DNS 记录`);
+      const found = platformConflict(site, domain, records);
+      if (found) conflicts.push(found);
+      else if (note === 'elsewhere' && answers.status === 'fulfilled')
+        conflicts.push({
+          blocking: false,
+          message: `公共 DNS 查询还能查到 ${domain}（${shown(answers.value)}），但 ${platform} 的 DNS 记录里已经没有它，多半是 DNS 缓存里的旧结果，以 ${platform} 为准。`,
+        });
+    } else if (note === 'elsewhere' && answers.status === 'fulfilled')
+      conflicts.push(localConflict(site, domain, answers.value, unread));
+  } else if (note && note !== 'elsewhere') conflicts.push(note);
+  if (answers.status === 'rejected')
     conflicts.push({
       blocking: false,
       message: `没能查 ${domain} 的 DNS 解析（${message(answers.reason)}）。`,

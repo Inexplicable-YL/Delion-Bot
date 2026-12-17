@@ -309,7 +309,9 @@ export function DomainDialog({ site, onClose }: { site: DeployedSite; onClose: (
       {confirming && target && inspect.data && (
         <ConfirmDialog
           busy={bind.isPending}
-          confirmLabel="绑定"
+          confirmLabel={
+            inspect.data.conflicts.some((conflict) => conflict.ask) ? '仍然绑定' : '绑定'
+          }
           description={`会在 ${platform} 上把 ${inspect.data.domain} 指向 ${site.name}，生效后任何人都能通过它打开网站。${edgeone ? '加速区域含中国大陆时，这个域名必须已完成工信部备案，否则平台会拒绝。' : ''}${site.provider === 'cloudflare' ? '域名要在这个 Cloudflare 账号里且已生效。' : '域名的 DNS 不在这个平台时，绑定后要到 DNS 服务商添加给出的记录。'}${checkSummary(inspect.data)}`}
           error={bind.error ? errorMessage(bind.error) : null}
           onConfirm={() => bind.mutate(target)}

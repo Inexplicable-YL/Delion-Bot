@@ -35,6 +35,7 @@ export function modelMessageText(content: string): string {
     .map((part) => {
       if (part.kind === 'text') return part.text;
       if (part.kind === 'skill') return `Use the ${part.name} skill.`;
+      if (part.kind === 'site') return `网站「${part.name}」（siteId: ${part.id}）`;
       const provider = part.provider === 'composio' ? 'Composio' : 'Pipedream';
       return `Handle this request through the connected ${part.name} connector (${provider} toolset ${part.slug}). First list the tools available in that toolset, then call the appropriate operation.`;
     })

@@ -8,7 +8,7 @@ import {
   unwrapCloudflare,
   type CloudflareEnvelope,
 } from '../adapters/cloudflare';
-import { coveredBy, type DomainAdapter } from './types';
+import { deepestZone, recordAnswers, type DomainAdapter } from './types';
 
 type Cloudflare = Credential<'cloudflare'>;
 
@@ -26,6 +26,7 @@ interface WorkerDomain {
 
 const zoneRead = '「区域 › 区域 › 读取」';
 const routesEdit = '「区域 › Workers 路由 › 编辑」';
+const dnsRead = '「区域 › DNS › 读取」';
 
 async function accountZones(credential: Cloudflare, signal: AbortSignal) {
   const envelope = await json<CloudflareEnvelope<CloudflareZone[]>>(
@@ -66,9 +67,7 @@ export const cloudflareDomains: DomainAdapter<Cloudflare> = {
     const zones = await accountZones(credential, signal).catch((error: unknown) => {
       throw denied(error, zoneRead);
     });
-    const zone = zones
-      .filter((candidate) => coveredBy(domain, candidate.name))
-      .toSorted((a, b) => b.name.length - a.name.length)[0];
+    const zone = deepestZone(domain, zones);
     if (!zone)
       throw localFailure(
         'bind',
@@ -118,6 +117,25 @@ export const cloudflareDomains: DomainAdapter<Cloudflare> = {
   },
 
   pointsHere: () => false,
+
+  async dnsRecords(credential, _site, domain, signal) {
+    const zones = await accountZones(credential, signal).catch((error: unknown) => {
+      throw denied(error, zoneRead);
+    });
+    const zone = deepestZone(domain, zones);
+    if (!zone) return null;
+    const records = await json<CloudflareEnvelope<{ type: string; content: string }[]>>(
+      { provider: 'cloudflare', stage: 'check', signal },
+      `${cloudflareBase}/zones/${encodeURIComponent(zone.id)}/dns_records?name=${encodeURIComponent(domain)}&per_page=100`,
+      { headers: { Authorization: `Bearer ${credential.apiToken}` } },
+      readCloudflareError,
+    )
+      .then((envelope) => unwrapCloudflare(envelope, 'check'))
+      .catch((error: unknown) => {
+        throw denied(error, dnsRead);
+      });
+    return recordAnswers(records.map(({ type, content }) => ({ type, value: content })));
+  },
 
   async bindings(credential, site, signal) {
     const domains = await cloudflareApi<WorkerDomain[]>(

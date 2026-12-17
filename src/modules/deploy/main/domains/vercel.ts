@@ -3,7 +3,13 @@ import type { Credential } from '../credentials';
 import { DeployError } from '../errors';
 import { json } from '../http';
 import { readVercelError, vercelAuth, vercelEndpoint, vercelUrl } from '../adapters/vercel';
-import { apexOf, type DomainAdapter, type PlatformBinding } from './types';
+import {
+  apexOf,
+  deepestZone,
+  recordAnswers,
+  type DomainAdapter,
+  type PlatformBinding,
+} from './types';
 
 type Vercel = Credential<'vercel'>;
 
@@ -206,6 +212,28 @@ export const vercelDomains: DomainAdapter<Vercel> = {
     answer.type === 'CNAME'
       ? /(^|\.)vercel-dns(-\d+)?\.com$|\.vercel\.app$/.test(answer.value)
       : /^(76\.76\.21|216\.198\.79)\./.test(answer.value),
+
+  async dnsRecords(credential, _site, domain, signal) {
+    const owned = await request<{ domains?: { name: string; serviceType?: string }[] }>(
+      credential,
+      'zones',
+      '/v5/domains?limit=100',
+      signal,
+    );
+    const zone = deepestZone(
+      domain,
+      (owned?.domains ?? []).filter((entry) => entry.serviceType === 'zeit.world'),
+    );
+    if (!zone) return null;
+    const name = domain === zone.name ? '' : domain.slice(0, -zone.name.length - 1);
+    const result = await request<{ records?: { name: string; type: string; value: string }[] }>(
+      credential,
+      'zones',
+      `/v4/domains/${encodeURIComponent(zone.name)}/records?limit=100`,
+      signal,
+    );
+    return recordAnswers((result?.records ?? []).filter((record) => record.name === name));
+  },
 
   async bindings(credential, site, signal) {
     const ref = site.projectRef;

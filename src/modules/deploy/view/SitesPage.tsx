@@ -47,7 +47,7 @@ export function SitesPage({ navigate }: { navigate: Navigate }) {
               </Button>
             </div>
           }
-          description="说说想做什么样的网站，Agent 做好后发布到你自己的 Cloudflare、Netlify、Vercel 或 EdgeOne 账号。"
+          description="把你的想法变成真实的网站，发布到你自己的平台账号。"
           title="网站"
         />
         {!configured && (

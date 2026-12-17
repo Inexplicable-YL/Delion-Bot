@@ -424,7 +424,7 @@ describe('bindDomain', () => {
       { blocking: false, message: expect.stringContaining('EdgeOne 的令牌不能列出账号里的域名') },
     ]);
     expect(checkSummary(waiting.check)).toMatch(
-      /^没发现冲突（查了.+公共 DNS 解析）。.+EdgeOne 的令牌/,
+      /^没发现冲突（查了.+公共 DNS 查询）。.+EdgeOne 的令牌/,
     );
 
     fakePlatform()
@@ -612,7 +612,9 @@ describe('checkDomain', () => {
       { apex: 'mine.test', subdomain: 'blog' },
       signal,
     );
-    listed(fakePlatform(), { cloudflareZones: [exampleZone] }).on('GET', sites, []);
+    listed(fakePlatform(), { cloudflareZones: [exampleZone] })
+      .on('GET', sites, [])
+      .on('GET', `${netlify}/dns_zones`, []);
     const taken = await checkDomain(
       netlifySite.id,
       { apex: 'mine.test', subdomain: 'www' },
@@ -623,7 +625,14 @@ describe('checkDomain', () => {
     expect(typed.conflicts).toEqual([
       { blocking: false, message: expect.stringContaining('手动填的主域名') },
     ]);
-    expect(taken.conflicts.some((conflict) => conflict.blocking)).toBe(true);
+    expect(taken.conflicts.some((conflict) => conflict.blocking)).toBe(false);
+    expect(taken.conflicts).toContainEqual({
+      blocking: false,
+      ask: true,
+      message: expect.stringMatching(
+        /^公共 DNS 查询查到 www\.mine\.test 已经有记录（A 198\.51\.100\.4），指向别处。.+可以仍然绑定/,
+      ),
+    });
     expect(takesOtherApex('cloudflare')).toBe(false);
     expect(
       ['netlify', 'vercel', 'edgeone', 'edgeone-china'].every((provider) =>
@@ -637,29 +646,96 @@ describe('checkDomain', () => {
     site('netlify', 'site-9', 'blog.example.test');
     answers({ 'blog.example.test': [{ type: 'A', value: '104.21.1.1' }] });
     const hostname = `${cloudflare}/accounts/acct-test/workers/domains?hostname=blog.example.test`;
-    listed(fakePlatform(), { cloudflareZones: [exampleZone] }).on(
-      'GET',
-      hostname,
-      ok([{ hostname: 'blog.example.test', service: 'other-worker' }]),
-    );
+    const records = `${cloudflare}/zones/zone-root/dns_records?name=blog.example.test&per_page=100`;
+    const zones = `${cloudflare}/zones?account.id=acct-test&per_page=50`;
+    listed(fakePlatform(), { cloudflareZones: [exampleZone] })
+      .on('GET', hostname, ok([{ hostname: 'blog.example.test', service: 'other-worker' }]))
+      .on('GET', zones, ok([exampleZone]))
+      .on('GET', records, ok([{ type: 'A', content: '104.21.1.1' }]));
 
     const check = await checkDomain(worker.id, { apex: 'example.test', subdomain: 'blog' }, signal);
 
     expect(check.domain).toBe('blog.example.test');
     expect(check.conflicts.filter((conflict) => conflict.blocking)).toHaveLength(3);
     expect(check.conflicts.map((conflict) => conflict.message).join('\n')).toMatch(
-      /Delion Bot 里网站「my-site」[\s\S]*Worker「other-worker」[\s\S]*A 104\.21\.1\.1/,
+      /Delion Bot 里网站「my-site」[\s\S]*Worker「other-worker」[\s\S]*Cloudflare 的 DNS 记录里已经有 blog\.example\.test（A 104\.21\.1\.1）/,
     );
+    expect(check.checked).toContain('Cloudflare 上的 DNS 记录');
 
-    const platform = listed(fakePlatform(), { cloudflareZones: [exampleZone] }).on(
-      'GET',
-      hostname,
-      ok([{ hostname: 'blog.example.test', service: 'other-worker' }]),
-    );
+    const platform = listed(fakePlatform(), { cloudflareZones: [exampleZone] })
+      .on('GET', hostname, ok([{ hostname: 'blog.example.test', service: 'other-worker' }]))
+      .on('GET', zones, ok([exampleZone]))
+      .on('GET', records, ok([{ type: 'A', content: '104.21.1.1' }]));
     await expect(
       bindDomain(worker.id, { apex: 'example.test', subdomain: 'blog' }, signal),
     ).rejects.toThrow(/没有绑定/);
     expect(platform.calls.some((call) => call.method === 'PUT')).toBe(false);
+  });
+
+  it('goes by the Cloudflare DNS records when this computer still resolves a deleted name', async () => {
+    const worker = site('cloudflare', 'my-site');
+    answers({ 'test.example.test': [{ type: 'A', value: '172.67.147.4' }] });
+    const platform = listed(fakePlatform(), { cloudflareZones: [exampleZone] })
+      .on(
+        'GET',
+        `${cloudflare}/accounts/acct-test/workers/domains?hostname=test.example.test`,
+        ok([]),
+      )
+      .on('GET', `${cloudflare}/zones?account.id=acct-test&per_page=50`, ok([exampleZone]))
+      .on(
+        'GET',
+        `${cloudflare}/zones/zone-root/dns_records?name=test.example.test&per_page=100`,
+        ok([{ type: 'TXT', content: 'verify' }]),
+      );
+
+    const check = await checkDomain(worker.id, { apex: 'example.test', subdomain: 'test' }, signal);
+
+    expect(check.conflicts).toEqual([
+      {
+        blocking: false,
+        message:
+          '公共 DNS 查询还能查到 test.example.test（A 172.67.147.4），但 Cloudflare 的 DNS 记录里已经没有它，多半是 DNS 缓存里的旧结果，以 Cloudflare 为准。',
+      },
+    ]);
+    expect(check.checked).toEqual([
+      'Delion Bot 里登记的网站',
+      'Cloudflare 上已绑定的域名',
+      '公共 DNS 查询',
+      'Cloudflare 上的 DNS 记录',
+    ]);
+    expect(platform.pending()).toEqual([]);
+  });
+
+  it('asks before binding when only this computer sees a record and Cloudflare will not show its DNS', async () => {
+    const worker = site('cloudflare', 'my-site');
+    answers({ 'test.example.test': [{ type: 'A', value: '172.67.147.4' }] });
+    listed(fakePlatform(), { cloudflareZones: [exampleZone] })
+      .on(
+        'GET',
+        `${cloudflare}/accounts/acct-test/workers/domains?hostname=test.example.test`,
+        ok([]),
+      )
+      .on('GET', `${cloudflare}/zones?account.id=acct-test&per_page=50`, ok([exampleZone]))
+      .on(
+        'GET',
+        `${cloudflare}/zones/zone-root/dns_records?name=test.example.test&per_page=100`,
+        () =>
+          new Response(
+            JSON.stringify({
+              success: false,
+              errors: [{ code: 10000, message: 'Authentication error' }],
+            }),
+            { status: 403 },
+          ),
+      );
+
+    const check = await checkDomain(worker.id, { apex: 'example.test', subdomain: 'test' }, signal);
+
+    expect(check.conflicts).toHaveLength(1);
+    expect(check.conflicts[0]).toMatchObject({ blocking: false, ask: true });
+    expect(check.conflicts[0]!.message).toMatch(
+      /^公共 DNS 查询查到 test\.example\.test 已经有记录（A 172\.67\.147\.4）。没能读 Cloudflare 上的 DNS 记录（.*「区域 › DNS › 读取」.*），只能按公共 DNS 查到的结果判断。.+可以仍然绑定，Cloudflare 绑定时会再检查/,
+    );
   });
 
   it('blocks a name another site in this app is still waiting on, and lists it as taken', async () => {
@@ -908,7 +984,7 @@ describe('domainStatus', () => {
     expect(bound.check).toEqual({
       domain: 'test.example.test',
       conflicts: [],
-      checked: ['Delion Bot 里登记的网站', 'Cloudflare 上已绑定的域名', '公共 DNS 解析'],
+      checked: ['Delion Bot 里登记的网站', 'Cloudflare 上已绑定的域名', '公共 DNS 查询'],
     });
     expect(pendingDomains(worker.id)).toEqual(['test.example.test']);
     expect(findSite(worker.id)?.pendingDomains).toEqual([

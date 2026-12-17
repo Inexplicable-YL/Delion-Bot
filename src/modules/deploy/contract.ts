@@ -325,7 +325,10 @@ export const deployContract = defineContract(
     redeploy: { input: z.uuid(), output: siteSchema },
     rename: { input: z.object({ id: z.uuid(), title: siteTitleInput }), output: siteSchema },
     unpublish: { input: z.uuid(), output: z.object({ message: z.string() }) },
-    republish: { input: z.uuid(), output: z.object({ message: z.string() }) },
+    republish: {
+      input: z.uuid(),
+      output: z.object({ message: z.string(), warning: z.string().optional() }),
+    },
     copyLink: { input: z.uuid(), output: link },
     openPreview: { input: z.uuid(), output: link },
     thumbnail: { input: z.uuid(), output: z.string().nullable() },

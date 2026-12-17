@@ -1,11 +1,18 @@
 import { providerNames, siteTitle, unpublishRefusal, type DeployedSite } from '../contract';
-import { cloudflareApi } from './adapters/cloudflare';
+import { cloudflareApi, cloudflareWrite } from './adapters/cloudflare';
 import { netlifyBase, netlifyEndpoint, netlifyHeaders, readNetlifyError } from './adapters/netlify';
 import { readVercelError, vercelAuth, vercelEndpoint, vercelUrl } from './adapters/vercel';
 import { credentialFor, type Credential } from './credentials';
-import { localFailure } from './errors';
+import { DeployError, localFailure } from './errors';
 import { send } from './http';
-import { getSite, setUnpublished, unpublishedState, type Unpublished } from './registry';
+import {
+  clearPendingDomain,
+  getSite,
+  setCustomDomain,
+  setUnpublished,
+  unpublishedState,
+  type Unpublished,
+} from './registry';
 
 type Domains = Unpublished['domains'];
 
@@ -17,6 +24,48 @@ interface WorkerDomain {
 
 const script = (site: DeployedSite) => `/workers/scripts/${encodeURIComponent(site.projectRef)}`;
 
+const workersDev = (
+  credential: Credential<'cloudflare'>,
+  site: DeployedSite,
+  enabled: boolean,
+  signal: AbortSignal,
+) =>
+  cloudflareWrite(
+    credential,
+    enabled ? 'republish' : 'unpublish',
+    `${script(site)}/subdomain`,
+    { method: 'POST', body: JSON.stringify({ enabled, previews_enabled: enabled }) },
+    signal,
+  );
+
+const attachDomain = (
+  credential: Credential<'cloudflare'>,
+  site: DeployedSite,
+  domain: Domains[number],
+  signal: AbortSignal,
+) =>
+  cloudflareWrite(
+    credential,
+    'republish',
+    '/workers/domains',
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        hostname: domain.hostname,
+        service: site.projectRef,
+        zone_id: domain.zoneId,
+      }),
+    },
+    signal,
+  );
+
+const reason = (error: unknown) =>
+  error instanceof DeployError
+    ? error.failure.message
+    : error instanceof Error
+      ? error.message
+      : String(error);
+
 async function cloudflareOffline(site: DeployedSite, signal: AbortSignal): Promise<Domains> {
   const credential = credentialFor('cloudflare');
   const bound = await cloudflareApi<WorkerDomain[]>(
@@ -26,10 +75,15 @@ async function cloudflareOffline(site: DeployedSite, signal: AbortSignal): Promi
     {},
     signal,
   );
+  const isBound = (name: string) => bound.some((domain) => domain.hostname === name);
+  if (site.customDomain && !isBound(site.customDomain)) setCustomDomain(site.id, null);
+  for (const { domain } of site.pendingDomains)
+    if (!isBound(domain)) clearPendingDomain(site.id, domain);
+  await workersDev(credential, site, false, signal);
   const detached: Domains = [];
   try {
     for (const domain of bound) {
-      await cloudflareApi(
+      await cloudflareWrite(
         credential,
         'unpublish',
         `/workers/domains/${encodeURIComponent(domain.id)}`,
@@ -38,53 +92,40 @@ async function cloudflareOffline(site: DeployedSite, signal: AbortSignal): Promi
       );
       detached.push({ hostname: domain.hostname, zoneId: domain.zone_id });
     }
-    await cloudflareApi(
-      credential,
-      'unpublish',
-      `${script(site)}/subdomain`,
-      { method: 'POST', body: JSON.stringify({ enabled: false, previews_enabled: false }) },
-      signal,
-    );
   } catch (error) {
-    await attachDomains(credential, site, detached, AbortSignal.timeout(30_000)).catch(() => {});
+    const undo = AbortSignal.timeout(30_000);
+    const left = [...detached];
+    try {
+      for (const domain of detached) {
+        await attachDomain(credential, site, domain, undo);
+        left.shift();
+      }
+      await workersDev(credential, site, true, undo);
+    } catch (rollback) {
+      setUnpublished(site.id, { at: new Date().toISOString(), domains: left });
+      const names = left.map((domain) => domain.hostname).join('、');
+      throw localFailure(
+        'unpublish',
+        `撤销发布没有做完：${reason(error)}。想恢复原状时又失败了：${reason(rollback)}。workers.dev 地址已经关闭${names ? `，${names} 已解绑` : ''}，所以先把它标成已撤销发布，在站点设置里按「恢复上线」可以全部恢复。`,
+        'cloudflare',
+      );
+    }
     throw error;
   }
   return detached;
 }
 
-async function attachDomains(
-  credential: Credential<'cloudflare'>,
-  site: DeployedSite,
-  domains: Domains,
-  signal: AbortSignal,
-) {
-  for (const domain of domains)
-    await cloudflareApi(
-      credential,
-      'republish',
-      '/workers/domains',
-      {
-        method: 'PUT',
-        body: JSON.stringify({
-          hostname: domain.hostname,
-          service: site.projectRef,
-          zone_id: domain.zoneId,
-        }),
-      },
-      signal,
-    );
-}
-
 async function cloudflareOnline(site: DeployedSite, domains: Domains, signal: AbortSignal) {
   const credential = credentialFor('cloudflare');
-  await cloudflareApi(
-    credential,
-    'republish',
-    `${script(site)}/subdomain`,
-    { method: 'POST', body: JSON.stringify({ enabled: true, previews_enabled: true }) },
-    signal,
-  );
-  await attachDomains(credential, site, domains, signal);
+  await workersDev(credential, site, true, signal);
+  const failed: string[] = [];
+  for (const domain of domains)
+    await attachDomain(credential, site, domain, signal).catch((error: unknown) => {
+      failed.push(`${domain.hostname}（${reason(error)}）`);
+      if (site.customDomain === domain.hostname) setCustomDomain(site.id, null);
+      clearPendingDomain(site.id, domain.hostname);
+    });
+  return failed;
 }
 
 async function netlifySwitch(
@@ -133,11 +174,15 @@ export async function republishSite(id: string, signal: AbortSignal) {
   const site = getSite(id);
   const state = unpublishedState(id);
   if (!state) return { message: `「${siteTitle(site)}」没有撤销发布。` };
-  if (site.provider === 'cloudflare') await cloudflareOnline(site, state.domains, signal);
+  let failed: string[] = [];
+  if (site.provider === 'cloudflare') failed = await cloudflareOnline(site, state.domains, signal);
   else if (site.provider === 'netlify') await netlifySwitch(site, 'enable', signal);
   else if (site.provider === 'vercel') await vercelSwitch(site, 'unpause', signal);
   setUnpublished(site.id, null);
   return {
     message: `已在 ${providerNames[site.provider]} 上恢复上线「${siteTitle(site)}」，平台可能要过几分钟才能打开。`,
+    ...(failed.length && {
+      warning: `这些自定义域名没能绑回去：${failed.join('；')}。可以在站点设置里用「添加域名」重新绑定。`,
+    }),
   };
 }
