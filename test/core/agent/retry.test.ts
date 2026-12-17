@@ -203,6 +203,39 @@ it('推理耗尽输出预算而没有回答时，同一轮自动续跑', async (
   expect(chat.messages.at(-1)?.content).toBe('答案');
 }, 30_000);
 
+it('自动压缩缩短历史后仍识别本轮推理耗尽并续跑', async () => {
+  const id = (await newSession(null)).sessionId!;
+  server.enqueue(reply('先回答'));
+  await askSession(id, askInput('先问'));
+  await runLocalSessionCommand(id, 'autocompact', '1k');
+  const start = server.requests.length;
+  try {
+    server.enqueue({
+      kind: 'sse',
+      frames: [
+        mockFrames.reasoningDelta(
+          Array.from(
+            { length: 300 },
+            (_, index) => `Reasoning step ${index}: check the state. `,
+          ).join(''),
+        ),
+        mockFrames.finishFrame('length'),
+        mockFrames.usageFrame(3000, 32_000),
+      ],
+    });
+    server.enqueue(reply('摘要'));
+    server.enqueue(reply('当前轮摘要'));
+    server.enqueue(reply('答案'));
+
+    const chat = await askSession(id, askInput('问题'));
+
+    expect(chat.messages.at(-1)?.content).toBe('答案');
+    expect(server.requests).toHaveLength(start + 4);
+  } finally {
+    await runLocalSessionCommand(id, 'autocompact', 'auto');
+  }
+}, 30_000);
+
 it('续写达到上限仍只有推理时，本轮以失败结束并说明原因', async () => {
   const id = (await newSession(null)).sessionId!;
   const start = server.requests.length;

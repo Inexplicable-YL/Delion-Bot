@@ -458,6 +458,7 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
     }
     case 'message_end':
       if (event.message.role === 'assistant') {
+        if (entry.run) entry.run.lastAssistant = event.message;
         const { usage, stopReason } = event.message;
         const { outputTiming } = entry;
         delete entry.outputTiming;
@@ -573,8 +574,11 @@ export async function runSubagent(
     throw new Error('这个子 Agent 还在运行，等它结束再续接');
   if (signal?.aborted) return { status: 'stopped', reply: null };
   const turnId = randomUUID();
-  const priorCount = entry.session.messages.length;
-  const unsubscribe = entry.session.subscribe(onEvent);
+  let last: AgentMessage | undefined;
+  const unsubscribe = entry.session.subscribe((event) => {
+    if (event.type === 'message_end' && event.message.role === 'assistant') last = event.message;
+    onEvent(event);
+  });
   const stop = () => cancelRun(id);
   signal?.addEventListener('abort', stop, { once: true });
   const previousReadOnly = entry.readOnly;
@@ -583,7 +587,6 @@ export async function runSubagent(
     const status = await runTurn(id, entry, turnId, [], () =>
       entry.session.prompt(`${encodeMeta({ turnId, body: prompt })}${prompt}`),
     );
-    const last = entry.session.messages.slice(priorCount).findLast((m) => m.role === 'assistant');
     if (last?.role !== 'assistant') return { status, reply: null };
     const reply = last.content
       .flatMap((block) => (block.type === 'text' ? [block.text] : []))
@@ -1049,11 +1052,9 @@ async function runTurn(
       );
     if (autoCompaction !== undefined && !run.cancelled)
       await compactAboveSessionThreshold(entry, window);
-    const priorCount = entry.session.messages.length;
     if (run.cancelled) status = 'stopped';
     else await start();
-    const latest = () =>
-      entry.session.messages.slice(priorCount).findLast((m) => m.role === 'assistant');
+    const latest = () => run.lastAssistant;
     for (
       let retry = 0;
       retry < OUTPUT_BUDGET_RETRIES &&

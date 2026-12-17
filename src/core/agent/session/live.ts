@@ -38,6 +38,7 @@ export interface Run extends ReplyStream {
   goalAtRequest?: SessionGoal;
   completedGoal?: string;
   receivedTask?: boolean;
+  lastAssistant?: AgentMessage;
   tool?: string;
   retry?: { attempt: number; maxAttempts: number };
   runaway?: string;
