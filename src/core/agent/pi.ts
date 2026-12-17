@@ -28,6 +28,7 @@ import { MCP_INVOKE_TOOL } from '../capabilities/tool-search';
 import { bindToolPermissions } from './sandbox/live-permissions';
 import { bindToolTimeout } from './tool-timeout';
 import { followServerRetryDelay } from './retry-hint';
+import { roundedIntegerPath } from './tool-argument-stream';
 import { guardStream } from './stream-guard';
 import { guardRunaway } from './runaway-guard';
 import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './collaboration-prompt';
@@ -677,6 +678,18 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       : {}),
     excludeTools: input.disabledTools,
   });
+  const beforeToolCall = session.agent.beforeToolCall;
+  session.agent.beforeToolCall = async (call, signal) => {
+    const path = roundedIntegerPath(call.toolCall.arguments, call.args);
+    if (path)
+      return {
+        block: true,
+        reason:
+          path +
+          ' loses integer precision under this tool schema. Use a tool accepting the exact identifier as a string.',
+      };
+    return beforeToolCall?.(call, signal);
+  };
   session.agent.streamFunction = guardStream(
     session.agent.streamFunction,
     pi.resizeImage,

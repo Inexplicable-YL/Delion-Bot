@@ -1,3 +1,4 @@
+import { ToolArgumentStream } from './tool-argument-stream';
 import { steeringBoundaryId } from './stream-steering';
 import { observeStream, type StreamTimeout } from './stream-diagnostics';
 import type { Agent } from '@earendil-works/pi-agent-core';
@@ -119,6 +120,7 @@ export function guardStream(
         let committed = false;
         const tails = { text_delta: '', thinking_delta: '' };
         const loopGuard = new ReplyLoopGuard();
+        const toolArguments = new ToolArgumentStream();
         let retry: ReturnType<typeof mediaRetry>;
         const iterator = source[Symbol.asyncIterator]();
         let finished = false;
@@ -155,6 +157,7 @@ export function guardStream(
               const trip = loopGuard.feed(event);
               if (trip) return fail(replyLoopMessage(trip), 'reply_loop');
             }
+            toolArguments.observe(event);
             output.push(event);
             if (event.type === 'done' || event.type === 'error') {
               metrics?.finish(event.type === 'done' ? event.message : event.error);
@@ -166,6 +169,7 @@ export function guardStream(
           else {
             const final = await waitFor(source.result(), signal);
             stopListening();
+            toolArguments.finish(final);
             metrics?.finish(final);
             output.end(final);
             return;

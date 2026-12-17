@@ -2,12 +2,14 @@ import { channel } from 'node:diagnostics_channel';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   createAssistantMessageEventStream,
+  validateToolArguments,
   normalizeContext,
   type AssistantMessage,
   type Model,
 } from '@earendil-works/pi-ai';
 import { isRetryableAssistantError } from '@earendil-works/pi-ai/utils/retry';
 import { ReplyLoopGuard } from '../../../src/core/agent/reply-loop-guard';
+import { roundedIntegerPath } from '../../../src/core/agent/tool-argument-stream';
 import { guardStream } from '../../../src/core/agent/stream-guard';
 import { requestMedia } from '../../../src/core/agent/request-media';
 
@@ -409,4 +411,94 @@ it('stops accepting preemption once the model has delivered content', async () =
   };
   source.push({ type: 'done', reason: 'stop', message });
   expect(await output.result()).toEqual(message);
+});
+
+it('preserves unquoted integer IDs across interleaved tool streams and final message copies', async () => {
+  const source = createAssistantMessageEventStream();
+  const output = await guardStream(() => source, vi.fn())(model, context);
+  const raw = [
+    '{"records":[{"id":9007199254740993,"count":9007199254740991}],"ratio":0.456,"power":1e20}',
+    '{"id":-123456789012345678901234567890,"text":"1234567890123456789"}',
+  ];
+  const calls = raw.map((json, index) => ({
+    type: 'toolCall' as const,
+    id: String(index),
+    name: 'lookup',
+    arguments: JSON.parse(json),
+  }));
+  const message: AssistantMessage = {
+    ...partial,
+    content: structuredClone(calls),
+    stopReason: 'toolUse',
+  };
+  for (let index = 0; index < Math.max(...raw.map((value) => value.length)); index += 7) {
+    raw.forEach((value, contentIndex) => {
+      if (index < value.length)
+        source.push({
+          type: 'toolcall_delta',
+          contentIndex,
+          delta: value.slice(index, index + 7),
+          partial,
+        });
+    });
+  }
+  calls.forEach((toolCall, contentIndex) =>
+    source.push({ type: 'toolcall_end', contentIndex, toolCall, partial }),
+  );
+  source.push({ type: 'done', reason: 'toolUse', message });
+  const result = await output.result();
+  expect(result.content).toMatchObject([
+    {
+      arguments: {
+        records: [{ id: '9007199254740993', count: Number.MAX_SAFE_INTEGER }],
+        ratio: 0.456,
+        power: 1e20,
+      },
+    },
+    { arguments: { id: '-123456789012345678901234567890', text: '1234567890123456789' } },
+  ]);
+  expect(calls).toEqual(result.content);
+});
+
+it('keeps authoritative provider arguments when deltas are incomplete or replaced', async () => {
+  const source = createAssistantMessageEventStream();
+  const output = await guardStream(() => source, vi.fn())(model, context);
+  const calls = ['{"id":9007199254740993', '{"id":9007199254740993}'].map((delta, contentIndex) => {
+    source.push({ type: 'toolcall_delta', contentIndex, delta, partial });
+    return {
+      type: 'toolCall' as const,
+      id: String(contentIndex),
+      name: 'lookup',
+      arguments: { id: 'corrected' },
+    };
+  });
+  source.push({
+    type: 'done',
+    reason: 'toolUse',
+    message: { ...partial, content: calls, stopReason: 'toolUse' },
+  });
+  expect((await output.result()).content).toMatchObject([
+    { arguments: { id: 'corrected' } },
+    { arguments: { id: 'corrected' } },
+  ]);
+});
+
+it('detects precision lost during schema coercion but allows exact numeric and string fields', () => {
+  const call = {
+    type: 'toolCall' as const,
+    id: 'job',
+    name: 'lookup',
+    arguments: { ids: ['9007199254740992', '9007199254740993'] },
+  };
+  const validate = (type: 'integer' | 'string') =>
+    validateToolArguments(
+      {
+        name: 'lookup',
+        description: 'lookup',
+        parameters: { type: 'object', properties: { ids: { type: 'array', items: { type } } } },
+      },
+      call,
+    );
+  expect(roundedIntegerPath(call.arguments, validate('integer'))).toBe('arguments.ids[1]');
+  expect(roundedIntegerPath(call.arguments, validate('string'))).toBeUndefined();
 });
