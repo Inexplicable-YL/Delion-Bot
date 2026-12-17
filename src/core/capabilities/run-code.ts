@@ -46,6 +46,8 @@ const signatures: Record<string, string> = {
   grep: '{matches, limited, skippedFiles?}',
   command:
     '{exitCode, output, output_truncated?, full_output_path?} or a task ID if the schema allows background:true',
+  task_output:
+    'Use format:"json" for {taskId, status, notified, collected, reply?, output?, nextOffset?, hasMore?, output_truncated}. Omit offset to advance the log cursor.',
   web_search: '{query, provider, results}',
   web_fetch: '{title, text, nextOffset, truncated, document?, ...}',
   [TOOL_SEARCH_TOOL]:

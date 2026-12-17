@@ -645,7 +645,7 @@ it('重启后模型仍能列出并读取持久化的后台任务与子代理结�
   expect(body(1)).toContain('old build');
   expect(body(1)).toContain('output_truncated\\":true');
   expect(body(2)).toContain('persisted output after restart');
-  expect(body(2)).toContain('Output log exceeded 64 MiB and was truncated.');
+  expect(body(2)).toContain('Output log was truncated.');
   const secondRead = JSON.stringify((requests[3]!.body as { messages: unknown[] }).messages.at(-1));
   expect(secondRead).toContain(
     `bytes ${Buffer.byteLength('persisted output after restart\n')}–${Buffer.byteLength('persisted output after restart\n')} of ${Buffer.byteLength('persisted output after restart\n')}`,

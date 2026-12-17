@@ -1,3 +1,4 @@
+import { taskOutputResult } from './task-output';
 import { StringDecoder } from 'node:string_decoder';
 import { readLog, taskPageBytes } from './task-log';
 import { execFileSync } from 'node:child_process';
@@ -461,7 +462,7 @@ function notice(task: BackgroundTask): TaskNotice {
     ...(task.log
       ? [
           task.outputTruncated
-            ? 'Stored output: truncated at 64 MiB.'
+            ? 'Stored output: truncated at the configured output limit.'
             : 'Stored output: complete. The notification contains a preview.',
           'Use read or grep with full_output_path. Use ls or find on its parent directory to inspect this session’s logs.',
         ]
@@ -870,6 +871,19 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
       parameters: {
         type: 'object',
         properties: {
+          format: {
+            type: 'string',
+            enum: ['text', 'json'],
+            description:
+              'Default text. json returns status, collected, notified, reply or output, byte offset, nextOffset, size, hasMore and output_truncated.',
+          },
+          limit: {
+            type: 'integer',
+            minimum: 4,
+            maximum: taskPageBytes,
+            description:
+              'Command log page size in bytes. Defaults to 51200. Use nextOffset to continue on a character boundary.',
+          },
           taskId: { type: 'string' },
           offset: {
             type: 'integer',
@@ -891,7 +905,14 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
       } as unknown as ToolDefinition['parameters'],
       async execute(
         _id,
-        params: { taskId: string; offset?: number; wait?: boolean; timeout?: number },
+        params: {
+          taskId: string;
+          offset?: number;
+          wait?: boolean;
+          timeout?: number;
+          format?: 'text' | 'json';
+          limit?: number;
+        },
         signal,
       ) {
         const timeoutMs = clampTimeout(params.timeout, 30, 600) * 1000;
@@ -901,7 +922,12 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
           if (!stored) throw new Error(`No such background task: ${params.taskId}`);
           const output =
             stored.kind === 'bash' && stored.full_output_path && existsSync(stored.full_output_path)
-              ? readLog(stored.full_output_path, params.offset ?? stored.cursor)
+              ? readLog(
+                  stored.full_output_path,
+                  params.offset ?? stored.cursor,
+                  params.limit,
+                  stored.status === 'running' && !stored.outputTruncated,
+                )
               : undefined;
           const terminal = stored.status !== 'running';
           const collected = terminal ? true : stored.collected;
@@ -910,26 +936,18 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
               ...(terminal && { collected: true }),
               ...(output && params.offset === undefined && { cursor: output.end }),
             });
-          return text(
-            [
-              `Status: ${storedStatusText(stored)}`,
-              `notified: ${stored.notified}`,
-              `collected: ${collected}`,
-              ...(output
-                ? [
-                    `full_output_path: ${stored.full_output_path}`,
-                    `Output (bytes ${output.start}–${output.end} of ${output.size}):`,
-                    output.text || '(no output)',
-                    ...(stored.outputTruncated
-                      ? ['Output log exceeded 64 MiB and was truncated.']
-                      : []),
-                    `nextOffset: ${output.end}`,
-                  ]
-                : stored.reply
-                  ? [`Final reply:\n${stored.reply}`]
-                  : []),
-            ].join('\n'),
-            stored.outputTruncated || (output && output.end < output.size),
+          return taskOutputResult(
+            {
+              taskId: stored.id,
+              status: storedStatusText(stored),
+              notified: stored.notified,
+              collected,
+              output,
+              log: stored.full_output_path,
+              outputTruncated: stored.outputTruncated,
+              reply: stored.reply,
+            },
+            params.format,
           );
         }
         if (params.wait) {
@@ -941,7 +959,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
             ? readLog(
                 task.log!,
                 params.offset ?? task.cursor,
-                taskPageBytes,
+                params.limit,
                 !task.outcome && !task.outputTruncated,
               )
             : undefined;
@@ -960,26 +978,18 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
           : task.stoppedBy
             ? 'stopping'
             : 'running';
-        return text(
-          [
-            `Status: ${status}`,
-            `notified: ${task.completion?.notified ?? false}`,
-            `collected: ${task.collected ?? false}`,
-            ...(output
-              ? [
-                  `full_output_path: ${task.log}`,
-                  `Output (bytes ${output.start}–${output.end} of ${output.size}):`,
-                  output.text || '(no output)',
-                  ...(task.outputTruncated
-                    ? ['Output log exceeded 64 MiB and was truncated.']
-                    : []),
-                  `nextOffset: ${output.end}`,
-                ]
-              : task.outcome?.reply
-                ? [`Final reply:\n${task.outcome.reply}`]
-                : []),
-          ].join('\n'),
-          task.outputTruncated || (output && output.end < output.size),
+        return taskOutputResult(
+          {
+            taskId: task.id,
+            status,
+            notified: task.completion?.notified ?? false,
+            collected: task.collected ?? false,
+            output,
+            log: task.log,
+            outputTruncated: task.outputTruncated,
+            reply: task.outcome?.reply,
+          },
+          params.format,
         );
       },
     },

@@ -288,3 +288,33 @@ it('resumes a live log before a multibyte character split across writes', async 
   expect(next).toContain(String.fromCodePoint(0x1f30d) + 'tail');
   expect(next).toContain('nextOffset: ' + bytes.length);
 });
+
+it('distinguishes unread bytes from a truncated log in structured command pages', async () => {
+  const taskId = startBash(parent('parent'), 'pages', async (_command, options) => {
+    options.onData(Buffer.from('start' + String.fromCodePoint(0x1f30d) + 'end'));
+    return { status: 'completed', exitCode: 0 };
+  });
+  const first = JSON.parse(
+    await call('task_output', { taskId, wait: true, format: 'json', limit: 7 }),
+  );
+  expect(first).toMatchObject({
+    taskId,
+    output: 'start',
+    offset: 0,
+    nextOffset: 5,
+    size: 12,
+    hasMore: true,
+    truncated: true,
+    output_truncated: false,
+    collected: true,
+  });
+  const last = JSON.parse(await call('task_output', { taskId, format: 'json' }));
+  expect(last).toMatchObject({
+    offset: 5,
+    nextOffset: 12,
+    hasMore: false,
+    truncated: false,
+    output_truncated: false,
+  });
+  expect(first.output + last.output).toBe('start' + String.fromCodePoint(0x1f30d) + 'end');
+});
