@@ -56,11 +56,12 @@ func grepFile(ctx context.Context, root *os.Root, name string, input Request) Re
 		return Response{Error: "Operation cancelled."}
 	}
 	var reply Response
-	appendMatches(&reply, expression, input.Path, data, input)
+	seen := 0
+	appendMatches(&reply, expression, input.Path, data, input, &seen)
 	return reply
 }
 
-func appendMatches(reply *Response, expression *regexp.Regexp, name string, data []byte, input Request) {
+func appendMatches(reply *Response, expression *regexp.Regexp, name string, data []byte, input Request, seen *int) {
 	if bytes.ContainsRune(data, '\x00') {
 		return
 	}
@@ -70,8 +71,13 @@ func appendMatches(reply *Response, expression *regexp.Regexp, name string, data
 		if !expression.Match(line) {
 			continue
 		}
-		if len(reply.Matches) == searchLimit(input) {
+		*seen++
+		if *seen <= input.Offset {
+			continue
+		}
+		if len(reply.Matches) >= searchLimit(input) {
 			reply.Limited = true
+			reply.NextOffset = int64(input.Offset + len(reply.Matches))
 			return
 		}
 		match := Match{
@@ -111,12 +117,12 @@ func search(ctx context.Context, root *os.Root, input Request) Response {
 		}
 	}
 	var reply Response
-	visited, remaining := 0, 8*1024*1024
+	visited, remaining, seen := 0, 8*1024*1024, 0
 	err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if visited >= 10_000 || remaining <= 0 || len(reply.Entries)+len(reply.Matches) >= searchLimit(input) {
+		if visited >= 10_000 || remaining <= 0 {
 			reply.Limited = true
 			return fs.SkipAll
 		}
@@ -150,6 +156,15 @@ func search(ctx context.Context, root *os.Root, input Request) Response {
 				candidate = name
 			}
 			if match, _ := path.Match(input.Pattern, candidate); match && (!input.FilesOnly || !entry.IsDir()) {
+				seen++
+				if seen <= input.Offset {
+					return nil
+				}
+				if len(reply.Entries) >= searchLimit(input) {
+					reply.Limited = true
+					reply.NextOffset = int64(input.Offset + len(reply.Entries))
+					return fs.SkipAll
+				}
 				reply.Entries = append(reply.Entries, visible)
 			}
 			return nil
@@ -173,7 +188,7 @@ func search(ctx context.Context, root *os.Root, input Request) Response {
 			reply.SkippedFiles++
 			return nil
 		}
-		appendMatches(&reply, expression, visible, data, input)
+		appendMatches(&reply, expression, visible, data, input, &seen)
 		if reply.Limited {
 			return fs.SkipAll
 		}

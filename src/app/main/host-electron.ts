@@ -38,7 +38,7 @@ import {
   requestChatPermission,
 } from '../../modules/chat';
 import { withoutToolImages } from '../../core/agent/session/projection';
-import { workspaceWindow } from './window';
+import { sendToRenderer, workspaceWindow } from './window';
 import {
   desktopPreferences,
   notifyRunFinished,
@@ -218,7 +218,7 @@ const desktop: Desktop = {
   },
   trash: (path) => shell.trashItem(path),
   sendToWindows(channel) {
-    for (const window of BrowserWindow.getAllWindows()) window.webContents.send(channel);
+    for (const window of BrowserWindow.getAllWindows()) sendToRenderer(window.webContents, channel);
   },
 };
 
@@ -277,15 +277,24 @@ export const electronPorts: HostPorts = {
     },
   },
   broadcaster: {
+    viewedSessions: new Set(),
     subscribe(client) {
       const target = client as WebContents;
       if (clients.has(target)) return;
       clients.add(target);
-      target.once('destroyed', () => clients.delete(target));
+      const unsubscribe = () => {
+        clients.delete(target);
+        if (!clients.size) this.viewedSessions = new Set();
+        target.off('destroyed', unsubscribe);
+        target.off('render-process-gone', unsubscribe);
+      };
+      target.once('destroyed', unsubscribe);
+      target.once('render-process-gone', unsubscribe);
     },
     send(channel, ...args) {
       if (channel === `${chatContract.namespace}:permissionRequestsChanged`) {
-        workspaceWindow()?.webContents.send(channel, ...args);
+        const window = workspaceWindow();
+        if (window) sendToRenderer(window.webContents, channel, ...args);
         return;
       }
       if (clients.size && channel === `${agentContract.namespace}:session-update`) {
@@ -297,14 +306,12 @@ export const electronPorts: HostPorts = {
             ...transcript,
           };
           for (const client of clients)
-            if (!client.isDestroyed())
-              client.send(`${chatContract.namespace}:compactionChanged`, payload);
+            sendToRenderer(client, `${chatContract.namespace}:compactionChanged`, payload);
         }
       } else if (clients.size && channel === `${agentContract.namespace}:session-stream`) {
         const frame = args[0] as EventPayload<typeof agentContract, 'session-stream'>;
         const { sessionId } = frame;
-        const transcript =
-          'message' in frame ? liveCompactionTranscript(sessionId, true) : undefined;
+        const transcript = 'message' in frame ? liveCompactionTranscript(sessionId) : undefined;
         const message = transcript?.messages.at(-1);
         if (transcript && message?.role === 'assistant') {
           const payload: EventPayload<typeof chatContract, 'compactionStream'> = {
@@ -313,11 +320,10 @@ export const electronPorts: HostPorts = {
             message: withoutToolImages(message),
           };
           for (const client of clients)
-            if (!client.isDestroyed())
-              client.send(`${chatContract.namespace}:compactionStream`, payload);
+            sendToRenderer(client, `${chatContract.namespace}:compactionStream`, payload);
         }
       }
-      for (const client of clients) if (!client.isDestroyed()) client.send(channel, ...args);
+      for (const client of clients) sendToRenderer(client, channel, ...args);
     },
   },
   imageCodec: {

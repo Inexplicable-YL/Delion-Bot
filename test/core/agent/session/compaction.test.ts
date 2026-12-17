@@ -10,6 +10,26 @@ it('leaves room for high output without consuming the whole context', () => {
   expect(compactionWindow({ contextWindow: 8000, maxTokens: 8000 })).toBe(4000);
 });
 
+it('shortens old connector, domain and skill results and keeps schemas and replies intact', () => {
+  const result = (toolName: string) => ({
+    role: 'toolResult' as const,
+    toolCallId: toolName,
+    toolName,
+    timestamp: 1,
+    isError: false,
+    content: [{ type: 'text' as const, text: 'x'.repeat(10_000) }],
+  });
+  const names = ['mcp_echo_srv_echo', 'delion', 'read_skill', 'tool_search', 'task', 'ask_user'];
+  const messages = Array.from({ length: 16 }, (_, index) => result(names[index % names.length]!));
+  const prepared = trimOlderResults(messages, 8000);
+  const shortened = (index: number) =>
+    (prepared[index] as { content: { text: string }[] }).content[0]!.text.includes(
+      'Older output shortened',
+    );
+  expect([shortened(0), shortened(1), shortened(2)]).toEqual([true, true, true]);
+  expect([shortened(3), shortened(4), shortened(5)]).toEqual([false, false, false]);
+});
+
 it('keeps recent outputs intact and records nested artifacts and media without their payloads', () => {
   const output = {
     role: 'toolResult' as const,

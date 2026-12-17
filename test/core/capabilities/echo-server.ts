@@ -22,7 +22,7 @@ const TOOLS = [
     description: '回显消息',
     inputSchema: {
       type: 'object',
-      properties: { message: 'string' },
+      properties: { message: { type: 'string' } },
       required: ['message'],
     },
   },

@@ -78,15 +78,26 @@ export function checkpoint(messages: AgentMessage[]) {
     .slice(-3000);
 }
 
+const trimmableTools = new Set([
+  'read',
+  'grep',
+  'find',
+  'ls',
+  'command',
+  'web_fetch',
+  'run_code',
+  'delion',
+  'read_skill',
+]);
+
+const trimmable = (name: string) => trimmableTools.has(name) || name.startsWith('mcp_');
+
 export function trimOlderResults(messages: AgentMessage[], window: number) {
   const limit = Math.max(1024, Math.min(8192, Math.floor(window / 8)));
   const boundary = Math.floor(messages.length / 8) * 8 - 8;
   return messages.map((message, index) => {
     if (message.role !== 'toolResult' || index >= boundary || message.isError) return message;
-    if (
-      !['read', 'grep', 'find', 'ls', 'command', 'web_fetch', 'run_code'].includes(message.toolName)
-    )
-      return message;
+    if (!trimmable(message.toolName)) return message;
     return {
       ...message,
       content: message.content.map((block) =>

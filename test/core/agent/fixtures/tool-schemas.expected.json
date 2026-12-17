@@ -31,28 +31,42 @@
   },
   {
     "name": "ls",
-    "description": "List up to 1,000 directory entries. If limited is true, the listing is incomplete. Local sessions also accept absolute local paths.",
+    "description": "List directory entries sorted by name, up to 1,000 per call. Local sessions also accept absolute local paths. When the result carries next, call again with that offset to read on.",
     "parameters": {
       "type": "object",
-      "properties": { "path": { "type": "string" } },
+      "properties": {
+        "path": { "type": "string" },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "offset": { "type": "integer", "minimum": 0 }
+      },
       "required": []
     }
   },
   {
     "name": "find",
-    "description": "Find names by glob pattern in workspace directories, ordinary local external directories, or this session’s saved output directory. Protected paths are excluded.",
+    "description": "Find names by glob pattern in workspace directories, ordinary local external directories, or this session’s saved output directory. Protected paths are excluded. At most 200 matches are returned; when the result carries next, call again with that offset to read on. limited without next means some content was not searched or returned.",
     "parameters": {
       "type": "object",
-      "properties": { "path": { "type": "string" }, "pattern": { "type": "string" } },
+      "properties": {
+        "path": { "type": "string" },
+        "pattern": { "type": "string" },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 200 },
+        "offset": { "type": "integer", "minimum": 0 }
+      },
       "required": ["pattern"]
     }
   },
   {
     "name": "grep",
-    "description": "Find text matching a regular expression in workspace files, ordinary local external paths, or this session’s saved logs. Protected paths are excluded. If limited is true, some content was not searched or returned.",
+    "description": "Find text matching a regular expression in workspace files, ordinary local external paths, or this session’s saved logs. Protected paths are excluded. At most 200 matches are returned; when the result carries next, call again with that offset to read on. limited without next means some content was not searched or returned.",
     "parameters": {
       "type": "object",
-      "properties": { "path": { "type": "string" }, "pattern": { "type": "string" } },
+      "properties": {
+        "path": { "type": "string" },
+        "pattern": { "type": "string" },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 200 },
+        "offset": { "type": "integer", "minimum": 0 }
+      },
       "required": ["pattern"]
     }
   },

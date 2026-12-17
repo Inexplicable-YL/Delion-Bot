@@ -1,6 +1,7 @@
 import type { Agent } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type { resizeImage } from '@earendil-works/pi-coding-agent';
+import { ReplyLoopGuard, replyLoopMessage } from './reply-loop-guard';
 import { requestMedia } from './request-media';
 
 function repeatingReply(tail: string) {
@@ -60,7 +61,10 @@ export function guardStream(
       options?.signal?.throwIfAborted();
       options?.signal?.addEventListener('abort', cancel, { once: true });
       for (const fallback of [false, true]) {
-        timer = setTimeout(() => fail('No model event within 300 seconds'), 300_000);
+        timer = setTimeout(
+          () => fail('Request timed out: no model event within 300 seconds'),
+          300_000,
+        );
         const media = await requestMedia(context.messages, model, resize, signal, fallback);
         signal.throwIfAborted();
         const source = await stream(
@@ -70,6 +74,7 @@ export function guardStream(
         );
         let first = true;
         const tails = { text_delta: '', thinking_delta: '' };
+        const loopGuard = new ReplyLoopGuard();
         let retry = false;
         for await (const event of source) {
           if (signal.aborted) return;
@@ -90,12 +95,17 @@ export function guardStream(
           if (first) {
             first = false;
             clearTimeout(timer);
-            timer = setTimeout(() => fail('Model stream idle for one hour'), 3_600_000);
+            timer = setTimeout(
+              () => fail('Stream timed out: no model event for one hour'),
+              3_600_000,
+            );
           } else timer.refresh();
           if (event.type === 'text_delta' || event.type === 'thinking_delta') {
             tails[event.type] = (tails[event.type] + event.delta).slice(-4096);
             if (repeatingReply(tails[event.type]))
               return fail('Model stopped after repeated output');
+            const trip = loopGuard.feed(event);
+            if (trip) return fail(replyLoopMessage(trip));
           }
           output.push(event);
           if (event.type === 'done' || event.type === 'error') return;

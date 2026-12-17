@@ -71,6 +71,7 @@ const localCommandReply = z.object({
 export type LocalCommandReply = z.infer<typeof localCommandReply>;
 
 const procedures = {
+  setViewedSessions: { input: z.array(sessionId), output: z.void() },
   taskHistory: {
     input: sessionId,
     output: z.array(

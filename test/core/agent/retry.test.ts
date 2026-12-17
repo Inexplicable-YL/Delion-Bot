@@ -127,6 +127,26 @@ it('服务端要求的等待超过设置的上限时，按上限等待后重试'
   expect(waited).toBeLessThan(1900);
 }, 30_000);
 
+it('限流响应只在正文里给出等待时间时，按正文等待后重试', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const times: number[] = [];
+  const stop = server.onRequest(() => times.push(Date.now()));
+  server.enqueue({
+    kind: 'status',
+    status: 429,
+    json: { error: { message: 'Rate limit reached. Please try again in 3s.', type: 'requests' } },
+  });
+  server.enqueue(reply('等到了'));
+
+  const chat = await askSession(id, askInput('继续'));
+  stop();
+
+  expect(chat.messages.at(-1)?.content).toBe('等到了');
+  const waited = times[1]! - times[0]!;
+  expect(waited).toBeGreaterThanOrEqual(2900);
+  expect(waited).toBeLessThan(6000);
+}, 30_000);
+
 it('同一调用反复得到相同结果时先提醒，第五次拦下并以失败结束本轮', async () => {
   const id = (await newSession(null)).sessionId!;
   const start = server.requests.length;
@@ -213,6 +233,48 @@ it('续写达到上限仍只有推理时，本轮以失败结束并说明原因'
     state: 'failed',
     error: expect.stringContaining('仍把输出额度全部用在推理上'),
   });
+}, 30_000);
+
+it('模型对工具结果给出空回复时，追问一次后拿到回答', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const start = server.requests.length;
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({ index: 0, id: 'ls-empty', name: 'ls', arguments: '{"path":"."}' }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue({ kind: 'sse', frames: [mockFrames.finishFrame('stop')] });
+  server.enqueue(reply('结论'));
+
+  const chat = await askSession(id, askInput('列一下目录'));
+
+  expect(server.requests).toHaveLength(start + 3);
+  expect(JSON.stringify(server.requests[start + 2]?.body)).toContain('previous response was empty');
+  expect(chat.messages.at(-1)?.content).toBe('结论');
+}, 30_000);
+
+it('模型连续两次空回复时本轮以失败结束并说明原因', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const start = server.requests.length;
+  for (let index = 0; index < 2; index += 1)
+    server.enqueue({ kind: 'sse', frames: [mockFrames.finishFrame('stop')] });
+
+  const chat = await askSession(id, askInput('问题'));
+
+  expect(server.requests).toHaveLength(start + 2);
+  expect(chat.messages.at(-1)).toMatchObject({ interrupted: true });
+  expect(chat.messages.at(-1)?.parts?.at(-1)).toEqual({
+    type: 'text',
+    text: expect.stringContaining('空回复'),
+  });
+  expect(
+    hostPorts()
+      .database()
+      .prepare('SELECT state, error FROM agent_turns WHERE session_id=?')
+      .get(id),
+  ).toMatchObject({ state: 'failed', error: expect.stringContaining('空回复') });
 }, 30_000);
 
 it('routes compaction to the configured model without changing the conversation model', async () => {

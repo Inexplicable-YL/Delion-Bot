@@ -657,11 +657,24 @@ const OUTPUT_BUDGET_RETRY = 'delion-output-budget-retry';
 export const OUTPUT_BUDGET_RETRIES = 3;
 const OUTPUT_BUDGET_PROMPT =
   'Your previous response spent its whole output budget on reasoning and produced no answer or tool call. Think briefly this time and go straight to the answer or the next tool call.';
+const EMPTY_REPLY_RETRY = 'delion-empty-reply-retry';
+const EMPTY_REPLY_PROMPT =
+  'Your previous response was empty: it contained no text and no tool call. Reply to the user now with a concise answer, or call the tool the task still needs.';
 
 function reasoningExhausted(message: AgentMessage | undefined) {
   return (
     message?.role === 'assistant' &&
     message.stopReason === 'length' &&
+    !message.content.some(
+      (block) => block.type === 'toolCall' || (block.type === 'text' && block.text.trim()),
+    )
+  );
+}
+
+function emptyReply(message: AgentMessage | undefined) {
+  return (
+    message?.role === 'assistant' &&
+    message.stopReason === 'stop' &&
     !message.content.some(
       (block) => block.type === 'toolCall' || (block.type === 'text' && block.text.trim()),
     )
@@ -1044,6 +1057,16 @@ async function runTurn(
         },
         { triggerTurn: true },
       );
+    if (!run.cancelled && !run.runaway && emptyReply(latest()))
+      await entry.session.sendCustomMessage(
+        {
+          customType: EMPTY_REPLY_RETRY,
+          display: false,
+          content: EMPTY_REPLY_PROMPT,
+          details: { turnId },
+        },
+        { triggerTurn: true },
+      );
     const last = latest();
     if (run.cancelled || (last?.role === 'assistant' && last.stopReason === 'aborted'))
       status = 'stopped';
@@ -1054,6 +1077,10 @@ async function runTurn(
     } else if (reasoningExhausted(last)) {
       status = 'failed';
       failure = `模型续写 ${OUTPUT_BUDGET_RETRIES} 次后仍把输出额度全部用在推理上，没有给出回答，已停止本轮。`;
+      stopNotice = failure;
+    } else if (emptyReply(last)) {
+      status = 'failed';
+      failure = '模型连续两次返回空回复，没有文字也没有工具调用，已停止本轮。';
       stopNotice = failure;
     } else if (last?.role === 'assistant' && last.stopReason === 'error') {
       status = 'failed';

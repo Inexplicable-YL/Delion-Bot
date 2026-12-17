@@ -33,6 +33,7 @@ import { live, sessionBranch } from '../../core/agent/session/live';
 import {
   projectAfterCompaction,
   projectCompactionHistory,
+  setViewedSessions,
 } from '../../core/agent/session/projection';
 import { exportSession } from '../../core/agent/session-export';
 import { hostPorts } from '../../core/ports';
@@ -104,11 +105,9 @@ export {
   sendScheduledMessage,
 } from './main/scheduled-message';
 
-export function liveCompactionTranscript(sessionId: string, streaming = false) {
+export function liveCompactionTranscript(sessionId: string) {
   const session = live.get(sessionId)?.session;
-  return (
-    session && projectAfterCompaction(sessionId, session.sessionManager.getBranch(), streaming)
-  );
+  return session && projectAfterCompaction(sessionId, session.sessionManager.getBranch());
 }
 
 export const chatModule = defineModule({
@@ -119,6 +118,7 @@ export const chatModule = defineModule({
     registerSessionNotices();
   },
   ipc: implement(chatContract, {
+    setViewedSessions,
     taskHistory: sessionTaskHistory,
     listSessions: ({ projectId, query }) => listSessions(projectId, query, true),
     sessionTitle: (id) => row(id).title,

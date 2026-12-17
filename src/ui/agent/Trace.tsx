@@ -131,8 +131,8 @@ export function Trace({
           <CollapseChevron className={chevronClass} open={expanded} />
         </button>
       )}
-      {folded > 0 && (
-        <div hidden={!expanded} className={fadeIn}>
+      {folded > 0 && expanded && (
+        <div className={fadeIn}>
           {blocks.slice(0, folded).map(({ key, node, reply }) =>
             running && !reply ? (
               <div key={key} className={nestedClass}>

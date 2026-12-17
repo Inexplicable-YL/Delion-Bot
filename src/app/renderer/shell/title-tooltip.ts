@@ -57,16 +57,18 @@ export function installTitleTooltips() {
   tip.hidden = true;
   document.body.append(tip);
 
-  let anchor: Element | null = null;
+  let anchor: WeakRef<Element> | null = null;
+  const anchored = () => anchor?.deref() ?? null;
   let title = '';
   let timer: ReturnType<typeof setTimeout> | undefined;
   let hiddenAt = 0;
 
   const show = () => {
-    if (!anchor) return;
+    const element = anchored();
+    if (!element) return;
     tip.textContent = title;
     tip.hidden = false;
-    const anchorRect = anchor.getBoundingClientRect();
+    const anchorRect = element.getBoundingClientRect();
     const tipRect = tip.getBoundingClientRect();
     const best = sideOrder(anchorRect)
       .map((side) => place(anchorRect, tipRect, side))
@@ -77,8 +79,12 @@ export function installTitleTooltips() {
 
   const release = () => {
     clearTimeout(timer);
-    if (!anchor) return;
-    if (!anchor.hasAttribute('title')) anchor.setAttribute('title', title);
+    const element = anchored();
+    if (!element) {
+      anchor = null;
+      return;
+    }
+    if (!element.hasAttribute('title')) element.setAttribute('title', title);
     anchor = null;
     if (!tip.hidden) {
       tip.hidden = true;
@@ -89,11 +95,12 @@ export function installTitleTooltips() {
   document.addEventListener('pointerover', (event) => {
     if (event.pointerType !== 'mouse' || !(event.target instanceof Element)) return;
     const next = event.target.closest('[title]');
-    if (anchor?.contains(event.target) && !(next && anchor.contains(next))) return;
+    const element = anchored();
+    if (element?.contains(event.target) && !(next && element.contains(next))) return;
     release();
     const text = next?.getAttribute('title');
     if (!next || !text) return;
-    anchor = next;
+    anchor = new WeakRef(next);
     title = text;
     next.removeAttribute('title');
     timer = setTimeout(show, performance.now() - hiddenAt < warmWindow ? 0 : showDelay);

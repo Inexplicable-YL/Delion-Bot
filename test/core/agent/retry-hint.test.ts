@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { serverRetryDelayMs } from '../../../src/core/agent/retry-hint';
+import { messageRetryDelayMs, serverRetryDelayMs } from '../../../src/core/agent/retry-hint';
 
 const now = Date.parse('2026-12-15T00:00:00Z');
 const delay = (status: number, headers: Record<string, string>) =>
@@ -15,4 +15,15 @@ it('按服务端提示算出重试等待时间，限流重置时间只在 429 �
   expect(delay(429, { 'retry-after': '3600' })).toBe(120_000);
   expect(delay(429, {})).toBeUndefined();
   expect(delay(200, { 'retry-after': '3' })).toBeUndefined();
+});
+
+it('从错误正文读出服务端要求的重试等待，不超过上限', () => {
+  const hint = (text: string) => messageRetryDelayMs(text, 600_000);
+  expect(hint('Rate limit reached. Please try again in 3s.')).toBe(3_000);
+  expect(hint('Retry after 2 minutes 30 seconds.')).toBe(150_000);
+  expect(hint('try again in 500ms')).toBe(500);
+  expect(hint('{"error":{"details":[{"retryDelay":"47.5s"}]}}')).toBe(47_500);
+  expect(hint('please retry in 2 minutes')).toBe(120_000);
+  expect(hint('invalid api key')).toBeUndefined();
+  expect(messageRetryDelayMs('try again in 30s', 5_000)).toBe(5_000);
 });

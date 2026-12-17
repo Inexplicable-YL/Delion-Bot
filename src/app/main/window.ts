@@ -1,4 +1,10 @@
-import { BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { BrowserWindow, type IpcMainInvokeEvent, type WebContents } from 'electron';
+
+export function sendToRenderer(target: WebContents, channel: string, ...args: unknown[]) {
+  if (target.isDestroyed() || target.isCrashed()) return;
+  const frame = target.mainFrame;
+  if (!frame.isDestroyed() && !frame.detached) frame.send(channel, ...args);
+}
 
 export function checkWorkspaceSender(event: IpcMainInvokeEvent) {
   const frame = event.senderFrame;

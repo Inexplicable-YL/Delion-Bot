@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { onAgentEvent } from '../client';
+import { chatClient, onAgentEvent } from '../client';
 import type { RunEvent, RunStatus } from '../../../../core/protocol/agent';
 
 export interface RunMirror {
@@ -56,9 +56,13 @@ export const useRuns = create<RunsState>((set, get) => ({
     if (run && isSettled(run.status)) get().markSeen(sessionId);
   },
   stopViewing: (sessionId) =>
-    set((state) => ({
-      viewing: { ...state.viewing, [sessionId]: (state.viewing[sessionId] ?? 1) - 1 },
-    })),
+    set((state) => {
+      const viewing = { ...state.viewing };
+      const count = viewing[sessionId] ?? 0;
+      if (count > 1) viewing[sessionId] = count - 1;
+      else delete viewing[sessionId];
+      return { viewing };
+    }),
   markSeen: (sessionId) =>
     set((state) => {
       const run = state.bySession[sessionId];
@@ -76,5 +80,10 @@ export function isSessionViewed(sessionId: string): boolean {
 export function useSessionRunStatus(sessionId: string): RunStatus | null {
   return useRuns((state) => state.bySession[sessionId]?.status ?? null);
 }
+
+useRuns.subscribe(({ viewing }, previous) => {
+  if (viewing !== previous.viewing && typeof window !== 'undefined' && window.delionBot)
+    void chatClient.setViewedSessions(Object.keys(viewing)).catch(console.error);
+});
 
 onAgentEvent('run-event', useRuns.getState().apply);

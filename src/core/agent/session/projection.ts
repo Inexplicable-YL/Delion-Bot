@@ -10,7 +10,7 @@ import type {
   TaskNoticeDetails,
   WorkspaceChat,
 } from '../../protocol/agent';
-import { emit } from '../../ports';
+import { emit, hostPorts } from '../../ports';
 import { agentContract } from '../../protocol/agent';
 import { executionMode } from '../sandbox/mode';
 import { runningForegroundSubagents } from '../subagent';
@@ -173,9 +173,10 @@ export function projectMessages(
             text: block.thinking,
             ...thinking?.get(thinkingKey(message.timestamp, contentIndex)),
           });
-        else if (block.type === 'text' && block.text)
+        else if (block.type === 'text' && block.text) {
           reply.parts!.push({ type: 'text', text: block.text });
-        else if (block.type === 'toolCall') {
+          reply.content = reply.content ? `${reply.content}\n\n${block.text}` : block.text;
+        } else if (block.type === 'toolCall') {
           const step: AgentToolResult = {
             ...(pending?.get(block.id) ?? {
               id: block.id,
@@ -189,9 +190,6 @@ export function projectMessages(
           reply.toolResults!.push(step);
         }
       }
-      reply.content = reply
-        .parts!.flatMap((part) => (part.type === 'text' ? [part.text] : []))
-        .join('\n\n');
       if (message.stopReason === 'aborted') reply.stopped = true;
       if (message.stopReason === 'error') interrupt(reply, message.errorMessage ?? '未知错误');
       reply.finishedAt = message.timestamp + (message.durationMs ?? 0);
@@ -389,7 +387,7 @@ export function projectCompactionHistory(branch: SessionEntry[]): CompactionHist
   });
 }
 
-export function projectAfterCompaction(id: string, branch: SessionEntry[], streaming = false) {
+export function projectAfterCompaction(id: string, branch: SessionEntry[]) {
   const boundary = branch.findLastIndex(({ type }) => type === 'compaction');
   if (boundary < 0) return null;
   const entry = live.get(id);
@@ -410,9 +408,9 @@ export function projectAfterCompaction(id: string, branch: SessionEntry[], strea
           })),
         );
   const pending = running ? entry!.session.messages.slice(projection.messages.length) : [];
-  const partial = streaming ? entry?.session.state.streamingMessage : null;
+  const partial = entry?.run && entry.session.state.streamingMessage;
   const messages = [...finalized.map(({ message }) => message), ...pending];
-  if (partial) messages.push(partial);
+  if (partial?.role === 'assistant') messages.push(partial);
   const source =
     messages.length > 0 && messages[0]?.role !== 'user'
       ? branch
@@ -535,6 +533,7 @@ function modelView(choice: ModelChoice) {
 
 export function snapshot(id: string): WorkspaceChat {
   const entry = live.get(id);
+  const partial = entry?.run && entry.session.state.streamingMessage;
   if (entry?.run) {
     delete entry.run.cursor;
     entry.run.history ??= {
@@ -570,7 +569,9 @@ export function snapshot(id: string): WorkspaceChat {
           messages: entry.run
             ? projectLiveMessages(
                 id,
-                entry.session.messages,
+                partial?.role === 'assistant'
+                  ? [...entry.session.messages, partial]
+                  : entry.session.messages,
                 liveSteps.get(id),
                 entry.run.history!.thinking,
                 entry.run.history!.failures,
@@ -588,7 +589,19 @@ export function snapshot(id: string): WorkspaceChat {
   };
 }
 
+export function setViewedSessions(ids: string[]) {
+  const { broadcaster } = hostPorts();
+  const previous = broadcaster.viewedSessions;
+  broadcaster.viewedSessions = new Set(ids);
+  for (const id of ids) {
+    if (previous?.has(id) || !live.get(id)?.run) continue;
+    publishedMessages.delete(id);
+    publish(id);
+  }
+}
+
 export function publish(id: string) {
+  if (live.get(id)?.run && hostPorts().broadcaster.viewedSessions?.has(id) === false) return;
   const { messages, revision: base, ...chat } = snapshot(id);
   const previous = publishedMessages.get(id) ?? [];
   const stable = liveProjection.get(id)?.messages;
