@@ -1,4 +1,5 @@
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
+import { imageTokens } from './image-tokens';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 
 export function textTokens(text: string) {
@@ -13,14 +14,27 @@ export function messageTokens(message: AgentMessage, estimate: (message: AgentMe
   const base = estimate(message);
   if (!base) return 0;
   let extra = 0;
+  let visualAdjustment = 0;
   switch (message.role) {
     case 'user':
     case 'toolResult':
     case 'custom':
       if (typeof message.content === 'string') extra = extraBytes(message.content);
       else
-        for (const block of message.content)
+        for (const block of message.content) {
           if (block.type === 'text') extra += extraBytes(block.text);
+          else if (block.type === 'image') {
+            const tokens = imageTokens(block);
+            if (tokens !== undefined) {
+              const baseline = estimate({
+                role: 'user',
+                content: [block],
+                timestamp: message.timestamp,
+              });
+              visualAdjustment += tokens - baseline;
+            }
+          }
+        }
       break;
     case 'assistant':
       for (const block of message.content) {
@@ -46,7 +60,7 @@ export function messageTokens(message: AgentMessage, estimate: (message: AgentMe
       extra = extraBytes(message.command) + extraBytes(message.output);
       break;
   }
-  return base + Math.ceil(extra / 4);
+  return Math.max(0, base + Math.ceil(extra / 4) + visualAdjustment);
 }
 
 export function estimateRequestUsage(
