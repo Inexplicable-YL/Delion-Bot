@@ -25,6 +25,7 @@ const context: Pick<ExtensionToolContext, 'tools' | 'executeTool'> = {
     'write',
     'command',
     'task_list',
+    'task_output',
     'mcp_demo',
     'ask_user',
     'task',
@@ -86,7 +87,7 @@ it('only exposes available program tools without Node access', async () => {
   expect(result.content).toEqual([
     {
       type: 'text',
-      text: '[["read","write","command","task_list","mcp_demo"],"undefined","undefined","undefined"]',
+      text: '[["read","write","command","task_list","task_output","mcp_demo"],"undefined","undefined","undefined"]',
     },
   ]);
   expect(executeTool).not.toHaveBeenCalled();
@@ -561,8 +562,53 @@ it.each([true, false])(
     expect(envelope.isError).toBe(isError);
     expect(isError ? envelope.error.message : envelope.text).toBe('summary');
     expect(result.truncation.bytes).toBe(Buffer.byteLength(stored));
+    expect(result.truncation.full_output_path).toBe(result.error.full_output_path);
     const preview = (response.details as { previews: Record<string, string> }).previews.large!;
     expect(Buffer.byteLength(preview)).toBeLessThanOrEqual(32768);
     expect(preview).toContain(result.error.full_output_path);
   },
 );
+
+it('passes continuation arguments through QuickJS and stops at the last retained task page', async () => {
+  const page = (id: string, data: object) => ({
+    result: { content: [{ type: 'text', text: JSON.stringify(data) }] },
+    toolCall: { id },
+    durationMs: 2,
+    isError: false,
+  });
+  executeTool
+    .mockResolvedValueOnce(
+      page('first', { output: 'abc', nextOffset: 3, hasMore: true, full_output_path: 'log' }),
+    )
+    .mockResolvedValueOnce(
+      page('last', {
+        output: 'def',
+        nextOffset: 6,
+        hasMore: false,
+        output_truncated: true,
+        full_output_path: 'log',
+      }),
+    )
+    .mockResolvedValueOnce(
+      page('file', { output: 'x', truncated: true, next: { byteOffset: 17 } }),
+    );
+  const result = await run(`
+    const args={taskId:'build',format:'json'};
+    const first=await tools.task_output(args);
+    const last=await tools.task_output({...args,...first.truncation.next});
+    const file=await tools.read({path:first.truncation.full_output_path});
+    return [first.truncation,last.truncation,file.truncation];
+  `);
+  expect(executeTool).toHaveBeenCalledWith(
+    'task_output',
+    { taskId: 'build', format: 'json', offset: 3 },
+    expect.anything(),
+  );
+  const [output] = result.content;
+  if (output?.type !== 'text') throw new Error('Missing result');
+  expect(JSON.parse(output.text)).toEqual([
+    { truncated: true, hasMore: true, next: { offset: 3 }, full_output_path: 'log' },
+    { truncated: true, hasMore: false, full_output_path: 'log' },
+    { truncated: true, hasMore: true, next: { byteOffset: 17 } },
+  ]);
+});

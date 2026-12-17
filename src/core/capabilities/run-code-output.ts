@@ -73,6 +73,48 @@ export function createProgramOutput(session: string, signal: AbortSignal) {
   };
 }
 
+export function programTruncation(name: string, data: unknown, details: object) {
+  const shortened = 'truncated' in details && details.truncated === true;
+  if (!data || typeof data !== 'object') return { truncated: shortened };
+  const truncated =
+    shortened ||
+    ('truncated' in data && data.truncated === true) ||
+    ('output_truncated' in data && data.output_truncated === true) ||
+    ('limited' in data && data.limited === true);
+  const saved =
+    (name === 'command' || name === 'task_output') &&
+    'full_output_path' in data &&
+    typeof data.full_output_path === 'string'
+      ? { full_output_path: data.full_output_path }
+      : {};
+  if (name === 'task_output' && 'hasMore' in data && typeof data.hasMore === 'boolean') {
+    const hasMore = data.hasMore && 'nextOffset' in data && typeof data.nextOffset === 'number';
+    return {
+      truncated: truncated || data.hasMore,
+      hasMore,
+      ...(hasMore && { next: { offset: data.nextOffset } }),
+      ...saved,
+    };
+  }
+  if (
+    ['read', 'grep', 'ls', 'find'].includes(name) &&
+    'next' in data &&
+    data.next &&
+    typeof data.next === 'object'
+  ) {
+    return { truncated: true, hasMore: true, next: data.next };
+  }
+  if (name === 'tool_search') {
+    if ('nextSchemaOffset' in data && typeof data.nextSchemaOffset === 'number')
+      return { truncated: true, hasMore: true, next: { schemaOffset: data.nextSchemaOffset } };
+    if ('nextOffset' in data && typeof data.nextOffset === 'number')
+      return { truncated: true, hasMore: true, next: { offset: data.nextOffset, schemaOffset: 0 } };
+  }
+  if (name === 'web_fetch' && 'nextOffset' in data && typeof data.nextOffset === 'number')
+    return { truncated: true, hasMore: true, next: { offset: data.nextOffset } };
+  return { truncated, ...saved };
+}
+
 const maxChildResultBytes = 2 * 1024 * 1024;
 
 export async function deliverProgramResult(
@@ -103,7 +145,7 @@ export async function deliverProgramResult(
       status: 'failed',
       isError: true,
       data: null,
-      truncation: { truncated: true, bytes },
+      truncation: { truncated: true, bytes, full_output_path: path },
       error: {
         code: call.isError && typeof call.code === 'string' ? call.code : 'PTC_RESULT_TOO_LARGE',
         message: message + ' ' + note,
