@@ -22,3 +22,20 @@ it('同一问题的选项要么都写说明，要么都不写', async () => {
     '用哪种数据库？',
   );
 });
+
+it('rejects blank questions and option labels that cannot be displayed', async () => {
+  const execute = (questions: unknown[]) =>
+    askUserTool(() => 'auto').execute(
+      'call',
+      { questions } as never,
+      undefined,
+      undefined,
+      undefined as never,
+    );
+  await expect(
+    execute([{ question: '   ', options: [{ label: 'A' }, { label: 'B' }] }]),
+  ).rejects.toThrow('must not be blank');
+  await expect(
+    execute([{ question: '用哪种数据库？', options: [{ label: ' ' }, { label: 'B' }] }]),
+  ).rejects.toThrow('must not be blank');
+});

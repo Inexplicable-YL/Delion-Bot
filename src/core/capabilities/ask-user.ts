@@ -112,6 +112,8 @@ export function askUserTool(policy: () => QuestionPolicy): ToolDefinition {
     execute: async (_id, { questions, async: requested }: AskInput) => {
       const mode = policy();
       for (const { question, options } of questions) {
+        if (!question.trim() || options.some(({ label }) => !label.trim()))
+          throw new Error('Questions and option labels must not be blank.');
         if (new Set(options.map(({ description }) => !!description?.trim())).size > 1)
           throw new Error(
             `In "${question}", some options have a description and some do not. Give a description for every option or for none, then call ask_user again.`,
