@@ -39,7 +39,8 @@ const description = `Compose available file, web, session, task, Delion and MCP 
 const signatures: Record<string, string> = {
   read: '{output, truncated, next} for text (up to 512 KiB per page; pass ...next with path to continue) or {type:"image", mimeType, note} for images',
   ls: '{entries, limited}',
-  session_search: 'array of {sessionId, title, updatedAt, running}',
+  session_search:
+    'array of {sessionId, title, updatedAt, running} or {sessions, next?} for paged results',
   session_read:
     '{sessionId, title, turns, before?, ...} or {turnId, section, text, offset, length, nextOffset?} for one original field',
   task_list: 'array of tasks with taskId',

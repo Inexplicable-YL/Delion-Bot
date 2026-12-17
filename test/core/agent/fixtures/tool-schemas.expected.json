@@ -186,7 +186,7 @@
   },
   {
     "name": "session_search",
-    "description": "Find other sessions in the current project by title, ordered by most recent update. Excludes archived sessions. Returns only sessionId, title, update time, and running status. Use session_read for conversation text.",
+    "description": "Find other sessions in the current project by title, ordered by most recent update. Excludes archived sessions. Returns an array of sessionId, title, updatedAt and running status for a short list. Paged results have sessions and next when more remain. Repeat the query with next as cursor. Use session_read for conversation text.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -194,7 +194,12 @@
           "type": "string",
           "description": "Text to match within the title. Omit to list recent sessions."
         },
-        "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
+        "limit": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "cursor": {
+          "type": "object",
+          "properties": { "updatedAt": { "type": "string" }, "sessionId": { "type": "string" } },
+          "required": ["updatedAt", "sessionId"]
+        }
       }
     }
   },

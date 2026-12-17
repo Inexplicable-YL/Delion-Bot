@@ -87,6 +87,10 @@ export function programTruncation(name: string, data: unknown, details: object) 
     typeof data.full_output_path === 'string'
       ? { full_output_path: data.full_output_path }
       : {};
+  if (name === 'session_search' && 'next' in data && data.next && typeof data.next === 'object')
+    return { truncated: true, hasMore: true, next: { cursor: data.next } };
+  if (name === 'session_read' && 'before' in data && typeof data.before === 'string')
+    return { truncated: true, hasMore: true, next: { before: data.before } };
   if (name === 'task_output' && 'hasMore' in data && typeof data.hasMore === 'boolean') {
     const hasMore = data.hasMore && 'nextOffset' in data && typeof data.nextOffset === 'number';
     return {

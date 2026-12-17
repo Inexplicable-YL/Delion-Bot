@@ -229,6 +229,26 @@ describe('pageTurns', () => {
 });
 
 describe('session_search / session_read', () => {
+  it('pages past 100 sessions with equal timestamps and literal title matches', async () => {
+    const insert = state.db!.prepare(
+      `INSERT INTO sessions (id,project_id,file,title,message_count,created_at,updated_at) VALUES (?,'history','',?,1,'2026-11-01','2026-11-02')`,
+    );
+    for (let i = 0; i < 105; i++) insert.run('item-' + String(i).padStart(3, '0'), '100%_match');
+    insert.run('other', '100X_match');
+    const search = { query: '%_', limit: 100 };
+    const first = await call('history', 'session_search', search);
+    expect(first.sessions).toHaveLength(100);
+    expect(first.next).toMatchObject({ sessionId: 'item-005' });
+    const second = await call('history', 'session_search', { ...search, cursor: first.next });
+    expect(second.sessions.map((entry: { sessionId: string }) => entry.sessionId)).toEqual([
+      'item-004',
+      'item-003',
+      'item-002',
+      'item-001',
+      'item-000',
+    ]);
+    expect(second.next).toBeUndefined();
+  });
   it('recovers long user and reply fields across Unicode-safe pages in the authorized session', async () => {
     const manager = SessionManager.create(root, join(root, 'sessions'));
     const request = 'x'.repeat(19999) + '\u{1f30d}' + 'more'.repeat(6500);

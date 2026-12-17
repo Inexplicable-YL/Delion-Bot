@@ -6,7 +6,6 @@ import { hostPorts } from '../ports';
 import { GOAL_ROUND } from './session/goal';
 import { sessionBranch, sessionRunning } from './session/live';
 import { splitMeta, textOf, TASK_NOTICE } from './session/projection';
-import { listSessions } from './session/store';
 import type { TurnRecord } from './session/turns';
 
 type SessionTurnStatus = 'completed' | 'stopped' | 'interrupted' | 'running' | 'waiting_input';
@@ -202,7 +201,7 @@ export function sessionTools(projectId: string | null): ToolDefinition[] {
       name: 'session_search',
       label: 'session_search',
       description:
-        'Find other sessions in the current project by title, ordered by most recent update. Excludes archived sessions. Returns only sessionId, title, update time, and running status. Use session_read for conversation text.',
+        'Find other sessions in the current project by title, ordered by most recent update. Excludes archived sessions. Returns an array of sessionId, title, updatedAt and running status for a short list. Paged results have sessions and next when more remain. Repeat the query with next as cursor. Use session_read for conversation text.',
       parameters: schema({
         type: 'object',
         properties: {
@@ -211,19 +210,48 @@ export function sessionTools(projectId: string | null): ToolDefinition[] {
             description: 'Text to match within the title. Omit to list recent sessions.',
           },
           limit: { type: 'integer', minimum: 1, maximum: 100 },
+          cursor: {
+            type: 'object',
+            properties: { updatedAt: { type: 'string' }, sessionId: { type: 'string' } },
+            required: ['updatedAt', 'sessionId'],
+          },
         },
       }),
-      execute: async (_id, params: { query?: string; limit?: number }) =>
-        json(
-          listSessions(projectId, params.query ?? '')
-            .slice(0, params.limit ?? 20)
-            .map(({ id, title, updatedAt }) => ({
-              sessionId: id,
-              title,
-              updatedAt,
-              running: sessionRunning(id),
-            })),
-        ),
+      execute: async (
+        _id,
+        {
+          query = '',
+          limit = 20,
+          cursor,
+        }: { query?: string; limit?: number; cursor?: { updatedAt: string; sessionId: string } },
+      ) => {
+        const pattern = '%' + query.replace(/[\\%_]/g, '\\$&') + '%';
+        const rows = hostPorts()
+          .database()
+          .prepare(
+            'SELECT id AS sessionId, title, updated_at AS updatedAt FROM sessions ' +
+              'WHERE project_id IS ? AND archived = 0 AND parent_id IS NULL AND message_count > 0 ' +
+              "AND title LIKE ? ESCAPE '\\' " +
+              (cursor ? 'AND (updated_at, id) < (?, ?) ' : '') +
+              'ORDER BY updated_at DESC, id DESC LIMIT ?',
+          )
+          .all(
+            projectId,
+            pattern,
+            ...(cursor ? [cursor.updatedAt, cursor.sessionId] : []),
+            limit + 1,
+          ) as { sessionId: string; title: string; updatedAt: string }[];
+        const sessions = rows
+          .slice(0, limit)
+          .map((row) => ({ ...row, running: sessionRunning(row.sessionId) }));
+        if (!cursor && rows.length <= limit) return json(sessions);
+        const last = sessions.at(-1);
+        const next =
+          last && rows.length > limit
+            ? { sessionId: last.sessionId, updatedAt: last.updatedAt }
+            : undefined;
+        return json({ sessions, next }, Boolean(next));
+      },
     },
     {
       name: 'session_read',
