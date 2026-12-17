@@ -37,6 +37,8 @@ interface Side extends ReplyStream {
 
 const sides = new Map<string, Side>();
 const opening = new Map<string, Promise<Side>>();
+const closing = new Map<string, Promise<void>>();
+let shutdown: Promise<void> | undefined;
 
 function messages(side: Side) {
   return side.session.sessionManager
@@ -173,6 +175,7 @@ async function createSide(parentId: string): Promise<Side> {
 
 export async function openSidechat(parentId: string): Promise<SidechatView> {
   if (row(parentId).archived) throw new Error('请先恢复已归档的会话');
+  if (shutdown || closing.has(parentId)) throw new Error('旁问正在关闭');
   const existing = sides.get(parentId);
   if (existing) {
     delete existing.cursor;
@@ -184,6 +187,7 @@ export async function openSidechat(parentId: string): Promise<SidechatView> {
     opening.set(parentId, pending);
   }
   const side = await pending;
+  if (shutdown || closing.has(parentId)) throw new Error('旁问正在关闭');
   if (row(parentId).archived) throw new Error('请先恢复已归档的会话');
   sides.set(parentId, side);
   return view(parentId, side);
@@ -229,18 +233,30 @@ export function sidechatBusy(parentId: string): boolean {
   return Boolean(sides.get(parentId)?.run || opening.has(parentId));
 }
 
-export async function closeSidechat(parentId: string): Promise<void> {
+export function closeSidechat(parentId: string): Promise<void> {
+  const pending = closing.get(parentId);
+  if (pending) return pending;
+  const done = disposeSidechat(parentId).finally(() => closing.delete(parentId));
+  closing.set(parentId, done);
+  return done;
+}
+
+async function disposeSidechat(parentId: string) {
   const side = sides.get(parentId) ?? (await opening.get(parentId)?.catch(() => undefined));
   if (!side) return;
   sides.delete(parentId);
-  if (side.run) {
-    side.run.cancelled = true;
-    await side.session.abort();
-    await side.run.done;
+  const run = side.run;
+  try {
+    if (run) {
+      run.cancelled = true;
+      await side.session.abort();
+      await run.done;
+    }
+  } finally {
+    side.unsubscribe();
+    side.session.dispose();
+    emit(agentContract, 'sidechat-closed', { parentId });
   }
-  side.unsubscribe();
-  side.session.dispose();
-  emit(agentContract, 'sidechat-closed', { parentId });
 }
 
 export async function keepSidechat(parentId: string): Promise<WorkspaceChat> {
@@ -259,9 +275,19 @@ export async function keepSidechat(parentId: string): Promise<WorkspaceChat> {
 }
 
 export function hasSidechats(): boolean {
-  return sides.size > 0;
+  return sides.size > 0 || opening.size > 0 || closing.size > 0;
 }
 
 export function shutdownSidechats(): Promise<void> {
-  return Promise.all([...sides.keys()].map(closeSidechat)).then(() => {});
+  if (shutdown) return shutdown;
+  const ids = new Set([...sides.keys(), ...opening.keys(), ...closing.keys()]);
+  shutdown = Promise.allSettled([...ids].map(closeSidechat))
+    .then((results) => {
+      for (const result of results)
+        if (result.status === 'rejected') console.error('关闭旁问失败', result.reason);
+    })
+    .finally(() => {
+      shutdown = undefined;
+    });
+  return shutdown;
 }

@@ -46,6 +46,8 @@ import {
 } from '../../../src/core/agent/session/store';
 import {
   askSidechat,
+  hasSidechats,
+  shutdownSidechats,
   closeSidechat,
   keepSidechat,
   openSidechat,
@@ -179,5 +181,37 @@ it.each(['停用', '删除'] as const)('%s提供商后，已有旁问拒绝新�
   } finally {
     state.provider = provider;
     await closeSidechat(parent);
+  }
+});
+
+it('closes an opening sidechat without reviving it or preventing a later reopen', async () => {
+  const parentId = (await newSession(null)).sessionId!;
+  const pending = openSidechat(parentId);
+  expect(hasSidechats()).toBe(true);
+  const stopping = shutdownSidechats();
+  await Promise.all([
+    expect(pending).rejects.toThrow(),
+    expect(openSidechat(parentId)).rejects.toThrow(),
+    stopping,
+    shutdownSidechats(),
+  ]);
+  expect(hasSidechats()).toBe(false);
+  await openSidechat(parentId);
+  await closeSidechat(parentId);
+});
+
+it('closes an active sidechat once while its answer is being cancelled', async () => {
+  const parentId = (await newSession(null)).sessionId!;
+  await openSidechat(parentId);
+  const requested = Promise.withResolvers<void>();
+  const stop = server.onRequest(() => requested.resolve());
+  try {
+    server.enqueue(reply('pending', 500));
+    const answer = askSidechat(parentId, input('wait'));
+    await requested.promise;
+    await Promise.all([closeSidechat(parentId), closeSidechat(parentId), answer]);
+    expect(hasSidechats()).toBe(false);
+  } finally {
+    stop();
   }
 });
