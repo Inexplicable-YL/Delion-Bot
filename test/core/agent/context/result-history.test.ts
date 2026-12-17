@@ -107,3 +107,29 @@ it('distinguishes an external command log from an incomplete capture without tru
   expect(response.items[2]).toMatchObject({ full_output_path: path, sourceTruncated: true });
   expect(response.items[2]?.captureIncomplete).toBeUndefined();
 });
+
+it('seeks to a literal hit spanning text blocks separated by images without returning a preview', () => {
+  const source = {
+    ...output(42, ''),
+    content: [
+      { type: 'text' as const, text: 'large '.repeat(40000) + '\u{1f30d}' },
+      { type: 'image' as const, data: 'private', mimeType: 'image/png' },
+      { type: 'text' as const, text: '' },
+      { type: 'text' as const, text: 'error: missing file' },
+    ],
+  };
+  const branch = [entry(source)];
+  const query = '\u{1f30d}\n\nerror';
+  const list = recallOutput(branch, { query });
+  if (!list.items) throw Error('missing matches');
+  expect(list.items).toMatchObject([{ matchOffset: 240000, imagesOmitted: 1 }]);
+  const { ref, matchOffset } = list.items[0]!;
+  expect(recallOutput(branch, { ref, offset: matchOffset })).toMatchObject({
+    text: query + ': missing file',
+  });
+  expect(recallOutput(branch, { ref, offset: 240002 })).toMatchObject({
+    text: '\n\nerror: missing file',
+  });
+  expect(recallOutput(branch, { ref, offset: list.items[0]!.length })).toMatchObject({ text: '' });
+  expect(recallOutput(branch, { query: 'private' })).toMatchObject({ items: [] });
+});
