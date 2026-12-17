@@ -22,6 +22,7 @@ import { showToast } from '../../../ui/Toast';
 import { domainStateLabels, providerNames, type DeployedSite, type SiteAccess } from '../contract';
 import { deployClient, sitesKey, useCredentialStatus, useSites } from './client';
 import { DomainDialog } from './DomainDialog';
+import { SitePreviewFrame } from './SiteExamples';
 
 const dateFormat = new Intl.DateTimeFormat('zh-CN', {
   year: 'numeric',
@@ -217,119 +218,149 @@ function SiteRow({
   const preview = isPreview(site);
   const waiting = site.pendingDomains.filter((entry) => entry.domain !== site.customDomain);
   return (
-    <Card className="grid min-w-0 gap-3 shadow-hairline" variant="surface">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <h3 className="min-w-0 truncate text-ui-headline text-ink">{site.name}</h3>
-        <StatusPill size="sm" tone="neutral" dot={false}>
-          {providerNames[site.provider]}
-        </StatusPill>
-        <StatusPill size="sm" tone="green">
-          已发布
-        </StatusPill>
-        {access && (
-          <StatusPill size="sm" tone={access.pill.tone}>
-            {access.pill.label}
+    <Card className="grid min-w-0 gap-4 shadow-hairline @md:grid-cols-3" variant="surface">
+      <SiteThumbnail site={site} />
+      <div className="grid min-w-0 content-start gap-3 @md:col-span-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h3 className="min-w-0 truncate text-ui-headline text-ink">{site.name}</h3>
+          <StatusPill size="sm" tone="neutral" dot={false}>
+            {providerNames[site.provider]}
           </StatusPill>
-        )}
-        {state.findings.length > 0 && (
-          <StatusPill size="sm" tone="orange">
-            发布时含疑似敏感内容
+          <StatusPill size="sm" tone="green">
+            已发布
           </StatusPill>
-        )}
-      </div>
-      <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-ui-callout">
-        <dt className="text-ink-2">网址</dt>
-        <dd className="min-w-0 truncate">
-          {site.customDomain ? (
-            <a
-              className="text-accent-ink underline-offset-4 hover:underline"
-              href={domainUrl(site.customDomain)}
-              rel="noreferrer"
-              target="_blank"
-            >
-              {site.customDomain}
-            </a>
-          ) : (
-            <PlatformAddress preview={preview} url={site.url} />
+          {access && (
+            <StatusPill size="sm" tone={access.pill.tone}>
+              {access.pill.label}
+            </StatusPill>
           )}
-        </dd>
-        {site.customDomain && (
-          <>
-            <dt className="text-ink-2">平台地址</dt>
-            <dd className="min-w-0 truncate">
+          {state.findings.length > 0 && (
+            <StatusPill size="sm" tone="orange">
+              发布时含疑似敏感内容
+            </StatusPill>
+          )}
+        </div>
+        <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-ui-callout">
+          <dt className="text-ink-2">网址</dt>
+          <dd className="min-w-0 truncate">
+            {site.customDomain ? (
+              <a
+                className="text-accent-ink underline-offset-4 hover:underline"
+                href={domainUrl(site.customDomain)}
+                rel="noreferrer"
+                target="_blank"
+              >
+                {site.customDomain}
+              </a>
+            ) : (
               <PlatformAddress preview={preview} url={site.url} />
-            </dd>
-          </>
-        )}
-        {access && (
-          <>
-            <dt className="text-ink-2">谁能打开</dt>
-            <dd className="min-w-0 text-ink-2">{access.note}</dd>
-          </>
-        )}
-        {waiting.length ? (
-          <>
-            <dt className="text-ink-2">{site.customDomain ? '待生效的域名' : '自定义域名'}</dt>
-            <dd className="grid min-w-0 gap-0.5 text-ink-2">
-              {waiting.map((entry) => (
-                <span className="min-w-0 truncate" key={entry.domain}>
-                  <span className="text-ink">{entry.domain}</span> ·{' '}
-                  {domainStateLabels[entry.state]}
-                  {site.customDomain || waiting.length > 1
-                    ? ''
-                    : entry.state === 'certificate'
-                      ? '，证书好了以后网址改用它'
-                      : '，生效后网址改用它'}
-                </span>
-              ))}
-              {site.customDomain ? (
-                <span>
-                  网址仍是 {site.customDomain}，{waiting.length > 1 ? '这些域名' : '这个域名'}
-                  生效后也能打开网站。
-                </span>
-              ) : (
-                waiting.length > 1 && <span>先生效的那个会成为网址。</span>
-              )}
-            </dd>
-          </>
-        ) : (
-          !site.customDomain && (
+            )}
+          </dd>
+          {site.customDomain && (
             <>
-              <dt className="text-ink-2">自定义域名</dt>
-              <dd className="min-w-0 text-ink-2">未绑定</dd>
+              <dt className="text-ink-2">平台地址</dt>
+              <dd className="min-w-0 truncate">
+                <PlatformAddress preview={preview} url={site.url} />
+              </dd>
             </>
-          )
-        )}
-        <dt className="text-ink-2">最近部署</dt>
-        <dd className="min-w-0 text-ink">
-          {dateFormat.format(new Date(state.deployedAt))} · {state.fileCount} 个文件
-          {size ? ` · ${size}` : ''}
-        </dd>
-        <dt className="text-ink-2">目录</dt>
-        <dd className="min-w-0 truncate text-ink-2" title={site.workspaceDir}>
-          {site.workspaceDir}
-        </dd>
-      </dl>
-      <div className="flex flex-wrap gap-2">
-        {previewOnly(site) && (
-          <Button onClick={() => void openPreview(site)} size="sm" variant="secondary">
-            打开预览链接
+          )}
+          {access && (
+            <>
+              <dt className="text-ink-2">谁能打开</dt>
+              <dd className="min-w-0 text-ink-2">{access.note}</dd>
+            </>
+          )}
+          {waiting.length ? (
+            <>
+              <dt className="text-ink-2">{site.customDomain ? '待生效的域名' : '自定义域名'}</dt>
+              <dd className="grid min-w-0 gap-0.5 text-ink-2">
+                {waiting.map((entry) => (
+                  <span className="min-w-0 truncate" key={entry.domain}>
+                    <span className="text-ink">{entry.domain}</span> ·{' '}
+                    {domainStateLabels[entry.state]}
+                    {site.customDomain || waiting.length > 1
+                      ? ''
+                      : entry.state === 'certificate'
+                        ? '，证书好了以后网址改用它'
+                        : '，生效后网址改用它'}
+                  </span>
+                ))}
+                {site.customDomain ? (
+                  <span>
+                    网址仍是 {site.customDomain}，{waiting.length > 1 ? '这些域名' : '这个域名'}
+                    生效后也能打开网站。
+                  </span>
+                ) : (
+                  waiting.length > 1 && <span>先生效的那个会成为网址。</span>
+                )}
+              </dd>
+            </>
+          ) : (
+            !site.customDomain && (
+              <>
+                <dt className="text-ink-2">自定义域名</dt>
+                <dd className="min-w-0 text-ink-2">未绑定</dd>
+              </>
+            )
+          )}
+          <dt className="text-ink-2">最近部署</dt>
+          <dd className="min-w-0 text-ink">
+            {dateFormat.format(new Date(state.deployedAt))} · {state.fileCount} 个文件
+            {size ? ` · ${size}` : ''}
+          </dd>
+          <dt className="text-ink-2">目录</dt>
+          <dd className="min-w-0 truncate text-ink-2" title={site.workspaceDir}>
+            {site.workspaceDir}
+          </dd>
+        </dl>
+        <div className="flex flex-wrap gap-2">
+          {previewOnly(site) && (
+            <Button onClick={() => void openPreview(site)} size="sm" variant="secondary">
+              打开预览链接
+            </Button>
+          )}
+          <Button onClick={() => void copyLink(site)} size="sm" variant="secondary">
+            {previewOnly(site) ? '复制预览链接' : '复制链接'}
           </Button>
-        )}
-        <Button onClick={() => void copyLink(site)} size="sm" variant="secondary">
-          {previewOnly(site) ? '复制预览链接' : '复制链接'}
-        </Button>
-        <Button onClick={onUpdate} size="sm" variant="secondary">
-          更新
-        </Button>
-        <Button onClick={onDomains} size="sm" variant="secondary">
-          自定义域名
-        </Button>
-        <Button onClick={onRemove} size="sm" variant="ghost">
-          删除
-        </Button>
+          <Button onClick={onUpdate} size="sm" variant="secondary">
+            更新
+          </Button>
+          <Button onClick={onDomains} size="sm" variant="secondary">
+            自定义域名
+          </Button>
+          <Button onClick={onRemove} size="sm" variant="ghost">
+            删除
+          </Button>
+        </div>
       </div>
     </Card>
+  );
+}
+
+function SiteThumbnail({ site }: { site: DeployedSite }) {
+  const thumbnail = useQuery({
+    queryKey: [
+      'deploy',
+      'thumbnail',
+      site.id,
+      site.lastState.deployedAt,
+      site.customDomain,
+      site.url,
+      site.lastState.access?.kind,
+    ],
+    queryFn: () => deployClient.thumbnail(site.id),
+    staleTime: (query) => (query.state.data ? Infinity : 60_000),
+  });
+  return (
+    <SitePreviewFrame>
+      {thumbnail.data ? (
+        <img alt="" className="size-full object-cover object-top" src={thumbnail.data} />
+      ) : (
+        <span className="grid flex-1 place-items-center text-ink-3">
+          <GlobeAltIcon className="size-6" />
+        </span>
+      )}
+    </SitePreviewFrame>
   );
 }
 

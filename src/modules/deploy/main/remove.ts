@@ -3,6 +3,7 @@ import { adapterFor } from './adapters';
 import { credentialFor } from './credentials';
 import { failureOutcome } from './errors';
 import { forgetSite, getSite } from './registry';
+import { forgetThumbnails } from './thumbnail-files';
 
 export async function removeSite(
   id: string,
@@ -11,6 +12,7 @@ export async function removeSite(
   const site: DeployedSite = getSite(id);
   if (options.localOnly) {
     forgetSite(site.id);
+    await forgetThumbnails(site.id);
     return {
       ok: true as const,
       id: site.id,
@@ -26,6 +28,7 @@ export async function removeSite(
       signal,
     );
     forgetSite(site.id);
+    await forgetThumbnails(site.id);
     return {
       ok: true as const,
       id: site.id,

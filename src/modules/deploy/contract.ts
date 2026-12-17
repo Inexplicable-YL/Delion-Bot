@@ -308,6 +308,7 @@ export const deployContract = defineContract(
     redeploy: { input: z.uuid(), output: siteSchema },
     copyLink: { input: z.uuid(), output: link },
     openPreview: { input: z.uuid(), output: link },
+    thumbnail: { input: z.uuid(), output: z.string().nullable() },
     domainOptions: { input: z.uuid(), output: domainOptions },
     checkDomain: {
       input: domainTarget.extend({ id: z.uuid() }),

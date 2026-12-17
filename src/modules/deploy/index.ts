@@ -40,6 +40,7 @@ import { visitorLink } from './main/links';
 import { permissionGaps } from './main/permissions';
 import { getSite, listSites } from './main/registry';
 import { removeSite } from './main/remove';
+import { siteThumbnail } from './main/thumbnails';
 import { openCertificateKeyPage, openTokenPage } from './main/token-pages';
 
 export type { DeployedSite };
@@ -90,6 +91,7 @@ export const deployModule = defineModule({
   },
   ipc: implement(deployContract, {
     sites: listSites,
+    thumbnail: (id) => siteThumbnail(getSite(id)),
     async remove({ id, localOnly }) {
       const result = await removeSite(id, { localOnly });
       if (!result.ok) throw described(new DeployError(result.error), getSite(id).provider);
