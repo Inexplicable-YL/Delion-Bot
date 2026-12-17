@@ -32,7 +32,8 @@ import { guardRunaway } from './runaway-guard';
 import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './collaboration-prompt';
 import type { ExecutionMode } from './sandbox/mode';
 import { MEMORY_EXTRACTION_PROMPT, memoryExtractionTool, extractedPreferences } from './memory';
-import { checkpoint, hasCompactionProgress, trimOlderResults } from './session/compaction';
+import { activityCheckpoint, includeCheckpointFiles } from './session/checkpoint';
+import { hasCompactionProgress, trimOlderResults } from './session/compaction';
 import { removeOrphanToolResults } from './session/repair';
 import { modelInputMessages, splitMeta } from './session/message-input';
 
@@ -520,15 +521,21 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
               !hasCompactionProgress(branchEntries, window, pi.estimateTokens)
             )
               return { cancel: true };
-            const progress = checkpoint([
+            const progress = activityCheckpoint([
               ...preparation.messagesToSummarize,
               ...preparation.turnPrefixMessages,
             ]);
+            const previous = branchEntries.findLast((entry) => entry.type === 'compaction');
+            includeCheckpointFiles(
+              preparation.fileOps,
+              progress.changes,
+              previous?.type === 'compaction' ? previous.details : undefined,
+            );
             preparation.messagesToSummarize = modelInputMessages(preparation.messagesToSummarize);
             preparation.turnPrefixMessages = modelInputMessages(preparation.turnPrefixMessages);
             const evidence =
-              progress &&
-              'Recent activity by turn (reference only, verify current state):\n' + progress;
+              progress.text &&
+              'Recent activity by turn (reference only, verify current state):\n' + progress.text;
             if (customInstructions?.trim() !== '--trim' && reason !== 'overflow') {
               pendingCheckpoint = evidence;
               const selection = input.compactionSelection?.();

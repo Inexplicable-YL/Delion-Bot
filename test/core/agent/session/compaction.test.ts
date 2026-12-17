@@ -1,6 +1,9 @@
+import {
+  activityCheckpoint,
+  includeCheckpointFiles,
+} from '../../../../src/core/agent/session/checkpoint';
 import { expect, it, beforeAll } from 'vitest';
 import {
-  checkpoint,
   compactionWindow,
   hasCompactionProgress,
   trimOlderResults,
@@ -56,8 +59,8 @@ it('keeps recent outputs intact and records nested artifacts and media without t
   expect(prepared.at(-1)).toEqual(output);
   expect(prepared[0]).not.toEqual(output);
   expect(output.content[0]?.text).toHaveLength(10000);
-  expect(checkpoint(messages)).toContain('report.md');
-  expect(checkpoint(messages)).toContain('image/png');
+  expect(activityCheckpoint(messages).text).toContain('report.md');
+  expect(activityCheckpoint(messages).text).toContain('image/png');
 });
 
 it('counts model-visible custom messages as progress after a compaction boundary', () => {
@@ -76,4 +79,49 @@ it('counts model-visible custom messages as progress after a compaction boundary
   expect(
     hasCompactionProgress(branch, 100_000, (message) => (message.role === 'custom' ? 9_000 : 0)),
   ).toBe(true);
+});
+
+it('tracks completed file calls by id including effects before a program failure', () => {
+  const messages = [
+    {
+      role: 'assistant',
+      content: [
+        { type: 'toolCall', id: 'denied', name: 'write', arguments: { path: 'denied.md' } },
+        { type: 'toolCall', id: 'open', name: 'read', arguments: { path: 'pending.txt' } },
+        { type: 'toolCall', id: 'done', name: 'edit', arguments: { path: 'done.ts' } },
+      ],
+    },
+    { role: 'toolResult', toolCallId: 'done', toolName: 'edit', isError: false, content: [] },
+    { role: 'toolResult', toolCallId: 'denied', toolName: 'write', isError: true, content: [] },
+    {
+      role: 'toolResult',
+      toolCallId: 'program',
+      toolName: 'run_code',
+      isError: true,
+      content: [],
+      nestedCalls: {
+        calls: [
+          { name: 'write', status: 'ok', arguments: { path: 'report.txt' } },
+          { name: 'read', status: 'ok', arguments: { path: 'report.txt' } },
+          { name: 'edit', status: 'error', arguments: { path: 'broken.ts' } },
+          { name: 'delete', status: 'ok', arguments: { path: 'obsolete.txt' } },
+        ],
+      },
+    },
+  ] as never;
+  const { changes, text } = activityCheckpoint(messages);
+  expect(text).toContain('failed write');
+  expect(text).not.toMatch(/pending.txt|broken.ts/);
+  const files = {
+    read: new Set(['pending.txt']),
+    written: new Set(['denied.md']),
+    edited: new Set<string>(),
+  };
+  includeCheckpointFiles(files, changes, {
+    readFiles: ['old.ts', 'obsolete.txt'],
+    modifiedFiles: ['prior.ts'],
+  });
+  expect([...files.read]).toEqual(['old.ts']);
+  expect([...files.edited]).toEqual(['prior.ts', 'done.ts']);
+  expect([...files.written]).toEqual(['report.txt']);
 });

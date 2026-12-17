@@ -1,14 +1,9 @@
 import { isAbsolute, posix, relative, sep } from 'node:path';
-import { z } from 'zod';
+import { fileLists } from './checkpoint';
 import { globalContextFiles } from '../../capabilities/context-files';
 import type { ScopedDirectory } from '../sandbox/mode';
 import { runVcsReads, vcsReadCommands } from '../sandbox/read-vcs';
 import { inspectCommandPath, scopedProjectInstructions } from '../sandbox/scoped-files';
-
-const fileLists = z.object({
-  modifiedFiles: z.array(z.string()),
-  readFiles: z.array(z.string()),
-});
 
 export async function recoverProjectContext(
   project: ScopedDirectory,
