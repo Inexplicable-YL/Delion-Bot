@@ -1,3 +1,5 @@
+import type { Skill, formatSkillsForPrompt } from '@earendil-works/pi-coding-agent';
+
 interface SkillDescription {
   name: string;
   description: string;
@@ -49,4 +51,30 @@ export function listSkillCatalog(
           ...(nextOffset < matches.length && { nextOffset }),
         },
   );
+}
+
+export function skillCatalogPrompt(skills: Skill[], format: typeof formatSkillsForPrompt) {
+  const visible = skills.filter((skill) => !skill.disableModelInvocation);
+  if (!visible.length) return '';
+  const budget = 16 * 1024;
+  const notice =
+    'More enabled skills are available. Use read_skill with a query to search all skill names and descriptions.';
+  if (visible.length <= 128) {
+    const complete = format(visible, 'indirect').trim();
+    if (Buffer.byteLength(complete) <= budget) return complete;
+  }
+  let low = 0;
+  let high = Math.min(visible.length - 1, 128);
+  let prompt = notice;
+  while (low < high) {
+    const count = Math.ceil((low + high) / 2);
+    const page = format(visible.slice(0, count), 'indirect').trim();
+    const candidate = page + '\n\n' + notice;
+    if (Buffer.byteLength(candidate) > budget) high = count - 1;
+    else {
+      prompt = candidate;
+      low = count;
+    }
+  }
+  return prompt;
 }

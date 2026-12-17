@@ -45,6 +45,7 @@ import {
   type CheckProjectInstructions,
 } from './sandbox/scoped-files';
 import { sandboxCommandTool } from './sandbox/local-command';
+import { skillCatalogPrompt } from './sandbox/skill-catalog';
 import { scopedProjectSkills, scopedSkillTool } from './sandbox/skill-tool';
 import { CommandOutput } from './sandbox/command-output';
 import {
@@ -176,7 +177,7 @@ export function agentEnvironment() {
             ),
           ]
         : [];
-      const skillPrompt = pi.formatSkillsForPrompt(advertisedSkills, 'indirect').trim();
+      const skillPrompt = skillCatalogPrompt(advertisedSkills, pi.formatSkillsForPrompt);
       const { fileKey } = scopedFileTools(meta, pi, mode, instructions?.check);
       const scripts = disabled.has('save_run_code_script')
         ? undefined
@@ -305,17 +306,15 @@ ${content}
                     .join('\n\n')
                 : '',
               current === 'full' && skillToolEnabled && mirroredSkills.size
-                ? pi
-                    .formatSkillsForPrompt(
-                      skillReferences(
-                        [...mirroredSkills.values()].map((skill) => ({
-                          ...skill,
-                          path: remotePath(skill.filePath),
-                        })),
-                      ),
-                      'indirect',
-                    )
-                    .trim()
+                ? skillCatalogPrompt(
+                    skillReferences(
+                      [...mirroredSkills.values()].map((skill) => ({
+                        ...skill,
+                        path: remotePath(skill.filePath),
+                      })),
+                    ),
+                    pi.formatSkillsForPrompt,
+                  )
                 : '',
               saved?.instruction
                 ? `## User instructions for this project\n${saved.instruction}`
