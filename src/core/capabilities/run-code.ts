@@ -315,7 +315,17 @@ export function createRunCodeTool(
                 ? `\nOmitted ${omitted} image(s) after the first ${imageLimit}. A run_code result can include up to ${imageLimit} images here.`
                 : `\nOmitted ${omitted} image(s) because the current request has no remaining image capacity.`,
           });
-        return { content, details: { previews, ...(errorCode && { errorCode }) }, isError };
+        const counts = { ok: 0, error: 0, unfinished: 0, queued: queue.length };
+        for (const call of calls) counts[call.status]++;
+        return {
+          content,
+          details: {
+            previews,
+            ...(errorCode && { errorCode }),
+            ...(isError && (calls.length || queue.length) ? { callCounts: counts } : {}),
+          },
+          isError,
+        };
       };
       const executeChild = async ({ requestId, name, args: json }: Request) => {
         const args = JSON.parse(json);
@@ -473,7 +483,7 @@ export function createRunCodeTool(
                 JSON.stringify({
                   code,
                   message:
-                    message.text +
+                    message.text.slice(0, 4096) +
                     ' Unsent and queued calls did not run. Check effects of started calls before retrying.',
                   unsent,
                   queued,
@@ -486,7 +496,11 @@ export function createRunCodeTool(
             const output = await programOutput(message.text);
             cancellation.throwIfAborted();
             if (message.saved) saved = message.saved;
-            return finish(output, message.isError);
+            return finish(
+              output,
+              message.isError,
+              message.isError ? 'PTC_PROGRAM_FAILED' : undefined,
+            );
           }
           for (const call of message.calls) {
             if (admitted >= maxCalls)
@@ -498,7 +512,7 @@ export function createRunCodeTool(
           }
           pump();
         }
-        return finish('QuickJS worker stopped unexpectedly.', true);
+        return finish('QuickJS worker stopped unexpectedly.', true, 'PTC_WORKER_EXIT');
       } catch (error) {
         if (timeoutOf(limit.signal, 'RUN_CODE_TIMEOUT'))
           return finish(timeoutResult().content[0]!.text, true, 'RUN_CODE_TIMEOUT');

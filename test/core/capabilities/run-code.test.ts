@@ -661,3 +661,25 @@ it('separates an interrupted read from a queued write on early return', async ()
   expect(pending?.aborted).toBe(true);
   expect(executeTool).toHaveBeenCalledTimes(2);
 });
+
+it('preserves a thrown error and pending effects after an earlier successful tool call', async () => {
+  executeTool
+    .mockReset()
+    .mockResolvedValueOnce({ toolCall: { id: 'done' }, isError: false, result: { content: [] } });
+  const failed = await run(`
+    await tools.write({path:'done',content:'saved'});
+    tools.write({path:'next',content:'pending'});
+    throw new Error('conversion failed');
+  `);
+  expect(failed.details).toMatchObject({
+    errorCode: 'PTC_UNAWAITED_CALLS',
+    callCounts: { ok: 1, error: 0, unfinished: 0, queued: 0 },
+  });
+  const [output] = failed.content;
+  if (output?.type !== 'text') throw new Error('Missing result');
+  expect(JSON.parse(output.text)).toMatchObject({
+    message: expect.stringContaining('conversion failed'),
+    unsent: [{ name: 'write', requestId: 2 }],
+  });
+  expect(executeTool).toHaveBeenCalledTimes(1);
+});
