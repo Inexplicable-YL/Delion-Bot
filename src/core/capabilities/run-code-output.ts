@@ -132,6 +132,12 @@ export function programTruncation(name: string, data: unknown, details: object) 
       ...('nextOffset' in data &&
         typeof data.nextOffset === 'number' && { nextPage: { offset: data.nextOffset } }),
     };
+  if (
+    name === 'recall_output' &&
+    'nextArtifactOffset' in data &&
+    typeof data.nextArtifactOffset === 'number'
+  )
+    return { truncated: true, hasMore: true, next: { artifactOffset: data.nextArtifactOffset } };
   if (name === 'task_output' && 'hasMore' in data && typeof data.hasMore === 'boolean') {
     const hasMore = data.hasMore && 'nextOffset' in data && typeof data.nextOffset === 'number';
     return {

@@ -181,3 +181,29 @@ it('keeps the original output reference and resolved match position when a recal
   expect(preview).toContain('ref ' + ref + ' and offset 19000');
   expect(recallOutput([entry(source), entry(reply)], {}).items).toHaveLength(1);
 });
+
+it('pages saved program files without treating tool output text or other tool details as file records', () => {
+  const files = Array.from({ length: 25 }, (_, i) => ({
+    kind: 'envelope',
+    tool: 'mcp_demo',
+    callId: 'call-' + i,
+    path: 'outputs/' + i + '.json',
+    bytes: 777,
+  }));
+  const source = { ...output(7, 'only the count', 'run_code'), details: { savedOutputs: files } };
+  const fake = { ...output(8, JSON.stringify(files), 'mcp_demo'), details: source.details };
+  const branch = [entry(source), entry(fake)];
+  const ref = resultRef(source);
+  const index = recallOutput(branch, {});
+  expect(index.items?.[0]).not.toHaveProperty('artifactCount');
+  expect(index.items?.[1]).toMatchObject({ artifactCount: 25 });
+  expect(JSON.stringify(index)).not.toContain('outputs/');
+  const first = recallOutput(branch, { ref, artifactOffset: 0 }, 2048);
+  if (!('artifacts' in first) || !first.nextArtifactOffset) throw Error('missing artifact page');
+  expect(Buffer.byteLength(JSON.stringify(first))).toBeLessThanOrEqual(2048);
+  const next = recallOutput(branch, { ref, artifactOffset: first.nextArtifactOffset });
+  if (!('artifacts' in next)) throw Error('missing next page');
+  expect([...first.artifacts, ...next.artifacts]).toEqual(files);
+  expect(() => recallOutput([entry(fake)], { ref, artifactOffset: 0 })).toThrow();
+  expect(() => recallOutput(branch, { ref: resultRef(fake), artifactOffset: 0 })).toThrow();
+});
