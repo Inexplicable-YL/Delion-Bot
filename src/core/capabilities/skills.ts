@@ -1,7 +1,10 @@
 import {
+  closeSync,
+  constants,
   existsSync,
-  lstatSync,
+  fstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
   rmSync,
   readFileSync,
@@ -80,33 +83,39 @@ function globalSkills(): (SkillView & { disableModelInvocation?: boolean })[] {
     if (!existsSync(directory)) continue;
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name, SKILL_ENTRY_FILE);
-      if (
-        !entry.isDirectory() ||
-        seen.has(entry.name) ||
-        !lstatSync(path, { throwIfNoEntry: false })?.isFile()
-      )
+      if (!entry.isDirectory() || seen.has(entry.name)) continue;
+      let descriptor: number;
+      try {
+        descriptor = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+      } catch {
         continue;
-      seen.add(entry.name);
-      const content = readFileSync(path, 'utf8').replace(/^\uFEFF/, '');
-      const description = /^description:\s*(.*)$/m.exec(content)?.[1]?.trim() ?? '';
-      const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(content)?.[1] ?? '';
-      const disableModelInvocation = /^disable-model-invocation:\s*true(?:\s*#.*)?\s*$/im.test(
-        frontmatter,
-      );
-      const origin: SkillOrigin =
-        directory === builtinSkillsDirectory() && builtin.has(entry.name) ? 'builtin' : 'user';
-      skills.push({
-        id: path,
-        name: entry.name,
-        description,
-        enabled:
-          !disabled.has(entry.name) &&
-          (entry.name !== reader?.skill || reader.dependency().status === 'ready'),
-        path,
-        origin,
-        dependency: entry.name === reader?.skill ? reader.dependency() : undefined,
-        ...(disableModelInvocation && { disableModelInvocation }),
-      });
+      }
+      try {
+        if (!fstatSync(descriptor).isFile()) continue;
+        const content = readFileSync(descriptor, 'utf8').replace(/^\uFEFF/, '');
+        seen.add(entry.name);
+        const description = /^description:\s*(.*)$/m.exec(content)?.[1]?.trim() ?? '';
+        const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(content)?.[1] ?? '';
+        const disableModelInvocation = /^disable-model-invocation:\s*true(?:\s*#.*)?\s*$/im.test(
+          frontmatter,
+        );
+        const origin: SkillOrigin =
+          directory === builtinSkillsDirectory() && builtin.has(entry.name) ? 'builtin' : 'user';
+        skills.push({
+          id: path,
+          name: entry.name,
+          description,
+          enabled:
+            !disabled.has(entry.name) &&
+            (entry.name !== reader?.skill || reader.dependency().status === 'ready'),
+          path,
+          origin,
+          dependency: entry.name === reader?.skill ? reader.dependency() : undefined,
+          ...(disableModelInvocation && { disableModelInvocation }),
+        });
+      } finally {
+        closeSync(descriptor);
+      }
     }
   }
   return skills;
