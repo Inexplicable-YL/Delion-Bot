@@ -8,13 +8,13 @@ const RUN_ON_UNITS = 3;
 const RUN_ON_DISTINCT = 8;
 
 const LETTER = /\p{L}/u;
-const DIGIT = /\p{Nd}/u;
-const WORD_CHAR = /[\p{L}\p{Nd}_]/u;
+const DIGIT = /\p{Decimal_Number}/u;
+const WORD_CHAR = /[\p{L}\p{Decimal_Number}_]/u;
 const SPACE = /\s/u;
-const LETTER_OR_DIGIT = /[\p{L}\p{Nd}]/u;
+const LETTER_OR_DIGIT = /[\p{L}\p{Decimal_Number}]/u;
 const VISIBLE = /\S/u;
 const UNIT_TAIL = /[.!?。！？,，;；:：…\s]+$/u;
-const TOKEN = /[\p{L}\p{Nd}_]+|\p{Extended_Pictographic}/gu;
+const TOKEN = /[\p{L}\p{Decimal_Number}_]+|\p{Extended_Pictographic}/gu;
 const PICTOGRAPH = /\p{Extended_Pictographic}/u;
 
 type UnitTrip = { kind: 'window'; units: number } | { kind: 'runOn'; characters: number };

@@ -64,9 +64,9 @@ export function serverRetryDelayMs(
 }
 
 const MESSAGE_RETRY_MINUTES =
-  /(?:please\s+)?(?:try\s+again|retry)\s+(?:in|after)\s+(\d+)\s*m(?:in(?:ute)?s?)?\s*(\d+(?:\.\d+)?)\s*s(?:ec(?:ond)?s?)?/i;
+  /(?:please\s+)?(?:try\s+again|retry)\s+(?:in|after)\s+(\d+)\s*m(?:in(?:ute)?s?)?\s*(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s)/i;
 const MESSAGE_RETRY_SINGLE =
-  /(?:please\s+)?(?:try\s+again|retry)\s+(?:in|after)\s+(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|sec(?:ond)?s?|m|min(?:ute)?s?)/i;
+  /(?:please\s+)?(?:try\s+again|retry)\s+(?:in|after)\s+(\d+(?:\.\d+)?)\s*(ms|milliseconds?|seconds?|secs?|s|m|min(?:ute)?s?)/i;
 const MESSAGE_RETRY_DELAY = /"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/i;
 
 function messageDelayMs(text: string): number | undefined {
