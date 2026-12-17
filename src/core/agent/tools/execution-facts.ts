@@ -30,10 +30,10 @@ export function toolFacts(name: string, details: unknown): ExecutionFacts | unde
     if (subagent) return { task: { ...subagent, kind: 'subagent' } };
     return;
   }
-  if (name !== 'command' && name !== 'task_output') return;
+  if (name !== 'command' && name !== 'task_output' && name !== 'task_list') return;
   const facts = executionFacts.safeParse(details).data;
   if (name === 'command' && facts?.command) return { command: facts.command };
-  if (name === 'task_output' && facts?.task) return { task: facts.task };
+  if ((name === 'task_output' || name === 'task_list') && facts?.task) return { task: facts.task };
 }
 
 export function programFacts(details: unknown) {

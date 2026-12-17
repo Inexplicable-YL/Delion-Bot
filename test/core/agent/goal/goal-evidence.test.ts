@@ -366,3 +366,25 @@ it('pages operation failures and task outcomes independently and invalidates cha
   const changed = [...branch, result('added', 'command', true)] as SessionEntry[];
   expect(() => goalEvidence(changed, goal, 'span', first.nextIssues)).toThrow();
 });
+
+it('tracks a targeted task lookup through a program without collecting the report', () => {
+  const run = result('p', 'run_code', false);
+  const task = { taskId: 'old-build', kind: 'bash', status: 'failed', exitCode: 4 };
+  const branch = [
+    marker,
+    {
+      ...run,
+      message: {
+        ...run.message,
+        details: { executionFacts: { lookup: { task } } },
+        nestedCalls: { calls: [{ id: 'lookup', name: 'task_list', status: 'ok' }] },
+      },
+    },
+  ] as SessionEntry[];
+  const audit = goalEvidence(branch, goal, 'span');
+  expect(audit).toMatchObject({
+    counts: { ok: 2, error: 0 },
+    observedTasks: { failedOrStopped: 1, recentIssues: [task] },
+    reviewRef: expect.any(String),
+  });
+});

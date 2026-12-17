@@ -168,7 +168,10 @@ function collectOperations(branch: readonly SessionEntry[], start: number, end: 
       const nested = message.toolName === 'run_code' ? programFacts(message.details) : undefined;
       for (const call of message.nestedCalls?.calls ?? []) {
         const observation = nested?.[call.id];
-        if ((call.name === 'task_output' || call.name === 'task') && observation?.task)
+        if (
+          (call.name === 'task_output' || call.name === 'task_list' || call.name === 'task') &&
+          observation?.task
+        )
           observeTask(observation.task);
         const path = call.arguments?.path;
         operations.push({

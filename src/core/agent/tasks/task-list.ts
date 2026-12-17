@@ -146,9 +146,21 @@ export function taskList(
             };
       const truncated =
         more || page.some((task) => task.output_truncated || 'previewTruncated' in task);
+      const task =
+        taskId && last
+          ? {
+              taskId,
+              kind: last.kind,
+              status: last.state,
+              ...(last.exitCode != null && { exitCode: last.exitCode }),
+            }
+          : undefined;
       return {
         content: [{ type: 'text', text: JSON.stringify(result) }],
-        details: truncated ? { truncated } : undefined,
+        details:
+          truncated || task
+            ? { ...(truncated && { truncated }), ...(task && { task }) }
+            : undefined,
       };
     },
   };

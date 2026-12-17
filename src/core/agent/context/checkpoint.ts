@@ -21,7 +21,7 @@ function executionSummary(name: string, facts: ExecutionFacts | undefined) {
       .filter(Boolean)
       .join(' ');
   }
-  if ((name === 'task' || name === 'task_output') && facts?.task) {
+  if ((name === 'task' || name === 'task_output' || name === 'task_list') && facts?.task) {
     const { taskId, status, kind, exitCode } = facts.task;
     return [
       kind,

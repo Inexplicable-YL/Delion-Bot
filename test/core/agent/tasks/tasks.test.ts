@@ -395,6 +395,24 @@ it('filters and pages historical tasks deterministically without collecting thei
   owner.listTaskRecords = () => saved;
   owner.recordState = vi.fn();
   const list = taskControls(owner).find((tool) => tool.name === 'task_list')!;
+  const lookup = await list.execute(
+    'lookup',
+    { taskId: 'ignored' },
+    undefined,
+    undefined,
+    undefined as never,
+  );
+  expect(lookup.details).toMatchObject({
+    task: { taskId: 'ignored', status: 'failed', kind: 'subagent' },
+  });
+  const browse = await list.execute(
+    'browse',
+    { state: 'failed' },
+    undefined,
+    undefined,
+    undefined as never,
+  );
+  expect(browse.details).toBeUndefined();
   const page = async (offset: number, filters: object = {}) =>
     JSON.parse(
       textOf(
