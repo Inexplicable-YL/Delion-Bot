@@ -1180,6 +1180,9 @@ async function runTurn(
         entry.session.sessionManager.appendCustomEntry(TURN_FAILURE, {
           turnId,
           reason: stopNotice,
+          ...(run.lastAssistant?.role === 'assistant' && {
+            at: run.lastAssistant.timestamp + (run.lastAssistant.durationMs ?? 0),
+          }),
         });
       if (autoCompaction !== undefined && status === 'completed' && !run.cancelled)
         await compactAboveSessionThreshold(entry, window);

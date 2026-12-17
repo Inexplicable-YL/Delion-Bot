@@ -62,7 +62,7 @@ it('失控保护停下的轮次在回复末尾显示原因，已有中断说明�
   manager.appendCustomEntry(TURN_FAILURE, { turnId: 'error', reason: '重复说明' });
   manager.appendCustomEntry(TURN_FAILURE, { turnId: 7 });
   const failures = turnFailures(manager);
-  expect([...failures.keys()]).toEqual(['loop', 'error']);
+  expect(failures.map(({ turnId }) => turnId)).toEqual(['loop', 'error']);
   type Assistant = Extract<AgentMessage, { role: 'assistant' }>;
   const assistant = (
     fields: Pick<Assistant, 'content' | 'stopReason' | 'timestamp'> & Partial<Assistant>,
@@ -115,6 +115,71 @@ it('失控保护停下的轮次在回复末尾显示原因，已有中断说明�
   expect(loop).toMatchObject({ turnId: 'loop', interrupted: true });
   expect(loop!.parts!.at(-1)).toEqual({ type: 'text', text: '本次执行中断：ls 连续 5 次' });
   expect(error!.parts).toEqual([{ type: 'text', text: '本次执行中断：服务不可用' }]);
+});
+
+it('a timestamped turn failure only marks the reply it described', async () => {
+  await preloadPi();
+  const manager = requirePiSync().SessionManager.inMemory();
+  manager.appendCustomEntry(TURN_FAILURE, {
+    turnId: 'retry',
+    reason: '模型连续两次返回空回复',
+    at: 220,
+  });
+  const usage = {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 0,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+  };
+  const messages: AgentMessage[] = [
+    {
+      role: 'user',
+      content: `${encodeMeta({ turnId: 'retry', body: '先问' })}先问`,
+      timestamp: 10,
+    },
+    {
+      role: 'assistant',
+      content: [],
+      api: 'openai-completions',
+      provider: 'delion',
+      model: 'm',
+      stopReason: 'stop',
+      usage,
+      timestamp: 20,
+      durationMs: 200,
+    },
+    {
+      role: 'user',
+      content: `${encodeMeta({ turnId: 'retry', body: '再问' })}再问`,
+      timestamp: 300,
+    },
+    {
+      role: 'assistant',
+      content: [{ type: 'text', text: '成功回复' }],
+      api: 'openai-completions',
+      provider: 'delion',
+      model: 'm',
+      stopReason: 'stop',
+      usage,
+      timestamp: 310,
+      durationMs: 10,
+    },
+  ];
+
+  const replies = projectMessages(
+    messages,
+    undefined,
+    false,
+    undefined,
+    undefined,
+    turnFailures(manager),
+  ).filter((message) => message.role === 'assistant');
+
+  expect(replies[0]).toMatchObject({ turnId: 'retry', interrupted: true });
+  expect(replies[1]).toMatchObject({ turnId: 'retry', content: '成功回复' });
+  expect(replies[1]).not.toHaveProperty('interrupted');
 });
 
 it('重新打开压缩会话时，分隔线在当时最后一条消息之后，模型仍只保留选中的上下文', async () => {

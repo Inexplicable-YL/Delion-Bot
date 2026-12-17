@@ -74,14 +74,20 @@ export function thinkingTimes(
   return times;
 }
 
-const storedFailure = z.object({ turnId: z.string(), reason: z.string() });
+const storedFailure = z.object({
+  turnId: z.string(),
+  reason: z.string(),
+  at: z.number().optional(),
+});
 
-export function turnFailures(manager: Pick<SessionManager, 'getBranch'>): Map<string, string> {
-  const failures = new Map<string, string>();
+export type TurnFailure = z.infer<typeof storedFailure>;
+
+export function turnFailures(manager: Pick<SessionManager, 'getBranch'>): TurnFailure[] {
+  const failures: TurnFailure[] = [];
   for (const entry of manager.getBranch()) {
     if (entry.type !== 'custom' || entry.customType !== TURN_FAILURE) continue;
     const stored = storedFailure.safeParse(entry.data);
-    if (stored.success) failures.set(stored.data.turnId, stored.data.reason);
+    if (stored.success) failures.push(stored.data);
   }
   return failures;
 }
@@ -139,7 +145,7 @@ export function projectMessages(
   running = false,
   entryIds?: (string | undefined)[],
   thinking?: ReadonlyMap<string, ThinkingTime>,
-  failures?: ReadonlyMap<string, string>,
+  failures?: readonly TurnFailure[],
 ): ChatMessage[] {
   const out: ChatMessage[] = [];
   let reply: ChatMessage | null = null;
@@ -259,11 +265,12 @@ export function projectMessages(
       reply = null;
     }
   }
-  for (const [turnId, reason] of failures ?? []) {
+  for (const { turnId, reason, at } of failures ?? []) {
     const reply = out.findLast(
       (message) =>
         message.role === 'assistant' &&
         message.turnId === turnId &&
+        (at === undefined || message.finishedAt === at) &&
         !message.task &&
         !message.extension &&
         !message.compacted,
@@ -292,7 +299,7 @@ export function projectLiveMessages(
   messages: AgentMessage[],
   pending: Map<string, AgentToolResult> | undefined,
   thinking: ReadonlyMap<string, ThinkingTime>,
-  failures?: ReadonlyMap<string, string>,
+  failures?: readonly TurnFailure[],
 ): ChatMessage[] {
   const boundary = Math.max(
     messages.findLastIndex(({ role }) => role === 'user'),

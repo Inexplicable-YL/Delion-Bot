@@ -33,7 +33,10 @@ export interface Live {
 export interface Run extends ReplyStream {
   id: string;
   readOnly?: boolean;
-  history?: { thinking: Map<string, ThinkingTime>; failures: Map<string, string> };
+  history?: {
+    thinking: Map<string, ThinkingTime>;
+    failures: { turnId: string; reason: string; at?: number }[];
+  };
   usage?: { last: AgentMessage | undefined; value: ContextUsageView | null };
   goalAtRequest?: SessionGoal;
   completedGoal?: string;
