@@ -104,7 +104,7 @@ Agent 通过 `delion` 工具调用领域能力。传入 `command: "help"` 可查
 - **登记表**：`deployed_sites` 由模块自己的 `data/schema.ts` 建在 `delion.db`（ADR [0006](adr/0006-data-ownership.md)），只在平台返回成功后写入。资料的「网站」子项与「网站」页只读这张表，不按扩展名收集本地 HTML。
 - **凭据**：`site-deploy` 命名空间按平台保存 JSON，`site-deploy-default` 保存默认平台，都经 `safeStorage`。保存前用只读接口校验，失败不保存。Token 只在主进程的请求头里出现，不进模型上下文、会话记录和日志；工具结果只回平台名、网址和错误原文。
 - **错误**：平台错误原文透出，附 `retryable`。网络错误码、超时、Electron `net::ERR_*`（证书类除外）与 408、429、5xx 可重试。
-- **外部事实与验收**：四个平台的接口、限额与来源记在 [部署说明](deploy.md)。真机发布、更新、删除与中国大陆可达性**未验收**，单测只用离线夹具。
+- **外部事实与验收**：四个平台的接口、限额与来源记在 [部署说明](deploy.md)。Cloudflare、Netlify、Vercel 与 EdgeOne 中国站的真机发布、更新、删除和自定义域名绑定已验收，EdgeOne 中国站的自动申请证书也已验收，EdgeOne 国际站与中国大陆可达性**未验收**（见[验收记录](deploy.md#验收记录)），单测只用离线夹具。
 
 ### 2.4 GUI
 
