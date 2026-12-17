@@ -37,6 +37,23 @@ export function imageMimeOf(name: string): string | undefined {
   return imageMime[extensionOf(name)];
 }
 
+function ascii(bytes: Uint8Array, offset: number, text: string) {
+  if (bytes.length < offset + text.length) return false;
+  for (let index = 0; index < text.length; index++)
+    if (bytes[offset + index] !== text.charCodeAt(index)) return false;
+  return true;
+}
+
+export function imageMimeOfBytes(bytes: Uint8Array): string | undefined {
+  if (bytes.length >= 8 && bytes[0] === 0x89 && ascii(bytes, 1, 'PNG\r\n\x1a\n'))
+    return 'image/png';
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
+    return 'image/jpeg';
+  if (ascii(bytes, 0, 'GIF87a') || ascii(bytes, 0, 'GIF89a')) return 'image/gif';
+  if (ascii(bytes, 0, 'RIFF') && ascii(bytes, 8, 'WEBP')) return 'image/webp';
+  return undefined;
+}
+
 export type OfficeZipKind = 'docx' | 'pptx' | 'xlsx';
 
 export const officeZipMime: Record<OfficeZipKind, string> = {

@@ -1127,6 +1127,36 @@ describe('受限普通对话', () => {
     expect(second.next).toBeUndefined();
   });
 
+  it.skipIf(!canUseSandbox)(
+    'read recognizes supported images by signature and rejects other binary files',
+    async () => {
+      database();
+      const id = insertSession(null);
+      writePermissionMode(id, 'auto-approval');
+      const dir = sharedPath(id);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, 'shot.bin'),
+        Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQi1oAAAGyARnBUHQ0AAAAAElFTkSuQmCC',
+          'base64',
+        ),
+      );
+      writeFileSync(join(dir, 'blob.dat'), Uint8Array.of(0, 1, 2, 255, 254));
+      const { tools } = scopedFileTools(row(id), await loadPi(), 'auto-approval');
+      const read = (name: string) =>
+        tools
+          .find((tool) => tool.name === 'read')!
+          .execute('call', { path: join(dir, name) }, undefined, undefined, {} as never);
+      expect(await read('shot.bin')).toMatchObject({
+        content: expect.arrayContaining([
+          expect.objectContaining({ type: 'image', mimeType: 'image/png' }),
+        ]),
+      });
+      expect(await read('blob.dat')).toMatchObject({ isError: true });
+    },
+  );
+
   it.skipIf(!canUseSandbox).each(['plan', 'full'] as const)(
     'SSH 会话的本机输出仍通过本机文件工具读取：%s',
     async (mode) => {
