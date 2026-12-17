@@ -708,11 +708,10 @@ function pagedReadTool(
       if (cancellation.aborted) return textResult('The operation was cancelled.', true);
       const extensionMime = imageMimeOf(params.path);
       let image = Boolean(extensionMime && extensionMime !== 'image/svg+xml');
-      const range = !image
-        ? params.byteOffset == null
+      const range =
+        params.byteOffset == null
           ? { lineOffset: params.offset ?? 1, lineLimit: params.limit ?? pi.DEFAULT_MAX_LINES }
-          : { byteOffset: params.byteOffset }
-        : undefined;
+          : { byteOffset: params.byteOffset };
       const readText = () =>
         readFile(
           params.path,
