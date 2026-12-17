@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { createContext, use, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { cn } from '../../../../ui/cn';
 import { useReplyImageContext } from './ReplyImageContext';
@@ -14,6 +14,7 @@ import {
 } from './reply-images';
 
 const tileClass = 'relative shrink-0 cursor-zoom-in overflow-hidden rounded-control bg-inset';
+export const FileLinkContext = createContext(false);
 
 function FailedImage({ className, style }: { className?: string; style?: object }) {
   return (
@@ -29,15 +30,18 @@ function FailedImage({ className, style }: { className?: string; style?: object 
   );
 }
 
-function SingleImage({ image, onOpen }: { image: ReplyImagePreview; onOpen: () => void }) {
+function SingleImage({ image, onOpen }: { image: ReplyImagePreview; onOpen?: () => void }) {
   const [failed, setFailed] = useState(false);
+  const Wrapper = onOpen ? 'button' : 'span';
   return (
-    <button
-      aria-label={`放大查看 ${image.alt || '图片'}`}
-      className="my-1 mr-2 inline-block max-w-full cursor-zoom-in align-top"
-      onClick={onOpen}
+    <Wrapper
+      className={cn('my-1 mr-2 inline-block max-w-full align-top', onOpen && 'cursor-zoom-in')}
       title={image.alt || undefined}
-      type="button"
+      {...(onOpen && {
+        'aria-label': `放大查看 ${image.alt || '图片'}`,
+        onClick: onOpen,
+        type: 'button' as const,
+      })}
     >
       {failed ? (
         <FailedImage className="size-40 max-w-full rounded-control" />
@@ -53,7 +57,7 @@ function SingleImage({ image, onOpen }: { image: ReplyImagePreview; onOpen: () =
           src={image.preview?.url ?? image.src}
         />
       )}
-    </button>
+    </Wrapper>
   );
 }
 
@@ -148,6 +152,8 @@ export function ReplyImages({ images }: { images: ReplyImageItem[] }) {
     preview:
       window.delionBot && previews[index]!.isPending ? undefined : (previews[index]!.data ?? null),
   }));
+  if (use(FileLinkContext))
+    return items.map((image, index) => <SingleImage key={index} image={image} />);
   return (
     <>
       {items.length === 1 ? (

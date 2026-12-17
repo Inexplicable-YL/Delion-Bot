@@ -113,8 +113,8 @@ ${ACCURACY_RULES}
 
 ## Reply language and format
 ${REPLY_RULES}
-- Display images with Markdown syntax: \`![description](path)\`. Use the verified absolute file path.
-- Refer to existing files with Markdown links: \`[filename](path)\`.`;
+- Use verified absolute paths for local files and images. Always enclose the path in angle brackets so spaces work: \`[filename](<path>)\` and \`![description](<path>)\`.
+- To show images together, put one image per line with no blank lines between them. A blank line starts a new group, so a blank line between every image displays each one separately. For many images, prefer a blank line after every 8 images.`;
 
 const CHAT_HISTORY_PROMPT = `## Local file history
 Delion automatically records changes to tracked chat files, like VS Code Local History. The user can compare and restore versions of shared files from the file timeline. Nearby edits may be grouped. Files over 5 MiB have metadata only.

@@ -113,12 +113,18 @@ it.each(['\\*x ', '😀 ', '&amp; ', '**重点** '])(
 const localSrc = (path: string) =>
   `delion-resource://reply-image/${sessionId}?path=${encodeURIComponent(path)}`;
 
-async function renderReply(markdown: string) {
+async function renderReply(
+  markdown: string,
+  onOpen?: (path: string) => void,
+  mode: 'streaming' | 'static' = 'static',
+) {
   await act(async () => {
     root.render(
       <QueryClientProvider client={new QueryClient()}>
         <ReplyImageContext.Provider value={{ sessionId, cwd: '/project' }}>
-          <ChatMarkdown replyImages>{markdown}</ChatMarkdown>
+          <ChatMarkdown replyImages references={onOpen && { onOpen }} mode={mode}>
+            {markdown}
+          </ChatMarkdown>
         </ReplyImageContext.Provider>
       </QueryClientProvider>,
     );
@@ -186,11 +192,12 @@ it('keeps the thumbnail visible until the original image has decoded', async () 
   expect(full.hasAttribute('aria-hidden')).toBe(false);
 });
 
-it('相邻行的多张图片合成一组', async () => {
-  const sources = await renderReply('说明\n\n![一](a.png)\n![二](b.png)\n![三](c.png)');
+it('相邻行的图片合成一组，空行后的图片单独显示', async () => {
+  const sources = await renderReply('![一](<a.png>)\n![二](<b.png>)\n\n![三](<c.png>)');
 
   expect(sources).toEqual([localSrc('a.png'), localSrc('b.png'), localSrc('c.png')]);
-  expect(host.querySelectorAll('p > span > button')).toHaveLength(3);
+  expect(host.querySelectorAll('p > span > button')).toHaveLength(2);
+  expect(host.querySelector('p > button > img')?.getAttribute('src')).toBe(localSrc('c.png'));
 });
 
 it('含空格的 Windows 图片路径也按图片显示，代码里的不处理', async () => {
@@ -200,6 +207,35 @@ it('含空格的 Windows 图片路径也按图片显示，代码里的不处理'
   expect(sources).toEqual([localSrc(path)]);
   expect(host.textContent).toContain('![代码](a b.png)');
 });
+
+it.each(['streaming', 'static'] as const)(
+  '含空格的本地文件路径可用于图片链接和文件列表 (%s)',
+  async (mode) => {
+    const onOpen = vi.fn();
+    const base = 'C:/Users/me/Documents/Delion Bot';
+    const image = `${base}/chat-sessions/shots/02-hub.png`;
+    const dir = `${base}/chat-share/silent-tape`;
+    const page = `${dir}/index.html`;
+    const style = `${dir}/style.css`;
+    const sources = await renderReply(
+      `[![静默磁带](${image})](${page})\n\n- [style.css](${style})\n\n\`[示例](${page})\``,
+      onOpen,
+      mode,
+    );
+
+    expect(sources).toEqual([localSrc(image)]);
+    const imageLink = host.querySelector('img')!.closest('button');
+    expect(imageLink?.title).toBe(page);
+    const fileLink = host.querySelector<HTMLElement>('li [role=button]');
+    expect(host.querySelector('code')?.textContent).toBe(`[示例](${page})`);
+    await act(async () => {
+      host.querySelector('img')!.click();
+      fileLink!.click();
+    });
+    expect(onOpen.mock.calls).toEqual([[page], [style]]);
+    expect(document.querySelector('[role=dialog]')).toBeNull();
+  },
+);
 
 it('用户消息里的 @ 文件引用渲染为可点击的链接并打开源文件', async () => {
   const onOpen = vi.fn();
