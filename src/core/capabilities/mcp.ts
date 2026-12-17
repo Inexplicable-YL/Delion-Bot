@@ -216,7 +216,7 @@ async function syncFromConfigs(): Promise<Set<string>> {
     ) {
       if (entry.oauth?.serverUrl !== config.url) entry.oauth = mcpOAuth(config.id, config.url);
     } else {
-      entry.oauth?.dispose();
+      void entry.oauth?.dispose();
       delete entry.oauth;
     }
   }
@@ -239,9 +239,9 @@ async function closeConnection(entry: ManagedServer): Promise<void> {
   if (client) await client.close().catch(() => {});
 }
 
-function discardServer(entry: ManagedServer) {
-  entry.oauth?.dispose();
+async function discardServer(entry: ManagedServer) {
   servers.delete(entry.config.id);
+  await entry.oauth?.dispose();
   return closeConnection(entry);
 }
 
@@ -388,25 +388,19 @@ export async function mcpToolDefinitions(managedOnly = false): Promise<DynamicTo
   try {
     managedIds = await syncFromConfigs();
     await Promise.all(
-      [...managedIds]
-        .map(findServer)
-        .filter(
-          (entry) =>
-            entry.status !== 'connected' && (!managedOnly || entry.config.transport === 'http'),
+      [...servers.values()]
+        .filter((entry) =>
+          managedIds.has(entry.config.id)
+            ? entry.status !== 'connected' && (!managedOnly || entry.config.transport === 'http')
+            : !managedOnly &&
+              entry.config.enabled &&
+              (entry.connecting || entry.status === 'disconnected'),
         )
         .map((entry) => connectServer(entry)),
     );
   } catch {
     return [];
   }
-  for (const entry of servers.values())
-    if (
-      !managedOnly &&
-      entry.config.enabled &&
-      entry.status === 'disconnected' &&
-      !entry.connecting
-    )
-      void connectServer(entry).catch(() => {});
   const definitions: DynamicToolDefinition[] = [];
   for (const entry of servers.values()) {
     if (!entry.config.enabled || entry.status !== 'connected') continue;
@@ -454,7 +448,7 @@ function toolResultPayload(sdk: McpSdk, result: CallToolResult) {
   return {
     text,
     ...(images.length ? { images } : {}),
-    ...(result.structuredContent ? { structured: result.structuredContent } : {}),
+    ...(result.structuredContent !== undefined && { structured: result.structuredContent }),
   };
 }
 
@@ -471,7 +465,11 @@ export async function executeMcpTool(
       source: { name: string; domain?: string };
       links: { title: string; url: string }[];
     }
-  | { ok: false; error: { code: string; message: string } }
+  | {
+      ok: false;
+      error: { code: string; message: string };
+      result?: ReturnType<typeof toolResultPayload>;
+    }
 > {
   let managedIds: Set<string>;
   try {
@@ -523,13 +521,7 @@ export async function executeMcpTool(
         message: `MCP server ${entry.config.name} does not provide the tool ${name}`,
       },
     };
-  if (
-    expectedReadOnlyTool &&
-    (tool !== expectedReadOnlyTool ||
-      !ownerId ||
-      !managedIds.has(ownerId) ||
-      !declaredReadOnly(tool))
-  )
+  if (expectedReadOnlyTool && (!ownerId || !managedIds.has(ownerId) || !declaredReadOnly(tool)))
     return {
       ok: false,
       error: { code: 'NOT_CONFIGURED', message: 'The connector tool changed; start a new call' },
@@ -556,6 +548,7 @@ export async function executeMcpTool(
           code: 'UPSTREAM_ERROR',
           message: payload.text || `MCP tool ${name} failed`,
         },
+        result: payload,
       };
     }
     const { config } = entry;
@@ -620,15 +613,15 @@ export async function updateMcpServer(id: string, patch: McpServerPatch): Promis
   const existing = servers.get(id);
   const closing =
     existing && (configChanged || !next.enabled) ? discardServer(existing) : undefined;
-  if (
+  const oauthChanged =
     previous.transport === 'http' &&
     next.transport === 'http' &&
-    (previous.url !== next.url || JSON.stringify(previous.headers) !== JSON.stringify(next.headers))
-  )
-    hostPorts().secrets.remove('mcp-oauth-' + id);
+    (previous.url !== next.url ||
+      JSON.stringify(previous.headers) !== JSON.stringify(next.headers));
   configs[index] = next;
   saveMcpServers(configs);
   await closing;
+  if (oauthChanged) hostPorts().secrets.remove('mcp-oauth-' + id);
   await syncFromConfigs();
   const entry = findServer(id);
   if (entry.config.enabled && (configChanged || patch.enabled === true)) await connectServer(entry);
@@ -640,9 +633,9 @@ export async function removeMcpServer(id: string): Promise<McpServerView[]> {
   if (!configs.some((config) => config.id === id)) throw new Error('MCP 服务器不存在');
   const entry = servers.get(id);
   const closing = entry && discardServer(entry);
-  hostPorts().secrets.remove('mcp-oauth-' + id);
   saveMcpServers(configs.filter((config) => config.id !== id));
   await closing;
+  hostPorts().secrets.remove('mcp-oauth-' + id);
   return listMcpServers();
 }
 

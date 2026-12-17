@@ -106,20 +106,23 @@ export function followServerRetryDelay(
     applied = { delayMs, baseDelayMs, maxAgentDelayMs };
     settings.applyOverrides({ retry: { baseDelayMs: delayMs, maxAgentDelayMs: delayMs } });
   };
-  api.on('after_provider_response', ({ status, headers }) => {
-    const current = settings.getRetrySettings();
+  const restore = () => {
     const previous = applied;
-    if (previous) {
-      const restore = (key: keyof RetryDelays) =>
-        current[key] === previous.delayMs ? previous[key] : current[key];
-      settings.applyOverrides({
-        retry: { baseDelayMs: restore('baseDelayMs'), maxAgentDelayMs: restore('maxAgentDelayMs') },
-      });
-      applied = undefined;
-    }
+    if (!previous) return;
+    const current = settings.getRetrySettings();
+    const value = (key: keyof RetryDelays) =>
+      current[key] === previous.delayMs ? previous[key] : current[key];
+    settings.applyOverrides({
+      retry: { baseDelayMs: value('baseDelayMs'), maxAgentDelayMs: value('maxAgentDelayMs') },
+    });
+    applied = undefined;
+  };
+  api.on('after_provider_response', ({ status, headers }) => {
+    restore();
     const delayMs = serverRetryDelayMs(status, headers, maxDelayMs());
     if (delayMs !== undefined) apply(delayMs);
   });
+  api.on('agent_settled', restore);
   api.on('message_end', ({ message }) => {
     if (applied || message.role !== 'assistant' || message.stopReason !== 'error') return;
     const delayMs = message.errorMessage

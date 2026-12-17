@@ -41,6 +41,7 @@ import {
 } from '../../../src/core/agent/session/store';
 import {
   cleanupRecoveredRemoteTasks,
+  markTaskNoticeDelivered,
   pruneTaskHistory,
   pendingTaskNotices,
   readStoredTask,
@@ -808,4 +809,36 @@ it('过期任务记录与日志会被清理，删除会话会删除任务日志'
   expect(existsSync(freshLog)).toBe(true);
   await deleteSession(parent);
   expect(existsSync(freshLog)).toBe(false);
+});
+
+it('only acknowledges the persisted notice whose noticeId matches', async () => {
+  const parent = (await newSession(null)).sessionId!;
+  const taskId = randomUUID();
+  const details = (noticeId: string) => ({
+    taskId,
+    kind: 'bash' as const,
+    label: 'task',
+    status: 'completed' as const,
+    durationMs: 10,
+    noticeId,
+  });
+  recordTaskCompletion(parent, {
+    id: taskId,
+    kind: 'bash',
+    label: 'task',
+    status: 'completed',
+    startedAt: 1,
+    finishedAt: 2,
+    exitCode: 0,
+    notified: false,
+    collected: false,
+    notice: { text: 'new completion', details: details('new-notice') },
+  });
+
+  markTaskNoticeDelivered(parent, details('old-notice'));
+  expect(pendingTaskNotices(parent)).toHaveLength(1);
+
+  markTaskNoticeDelivered(parent, details('new-notice'));
+  expect(pendingTaskNotices(parent)).toEqual([]);
+  expect(readStoredTask(parent, taskId)?.notified).toBe(true);
 });

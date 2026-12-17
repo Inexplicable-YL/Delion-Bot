@@ -5,6 +5,7 @@ import type { Skill, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { hostPorts, requestApproval } from '../ports';
 import { syncRemoteContext, type RemoteContext } from '../remote/context';
 import { availableCommands, executeDomainCommand } from '../capabilities/command-dispatch';
+import { ToolError } from '../capabilities/domain-tools';
 import { ASK_USER_PROMPT } from '../capabilities/ask-user';
 import { commandPrompt, type Command } from '../capabilities/commands';
 import { CONTEXT_FILE_NAMES, globalContextFiles } from '../capabilities/context-files';
@@ -58,6 +59,7 @@ import type { TaskParent } from './tasks';
 import { recoverProjectContext } from './session/recovery';
 import type { TimedToolDefinition } from './tool-timeout';
 import { WEB_TIMEOUT_MS } from '../capabilities/web-timeout';
+import { hasDeadline } from './timeout';
 
 const ROLE = `## Role
 You are the agent in Delion Bot, a local-first personal agent workbench. Delion is the product; these instructions are authoritative for this session.
@@ -165,7 +167,10 @@ export function agentEnvironment() {
         ? [
             ...(skills?.values() ?? []),
             ...skillReferences(
-              listGlobalSkills().filter(({ enabled, name }) => enabled && !skills?.has(name)),
+              listGlobalSkills().filter(
+                ({ enabled, name, disableModelInvocation }) =>
+                  enabled && !disableModelInvocation && !skills?.has(name),
+              ),
             ),
           ]
         : [];
@@ -389,14 +394,23 @@ function domainTool(session: string, mode: ExecutionMode): ToolDefinition {
       required: ['command'],
     } as unknown as ToolDefinition['parameters'],
     async execute(_id, { command, input = {} }: { command: string; input?: object }) {
-      const capture = new CommandOutput(session);
-      capture.append(
-        Buffer.from(JSON.stringify(await executeDomainCommand(command, input, allowed, session))),
-      );
-      const { output, ...metadata } = await capture.result();
-      return metadata.full_output_path || metadata.output_truncated
-        ? text({ output, ...metadata })
-        : { content: [{ type: 'text', text: output }], details: undefined };
+      try {
+        const capture = new CommandOutput(session);
+        capture.append(
+          Buffer.from(JSON.stringify(await executeDomainCommand(command, input, allowed, session))),
+        );
+        const { output, ...metadata } = await capture.result();
+        return metadata.full_output_path || metadata.output_truncated
+          ? text({ output, ...metadata })
+          : { content: [{ type: 'text', text: output }], details: undefined };
+      } catch (error) {
+        if (!(error instanceof ToolError)) throw error;
+        return {
+          content: [{ type: 'text' as const, text: error.message }],
+          details: { errorCode: error.code },
+          isError: true,
+        };
+      }
     },
   };
   const approved = approveTool(tool, session, '运行 Delion 操作', undefined, (input) => {
@@ -511,6 +525,13 @@ function webFetchTool(mode: ExecutionMode, session: string): TimedToolDefinition
   };
 }
 
+function mcpImageBlocks(images: readonly { dataUrl: string }[] = []) {
+  return images.flatMap(({ dataUrl }) => {
+    const match = /^data:([^;]+);base64,(.*)$/s.exec(dataUrl);
+    return match ? [{ type: 'image' as const, mimeType: match[1]!, data: match[2]! }] : [];
+  });
+}
+
 async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefinition[]> {
   const unverifiedGate = permissionGates.connector(mode, false);
   const managedOnly = unverifiedGate === 'deny';
@@ -529,28 +550,37 @@ async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefin
         const result = verifiedRead
           ? await execute(params, signal, true)
           : await execute(params, signal);
-        if (!result.ok)
+        if (!result.ok) {
+          const payload = result.result;
+          const body = [
+            result.error.message,
+            payload?.structured !== undefined ? JSON.stringify(payload.structured) : '',
+          ]
+            .filter(Boolean)
+            .join('\n');
           return {
-            content: [{ type: 'text', text: result.error.message }],
+            content: [{ type: 'text' as const, text: body }, ...mcpImageBlocks(payload?.images)],
             details: { errorCode: result.error.code },
+            ...(payload?.structured !== undefined && {
+              structuredContent: payload.structured as JsonValue,
+            }),
             isError: true,
           };
+        }
         const { text, images = [], structured } = result.result;
         const output = createProgramOutput(session, signal ?? new AbortController().signal);
-        const body = [text, structured ? JSON.stringify(structured) : '']
+        const body = [text, structured !== undefined ? JSON.stringify(structured) : '']
           .filter(Boolean)
           .join('\n');
         return {
           content: [
-            { type: 'text' as const, text: await output(body) },
-            ...images.flatMap(({ dataUrl }) => {
-              const match = /^data:([^;]+);base64,(.*)$/s.exec(dataUrl);
-              return match
-                ? [{ type: 'image' as const, mimeType: match[1]!, data: match[2]! }]
-                : [];
-            }),
+            {
+              type: 'text' as const,
+              text: hasDeadline('RUN_CODE_TIMEOUT') ? body : await output(body),
+            },
+            ...mcpImageBlocks(images),
           ],
-          ...(structured && { structuredContent: structured as JsonValue }),
+          ...(structured !== undefined && { structuredContent: structured as JsonValue }),
           details: { source: result.source, links: result.links },
         };
       },

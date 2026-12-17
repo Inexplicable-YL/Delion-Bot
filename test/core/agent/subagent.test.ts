@@ -55,6 +55,8 @@ import {
 } from '../../../src/core/agent/session/commands';
 import { askSession, cancelRun, shutdownSessions } from '../../../src/core/agent/session/run';
 import { listSessions, preloadPi } from '../../../src/core/agent/session/store';
+import { readStoredTask } from '../../../src/core/agent/session/task-history';
+import { taskHistory } from '../../../src/core/agent/tasks';
 import { hostPorts } from '../../../src/core/ports';
 import { provideTestHostPorts } from '../host-mock';
 import {
@@ -294,6 +296,13 @@ it('后台子 Agent 立即返回并占用并发名额，结束时把最终回复
     { task: { taskId: child, kind: 'subagent', status: 'completed', label: '后台整理' } },
   ]);
   expect(openSession(parent).messages.at(-1)).toMatchObject({ content: '子 Agent 交回了' });
+
+  server.enqueue(taskCalls({ description: '前台续接', prompt: '补充后台任务', taskId: child }));
+  server.enqueue(reply('前台的新结果'));
+  server.enqueue(reply('前台续接完成'));
+  await askSession(parent, input('前台续接后台子 Agent'));
+  expect(taskHistory(parent)).toEqual([]);
+  expect(openSession(child!).messages.at(-1)).toMatchObject({ content: '前台的新结果' });
 });
 
 it('归档父会话时子会话一并归档，删除时一并删除', async () => {
@@ -317,3 +326,19 @@ it('归档父会话时子会话一并归档，删除时一并删除', async () =
   await deleteSession(parent);
   expect(state.db!.prepare('SELECT id FROM sessions WHERE id=?').get(child)).toBeUndefined();
 });
+
+it('forwards the concrete failure reason when a subagent exhausts empty replies', async () => {
+  const parent = (await newSession(null)).sessionId!;
+  server.enqueue(taskCalls({ description: '空回复测试', prompt: '返回结果' }));
+  server.enqueue({ kind: 'sse', frames: [mockFrames.finishFrame('stop')] });
+  server.enqueue({ kind: 'sse', frames: [mockFrames.finishFrame('stop')] });
+  server.enqueue(reply('子 Agent 失败了'));
+
+  await askSession(parent, input('派一个会空回复的子 Agent'));
+
+  expect(taskResults(parent)[0]!.output).toMatchObject({
+    isError: true,
+    text: expect.stringContaining('模型连续两次返回空回复'),
+  });
+  expect(readStoredTask(parent, children(parent)[0]!)?.error).toContain('模型连续两次返回空回复');
+}, 30_000);

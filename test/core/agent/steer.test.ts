@@ -206,6 +206,24 @@ it('目标运行中编辑与继续隐式生效，插入的用户消息在同一�
   expect(new Set(result.messages.map(({ turnId }) => turnId)).size).toBe(1);
 }, 30_000);
 
+it('pausing a goal after a steering message still delivers the queued message', async () => {
+  const id = (await newSession(null)).sessionId!;
+  server.enqueue(reply('目标运行中', 500));
+  const started = nextRequest();
+  const running = runSessionCommand(id, 'goal', '检查 A');
+  await started;
+  server.enqueue(reply('也处理了 B'));
+  const queued = await askSession(id, input('也处理 B'));
+  expect(queued.queued).toEqual(['也处理 B']);
+
+  await runSessionCommand(id, 'goal', 'pause');
+  await running;
+
+  await vi.waitFor(() => expect(userTurns(id).map(({ content }) => content)).toContain('也处理 B'));
+  expect(openSession(id).goal?.status).toBe('paused');
+  expect(pendingCount(id)).toBe(0);
+}, 30_000);
+
 it('运行中发送的消息插进本轮：当前回复结束后送达模型，沿用本轮 turnId，附件到轮末才释放', async () => {
   const id = (await newSession(null)).sessionId!;
   const note = stageChatMedia('note.txt', Buffer.from('附件内容'));

@@ -22,6 +22,7 @@ export interface DocumentReader {
   prepare(
     writeInput: (path: string) => Promise<void>,
     sessionId?: string,
+    signal?: AbortSignal,
   ): Promise<PreparedDocument>;
 }
 

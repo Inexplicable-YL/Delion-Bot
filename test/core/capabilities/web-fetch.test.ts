@@ -9,7 +9,7 @@ import {
   releaseDocumentResource,
 } from '../../../src/modules/document/main/resource-job';
 import { provideTestHostPorts } from '../host-mock';
-import { registerDocumentReader } from '../../../src/core/capabilities/documents';
+import { documentReader, registerDocumentReader } from '../../../src/core/capabilities/documents';
 
 const profile = vi.hoisted(() => ({ root: '' }));
 profile.root = mkdtempSync(join(tmpdir(), 'delion-web-document-'));
@@ -40,6 +40,90 @@ afterEach(() => {
 afterAll(() => rm(profile.root, { recursive: true, force: true }));
 
 describe('web_fetch', () => {
+  it('passes cancellation into PDF preparation', async () => {
+    const reader = documentReader()!;
+    const prepare = vi.fn(
+      (_write: (path: string) => Promise<void>, _sessionId?: string, signal?: AbortSignal) =>
+        new Promise<never>((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+        }),
+    );
+    registerDocumentReader({ ...reader, prepare });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response('%PDF-', {
+          headers: { 'content-type': 'application/pdf' },
+        }),
+      ),
+    );
+    try {
+      const controller = new AbortController();
+      const pending = fetchWebPage('https://example.com/report', 0, undefined, {
+        signal: controller.signal,
+      });
+      await vi.waitFor(() => expect(prepare).toHaveBeenCalledOnce());
+      const rejection = expect(pending).rejects.toThrow();
+      controller.abort();
+      await rejection;
+      expect(prepare.mock.calls[0]?.[2]?.aborted).toBe(true);
+    } finally {
+      registerDocumentReader(reader);
+    }
+  });
+  it('honors a quoted charset parameter when decoding the response', async () => {
+    const bytes = Buffer.from('<p>café</p>', 'latin1');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(bytes, {
+          headers: { 'content-type': 'text/html; charset="windows-1252"' },
+        }),
+      ),
+    );
+    expect((await fetchWebPage('https://example.com/cafe')).text).toContain('café');
+  });
+  it('rejects media responses regardless of Content-Type casing', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(Uint8Array.of(0, 1, 2), {
+          headers: { 'content-type': 'Image/PNG' },
+        }),
+      ),
+    );
+    await expect(fetchWebPage('https://example.com/image')).rejects.toThrow('media file');
+  });
+  it('honors a meta charset declaration when the response header has no charset', async () => {
+    const bytes = Buffer.concat([
+      Buffer.from('<html><head><meta charset="gbk"><title>页面</title></head><body><p>'),
+      Buffer.from([0xd6, 0xd0, 0xce, 0xc4]),
+      Buffer.from('</p></body></html>'),
+    ]);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(bytes, { headers: { 'content-type': 'text/html' } })),
+    );
+    expect((await fetchWebPage('https://example.com/gbk')).text).toContain('中文');
+  });
+  it('honors an http-equiv charset declaration and UTF-16 BOM', async () => {
+    const legacy = Buffer.from(
+      '<meta http-equiv="Content-Type" content="text/html; charset=windows-1252"><p>café</p>',
+      'latin1',
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(legacy, { headers: { 'content-type': 'text/html' } })),
+    );
+    expect((await fetchWebPage('https://example.com/legacy')).text).toContain('café');
+
+    const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('<p>你好</p>', 'utf16le')]);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(utf16, { headers: { 'content-type': 'text/html' } })),
+    );
+    expect((await fetchWebPage('https://example.com/utf16')).text).toContain('你好');
+  });
   it('直接调用时等待批准也不消耗网络预算', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
     const approval = Promise.withResolvers<boolean>();

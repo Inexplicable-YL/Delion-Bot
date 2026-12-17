@@ -133,28 +133,7 @@ export function composePrompt(
         )!,
       )
     : [];
-  const meta = {
-    turnId,
-    body: userText,
-    ...(inputId ? { inputId } : {}),
-    ...(input.tokens?.length ? { tokens: input.tokens } : {}),
-    ...(sources.length ? { sources } : {}),
-    ...(sessions.length ? { sessions } : {}),
-    ...(imageMeta.length ? { images: imageMeta } : {}),
-    ...(attachments.length
-      ? {
-          attachments: attachments.map(({ name }, index) => ({
-            id: input.attachments[index],
-            name,
-            ...(uploads[index] && { path: uploads[index] }),
-          })),
-        }
-      : {}),
-    ...(comments.length ? { comments } : {}),
-    ...(input.scheduled ? { scheduled: input.scheduled } : {}),
-  };
-  const prompt = [
-    encodeMeta(meta),
+  const prefix = [
     sources.length ? sourcesBlock(sources.map(({ key }) => key)) : '',
     sessions.length
       ? `User-referenced sessions in this project (use session_read as needed):\n${sessions.map((s) => `- ${s.title} (sessionId: ${s.id})`).join('\n')}\n`
@@ -182,7 +161,27 @@ export function composePrompt(
           .join('')}`
       : '',
     input.instructions ? `${input.instructions}\n\n` : '',
-    userText,
   ].join('');
+  const meta = {
+    turnId,
+    body: userText,
+    ...(inputId ? { inputId } : {}),
+    ...(input.tokens?.length ? { tokens: input.tokens, bodyOffset: prefix.length } : {}),
+    ...(sources.length ? { sources } : {}),
+    ...(sessions.length ? { sessions } : {}),
+    ...(imageMeta.length ? { images: imageMeta } : {}),
+    ...(attachments.length
+      ? {
+          attachments: attachments.map(({ name }, index) => ({
+            id: input.attachments[index],
+            name,
+            ...(uploads[index] && { path: uploads[index] }),
+          })),
+        }
+      : {}),
+    ...(comments.length ? { comments } : {}),
+    ...(input.scheduled ? { scheduled: input.scheduled } : {}),
+  };
+  const prompt = encodeMeta(meta) + prefix + userText;
   return { prompt, userText, images, attachments, comments, turnId };
 }

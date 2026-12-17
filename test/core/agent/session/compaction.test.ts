@@ -1,9 +1,13 @@
-import { expect, it } from 'vitest';
+import { expect, it, beforeAll } from 'vitest';
 import {
   checkpoint,
   compactionWindow,
+  hasCompactionProgress,
   trimOlderResults,
 } from '../../../../src/core/agent/session/compaction';
+import { preloadPi } from '../../../../src/core/agent/session/store';
+
+beforeAll(preloadPi);
 
 it('leaves room for high output without consuming the whole context', () => {
   expect(compactionWindow({ contextWindow: 128000, maxTokens: 32000 })).toBe(96000);
@@ -54,4 +58,22 @@ it('keeps recent outputs intact and records nested artifacts and media without t
   expect(output.content[0]?.text).toHaveLength(10000);
   expect(checkpoint(messages)).toContain('report.md');
   expect(checkpoint(messages)).toContain('image/png');
+});
+
+it('counts model-visible custom messages as progress after a compaction boundary', () => {
+  const branch = [
+    { type: 'compaction', id: 'c', summary: 'old', tokensBefore: 1 },
+    {
+      type: 'custom_message',
+      id: 'notice',
+      customType: 'task-notice',
+      content: 'large task reply',
+      display: true,
+      timestamp: 1,
+    },
+  ] as never;
+
+  expect(
+    hasCompactionProgress(branch, 100_000, (message) => (message.role === 'custom' ? 9_000 : 0)),
+  ).toBe(true);
 });

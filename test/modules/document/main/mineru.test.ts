@@ -127,6 +127,22 @@ it('没有提取到文字时改用 OCR 再解析一次', async () => {
   expect(await readFile(parsed.content, 'utf8')).toBe('扫描件文字');
 });
 
+it('passes the abort signal to every network request', async () => {
+  api([await archive({ 'full.md': '正文' })]);
+  const controller = new AbortController();
+  await parseDocument('token', pdf, join(root, 'output-signal'), controller.signal);
+  for (const [, init] of fetch.mock.calls) expect(init?.signal).toBe(controller.signal);
+});
+
+it('does not start parsing when already cancelled', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  await expect(
+    parseDocument('token', pdf, join(root, 'output-cancelled'), controller.signal),
+  ).rejects.toThrow();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it('解析失败或格式不支持时报错且不上传', async () => {
   const text = join(root, 'notes.txt');
   await writeFile(text, 'plain text');

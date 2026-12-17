@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join, sep } from 'node:path';
+import type { SessionManager } from '@earendil-works/pi-coding-agent';
 import type { ChatSessionSummary, PermissionMode } from '../../protocol/agent';
 import { hiddenWorkspaceNames } from '../../protocol/files';
 import { llmModelSettings } from '../../protocol/llm-models';
@@ -259,6 +260,12 @@ export function storeActivity(id: string, messageCount: number) {
     .run(messageCount, new Date().toISOString(), id);
 }
 
+export function sessionUserMessageCount(manager: Pick<SessionManager, 'getBranch'>) {
+  return manager
+    .getBranch()
+    .filter((entry) => entry.type === 'message' && entry.message.role === 'user').length;
+}
+
 export function storeVisibility(id: string, patch: { archived?: boolean; pinned?: boolean }) {
   const db = hostPorts().database();
   if (patch.archived !== undefined)
@@ -472,10 +479,7 @@ export function insertSession(projectId: string | null): string {
 
 export function adoptSessionFile(meta: SessionRow, file: string, titlePrefix: string): string {
   const id = randomUUID();
-  const userMessages = requirePiSync()
-    .SessionManager.open(file)
-    .buildSessionContext()
-    .messages.filter((message) => message.role === 'user').length;
+  const userMessages = sessionUserMessageCount(requirePiSync().SessionManager.open(file));
   const now = new Date().toISOString();
   hostPorts()
     .database()

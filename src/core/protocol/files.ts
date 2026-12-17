@@ -37,6 +37,53 @@ export function imageMimeOf(name: string): string | undefined {
   return imageMime[extensionOf(name)];
 }
 
+function ascii(bytes: Uint8Array, offset: number, text: string) {
+  if (bytes.length < offset + text.length) return false;
+  for (let index = 0; index < text.length; index++)
+    if (bytes[offset + index] !== text.charCodeAt(index)) return false;
+  return true;
+}
+
+const uint16 = (bytes: Uint8Array, offset: number) =>
+  (bytes[offset] ?? 0) + ((bytes[offset + 1] ?? 0) << 8);
+const uint32 = (bytes: Uint8Array, offset: number) =>
+  (bytes[offset] ?? 0) +
+  ((bytes[offset + 1] ?? 0) << 8) +
+  ((bytes[offset + 2] ?? 0) << 16) +
+  (bytes[offset + 3] ?? 0) * 0x1000000;
+
+function isBmp(bytes: Uint8Array) {
+  if (!ascii(bytes, 0, 'BM') || bytes.length < 26) return false;
+  const declaredSize = uint32(bytes, 2);
+  const pixelOffset = uint32(bytes, 10);
+  const headerSize = uint32(bytes, 14);
+  if (declaredSize !== 0 && declaredSize < 26) return false;
+  if (pixelOffset < 14 + headerSize) return false;
+  if (declaredSize !== 0 && pixelOffset >= declaredSize) return false;
+  let planes: number;
+  let bitsPerPixel: number;
+  if (headerSize === 12) {
+    planes = uint16(bytes, 22);
+    bitsPerPixel = uint16(bytes, 24);
+  } else if (headerSize >= 40 && headerSize <= 124) {
+    if (bytes.length < 30) return false;
+    planes = uint16(bytes, 26);
+    bitsPerPixel = uint16(bytes, 28);
+  } else return false;
+  return planes === 1 && [1, 4, 8, 16, 24, 32].includes(bitsPerPixel);
+}
+
+export function imageMimeOfBytes(bytes: Uint8Array): string | undefined {
+  if (bytes.length >= 8 && bytes[0] === 0x89 && ascii(bytes, 1, 'PNG\r\n\x1a\n'))
+    return 'image/png';
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
+    return 'image/jpeg';
+  if (ascii(bytes, 0, 'GIF87a') || ascii(bytes, 0, 'GIF89a')) return 'image/gif';
+  if (ascii(bytes, 0, 'RIFF') && ascii(bytes, 8, 'WEBP')) return 'image/webp';
+  if (isBmp(bytes)) return 'image/bmp';
+  return undefined;
+}
+
 export type OfficeZipKind = 'docx' | 'pptx' | 'xlsx';
 
 export const officeZipMime: Record<OfficeZipKind, string> = {

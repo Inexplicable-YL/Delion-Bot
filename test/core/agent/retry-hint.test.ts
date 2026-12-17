@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest';
-import { messageRetryDelayMs, serverRetryDelayMs } from '../../../src/core/agent/retry-hint';
+import {
+  followServerRetryDelay,
+  messageRetryDelayMs,
+  serverRetryDelayMs,
+} from '../../../src/core/agent/retry-hint';
 
 const now = Date.parse('2026-12-15T00:00:00Z');
 const delay = (status: number, headers: Record<string, string>) =>
@@ -26,4 +30,30 @@ it('从错误正文读出服务端要求的重试等待，不超过上限', () =
   expect(hint('please retry in 2 minutes')).toBe(120_000);
   expect(hint('invalid api key')).toBeUndefined();
   expect(messageRetryDelayMs('try again in 30s', 5_000)).toBe(5_000);
+});
+
+it('restores retry policy overrides when the agent settles without another response', () => {
+  const handlers = new Map<string, (event: unknown) => void>();
+  const state = { enabled: true, maxRetries: 3, baseDelayMs: 111, maxAgentDelayMs: 222 };
+  const settings = {
+    getRetrySettings: () => ({ ...state }),
+    applyOverrides: ({ retry }: { retry: Partial<typeof state> }) => {
+      Object.assign(state, retry);
+    },
+  };
+  followServerRetryDelay(
+    {
+      on: (event: string, handler: (value: unknown) => void) => {
+        handlers.set(event, handler);
+        return () => {};
+      },
+    } as never,
+    settings as never,
+    () => 120_000,
+  );
+  handlers.get('after_provider_response')?.({ status: 429, headers: { 'retry-after': '60' } });
+  expect(state).toMatchObject({ baseDelayMs: 60_000, maxAgentDelayMs: 60_000 });
+
+  handlers.get('agent_settled')?.({ aborted: true });
+  expect(state).toMatchObject({ baseDelayMs: 111, maxAgentDelayMs: 222 });
 });

@@ -3,6 +3,7 @@ import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type { SessionEntry, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { TaskNoticeDetails } from '../protocol/agent';
 import { hostPorts } from '../ports';
+import { GOAL_ROUND } from './session/goal';
 import { sessionBranch, sessionRunning } from './session/live';
 import { splitMeta, textOf, TASK_NOTICE } from './session/projection';
 import { listSessions } from './session/store';
@@ -38,6 +39,20 @@ export function sessionTurns(
 ): SessionTurn[] {
   const turns: { turn: SessionTurn; last?: AssistantMessage }[] = [];
   for (const entry of branch) {
+    if (entry.type === 'custom_message' && entry.customType === GOAL_ROUND) {
+      const turnId = (entry.details as { turnId?: string } | undefined)?.turnId;
+      if (turnId && turns.at(-1)?.turn.turnId !== turnId)
+        turns.push({
+          turn: {
+            turnId,
+            at: entry.timestamp,
+            user: textOf(entry.content),
+            reply: null,
+            status: 'interrupted',
+          },
+        });
+      continue;
+    }
     if (entry.type === 'custom_message' && entry.customType === TASK_NOTICE) {
       const { turnId } = entry.details as TaskNoticeDetails;
       if (turnId && turns.at(-1)?.turn.turnId !== turnId)

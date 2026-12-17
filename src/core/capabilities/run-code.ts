@@ -220,11 +220,28 @@ export function createRunCodeTool(
       );
       using limit = deadline(signal, seconds * 1000, 'RUN_CODE_TIMEOUT');
       limit.signal.throwIfAborted();
-      const script =
-        path && loadScript
-          ? { ...(await loadScript(path, limit.signal)), args: JSON.stringify(args ?? null) }
-          : undefined;
-      limit.signal.throwIfAborted();
+      const timeoutResult = () => ({
+        content: [
+          {
+            type: 'text' as const,
+            text: `Program timed out after ${seconds}s. Check completed effects before retrying. Split the work or increase run_code timeout up to 600 seconds.`,
+          },
+        ],
+        details: { previews: {}, errorCode: 'RUN_CODE_TIMEOUT' },
+        isError: true,
+      });
+      let script;
+      try {
+        script =
+          path && loadScript
+            ? { ...(await loadScript(path, limit.signal)), args: JSON.stringify(args ?? null) }
+            : undefined;
+        limit.signal.throwIfAborted();
+      } catch (error) {
+        if (timeoutOf(limit.signal, 'RUN_CODE_TIMEOUT')) return timeoutResult();
+        signal?.throwIfAborted();
+        throw error;
+      }
       const deferred = new Set(disclosure.deferred.map(({ name }) => name));
       const callable = bindings(context.tools);
       const names = callable.filter((name) => !deferred.has(name) || disclosure.loaded.has(name));
@@ -332,12 +349,12 @@ export function createRunCodeTool(
         const blocks = result.content.filter((block) => block.type === 'image');
         let structured = result.structuredContent;
         const first = blocks[0];
-        if (!isError && first) {
+        if (first) {
           const note = name === 'read' ? text.split('\n').slice(1).join('\n') : undefined;
           for (const image of blocks) images.push({ index, image, note });
           images.sort((a, b) => a.index - b.index);
           omitted += images.splice(maxImages).length;
-          if (name === 'read' || (!text && structured === undefined))
+          if (!isError && (name === 'read' || (!text && structured === undefined)))
             structured = { type: first.type, mimeType: first.mimeType, note: text };
         }
         const value = !isError && structured !== undefined ? JSON.stringify(structured) : text;
@@ -369,7 +386,16 @@ export function createRunCodeTool(
           }
         }
         const details = result.details && typeof result.details === 'object' ? result.details : {};
-        const code = 'errorCode' in details ? details.errorCode : undefined;
+        const nestedError =
+          'error' in details && details.error && typeof details.error === 'object'
+            ? details.error
+            : undefined;
+        const code =
+          'errorCode' in details
+            ? details.errorCode
+            : nestedError && 'code' in nestedError
+              ? nestedError.code
+              : undefined;
         const truncated = Boolean(
           ('truncated' in details && details.truncated === true) ||
           (data &&
@@ -443,11 +469,7 @@ export function createRunCodeTool(
         return finish('QuickJS worker stopped unexpectedly.', true);
       } catch (error) {
         if (timeoutOf(limit.signal, 'RUN_CODE_TIMEOUT'))
-          return finish(
-            `Program timed out after ${seconds}s. Check completed effects before retrying. Split the work or increase run_code timeout up to 600 seconds.`,
-            true,
-            'RUN_CODE_TIMEOUT',
-          );
+          return finish(timeoutResult().content[0]!.text, true, 'RUN_CODE_TIMEOUT');
         signal?.throwIfAborted();
         const reason = stop.signal.reason ?? error;
         return {

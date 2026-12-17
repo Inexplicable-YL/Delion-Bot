@@ -39,7 +39,11 @@ import {
   invalidateSessions,
   shutdownSessions,
 } from '../../../src/core/agent/session/run';
-import { preloadPi } from '../../../src/core/agent/session/store';
+import {
+  preloadPi,
+  readPermissionMode,
+  writePermissionMode,
+} from '../../../src/core/agent/session/store';
 import {
   askSidechat,
   closeSidechat,
@@ -127,6 +131,7 @@ it('旁问沿用主会话的系统提示与历史，不写文件、不进数据�
 
 it('保留旁问：成为带「旁问：」前缀的新会话，含借来的历史与旁问内容，之后各自继续', async () => {
   const parent = (await newSession(null)).sessionId!;
+  writePermissionMode(parent, 'plan');
   server.enqueue(reply('main answer'));
   await askSession(parent, input('主问题'));
   await openSidechat(parent);
@@ -134,6 +139,8 @@ it('保留旁问：成为带「旁问：」前缀的新会话，含借来的历�
   await askSidechat(parent, input('旁问'));
 
   const kept = await keepSidechat(parent);
+  expect(readPermissionMode(kept.sessionId!)).toBe('plan');
+  expect(kept.permissionMode).toBe('plan');
   expect(kept.messages.map((message) => message.content)).toEqual([
     '主问题',
     'main answer',

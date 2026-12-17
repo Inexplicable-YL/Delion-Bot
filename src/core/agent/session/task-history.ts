@@ -228,8 +228,11 @@ export function updateTaskState(
 
 export function markTaskNoticeDelivered(sessionId: string, details: TaskNoticeDetails): void {
   database()
-    .prepare('UPDATE agent_tasks SET notified=1, notice=NULL WHERE session_id=? AND task_id=?')
-    .run(sessionId, details.taskId);
+    .prepare(
+      `UPDATE agent_tasks SET notified=1, notice=NULL
+       WHERE session_id=? AND task_id=? AND json_extract(notice, '$.details.noticeId')=?`,
+    )
+    .run(sessionId, details.taskId, details.noticeId);
 }
 
 export function pendingTaskNotices(sessionId: string): TaskNotice[] {

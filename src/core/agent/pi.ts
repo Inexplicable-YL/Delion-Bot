@@ -32,6 +32,7 @@ import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './collaborati
 import type { ExecutionMode } from './sandbox/mode';
 import { MEMORY_EXTRACTION_PROMPT, memoryExtractionTool, extractedPreferences } from './memory';
 import { checkpoint, hasCompactionProgress, trimOlderResults } from './session/compaction';
+import { removeOrphanToolResults } from './session/repair';
 import { modelInputMessages, splitMeta } from './session/message-input';
 
 type Sdk = typeof import('@earendil-works/pi-coding-agent');
@@ -826,7 +827,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       return [message];
     });
     const prepared = trimOlderResults(
-      modelInputMessages(visibleMessages),
+      removeOrphanToolResults(modelInputMessages(visibleMessages)),
       session.model?.contextWindow ?? model.contextWindow,
     );
     const context = withCollaborationPrompt(

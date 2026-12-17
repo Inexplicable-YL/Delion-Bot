@@ -18,7 +18,9 @@ export async function prepareDocumentResource(ref: ResourceRef, sessionId?: stri
 export async function prepareDocumentFile(
   writeInput: (path: string) => Promise<void>,
   sessionId?: string,
+  signal?: AbortSignal,
 ) {
+  signal?.throwIfAborted();
   const token = documentToken();
   const root = documentJobsDirectory(sessionId);
   await mkdir(root, { recursive: true });
@@ -39,7 +41,11 @@ export async function prepareDocumentFile(
   try {
     const input = join(job, 'input');
     await writeInput(input);
-    return { jobId: basename(job), ...(await parseDocument(token, input, join(job, 'output'))) };
+    signal?.throwIfAborted();
+    return {
+      jobId: basename(job),
+      ...(await parseDocument(token, input, join(job, 'output'), signal)),
+    };
   } catch (error) {
     await rm(job, { recursive: true, force: true });
     throw error;
