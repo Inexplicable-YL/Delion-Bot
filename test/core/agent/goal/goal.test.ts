@@ -138,8 +138,14 @@ it('keeps the objective active until a failed check is accounted for', async ({
     live.delete(id);
   });
   const tool = goalTools(id).find((tool) => tool.name === 'update_goal')!;
-  const finish = (reason?: string) =>
-    tool.execute('end', { status: 'complete', reason }, undefined, undefined, undefined as never);
+  const finish = (reason?: string, reviewRef?: string) =>
+    tool.execute(
+      'end',
+      { status: 'complete', reason, reviewRef },
+      undefined,
+      undefined,
+      undefined as never,
+    );
   await expect(finish()).rejects.toThrow(/command/);
   const earlier = entry.session.sessionManager.getBranch();
   vi.mocked(entry.session.sessionManager.getBranch).mockReturnValue([
@@ -158,16 +164,23 @@ it('keeps the objective active until a failed check is accounted for', async ({
   ] as ReturnType<Live['session']['sessionManager']['getBranch']>);
   await expect(finish()).rejects.toThrow(/command/);
   const inspect = goalTools(id).find((tool) => tool.name === 'get_goal')!;
-  const report = await inspect.execute(
-    'inspect',
-    { activityScope: 'span' },
-    undefined,
-    undefined,
-    undefined as never,
-  );
-  const block = report.content[0]!;
-  expect(block.type === 'text' && JSON.parse(block.text)).toMatchObject({
-    activity: { counts: { error: 1, ok: 205 }, countsPartial: false },
+  const review = async () => {
+    const report = await inspect.execute(
+      'inspect',
+      { activityScope: 'span' },
+      undefined,
+      undefined,
+      undefined as never,
+    );
+    const block = report.content[0]!;
+    if (block.type !== 'text') throw new Error('Missing review');
+    return JSON.parse(block.text).activity;
+  };
+  const initial = await review();
+  expect(initial).toMatchObject({
+    counts: { error: 1, ok: 205 },
+    countsPartial: false,
+    reviewRef: expect.any(String),
   });
   vi.mocked(entry.session.sessionManager.getBranch).mockReturnValue([
     { type: 'custom', customType: 'delion-goal', data: goal },
@@ -205,6 +218,10 @@ it('keeps the objective active until a failed check is accounted for', async ({
   expect(entry.goal?.status).toBe('active');
   const reason =
     'The invalid file was rejected with the expected exit code. A valid input succeeded.';
-  await finish(reason);
+  await expect(finish(reason)).rejects.toThrow(/reviewRef/);
+  await expect(finish(reason, initial.reviewRef)).rejects.toThrow(/reviewRef/);
+  const current = await review();
+  await expect(finish(undefined, current.reviewRef)).rejects.toThrow();
+  await finish(reason, current.reviewRef);
   expect(entry.goal).toMatchObject({ status: 'complete', reason });
 });

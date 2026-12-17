@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import {
   TASK_NOTICE,
@@ -65,7 +66,15 @@ export function goalEvidence(
     (task) => task.status === 'failed' || task.status === 'stopped',
   );
   const issues = operations.filter((operation) => operation.outcome !== 'ok');
+  const reviewRef =
+    scope === 'span' && (issues.length || taskIssues.length)
+      ? createHash('sha256')
+          .update(JSON.stringify([branch[start]?.id, goal.objective, issues, taskIssues]))
+          .digest('hex')
+          .slice(0, 20)
+      : undefined;
   return {
+    ...(reviewRef && { reviewRef }),
     scope,
     countsPartial,
     partial: resumed || countsPartial || operations.length > 24 || tasks.size > 12,

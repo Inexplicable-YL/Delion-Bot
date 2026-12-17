@@ -172,6 +172,12 @@ export function goalTools(id: string): ToolDefinition[] {
         type: 'object',
         properties: {
           status: { type: 'string', enum: ['active', 'complete', 'blocked', 'paused'] },
+          reviewRef: {
+            type: 'string',
+            minLength: 1,
+            description:
+              'For completion with failed or unfinished work, review get_goal with activityScope span and pass its current activity.reviewRef with an explanation in reason.',
+          },
           ongoingTasks: {
             type: 'array',
             description:
@@ -206,11 +212,13 @@ export function goalTools(id: string): ToolDefinition[] {
           status,
           reason,
           blockerKey,
+          reviewRef,
           ongoingTasks = [],
         }: {
           status: 'active' | 'complete' | 'blocked' | 'paused';
           reason?: string;
           blockerKey?: string;
+          reviewRef?: string;
           ongoingTasks?: { taskId: string; reason: string }[];
         },
       ) {
@@ -248,14 +256,15 @@ export function goalTools(id: string): ToolDefinition[] {
                 pending.join(', '),
             );
         }
-        if (status === 'complete' && !reason?.trim()) {
-          const { counts, recentIssues, observedTasks } = goalEvidence(
-            entry.session.sessionManager.getBranch(),
-            entry.goal,
-            'span',
-          );
+        if (status === 'complete') {
+          const {
+            counts,
+            recentIssues,
+            observedTasks,
+            reviewRef: currentReview,
+          } = goalEvidence(entry.session.sessionManager.getBranch(), entry.goal, 'span');
           const taskIssues = observedTasks?.failedOrStopped ?? 0;
-          if (counts.error || counts.unfinished || taskIssues) {
+          if (currentReview && (currentReview !== reviewRef || !reason?.trim())) {
             const names = [...new Set(recentIssues?.map((item) => item.name))];
             throw new Error(
               'The active goal span contains ' +
@@ -265,7 +274,7 @@ export function goalTools(id: string): ToolDefinition[] {
                 ' unfinished operations' +
                 (names.length ? ' (' + names.join(', ') + ')' : '') +
                 (taskIssues ? ' and ' + taskIssues + ' failed or stopped tasks' : '') +
-                '. Check get_goal with activityScope set to span. Resolve outstanding work first. For expected or superseded failures, include the verification evidence in reason when marking complete.',
+                '. Review get_goal with activityScope set to span. Resolve outstanding work first. For expected or superseded failures, pass the current activity.reviewRef as reviewRef and explain the verification evidence in reason.',
             );
           }
         }
