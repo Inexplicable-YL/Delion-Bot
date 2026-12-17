@@ -40,6 +40,9 @@ import {
   cancelRun,
   invalidateSessions,
   shutdownSessions,
+  ensureLive,
+  hasLiveSessions,
+  sessionOpening,
   takeRestoredInput,
   withdrawQueued,
 } from '../../../src/core/agent/session/run';
@@ -436,3 +439,22 @@ it('退出时停止本轮，不把未送达的插队消息重新发给模型', a
   expect(server.requests.length).toBe(requests);
   expect(pendingCount(id)).toBe(1);
 }, 30_000);
+
+it('drains pending session creation on shutdown and admits a fresh session after cleanup', async () => {
+  await shutdownSessions(1000);
+  const id = (await newSession(null)).sessionId!;
+  const started = ensureLive(id);
+  expect(sessionOpening(id)).toBe(true);
+  expect(hasLiveSessions()).toBe(true);
+  const closing = shutdownSessions(1000);
+  const repeated = shutdownSessions(1000);
+  await Promise.all([
+    expect(started).rejects.toMatchObject({ name: 'AbortError' }),
+    expect(ensureLive(id)).rejects.toThrow(),
+    closing,
+    repeated,
+  ]);
+  expect(hasLiveSessions()).toBe(false);
+  const reopened = await ensureLive(id);
+  expect(await ensureLive(id)).toBe(reopened);
+});

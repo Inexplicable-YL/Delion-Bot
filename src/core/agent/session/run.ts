@@ -116,7 +116,8 @@ import { reviewToolBlock } from './review-guard';
 import { GOAL_ROUND, goalTools, restoredGoal, saveGoal } from './goal';
 import { goalPrompt } from './goal-prompt';
 
-const openingSessions = new Map<string, Promise<Live>>();
+const openingSessions = new Map<string, { opening: Promise<Live>; cancel: AbortController }>();
+let closingSessions: Promise<void> | undefined;
 
 export function sessionOpening(id: string): boolean {
   return openingSessions.has(id);
@@ -131,17 +132,19 @@ function chatActor(id: string): chatFiles.AgentActor | null {
 }
 
 export function ensureLive(id: string): Promise<Live> {
+  if (closingSessions) return Promise.reject(new Error('正在关闭会话'));
   if (row(id).archived) return Promise.reject(new Error('请先恢复已归档的会话'));
   const existing = live.get(id);
   if (existing) return Promise.resolve(existing);
   const pending = openingSessions.get(id);
-  if (pending) return pending;
-  const opening = openLive(id).finally(() => openingSessions.delete(id));
-  openingSessions.set(id, opening);
+  if (pending) return pending.opening;
+  const cancel = new AbortController();
+  const opening = openLive(id, cancel.signal).finally(() => openingSessions.delete(id));
+  openingSessions.set(id, { opening, cancel });
   return opening;
 }
 
-async function openLive(id: string): Promise<Live> {
+async function openLive(id: string, signal: AbortSignal): Promise<Live> {
   const meta = row(id);
   const choice = readySelection(meta);
   const { selection } = choice;
@@ -219,6 +222,7 @@ async function openLive(id: string): Promise<Live> {
     return tools;
   };
   const { permissions } = options;
+  signal.throwIfAborted();
   const session = await openPiSession({
     auditSessionId: id,
     compactionSelection: () => {
@@ -276,6 +280,10 @@ async function openLive(id: string): Promise<Live> {
       afterTool: (toolCallId) => projectHistory.endProjectTool(id, toolCallId),
     }),
   });
+  if (signal.aborted) {
+    session.dispose();
+    signal.throwIfAborted();
+  }
   if (row(id).archived) {
     session.dispose();
     throw new Error('请先恢复已归档的会话');
@@ -326,6 +334,7 @@ async function openLive(id: string): Promise<Live> {
   live.set(id, entry);
   interruptRunningTurns(id);
   await deliverPendingTaskNotices(id);
+  signal.throwIfAborted();
   if (remote)
     void cleanupRecoveredRemoteTasks(id).catch((error: unknown) =>
       console.error('取消失联远端任务失败', error),
@@ -346,27 +355,48 @@ export function disposeLive(id: string, entry: Live): void {
   entry.session.dispose();
 }
 
-export async function shutdownSessions(timeoutMs: number): Promise<void> {
+export function shutdownSessions(timeoutMs: number): Promise<void> {
+  if (closingSessions) return closingSessions;
+  closingSessions = drainSessions(timeoutMs).finally(() => {
+    closingSessions = undefined;
+  });
+  return closingSessions;
+}
+
+async function drainSessions(timeoutMs: number) {
+  const openings = [...openingSessions.values()];
+  for (const { cancel } of openings) cancel.abort();
   const entries = [...live];
   const running = entries.flatMap(([, entry]) => (entry.run ? [entry.run] : []));
   for (const [, entry] of entries) {
     clearTimeout(entry.questionTimer);
     if (!entry.run && !entry.session.isCompacting) continue;
     if (entry.run) entry.run.cancelled = true;
+    if (entry.session.isCompacting) entry.session.abortCompaction();
     void entry.session.abort();
   }
-  const settled = Promise.allSettled([stopAllTasks(), ...running.map((run) => run.done)]);
-  const results = await Promise.race([
-    settled,
-    new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), timeoutMs)),
+  const settled = Promise.allSettled([
+    stopAllTasks(),
+    ...running.map((run) => run.done),
+    ...openings.map(({ opening, cancel }) =>
+      opening.catch((error: unknown) => {
+        if (error !== cancel.signal.reason) throw error;
+      }),
+    ),
   ]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), timeoutMs);
+  });
+  const results = await Promise.race([settled, timeout]);
+  clearTimeout(timer);
   for (const result of results ?? [])
     if (result.status === 'rejected') console.error('会话关闭时未能完成收尾', result.reason);
   for (const [id, entry] of entries) if (live.get(id) === entry) disposeLive(id, entry);
 }
 
 export function hasLiveSessions(): boolean {
-  return live.size > 0;
+  return live.size > 0 || openingSessions.size > 0;
 }
 
 export function invalidateSessions(providerId?: string) {
@@ -755,10 +785,10 @@ function unfinishedTurn(entry: Live): string | undefined {
 }
 
 async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean): Promise<void> {
-  if (notice.collected) return;
+  if (closingSessions || notice.collected) return;
   if (row(id).archived) return;
   const entry = await ensureLive(id);
-  if (notice.collected || row(id).archived) return;
+  if (closingSessions || notice.collected || row(id).archived) return;
   if (!wake) {
     await entry.session.sendCustomMessage(noticeMessage(notice), { triggerTurn: false });
     return;
