@@ -17,7 +17,13 @@ import { live } from './session/live';
 import { projectMessages, snapshot, splitMeta, textOf, toolOutput } from './session/projection';
 import { composePrompt } from './session/prompt';
 import { resolvePolicy } from './sandbox/mode';
-import { adoptSessionFile, readySelection, row } from './session/store';
+import {
+  adoptSessionFile,
+  readPermissionMode,
+  readySelection,
+  row,
+  writePermissionMode,
+} from './session/store';
 import { emit } from '../ports';
 
 interface Side extends ReplyStream {
@@ -245,7 +251,9 @@ export async function keepSidechat(parentId: string): Promise<WorkspaceChat> {
   const header = sessionManager.getHeader();
   if (!header) throw new Error('旁问记录缺少会话头');
   const file = writeSessionFile(header, sessionManager.getEntries());
-  const chat = snapshot(adoptSessionFile(row(parentId), file, '旁问：'));
+  const adopted = adoptSessionFile(row(parentId), file, '旁问：');
+  writePermissionMode(adopted, readPermissionMode(parentId));
+  const chat = snapshot(adopted);
   await closeSidechat(parentId);
   return chat;
 }
