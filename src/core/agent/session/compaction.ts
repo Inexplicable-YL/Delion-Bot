@@ -1,6 +1,7 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { splitMeta } from './message-input';
+import { requirePiSync } from './store';
 
 export function compactionWindow(model: { contextWindow: number; maxTokens: number }) {
   const reserve = Math.max(16_384, model.maxTokens);
@@ -14,12 +15,13 @@ export function hasCompactionProgress(
 ) {
   const previous = branch.findLastIndex((entry) => entry.type === 'compaction');
   if (previous < 0) return true;
+  const { sessionEntryToContextMessages } = requirePiSync();
   let needed = Math.min(8192, Math.ceil(window / 2));
   for (let i = branch.length - 1; i > previous; i--) {
-    const entry = branch[i]!;
-    if (entry.type !== 'message') continue;
-    needed -= estimate(entry.message);
-    if (needed <= 0) return true;
+    for (const message of sessionEntryToContextMessages(branch[i]!)) {
+      needed -= estimate(message);
+      if (needed <= 0) return true;
+    }
   }
   return false;
 }
