@@ -392,3 +392,28 @@ it('retains direct and nested execution evidence without embedding output in a c
   expect(text).toContain('"job" completed exit=0');
   expect(text).not.toContain('private output');
 });
+
+it('keeps whole activity records across repeated trims within the same turn', () => {
+  const options = { window: 1024, overflow: true, messages: [] };
+  const build = 'command exit=2 recall_output ref=0123456789abcdef0123';
+  const check = 'command exit=0 recall_output ref=9876543210abcdef9876';
+  const first = trimSummary({ ...options, previousDetails: undefined, activity: build });
+  const second = trimSummary({ ...options, previousDetails: first, activity: check });
+  expect(second.trim.activity.split('\n')).toEqual([build, check]);
+  const next = trimSummary({
+    ...options,
+    previousDetails: second,
+    activity: check + '\nread report.txt',
+  });
+  expect(next.trim.activity.split('\n')).toEqual([build, check, 'read report.txt']);
+  const latest = trimSummary({
+    ...options,
+    previousDetails: next,
+    activity: 'edit src/another-file.ts',
+  });
+  expect(latest.trim.activity.split('\n')).toEqual([
+    check,
+    'read report.txt',
+    'edit src/another-file.ts',
+  ]);
+});

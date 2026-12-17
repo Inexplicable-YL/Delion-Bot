@@ -46,11 +46,8 @@ export function trimSummary(input: {
     if (body) requests.push(body);
     if (!turn) break;
   }
-  if (
-    previous?.request &&
-    (latestUser < 0 || (requestTurn && previous.requestTurn === requestTurn))
-  )
-    requests.push(previous.request);
+  const continuing = latestUser < 0 || (requestTurn && previous?.requestTurn === requestTurn);
+  if (continuing && previous?.request) requests.push(previous.request);
   const request = requests.reverse().join('\n\n');
   let reply = '';
   for (let i = input.messages.length - 1; i > latestUser; i--) {
@@ -68,6 +65,18 @@ export function trimSummary(input: {
     if (reply) break;
   }
   const limit = Math.max(512, Math.min(12000, Math.floor(input.window / 2)));
+  const activity = new Set<string>();
+  let remaining = Math.floor(limit * 0.25);
+  for (const source of [input.activity, continuing ? previous?.activity : undefined]) {
+    if (!source) continue;
+    for (const entry of source.split('\n').reverse()) {
+      if (!entry || activity.has(entry)) continue;
+      const cost = entry.length + (activity.size ? 1 : 0);
+      if (cost > remaining) continue;
+      activity.add(entry);
+      remaining -= cost;
+    }
+  }
   const trim = {
     ...(requestTurn && { requestTurn }),
     request: excerpt(request, Math.floor(limit * 0.35)),
@@ -75,7 +84,7 @@ export function trimSummary(input: {
       reply || (latestUser < 0 ? previous?.reply : '') || '',
       Math.floor(limit * 0.15),
     ),
-    activity: excerpt(input.activity || previous?.activity || '', Math.floor(limit * 0.25)),
+    activity: [...activity].reverse().join('\n'),
     summary: excerpt(previous?.summary ?? input.previousSummary ?? '', Math.floor(limit * 0.25)),
   };
   const summary = [
