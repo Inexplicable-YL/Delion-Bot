@@ -1,11 +1,11 @@
+import { StringDecoder } from 'node:string_decoder';
+import { readLog, taskPageBytes } from './task-log';
 import { execFileSync } from 'node:child_process';
 import {
   createWriteStream,
   existsSync,
   mkdirSync,
   openSync,
-  readSync,
-  closeSync,
   rmdirSync,
   rmSync,
   statSync,
@@ -148,7 +148,7 @@ interface BackgroundTask {
 const tasks = new Map<string, BackgroundTask>();
 const TAIL_CHARS = 4000;
 const NOTICE_LINES = 20;
-const OUTPUT_LIMIT = 50 * 1024;
+
 const MIB = 1024 * 1024;
 
 let logDirectory: string | undefined;
@@ -531,6 +531,7 @@ export function startBash(
   const abort = new AbortController();
   const { backgroundTimeout, outputLimit } = parent.commandLimits ?? defaultSessionPreferences;
   let written = 0;
+  const tailDecoder = new StringDecoder('utf8');
   let lineBreaks = 0;
   const onData = (chunk: Buffer) => {
     const retained = chunk.subarray(0, Math.max(0, outputLimit * MIB - written));
@@ -541,7 +542,9 @@ export function startBash(
       for (let index = chunk.indexOf(10); index !== -1; index = chunk.indexOf(10, index + 1))
         lineBreaks += 1;
       if (chunk.length) task.outputLines = lineBreaks + (chunk.at(-1) === 10 ? 0 : 1);
-      task.tail = (task.tail + chunk.toString()).slice(-TAIL_CHARS);
+      task.tail = (task.tail + tailDecoder.write(chunk))
+        .slice(-TAIL_CHARS)
+        .replace(/^[\udc00-\udfff]/, '');
       if (retained.length !== chunk.length && !task.outputTruncated) {
         task.outputTruncated = true;
         parent.recordState?.(id, { outputTruncated: true });
@@ -588,6 +591,10 @@ export function startBash(
       throw error;
     } finally {
       clearTimeout(runtime);
+      const finalText = tailDecoder.end();
+      const task = tasks.get(id);
+      if (task && finalText)
+        task.tail = (task.tail + finalText).slice(-TAIL_CHARS).replace(/^[\udc00-\udfff]/, '');
       file.end();
       await (
         await tracked
@@ -782,34 +789,6 @@ export async function executeCommand(
   return { kind: 'promoted', taskId };
 }
 
-function readLog(log: string, offset: number | undefined, limit = OUTPUT_LIMIT) {
-  const size = statSync(log).size;
-  const requested = Math.min(Math.max(0, offset ?? Math.max(0, size - limit)), size);
-  const fd = openSync(log, 'r');
-  try {
-    const buffer = Buffer.alloc(Math.min(size - requested, limit + 4));
-    const length = readSync(fd, buffer, 0, buffer.length, requested);
-    const continuation = (index: number) => (buffer[index]! & 0xc0) === 0x80;
-    let start = 0;
-    while (requested > 0 && start < length && start < 3 && continuation(start)) start++;
-    if (start < length && continuation(start)) start = 0;
-    const boundary = Math.min(length, start + limit);
-    let end = boundary;
-    if (end < length) {
-      while (boundary - end < 3 && continuation(end)) end--;
-      if (continuation(end)) end = boundary;
-    }
-    return {
-      text: buffer.toString('utf8', start, end),
-      start: requested + start,
-      end: requested + end,
-      size,
-    };
-  } finally {
-    closeSync(fd);
-  }
-}
-
 function ownTask(parentId: string, id: string): BackgroundTask {
   const task = tasks.get(id);
   if (task?.parent.id !== parentId) throw new Error(`No such background task: ${id}`);
@@ -958,7 +937,14 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
           await waitTask(task, limit);
         }
         const output =
-          task.kind === 'bash' ? readLog(task.log!, params.offset ?? task.cursor) : undefined;
+          task.kind === 'bash'
+            ? readLog(
+                task.log!,
+                params.offset ?? task.cursor,
+                taskPageBytes,
+                !task.outcome && !task.outputTruncated,
+              )
+            : undefined;
         if (output && params.offset === undefined) task.cursor = output.end;
         if (task.outcome) {
           task.collected = true;

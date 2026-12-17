@@ -259,3 +259,32 @@ it('retiring a finished task invalidates its pending completion notice', async (
   expect(entry.completion?.collected).toBe(true);
   expect(taskHistory('parent').find((task) => task.id === 'retire-me')).toBeUndefined();
 });
+
+it('resumes a live log before a multibyte character split across writes', async () => {
+  const bytes = Buffer.from('abc' + String.fromCodePoint(0x1f30d) + 'tail');
+  let resume!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  const taskId = startBash(parent('parent'), 'split bytes', async (_command, options) => {
+    options.onData(bytes.subarray(0, 5));
+    await wait;
+    options.onData(bytes.subarray(5));
+    return { status: 'completed', exitCode: 0 };
+  });
+  try {
+    await vi.waitFor(() =>
+      expect(readFileSync(join(taskOutputDirectory('parent'), taskId + '.log')).length).toBe(5),
+    );
+    const first = await call('task_output', { taskId });
+    expect(first).toContain('nextOffset: 3');
+    expect(first).not.toContain('\uFFFD');
+    const again = await call('task_output', { taskId });
+    expect(again).toContain('nextOffset: 3');
+  } finally {
+    resume();
+  }
+  const next = await call('task_output', { taskId, wait: true });
+  expect(next).toContain(String.fromCodePoint(0x1f30d) + 'tail');
+  expect(next).toContain('nextOffset: ' + bytes.length);
+});
