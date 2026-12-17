@@ -1005,7 +1005,7 @@ export function writeSessionFile(header: FileEntry & { type: 'session' }, entrie
 export async function summarizePreferences(
   selection: SessionModel,
   summary: string,
-  message: string,
+  messages: readonly string[],
 ) {
   const { model, thinking } = await resolveModel(selection);
   const runtime = await modelRuntime();
@@ -1019,7 +1019,7 @@ export async function summarizePreferences(
           role: 'user',
           content: JSON.stringify({
             previousDocument: summary,
-            events: [{ role: 'user', content: message }],
+            events: messages.map((content) => ({ role: 'user', content })),
           }),
           timestamp: Date.now(),
         },
@@ -1027,7 +1027,7 @@ export async function summarizePreferences(
     },
     { reasoning: thinking === 'off' ? undefined : thinking, signal: AbortSignal.timeout(30000) },
   );
-  return extractedPreferences(reply, message);
+  return extractedPreferences(reply, messages);
 }
 
 export async function summarizeSessionTitle(selection: SessionModel, question: string) {

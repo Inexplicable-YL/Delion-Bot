@@ -914,6 +914,7 @@ export async function askSession(
   const previousReadOnly = entry.readOnly;
   if (input.readOnly) entry.readOnly = true;
   let delivered = false;
+  const memoryInputs = userText ? [userText] : [];
   const status = await runTurn(
     id,
     entry,
@@ -922,28 +923,38 @@ export async function askSession(
     async () => {
       delivery?.signal.throwIfAborted();
       let receiptError: unknown;
-      const unsubscribe =
-        delivery &&
-        entry.session.subscribe((event) => {
-          if (event.type === 'message_end' && event.message.role === 'user') {
-            unsubscribe?.();
-            queueMicrotask(() => {
-              const leaf = entry.session.sessionManager.getLeafEntry();
-              if (leaf?.type !== 'message' || leaf.message !== event.message) return;
-              try {
-                delivery.onDelivered();
-                delivered = true;
-              } catch (error) {
-                receiptError = error;
-              }
-            });
+      const unsubscribe = entry.session.subscribe((event) => {
+        if (event.type === 'message_end' && event.message.role === 'user') {
+          if (!delivery) {
+            const { meta, text } = splitMeta(textOf(event.message.content));
+            if (
+              meta.turnId === turnId &&
+              meta.inputId &&
+              meta.inputId !== inputId &&
+              text &&
+              entry.run?.steers.some((steer) => steer.inputId === meta.inputId)
+            )
+              memoryInputs.push(text);
+            return;
           }
-        });
+          unsubscribe?.();
+          queueMicrotask(() => {
+            const leaf = entry.session.sessionManager.getLeafEntry();
+            if (leaf?.type !== 'message' || leaf.message !== event.message) return;
+            try {
+              delivery.onDelivered();
+              delivered = true;
+            } catch (error) {
+              receiptError = error;
+            }
+          });
+        }
+      });
       try {
         await entry.session.prompt(prompt, images.length ? { images } : undefined);
         if (receiptError) throw receiptError;
       } finally {
-        unsubscribe?.();
+        unsubscribe();
       }
     },
     delivery && input.scheduled
@@ -957,16 +968,16 @@ export async function askSession(
   if (
     status === 'completed' &&
     !delivery &&
-    userText &&
+    memoryInputs.length &&
     !entry.session.isStreaming &&
     entry.session.messages.at(-1)?.role === 'assistant'
   ) {
-    void updateMemory(userText).catch(() => console.error('整理记忆失败'));
+    void updateMemory(memoryInputs).catch(() => console.error('整理记忆失败'));
   }
   return snapshot(id);
 }
 
-async function updateMemory(message: string) {
+async function updateMemory(messages: readonly string[]) {
   const prefs = personalization();
   if (!prefs.useMemory || !prefs.autoMemory) return;
   const choice = prefs.memoryModel;
@@ -983,7 +994,7 @@ async function updateMemory(message: string) {
         ? fallback.selection
         : null;
   if (!selection) return;
-  const summary = await summarizePreferences(selection, prefs.summary, message);
+  const summary = await summarizePreferences(selection, prefs.summary, messages);
   if (summary === undefined || summary === prefs.summary) return;
   const current = personalization();
   if (current.useMemory && current.autoMemory && current.summary === prefs.summary)

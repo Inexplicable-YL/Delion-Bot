@@ -37,13 +37,16 @@ export const memoryExtractionTool: Tool = {
   parameters: z.toJSONSchema(extraction, { target: 'draft-7' }) as Tool['parameters'],
 };
 
-export function extractedPreferences(reply: AssistantMessage, message: string) {
+export function extractedPreferences(reply: AssistantMessage, messages: readonly string[]) {
   if (reply.stopReason !== 'toolUse') return;
   const calls = reply.content.filter((block) => block.type === 'toolCall');
   if (calls.length !== 1 || calls[0]?.name !== memoryExtractionTool.name) return;
   const result = extraction.safeParse(calls[0].arguments);
   if (!result.success || !result.data.rollout_summary) return;
   const { raw_memory, clear_request } = result.data;
-  if (clear_request) return !raw_memory && message.includes(clear_request) ? '' : undefined;
+  if (clear_request)
+    return !raw_memory && messages.some((message) => message.includes(clear_request))
+      ? ''
+      : undefined;
   return raw_memory || undefined;
 }

@@ -218,3 +218,48 @@ it('clears the last automatic preference only for a quoted request and keeps the
     { timeout: 4000 },
   );
 });
+
+it('extracts delivered user corrections in order from one turn', async ({ onTestFinished }) => {
+  const previous = personalization();
+  onTestFinished(() => {
+    savePersonalization(previous);
+  });
+  savePersonalization({ useMemory: true, autoMemory: true, summary: '' });
+  const id = (await newSession(null)).sessionId!;
+  const started = new Promise<void>((resolve) => {
+    const stop = server.onRequest(() => {
+      stop();
+      resolve();
+    });
+  });
+  server.enqueue(reply('first response', 300));
+  server.enqueue(reply('corrected response'));
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'remember',
+        name: 'submit_memory_extraction',
+        arguments: JSON.stringify({
+          rollout_summary: 'Updated preference',
+          rollout_slug: null,
+          raw_memory: 'Use metric units',
+        }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  const running = askSession(id, askInput('Always use imperial units'));
+  await started;
+  await askSession(id, askInput('Correction: always use metric units'));
+  await running;
+  await vi.waitFor(() => expect(personalization().summary).toBe('Use metric units'), {
+    timeout: 4000,
+  });
+  const body = server.requests.at(-1)!.body as { messages: { content: string }[] };
+  expect(JSON.parse(body.messages.at(-1)!.content).events).toEqual([
+    { role: 'user', content: 'Always use imperial units' },
+    { role: 'user', content: 'Correction: always use metric units' },
+  ]);
+});
