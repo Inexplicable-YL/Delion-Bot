@@ -38,7 +38,7 @@ import { MEMORY_EXTRACTION_PROMPT, memoryExtractionTool, extractedPreferences } 
 import { trimSummary } from './session/trim-summary';
 import { activityCheckpoint, includeCheckpointFiles } from './session/checkpoint';
 import { estimateRequestUsage, messageTokens, textTokens } from './session/context-usage';
-import { hasCompactionProgress } from './session/compaction';
+import { compactionWindow, hasCompactionProgress } from './session/compaction';
 import { prepareSummaryResults, trimOlderResults } from './session/result-budget';
 import { removeOrphanToolResults } from './session/repair';
 import { modelInputMessages, splitMeta } from './session/message-input';
@@ -558,13 +558,17 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             if (customInstructions?.trim() !== '--trim' && reason !== 'overflow') {
               const summarized = modelInputMessages(preparation.messagesToSummarize);
               const prefix = modelInputMessages(preparation.turnPrefixMessages);
-              const prepared = prepareSummaryResults([...summarized, ...prefix], window);
+              const selection = input.compactionSelection?.();
+              const target = selection ? await resolveModel(selection) : undefined;
+              const summaryWindow = target
+                ? Math.min(window, compactionWindow(target.model))
+                : window;
+              const prepared = prepareSummaryResults([...summarized, ...prefix], summaryWindow);
               preparation.messagesToSummarize = prepared.slice(0, summarized.length);
               preparation.turnPrefixMessages = prepared.slice(summarized.length);
               pendingCheckpoint = evidence;
-              const selection = input.compactionSelection?.();
-              if (!selection) return;
-              const { model: summaryModel, thinking: level } = await resolveModel(selection);
+              if (!target) return;
+              const { model: summaryModel, thinking: level } = target;
               const result = await pi.compact(
                 preparation,
                 summaryModel,

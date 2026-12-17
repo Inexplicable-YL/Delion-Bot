@@ -305,3 +305,27 @@ it('retains the original request and subsequent corrections from the same turn a
   });
   expect(third.trim.request).toBe('review a different project');
 });
+
+it('fits native batch edits to the smaller summary window without mutating original replacements', () => {
+  const edits = [{ oldText: 'a'.repeat(90000), newText: 'b'.repeat(90000) }];
+  const message = {
+    role: 'assistant' as const,
+    content: [
+      {
+        type: 'toolCall' as const,
+        id: 'replace',
+        name: 'edit',
+        arguments: { path: 'example.ts', edits },
+      },
+    ],
+  };
+  const [prepared] = prepareSummaryResults(
+    [message as never],
+    compactionWindow({ contextWindow: 16384, maxTokens: 8192 }),
+  );
+  expect(Buffer.byteLength(JSON.stringify(prepared))).toBeLessThan(9000);
+  expect(prepared).toMatchObject({
+    content: [{ id: 'replace', arguments: { path: 'example.ts' } }],
+  });
+  expect(message.content[0]!.arguments.edits[0]!.newText).toHaveLength(90000);
+});

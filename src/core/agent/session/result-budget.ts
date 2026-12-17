@@ -89,6 +89,7 @@ type SummaryPart = {
 
 const bulkyArguments = new Set([
   'content',
+  'edits',
   'oldText',
   'newText',
   'code',
