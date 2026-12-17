@@ -207,6 +207,53 @@ it('程序中的调用折叠在同一步，展开后可查看各自的目标与�
   expect(rows[0]?.textContent).toContain('report preview');
 });
 
+it('按完整轮次展开更早的对话，回到底部后释放旧消息', async () => {
+  const messages: WorkspaceChat['messages'] = Array.from({ length: 40 }, (_, index) => {
+    const turnId = index === 24 ? '23' : String(index);
+    const content = `answer-${index}.`;
+    return [
+      { role: 'user' as const, content: `question-${index}.`, turnId },
+      {
+        role: 'assistant' as const,
+        content,
+        turnId,
+        parts: [{ type: 'text' as const, text: content }],
+      },
+    ];
+  }).flat();
+  await act(async () => root.render(<ChatThread chat={{ ...chat, messages }} />));
+  const viewport = host.querySelector<HTMLDivElement>('[aria-label="对话消息"]')!;
+  Object.defineProperty(viewport, 'scrollHeight', { value: 1000 });
+  const latest = viewport.querySelector('[data-reply-live]');
+  expect(viewport.textContent).toContain('question-23.');
+  expect(viewport.textContent).not.toContain('question-22.');
+  await act(async () => viewport.querySelector('button')!.click());
+  expect(viewport.textContent).toContain('question-22.');
+  expect(viewport.textContent).not.toContain('question-0.');
+  await act(async () => viewport.querySelector('button')!.click());
+  expect(viewport.textContent).toContain('question-0.');
+  expect(viewport.querySelector('[data-reply-live]')).toBe(latest);
+  viewport.scrollTop = viewport.scrollHeight;
+  await act(async () => {
+    viewport.dispatchEvent(new Event('scroll'));
+  });
+  expect(viewport.textContent).not.toContain('question-22.');
+  expect(viewport.querySelector('[data-reply-live]')).toBe(latest);
+});
+
+it('运行中可展开较早的中间回复，同时保留最新进展', async () => {
+  const parts = Array.from({ length: 12 }, (_, index) => ({
+    type: 'text' as const,
+    text: `step-${index}.`,
+  }));
+  await act(async () => root.render(<ReplyTrace parts={parts} live durationMs={0} />));
+  expect(host.textContent).toContain('step-11.');
+  expect(host.textContent).not.toContain('step-0.');
+  await act(async () => host.querySelector('button')!.click());
+  expect(host.textContent).toContain('step-0.');
+  expect(host.textContent).toContain('step-11.');
+});
+
 it('运行中逐段显示中间回复，完成后将过程合并折叠', async () => {
   const startedAt = Date.now() - 7_000;
   const parts: NonNullable<WorkspaceChat['messages'][number]['parts']> = [

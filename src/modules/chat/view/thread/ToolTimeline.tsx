@@ -372,6 +372,8 @@ function CurrentStepLabel({ result }: { result: AgentToolResult }) {
   return <>{`${result.finishedAt === undefined ? verb.doing : verb.done} ${target.short}`}</>;
 }
 
+const liveSectionLimit = 8;
+
 function traceText(text: string): string {
   return text
     .replace(/`command`|\bcommand\b/g, '命令')
@@ -434,7 +436,8 @@ export function ReplyTrace({
   let firstBlock = 0;
   let sectionStartedAt = startedAt;
   let sectionFinishedAt: number | undefined;
-  for (const [index, { key, part }] of blocks.entries()) {
+  for (const [index, block] of blocks.entries()) {
+    const { key, part } = block;
     if (part.type === 'text') {
       sections.push(
         <ReplyTraceSection
@@ -457,7 +460,7 @@ export function ReplyTrace({
         : part.type === 'reasoning'
           ? [part]
           : []) {
-        sectionStartedAt ??= step.startedAt;
+        if (sectionStartedAt === undefined) sectionStartedAt = step.startedAt;
         if (step.finishedAt !== undefined)
           sectionFinishedAt = Math.max(sectionFinishedAt ?? step.finishedAt, step.finishedAt);
       }
@@ -465,7 +468,12 @@ export function ReplyTrace({
   }
   return (
     <>
-      {sections}
+      {sections.length > liveSectionLimit && (
+        <TraceDisclosure head={`查看更早的 ${sections.length - liveSectionLimit} 段回复`}>
+          {sections.slice(0, -liveSectionLimit)}
+        </TraceDisclosure>
+      )}
+      {sections.slice(-liveSectionLimit)}
       <ReplyTraceSection
         key={`running:${firstBlock}`}
         blocks={blocks.slice(firstBlock)}
