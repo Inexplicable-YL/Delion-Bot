@@ -1,36 +1,17 @@
 import { useMutation } from '@tanstack/react-query';
 import { GlobeAltIcon, PlusIcon } from '@heroicons/react/24/outline';
-import type { Navigate, NavTargets } from '../../../app/module';
+import type { Navigate } from '../../../app/module';
 import { errorMessage } from '../../../core/protocol/contract';
 import { Button } from '../../../ui/Button';
 import { EmptyState } from '../../../ui/EmptyState';
 import { SectionHeader } from '../../../ui/SectionHeader';
 import { showToast } from '../../../ui/Toast';
-import { SiteAnalytics } from './SiteAnalytics';
 import { SiteExamples, newSitePrompt } from './SiteExamples';
 import { SiteList } from './SiteList';
 import { useCredentialStatus, useSites } from './client';
 import { startChat as openChat } from './site-chat';
 
-export function SitesPage({
-  target,
-  navigate,
-}: {
-  target: NavTargets['sites'];
-  navigate: Navigate;
-}) {
-  if (target.siteId)
-    return (
-      <div className="min-w-0 flex-1 overflow-y-auto bg-page">
-        <div className="@container mx-auto grid w-full max-w-reading px-app pt-app pb-8">
-          <SiteAnalytics navigate={navigate} siteId={target.siteId} />
-        </div>
-      </div>
-    );
-  return <SiteOverview navigate={navigate} />;
-}
-
-function SiteOverview({ navigate }: { navigate: Navigate }) {
+export function SitesPage({ navigate }: { navigate: Navigate }) {
   const status = useCredentialStatus();
   const sites = useSites();
   const configured = status.data ? Object.values(status.data.configured).some(Boolean) : true;

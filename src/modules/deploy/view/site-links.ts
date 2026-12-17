@@ -1,6 +1,6 @@
 import { errorMessage } from '../../../core/protocol/contract';
 import { showToast } from '../../../ui/Toast';
-import { type DeployedSite, type SiteAccess, type SiteProvider } from '../contract';
+import { type DeployedSite, type SiteAccess } from '../contract';
 import { deployClient } from './client';
 
 const timeFormat = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit' });
@@ -25,7 +25,7 @@ export function hostOf(url: string) {
   }
 }
 
-export function domainUrl(domain: string) {
+function domainUrl(domain: string) {
   return /^https?:\/\//.test(domain) ? domain : `https://${domain}`;
 }
 
@@ -68,17 +68,6 @@ export function updatedLabel(iso: string, now: number) {
   if (days < 30) return `${days} 天前`;
   return dayFormat.format(new Date(iso));
 }
-
-const noVisitorData: Record<SiteProvider, string> = {
-  cloudflare: 'Cloudflare 的 API 令牌现在没有读取统计的权限，所以读不到访客数。',
-  netlify: 'Netlify 没有可以读取访客统计的公开接口，所以读不到访客数。',
-  vercel:
-    'Vercel 要在项目里开启 Web Analytics 并在网页里加上它的统计脚本才有访客数，Delion Bot 现在还不读取。',
-  edgeone: 'EdgeOne Pages 的 API 令牌不能读取访问统计，所以读不到访客数。',
-  'edgeone-china': 'EdgeOne Pages 的 API 令牌不能读取访问统计，所以读不到访客数。',
-};
-
-export const visitorDataNote = (provider: SiteProvider) => noVisitorData[provider];
 
 function expiry(expiresAt: string | null) {
   return expiresAt ? `约 3 小时内有效，到 ${timeFormat.format(new Date(expiresAt))} 失效` : '';

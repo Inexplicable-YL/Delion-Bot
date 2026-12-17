@@ -2,7 +2,6 @@ import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowUpRightIcon,
-  ChartBarIcon,
   ChevronDownIcon,
   Cog6ToothIcon,
   GlobeAltIcon,
@@ -47,7 +46,6 @@ import {
   shownAccess,
   siteAddress,
   updatedLabel,
-  visitorDataNote,
 } from './site-links';
 import { SiteSettingsDialog } from './SiteSettingsDialog';
 import { SiteThumbnail } from './SiteThumbnail';
@@ -123,21 +121,12 @@ export function SiteList({
   return (
     <>
       <div className="min-w-0 overflow-hidden rounded-card bg-surface shadow-hairline in-data-wallpaper:wallpaper-panel">
-        <div
-          aria-hidden
-          className="hidden grid-cols-[minmax(0,1fr)_6rem_9rem] gap-4 border-b border-line px-4 py-2 text-ui-subhead text-ink-2 @md:grid"
-        >
-          <span>网站</span>
-          <span>7日访客</span>
-          <span className="invisible">分享 管理</span>
-        </div>
         <ul aria-label="已发布的网站" className="divide-y divide-line">
           {shown.map((site) => (
             <SiteRow
               editing={edit.isPending}
               key={site.id}
               now={now}
-              onAnalytics={navigate && (() => navigate({ page: 'sites', siteId: site.id }))}
               onEdit={navigate && (() => edit.mutate(site))}
               onSettings={() => setSettingsId(site.id)}
               onUpdate={() => setUpdating(site)}
@@ -196,7 +185,6 @@ function SiteRow({
   now,
   editing,
   onEdit,
-  onAnalytics,
   onUpdate,
   onSettings,
 }: {
@@ -204,7 +192,6 @@ function SiteRow({
   now: number;
   editing: boolean;
   onEdit?: () => void;
-  onAnalytics?: () => void;
   onUpdate: () => void;
   onSettings: () => void;
 }) {
@@ -213,7 +200,7 @@ function SiteRow({
   const waiting = site.pendingDomains.filter((entry) => entry.domain !== site.customDomain);
   const deployed = site.lastState.deployedAt;
   return (
-    <li className="group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-4 py-3 transition-colors duration-base hover:bg-hover @md:grid-cols-[minmax(0,1fr)_6rem_9rem]">
+    <li className="group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-4 py-3 transition-colors duration-base hover:bg-hover">
       <div className="flex min-w-0 items-center gap-3">
         <SiteThumbnail className="w-24" site={site} />
         <div className="grid min-w-0 gap-0.5">
@@ -255,20 +242,8 @@ function SiteRow({
                 .join('，')}
             </p>
           )}
-          <p
-            className="text-ui-subhead text-ink-3 @md:hidden"
-            title={visitorDataNote(site.provider)}
-          >
-            7日访客：没有数据
-          </p>
         </div>
       </div>
-      <p
-        className="hidden text-ui-callout text-ink-3 @md:block"
-        title={visitorDataNote(site.provider)}
-      >
-        没有数据
-      </p>
       <div className="flex items-center justify-end gap-2">
         <Button
           disabled={offline}
@@ -297,12 +272,6 @@ function SiteRow({
               <DropdownMenuItem disabled={editing} onSelect={onEdit}>
                 <PencilSquareIcon />
                 编辑
-              </DropdownMenuItem>
-            )}
-            {onAnalytics && (
-              <DropdownMenuItem onSelect={onAnalytics}>
-                <ChartBarIcon />
-                分析
               </DropdownMenuItem>
             )}
             <DropdownMenuItem disabled={offline} onSelect={onUpdate}>
