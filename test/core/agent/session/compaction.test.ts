@@ -1,4 +1,8 @@
 import {
+  trimOlderResults,
+  prepareSummaryResults,
+} from '../../../../src/core/agent/session/result-budget';
+import {
   activityCheckpoint,
   includeCheckpointFiles,
 } from '../../../../src/core/agent/session/checkpoint';
@@ -6,7 +10,6 @@ import { expect, it, beforeAll } from 'vitest';
 import {
   compactionWindow,
   hasCompactionProgress,
-  trimOlderResults,
 } from '../../../../src/core/agent/session/compaction';
 import { preloadPi } from '../../../../src/core/agent/session/store';
 
@@ -124,4 +127,90 @@ it('tracks completed file calls by id including effects before a program failure
   expect([...files.read]).toEqual(['old.ts']);
   expect([...files.edited]).toEqual(['prior.ts', 'done.ts']);
   expect([...files.written]).toEqual(['report.txt']);
+});
+
+it('shares one byte budget across tool text blocks and keeps images and output references', () => {
+  const image = { type: 'image' as const, mimeType: 'image/png', data: 'image' };
+  const ref = 'full_output_path: /artifacts/output.log';
+  const result = {
+    role: 'toolResult' as const,
+    toolName: 'mcp_results',
+    toolCallId: 'abc',
+    isError: false,
+    timestamp: 1,
+    content: [
+      { type: 'text' as const, text: 'first' },
+      image,
+      ...Array.from({ length: 20 }, () => ({
+        type: 'text' as const,
+        text: String.fromCodePoint(0x1f30d).repeat(200),
+      })),
+      { type: 'text' as const, text: ref },
+    ],
+  };
+  const output = trimOlderResults(Array(16).fill(result), 8000)[0] as typeof result;
+  const text = output.content
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('');
+  expect(Buffer.byteLength(text)).toBeLessThanOrEqual(1024);
+  expect(text.startsWith('first')).toBe(true);
+  expect(text.endsWith(ref)).toBe(true);
+  expect(text).not.toContain('\ufffd');
+  expect(output.content).toContain(image);
+  expect(result.content).toHaveLength(23);
+});
+
+it('redistributes unused summary capacity without shortening instructions or small results', () => {
+  const result = (text: string, id: string) => ({
+    role: 'toolResult' as const,
+    toolName: 'command',
+    toolCallId: id,
+    timestamp: 1,
+    isError: false,
+    content: [{ type: 'text' as const, text }],
+  });
+  const small = result('status', 'a');
+  const request = { role: 'user' as const, content: 'preserve '.repeat(2000), timestamp: 1 };
+  const messages = [
+    request,
+    small,
+    result('x'.repeat(100000), 'b'),
+    result('y'.repeat(100000), 'c'),
+  ];
+  const prepared = prepareSummaryResults(messages, 8192);
+  expect(prepared[0]).toBe(request);
+  expect(prepared[1]).toBe(small);
+  const sizes = prepared.flatMap((message) =>
+    message.role === 'toolResult'
+      ? message.content.flatMap((block) =>
+          block.type === 'text' ? [Buffer.byteLength(block.text)] : [],
+        )
+      : [],
+  );
+  expect(sizes.reduce((sum, size) => sum + size)).toBeLessThanOrEqual(8192);
+  expect(Math.min(...sizes.slice(1))).toBeGreaterThan(4000);
+  expect(prepareSummaryResults(prepared, 8192)).toEqual(prepared);
+});
+
+it('budgets generated edits and scripts on summary copies while preserving call identities', () => {
+  const long = 'a'.repeat(90000);
+  const message = {
+    role: 'assistant',
+    content: [
+      {
+        type: 'toolCall',
+        id: 'a',
+        name: 'edit',
+        arguments: { path: 'index.ts', oldText: long, newText: long },
+      },
+      { type: 'toolCall', id: 'b', name: 'run_code', arguments: { code: long } },
+    ],
+  };
+  const [copy] = prepareSummaryResults([message] as never, 8192);
+  expect(copy).toMatchObject({
+    content: [{ id: 'a', arguments: { path: 'index.ts' } }, { id: 'b' }],
+  });
+  expect(Buffer.byteLength(JSON.stringify(copy))).toBeLessThan(9000);
+  expect(message.content[0]!.arguments.oldText).toHaveLength(90000);
+  expect(message.content[1]!.arguments.code).toHaveLength(90000);
 });

@@ -33,7 +33,8 @@ import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './collaborati
 import type { ExecutionMode } from './sandbox/mode';
 import { MEMORY_EXTRACTION_PROMPT, memoryExtractionTool, extractedPreferences } from './memory';
 import { activityCheckpoint, includeCheckpointFiles } from './session/checkpoint';
-import { hasCompactionProgress, trimOlderResults } from './session/compaction';
+import { hasCompactionProgress } from './session/compaction';
+import { prepareSummaryResults, trimOlderResults } from './session/result-budget';
 import { removeOrphanToolResults } from './session/repair';
 import { modelInputMessages, splitMeta } from './session/message-input';
 
@@ -531,8 +532,11 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
               progress.changes,
               previous?.type === 'compaction' ? previous.details : undefined,
             );
-            preparation.messagesToSummarize = modelInputMessages(preparation.messagesToSummarize);
-            preparation.turnPrefixMessages = modelInputMessages(preparation.turnPrefixMessages);
+            const summarized = modelInputMessages(preparation.messagesToSummarize);
+            const prefix = modelInputMessages(preparation.turnPrefixMessages);
+            const prepared = prepareSummaryResults([...summarized, ...prefix], window);
+            preparation.messagesToSummarize = prepared.slice(0, summarized.length);
+            preparation.turnPrefixMessages = prepared.slice(summarized.length);
             const evidence =
               progress.text &&
               'Recent activity by turn (reference only, verify current state):\n' + progress.text;
