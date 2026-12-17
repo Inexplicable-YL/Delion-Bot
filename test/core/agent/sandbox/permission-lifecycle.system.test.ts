@@ -1050,6 +1050,49 @@ it('取消计划审核保持模式，斜杠命令可显式进入和退出', asyn
   expect(readPermissionMode(id)).toBe('plan');
 });
 
+it('adapts the transmitted connector tools when a live session changes model windows', async ({
+  onTestFinished,
+}) => {
+  const definitions = Array.from({ length: 18 }, (_, i) => ({
+    function: {
+      name: 'mcp_window_lookup_' + i,
+      description: 'Look up an item. ' + 'x'.repeat(1400),
+      parameters: { type: 'object', properties: {} },
+    },
+    source: { name: 'window' },
+    approvalKey: 'window',
+    execute: vi.fn(),
+  }));
+  const previous = state.disabled;
+  state.disabled = ['run_code', 'save_run_code_script'];
+  state.mcpToolDefinitions.mockResolvedValue(definitions);
+  onTestFinished(() => {
+    state.disabled = previous;
+    state.mcpToolDefinitions.mockResolvedValue([]);
+  });
+  const id = (await newSession(null)).sessionId!;
+  const ask = async (text: string) => {
+    server.enqueue(reply('ok'));
+    await askSession(id, input(text));
+    const request = server.requests.at(-1)!.body as { tools: { function: { name: string } }[] };
+    return request.tools.map((tool) => tool.function.name);
+  };
+  const direct = await ask('initial window');
+  const calls = state.mcpToolDefinitions.mock.calls.length;
+  const session = live.get(id)!.session;
+  const original = session.model!;
+  expect(direct).toContain('mcp_window_lookup_0');
+  await session.setModel({ ...original, contextWindow: 32000 });
+  const small = await ask('smaller window');
+  expect(small).toContain('tool_search');
+  expect(small).not.toContain('mcp_window_lookup_0');
+  await session.setModel(original);
+  const restored = await ask('restored window');
+  expect(restored).toContain('mcp_window_lookup_0');
+  expect(restored).not.toContain('tool_search');
+  expect(state.mcpToolDefinitions.mock.calls.length).toBe(calls);
+}, 30000);
+
 it('/permission 切换权限，完全访问仍须确认', async () => {
   const id = (await newSession(null)).sessionId!;
   const lastReply = async (args: string) =>
