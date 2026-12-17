@@ -334,3 +334,35 @@ it('counts earlier failures beyond the recent window without merging pre-resume 
   });
   expect(span.recent).toHaveLength(24);
 });
+
+it('pages operation failures and task outcomes independently and invalidates changed reviews', () => {
+  const branch = [
+    marker,
+    ...Array.from({ length: 18 }, (_, i) => result('check-' + i, 'command', true)),
+    ...Array.from({ length: 9 }, (_, i) => ({
+      type: 'custom_message',
+      customType: 'delion-task',
+      details: {
+        taskId: 'task-' + i,
+        kind: 'bash',
+        label: 'check',
+        status: 'failed',
+        durationMs: 1,
+        noticeId: 'notice-' + i,
+        exitCode: 2,
+      },
+    })),
+  ] as SessionEntry[];
+  const first = goalEvidence(branch, goal, 'span');
+  const second = goalEvidence(branch, goal, 'span', first.nextIssues);
+  const last = goalEvidence(branch, goal, 'span', second.nextIssues);
+  const pages = [first, second, last];
+  expect(pages.map((page) => page.recentIssues?.length)).toEqual([8, 8, 2]);
+  expect(pages.map((page) => page.observedTasks?.recentIssues.length)).toEqual([8, 1, 0]);
+  expect(
+    new Set(pages.flatMap((page) => page.recentIssues?.map((item) => item.outputRef))).size,
+  ).toBe(18);
+  expect(last.nextIssues).toBeUndefined();
+  const changed = [...branch, result('added', 'command', true)] as SessionEntry[];
+  expect(() => goalEvidence(changed, goal, 'span', first.nextIssues)).toThrow();
+});

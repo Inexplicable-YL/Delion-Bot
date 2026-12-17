@@ -26,10 +26,13 @@ type Operation = {
   programRef?: string;
 };
 
+export type GoalIssueCursor = { reviewRef: string; before: number; tasksBefore: number };
+
 export function goalEvidence(
   branch: readonly SessionEntry[],
   goal: SessionGoal,
   scope: 'recent' | 'span' = 'recent',
+  cursor?: GoalIssueCursor,
 ) {
   let start = branch.length;
   let messages = 0;
@@ -73,20 +76,42 @@ export function goalEvidence(
           .digest('hex')
           .slice(0, 20)
       : undefined;
+  if (
+    cursor &&
+    (cursor.reviewRef !== reviewRef ||
+      cursor.before > issues.length ||
+      cursor.tasksBefore > taskIssues.length)
+  )
+    throw new Error(
+      'The issue review changed. Restart with activityScope span and no issueCursor.',
+    );
+  const before = cursor?.before ?? issues.length;
+  const tasksBefore = cursor?.tasksBefore ?? taskIssues.length;
+  const first = Math.max(0, before - 8);
+  const firstTask = Math.max(0, tasksBefore - 8);
+  const moreIssues = first > 0 || firstTask > 0;
   return {
     ...(reviewRef && { reviewRef }),
+    ...(reviewRef &&
+      moreIssues && { nextIssues: { reviewRef, before: first, tasksBefore: firstTask } }),
     scope,
     countsPartial,
-    partial: resumed || countsPartial || operations.length > 24 || tasks.size > 12,
+    partial:
+      resumed ||
+      countsPartial ||
+      operations.length > 24 ||
+      tasks.size > 12 ||
+      moreIssues ||
+      cursor !== undefined,
     counts,
     recent: operations.slice(-24),
-    ...(issues.length && { recentIssues: issues.slice(-8) }),
+    ...(issues.length && { recentIssues: issues.slice(first, before) }),
     ...(tasks.size && {
       observedTasks: {
         total: tasks.size,
         failedOrStopped: taskIssues.length,
         recent: observed.slice(-12),
-        recentIssues: taskIssues.slice(-8),
+        recentIssues: taskIssues.slice(firstTask, tasksBefore),
       },
     }),
   };

@@ -1,6 +1,12 @@
 import type { SessionManager, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { sessionGoalSchema, type SessionGoal } from '../../protocol/agent';
-import { GOAL, goalEvidence, goalRoundHistory, type GoalHistoryCursor } from './goal-evidence';
+import {
+  GOAL,
+  goalEvidence,
+  goalRoundHistory,
+  type GoalHistoryCursor,
+  type GoalIssueCursor,
+} from './goal-evidence';
 import { live, type Live } from '../session/live';
 import { sessionPreferences } from '../session/store';
 
@@ -102,12 +108,21 @@ export function goalTools(id: string): ToolDefinition[] {
       name: 'get_goal',
       label: 'get_goal',
       description:
-        'Get the current session goal, status, round budget and blocker, or null if no goal exists. For an active goal, set includeActivity to review tool outcomes since its last start, edit or resume, and running goal tasks. Activity defaults to 200 recent messages. Set activityScope to span to count all operations and latest observed task outcomes since the last start, edit or resume. countsPartial means the message limit excluded earlier results in this span; partial also covers shortened lists or a resume boundary. Use activityRound to audit one round in the current active span, latest operations first by page. Pass history.next as activityCursor with the same round for earlier pages, then use previousRound to move back. Counts cover the entire selected round. Tasks show the last observed status per task in that round. Use task_output for the current status and report.',
+        'Get the current session goal, status, round budget and blocker, or null if no goal exists. For an active goal, set includeActivity to review tool outcomes since its last start, edit or resume, and running goal tasks. Activity defaults to 200 recent messages. Set activityScope to span to count all operations and latest observed task outcomes since the last start, edit or resume. countsPartial means the message limit excluded earlier results in this span; partial also covers shortened lists or a resume boundary. In span summaries pass activity.nextIssues as issueCursor to page older recentIssues and observedTasks.recentIssues. Use activityRound to audit one round in the current active span, latest operations first by page. Pass history.next as activityCursor with the same round for earlier pages, then use previousRound to move back. Counts cover the entire selected round. Tasks show the last observed status per task in that round. Use task_output for the current status and report.',
       parameters: {
         type: 'object',
         properties: {
           includeActivity: { type: 'boolean' },
           activityScope: { type: 'string', enum: ['recent', 'span'] },
+          issueCursor: {
+            type: 'object',
+            properties: {
+              reviewRef: { type: 'string', minLength: 1 },
+              before: { type: 'integer', minimum: 0 },
+              tasksBefore: { type: 'integer', minimum: 0 },
+            },
+            required: ['reviewRef', 'before', 'tasksBefore'],
+          },
           activityRound: { type: 'integer', minimum: 1 },
           activityCursor: {
             type: 'object',
@@ -125,16 +140,25 @@ export function goalTools(id: string): ToolDefinition[] {
         {
           includeActivity,
           activityScope,
+          issueCursor,
           activityRound,
           activityCursor,
         }: {
           includeActivity?: boolean;
           activityScope?: 'recent' | 'span';
+          issueCursor?: GoalIssueCursor;
           activityRound?: number;
           activityCursor?: GoalHistoryCursor;
         },
       ) => {
         const entry = live.get(id);
+        if (
+          issueCursor &&
+          (activityScope === 'recent' ||
+            activityRound !== undefined ||
+            entry?.goal?.status !== 'active')
+        )
+          throw new Error('issueCursor requires an active span summary.');
         if (activityScope && activityRound !== undefined)
           throw new Error('Use activityScope for summaries or activityRound for a single round.');
         if (activityCursor && !activityRound)
@@ -150,12 +174,13 @@ export function goalTools(id: string): ToolDefinition[] {
           return result(entry.goal, entry.goalBlocker, undefined, history);
         }
         const activity =
-          (includeActivity || activityScope) && entry?.goal?.status === 'active'
+          (includeActivity || activityScope || issueCursor) && entry?.goal?.status === 'active'
             ? {
                 ...goalEvidence(
                   entry.session.sessionManager.getBranch(),
                   entry.goal,
-                  activityScope,
+                  issueCursor ? 'span' : activityScope,
+                  issueCursor,
                 ),
                 runningTasks: [...(entry.goalTasks ?? [])],
               }
