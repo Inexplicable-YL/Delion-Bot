@@ -40,6 +40,18 @@ afterEach(() => {
 afterAll(() => rm(profile.root, { recursive: true, force: true }));
 
 describe('web_fetch', () => {
+  it('honors a quoted charset parameter when decoding the response', async () => {
+    const bytes = Buffer.from('<p>caf\xe9</p>', 'latin1');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(bytes, {
+          headers: { 'content-type': 'text/html; charset="windows-1252"' },
+        }),
+      ),
+    );
+    expect((await fetchWebPage('https://example.com/cafe')).text).toContain('café');
+  });
   it('直接调用时等待批准也不消耗网络预算', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
     const approval = Promise.withResolvers<boolean>();

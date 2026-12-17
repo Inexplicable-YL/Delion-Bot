@@ -137,10 +137,10 @@ export async function fetchWebPage(
       throw new Error('The URL is a media file, not a web page');
     }
     const { bytes, truncated: bytesTruncated } = await readCapped(peeked.response);
-    const charset = /charset=([\w-]+)/i.exec(contentType)?.[1];
+    const charset = /;\s*charset\s*=\s*(?:"([^"]+)"|([^;\s]+))/i.exec(contentType);
     let source: string;
     try {
-      source = new TextDecoder(charset).decode(bytes);
+      source = new TextDecoder(charset?.[1] ?? charset?.[2]).decode(bytes);
     } catch {
       source = new TextDecoder().decode(bytes);
     }
