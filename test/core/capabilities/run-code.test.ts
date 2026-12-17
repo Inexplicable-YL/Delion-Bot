@@ -455,6 +455,12 @@ it('reuses the saved child output when the program returns it unchanged', async 
   const preview = (result.details as { previews: Record<string, string> }).previews.demo!;
   const path = /full_output_path: (.+)\]$/.exec(preview)![1]!;
   expect(result.content[0]).toMatchObject({ text: expect.stringContaining(path) });
+  expect(result.details).toMatchObject({
+    savedOutputs: [
+      { kind: 'display', tool: 'mcp_demo', callId: 'demo', path },
+      { kind: 'return', path },
+    ],
+  });
 });
 
 it('hides on-demand connector tools until tool_search loads them', async () => {
@@ -562,6 +568,17 @@ it.each([true, false])(
     expect(envelope.data).toEqual(data);
     expect(envelope.isError).toBe(isError);
     expect(isError ? envelope.error.message : envelope.text).toBe('summary');
+    expect(response.details).toMatchObject({
+      savedOutputs: [
+        {
+          kind: 'envelope',
+          tool: 'mcp_demo',
+          callId: 'large',
+          path: result.error.full_output_path,
+          bytes: Buffer.byteLength(stored),
+        },
+      ],
+    });
     expect(result.truncation.bytes).toBe(Buffer.byteLength(stored));
     expect(result.truncation.full_output_path).toBe(result.error.full_output_path);
     const preview = (response.details as { previews: Record<string, string> }).previews.large!;

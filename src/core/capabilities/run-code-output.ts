@@ -47,9 +47,21 @@ function returnPreview(text: string, budget: number) {
   return headTail(text, budget);
 }
 
-export function createProgramOutput(session: string, signal: AbortSignal) {
+export interface SavedProgramOutput {
+  path: string;
+  bytes: number;
+  kind: 'return' | 'display' | 'envelope';
+  tool?: string;
+  callId?: string;
+}
+
+export function createProgramOutput(
+  session: string,
+  signal: AbortSignal,
+  record?: (output: SavedProgramOutput) => void,
+) {
   const saved = new Map<string, Promise<string>>();
-  return async (text: string, child?: string) => {
+  return async (text: string, child?: string, callId?: string) => {
     const budget = child ? displayBytes : returnBytes;
     if (Buffer.byteLength(text) <= budget) return text;
     let note: string;
@@ -62,6 +74,12 @@ export function createProgramOutput(session: string, signal: AbortSignal) {
         const writing = saved.get(key) ?? saveToolOutput(session, text, signal);
         saved.set(key, writing);
         const path = await writing;
+        record?.({
+          path,
+          bytes: Buffer.byteLength(text),
+          kind: child ? 'display' : 'return',
+          ...(child && { tool: child, callId }),
+        });
         note = `[Preview only. Use read or grep with full_output_path: ${path}]`;
       } catch {
         signal.throwIfAborted();
@@ -156,7 +174,7 @@ export async function deliverProgramResult(
   signal: AbortSignal,
   text: string,
   call: { name: string; id: string; isError: boolean; code: unknown },
-) {
+): Promise<{ text: string; preview?: string; saved?: SavedProgramOutput }> {
   const bytes = Buffer.byteLength(text);
   if (bytes <= maxChildResultBytes) return { text };
   let path: string | undefined;
@@ -175,6 +193,9 @@ export async function deliverProgramResult(
   const preview = headTail(text, displayBytes - Buffer.byteLength(note) - 2) + '\n\n' + note;
   return {
     preview,
+    ...(path && {
+      saved: { path, bytes, kind: 'envelope', tool: call.name, callId: call.id },
+    }),
     text: JSON.stringify({
       status: 'failed',
       isError: true,

@@ -8,7 +8,12 @@ import { clampTimeout, deadline, timeoutOf, withDeadline } from '../agent/tools/
 import { hostPorts } from '../ports';
 import { INLINE_IMAGE_MAX } from '../protocol/chat-input';
 import { maxProgramChars, type runCodeScripts } from './run-code-scripts';
-import { createProgramOutput, deliverProgramResult, programTruncation } from './run-code-output';
+import {
+  createProgramOutput,
+  deliverProgramResult,
+  programTruncation,
+  type SavedProgramOutput,
+} from './run-code-output';
 import { TOOL_SEARCH_TOOL, type ToolDisclosure } from './tool-search';
 
 const defaultSeconds = 120;
@@ -266,7 +271,10 @@ export function createRunCodeTool(
       });
       const stop = new AbortController();
       const cancellation = AbortSignal.any([limit.signal, stop.signal]);
-      const programOutput = createProgramOutput(session, cancellation);
+      const savedOutputs: SavedProgramOutput[] = [];
+      const programOutput = createProgramOutput(session, cancellation, (output) =>
+        savedOutputs.push(output),
+      );
       const queue: Request[] = [];
       const active = new Set<Promise<void>>();
       let terminate = false;
@@ -325,6 +333,7 @@ export function createRunCodeTool(
           content,
           details: {
             previews,
+            ...(savedOutputs.length && { savedOutputs: [...savedOutputs] }),
             ...(executionFacts.size && { executionFacts: Object.fromEntries(executionFacts) }),
             ...(errorCode && { errorCode }),
             ...(isError && (calls.length || queue.length) ? { callCounts: counts } : {}),
@@ -446,7 +455,9 @@ export function createRunCodeTool(
           code,
         });
         cancellation.throwIfAborted();
-        previews[toolCall.id] = delivery.preview ?? (await programOutput(text || value, name));
+        if (delivery.saved) savedOutputs.push(delivery.saved);
+        previews[toolCall.id] =
+          delivery.preview ?? (await programOutput(text || value, name, toolCall.id));
         cancellation.throwIfAborted();
         update();
         worker.postMessage({ requestId, text: delivery.text });
