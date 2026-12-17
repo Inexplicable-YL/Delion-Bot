@@ -1,5 +1,5 @@
 import { useChatDisplay } from '../display-settings';
-import { useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowDownIcon as ArrowDown,
@@ -571,6 +571,9 @@ function AssistantMessage({
   );
 }
 
+const AssistantRow = memo(AssistantMessage);
+const UserRow = memo(UserMessage);
+
 function RetryDivider({ attempt, maxAttempts }: { attempt: number; maxAttempts: number }) {
   return (
     <div className="my-6 flex items-center gap-3 text-ui-body text-ink-2" role="status">
@@ -763,6 +766,7 @@ export function ChatThread({
           else onEditLast(text, lastUser.comments);
         }
       : undefined;
+  const fileMenu = fileSessionId ? { sessionId: fileSessionId, remote: remoteProject } : undefined;
 
   return (
     <div className="relative min-h-0 flex-1">
@@ -808,7 +812,7 @@ export function ChatThread({
                   </ChatMarkdown>
                 </ExtensionMessage>
               ) : message.role === 'user' ? (
-                <UserMessage
+                <UserRow
                   key={`${chat.sessionId}:${index}`}
                   message={message}
                   onOpenSource={onOpenSource}
@@ -832,7 +836,7 @@ export function ChatThread({
                   <TaskNoticeStep standalone task={message.task} text={message.content} />
                 </Card>
               ) : (
-                <AssistantMessage
+                <AssistantRow
                   followedByTaskNotice={Boolean(messages[index + 1]?.task)}
                   key={`${chat.sessionId}:${index}`}
                   sessionId={chat.sessionId}
@@ -847,18 +851,20 @@ export function ChatThread({
                   animate={message.startedAt !== resumedReplyAt}
                   message={message}
                   foldedTrace={foldedTraces.get(index)}
-                  activeTool={chat.activeTool}
+                  activeTool={
+                    streaming && index === messages.length - 1 && !message.localCommand
+                      ? chat.activeTool
+                      : undefined
+                  }
                   onSaveNote={onSaveNote}
                   onFork={streaming || index < historyLength ? undefined : onFork}
                   onOpenFile={openFile}
-                  fileMenu={
-                    fileSessionId ? { sessionId: fileSessionId, remote: remoteProject } : undefined
-                  }
+                  fileMenu={fileMenu}
                 />
               ),
             )}
             {chat.queued?.map((text, index) => (
-              <UserMessage
+              <UserRow
                 key={`${chat.sessionId}:insert:${index}`}
                 message={{ role: 'user', content: stripChatImageTokens(text) || '图片或附件' }}
                 onOpenSource={onOpenSource}
