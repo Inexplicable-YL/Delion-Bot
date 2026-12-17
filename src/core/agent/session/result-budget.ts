@@ -9,8 +9,12 @@ const omission = '\n[Older output shortened. Read the source again if needed.]\n
 
 function resultSize(message: Result) {
   let size = 0;
-  for (const block of message.content)
-    if (block.type === 'text') size += Buffer.byteLength(block.text);
+  let blocks = 0;
+  for (const block of message.content) {
+    if (block.type !== 'text') continue;
+    if (blocks++) size++;
+    size += Buffer.byteLength(block.text);
+  }
   return size;
 }
 
@@ -59,19 +63,30 @@ function shortenedResult(message: Result, budget: number) {
 }
 
 export function trimOlderResults(messages: AgentMessage[], window: number) {
-  const limit = Math.max(1024, Math.min(8192, Math.floor(window / 8)));
+  const olderLimit = Math.max(1024, Math.min(8192, Math.floor(window / 8)));
   const boundary = Math.floor(messages.length / 8) * 8 - 8;
-  return messages.map((message, index) => {
-    if (
-      message.role !== 'toolResult' ||
-      index >= boundary ||
-      message.isError ||
-      !trimmable(message.toolName)
-    )
-      return message;
-    if (resultSize(message) <= limit) return message;
-    return shortenedResult(message, limit);
-  });
+  const budget = Math.max(4096, Math.floor(window * 2));
+  const parts: { index: number; message: Result; size: number }[] = [];
+  for (const [index, message] of messages.entries()) {
+    if (message.role !== 'toolResult' || !trimmable(message.toolName)) continue;
+    const size = resultSize(message);
+    if (!size) continue;
+    parts.push({ index, message, size });
+  }
+  const prepared = messages.slice();
+  if (!parts.length) return messages;
+  const reserve = Math.min(256, Math.floor(budget / 2 / parts.length));
+  let remaining = budget;
+  for (const part of parts) remaining -= Math.min(part.size, reserve);
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const { index, message, size } = parts[i]!;
+    remaining += Math.min(size, reserve);
+    const limit =
+      index < boundary && !message.isError ? Math.min(olderLimit, remaining) : remaining;
+    if (size > limit) prepared[index] = shortenedResult(message, limit);
+    remaining -= Math.min(size, limit);
+  }
+  return prepared;
 }
 
 type SummaryPart = {

@@ -61,8 +61,14 @@ function metadata(message: Result, ref: string) {
   };
 }
 
-export function recallOutput(branch: readonly SessionEntry[], request: RecallRequest) {
+export function recallOutput(
+  branch: readonly SessionEntry[],
+  request: RecallRequest,
+  window = Infinity,
+) {
   const { ref, before, tool, query } = request;
+  const byteLimit = Math.max(2048, window);
+  let listBytes = 64;
   if (ref && (before || tool || query))
     throw new Error('Use ref with offset only. Omit list filters.');
   if (!ref && request.offset !== undefined) throw new Error('offset requires a result ref.');
@@ -92,8 +98,17 @@ export function recallOutput(branch: readonly SessionEntry[], request: RecallReq
         throw new Error('Invalid output offset. Restart from 0 or use nextOffset.');
       let end = Math.min(text.length, offset + pageLength);
       if (insidePair(end)) end--;
+      const info = metadata(message, id);
+      const textLimit = byteLimit - Buffer.byteLength(JSON.stringify(info)) - 64;
+      while (
+        end - offset > 2 &&
+        Buffer.byteLength(JSON.stringify(text.slice(offset, end))) > textLimit
+      ) {
+        end = offset + Math.floor((end - offset) / 2);
+        if (insidePair(end)) end--;
+      }
       return {
-        ...metadata(message, id),
+        ...info,
         offset,
         text: text.slice(offset, end),
         ...(end < text.length && { nextOffset: end }),
@@ -105,8 +120,11 @@ export function recallOutput(branch: readonly SessionEntry[], request: RecallReq
       !message.content.some((block) => block.type === 'text' && block.text.includes(query))
     )
       continue;
-    if (items.length === pageCount) return { items, before: items.at(-1)!.ref };
-    items.push(metadata(message, id));
+    const item = metadata(message, id);
+    listBytes += Buffer.byteLength(JSON.stringify(item)) + 1;
+    if (items.length && (items.length === pageCount || listBytes > byteLimit))
+      return { items, before: items.at(-1)!.ref };
+    items.push(item);
   }
   if (lookingForCursor || ref)
     throw new Error(
@@ -131,7 +149,11 @@ export const recallOutputTool: ToolDefinition = {
     },
   } as ToolDefinition['parameters'],
   async execute(_id, request: RecallRequest, _signal, _update, context) {
-    const result = recallOutput(context.sessionManager.getBranch(), request);
+    const result = recallOutput(
+      context.sessionManager.getBranch(),
+      request,
+      context.model?.contextWindow,
+    );
     const truncated = 'before' in result || 'nextOffset' in result;
     return {
       content: [{ type: 'text', text: JSON.stringify(result) }],

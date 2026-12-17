@@ -60,7 +60,8 @@ it('keeps recent outputs intact and records nested artifacts and media without t
   };
   const messages = Array(16).fill(output) as (typeof output)[];
   const prepared = trimOlderResults(messages, 8000);
-  expect(trimOlderResults([...messages, output], 8000).slice(0, 16)).toEqual(prepared);
+  const withinBudget = trimOlderResults(messages, 100000);
+  expect(trimOlderResults([...messages, output], 100000).slice(0, 16)).toEqual(withinBudget);
   expect(prepared.at(-1)).toEqual(output);
   expect(prepared[0]).not.toEqual(output);
   expect(output.content[0]?.text).toHaveLength(10000);
@@ -328,4 +329,27 @@ it('fits native batch edits to the smaller summary window without mutating origi
     content: [{ id: 'replace', arguments: { path: 'example.ts' } }],
   });
   expect(message.content[0]!.arguments.edits[0]!.newText).toHaveLength(90000);
+});
+
+it('bounds simultaneous fresh results and large errors while retaining recent text and recovery handles', () => {
+  const output = (timestamp: number, text: string, isError = false) => ({
+    role: 'toolResult' as const,
+    toolName: 'command',
+    toolCallId: String(timestamp),
+    timestamp,
+    isError,
+    content: [{ type: 'text' as const, text }],
+  });
+  const huge = String.fromCodePoint(0x1f30d).repeat(20000);
+  const messages = [output(1, huge), output(2, huge, true), output(3, 'small result')];
+  const prepared = trimOlderResults(messages, 8000) as typeof messages;
+  const texts = prepared.map((message) => message.content[0]!.text);
+  expect(texts.reduce((sum, text) => sum + Buffer.byteLength(text), 0)).toBeLessThanOrEqual(16000);
+  expect(prepared[2]).toBe(messages[2]);
+  expect(prepared[1]?.isError).toBe(true);
+  for (const text of texts.slice(0, 2)) {
+    expect(text).toContain('recall_output');
+    expect(text.isWellFormed()).toBe(true);
+  }
+  expect(messages[1]?.content[0]?.text).toBe(huge);
 });

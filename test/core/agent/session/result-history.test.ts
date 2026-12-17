@@ -65,3 +65,22 @@ it('pages a filtered result index across new writes and excludes arguments, imag
   expect(page).toMatchObject({ text: 'left\nright', imagesOmitted: 1, sourceTruncated: true });
   expect(JSON.stringify(page)).not.toContain('private');
 });
+
+it('leaves the next cursor usable when a small model recovers JSON-escaped multilingual text', () => {
+  const source = output(1, ('\n' + String.fromCodePoint(0x1f30d) + '\u0001').repeat(2100));
+  const branch = [entry(source)];
+  const ref = resultRef(source);
+  let recovered = '';
+  do {
+    const page = recallOutput(branch, { ref, offset: recovered.length }, 4096);
+    if (!('text' in page)) throw Error('missing saved text');
+    const response = { ...output(2, JSON.stringify(page), 'recall_output') };
+    const prepared = trimOlderResults([source, response], 4096);
+    expect(prepared[1]).toBe(response);
+    expect(Buffer.byteLength(response.content[0]!.text)).toBeLessThanOrEqual(4096);
+    recovered += page.text;
+    if (!page.nextOffset) break;
+    expect(page.nextOffset).toBe(recovered.length);
+  } while (recovered.length < source.content[0]!.text.length);
+  expect(recovered).toBe(source.content[0]!.text);
+});
