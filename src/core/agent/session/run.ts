@@ -70,6 +70,7 @@ import {
   TURN_FAILURE,
   splitMeta,
   textOf,
+  turnFailures,
 } from './projection';
 import { compactionWindow, hasCompactionProgress } from './compaction';
 import { composePrompt } from './prompt';
@@ -593,10 +594,20 @@ export async function runSubagent(
       .flatMap((block) => (block.type === 'text' ? [block.text] : []))
       .join('\n\n')
       .trim();
+    const failure = turnFailures(entry.session.sessionManager).findLast(
+      (item) => item.turnId === turnId,
+    )?.reason;
     return {
       status,
       reply: reply || null,
-      ...(last.stopReason === 'error' ? { error: last.errorMessage ?? '未知错误' } : {}),
+      ...(status === 'failed'
+        ? {
+            error:
+              last.stopReason === 'error'
+                ? (last.errorMessage ?? '未知错误')
+                : (failure ?? '未知错误'),
+          }
+        : {}),
     };
   } finally {
     entry.readOnly = previousReadOnly;
