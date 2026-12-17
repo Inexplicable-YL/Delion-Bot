@@ -1,3 +1,5 @@
+import { sessionBranch } from '../../../../src/core/agent/session/live';
+import { recallOutput } from '../../../../src/core/agent/context/result-history';
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -158,4 +160,14 @@ it('keeps a large plain connector result intact for a run_code child', async () 
   expect(chat.messages.at(-1)?.content).toBe('完成');
   const body = JSON.stringify(server.requests[start + 1]?.body);
   expect(body).toContain('[false,70000,false]');
+  const { branch } = sessionBranch(id);
+  const index = recallOutput(branch, { tool: 'run_code' });
+  const program = index.items?.[0];
+  if (!program) throw Error('Missing program result');
+  expect(program.artifactCount).toBe(1);
+  const page = recallOutput(branch, { ref: program.ref, artifactOffset: 0 });
+  const file = 'artifacts' in page ? page.artifacts?.[0] : undefined;
+  if (!file) throw Error('Missing saved file');
+  expect(file).toMatchObject({ kind: 'display', tool: 'mcp_echo_srv_echo' });
+  expect(readFileSync(file.path, 'utf8').length).toBe(70000);
 }, 30_000);
