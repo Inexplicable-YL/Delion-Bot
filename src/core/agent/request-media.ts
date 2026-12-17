@@ -1,15 +1,41 @@
 import type { Api, Model, Message, ImageContent, TextContent } from '@earendil-works/pi-ai';
 import type { resizeImage } from '@earendil-works/pi-coding-agent';
 
+const defaultImageCount = 20;
+const fallbackImageCount = 4;
+
+type MediaRetry = 'reduce' | 'omit';
+
+export function mediaRetry(message: string): MediaRetry | undefined {
+  if (
+    /does not support (?:image|vision)|(?:image|vision) (?:inputs? )?(?:is |are )?not supported|only supports text|unsupported (?:image|media) (?:type|format)|invalid (?:base64 |input )?image|could not (?:decode|process) (?:the )?image/i.test(
+      message,
+    )
+  )
+    return 'omit';
+  if (
+    /\b413\b|payload too large|request entity too large|too many images|(?:image|images|image_url) (?:size |dimensions? |count )?(?:too (?:large|big)|exceeds?|must be (?:less|smaller))|maximum (?:number of )?images|at most \d+ images/i.test(
+      message,
+    )
+  )
+    return 'reduce';
+}
+
 export async function requestMedia(
   messages: Message[],
   model: Model<Api>,
   resize: typeof resizeImage,
   signal: AbortSignal,
-  fallback = false,
+  fallback?: MediaRetry,
 ) {
   const limits = model.inputLimits?.images;
-  let remaining = model.input.includes('image') ? (limits?.maxPerRequest ?? Infinity) : 0;
+  const capacity = limits?.maxPerRequest ?? defaultImageCount;
+  let remaining =
+    !model.input.includes('image') || fallback === 'omit'
+      ? 0
+      : fallback === 'reduce'
+        ? Math.min(capacity, fallbackImageCount)
+        : capacity;
   const cap = model.inputLimits?.maxRequestBytes ?? 16 * 1024 * 1024;
   const copy = messages.slice();
   let count = 0;
@@ -31,6 +57,7 @@ export async function requestMedia(
     };
   }
   if (!count) return { messages, count: 0 };
+  if (!remaining) return { messages: copy, count: 0 };
   let bytes = Math.floor(cap / (fallback ? 2 : 1)) - Buffer.byteLength(JSON.stringify(copy));
   let kept = 0;
   for (let i = messages.length - 1; i >= 0 && remaining > 0 && bytes > 0; i--) {
@@ -64,6 +91,7 @@ export async function requestMedia(
           ...limits?.resize,
           maxBytes,
         });
+        signal.throwIfAborted();
         if (!result || result.data.length > maxBytes) continue;
         candidate = { type: 'image', data: result.data, mimeType: result.mimeType };
       }

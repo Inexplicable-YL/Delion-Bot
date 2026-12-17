@@ -270,3 +270,46 @@ it('enforces the encoded image limit and includes resizing in the first event de
   expect((await output.result()).stopReason).toBe('error');
   expect(stream).not.toHaveBeenCalled();
 });
+
+it('prefers recent images when a vision provider declares no image count', async () => {
+  const history = Array.from({ length: 24 }, (_, i) => ({
+    role: 'user' as const,
+    timestamp: i,
+    content: [{ type: 'image' as const, mimeType: 'image/png', data: String(i) }],
+  }));
+  const result = await requestMedia(history, model, vi.fn(), new AbortController().signal);
+  expect(result.count).toBe(20);
+  expect(result.messages.slice(4)).toEqual(history.slice(4));
+  expect(result.messages[3]).toMatchObject({ content: [{ type: 'text' }] });
+  expect(history[3]?.content[0]?.type).toBe('image');
+});
+
+it.each([
+  ['This model does not support image inputs', false, 2],
+  ['Invalid image format', false, 2],
+  ['Invalid image format', true, 1],
+  ['Invalid API key', false, 1],
+] as const)(
+  'retries only an uncommitted media rejection: %s (committed=%s)',
+  async (errorMessage, committed, attempts) => {
+    const requests: number[] = [];
+    const run = guardStream((_model, request) => {
+      requests.push(
+        request.messages.flatMap((m) =>
+          typeof m.content === 'string' ? [] : m.content.filter((block) => block.type === 'image'),
+        ).length,
+      );
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: 'start', partial });
+      if (committed) stream.push({ type: 'text_delta', partial, contentIndex: 0, delta: 'hello' });
+      stream.push({
+        type: 'error',
+        reason: 'error',
+        error: { ...partial, stopReason: 'error', errorMessage },
+      });
+      return stream;
+    }, vi.fn());
+    expect((await (await run(model, context)).result()).stopReason).toBe('error');
+    expect(requests).toEqual(attempts === 2 ? [2, 0] : [2]);
+  },
+);

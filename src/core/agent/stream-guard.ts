@@ -3,7 +3,7 @@ import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type { resizeImage } from '@earendil-works/pi-coding-agent';
 import { ReplyLoopGuard, replyLoopMessage } from './reply-loop-guard';
 import { StreamWatchdog } from './stream-watchdog';
-import { requestMedia } from './request-media';
+import { mediaRetry, requestMedia } from './request-media';
 
 function repeatingReply(tail: string) {
   if (tail.length < 512) return false;
@@ -79,7 +79,8 @@ export function guardStream(
     const run = async () => {
       options?.signal?.throwIfAborted();
       options?.signal?.addEventListener('abort', cancel, { once: true });
-      for (const fallback of [false, true]) {
+      let fallback: ReturnType<typeof mediaRetry>;
+      for (;;) {
         watchdog.beginAttempt();
         partial = undefined;
         const media = await waitFor(
@@ -96,7 +97,7 @@ export function guardStream(
         let committed = false;
         const tails = { text_delta: '', thinking_delta: '' };
         const loopGuard = new ReplyLoopGuard();
-        let retry = false;
+        let retry: ReturnType<typeof mediaRetry>;
         const iterator = source[Symbol.asyncIterator]();
         let finished = false;
         try {
@@ -107,16 +108,14 @@ export function guardStream(
             if (signal.aborted) return;
             if ('partial' in event) partial = event.partial;
             if (
+              event.type === 'error' &&
+              event.reason === 'error' &&
               !committed &&
               !fallback &&
-              media.count &&
-              event.type === 'error' &&
-              /\b413\b|payload too large|request entity too large/i.test(
-                event.error.errorMessage ?? '',
-              )
+              media.count
             ) {
-              retry = true;
-              break;
+              retry = mediaRetry(event.error.errorMessage ?? '');
+              if (retry) break;
             }
             if (event.type !== 'start') committed = true;
             watchdog.received();
@@ -133,7 +132,8 @@ export function guardStream(
               return;
             }
           }
-          if (!retry) {
+          if (retry) fallback = retry;
+          else {
             output.end(await waitFor(source.result(), signal));
             return;
           }
