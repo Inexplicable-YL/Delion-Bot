@@ -706,42 +706,49 @@ function pagedReadTool(
     async execute(id, params: ReadToolInput & { byteOffset?: number }, signal, onUpdate, context) {
       const cancellation = signal ?? new AbortController().signal;
       if (cancellation.aborted) return textResult('The operation was cancelled.', true);
-      let mime = imageMimeOf(params.path);
-      let image = Boolean(mime && mime !== 'image/svg+xml');
+      const extensionMime = imageMimeOf(params.path);
+      let image = Boolean(extensionMime && extensionMime !== 'image/svg+xml');
       const range = !image
         ? params.byteOffset == null
           ? { lineOffset: params.offset ?? 1, lineLimit: params.limit ?? pi.DEFAULT_MAX_LINES }
           : { byteOffset: params.byteOffset }
         : undefined;
-      const limit = image ? MAX_IMAGE_BYTES : MAX_READ_BYTES;
-      let result = await readFile(
-        params.path,
-        { action: 'read', limit, ...range },
-        cancellation,
-        context?.cwd || cwd,
-      );
+      const readText = () =>
+        readFile(
+          params.path,
+          { action: 'read', limit: MAX_READ_BYTES, ...range },
+          cancellation,
+          context?.cwd || cwd,
+        );
+      const readImage = () =>
+        readFile(
+          params.path,
+          { action: 'read', limit: MAX_IMAGE_BYTES },
+          cancellation,
+          context?.cwd || cwd,
+        );
+      let result = await (image ? readImage() : readText());
       if (result.error) return textResult(result.error, true);
-      if (!image) {
-        const bytes = Buffer.from(result.data ?? '', 'base64');
-        const detected = imageMimeOfBytes(bytes);
-        if (detected) {
-          mime = detected;
+      let mime = imageMimeOfBytes(Buffer.from(result.data ?? '', 'base64'));
+      if (mime) {
+        if (!image) {
           image = true;
-          result = await readFile(
-            params.path,
-            { action: 'read', limit: MAX_IMAGE_BYTES },
-            cancellation,
-            context?.cwd || cwd,
-          );
+          result = await readImage();
           if (result.error) return textResult(result.error, true);
-        } else if (
+        }
+      } else {
+        if (image) {
+          image = false;
+          result = await readText();
+          if (result.error) return textResult(result.error, true);
+        }
+        if (
           !isTextContent(
-            bytes,
+            Buffer.from(result.data ?? '', 'base64'),
             Boolean(result.nextByteOffset || result.nextOffset || result.limited),
           )
-        ) {
+        )
           return textResult('The file is binary, not a supported image or UTF-8 text.', true);
-        }
       }
       if (image) {
         const imageReader = pi.createReadToolDefinition(cwd, {

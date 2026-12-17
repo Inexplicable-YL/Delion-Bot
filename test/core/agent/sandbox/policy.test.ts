@@ -1142,6 +1142,9 @@ describe('受限普通对话', () => {
           'base64',
         ),
       );
+      const png = readFileSync(join(dir, 'shot.bin'));
+      writeFileSync(join(dir, 'notes.png'), 'plain text');
+      writeFileSync(join(dir, 'mislabeled.jpg'), png);
       writeFileSync(join(dir, 'blob.dat'), Uint8Array.of(0, 1, 2, 255, 254));
       const { tools } = scopedFileTools(row(id), await loadPi(), 'auto-approval');
       const read = (name: string) =>
@@ -1149,6 +1152,14 @@ describe('受限普通对话', () => {
           .find((tool) => tool.name === 'read')!
           .execute('call', { path: join(dir, name) }, undefined, undefined, {} as never);
       expect(await read('shot.bin')).toMatchObject({
+        content: expect.arrayContaining([
+          expect.objectContaining({ type: 'image', mimeType: 'image/png' }),
+        ]),
+      });
+      expect(await read('notes.png')).toMatchObject({
+        structuredContent: { output: 'plain text' },
+      });
+      expect(await read('mislabeled.jpg')).toMatchObject({
         content: expect.arrayContaining([
           expect.objectContaining({ type: 'image', mimeType: 'image/png' }),
         ]),
