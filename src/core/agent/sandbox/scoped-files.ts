@@ -707,7 +707,7 @@ function pagedReadTool(
       const cancellation = signal ?? new AbortController().signal;
       if (cancellation.aborted) return textResult('The operation was cancelled.', true);
       const extensionMime = imageMimeOf(params.path);
-      let image = Boolean(extensionMime && extensionMime !== 'image/svg+xml');
+      let fullFile = Boolean(extensionMime && extensionMime !== 'image/svg+xml');
       const range =
         params.byteOffset == null
           ? { lineOffset: params.offset ?? 1, lineLimit: params.limit ?? pi.DEFAULT_MAX_LINES }
@@ -726,39 +726,37 @@ function pagedReadTool(
           cancellation,
           context?.cwd || cwd,
         );
-      let result = await (image ? readImage() : readText());
+      let result = await (fullFile ? readImage() : readText());
       if (result.error) return textResult(result.error, true);
-      let mime = imageMimeOfBytes(Buffer.from(result.data ?? '', 'base64'));
-      if (mime) {
-        if (!image) {
-          image = true;
-          result = await readImage();
-          if (result.error) return textResult(result.error, true);
-        }
-      } else {
-        if (image) {
-          image = false;
-          result = await readText();
-          if (result.error) return textResult(result.error, true);
-        }
-        if (
-          !isTextContent(
-            Buffer.from(result.data ?? '', 'base64'),
-            Boolean(result.nextByteOffset || result.nextOffset || result.limited),
-          )
-        )
-          return textResult('The file is binary, not a supported image or UTF-8 text.', true);
+      const firstPage =
+        params.byteOffset == null ? (params.offset ?? 1) === 1 : params.byteOffset === 0;
+      let bytes = Buffer.from(result.data ?? '', 'base64');
+      if (!fullFile && firstPage && imageMimeOfBytes(bytes)) {
+        result = await readImage();
+        if (result.error) return textResult(result.error, true);
+        bytes = Buffer.from(result.data ?? '', 'base64');
+        fullFile = true;
       }
-      if (image) {
+      const mime = fullFile ? imageMimeOfBytes(bytes) : undefined;
+      if (mime) {
         const imageReader = pi.createReadToolDefinition(cwd, {
           operations: {
             access: async () => cancellation.throwIfAborted(),
-            readFile: async () => Buffer.from(result.data ?? '', 'base64'),
-            detectImageMimeType: async () => mime!,
+            readFile: async () => bytes,
+            detectImageMimeType: async () => mime,
           },
         });
         return imageReader.execute(id, { path: 'image' }, cancellation, onUpdate, context);
       }
+      if (fullFile) {
+        result = await readText();
+        if (result.error) return textResult(result.error, true);
+        bytes = Buffer.from(result.data ?? '', 'base64');
+      }
+      if (
+        !isTextContent(bytes, Boolean(result.nextByteOffset || result.nextOffset || result.limited))
+      )
+        return textResult('The file is binary, not a supported image or UTF-8 text.', true);
       return readPageResult(result);
     },
   } as ToolDefinition;
