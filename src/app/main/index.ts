@@ -277,6 +277,11 @@ async function createWindow(): Promise<void> {
     event.preventDefault();
     openLink(url);
   });
+  window.webContents.on('render-process-gone', (_event, details) => {
+    console.error('render-process-gone', details.reason, details.exitCode);
+    if (quitting || details.reason === 'clean-exit') return;
+    window.webContents.reload();
+  });
   window.webContents.on('will-prevent-unload', (event) => {
     const wasQuitting = quitting;
     quitting = false;
