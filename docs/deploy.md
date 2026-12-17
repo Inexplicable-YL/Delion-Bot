@@ -225,6 +225,30 @@ EdgeOne 项目的加速区域含中国大陆（`global` 或 `mainland`，按 `De
 - 保存时检查：先只读调 `DescribeZones`（`Limit: 1`），密钥不对就不保存；没权限也照样保存；连不上腾讯云、没拿到回复时不保存，写明「没能验证这个密钥」和原因，免得没验证过的密钥被当成验证通过。再对已登记网站绑定的每个 EdgeOne 站点只读调 `DescribeHostCertificates`，没权限时列为缺项。`ModifyHostsCertificate` 会改东西，保存时不调，所以查不出缺不缺它。
 - **已实测**（2026-12-17，EdgeOne 中国站，提交 `4212b69`）：Pages 项目绑定的自定义域名同样接受 `ModifyHostsCertificate`。腾讯云文档写的是 EdgeOne 站点的加速域名；实测申请后约 6 分钟生效，证书由 TrustAsia DV TLS RSA CA 2025 签发，有效期 3 个月。国际站未测。
 
+## 撤销发布与访客统计
+
+「网站」页每个网站的「管理」菜单里有编辑、分析、更新和设置。「设置」打开站点设置弹窗，可以改名、看平台地址、绑定自定义域名、撤销发布或恢复上线、删除；「分析」打开分析页。两者都只用用户已经保存的 Token，不往网页里加脚本，也不要求新权限。站点名称只改 Delion Bot 里显示的名字（登记表的 `title` 列，和项目名相同时存空），平台上的项目名和网址不变。
+
+### 撤销发布
+
+撤销发布只让访客打不开网站，平台上的项目、文件和设置都保留，可以在同一个弹窗里恢复上线。撤销和恢复前都先弹确认，写明平台会做什么。撤销期间登记表的 `unpublished` 列记着撤销时间，Cloudflare 还记着解绑了哪些自定义域名；「网站」页显示「已撤销发布」，不能更新、分享、截缩略图，也不能查看或绑定域名（`prepareDeploy` 和域名接口都会拒绝，免得刷新状态时把已解绑的域名当成没了）。
+
+| 平台       | 撤销发布                                                                                                                                                                                                                                      | 恢复上线                                                                                        | 说明                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cloudflare | 逐个 `DELETE /accounts/{account_id}/workers/domains/{domain_id}` 解绑这个 Worker 的自定义域名，再 `POST /accounts/{account_id}/workers/scripts/{script}/subdomain`，请求体 `{"enabled":false,"previews_enabled":false}` 关掉 workers.dev 地址 | 同一接口改回 `true`，再按记下的主机名和区域 `PUT /accounts/{account_id}/workers/domains` 绑回去 | 现有权限够用（Workers 脚本 编辑、Workers 路由 编辑）。撤销中途失败时，把已解绑的域名绑回去再报错。来源：[Update Worker Script Subdomain](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/subdomain/methods/create/)、[Detach Worker Domain](https://developers.cloudflare.com/api/resources/workers/subresources/domains/methods/delete/)。真机**未验收**。 |
+| Netlify    | `PUT /api/v1/sites/{site_id}/disable?reason=…`                                                                                                                                                                                                | `PUT /api/v1/sites/{site_id}/enable`                                                            | 接口在 [Open API](https://open-api.netlify.com/)。[Disable project](https://docs.netlify.com/site-deploys/disable-sites/) 写明停用会让项目下线、保留现有配置，控制台里只有 Owner 能停用或启用。停用后访客看到什么页面、Token 不属于 Owner 时接口怎么回，文档没写，**未核实**。                                                                                                                        |
+| Vercel     | `POST /v1/projects/{id}/pause`                                                                                                                                                                                                                | `POST /v1/projects/{id}/unpause`                                                                | [Pause a project](https://vercel.com/docs/rest-api/projects/pause-a-project) 写明暂停会停止自动分配正式域名、阻断当前的正式部署；[Unpause a project](https://vercel.com/docs/rest-api/reference/endpoints/projects/unpause-a-project) 反过来。暂停期间不能新部署，应用先拦下更新。访客看到的页面真机**未验收**。                                                                                      |
+| EdgeOne    | 不提供                                                                                                                                                                                                                                        | 不提供                                                                                          | Pages Token 文档里没有下线项目的接口。SDK 里有 `BlockProject`（`Status` 为 `Ban` 或 `Normal`），但不在 Token 文档里，**未核实**，所以设置弹窗里的「撤销发布」不可用，并写明要让网站打不开只能删除。                                                                                                                                                                                                   |
+
+### 访客统计
+
+列表的「7日访客」列和分析页（独立访客、页面浏览量、流量分析、页面分析，范围默认近 30 天）只显示平台返回的真实数据。用户现在保存的 Token 在四个平台上都读不到访客数，所以都显示「没有数据」，不显示 0，并用一句话写明原因（文字在 `view/site-links.ts` 的 `visitorDataNote`）。要读到真实数据，各平台需要用户另外做的事如下，都要用户先决定，应用不会自己去做：
+
+- **Cloudflare**：Token 没有分析权限。加「帐户分析 读取」能读 Worker 调用次数，但只有静态资源的网站多半不调用 Worker，可能一直是 0（**未核实**）；加「区域分析 读取」只覆盖用户自己区域上的自定义域名，统计的是请求而不是人。[Web Analytics](https://developers.cloudflare.com/web-analytics/get-started/) 要在网页里加它的 JS 信标（经 Cloudflare 代理的区域可以自动注入），给出访问次数和页面浏览量，不给独立访客；用 API 创建统计站点要「帐户设置 编辑」。
+- **Netlify**：没有读取访客统计的公开接口。Web Analytics 是按页面浏览量收费的附加项，只能在控制台看（[Web Analytics usage and billing](https://docs.netlify.com/manage/monitoring/web-analytics/usage-and-billing/)）。
+- **Vercel**：有读取 Web Analytics 的接口，现有 Token 就能调用，但项目要先在控制台开启 Web Analytics，纯 HTML 网站还要在网页里加它的统计脚本。Hobby 每月含 50,000 个事件，用完后暂停收集；Pro 每 1,000 个事件 $0.03；Web Analytics Plus 每个团队每月 $10（[Pricing for Web Analytics](https://vercel.com/docs/analytics/limits-and-pricing)，2026-12-17 读取）。
+- **EdgeOne（国际站与中国站）**：Pages Token 不能读统计。控制台只有请求数和流量，没有独立访客和页面浏览量，免费版只保留 24 小时；改用腾讯云 API 密钥读取要另加 CAM 权限，**未核实**。
+
 ## 需要的权限与配置步骤
 
 设置 › 网站发布 的每个凭据弹窗都列出「需要的权限」、编号的「配置步骤」（三步以内）和「谁能打开网站」，文字在 `src/modules/deploy/view/guides.ts`；EdgeOne 的访问规则跟着所选加速区域显示在区域选择下面。平台改了界面或权限名，这里和 `guides.ts` 一起改。下表的「必需」按适配器实际调用的接口核对；标「未核实」的是文档没写清、要真机确认的。
@@ -426,3 +450,5 @@ EdgeOne 国际站的自定义域名未验收。
 8. **超限额**：Netlify 一分钟内连续发布 4 次，确认第 4 次被本机限流并标为可重试。
 9. **删除**：在「网站」页面删除站点，确认平台上的项目被删掉、列表移除；再试一次平台删除失败的情况（先把 Token 撤销），确认可以选择「仅从列表移除」。
 10. **中国大陆可达性**：在大陆网络下分别打开默认地址和已绑定的自定义域名，记录能否直连；EdgeOne 中国站区域含中国大陆时，确认返回了临时链接且能打开。
+11. **撤销发布与恢复上线**：先备份本机数据库（新版本会迁移）。在 Cloudflare、Netlify、Vercel 的网站上分别打开 管理 › 设置 › 撤销发布，确认弹窗写明平台会做什么；确认后用未登录的浏览器打开网址和已绑定的自定义域名，记录访客看到什么；列表显示「已撤销发布」，更新、分享不可用。再点恢复上线，几分钟后网址和自定义域名都能打开，Cloudflare 的自定义域名重新绑上。EdgeOne 的网站上「撤销发布」不可用并写明原因。
+12. **改名、编辑与分析**：在站点设置里改站点名称并保存，列表显示新名字，平台上的项目名和网址不变。管理 › 编辑 打开做这个网站的对话（对话已不在时新建同一项目的对话），输入框里填好「对网站「名称」进行这些更改：」，不自动发送。管理 › 分析 显示「没有数据」和平台原因，不显示 0。
