@@ -38,7 +38,7 @@
       --selected: color-mix(in srgb, var(--ink) 16%, transparent);
     }
     :root[data-wallpaper] [data-tab][data-active='true'] {
-      background-color: var(--wallpaper-panel);
+      background-color: color-mix(in srgb, var(--surface) 10%, transparent);
       backdrop-filter: var(--wallpaper-filter);
     }
     :root[data-wallpaper] [data-slot='segmented-control'] {
