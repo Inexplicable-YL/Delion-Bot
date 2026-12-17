@@ -1015,7 +1015,17 @@ async function compactAboveSessionThreshold(entry: Live, threshold: number) {
     return;
   entry.extraCompacting = true;
   try {
-    await session.compact();
+    try {
+      await session.compact();
+    } catch (error) {
+      if (
+        entry.run?.cancelled ||
+        !(error instanceof Error) ||
+        !/^(?:Turn prefix )?summarization (?:failed|attempted to call a tool)/i.test(error.message)
+      )
+        throw error;
+      await session.compact('--trim');
+    }
   } catch (error) {
     if (!/Nothing to compact|Already compacted|Compaction cancelled/i.test(String(error)))
       console.error('会话自动压缩失败', error);
