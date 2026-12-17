@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { z } from 'zod';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }));
@@ -46,6 +47,7 @@ import {
   documentJobsDirectory,
   type PreparedDocument,
 } from '../../../src/core/capabilities/documents';
+import { toolError } from '../../../src/core/capabilities/domain-tools';
 import { registerResourceResolver } from '../../../src/core/capabilities/resources';
 import { documentDomain } from '../../../src/modules/document/main/reader-agent';
 import { prepareDocumentFile } from '../../../src/modules/document/main/resource-job';
@@ -249,6 +251,30 @@ it('新注册的命令按作用决定 help 可见性和执行审批', async () =
   expect(execute).toHaveBeenCalledOnce();
   expect(json(await asker.command('new_write'))).toBe('done');
   expect(execute).toHaveBeenCalledTimes(2);
+});
+
+it('preserves the typed error code thrown by a Delion command', async () => {
+  registerCommandDomain({
+    name: 'test-errors',
+    description: 'Command failures',
+    commands: {
+      missing: {
+        effect: 'read',
+        description: 'Fail with a typed error',
+        schema: z.object({}),
+        execute: () => {
+          throw toolError('NOT_FOUND', 'The entry was already removed.');
+        },
+      },
+    },
+  });
+  const owner = await session('auto-approval');
+
+  expect(await owner.command('missing')).toMatchObject({
+    isError: true,
+    details: { errorCode: 'NOT_FOUND' },
+    content: [{ type: 'text', text: 'The entry was already removed.' }],
+  });
 });
 
 it.each(['plan', 'approval', 'auto-approval'] as const)(
