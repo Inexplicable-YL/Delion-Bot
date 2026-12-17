@@ -248,9 +248,7 @@ function SiteRow({
               </StatusPill>
             )}
           </div>
-          <p className="min-w-0 truncate text-ui-body text-ink-3" title={address}>
-            {address}
-          </p>
+          <p className="min-w-0 truncate text-ui-body text-ink-3">{address}</p>
           {waiting.length > 0 && (
             <p className="flex min-w-0 flex-wrap gap-x-3 text-ui-callout text-ink-2">
               {waiting.map((entry) => (
