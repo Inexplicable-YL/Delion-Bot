@@ -319,9 +319,9 @@ async function searchGoogle(
 }
 
 function fillBody(body: string, query: string, count: number): string {
-  return body
-    .replaceAll('{query}', JSON.stringify(query).slice(1, -1))
-    .replaceAll('{count}', String(count));
+  return body.replace(/\{(query|count)\}/g, (_, field: string) =>
+    field === 'query' ? JSON.stringify(query).slice(1, -1) : String(count),
+  );
 }
 
 const RESULT_PATHS = [
@@ -386,12 +386,13 @@ async function searchCustomEndpoint(
   headers: Record<string, string> | undefined,
   signal: AbortSignal,
 ): Promise<WebSearchResult[]> {
+  const templated = endpoint
+    .replaceAll('{query}', encodeURIComponent(query))
+    .replaceAll('{count}', String(count));
   const url =
     body || endpoint.includes('{query}')
-      ? endpoint
-          .replaceAll('{query}', encodeURIComponent(query))
-          .replaceAll('{count}', String(count))
-      : `${endpoint}${endpoint.includes('?') ? '&' : '?'}${new URLSearchParams({ q: query, format: 'json' }).toString()}`;
+      ? templated
+      : `${templated}${templated.includes('?') ? '&' : '?'}${new URLSearchParams({ q: query, format: 'json' }).toString()}`;
   const response = await fetch(url, {
     method: body ? 'POST' : 'GET',
     headers: {
