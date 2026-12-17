@@ -13,6 +13,7 @@ import type {
 import type { Api, Model } from '@earendil-works/pi-ai';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { CustomApi, LlmCatalogProvider } from '../protocol/llm';
+import type { SkillOrigin } from '../protocol/capabilities';
 import { defaultSessionPreferences } from '../protocol/session-preferences';
 import type { StoredLlmProvider } from './llm-config';
 import {
@@ -231,6 +232,7 @@ export interface OpenSessionInput {
   shellPath: string;
   skillPaths: string[];
   scopedResources?: {
+    selectedSkills: Map<string, SkillOrigin>;
     agentsFiles: { path: string; content: string }[];
     skillPrompt: string;
   };
@@ -666,6 +668,20 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   let activeCollaboration: string | null | undefined;
   let collaborationResolved = false;
   if (audit) session.subscribe(audit.observe);
+  if (scopedResources) {
+    const { selectedSkills } = scopedResources;
+    session.subscribe((event) => {
+      if (event.type === 'agent_settled') selectedSkills.clear();
+      if (event.type !== 'message_end' || event.message.role !== 'user') return;
+      const { content } = event.message;
+      const text =
+        typeof content === 'string'
+          ? content
+          : content.find((block) => block.type === 'text')?.text;
+      for (const { token } of splitMeta(text ?? '').meta.tokens ?? [])
+        if (token.kind === 'skill') selectedSkills.set(token.name, token.origin);
+    });
+  }
   if (permissions && permissionApi) {
     const { getCurrentTools, getToolStateChanges, toToolDeclaration } =
       await import('@earendil-works/pi-ai');

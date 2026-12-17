@@ -122,21 +122,24 @@ it('受限技能按已启用的名称读取，并隐藏目录路径', async () =
   expect(await execute(join(home, 'SKILL.md'))).toMatchObject({ isError: true });
 });
 
-it('does not advertise or open a global skill that disables model invocation', async () => {
+it('opens a manual-only global skill only while explicitly selected', async () => {
   const path = join(home, '.delion-bot', 'skills', 'manual-only', 'SKILL.md');
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(
     path,
     '---\nname: manual-only\ndescription: Only when the user asks\ndisable-model-invocation: true\n---\nInstructions.\n',
   );
-  const tool = scopedSkillTool();
+  const selected = new Map<string, 'user'>();
+  const tool = scopedSkillTool(undefined, undefined, undefined, selected);
   const execute = (name?: string) =>
     tool.execute('call', { name }, undefined, undefined, {} as never);
+  selected.set('manual-only', 'user');
   expect(JSON.stringify(await execute())).not.toContain('manual-only');
   expect(await execute('manual-only')).toMatchObject({
-    isError: true,
-    content: [{ text: 'The skill does not exist or is disabled.' }],
+    content: [{ text: readFileSync(path, 'utf8') }],
   });
+  selected.clear();
+  expect(await execute('manual-only')).toMatchObject({ isError: true });
 });
 
 it('still honors disable-model-invocation when the skill frontmatter starts with a BOM', async () => {
