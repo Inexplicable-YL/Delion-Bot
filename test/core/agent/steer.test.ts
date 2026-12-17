@@ -127,6 +127,19 @@ afterAll(async () => {
 it('目标在普通回复后继续，模型确认完成后停止，重开会话仍可查看和清除', async () => {
   const id = (await newSession(null)).sessionId!;
   const start = server.requests.length;
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'early',
+        name: 'update_goal',
+        arguments: '{"status":"complete"}',
+      }),
+      mockFrames.toolCallDelta({ index: 1, id: 'inspect', name: 'get_goal', arguments: '{}' }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
   server.enqueue(reply('还要验证'));
   server.enqueue({
     kind: 'sse',
@@ -149,7 +162,13 @@ it('目标在普通回复后继续，模型确认完成后停止，重开会话�
   expect(
     result.messages[1]?.parts?.filter((part) => part.type === 'text').map((part) => part.text),
   ).toEqual(['还要验证', '验证通过']);
-  expect(server.requests).toHaveLength(start + 3);
+  expect(server.requests).toHaveLength(start + 4);
+  const tools = (
+    server.requests[start + 1]!.body as { messages: { tool_call_id?: string; content: string }[] }
+  ).messages;
+  expect(
+    JSON.parse(tools.find((message) => message.tool_call_id === 'inspect')!.content),
+  ).toMatchObject({ status: 'active', rounds: 1 });
   invalidateSessions();
   expect((await runSessionCommand(id, 'goal', '')).goal).toEqual(result.goal);
   await runSessionCommand(id, 'goal', 'clear');

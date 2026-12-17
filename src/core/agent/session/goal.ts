@@ -99,7 +99,7 @@ export function goalTools(id: string): ToolDefinition[] {
       name: 'update_goal',
       label: 'update_goal',
       description:
-        'Record a verified blocker with status active, blockerKey and reason. Only mark blocked after three consecutive rounds with the same key. Mark complete after verification, or pause only at user request.',
+        'Record a verified blocker with status active, blockerKey and reason. Only mark blocked after three consecutive rounds with the same key. Call this tool alone after reviewing other results. Mark complete after verification, or pause only at user request.',
       parameters: {
         type: 'object',
         properties: {
@@ -151,6 +151,14 @@ export function goalTools(id: string): ToolDefinition[] {
         if (entry.run?.goalAtRequest !== entry.goal)
           throw new Error(
             'The goal changed during this response. Check the updated objective before reporting its status.',
+          );
+        const message = entry.run.lastAssistant;
+        if (
+          message?.role === 'assistant' &&
+          message.content.filter((part) => part.type === 'toolCall').length > 1
+        )
+          throw new Error(
+            'Review the results of the other calls first, then call update_goal alone.',
           );
         if (status !== 'paused') {
           if (entry.session.getSteeringMessages().length)
