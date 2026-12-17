@@ -503,3 +503,26 @@ it('stops without waiting for unresponsive reads and cancels queued commands', a
   await expect(result).rejects.toMatchObject({ name: 'AbortError' });
   expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
 });
+
+it('returns the structured timeout result when loading a saved script times out', async () => {
+  const loaded = createRunCodeTool(
+    'script-timeout-test',
+    disclosure,
+    (_path, signal) =>
+      new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      }),
+  );
+  const result = await loaded.execute(
+    'program',
+    { path: 'slow.js', timeout: 0.02 },
+    undefined,
+    undefined,
+    context as ExtensionToolContext,
+  );
+  expect(result).toMatchObject({
+    isError: true,
+    details: { previews: {}, errorCode: 'RUN_CODE_TIMEOUT' },
+    content: [{ text: expect.stringContaining('Program timed out after 0.02s') }],
+  });
+});
