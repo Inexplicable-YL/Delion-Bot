@@ -130,8 +130,7 @@ const certificatePermissions: Permission[] = [
   },
 ];
 
-const untested =
-  'Pages 项目的自定义域名能不能这样申请证书还没实测；申请不了时，状态里会说明原因，并提示到控制台「域名管理」手动申请。';
+const fallback = '申请不了时，状态里会说明原因，并提示到控制台「域名管理」手动申请。';
 
 export const certificateKeyGuides: Record<EdgeOneProvider, Guide> = {
   'edgeone-china': {
@@ -146,7 +145,7 @@ export const certificateKeyGuides: Record<EdgeOneProvider, Guide> = {
       '在策略列表里搜 DelionBotEdgeOneCertificate 并勾上，点「下一步」，再点「完成」。',
       '复制页面上的 SecretId 和 SecretKey（SecretKey 只在这里显示一次），粘贴到下面。',
     ],
-    caveat: untested,
+    caveat: fallback,
   },
   edgeone: {
     summary:
@@ -160,6 +159,6 @@ export const certificateKeyGuides: Record<EdgeOneProvider, Guide> = {
       '在策略列表里搜 DelionBotEdgeOneCertificate 并勾上，点「Next」，再点「Complete」。',
       '复制页面上的 SecretId 和 SecretKey（SecretKey 只在这里显示一次），粘贴到下面。',
     ],
-    caveat: untested,
+    caveat: `国际站 Pages 项目的自定义域名能不能这样申请证书还没实测；${fallback}`,
   },
 };

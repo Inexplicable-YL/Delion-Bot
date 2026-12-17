@@ -48,11 +48,13 @@ describe('credential guides', () => {
 });
 
 describe('Tencent Cloud key guides', () => {
-  it('name exactly the actions the copied policy grants and say Pages domains are untested', () => {
+  it('name exactly the actions the copied policy grants and say only the global site is untested', () => {
     for (const guide of Object.values(certificateKeyGuides)) {
       const names = guide.permissions.map((permission) => permission.name).join('\n');
       for (const action of certificateActions) expect(names).toContain(action);
-      expect(guide.caveat).toContain('还没实测');
+      expect(guide.caveat).toContain('域名管理');
     }
+    expect(certificateKeyGuides.edgeone.caveat).toContain('还没实测');
+    expect(certificateKeyGuides['edgeone-china'].caveat).not.toContain('还没实测');
   });
 });
