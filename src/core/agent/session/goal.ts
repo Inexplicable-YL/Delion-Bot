@@ -33,7 +33,10 @@ export function changeGoal(entry: Live, args: string): 'start' | 'resume' | unde
     if (!goal) throw new Error('当前会话没有目标');
     if (args === 'pause' && goal.status !== 'active') throw new Error('目标未在执行');
     saveGoal(entry, args === 'clear' ? undefined : { ...goal, status: 'paused' });
-    if (goal.status === 'active' && entry.run) void entry.session.abort();
+    if (goal.status === 'active' && entry.run && !entry.run.cancelled) {
+      entry.run.cancelled = 'goal';
+      void entry.session.abort();
+    }
     return;
   }
   const edit = /^(?:编辑|edit)(?:\s+([\s\S]+))?$/.exec(args);

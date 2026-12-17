@@ -60,6 +60,7 @@ import { recoverProjectContext } from './session/recovery';
 import type { TimedToolDefinition } from './tool-timeout';
 import { WEB_TIMEOUT_MS } from '../capabilities/web-timeout';
 import { hasDeadline } from './timeout';
+import type { SkillOrigin } from '../protocol/capabilities';
 
 const ROLE = `## Role
 You are the agent in Delion Bot, a local-first personal agent workbench. Delion is the product; these instructions are authoritative for this session.
@@ -145,6 +146,7 @@ export function agentEnvironment() {
       ]);
       let remoteContext: RemoteContext | undefined;
       const mirroredSkills = new Map<string, Skill>();
+      const selectedSkills = new Map<string, SkillOrigin>();
       const skillReferences = (
         items: {
           name: string;
@@ -187,7 +189,12 @@ export function agentEnvironment() {
           ...(command ? [command] : []),
           createRunCodeTool(owner.id, disclosure, scripts?.load),
           ...(scripts && current !== 'plan' ? [scripts.saveTool(current)] : []),
-          scopedSkillTool(project, skills, current === 'full' ? mirroredSkills : undefined),
+          scopedSkillTool(
+            project,
+            skills,
+            current === 'full' ? mirroredSkills : undefined,
+            selectedSkills,
+          ),
           ...sessionCapabilities(meta, owner.id, current, instructions?.check),
         ];
       };
@@ -309,6 +316,7 @@ ${content}
         },
         restricted: true,
         scopedResources: {
+          selectedSkills,
           agentsFiles: [...globalContextFiles(), ...agentsFiles].map(({ path, content }) => ({
             path: path,
             content: content,

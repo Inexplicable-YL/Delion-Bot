@@ -1144,6 +1144,7 @@ describe('受限普通对话', () => {
       );
       const png = readFileSync(join(dir, 'shot.bin'));
       writeFileSync(join(dir, 'notes.png'), 'first line\nsecond line');
+      writeFileSync(join(dir, 'formats.txt'), 'header\nGIF89a');
       writeFileSync(join(dir, 'mislabeled.jpg'), png);
       writeFileSync(join(dir, 'blob.dat'), Uint8Array.of(0, 1, 2, 255, 254));
       const { tools } = scopedFileTools(row(id), await loadPi(), 'auto-approval');
@@ -1159,6 +1160,10 @@ describe('受限普通对话', () => {
       expect(await read('notes.png', { offset: 2 })).toMatchObject({
         structuredContent: { output: 'second line' },
       });
+      for (const range of [{ offset: 2 }, { byteOffset: 7 }])
+        expect(await read('formats.txt', range)).toMatchObject({
+          structuredContent: { output: 'GIF89a' },
+        });
       expect(await read('mislabeled.jpg')).toMatchObject({
         content: expect.arrayContaining([
           expect.objectContaining({ type: 'image', mimeType: 'image/png' }),

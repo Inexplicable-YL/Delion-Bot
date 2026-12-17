@@ -692,22 +692,23 @@ const countedReplies = new Set([
   'openai-codex-responses',
 ]);
 
-export function emptyReply(message: AgentMessage | undefined) {
-  return (
-    message?.role === 'assistant' &&
-    message.stopReason === 'stop' &&
-    !message.content.some(
+function emptyReplyDisposition(message: AgentMessage | undefined) {
+  if (
+    message?.role !== 'assistant' ||
+    message.stopReason !== 'stop' ||
+    message.content.some(
       (block) => block.type === 'toolCall' || (block.type === 'text' && block.text.trim()),
-    ) &&
-    !(
-      countedReplies.has(message.api) &&
-      message.usage.input +
-        message.usage.output +
-        message.usage.cacheRead +
-        message.usage.cacheWrite >
-        0
     )
-  );
+  )
+    return;
+  const { input, output, cacheRead, cacheWrite } = message.usage;
+  return countedReplies.has(message.api) && input + output + cacheRead + cacheWrite > 0
+    ? 'final'
+    : 'retry';
+}
+
+export function emptyReply(message: AgentMessage | undefined) {
+  return emptyReplyDisposition(message) === 'retry';
 }
 
 const noticeMessage = (notice: TaskNotice) => ({
@@ -727,7 +728,12 @@ function unfinishedTurn(entry: Live): string | undefined {
   );
   if (!last) return undefined;
   if (last.task) return last.task.turnId;
-  return isFinalReply(last) ? undefined : last.turnId;
+  if (isFinalReply(last)) return;
+  if (last.role === 'assistant' && !last.interrupted && !last.stopped) {
+    const reply = entry.session.messages.findLast((message) => message.role === 'assistant');
+    if (emptyReplyDisposition(reply) === 'final') return;
+  }
+  return last.turnId;
 }
 
 async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean): Promise<void> {
@@ -1257,7 +1263,7 @@ async function runTurn(
       finishRun();
     }
     if (!archived) {
-      if (!run.cancelled)
+      if (!run.cancelled || run.cancelled === 'goal')
         for (const steer of orphaned)
           void askSession(id, steer.input, steer.inputId).catch((error: unknown) =>
             console.error('插队消息发送失败', error),

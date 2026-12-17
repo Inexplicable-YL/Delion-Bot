@@ -787,25 +787,24 @@ function readLog(log: string, offset: number | undefined, limit = OUTPUT_LIMIT) 
   const requested = Math.min(Math.max(0, offset ?? Math.max(0, size - limit)), size);
   const fd = openSync(log, 'r');
   try {
-    const byte = (position: number) => {
-      const value = Buffer.alloc(1);
-      readSync(fd, value, 0, 1, position);
-      return value[0]!;
-    };
-    let start = requested;
-    while (start < size && (byte(start) & 0xc0) === 0x80) start++;
-    let end = Math.min(size, start + limit);
-    if (end < size) {
-      while (end > start && (byte(end) & 0xc0) === 0x80) end--;
-      if (end === start) {
-        end = start + 1;
-        while (end < size && (byte(end) & 0xc0) === 0x80) end++;
-      }
+    const buffer = Buffer.alloc(Math.min(size - requested, limit + 4));
+    const length = readSync(fd, buffer, 0, buffer.length, requested);
+    const continuation = (index: number) => (buffer[index]! & 0xc0) === 0x80;
+    let start = 0;
+    while (requested > 0 && start < length && start < 3 && continuation(start)) start++;
+    if (start < length && continuation(start)) start = 0;
+    const boundary = Math.min(length, start + limit);
+    let end = boundary;
+    if (end < length) {
+      while (boundary - end < 3 && continuation(end)) end--;
+      if (continuation(end)) end = boundary;
     }
-    const length = end - start;
-    const buffer = Buffer.alloc(length);
-    readSync(fd, buffer, 0, length, start);
-    return { text: buffer.toString(), start, end, size };
+    return {
+      text: buffer.toString('utf8', start, end),
+      start: requested + start,
+      end: requested + end,
+      size,
+    };
   } finally {
     closeSync(fd);
   }

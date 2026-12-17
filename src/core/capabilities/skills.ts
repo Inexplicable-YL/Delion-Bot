@@ -3,6 +3,7 @@ import {
   constants,
   existsSync,
   fstatSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
@@ -86,6 +87,7 @@ function globalSkills(): (SkillView & { disableModelInvocation?: boolean })[] {
       if (!entry.isDirectory() || seen.has(entry.name)) continue;
       let descriptor: number;
       try {
+        if (!constants.O_NOFOLLOW && !lstatSync(path).isFile()) continue;
         descriptor = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
       } catch {
         continue;

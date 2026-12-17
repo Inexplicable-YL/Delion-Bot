@@ -4,6 +4,7 @@ import { isAbsolute, posix, relative, resolve, sep } from 'node:path';
 import type { Skill, SkillFrontmatter, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { discoverProjectSkills } from '../../capabilities/discovery';
 import { listGlobalSkills, readDisabledSkillPaths } from '../../capabilities/skills';
+import type { SkillOrigin } from '../../protocol/capabilities';
 import { loadPi } from '../pi';
 import type { ScopedDirectory } from './mode';
 import { inspectCommandPath } from './scoped-files';
@@ -105,6 +106,7 @@ export function scopedSkillTool(
   project?: ScopedDirectory,
   projectSkills?: Awaited<ReturnType<typeof scopedProjectSkills>>,
   mirroredSkills: ReadonlyMap<string, Skill> = new Map(),
+  selectedSkills: ReadonlyMap<string, SkillOrigin> = new Map(),
 ): ToolDefinition {
   return {
     name: 'read_skill',
@@ -125,10 +127,12 @@ export function scopedSkillTool(
         signal?.throwIfAborted();
         const catalog =
           projectSkills ?? (project ? await scopedProjectSkills(project, signal) : undefined);
-        const projectSkill = name ? catalog?.get(name) : undefined;
+        const selected = name ? selectedSkills.get(name) : undefined;
+        const projectSkill =
+          name && (!selected || selected === 'project') ? catalog?.get(name) : undefined;
         if (project && projectSkill) {
           if (
-            projectSkill.disableModelInvocation ||
+            (projectSkill.disableModelInvocation && selected !== 'project') ||
             (!project.remote && readDisabledSkillPaths().has(resolve(projectSkill.filePath)))
           )
             return text('The skill does not exist or is disabled.', true);
@@ -141,9 +145,7 @@ export function scopedSkillTool(
           if (result.error) return text(result.error, true);
           return text(Buffer.from(result.data ?? '', 'base64').toString('utf8'));
         }
-        const skills = listGlobalSkills().filter(
-          (skill) => skill.enabled && !skill.disableModelInvocation,
-        );
+        const skills = listGlobalSkills().filter((skill) => skill.enabled);
         if (!name)
           return text(
             JSON.stringify(
@@ -151,15 +153,23 @@ export function scopedSkillTool(
                 ...[...(catalog?.values() ?? [])].filter((skill) => !skill.disableModelInvocation),
                 ...[...mirroredSkills.values()].filter((skill) => !skill.disableModelInvocation),
                 ...skills.filter(
-                  (skill) => !catalog?.has(skill.name) && !mirroredSkills.has(skill.name),
+                  (skill) =>
+                    !skill.disableModelInvocation &&
+                    !catalog?.has(skill.name) &&
+                    !mirroredSkills.has(skill.name),
                 ),
               ].map(({ name, description }) => ({ name, description })),
             ),
           );
-        const mirrored = mirroredSkills.get(name);
+        const mirrored = selected ? undefined : mirroredSkills.get(name);
         if (mirrored?.disableModelInvocation)
           return text('The skill does not exist or is disabled.', true);
-        const path = mirrored?.filePath ?? skills.find((skill) => skill.name === name)?.path;
+        const global = skills.find(
+          (skill) =>
+            skill.name === name &&
+            (selected ? selected === skill.origin : !skill.disableModelInvocation),
+        );
+        const path = mirrored?.filePath ?? global?.path;
         if (!path) return text('The skill does not exist or is disabled.', true);
         const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
         try {

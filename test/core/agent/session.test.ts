@@ -376,6 +376,26 @@ it('投递指定的权限只在本次运行生效，结束后还原会话权限'
   expect(readPermissionMode(chat.sessionId!)).toBe('approval');
 });
 
+it('有用量记录的 Responses 空回复结束后，下一次提问新开一轮', async () => {
+  state.configured = true;
+  const id = (await newSession(null)).sessionId!;
+  state.onPrompt = () => {
+    state.messages.push(
+      assistant([], {
+        api: 'openai-responses',
+        stopReason: 'stop',
+        usage: { input: 12, output: 0, cacheRead: 0, cacheWrite: 0 },
+      }),
+    );
+  };
+  const input = { text: '提问', attachments: [], context: [], comments: [] };
+  await askSession(id, input);
+  invalidateSessions();
+  const response = await askSession(id, input);
+  const turns = response.messages.filter((message) => message.role === 'user');
+  expect(new Set(turns.map((message) => message.turnId)).size).toBe(2);
+});
+
 it.each(['toolUse', 'aborted', 'error'] as const)(
   '%s 中断后到最终回答沿用同一轮，重新打开后仍累计改动',
   async (stopReason) => {
