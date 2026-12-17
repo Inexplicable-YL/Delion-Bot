@@ -6,7 +6,11 @@ import { z } from 'zod';
 type Result = Extract<AgentMessage, { role: 'toolResult' }>;
 const pageLength = 16_384;
 const pageCount = 20;
-const resultMetadata = z.object({ truncated: z.boolean().optional() });
+const resultMetadata = z.object({
+  truncated: z.boolean().optional(),
+  outputPath: z.string().optional(),
+  captureIncomplete: z.boolean().optional(),
+});
 
 const historyTools = new Set([
   'read',
@@ -58,6 +62,10 @@ function metadata(message: Result, ref: string) {
     length,
     ...(images && { imagesOmitted: images }),
     ...(details?.truncated && { sourceTruncated: true }),
+    ...(message.toolName === 'command' &&
+      details?.outputPath && { full_output_path: details.outputPath }),
+    ...(message.toolName === 'command' &&
+      details?.captureIncomplete && { captureIncomplete: true }),
   };
 }
 

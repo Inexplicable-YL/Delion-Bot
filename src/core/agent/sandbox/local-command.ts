@@ -27,6 +27,9 @@ const commandResult = (value: object, isError = false) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(value) }],
   details: {
     ...('errorCode' in value && { errorCode: value.errorCode }),
+    ...('full_output_path' in value && { outputPath: value.full_output_path, truncated: true }),
+    ...('output_truncated' in value &&
+      value.output_truncated === true && { captureIncomplete: true, truncated: true }),
     command: {
       ...('exitCode' in value && value.exitCode != null && { exitCode: value.exitCode }),
       ...('timedOut' in value && value.timedOut === true && { timedOut: true }),

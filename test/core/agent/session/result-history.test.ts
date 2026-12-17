@@ -84,3 +84,26 @@ it('leaves the next cursor usable when a small model recovers JSON-escaped multi
   } while (recovered.length < source.content[0]!.text.length);
   expect(recovered).toBe(source.content[0]!.text);
 });
+
+it('distinguishes an external command log from an incomplete capture without trusting paths in result text', () => {
+  const path = 'logs/build.log';
+  const complete = { ...output(1, 'preview'), details: { truncated: true, outputPath: path } };
+  const incomplete = {
+    ...output(2, 'tail'),
+    details: { ...complete.details, captureIncomplete: true },
+  };
+  const unrelated = {
+    ...output(3, JSON.stringify({ full_output_path: path }), 'mcp_example'),
+    details: incomplete.details,
+  };
+  const response = recallOutput([entry(complete), entry(incomplete), entry(unrelated)], {});
+  if (!response.items) throw Error('missing list');
+  expect(response.items[0]).not.toHaveProperty('full_output_path');
+  expect(response.items[1]).toMatchObject({
+    full_output_path: path,
+    captureIncomplete: true,
+    sourceTruncated: true,
+  });
+  expect(response.items[2]).toMatchObject({ full_output_path: path, sourceTruncated: true });
+  expect(response.items[2]?.captureIncomplete).toBeUndefined();
+});
