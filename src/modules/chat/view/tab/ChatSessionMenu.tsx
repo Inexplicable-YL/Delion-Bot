@@ -26,14 +26,18 @@ import type { ProjectOpenTarget, WorkspaceEntry } from '../../../workspace/contr
 import { workspaceClient } from '../../../workspace/view';
 import { exportSessionArchive } from '../session/sessions';
 
+type Transcript = readonly { role: 'user' | 'assistant'; content: string }[];
+
 export function ChatSessionMenu({
   sessionId,
+  history = [],
   messages,
   canDownload,
   project,
 }: {
   sessionId: string;
-  messages: readonly { role: 'user' | 'assistant'; content: string }[];
+  history?: Transcript;
+  messages: Transcript;
   canDownload: boolean;
   project?: WorkspaceEntry;
 }) {
@@ -61,10 +65,13 @@ export function ChatSessionMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-48">
         <DropdownMenuItem
-          disabled={!messages.some(({ content }) => content.trim())}
+          disabled={
+            !messages.some(({ content }) => content.trim()) &&
+            !history.some(({ content }) => content.trim())
+          }
           onSelect={() =>
             copy(
-              messages
+              [...history, ...messages]
                 .filter(({ content }) => content.trim())
                 .map(({ role, content }) => `## ${role === 'user' ? '用户' : '助手'}\n\n${content}`)
                 .join('\n\n'),

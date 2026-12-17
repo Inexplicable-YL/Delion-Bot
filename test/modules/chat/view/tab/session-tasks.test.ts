@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { WorkspaceChat } from '../../../../../src/core/protocol/agent';
 import { workspaceChatSchema } from '../../../../../src/core/protocol/agent';
-import { sessionTasks } from '../../../../../src/modules/chat/view/tab/session-tasks';
+import { messageTasks, sessionTasks } from '../../../../../src/modules/chat/view/tab/session-tasks';
 
 const chat = (patch: Partial<WorkspaceChat>) =>
   workspaceChatSchema.parse({
@@ -35,7 +35,7 @@ const completed: WorkspaceChat['messages'][number] = {
 };
 
 it('restores completed tasks from history and deduplicates completion notices', () => {
-  const tasks = sessionTasks(chat({ messages: [completed] }), [completed]);
+  const tasks = sessionTasks(chat({ messages: [completed] }), messageTasks([completed]));
   expect(tasks).toEqual([
     {
       id: 'child',
