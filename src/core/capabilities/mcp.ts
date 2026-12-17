@@ -388,25 +388,19 @@ export async function mcpToolDefinitions(managedOnly = false): Promise<DynamicTo
   try {
     managedIds = await syncFromConfigs();
     await Promise.all(
-      [...managedIds]
-        .map(findServer)
-        .filter(
-          (entry) =>
-            entry.status !== 'connected' && (!managedOnly || entry.config.transport === 'http'),
+      [...servers.values()]
+        .filter((entry) =>
+          managedIds.has(entry.config.id)
+            ? entry.status !== 'connected' && (!managedOnly || entry.config.transport === 'http')
+            : !managedOnly &&
+              entry.config.enabled &&
+              (entry.connecting || entry.status === 'disconnected'),
         )
         .map((entry) => connectServer(entry)),
     );
   } catch {
     return [];
   }
-  for (const entry of servers.values())
-    if (
-      !managedOnly &&
-      entry.config.enabled &&
-      entry.status === 'disconnected' &&
-      !entry.connecting
-    )
-      void connectServer(entry).catch(() => {});
   const definitions: DynamicToolDefinition[] = [];
   for (const entry of servers.values()) {
     if (!entry.config.enabled || entry.status !== 'connected') continue;

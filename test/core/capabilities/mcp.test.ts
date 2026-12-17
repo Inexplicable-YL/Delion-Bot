@@ -84,6 +84,29 @@ describe('MCP 连接与工具发现', () => {
     expect((echo.function.parameters as { type: string }).type).toBe('object');
   }, 20000);
 
+  it('returns enabled custom tools on the first discovery after loading stored configuration', async () => {
+    hostPorts().secrets.write(
+      'mcp-servers',
+      JSON.stringify([
+        {
+          id: crypto.randomUUID(),
+          name: 'restored-echo',
+          transport: 'stdio',
+          enabled: true,
+          command: process.execPath,
+          args: [echoServer],
+          env: {},
+        },
+      ]),
+    );
+
+    const definitions = await mcpToolDefinitions();
+
+    expect(definitions.map(({ function: definition }) => definition.name)).toContain(
+      'mcp_restored_echo_echo',
+    );
+  }, 20000);
+
   it('callTool 往返：文本与 structured 内容；服务器 isError 映射为失败结果', async () => {
     await addMcpServer(echoConfig);
     await expect(executeMcpTool('mcp_echo_srv_echo', { message: '你好' })).resolves.toMatchObject({
