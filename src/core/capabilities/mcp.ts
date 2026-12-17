@@ -216,7 +216,7 @@ async function syncFromConfigs(): Promise<Set<string>> {
     ) {
       if (entry.oauth?.serverUrl !== config.url) entry.oauth = mcpOAuth(config.id, config.url);
     } else {
-      entry.oauth?.dispose();
+      void entry.oauth?.dispose();
       delete entry.oauth;
     }
   }
@@ -239,9 +239,9 @@ async function closeConnection(entry: ManagedServer): Promise<void> {
   if (client) await client.close().catch(() => {});
 }
 
-function discardServer(entry: ManagedServer) {
-  entry.oauth?.dispose();
+async function discardServer(entry: ManagedServer) {
   servers.delete(entry.config.id);
+  await entry.oauth?.dispose();
   return closeConnection(entry);
 }
 
@@ -613,15 +613,15 @@ export async function updateMcpServer(id: string, patch: McpServerPatch): Promis
   const existing = servers.get(id);
   const closing =
     existing && (configChanged || !next.enabled) ? discardServer(existing) : undefined;
-  if (
+  const oauthChanged =
     previous.transport === 'http' &&
     next.transport === 'http' &&
-    (previous.url !== next.url || JSON.stringify(previous.headers) !== JSON.stringify(next.headers))
-  )
-    hostPorts().secrets.remove('mcp-oauth-' + id);
+    (previous.url !== next.url ||
+      JSON.stringify(previous.headers) !== JSON.stringify(next.headers));
   configs[index] = next;
   saveMcpServers(configs);
   await closing;
+  if (oauthChanged) hostPorts().secrets.remove('mcp-oauth-' + id);
   await syncFromConfigs();
   const entry = findServer(id);
   if (entry.config.enabled && (configChanged || patch.enabled === true)) await connectServer(entry);
@@ -633,9 +633,9 @@ export async function removeMcpServer(id: string): Promise<McpServerView[]> {
   if (!configs.some((config) => config.id === id)) throw new Error('MCP 服务器不存在');
   const entry = servers.get(id);
   const closing = entry && discardServer(entry);
-  hostPorts().secrets.remove('mcp-oauth-' + id);
   saveMcpServers(configs.filter((config) => config.id !== id));
   await closing;
+  hostPorts().secrets.remove('mcp-oauth-' + id);
   return listMcpServers();
 }
 

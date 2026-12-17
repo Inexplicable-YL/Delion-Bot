@@ -8,7 +8,9 @@ import { hostPorts } from '../ports';
 export function mcpOAuth(id: string, serverUrl: string) {
   const namespace = 'mcp-oauth-' + id;
   const lifetime = new AbortController();
+  const interactive = new AbortController();
   let pending = Promise.resolve();
+  let disposing: Promise<void> | undefined;
   let challenge: OAuthChallenge | undefined;
   const store: McpOAuthServerStore = {
     load() {
@@ -34,7 +36,11 @@ export function mcpOAuth(id: string, serverUrl: string) {
   const client = { serverUrl, store, clientName: 'Delion Bot', settings: {} };
   return {
     serverUrl,
-    dispose: () => lifetime.abort(),
+    store,
+    dispose() {
+      interactive.abort();
+      return (disposing ??= pending.then(() => lifetime.abort()));
+    },
     async provider() {
       const { createMcpAuthProvider } = await import('@earendil-works/pi-mcp/oauth');
       return createMcpAuthProvider({
@@ -46,11 +52,16 @@ export function mcpOAuth(id: string, serverUrl: string) {
       });
     },
     async signIn(open: (url: string) => Promise<void>) {
+      interactive.signal.throwIfAborted();
       lifetime.signal.throwIfAborted();
       const oauth = await import('@earendil-works/pi-mcp/oauth');
       const { callback, redirectUrl } = await oauth.listenForLoopbackSignIn(client);
       try {
-        const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(180_000)]);
+        const signal = AbortSignal.any([
+          interactive.signal,
+          lifetime.signal,
+          AbortSignal.timeout(180_000),
+        ]);
         signal.throwIfAborted();
         const options = { ...client, challenge, redirectUrl, signal };
         const authorization = await oauth.startMcpSignIn(options);
