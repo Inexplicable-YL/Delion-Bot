@@ -51,6 +51,31 @@ export function goalEvidence(branch: readonly SessionEntry[], goal: SessionGoal)
       break;
     }
   }
+  const { operations, tasks } = collectOperations(branch, start, branch.length);
+  const counts = { ok: 0, error: 0, unfinished: 0 };
+  for (const operation of operations) counts[operation.outcome]++;
+  const observed = [...tasks.values()];
+  const taskIssues = observed.filter(
+    (task) => task.status === 'failed' || task.status === 'stopped',
+  );
+  const issues = operations.filter((operation) => operation.outcome !== 'ok');
+  return {
+    partial: partial || operations.length > 24 || tasks.size > 12,
+    counts,
+    recent: operations.slice(-24),
+    ...(issues.length && { recentIssues: issues.slice(-8) }),
+    ...(tasks.size && {
+      observedTasks: {
+        total: tasks.size,
+        failedOrStopped: taskIssues.length,
+        recent: observed.slice(-12),
+        recentIssues: taskIssues.slice(-8),
+      },
+    }),
+  };
+}
+
+function collectOperations(branch: readonly SessionEntry[], start: number, end: number) {
   const tasks = new Map<string, TaskFacts>();
   const observeTask = (task: TaskFacts) => {
     tasks.delete(task.taskId);
@@ -58,7 +83,7 @@ export function goalEvidence(branch: readonly SessionEntry[], goal: SessionGoal)
   };
   const pending = new Map<string, Operation>();
   const operations: Operation[] = [];
-  for (let index = start; index < branch.length; index++) {
+  for (let index = start; index < end; index++) {
     const entry = branch[index]!;
     if (entry.type === 'custom_message' && entry.customType === TASK_NOTICE) {
       const notice = taskNoticeDetailsSchema.safeParse(entry.details).data;
@@ -114,25 +139,72 @@ export function goalEvidence(branch: readonly SessionEntry[], goal: SessionGoal)
       }
     }
   }
+
+  return { operations, tasks };
+}
+
+export type GoalHistoryCursor = { marker: string; before: number };
+
+export function goalRoundHistory(
+  branch: readonly SessionEntry[],
+  goal: SessionGoal,
+  round: number,
+  cursor?: GoalHistoryCursor,
+) {
+  let start = -1;
+  let end = branch.length;
+  let previousRound: number | undefined;
+  for (let index = branch.length - 1; index >= 0; index--) {
+    const entry = branch[index]!;
+    if (entry.type !== 'custom' || entry.customType !== GOAL) continue;
+    const saved = sessionGoalSchema.safeParse(entry.data).data;
+    if (!saved || saved.objective !== goal.objective || saved.status !== 'active') break;
+    if (saved.rounds < round) {
+      previousRound = saved.rounds;
+      break;
+    }
+    if (saved.rounds === round) start = index;
+    else end = index;
+    if (saved.rounds === 1) break;
+  }
+  if (start < 0)
+    throw new Error(
+      'That round does not belong to the active goal span. Check the current round, edits and resumes.',
+    );
+  const marker = branch[start]!.id;
+  if (cursor && cursor.marker !== marker)
+    throw new Error('The goal round changed. Restart this round without the cursor.');
+  const { operations, tasks } = collectOperations(branch, start, end);
+  const before = cursor?.before ?? operations.length;
+  if (before > operations.length)
+    throw new Error('The round history changed. Restart without the cursor.');
+  let first = before;
+  let bytes = 0;
+  while (first > 0 && before - first < 24) {
+    const cost = Buffer.byteLength(JSON.stringify(operations[first - 1])) + 1;
+    if (first !== before && bytes + cost > 8192) break;
+    first--;
+    bytes += cost;
+  }
   const counts = { ok: 0, error: 0, unfinished: 0 };
   for (const operation of operations) counts[operation.outcome]++;
-  const observed = [...tasks.values()];
-  const taskIssues = observed.filter(
-    (task) => task.status === 'failed' || task.status === 'stopped',
-  );
-  const issues = operations.filter((operation) => operation.outcome !== 'ok');
+  const taskCounts = { completed: 0, failed: 0, stopped: 0, running: 0, stopping: 0 };
+  for (const task of tasks.values()) taskCounts[task.status]++;
+  const changes = new Set<string>();
+  for (const operation of operations) {
+    if (operation.path && operation.outcome === 'ok' && operation.name !== 'read')
+      changes.add(operation.path);
+  }
   return {
-    partial: partial || operations.length > 24 || tasks.size > 12,
+    round,
     counts,
-    recent: operations.slice(-24),
-    ...(issues.length && { recentIssues: issues.slice(-8) }),
-    ...(tasks.size && {
-      observedTasks: {
-        total: tasks.size,
-        failedOrStopped: taskIssues.length,
-        recent: observed.slice(-12),
-        recentIssues: taskIssues.slice(-8),
-      },
-    }),
+    taskCounts,
+    operations: operations.slice(first, before),
+    firstOperation: first,
+    totalOperations: operations.length,
+    changedPaths: [...changes].slice(-12),
+    changedPathsPartial: changes.size > 12,
+    ...(first > 0 && { next: { marker, before: first } }),
+    ...(previousRound !== undefined && { previousRound }),
   };
 }

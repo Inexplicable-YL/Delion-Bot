@@ -1,6 +1,6 @@
 import type { SessionManager, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { sessionGoalSchema, type SessionGoal } from '../../protocol/agent';
-import { GOAL, goalEvidence } from './goal-evidence';
+import { GOAL, goalEvidence, goalRoundHistory, type GoalHistoryCursor } from './goal-evidence';
 import { live, type Live } from './live';
 import { sessionPreferences } from './store';
 
@@ -78,12 +78,20 @@ export function goalTools(id: string): ToolDefinition[] {
     goal?: SessionGoal,
     blocker?: Live['goalBlocker'],
     activity?: ReturnType<typeof goalEvidence> & { runningTasks: string[] },
+    history?: ReturnType<typeof goalRoundHistory>,
   ) => ({
     content: [
       {
         type: 'text' as const,
         text: JSON.stringify(
-          goal ? { ...goal, ...(blocker && { blocker }), ...(activity && { activity }) } : null,
+          goal
+            ? {
+                ...goal,
+                ...(blocker && { blocker }),
+                ...(activity && { activity }),
+                ...(history && { history }),
+              }
+            : null,
         ),
       },
     ],
@@ -94,13 +102,47 @@ export function goalTools(id: string): ToolDefinition[] {
       name: 'get_goal',
       label: 'get_goal',
       description:
-        'Get the current session goal, status, round budget and blocker, or null if no goal exists. For an active goal, set includeActivity to review tool outcomes since its last start, edit or resume, and running goal tasks. Counts cover the inspected history only; partial indicates omitted history or operations.',
+        'Get the current session goal, status, round budget and blocker, or null if no goal exists. For an active goal, set includeActivity to review tool outcomes since its last start, edit or resume, and running goal tasks. Counts cover the inspected history only; partial indicates omitted history or operations. Use activityRound to audit one round in the current active span, latest operations first by page. Pass history.next as activityCursor with the same round for earlier pages, then use previousRound to move back. Counts cover the entire selected round.',
       parameters: {
         type: 'object',
-        properties: { includeActivity: { type: 'boolean' } },
+        properties: {
+          includeActivity: { type: 'boolean' },
+          activityRound: { type: 'integer', minimum: 1 },
+          activityCursor: {
+            type: 'object',
+            properties: {
+              marker: { type: 'string', minLength: 1 },
+              before: { type: 'integer', minimum: 1 },
+            },
+            required: ['marker', 'before'],
+          },
+        },
       } as ToolDefinition['parameters'],
-      execute: async (_id, { includeActivity }: { includeActivity?: boolean }) => {
+      execute: async (
+        _id,
+        {
+          includeActivity,
+          activityRound,
+          activityCursor,
+        }: {
+          includeActivity?: boolean;
+          activityRound?: number;
+          activityCursor?: GoalHistoryCursor;
+        },
+      ) => {
         const entry = live.get(id);
+        if (activityCursor && !activityRound)
+          throw new Error('activityCursor requires activityRound.');
+        if (activityRound !== undefined) {
+          if (entry?.goal?.status !== 'active') throw new Error('No active goal.');
+          const history = goalRoundHistory(
+            entry.session.sessionManager.getBranch(),
+            entry.goal,
+            activityRound,
+            activityCursor,
+          );
+          return result(entry.goal, entry.goalBlocker, undefined, history);
+        }
         const activity =
           includeActivity && entry?.goal?.status === 'active'
             ? {

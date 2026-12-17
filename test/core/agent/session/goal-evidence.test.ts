@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { taskOutputResult } from '../../../../src/core/agent/task-output';
 import { recallOutput } from '../../../../src/core/agent/session/result-history';
-import { goalEvidence } from '../../../../src/core/agent/session/goal-evidence';
+import { goalEvidence, goalRoundHistory } from '../../../../src/core/agent/session/goal-evidence';
 
 const goal = {
   objective: 'prepare deliverables',
@@ -172,4 +172,45 @@ it('preserves a failed command outside the recent activity list and ignores outp
   ]);
   expect(JSON.stringify(evidence)).not.toContain('private');
   expect(evidence.observedTasks).toBeUndefined();
+});
+
+it('reviews a complete long round across page requests, retaining failed checks outside the live window', () => {
+  const first = { ...marker, id: 'first', data: { ...goal, rounds: 1 } };
+  const current = { ...marker, id: 'second' };
+  const branch = [
+    first,
+    result('broken', 'command', true),
+    ...Array.from({ length: 222 }, (_, index) => result(String(index), 'read', false)),
+    current,
+    result('current', 'edit', false),
+  ] as SessionEntry[];
+  const newest = goalRoundHistory(branch, goal, 2);
+  expect(newest.previousRound).toBe(1);
+  expect(newest.counts).toEqual({ ok: 1, error: 0, unfinished: 0 });
+  let page = goalRoundHistory(branch, goal, 1);
+  expect(page.counts).toEqual({ ok: 222, error: 1, unfinished: 0 });
+  const operations = [...page.operations];
+  while (page.next) {
+    page = goalRoundHistory(branch, goal, 1, page.next);
+    operations.unshift(...page.operations);
+  }
+  expect(operations).toHaveLength(223);
+  expect(operations[0]).toMatchObject({ name: 'command', outcome: 'error' });
+  expect(new Set(operations.map((item) => item.outputRef)).size).toBe(223);
+  expect(JSON.stringify(operations)).not.toContain('private');
+});
+
+it('excludes earlier goals and paused spans and rejects cursors from a different round', () => {
+  const branch = [
+    { ...marker, id: 'previous', data: { ...goal, rounds: 1 } },
+    result('old', 'command', true),
+    { ...marker, data: { ...goal, status: 'paused' } },
+    { ...marker, id: 'resume' },
+    result('now', 'read', false),
+  ] as SessionEntry[];
+  expect(() => goalRoundHistory(branch, goal, 1)).toThrow();
+  expect(() => goalRoundHistory(branch, goal, 2, { marker: 'previous', before: 1 })).toThrow();
+  const current = goalRoundHistory(branch, goal, 2);
+  expect(current.counts.error).toBe(0);
+  expect(current.previousRound).toBeUndefined();
 });
