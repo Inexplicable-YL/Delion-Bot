@@ -94,6 +94,36 @@ describe('web_fetch', () => {
     );
     await expect(fetchWebPage('https://example.com/image')).rejects.toThrow('media file');
   });
+  it('honors a meta charset declaration when the response header has no charset', async () => {
+    const bytes = Buffer.concat([
+      Buffer.from('<html><head><meta charset="gbk"><title>页面</title></head><body><p>'),
+      Buffer.from([0xd6, 0xd0, 0xce, 0xc4]),
+      Buffer.from('</p></body></html>'),
+    ]);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(bytes, { headers: { 'content-type': 'text/html' } })),
+    );
+    expect((await fetchWebPage('https://example.com/gbk')).text).toContain('中文');
+  });
+  it('honors an http-equiv charset declaration and UTF-16 BOM', async () => {
+    const legacy = Buffer.from(
+      '<meta http-equiv="Content-Type" content="text/html; charset=windows-1252"><p>caf\xe9</p>',
+      'latin1',
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(legacy, { headers: { 'content-type': 'text/html' } })),
+    );
+    expect((await fetchWebPage('https://example.com/legacy')).text).toContain('café');
+
+    const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('<p>你好</p>', 'utf16le')]);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(utf16, { headers: { 'content-type': 'text/html' } })),
+    );
+    expect((await fetchWebPage('https://example.com/utf16')).text).toContain('你好');
+  });
   it('直接调用时等待批准也不消耗网络预算', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
     const approval = Promise.withResolvers<boolean>();

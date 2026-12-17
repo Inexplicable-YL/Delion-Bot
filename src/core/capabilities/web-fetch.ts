@@ -14,6 +14,24 @@ const PAGE_BYTE_LIMIT = 2 * 1024 * 1024;
 const DOCUMENT_BYTE_LIMIT = 128 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
 const TEXT_LIMIT = 20000;
+const CHARSET_SNIFF_BYTES = 4096;
+
+function declaredCharset(bytes: Uint8Array): string | undefined {
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return 'utf-8';
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return 'utf-16le';
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return 'utf-16be';
+  const head = Buffer.from(bytes.subarray(0, CHARSET_SNIFF_BYTES)).toString('latin1');
+  for (const [tag] of head.matchAll(/<meta\b[^>]*>/gi)) {
+    const charset = /\bcharset\s*=\s*["']?\s*([^"'\s;/>]+)/i.exec(tag);
+    if (charset) return charset[1];
+    if (!/\bhttp-equiv\s*=\s*["']?\s*content-type/i.test(tag)) continue;
+    const content = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
+    if (!content) continue;
+    const value = /\bcharset\s*=\s*([^"'\s;]+)/i.exec(content[1] ?? content[2] ?? content[3] ?? '');
+    if (value) return value[1];
+  }
+  return undefined;
+}
 
 interface WebPageContent {
   source: { url: string; fetchedAt: string };
@@ -139,9 +157,10 @@ export async function fetchWebPage(
     }
     const { bytes, truncated: bytesTruncated } = await readCapped(peeked.response);
     const charset = /;\s*charset\s*=\s*(?:"([^"]+)"|([^;\s]+))/i.exec(contentType);
+    const declared = charset ? (charset[1] ?? charset[2]) : declaredCharset(bytes);
     let source: string;
     try {
-      source = new TextDecoder(charset?.[1] ?? charset?.[2]).decode(bytes);
+      source = new TextDecoder(declared).decode(bytes);
     } catch {
       source = new TextDecoder().decode(bytes);
     }
