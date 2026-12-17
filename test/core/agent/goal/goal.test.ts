@@ -142,6 +142,22 @@ it('keeps the objective active until a failed check is accounted for', async ({
     tool.execute('end', { status: 'complete', reason }, undefined, undefined, undefined as never);
   await expect(finish()).rejects.toThrow(/command/);
   vi.mocked(entry.session.sessionManager.getBranch).mockReturnValue([
+    { type: 'custom', customType: 'delion-goal', data: goal },
+    {
+      type: 'message',
+      message: {
+        role: 'toolResult',
+        toolName: 'command',
+        toolCallId: 'lint',
+        isError: false,
+        details: { command: { exitCode: 1 } },
+        content: [],
+        timestamp: 2,
+      },
+    },
+  ] as ReturnType<Live['session']['sessionManager']['getBranch']>);
+  await expect(finish()).rejects.toThrow(/command/);
+  vi.mocked(entry.session.sessionManager.getBranch).mockReturnValue([
     { type: 'custom', customType: 'delion-goal', data: entry.goal },
     {
       type: 'custom_message',

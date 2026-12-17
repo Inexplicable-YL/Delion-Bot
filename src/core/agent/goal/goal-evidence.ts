@@ -141,6 +141,11 @@ function collectOperations(branch: readonly SessionEntry[], start: number, end: 
     }
   }
 
+  for (const operation of operations) {
+    const command = operation.command;
+    if (command?.timedOut || (command?.exitCode != null && command.exitCode !== 0))
+      operation.outcome = 'error';
+  }
   return { operations, tasks };
 }
 

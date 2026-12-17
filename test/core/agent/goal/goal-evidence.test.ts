@@ -269,3 +269,40 @@ it('pages completed tasks independently of tool calls and retains only the lates
   expect(tasks[1]).toMatchObject({ status: 'failed', exitCode: 17 });
   expect(JSON.stringify(tasks)).not.toContain('private');
 });
+
+it('distinguishes a successful tool response from command success in direct and program results', () => {
+  const direct = result('direct', 'command', false);
+  const program = result('program', 'run_code', false);
+  const branch = [
+    marker,
+    { ...direct, message: { ...direct.message, details: { command: { timedOut: true } } } },
+    {
+      ...program,
+      message: {
+        ...program.message,
+        details: {
+          executionFacts: {
+            failed: { command: { exitCode: 7 } },
+            passed: { command: { exitCode: 0 } },
+            queued: { command: { taskId: 'build' } },
+          },
+        },
+        nestedCalls: {
+          complete: true,
+          calls: ['failed', 'passed', 'queued'].map((id) => ({
+            id,
+            name: 'command',
+            status: 'ok',
+            arguments: {},
+          })),
+        },
+      },
+    },
+  ] as SessionEntry[];
+  const evidence = goalEvidence(branch, goal);
+  expect(evidence.counts).toEqual({ error: 2, ok: 3, unfinished: 0 });
+  expect(evidence.recentIssues).toMatchObject([
+    { command: { timedOut: true }, outcome: 'error' },
+    { command: { exitCode: 7 }, outcome: 'error', nested: true, programRef: expect.any(String) },
+  ]);
+});
