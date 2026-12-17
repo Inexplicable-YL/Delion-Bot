@@ -1,4 +1,5 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { stopCommand } from './stop-command';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
@@ -108,25 +109,6 @@ function shellCommand(command: string, shell: ReturnType<typeof sessionShell>): 
   return [existsSync('/bin/bash') ? '/bin/bash' : 'bash', '-c', command];
 }
 
-function killTree(child: ChildProcess) {
-  const pid = child.pid;
-  if (pid === undefined) return;
-  if (process.platform === 'win32') {
-    const taskkill = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe');
-    const killer = spawn(taskkill, ['/F', '/T', '/PID', String(pid)], {
-      stdio: 'ignore',
-      windowsHide: true,
-    });
-    killer.on('error', () => {});
-    return;
-  }
-  try {
-    process.kill(-pid, 'SIGKILL');
-  } catch {
-    child.kill('SIGKILL');
-  }
-}
-
 function spawnConfined(
   command: ConfinedCommand,
   options: {
@@ -157,7 +139,7 @@ function spawnConfined(
     let exited = false;
     let settled = false;
     let idle: NodeJS.Timeout | undefined;
-    const abort = () => killTree(child);
+    const abort = () => stopCommand(child);
     options.signal.addEventListener('abort', abort, { once: true });
     const settle = (outcome: TaskOutcome) => {
       if (settled) return;
