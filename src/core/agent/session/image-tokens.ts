@@ -22,7 +22,7 @@ function jpegDimensions(bytes: Buffer) {
   }
 }
 
-function dimensions(data: string) {
+export function imageDimensions(data: string) {
   const bytes = Buffer.from(data.slice(0, 40), 'base64');
   if (bytes.length < 10) return;
   if (bytes.readUInt16BE(0) === 0xffd8)
@@ -51,7 +51,7 @@ function dimensions(data: string) {
 }
 
 export function imageTokens(image: ImageContent) {
-  const size = dimensions(image.data);
+  const size = imageDimensions(image.data);
   if (!size || !size.width || !size.height) return;
   const scale = Math.min(1, maxEdge / Math.max(size.width, size.height));
   const columns = Math.ceil((size.width * scale) / patchSize);

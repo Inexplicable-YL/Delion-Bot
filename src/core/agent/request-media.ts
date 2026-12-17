@@ -1,3 +1,4 @@
+import { imageDimensions } from './session/image-tokens';
 import type { Api, Model, Message, ImageContent, TextContent } from '@earendil-works/pi-ai';
 import type { resizeImage } from '@earendil-works/pi-coding-agent';
 
@@ -73,6 +74,23 @@ export async function requestMedia(
     for (let j = message.content.length - 1; j >= 0 && slots > 0 && remaining > 0; j--) {
       const image = message.content[j]!;
       if (image.type !== 'image') continue;
+      const dimensions = imageDimensions(image.data);
+      if (dimensions) {
+        const short = Math.min(dimensions.width, dimensions.height);
+        const long = Math.max(dimensions.width, dimensions.height);
+        if (short < 8 || long > short * 200) {
+          content[j] = {
+            type: 'text',
+            text:
+              '[Image omitted due to unsupported dimensions: ' +
+              dimensions.width +
+              'x' +
+              dimensions.height +
+              ']',
+          };
+          continue;
+        }
+      }
       let candidate = image;
       const maxBytes = Math.min(
         limits?.resize?.maxBytes ?? Infinity,

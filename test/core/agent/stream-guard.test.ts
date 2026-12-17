@@ -515,3 +515,25 @@ it('detects precision lost during schema coercion but allows exact numeric and s
   expect(roundedIntegerPath(call.arguments, validate('integer'))).toBe('arguments.ids[1]');
   expect(roundedIntegerPath(call.arguments, validate('string'))).toBeUndefined();
 });
+
+it('preserves a usable image when a newer strip or tiny image would consume the only slot', async () => {
+  const png = (width: number, height: number) => {
+    const header = Buffer.from('89504e470d0a1a0a0000000d494844520000000000000000', 'hex');
+    header.writeUInt32BE(width, 16);
+    header.writeUInt32BE(height, 20);
+    return { type: 'image' as const, mimeType: 'image/png', data: header.toString('base64') };
+  };
+  const valid = png(1600, 8);
+  const history = [
+    { role: 'user' as const, timestamp: 10, content: [valid, png(8, 1601), png(2, 3)] },
+  ];
+  const result = await requestMedia(
+    history,
+    { ...model, inputLimits: { images: { maxPerRequest: 1 } } },
+    vi.fn(),
+    new AbortController().signal,
+  );
+  expect(result.count).toBe(1);
+  expect(result.messages[0]?.content).toMatchObject([valid, { type: 'text' }, { type: 'text' }]);
+  expect(history[0]?.content.every((item) => item.type === 'image')).toBe(true);
+});
