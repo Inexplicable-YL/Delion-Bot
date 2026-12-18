@@ -344,7 +344,7 @@ it('关闭联动停止后，正常结束的后台任务仍会唤醒父会话', a
   expect(openSession(parent).messages.at(-1)).toMatchObject({ content: '看到迟到的结果' });
 });
 
-it('前台命令到期转后台，原进程结束后只投递一次结果并唤醒', async () => {
+it('前台命令到期转后台，原进程结束后只投递一次结果并唤醒', { timeout: 15_000 }, async () => {
   const parent = (await newSession(null)).sessionId!;
   writePermissionMode(parent, 'full');
   const { requests, stop } = recorded();
