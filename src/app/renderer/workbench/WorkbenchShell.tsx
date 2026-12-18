@@ -19,6 +19,7 @@ import {
   useSessions,
   referenceEntryCandidates,
 } from '../../../modules/chat/view';
+import { SiteCard } from '../../../modules/deploy/view';
 import {
   DocumentHostProvider,
   useDocumentDrafts,
@@ -267,6 +268,7 @@ export function WorkbenchShell() {
   const chatSource: ChatTabSource = {
     referenceSource,
     LibraryPicker: LibraryPickerDialog,
+    SiteCard,
     navigate: (target) => useNavigationStore.getState().navigate(target),
     onCreateProject: () => useNavigationStore.getState().newProject(),
     workbench: {

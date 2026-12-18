@@ -97,6 +97,33 @@ it('only exposes available program tools without Node access', async () => {
   expect(executeTool).not.toHaveBeenCalled();
 });
 
+it('keeps successful deployments even when the program omits them from its return value', async () => {
+  const siteDeployments = [
+    {
+      siteId: 'site-1',
+      mode: 'created',
+      entry: '/site/index.html',
+      urls: ['https://demo.example'],
+    },
+  ];
+  const deploymentContext: Pick<ExtensionToolContext, 'tools' | 'executeTool'> = {
+    tools: [{ ...context.tools[0]!, name: 'site_deploy' }],
+    executeTool: vi.fn().mockResolvedValue({
+      toolCall: { id: 'deploy' },
+      isError: false,
+      result: { content: [{ type: 'text', text: '{}' }], details: { siteDeployments } },
+    }),
+  };
+  const result = await runCodeTool.execute(
+    'program',
+    { code: 'await tools.site_deploy({}); return "done"' },
+    undefined,
+    undefined,
+    deploymentContext as ExtensionToolContext,
+  );
+  expect(result.details).toMatchObject({ siteDeployments });
+});
+
 it('serializes mutations and exposes structured, JSON and text results', async () => {
   const events: string[] = [];
   executeTool.mockImplementation(async (name: string) => {

@@ -27,6 +27,7 @@ export interface ChatTabSource {
   referenceSource?: ReferenceSource;
   document?: ReferenceEntry & { sessionId: string };
   LibraryPicker?: ComponentType<LibraryPickerProps>;
+  SiteCard?: ComponentType<{ siteId: string; onPreview?: () => void; children?: ReactNode }>;
   onCreateProject?(): void;
   onSaveNote?(text: string): void;
 }

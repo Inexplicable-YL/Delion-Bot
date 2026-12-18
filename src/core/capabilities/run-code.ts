@@ -16,6 +16,7 @@ import {
   type SavedProgramOutput,
 } from './run-code-output';
 import { TOOL_SEARCH_TOOL, type ToolDisclosure } from './tool-search';
+import { SITE_DEPLOY_TOOL } from './site-deploy';
 
 const defaultSeconds = 120;
 const defaultCalls = 100;
@@ -292,6 +293,7 @@ export function createRunCodeTool(
       const images: { index: number; image: ImageContent; note?: string }[] = [];
       let omitted = 0;
       const previews: Record<string, string> = {};
+      const siteDeployments: unknown[] = [];
       const executionFacts = new Map<string, ExecutionFacts>();
       const update = () =>
         onUpdate?.({ content: [], details: { calls: [...calls], previews: { ...previews } } });
@@ -335,6 +337,7 @@ export function createRunCodeTool(
           content,
           details: {
             previews,
+            ...(siteDeployments.length && { siteDeployments }),
             ...(savedOutputs.length && { savedOutputs: [...savedOutputs] }),
             ...(executionFacts.size && { executionFacts: Object.fromEntries(executionFacts) }),
             ...(errorCode && { errorCode }),
@@ -425,6 +428,13 @@ export function createRunCodeTool(
           }
         }
         const details = result.details && typeof result.details === 'object' ? result.details : {};
+        if (
+          name === SITE_DEPLOY_TOOL &&
+          !isError &&
+          'siteDeployments' in details &&
+          Array.isArray(details.siteDeployments)
+        )
+          siteDeployments.push(...details.siteDeployments);
         const nestedError =
           'error' in details && details.error && typeof details.error === 'object'
             ? details.error

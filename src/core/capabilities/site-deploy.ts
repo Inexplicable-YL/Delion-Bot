@@ -14,12 +14,21 @@ export interface SiteDeployContext {
   progress(stage: string): void;
 }
 
-export interface SiteDeployOutcome {
-  ok: boolean;
-  [key: string]: unknown;
-}
+export type SiteDeployOutcome = Record<string, unknown> &
+  (
+    | { ok: false }
+    | {
+        ok: true;
+        siteId: string;
+        mode: 'created' | 'updated';
+        url: string;
+        customDomain?: string | null;
+        previewUrl?: string;
+      }
+  );
 
 export interface SiteDeployPlan {
+  entry: string;
   fields: { label: string; value: string }[];
   findings: { path: string; rule: string }[];
   run(context: SiteDeployContext): Promise<SiteDeployOutcome>;
@@ -49,5 +58,6 @@ Before calling: tell the user the site is meant to be public, run the delion com
 path must be a directory inside the workspace whose root contains a regular index.html. Never pass an .html file; stage a single page into its own directory first (see the deploy-site skill). Symlinks are skipped; .git, node_modules, .DS_Store and .env* are ignored. User files are never modified.
 provider defaults to the platform the user set as default in Settings. Credentials are configured only by the user in Settings; never ask the user for a token.
 The result's url is the address for visitors. access.kind (public, restricted, preview, regional, unchecked) and access.note say whether a visit without logging in could open it; tell the user access.note and never call the site public unless access.kind is public. For preview, give previewUrl and say it expires at previewExpiresAt. deploymentUrl is never the site's address.
+After success, include a website card in your final reply for each created site. For updates, decide whether a card is useful. To place a card, put [site title](visitor URL) alone in a paragraph with blank lines around it. Use the exact customDomain, previewUrl or url from that result. Use inline links for ordinary links.
 If the name is already registered on this computer, the error gives its siteId: ask the user whether to update that site or pick another name.
 On failure the platform's message is returned verbatim with retryable true or false. Retry only when retryable is true.`;

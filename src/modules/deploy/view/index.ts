@@ -4,6 +4,7 @@ import { SitesPage } from './SitesPage';
 
 export { CredentialsPanel } from './CredentialsPanel';
 export { useSites } from './client';
+export { SiteCard } from './SiteCard';
 export { SiteThumbnail } from './SiteThumbnail';
 
 export const deployView = defineView({

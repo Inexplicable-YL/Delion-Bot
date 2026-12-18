@@ -207,15 +207,20 @@ export function projectMessages(
     } else if (message.role === 'toolResult') {
       const step = steps.get(message.toolCallId);
       if (step) {
+        const program =
+          message.toolName === 'run_code'
+            ? (message.details as
+                { previews?: Record<string, string>; siteDeployments?: unknown[] } | undefined)
+            : undefined;
         step.output = {
           ...toolOutput(message),
           ...(message.nestedCalls &&
             message.toolName !== MCP_INVOKE_TOOL && {
               details: {
                 ...message.nestedCalls,
-                ...(message.toolName === 'run_code' && {
-                  previews: (message.details as { previews?: Record<string, string> } | undefined)
-                    ?.previews,
+                ...(program && {
+                  previews: program.previews,
+                  siteDeployments: program.siteDeployments,
                 }),
               },
             }),

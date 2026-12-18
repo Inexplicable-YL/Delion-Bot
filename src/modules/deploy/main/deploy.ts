@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { z } from 'zod';
 import type {
   SiteDeployContext,
@@ -286,6 +287,7 @@ export const siteDeployer: SiteDeployer = {
       return { outcome: failureOutcome(toolFailure(error), null, 'prepare') };
     }
     const plan: SiteDeployPlan = {
+      entry: join(prepared.bundle.root, 'index.html'),
       fields: confirmationFields(prepared),
       findings: prepared.findings,
       async run(runContext) {

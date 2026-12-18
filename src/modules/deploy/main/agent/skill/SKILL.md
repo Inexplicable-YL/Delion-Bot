@@ -42,6 +42,8 @@ Call `site_deploy` with `path`, `projectName`, and `provider` when the user pick
 
 Report the `url` (the address visitors should use) and, when present, `customDomain`. Then tell the user `access.note` in plain words. Never say the site is public unless `access.kind` is `public`.
 
+Include a website card in the final reply for every successful creation. For a successful update, decide whether the user would benefit from seeing the card again. Place a Markdown link like `[Portfolio](https://portfolio.example.com)` in its own paragraph with blank lines around it. Use the exact visitor address from that deployment (`customDomain`, otherwise `previewUrl` when required, otherwise `url`). Keep ordinary links inline. Only successful `site_deploy` results in this reply can produce cards.
+
 - `public`: an anonymous visit opened it, or the platform settings leave it open.
 - `restricted`: visitors get a login page or 401. The note names the platform setting to change; the user changes it on the platform themselves.
 - `preview` (EdgeOne, either site, when the project's zone includes mainland China): `url` only opens through `previewUrl`, which stops working at `previewExpiresAt` (about 3 hours). Give the user `previewUrl` and when it expires, and say the 网站 page has 打开预览链接 and 复制预览链接 for a fresh one. Lasting public access needs a custom domain with ICP filing (备案) bound in EdgeOne.
