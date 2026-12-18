@@ -98,6 +98,7 @@ describe('远程会话环境', () => {
         'mkdir',
         'read',
         'read_skill',
+        'recall_output',
         'run_code',
         'save_run_code_script',
         'command',
