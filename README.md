@@ -171,7 +171,7 @@ Start from a personal homepage, event invitation, or product page in Sites (网�
 
 > Check the static pages and asset references in dist. Publish only that directory. First show me the file count, size, target platform, and whether this would replace an existing site.
 
-![Sites page with homepage, invitation, and product examples, platform credentials, and a button to create a site](docs/screenshots/sites.png)
+![Five published example sites with thumbnails, URLs, hosting providers, deployment times, and Share and Manage buttons](docs/screenshots/sites.png)
 
 1. Add your Cloudflare, Netlify, Vercel, or EdgeOne credentials under Settings → Site publishing (网站发布). EdgeOne China and international accounts use separate tokens.
 2. Choose a static directory with an `index.html` at its root. Review the platform, file count, size, potential secrets, and any replacement before confirming. **Your hosting provider serves the uploaded files publicly.** Server-side rendering and serverless functions are unsupported.
