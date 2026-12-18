@@ -97,3 +97,25 @@ it('restoring queued inputs preserves token identities and adjusts their positio
     }).success,
   ).toBe(false);
 });
+
+it('tells the model which site a site token points to', () => {
+  const body = `对 ${CHAT_TOKEN_CHARACTER} 进行这些更改：标题改大`;
+  const site = {
+    kind: 'site' as const,
+    id: '6b1f0c1e-1d2a-4c55-9f0e-1a2b3c4d5e6f',
+    name: '周六读书会',
+  };
+  const stored = encodeMeta({ turnId: 'turn', body, tokens: [{ at: 2, token: site }] }) + body;
+  const model = modelMessageText(stored);
+  expect(model).toContain(`对 网站「周六读书会」（siteId: ${site.id}） 进行这些更改：标题改大`);
+  expect(model).not.toContain(CHAT_TOKEN_CHARACTER);
+  expect(
+    chatAskInputSchema.parse({
+      text: body,
+      tokens: [{ at: 2, token: site }],
+      attachments: [],
+      context: [],
+      comments: [],
+    }).tokens,
+  ).toEqual([{ at: 2, token: site }]);
+});

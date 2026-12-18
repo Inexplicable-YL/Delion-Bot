@@ -36,6 +36,7 @@ import { hostPorts, type Approval } from '../../../../src/core/ports';
 import { tempRoot } from '../../host';
 import { installCoreSchema, provideTestHostPorts } from '../../host-mock';
 import { agentEnvironment } from '../../../../src/core/agent/environment';
+import { permissionGates } from '../../../../src/core/agent/sandbox/permission-gates';
 import {
   chatSessionDirectory,
   insertSession,
@@ -47,7 +48,7 @@ import {
   documentJobsDirectory,
   type PreparedDocument,
 } from '../../../../src/core/capabilities/documents';
-import { toolError } from '../../../../src/core/capabilities/domain-tools';
+import { tool, toolError } from '../../../../src/core/capabilities/domain-tools';
 import { registerResourceResolver } from '../../../../src/core/capabilities/resources';
 import { documentDomain } from '../../../../src/modules/document/main/reader-agent';
 import { prepareDocumentFile } from '../../../../src/modules/document/main/resource-job';
@@ -275,6 +276,61 @@ it('preserves the typed error code thrown by a Delion command', async () => {
     details: { errorCode: 'NOT_FOUND' },
     content: [{ type: 'text', text: 'The entry was already removed.' }],
   });
+});
+
+it('受限写命令在自动批准模式也询问，并展示命令自己的确认内容', async () => {
+  expect(
+    (['plan', 'approval', 'auto-approval', 'full'] as const).map((mode) =>
+      permissionGates.domainCommand(mode, 'restrictedWrite'),
+    ),
+  ).toEqual(['deny', 'ask', 'ask', 'never']);
+  const execute = vi.fn(({ id }: { id: string }) => `removed ${id}`);
+  registerCommandDomain({
+    name: 'confirm-test',
+    description: 'Commands that confirm',
+    commands: {
+      remove_thing: tool(
+        'restrictedWrite',
+        'Remove a thing',
+        z.object({ id: z.string() }),
+        execute,
+        ({ id }) => ({
+          title: '删除东西',
+          fields: [{ label: '东西', value: id }],
+        }),
+      ),
+    },
+  });
+  const card = { kind: 'tool', title: '删除东西', fields: [{ label: '东西', value: 'one' }] };
+
+  const plan = await session('plan');
+  expect(json(await plan.command('help', { command: 'remove_thing' }))).toEqual([]);
+  expect(await plan.command('remove_thing', { id: 'one' })).toMatchObject({ isError: true });
+  expect(approve).not.toHaveBeenCalled();
+
+  for (const mode of ['approval', 'auto-approval'] as const) {
+    approve.mockClear();
+    execute.mockClear();
+    const owner = await session(mode);
+    approve.mockResolvedValueOnce({ approved: false, reason: 'rejected' });
+    expect(await owner.command('remove_thing', { id: 'one' })).toMatchObject({
+      isError: true,
+      content: [{ text: expect.stringContaining('do not call it again unless the user asks') }],
+    });
+    expect(execute).not.toHaveBeenCalled();
+    expect(json(await owner.command('remove_thing', { id: 'one' }))).toBe('removed one');
+    expect(execute).toHaveBeenCalledOnce();
+    expect(approve).toHaveBeenCalledTimes(2);
+    expect(approve).toHaveBeenNthCalledWith(1, expect.objectContaining(card));
+    expect(approve).toHaveBeenNthCalledWith(2, expect.objectContaining(card));
+    expect(approve).not.toHaveBeenCalledWith(expect.objectContaining({ grant: expect.anything() }));
+  }
+
+  approve.mockClear();
+  execute.mockClear();
+  const full = await session('full');
+  expect(json(await full.command('remove_thing', { id: 'two' }))).toBe('removed two');
+  expect(approve).not.toHaveBeenCalled();
 });
 
 it.each(['plan', 'approval', 'auto-approval'] as const)(

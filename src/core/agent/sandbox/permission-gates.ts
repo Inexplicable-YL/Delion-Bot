@@ -20,6 +20,7 @@ const commandEffects = {
   help: modeRules.direct,
   read: modeRules.askInApprovalMode,
   write: modeRules.appWrite,
+  restrictedWrite: modeRules.restrictedWrite,
   prepareTemporaryFiles: modeRules.workspaceWrite,
   releaseTemporaryFiles: modeRules.direct,
 } satisfies Record<CommandEffect | 'help', Record<PermissionMode, GateDecision>>;
@@ -65,6 +66,7 @@ export const permissionGates = {
   webSearch: modeRules.askInApprovalMode,
   webFetch: modeRules.askInApprovalMode,
   nonPublicWebFetch: modeRules.nonPublicWebFetch,
+  siteDeploy: modeRules.restrictedWrite,
   file(
     mode: PermissionMode,
     {

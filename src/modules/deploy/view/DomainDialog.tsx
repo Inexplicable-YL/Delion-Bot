@@ -1,0 +1,304 @@
+import { useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { errorMessage } from '../../../core/protocol/contract';
+import { Callout, ErrorText } from '../../../ui/Alert';
+import { Button } from '../../../ui/Button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../../ui/Dialog';
+import { Field } from '../../../ui/Field';
+import { Input } from '../../../ui/Input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/Select';
+import { StatusPill } from '../../../ui/StatusPill';
+import { showToast } from '../../../ui/Toast';
+import {
+  composeDomain,
+  domainName,
+  domainStateLabels,
+  isEdgeOne,
+  providerNames,
+  siteTitle,
+  subdomainName,
+  takesOtherApex,
+  type DeployedSite,
+  type DomainBinding,
+  type DomainTarget,
+} from '../contract';
+import { deployClient } from './client';
+import { HelpDetails, HelpHint } from './DialogHelp';
+
+const statePill: Record<
+  DomainBinding['state'],
+  { label: string; tone: 'green' | 'orange' | 'red' }
+> = {
+  active: { label: domainStateLabels.active, tone: 'green' },
+  certificate: { label: domainStateLabels.certificate, tone: 'orange' },
+  pending: { label: domainStateLabels.pending, tone: 'orange' },
+  failed: { label: domainStateLabels.failed, tone: 'red' },
+};
+
+function Bound({ binding }: { binding: DomainBinding }) {
+  return (
+    <li className="grid min-w-0 gap-1">
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="min-w-0 truncate text-ui-body text-ink" title={binding.domain}>
+          {binding.domain}
+        </span>
+        <StatusPill
+          className="shrink-0 whitespace-nowrap"
+          size="sm"
+          tone={statePill[binding.state].tone}
+        >
+          {statePill[binding.state].label}
+        </StatusPill>
+        {binding.state === 'active' && <HelpHint text={binding.note} />}
+      </div>
+      {binding.state === 'failed' && <ErrorText>{binding.note}</ErrorText>}
+      {binding.state === 'certificate' && (
+        <HelpDetails title="证书申请详情">
+          <p className="text-ui-subhead wrap-anywhere text-ink-2">{binding.note}</p>
+        </HelpDetails>
+      )}
+      {(binding.state === 'pending' || binding.records.length > 0) && (
+        <Callout tone="info">
+          {binding.state === 'pending' && <p>{binding.note}</p>}
+          {binding.records.length > 0 && (
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,2fr)] gap-x-3 gap-y-1 font-mono select-text not-first:mt-2">
+              {binding.records.map((record) => (
+                <div className="contents" key={`${record.type}:${record.name}:${record.value}`}>
+                  <dt className="text-ink-2">{record.type}</dt>
+                  <dd className="min-w-0 break-all text-ink">{record.name}</dd>
+                  <dd className="min-w-0 break-all text-ink">{record.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </Callout>
+      )}
+    </li>
+  );
+}
+
+const otherApex = 'other';
+
+export function DomainDialog({ site, onClose }: { site: DeployedSite; onClose: () => void }) {
+  const [picked, setPicked] = useState('');
+  const [typedApex, setTypedApex] = useState('');
+  const [subdomain, setSubdomain] = useState('');
+  const options = useQuery({
+    queryKey: ['deploy', 'domains', site.id],
+    queryFn: () => deployClient.domainOptions(site.id),
+    gcTime: 0,
+    retry: false,
+  });
+  const inspect = useMutation({
+    mutationFn: (target: DomainTarget) => deployClient.checkDomain({ id: site.id, ...target }),
+  });
+  const bind = useMutation({
+    mutationFn: (target: DomainTarget) => deployClient.bindDomain({ id: site.id, ...target }),
+    onSuccess: async (binding) => {
+      setSubdomain('');
+      inspect.reset();
+      showToast({
+        variant: binding.state === 'failed' ? 'error' : 'success',
+        title: `${binding.domain}：${statePill[binding.state].label}`,
+        description: binding.state === 'failed' ? binding.note : undefined,
+      });
+      await options.refetch();
+    },
+  });
+  const data = options.data;
+  const usable = data?.choices.filter((choice) => choice.binding !== 'unsupported') ?? [];
+  const allowOther = takesOtherApex(site.provider);
+  const typing = !usable.length || (allowOther && picked === otherApex);
+  const apex = typing
+    ? typedApex
+    : usable.some((choice) => choice.domain === picked)
+      ? picked
+      : (usable[0]?.domain ?? '');
+  const parsedApex = domainName.safeParse(apex);
+  const apexValid = parsedApex.success;
+  const sub = subdomainName.safeParse(subdomain);
+  const target = apexValid && sub.success ? { apex: parsedApex.data, subdomain: sub.data } : null;
+  const busy = inspect.isPending || bind.isPending;
+  const domain = target && composeDomain(target);
+  const conflicts = inspect.data?.domain === domain ? inspect.data.conflicts : [];
+  const blocking = conflicts.some((conflict) => conflict.blocking);
+  const needsConfirmation = !blocking && conflicts.some((conflict) => conflict.ask);
+  const reset = () => {
+    inspect.reset();
+    bind.reset();
+  };
+  return (
+    <Dialog onOpenChange={(open) => !open && !busy && onClose()} open>
+      <DialogContent className="flex flex-col overflow-hidden">
+        <DialogHeader>
+          <DialogTitle>自定义域名</DialogTitle>
+          <DialogClose aria-label="关闭" disabled={busy} />
+        </DialogHeader>
+        <DialogDescription className="sr-only">
+          {providerNames[site.provider]} · {siteTitle(site)}
+        </DialogDescription>
+        <div className="-mx-6 min-h-0 overflow-y-auto px-6">
+          {options.error && <ErrorText className="mt-3">{errorMessage(options.error)}</ErrorText>}
+          {!data && !options.error && (
+            <p className="mt-3 text-ui-callout text-ink-2">正在查询域名…</p>
+          )}
+          {data && (
+            <div className="mt-3 grid gap-4 wrap-anywhere">
+              {(usable.length > 1 || (usable.length > 0 && allowOther)) && (
+                <Field label="主域名">
+                  <Select
+                    disabled={busy}
+                    onValueChange={(next) => {
+                      setPicked(next);
+                      reset();
+                    }}
+                    value={typing ? otherApex : apex}
+                  >
+                    <SelectTrigger aria-label="主域名" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {usable.map((choice) => (
+                        <SelectItem key={choice.domain} value={choice.domain}>
+                          {choice.domain}
+                        </SelectItem>
+                      ))}
+                      {allowOther && <SelectItem value={otherApex}>其他主域名</SelectItem>}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
+              {typing && (
+                <Field
+                  error={typedApex && !apexValid ? '主域名格式不对，例如 example.com。' : undefined}
+                  label={usable.length ? '其他主域名' : '主域名'}
+                >
+                  <Input
+                    aria-label={usable.length ? '其他主域名' : '主域名'}
+                    autoComplete="off"
+                    disabled={busy}
+                    placeholder="example.com"
+                    value={typedApex}
+                    onChange={(event) => {
+                      setTypedApex(event.target.value);
+                      reset();
+                    }}
+                  />
+                </Field>
+              )}
+              <Field
+                error={subdomain && !sub.success ? sub.error.issues[0]?.message : undefined}
+                label={
+                  <span>
+                    子域名 <HelpHint text="填写 @ 可绑定主域名本身。" />
+                  </span>
+                }
+              >
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <Input
+                    aria-label="子域名"
+                    className="min-w-0 flex-1"
+                    autoComplete="off"
+                    disabled={busy || !apexValid}
+                    placeholder="www 或 @"
+                    value={subdomain}
+                    onChange={(event) => {
+                      setSubdomain(event.target.value);
+                      reset();
+                    }}
+                  />
+                  {apexValid && (!sub.success || sub.data !== domain) && (
+                    <span
+                      className="max-w-1/2 truncate text-ui-body text-ink-2"
+                      title={domain || parsedApex.data}
+                    >
+                      {domain === parsedApex.data ? '' : '.'}
+                      {parsedApex.data}
+                    </span>
+                  )}
+                </div>
+              </Field>
+              {conflicts
+                .filter((conflict) => (blocking ? conflict.blocking : conflict.ask))
+                .map((conflict) => (
+                  <p
+                    className={
+                      blocking ? 'text-ui-subhead text-danger' : 'text-ui-subhead text-warning'
+                    }
+                    key={conflict.message}
+                  >
+                    {conflict.message}
+                  </p>
+                ))}
+              {inspect.error && <ErrorText>{errorMessage(inspect.error)}</ErrorText>}
+              {bind.error && <ErrorText>{errorMessage(bind.error)}</ErrorText>}
+              {data.lookupErrors.map((error) => (
+                <p className="text-ui-subhead text-warning" key={error.provider}>
+                  {providerNames[error.provider]}：{error.message}
+                </p>
+              ))}
+              {isEdgeOne(site.provider) && !needsConfirmation && (
+                <p className="text-ui-subhead text-ink-2">加速区域含中国大陆时，域名须已备案。</p>
+              )}
+            </div>
+          )}
+          {data && data.bound.length > 0 && (
+            <section className="mt-4 grid gap-2">
+              <h4 className="text-ui-callout text-ink-2">已绑定</h4>
+              <ul className="grid gap-3">
+                {data.bound.map((binding) => (
+                  <Bound binding={binding} key={binding.domain} />
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+        <DialogFooter className="shrink-0">
+          <Button
+            disabled={options.isFetching || busy}
+            onClick={() => {
+              reset();
+              void options.refetch();
+            }}
+            variant="secondary"
+          >
+            {options.isFetching && data ? '正在检查…' : '重新检查'}
+          </Button>
+          <Button
+            disabled={!data || !target || busy}
+            onClick={() => {
+              if (!target) return;
+              if (needsConfirmation) {
+                bind.mutate(target);
+                return;
+              }
+              inspect.mutate(target, {
+                onSuccess: (check) => {
+                  if (!check.conflicts.some((conflict) => conflict.blocking || conflict.ask))
+                    bind.mutate(target);
+                },
+              });
+            }}
+            variant="accent"
+          >
+            {inspect.isPending
+              ? '正在检查…'
+              : bind.isPending
+                ? '正在绑定…'
+                : needsConfirmation
+                  ? '仍然绑定'
+                  : '绑定'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

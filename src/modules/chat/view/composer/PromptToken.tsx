@@ -1,4 +1,4 @@
-import { ChatBubbleLeftIcon, FolderIcon } from '@heroicons/react/24/outline';
+import { ChatBubbleLeftIcon, FolderIcon, GlobeAltIcon } from '@heroicons/react/24/outline';
 import type { ComponentProps, KeyboardEvent } from 'react';
 import type { ChatToken } from '../../../../core/protocol/chat-input';
 import { InlineToken } from '../../../../ui/agent/InlineToken';
@@ -6,15 +6,23 @@ import { cn } from '../../../../ui/cn';
 import { FileIcon } from '../../../../ui/FileIcon';
 import { SkillIcon } from './SkillIcon';
 
+const tokenKinds: Record<ChatToken['kind'], string> = {
+  skill: '技能',
+  connector: '连接器',
+  site: '网站',
+};
+
 export function PromptToken({ token }: { token: ChatToken }) {
-  const title = `${token.name} ${token.kind === 'skill' ? '技能' : '连接器'}`;
+  const title = `${token.name} ${tokenKinds[token.kind]}`;
   return (
     <InlineToken
       role="img"
       aria-label={title}
       title={title}
       icon={
-        token.kind === 'connector' ? (
+        token.kind === 'site' ? (
+          <GlobeAltIcon />
+        ) : token.kind === 'connector' ? (
           <img alt="" className="object-contain" draggable={false} src={token.logo} />
         ) : (
           <SkillIcon skill={token} size="xs" />

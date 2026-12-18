@@ -6,6 +6,7 @@ import { useNavigationStore } from '../navigation/view';
 import { forgetRemoteProjects, useRemoteProjects } from '../workspace/remote/connection-projects';
 import { NewRemoteProjectDialog } from '../workspace/remote/NewRemoteProjectDialog';
 import { ArchivedSection } from '../../../modules/chat/view';
+import { CredentialsPanel } from '../../../modules/deploy/view';
 import { NavEntriesGroup } from './sections/NavEntriesGroup';
 import { ShortcutsSection } from './sections/ShortcutsSection';
 import { WorkspaceSection } from './sections/WorkspaceSection';
@@ -32,6 +33,7 @@ export function SettingsPage(props: {
         shortcuts: <ShortcutsSection />,
         workspace: <WorkspaceSection />,
         archived: <ArchivedSection />,
+        sites: <CredentialsPanel />,
         remotes: (
           <RemoteSection
             NewProjectDialog={NewRemoteProjectDialog}

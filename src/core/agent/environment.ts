@@ -8,6 +8,14 @@ import { availableCommands, executeDomainCommand } from '../capabilities/command
 import { ToolError } from '../capabilities/domain-tools';
 import { ASK_USER_PROMPT } from '../capabilities/ask-user';
 import { commandPrompt, type Command } from '../capabilities/commands';
+import {
+  SITE_DEPLOY_DESCRIPTION,
+  SITE_DEPLOY_TOOL,
+  siteDeployer,
+  type SiteDeployContext,
+  type SiteDeployInput,
+  type SiteDeployOutcome,
+} from '../capabilities/site-deploy';
 import { CONTEXT_FILE_NAMES, globalContextFiles } from '../capabilities/context-files';
 import { getAgentInstruction, getProjectChatContext, personalContext } from './prompt/instruction';
 import { effectiveDisabledSkills, listGlobalSkills } from '../capabilities/skills';
@@ -35,6 +43,8 @@ import { permissionPrompt } from './sandbox/permission-prompt';
 import {
   approveNonPublicRead,
   approveTool,
+  confirmTool,
+  declinedByUser,
   deniedMessage,
   gatedTools,
 } from './sandbox/approve-tool';
@@ -398,6 +408,89 @@ function sessionCapabilities(
       ),
     ),
     domainTool(session, mode),
+    ...siteDeployTools(meta, session, mode, Boolean(remote)),
+  ];
+}
+
+const siteDeployParameters: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    path: { type: 'string', description: 'Absolute path of the site directory.' },
+    projectName: {
+      type: 'string',
+      description: 'Site name on the platform: lowercase letters, digits and hyphens.',
+    },
+    provider: {
+      type: 'string',
+      enum: ['cloudflare', 'netlify', 'vercel', 'edgeone', 'edgeone-china'],
+      description:
+        'edgeone is EdgeOne international (edgeone.ai), edgeone-china is EdgeOne China (cloud.tencent.com).',
+    },
+    siteId: {
+      type: 'string',
+      description: 'Registered site id from site_list, only when updating.',
+    },
+    spa: {
+      type: 'boolean',
+      description: 'Serve index.html for unknown paths (single-page app).',
+    },
+  },
+  required: ['path', 'projectName'],
+};
+
+function siteDeployTools(
+  meta: ReturnType<typeof row>,
+  session: string,
+  mode: ExecutionMode,
+  remote: boolean,
+): TimedToolDefinition[] {
+  const deployer = siteDeployer();
+  const decision = permissionGates.siteDeploy[mode];
+  if (!deployer || remote || decision === 'deny') return [];
+  const result = (outcome: SiteDeployOutcome) => ({
+    ...text(outcome),
+    isError: !outcome.ok,
+  });
+  return [
+    {
+      timeoutMs: 600_000,
+      name: SITE_DEPLOY_TOOL,
+      label: SITE_DEPLOY_TOOL,
+      description: SITE_DEPLOY_DESCRIPTION,
+      parameters: siteDeployParameters as ToolDefinition['parameters'],
+      async execute(_id, params: SiteDeployInput, signal, onUpdate) {
+        const cancellation = signal ?? new AbortController().signal;
+        const context: SiteDeployContext = {
+          sessionId: session,
+          projectId: meta.project_id,
+          roots: scopedDirectories(meta)
+            .filter((directory) => !directory.remote && !directory.external)
+            .map((directory) => directory.host),
+          signal: cancellation,
+          progress: (stage) =>
+            onUpdate?.({ content: [{ type: 'text', text: stage }], details: undefined }),
+        };
+        const prepared = await deployer.prepare(params, context);
+        if ('outcome' in prepared) return result(prepared.outcome);
+        const { plan } = prepared;
+        if (decision === 'ask' || plan.findings.length > 0) {
+          const approval = await requestApproval({
+            kind: 'tool',
+            session,
+            title: plan.findings.length > 0 ? '公开发布网站（含疑似敏感内容）' : '公开发布网站',
+            fields: plan.fields,
+            signal: cancellation,
+          });
+          if (!approval.approved)
+            return result({
+              ok: false,
+              message: deniedMessage('Site deploy not approved', approval, declinedByUser),
+            });
+          cancellation.throwIfAborted();
+        }
+        return result(await plan.run(context));
+      },
+    },
   ];
 }
 
@@ -440,11 +533,18 @@ function domainTool(session: string, mode: ExecutionMode): ToolDefinition {
     const { command } = input as { command: string };
     return { keys: [`delion:${command}`], label: `运行 Delion 操作 ${command}` };
   });
+  const confirmed = (confirmation: NonNullable<Command['confirmation']>) =>
+    confirmTool(
+      tool,
+      session,
+      (input) => confirmation((input as { input?: object }).input ?? {}),
+      declinedByUser,
+    );
   return {
     ...tool,
     async execute(id, input: { command: string; input?: object }, signal, onUpdate, context) {
-      const effect =
-        input.command === 'help' ? 'help' : availableCommands().get(input.command)?.effect;
+      const command = input.command === 'help' ? undefined : availableCommands().get(input.command);
+      const effect = input.command === 'help' ? 'help' : command?.effect;
       const decision = permissionGates.domainCommand(mode, effect);
       if (decision === 'deny')
         return {
@@ -457,6 +557,8 @@ function domainTool(session: string, mode: ExecutionMode): ToolDefinition {
           details: undefined,
           isError: true,
         };
+      if (decision === 'ask' && command?.confirmation)
+        return confirmed(command.confirmation).execute(id, input, signal, onUpdate, context);
       return (decision === 'ask' ? approved : tool).execute(id, input, signal, onUpdate, context);
     },
   };

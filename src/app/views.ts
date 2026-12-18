@@ -10,11 +10,12 @@ import type {
 } from './module';
 import { chatNotices } from '../modules/chat/view';
 import { connectorsView } from '../modules/connectors/view';
+import { deployView } from '../modules/deploy/view';
 import { notificationsView } from '../modules/notifications/view';
 import { scheduleView } from '../modules/schedule/view';
 import { updateView } from '../modules/update/view';
 
-const moduleViews = [scheduleView, connectorsView];
+const moduleViews = [scheduleView, deployView, connectorsView];
 
 export const noticeKinds: Record<string, NoticeKind> = Object.assign(
   {},

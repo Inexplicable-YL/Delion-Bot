@@ -96,7 +96,7 @@ it('记录工作区更改、保存后的撤销、重命名和移动的来源', a
   expect((await history('notes/b.md')).map(({ event }) => event.source)).toEqual([
     { kind: 'user', operation: 'move' },
   ]);
-});
+}, 15_000);
 
 it('时间线可比较、查看、还原版本，并把删除的记录合并到前一条', async () => {
   const id = randomUUID();

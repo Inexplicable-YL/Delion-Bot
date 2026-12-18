@@ -18,7 +18,7 @@ export const libraryTabLabels: Record<LibraryTab, string> = {
   image: '图像',
   sheet: '表格',
   slides: '演示',
-  web: '网页',
+  web: '网站',
   favorite: '收藏',
 };
 
@@ -43,7 +43,7 @@ export const librarySortLabels: Record<LibrarySort, string> = {
   size: '大小',
 };
 
-type FileKind = Exclude<LibraryTab, 'all' | 'favorite'> | 'other';
+type FileKind = Exclude<LibraryTab, 'all' | 'favorite' | 'web'> | 'other';
 
 const kindsByExtension: Record<string, FileKind> = Object.fromEntries([
   ...['.md', '.markdown', '.txt', '.pdf', '.doc', '.docx', '.rtf', '.odt'].map(
@@ -51,7 +51,6 @@ const kindsByExtension: Record<string, FileKind> = Object.fromEntries([
   ),
   ...['.csv', '.tsv', '.xls', '.xlsx', '.ods'].map((extension) => [extension, 'sheet'] as const),
   ...['.ppt', '.pptx', '.key', '.odp'].map((extension) => [extension, 'slides'] as const),
-  ...['.html', '.htm'].map((extension) => [extension, 'web'] as const),
 ]);
 
 export function libraryKindOf(name: string): FileKind {
@@ -74,6 +73,7 @@ export function filterLibrary(
   const matches = items.filter(
     (item) =>
       (options.source === 'all' || librarySourceGroup(item.source) === options.source) &&
+      options.tab !== 'web' &&
       (options.tab === 'all' ||
         (options.tab === 'favorite'
           ? favorites.has(item.path)

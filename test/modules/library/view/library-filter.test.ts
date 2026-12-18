@@ -47,6 +47,12 @@ describe('filterLibrary', () => {
     expect(names(filterLibrary(items, { ...all, query: '预算' }))).toEqual(['data.xlsx']);
   });
 
+  it('never sorts local html files into the website tab, which lists registered sites only', () => {
+    expect(filterLibrary(items, { ...all, tab: 'web' })).toEqual([]);
+    expect(names(filterLibrary(items, { ...all, tab: 'document' }))).not.toContain('page.html');
+    expect(names(filterLibrary(items, all))).toContain('page.html');
+  });
+
   it('sorts by recency, name or size', () => {
     expect(names(filterLibrary(items, all))).toEqual([
       'plan.md',
