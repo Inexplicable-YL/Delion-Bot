@@ -1,4 +1,4 @@
-import { statSync, openSync, closeSync, readSync } from 'node:fs';
+import { fstatSync, openSync, closeSync, readSync } from 'node:fs';
 
 export const taskPageBytes = 50 * 1024;
 
@@ -25,10 +25,10 @@ export function readLog(
   limit = taskPageBytes,
   growing = false,
 ) {
-  const size = statSync(log).size;
-  const requested = Math.min(Math.max(0, offset ?? Math.max(0, size - limit)), size);
   const fd = openSync(log, 'r');
   try {
+    const size = fstatSync(fd).size;
+    const requested = Math.min(Math.max(0, offset ?? Math.max(0, size - limit)), size);
     const buffer = Buffer.alloc(Math.min(size - requested, limit + 4));
     const length = readSync(fd, buffer, 0, buffer.length, requested);
     const continuation = (index: number) => (buffer[index]! & 0xc0) === 0x80;
