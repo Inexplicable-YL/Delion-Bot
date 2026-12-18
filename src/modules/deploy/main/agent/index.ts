@@ -1,15 +1,7 @@
 import { z } from 'zod';
 import type { CommandDomain } from '../../../../core/capabilities/commands';
 import { ToolError, tool } from '../../../../core/capabilities/domain-tools';
-import {
-  checkSummary,
-  composeDomain,
-  domainTarget,
-  isEdgeOne,
-  providerNames,
-  siteTitle,
-  type SiteProvider,
-} from '../../contract';
+import { composeDomain, domainTarget, isEdgeOne, providerNames, siteTitle } from '../../contract';
 import {
   bindDomain,
   checkDomain,
@@ -39,18 +31,6 @@ async function onPlatform<T extends object>(
     return failureOutcome(error, site.provider, stage);
   }
 }
-
-const dnsField = (provider: SiteProvider) =>
-  provider === 'cloudflare'
-    ? '域名要在这个 Cloudflare 账号里且已生效，Cloudflare 会自动添加解析记录并签发证书。'
-    : isEdgeOne(provider)
-      ? '绑定后需要你到域名的 DNS 服务商添加 EdgeOne 给出的记录。'
-      : `域名的 DNS 在这个 ${providerNames[provider]} 账号里时，平台会自动添加解析记录；在别处时，需要你到 DNS 服务商添加绑定后给出的记录。`;
-
-const certificateField = (provider: SiteProvider) =>
-  isEdgeOne(provider) && credentialStatus().certificateKey[provider]
-    ? '已填腾讯云 API 密钥：解析生效后，Delion Bot 会自动申请 EdgeOne 免费证书并部署（免费）。'
-    : 'EdgeOne 不会自动配 HTTPS 证书：解析生效后要到控制台这个 Pages 项目的「域名管理」里申请免费证书。也可以在 设置 › 网站发布 › EdgeOne 填腾讯云 API 密钥，让 Delion Bot 自动申请。';
 
 export const deployDomain = {
   name: 'site',
@@ -111,41 +91,30 @@ export const deployDomain = {
         const platform = providerNames[site.provider];
         const domain = composeDomain(target);
         const check = recentCheck(siteId, domain);
-        const asks = check?.conflicts.filter((conflict) => conflict.ask) ?? [];
+        const risks =
+          check?.conflicts.filter((conflict) => conflict.ask || conflict.blocking) ?? [];
+        const dns = dnsPlan(site, target.apex);
         return {
           title: '绑定自定义域名',
           fields: [
-            ...(asks.length
-              ? [{ label: '请先确认', value: asks.map((conflict) => conflict.message).join(' ') }]
-              : []),
-            { label: '平台', value: platform },
-            { label: '网站', value: site.name },
+            ...risks.map((risk) => ({ label: '请先确认', value: risk.message })),
             { label: '域名', value: domain },
-            {
-              label: '冲突检查',
-              value: check
-                ? checkSummary(check, { asked: false })
-                : '确认后先检查冲突，有冲突就不绑定。',
-            },
-            { label: '解析', value: dnsPlan(site, target.apex) ?? dnsField(site.provider) },
+            { label: '网站', value: site.name },
+            { label: '平台', value: platform },
+            ...(dns ? [{ label: '解析', value: dns }] : []),
             ...(isEdgeOne(site.provider)
               ? [
-                  ...(asks.length
-                    ? []
-                    : [
-                        {
-                          label: '备案',
-                          value:
-                            '加速区域含中国大陆时，这个域名必须已完成工信部备案，否则平台会拒绝。',
-                        },
-                      ]),
-                  { label: '证书', value: certificateField(site.provider) },
+                  ...(!risks.length
+                    ? [{ label: '备案', value: '加速区域含中国大陆时，域名须已备案。' }]
+                    : []),
+                  {
+                    label: '证书',
+                    value: credentialStatus().certificateKey[site.provider]
+                      ? '解析生效后自动申请并部署免费证书。'
+                      : '解析生效后，需在 EdgeOne 域名管理中申请证书。',
+                  },
                 ]
               : []),
-            {
-              label: '影响',
-              value: `会在 ${platform} 上把这个域名指向该网站，生效后任何人都能通过它打开网站。原来的网址继续可用。`,
-            },
           ],
         };
       },
@@ -169,16 +138,13 @@ export const deployDomain = {
         return {
           title: '删除网站',
           fields: [
-            { label: '平台', value: providerNames[site.provider] },
             { label: '网站', value: site.name },
+            { label: '平台', value: providerNames[site.provider] },
             {
               label: '网址',
               value: site.customDomain ? `https://${site.customDomain}` : site.url,
             },
-            {
-              label: '影响',
-              value: `会删除 ${providerNames[site.provider]} 上的这个项目，网站随即下线，删除后无法恢复，并移除本机登记。`,
-            },
+            { label: '影响', value: '网站将立即下线，删除后无法恢复。' },
           ],
         };
       },

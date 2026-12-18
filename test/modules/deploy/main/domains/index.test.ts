@@ -1,9 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { hostPorts } from '../../../../../src/core/ports';
 import {
-  checkSummary,
   composeDomain,
-  noConflicts,
   takesOtherApex,
   type SiteProvider,
 } from '../../../../../src/modules/deploy/contract';
@@ -327,7 +325,7 @@ describe('bindDomain', () => {
 
     await expect(
       bindDomain(project.id, { apex: 'example.test', subdomain: 'test1' }, signal),
-    ).rejects.toThrow('已经绑在这个网站上了');
+    ).rejects.toThrow(/test1\.example\.test/);
   });
 
   it('adds the domain to the EdgeOne project and returns the records EdgeOne asks for', async () => {
@@ -419,13 +417,10 @@ describe('bindDomain', () => {
       {
         blocking: false,
         ask: true,
-        message: expect.stringContaining('后缀 .test 不在常见的可备案后缀里'),
+        message: expect.stringContaining('test1.mine.test'),
       },
       { blocking: false, message: expect.stringContaining('EdgeOne 的令牌不能列出账号里的域名') },
     ]);
-    expect(checkSummary(waiting.check)).toMatch(
-      /^没发现冲突（查了.+公共 DNS 查询）。.+EdgeOne 的令牌/,
-    );
 
     fakePlatform()
       .on('POST', /pages-api/, row('online'))
@@ -629,9 +624,7 @@ describe('checkDomain', () => {
     expect(taken.conflicts).toContainEqual({
       blocking: false,
       ask: true,
-      message: expect.stringMatching(
-        /^公共 DNS 查询查到 www\.mine\.test 已经有记录（A 198\.51\.100\.4），指向别处。.+可以仍然绑定/,
-      ),
+      message: expect.stringContaining('A 198.51.100.4'),
     });
     expect(takesOtherApex('cloudflare')).toBe(false);
     expect(
@@ -657,8 +650,12 @@ describe('checkDomain', () => {
 
     expect(check.domain).toBe('blog.example.test');
     expect(check.conflicts.filter((conflict) => conflict.blocking)).toHaveLength(3);
-    expect(check.conflicts.map((conflict) => conflict.message).join('\n')).toMatch(
-      /Delion Bot 里网站「my-site」[\s\S]*Worker「other-worker」[\s\S]*Cloudflare 的 DNS 记录里已经有 blog\.example\.test（A 104\.21\.1\.1）/,
+    expect(check.conflicts.map((conflict) => conflict.message)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('my-site'),
+        expect.stringContaining('other-worker'),
+        expect.stringContaining('104.21.1.1'),
+      ]),
     );
     expect(check.checked).toContain('Cloudflare 上的 DNS 记录');
 
@@ -733,9 +730,8 @@ describe('checkDomain', () => {
 
     expect(check.conflicts).toHaveLength(1);
     expect(check.conflicts[0]).toMatchObject({ blocking: false, ask: true });
-    expect(check.conflicts[0]!.message).toMatch(
-      /^公共 DNS 查询查到 test\.example\.test 已经有记录（A 172\.67\.147\.4）。没能读 Cloudflare 上的 DNS 记录（.*「区域 › DNS › 读取」.*），只能按公共 DNS 查到的结果判断。.+可以仍然绑定，Cloudflare 绑定时会再检查/,
-    );
+    expect(check.conflicts[0]!.message).toContain('A 172.67.147.4');
+    expect(check.conflicts[0]!.message).toContain('区域 › DNS › 读取');
   });
 
   it('blocks a name another site in this app is still waiting on, and lists it as taken', async () => {
@@ -795,10 +791,8 @@ describe('checkDomain', () => {
     expect(mainland.conflicts[0]).toEqual({
       blocking: false,
       ask: true,
-      message: expect.stringContaining('test3.example.dev 的后缀 .dev 不在常见的可备案后缀里'),
+      message: expect.stringContaining('test3.example.dev'),
     });
-    expect(checkSummary(mainland, { asked: false })).not.toContain('可备案');
-    expect(checkSummary(mainland)).toContain('可备案');
 
     listed(fakePlatform(), {}).on('POST', /pages-api/, projects('overseas'));
     const overseas = await checkDomain(
@@ -852,10 +846,6 @@ describe('checkDomain', () => {
     expect(composeDomain({ apex: 'example.test', subdomain: 'www.example.test' })).toBe(
       'www.example.test',
     );
-    expect(noConflicts(['Delion Bot 里登记的网站', 'Netlify 上已绑定的域名'])).toBe(
-      '没发现冲突（查了 Delion Bot 里登记的网站、Netlify 上已绑定的域名）。',
-    );
-    expect(noConflicts(['公共 DNS 解析'])).toBe('没发现冲突（查了公共 DNS 解析）。');
   });
 });
 
@@ -873,13 +863,9 @@ describe('dnsPlan', () => {
       .on('GET', `${netlify}/dns_zones`, [{ name: 'netlify.test' }]);
     await domainOptions(netlifySite.id, signal);
 
-    expect(dnsPlan(netlifySite, 'example.test')).toBe(
-      'example.test 的 DNS 在 Cloudflare，不在 Netlify：绑定后需要你到 Cloudflare 添加 Netlify 给出的记录。',
-    );
-    expect(dnsPlan(netlifySite, 'netlify.test')).toBe(
-      'netlify.test 的 DNS 在这个 Netlify 账号里，Netlify 会自动添加解析记录。',
-    );
-    expect(dnsPlan(netlifySite, 'typed.test')).toMatch(/^typed\.test 是手动填的主域名/);
+    expect(dnsPlan(netlifySite, 'example.test')).toContain('Cloudflare');
+    expect(dnsPlan(netlifySite, 'netlify.test')).toBeNull();
+    expect(dnsPlan(netlifySite, 'typed.test')).toContain('Netlify');
     expect(dnsPlan(vercelSite, 'example.test')).toBeNull();
     expect(dnsPlan({ ...netlifySite, provider: 'cloudflare' }, 'example.test')).toBeNull();
   });

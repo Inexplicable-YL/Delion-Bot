@@ -20,13 +20,7 @@ import {
   saveCredential,
   setDefaultProvider,
 } from './main/credentials';
-import {
-  confirmationFields,
-  expectedAccess,
-  prepareDeploy,
-  runDeploy,
-  siteDeployer,
-} from './main/deploy';
+import { expectedAccess, prepareDeploy, runDeploy, siteDeployer } from './main/deploy';
 import {
   bindDomain,
   certificateZones,
@@ -112,9 +106,7 @@ export const deployModule = defineModule({
           ignored: prepared.bundle.ignored,
           findings: prepared.findings,
           access: expectedAccess(prepared),
-          notices: confirmationFields(prepared)
-            .filter((field) => field.label === '提示')
-            .map((field) => field.value),
+          notices: prepared.notices,
         };
       } catch (error) {
         throw described(error, getSite(id).provider);

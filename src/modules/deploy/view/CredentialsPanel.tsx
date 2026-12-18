@@ -1,5 +1,5 @@
 import { ArrowUpRightIcon } from '@heroicons/react/24/outline';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { errorMessage } from '../../../core/protocol/contract';
 import { ErrorText } from '../../../ui/Alert';
@@ -17,7 +17,6 @@ import {
 import { Field } from '../../../ui/Field';
 import { Input } from '../../../ui/Input';
 import { SectionHeader } from '../../../ui/SectionHeader';
-import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/Select';
 import { SettingRow } from '../../../ui/SettingRow';
 import { SettingsGroup } from '../../../ui/SettingsGroup';
@@ -36,6 +35,7 @@ import {
 } from '../contract';
 import { credentialsKey, deployClient, useCredentialStatus } from './client';
 import { certificateKeyGuides, edgeoneAreaNotes, guides, type Guide } from './guides';
+import { HelpDetails, HelpHint } from './DialogHelp';
 import { PermissionGaps } from './PermissionGaps';
 
 const accountIdPlace = 'Account ID 在 Cloudflare 的 Workers & Pages 页面 Account Details 里。';
@@ -161,7 +161,7 @@ export function CredentialsPanel() {
         confirmLabel="移除"
         description={
           removing
-            ? `这台电脑上保存的 ${providerNames[removing]} 凭据会被删除${isEdgeOne(removing) && data?.certificateKey[removing] ? '，填的腾讯云 API 密钥也一起删除' : ''}。已经发布的网站不受影响，但之后无法从这里更新或删除它们，直到重新添加凭据。`
+            ? `移除 ${providerNames[removing]} 凭据${isEdgeOne(removing) && data?.certificateKey[removing] ? '及腾讯云 API 密钥' : ''}后，已发布的网站不受影响。重新添加凭据后才能管理网站。`
             : ''
         }
         destructive
@@ -179,6 +179,7 @@ export function CredentialsPanel() {
 
 function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClose: () => void }) {
   const name = providerNames[provider];
+  const tokenId = useId();
   const [token, setToken] = useState('');
   const [extra, setExtra] = useState('');
   const [area, setArea] = useState<(typeof edgeoneAreas)[number]>('global');
@@ -209,16 +210,16 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
   const current = lookup.variables === token.trim();
   const accounts = current ? lookup.data : undefined;
   const accountHint = !current
-    ? '粘贴 API Token 后会自动读取。'
+    ? undefined
     : lookup.isPending
-      ? '正在读取 Cloudflare 账号…'
+      ? '正在读取账号…'
       : lookup.error
-        ? `没能自动读取账号（${errorMessage(lookup.error)}），请手动填写。${accountIdPlace}`
+        ? `请手动填写 Account ID（${errorMessage(lookup.error)}）`
         : accounts?.length === 1
-          ? `已读出账号「${accounts[0]!.name}」并填好 Account ID。`
-          : accounts?.length
-            ? `这个 Token 能访问 ${accounts.length} 个账号，选要发布到的那个。`
-            : `这个 Token 读不到任何账号，请手动填写。${accountIdPlace}`;
+          ? accounts[0]!.name
+          : accounts?.length === 0
+            ? '未查到账号，请手动填写 Account ID。'
+            : undefined;
   const input = (): CredentialInput => {
     if (provider === 'cloudflare') return { provider, apiToken: token, accountId: extra };
     if (provider === 'vercel') return { provider, token, teamId: extra || undefined };
@@ -229,28 +230,14 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
   const reset = () => (save.isError || save.isSuccess) && save.reset();
   return (
     <Dialog onOpenChange={(open) => !open && !save.isPending && onClose()} open>
-      <DialogContent size="lg">
+      <DialogContent className="flex flex-col overflow-hidden" size="lg">
         <DialogHeader>
-          <DialogTitle>配置 {name}</DialogTitle>
+          <DialogTitle>配置发布凭据</DialogTitle>
           <DialogClose aria-label={`关闭 ${name} 配置`} disabled={save.isPending} />
         </DialogHeader>
-        <DialogDescription>
-          {guides[provider].summary}
-          <Button
-            className="mt-1 flex w-fit px-0"
-            onClick={() => open.mutate()}
-            size="sm"
-            type="button"
-            variant="link"
-          >
-            前往 {name} 创建 Token
-            <ArrowUpRightIcon />
-          </Button>
-        </DialogDescription>
-        {open.error && <ErrorText>{errorMessage(open.error)}</ErrorText>}
-        <GuideDetails guide={guides[provider]} />
+        <DialogDescription className="sr-only">{guides[provider].summary}</DialogDescription>
         <form
-          className="mt-4 grid gap-4"
+          className="flex min-h-0 flex-col"
           onSubmit={(event) => {
             event.preventDefault();
             if (!save.isPending && ready)
@@ -261,48 +248,95 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
               });
           }}
         >
-          <Field label="API Token">
-            <Input
-              aria-label={`${name} API Token`}
-              autoComplete="off"
-              autoFocus
-              disabled={save.isPending}
-              type="password"
-              value={token}
-              onBlur={() => findAccounts(token)}
-              onChange={(event) => {
-                setToken(event.target.value);
-                reset();
-                if ((event.nativeEvent as InputEvent).inputType === 'insertFromPaste')
-                  findAccounts(event.target.value);
-              }}
-            />
-          </Field>
-          {provider === 'cloudflare' && (
-            <Field hint={accountHint} label="Account ID">
-              {accounts && accounts.length > 1 ? (
-                <Select
-                  disabled={save.isPending}
-                  onValueChange={(next) => {
-                    setExtra(next);
-                    reset();
-                  }}
-                  value={extra}
+          <div className="-mx-6 grid min-h-0 gap-4 overflow-y-auto px-6 pt-4 pb-1">
+            <div className="grid gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-2">
+                <label className="text-ui-body" htmlFor={tokenId}>
+                  API Token <HelpHint text={guides[provider].summary} />
+                </label>
+                <Button
+                  className="-mr-2 text-ui-button-sm"
+                  onClick={() => open.mutate()}
+                  size="sm"
+                  type="button"
+                  variant="link"
                 >
-                  <SelectTrigger aria-label="Cloudflare 账号" className="w-full">
-                    <SelectValue placeholder="选择账号" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {accounts.map((account) => (
-                      <SelectItem key={account.id} value={account.id}>
-                        {account.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
+                  前往 {name} 创建 Token
+                  <ArrowUpRightIcon />
+                </Button>
+              </div>
+              <Input
+                aria-label={`${name} API Token`}
+                autoComplete="off"
+                autoFocus
+                disabled={save.isPending}
+                id={tokenId}
+                type="password"
+                value={token}
+                onBlur={() => findAccounts(token)}
+                onChange={(event) => {
+                  setToken(event.target.value);
+                  reset();
+                  if ((event.nativeEvent as InputEvent).inputType === 'insertFromPaste')
+                    findAccounts(event.target.value);
+                }}
+              />
+              {open.error && <ErrorText>{errorMessage(open.error)}</ErrorText>}
+            </div>
+            {provider === 'cloudflare' && (
+              <Field
+                hint={accountHint}
+                label={
+                  <span>
+                    Account ID <HelpHint text={accountIdPlace} />
+                  </span>
+                }
+              >
+                {accounts && accounts.length > 1 ? (
+                  <Select
+                    disabled={save.isPending}
+                    onValueChange={(next) => {
+                      setExtra(next);
+                      reset();
+                    }}
+                    value={extra}
+                  >
+                    <SelectTrigger aria-label="Cloudflare 账号" className="w-full">
+                      <SelectValue placeholder="选择账号" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {accounts.map((account) => (
+                        <SelectItem key={account.id} value={account.id}>
+                          {account.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input
+                    aria-label="Cloudflare Account ID"
+                    autoComplete="off"
+                    disabled={save.isPending}
+                    value={extra}
+                    onChange={(event) => {
+                      setExtra(event.target.value);
+                      reset();
+                    }}
+                  />
+                )}
+              </Field>
+            )}
+            {provider === 'vercel' && (
+              <Field
+                label={
+                  <span>
+                    Team ID（可选）
+                    <HelpHint text="使用 Full Account Token 发布到团队时，填写团队 Settings › General 里的 Team ID。" />
+                  </span>
+                }
+              >
                 <Input
-                  aria-label="Cloudflare Account ID"
+                  aria-label="Vercel Team ID"
                   autoComplete="off"
                   disabled={save.isPending}
                   value={extra}
@@ -311,44 +345,43 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
                     reset();
                   }}
                 />
-              )}
-            </Field>
-          )}
-          {provider === 'vercel' && (
-            <Field
-              hint="个人账号或 Scope 已选团队时留空。Full Account Token 要发布到团队时，填团队 Settings › General 里的 Team ID。"
-              label="Team ID（可选）"
-            >
-              <Input
-                aria-label="Vercel Team ID"
-                autoComplete="off"
-                disabled={save.isPending}
-                value={extra}
-                onChange={(event) => {
-                  setExtra(event.target.value);
-                  reset();
-                }}
-              />
-            </Field>
-          )}
-          {(provider === 'edgeone' || provider === 'edgeone-china') && (
-            <div className="grid gap-2 text-ui-body">
-              <span>加速区域</span>
-              <SegmentedControl
-                aria-label={`${name} 加速区域`}
-                labels={areaLabels}
-                onChange={setArea}
-                options={edgeoneAreas}
-                value={area}
-              />
-              <span className="text-ui-subhead text-ink-2">
-                新建项目时使用。{edgeoneAreaNotes[area]}
-              </span>
-            </div>
-          )}
-          {save.data && <PermissionGaps result={save.data} />}
-          {save.error && <ErrorText>{errorMessage(save.error)}</ErrorText>}
-          <DialogFooter className="mt-0">
+              </Field>
+            )}
+            {isEdgeOne(provider) && (
+              <Field
+                hint={edgeoneAreaNotes[area]}
+                label={
+                  <span>
+                    加速区域 <HelpHint text="仅用于新建项目。" />
+                  </span>
+                }
+              >
+                <Select
+                  disabled={save.isPending}
+                  onValueChange={(next) => {
+                    setArea(next as typeof area);
+                    reset();
+                  }}
+                  value={area}
+                >
+                  <SelectTrigger aria-label={`${name} 加速区域`} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {edgeoneAreas.map((option) => (
+                      <SelectItem key={option} value={option}>
+                        {areaLabels[option]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            )}
+            {save.data && <PermissionGaps result={save.data} />}
+            {save.error && <ErrorText>{errorMessage(save.error)}</ErrorText>}
+            <GuideDetails guide={guides[provider]} />
+          </div>
+          <DialogFooter className="shrink-0">
             <Button disabled={save.isPending} onClick={onClose} type="button" variant="secondary">
               {save.data ? '完成' : '取消'}
             </Button>
@@ -364,44 +397,46 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
 
 function GuideDetails({ guide }: { guide: Guide }) {
   return (
-    <div className="mt-4 grid gap-4 text-ui-callout">
-      <section className="grid gap-2">
-        <h3 className="text-ui-headline text-ink">需要的权限</h3>
-        <ul className="grid gap-2">
-          {guide.permissions.map((permission) => (
-            <li className="grid gap-0.5" key={permission.name}>
-              <span className="flex flex-wrap items-center gap-2 text-ink">
-                {permission.name}
-                <StatusPill size="sm" tone={permission.need === '必需' ? 'accent' : 'neutral'}>
-                  {permission.need}
-                </StatusPill>
-              </span>
-              <span className="text-ink-2">{permission.why}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section className="grid gap-2">
-        <h3 className="text-ui-headline text-ink">配置步骤</h3>
-        <ol className="grid list-decimal gap-1.5 pl-5 text-ink-2 marker:text-ink-2">
-          {guide.steps.map((step) => (
-            <li key={step}>{step}</li>
-          ))}
-        </ol>
-      </section>
-      {guide.access && (
+    <HelpDetails title="配置教程与权限">
+      <div className="mt-3 grid min-w-0 gap-4 text-ui-callout wrap-anywhere">
         <section className="grid gap-2">
-          <h3 className="text-ui-headline text-ink">谁能打开网站</h3>
-          <p className="text-ink-2">{guide.access}</p>
+          <h3 className="text-ui-headline text-ink">需要的权限</h3>
+          <ul className="grid gap-2">
+            {guide.permissions.map((permission) => (
+              <li className="grid gap-0.5" key={permission.name}>
+                <span className="flex flex-wrap items-center gap-2 text-ink">
+                  {permission.name}
+                  <StatusPill size="sm" tone={permission.need === '必需' ? 'accent' : 'neutral'}>
+                    {permission.need}
+                  </StatusPill>
+                </span>
+                <span className="text-ink-2">{permission.why}</span>
+              </li>
+            ))}
+          </ul>
         </section>
-      )}
-      {guide.caveat && (
         <section className="grid gap-2">
-          <h3 className="text-ui-headline text-ink">注意</h3>
-          <p className="text-ink-2">{guide.caveat}</p>
+          <h3 className="text-ui-headline text-ink">配置步骤</h3>
+          <ol className="grid list-decimal gap-1.5 pl-5 text-ink-2 marker:text-ink-2">
+            {guide.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
         </section>
-      )}
-    </div>
+        {guide.access && (
+          <section className="grid gap-2">
+            <h3 className="text-ui-headline text-ink">谁能打开网站</h3>
+            <p className="text-ink-2">{guide.access}</p>
+          </section>
+        )}
+        {guide.caveat && (
+          <section className="grid gap-2">
+            <h3 className="text-ui-headline text-ink">注意</h3>
+            <p className="text-ink-2">{guide.caveat}</p>
+          </section>
+        )}
+      </div>
+    </HelpDetails>
   );
 }
 
@@ -425,11 +460,7 @@ function CertificateKeyDialog({
     mutationFn: () => deployClient.saveCertificateKey({ provider, secretId, secretKey }),
     onSuccess: (result) => {
       cache.setQueryData(credentialsKey, result.status);
-      showToast({
-        variant: 'success',
-        title: '已保存腾讯云 API 密钥',
-        description: `${name} 的自定义域名到「只差 HTTPS 证书」时，Delion Bot 会自动申请免费证书。`,
-      });
+      showToast({ variant: 'success', title: '已保存腾讯云 API 密钥' });
     },
   });
   const remove = useMutation({
@@ -456,37 +487,19 @@ function CertificateKeyDialog({
     );
   return (
     <Dialog onOpenChange={(next) => !next && !busy && onClose()} open>
-      <DialogContent onEscapeKeyDown={keepOpen} onInteractOutside={keepOpen} size="lg">
+      <DialogContent
+        className="flex flex-col overflow-hidden"
+        onEscapeKeyDown={keepOpen}
+        onInteractOutside={keepOpen}
+        size="lg"
+      >
         <DialogHeader>
-          <DialogTitle>{name} · 自动申请证书</DialogTitle>
+          <DialogTitle>自动申请证书</DialogTitle>
           <DialogClose aria-label={`关闭 ${name} 证书密钥`} disabled={busy} />
         </DialogHeader>
-        <DialogDescription>{guide.summary}</DialogDescription>
-        {saved && !save.data && (
-          <p className="mt-2 text-ui-callout text-ink">
-            已保存腾讯云 API 密钥（为了安全不显示内容）。自定义域名到「只差 HTTPS 证书」时，Delion
-            Bot 会用它自动申请免费证书。
-            {replacing && ' 在下面填新的密钥，验证通过后替换它。'}
-          </p>
-        )}
-        {editing && (
-          <>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button onClick={() => open.mutate()} size="sm" type="button" variant="secondary">
-                打开腾讯云访问管理
-                <ArrowUpRightIcon />
-              </Button>
-              <Button onClick={() => void copy()} size="sm" type="button" variant="secondary">
-                {copied === 'done' ? '已复制权限策略' : '复制权限策略'}
-              </Button>
-            </div>
-            {open.error && <ErrorText>{errorMessage(open.error)}</ErrorText>}
-            {copied === 'failed' && (
-              <ErrorText>没能复制。策略内容是：{certificatePolicy.replace(/\s+/g, ' ')}</ErrorText>
-            )}
-            <GuideDetails guide={guide} />
-          </>
-        )}
+        <DialogDescription>
+          {name} · {editing ? guide.summary : '已保存腾讯云 API 密钥'}
+        </DialogDescription>
         {!editing && remove.error && <ErrorText>{errorMessage(remove.error)}</ErrorText>}
         {!editing && (
           <DialogFooter>
@@ -508,7 +521,7 @@ function CertificateKeyDialog({
         )}
         {editing && (
           <form
-            className="mt-4 grid gap-4"
+            className="flex min-h-0 flex-col"
             onSubmit={(event) => {
               event.preventDefault();
               if (!busy && ready)
@@ -519,38 +532,52 @@ function CertificateKeyDialog({
                 });
             }}
           >
-            <Field label="SecretId">
-              <Input
-                aria-label={`${name} SecretId`}
-                autoComplete="off"
-                autoFocus
-                disabled={busy}
-                type="password"
-                value={secretId}
-                onChange={(event) => {
-                  setSecretId(event.target.value);
-                  reset();
-                }}
-              />
-            </Field>
-            <Field label="SecretKey">
-              <Input
-                aria-label={`${name} SecretKey`}
-                autoComplete="off"
-                disabled={busy}
-                type="password"
-                value={secretKey}
-                onChange={(event) => {
-                  setSecretKey(event.target.value);
-                  reset();
-                }}
-              />
-            </Field>
-            {save.data && (
-              <PermissionGaps result={save.data} subject="这个密钥" where="腾讯云访问管理里" />
-            )}
-            {save.error && <ErrorText>没有保存：{errorMessage(save.error)}</ErrorText>}
-            <DialogFooter className="mt-0">
+            <div className="-mx-6 grid min-h-0 gap-4 overflow-y-auto px-6 pt-4 pb-1">
+              <Field label="SecretId">
+                <Input
+                  aria-label={`${name} SecretId`}
+                  autoComplete="off"
+                  autoFocus
+                  disabled={busy}
+                  type="password"
+                  value={secretId}
+                  onChange={(event) => {
+                    setSecretId(event.target.value);
+                    reset();
+                  }}
+                />
+              </Field>
+              <Field label="SecretKey">
+                <Input
+                  aria-label={`${name} SecretKey`}
+                  autoComplete="off"
+                  disabled={busy}
+                  type="password"
+                  value={secretKey}
+                  onChange={(event) => {
+                    setSecretKey(event.target.value);
+                    reset();
+                  }}
+                />
+              </Field>
+              {save.data && <PermissionGaps result={save.data} />}
+              {save.error && <ErrorText>没有保存：{errorMessage(save.error)}</ErrorText>}
+              {open.error && <ErrorText>{errorMessage(open.error)}</ErrorText>}
+              {copied === 'failed' && (
+                <ErrorText>复制失败，请手动复制 {certificatePolicy.replace(/\s+/g, ' ')}</ErrorText>
+              )}
+              <GuideDetails guide={guide} />
+            </div>
+            <DialogFooter className="shrink-0">
+              <div className="mr-auto flex flex-wrap gap-2">
+                <Button onClick={() => open.mutate()} type="button" variant="link">
+                  腾讯云访问管理
+                  <ArrowUpRightIcon />
+                </Button>
+                <Button onClick={() => void copy()} type="button" variant="link">
+                  {copied === 'done' ? '已复制' : '复制权限策略'}
+                </Button>
+              </div>
               <Button
                 disabled={busy}
                 onClick={() => (replacing && !save.data ? setReplacing(false) : onClose())}

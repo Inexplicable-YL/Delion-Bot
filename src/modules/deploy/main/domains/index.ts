@@ -313,25 +313,13 @@ async function listChoices(site: DeployedSite, signal: AbortSignal) {
 
 const listings = new Map<string, { at: number; choices: DomainChoice[] }>();
 
-const edgeoneSite = (site: DeployedSite) => isEdgeOne(site.provider);
-
 export function dnsPlan(site: DeployedSite, apex: string) {
   const entry = listings.get(site.id);
   if (!entry || Date.now() - entry.at > 30 * 60_000 || site.provider === 'cloudflare') return null;
-  const platform = providerNames[site.provider];
   const picked = entry.choices.find((item) => item.domain === apex);
-  if (!picked && edgeoneSite(site))
-    return `${apex} 是手动填的主域名。EdgeOne 的令牌不能列出账号里的域名：绑定后按 EdgeOne 给出的记录添加解析；它的 DNS 也在 EdgeOne 时，到 EdgeOne 控制台的 DNS 记录里添加。`;
-  if (!picked)
-    return `${apex} 是手动填的主域名，没在你已配置的平台账号里查到：绑定后需要你到它的 DNS 服务商添加 ${platform} 给出的记录。`;
-  if (picked.binding === 'auto')
-    return `${apex} 的 DNS 在这个 ${platform} 账号里，${platform} 会自动添加解析记录。`;
-  const where = providerNames[picked.listedBy];
-  if (picked.listedBy === site.provider)
-    return `${apex} 在这个 ${platform} 账号里，但 DNS 不在 ${platform}：绑定后需要你到 DNS 服务商添加 ${platform} 给出的记录。`;
-  return picked.dnsHere
-    ? `${apex} 的 DNS 在 ${where}，不在 ${platform}：绑定后需要你到 ${where} 添加 ${platform} 给出的记录。`
-    : `${apex} 在 ${where} 账号里，但 DNS 不在那里：绑定后需要你到 DNS 服务商添加 ${platform} 给出的记录。`;
+  if (picked?.binding === 'auto') return null;
+  const where = picked?.dnsHere ? providerNames[picked.listedBy] : 'DNS 服务商';
+  return `绑定后需在 ${where} 添加 ${providerNames[site.provider]} 提供的解析记录。`;
 }
 
 export async function domainOptions(siteId: string, signal: AbortSignal): Promise<DomainOptions> {
@@ -401,10 +389,7 @@ function platformConflict(site: DeployedSite, domain: string, records: Answer[])
     };
   return {
     blocking: true,
-    message:
-      site.provider === 'cloudflare'
-        ? `Cloudflare 的 DNS 记录里已经有 ${domain}（${shown(records)}）。Cloudflare 不能把已有记录的名字绑给 Worker：先在 Cloudflare 的 DNS 记录里删掉它，或者换一个子域名。`
-        : `${platform} 的 DNS 记录里已经有 ${domain}（${shown(records)}），指向别处。绑定后要把它改成平台给出的值，原来用这个名字的服务会打不开。确定不要了就先删掉旧记录再检查，或者换一个子域名。`,
+    message: `${platform} 已有 ${domain} 的 DNS 记录（${shown(records)}）。请换一个子域名，或确认原服务已停用后删除旧记录。`,
   };
 }
 
@@ -415,16 +400,15 @@ function localConflict(
   unread: string | null,
 ): Conflict {
   const platform = providerNames[site.provider];
-  const why = unread
-    ? `没能读 ${platform} 上的 DNS 记录（${unread}），只能按公共 DNS 查到的结果判断。`
-    : '';
+  const why = unread ? `无法读取 ${platform} 的 DNS 记录（${unread}）。` : '';
+  const action =
+    site.provider === 'cloudflare'
+      ? '请确认已在 Cloudflare 删除旧记录，或换一个子域名。'
+      : '修改解析会中断原服务，请确认旧记录已停用，或换一个子域名。';
   return {
     blocking: false,
     ask: true,
-    message:
-      site.provider === 'cloudflare'
-        ? `公共 DNS 查询查到 ${domain} 已经有记录（${shown(answers)}）。${why}刚删掉的记录在 DNS 缓存里还会留一阵：确定已经在 Cloudflare 删掉这条记录，可以仍然绑定，Cloudflare 绑定时会再检查，真有记录会拒绝；否则先删掉它，或者换一个子域名。`
-        : `公共 DNS 查询查到 ${domain} 已经有记录（${shown(answers)}），指向别处。${why}绑定后要把它改成平台给出的值，原来用这个名字的服务会打不开。刚删掉的记录在 DNS 缓存里也会留一阵：确定这条记录不要了或已经删掉，可以仍然绑定，或者换一个子域名。`,
+    message: `公共 DNS 显示 ${domain} 已有记录（${shown(answers)}）。${action}${why}`,
   };
 }
 
@@ -472,7 +456,7 @@ export async function checkDomain(
     if (owner.value.here)
       conflicts.push({
         blocking: true,
-        message: `${domain} 已经绑在这个网站上了，不用再绑。状态在「已绑定」里看。`,
+        message: `${domain} 已绑定到此网站。`,
       });
     if (owner.value.elsewhere)
       conflicts.push({
@@ -518,12 +502,12 @@ export async function checkDomain(
     conflicts.unshift({
       blocking: false,
       ask: true,
-      message: `${domain} 的后缀 .${tldOf(domain)} 不在常见的可备案后缀里（以工信部公布的名单为准），多半做不了工信部备案。这个 EdgeOne 项目的加速区域含中国大陆，没备案的域名会被平台拒绝或打不开。建议换一个已备案或能备案的域名；确定已经备案的话可以继续绑定。`,
+      message: `${domain} 的后缀 .${tldOf(domain)} 可能无法备案。此项目覆盖中国大陆，请确认域名已备案或更换域名。`,
     });
   if (!listed)
     conflicts.push({
       blocking: false,
-      message: edgeoneSite(site)
+      message: isEdgeOne(site.provider)
         ? `${target.apex} 是手动填的主域名：EdgeOne 的令牌不能列出账号里的域名，所以这里查不到它的 DNS 在不在 EdgeOne。`
         : `${target.apex} 没在你已配置的平台账号里查到，是手动填的主域名。`,
     });

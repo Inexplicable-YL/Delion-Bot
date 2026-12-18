@@ -372,66 +372,67 @@ function RedeployDialog({
   const size = plan ? formatBytes(plan.totalBytes) : null;
   return (
     <Dialog onOpenChange={(open) => !open && !redeploy.isPending && onClose()} open>
-      <DialogContent>
+      <DialogContent className="flex flex-col overflow-hidden">
         <DialogHeader>
-          <DialogTitle>更新网站 {siteTitle(site)}</DialogTitle>
+          <DialogTitle>更新网站</DialogTitle>
           <DialogClose aria-label="关闭" disabled={redeploy.isPending} />
         </DialogHeader>
-        <DialogDescription>
-          用目录当前的内容覆盖 {providerNames[site.provider]} 上的这个网站。
-        </DialogDescription>
-        {missing && (
-          <ErrorText className="mt-3">
-            这台电脑上还没有 {providerNames[site.provider]} 的凭据。请先在「设置 ›
-            网站发布」添加，再回来更新。
-          </ErrorText>
-        )}
-        {preview.error && <ErrorText className="mt-3">{errorMessage(preview.error)}</ErrorText>}
-        {!plan && !preview.error && !missing && (
-          <p className="mt-3 text-ui-callout text-ink-2">正在检查目录…</p>
-        )}
-        {plan && (
-          <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-ui-callout">
-            <dt className="text-ink-2">平台</dt>
-            <dd>{providerNames[plan.provider]}</dd>
-            <dt className="text-ink-2">操作</dt>
-            <dd>覆盖已登记的站点 {plan.name}</dd>
-            <dt className="text-ink-2">文件数</dt>
-            <dd>{plan.fileCount}</dd>
-            <dt className="text-ink-2">总大小</dt>
-            <dd>{size ?? '0 B'}</dd>
-            {plan.ignored.length > 0 && (
-              <>
-                <dt className="text-ink-2">已忽略</dt>
-                <dd className="truncate">{plan.ignored.join('、')}</dd>
-              </>
-            )}
-            {plan.findings.length > 0 && (
-              <>
-                <dt className="text-warning">疑似敏感内容</dt>
-                <dd className="grid gap-0.5 text-warning">
-                  {plan.findings.slice(0, 20).map((item) => (
-                    <span className="truncate" key={`${item.path}:${item.rule}`}>
-                      {item.path}（{item.rule}）
-                    </span>
-                  ))}
-                  {plan.findings.length > 20 && <span>另有 {plan.findings.length - 20} 处</span>}
-                </dd>
-              </>
-            )}
-            <dt className="text-ink-2">公开范围</dt>
-            <dd>{plan.access}</dd>
-          </dl>
-        )}
-        {plan && plan.notices.length > 0 && (
-          <ul className="mt-3 grid gap-1 text-ui-subhead text-ink-2">
-            {plan.notices.map((notice) => (
-              <li key={notice}>{notice}</li>
-            ))}
-          </ul>
-        )}
-        {redeploy.error && <ErrorText className="mt-3">{errorMessage(redeploy.error)}</ErrorText>}
-        <DialogFooter>
+        <div className="-mx-6 min-h-0 overflow-y-auto px-6">
+          <DialogDescription className="wrap-anywhere">
+            将覆盖 {providerNames[site.provider]} 上的「{siteTitle(site)}」（{siteAddress(site)}）
+          </DialogDescription>
+          {missing && (
+            <ErrorText className="mt-3">请先添加 {providerNames[site.provider]} 凭据。</ErrorText>
+          )}
+          {preview.error && <ErrorText className="mt-3">{errorMessage(preview.error)}</ErrorText>}
+          {!plan && !preview.error && !missing && (
+            <p className="mt-3 text-ui-callout text-ink-2">正在检查目录…</p>
+          )}
+          {plan && (
+            <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-ui-callout">
+              <dt className="text-ink-2">发布内容</dt>
+              <dd>
+                {plan.fileCount} 个文件 · {size ?? '0 B'}
+              </dd>
+              <dt className="text-ink-2">访问范围</dt>
+              <dd>{plan.access}</dd>
+              {plan.findings.length > 0 && (
+                <>
+                  <dt className="text-warning">疑似敏感内容</dt>
+                  <dd className="grid gap-0.5 text-warning">
+                    {plan.findings.slice(0, 20).map((item) => (
+                      <span className="wrap-anywhere" key={`${item.path}:${item.rule}`}>
+                        {item.path}（{item.rule}）
+                      </span>
+                    ))}
+                    {plan.findings.length > 20 && <span>另有 {plan.findings.length - 20} 处</span>}
+                  </dd>
+                </>
+              )}
+              <dt className="text-ink-2">目录</dt>
+              <dd className="truncate" title={site.workspaceDir}>
+                {site.workspaceDir}
+              </dd>
+              {plan.ignored.length > 0 && (
+                <>
+                  <dt className="text-ink-2">已忽略</dt>
+                  <dd className="truncate" title={plan.ignored.join('、')}>
+                    {plan.ignored.join('、')}
+                  </dd>
+                </>
+              )}
+            </dl>
+          )}
+          {plan && plan.notices.length > 0 && (
+            <ul className="mt-3 grid gap-1 text-ui-subhead text-ink-2">
+              {plan.notices.map((notice) => (
+                <li key={notice}>{notice}</li>
+              ))}
+            </ul>
+          )}
+          {redeploy.error && <ErrorText className="mt-3">{errorMessage(redeploy.error)}</ErrorText>}
+        </div>
+        <DialogFooter className="shrink-0">
           <Button disabled={redeploy.isPending} onClick={onClose} variant="secondary">
             取消
           </Button>
@@ -445,7 +446,7 @@ function RedeployDialog({
               onClick={() => redeploy.mutate()}
               variant="accent"
             >
-              {redeploy.isPending ? '正在发布…' : '确认发布'}
+              {redeploy.isPending ? '正在更新…' : '覆盖更新'}
             </Button>
           )}
         </DialogFooter>
@@ -483,18 +484,19 @@ function RemoveDialog({
       busy={remove.isPending}
       confirmLabel={localOnly ? '仅从列表移除' : `在 ${platform} 上删除`}
       description={
-        missing && !failed
-          ? `这台电脑上还没有 ${platform} 的凭据，无法从 ${platform} 删除「${siteTitle(site)}」。可以先在「设置 › 网站发布」添加凭据再来删除，或只把它从这里的列表移除，平台上的网站会继续在线。`
-          : failed
-            ? `${platform} 上的删除没有成功。可以稍后重试，或只把它从这里的列表移除，平台上的网站会继续在线，需要你到 ${platform} 控制台自己删除。`
-            : `「${siteTitle(site)}」会从 ${platform} 上删除并立即下线，链接随之失效。无法撤销，你本地的文件不受影响。`
+        <span className="wrap-anywhere">
+          {missing && !failed && `缺少 ${platform} 凭据。`}
+          {localOnly
+            ? `仅从列表移除「${siteTitle(site)}」会保留 ${platform} 上的网站。`
+            : `「${siteTitle(site)}」将立即下线，删除后无法恢复。本地文件会保留。`}
+        </span>
       }
       destructive
       error={remove.error ? errorMessage(remove.error) : null}
       onConfirm={() => remove.mutate(localOnly)}
       onOpenChange={(open) => !open && !remove.isPending && onClose()}
       open
-      title={failed ? '删除没有完成' : '删除这个网站？'}
+      title={failed ? '删除失败' : localOnly ? '从列表移除网站？' : '删除网站？'}
     />
   );
 }

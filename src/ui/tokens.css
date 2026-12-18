@@ -364,6 +364,10 @@
   --text-ui-button--line-height: 1.25rem;
   --text-ui-button--font-weight: 500;
   --text-ui-button--letter-spacing: -0.006em;
+  --text-ui-button-sm: calc(var(--text-ui-button) - 0.5px);
+  --text-ui-button-sm--line-height: var(--text-ui-button--line-height);
+  --text-ui-button-sm--font-weight: var(--text-ui-button--font-weight);
+  --text-ui-button-sm--letter-spacing: var(--text-ui-button--letter-spacing);
   --text-ui-input-touch: 1rem;
   --text-ui-input-touch--line-height: 1.5rem;
   --text-ui-large-title: 1.625rem;

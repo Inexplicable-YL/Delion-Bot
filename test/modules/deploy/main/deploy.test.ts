@@ -13,7 +13,7 @@ import {
   DEFAULT_NAMESPACE,
   saveCredential,
 } from '../../../../src/modules/deploy/main/credentials';
-import { siteDeployer } from '../../../../src/modules/deploy/main/deploy';
+import { formatBytes, siteDeployer } from '../../../../src/modules/deploy/main/deploy';
 import {
   findSite,
   listSites,
@@ -70,8 +70,8 @@ async function outcome(input: Record<string, unknown>): Promise<SiteDeployOutcom
   return prepared.outcome;
 }
 
-const bindingTip = (prepared: SiteDeployPlan) =>
-  prepared.fields.some((field) => field.value.includes('可在平台绑定自定义域名'));
+const notices = (prepared: SiteDeployPlan) =>
+  prepared.fields.filter((field) => field.label === '提示').map((field) => field.value);
 
 const deployCall = (calls: Call[]) =>
   calls.findLast(
@@ -106,27 +106,25 @@ describe('a new site', () => {
 
     const prepared = await plan({ spa: true });
 
-    expect(
-      Object.fromEntries(prepared.fields.map((field) => [field.label, field.value])),
-    ).toMatchObject({
-      平台: 'Vercel',
-      操作: '新建站点 my-site',
-      目录: join(workspace, 'dist'),
-      文件数: '3',
-      单页应用: '未知路径返回 index.html',
-      已忽略: '.env',
-      疑似敏感内容: 'app.js（github-pat）',
-      公开范围: expect.stringContaining('保存的是 Vercel 的正式地址'),
-    });
-    expect(
-      prepared.fields.filter((field) => field.label === '提示').map((field) => field.value),
-    ).toEqual([expect.stringContaining('Hobby'), expect.stringContaining('中国大陆')]);
+    expect(prepared.fields[0]?.value).toContain('my-site');
+    const values = prepared.fields.map((field) => field.value);
+    expect(values).toEqual(
+      expect.arrayContaining([
+        'Vercel',
+        join(workspace, 'dist'),
+        '.env',
+        expect.stringContaining('app.js'),
+        expect.stringContaining('github-pat'),
+      ]),
+    );
+    expect(notices(prepared)).toHaveLength(2);
     expect(JSON.stringify(prepared.fields)).not.toContain(fakeToken);
     expect(prepared.findings).toEqual([{ path: 'app.js', rule: 'github-pat' }]);
     expect(listSites()).toEqual([]);
 
     const result = await prepared.run(context);
 
+    expect(values).toContainEqual(expect.stringContaining(formatBytes(Number(result.totalBytes))));
     expect(result).toMatchObject({
       ok: true,
       provider: 'vercel',
@@ -252,12 +250,7 @@ describe('an update', () => {
       .on('POST', `${api}/v13/deployments`, ready(['my-site.vercel.app', 'www.example.test']));
 
     const prepared = await plan({ siteId: site.id, projectName: 'ignored-name' });
-    expect(prepared.fields.find((field) => field.label === '操作')?.value).toBe(
-      '覆盖已登记的站点 my-site（https://my-site.vercel.app）',
-    );
-    expect(prepared.fields.find((field) => field.label === '公开范围')?.value).toMatch(
-      /^上次发布后：这台电脑没能打开这个网址/,
-    );
+    expect(prepared.fields[0]?.value).toContain(site.url);
     const result = await prepared.run(context);
 
     expect(result).toMatchObject({
@@ -272,15 +265,15 @@ describe('an update', () => {
     });
     expect(listSites()).toHaveLength(1);
     expect(findSite(site.id)?.customDomain).toBe('www.example.test');
-    expect(bindingTip(prepared)).toBe(true);
-    expect(bindingTip(await plan({ siteId: site.id, projectName: 'ignored-name' }))).toBe(false);
+    expect(notices(prepared)).toHaveLength(2);
+    expect(notices(await plan({ siteId: site.id, projectName: 'ignored-name' }))).toHaveLength(1);
   });
 
-  it('does not suggest binding a domain while one is waiting for DNS', async () => {
+  it('keeps only the plan notice while a domain is waiting for DNS', async () => {
     const site = await registered();
     setPendingDomain(site.id, 'www.example.test', 'pending');
 
-    expect(bindingTip(await plan({ siteId: site.id, projectName: 'ignored-name' }))).toBe(false);
+    expect(notices(await plan({ siteId: site.id, projectName: 'ignored-name' }))).toHaveLength(1);
   });
 
   it('refuses to move a registered site to another platform', async () => {

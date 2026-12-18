@@ -115,17 +115,14 @@ export async function prepareDeploy(
   const spa = parsed.data.spa ?? false;
   const files = spaFiles(provider, bundle.files, spa);
   const notices = preflight(provider, { files, totalBytes: bundle.totalBytes });
-  if (provider === 'vercel')
-    notices.push('Vercel Hobby 方案仅限个人或非商业用途（服务条款第 4 节）。');
+  if (provider === 'vercel') notices.push('Hobby 仅限个人或非商业用途。');
   if (
     provider !== 'edgeone' &&
     provider !== 'edgeone-china' &&
     !existing?.customDomain &&
     !existing?.pendingDomains.length
   )
-    notices.push(
-      `${providerNames[provider]} 的默认域名在中国大陆可能无法直连，可在平台绑定自定义域名。`,
-    );
+    notices.push('默认域名在中国大陆可能无法访问。');
   progress('扫描敏感内容');
   const findings = await scanFiles(bundle.files);
   if (!existing) {
@@ -146,48 +143,51 @@ export async function prepareDeploy(
   return { provider, name, existing, bundle, files, findings, notices, spa, credential };
 }
 
-const checkAfter = '发布完会实际打开一次确认。';
+const previewAccess = '仅限预览链接，约 3 小时有效';
 
 export function expectedAccess({ provider, existing, credential }: PreparedDeploy) {
   const last = existing?.lastState.access;
-  if (last) return `上次发布后：${last.note}`;
+  if (last) {
+    if (last.kind === 'preview' && existing.customDomain) return '自定义域名可访问';
+    const access = {
+      public: last.checked ? '公开' : '平台设为公开，访问未验证',
+      restricted: '访问受限',
+      preview: previewAccess,
+      regional: '仅限中国大陆以外访问',
+      unchecked: '未确认能否公开访问',
+    };
+    return `上次发布：${access[last.kind]}`;
+  }
   const area = (credential as { area?: string }).area;
   switch (provider) {
     case 'cloudflare':
-      return `任何人都能通过网址打开，${checkAfter}`;
+      return '公开';
     case 'netlify':
-      return `Netlify 新项目可能默认是私有的（2026 年 7 月 28 日以后新建的团队默认如此），那样只有登录 Netlify 的团队成员能打开。${checkAfter}`;
+      return '可能仅团队成员可访问';
     case 'vercel':
-      return `保存的是 Vercel 的正式地址，默认任何人都能打开；每次部署的单独地址要登录 Vercel 才能打开。${checkAfter}`;
+      return '正式网址默认公开';
     case 'edgeone-china':
     case 'edgeone':
-      if (existing?.customDomain) return `通过已绑定的自定义域名 ${existing.customDomain} 访问。`;
-      if (area === 'overseas')
-        return '中国大陆以外的网络可以直接打开；在中国大陆网络下打开会返回 401。';
-      return `加速区域含中国大陆时，EdgeOne 的默认域名只能用预览链接打开，预览链接约 3 小时后失效；要长期公开访问，需要绑定已备案的自定义域名。${checkAfter}`;
+      if (existing?.customDomain) return '自定义域名可访问';
+      return area === 'overseas' ? '仅限中国大陆以外访问' : previewAccess;
   }
 }
 
-export function confirmationFields(prepared: PreparedDeploy) {
+function confirmationFields(prepared: PreparedDeploy) {
   const { provider, name, existing, bundle, files, findings, notices } = prepared;
   return [
-    { label: '平台', value: providerNames[provider] },
     {
       label: '操作',
       value: existing
-        ? `覆盖已登记的站点 ${name}（${existing.customDomain ? `https://${existing.customDomain}` : existing.url}）`
+        ? `覆盖站点 ${name}（${existing.customDomain ? `https://${existing.customDomain}` : existing.url}）`
         : `新建站点 ${name}`,
     },
-    { label: '目录', value: bundle.root },
-    { label: '文件数', value: String(files.length) },
-    { label: '总大小', value: formatBytes(files.reduce((sum, file) => sum + file.size, 0)) },
-    ...(prepared.spa ? [{ label: '单页应用', value: '未知路径返回 index.html' }] : []),
-    ...(bundle.ignored.length
-      ? [{ label: '已忽略', value: bundle.ignored.slice(0, 20).join('、') }]
-      : []),
-    ...(bundle.skippedLinks.length
-      ? [{ label: '跳过的符号链接', value: bundle.skippedLinks.slice(0, 20).join('、') }]
-      : []),
+    { label: '平台', value: providerNames[provider] },
+    {
+      label: '发布内容',
+      value: `${files.length} 个文件 · ${formatBytes(files.reduce((sum, file) => sum + file.size, 0))}`,
+    },
+    { label: '访问范围', value: expectedAccess(prepared) },
     ...(findings.length
       ? [
           {
@@ -199,7 +199,14 @@ export function confirmationFields(prepared: PreparedDeploy) {
           },
         ]
       : []),
-    { label: '公开范围', value: expectedAccess(prepared) },
+    { label: '目录', value: bundle.root },
+    ...(prepared.spa ? [{ label: '单页应用', value: '未知路径返回 index.html' }] : []),
+    ...(bundle.ignored.length
+      ? [{ label: '已忽略', value: bundle.ignored.slice(0, 20).join('、') }]
+      : []),
+    ...(bundle.skippedLinks.length
+      ? [{ label: '跳过的符号链接', value: bundle.skippedLinks.slice(0, 20).join('、') }]
+      : []),
     ...notices.map((notice) => ({ label: '提示', value: notice })),
   ];
 }

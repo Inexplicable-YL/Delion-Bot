@@ -24,22 +24,14 @@ import {
   providerNames,
   siteTitle,
   siteTitleInput,
-  unpublishRefusal,
+  unpublishable,
   type DeployedSite,
   type DomainBinding,
-  type SiteProvider,
 } from '../contract';
 import { deployClient, sitesKey, useDomainStatus } from './client';
+import { HelpHint } from './DialogHelp';
 import { dateFormat, hostOf, shownAccess, siteAddress } from './site-links';
 import { SiteThumbnail } from './SiteThumbnail';
-
-function offlineEffect(provider: SiteProvider, title: string, domains: string[]) {
-  const unbound = domains.length ? `，并解绑自定义域名 ${domains.join('、')}` : '';
-  if (provider === 'cloudflare')
-    return `Cloudflare 会关掉「${title}」的 workers.dev 地址${unbound}，访客将打不开它。`;
-  if (provider === 'netlify') return `Netlify 会停用「${title}」，访客将打不开它。`;
-  return `Vercel 会暂停「${title}」，访客打开时会看到 503 错误，暂停期间也不能更新。`;
-}
 
 const toneOf = {
   active: 'green',
@@ -69,13 +61,10 @@ function SiteDomains({
   const offline = Boolean(site.unpublishedAt);
   const shown = live ?? registryDomains(site);
   if (offline)
-    return (
-      <p className="text-ui-subhead text-ink-3">
-        {site.provider === 'cloudflare' && site.unpublishedDomains.length
-          ? `恢复上线时会重新绑定 ${site.unpublishedDomains.join('、')}。`
-          : '恢复上线后才能查看或添加域名。'}
-      </p>
-    );
+    return site.unpublishedDomains.length ? (
+      <span className="wrap-anywhere">恢复上线时重新绑定 {site.unpublishedDomains.join('、')}</span>
+    ) : null;
+  if (!shown.length && !error) return null;
   return (
     <div className="grid min-w-0 gap-1.5">
       {shown.length > 0 && (
@@ -96,11 +85,7 @@ function SiteDomains({
           ))}
         </ul>
       )}
-      {error && (
-        <p className="text-ui-subhead text-ink-3">
-          没能从 {providerNames[site.provider]} 读到最新的绑定情况：{error}
-        </p>
-      )}
+      {error && <p className="text-ui-subhead text-ink-2">域名查询失败，{error}</p>}
     </div>
   );
 }
@@ -123,7 +108,7 @@ function SettingsRow({
   children,
 }: {
   fitControl?: boolean;
-  label: string;
+  label: ReactNode;
   hint?: ReactNode;
   children: ReactNode;
 }) {
@@ -136,7 +121,7 @@ function SettingsRow({
     >
       <div className="grid min-w-0 gap-0.5">
         <span className="text-ui-body text-ink">{label}</span>
-        {hint && <span className="text-ui-subhead text-ink-3">{hint}</span>}
+        {hint && <div className="text-ui-subhead text-ink-2">{hint}</div>}
       </div>
       <div className="min-w-0">{children}</div>
     </div>
@@ -168,7 +153,6 @@ export function SiteSettingsDialog({
   const [name, setName] = useState(title);
   const [confirming, setConfirming] = useState(false);
   const offline = Boolean(site.unpublishedAt);
-  const refusal = unpublishRefusal(site.provider);
   const platform = providerNames[site.provider];
   const parsed = siteTitleInput.safeParse(name);
   const changed = parsed.success && parsed.data !== title;
@@ -204,12 +188,16 @@ export function SiteSettingsDialog({
     ? site.unpublishedDomains
     : (live.data ?? registryDomains(site)).map(({ domain }) => domain);
   const findings = state.findings.length;
+  const affectedDomains =
+    site.provider === 'cloudflare' && domains.length
+      ? `，并${offline ? '重新绑定' : '解绑'} ${domains.join('、')}`
+      : '';
   return (
     <>
       <Dialog onOpenChange={(open) => !open && !busy && onClose()} open>
         <DialogContent className="flex flex-col overflow-hidden" size="xl">
           <DialogHeader>
-            <DialogTitle className="text-ui-title-1">站点设置</DialogTitle>
+            <DialogTitle>站点设置</DialogTitle>
             <DialogClose aria-label="关闭" disabled={busy} />
           </DialogHeader>
           <DialogDescription className="sr-only">
@@ -221,29 +209,26 @@ export function SiteSettingsDialog({
                 <SiteThumbnail className="w-36" site={site} />
                 <div className="grid min-w-0 flex-1 gap-1">
                   <span className="min-w-0 truncate text-ui-title-3 text-ink">{title}</span>
-                  <span className="min-w-0 truncate text-ui-body text-ink-3">
+                  <span className="min-w-0 truncate text-ui-body text-ink-2">
                     {siteAddress(site)}
                   </span>
                   {offline && <span className="text-ui-callout text-warning">已撤销发布</span>}
                 </div>
-                <Button
-                  className="rounded-control bg-hover-strong text-ink hover:bg-hover-strong hover:text-ink"
-                  disabled={busy || Boolean(refusal)}
-                  onClick={() => setConfirming(true)}
-                  variant="ghost"
-                >
-                  {offline ? '恢复上线' : '撤销发布'}
-                </Button>
+                {unpublishable(site.provider) && (
+                  <Button disabled={busy} onClick={() => setConfirming(true)} variant="secondary">
+                    {offline ? '恢复上线' : '撤销发布'}
+                  </Button>
+                )}
               </div>
-              {refusal && <p className="px-1 text-ui-subhead text-ink-3">{refusal}</p>}
-              {offline && (
-                <p className="px-1 text-ui-subhead text-ink-3">
-                  访客现在打不开这个网站。恢复上线前不能更新、分享或绑定域名。
-                </p>
-              )}
             </div>
             <SettingsGroup title="通用">
-              <SettingsRow hint="只改 Delion Bot 里显示的名字" label="站点名称">
+              <SettingsRow
+                label={
+                  <span>
+                    站点名称 <HelpHint text="仅修改 Delion Bot 中的显示名称。" />
+                  </span>
+                }
+              >
                 <div className="grid gap-1">
                   <div className="relative">
                     <Input
@@ -257,41 +242,44 @@ export function SiteSettingsDialog({
                     />
                     <PencilIcon
                       aria-hidden
-                      className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-ink-3"
+                      className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-ink-2"
                     />
                   </div>
                   {!parsed.success && <ErrorText>{parsed.error.issues[0]?.message}</ErrorText>}
                 </div>
               </SettingsRow>
-              <SettingsRow hint="站点访问地址" label="域名">
-                <Input aria-label="域名" readOnly value={hostOf(site.url)} />
+              <SettingsRow label="默认域名">
+                <Input aria-label="默认域名" readOnly value={hostOf(site.url)} />
               </SettingsRow>
-              <SettingsRow
-                fitControl
-                hint={
-                  <SiteDomains
-                    error={live.error ? errorMessage(live.error) : undefined}
-                    live={live.data}
-                    site={site}
-                  />
-                }
-                label="自定义域名"
-              >
-                <Button
-                  className="rounded-control bg-hover-strong text-ink hover:bg-hover-strong hover:text-ink"
-                  disabled={busy || offline}
-                  onClick={onDomains}
-                  variant="ghost"
+              {(!offline || site.unpublishedDomains.length > 0) && (
+                <SettingsRow
+                  fitControl
+                  hint={
+                    <SiteDomains
+                      error={live.error ? errorMessage(live.error) : undefined}
+                      live={live.data}
+                      site={site}
+                    />
+                  }
+                  label="自定义域名"
                 >
-                  添加域名
-                </Button>
-              </SettingsRow>
+                  {!offline && (
+                    <Button disabled={busy} onClick={onDomains} variant="secondary">
+                      添加域名
+                    </Button>
+                  )}
+                </SettingsRow>
+              )}
             </SettingsGroup>
             <SettingsGroup title="详情">
               <DetailRow label="平台">
                 {platform} · {site.name}
               </DetailRow>
-              {access && !offline && <DetailRow label="谁能打开">{access.note}</DetailRow>}
+              {access && !offline && (
+                <DetailRow label="访问范围">
+                  {access.pill.label} <HelpHint text={access.note} />
+                </DetailRow>
+              )}
               <DetailRow label="最近部署">
                 {dateFormat.format(new Date(state.deployedAt))} · {state.fileCount} 个文件
                 {size ? ` · ${size}` : ''}
@@ -311,23 +299,18 @@ export function SiteSettingsDialog({
           </div>
           <DialogFooter className="mt-6">
             <Button
-              className="mr-auto rounded-control bg-danger-tint text-danger hover:bg-danger-tint hover:text-danger hover:brightness-95"
+              className="mr-auto text-danger hover:text-danger"
               disabled={busy}
               onClick={onRemove}
               variant="ghost"
             >
               删除
             </Button>
-            <Button
-              className="rounded-control bg-hover text-ink hover:bg-hover-strong hover:text-ink"
-              disabled={busy}
-              onClick={onClose}
-              variant="ghost"
-            >
+            <Button disabled={busy} onClick={onClose} variant="secondary">
               取消
             </Button>
             <Button
-              className="rounded-control"
+              variant="accent"
               disabled={!changed || busy}
               onClick={() => parsed.success && rename.mutate(parsed.data)}
             >
@@ -340,9 +323,10 @@ export function SiteSettingsDialog({
         busy={toggle.isPending}
         confirmLabel={offline ? '恢复上线' : '撤销发布'}
         description={
-          offline
-            ? `${platform} 会重新上线「${title}」${site.provider === 'cloudflare' && domains.length ? `，并重新绑定 ${domains.join('、')}` : ''}，访客又能打开它。平台可能要过几分钟才能打开。`
-            : `${offlineEffect(site.provider, title, domains)}网站文件和设置都留在 ${platform} 上，可以随时在这里恢复上线。`
+          <span className="wrap-anywhere">
+            {platform} 将{offline ? '恢复' : '暂停'}对「{title}」的访问{affectedDomains}。
+            {!offline && '文件和设置会保留，可随时恢复上线。'}
+          </span>
         }
         destructive={!offline}
         error={toggle.error ? errorMessage(toggle.error) : null}
@@ -353,7 +337,7 @@ export function SiteSettingsDialog({
           toggle.reset();
         }}
         open={confirming}
-        title={offline ? '恢复上线这个网站？' : '撤销发布这个网站？'}
+        title={offline ? '恢复上线？' : '撤销发布？'}
       />
     </>
   );
