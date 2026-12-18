@@ -46,7 +46,6 @@ import {
   updatedLabel,
 } from './site-links';
 import { SiteSettingsDialog } from './SiteSettingsDialog';
-import { SitePreviewFrame } from './SiteExamples';
 import { SiteThumbnail } from './SiteThumbnail';
 
 export function SiteList({
@@ -82,7 +81,10 @@ export function SiteList({
         <h2 className="text-ui-title-3 text-ink" id="site-list-heading">
           网站
         </h2>
-        <ul aria-label="已发布的网站" className="grid min-w-0 gap-app-gap">
+        <ul
+          aria-label="已发布的网站"
+          className="min-w-0 overflow-hidden rounded-card bg-surface shadow-card in-data-wallpaper:wallpaper-panel"
+        >
           {shown.map((site) => (
             <SiteRow
               active={site.id === activeSiteId}
@@ -193,13 +195,11 @@ function SiteRow({
     <li
       ref={active ? focusSite : undefined}
       tabIndex={active ? -1 : undefined}
-      className="group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4"
+      className="group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-line px-3 py-3 transition-colors duration-base last:border-0 hover:bg-hover has-aria-expanded:bg-hover"
     >
       <div className="flex min-w-0 items-center gap-4">
-        <span className="w-40 shrink-0 transition-opacity duration-base group-hover:opacity-90">
-          <SitePreviewFrame>
-            <SiteThumbnail className="size-full aspect-auto rounded-none shadow-none" site={site} />
-          </SitePreviewFrame>
+        <span className="relative w-40 shrink-0 self-stretch">
+          <SiteThumbnail className="absolute inset-0 size-full aspect-auto" site={site} />
         </span>
         <div className="grid min-w-0 gap-1">
           <div className="flex min-w-0 items-center gap-2">
@@ -226,7 +226,7 @@ function SiteRow({
               ))}
             </p>
           )}
-          <p className="flex min-w-0 flex-wrap items-center gap-x-3 text-ui-callout text-ink-3">
+          <p className="flex min-w-0 flex-wrap items-center gap-x-3 text-ui-callout text-ink-2">
             <span>
               {providerNames[site.provider]} ·{' '}
               <time
