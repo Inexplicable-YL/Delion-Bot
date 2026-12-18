@@ -17,7 +17,8 @@ import {
   readSessionTurnChanges,
   readSessionTurnFileChange,
 } from './session/files';
-import { askSession, cancelRun, takeRestoredInput, withdrawQueued } from './session/run';
+import { takeRestoredInput, withdrawQueued } from './session/input-queue';
+import { askSession, cancelRun } from './session/run';
 import { listSessions } from './session/store';
 import {
   askSidechat,

@@ -43,9 +43,8 @@ import {
   ensureLive,
   hasLiveSessions,
   sessionOpening,
-  takeRestoredInput,
-  withdrawQueued,
 } from '../../../../src/core/agent/session/run';
+import { takeRestoredInput, withdrawQueued } from '../../../../src/core/agent/session/input-queue';
 import { addPendingInput } from '../../../../src/core/agent/session/inputs';
 import { preloadPi } from '../../../../src/core/agent/session/store';
 import { readChatAttachment, stageChatMedia } from '../../../../src/core/agent/files/media';
@@ -406,6 +405,25 @@ it('插队消息在送达前落库，模型消费后清除', async () => {
   await first;
   expect(pendingCount(id)).toBe(0);
 }, 30_000);
+
+it('重开时按输入编号排除已送达消息，保留同文的新请求和排队顺序', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const delivered = randomUUID();
+  server.enqueue(reply('完成'));
+  await askSession(id, input('再试一次'), delivered);
+  invalidateSessions();
+  addPendingInput(id, { id: delivered, input: input('再试一次') });
+  addPendingInput(id, { id: randomUUID(), input: input('先检查') });
+  addPendingInput(id, { id: randomUUID(), input: input('再试一次') });
+
+  expect(takeRestoredInput(id)).toEqual({
+    text: '先检查\n\n再试一次',
+    comments: [],
+    attachments: [],
+  });
+  expect(takeRestoredInput(id)).toBeNull();
+  expect(pendingCount(id)).toBe(0);
+});
 
 it('未送达的插队消息在重开时交回输入框，只交一次', async () => {
   const id = (await newSession(null)).sessionId!;

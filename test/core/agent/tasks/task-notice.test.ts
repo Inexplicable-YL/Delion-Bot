@@ -36,8 +36,8 @@ import {
   cancelRun,
   ensureLive,
   shutdownSessions,
-  withdrawQueued,
 } from '../../../../src/core/agent/session/run';
+import { withdrawQueued } from '../../../../src/core/agent/session/input-queue';
 import {
   insertSubagentSession,
   preloadPi,

@@ -13,7 +13,7 @@ import {
   type TaskNoticeDetails,
   type WorkspaceChat,
 } from '../../protocol/agent';
-import { chatInputLabel, joinChatInputs } from '../../protocol/chat-input';
+import { chatInputLabel } from '../../protocol/chat-input';
 import {
   askUserTool,
   questionPolicyPrompt,
@@ -27,7 +27,7 @@ import * as chatFiles from '../files/chat-files';
 import * as projectHistory from '../files/project-capture';
 import { foreignChatPath } from '../files/chat-paths';
 import { agentEnvironment } from '../environment';
-import { chatAttachmentView, releaseChatAttachments } from '../files/media';
+import { releaseChatAttachments } from '../files/media';
 import { openPiSession, summarizePreferences } from '../pi';
 import { RUNAWAY_STOP_AFTER } from '../tools/runaway-guard';
 import { personalization, savePersonalization } from '../prompt/instruction';
@@ -98,7 +98,8 @@ import {
 } from './store';
 import { streamReply } from './stream';
 import { generateSessionTitles } from './title';
-import { addPendingInput, pendingInputIds, removePendingInput, takePendingInputs } from './inputs';
+import { removePendingInput } from './inputs';
+import { reconcilePendingInputs, steerRun, takeSteers, withdrawQueued } from './input-queue';
 import { repairDanglingToolResults } from './repair';
 import { beginTurn, interruptRunningTurns, settleTurn } from './turns';
 import {
@@ -524,7 +525,6 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
             (notice) => notice.details.noticeId !== details.noticeId,
           );
       }
-      deliverPendingInput(id, event.message);
       touch(id, entry);
       publish(id);
       break;
@@ -667,8 +667,7 @@ export async function runSubagent(
 export function cancelRun(id: string): ChatQueuedDraft | null {
   const entry = live.get(id);
   clearTimeout(entry?.questionTimer);
-  const taken = entry?.run ? takeSteers(entry, entry.run) : [];
-  for (const { inputId } of taken) removePendingInput(id, inputId);
+  const draft = withdrawQueued(id);
   if (entry?.run) {
     entry.run.cancelled = true;
     const { stopCommands, stopSubagents } = sessionPreferences();
@@ -678,7 +677,7 @@ export function cancelRun(id: string): ChatQueuedDraft | null {
       for (const childId of childSessionIds(id)) stopSessionTasks(childId, matches);
   }
   void entry?.session.abort();
-  return queuedDraft(taken.map(({ input }) => input));
+  return draft;
 }
 
 export function stopArchivedRun(id: string): void {
@@ -688,14 +687,6 @@ export function stopArchivedRun(id: string): void {
   if (entry.run) entry.run.cancelled = true;
   entry.session.abortCompaction();
   void entry.session.abort();
-}
-
-export function withdrawQueued(id: string): ChatQueuedDraft | null {
-  const entry = live.get(id);
-  if (!entry?.run) return null;
-  const taken = takeSteers(entry, entry.run);
-  for (const { inputId } of taken) removePendingInput(id, inputId);
-  return queuedDraft(taken.map(({ input }) => input));
 }
 
 const goalRoundMessage = (turnId: string) => ({
@@ -822,51 +813,6 @@ async function deliverPendingTaskNotices(id: string) {
       console.error('恢复后台任务通知失败', error);
     }
   }
-}
-
-function takeSteers(entry: Live, run: Run) {
-  return entry.session.clearQueue().steering.flatMap((prompt) => {
-    const index = run.steers.findIndex((steer) => steer.inputId === splitMeta(prompt).meta.inputId);
-    return index < 0 ? [] : run.steers.splice(index, 1);
-  });
-}
-
-function deliverPendingInput(id: string, message: AgentMessage) {
-  if (message.role !== 'user') return;
-  const { meta } = splitMeta(textOf(message.content));
-  if (meta.inputId) removePendingInput(id, meta.inputId);
-}
-
-function deliverPendingInputs(id: string, messages: readonly AgentMessage[]) {
-  if (!pendingInputIds(id).size) return;
-  for (const message of messages) deliverPendingInput(id, message);
-}
-
-export function takeRestoredInput(id: string): ChatQueuedDraft | null {
-  row(id);
-  const entry = live.get(id);
-  if (entry?.run || entry?.session.isCompacting) return null;
-  const pending = takePendingInputs(id);
-  return queuedDraft(pending.map(({ input }) => input));
-}
-
-function queuedDraft(inputs: ChatAskInput[]): ChatQueuedDraft | null {
-  if (!inputs.length) return null;
-  const { text, tokens } = joinChatInputs(inputs);
-  const view = (id: string) => {
-    try {
-      return [chatAttachmentView(id)];
-    } catch (error) {
-      console.error('无法恢复未送达消息的附件', error);
-      return [];
-    }
-  };
-  return {
-    text,
-    ...(tokens.length ? { tokens } : {}),
-    comments: inputs.flatMap(({ comments }) => comments),
-    attachments: inputs.flatMap(({ attachments }) => attachments.flatMap(view)),
-  };
 }
 
 export async function askSession(
@@ -1205,7 +1151,7 @@ async function runTurn(
     failure = error instanceof Error ? error.message : String(error);
     throw error;
   } finally {
-    deliverPendingInputs(id, entry.session.messages);
+    reconcilePendingInputs(id);
     settleTurn(
       id,
       turnId,
@@ -1344,23 +1290,4 @@ async function runTurn(
     }
   }
   return status;
-}
-
-async function steerRun(
-  id: string,
-  entry: Live,
-  run: Run,
-  input: ChatAskInput,
-  inputId: string = randomUUID(),
-) {
-  addPendingInput(id, { id: inputId, input });
-  try {
-    const { prompt, images } = composePrompt(input, row(id), run.id, inputId);
-    await entry.session.steer(prompt, images.length ? images : undefined);
-    run.steers.push({ prompt, input, inputId });
-  } catch (error) {
-    removePendingInput(id, inputId);
-    throw error;
-  }
-  return snapshot(id);
 }
