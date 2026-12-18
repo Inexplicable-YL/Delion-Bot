@@ -37,7 +37,6 @@ import {
   stopAllTasks,
   stopSessionTasks,
   disposeSessionTasks,
-  markTaskNotified,
   runningTasks,
   taskControls,
   type TaskNotice,
@@ -100,13 +99,17 @@ import { streamReply } from './stream';
 import { generateSessionTitles } from './title';
 import { removePendingInput } from './inputs';
 import { reconcilePendingInputs, steerRun, takeSteers, withdrawQueued } from './input-queue';
+import {
+  noticeMessage,
+  receiveTaskNotice,
+  undeliveredNotices,
+  unrecordedTaskNotices,
+} from './task-notices';
 import { repairDanglingToolResults } from './repair';
 import { beginTurn, interruptRunningTurns, settleTurn } from './turns';
 import {
   cleanupRecoveredRemoteTasks,
-  markTaskNoticeDelivered,
   listStoredTasks,
-  pendingTaskNotices,
   readStoredTask,
   recordTaskCompletion,
   recordTaskProcess,
@@ -334,7 +337,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
   entry.unsubscribe = session.subscribe((event) => onEvent(id, entry, event));
   live.set(id, entry);
   interruptRunningTurns(id);
-  await deliverPendingTaskNotices(id);
+  await deliverPendingTaskNotices(id, entry);
   signal.throwIfAborted();
   if (remote)
     void cleanupRecoveredRemoteTasks(id).catch((error: unknown) =>
@@ -516,14 +519,7 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
         }
       }
       if (event.message.role === 'custom' && event.message.customType === TASK_NOTICE) {
-        const details = event.message.details as TaskNoticeDetails;
-        markTaskNotified(id, details);
-        markTaskNoticeDelivered(id, details);
-        if (entry.run) entry.run.receivedTask = true;
-        if (entry.run)
-          entry.run.notices = entry.run.notices.filter(
-            (notice) => notice.details.noticeId !== details.noticeId,
-          );
+        receiveTaskNotice(id, entry, event.message.details as TaskNoticeDetails);
       }
       touch(id, entry);
       publish(id);
@@ -750,17 +746,6 @@ export function emptyReply(message: AgentMessage | undefined) {
   return emptyReplyDisposition(message) === 'retry';
 }
 
-const noticeMessage = (notice: TaskNotice) => ({
-  customType: TASK_NOTICE,
-  content: notice.text,
-  display: true,
-  details: notice.details,
-});
-
-function undeliveredNotices(run: Run): TaskNotice[] {
-  return run.notices.filter((notice) => !notice.collected);
-}
-
 function unfinishedTurn(entry: Live): string | undefined {
   const last = projectMessages(entry.session.messages).findLast(
     (message) => !message.extension && !message.compacted,
@@ -805,8 +790,8 @@ async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean):
   );
 }
 
-async function deliverPendingTaskNotices(id: string) {
-  for (const notice of pendingTaskNotices(id)) {
+async function deliverPendingTaskNotices(id: string, entry: Live) {
+  for (const notice of unrecordedTaskNotices(id, entry)) {
     try {
       await deliverTaskNotice(id, notice, false);
     } catch (error) {

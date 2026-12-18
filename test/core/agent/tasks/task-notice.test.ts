@@ -35,6 +35,7 @@ import {
   askSession,
   cancelRun,
   ensureLive,
+  invalidateSessions,
   shutdownSessions,
 } from '../../../../src/core/agent/session/run';
 import { withdrawQueued } from '../../../../src/core/agent/session/input-queue';
@@ -845,4 +846,54 @@ it('only acknowledges the persisted notice whose noticeId matches', async () => 
   markTaskNoticeDelivered(parent, details('new-notice'));
   expect(pendingTaskNotices(parent)).toEqual([]);
   expect(readStoredTask(parent, taskId)?.notified).toBe(true);
+});
+
+it('reconciles an unacknowledged completion on reopen and still delivers the next notice for that task', async () => {
+  const parent = (await newSession(null)).sessionId!;
+  server.enqueue(reply('ready'));
+  await askSession(parent, input('start'));
+  invalidateSessions();
+  const taskId = randomUUID();
+  const complete = (noticeId: string) =>
+    recordTaskCompletion(parent, {
+      id: taskId,
+      kind: 'bash',
+      label: 'check',
+      status: 'completed',
+      startedAt: 1,
+      finishedAt: 2,
+      exitCode: 0,
+      notified: false,
+      collected: false,
+      notice: {
+        text: 'finished',
+        details: {
+          taskId,
+          kind: 'bash',
+          label: 'check',
+          status: 'completed',
+          durationMs: 1,
+          noticeId,
+        },
+      },
+    });
+  const notifications = () =>
+    openSession(parent).messages.flatMap((message) =>
+      message.task ? [message.task.noticeId] : [],
+    );
+  const first = randomUUID();
+  const second = randomUUID();
+  complete(first);
+  await ensureLive(parent);
+  expect(notifications()).toEqual([first]);
+  invalidateSessions();
+  complete(first);
+  expect(pendingTaskNotices(parent)).toHaveLength(1);
+  await ensureLive(parent);
+  expect(notifications()).toEqual([first]);
+  expect(pendingTaskNotices(parent)).toEqual([]);
+  invalidateSessions();
+  complete(second);
+  await ensureLive(parent);
+  expect(notifications()).toEqual([first, second]);
 });
