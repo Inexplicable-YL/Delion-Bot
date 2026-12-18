@@ -376,7 +376,14 @@ it('pages operation failures and task outcomes independently and invalidates cha
 
 it('tracks a targeted task lookup through a program without collecting the report', () => {
   const run = result('p', 'run_code', false);
-  const task = { taskId: 'old-build', kind: 'bash', status: 'failed', exitCode: 4 };
+  const task = {
+    taskId: 'old-build',
+    kind: 'bash',
+    status: 'failed',
+    timedOut: true,
+    errorCode: 'BACKGROUND_RUNTIME_LIMIT',
+    exitCode: 4,
+  };
   const branch = [
     marker,
     {

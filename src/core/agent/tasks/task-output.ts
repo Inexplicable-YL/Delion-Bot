@@ -1,3 +1,4 @@
+import { taskResultFacts } from '../tools/execution-facts';
 import { existsSync } from 'node:fs';
 import { pendingTaskRead, recordTaskRead } from './program-reads';
 import type { SubagentProgressView } from './subagent-progress';
@@ -79,12 +80,7 @@ export function taskOutputResult(task: TaskOutput, format: 'json' | 'text' = 'te
   const outputUnavailable = task.kind === 'bash' && Boolean(log) && !output;
   const truncated = Boolean(task.outputTruncated || hasMore || outputUnavailable);
   const details = {
-    task: {
-      taskId: task.taskId,
-      kind: task.kind,
-      status: task.status,
-      ...(task.exitCode != null && { exitCode: task.exitCode }),
-    },
+    task: taskResultFacts(task),
     ...(truncated && { truncated }),
   };
   if (format === 'json') {

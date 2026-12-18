@@ -22,12 +22,14 @@ function executionSummary(name: string, facts: ExecutionFacts | undefined) {
       .join(' ');
   }
   if ((name === 'task' || name === 'task_output' || name === 'task_list') && facts?.task) {
-    const { taskId, status, kind, exitCode } = facts.task;
+    const { taskId, status, kind, exitCode, timedOut, errorCode } = facts.task;
     return [
       kind,
       JSON.stringify(excerpt(taskId, 96)),
       status,
       exitCode != null && 'exit=' + exitCode,
+      timedOut && 'timed out',
+      errorCode,
     ]
       .filter(Boolean)
       .join(' ');

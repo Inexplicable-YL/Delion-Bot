@@ -849,6 +849,9 @@ it('preserves execution timeouts and failure codes in task metadata and output a
   const invoke = async (name: string, args: object) => {
     const tool = taskControls(parent).find((tool) => tool.name === name)!;
     const result = await tool.execute('call', args, undefined, undefined, undefined as never);
+    expect(result.details).toMatchObject({
+      task: { taskId, status: 'failed', timedOut: true, errorCode: 'BACKGROUND_RUNTIME_LIMIT' },
+    });
     const block = result.content[0];
     if (block?.type !== 'text') throw new Error('Expected structured task output');
     return JSON.parse(block.text);

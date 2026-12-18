@@ -1,3 +1,4 @@
+import { taskResultFacts } from '../tools/execution-facts';
 import { pendingTaskRead } from './program-reads';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { StoredTask, TaskParent } from './tasks';
@@ -154,15 +155,7 @@ export function taskList(
             };
       const truncated =
         more || page.some((task) => task.output_truncated || 'previewTruncated' in task);
-      const task =
-        taskId && last
-          ? {
-              taskId,
-              kind: last.kind,
-              status: last.state,
-              ...(last.exitCode != null && { exitCode: last.exitCode }),
-            }
-          : undefined;
+      const task = taskId && last ? taskResultFacts({ ...last, status: last.state }) : undefined;
       return {
         content: [{ type: 'text', text: JSON.stringify(result) }],
         details:

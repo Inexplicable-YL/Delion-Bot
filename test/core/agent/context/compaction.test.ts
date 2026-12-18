@@ -373,7 +373,15 @@ it('retains direct and nested execution evidence without embedding output in a c
     details: {
       executionFacts: {
         check: { command: { exitCode: 17 } },
-        page: { task: { kind: 'bash', taskId: 'job', status: 'completed', exitCode: 0 } },
+        page: {
+          task: {
+            kind: 'bash',
+            taskId: 'job',
+            status: 'failed',
+            timedOut: true,
+            errorCode: 'BACKGROUND_RUNTIME_LIMIT',
+          },
+        },
       },
     },
     nestedCalls: {
@@ -389,7 +397,7 @@ it('retains direct and nested execution evidence without embedding output in a c
   expect(text).toContain(resultRef(program));
   expect(text).toContain('exit=124 timed out');
   expect(text).toContain('exit=17');
-  expect(text).toContain('"job" completed exit=0');
+  expect(text).toContain('"job" failed timed out BACKGROUND_RUNTIME_LIMIT');
   expect(text).not.toContain('private output');
 });
 

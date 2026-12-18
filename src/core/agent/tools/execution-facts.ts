@@ -12,8 +12,32 @@ const taskFacts = taskNoticeDetailsSchema
   .pick({ taskId: true, kind: true, exitCode: true })
   .extend({
     status: taskStatusSchema.or(z.literal('stopping')),
+    timedOut: z.literal(true).optional(),
+    errorCode: z
+      .string()
+      .regex(/^[A-Z][A-Z0-9_]{0,79}$/)
+      .optional()
+      .catch(undefined),
   });
 export type TaskFacts = z.infer<typeof taskFacts>;
+export function taskResultFacts(task: {
+  taskId: string;
+  kind: TaskFacts['kind'];
+  status: TaskFacts['status'];
+  exitCode?: number | null;
+  timedOut?: boolean;
+  errorCode?: string;
+}): TaskFacts {
+  return {
+    taskId: task.taskId,
+    kind: task.kind,
+    status: task.status,
+    ...(task.exitCode != null && { exitCode: task.exitCode }),
+    ...(task.timedOut && { timedOut: true }),
+    ...(task.errorCode && { errorCode: task.errorCode }),
+  };
+}
+
 export type CommandFacts = z.infer<typeof commandFacts>;
 
 const subagentFacts = taskFacts.pick({ taskId: true, status: true });
