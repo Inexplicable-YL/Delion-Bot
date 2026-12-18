@@ -77,28 +77,23 @@ export function SiteList({
   const settings = settingsId ? sites.data.find((site) => site.id === settingsId) : undefined;
   return (
     <>
-      <section aria-labelledby="site-list-heading" className="grid min-w-0 gap-3">
-        <h2 className="text-ui-title-3 text-ink" id="site-list-heading">
-          网站
-        </h2>
-        <ul
-          aria-label="已发布的网站"
-          className="min-w-0 overflow-hidden rounded-card bg-surface shadow-card in-data-wallpaper:wallpaper-panel"
-        >
-          {shown.map((site) => (
-            <SiteRow
-              active={site.id === activeSiteId}
-              editing={edit.isPending}
-              key={site.id}
-              now={now}
-              onEdit={() => edit.mutate(site)}
-              onSettings={() => setSettingsId(site.id)}
-              onUpdate={() => setUpdating(site)}
-              site={site}
-            />
-          ))}
-        </ul>
-      </section>
+      <ul
+        aria-label="已发布的网站"
+        className="min-w-0 overflow-hidden rounded-card bg-surface shadow-card in-data-wallpaper:wallpaper-panel"
+      >
+        {shown.map((site) => (
+          <SiteRow
+            active={site.id === activeSiteId}
+            editing={edit.isPending}
+            key={site.id}
+            now={now}
+            onEdit={() => edit.mutate(site)}
+            onSettings={() => setSettingsId(site.id)}
+            onUpdate={() => setUpdating(site)}
+            site={site}
+          />
+        ))}
+      </ul>
       {settings && (
         <SiteSettingsDialog
           onClose={() => setSettingsId(null)}
@@ -127,7 +122,7 @@ export function SiteList({
 }
 
 const hoverAction =
-  'inline-flex items-center gap-1 rounded-chip text-ink-3 opacity-0 transition-opacity duration-base hover:text-ink focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent-ink group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100';
+  'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-chip text-ink-2 opacity-0 transition-opacity duration-base hover:text-ink focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent-ink group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100';
 
 function HoverActions({ site }: { site: DeployedSite }) {
   const preview = previewOnly(site);
@@ -135,12 +130,12 @@ function HoverActions({ site }: { site: DeployedSite }) {
     <>
       {preview ? (
         <button className={hoverAction} onClick={() => void openPreview(site)} type="button">
-          用预览链接打开
+          <span className="sr-only @3xl:not-sr-only">用预览链接打开</span>
           <ArrowUpRightIcon className="size-3.5" />
         </button>
       ) : (
         <a className={hoverAction} href={siteAddress(site)} rel="noreferrer" target="_blank">
-          在浏览器中打开
+          <span className="sr-only @3xl:not-sr-only">在浏览器中打开</span>
           <ArrowUpRightIcon className="size-3.5" />
         </a>
       )}
@@ -151,7 +146,7 @@ function HoverActions({ site }: { site: DeployedSite }) {
         type="button"
       >
         <ClipboardDocumentIcon className="size-3.5" />
-        {preview ? '复制预览链接' : '复制网址'}
+        <span className="sr-only @3xl:not-sr-only">{preview ? '复制预览链接' : '复制网址'}</span>
       </button>
     </>
   );
@@ -189,8 +184,11 @@ function SiteRow({
   const address = siteAddress(site);
   const status = rowStatus(site);
   const waiting = offline
-    ? []
-    : site.pendingDomains.filter((entry) => entry.domain !== site.customDomain);
+    ? ''
+    : site.pendingDomains
+        .filter((entry) => entry.domain !== site.customDomain)
+        .map((entry) => `${entry.domain} · ${domainStateLabels[entry.state]}`)
+        .join('、');
   return (
     <li
       ref={active ? focusSite : undefined}
@@ -198,9 +196,7 @@ function SiteRow({
       className="group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-line px-3 py-3 transition-colors duration-base last:border-0 hover:bg-hover has-aria-expanded:bg-hover"
     >
       <div className="flex min-w-0 items-center gap-4">
-        <span className="relative w-40 shrink-0 self-stretch">
-          <SiteThumbnail className="absolute inset-0 size-full aspect-auto" site={site} />
-        </span>
+        <SiteThumbnail className="w-40" site={site} />
         <div className="grid min-w-0 gap-1">
           <div className="flex min-w-0 items-center gap-2">
             <h3 className="min-w-0 truncate text-ui-body text-ink">{siteTitle(site)}</h3>
@@ -215,19 +211,16 @@ function SiteRow({
               </StatusPill>
             )}
           </div>
-          <p className="min-w-0 truncate text-ui-subhead text-ink-2">{address}</p>
-          {waiting.length > 0 && (
-            <p className="flex min-w-0 flex-wrap gap-x-3 text-ui-callout text-ink-2">
-              {waiting.map((entry) => (
-                <span className="min-w-0 truncate" key={entry.domain}>
-                  {entry.domain} ·{' '}
-                  <span className="text-warning">{domainStateLabels[entry.state]}</span>
-                </span>
-              ))}
-            </p>
-          )}
-          <p className="flex min-w-0 flex-wrap items-center gap-x-3 text-ui-callout text-ink-2">
-            <span>
+          <p className="flex min-w-0 gap-3 text-ui-subhead text-ink-2">
+            <span className="truncate">{address}</span>
+            {waiting && (
+              <span className="max-w-1/2 shrink-0 truncate text-warning" title={waiting}>
+                {waiting}
+              </span>
+            )}
+          </p>
+          <p className="flex min-w-0 items-center gap-x-3 text-ui-callout text-ink-2">
+            <span className="truncate">
               {providerNames[site.provider]} ·{' '}
               <time
                 dateTime={deployed}
