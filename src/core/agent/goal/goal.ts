@@ -108,7 +108,7 @@ export function goalTools(id: string): ToolDefinition[] {
       name: 'get_goal',
       label: 'get_goal',
       description:
-        'Get the current session goal, status, round budget and blocker, or null if no goal exists. For an active goal, set includeActivity to review tool outcomes since its last start, edit or resume, and running goal tasks. Activity defaults to 200 recent messages. Set activityScope to span to count all operations and latest observed task outcomes since the last start, edit or resume. countsPartial means the message limit excluded earlier results in this span; partial also covers shortened lists or a resume boundary. In span summaries pass activity.nextIssues as issueCursor to page older recentIssues and observedTasks.recentIssues. Use activityRound to audit one round in the current active span, latest operations first by page. Pass history.next as activityCursor with the same round for earlier pages, then use previousRound to move back. Counts cover the entire selected round. Tasks show the last observed status per task in that round. Use task_output for the current status and report.',
+        'Get the current session goal, status, round budget and blocker, or null if no goal exists. For an active goal, set includeActivity to review tool outcomes since its last start, edit or resume, and running goal tasks. Activity defaults to 200 recent messages. Set activityScope to span to count all operations and latest observed task outcomes since the last start, edit or resume. countsPartial means the message limit excluded earlier results in this span; partial also covers shortened lists or a resume boundary. For a span review, pass each activity.nextIssues unchanged as issueCursor to read older failures. Only the last issue page returns activity.reviewRef for completion. Use activityRound to audit one round in the current active span, latest operations first by page. Pass history.next as activityCursor with the same round for earlier pages, then use previousRound to move back. Counts cover the entire selected round. Tasks show the last observed status per task in that round. Use task_output for the current status and report.',
       parameters: {
         type: 'object',
         properties: {
@@ -117,11 +117,11 @@ export function goalTools(id: string): ToolDefinition[] {
           issueCursor: {
             type: 'object',
             properties: {
-              reviewRef: { type: 'string', minLength: 1 },
+              marker: { type: 'string', minLength: 1 },
               before: { type: 'integer', minimum: 0 },
               tasksBefore: { type: 'integer', minimum: 0 },
             },
-            required: ['reviewRef', 'before', 'tasksBefore'],
+            required: ['marker', 'before', 'tasksBefore'],
           },
           activityRound: { type: 'integer', minimum: 1 },
           activityCursor: {
@@ -185,6 +185,7 @@ export function goalTools(id: string): ToolDefinition[] {
                 runningTasks: [...(entry.goalTasks ?? [])],
               }
             : undefined;
+        if (activity?.nextIssues) delete activity.reviewRef;
         return result(entry?.goal, entry?.goalBlocker, activity);
       },
     },
@@ -299,7 +300,7 @@ export function goalTools(id: string): ToolDefinition[] {
                 ' unfinished operations' +
                 (names.length ? ' (' + names.join(', ') + ')' : '') +
                 (taskIssues ? ' and ' + taskIssues + ' failed or stopped tasks' : '') +
-                '. Review get_goal with activityScope set to span. Resolve outstanding work first. For expected or superseded failures, pass the current activity.reviewRef as reviewRef and explain the verification evidence in reason.',
+                '. Review get_goal with activityScope set to span. Follow each activity.nextIssues as issueCursor until activity.reviewRef is available. Resolve outstanding work first. For expected or superseded failures, pass the current activity.reviewRef as reviewRef and explain the verification evidence in reason.',
             );
           }
         }

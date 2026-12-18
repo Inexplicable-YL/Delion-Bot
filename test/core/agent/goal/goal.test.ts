@@ -164,10 +164,10 @@ it('keeps the objective active until a failed check is accounted for', async ({
   ] as ReturnType<Live['session']['sessionManager']['getBranch']>);
   await expect(finish()).rejects.toThrow(/command/);
   const inspect = goalTools(id).find((tool) => tool.name === 'get_goal')!;
-  const review = async () => {
+  const review = async (issueCursor?: object) => {
     const report = await inspect.execute(
       'inspect',
-      { activityScope: 'span' },
+      { activityScope: 'span', issueCursor },
       undefined,
       undefined,
       undefined as never,
@@ -220,7 +220,27 @@ it('keeps the objective active until a failed check is accounted for', async ({
     'The invalid file was rejected with the expected exit code. A valid input succeeded.';
   await expect(finish(reason)).rejects.toThrow(/reviewRef/);
   await expect(finish(reason, initial.reviewRef)).rejects.toThrow(/reviewRef/);
-  const current = await review();
+  const failedTask = entry.session.sessionManager.getBranch();
+  vi.mocked(entry.session.sessionManager.getBranch).mockReturnValue([
+    ...failedTask,
+    ...Array.from({ length: 9 }, (_, i) => ({
+      type: 'message',
+      message: {
+        role: 'toolResult',
+        toolName: 'command',
+        toolCallId: 'check-' + i,
+        isError: true,
+        content: [],
+        timestamp: i + 3,
+      },
+    })),
+  ] as ReturnType<Live['session']['sessionManager']['getBranch']>);
+  const page = await review();
+  expect(page.reviewRef).toBeUndefined();
+  expect(page.nextIssues).toMatchObject({ before: 1, tasksBefore: 0 });
+  await expect(finish(reason, page.nextIssues.marker)).rejects.toThrow(/reviewRef/);
+  const current = await review(page.nextIssues);
+  expect(current.reviewRef).toEqual(expect.any(String));
   await expect(finish(undefined, current.reviewRef)).rejects.toThrow();
   await finish(reason, current.reviewRef);
   expect(entry.goal).toMatchObject({ status: 'complete', reason });

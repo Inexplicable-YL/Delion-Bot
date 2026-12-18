@@ -370,6 +370,7 @@ it('pages operation failures and task outcomes independently and invalidates cha
     new Set(pages.flatMap((page) => page.recentIssues?.map((item) => item.outputRef))).size,
   ).toBe(18);
   expect(last.nextIssues).toBeUndefined();
+  expect(() => goalEvidence(branch, goal, 'span', { ...first.nextIssues!, before: 1 })).toThrow();
   const changed = [...branch, result('added', 'command', true)] as SessionEntry[];
   expect(() => goalEvidence(changed, goal, 'span', first.nextIssues)).toThrow();
 });

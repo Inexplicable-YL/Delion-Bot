@@ -27,7 +27,14 @@ type Operation = {
   callOffset?: number;
 };
 
-export type GoalIssueCursor = { reviewRef: string; before: number; tasksBefore: number };
+export type GoalIssueCursor = { marker: string; before: number; tasksBefore: number };
+
+function issuePageMarker(reviewRef: string, before: number, tasksBefore: number) {
+  return createHash('sha256')
+    .update(JSON.stringify([reviewRef, before, tasksBefore]))
+    .digest('hex')
+    .slice(0, 20);
+}
 
 export function goalEvidence(
   branch: readonly SessionEntry[],
@@ -79,7 +86,8 @@ export function goalEvidence(
       : undefined;
   if (
     cursor &&
-    (cursor.reviewRef !== reviewRef ||
+    (!reviewRef ||
+      cursor.marker !== issuePageMarker(reviewRef, cursor.before, cursor.tasksBefore) ||
       cursor.before > issues.length ||
       cursor.tasksBefore > taskIssues.length)
   )
@@ -94,7 +102,13 @@ export function goalEvidence(
   return {
     ...(reviewRef && { reviewRef }),
     ...(reviewRef &&
-      moreIssues && { nextIssues: { reviewRef, before: first, tasksBefore: firstTask } }),
+      moreIssues && {
+        nextIssues: {
+          marker: issuePageMarker(reviewRef, first, firstTask),
+          before: first,
+          tasksBefore: firstTask,
+        },
+      }),
     scope,
     countsPartial,
     partial:
