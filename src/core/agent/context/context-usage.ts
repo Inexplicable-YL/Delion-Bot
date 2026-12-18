@@ -1,4 +1,3 @@
-import { getCurrentSystemMessage } from '@earendil-works/pi-ai';
 import { piLoaded, requirePiSync } from '../session/store';
 import type { AgentSession, SessionEntry } from '@earendil-works/pi-coding-agent';
 import { imageTokens } from './image-tokens';
@@ -68,7 +67,7 @@ export function messageTokens(
   return Math.max(0, base + Math.ceil(extra / 4) + visualAdjustment);
 }
 
-export function estimateRequestUsage(
+export async function estimateRequestUsage(
   messages: readonly AgentMessage[],
   model: { id: string; provider: string },
   estimate: (message: AgentMessage) => number,
@@ -119,6 +118,7 @@ export function estimateRequestUsage(
     else trailing += messageTokens(message, estimate);
   }
   if (systems.length) {
+    const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
     const current = getCurrentSystemMessage(systems.reverse());
     if (current) trailing += messageTokens(current, estimate);
   }

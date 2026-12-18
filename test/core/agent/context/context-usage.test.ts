@@ -27,19 +27,21 @@ const answer = {
   },
 } as AgentMessage;
 
-it('anchors the tail at a matching provider measurement and includes cached input once', () => {
+it('anchors the tail at a matching provider measurement and includes cached input once', async () => {
   const tail = { ...user, content: String.fromCodePoint(0x4e2d).repeat(40) };
-  const usage = estimateRequestUsage([user, answer, tail], model, estimate, []);
+  const usage = await estimateRequestUsage([user, answer, tail], model, estimate, []);
   expect(usage).toEqual({ tokens: 392, reported: 362, trailing: 30 });
-  expect(estimateRequestUsage([user, answer, tail], { ...model, id: 'two' }, estimate, [])).toEqual(
-    {
-      tokens: 50,
-      reported: 0,
-      trailing: 50,
-    },
-  );
+  expect(
+    await estimateRequestUsage([user, answer, tail], { ...model, id: 'two' }, estimate, []),
+  ).toEqual({
+    tokens: 50,
+    reported: 0,
+    trailing: 50,
+  });
   const summary = { role: 'compactionSummary', summary: 'history' } as AgentMessage;
-  expect(estimateRequestUsage([answer, summary, tail], model, estimate, []).reported).toBe(0);
+  expect((await estimateRequestUsage([answer, summary, tail], model, estimate, [])).reported).toBe(
+    0,
+  );
 });
 
 it('accounts for multibyte tool content without charging for encoded image bytes', () => {
@@ -54,13 +56,13 @@ it('accounts for multibyte tool content without charging for encoded image bytes
   expect(messageTokens(user, estimate)).toBe(10);
 });
 
-it('excludes retained replies until a measurement is recorded on the new branch segment', () => {
+it('excludes retained replies until a measurement is recorded on the new branch segment', async () => {
   const summary = { role: 'compactionSummary', summary: 'history' } as AgentMessage;
   const previous = { type: 'message', message: answer };
   const boundary = { type: 'compaction' };
   const branch = [previous, boundary];
   const projected = [summary, answer, user];
-  expect(estimateRequestUsage(projected, model, estimate, branch as never)).toEqual({
+  expect(await estimateRequestUsage(projected, model, estimate, branch as never)).toEqual({
     tokens: 30,
     reported: 0,
     trailing: 30,
@@ -68,17 +70,20 @@ it('excludes retained replies until a measurement is recorded on the new branch 
   const latest = { ...answer, timestamp: 3 };
   const updated = [...branch, { type: 'message', message: latest }];
   expect(
-    estimateRequestUsage([...projected, latest], model, estimate, updated as never).reported,
+    (await estimateRequestUsage([...projected, latest], model, estimate, updated as never))
+      .reported,
   ).toBe(362);
   expect(
-    estimateRequestUsage([...projected, latest], model, estimate, [
-      ...updated,
-      { type: 'context_edit' },
-    ] as never).reported,
+    (
+      await estimateRequestUsage([...projected, latest], model, estimate, [
+        ...updated,
+        { type: 'context_edit' },
+      ] as never)
+    ).reported,
   ).toBe(0);
 });
 
-it('prices screenshots by pixel dimensions independent of encoding and never re-prices reported history', () => {
+it('prices screenshots by pixel dimensions independent of encoding and never re-prices reported history', async () => {
   const png = Buffer.from('89504e470d0a1a0a0000000d494844520000078000000438', 'hex');
   const jpeg = Buffer.from('ffd8ffe000040001ffc20011080438078003012200021101031101', 'hex');
   const webp = Buffer.from('524946460000000057454250565038580a000000000000007f0700370400', 'hex');
@@ -93,9 +98,9 @@ it('prices screenshots by pixel dimensions independent of encoding and never re-
   expect(messageTokens(image(webp, 'webp'), estimateTokens)).toBe(cost);
   const icon = image(Buffer.from('47494638396110001000', 'hex'), 'gif');
   expect(messageTokens(icon, estimateTokens)).toBeLessThan(cost);
-  expect(estimateRequestUsage([screenshot, answer, icon], model, estimateTokens, []).tokens).toBe(
-    362 + messageTokens(icon, estimateTokens),
-  );
+  expect(
+    (await estimateRequestUsage([screenshot, answer, icon], model, estimateTokens, [])).tokens,
+  ).toBe(362 + messageTokens(icon, estimateTokens));
 });
 
 it('keeps the upstream image estimate when a bounded header cannot supply dimensions', () => {
@@ -119,7 +124,7 @@ it('keeps the upstream image estimate when a bounded header cannot supply dimens
   }
 });
 
-it('counts the active system message once after changing models', () => {
+it('counts the active system message once after changing models', async () => {
   const initial = {
     role: 'system' as const,
     content: '',
@@ -132,14 +137,14 @@ it('counts the active system message once after changing models', () => {
     sections: { role: 'updated system' },
     timestamp: 3,
   };
-  const projected = estimateRequestUsage(
+  const projected = await estimateRequestUsage(
     [initial, user, answer, updated],
     { ...model, id: 'new' },
     estimate,
     [],
   );
   expect(projected).toEqual({ tokens: 30, trailing: 30, reported: 0 });
-  const merged = estimateRequestUsage([initial, updated], model, estimateTokens, []);
+  const merged = await estimateRequestUsage([initial, updated], model, estimateTokens, []);
   expect(merged.tokens).toBe(
     estimateTokens({ ...updated, sections: { role: 'updated system', skills: 'persisted' } }),
   );

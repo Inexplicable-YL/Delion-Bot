@@ -753,7 +753,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     let contextBudget = 'Keep tool reads and output proportionate to the context window.';
     if (!permissions) {
       const history = session.sessionManager.getBranch();
-      const estimate = estimateRequestUsage(
+      const estimate = await estimateRequestUsage(
         context,
         session.model ?? model,
         pi.estimateTokens,
