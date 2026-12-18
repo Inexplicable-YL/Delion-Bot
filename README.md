@@ -1,17 +1,26 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/DelionBot_black_bg.png">
-    <img src="assets/DelionBot_white_bg.png" alt="Delion Bot logo" width="112">
-  </picture>
+  <img src="docs/assets/wordmark.svg" alt="Delion Bot" width="760">
 </p>
 
-# Delion Bot
-
-English · [简体中文](docs/i18n/README.zh-CN.md)
-
-Delion Bot is a local-first desktop workspace built on [Pi](https://github.com/earendil-works/pi). Open a project folder, ask the agent to trace a problem, and inspect the files beside the conversation. Review each change, save the findings as a note, or schedule another check for next week.
-
-[Downloads](https://github.com/Inexplicable-YL/delion-bot/releases) · [Get started](#get-started) · [Capabilities](#capabilities) · [Chat commands](#chat-commands) · [Data and permissions](#data-and-permissions) · [Build from source](#build-from-source)
+<h1 align="center">Delion Bot</h1>
+<p align="center">
+  A local-first desktop agent for editing files, reviewing code, and scheduling tasks alongside your chats.
+</p>
+<p align="center">
+  <a href="https://github.com/Inexplicable-YL/delion-bot/releases"><img src="docs/assets/download.svg" alt="Download Delion Bot for Windows or macOS"></a>
+  <a href="https://github.com/earendil-works/pi"><img src="docs/assets/pi.svg" alt="Powered by Pi"></a>
+  <a href="LICENSE"><img src="docs/assets/license.svg" alt="GPL-3.0-or-later"></a>
+</p>
+<p align="center">
+  <strong>English</strong> · <a href="docs/i18n/README.zh-CN.md">简体中文</a>
+</p>
+<p align="center">
+  <a href="#get-started">Get started</a> ·
+  <a href="#capabilities">Capabilities</a> ·
+  <a href="#chat-commands">Chat commands</a> ·
+  <a href="#data-and-permissions">Data and permissions</a> ·
+  <a href="#build-from-source">Build from source</a>
+</p>
 
 ![Atlas Docs file tree, a conversation identifying a missing install step, and the original README side by side](docs/screenshots/workspace.png)
 

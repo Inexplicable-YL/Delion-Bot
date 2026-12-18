@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="112" viewBox="0 0 760 112" role="img" aria-label="Delion Bot">
+  <title>Delion Bot</title>
+  <defs>
+    <linearGradient id="blue" x2="0" y2="1">
+      <stop stop-color="#399AFF"/>
+      <stop offset="1" stop-color="#1263DB"/>
+    </linearGradient>
+    <path id="o" fill-rule="evenodd" d="M1 0H4V1H5V6H4V7H1V6H0V1H1ZM1 1V6H4V1Z"/>
+  </defs>
+  <g transform="translate(9 7) scale(14)" fill="url(#blue)" fill-rule="evenodd">
+    <path d="M0 0H4V1H5V6H4V7H0ZM1 1V6H4V1Z"/>
+    <path transform="translate(6)" d="M0 0H5V1H1V3H4V4H1V6H5V7H0Z"/>
+    <path transform="translate(12)" d="M0 0H1V6H5V7H0Z"/>
+    <path transform="translate(18)" d="M0 0H3V1H2V6H3V7H0V6H1V1H0Z"/>
+    <use href="#o" x="22"/>
+    <path transform="translate(28)" d="M0 0H1V1H2V2H3V3H4V0H5V7H4V5H3V4H2V3H1V7H0Z"/>
+    <path transform="translate(36)" d="M0 0H4V1H5V3H4V4H5V6H4V7H0ZM1 1V3H4V1ZM1 4V6H4V4Z"/>
+    <use href="#o" x="42"/>
+    <path transform="translate(48)" d="M0 0H5V1H3V7H2V1H0Z"/>
+  </g>
+</svg>

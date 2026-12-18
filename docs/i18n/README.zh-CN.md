@@ -1,17 +1,26 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../assets/DelionBot_black_bg.png">
-    <img src="../../assets/DelionBot_white_bg.png" alt="Delion Bot 图标" width="112">
-  </picture>
+  <img src="../assets/wordmark.svg" alt="Delion Bot" width="760">
 </p>
 
-# Delion Bot
-
-[English](../../README.md) · 简体中文
-
-Delion Bot 是基于 [Pi](https://github.com/earendil-works/pi) 的本地优先桌面工作台。打开项目文件夹，在对话旁边查看源文件，让 Agent 找出问题、修改文件并运行测试。你可以逐行核对改动，把结论保存为笔记，或安排下周再检查一次。
-
-[下载安装](#快速开始) · [功能导航](#核心能力) · [命令速查](#对话命令速查) · [数据与权限](#数据与权限) · [从源码运行](#从源码运行)
+<h1 align="center">Delion Bot</h1>
+<p align="center">
+  本地优先的桌面 Agent 工作台，在一个窗口里对话、编辑文件、审查代码和安排定时任务。
+</p>
+<p align="center">
+  <a href="https://github.com/Inexplicable-YL/delion-bot/releases"><img src="../assets/download.svg" alt="下载 Delion Bot：Windows / macOS"></a>
+  <a href="https://github.com/earendil-works/pi"><img src="../assets/pi.svg" alt="基于 Pi 构建"></a>
+  <a href="../../LICENSE"><img src="../assets/license.svg" alt="GPL-3.0-or-later"></a>
+</p>
+<p align="center">
+  <a href="../../README.md">English</a> · <strong>简体中文</strong>
+</p>
+<p align="center">
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#核心能力">核心能力</a> ·
+  <a href="#对话命令速查">命令速查</a> ·
+  <a href="#数据与权限">数据与权限</a> ·
+  <a href="#从源码运行">从源码运行</a>
+</p>
 
 ![Atlas Docs 示例项目：左侧是文件树，中间的对话指出缺少依赖安装步骤，右侧是 README 原文](../screenshots/workspace.png)
 
