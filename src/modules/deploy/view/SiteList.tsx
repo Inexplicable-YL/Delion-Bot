@@ -28,6 +28,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../../../ui/DropdownMenu';
+import { EmptyState } from '../../../ui/EmptyState';
 import { formatBytes } from '../../../ui/format-bytes';
 import { StatusPill } from '../../../ui/StatusPill';
 import { showToast } from '../../../ui/Toast';
@@ -49,11 +50,15 @@ import { SiteSettingsDialog } from './SiteSettingsDialog';
 import { SiteThumbnail } from './SiteThumbnail';
 
 export function SiteList({
+  filter,
+  layout,
   empty,
   activeSiteId,
   onOpenSettings,
   navigate,
 }: {
+  filter: 'all' | 'published' | 'unpublished';
+  layout: 'list' | 'grid';
   empty: ReactNode;
   activeSiteId?: string;
   onOpenSettings?: () => void;
@@ -73,27 +78,41 @@ export function SiteList({
   if (sites.error) return <ErrorText>{errorMessage(sites.error)}</ErrorText>;
   if (!sites.data) return null;
   if (!sites.data.length) return empty;
-  const shown = sites.data.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const grid = layout === 'grid';
+  const shown = sites.data
+    .filter(
+      (site) => filter === 'all' || Boolean(site.unpublishedAt) === (filter === 'unpublished'),
+    )
+    .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const settings = settingsId ? sites.data.find((site) => site.id === settingsId) : undefined;
   return (
     <>
-      <ul
-        aria-label="已发布的网站"
-        className="min-w-0 overflow-hidden rounded-card bg-surface shadow-card in-data-wallpaper:wallpaper-panel"
-      >
-        {shown.map((site) => (
-          <SiteRow
-            active={site.id === activeSiteId}
-            editing={edit.isPending}
-            key={site.id}
-            now={now}
-            onEdit={() => edit.mutate(site)}
-            onSettings={() => setSettingsId(site.id)}
-            onUpdate={() => setUpdating(site)}
-            site={site}
-          />
-        ))}
-      </ul>
+      {shown.length ? (
+        <ul
+          aria-label="网站列表"
+          className={
+            grid
+              ? 'grid min-w-0 gap-app-gap @md:grid-cols-2 @3xl:grid-cols-3'
+              : 'min-w-0 overflow-hidden rounded-card bg-surface shadow-card in-data-wallpaper:wallpaper-panel'
+          }
+        >
+          {shown.map((site) => (
+            <SiteRow
+              active={site.id === activeSiteId}
+              grid={grid}
+              editing={edit.isPending}
+              key={site.id}
+              now={now}
+              onEdit={() => edit.mutate(site)}
+              onSettings={() => setSettingsId(site.id)}
+              onUpdate={() => setUpdating(site)}
+              site={site}
+            />
+          ))}
+        </ul>
+      ) : (
+        <EmptyState title={filter === 'published' ? '没有已发布的网站' : '没有已撤销发布的网站'} />
+      )}
       {settings && (
         <SiteSettingsDialog
           onClose={() => setSettingsId(null)}
@@ -163,6 +182,7 @@ function focusSite(node: HTMLLIElement | null) {
 
 function SiteRow({
   active,
+  grid,
   site,
   now,
   editing,
@@ -173,6 +193,7 @@ function SiteRow({
   site: DeployedSite;
   now: number;
   active: boolean;
+  grid: boolean;
   editing: boolean;
   onEdit: () => void;
   onUpdate: () => void;
@@ -193,12 +214,27 @@ function SiteRow({
     <li
       ref={active ? focusSite : undefined}
       tabIndex={active ? -1 : undefined}
-      className="group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-line px-3 py-3 transition-colors duration-base last:border-0 hover:bg-hover has-aria-expanded:bg-hover"
+      className={
+        grid
+          ? 'group grid min-w-0 content-start gap-1'
+          : 'group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-line px-3 py-3 transition-colors duration-base last:border-0 hover:bg-hover has-aria-expanded:bg-hover'
+      }
     >
-      <div className="flex min-w-0 items-center gap-4">
-        <SiteThumbnail className="w-40" site={site} />
-        <div className="grid min-w-0 gap-1">
-          <div className="flex min-w-0 items-center gap-2">
+      <div className={grid ? '@container grid min-w-0 gap-2' : 'flex min-w-0 items-center gap-4'}>
+        <SiteThumbnail
+          className={
+            grid
+              ? 'w-full rounded-card transition-opacity duration-base group-hover:opacity-90 in-data-wallpaper:wallpaper-panel'
+              : 'w-40'
+          }
+          site={site}
+        />
+        <div className={grid ? 'grid min-w-0 px-1' : 'grid min-w-0 gap-1'}>
+          <div
+            className={
+              grid ? 'flex min-w-0 flex-wrap items-center gap-1' : 'flex min-w-0 items-center gap-2'
+            }
+          >
             <h3 className="min-w-0 truncate text-ui-body text-ink">{siteTitle(site)}</h3>
             {status && (
               <StatusPill className="shrink-0" size="sm" tone={status.tone}>
@@ -233,7 +269,11 @@ function SiteRow({
           </p>
         </div>
       </div>
-      <div className="flex items-center justify-end gap-1">
+      <div
+        className={
+          grid ? 'flex items-center justify-between' : 'flex items-center justify-end gap-1'
+        }
+      >
         <Button
           className="rounded-control text-ink"
           disabled={offline}

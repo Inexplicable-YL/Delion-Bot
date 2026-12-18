@@ -1,17 +1,26 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { GlobeAltIcon, PlusIcon } from '@heroicons/react/24/outline';
+import {
+  GlobeAltIcon,
+  ListBulletIcon,
+  PlusIcon,
+  Squares2X2Icon,
+} from '@heroicons/react/24/outline';
 import type { Navigate, NavTargets } from '../../../app/module';
 import { CHAT_TOKEN_CHARACTER } from '../../../core/protocol/chat-input';
 import { errorMessage } from '../../../core/protocol/contract';
 import { Button } from '../../../ui/Button';
 import { EmptyState } from '../../../ui/EmptyState';
 import { cn } from '../../../ui/cn';
+import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { showToast } from '../../../ui/Toast';
 import { SiteExamples, newSitePrompt } from './SiteExamples';
 import { SiteList } from './SiteList';
 import { useCredentialStatus, useSites } from './client';
 import { startChat as openChat } from './site-chat';
+
+const filters = ['all', 'published', 'unpublished'] as const;
+const layouts = ['list', 'grid'] as const;
 
 export function SitesPage({
   navigate,
@@ -21,6 +30,8 @@ export function SitesPage({
   target: NavTargets['sites'];
 }) {
   const [scrolled, setScrolled] = useState(false);
+  const [filter, setFilter] = useState<(typeof filters)[number]>('all');
+  const [layout, setLayout] = useState<(typeof layouts)[number]>('list');
   const status = useCredentialStatus();
   const sites = useSites();
   const configured = status.data ? Object.values(status.data.configured).some(Boolean) : true;
@@ -74,6 +85,26 @@ export function SitesPage({
               </Button>
             </div>
           </header>
+          {hasSites && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <SegmentedControl
+                aria-label="网站状态"
+                labels={{ all: '全部', published: '已发布', unpublished: '已撤销发布' }}
+                onChange={setFilter}
+                options={filters}
+                value={filter}
+              />
+              <SegmentedControl
+                aria-label="网站布局"
+                compact
+                icons={{ list: ListBulletIcon, grid: Squares2X2Icon }}
+                labels={{ list: '列表', grid: '网格' }}
+                onChange={setLayout}
+                options={layouts}
+                value={layout}
+              />
+            </div>
+          )}
         </div>
         {!configured && (
           <p className="text-ui-callout text-ink-2">
@@ -91,6 +122,8 @@ export function SitesPage({
               title="还没有发布过网站"
             />
           }
+          filter={filter}
+          layout={layout}
           navigate={navigate}
           onOpenSettings={openSettings}
         />
