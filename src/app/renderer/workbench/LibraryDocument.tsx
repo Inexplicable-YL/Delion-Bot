@@ -6,6 +6,7 @@ import {
   onAgentEvent,
   type ChatTabSource,
 } from '../../../modules/chat/view';
+import { SiteCard, useSiteLinks } from '../../../modules/deploy/view';
 import {
   DocumentHostProvider,
   DocumentTab,
@@ -51,6 +52,8 @@ export function LibraryDocument({ path, sessionId, onOpen, onClose, title }: Lib
     document: { key: path, title: path.split(/[\\/]/).pop() ?? path, sessionId },
     referenceSource,
     LibraryPicker: LibraryPickerDialog,
+    SiteCard,
+    siteLinks: useSiteLinks(),
     navigate: (target) => useNavigationStore.getState().navigate(target),
     onCreateProject: () => useNavigationStore.getState().newProject(),
     workbench,

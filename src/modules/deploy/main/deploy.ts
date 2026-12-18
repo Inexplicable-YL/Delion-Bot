@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { z } from 'zod';
 import type {
   SiteDeployContext,
@@ -231,6 +232,7 @@ export async function runDeploy(
       files: prepared.files,
       spa: prepared.spa,
       projectRef: existing?.projectRef ?? null,
+      domainOrder: existing?.lastState.customDomains,
     },
     { signal, progress: context.progress, pollMs: context.pollMs },
   );
@@ -263,10 +265,12 @@ export async function runDeploy(
       deployedAt: new Date().toISOString(),
       access,
       ...(result.deploymentUrl && { deploymentUrl: result.deploymentUrl }),
+      ...(result.aliases && { aliases: result.aliases }),
+      ...(result.customDomains && { customDomains: result.customDomains }),
     },
   });
   context.progress('已发布');
-  const needsPreview = access.kind === 'preview';
+  const needsPreview = access.kind === 'preview' && !site.customDomain;
   return {
     site,
     previewUrl: needsPreview ? result.previewUrl : undefined,
@@ -286,6 +290,7 @@ export const siteDeployer: SiteDeployer = {
       return { outcome: failureOutcome(toolFailure(error), null, 'prepare') };
     }
     const plan: SiteDeployPlan = {
+      entry: join(prepared.bundle.root, 'index.html'),
       fields: confirmationFields(prepared),
       findings: prepared.findings,
       async run(runContext) {

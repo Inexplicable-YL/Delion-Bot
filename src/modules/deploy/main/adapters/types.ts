@@ -12,6 +12,7 @@ export interface DeployRequest {
   files: SiteFile[];
   spa: boolean;
   projectRef: string | null;
+  domainOrder?: string[];
 }
 
 export interface DeployResult {
@@ -23,6 +24,8 @@ export interface DeployResult {
   previewUrl?: string;
   previewExpiresAt?: string;
   deploymentUrl?: string;
+  aliases?: string[];
+  customDomains?: string[];
   access?: AccessHint;
 }
 

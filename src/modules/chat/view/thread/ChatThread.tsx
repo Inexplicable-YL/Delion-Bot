@@ -63,6 +63,7 @@ import { chatMediaUrl } from '../reply/reply-images';
 import { chatClient } from '../client';
 import { fileLinkKey, matchReferenceTokens, sourceReferences } from '../composer/reference-tokens';
 import { useWorkspaceStore } from '../../../workspace/view';
+import { siteCardPlacements } from './site-cards';
 
 function MessageImage({ id, name }: { id: string; name: string }) {
   const { data: url } = useQuery({
@@ -508,6 +509,7 @@ function AssistantMessage({
   fileMenu: { sessionId: string; remote: boolean } | undefined;
 }) {
   const expandChanges = useChatDisplay((state) => lastReply && state.changesCard === 'detailed');
+  const { SiteCard, siteLinks } = useChatTabSource();
   if (message.localCommand) {
     return (
       <AssistantMessageFrame>
@@ -548,6 +550,42 @@ function AssistantMessage({
     !showChanges;
   if (moved && !reason && !message.stopped && !showChanges) return null;
 
+  const renderText = (text: string, streaming: boolean, last: boolean) => {
+    const markdown = (source: string, offset: number) => (
+      <ChatMarkdown
+        key={offset}
+        mode={streaming ? 'streaming' : 'static'}
+        isAnimating={streaming && !activeTool}
+        animated={false}
+        references={onOpenFile && { onOpen: onOpenFile, fileMenu }}
+        replyImages
+      >
+        {source}
+      </ChatMarkdown>
+    );
+    if (!last || !SiteCard) return markdown(text, 0);
+    const cards = siteCardPlacements(text, toolResults ?? [], streaming, siteLinks);
+    if (!cards.length) return text ? markdown(text, 0) : null;
+    const nodes = [];
+    let start = 0;
+    for (const { siteId, entry, from, to, duplicate } of cards) {
+      if (from > start) nodes.push(markdown(text.slice(start, from), start));
+      if (!duplicate)
+        nodes.push(
+          <SiteCard
+            key={siteId}
+            siteId={siteId}
+            onPreview={onOpenFile && (() => onOpenFile(entry))}
+          >
+            {to > from && markdown(text.slice(from, to), from)}
+          </SiteCard>,
+        );
+      start = to;
+    }
+    if (start < text.length) nodes.push(markdown(text.slice(start), start));
+    return nodes;
+  };
+
   return (
     <AssistantMessageFrame
       className={endsWithTrace || followedByTaskNotice ? 'mb-0' : undefined}
@@ -562,18 +600,11 @@ function AssistantMessage({
             parts={parts}
             startedAt={message.startedAt}
             durationMs={foldedTrace?.durationMs ?? replyDuration(message)}
-            renderText={(text, streaming) => (
-              <ChatMarkdown
-                mode={streaming ? 'streaming' : 'static'}
-                isAnimating={streaming && !activeTool}
-                animated={false}
-                references={onOpenFile && { onOpen: onOpenFile, fileMenu }}
-                replyImages
-              >
-                {text}
-              </ChatMarkdown>
-            )}
+            renderText={renderText}
           />
+          {SiteCard && !live && lastPart?.type !== 'text' && toolResults?.length
+            ? renderText('', false, true)
+            : null}
           {complete && (content || Boolean(toolResults?.length)) && (
             <MessageActions className="mt-1 opacity-100">
               {toolResults?.length ? <ReplySources steps={toolResults} /> : null}

@@ -36,7 +36,7 @@ import { formatBytes } from '../../../ui/format-bytes';
 import { StatusPill } from '../../../ui/StatusPill';
 import { showToast } from '../../../ui/Toast';
 import { useNow } from '../../../ui/use-now';
-import { domainStateLabels, providerNames, siteTitle, type DeployedSite } from '../contract';
+import { providerNames, siteTitle, type DeployedSite } from '../contract';
 import { deployClient, sitesKey, useCredentialStatus, useDomainStatus, useSites } from './client';
 import { DomainDialog } from './DomainDialog';
 import type { SiteLayout } from './preferences';
@@ -209,12 +209,6 @@ function SiteRow({
   const actionClass = grid
     ? 'gap-1 px-1 text-ui-body hover:bg-transparent aria-expanded:bg-transparent'
     : 'rounded-control text-ink';
-  const waiting = offline
-    ? ''
-    : site.pendingDomains
-        .filter((entry) => entry.domain !== site.customDomain)
-        .map((entry) => `${entry.domain} · ${domainStateLabels[entry.state]}`)
-        .join('、');
   return (
     <li
       ref={active ? focusSite : undefined}
@@ -253,11 +247,6 @@ function SiteRow({
             <span className="truncate" title={offline ? undefined : address}>
               {address}
             </span>
-            {waiting && (
-              <span className="max-w-1/2 shrink-0 truncate text-warning" title={waiting}>
-                {waiting}
-              </span>
-            )}
             {grid && open}
           </p>
           {!grid && (

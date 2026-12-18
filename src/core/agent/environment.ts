@@ -488,7 +488,21 @@ function siteDeployTools(
             });
           cancellation.throwIfAborted();
         }
-        return result(await plan.run(context));
+        const outcome = await plan.run(context);
+        if (!outcome.ok) return result(outcome);
+        return {
+          ...result(outcome),
+          details: {
+            siteDeployments: [
+              {
+                siteId: outcome.siteId,
+                mode: outcome.mode,
+                entry: plan.entry,
+                urls: [outcome.url, outcome.customDomain, outcome.previewUrl].filter(Boolean),
+              },
+            ],
+          },
+        };
       },
     },
   ];

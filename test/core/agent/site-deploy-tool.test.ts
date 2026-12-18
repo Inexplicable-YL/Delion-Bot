@@ -35,7 +35,13 @@ import {
 const root = tempRoot('delion-site-deploy-tool-');
 const db = new Database(':memory:');
 const approve = vi.fn(async (): Promise<Approval> => ({ approved: true }));
-const run = vi.fn<SiteDeployPlan['run']>(async () => ({ ok: true, siteId: 'site-1' }) as never);
+const siteId = '2ffc9c88-01cf-41bb-a7bc-e500029cd8c0';
+const run = vi.fn<SiteDeployPlan['run']>(async () => ({
+  ok: true,
+  siteId,
+  mode: 'created',
+  url: 'https://demo.example',
+}));
 const findings = vi.fn((): SiteDeployPlan['findings'] => []);
 installCoreSchema(db);
 db.exec(`
@@ -75,7 +81,12 @@ beforeAll(() => {
   registerSiteDeployer({
     async prepare() {
       return {
-        plan: { fields: [{ label: '平台', value: 'Netlify' }], findings: findings(), run },
+        plan: {
+          entry: '/tmp/site/index.html',
+          fields: [{ label: '平台', value: 'Netlify' }],
+          findings: findings(),
+          run,
+        },
       };
     },
   });
@@ -115,7 +126,19 @@ describe('site_deploy', () => {
     'asks before publishing in %s mode and stops when declined',
     async (mode) => {
       const { call } = await tools(mode);
-      await call({ path: '/tmp/site', projectName: 'my-site' });
+      const published = await call({ path: '/tmp/site', projectName: 'my-site' });
+      expect(published).toMatchObject({
+        details: {
+          siteDeployments: [
+            {
+              siteId,
+              entry: '/tmp/site/index.html',
+              mode: 'created',
+              urls: ['https://demo.example'],
+            },
+          ],
+        },
+      });
       expect(approve).toHaveBeenCalledWith(
         expect.objectContaining({
           kind: 'tool',
@@ -128,6 +151,7 @@ describe('site_deploy', () => {
       approve.mockResolvedValueOnce({ approved: false, reason: 'rejected' });
       const declined = await call({ path: '/tmp/site', projectName: 'my-site' });
       expect(declined.isError).toBe(true);
+      expect(declined).not.toHaveProperty('details.siteDeployments');
       expect(declined.content[0]!.text).toContain('declined it on the confirmation card');
       expect(run).toHaveBeenCalledOnce();
     },

@@ -98,6 +98,7 @@ describe('deploy', () => {
       name: 'my-site',
       url: 'https://my-site-abc.edgeone.cool',
       customDomain: null,
+      customDomains: ['pending.example.test'],
       deployId: 'dep-1',
       previewUrl: 'https://my-site-abc.edgeone.cool?eo_token=tok%2B%2F%3D&eo_time=1765890000',
       previewExpiresAt: expect.any(String),
@@ -225,6 +226,8 @@ describe('deploy', () => {
       name: 'site',
       url: 'https://www.example.test',
       customDomain: 'www.example.test',
+      customDomains: ['www.example.test'],
+      aliases: ['site-x.edgeone.run'],
       deployId: 'dep-4',
       access: { kind: 'public', checked: false, note: '通过已绑定的自定义域名访问。' },
     });

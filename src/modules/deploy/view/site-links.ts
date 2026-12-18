@@ -17,14 +17,6 @@ export const dateFormat = new Intl.DateTimeFormat('zh-CN', {
   minute: '2-digit',
 });
 
-export function hostOf(url: string) {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-}
-
 function domainUrl(domain: string) {
   return /^https?:\/\//.test(domain) ? domain : `https://${domain}`;
 }

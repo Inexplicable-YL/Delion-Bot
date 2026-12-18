@@ -120,6 +120,7 @@ describe('a new site', () => {
     expect(notices(prepared)).toHaveLength(2);
     expect(JSON.stringify(prepared.fields)).not.toContain(fakeToken);
     expect(prepared.findings).toEqual([{ path: 'app.js', rule: 'github-pat' }]);
+    expect(prepared.entry).toBe(join(workspace, 'dist', 'index.html'));
     expect(listSites()).toEqual([]);
 
     const result = await prepared.run(context);

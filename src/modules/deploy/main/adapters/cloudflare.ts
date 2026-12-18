@@ -4,6 +4,7 @@ import type { Credential } from '../credentials';
 import { DeployError, localFailure } from '../errors';
 import { json, send, type Endpoint, type ErrorReader } from '../http';
 import { fileContent, mimeType, type SiteFile } from '../site-files';
+import { inBindingOrder } from '../domains/order';
 import type { Adapter } from './types';
 
 type Cloudflare = Credential<'cloudflare'>;
@@ -232,11 +233,16 @@ export const cloudflare: Adapter<Cloudflare> = {
       {},
       signal,
     ).catch(() => []);
+    const customDomains = inBindingOrder(
+      domains.filter((domain) => domain.enabled !== false).map((domain) => domain.hostname),
+      request.domainOrder,
+    );
     return {
       projectRef: name,
       name,
       url: `https://${name}.${host}.workers.dev`,
-      customDomain: domains.find((domain) => domain.enabled !== false)?.hostname ?? null,
+      customDomain: customDomains.at(-1) ?? null,
+      customDomains,
       deployId: deployed?.deployment_id ?? deployed?.id ?? null,
     };
   },

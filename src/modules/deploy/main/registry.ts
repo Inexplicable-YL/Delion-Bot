@@ -189,9 +189,20 @@ export function recordDeployment(deployment: Deployment): DeployedSite {
   return getSite(id);
 }
 
-export function setCustomDomain(id: string, domain: string | null): void {
-  if (findSite(id)?.customDomain === domain) return;
-  database().prepare('UPDATE deployed_sites SET custom_domain=? WHERE id=?').run(domain, id);
+export function setCustomDomain(id: string, domain: string | null, domains?: string[]): void {
+  const site = findSite(id);
+  if (!site) return;
+  const saved = site.lastState.customDomains ?? [];
+  const customDomains =
+    domains ??
+    (domain
+      ? [...new Set([...saved, ...(site.customDomain ? [site.customDomain] : []), domain])]
+      : saved.filter((name) => name !== site.customDomain));
+  if (site.customDomain === domain && JSON.stringify(saved) === JSON.stringify(customDomains))
+    return;
+  database()
+    .prepare('UPDATE deployed_sites SET custom_domain=?, last_state=? WHERE id=?')
+    .run(domain, JSON.stringify({ ...site.lastState, customDomains }), id);
   emit(deployContract, 'sites', undefined);
 }
 

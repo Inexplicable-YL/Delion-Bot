@@ -40,11 +40,13 @@ Show the user the matching entries from `site_list` and ask them to choose: crea
 
 Call `site_deploy` with `path`, `projectName`, and `provider` when the user picked a platform. EdgeOne has two separate entries with their own tokens: `edgeone` is the international site (edgeone.ai) and `edgeone-china` is the China site (cloud.tencent.com). The app shows the user a confirmation with the file count, total size, platform and whether an existing site is overwritten.
 
-Report the `url` (the address visitors should use) and, when present, `customDomain`. Then tell the user `access.note` in plain words. Never say the site is public unless `access.kind` is `public`.
+Show one address per website. Use `customDomain` (the newest working custom domain), otherwise `previewUrl` for preview access, otherwise `url`. A card counts as the address. Explain `access.note` in plain words. Never say the site is public unless `access.kind` is `public`.
+
+Include a website card in the final reply for every successful creation. For a successful update, decide whether the user would benefit from seeing the card again. Place a Markdown link like `[Portfolio](https://portfolio.example.com)` in its own paragraph. You can also show a card for any registered website in later replies, using its default, custom or preview address. Prefer a working visitor address. Keep ordinary links inline.
 
 - `public`: an anonymous visit opened it, or the platform settings leave it open.
 - `restricted`: visitors get a login page or 401. The note names the platform setting to change; the user changes it on the platform themselves.
-- `preview` (EdgeOne, either site, when the project's zone includes mainland China): `url` only opens through `previewUrl`, which stops working at `previewExpiresAt` (about 3 hours). Give the user `previewUrl` and when it expires, and say the 网站 page has 打开预览链接 and 复制预览链接 for a fresh one. Lasting public access needs a custom domain with ICP filing (备案) bound in EdgeOne.
+- `preview` (EdgeOne, either site, when the project's zone includes mainland China): if there is no working custom domain, use `previewUrl` and mention `previewExpiresAt` (about 3 hours). The 网站 page can generate a fresh link. Lasting public access needs a custom domain with ICP filing (备案) bound in EdgeOne.
 - `regional`: networks outside mainland China can open it; mainland networks get 401.
 - `unchecked`: this computer could not open it, so nobody knows yet.
 

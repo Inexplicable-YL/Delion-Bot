@@ -63,6 +63,7 @@ describe('deploy', () => {
       name: 'my-site',
       url: 'https://my-site.demo.workers.dev',
       customDomain: 'www.example.test',
+      customDomains: ['www.example.test'],
       deployId: 'dep-1',
     });
     expect(platform.pending()).toEqual([]);

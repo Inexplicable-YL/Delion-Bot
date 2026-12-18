@@ -5,6 +5,7 @@ import type { Credential } from '../credentials';
 import { DeployError, localFailure } from '../errors';
 import { json, send, wait, type Endpoint, type ErrorReader } from '../http';
 import { fileContent, type SiteFile } from '../site-files';
+import { inBindingOrder } from '../domains/order';
 import { pool, type Adapter } from './types';
 
 type Netlify = Credential<'netlify'>;
@@ -37,10 +38,12 @@ interface Site {
   ssl_url?: string;
   url?: string;
   custom_domain?: string | null;
+  domain_aliases?: string[] | null;
 }
 
 interface Deploy {
   id: string;
+  deploy_ssl_url?: string;
   state: string;
   required?: string[];
   error_message?: string | null;
@@ -96,10 +99,12 @@ export function resetNetlifyRateLimit() {
 
 const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
-async function reachable(domain: string | null | undefined, signal: AbortSignal) {
-  if (!domain) return null;
-  const seen = await probe(`https://${domain}/`, signal, { attempts: 1 });
-  return seen.kind === 'unchecked' ? null : domain;
+async function reachable(domains: string[], signal: AbortSignal) {
+  for (const domain of domains.toReversed()) {
+    const seen = await probe(`https://${domain}/`, signal, { attempts: 1 });
+    if (seen.kind !== 'unchecked') return domain;
+  }
+  return null;
 }
 
 export const netlify: Adapter<Netlify> = {
@@ -215,12 +220,18 @@ export const netlify: Adapter<Netlify> = {
       { headers: headers(credential) },
       readNetlifyError,
     ).catch(() => site);
+    const customDomains = inBindingOrder(
+      [...(latest.custom_domain ? [latest.custom_domain] : []), ...(latest.domain_aliases ?? [])],
+      request.domainOrder,
+    );
     return {
       projectRef: site.id,
       name: latest.name ?? request.name,
       url: `https://${latest.name ?? site.name}.netlify.app`,
-      customDomain: await reachable(latest.custom_domain, signal),
+      customDomain: await reachable(customDomains, signal),
+      customDomains,
       deployId: deploy.id,
+      ...(deploy.deploy_ssl_url && { aliases: [deploy.deploy_ssl_url] }),
     };
   },
 

@@ -30,65 +30,15 @@ import {
 } from '../contract';
 import { deployClient, sitesKey, useDomainStatus } from './client';
 import { HelpHint } from './DialogHelp';
-import { dateFormat, hostOf, shownAccess, siteAddress } from './site-links';
+import { dateFormat, shownAccess, siteAddress } from './site-links';
 import { SiteThumbnail } from './SiteThumbnail';
 
-const toneOf = {
+const domainTone = {
   active: 'green',
   certificate: 'orange',
   pending: 'orange',
   failed: 'red',
 } as const;
-
-type ShownDomain = { domain: string; state: keyof typeof domainStateLabels };
-
-function registryDomains(site: DeployedSite): ShownDomain[] {
-  return [
-    ...(site.customDomain ? [{ domain: site.customDomain, state: 'active' as const }] : []),
-    ...site.pendingDomains.filter((entry) => entry.domain !== site.customDomain),
-  ];
-}
-
-function SiteDomains({
-  site,
-  live,
-  error,
-}: {
-  site: DeployedSite;
-  live?: DomainBinding[];
-  error?: string;
-}) {
-  const offline = Boolean(site.unpublishedAt);
-  const shown = live ?? registryDomains(site);
-  if (offline)
-    return site.unpublishedDomains.length ? (
-      <span className="wrap-anywhere">恢复上线时重新绑定 {site.unpublishedDomains.join('、')}</span>
-    ) : null;
-  if (!shown.length && !error) return null;
-  return (
-    <div className="grid min-w-0 gap-1.5">
-      {shown.length > 0 && (
-        <ul className="grid min-w-0 gap-1.5 text-ui-callout">
-          {shown.map((entry) => (
-            <li className="flex min-w-0 items-center gap-2" key={entry.domain}>
-              <span className="min-w-0 truncate text-ink" title={entry.domain}>
-                {entry.domain}
-              </span>
-              <StatusPill
-                className="shrink-0 whitespace-nowrap"
-                size="sm"
-                tone={toneOf[entry.state]}
-              >
-                {domainStateLabels[entry.state]}
-              </StatusPill>
-            </li>
-          ))}
-        </ul>
-      )}
-      {error && <p className="text-ui-subhead text-ink-2">域名查询失败，{error}</p>}
-    </div>
-  );
-}
 
 function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -205,6 +155,11 @@ export function SiteSettingsDialog({
   const busy = rename.isPending || confirming;
   const access = shownAccess(site);
   const state = site.lastState;
+  const bindings = site.pendingDomains.length ? site.pendingDomains : live.data;
+  const latestDomain = state.customDomains?.at(-1);
+  const binding = site.customDomain
+    ? { domain: site.customDomain, state: 'active' as const }
+    : (bindings?.find(({ domain }) => domain === latestDomain) ?? bindings?.at(-1));
   const size = formatBytes(state.totalBytes);
   const findings = state.findings.length;
   return (
@@ -224,10 +179,11 @@ export function SiteSettingsDialog({
                 <SiteThumbnail className="w-36" site={site} />
                 <div className="grid min-w-0 flex-1 gap-1">
                   <span className="min-w-0 truncate text-ui-title-3 text-ink">{title}</span>
-                  <span className="min-w-0 truncate text-ui-body text-ink-2">
-                    {siteAddress(site)}
-                  </span>
-                  {offline && <span className="text-ui-callout text-warning">已撤销发布</span>}
+                  {(offline || !binding) && (
+                    <span className="min-w-0 truncate text-ui-body text-ink-2">
+                      {offline ? '已撤销发布' : siteAddress(site)}
+                    </span>
+                  )}
                 </div>
                 {unpublishable(site.provider) && (
                   <Button disabled={busy} onClick={() => setConfirming(true)} variant="secondary">
@@ -263,26 +219,31 @@ export function SiteSettingsDialog({
                   {!parsed.success && <ErrorText>{parsed.error.issues[0]?.message}</ErrorText>}
                 </div>
               </SettingsRow>
-              <SettingsRow label="默认域名">
-                <Input aria-label="默认域名" readOnly value={hostOf(site.url)} />
-              </SettingsRow>
-              {(!offline || site.unpublishedDomains.length > 0) && (
+              {!offline && (
                 <SettingsRow
                   fitControl
-                  hint={
-                    <SiteDomains
-                      error={live.error ? errorMessage(live.error) : undefined}
-                      live={live.data}
-                      site={site}
-                    />
+                  label={
+                    <span className="flex flex-wrap items-center gap-2">
+                      自定义域名
+                      {binding && (
+                        <StatusPill size="sm" tone={domainTone[binding.state]}>
+                          {binding.state === 'active' ? '已绑定' : domainStateLabels[binding.state]}
+                        </StatusPill>
+                      )}
+                    </span>
                   }
-                  label="自定义域名"
+                  hint={
+                    (binding || live.error) && (
+                      <>
+                        {binding && <p className="wrap-anywhere">{binding.domain}</p>}
+                        {live.error && <p>域名查询失败，{errorMessage(live.error)}</p>}
+                      </>
+                    )
+                  }
                 >
-                  {!offline && (
-                    <Button disabled={busy} onClick={onDomains} variant="secondary">
-                      添加域名
-                    </Button>
-                  )}
+                  <Button disabled={busy} onClick={onDomains} variant="secondary">
+                    添加域名
+                  </Button>
                 </SettingsRow>
               )}
             </SettingsGroup>
@@ -369,7 +330,13 @@ export function PublicationDialog({
   });
   const domains = offline
     ? site.unpublishedDomains
-    : (live ?? registryDomains(site)).map(({ domain }) => domain);
+    : (live?.map(({ domain }) => domain) ?? [
+        ...new Set([
+          ...(site.lastState.customDomains ?? []),
+          ...(site.customDomain ? [site.customDomain] : []),
+          ...site.pendingDomains.map(({ domain }) => domain),
+        ]),
+      ]);
   const affectedDomains =
     site.provider === 'cloudflare' && domains.length
       ? `，并${offline ? '重新绑定' : '解绑'} ${domains.join('、')}`

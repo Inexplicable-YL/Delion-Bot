@@ -393,7 +393,7 @@ export function ReplyTrace({
   complete?: boolean;
   startedAt?: number;
   durationMs: number;
-  renderText?: (text: string, streaming: boolean) => ReactNode;
+  renderText?: (text: string, streaming: boolean, last: boolean) => ReactNode;
 }) {
   const blocks: TraceBlock[] = [];
   parts.forEach((part, index) => {
@@ -415,7 +415,7 @@ export function ReplyTrace({
         className="my-3 min-w-0 text-ui-chat-body leading-6.5 text-ink first:mt-0 [&_p+p]:mt-5"
       >
         {renderText ? (
-          renderText(reply, live && last)
+          renderText(reply, live && last, last)
         ) : (
           <ChatMarkdown animated={false}>{reply}</ChatMarkdown>
         )}
