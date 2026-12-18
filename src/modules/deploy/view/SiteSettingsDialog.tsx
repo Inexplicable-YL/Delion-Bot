@@ -4,6 +4,7 @@ import { PencilIcon } from '@heroicons/react/24/outline';
 import { errorMessage } from '../../../core/protocol/contract';
 import { ErrorText } from '../../../ui/Alert';
 import { Button } from '../../../ui/Button';
+import { cn } from '../../../ui/cn';
 import {
   ConfirmDialog,
   Dialog,
@@ -81,8 +82,14 @@ function SiteDomains({
         <ul className="grid min-w-0 gap-1.5 text-ui-callout">
           {shown.map((entry) => (
             <li className="flex min-w-0 items-center gap-2" key={entry.domain}>
-              <span className="min-w-0 truncate text-ink">{entry.domain}</span>
-              <StatusPill size="sm" tone={toneOf[entry.state]}>
+              <span className="min-w-0 truncate text-ink" title={entry.domain}>
+                {entry.domain}
+              </span>
+              <StatusPill
+                className="shrink-0 whitespace-nowrap"
+                size="sm"
+                tone={toneOf[entry.state]}
+              >
                 {domainStateLabels[entry.state]}
               </StatusPill>
             </li>
@@ -110,16 +117,23 @@ function SettingsGroup({ title, children }: { title: string; children: ReactNode
 }
 
 function SettingsRow({
+  fitControl,
   label,
   hint,
   children,
 }: {
+  fitControl?: boolean;
   label: string;
   hint?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-4 py-3">
+    <div
+      className={cn(
+        'grid min-w-0 items-center gap-4 py-3',
+        fitControl ? 'grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,2fr)_minmax(0,3fr)]',
+      )}
+    >
       <div className="grid min-w-0 gap-0.5">
         <span className="text-ui-body text-ink">{label}</span>
         {hint && <span className="text-ui-subhead text-ink-3">{hint}</span>}
@@ -253,6 +267,7 @@ export function SiteSettingsDialog({
                 <Input aria-label="域名" readOnly value={hostOf(site.url)} />
               </SettingsRow>
               <SettingsRow
+                fitControl
                 hint={
                   <SiteDomains
                     error={live.error ? errorMessage(live.error) : undefined}
@@ -262,16 +277,14 @@ export function SiteSettingsDialog({
                 }
                 label="自定义域名"
               >
-                <div className="flex justify-end">
-                  <Button
-                    className="rounded-control bg-hover-strong text-ink hover:bg-hover-strong hover:text-ink"
-                    disabled={busy || offline}
-                    onClick={onDomains}
-                    variant="ghost"
-                  >
-                    添加域名
-                  </Button>
-                </div>
+                <Button
+                  className="rounded-control bg-hover-strong text-ink hover:bg-hover-strong hover:text-ink"
+                  disabled={busy || offline}
+                  onClick={onDomains}
+                  variant="ghost"
+                >
+                  添加域名
+                </Button>
               </SettingsRow>
             </SettingsGroup>
             <SettingsGroup title="详情">
