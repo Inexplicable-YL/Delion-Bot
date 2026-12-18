@@ -1,10 +1,11 @@
-import { BookOpenIcon } from '@heroicons/react/24/outline';
+import { BookOpenIcon, GlobeAltIcon } from '@heroicons/react/24/outline';
 import type { OutlineIcon } from '../../../../ui/outline-icon';
 import type { SkillOption } from './skill-tokens';
 import { documentSkillIcon } from '../../../document/view';
 
 const builtinSkillIcons: Record<string, OutlineIcon> = {
   'document-reading': BookOpenIcon,
+  'deploy-site': GlobeAltIcon,
 };
 
 export function builtinSkillIcon({ name, origin }: SkillOption, className: string) {

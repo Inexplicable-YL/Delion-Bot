@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { GlobeAltIcon, PlusIcon } from '@heroicons/react/24/outline';
 import type { Navigate, NavTargets } from '../../../app/module';
+import { CHAT_TOKEN_CHARACTER } from '../../../core/protocol/chat-input';
 import { errorMessage } from '../../../core/protocol/contract';
 import { Button } from '../../../ui/Button';
 import { EmptyState } from '../../../ui/EmptyState';
@@ -24,7 +25,7 @@ export function SitesPage({
   const hasSites = Boolean(sites.data?.length);
   const openSettings = () => navigate({ page: 'settings', section: 'sites' });
   const startChat = useMutation({
-    mutationFn: (request: string) => openChat(navigate, request),
+    mutationFn: (request: Parameters<typeof openChat>[1]) => openChat(navigate, request),
     onError: (error) =>
       showToast({ variant: 'error', title: '无法打开对话', description: errorMessage(error) }),
   });
@@ -40,7 +41,17 @@ export function SitesPage({
       创建新网站
     </Button>
   );
-  const examples = <SiteExamples disabled={busy} onChoose={(prompt) => startChat.mutate(prompt)} />;
+  const examples = (
+    <SiteExamples
+      disabled={busy}
+      onChoose={(prompt) =>
+        startChat.mutate({
+          text: `${CHAT_TOKEN_CHARACTER} ${prompt}`,
+          token: { kind: 'skill', name: 'deploy-site', origin: 'builtin' },
+        })
+      }
+    />
+  );
   return (
     <div className="min-w-0 flex-1 overflow-y-auto bg-page">
       <div className="@container mx-auto grid w-full max-w-reading gap-8 px-app pt-app pb-8">
