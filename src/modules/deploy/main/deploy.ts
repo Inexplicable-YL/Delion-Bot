@@ -104,7 +104,7 @@ export async function prepareDeploy(
   if (existing?.unpublishedAt)
     throw localFailure(
       'validate',
-      `网站 ${existing.name} 已撤销发布，更新前请先在「网站」页的站点设置里恢复上线。`,
+      `网站 ${existing.name} 已撤销发布，请先在「网站 › 管理 › 发布」恢复上线。`,
       existing.provider,
     );
   const provider = existing?.provider ?? resolveProvider(parsed.data.provider);

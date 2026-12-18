@@ -106,7 +106,7 @@ async function cloudflareOffline(site: DeployedSite, signal: AbortSignal): Promi
       const names = left.map((domain) => domain.hostname).join('、');
       throw localFailure(
         'unpublish',
-        `撤销发布没有做完：${reason(error)}。想恢复原状时又失败了：${reason(rollback)}。workers.dev 地址已经关闭${names ? `，${names} 已解绑` : ''}，所以先把它标成已撤销发布，在站点设置里按「恢复上线」可以全部恢复。`,
+        `撤销发布没有做完：${reason(error)}。想恢复原状时又失败了：${reason(rollback)}。workers.dev 地址已经关闭${names ? `，${names} 已解绑` : ''}，所以先把它标成已撤销发布，可在「网站 › 管理 › 发布」恢复上线。`,
         'cloudflare',
       );
     }

@@ -137,6 +137,43 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
   );
 }
 
+export function SiteAnalysisDialog({ site, onClose }: { site: DeployedSite; onClose: () => void }) {
+  const state = site.lastState;
+  return (
+    <Dialog onOpenChange={(open) => !open && onClose()} open>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>网站分析</DialogTitle>
+          <DialogClose aria-label="关闭" />
+        </DialogHeader>
+        <DialogDescription className="truncate">
+          {siteTitle(site)} · {providerNames[site.provider]}
+        </DialogDescription>
+        <SettingsGroup title="最近一次发布">
+          <DetailRow label="文件数量">{state.fileCount} 个</DetailRow>
+          <DetailRow label="总大小">{formatBytes(state.totalBytes) ?? '0 B'}</DetailRow>
+          {state.findings.length > 0 && (
+            <DetailRow label="疑似敏感内容">
+              <span className="text-warning">{state.findings.length} 处</span>
+            </DetailRow>
+          )}
+          <DetailRow label="发布时间">{dateFormat.format(new Date(state.deployedAt))}</DetailRow>
+          {site.unpublishedAt && (
+            <DetailRow label="撤销时间">
+              {dateFormat.format(new Date(site.unpublishedAt))}
+            </DetailRow>
+          )}
+        </SettingsGroup>
+        <DialogFooter>
+          <Button onClick={onClose} variant="secondary">
+            关闭
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function SiteSettingsDialog({
   site,
   onClose,
@@ -156,42 +193,20 @@ export function SiteSettingsDialog({
   const platform = providerNames[site.provider];
   const parsed = siteTitleInput.safeParse(name);
   const changed = parsed.success && parsed.data !== title;
-  const refresh = () => cache.invalidateQueries({ queryKey: sitesKey });
   const rename = useMutation({
     mutationFn: (next: string) => deployClient.rename({ id: site.id, title: next }),
     onSuccess: async () => {
-      await refresh();
+      await cache.invalidateQueries({ queryKey: sitesKey });
       showToast({ variant: 'success', title: '已保存站点设置' });
       onClose();
     },
   });
-  const toggle = useMutation({
-    mutationFn: async (): Promise<{ message: string; warning?: string }> =>
-      offline ? deployClient.republish(site.id) : deployClient.unpublish(site.id),
-    onSuccess: async ({ message, warning }) => {
-      await refresh();
-      showToast(
-        warning
-          ? { variant: 'error', title: message, description: warning }
-          : { variant: 'success', title: message },
-      );
-      setConfirming(false);
-    },
-    onError: () => void refresh(),
-  });
   const live = useDomainStatus(site, { always: true });
-  const busy = rename.isPending || toggle.isPending;
+  const busy = rename.isPending || confirming;
   const access = shownAccess(site);
   const state = site.lastState;
   const size = formatBytes(state.totalBytes);
-  const domains = site.unpublishedAt
-    ? site.unpublishedDomains
-    : (live.data ?? registryDomains(site)).map(({ domain }) => domain);
   const findings = state.findings.length;
-  const affectedDomains =
-    site.provider === 'cloudflare' && domains.length
-      ? `，并${offline ? '重新绑定' : '解绑'} ${domains.join('、')}`
-      : '';
   return (
     <>
       <Dialog onOpenChange={(open) => !open && !busy && onClose()} open>
@@ -277,7 +292,7 @@ export function SiteSettingsDialog({
               </DetailRow>
               {access && !offline && (
                 <DetailRow label="访问范围">
-                  {access.pill.label} <HelpHint text={access.note} />
+                  {access.label} <HelpHint text={access.note} />
                 </DetailRow>
               )}
               <DetailRow label="最近部署">
@@ -319,26 +334,62 @@ export function SiteSettingsDialog({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <ConfirmDialog
-        busy={toggle.isPending}
-        confirmLabel={offline ? '恢复上线' : '撤销发布'}
-        description={
-          <span className="wrap-anywhere">
-            {platform} 将{offline ? '恢复' : '暂停'}对「{title}」的访问{affectedDomains}。
-            {!offline && '文件和设置会保留，可随时恢复上线。'}
-          </span>
-        }
-        destructive={!offline}
-        error={toggle.error ? errorMessage(toggle.error) : null}
-        onConfirm={() => toggle.mutate()}
-        onOpenChange={(open) => {
-          if (open || toggle.isPending) return;
-          setConfirming(false);
-          toggle.reset();
-        }}
-        open={confirming}
-        title={offline ? '恢复上线？' : '撤销发布？'}
-      />
+      {confirming && (
+        <PublicationDialog site={site} live={live.data} onClose={() => setConfirming(false)} />
+      )}
     </>
+  );
+}
+
+export function PublicationDialog({
+  site,
+  live,
+  onClose,
+}: {
+  site: DeployedSite;
+  live?: DomainBinding[];
+  onClose: () => void;
+}) {
+  const cache = useQueryClient();
+  const offline = Boolean(site.unpublishedAt);
+  const refresh = () => cache.invalidateQueries({ queryKey: sitesKey });
+  const toggle = useMutation({
+    mutationFn: async (): Promise<{ message: string; warning?: string }> =>
+      offline ? deployClient.republish(site.id) : deployClient.unpublish(site.id),
+    onSuccess: async ({ message, warning }) => {
+      await refresh();
+      showToast(
+        warning
+          ? { variant: 'error', title: message, description: warning }
+          : { variant: 'success', title: message },
+      );
+      onClose();
+    },
+    onError: () => void refresh(),
+  });
+  const domains = offline
+    ? site.unpublishedDomains
+    : (live ?? registryDomains(site)).map(({ domain }) => domain);
+  const affectedDomains =
+    site.provider === 'cloudflare' && domains.length
+      ? `，并${offline ? '重新绑定' : '解绑'} ${domains.join('、')}`
+      : '';
+  return (
+    <ConfirmDialog
+      busy={toggle.isPending}
+      confirmLabel={offline ? '恢复上线' : '撤销发布'}
+      description={
+        <span className="wrap-anywhere">
+          {providerNames[site.provider]} 将{offline ? '恢复' : '暂停'}对「{siteTitle(site)}」的访问
+          {affectedDomains}。{!offline && '文件和设置会保留，可随时恢复上线。'}
+        </span>
+      }
+      destructive={!offline}
+      error={toggle.error ? errorMessage(toggle.error) : null}
+      onConfirm={() => toggle.mutate()}
+      onOpenChange={(open) => !open && !toggle.isPending && onClose()}
+      open
+      title={offline ? '恢复上线？' : '撤销发布？'}
+    />
   );
 }

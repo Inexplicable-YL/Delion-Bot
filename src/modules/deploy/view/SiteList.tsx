@@ -3,9 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowPathIcon,
   ArrowUpRightIcon,
+  ChartBarIcon,
   Cog6ToothIcon,
   LinkIcon,
-  PencilSquareIcon,
+  PaperAirplaneIcon,
+  PencilIcon,
+  TrashIcon,
 } from '@heroicons/react/24/outline';
 import type { Navigate } from '../../../app/module';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -25,6 +28,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../../../ui/DropdownMenu';
 import { EmptyState } from '../../../ui/EmptyState';
@@ -42,11 +46,10 @@ import {
   dateFormat,
   openPreview,
   previewOnly,
-  shownAccess,
   siteAddress,
   updatedLabel,
 } from './site-links';
-import { SiteSettingsDialog } from './SiteSettingsDialog';
+import { PublicationDialog, SiteAnalysisDialog, SiteSettingsDialog } from './SiteSettingsDialog';
 import { SiteThumbnail } from './SiteThumbnail';
 
 export function SiteList({
@@ -66,7 +69,8 @@ export function SiteList({
 }) {
   const sites = useSites();
   const now = useNow(60_000);
-  const [updating, setUpdating] = useState<DeployedSite | null>(null);
+  const [analysis, setAnalysis] = useState<DeployedSite | null>(null);
+  const [publishing, setPublishing] = useState<DeployedSite | null>(null);
   const [removing, setRemoving] = useState<DeployedSite | null>(null);
   const [domains, setDomains] = useState<DeployedSite | null>(null);
   const [settingsId, setSettingsId] = useState<string | null>(null);
@@ -103,9 +107,11 @@ export function SiteList({
               editing={edit.isPending}
               key={site.id}
               now={now}
+              onAnalyze={() => setAnalysis(site)}
               onEdit={() => edit.mutate(site)}
               onSettings={() => setSettingsId(site.id)}
-              onUpdate={() => setUpdating(site)}
+              onPublish={() => setPublishing(site)}
+              onRemove={() => setRemoving(site)}
               site={site}
             />
           ))}
@@ -113,6 +119,7 @@ export function SiteList({
       ) : (
         <EmptyState title={filter === 'published' ? '没有已发布的网站' : '没有未发布的网站'} />
       )}
+      {analysis && <SiteAnalysisDialog onClose={() => setAnalysis(null)} site={analysis} />}
       {settings && (
         <SiteSettingsDialog
           onClose={() => setSettingsId(null)}
@@ -121,13 +128,16 @@ export function SiteList({
           site={settings}
         />
       )}
-      {updating && (
-        <RedeployDialog
-          onClose={() => setUpdating(null)}
-          onOpenSettings={onOpenSettings}
-          site={updating}
-        />
-      )}
+      {publishing &&
+        (publishing.unpublishedAt ? (
+          <PublicationDialog onClose={() => setPublishing(null)} site={publishing} />
+        ) : (
+          <RedeployDialog
+            onClose={() => setPublishing(null)}
+            onOpenSettings={onOpenSettings}
+            site={publishing}
+          />
+        ))}
       {removing && (
         <RemoveDialog
           onClose={() => setRemoving(null)}
@@ -164,11 +174,6 @@ function HoverOpen({ site }: { site: DeployedSite }) {
   );
 }
 
-function rowStatus(site: DeployedSite) {
-  if (site.unpublishedAt) return { label: '已撤销发布', tone: 'orange' as const };
-  return shownAccess(site)?.pill ?? null;
-}
-
 function focusSite(node: HTMLLIElement | null) {
   node?.focus();
 }
@@ -179,8 +184,10 @@ function SiteRow({
   site,
   now,
   editing,
+  onAnalyze,
   onEdit,
-  onUpdate,
+  onPublish,
+  onRemove,
   onSettings,
 }: {
   site: DeployedSite;
@@ -188,28 +195,20 @@ function SiteRow({
   active: boolean;
   grid: boolean;
   editing: boolean;
+  onAnalyze: () => void;
   onEdit: () => void;
-  onUpdate: () => void;
+  onPublish: () => void;
+  onRemove: () => void;
   onSettings: () => void;
 }) {
   useDomainStatus(site);
   const offline = Boolean(site.unpublishedAt);
   const deployed = site.lastState.deployedAt;
-  const address = siteAddress(site);
-  const status = rowStatus(site);
+  const address = offline ? '已撤销发布' : siteAddress(site);
   const open = !offline && <HoverOpen site={site} />;
   const actionClass = grid
     ? 'gap-1 px-1 text-ui-body hover:bg-transparent aria-expanded:bg-transparent'
     : 'rounded-control text-ink';
-  const warning = site.lastState.findings.length > 0 && (
-    <StatusPill
-      className={grid ? 'text-ui-callout' : 'shrink-0 text-ui-body'}
-      size="sm"
-      tone="orange"
-    >
-      含疑似敏感内容
-    </StatusPill>
-  );
   const waiting = offline
     ? ''
     : site.pendingDomains
@@ -239,29 +238,19 @@ function SiteRow({
           }
           site={site}
         />
-        {grid && warning && (
+        {grid && site.lastState.findings.length > 0 && (
           <span className="absolute top-2 left-2 flex rounded-full bg-surface shadow-hairline">
-            {warning}
+            <StatusPill className="text-ui-callout" size="sm" tone="orange">
+              含疑似敏感内容
+            </StatusPill>
           </span>
         )}
         <div className={grid ? 'grid min-w-0 gap-1 px-1' : 'flex min-w-0 flex-col justify-between'}>
-          <div className="flex min-w-0 items-center gap-2">
-            <h3 className="min-w-0 truncate text-ui-body text-ink" title={siteTitle(site)}>
-              {siteTitle(site)}
-            </h3>
-            {status && (
-              <StatusPill
-                className={grid ? 'ml-auto shrink-0 text-ui-callout' : 'shrink-0 text-ui-body'}
-                size="sm"
-                tone={status.tone}
-              >
-                {status.label}
-              </StatusPill>
-            )}
-            {!grid && warning}
-          </div>
+          <h3 className="min-w-0 truncate text-ui-body text-ink" title={siteTitle(site)}>
+            {siteTitle(site)}
+          </h3>
           <p className="flex min-w-0 items-center gap-2 text-ui-callout text-ink-2">
-            <span className="truncate" title={address}>
+            <span className="truncate" title={offline ? undefined : address}>
               {address}
             </span>
             {waiting && (
@@ -293,16 +282,12 @@ function SiteRow({
         }
       >
         <Button
-          className={actionClass}
+          className={`${actionClass} disabled:text-ink-3`}
           disabled={offline}
           onClick={() => void copyLink(site)}
           size={grid ? null : undefined}
           title={
-            offline
-              ? '网站已撤销发布，恢复上线后才能分享。'
-              : previewOnly(site)
-                ? '复制预览链接，约 3 小时内有效'
-                : '复制网址'
+            offline ? undefined : previewOnly(site) ? '复制预览链接，约 3 小时内有效' : '复制网址'
           }
           variant="ghost"
         >
@@ -323,17 +308,37 @@ function SiteRow({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-40">
             <DropdownMenuItem disabled={editing} onSelect={onEdit}>
-              <PencilSquareIcon />
+              <PencilIcon />
               编辑
             </DropdownMenuItem>
-            <DropdownMenuItem disabled={offline} onSelect={onUpdate}>
-              <ArrowPathIcon />
-              更新
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onSettings}>
-              <Cog6ToothIcon />
-              设置
-            </DropdownMenuItem>
+            {offline ? (
+              <>
+                <DropdownMenuItem onSelect={onAnalyze}>
+                  <ChartBarIcon />
+                  分析
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={onPublish}>
+                  <PaperAirplaneIcon />
+                  发布
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={onRemove} variant="destructive">
+                  <TrashIcon />
+                  删除
+                </DropdownMenuItem>
+              </>
+            ) : (
+              <>
+                <DropdownMenuItem onSelect={onPublish}>
+                  <ArrowPathIcon />
+                  更新
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={onSettings}>
+                  <Cog6ToothIcon />
+                  设置
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -488,7 +493,7 @@ function RemoveDialog({
           {missing && !failed && `缺少 ${platform} 凭据。`}
           {localOnly
             ? `仅从列表移除「${siteTitle(site)}」会保留 ${platform} 上的网站。`
-            : `「${siteTitle(site)}」将立即下线，删除后无法恢复。本地文件会保留。`}
+            : `「${siteTitle(site)}」${site.unpublishedAt ? '' : '将立即下线，'}删除后无法恢复。本地文件会保留。`}
         </span>
       }
       destructive

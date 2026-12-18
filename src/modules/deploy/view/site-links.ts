@@ -36,15 +36,12 @@ export const previewOnly = (site: DeployedSite) => isPreview(site) && !site.cust
 export const siteAddress = (site: DeployedSite) =>
   site.customDomain ? domainUrl(site.customDomain) : site.url;
 
-const accessPill: Record<
-  SiteAccess['kind'],
-  { label: string; tone: 'green' | 'orange' | 'neutral' }
-> = {
-  public: { label: '任何人可打开', tone: 'green' },
-  restricted: { label: '访客打不开', tone: 'orange' },
-  preview: { label: '只能用预览链接', tone: 'orange' },
-  regional: { label: '中国大陆打不开', tone: 'orange' },
-  unchecked: { label: '未确认能否打开', tone: 'neutral' },
+const accessLabels: Record<SiteAccess['kind'], string> = {
+  public: '任何人可打开',
+  restricted: '访客打不开',
+  preview: '只能用预览链接',
+  regional: '中国大陆打不开',
+  unchecked: '未确认能否打开',
 };
 
 export function shownAccess(site: DeployedSite) {
@@ -52,10 +49,10 @@ export function shownAccess(site: DeployedSite) {
   if (!access) return null;
   if (access.kind === 'preview' && site.customDomain)
     return {
-      pill: { label: '自定义域名可打开', tone: 'green' as const },
+      label: '自定义域名可打开',
       note: `访客用自定义域名 ${site.customDomain} 打开。EdgeOne 的默认域名仍然不能直接打开（会返回 401）。`,
     };
-  return { pill: accessPill[access.kind], note: access.note };
+  return { label: accessLabels[access.kind], note: access.note };
 }
 
 export function updatedLabel(iso: string, now: number) {
