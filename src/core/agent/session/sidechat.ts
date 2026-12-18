@@ -1,3 +1,4 @@
+import { recordToolProgress } from './tool-progress';
 import { existsSync } from 'node:fs';
 import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import {
@@ -14,7 +15,7 @@ import { loadPi, openPiSession, writeSessionFile } from '../pi';
 import { usableLlmProviders } from '../model/providers';
 import { streamReply, type ReplyStream } from './stream';
 import { live } from './live';
-import { projectMessages, snapshot, splitMeta, textOf, toolOutput } from './projection';
+import { projectMessages, snapshot, splitMeta, textOf } from './projection';
 import { composePrompt } from './prompt';
 import { resolvePolicy } from '../sandbox/mode';
 import {
@@ -80,32 +81,11 @@ function onEvent(parentId: string, side: Side, event: AgentSessionEvent) {
   if ('parentToolCallId' in event && event.parentToolCallId) return;
   switch (event.type) {
     case 'tool_execution_start':
-      side.steps.set(event.toolCallId, {
-        id: event.toolCallId,
-        name: event.toolName,
-        input: event.args,
-        startedAt: Date.now(),
-      });
-      if (side.run) side.run.tool = event.toolName;
-      publish(parentId, side);
-      break;
-    case 'tool_execution_update': {
-      const step = side.steps.get(event.toolCallId);
-      if (step) step.output = toolOutput(event.partialResult ?? {});
-      stream(parentId, side);
-      break;
-    }
+    case 'tool_execution_update':
     case 'tool_execution_end': {
-      const step = side.steps.get(event.toolCallId);
-      if (step) {
-        step.output = {
-          ...toolOutput(event.result ?? {}),
-          ...(event.isError ? { isError: true } : {}),
-        };
-        step.finishedAt = Date.now();
-      }
-      if (side.run) side.run.tool = undefined;
-      publish(parentId, side);
+      recordToolProgress(side.steps, side.run, event);
+      if (event.type === 'tool_execution_update') stream(parentId, side);
+      else publish(parentId, side);
       break;
     }
     case 'message_update':

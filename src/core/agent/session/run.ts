@@ -4,13 +4,9 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import { isFinalReply } from '../../protocol/chat-turn';
 import {
-  agentContract,
-  type AgentToolResult,
   type ChatAskInput,
   type ChatQueuedDraft,
   type PermissionMode,
-  type RunStatus,
-  type TaskNoticeDetails,
   type WorkspaceChat,
 } from '../../protocol/agent';
 import { chatInputLabel } from '../../protocol/chat-input';
@@ -21,7 +17,7 @@ import {
 } from '../../capabilities/ask-user';
 import { MCP_INVOKE_TOOL, TOOL_SEARCH_TOOL } from '../../capabilities/tool-search';
 import { planReview } from '../prompt/plan-mode';
-import { emit, hostPorts } from '../../ports';
+import { hostPorts } from '../../ports';
 import * as changes from '../files/changes';
 import * as chatFiles from '../files/chat-files';
 import * as projectHistory from '../files/project-capture';
@@ -57,14 +53,7 @@ import {
   entryTurnId,
   projectMessages,
   publish,
-  queuedTexts,
   snapshot,
-  thinkingKey,
-  toolOutput,
-  visibleToolCall,
-  usageOf,
-  COMPACTION_DETAILS,
-  TASK_NOTICE,
   THINKING_TIME,
   TURN_FAILURE,
   splitMeta,
@@ -88,23 +77,15 @@ import {
   requirePiSync,
   compactionModel,
   modelAutoCompaction,
-  storeActivity,
   storeModel,
   storeSessionFile,
   storeTitle,
-  sessionUserMessageCount,
   writePermissionMode,
 } from './store';
-import { streamReply } from './stream';
 import { generateSessionTitles } from './title';
 import { removePendingInput } from './inputs';
 import { reconcilePendingInputs, steerRun, takeSteers, withdrawQueued } from './input-queue';
-import {
-  noticeMessage,
-  receiveTaskNotice,
-  undeliveredNotices,
-  unrecordedTaskNotices,
-} from './task-notices';
+import { noticeMessage, undeliveredNotices, unrecordedTaskNotices } from './task-notices';
 import { repairDanglingToolResults } from './repair';
 import { beginTurn, interruptRunningTurns, settleTurn } from './turns';
 import {
@@ -119,6 +100,7 @@ import {
 import { reviewToolBlock } from '../prompt/review-guard';
 import { GOAL_ROUND, goalTools, restoredGoal, saveGoal } from '../goal/goal';
 import { goalPrompt } from '../goal/goal-prompt';
+import { onSessionEvent, touch, runEvent } from './events';
 
 const openingSessions = new Map<string, { opening: Promise<Live>; cancel: AbortController }>();
 let closingSessions: Promise<void> | undefined;
@@ -334,7 +316,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
     await session.sendCustomMessage(goalRoundMessage(entry.run.id), { deliverAs: 'followUp' });
     publish(id);
   };
-  entry.unsubscribe = session.subscribe((event) => onEvent(id, entry, event));
+  entry.unsubscribe = session.subscribe((event) => onSessionEvent(id, entry, event));
   live.set(id, entry);
   interruptRunningTurns(id);
   await deliverPendingTaskNotices(id, entry);
@@ -411,191 +393,6 @@ export function invalidateSessions(providerId?: string) {
       entry.stale = true;
     }
   }
-}
-
-function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
-  if ('parentToolCallId' in event && event.parentToolCallId) return;
-  const steps = liveSteps.get(id) ?? new Map<string, AgentToolResult>();
-  liveSteps.set(id, steps);
-  switch (event.type) {
-    case 'tool_execution_start': {
-      const call = visibleToolCall(event.toolName, event.args);
-      steps.set(event.toolCallId, { id: event.toolCallId, ...call, startedAt: Date.now() });
-      if (entry.run) entry.run.tool = call.name;
-      runEvent(id, 'running', call.name);
-      publish(id);
-      break;
-    }
-    case 'tool_execution_update': {
-      const step = steps.get(event.toolCallId);
-      if (step) step.output = toolOutput(event.partialResult ?? {});
-      stream(id, entry);
-      break;
-    }
-    case 'tool_execution_end': {
-      const step = steps.get(event.toolCallId);
-      if (step) {
-        step.output = {
-          ...toolOutput(event.result ?? {}),
-          ...(event.isError ? { isError: true } : {}),
-        };
-        step.finishedAt = Date.now();
-      }
-      if (entry.run) entry.run.tool = undefined;
-      runEvent(id, 'running');
-      publish(id);
-      break;
-    }
-    case 'message_update': {
-      const update = event.assistantMessageEvent;
-      if (
-        (update.type === 'text_delta' ||
-          update.type === 'thinking_delta' ||
-          update.type === 'toolcall_delta') &&
-        update.delta.length > 0
-      ) {
-        const now = performance.now();
-        if (entry.outputTiming) entry.outputTiming.lastDeltaAt = now;
-        else
-          entry.outputTiming = {
-            ttftMs: Math.max(0, Date.now() - update.partial.timestamp),
-            firstDeltaAt: now,
-            lastDeltaAt: now,
-          };
-      }
-      const times = liveThinking.get(id);
-      if (times && update.type === 'thinking_start')
-        times.set(thinkingKey(update.partial.timestamp, update.contentIndex), {
-          startedAt: Date.now(),
-        });
-      else if (times && update.type === 'thinking_end') {
-        const time = times.get(thinkingKey(update.partial.timestamp, update.contentIndex));
-        if (time) time.finishedAt = Date.now();
-      }
-      stream(id, entry, update);
-      break;
-    }
-    case 'compaction_end': {
-      if (event.result) {
-        liveProjection.delete(id);
-        if (entry.run) {
-          delete entry.run.history;
-          delete entry.run.usage;
-        }
-        const { tokensBefore, estimatedTokensAfter } = event.result;
-        if (estimatedTokensAfter !== undefined) entry.compactedTokens = estimatedTokensAfter;
-        const sessionManager = entry.session.sessionManager;
-        const compaction = sessionManager.getBranch().findLast(({ type }) => type === 'compaction');
-        if (compaction) {
-          sessionManager.appendCustomEntry(COMPACTION_DETAILS, {
-            id: compaction.id,
-            mode: event.reason === 'manual' && !entry.extraCompacting ? 'manual' : 'auto',
-            ...(estimatedTokensAfter !== undefined && {
-              releasedTokens: Math.max(0, tokensBefore - estimatedTokensAfter),
-            }),
-          });
-        }
-      }
-      touch(id, entry);
-      publish(id);
-      break;
-    }
-    case 'message_end':
-      if (event.message.role === 'assistant') {
-        if (entry.run) entry.run.lastAssistant = event.message;
-        const { usage, stopReason } = event.message;
-        const { outputTiming } = entry;
-        delete entry.outputTiming;
-        delete entry.generationMetrics;
-        if (outputTiming && stopReason !== 'error' && stopReason !== 'aborted') {
-          const generationMs = outputTiming.lastDeltaAt - outputTiming.firstDeltaAt;
-          entry.generationMetrics = {
-            ttftMs: outputTiming.ttftMs,
-            ...(usage.output > 1 &&
-              generationMs > 0 && {
-                tokensPerSecond: ((usage.output - 1) * 1000) / generationMs,
-              }),
-          };
-        }
-      }
-      if (event.message.role === 'custom' && event.message.customType === TASK_NOTICE) {
-        receiveTaskNotice(id, entry, event.message.details as TaskNoticeDetails);
-      }
-      touch(id, entry);
-      publish(id);
-      break;
-    case 'compaction_start':
-      touch(id, entry);
-      publish(id);
-      break;
-    case 'queue_update':
-      emit(agentContract, 'queue', {
-        sessionId: id,
-        queued: queuedTexts(event.steering),
-      });
-      break;
-    case 'auto_retry_start':
-      if (entry.run) entry.run.retry = { attempt: event.attempt, maxAttempts: event.maxAttempts };
-      publish(id);
-      break;
-    case 'auto_retry_end':
-      if (entry.run) delete entry.run.retry;
-      publish(id);
-      break;
-  }
-}
-
-function stream(
-  id: string,
-  entry: Live,
-  update?: Extract<AgentSessionEvent, { type: 'message_update' }>['assistantMessageEvent'],
-) {
-  const run = entry.run;
-  if (!run) return;
-  const frame = streamReply(run, id, run.tool, update, () => {
-    const source = entry.session.messages;
-    const current = source.slice(
-      Math.max(
-        0,
-        source.findLastIndex((message) => message.role === 'user'),
-      ),
-    );
-    const partial = entry.session.state.streamingMessage;
-    if (partial) current.push(partial);
-    return projectMessages(current, liveSteps.get(id), true, undefined, liveThinking.get(id)).at(
-      -1,
-    );
-  });
-  if (frame) {
-    const usage = usageOf(entry);
-    const tokens = update && 'partial' in update && update.partial.usage.totalTokens;
-    frame.contextUsage =
-      usage && tokens
-        ? { ...usage, tokens, percent: (100 * tokens) / usage.contextWindow, estimated: false }
-        : usage;
-    emit(agentContract, 'session-stream', frame);
-  }
-}
-
-function touch(id: string, entry: Live) {
-  storeActivity(id, sessionUserMessageCount(entry.session.sessionManager));
-}
-
-function runEvent(
-  sessionId: string,
-  status: RunStatus,
-  activeTool?: string,
-  finishedRunId?: string,
-  changesError?: string,
-) {
-  const entry = live.get(sessionId);
-  emit(agentContract, 'run-event', {
-    sessionId,
-    runId: finishedRunId ?? entry?.run?.id ?? '',
-    status,
-    activeTool,
-    ...(changesError ? { changesError } : {}),
-  });
 }
 
 const SUBAGENT_READ_ONLY = 'delion-subagent-read-only';
