@@ -291,7 +291,14 @@ it('前台子代理运行时推送到任务面板，手动停止后由原工具�
     await vi.waitFor(() => expect(requests).toHaveLength(2));
     agentProtocol.call('stop-task', { sessionId: parent, taskId: task.id });
     await turn;
-    expect(JSON.stringify(requests[2]!.body)).toContain('The user stopped the subagent manually');
+    const saved = readStoredTask(parent, task.id);
+    expect(saved).toMatchObject({
+      status: 'stopped',
+      collected: true,
+      notified: true,
+      error: expect.any(String),
+    });
+    expect(JSON.stringify(requests[2]!.body)).toContain(saved!.error!);
     expect(openSession(parent).tasks).toEqual([]);
     expect(
       openSession(parent).messages.flatMap((message) => message.toolResults ?? []),

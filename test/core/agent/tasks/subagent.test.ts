@@ -1,4 +1,4 @@
-import { taskTool } from '../../../../src/core/agent/tasks/subagent';
+import { stopForegroundSubagent, taskTool } from '../../../../src/core/agent/tasks/subagent';
 import { invalidateSessions } from '../../../../src/core/agent/session/run';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -118,6 +118,38 @@ beforeAll(async () => {
 afterAll(async () => {
   await shutdownSessions(1000);
   await stopMockModel({ server, db: state.db }, root);
+});
+
+it('settles a rejected foreground execution as stopped when cancelled from the task panel', async ({
+  onTestFinished,
+}) => {
+  const parent = (await newSession(null)).sessionId!;
+  onTestFinished(async () => {
+    await deleteSession(parent);
+  });
+  const recordCompletion = vi.fn();
+  const delegate = taskTool(
+    { id: parent, publish: () => {}, deliver: async () => {}, recordCompletion },
+    root,
+    async (taskId, _prompt, signal) => {
+      stopForegroundSubagent(parent, taskId);
+      signal?.throwIfAborted();
+      throw new Error('subagent still running');
+    },
+    true,
+  );
+  const result = await delegate.execute(
+    'delegate',
+    { description: 'inspect', prompt: 'read' },
+    undefined,
+    undefined,
+    undefined as never,
+  );
+  const details = result.details as SubagentDetails;
+  expect(details.status).toBe('stopped');
+  expect(recordCompletion).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ id: details.taskId, status: 'stopped', error: expect.any(String) }),
+  );
 });
 
 it('delivers the complete foreground report when the task history write fails', async ({

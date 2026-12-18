@@ -203,6 +203,25 @@ export function taskTool(
       const details: SubagentDetails = { taskId, status: 'running', steps: 0 };
       const update = () => onUpdate?.({ content: [], details: { ...details } });
       try {
+        const record = (result: SubagentResult) => {
+          if (!parent.recordCompletion) return false;
+          try {
+            parent.recordCompletion({
+              id: taskId,
+              kind: 'subagent',
+              label: params.description,
+              ...result,
+              startedAt,
+              finishedAt: Date.now(),
+              notified: true,
+              collected: true,
+            });
+            return true;
+          } catch (error) {
+            console.error('保存子代理任务记录失败', error);
+            return false;
+          }
+        };
         let result: SubagentResult;
         try {
           parent.publish();
@@ -222,57 +241,40 @@ export function taskTool(
             restrictions,
           );
         } catch (error) {
-          try {
-            parent.recordCompletion?.({
-              id: taskId,
-              kind: 'subagent',
-              label: params.description,
+          if (!cancellation.aborted) {
+            record({
               status: 'failed',
-              startedAt,
-              finishedAt: Date.now(),
               reply: null,
               error: error instanceof Error ? error.message : String(error),
-              notified: true,
-              collected: true,
             });
-          } catch (persistError) {
-            console.error('保存后台任务记录失败', persistError);
+            throw error;
           }
-          throw error;
+          result = { status: 'stopped', reply: null };
         }
-        let report = result.reply;
-        try {
-          parent.recordCompletion?.({
-            id: taskId,
-            kind: 'subagent',
-            label: params.description,
-            status: result.status,
-            startedAt,
-            finishedAt: Date.now(),
+        if (abort.signal.aborted) {
+          result = {
+            status: 'stopped',
             reply: result.reply,
-            ...(result.error && { error: result.error }),
-            notified: true,
-            collected: true,
-          });
-          if (result.reply && parent.recordCompletion && parent.readTaskRecord)
-            report = replyPreview(taskId, result.reply);
-        } catch (error) {
-          console.error('保存后台任务记录失败', error);
+            error:
+              'The user stopped the subagent manually. Do not restart it unless the user asks.',
+          };
         }
+        const recorded = record(result);
+        const report =
+          recorded && result.reply && parent.readTaskRecord
+            ? replyPreview(taskId, result.reply)
+            : result.reply;
         const final: SubagentDetails = {
           taskId,
           status: result.status,
           steps: details.steps,
           reply: result.reply,
         };
-        const stoppedMessage = abort.signal.aborted
-          ? 'The user stopped the subagent manually. Do not restart it unless the user asks.'
-          : 'The subagent stopped.';
         const text =
           result.status === 'completed'
             ? (report ?? 'The subagent returned no final reply.')
             : result.status === 'stopped'
-              ? `${stoppedMessage}${report ? ` Its last reply before stopping:\n${report}` : ''}`
+              ? `${result.error ?? 'The subagent stopped.'}${report ? ` Its last reply before stopping:\n${report}` : ''}`
               : `The subagent failed: ${result.error ?? 'Unknown error'}`;
         return {
           content: [{ type: 'text', text: `taskId: ${taskId}\n\n${text}` }],
