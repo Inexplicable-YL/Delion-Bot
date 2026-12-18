@@ -1,6 +1,6 @@
 # Delion Bot 开发文档
 
-面向想构建、修改和发布 Delion Bot 的贡献者。本文是**唯一的**开发与架构文档。
+面向构建、修改和发布 Delion Bot 的贡献者。本文介绍架构和开发入口。
 
 本文档不是详细的技术细节，而是为不同的开发场景提供一份尽可能准确的导航。
 
@@ -14,8 +14,9 @@
 
 其他文档导航：
 
-- 使用者视角：[README.md](../README.md)
-- 协作方式：[CONTRIBUTING.md](../CONTRIBUTING.md)
+- 使用者视角：[英文 README](../README.md)与[中文 README](i18n/README.zh-CN.md)
+- 协作方式：[贡献指南](../CONTRIBUTING.md)
+- 发布流程：[发布指南](RELEASE.md)
 - 按版本分节的变更记录：[CHANGELOG.md](../CHANGELOG.md)
 - 日常编码约束：[AGENTS.md](../AGENTS.md)
 - 远端 helper 的协议与端点表：[helper/README.md](../helper/README.md)
@@ -24,9 +25,10 @@
 
 本地个人 Agent：内核是通用 agent，领域知识外置为 skills 与 `delion` 命令，工作台 GUI 是壳。
 
-- 单用户、单应用、单 package。正式分发仅 Windows x64；macOS（Apple Silicon）在适配中，详见 §15.1。
-- 无服务端，无账号系统。模型服务与检索 API 都由用户自己配置。
+- 单用户、单应用、单 package。Windows x64 是正式发布目标，Apple Silicon macOS 为预览。平台与验收范围见 §15。
+- 没有 Delion Bot 账号、托管模型或云同步。模型与搜索服务由用户自行配置。
 - 不做的功能见 [what-we-not-do.md](what-we-not-do.md)。
+- 首版使用独立的应用数据和工作目录，不导入旧版数据。
 
 ## 2. 分层架构
 
@@ -128,16 +130,16 @@ Agent 通过 `delion` 工具调用领域能力。传入 `command: "help"` 可查
 
 ### 2.5 设置页
 
-设置页只暴露具体、已实现的操作；renderer 不读取已存凭据或数据库。分区与分组的契约在 `modules/settings/contract.ts`，通道由各域自己注册，偏好落在 SQLite `workspace_settings`。
+设置页只暴露具体、已实现的操作。renderer 不直接访问数据库或凭据文件，按 IPC 契约取得设置所需的数据。分区与分组的契约在 `modules/settings/contract.ts`，通道由各域自己注册，偏好落在 SQLite `workspace_settings`。
 
 几条跨分区的约定：
 
 - 状态用颜色点表达（绿＝连接 / 使用中，灰＝未连接）；页面主操作用主色按钮。常驻能力整组说明一次，行内用锁徽标替代禁用开关。
 - 设置中的使用条款与隐私条款共用 `LegalMarkdown.tsx`，构建时从 `docs/terms.md` 与 `docs/privacy.md` 内联正文。
 - 写条款要避开 `。**你` 这类「加粗以中文标点收尾、紧跟汉字」的写法：CommonMark 不把该 `**` 当作闭合，只会渲染出字面星号（GitHub 同样如此）。把收尾标点移到加粗之外即可。
-- 搜索服务配置只保留脱敏条目给选择器与列表，完整密钥仅编辑弹窗可取；密钥是导入时的静态副本，供应商换 Key 不跟随。
+- 搜索服务选择器使用脱敏列表；配置保存在本机 SQLite，其中包括 API Key 和自定义请求头。若从 DeepSeek 模型服务导入 Key，搜索配置保存当时的副本，不会随模型供应商的 Key 更新。
 
-**尺寸一律由 rem 派生**（字号设置会整体缩放文字、间距、图标与圆角）：禁止写死像素字号与宽高，换算基准固定 16。字号用 token，圆角用 `src/ui` 的 `rounded-*`。保留 px 的只有三类——边框/描边/阴影、媒体与容器查询断点、第三方 dist 内改不到的固定值；拖拽调宽的容器尺寸也是 px，因为它是用户用鼠标量出的画布尺寸。沙箱 iframe（邮件正文）是独立文档，rem 不继承外层，由 `lib/root-font-size.ts` 把根字号注进内层。
+**尺寸一律由 rem 派生**（字号设置会整体缩放文字、间距、图标与圆角）：禁止写死像素字号与宽高，换算基准固定 16。字号用 token，圆角用 `src/ui` 的 `rounded-*`。保留 px 的只有三类——边框/描边/阴影、媒体与容器查询断点、第三方 dist 内改不到的固定值；拖拽调宽的容器尺寸也是 px，因为它是用户用鼠标量出的画布尺寸。沙箱 iframe 是独立文档，rem 不继承外层，由 `lib/root-font-size.ts` 把根字号注进内层。
 
 界面样式来自 `src/ui/tokens.css`。使用产品字号、Heroicons 描边图标和共享控件。`npm run audit` 检查样式约束和 Tailwind 类名。
 
@@ -181,15 +183,15 @@ Windows 与 macOS 共用一套：`electron-updater` + `electron-builder` 的 NSI
 
 - 首版不配置更新源，安装包不会主动检查更新。
 - **进度 100% 只表示传输完成**，仍要等校验与安装准备，界面此时应显示「正在校验并准备安装」。总大小未知显示「—」，百分比向下取整，避免未完成时提前显示 100%。
-- `autoDownload` 与 `autoInstallOnAppQuit` 都为 false：用户手动下载，下载完后自己选「退出并安装」或「下次启动时提醒」。推迟后手动安装要先清除推迟标记。安装前保存笔记、聊天草稿、邮件草稿与工作台布局；运行中的 Agent、未发送附件或保存失败都要阻止安装并保留确认入口。
+- 配置更新源后，`autoDownload` 与 `autoInstallOnAppQuit` 都为 false：用户手动下载，下载完后自己选「退出并安装」或「下次启动时提醒」。推迟后手动安装要先清除推迟标记。安装前保存笔记、聊天草稿与工作台布局；运行中的 Agent、未发送附件或保存失败都要阻止安装并保留确认入口。
 - 安装调用 `quitAndInstall`，终端任务会结束且**不能恢复**。
 - 更新后首次启动的「更新内容」弹窗（`modules/update/view/`）以 `?raw` 内联 `CHANGELOG.md`，取每个已发布版本的条目，跨版本升级合并显示区间内各版本。首次安装只记录不弹，冒烟模式不弹。**没有额外的小节或标记**——条目本身就是弹窗内容，这也是 CHANGELOG 要保持简短的原因。
 - 尚未配置 Authenticode 签名。SHA-512 只验证文件与元数据一致，不能替代发布者签名。
 
 ## 6. 安全边界
 
-- 数据保存在本机 SQLite，凭据经 Electron `safeStorage` 加密。
-- renderer 不接触文件系统、数据库与凭据，一切经受控 IPC 通信。
+- 应用数据保存在本机。模型、连接器等凭据经 Electron `safeStorage` 加密；搜索配置（含 API Key 和自定义请求头）保存在 SQLite。详见[隐私条款](privacy.md)。
+- renderer 不直接接触文件系统、数据库或凭据文件。功能由 preload 通过受控 IPC 暴露。
 - 普通聊天和项目聊天默认自动批准。各模式共用同一套文件工具，提示词、工具和文件引用均使用真实绝对路径。随聊提供会话工作目录与交付目录，项目使用实际项目目录。[权限决策表](../src/core/agent/sandbox/permission-gates.ts)统一决定操作是否需要批准。自动批准放行本地工作目录内的增改、联网、连接器调用和应用内操作（如自动化任务）。删除、SSH 写入和根外修改需要批准。请求批准模式对命令、文件写入、联网搜索与抓取、下载、连接器调用和应用内操作逐次确认，搜索、来源、连接器工具和应用内操作都支持会话或项目级的“始终允许”。完全访问由宿主弹窗确认。模型读取的内容可发送给配置的模型服务。
 - 受限模式的命令在会话工作目录就地运行，写入边界由平台的系统沙箱执行；Windows 后端是部分强制执行，读取与硬链接不受管。沙箱只约束文件效果，网络不在其中。详见 §8 与 [ADR 0028](adr/0028-kernel-policy-sandbox.md)。
 - Pi 的 auth / models / sessions / skills 放在 `userData/pi`，与用户的 `~/.pi` 隔离（bin 例外，见 §2.1）。模型密钥只在主进程内注册给 Pi 运行时，不写入 `auth.json`。
@@ -201,7 +203,7 @@ Windows 与 macOS 共用一套：`electron-updater` + `electron-builder` 的 NSI
 
 SQLite 在独立的应用数据目录中保存数据。
 
-模型选择属于会话：提供商只有启用/停用，没有全局「使用中」；新会话沿用最近发过消息的会话的模型，开始使用时写定。提供商分两类：内置厂商（`piProvider` 指向 Pi 目录中的厂商，模型只能从目录选）与自定义 OpenAI 兼容服务。
+模型选择属于会话：提供商只有启用或停用。新会话沿用最近发过消息的会话的模型，开始使用时写定。内置厂商从 Pi 目录选模型；自定义服务可选择 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 或 Gemini API。
 
 笔记即磁盘文件，不进数据库。聊天标签以 `chat:{sessionId}` 绑定一个会话，新建和打开会话统一经过工作台导航；聊天组件不再保存另一份当前会话身份。
 
@@ -256,11 +258,11 @@ Agent 协议（`core/protocol/agent.ts`）是另一种契约：桌面界面和�
 
 ## 10. 工具链与启动
 
-| 工具    | 版本                                 | 何时需要             |
-| ------- | ------------------------------------ | -------------------- |
-| Node.js | `.node-version`                      | 总是                 |
-| pnpm    | `package.json` 的 `packageManager`   | 总是                 |
-| Go      | `go.mod` 声明 1.25.2，CI 固定 1.27.2 | 只在改远端 helper 时 |
+| 工具    | 版本                                 | 何时需要                                           |
+| ------- | ------------------------------------ | -------------------------------------------------- |
+| Node.js | `.node-version`                      | 总是                                               |
+| pnpm    | `package.json` 的 `packageManager`   | 总是                                               |
+| Go      | `go.mod` 声明 1.25.2，CI 固定 1.27.2 | 开发、测试和打包所需的 `scopedfs`，以及远端 helper |
 
 CI 从上述文件读取固定版本，本地推荐与 CI 一致；`engines` 声明兼容范围，`engineStrict` 拒绝范围之外的版本。仓库本机把工具装在被 Git 忽略的 `.tools/` 中，当前会话启用：
 
@@ -278,11 +280,13 @@ Apple Silicon 则把校验后的官方 Node 解压到 `.tools/`，保留原目�
 - 安装包体积：`dependencies` 只留主进程运行时要加载的包（electron-builder 会把它连闭包原样收进 asar），渲染层依赖放 devDependencies——放错边等于把 npm 目录再装一遍。
 - PDF.js 只是 renderer 的构建依赖；主进程不加载它，也不分发原生 canvas。
 
-窗口按生效的主题显示启动动画。配置未完成时，动画结束后进入配置向导，最后一步为能力拓展。配置已完成时直接进入工作台。
+配置未完成时，启动动画后进入配置向导，最后一步为能力拓展。模型配置可跳过，之后可在「设置 › 模型服务」添加供应商。没有启用模型时不能使用 Agent 对话。配置完成后启动直接进入工作台。
 
 - 「缓存占用」统计 Chromium 缓存，链接一律不跟，清除前后各量一次（差值为负时夹到 0）。导出本机数据跳过同一份名单。
 
 改了 `helper/` 下的 Go 代码后执行 `pnpm build:helper --all` 重建两个架构并一并提交——只重建 amd64 会让仓库里的 arm64 停在旧版。
+
+更新随包工具时，按 [OpenSSH](../vendor/openssh/README.md) 和 [rg/fd](../vendor/bin/README.md) 的说明操作，并在打包目录验证。MinGit 版本和校验值见 `scripts/prepare-runtime.ts`；远端 rg 由 `scripts/fetch-remote-rg.ts` 在打包前下载。
 
 ## 11. 常用命令
 
@@ -302,7 +306,7 @@ Apple Silicon 则把校验后的官方 Node 解压到 `.tools/`，保留原目�
 | `pnpm smoke`                        | Electron 冒烟：SQLite、React 渲染、Pi runtime 与 preload 隔离      |
 | `pnpm smoke:runtime`                | 离线执行 Pi Bash/grep/find、真实 delion help 桥与平台工具定位      |
 | `pnpm smoke:desktop`                | 原生菜单、关闭/恢复、取消退出后终端仍存活                          |
-| `pnpm smoke:workspace`              | 工作区、模型配置与邮件草稿附件回归（macOS CI 运行）                |
+| `pnpm smoke:workspace`              | 工作区与模型配置回归（macOS CI 运行）                              |
 | `pnpm smoke:pdf`                    | PDF.js 阅读器                                                      |
 | `pnpm smoke:remote`                 | 真窗口远程冒烟：需 `DELION_REMOTE_HOST`，可选 `DELION_REMOTE_KEY`  |
 | `pnpm build:helper`                 | 重建远端 helper 静态二进制（`--all` 含 arm64）                     |
@@ -358,25 +362,7 @@ CI 在 PR 创建、提交更新、重新打开和推送到 `main` 时运行。
 
 ## 14. 版本与发布
 
-向 `main` 提交 PR，合并前确认 `CI required` 通过。分支流程见[贡献指南](../CONTRIBUTING.md#分支与合并流程)。
-
-### 升版
-
-`pnpm version:patch` / `version:minor` / `version:major` / `version:bump <版本>` 只改 `package.json` 的版本，不建 commit / tag，也不推送。preload 在构建时内联版本号，升版后需重新构建。
-
-安装包会带几类 `extraResources`，升级它们时各自按对应 README 的步骤做，并在打包目录里实跑一次验证：`vendor/openssh`（`ssh.exe -V` 与一次真实连接）、helper（发布与 CI 都从本次源码重建，避免发布旧产物）、`vendor/bin`（`rg.exe --version`、`fd.exe --version`）、MinGit（换版本只改 `prepare-runtime.ts` 里那对成对常量）、远端 rg（版本与 SHA256 只在 `scripts/fetch-remote-rg.ts`，打包前下载，不入库）。
-
-### 发布
-
-推 `v*` tag 触发 `release.yml`：`prepare` 解析 tag 的 SHA 并校验，Windows 与 Mac 并行构建验证，**双方都成功才**上传到草稿 Release 并公开；任一平台失败或等待环境批准都会阻塞发布。含预发布后缀的版本自动标记 prerelease。
-
-发布保留两平台测试与产物验证，静态检查只在 Mac 的 `check` 中执行一次。`CI required` 会按路径跳过任务，因此不能用其成功结果替代全部发布检查。
-
-- tag 必须等于 `v` + `package.json` 版本。
-- 发版前把 `CHANGELOG.md` 的 `## Unreleased` 改成 `## <版本> - <发布日>`。更新内容弹窗只认 `## X.Y.Z - 日期` 分节，留在 `Unreleased` 下的条目会被静默跳过，弹窗不出现。
-- **重跑已有 tag**：上传用 `--clobber` 覆盖同名产物。正式分发后不要覆盖重建安装包；程序变更应升版发新 tag。
-- Mac 签名需要在 Environments 里建 `macos-release` 并配置 Developer ID 证书与 Apple 公证凭据。
-- Windows 测试签名需要设置 `SIGNPATH_PROJECT_SLUG` 仓库变量和本仓库的 SignPath 凭据。未配置时跳过测试签名。
+准备版本、验证安装包和发布审核过的草稿的步骤见[发布指南](RELEASE.md)。首版不配置应用内自动更新。
 
 ## 15. 平台基线
 
@@ -408,7 +394,7 @@ CI 在 PR 创建、提交更新、重新打开和推送到 `main` 时运行。
 | Shell 与环境   | 终端用用户的登录 shell；Agent 用 Mac 系统 Bash、SSH、Git，不执行登录 shell | 只写在 Zsh 初始化里的 SDK 环境终端可见、Agent 不一定可见；暂不随包引入另一套 Bash/GNU 工具链 |
 | PPTX 预览      | Mac 仅系统默认应用打开                                                     | Mac 不显示导出按钮，主进程提前拒绝转换                                                       |
 | Agent 文档读取 | 两端共用 MinerU 云端解析，不装本机运行时                                   | 需要联网与用户自备的 MinerU Token，文档会上传到 MinerU                                       |
-| 分发与凭据     | 相同源码生成不同平台产物                                                   | 签名与公证已接入发布，Gatekeeper 首启与两版升级未验收                                        |
+| 分发与凭据     | Windows x64 安装包未签名；macOS arm64 预览产物需签名并公证                 | Gatekeeper 首启与两版升级未验收                                                              |
 
 **未验收**：Mac 的实际登录启动、系统级键位冲突、多显示器与动画表现；Windows 实机、真实 SSH 与 VS Code Remote-SSH 链路。模拟的平台分支测试不能替代实机回归。
 
@@ -420,8 +406,8 @@ CI 在 PR 创建、提交更新、重新打开和推送到 `main` 时运行。
 pnpm build && pnpm smoke && pnpm smoke:runtime
 pnpm smoke:desktop && pnpm smoke:workspace
 CSC_IDENTITY_AUTO_DISCOVERY=false pnpm package:dist --mac --arm64 -c.electronDist=node_modules/electron/dist
-node scripts/verify-macos-package.ts dist/mac-arm64/Delion Bot.app
-dist/mac-arm64/Delion Bot.app/Contents/MacOS/Delion Bot --smoke-test
+node scripts/verify-macos-package.ts "dist/mac-arm64/Delion Bot.app"
+"dist/mac-arm64/Delion Bot.app/Contents/MacOS/Delion Bot" --smoke-test
 ```
 
 冒烟也可以传入 `app.asar` 路径，用开发 Electron 加载包内代码与资源；实际 `.app` 另用 `--smoke-test` 检查。**这些检查不代表正式签名应用、全部账号业务或全部模型调用已验收。**

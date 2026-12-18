@@ -79,6 +79,7 @@ export default defineConfig({
   build: {
     target: 'chrome152',
     outDir: '../../../out/renderer',
+    license: { fileName: 'BUNDLE_LICENSES.md' },
     emptyOutDir: true,
     rollupOptions: {
       input: {

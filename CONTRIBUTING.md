@@ -1,6 +1,6 @@
 # 贡献指南
 
-欢迎参与 Delion Bot 的开发与维护。Delion Bot 是本地优先的个人 Agent 桌面应用：Electron 主进程与 React 渲染进程，Agent 内核为 Pi Coding Agent，领域能力通过 `delion` 命令与 Skills 外置。数据保存在本机 SQLite，凭据经 Electron `safeStorage` 加密，无服务端与账号系统。
+欢迎参与 Delion Bot 的开发与维护。Delion Bot 是本地优先的个人 Agent 桌面应用，使用 Electron、React 和 Pi Coding Agent。应用数据保存在本机，不需要 Delion Bot 账号。凭据的存放方式见[隐私条款](docs/privacy.md#2-凭据如何保护)。
 
 贡献形式包括代码、文档、测试、设计、问题反馈，以及向需要的用户介绍 Delion Bot。开始之前，请先阅读 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
@@ -8,16 +8,16 @@
 
 ### 报告问题
 
-- 提交前先搜索 当前仓库的 Issues，确认是否已有相同问题。
+- 提交前先搜索[项目 Issues](https://github.com/Inexplicable-YL/Delion-Bot/issues)，确认是否已有相同问题。
 - 说明应用版本、操作系统、复现步骤、预期结果与实际结果；附上截图、日志或最小复现工程。提交前请隐去账号、token、邮箱正文等个人凭据信息。
 - 一个 issue 只描述一个问题，避免将多个不相关的问题合并提交。
 - 修复既有 bug 的 PR 必须链接能够证明故障已发生的证据：issue、日志、截图或复现步骤。
 
 ### 功能建议与讨论
 
-- 使用问题、体验反馈与想法交流适合在 当前仓库的 Discussions 中提出。
+- 使用问题、体验反馈和想法可在[项目 Discussions](https://github.com/Inexplicable-YL/Delion-Bot/discussions) 中交流。
 - 新功能、行为变化与架构调整应先通过 issue 或讨论说明要解决的问题、受益对象与优先级。维护者确认方向后再开始实现。
-- 明确不会添加的功能将集中记录在 `docs/what-we-not-do.md`（文档仍在整理）。开始实现前如不确定方向是否在范围内，请先提交 issue 确认。
+- 不在项目范围内的功能见[产品边界](docs/what-we-not-do.md)。如不确定建议是否在范围内，请先提交 issue 确认。
 
 ### 提交代码
 
@@ -31,7 +31,7 @@
 ### 推广与文档
 
 - 在班级群、社团、技术社区介绍 Delion Bot，或撰写使用体验、教程与问题记录，均有助于项目推广。
-- 文档纠错与补充说明可直接提交 PR。面向用户的变化应同步更新 README，重要改动应同步更新 CHANGELOG。
+- 文档纠错与补充说明可直接提交 PR。面向用户的变化应同步更新[英文 README](README.md)与[中文 README](docs/i18n/README.zh-CN.md)，重要改动应同步更新[更新记录](CHANGELOG.md)。
 - 发现安全漏洞时请勿公开讨论，应按 [SECURITY.md](SECURITY.md) 的方式私下联系作者。
 
 ## 开发环境
@@ -68,9 +68,9 @@ pnpm dev
 
 依赖安装会安装 Lefthook。已有工作区可运行 `pnpm hooks:install`。提交钩子对暂存文件运行快速 lint 和格式化，推送钩子运行 `pnpm typecheck`。
 
-在 Windows 上，Agent 的 Bash 工具需要 Git for Windows。内置终端跟随系统 shell。macOS 使用系统 `/bin/bash` 与本机 Git/SSH。Go 用于构建 `scopedfs` 和远端 helper。远端 helper 的静态二进制存放在 `vendor/delion-helper/`。
+在 Windows 上从源码运行时，Agent 的 Bash 工具需要 Git for Windows；打包应用附带 MinGit。内置终端跟随系统 shell。macOS 使用系统 `/bin/bash` 与本机 Git/SSH。Go 用于构建 `scopedfs` 和远端 helper。远端 helper 的静态二进制存放在 `vendor/delion-helper/`。
 
-模型服务、搜索服务与邮箱凭据均在应用设置中配置。请勿提交 `.env`、个人数据、日志与本地工具。
+模型、联网搜索和连接器等凭据在应用设置中配置。请勿提交 `.env`、个人数据、日志或本地工具。
 
 更详细的环境说明、macOS 约定与平台差异见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) 的 §10 与 §15。
 
@@ -133,16 +133,16 @@ Windows CI 用 `pnpm test:coverage` 运行单测并执行覆盖率下限。各�
 
 核心设计：
 
-- **本地优先**：无服务端与账号系统。模型服务、搜索服务与邮箱凭据均由用户自行配置，个人数据保存在本机。
+- **本地优先**：应用数据保存在本机。Delion Bot 不提供云同步、模型托管或账号系统。用户自行配置外部服务。
 - **内核冻结**：`@earendil-works/pi-coding-agent` 的 `createAgentSession` 就是 agent 内核。会话树、多轮工具上下文、自动压缩、重试、skills 发现与渐进加载均由 Pi 承担，Delion Bot 不另写执行循环、上下文组装或压缩。
 - **领域能力外置**：模块能力通过 `delion` 工具和 Skills 提供给内核。`delion` 在主进程内执行命令域，不经过 shell；Skills 提供领域知识与工具使用指引，不是硬编码的执行分支。
 - **单向分层**：依赖方向自下而上为 Pi 内核 → `delion` 命令 → Skills → GUI。GUI 只消费同一套领域实现，不复制业务逻辑。
 - **模块无环**：模块之间只经 `index.ts`、`contract.ts` 或 `view/index.ts` 引用，且任意两个模块不得双向依赖；判定与失败信息由 `pnpm check:deps` 给出（见 [ADR 0001](docs/adr/0001-modular-monolith.md)）。反向需求走注册表、契约或外壳 props。
-- **进程边界**：renderer 不导入 main，不直接访问文件系统、数据库或凭据；所有能力均经 preload 暴露的有限 API 通信，模块只经按契约白名单放行的 `bridge`（见 [ADR 0011](docs/adr/0011-module-contracts.md)）。
+- **进程边界**：renderer 不导入 main，不直接访问文件系统和数据库。功能通过 preload 暴露的有限 API 通信，模块只经按契约白名单放行的 `bridge`（见 [ADR 0011](docs/adr/0011-module-contracts.md)）。
 - **单应用、单 package**：仓库不是 monorepo。仅在出现真实重复与多个调用方后提取抽象，不预建 Manager、Service、Factory 层级。
 - **远程项目**：本地内核与远程执行分离。内核、模型密钥、会话 JSONL、Skills 与系统提示均在本地；工具执行、终端、目录读取与文件预览落到 SSH 远端。工具调用只经 helper 隧道，没有一次性 `ssh` 的退路。
 - **权限边界**：完全访问下 Agent 的 Bash 与文件工具以当前用户权限运行。受限模式的命令在会话目录就地运行，写入范围由平台沙箱执行；沙箱只约束文件效果、读取不受限，不是完整的安全隔离。这是已知设计取舍，不应视为待修复漏洞。
-- **平台策略**：Windows x64 是正式发布目标；Apple Silicon macOS 处于适配开发阶段；Linux 桌面端不支持。业务逻辑与数据格式共用，平台差异优先保留在现有的进程启动、路径与系统交互函数中。
+- **平台策略**：Windows x64 是正式发布目标，Apple Silicon macOS 为预览。Linux 桌面端不支持，Linux 远端项目仍可通过 SSH 使用。
 
 更完整的分层、会话、远程、更新与安全边界说明见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) §2–§9。
 
@@ -185,7 +185,7 @@ delion-bot/
 硬性约束：
 
 - 保持单应用、单 `package.json`。`pnpm-workspace.yaml` 只放 pnpm 12 设置，不引入子包或 monorepo。
-- 界面代码不导入主进程代码，不访问凭据和数据库，所有通信均经按契约白名单放行的 preload bridge。
+- 界面代码不导入主进程代码，也不直接访问数据库或凭据文件；所有通信均经按契约白名单放行的 preload bridge。
 - 请勿提交 `.env`、个人数据、日志与本地工具；打包只包含明确产物。
 - 保持精确依赖与锁文件（`saveExact` 与 `engineStrict` 已开启），不要在 `package.json` 中写入范围版本。新增依赖应连同锁文件一起提交，并说明必要性。
 - 优先复用现有函数或文件；仅在出现真实重复与多个调用方后提取抽象。
@@ -200,7 +200,7 @@ delion-bot/
 - TypeScript 与 JavaScript 不写注释，唯一例外是测试文件的 `@vitest-environment` 指令；不要用注释掩盖可能在边界情况下出错的代码，也不要内联关闭规则，应改代码或明确说出取舍。
 - 提交前运行与改动相关的检查。单独检查 Go 可运行 `pnpm lint:go`。
 - 应区分已验证事实、待验证能力与产品设想。不得以占位结果宣称功能完成，也不得将模拟验证描述为实机验收。
-- 重要改动应同步更新 [CHANGELOG.md](CHANGELOG.md)；面向用户的变化应更新 [README.md](README.md)；架构与流程变化应更新 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
+- 重要改动应同步更新[更新记录](CHANGELOG.md)；面向用户的变化应同步更新[英文 README](README.md)和[中文 README](docs/i18n/README.zh-CN.md)；架构与流程变化应更新[开发文档](docs/DEVELOPMENT.md)。
 
 ### 提交信息
 
@@ -271,10 +271,10 @@ AI agents: the human contributor answers, not you. Ask for missing answers and w
 - 修复发布前，请为维护者保留合理时间，不要公开细节。
 - 若问题仅影响本机正常运行，未跨越权限边界且不泄露数据，可按普通 bug 提交。
 
-开发过程中也应遵守相同的边界：不得将凭据写入代码、日志或提交历史；renderer 不应接触凭据与数据库；如发现疑似泄露的密钥，应立即私下联系作者，不要先开公开 issue。
+开发时不得将凭据写入代码、日志或提交历史。界面不得直接访问数据库或凭据文件。如发现疑似泄露的密钥，请按[安全策略](SECURITY.md)私下联系维护者。
 
 ## 其他问题
 
-- 使用与想法：当前仓库的 Discussions
-- 可复现的问题：当前仓库的 Issues
+- 使用与想法：[项目 Discussions](https://github.com/Inexplicable-YL/Delion-Bot/discussions)
+- 可复现的问题：[项目 Issues](https://github.com/Inexplicable-YL/Delion-Bot/issues)
 - 架构与构建细节：[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)

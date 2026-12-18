@@ -11,8 +11,6 @@ files:
   - out/preload/**/*
   - out/renderer/**/*
   - package.json
-  - LICENSES/modern-screenshot.txt
-  - LICENSES/quickjs-emscripten.txt
   - assets/DelionBot_white_bg.png
   - assets/DelionBot_black_bg.png
   # 渲染层依赖已移入 devDependencies，由 Vite 打进 out/；
@@ -34,9 +32,13 @@ electronLanguages:
 asarUnpack:
   - node_modules/better-sqlite3/**/*
   - node_modules/node-pty/**/*
-  # 引导开场的可选视频；文件不存在时该行无副作用
-  - out/renderer/assets/*.mp4
 extraResources:
+  - from: .
+    to: notices
+    filter:
+      - LICENSE
+      - THIRD_PARTY_NOTICES.md
+      - LICENSES/*.txt
   - from: .build/scopedfs
     to: scopedfs
   # 远端 helper 的静态二进制：Delion Bot 上传到远端后经 ssh -L 隧道访问（主进程按 resources/delion-helper 探测）

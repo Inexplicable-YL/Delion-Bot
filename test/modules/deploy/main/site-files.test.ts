@@ -12,6 +12,8 @@ import {
   type SiteFile,
 } from '../../../../src/modules/deploy/main/site-files';
 
+const windows = process.platform === 'win32';
+const directoryLinkType = windows ? 'junction' : 'dir';
 let workspace: string;
 
 async function put(path: string, content = 'x') {
@@ -57,10 +59,14 @@ describe('collectSite', () => {
 
   it('skips symlinked entries but publishes the rest', async () => {
     await put('site/index.html');
-    await put('outside.txt', 'secret');
+    await put(windows ? 'outside/secret.txt' : 'outside.txt', 'secret');
     await put('shared/logo.svg', '<svg/>');
-    await symlink(join(workspace, 'outside.txt'), join(workspace, 'site/linked.txt'));
-    await symlink(join(workspace, 'shared'), join(workspace, 'site/shared'));
+    await symlink(
+      join(workspace, windows ? 'outside' : 'outside.txt'),
+      join(workspace, 'site/linked.txt'),
+      windows ? directoryLinkType : 'file',
+    );
+    await symlink(join(workspace, 'shared'), join(workspace, 'site/shared'), directoryLinkType);
 
     const bundle = await collectSite(join(workspace, 'site'), [workspace]);
 
@@ -71,7 +77,7 @@ describe('collectSite', () => {
   it('refuses an html file, a missing or symlinked directory and paths outside the workspace', async () => {
     await put('page.html');
     await put('site/index.html');
-    await symlink(join(workspace, 'site'), join(workspace, 'alias'));
+    await symlink(join(workspace, 'site'), join(workspace, 'alias'), directoryLinkType);
     const elsewhere = await realpath(await mkdtemp(join(tmpdir(), 'delion-other-')));
     await writeFile(join(elsewhere, 'index.html'), 'x');
 
@@ -90,7 +96,11 @@ describe('collectSite', () => {
     await put('dir-index/index.html/inner.txt');
     await put('target.html', '<p>x</p>');
     await mkdir(join(workspace, 'linked-index'));
-    await symlink(join(workspace, 'target.html'), join(workspace, 'linked-index/index.html'));
+    await symlink(
+      join(workspace, windows ? 'dir-index/index.html' : 'target.html'),
+      join(workspace, 'linked-index/index.html'),
+      windows ? directoryLinkType : 'file',
+    );
 
     for (const path of ['nested', 'dir-index', 'linked-index'])
       expect((await failure(collectSite(path, [workspace]))).message).toContain('index.html');

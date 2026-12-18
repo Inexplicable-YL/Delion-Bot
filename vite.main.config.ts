@@ -40,6 +40,7 @@ export default defineConfig({
   build: {
     target: 'node24',
     outDir: 'out/main',
+    license: { fileName: 'BUNDLE_LICENSES.md' },
     lib: {
       entry: { index: 'src/app/main/index.ts', 'quickjs-worker': 'src/app/main/quickjs-worker.ts' },
       formats: ['cjs'],
