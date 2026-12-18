@@ -1,6 +1,8 @@
+import { existsSync } from 'node:fs';
+import { pendingTaskRead, recordTaskRead } from './program-reads';
 import type { SubagentProgressView } from './subagent-progress';
 import type { TaskStatus } from '../../protocol/agent';
-import { replyPage, type readLog } from './task-log';
+import { replyPage, readLog } from './task-log';
 
 type OutputPage = ReturnType<typeof readLog>;
 
@@ -25,6 +27,45 @@ interface TaskOutput {
   reply?: string | null;
   offset?: number;
   limit?: number;
+}
+
+export function readTaskOutput(
+  task: Omit<TaskOutput, 'output' | 'offset' | 'limit'> & { cursor?: number },
+  params: { offset?: number; limit?: number; format?: 'json' | 'text' },
+  apply: Parameters<typeof recordTaskRead>[2],
+) {
+  const pending = pendingTaskRead(task.taskId);
+  const running = task.status === 'running' || task.status === 'stopping';
+  const log = task.kind === 'bash' ? task.log : undefined;
+  const output =
+    log && existsSync(log)
+      ? readLog(
+          log,
+          params.offset ?? pending?.cursor ?? task.cursor,
+          params.limit,
+          running && !task.outputTruncated,
+        )
+      : undefined;
+  const collect = !running && (!log || Boolean(output));
+  const result = taskOutputResult(
+    {
+      ...task,
+      output,
+      offset: params.offset,
+      limit: params.limit,
+      collected: collect || pending?.collected || task.collected,
+    },
+    params.format,
+  );
+  recordTaskRead(
+    task.taskId,
+    {
+      ...(output && params.offset === undefined && { cursor: output.end }),
+      ...(collect && { collected: true }),
+    },
+    apply,
+  );
+  return result;
 }
 
 export function taskOutputResult(task: TaskOutput, format: 'json' | 'text' = 'text') {

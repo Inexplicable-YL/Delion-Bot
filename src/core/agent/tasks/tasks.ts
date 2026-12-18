@@ -1,20 +1,11 @@
 import { fuseOutput, runWithBackgroundLimit } from './command-limits';
-import { pendingTaskRead, recordTaskRead } from './program-reads';
 import { taskList } from './task-list';
 import type { SubagentProgress } from './subagent-progress';
-import { taskOutputResult } from './task-output';
+import { readTaskOutput } from './task-output';
 import { StringDecoder } from 'node:string_decoder';
 import { readLog, replyPreview, taskPageBytes } from './task-log';
 import { execFileSync } from 'node:child_process';
-import {
-  createWriteStream,
-  existsSync,
-  mkdirSync,
-  openSync,
-  rmdirSync,
-  rmSync,
-  statSync,
-} from 'node:fs';
+import { createWriteStream, mkdirSync, openSync, rmdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { finished } from 'node:stream/promises';
@@ -850,54 +841,19 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
         signal,
       ) {
         const timeoutMs = clampTimeout(params.timeout, 30, 600) * 1000;
-        const pendingRead = pendingTaskRead(params.taskId);
         const task = ownTaskOrUndefined(parent.id, params.taskId);
         if (!task) {
           const stored = parent.readTaskRecord?.(params.taskId);
           if (!stored) throw new Error(`No such background task: ${params.taskId}`);
-          const output =
-            stored.kind === 'bash' && stored.full_output_path && existsSync(stored.full_output_path)
-              ? readLog(
-                  stored.full_output_path,
-                  params.offset ?? pendingRead?.cursor ?? stored.cursor,
-                  params.limit,
-                  stored.status === 'running' && !stored.outputTruncated,
-                )
-              : undefined;
-          const terminal = stored.status !== 'running';
-          const collect =
-            terminal && (!stored.full_output_path || stored.kind !== 'bash' || Boolean(output));
-          const collected = collect || pendingRead?.collected || stored.collected;
-          recordTaskRead(
-            stored.id,
+          return readTaskOutput(
             {
-              ...(collect && { collected: true }),
-              ...(output && params.offset === undefined && { cursor: output.end }),
-            },
-            (state) => parent.recordState?.(stored.id, state),
-          );
-          return taskOutputResult(
-            {
+              ...stored,
               taskId: stored.id,
-              status: stored.status,
               statusText: storedStatusText(stored),
-              kind: stored.kind,
-              startedAt: stored.startedAt,
-              finishedAt: stored.finishedAt,
-              exitCode: stored.exitCode,
-              error: stored.error,
-              errorCode: stored.errorCode,
-              timedOut: stored.timedOut,
-              notified: stored.notified,
-              collected,
-              output,
               log: stored.full_output_path,
-              outputTruncated: stored.outputTruncated,
-              reply: stored.reply,
-              offset: params.offset,
-              limit: params.limit,
             },
-            params.format,
+            params,
+            (state) => parent.recordState?.(stored.id, state),
           );
         }
         let waitTimedOut = false;
@@ -906,22 +862,25 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
           await waitTask(task, limit);
           waitTimedOut = Boolean(timeoutOf(limit.signal, 'TASK_WAIT_TIMEOUT')) && !task.outcome;
         }
-        const output =
-          task.kind === 'bash' && task.log && existsSync(task.log)
-            ? readLog(
-                task.log,
-                params.offset ?? pendingRead?.cursor ?? task.cursor,
-                params.limit,
-                !task.outcome && !task.outputTruncated,
-              )
-            : undefined;
-        const collect = Boolean(task.outcome && (task.kind !== 'bash' || !task.log || output));
-        recordTaskRead(
-          task.id,
+        const status = task.outcome?.status ?? (task.stoppedBy ? 'stopping' : 'running');
+        return readTaskOutput(
           {
-            ...(output && params.offset === undefined && { cursor: output.end }),
-            ...(collect && { collected: true }),
+            ...task.outcome,
+            taskId: task.id,
+            status,
+            statusText: task.outcome ? statusText(task.outcome) : status,
+            waitTimedOut,
+            kind: task.kind,
+            startedAt: task.startedAt,
+            finishedAt: task.finishedAt,
+            notified: task.completion?.notified ?? false,
+            collected: task.collected ?? false,
+            log: task.log,
+            cursor: task.cursor,
+            outputTruncated: task.outputTruncated,
+            progress: task.progress?.snapshot(),
           },
+          params,
           (state) => {
             task.parent.recordState?.(task.id, state);
             if (state.cursor !== undefined) task.cursor = state.cursor;
@@ -930,36 +889,6 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
               if (task.completion) task.completion.collected = true;
             }
           },
-        );
-        const status = task.outcome
-          ? statusText(task.outcome)
-          : task.stoppedBy
-            ? 'stopping'
-            : 'running';
-        return taskOutputResult(
-          {
-            taskId: task.id,
-            status: task.outcome?.status ?? (task.stoppedBy ? 'stopping' : 'running'),
-            statusText: status,
-            waitTimedOut,
-            kind: task.kind,
-            startedAt: task.startedAt,
-            finishedAt: task.finishedAt,
-            exitCode: task.outcome?.exitCode,
-            error: task.outcome?.error,
-            errorCode: task.outcome?.errorCode,
-            timedOut: task.outcome?.timedOut,
-            notified: task.completion?.notified ?? false,
-            collected: Boolean(collect || pendingRead?.collected || task.collected),
-            output,
-            log: task.log,
-            outputTruncated: task.outputTruncated,
-            reply: task.outcome?.reply,
-            offset: params.offset,
-            limit: params.limit,
-            progress: task.progress?.snapshot(),
-          },
-          params.format,
         );
       },
     },
