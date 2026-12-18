@@ -62,6 +62,7 @@ async function capture(address: string): Promise<Uint8Array | null> {
       }),
     ]);
     if (status < 200 || status >= 400) return null;
+    await contents.insertCSS('* { scrollbar-width: none !important; }', { cssOrigin: 'user' });
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
     const image = await contents.capturePage();
     if (image.isEmpty()) return null;

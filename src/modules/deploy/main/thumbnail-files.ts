@@ -16,7 +16,7 @@ function directory() {
 
 export function thumbnailName(site: DeployedSite, address: string) {
   const key = createHash('sha256')
-    .update(`${address}\n${site.lastState.deployedAt}`)
+    .update(`v2\n${address}\n${site.lastState.deployedAt}`)
     .digest('hex')
     .slice(0, 16);
   return `${site.id}-${key}.jpg`;
