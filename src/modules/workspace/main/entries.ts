@@ -17,7 +17,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { hostPorts } from '../../../core/ports';
 import { LocalizedError } from '../../../core/errors';
-import { deleteProjectHistory } from '../../../core/agent/project-history';
+import { deleteProjectHistory } from '../../../core/agent/files/project-history';
 import { availablePath, diskName } from './disk-name';
 import { localFileFormat } from './files';
 import { entry, entryLocalPath, fileEntry } from './entry';

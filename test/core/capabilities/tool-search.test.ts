@@ -133,3 +133,88 @@ it('程序化工具调用开启时提示改为在 run_code 里搜索', () => {
   expect(ptc).not.toContain('mcp_invoke');
   expect(ptc).toContain('- calendar: 1 tools (mcp_calendar_list_events)');
 });
+
+it('matches compound connector names, parameter names and multilingual descriptions without loading unrelated schemas', async () => {
+  const disclosure = createToolDisclosure();
+  const multilingual = connector('drive', 'getPDFReport', '\u67e5\u8be2\u6708\u5ea6\u62a5\u544a');
+  multilingual.parameters = {
+    type: 'object',
+    properties: { reportMonth: { type: 'string' } },
+  } as ToolDefinition['parameters'];
+  const tools = discloseConnectorTools(disclosure, [...connectors, multilingual], true);
+  const search = tools.find((tool) => tool.name === 'tool_search')!;
+  for (const query of ['pdf report', 'report month', '\u6708\u5ea6\u62a5\u544a']) {
+    const result = await run(search, { query, limit: 1 });
+    expect(result.details).toMatchObject({ hits: [multilingual.name] });
+  }
+  const exact = await run(search, { query: 'MCP_GITHUB_CREATE_ISSUE, mcp_calendar_list_events' });
+  expect(exact.details).toMatchObject({
+    hits: ['mcp_github_create_issue', 'mcp_calendar_list_events'],
+  });
+  expect(disclosure.loaded.size).toBe(3);
+});
+
+it('pages ranked search results without admitting tools outside the returned page', async () => {
+  const disclosure = createToolDisclosure();
+  const search = discloseConnectorTools(disclosure, connectors, true).find(
+    (tool) => tool.name === 'tool_search',
+  )!;
+  const first = await run(search, { query: 'wiki', limit: 3 });
+  expect(first.structuredContent).toMatchObject({ nextOffset: 3, truncated: true });
+  expect(disclosure.loaded.size).toBe(3);
+  const second = await run(search, { query: 'wiki', offset: 3, limit: 3 });
+  expect(second.structuredContent).toMatchObject({ nextOffset: 6 });
+  expect(disclosure.loaded.size).toBe(6);
+});
+
+it('requires ordered fragments before invoking a definition larger than the response budget', async () => {
+  const disclosure = createToolDisclosure();
+  const large = connector('archive', 'restore', String.fromCodePoint(0x1f30d).repeat(18000));
+  const search = discloseConnectorTools(disclosure, [large, ...connectors], true).find(
+    (tool) => tool.name === 'tool_search',
+  )!;
+  expect((await run(search, { query: large.name, schemaOffset: 20 })).isError).toBe(true);
+  let schemaOffset: number | undefined = 0;
+  let json = '';
+  do {
+    expect(disclosure.loaded.has(large.name)).toBe(false);
+    const response = await run(search, { query: large.name, schemaOffset });
+    const page = response.structuredContent as {
+      schema: { text: string };
+      nextSchemaOffset?: number;
+    };
+    json += page.schema.text;
+    schemaOffset = page.nextSchemaOffset;
+  } while (schemaOffset !== undefined);
+  expect(JSON.parse(json)).toEqual({
+    name: large.name,
+    server: 'archive',
+    description: large.description,
+    parameters: large.parameters,
+  });
+  expect(disclosure.loaded.has(large.name)).toBe(true);
+});
+
+it('recomputes disclosure for smaller windows and drops loaded schemas when definitions change', async () => {
+  const disclosure = createToolDisclosure();
+  const pool = connectors.slice(0, 20);
+  expect(discloseConnectorTools(disclosure, pool, true, 128000)).toBe(pool);
+  const search = discloseConnectorTools(disclosure, pool, true, 8000).find(
+    (tool) => tool.name === 'tool_search',
+  )!;
+  await run(search, { query: pool[0]!.name });
+  expect(disclosure.loaded.has(pool[0]!.name)).toBe(true);
+  const refreshed = pool.map((tool) => ({ ...tool }));
+  discloseConnectorTools(disclosure, refreshed, true, 8000);
+  expect(disclosure.loaded.has(pool[0]!.name)).toBe(true);
+  refreshed[0] = {
+    ...pool[0]!,
+    parameters: {
+      type: 'object',
+      properties: { day: { type: 'number' } },
+    } as ToolDefinition['parameters'],
+  };
+  discloseConnectorTools(disclosure, refreshed, true, 8000);
+  expect(disclosure.loaded.has(pool[0]!.name)).toBe(false);
+  expect(discloseConnectorTools(disclosure, refreshed, true, 128000)).toBe(refreshed);
+});

@@ -1,4 +1,4 @@
-import { createAssistantMessageEventStream } from '@earendil-works/pi-ai';
+import { createAssistantMessageEventStream, type ToolCall } from '@earendil-works/pi-ai';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -69,6 +69,20 @@ it('记录计划模式发给模型的提示词、工具定义和命令帮助', a
           .join('\n\n');
         tools = instructions.flatMap(({ toolsAdded }) => toolsAdded ?? []);
       }
+      const last = context.messages.at(-1);
+      const listing =
+        last?.role === 'toolResult' && last.toolCallId === 'list' ? last.content[0] : undefined;
+      const call: Pick<ToolCall, 'name' | 'id' | 'arguments'> | undefined = first
+        ? { id: 'help', name: 'delion', arguments: { command: 'help' } }
+        : requests === 2
+          ? { id: 'list', name: 'recall_output', arguments: { tool: 'delion' } }
+          : requests === 3 && listing?.type === 'text'
+            ? {
+                id: 'recall',
+                name: 'recall_output',
+                arguments: { ref: JSON.parse(listing.text).items[0].ref },
+              }
+            : undefined;
       const stream = createAssistantMessageEventStream();
       stream.end({
         role: 'assistant',
@@ -76,10 +90,8 @@ it('记录计划模式发给模型的提示词、工具定义和命令帮助', a
         provider: model.provider,
         model: model.id,
         timestamp: 1,
-        stopReason: first ? 'toolUse' : 'stop',
-        content: first
-          ? [{ type: 'toolCall', id: 'help', name: 'delion', arguments: { command: 'help' } }]
-          : [{ type: 'text', text: 'Ready.' }],
+        stopReason: call ? 'toolUse' : 'stop',
+        content: call ? [{ type: 'toolCall', ...call }] : [{ type: 'text', text: 'Ready.' }],
         usage: {
           input: 0,
           output: 0,
@@ -99,6 +111,15 @@ it('记录计划模式发给模型的提示词、工具定义和命令帮助', a
       const content = help?.content[0];
       expect(help?.content).toHaveLength(1);
       if (content?.type !== 'text') throw new Error('Expected delion help as text.');
+      const recalled = session.messages.find(
+        (message) => message.role === 'toolResult' && message.toolCallId === 'recall',
+      );
+      if (recalled?.role !== 'toolResult' || recalled.content[0]?.type !== 'text')
+        throw Error('Missing recalled text');
+      expect(JSON.parse(recalled.content[0].text)).toMatchObject({
+        tool: 'delion',
+        text: content.text.slice(0, 16_384),
+      });
       const normalizePath = (text: string) =>
         text
           .replaceAll(profile, '<profile>')

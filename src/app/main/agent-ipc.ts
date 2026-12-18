@@ -8,7 +8,7 @@ import {
   setLlmProviderEnabled,
   verifyLlm,
   verifyLlmModel,
-} from '../../core/agent/providers';
+} from '../../core/agent/model/providers';
 import { agentContract } from '../../core/protocol/agent';
 import { capabilitiesContract } from '../../core/protocol/capabilities';
 import { channelsOf, implement } from '../../core/protocol/contract';
@@ -21,10 +21,10 @@ import {
 } from '../../core/agent/session/run';
 import { preloadPi } from '../../core/agent/session/store';
 import { emit, hostPorts } from '../../core/ports';
-import { hasSidechats, shutdownSidechats } from '../../core/agent/sidechat';
-import { gcChatMedia } from '../../core/agent/media';
-import { flushChatFiles, hasPendingChatFiles } from '../../core/agent/chat-files';
-import { flushProjectFiles, hasPendingProjectFiles } from '../../core/agent/project-history';
+import { hasSidechats, shutdownSidechats } from '../../core/agent/session/sidechat';
+import { gcChatMedia } from '../../core/agent/files/media';
+import { flushChatFiles, hasPendingChatFiles } from '../../core/agent/files/chat-files';
+import { flushProjectFiles, hasPendingProjectFiles } from '../../core/agent/files/project-history';
 import {
   findSkill,
   listSkills,
@@ -58,7 +58,7 @@ import {
   listBuiltinCapabilities,
   setBuiltinCapabilities,
 } from '../../core/capabilities/tools';
-import { readSubagentLimit, setSubagentLimit } from '../../core/agent/subagent';
+import { readSubagentLimit, setSubagentLimit } from '../../core/agent/tasks/subagent';
 import { llmCatalog, loadPi } from '../../core/agent/pi';
 import {
   listWebSearchEntries,

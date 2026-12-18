@@ -229,3 +229,32 @@ describe('sessions mirror store', () => {
     expect(useSessions.getState().lists.general).toHaveLength(1);
   });
 });
+
+it('recovers a missing stream segment once and ignores a late snapshot after a replacement', async () => {
+  const sessionId = 'gap';
+  const reply = (text: string) => ({
+    role: 'assistant' as const,
+    content: text,
+    startedAt: 19,
+    parts: [{ type: 'text' as const, text }],
+  });
+  const initial = { ...chat(sessionId, 0), running: true, messages: [reply('a')] };
+  useSessions.setState({ chats: { [sessionId]: initial } });
+  const send = (offset: number, text: string) =>
+    pushStream({ sessionId, delta: { startedAt: 19, type: 'text', offset, text } });
+  invoke.mockClear();
+  invoke.mockResolvedValueOnce({ ...initial, messages: [reply('abcd')] });
+  send(2, 'c');
+  send(3, 'd');
+  expect(invoke).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() =>
+    expect(useSessions.getState().chats[sessionId]?.messages[0]?.content).toBe('abcd'),
+  );
+  send(4, 'e');
+  expect(useSessions.getState().chats[sessionId]?.messages[0]?.content).toBe('abcde');
+  invoke.mockResolvedValueOnce({ ...initial, messages: [reply('abcdefg')] });
+  send(6, 'g');
+  pushStream({ sessionId, message: reply('replacement') });
+  await Promise.resolve();
+  expect(useSessions.getState().chats[sessionId]?.messages[0]?.content).toBe('replacement');
+});

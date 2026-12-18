@@ -1,12 +1,13 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { stopCommand } from './stop-command';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { approvalErrorCode, hostPorts, requestApproval } from '../../ports';
 import { helperSession } from '../../remote/helper';
 import { sessionShell, type SessionRow } from '../session/store';
-import { executeCommand, localBash, type TaskOutcome, type TaskParent } from '../tasks';
-import { clampTimeout } from '../timeout';
+import { executeCommand, localBash, type TaskOutcome, type TaskParent } from '../tasks/tasks';
+import { clampTimeout } from '../tools/timeout';
 import { permissionGates } from './permission-gates';
 import { deniedMessage } from './approve-tool';
 import { CommandOutput } from './command-output';
@@ -24,7 +25,17 @@ import { ownerRow, resolvePolicy, type ExecutionMode, type SandboxMode } from '.
 
 const commandResult = (value: object, isError = false) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(value) }],
-  details: 'errorCode' in value ? { errorCode: value.errorCode } : undefined,
+  details: {
+    ...('errorCode' in value && { errorCode: value.errorCode }),
+    ...('full_output_path' in value && { outputPath: value.full_output_path, truncated: true }),
+    ...('output_truncated' in value &&
+      value.output_truncated === true && { captureIncomplete: true, truncated: true }),
+    command: {
+      ...('exitCode' in value && value.exitCode != null && { exitCode: value.exitCode }),
+      ...('timedOut' in value && value.timedOut === true && { timedOut: true }),
+      ...('taskId' in value && { taskId: value.taskId }),
+    },
+  },
   ...(isError ? { isError: true } : {}),
 });
 
@@ -108,25 +119,6 @@ function shellCommand(command: string, shell: ReturnType<typeof sessionShell>): 
   return [existsSync('/bin/bash') ? '/bin/bash' : 'bash', '-c', command];
 }
 
-function killTree(child: ChildProcess) {
-  const pid = child.pid;
-  if (pid === undefined) return;
-  if (process.platform === 'win32') {
-    const taskkill = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe');
-    const killer = spawn(taskkill, ['/F', '/T', '/PID', String(pid)], {
-      stdio: 'ignore',
-      windowsHide: true,
-    });
-    killer.on('error', () => {});
-    return;
-  }
-  try {
-    process.kill(-pid, 'SIGKILL');
-  } catch {
-    child.kill('SIGKILL');
-  }
-}
-
 function spawnConfined(
   command: ConfinedCommand,
   options: {
@@ -157,7 +149,7 @@ function spawnConfined(
     let exited = false;
     let settled = false;
     let idle: NodeJS.Timeout | undefined;
-    const abort = () => killTree(child);
+    const abort = () => stopCommand(child);
     options.signal.addEventListener('abort', abort, { once: true });
     const settle = (outcome: TaskOutcome) => {
       if (settled) return;

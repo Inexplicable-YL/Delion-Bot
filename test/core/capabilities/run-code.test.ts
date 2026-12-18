@@ -1,5 +1,9 @@
+import { taskControls, type TaskParent } from '../../../src/core/agent/tasks/tasks';
+import { mkdtempDisposableSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { programTruncation } from '../../../src/core/capabilities/run-code-output';
 import { readFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   CommandOutput,
   commandOutputDirectory,
@@ -25,6 +29,7 @@ const context: Pick<ExtensionToolContext, 'tools' | 'executeTool'> = {
     'write',
     'command',
     'task_list',
+    'task_output',
     'mcp_demo',
     'ask_user',
     'task',
@@ -86,7 +91,7 @@ it('only exposes available program tools without Node access', async () => {
   expect(result.content).toEqual([
     {
       type: 'text',
-      text: '[["read","write","command","task_list","mcp_demo"],"undefined","undefined","undefined"]',
+      text: '[["read","write","command","task_list","task_output","mcp_demo"],"undefined","undefined","undefined"]',
     },
   ]);
   expect(executeTool).not.toHaveBeenCalled();
@@ -453,6 +458,12 @@ it('reuses the saved child output when the program returns it unchanged', async 
   const preview = (result.details as { previews: Record<string, string> }).previews.demo!;
   const path = /full_output_path: (.+)\]$/.exec(preview)![1]!;
   expect(result.content[0]).toMatchObject({ text: expect.stringContaining(path) });
+  expect(result.details).toMatchObject({
+    savedOutputs: [
+      { kind: 'display', tool: 'mcp_demo', callId: 'demo', path },
+      { kind: 'return', path },
+    ],
+  });
 });
 
 it('hides on-demand connector tools until tool_search loads them', async () => {
@@ -525,4 +536,250 @@ it('returns the structured timeout result when loading a saved script times out'
     details: { previews: {}, errorCode: 'RUN_CODE_TIMEOUT' },
     content: [{ text: expect.stringContaining('Program timed out after 0.02s') }],
   });
+});
+
+it.each([true, false])(
+  'keeps oversized call results readable without replaying the tool (failed=%s)',
+  async (isError) => {
+    const data = { body: 'x'.repeat(2 * 1024 * 1024), tail: 42 };
+    executeTool.mockResolvedValueOnce({
+      toolCall: { id: 'large' },
+      isError,
+      result: {
+        content: [{ type: 'text', text: 'summary' }],
+        structuredContent: data,
+        details: isError ? { errorCode: 'REMOTE_FAILED' } : {},
+      },
+    });
+    const response = await run('return await tools.mcp_demo({})');
+    const content = response.content[0]!;
+    if (content.type !== 'text') throw Error('Expected text');
+    const result = JSON.parse(content.text);
+    expect(result).toMatchObject({
+      isError: true,
+      data: null,
+      truncation: { truncated: true },
+      error: {
+        code: isError ? 'REMOTE_FAILED' : 'PTC_RESULT_TOO_LARGE',
+        toolSucceeded: !isError,
+        toolCallId: 'large',
+      },
+    });
+    expect(dirname(result.error.full_output_path)).toBe(commandOutputDirectory('program-test'));
+    const stored = await readFile(result.error.full_output_path, 'utf8');
+    const envelope = JSON.parse(stored);
+    expect(envelope.data).toEqual(data);
+    expect(envelope.isError).toBe(isError);
+    expect(isError ? envelope.error.message : envelope.text).toBe('summary');
+    expect(response.details).toMatchObject({
+      savedOutputs: [
+        {
+          kind: 'envelope',
+          tool: 'mcp_demo',
+          callId: 'large',
+          path: result.error.full_output_path,
+          bytes: Buffer.byteLength(stored),
+        },
+      ],
+    });
+    expect(result.truncation.bytes).toBe(Buffer.byteLength(stored));
+    expect(result.truncation.full_output_path).toBe(result.error.full_output_path);
+    const preview = (response.details as { previews: Record<string, string> }).previews.large!;
+    expect(Buffer.byteLength(preview)).toBeLessThanOrEqual(32768);
+    expect(preview).toContain(result.error.full_output_path);
+  },
+);
+
+it('passes continuation arguments through QuickJS and stops at the last retained task page', async () => {
+  const page = (id: string, data: object) => ({
+    result: { content: [{ type: 'text', text: JSON.stringify(data) }] },
+    toolCall: { id },
+    durationMs: 2,
+    isError: false,
+  });
+  executeTool
+    .mockResolvedValueOnce(
+      page('first', { output: 'abc', nextOffset: 3, hasMore: true, full_output_path: 'log' }),
+    )
+    .mockResolvedValueOnce(
+      page('last', {
+        output: 'def',
+        nextOffset: 6,
+        hasMore: false,
+        output_truncated: true,
+        full_output_path: 'log',
+      }),
+    )
+    .mockResolvedValueOnce(
+      page('file', { output: 'x', truncated: true, next: { byteOffset: 17 } }),
+    );
+  const result = await run(`
+    const args={taskId:'build',format:'json'};
+    const first=await tools.task_output(args);
+    const last=await tools.task_output({...args,...first.truncation.next});
+    const file=await tools.read({path:first.truncation.full_output_path});
+    return [first.truncation,last.truncation,file.truncation];
+  `);
+  expect(executeTool).toHaveBeenCalledWith(
+    'task_output',
+    { taskId: 'build', format: 'json', offset: 3 },
+    expect.anything(),
+  );
+  const [output] = result.content;
+  if (output?.type !== 'text') throw new Error('Missing result');
+  expect(JSON.parse(output.text)).toEqual([
+    { truncated: true, hasMore: true, next: { offset: 3 }, full_output_path: 'log' },
+    { truncated: true, hasMore: false, full_output_path: 'log' },
+    { truncated: true, hasMore: true, next: { byteOffset: 17 } },
+  ]);
+});
+
+it('reports unawaited calls before dispatch and does not commit program storage', async () => {
+  executeTool.mockReset();
+  const result = await run(
+    `store('partial',1); tools.write({path:'file',content:'private'}); return 'ok';`,
+  );
+  expect(result.isError).toBe(true);
+  expect(result.details).toMatchObject({ errorCode: 'PTC_UNAWAITED_CALLS' });
+  const [output] = result.content;
+  if (output?.type !== 'text') throw new Error('Missing result');
+  expect(JSON.parse(output.text)).toMatchObject({
+    unsent: [{ name: 'write', requestId: 1 }],
+    queued: [],
+    started: [],
+  });
+  expect(output.text).not.toContain('private');
+  expect(executeTool).not.toHaveBeenCalled();
+  expect((await run('return typeof load("partial")')).content).toEqual([
+    { type: 'text', text: 'undefined' },
+  ]);
+});
+
+it('separates an interrupted read from a queued write on early return', async () => {
+  let pending: AbortSignal | undefined;
+  executeTool.mockReset().mockImplementation((_name, { path }, { signal }) => {
+    if (path === 'slow') {
+      pending = signal;
+      return new Promise((_resolve, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true }),
+      );
+    }
+    return Promise.resolve({ toolCall: { id: 'done' }, isError: false, result: { content: [] } });
+  });
+  const result = await run(`
+    tools.read({path:'slow'});
+    const done=tools.read({path:'ready'});
+    tools.write({path:'late',content:'later'});
+    await done;
+  `);
+  const [output] = result.content;
+  if (output?.type !== 'text') throw new Error('Missing result');
+  expect(JSON.parse(output.text)).toMatchObject({
+    unsent: [],
+    queued: [{ requestId: 3, name: 'write' }],
+    started: [{ requestId: 1, name: 'read' }],
+  });
+  expect(pending?.aborted).toBe(true);
+  expect(executeTool).toHaveBeenCalledTimes(2);
+});
+
+it('preserves a thrown error and pending effects after an earlier successful tool call', async () => {
+  executeTool
+    .mockReset()
+    .mockResolvedValueOnce({ toolCall: { id: 'done' }, isError: false, result: { content: [] } });
+  const failed = await run(`
+    await tools.write({path:'done',content:'saved'});
+    tools.write({path:'next',content:'pending'});
+    throw new Error('conversion failed');
+  `);
+  expect(failed.details).toMatchObject({
+    errorCode: 'PTC_UNAWAITED_CALLS',
+    callCounts: { ok: 1, error: 0, unfinished: 0, queued: 0 },
+  });
+  const [output] = failed.content;
+  if (output?.type !== 'text') throw new Error('Missing result');
+  expect(JSON.parse(output.text)).toMatchObject({
+    message: expect.stringContaining('conversion failed'),
+    unsent: [{ name: 'write', requestId: 2 }],
+  });
+  expect(executeTool).toHaveBeenCalledTimes(1);
+});
+
+it('reclaims UTF-8 storage on replacement and commits deletions only after program success', async () => {
+  const isolated = createRunCodeTool('store-test', createToolDisclosure());
+  const program = (code: string) =>
+    isolated.execute('store', { code }, undefined, undefined, context as ExtensionToolContext);
+  const initial = await program('store("note","\u4e2d\u6587","label");return storageUsage()');
+  const [text] = initial.content;
+  if (text?.type !== 'text') throw new Error('Missing storage usage');
+  expect(JSON.parse(text.text)).toMatchObject({ keys: 1, bytes: 17 });
+  expect((await program('forget("note");throw Error("rollback")')).isError).toBe(true);
+  const result = await program(
+    'const prior=load("note");store("note",1);const used=storageUsage().bytes;return [prior,used,forget("note"),forget("note"),storageUsage().bytes]',
+  );
+  expect(result.content).toEqual([
+    { type: 'text', text: JSON.stringify(['\u4e2d\u6587', 5, true, false, 0]) },
+  ]);
+  expect((await program('return load()')).content).toEqual([{ type: 'text', text: '{}' }]);
+});
+
+it('continues a changing unread task listing and separates output matches from text pages', () => {
+  const cursor = { startedAt: 73, taskId: 'build' };
+  expect(programTruncation('task_list', { nextCursor: cursor, nextOffset: 10 }, {})).toMatchObject({
+    next: { cursor },
+  });
+  expect(
+    programTruncation('recall_output', { nextMatchOffset: 20000, nextOffset: 4096 }, {}),
+  ).toMatchObject({ next: { offset: 20000 }, nextPage: { offset: 4096 } });
+});
+
+it('commits nested task reads only when the enclosing program returns successfully', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'ptc-read-'));
+  const path = join(dir.path, 'output.log');
+  writeFileSync(path, 'abcdefgh');
+  const recordState = vi.fn();
+  const owner: TaskParent = {
+    id: 'program-test',
+    publish: () => {},
+    deliver: async () => {},
+    recordState,
+    readTaskRecord: (id) => ({
+      id,
+      kind: 'bash',
+      label: 'test',
+      status: 'completed',
+      startedAt: 1,
+      finishedAt: 2,
+      exitCode: 0,
+      notified: false,
+      collected: false,
+      full_output_path: path,
+      cursor: 0,
+      outputTruncated: false,
+    }),
+  };
+  owner.listTaskRecords = () => [owner.readTaskRecord!('log')!];
+  const tools = taskControls(owner);
+  const execute = async (name: string, args: object) => ({
+    toolCall: { id: 'r' },
+    isError: false,
+    result: await tools
+      .find((t) => t.name === name)!
+      .execute('r', args, undefined, undefined, undefined as never),
+  });
+  const read = "await tools.task_output({taskId:'log',format:'json',limit:4})";
+  executeTool.mockImplementationOnce(execute);
+  const failed = await run(read + ";throw Error('discard')");
+  expect(failed.isError).toBe(true);
+  expect(recordState).not.toHaveBeenCalled();
+  executeTool
+    .mockImplementationOnce(execute)
+    .mockImplementationOnce(execute)
+    .mockImplementationOnce(execute);
+  const success = await run(
+    `const first=${read}; const unread=await tools.task_list({unreadOnly:true}); const second=${read}; return [first.data.output,unread.data,second.data.output]`,
+  );
+  expect(success.content[0]).toMatchObject({ text: JSON.stringify(['abcd', [], 'efgh']) });
+  expect(recordState).toHaveBeenCalledTimes(1);
+  expect(recordState).toHaveBeenCalledWith('log', { cursor: 8, collected: true });
 });

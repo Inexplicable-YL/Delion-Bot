@@ -6,7 +6,7 @@ import {
   setAgentInstruction,
   personalization,
   savePersonalization,
-} from '../../core/agent/instruction';
+} from '../../core/agent/prompt/instruction';
 import { sessionPreferences } from '../../core/agent/session/store';
 import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';

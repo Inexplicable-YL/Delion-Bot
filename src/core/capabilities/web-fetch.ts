@@ -1,6 +1,6 @@
 import { withWebTimeout } from './web-timeout';
 import { englishError } from '../errors';
-import { waitForUser } from '../agent/timeout';
+import { waitForUser } from '../agent/tools/timeout';
 import { htmlToMarkdown } from '@mdream/js';
 import { clean } from '@mdream/js/clean';
 import { extractionPlugin, filterPlugin } from '@mdream/js/plugins';

@@ -79,7 +79,7 @@ import {
   startBash,
   taskHistory,
   type TaskParent,
-} from '../../../../src/core/agent/tasks';
+} from '../../../../src/core/agent/tasks/tasks';
 import * as publicWeb from '../../../../src/core/capabilities/public-web-fetch';
 import { saveWebSearchEntry } from '../../../../src/core/capabilities/web-search';
 import { resolvePolicy, scopedDirectories } from '../../../../src/core/agent/sandbox/mode';

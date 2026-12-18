@@ -1,7 +1,7 @@
-import { recordApproval } from './agent/tool-audit';
+import { recordApproval } from './agent/tools/tool-audit';
 import { addAbortListener } from 'node:events';
 import type { Contract, EventPayload } from './protocol/contract';
-import { waitForUser } from './agent/timeout';
+import { waitForUser } from './agent/tools/timeout';
 import type { RemoteTarget } from './remote/transport';
 import type { SandboxMode } from './agent/sandbox/mode';
 

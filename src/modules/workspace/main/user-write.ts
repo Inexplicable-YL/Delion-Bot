@@ -1,5 +1,5 @@
-import { userChatWrite } from '../../../core/agent/chat-files';
-import { userProjectWrite } from '../../../core/agent/project-capture';
+import { userChatWrite } from '../../../core/agent/files/chat-files';
+import { userProjectWrite } from '../../../core/agent/files/project-capture';
 
 export function userFileWrite<T>(
   paths: string[],

@@ -3,7 +3,7 @@ import { readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, posix, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { chatMediaPath, readChatMediaBytes, stageChatMedia } from '../../../core/agent/media';
+import { chatMediaPath, readChatMediaBytes, stageChatMedia } from '../../../core/agent/files/media';
 import { fullAccess } from '../../../core/agent/sandbox/mode';
 import { readScopedReference } from '../../../core/agent/sandbox/scoped-files';
 import { row, sessionCwd } from '../../../core/agent/session/store';

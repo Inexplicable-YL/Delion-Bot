@@ -1,4 +1,4 @@
-import { projectFileEditors } from '../../../core/agent/project-history';
+import { projectFileEditors } from '../../../core/agent/files/project-history';
 import { listSessions } from '../../../core/agent/session/store';
 import { hostPorts } from '../../../core/ports';
 

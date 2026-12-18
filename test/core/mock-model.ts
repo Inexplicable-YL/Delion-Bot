@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { rmSync } from 'node:fs';
 import { vi } from 'vitest';
-import type { StoredLlmProvider } from '../../src/core/agent/llm-config';
+import type { StoredLlmProvider } from '../../src/core/agent/model/llm-config';
 import * as pi from '../../src/core/agent/pi';
 import { installCoreSchema } from './host-mock';
 import { MockOpenAiServer, mockFrames, type RecordedRequest } from './agent/mock-openai-server';

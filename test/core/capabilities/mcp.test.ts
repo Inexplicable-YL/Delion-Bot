@@ -20,7 +20,7 @@ import {
 } from '../../../src/core/capabilities/mcp';
 import { hostPorts } from '../../../src/core/ports';
 import { provideTestHostPorts } from '../host-mock';
-import { deadline, withDeadline } from '../../../src/core/agent/timeout';
+import { deadline, withDeadline } from '../../../src/core/agent/tools/timeout';
 
 const echoServer = fileURLToPath(new URL('./echo-server.ts', import.meta.url));
 const echoConfig = {

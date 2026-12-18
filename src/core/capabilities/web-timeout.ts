@@ -1,4 +1,4 @@
-import { runWithDeadline, toolTimeoutMs } from '../agent/timeout';
+import { runWithDeadline, toolTimeoutMs } from '../agent/tools/timeout';
 
 export const WEB_TIMEOUT_MS = 120_000;
 

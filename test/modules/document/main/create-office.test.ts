@@ -20,7 +20,7 @@ vi.mock('../../../../src/core/agent/session/store', () => ({
   },
 }));
 vi.mock('../../../../src/core/agent/session/commands', () => ({ deleteSession: mocks.remove }));
-vi.mock('../../../../src/core/agent/chat-files', () => ({
+vi.mock('../../../../src/core/agent/files/chat-files', () => ({
   userChatWrite: (_paths: string[], work: () => unknown) => work(),
 }));
 vi.mock('../../../../src/core/capabilities/skills', () => ({

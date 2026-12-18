@@ -9,7 +9,7 @@ import {
   savePersonalization,
   getAgentInstruction,
   setAgentInstruction,
-} from '../../../../src/core/agent/instruction';
+} from '../../../../src/core/agent/prompt/instruction';
 import { settingsContract } from '../../../../src/modules/settings/contract';
 import {
   getKeybindingOverrides,

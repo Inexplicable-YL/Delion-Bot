@@ -2,6 +2,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, expect, it, vi } from 'vitest';
+import { skillCatalogPrompt } from '../../../../src/core/agent/sandbox/skill-catalog';
+import { loadPi } from '../../../../src/core/agent/pi';
 import { provideTestHostPorts } from '../../host-mock';
 
 const state = vi.hoisted(() => ({
@@ -110,4 +112,64 @@ it('refuses a project skill disabled after the catalog was built', async () => {
     isError: true,
     content: [{ text: 'The skill does not exist or is disabled.' }],
   });
+});
+
+it('searches enabled project skills across pages without leaking manual or disabled entries', async () => {
+  const project = { host: join(root, 'project') };
+  writeSkill('one', 'one', 'Data validation');
+  writeSkill('two', 'two', 'Validate DATA');
+  writeSkill('manual', 'manual', 'Data validation', 'disable-model-invocation: true\n');
+  const path = writeSkill('disabled', 'disabled', 'Data validation');
+  const catalog = await scopedProjectSkills(project);
+  state.disabled = new Set([resolve(path)]);
+  const tool = scopedSkillTool(project, catalog, catalog);
+  const list = async (offset: number) => {
+    const result = await tool.execute(
+      'list',
+      { query: '\uff24\uff41\uff54\uff41 valid', offset, limit: 1 },
+      undefined,
+      undefined,
+      {} as never,
+    );
+    const [content] = result.content;
+    if (content?.type !== 'text') throw new Error('Missing page');
+    return JSON.parse(content.text);
+  };
+  const first = await list(0);
+  expect(first.total).toBe(2);
+  const second = await list(first.nextOffset);
+  expect(second.nextOffset).toBeUndefined();
+  expect(
+    [first.skills[0].name, second.skills[0].name].sort((a: string, b: string) =>
+      a.localeCompare(b),
+    ),
+  ).toEqual(['one', 'two']);
+});
+
+it('bounds skill advertisements at complete entries and leaves omitted workflows searchable', async () => {
+  const pi = await loadPi();
+  const skills = Array.from({ length: 80 }, (_, i) => ({
+    name: 'workflow-' + i,
+    description: '\u4e2d\u6587'.repeat(200),
+    filePath: '/skill/' + i + '/SKILL.md',
+    baseDir: '/skill/' + i,
+    sourceInfo: pi.createSyntheticSourceInfo('/skill/' + i, { source: 'user' }),
+    disableModelInvocation: i === 0,
+  }));
+  const prompt = skillCatalogPrompt(skills, pi.formatSkillsForPrompt);
+  expect(Buffer.byteLength(prompt)).toBeLessThanOrEqual(16 * 1024);
+  expect(prompt).not.toContain('workflow-0');
+  expect(prompt).toContain('workflow-1');
+  expect(prompt).not.toContain('workflow-79');
+  const catalog = new Map(skills.map((skill) => [skill.name, skill]));
+  const result = await scopedSkillTool(undefined, catalog).execute(
+    'find',
+    { query: 'workflow-79' },
+    undefined,
+    undefined,
+    {} as never,
+  );
+  const [content] = result.content;
+  if (content?.type !== 'text') throw new Error('Missing result');
+  expect(JSON.parse(content.text)).toMatchObject([{ name: 'workflow-79' }]);
 });

@@ -14,7 +14,7 @@ const store = vi.hoisted(() => ({
 const providers = vi.hoisted(() => ({ usableLlmProviders: vi.fn() }));
 vi.mock('../../../../src/core/agent/session/run', () => session);
 vi.mock('../../../../src/core/agent/session/store', () => store);
-vi.mock('../../../../src/core/agent/providers', () => providers);
+vi.mock('../../../../src/core/agent/model/providers', () => providers);
 
 import {
   createScheduledChat,

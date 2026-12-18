@@ -31,9 +31,9 @@ import {
   cleanupRecoveredRemoteTasks,
   pruneTaskHistory,
   recoverInterruptedTasks,
-} from '../../core/agent/session/task-history';
+} from '../../core/agent/tasks/task-history';
 import { live } from '../../core/agent/session/live';
-import { runningTasks } from '../../core/agent/tasks';
+import { runningTasks } from '../../core/agent/tasks/tasks';
 import { hasUpcomingSchedules } from '../../modules/schedule';
 import { closeAllPortTunnels, closeRemoteOpens } from '../../modules/remotes';
 import { closeRemoteWatch } from '../../core/remote/watch';

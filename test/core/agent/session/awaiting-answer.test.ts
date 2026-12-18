@@ -11,7 +11,7 @@ const state = vi.hoisted(() => ({
   provider: null as unknown,
 }));
 vi.mock('electron', () => ({ app: { getPath: () => root }, shell: {} }));
-vi.mock('../../../../src/core/agent/providers', () => ({
+vi.mock('../../../../src/core/agent/model/providers', () => ({
   llmProviders: () => [state.provider],
   usableLlmProviders: () => [state.provider],
 }));
@@ -39,7 +39,10 @@ import {
   shutdownSessions,
 } from '../../../../src/core/agent/session/run';
 import { listSessionTurnChanges } from '../../../../src/core/agent/session/files';
-import { personalization, savePersonalization } from '../../../../src/core/agent/instruction';
+import {
+  personalization,
+  savePersonalization,
+} from '../../../../src/core/agent/prompt/instruction';
 import { preloadPi } from '../../../../src/core/agent/session/store';
 
 let server: MockOpenAiServer;
@@ -177,4 +180,89 @@ it('只将用户正文和旧摘要交给记忆模型，并读取结构化提取�
     previousDocument: '原有偏好',
     events: [{ role: 'user', content: '以后使用中文' }],
   });
+});
+
+it('clears the last automatic preference only for a quoted request and keeps the manual profile', async ({
+  onTestFinished,
+}) => {
+  const previous = personalization();
+  onTestFinished(() => {
+    savePersonalization(previous);
+  });
+  savePersonalization({
+    about: 'manual profile',
+    useMemory: true,
+    autoMemory: true,
+    summary: 'Prefer metric units.',
+  });
+  const id = (await newSession(null)).sessionId!;
+  const message = 'Forget my preference for metric units.';
+  server.enqueue(reply('Acknowledged'));
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'forget',
+        name: 'submit_memory_extraction',
+        arguments: JSON.stringify({
+          rollout_summary: 'Removed the only preference',
+          rollout_slug: null,
+          raw_memory: '',
+          clear_request: message,
+        }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  await askSession(id, askInput(message));
+  await vi.waitFor(
+    () => expect(personalization()).toMatchObject({ about: 'manual profile', summary: '' }),
+    { timeout: 4000 },
+  );
+});
+
+it('extracts delivered user corrections in order from one turn', async ({ onTestFinished }) => {
+  const previous = personalization();
+  onTestFinished(() => {
+    savePersonalization(previous);
+  });
+  savePersonalization({ useMemory: true, autoMemory: true, summary: '' });
+  const id = (await newSession(null)).sessionId!;
+  const started = new Promise<void>((resolve) => {
+    const stop = server.onRequest(() => {
+      stop();
+      resolve();
+    });
+  });
+  server.enqueue(reply('first response', 300));
+  server.enqueue(reply('corrected response'));
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'remember',
+        name: 'submit_memory_extraction',
+        arguments: JSON.stringify({
+          rollout_summary: 'Updated preference',
+          rollout_slug: null,
+          raw_memory: 'Use metric units',
+        }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  const running = askSession(id, askInput('Always use imperial units'));
+  await started;
+  await askSession(id, askInput('Correction: always use metric units'));
+  await running;
+  await vi.waitFor(() => expect(personalization().summary).toBe('Use metric units'), {
+    timeout: 4000,
+  });
+  const body = server.requests.at(-1)!.body as { messages: { content: string }[] };
+  expect(JSON.parse(body.messages.at(-1)!.content).events).toEqual([
+    { role: 'user', content: 'Always use imperial units' },
+    { role: 'user', content: 'Correction: always use metric units' },
+  ]);
 });

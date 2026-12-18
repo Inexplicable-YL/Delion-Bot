@@ -1,0 +1,21 @@
+export const readOnlyTools = new Set([
+  'read',
+  'read_skill',
+  'ls',
+  'grep',
+  'find',
+  'web_search',
+  'web_fetch',
+  'session_search',
+  'session_read',
+  'recall_output',
+  'task',
+  'task_output',
+  'task_list',
+  'task_stop',
+  'ask_user',
+  'get_goal',
+  'update_goal',
+  'exit_plan_mode',
+]);
+export const pathTools = new Set(['write', 'edit', 'delete', 'mkdir', 'download_file']);

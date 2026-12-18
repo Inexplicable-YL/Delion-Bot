@@ -7,6 +7,7 @@ import { listGlobalSkills, readDisabledSkillPaths } from '../../capabilities/ski
 import type { SkillOrigin } from '../../protocol/capabilities';
 import { loadPi } from '../pi';
 import type { ScopedDirectory } from './mode';
+import { listSkillCatalog } from './skill-catalog';
 import { inspectCommandPath } from './scoped-files';
 
 const maxSkillBytes = 200_000;
@@ -112,12 +113,26 @@ export function scopedSkillTool(
     name: 'read_skill',
     label: 'Read skill',
     description:
-      'List enabled skills or read the instructions of an enabled skill by name. Skill instructions do not grant additional permissions.',
+      'Pass name to read enabled skill instructions. Omit name to list skills, optionally filtering names and descriptions with query terms. A short list is an array. Paged results have skills, total and nextOffset when more remain. Repeat query with offset set to nextOffset. Skill instructions do not grant additional permissions.',
     parameters: {
       type: 'object',
-      properties: { name: { type: 'string' } },
-    } as unknown as ToolDefinition['parameters'],
-    async execute(_id, { name }: { name?: string }, signal) {
+      properties: {
+        name: { type: 'string' },
+        query: { type: 'string' },
+        offset: { type: 'integer', minimum: 0 },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
+      },
+    } as ToolDefinition['parameters'],
+    async execute(
+      _id,
+      {
+        name,
+        query = '',
+        offset = 0,
+        limit = 50,
+      }: { name?: string; query?: string; offset?: number; limit?: number },
+      signal,
+    ) {
       const text = (value: string, isError = false) => ({
         content: [{ type: 'text' as const, text: value }],
         details: undefined,
@@ -146,21 +161,17 @@ export function scopedSkillTool(
           return text(Buffer.from(result.data ?? '', 'base64').toString('utf8'));
         }
         const skills = listGlobalSkills().filter((skill) => skill.enabled);
-        if (!name)
-          return text(
-            JSON.stringify(
-              [
-                ...[...(catalog?.values() ?? [])].filter((skill) => !skill.disableModelInvocation),
-                ...[...mirroredSkills.values()].filter((skill) => !skill.disableModelInvocation),
-                ...skills.filter(
-                  (skill) =>
-                    !skill.disableModelInvocation &&
-                    !catalog?.has(skill.name) &&
-                    !mirroredSkills.has(skill.name),
-                ),
-              ].map(({ name, description }) => ({ name, description })),
-            ),
+        if (!name) {
+          const disabled = project && !project.remote ? readDisabledSkillPaths() : undefined;
+          const local = [...(catalog?.values() ?? [])].map((skill) =>
+            disabled?.has(resolve(skill.filePath))
+              ? { ...skill, disableModelInvocation: true }
+              : skill,
           );
+          return text(
+            listSkillCatalog([local, mirroredSkills.values(), skills], query, offset, limit),
+          );
+        }
         const mirrored = selected ? undefined : mirroredSkills.get(name);
         if (mirrored?.disableModelInvocation)
           return text('The skill does not exist or is disabled.', true);

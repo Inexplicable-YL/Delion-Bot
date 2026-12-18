@@ -8,7 +8,7 @@ import type {
   SessionGoal,
   WorkspaceChat,
 } from '../../protocol/agent';
-import type { TaskNotice } from '../tasks';
+import type { TaskNotice } from '../tasks/tasks';
 import type { ReplyStream } from './stream';
 import { requirePiSync, row } from './store';
 import { sessionTurnRecords, type TurnRecord } from './turns';
@@ -16,7 +16,8 @@ import { sessionTurnRecords, type TurnRecord } from './turns';
 export interface Live {
   questionTimer?: NodeJS.Timeout;
   goal?: SessionGoal;
-  goalStartRound?: number;
+  goalTasks?: Map<string, number>;
+  goalBlocker?: { key: string; round: number; consecutive: number };
   readOnly?: boolean;
   session: AgentSession;
   cwd: string;

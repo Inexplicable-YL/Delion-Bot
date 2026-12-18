@@ -14,27 +14,15 @@
   "src/app/renderer/workbench/tab-dnd.ts": {
     "3936334b21b0c34c9cef87aefc0c0d3ac5e8d1bd526bde3ea658be44c2276df7": 1
   },
-  "src/core/agent/chat-paths.ts": {
-    "369501d6e6a9a0448b5f6c8c37c2ff09ea7765c77e4c2ec13d2b06d28d513151": 1
-  },
   "src/core/agent/environment.ts": {
     "11af1d2fb60a9dead3fbefddaf485c984b099eea02e2f92f8b17a09404fbf93c": 1,
     "a477467872b9ad4f58cbba15ff94dbb2e8cf26431b94640dc22f2e7cbf1dd7ec": 1,
     "bd507c030f0a3aa56bf0695787c3e5f3d3209c910d921e74a86f6f077c2815d5": 1
   },
-  "src/core/agent/plan-mode.ts": {
-    "9298d402eaa27282db6819a4768cbd251003c7832fc37c7fd8574bbc7c614a67": 1
-  },
   "src/core/agent/sandbox/scoped-files.ts": {
     "4d869b5ef188e2fa78ba019f0afafa309aadb70f0de685e8ea0011b881694de7": 1,
     "596c0ff872c178f39db08270020d354a16363de1eab3951bde582bd2b6879465": 1,
     "908ff5de8912fcb66c09bd9d1a95fd6037f2a0675093432719bd1c16a72b2334": 1
-  },
-  "src/core/agent/sandbox/skill-tool.ts": {
-    "0b6a73b09786aa648a84cfbdf735f581c0ea4c63e8a08fbf0c73b75aac422ae1": 1
-  },
-  "src/core/agent/session-read.ts": {
-    "38acd6caf1ac460762f82aac1ec3db4759accecef2152e11bcf54a9bf164934e": 1
   },
   "src/core/agent/session/projection.ts": {
     "4358415dc4c8b2a11bb58e99f598a0f2c09c28b46706eb5396cfe6ad20839264": 1,
@@ -43,17 +31,6 @@
   },
   "src/core/agent/session/title.ts": {
     "5f564ef8f14c1fc809fffeafaed59b8a1523056c7a211fb92e6ae3a0a3c80296": 1
-  },
-  "src/core/agent/subagent.ts": {
-    "bf78734e283e0acf314b1b34f23b2e17018cb8b900229fbb894be01fdf434e66": 1,
-    "f2f1ed91970c2d798c25317d475f6af510f16521c67b68e7541571f37ccab461": 1
-  },
-  "src/core/agent/tasks.ts": {
-    "99d84de7542ca79a871a3140ae2a235fe98efb1e9b4310f7e32c00821e4c272e": 1,
-    "e9a92476214cb803056db9fea078606c73f1bc89ee19874381baa0cf87f01817": 1
-  },
-  "src/core/agent/tool-timeout.ts": {
-    "850578a3ede4fc984aacdeb975014ed5960daaf11509c108a9675c267c4a3891": 1
   },
   "src/core/capabilities/web-fetch.ts": {
     "6c8df91ed3be5782eba87473b72176221c9b2ca9eadc9e514fafe72cf3da5f89": 1
@@ -121,15 +98,6 @@
   "test/app/renderer/workspace/new-remote-project.test.tsx": {
     "7457befdd98cc5737890499b5f2819dd14566f2393568e0dcef1f74c02410b82": 1,
     "9a080ac1bc2c9b84793b8638670c554ae9f304a10a9a3f5dd84180e73832ec40": 1
-  },
-  "test/core/agent/fork.test.ts": {
-    "9ba1e3f141c28b9155f0ac166154c424cf179aca35fe3601683d1d3fe9ba469c": 1
-  },
-  "test/core/agent/session-read.test.ts": {
-    "7b359a6f725e48065d89fc747469e20a09df0565b4056de47a3b0acaf34e95b9": 1
-  },
-  "test/core/agent/session.test.ts": {
-    "ba92da12005a17caf1cfbcf07e5cd19d3d7b3ea3f975f36d060d79130282a6e7": 1
   },
   "test/core/agent/session/awaiting-answer.test.ts": {
     "9ba1e3f141c28b9155f0ac166154c424cf179aca35fe3601683d1d3fe9ba469c": 1
