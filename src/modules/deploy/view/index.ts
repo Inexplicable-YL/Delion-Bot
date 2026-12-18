@@ -3,7 +3,8 @@ import { defineView } from '../../../app/module';
 import { SitesPage } from './SitesPage';
 
 export { CredentialsPanel } from './CredentialsPanel';
-export { SiteList } from './SiteList';
+export { useSites } from './client';
+export { SiteThumbnail } from './SiteThumbnail';
 
 export const deployView = defineView({
   pages: {

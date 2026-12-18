@@ -185,6 +185,7 @@ export default function App() {
 
   const libraryHost: LibraryHost = {
     File: LibraryDocument,
+    openSite: (siteId) => void useNavigationStore.getState().navigate({ page: 'sites', siteId }),
     openChat: (sessionId) => void useNavigationStore.getState().openChat(sessionId, null),
   };
 

@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { GlobeAltIcon, PlusIcon } from '@heroicons/react/24/outline';
-import type { Navigate } from '../../../app/module';
+import type { Navigate, NavTargets } from '../../../app/module';
 import { errorMessage } from '../../../core/protocol/contract';
 import { Button } from '../../../ui/Button';
 import { EmptyState } from '../../../ui/EmptyState';
@@ -11,7 +11,13 @@ import { SiteList } from './SiteList';
 import { useCredentialStatus, useSites } from './client';
 import { startChat as openChat } from './site-chat';
 
-export function SitesPage({ navigate }: { navigate: Navigate }) {
+export function SitesPage({
+  navigate,
+  target,
+}: {
+  navigate: Navigate;
+  target: NavTargets['sites'];
+}) {
   const status = useCredentialStatus();
   const sites = useSites();
   const configured = status.data ? Object.values(status.data.configured).some(Boolean) : true;
@@ -57,6 +63,7 @@ export function SitesPage({ navigate }: { navigate: Navigate }) {
         )}
         {sites.data && !hasSites && examples}
         <SiteList
+          activeSiteId={target.siteId}
           empty={
             <EmptyState
               action={create}

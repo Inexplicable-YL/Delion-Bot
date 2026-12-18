@@ -5,7 +5,6 @@ import {
   ArrowUpRightIcon,
   ClipboardDocumentIcon,
   Cog6ToothIcon,
-  GlobeAltIcon,
   LinkIcon,
   PencilSquareIcon,
 } from '@heroicons/react/24/outline';
@@ -29,7 +28,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../../../ui/DropdownMenu';
-import { EmptyState } from '../../../ui/EmptyState';
 import { formatBytes } from '../../../ui/format-bytes';
 import { StatusPill } from '../../../ui/StatusPill';
 import { showToast } from '../../../ui/Toast';
@@ -50,40 +48,16 @@ import {
 import { SiteSettingsDialog } from './SiteSettingsDialog';
 import { SiteThumbnail } from './SiteThumbnail';
 
-function matches(site: DeployedSite, query: string) {
-  const term = query.trim().toLocaleLowerCase();
-  return (
-    !term ||
-    [
-      siteTitle(site),
-      site.name,
-      site.url,
-      site.customDomain ?? '',
-      ...site.pendingDomains.map((entry) => entry.domain),
-    ].some((value) => value.toLocaleLowerCase().includes(term))
-  );
-}
-
-type SiteSort = 'modified' | 'name' | 'size';
-
-const siteOrder: Record<SiteSort, (a: DeployedSite, b: DeployedSite) => number> = {
-  modified: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
-  name: (a, b) => siteTitle(a).localeCompare(siteTitle(b), 'zh-CN', { numeric: true }),
-  size: (a, b) => b.lastState.totalBytes - a.lastState.totalBytes,
-};
-
 export function SiteList({
   empty,
-  query = '',
-  sort = 'modified',
+  activeSiteId,
   onOpenSettings,
   navigate,
 }: {
-  empty?: ReactNode;
-  query?: string;
-  sort?: SiteSort;
+  empty: ReactNode;
+  activeSiteId?: string;
   onOpenSettings?: () => void;
-  navigate?: Navigate;
+  navigate: Navigate;
 }) {
   const sites = useSites();
   const now = useNow(60_000);
@@ -92,31 +66,14 @@ export function SiteList({
   const [domains, setDomains] = useState<DeployedSite | null>(null);
   const [settingsId, setSettingsId] = useState<string | null>(null);
   const edit = useMutation({
-    mutationFn: (site: DeployedSite) => (navigate ? editSite(navigate, site) : Promise.resolve()),
+    mutationFn: (site: DeployedSite) => editSite(navigate, site),
     onError: (error) =>
       showToast({ variant: 'error', title: '没能打开对话', description: errorMessage(error) }),
   });
   if (sites.error) return <ErrorText>{errorMessage(sites.error)}</ErrorText>;
   if (!sites.data) return null;
-  if (!sites.data.length)
-    return (
-      empty ?? (
-        <EmptyState
-          description="让 Agent 把一个含 index.html 的目录发布到网站后，会显示在这里。"
-          icon={GlobeAltIcon}
-          title="还没有发布过网站"
-        />
-      )
-    );
-  const shown = sites.data.filter((site) => matches(site, query)).toSorted(siteOrder[sort]);
-  if (!shown.length)
-    return (
-      <EmptyState
-        description={`共 ${sites.data.length} 个网站，换个关键词试试。`}
-        icon={GlobeAltIcon}
-        title="没有符合条件的网站"
-      />
-    );
+  if (!sites.data.length) return empty;
+  const shown = sites.data.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const settings = settingsId ? sites.data.find((site) => site.id === settingsId) : undefined;
   return (
     <>
@@ -133,10 +90,11 @@ export function SiteList({
         <ul aria-label="已发布的网站" className="grid gap-1">
           {shown.map((site) => (
             <SiteRow
+              active={site.id === activeSiteId}
               editing={edit.isPending}
               key={site.id}
               now={now}
-              onEdit={navigate && (() => edit.mutate(site))}
+              onEdit={() => edit.mutate(site)}
               onSettings={() => setSettingsId(site.id)}
               onUpdate={() => setUpdating(site)}
               site={site}
@@ -207,7 +165,12 @@ function rowStatus(site: DeployedSite) {
   return shownAccess(site)?.pill ?? null;
 }
 
+function focusSite(node: HTMLLIElement | null) {
+  node?.focus();
+}
+
 function SiteRow({
+  active,
   site,
   now,
   editing,
@@ -217,8 +180,9 @@ function SiteRow({
 }: {
   site: DeployedSite;
   now: number;
+  active: boolean;
   editing: boolean;
-  onEdit?: () => void;
+  onEdit: () => void;
   onUpdate: () => void;
   onSettings: () => void;
 }) {
@@ -231,7 +195,11 @@ function SiteRow({
     ? []
     : site.pendingDomains.filter((entry) => entry.domain !== site.customDomain);
   return (
-    <li className="group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-card p-3 transition-colors duration-base hover:bg-hover has-aria-expanded:bg-hover">
+    <li
+      ref={active ? focusSite : undefined}
+      tabIndex={active ? -1 : undefined}
+      className="group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-card p-3 transition-colors duration-base hover:bg-hover has-aria-expanded:bg-hover"
+    >
       <div className="flex min-w-0 items-center gap-4">
         <SiteThumbnail className="w-40" site={site} />
         <div className="grid min-w-0 gap-1">
@@ -301,12 +269,10 @@ function SiteRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-40">
-            {onEdit && (
-              <DropdownMenuItem disabled={editing} onSelect={onEdit}>
-                <PencilSquareIcon />
-                编辑
-              </DropdownMenuItem>
-            )}
+            <DropdownMenuItem disabled={editing} onSelect={onEdit}>
+              <PencilSquareIcon />
+              编辑
+            </DropdownMenuItem>
             <DropdownMenuItem disabled={offline} onSelect={onUpdate}>
               <ArrowPathIcon />
               更新

@@ -12,7 +12,8 @@ import {
 import { errorMessage } from '../../../core/protocol/contract';
 import { CHAT_TOKEN_CHARACTER } from '../../../core/protocol/chat-input';
 import { agentClient, removeChatUpload, useChatDrafts, useSessions } from '../../chat/view';
-import { SiteList } from '../../deploy/view';
+import { useSites } from '../../deploy/view';
+import { siteTitle, type DeployedSite } from '../../deploy/contract';
 import { documentClient } from '../../document/view';
 import type { OfficeDocumentFormat } from '../../document/contract';
 import { CreateFileMenu } from './CreateFileMenu';
@@ -77,6 +78,7 @@ export interface LibraryFileProps {
 
 export interface LibraryHost {
   File: ComponentType<LibraryFileProps>;
+  openSite: (siteId: string) => void;
   openChat: (sessionId: string) => void;
 }
 
@@ -155,6 +157,51 @@ function FilterMenu<T extends string>({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+function matches(site: DeployedSite, query: string) {
+  const term = query.trim().toLocaleLowerCase();
+  return (
+    !term ||
+    [
+      siteTitle(site),
+      site.name,
+      site.url,
+      site.customDomain ?? '',
+      ...site.pendingDomains.map((entry) => entry.domain),
+    ].some((value) => value.toLocaleLowerCase().includes(term))
+  );
+}
+
+const siteOrder: Record<LibrarySort, (a: DeployedSite, b: DeployedSite) => number> = {
+  modified: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
+  name: (a, b) => siteTitle(a).localeCompare(siteTitle(b), 'zh-CN', { numeric: true }),
+  size: (a, b) => b.lastState.totalBytes - a.lastState.totalBytes,
+};
+
+function LibrarySites({
+  query,
+  sort,
+  layout,
+  now,
+  openSite,
+}: {
+  query: string;
+  sort: LibrarySort;
+  layout: LibraryLayout;
+  now: number;
+  openSite: LibraryHost['openSite'];
+}) {
+  const sites = useSites();
+  if (sites.isError) return <ErrorText size="sm">{errorMessage(sites.error)}</ErrorText>;
+  if (sites.isPending) return <LoadingList />;
+  if (!sites.data.length)
+    return <EmptyState title="还没有发布过网站" description="发布成功的网站会显示在这里。" />;
+  const shown = sites.data.filter((site) => matches(site, query)).toSorted(siteOrder[sort]);
+  if (!shown.length)
+    return <EmptyState title="没有符合条件的网站" description="换个关键词试试。" />;
+  const ItemsView = layout === 'grid' ? LibraryGrid : LibraryList;
+  return <ItemsView sites={shown} now={now} openSite={openSite} />;
 }
 
 export function LibraryPage({ host }: { host: LibraryHost }) {
@@ -426,7 +473,7 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
                     aria-label="搜索资料"
                     className="flex-1 sm:w-library-search sm:flex-none"
                     onChange={(event) => setQuery(event.target.value)}
-                    placeholder="搜索文件名或对话"
+                    placeholder={tab === 'web' ? '搜索网站名或域名' : '搜索文件名或对话'}
                     type="search"
                     value={query}
                   />
@@ -487,7 +534,13 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
                 title="这个来源下没有网站"
               />
             ) : tab === 'web' ? (
-              <SiteList query={query} sort={sort} />
+              <LibrarySites
+                layout={layout}
+                now={now}
+                openSite={host.openSite}
+                query={query}
+                sort={sort}
+              />
             ) : items.isError ? (
               <ErrorText size="sm">{errorMessage(items.error)}</ErrorText>
             ) : items.isPending ? (
