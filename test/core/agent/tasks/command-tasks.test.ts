@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { ProgramTaskReads } from '../../../../src/core/agent/tasks/program-reads';
 import { statSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
@@ -76,6 +77,38 @@ it('retains completed subagents in task history when a waiter collects the resul
     { taskId: id, status: 'completed', notified: false, collected: true },
   ]);
 });
+
+it.each([true, false])(
+  'delivers an awaited result only if the program discarded its reads (commit=%s)',
+  async (commit) => {
+    const owner = parent();
+    const id = randomUUID();
+    const done = Promise.withResolvers<TaskOutcome>();
+    const record = vi.fn();
+    owner.recordCompletion = record;
+    trackTask(
+      { id, parent: owner, kind: 'subagent', label: 'Review', stop: () => {} },
+      done.promise,
+    );
+    {
+      using reads = new ProgramTaskReads();
+      const waiting = reads.run(() => call(owner, 'task_output', { taskId: id, wait: true }));
+      done.resolve({ status: 'completed', reply: 'Reviewed' });
+      await waiting;
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          notice: expect.objectContaining({ details: expect.objectContaining({ taskId: id }) }),
+        }),
+      );
+      expect(notices).not.toHaveBeenCalled();
+      if (commit) reads.commit();
+    }
+    expect(notices).toHaveBeenCalledTimes(commit ? 0 : 1);
+    expect(JSON.parse(text(await call(owner, 'task_list', {})))).toMatchObject([
+      { taskId: id, collected: commit },
+    ]);
+  },
+);
 
 it('returns the user stop reason to a model waiting for a subagent', async () => {
   const owner = parent();

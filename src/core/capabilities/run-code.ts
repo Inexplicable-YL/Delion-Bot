@@ -272,7 +272,7 @@ export function createRunCodeTool(
       });
       const stop = new AbortController();
       const cancellation = AbortSignal.any([limit.signal, stop.signal]);
-      const taskReads = new ProgramTaskReads();
+      using taskReads = new ProgramTaskReads();
       const savedOutputs: SavedProgramOutput[] = [];
       const programOutput = createProgramOutput(session, cancellation, (output) =>
         savedOutputs.push(output),

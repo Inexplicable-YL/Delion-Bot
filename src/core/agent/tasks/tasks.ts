@@ -1,4 +1,5 @@
 import { fuseOutput, runWithBackgroundLimit } from './command-limits';
+import { afterTaskReads } from './program-reads';
 import { taskList } from './task-list';
 import type { SubagentProgress } from './subagent-progress';
 import { readTaskOutput } from './task-output';
@@ -135,6 +136,7 @@ interface BackgroundTask {
   started?: boolean;
   cursor?: number;
   completion?: TaskNotice;
+  notifyUnread?: () => void;
   collected?: boolean;
   flush?: () => Promise<void>;
   outputTruncated?: boolean;
@@ -267,7 +269,16 @@ export function trackTask(
         Object.assign(entry, { status: outcome.status, outcome, finishedAt });
         const awaited = entry.waiters?.size;
         const suppressed = entry.disposed || entry.stoppedBy === 'session';
-        if (!suppressed && !entry.attached && !awaited) entry.completion = notice(entry);
+        if (!suppressed && !entry.attached) {
+          const completion = notice(entry);
+          entry.completion = completion;
+          entry.notifyUnread = () => {
+            if (entry.disposed || completion.collected || completion.notified) return;
+            void entry.parent
+              .deliver(completion, entry.stoppedBy !== 'permissions')
+              .catch((error: unknown) => console.error('??????????', error));
+          };
+        }
         try {
           entry.parent.recordCompletion?.({
             id: entry.id,
@@ -294,10 +305,10 @@ export function trackTask(
         for (const resolve of entry.waiters ?? []) resolve();
         if (suppressed) return;
         entry.parent.publish();
-        if (entry.attached || awaited || !entry.completion) return;
-        void entry.parent
-          .deliver(entry.completion, entry.stoppedBy !== 'permissions')
-          .catch((error: unknown) => console.error('后台任务通知投递失败', error));
+        if (!awaited) {
+          entry.notifyUnread?.();
+          delete entry.notifyUnread;
+        }
       }),
   };
   tasks.set(entry.id, entry);
@@ -862,34 +873,41 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
           await waitTask(task, limit);
           waitTimedOut = Boolean(timeoutOf(limit.signal, 'TASK_WAIT_TIMEOUT')) && !task.outcome;
         }
-        const status = task.outcome?.status ?? (task.stoppedBy ? 'stopping' : 'running');
-        return readTaskOutput(
-          {
-            ...task.outcome,
-            taskId: task.id,
-            status,
-            statusText: task.outcome ? statusText(task.outcome) : status,
-            waitTimedOut,
-            kind: task.kind,
-            startedAt: task.startedAt,
-            finishedAt: task.finishedAt,
-            notified: task.completion?.notified ?? false,
-            collected: task.collected ?? false,
-            log: task.log,
-            cursor: task.cursor,
-            outputTruncated: task.outputTruncated,
-            progress: task.progress?.snapshot(),
-          },
-          params,
-          (state) => {
-            task.parent.recordState?.(task.id, state);
-            if (state.cursor !== undefined) task.cursor = state.cursor;
-            if (state.collected) {
-              task.collected = true;
-              if (task.completion) task.completion.collected = true;
-            }
-          },
-        );
+        try {
+          const status = task.outcome?.status ?? (task.stoppedBy ? 'stopping' : 'running');
+          return readTaskOutput(
+            {
+              ...task.outcome,
+              taskId: task.id,
+              status,
+              statusText: task.outcome ? statusText(task.outcome) : status,
+              waitTimedOut,
+              kind: task.kind,
+              startedAt: task.startedAt,
+              finishedAt: task.finishedAt,
+              notified: task.completion?.notified ?? false,
+              collected: task.collected ?? false,
+              log: task.log,
+              cursor: task.cursor,
+              outputTruncated: task.outputTruncated,
+              progress: task.progress?.snapshot(),
+            },
+            params,
+            (state) => {
+              task.parent.recordState?.(task.id, state);
+              if (state.cursor !== undefined) task.cursor = state.cursor;
+              if (state.collected) {
+                task.collected = true;
+                if (task.completion) task.completion.collected = true;
+              }
+            },
+          );
+        } finally {
+          if (task.notifyUnread) {
+            afterTaskReads(task.notifyUnread);
+            delete task.notifyUnread;
+          }
+        }
       },
     },
     {
