@@ -943,6 +943,10 @@ describe('domainStatus', () => {
     await domainStatus(worker.id, signal);
 
     expect(findSite(worker.id)?.customDomain).toBe('new.example.test');
+    expect(findSite(worker.id)?.lastState.customDomains).toEqual([
+      'old.example.test',
+      'new.example.test',
+    ]);
   });
 
   it('keeps a just-bound domain visible as pending until the platform lists it', async () => {

@@ -204,9 +204,10 @@ async function checked(site: DeployedSite, bindings: PlatformBinding[], signal: 
   const settled = [...listed, ...stillProcessing(site, listed)];
   const opens = settled.filter((binding) => binding.state === 'active').map(({ domain }) => domain);
   const active = opens.find((domain) => domain === site.customDomain) ?? opens[0];
-  if (active) setCustomDomain(site.id, active);
-  else if (!settled.some((binding) => binding.domain === site.customDomain))
-    setCustomDomain(site.id, null);
+  const domains = settled.map(({ domain }) => domain);
+  const preferred =
+    active ?? (site.customDomain && domains.includes(site.customDomain) ? site.customDomain : null);
+  setCustomDomain(site.id, preferred, domains);
   const waiting = settled.filter(
     (binding) =>
       (binding.state === 'pending' || binding.state === 'certificate') && binding.domain !== active,

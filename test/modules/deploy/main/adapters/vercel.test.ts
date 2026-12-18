@@ -55,6 +55,8 @@ describe('deploy', () => {
       name: 'my-site',
       url: 'https://my-site.vercel.app',
       customDomain: 'www.example.test',
+      customDomains: ['www.example.test'],
+      aliases: ['my-site.vercel.app', 'my-site-team-test.vercel.app'],
       deployId: 'dpl_1',
       deploymentUrl: 'https://my-site-abc123.vercel.app',
       access: { kind: 'public', checked: false, note: '按 Vercel 项目设置，正式地址不需要登录。' },

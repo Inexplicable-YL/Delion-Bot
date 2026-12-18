@@ -264,6 +264,8 @@ export async function runDeploy(
       deployedAt: new Date().toISOString(),
       access,
       ...(result.deploymentUrl && { deploymentUrl: result.deploymentUrl }),
+      ...(result.aliases && { aliases: result.aliases }),
+      ...(result.customDomains && { customDomains: result.customDomains }),
     },
   });
   context.progress('已发布');

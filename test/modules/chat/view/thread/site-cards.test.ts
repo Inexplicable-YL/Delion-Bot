@@ -15,7 +15,7 @@ const step = (mode: 'created' | 'updated') => ({
   },
 });
 
-it('only genuine deployment results can turn a link into a card', () => {
+it('does not accept an unregistered site from arbitrary tool output', () => {
   const created = step('created');
   expect(
     siteCardPlacements(
@@ -28,6 +28,27 @@ it('only genuine deployment results can turn a link into a card', () => {
       false,
     ),
   ).toEqual([]);
+});
+
+it('recognizes registered domains in later replies without a tool call', () => {
+  const target = { siteId, entry };
+  const sites = new Map([
+    ['demo.example', target],
+    ['preview.example', target],
+    ['custom.example', target],
+  ]);
+  for (const text of [
+    link,
+    'https://preview.example/?eo_token=test#section',
+    '**http://CUSTOM.example/page**',
+    'custom.example',
+  ]) {
+    expect(siteCardPlacements(text, [], false, sites)).toEqual([
+      { siteId, entry, from: 0, to: text.length },
+    ]);
+  }
+  expect(siteCardPlacements('https://custom.example.other.test', [], false, sites)).toEqual([]);
+  expect(siteCardPlacements(link, [step('created')], false, sites)).toHaveLength(1);
 });
 
 it('places the card at the standalone link and appends a missing creation once when finished', () => {

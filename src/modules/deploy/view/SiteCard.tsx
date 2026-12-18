@@ -8,6 +8,33 @@ import { useSites } from './client';
 import { copyLink } from './site-links';
 import { SiteThumbnail } from './SiteThumbnail';
 
+export function useSiteLinks() {
+  const { data } = useSites();
+  const links = new Map<string, { siteId: string; entry: string }>();
+  for (const site of data ?? []) {
+    const target = {
+      siteId: site.id,
+      entry: site.workspaceDir.replace(/[\\/]+$/, '') + '/index.html',
+    };
+    for (const address of [
+      site.url,
+      site.lastState.deploymentUrl,
+      site.customDomain,
+      ...site.pendingDomains.map(({ domain }) => domain),
+      ...site.unpublishedDomains,
+      ...(site.lastState.aliases ?? []),
+      ...(site.lastState.customDomains ?? []),
+    ]) {
+      if (!address) continue;
+      const host = URL.parse(
+        /^https?:\/\//i.test(address) ? address : `https://${address}`,
+      )?.hostname;
+      if (host && !links.has(host)) links.set(host, target);
+    }
+  }
+  return links;
+}
+
 export function SiteCard({
   siteId,
   onPreview,
@@ -23,7 +50,7 @@ export function SiteCard({
   const title = site && siteTitle(site);
   return (
     <Card className="my-4 min-w-0 first:mt-0 last:mb-0">
-      <div className="flex items-center gap-2 p-3">
+      <div className="flex items-center gap-2 px-3 py-2">
         <span className="grid size-control-md shrink-0 place-items-center rounded-control shadow-hairline">
           <Squares2X2Icon aria-hidden className="size-5" />
         </span>

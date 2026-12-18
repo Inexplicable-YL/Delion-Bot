@@ -69,6 +69,8 @@ export const siteStateSchema = z.object({
   deployedAt: z.iso.datetime(),
   access: siteAccess.optional(),
   deploymentUrl: z.string().optional(),
+  aliases: z.array(z.string()).optional(),
+  customDomains: z.array(z.string()).optional(),
 });
 
 export const siteSchema = z.object({

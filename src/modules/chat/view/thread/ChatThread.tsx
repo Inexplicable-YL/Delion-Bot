@@ -509,7 +509,7 @@ function AssistantMessage({
   fileMenu: { sessionId: string; remote: boolean } | undefined;
 }) {
   const expandChanges = useChatDisplay((state) => lastReply && state.changesCard === 'detailed');
-  const { SiteCard } = useChatTabSource();
+  const { SiteCard, siteLinks } = useChatTabSource();
   if (message.localCommand) {
     return (
       <AssistantMessageFrame>
@@ -563,8 +563,8 @@ function AssistantMessage({
         {source}
       </ChatMarkdown>
     );
-    if (!last || !SiteCard || !toolResults?.length) return markdown(text, 0);
-    const cards = siteCardPlacements(text, toolResults, streaming);
+    if (!last || !SiteCard) return markdown(text, 0);
+    const cards = siteCardPlacements(text, toolResults ?? [], streaming, siteLinks);
     if (!cards.length) return text ? markdown(text, 0) : null;
     const nodes = [];
     let start = 0;

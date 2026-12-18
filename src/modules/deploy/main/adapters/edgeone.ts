@@ -312,6 +312,10 @@ const edgeoneAdapter = (site: Site): Adapter<EdgeOne> => ({
       name: project?.Name ?? request.name,
       url: address ? `https://${address}` : '',
       customDomain: custom,
+      ...(preset && preset !== address && { aliases: [preset] }),
+      ...(project?.CustomDomains && {
+        customDomains: project.CustomDomains.map(({ Domain }) => Domain),
+      }),
       deployId: deploymentId,
       access: hint,
       ...(preview && { previewUrl: preview.url, previewExpiresAt: preview.expiresAt }),

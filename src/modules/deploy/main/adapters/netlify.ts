@@ -37,10 +37,12 @@ interface Site {
   ssl_url?: string;
   url?: string;
   custom_domain?: string | null;
+  domain_aliases?: string[] | null;
 }
 
 interface Deploy {
   id: string;
+  deploy_ssl_url?: string;
   state: string;
   required?: string[];
   error_message?: string | null;
@@ -220,7 +222,12 @@ export const netlify: Adapter<Netlify> = {
       name: latest.name ?? request.name,
       url: `https://${latest.name ?? site.name}.netlify.app`,
       customDomain: await reachable(latest.custom_domain, signal),
+      customDomains: [
+        ...(latest.custom_domain ? [latest.custom_domain] : []),
+        ...(latest.domain_aliases ?? []),
+      ],
       deployId: deploy.id,
+      ...(deploy.deploy_ssl_url && { aliases: [deploy.deploy_ssl_url] }),
     };
   },
 

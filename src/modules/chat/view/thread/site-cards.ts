@@ -2,6 +2,7 @@ import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import { z } from 'zod';
 import type { AgentToolResult } from '../../../../core/protocol/agent';
+import type { ChatTabSource } from '../ChatSource';
 
 const siteDeployment = z.object({
   siteId: z.uuid(),
@@ -14,7 +15,12 @@ const deploymentDetails = z.object({ siteDeployments: z.array(siteDeployment).op
 type SiteDeployment = z.infer<typeof siteDeployment>;
 type Placement = { siteId: string; entry: string; from: number; to: number };
 
-export function siteCardPlacements(text: string, steps: AgentToolResult[], streaming: boolean) {
+export function siteCardPlacements(
+  text: string,
+  steps: AgentToolResult[],
+  streaming: boolean,
+  siteLinks?: ChatTabSource['siteLinks'],
+) {
   const sites = new Map<string, SiteDeployment>();
   for (const step of steps) {
     if (step.name !== 'run_code' && step.name !== 'site_deploy') continue;
@@ -27,16 +33,26 @@ export function siteCardPlacements(text: string, steps: AgentToolResult[], strea
     }
   }
   const cards: Placement[] = [];
-  if (!sites.size) return cards;
+  if (!sites.size && (!siteLinks?.size || !text.includes('.'))) return cards;
   for (const node of unified().use(remarkParse).parse(text).children) {
     if (node.type !== 'paragraph' || node.children.length !== 1) continue;
-    const link = node.children[0]!;
-    if (link.type !== 'link') continue;
+    const child = node.children[0]!;
+    const link =
+      child.type === 'strong' && child.children.length === 1 ? child.children[0]! : child;
+    const address = link.type === 'link' ? link.url : link.type === 'text' ? link.value.trim() : '';
+    if (!address || /\s/.test(address)) continue;
+    const url = URL.parse(/^https?:\/\//i.test(address) ? address : `https://${address}`);
+    if (!url || url.username || url.password) continue;
     const from = node.position?.start.offset;
     const to = node.position?.end.offset;
     if (from === undefined || to === undefined) continue;
-    const site = [...sites.values()].find((item) => item.urls.includes(link.url));
-    if (!site) continue;
+    const target = siteLinks?.get(url.hostname);
+    const site = target
+      ? (sites.get(target.siteId) ?? target)
+      : [...sites.values()].find((item) =>
+          item.urls.some((value) => URL.parse(value)?.hostname === url.hostname),
+        );
+    if (!site || cards.some((card) => card.siteId === site.siteId)) continue;
     cards.push({ siteId: site.siteId, entry: site.entry, from, to });
     sites.delete(site.siteId);
   }

@@ -232,11 +232,15 @@ export const cloudflare: Adapter<Cloudflare> = {
       {},
       signal,
     ).catch(() => []);
+    const customDomains = domains
+      .filter((domain) => domain.enabled !== false)
+      .map((domain) => domain.hostname);
     return {
       projectRef: name,
       name,
       url: `https://${name}.${host}.workers.dev`,
-      customDomain: domains.find((domain) => domain.enabled !== false)?.hostname ?? null,
+      customDomain: customDomains[0] ?? null,
+      customDomains,
       deployId: deployed?.deployment_id ?? deployed?.id ?? null,
     };
   },
