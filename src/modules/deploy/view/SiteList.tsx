@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowPathIcon,
   ArrowUpRightIcon,
-  ClipboardDocumentIcon,
   Cog6ToothIcon,
   LinkIcon,
   PencilSquareIcon,
@@ -36,6 +35,7 @@ import { useNow } from '../../../ui/use-now';
 import { domainStateLabels, providerNames, siteTitle, type DeployedSite } from '../contract';
 import { deployClient, sitesKey, useCredentialStatus, useDomainStatus, useSites } from './client';
 import { DomainDialog } from './DomainDialog';
+import type { SiteLayout } from './preferences';
 import { editSite } from './site-chat';
 import {
   copyLink,
@@ -58,7 +58,7 @@ export function SiteList({
   navigate,
 }: {
   filter: 'all' | 'published' | 'unpublished';
-  layout: 'list' | 'grid';
+  layout: SiteLayout;
   empty: ReactNode;
   activeSiteId?: string;
   onOpenSettings?: () => void;
@@ -111,7 +111,7 @@ export function SiteList({
           ))}
         </ul>
       ) : (
-        <EmptyState title={filter === 'published' ? '没有已发布的网站' : '没有已撤销发布的网站'} />
+        <EmptyState title={filter === 'published' ? '没有已发布的网站' : '没有未发布的网站'} />
       )}
       {settings && (
         <SiteSettingsDialog
@@ -143,31 +143,24 @@ export function SiteList({
 const hoverAction =
   'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-chip text-ink-2 opacity-0 transition-opacity duration-base hover:text-ink focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent-ink group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100';
 
-function HoverActions({ site }: { site: DeployedSite }) {
+function HoverOpen({ site }: { site: DeployedSite }) {
   const preview = previewOnly(site);
-  return (
+  const content = (
     <>
-      {preview ? (
-        <button className={hoverAction} onClick={() => void openPreview(site)} type="button">
-          <span className="sr-only @3xl:not-sr-only">用预览链接打开</span>
-          <ArrowUpRightIcon className="size-3.5" />
-        </button>
-      ) : (
-        <a className={hoverAction} href={siteAddress(site)} rel="noreferrer" target="_blank">
-          <span className="sr-only @3xl:not-sr-only">在浏览器中打开</span>
-          <ArrowUpRightIcon className="size-3.5" />
-        </a>
-      )}
-      <button
-        className={hoverAction}
-        onClick={() => void copyLink(site)}
-        title={preview ? '预览链接约 3 小时内有效' : undefined}
-        type="button"
-      >
-        <ClipboardDocumentIcon className="size-3.5" />
-        <span className="sr-only @3xl:not-sr-only">{preview ? '复制预览链接' : '复制网址'}</span>
-      </button>
+      <span className="sr-only @3xl:not-sr-only">
+        {preview ? '用预览链接打开' : '在浏览器中打开'}
+      </span>
+      <ArrowUpRightIcon className="size-3.5" />
     </>
+  );
+  return preview ? (
+    <button className={hoverAction} onClick={() => void openPreview(site)} type="button">
+      {content}
+    </button>
+  ) : (
+    <a className={hoverAction} href={siteAddress(site)} rel="noreferrer" target="_blank">
+      {content}
+    </a>
   );
 }
 
@@ -204,6 +197,19 @@ function SiteRow({
   const deployed = site.lastState.deployedAt;
   const address = siteAddress(site);
   const status = rowStatus(site);
+  const open = !offline && <HoverOpen site={site} />;
+  const actionClass = grid
+    ? 'gap-1 px-1 text-ui-body hover:bg-transparent aria-expanded:bg-transparent'
+    : 'rounded-control text-ink';
+  const warning = site.lastState.findings.length > 0 && (
+    <StatusPill
+      className={grid ? 'text-ui-callout' : 'shrink-0 text-ui-body'}
+      size="sm"
+      tone="orange"
+    >
+      含疑似敏感内容
+    </StatusPill>
+  );
   const waiting = offline
     ? ''
     : site.pendingDomains
@@ -220,53 +226,65 @@ function SiteRow({
           : 'group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-line px-3 py-3 transition-colors duration-base last:border-0 hover:bg-hover has-aria-expanded:bg-hover'
       }
     >
-      <div className={grid ? '@container grid min-w-0 gap-2' : 'flex min-w-0 items-center gap-4'}>
+      <div
+        className={
+          grid ? '@container relative grid min-w-0 gap-2' : 'flex min-w-0 items-stretch gap-4'
+        }
+      >
         <SiteThumbnail
           className={
             grid
               ? 'w-full rounded-card transition-opacity duration-base group-hover:opacity-90 in-data-wallpaper:wallpaper-panel'
-              : 'w-40'
+              : 'w-32 self-center'
           }
           site={site}
         />
-        <div className={grid ? 'grid min-w-0 px-1' : 'grid min-w-0 gap-1'}>
-          <div
-            className={
-              grid ? 'flex min-w-0 flex-wrap items-center gap-1' : 'flex min-w-0 items-center gap-2'
-            }
-          >
-            <h3 className="min-w-0 truncate text-ui-body text-ink">{siteTitle(site)}</h3>
+        {grid && warning && (
+          <span className="absolute top-2 left-2 flex rounded-full bg-surface shadow-hairline">
+            {warning}
+          </span>
+        )}
+        <div className={grid ? 'grid min-w-0 gap-1 px-1' : 'flex min-w-0 flex-col justify-between'}>
+          <div className="flex min-w-0 items-center gap-2">
+            <h3 className="min-w-0 truncate text-ui-body text-ink" title={siteTitle(site)}>
+              {siteTitle(site)}
+            </h3>
             {status && (
-              <StatusPill className="shrink-0" size="sm" tone={status.tone}>
+              <StatusPill
+                className={grid ? 'ml-auto shrink-0 text-ui-callout' : 'shrink-0 text-ui-body'}
+                size="sm"
+                tone={status.tone}
+              >
                 {status.label}
               </StatusPill>
             )}
-            {site.lastState.findings.length > 0 && (
-              <StatusPill className="shrink-0" size="sm" tone="orange">
-                含疑似敏感内容
-              </StatusPill>
-            )}
+            {!grid && warning}
           </div>
-          <p className="flex min-w-0 gap-3 text-ui-subhead text-ink-2">
-            <span className="truncate">{address}</span>
+          <p className="flex min-w-0 items-center gap-2 text-ui-callout text-ink-2">
+            <span className="truncate" title={address}>
+              {address}
+            </span>
             {waiting && (
               <span className="max-w-1/2 shrink-0 truncate text-warning" title={waiting}>
                 {waiting}
               </span>
             )}
+            {grid && open}
           </p>
-          <p className="flex min-w-0 items-center gap-x-3 text-ui-callout text-ink-2">
-            <span className="truncate">
-              {providerNames[site.provider]} ·{' '}
-              <time
-                dateTime={deployed}
-                title={`最近部署：${dateFormat.format(new Date(deployed))}`}
-              >
-                {updatedLabel(deployed, now)}
-              </time>
-            </span>
-            {!offline && <HoverActions site={site} />}
-          </p>
+          {!grid && (
+            <p className="flex min-w-0 items-center gap-x-3 text-ui-callout text-ink-2">
+              <span className="truncate">
+                {providerNames[site.provider]} ·{' '}
+                <time
+                  dateTime={deployed}
+                  title={`最近部署：${dateFormat.format(new Date(deployed))}`}
+                >
+                  {updatedLabel(deployed, now)}
+                </time>
+              </span>
+              {open}
+            </p>
+          )}
         </div>
       </div>
       <div
@@ -275,9 +293,10 @@ function SiteRow({
         }
       >
         <Button
-          className="rounded-control text-ink"
+          className={actionClass}
           disabled={offline}
           onClick={() => void copyLink(site)}
+          size={grid ? null : undefined}
           title={
             offline
               ? '网站已撤销发布，恢复上线后才能分享。'
@@ -294,9 +313,11 @@ function SiteRow({
           <DropdownMenuTrigger asChild>
             <Button
               aria-label={`管理 ${siteTitle(site)}`}
-              className="rounded-control text-ink"
+              className={actionClass}
+              size={grid ? null : undefined}
               variant="ghost"
             >
+              {grid && <Cog6ToothIcon />}
               管理
             </Button>
           </DropdownMenuTrigger>

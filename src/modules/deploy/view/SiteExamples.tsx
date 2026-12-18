@@ -115,32 +115,29 @@ export function SiteExamples({
   onChoose: (prompt: string) => void;
 }) {
   return (
-    <section aria-label="示例" className="grid min-w-0 gap-3">
-      <h2 className="text-ui-title-3 text-ink">示例</h2>
-      <ul className="grid min-w-0 gap-app-gap @md:grid-cols-3">
-        {examples.map((example) => (
-          <li className="group min-w-0" key={example.kind}>
-            <button
-              className="grid w-full gap-2 rounded-card text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-50"
-              disabled={disabled}
-              onClick={() => onChoose(example.prompt)}
-              type="button"
-            >
-              <span className="block transition-opacity duration-base group-hover:opacity-90">
-                <SitePreviewFrame>
-                  <span className="flex flex-1 flex-col p-3">
-                    <ExamplePage kind={example.kind} />
-                  </span>
-                </SitePreviewFrame>
-              </span>
-              <span className="grid min-w-0 px-1">
-                <span className="truncate text-ui-body text-ink">{example.title}</span>
-                <span className="truncate text-ui-subhead text-ink-2">{example.description}</span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <ul aria-label="示例" className="grid min-w-0 gap-app-gap @md:grid-cols-3">
+      {examples.map((example) => (
+        <li className="group min-w-0" key={example.kind}>
+          <button
+            className="grid w-full gap-2 rounded-card text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-50"
+            disabled={disabled}
+            onClick={() => onChoose(example.prompt)}
+            type="button"
+          >
+            <span className="block transition-opacity duration-base group-hover:opacity-90">
+              <SitePreviewFrame>
+                <span className="flex flex-1 flex-col p-3">
+                  <ExamplePage kind={example.kind} />
+                </span>
+              </SitePreviewFrame>
+            </span>
+            <span className="grid min-w-0 px-1">
+              <span className="truncate text-ui-body text-ink">{example.title}</span>
+              <span className="truncate text-ui-subhead text-ink-2">{example.description}</span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
