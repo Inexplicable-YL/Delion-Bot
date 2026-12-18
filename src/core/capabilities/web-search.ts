@@ -7,7 +7,7 @@ import type {
   WebSearchKeySource,
 } from '../protocol/capabilities';
 import { hostPorts } from '../ports';
-import { loadLlmConfig } from '../agent/llm-config';
+import { loadLlmConfig } from '../agent/model/llm-config';
 import { readDisabledTools, setBuiltinCapabilities } from './tools';
 import { searchDeepSeek } from './deepseek';
 

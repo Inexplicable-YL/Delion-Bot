@@ -17,6 +17,16 @@ const { code, script, names, unloaded, maxCalls, saved } = workerData as {
   saved: Map<string, { json: string; description: string }>;
 };
 
+class UnawaitedToolsError extends Error {
+  readonly pending: number[];
+  readonly unsent: { requestId: number; name: string }[];
+  constructor(message: string, pending: number[], unsent: { requestId: number; name: string }[]) {
+    super(message);
+    this.pending = pending;
+    this.unsent = unsent;
+  }
+}
+
 async function run() {
   const quickjs = await newQuickJSWASMModuleFromVariant(variant);
   using vm = quickjs.newContext();
@@ -71,6 +81,23 @@ async function run() {
   });
   const bytes = (key: string, json: string, description: string) =>
     Buffer.byteLength(key) + Buffer.byteLength(json) + Buffer.byteLength(description);
+  const maxKeys = 64;
+  const maxBytes = 2 * 1024 * 1024;
+  let usedBytes = 0;
+  for (const [key, entry] of saved) usedBytes += bytes(key, entry.json, entry.description);
+  const storedBytes = (key: string) => {
+    const entry = saved.get(key);
+    return entry ? bytes(key, entry.json, entry.description) : 0;
+  };
+  using forget = vm.newFunction('forget', (name) => {
+    if (!name || vm.typeof(name) !== 'string') throw new Error('Expected a string key');
+    const key = vm.getString(name);
+    usedBytes -= storedBytes(key);
+    return saved.delete(key) ? vm.true : vm.false;
+  });
+  using usage = vm.newFunction('storageUsage', () =>
+    vm.newString(JSON.stringify({ keys: saved.size, maxKeys, bytes: usedBytes, maxBytes })),
+  );
   using store = vm.newFunction('store', (name, value, desc) => {
     if (
       !name ||
@@ -86,12 +113,12 @@ async function run() {
     const description = vm.getString(desc);
     if (!key || key.length > 128 || description.length > 256)
       throw new Error('Expected a key of 1-128 characters and at most 256 description characters');
-    if (!saved.has(key) && saved.size >= 64) throw new Error('Storage limit of 64 keys exceeded');
-    let size = bytes(key, json, description);
-    for (const [other, entry] of saved)
-      if (other !== key) size += bytes(other, entry.json, entry.description);
-    if (size > 2 * 1024 * 1024) throw new Error('Storage limit of 2 MiB exceeded');
+    if (!saved.has(key) && saved.size >= maxKeys)
+      throw new Error('Storage limit of 64 keys exceeded');
+    const size = usedBytes - storedBytes(key) + bytes(key, json, description);
+    if (size > maxBytes) throw new Error('Storage limit of 2 MiB exceeded');
     saved.set(key, { json, description });
+    usedBytes = size;
   });
   using load = vm.newFunction('load', (name) => {
     if (!name || vm.typeof(name) === 'undefined')
@@ -105,6 +132,8 @@ async function run() {
     return entry ? vm.newString(entry.json) : vm.undefined;
   });
   vm.setProp(vm.global, 'store', store);
+  vm.setProp(vm.global, 'forget', forget);
+  vm.setProp(vm.global, 'storageUsage', usage);
   vm.setProp(vm.global, 'load', load);
   vm.setProp(vm.global, 'call', call);
   const replies = on(port, 'message');
@@ -115,6 +144,11 @@ async function run() {
         const invoke = globalThis.call;
         const save = globalThis.store;
         const get = globalThis.load;
+        const forget=globalThis.forget;
+        const usage=globalThis.storageUsage;
+        const storageUsage=()=>JSON.parse(usage());
+        delete globalThis.forget;
+        delete globalThis.storageUsage;
         delete globalThis.call;
         delete globalThis.store;
         delete globalThis.load;
@@ -135,14 +169,14 @@ async function run() {
         ${
           script
             ? `
-          Object.assign(globalThis, {tools, store, load});
+          Object.assign(globalThis, {tools, store, load, forget, storageUsage});
           const module = await import(${JSON.stringify('./' + script.filename)});
           if (typeof module.default !== 'function') throw new TypeError('A saved script must export a default function.');
           const value = await module.default(JSON.parse(${JSON.stringify(script.args)}));
         `
             : `
           const AsyncFunction = (async () => {}).constructor;
-          const value = await new AsyncFunction("tools", "store", "load", ${JSON.stringify(code)})(tools, store, load);
+          const value = await new AsyncFunction("tools", "store", "load", "forget", "storageUsage", ${JSON.stringify(code)})(tools, store, load, forget, storageUsage);
         `
         }
         return typeof value === 'string' ? value : JSON.stringify(value) ?? '';
@@ -154,7 +188,7 @@ async function run() {
       const state = vm.getPromiseState(program);
       if (state.type !== 'pending') {
         using result = vm.unwrapResult(state);
-        if (pending.size) throw new Error('Await every tool call before returning');
+        if (pending.size) throw new Error('Await every tool call before returning.');
         return vm.getString(result);
       }
       if (!pending.size) throw new Error('Program stalled with an unresolved promise');
@@ -172,6 +206,14 @@ async function run() {
       }
       pending.delete(reply.requestId);
     }
+  } catch (error) {
+    if (pending.size)
+      throw new UnawaitedToolsError(
+        error instanceof Error ? error.message : String(error),
+        [...pending.keys()],
+        outgoing.map(({ requestId, name }) => ({ requestId, name })),
+      );
+    throw error;
   } finally {
     await replies.return?.();
     for (const promise of pending.values()) promise.dispose();
@@ -184,5 +226,8 @@ void run().then(
     port.postMessage({
       text: error instanceof Error ? error.message : String(error),
       isError: true,
+      ...(error instanceof UnawaitedToolsError && {
+        unawaited: { pending: error.pending, unsent: error.unsent },
+      }),
     }),
 );

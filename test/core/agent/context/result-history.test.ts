@@ -1,0 +1,251 @@
+import type { SessionEntry } from '@earendil-works/pi-coding-agent';
+import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import { expect, it } from 'vitest';
+import {
+  recallOutput,
+  recallOutputTool,
+  resultRef,
+} from '../../../../src/core/agent/context/result-history';
+import { trimOlderResults } from '../../../../src/core/agent/context/result-budget';
+
+const output = (timestamp: number, text: string, toolName = 'command') => ({
+  role: 'toolResult' as const,
+  toolCallId: 'call',
+  toolName,
+  timestamp,
+  isError: false,
+  content: [{ type: 'text' as const, text }],
+});
+const entry = (message: AgentMessage): SessionEntry => ({
+  type: 'message',
+  id: 'entry',
+  timestamp: '2026-01-01',
+  parentId: null,
+  message,
+});
+
+it('recovers the exact recorded output across compression and Unicode page boundaries without replaying the call', () => {
+  const text = 'a'.repeat(16_383) + String.fromCodePoint(0x1f30d) + 'tail';
+  const message = output(1, text);
+  const messages = [message, ...Array.from({ length: 15 }, (_, i) => output(2 + i, 'other'))];
+  const trimmed = trimOlderResults(messages, 8000)[0] as typeof message;
+  const ref = resultRef(message);
+  expect(trimmed.content[0]?.text).toContain(ref);
+  const branch = messages.map(entry);
+  const first = recallOutput(branch, { ref });
+  if (!('text' in first)) throw Error('missing text');
+  expect(first.nextOffset).toBe(16_383);
+  const second = recallOutput(branch, { ref, offset: first.nextOffset });
+  if (!('text' in second)) throw Error('missing next page');
+  expect(first.text + second.text).toBe(text);
+  expect(() => recallOutput(branch, { ref, offset: 16_384 })).toThrow();
+  expect(() => recallOutput(branch.slice(1), { ref })).toThrow();
+});
+
+it('pages a filtered result index across new writes and excludes arguments, images and private details', () => {
+  const branch = Array.from({ length: 22 }, (_, i) => entry(output(i, 'private text match')));
+  branch.push(
+    entry(output(22, 'match', 'recall_output')),
+    entry(output(23, 'match', 'session_read')),
+  );
+  const first = recallOutput(branch, { query: 'match' });
+  if (!('items' in first)) throw Error('missing list');
+  expect(first.items).toHaveLength(20);
+  expect(JSON.stringify(first)).not.toContain('private');
+  branch.push(entry(output(24, 'new match')));
+  expect(recallOutput(branch, { before: first.before, query: 'match' })).toMatchObject({
+    items: [{ timestamp: 1 }, { timestamp: 0 }],
+  });
+  const mixed = {
+    ...output(25, 'left'),
+    details: { truncated: true, data: 'private' },
+    content: [
+      { type: 'text' as const, text: 'left' },
+      { type: 'image' as const, data: 'private', mimeType: 'image/png' },
+      { type: 'text' as const, text: 'right' },
+    ],
+  };
+  const page = recallOutput([entry(mixed)], { ref: resultRef(mixed) });
+  expect(page).toMatchObject({ text: 'left\nright', imagesOmitted: 1, sourceTruncated: true });
+  expect(JSON.stringify(page)).not.toContain('private');
+});
+
+it('leaves the next cursor usable when a small model recovers JSON-escaped multilingual text', () => {
+  const source = output(1, ('\n' + String.fromCodePoint(0x1f30d) + '\u0001').repeat(2100));
+  const branch = [entry(source)];
+  const ref = resultRef(source);
+  let recovered = '';
+  do {
+    const page = recallOutput(branch, { ref, offset: recovered.length }, 4096);
+    if (!('text' in page)) throw Error('missing saved text');
+    const response = { ...output(2, JSON.stringify(page), 'recall_output') };
+    const prepared = trimOlderResults([source, response], 4096);
+    expect(prepared[1]).toBe(response);
+    expect(Buffer.byteLength(response.content[0]!.text)).toBeLessThanOrEqual(4096);
+    recovered += page.text;
+    if (!page.nextOffset) break;
+    expect(page.nextOffset).toBe(recovered.length);
+  } while (recovered.length < source.content[0]!.text.length);
+  expect(recovered).toBe(source.content[0]!.text);
+});
+
+it('distinguishes an external command log from an incomplete capture without trusting paths in result text', () => {
+  const path = 'logs/build.log';
+  const complete = { ...output(1, 'preview'), details: { truncated: true, outputPath: path } };
+  const incomplete = {
+    ...output(2, 'tail'),
+    details: { ...complete.details, captureIncomplete: true },
+  };
+  const unrelated = {
+    ...output(3, JSON.stringify({ full_output_path: path }), 'mcp_example'),
+    details: incomplete.details,
+  };
+  const response = recallOutput([entry(complete), entry(incomplete), entry(unrelated)], {});
+  if (!response.items) throw Error('missing list');
+  expect(response.items[0]).not.toHaveProperty('full_output_path');
+  const saved = {
+    ...unrelated,
+    details: { savedConnectorPath: 'outputs/connector.log', truncated: true },
+  };
+  expect(recallOutput([entry(saved)], { ref: resultRef(saved) })).toMatchObject({
+    full_output_path: 'outputs/connector.log',
+    sourceTruncated: true,
+  });
+  expect(response.items[1]).toMatchObject({
+    full_output_path: path,
+    captureIncomplete: true,
+    sourceTruncated: true,
+  });
+  expect(response.items[2]).toMatchObject({ full_output_path: path, sourceTruncated: true });
+  expect(response.items[2]?.captureIncomplete).toBeUndefined();
+});
+
+it('seeks to a literal hit spanning text blocks separated by images without returning a preview', () => {
+  const source = {
+    ...output(42, ''),
+    content: [
+      { type: 'text' as const, text: 'large '.repeat(40000) + '\u{1f30d}' },
+      { type: 'image' as const, data: 'private', mimeType: 'image/png' },
+      { type: 'text' as const, text: '' },
+      { type: 'text' as const, text: 'error: missing file' },
+    ],
+  };
+  const branch = [entry(source)];
+  const query = '\u{1f30d}\n\nerror';
+  const list = recallOutput(branch, { query });
+  if (!list.items) throw Error('missing matches');
+  expect(list.items).toMatchObject([{ matchOffset: 240000, imagesOmitted: 1 }]);
+  const { ref, matchOffset } = list.items[0]!;
+  expect(recallOutput(branch, { ref, offset: matchOffset })).toMatchObject({
+    text: query + ': missing file',
+  });
+  expect(recallOutput(branch, { ref, offset: 240002 })).toMatchObject({
+    text: '\n\nerror: missing file',
+  });
+  expect(recallOutput(branch, { ref, offset: list.items[0]!.length })).toMatchObject({ text: '' });
+  expect(recallOutput(branch, { query: 'private' })).toMatchObject({ items: [] });
+});
+
+it('seeks non-overlapping matches in one saved result without moving the ordinary page cursor', () => {
+  const log = {
+    ...output(5, ''),
+    content: ['first error', 'context', 'skip'.repeat(9000) + 'error', 'context'].map((text) => ({
+      type: 'text' as const,
+      text,
+    })),
+  };
+  const branch = [entry(log)];
+  const ref = resultRef(log);
+  const query = 'error\ncontext';
+  const first = recallOutput(branch, { ref, query });
+  if (!('nextMatchOffset' in first)) throw Error('missing match');
+  expect(first).toMatchObject({ offset: 6, matched: true });
+  const second = recallOutput(branch, { ref, query, offset: first.nextMatchOffset });
+  expect(second).toMatchObject({ offset: first.nextMatchOffset, matched: true, text: query });
+  expect(second).not.toHaveProperty('nextMatchOffset');
+  expect(recallOutput(branch, { ref, query, offset: first.nextMatchOffset! + 1 })).toMatchObject({
+    matched: false,
+    text: '',
+  });
+  expect(recallOutput(branch, { ref, offset: 0 })).toMatchObject({ offset: 0, nextOffset: 16384 });
+});
+
+it('keeps the original output reference and resolved match position when a recalled page is shortened again', async () => {
+  const source = output(8, 'x'.repeat(19000) + 'match' + 'z'.repeat(24000));
+  const ref = resultRef(source);
+  const page = await recallOutputTool.execute(
+    'page',
+    { ref, query: 'match' },
+    undefined,
+    undefined,
+    { sessionManager: { getBranch: () => [entry(source)] } } as never,
+  );
+  const reply: AgentMessage = JSON.parse(
+    JSON.stringify({ ...output(9, '', 'recall_output'), ...page }),
+  );
+  const [shortened] = trimOlderResults([reply], 2048);
+  if (shortened?.role !== 'toolResult') throw Error('missing shortened page');
+  const preview = shortened.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
+  expect(preview).toContain('ref ' + ref + ' and offset 19000');
+  expect(recallOutput([entry(source), entry(reply)], {}).items).toHaveLength(1);
+});
+
+it('pages saved program files without treating tool output text or other tool details as file records', () => {
+  const files = Array.from({ length: 25 }, (_, i) => ({
+    kind: 'envelope',
+    tool: 'mcp_demo',
+    callId: 'call-' + i,
+    path: 'outputs/' + i + '.json',
+    bytes: 777,
+  }));
+  const source = { ...output(7, 'only the count', 'run_code'), details: { savedOutputs: files } };
+  const fake = { ...output(8, JSON.stringify(files), 'mcp_demo'), details: source.details };
+  const branch = [entry(source), entry(fake)];
+  const ref = resultRef(source);
+  const index = recallOutput(branch, {});
+  expect(index.items?.[0]).not.toHaveProperty('artifactCount');
+  expect(index.items?.[1]).toMatchObject({ artifactCount: 25 });
+  expect(JSON.stringify(index)).not.toContain('outputs/');
+  const first = recallOutput(branch, { ref, artifactOffset: 0 }, 2048);
+  if (!('artifacts' in first) || !first.nextArtifactOffset) throw Error('missing artifact page');
+  expect(Buffer.byteLength(JSON.stringify(first))).toBeLessThanOrEqual(2048);
+  const next = recallOutput(branch, { ref, artifactOffset: first.nextArtifactOffset });
+  if (!('artifacts' in next)) throw Error('missing next page');
+  expect([...first.artifacts, ...next.artifacts]).toEqual(files);
+  expect(() => recallOutput([entry(fake)], { ref, artifactOffset: 0 })).toThrow();
+  expect(() => recallOutput(branch, { ref: resultRef(fake), artifactOffset: 0 })).toThrow();
+});
+
+it('pages saved child outcomes and links their files without exposing arguments or previews', () => {
+  const calls = Array.from({ length: 21 }, (_, i) => ({
+    id: 'cmd-' + i,
+    name: 'command',
+    status: 'ok' as const,
+    arguments: { command: 'private' },
+  }));
+  const source = {
+    ...output(9, 'summary', 'run_code'),
+    nestedCalls: { calls, complete: false },
+    details: {
+      previews: { 'cmd-0': 'private' },
+      executionFacts: { 'cmd-0': { command: { exitCode: 9, output: 'private' } } },
+      savedOutputs: [
+        { path: 'out.log', bytes: 999, kind: 'display', tool: 'command', callId: 'cmd-0' },
+      ],
+    },
+  };
+  const branch = [entry(source)];
+  const ref = resultRef(source);
+  const first = recallOutput(branch, { ref, callOffset: 0 });
+  if (!('calls' in first)) throw Error('missing call page');
+  expect(first).toMatchObject({ callCount: 21, callsComplete: false, nextCallOffset: 20 });
+  expect(first.calls[0]).toMatchObject({
+    callId: 'cmd-0',
+    command: { exitCode: 9 },
+    artifactOffset: 0,
+  });
+  expect(JSON.stringify(first)).not.toContain('private');
+  expect(recallOutput(branch, { ref, callOffset: first.nextCallOffset })).toMatchObject({
+    calls: [{ callId: 'cmd-20' }],
+  });
+});

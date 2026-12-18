@@ -5,7 +5,13 @@ import { withoutToolImages } from './projection';
 
 export interface ReplyStream {
   streamedAt: number;
-  cursor?: { startedAt: number; timestamp: number; index: number; length: number };
+  cursor?: {
+    startedAt: number;
+    timestamp: number;
+    index: number;
+    text: string;
+    type: 'text' | 'reasoning';
+  };
 }
 
 export function streamReply(
@@ -33,10 +39,11 @@ export function streamReply(
     cursor.timestamp === delta.partial.timestamp &&
     cursor.index === delta.contentIndex &&
     text !== undefined &&
-    text.length >= cursor.length
+    cursor.type === (delta.type === 'text_delta' ? 'text' : 'reasoning') &&
+    text.startsWith(cursor.text)
   ) {
-    const offset = cursor.length;
-    cursor.length = text.length;
+    const offset = cursor.text.length;
+    cursor.text = text;
     return {
       sessionId,
       activeTool,
@@ -64,7 +71,8 @@ export function streamReply(
       startedAt: message.startedAt,
       timestamp: delta.partial.timestamp,
       index: delta.contentIndex,
-      length: text.length,
+      text,
+      type: delta.type === 'text_delta' ? 'text' : 'reasoning',
     };
   }
   return { sessionId, activeTool, message: withoutToolImages(message) };

@@ -11,7 +11,7 @@ import { loadPi, openPiSession } from '../../../../src/core/agent/pi';
 import { sandboxCommandTool } from '../../../../src/core/agent/sandbox/local-command';
 import { scopedFileTools } from '../../../../src/core/agent/sandbox/scoped-files';
 import { row } from '../../../../src/core/agent/session/store';
-import type { StoredLlmProvider } from '../../../../src/core/agent/llm-config';
+import type { StoredLlmProvider } from '../../../../src/core/agent/model/llm-config';
 import { provideTestHostPorts } from '../../../core/host-mock';
 
 const remotePath = '/root/proj';
@@ -183,7 +183,11 @@ describe('远程会话接线', () => {
       expect(turn).toBe(4);
       expect(
         session.sessionManager.getBranch().findLast(({ type }) => type === 'compaction'),
-      ).toMatchObject({ summary: expect.stringContaining('context overflow') });
+      ).toMatchObject({
+        details: {
+          trim: { reply: checkpoint, request: expect.stringContaining('Check the API.') },
+        },
+      });
       expect(JSON.stringify(session.messages.map((message) => contentOf(message)))).toContain(
         'Continue the task.',
       );

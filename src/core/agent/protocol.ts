@@ -1,8 +1,8 @@
 import { AGENT_PROTOCOL_VERSION, agentContract } from '../protocol/agent';
 import { implement } from '../protocol/contract';
-import { listChatCommands } from './chat-commands';
-import { readChatMediaPreview, releaseChatMedia, stageChatMedia } from './media';
-import { usableLlmProviders } from './providers';
+import { listChatCommands } from './session/chat-commands';
+import { readChatMediaPreview, releaseChatMedia, stageChatMedia } from './files/media';
+import { usableLlmProviders } from './model/providers';
 import {
   forkSession,
   newSession,
@@ -17,11 +17,18 @@ import {
   readSessionTurnChanges,
   readSessionTurnFileChange,
 } from './session/files';
-import { askSession, cancelRun, takeRestoredInput, withdrawQueued } from './session/run';
+import { takeRestoredInput, withdrawQueued } from './session/input-queue';
+import { askSession, cancelRun } from './session/run';
 import { listSessions } from './session/store';
-import { askSidechat, cancelSidechat, closeSidechat, keepSidechat, openSidechat } from './sidechat';
-import { stopForegroundSubagent } from './subagent';
-import { stopUserTask } from './tasks';
+import {
+  askSidechat,
+  cancelSidechat,
+  closeSidechat,
+  keepSidechat,
+  openSidechat,
+} from './session/sidechat';
+import { stopForegroundSubagent } from './tasks/subagent';
+import { stopUserTask } from './tasks/tasks';
 
 export const agentProtocol = implement(agentContract, {
   handshake: ({ protocolVersion }) => {

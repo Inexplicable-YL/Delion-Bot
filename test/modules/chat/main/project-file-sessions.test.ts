@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { expect, it } from 'vitest';
-import { openProjectWindow } from '../../../../src/core/agent/project-capture';
+import { openProjectWindow } from '../../../../src/core/agent/files/project-capture';
 import { coreSchema } from '../../../../src/core/data/schema';
 import { hostPorts } from '../../../../src/core/ports';
 import { projectFileSessions } from '../../../../src/modules/chat/main/project-file-sessions';

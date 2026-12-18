@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chatShareDirectory, insertSession } from '../../../core/agent/session/store';
 import { deleteSession } from '../../../core/agent/session/commands';
-import { userChatWrite } from '../../../core/agent/chat-files';
+import { userChatWrite } from '../../../core/agent/files/chat-files';
 import { listGlobalSkills } from '../../../core/capabilities/skills';
 import { emit } from '../../../core/ports';
 import { workspaceContract } from '../../workspace/contract';

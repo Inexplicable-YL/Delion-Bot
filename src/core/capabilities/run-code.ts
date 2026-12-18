@@ -1,13 +1,20 @@
+import { ProgramTaskReads } from '../agent/tasks/program-reads';
+import { toolFacts, type ExecutionFacts } from '../agent/tools/execution-facts';
 import { on } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Worker } from 'node:worker_threads';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { ImageContent, NestedToolCallRecord, TextContent } from '@earendil-works/pi-ai';
-import { clampTimeout, deadline, timeoutOf, withDeadline } from '../agent/timeout';
+import { clampTimeout, deadline, timeoutOf, withDeadline } from '../agent/tools/timeout';
 import { hostPorts } from '../ports';
 import { INLINE_IMAGE_MAX } from '../protocol/chat-input';
 import { maxProgramChars, type runCodeScripts } from './run-code-scripts';
-import { createProgramOutput } from './run-code-output';
+import {
+  createProgramOutput,
+  deliverProgramResult,
+  programTruncation,
+  type SavedProgramOutput,
+} from './run-code-output';
 import { TOOL_SEARCH_TOOL, type ToolDisclosure } from './tool-search';
 
 const defaultSeconds = 120;
@@ -30,25 +37,32 @@ const bindings = (tools: readonly { name: string }[]) =>
 
 const runCodePrompt = `## Programmatic tool calls
 - Call the tools in the latest run_code catalog only inside run_code, even for a single operation. Call visible controls directly. Never nest run_code.
-- Write an async JavaScript function body. Use await tools.NAME(args) with the listed JSON arguments. Omit args for tools with no required arguments. Object.keys(tools) lists the bindings currently available. Use Promise.all for independent reads, searches and web lookups (up to ${maxConcurrentToolCalls} at once). Other calls run alone in order. Await every call. Await dependent steps separately.
+- Write an async JavaScript function body. Use await tools.NAME(args) with the listed JSON arguments. Omit args for tools with no required arguments. Object.keys(tools) lists the bindings currently available. Use Promise.all for independent reads, searches and web lookups (up to ${maxConcurrentToolCalls} at once). Other calls run alone in order. Await every call. Await dependent steps separately. PTC_UNAWAITED_CALLS reports unsent and queued calls that did not run, and started calls whose effects must be checked before retrying.
 - Return only the evidence needed. Check pagination, search limits and command output_truncated. No Node APIs, network APIs or console. Inline programs cannot import modules.
 - To inspect an image, await tools.read({path}). Tool images attach automatically in call order, subject to the model's per-message and per-request limits and up to ${INLINE_IMAGE_MAX} per program. Only metadata is available to the script. Read only the images you need.
-- store(key, value, description?) saves JSON for later programs in this live session (64 keys, 2 MiB total). load(key) returns a copy or undefined. load() lists keys and descriptions. Only a successful program commits stored values. Permission changes and session reloads clear them.
-- Each call follows session permissions and approvals. Every call resolves to {isError,data,error,truncation:{truncated}}. When structured data has accompanying text, result.text contains the text blocks. Check isError before using data. On failure error has code, message, toolName and toolCallId. PTC_TOOL_CALL_LIMIT_EXCEEDED means the call did not run. Respect denials. Stopping or timing out does not undo completed operations. Check effects before retrying.`;
+- store(key, value, description?) saves JSON for later programs in this live session (64 keys, 2 MiB total). load(key) returns a copy or undefined. load() lists keys and descriptions. storageUsage() returns {keys,maxKeys,bytes,maxBytes} including descriptions. forget(key) releases a stored value and returns whether it existed. Only a successful program commits writes and deletions. Permission changes and session reloads clear them.
+- Each call follows session permissions and approvals. Every call resolves to {isError,data,error,truncation}. Check truncation.truncated for partial results. When truncation.hasMore is true, spread truncation.next over the original arguments to continue. A truncated result without next has no guaranteed continuation. Use truncation.full_output_path with read or grep when provided. When structured data has accompanying text, result.text contains the text blocks. Check isError before using data. On failure error has code, message, toolName and toolCallId. PTC_TOOL_CALL_LIMIT_EXCEEDED means the call did not run. PTC_RESULT_TOO_LARGE means it ran but the result exceeded 2 MiB. Check error.toolSucceeded and read error.full_output_path when present. Respect denials. Stopping or timing out does not undo completed operations. Check effects before retrying.`;
 const description = `Compose available file, web, session, task, Delion and MCP tools in isolated QuickJS. Return a string or JSON value. The budget is ${defaultCalls} calls per ${defaultSeconds} seconds of run_code timeout, rounded up and capped at ${maxRecordedCalls}. Failed calls count. Returns over 64 KiB include a preview and full_output_path for read or grep.`;
 const signatures: Record<string, string> = {
-  read: '{output, truncated, next} for text or {type:"image", mimeType, note} for images',
+  read: '{output, truncated, next} for text (up to 512 KiB per page; pass ...next with path to continue) or {type:"image", mimeType, note} for images',
   ls: '{entries, limited}',
-  session_search: 'array of {sessionId, title, updatedAt, running}',
-  session_read: '{sessionId, title, turns, before?, ...}',
-  task_list: 'array of tasks with taskId',
+  recall_output:
+    '{items, before?} for a list, or {ref, tool, text, offset, length, nextOffset?} for a saved output',
+  session_search:
+    'array of {sessionId, title, updatedAt, running} or {sessions, next?} for paged results',
+  session_read:
+    '{sessionId, title, turns, before?, ...} or {turnId, section, text, offset, length, nextOffset?} for one original field',
+  task_list: 'array of tasks with taskId, state and startedAt, or {tasks, total, nextOffset?}',
   find: '{matches, limited}',
   grep: '{matches, limited, skippedFiles?}',
   command:
     '{exitCode, output, output_truncated?, full_output_path?} or a task ID if the schema allows background:true',
+  task_output:
+    'Use format:"json" for {taskId, kind, status, exitCode?, error?, waitTimedOut, notified, collected, reply?, output?, nextOffset?, hasMore?, output_truncated}. Omit offset to advance the log cursor.',
   web_search: '{query, provider, results}',
   web_fetch: '{title, text, nextOffset, truncated, document?, ...}',
-  [TOOL_SEARCH_TOOL]: '{tools: [{name, server, description, parameters}], hint?}',
+  [TOOL_SEARCH_TOOL]:
+    '{tools: [{name, server, description, parameters}], hint?, nextOffset?, schema?, nextSchemaOffset?}',
 };
 
 function argumentType(schema: unknown, depth = 0): string {
@@ -143,7 +157,14 @@ export function runCodeCatalog(tools: ToolDefinition[]) {
 
 type SavedValues = Map<string, { json: string; description: string }>;
 type Request = { requestId: number; name: string; args: string };
-type WorkerMessage = { calls: Request[] } | { text: string; isError: boolean; saved?: SavedValues };
+type WorkerMessage =
+  | { calls: Request[] }
+  | {
+      text: string;
+      isError: boolean;
+      saved?: SavedValues;
+      unawaited?: { pending: number[]; unsent: { requestId: number; name: string }[] };
+    };
 
 export function createRunCodeTool(
   session: string,
@@ -251,11 +272,16 @@ export function createRunCodeTool(
       });
       const stop = new AbortController();
       const cancellation = AbortSignal.any([limit.signal, stop.signal]);
-      const programOutput = createProgramOutput(session, cancellation);
+      using taskReads = new ProgramTaskReads();
+      const savedOutputs: SavedProgramOutput[] = [];
+      const programOutput = createProgramOutput(session, cancellation, (output) =>
+        savedOutputs.push(output),
+      );
       const queue: Request[] = [];
       const active = new Set<Promise<void>>();
       let terminate = false;
       let exclusive = false;
+      const dispatched = new Map<number, string>();
       let admitted = 0;
       const calls: NestedToolCallRecord[] = [];
       const limits = context.model?.inputLimits?.images;
@@ -266,6 +292,7 @@ export function createRunCodeTool(
       const images: { index: number; image: ImageContent; note?: string }[] = [];
       let omitted = 0;
       const previews: Record<string, string> = {};
+      const executionFacts = new Map<string, ExecutionFacts>();
       const update = () =>
         onUpdate?.({ content: [], details: { calls: [...calls], previews: { ...previews } } });
       const finish = (text: string, isError: boolean, errorCode?: string) => {
@@ -302,7 +329,19 @@ export function createRunCodeTool(
                 ? `\nOmitted ${omitted} image(s) after the first ${imageLimit}. A run_code result can include up to ${imageLimit} images here.`
                 : `\nOmitted ${omitted} image(s) because the current request has no remaining image capacity.`,
           });
-        return { content, details: { previews, ...(errorCode && { errorCode }) }, isError };
+        const counts = { ok: 0, error: 0, unfinished: 0, queued: queue.length };
+        for (const call of calls) counts[call.status]++;
+        return {
+          content,
+          details: {
+            previews,
+            ...(savedOutputs.length && { savedOutputs: [...savedOutputs] }),
+            ...(executionFacts.size && { executionFacts: Object.fromEntries(executionFacts) }),
+            ...(errorCode && { errorCode }),
+            ...(isError && (calls.length || queue.length) ? { callCounts: counts } : {}),
+          },
+          isError,
+        };
       };
       const executeChild = async ({ requestId, name, args: json }: Request) => {
         const args = JSON.parse(json);
@@ -325,6 +364,7 @@ export function createRunCodeTool(
           );
         if (!args || typeof args !== 'object' || Array.isArray(args))
           return refuse('PTC_INVALID_ARGUMENTS', 'Expected a tool argument object.');
+        dispatched.set(requestId, name);
         const index = calls.length;
         const bytes = Buffer.byteLength(json);
         calls.push({
@@ -335,7 +375,7 @@ export function createRunCodeTool(
         });
         update();
         const { result, isError, toolCall, durationMs } = await withDeadline(limit, () =>
-          context.executeTool(name, args, { signal: cancellation }),
+          taskReads.run(() => context.executeTool(name, args, { signal: cancellation })),
         );
         cancellation.throwIfAborted();
         const text = result.content
@@ -366,8 +406,6 @@ export function createRunCodeTool(
                   block.type === 'text' && block.text !== value ? [block.text] : [],
                 )
                 .join('\n');
-        previews[toolCall.id] = await programOutput(text || value, name);
-        cancellation.throwIfAborted();
         calls[index] = {
           ...calls[index]!,
           id: toolCall.id,
@@ -375,7 +413,8 @@ export function createRunCodeTool(
           durationMs,
           ...(isError && { error: text.slice(0, 500) }),
         };
-        update();
+        const facts = toolFacts(name, result.details);
+        if (facts) executionFacts.set(toolCall.id, facts);
         let data: unknown = structured;
 
         if (structured === undefined) {
@@ -396,33 +435,34 @@ export function createRunCodeTool(
             : nestedError && 'code' in nestedError
               ? nestedError.code
               : undefined;
-        const truncated = Boolean(
-          ('truncated' in details && details.truncated === true) ||
-          (data &&
-            typeof data === 'object' &&
-            (('truncated' in data && data.truncated === true) ||
-              ('output_truncated' in data && data.output_truncated === true) ||
-              ('limited' in data && data.limited === true) ||
-              (name === 'web_fetch' && 'nextOffset' in data && data.nextOffset != null))),
-        );
-        worker.postMessage({
-          requestId,
-          text: JSON.stringify({
-            status: isError ? 'failed' : 'success',
-            isError,
-            data,
-            ...(accompanyingText && { text: accompanyingText }),
-            truncation: { truncated },
-            error: isError
-              ? {
-                  code: typeof code === 'string' ? code : 'PTC_TOOL_FAILED',
-                  message: text,
-                  toolName: name,
-                  toolCallId: toolCall.id,
-                }
-              : null,
-          }),
+        const reply = JSON.stringify({
+          status: isError ? 'failed' : 'success',
+          isError,
+          data,
+          ...(accompanyingText && { text: accompanyingText }),
+          truncation: programTruncation(name, data, details),
+          error: isError
+            ? {
+                code: typeof code === 'string' ? code : 'PTC_TOOL_FAILED',
+                message: text,
+                toolName: name,
+                toolCallId: toolCall.id,
+              }
+            : null,
         });
+        const delivery = await deliverProgramResult(session, cancellation, reply, {
+          name,
+          id: toolCall.id,
+          isError,
+          code,
+        });
+        cancellation.throwIfAborted();
+        if (delivery.saved) savedOutputs.push(delivery.saved);
+        previews[toolCall.id] =
+          delivery.preview ?? (await programOutput(text || value, name, toolCall.id));
+        cancellation.throwIfAborted();
+        update();
+        worker.postMessage({ requestId, text: delivery.text });
       };
       const pump = () => {
         while (
@@ -451,10 +491,37 @@ export function createRunCodeTool(
         }) as AsyncIterable<[WorkerMessage]>) {
           cancellation.throwIfAborted();
           if ('text' in message) {
+            if (message.unawaited) {
+              const { pending, unsent } = message.unawaited;
+              const queued = queue.map(({ requestId, name }) => ({ requestId, name }));
+              const started = pending.flatMap((requestId) => {
+                const name = dispatched.get(requestId);
+                return name ? [{ requestId, name }] : [];
+              });
+              const code = 'PTC_UNAWAITED_CALLS';
+              return finish(
+                JSON.stringify({
+                  code,
+                  message:
+                    message.text.slice(0, 4096) +
+                    ' Unsent and queued calls did not run. Check effects of started calls before retrying.',
+                  unsent,
+                  queued,
+                  started,
+                }),
+                true,
+                code,
+              );
+            }
             const output = await programOutput(message.text);
             cancellation.throwIfAborted();
+            if (!message.isError) taskReads.commit();
             if (message.saved) saved = message.saved;
-            return finish(output, message.isError);
+            return finish(
+              output,
+              message.isError,
+              message.isError ? 'PTC_PROGRAM_FAILED' : undefined,
+            );
           }
           for (const call of message.calls) {
             if (admitted >= maxCalls)
@@ -466,7 +533,7 @@ export function createRunCodeTool(
           }
           pump();
         }
-        return finish('QuickJS worker stopped unexpectedly.', true);
+        return finish('QuickJS worker stopped unexpectedly.', true, 'PTC_WORKER_EXIT');
       } catch (error) {
         if (timeoutOf(limit.signal, 'RUN_CODE_TIMEOUT'))
           return finish(timeoutResult().content[0]!.text, true, 'RUN_CODE_TIMEOUT');

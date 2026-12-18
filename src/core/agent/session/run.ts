@@ -4,45 +4,40 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import { isFinalReply } from '../../protocol/chat-turn';
 import {
-  agentContract,
-  type AgentToolResult,
   type ChatAskInput,
   type ChatQueuedDraft,
   type PermissionMode,
-  type RunStatus,
-  type TaskNoticeDetails,
   type WorkspaceChat,
 } from '../../protocol/agent';
-import { chatInputLabel, joinChatInputs } from '../../protocol/chat-input';
+import { chatInputLabel } from '../../protocol/chat-input';
 import {
   askUserTool,
   questionPolicyPrompt,
   type QuestionPolicy,
 } from '../../capabilities/ask-user';
 import { MCP_INVOKE_TOOL, TOOL_SEARCH_TOOL } from '../../capabilities/tool-search';
-import { planReview } from '../plan-mode';
-import { emit, hostPorts } from '../../ports';
-import * as changes from '../changes';
-import * as chatFiles from '../chat-files';
-import * as projectHistory from '../project-capture';
-import { foreignChatPath } from '../chat-paths';
+import { planReview } from '../prompt/plan-mode';
+import { hostPorts } from '../../ports';
+import * as changes from '../files/changes';
+import * as chatFiles from '../files/chat-files';
+import * as projectHistory from '../files/project-capture';
+import { foreignChatPath } from '../files/chat-paths';
 import { agentEnvironment } from '../environment';
-import { chatAttachmentView, releaseChatAttachments } from '../media';
+import { releaseChatAttachments } from '../files/media';
 import { openPiSession, summarizePreferences } from '../pi';
-import { RUNAWAY_STOP_AFTER } from '../runaway-guard';
-import { personalization, savePersonalization } from '../instruction';
-import { usableLlmProviders } from '../providers';
-import { taskTool, type SubagentResult } from '../subagent';
+import { RUNAWAY_STOP_AFTER } from '../tools/runaway-guard';
+import { personalization, savePersonalization } from '../prompt/instruction';
+import { usableLlmProviders } from '../model/providers';
+import { taskTool, type SubagentResult } from '../tasks/subagent';
 import {
   stopAllTasks,
   stopSessionTasks,
   disposeSessionTasks,
-  markTaskNotified,
   runningTasks,
   taskControls,
   type TaskNotice,
   type TaskParent,
-} from '../tasks';
+} from '../tasks/tasks';
 import {
   live,
   liveProjection,
@@ -58,21 +53,15 @@ import {
   entryTurnId,
   projectMessages,
   publish,
-  queuedTexts,
   snapshot,
-  thinkingKey,
-  toolOutput,
-  visibleToolCall,
-  usageOf,
-  COMPACTION_DETAILS,
-  TASK_NOTICE,
   THINKING_TIME,
   TURN_FAILURE,
   splitMeta,
   textOf,
   turnFailures,
 } from './projection';
-import { compactionWindow, hasCompactionProgress } from './compaction';
+import { messageTokens, projectedUsage } from '../context/context-usage';
+import { compactionWindow, hasCompactionProgress } from '../context/compaction';
 import { composePrompt } from './prompt';
 import { fullAccess, resolvePolicy, type ExecutionMode } from '../sandbox/mode';
 import { permissionGates } from '../sandbox/permission-gates';
@@ -88,34 +77,34 @@ import {
   requirePiSync,
   compactionModel,
   modelAutoCompaction,
-  storeActivity,
   storeModel,
   storeSessionFile,
   storeTitle,
-  sessionUserMessageCount,
   writePermissionMode,
 } from './store';
-import { streamReply } from './stream';
 import { generateSessionTitles } from './title';
-import { addPendingInput, pendingInputIds, removePendingInput, takePendingInputs } from './inputs';
+import { removePendingInput } from './inputs';
+import { reconcilePendingInputs, steerRun, takeSteers, withdrawQueued } from './input-queue';
+import { noticeMessage, undeliveredNotices, unrecordedTaskNotices } from './task-notices';
 import { repairDanglingToolResults } from './repair';
 import { beginTurn, interruptRunningTurns, settleTurn } from './turns';
 import {
   cleanupRecoveredRemoteTasks,
-  markTaskNoticeDelivered,
   listStoredTasks,
-  pendingTaskNotices,
   readStoredTask,
   recordTaskCompletion,
   recordTaskProcess,
   recordTaskStart,
   updateTaskState,
-} from './task-history';
-import { reviewToolBlock } from './review-guard';
-import { GOAL_ROUND, goalTools, restoredGoal, saveGoal } from './goal';
-import { goalPrompt } from './goal-prompt';
+} from '../tasks/task-history';
+import { reviewToolBlock } from '../prompt/review-guard';
+import { trackGoalTask } from '../goal/goal-tasks';
+import { GOAL_ROUND, goalTools, restoredGoal, saveGoal } from '../goal/goal';
+import { goalPrompt } from '../goal/goal-prompt';
+import { onSessionEvent, touch, runEvent } from './events';
 
-const openingSessions = new Map<string, Promise<Live>>();
+const openingSessions = new Map<string, { opening: Promise<Live>; cancel: AbortController }>();
+let closingSessions: Promise<void> | undefined;
 
 export function sessionOpening(id: string): boolean {
   return openingSessions.has(id);
@@ -130,17 +119,19 @@ function chatActor(id: string): chatFiles.AgentActor | null {
 }
 
 export function ensureLive(id: string): Promise<Live> {
+  if (closingSessions) return Promise.reject(new Error('正在关闭会话'));
   if (row(id).archived) return Promise.reject(new Error('请先恢复已归档的会话'));
   const existing = live.get(id);
   if (existing) return Promise.resolve(existing);
   const pending = openingSessions.get(id);
-  if (pending) return pending;
-  const opening = openLive(id).finally(() => openingSessions.delete(id));
-  openingSessions.set(id, opening);
+  if (pending) return pending.opening;
+  const cancel = new AbortController();
+  const opening = openLive(id, cancel.signal).finally(() => openingSessions.delete(id));
+  openingSessions.set(id, { opening, cancel });
   return opening;
 }
 
-async function openLive(id: string): Promise<Live> {
+async function openLive(id: string, signal: AbortSignal): Promise<Live> {
   const meta = row(id);
   const choice = readySelection(meta);
   const { selection } = choice;
@@ -166,13 +157,21 @@ async function openLive(id: string): Promise<Live> {
     },
     publish: () => publish(id),
     deliver: (notice, wake) => deliverTaskNotice(id, notice, wake),
-    recordStart: (task) => recordTaskStart(id, task),
-    recordCompletion: (task) => recordTaskCompletion(id, task),
+    recordStart(task) {
+      recordTaskStart(id, task);
+      const current = live.get(id);
+      if (current) trackGoalTask(current, task, 'start');
+    },
+    recordCompletion(task) {
+      recordTaskCompletion(id, task);
+      const current = live.get(id);
+      if (current) trackGoalTask(current, task, 'finish');
+    },
     recordProcess: (taskId, processId, processStart) =>
       recordTaskProcess(id, taskId, processId, processStart),
     recordState: (taskId, state) => updateTaskState(id, taskId, state),
     readTaskRecord: (taskId) => readStoredTask(id, taskId),
-    listTaskRecords: () => listStoredTasks(id),
+    listTaskRecords: (taskId) => listStoredTasks(id, taskId),
     ...(chatOwner && {
       trackCommand: () => {
         const actor = chatActor(id);
@@ -211,6 +210,7 @@ async function openLive(id: string): Promise<Live> {
     return tools;
   };
   const { permissions } = options;
+  signal.throwIfAborted();
   const session = await openPiSession({
     auditSessionId: id,
     compactionSelection: () => {
@@ -268,6 +268,10 @@ async function openLive(id: string): Promise<Live> {
       afterTool: (toolCallId) => projectHistory.endProjectTool(id, toolCallId),
     }),
   });
+  if (signal.aborted) {
+    session.dispose();
+    signal.throwIfAborted();
+  }
   if (row(id).archived) {
     session.dispose();
     throw new Error('请先恢复已归档的会话');
@@ -314,10 +318,11 @@ async function openLive(id: string): Promise<Live> {
     await session.sendCustomMessage(goalRoundMessage(entry.run.id), { deliverAs: 'followUp' });
     publish(id);
   };
-  entry.unsubscribe = session.subscribe((event) => onEvent(id, entry, event));
+  entry.unsubscribe = session.subscribe((event) => onSessionEvent(id, entry, event));
   live.set(id, entry);
   interruptRunningTurns(id);
-  await deliverPendingTaskNotices(id);
+  await deliverPendingTaskNotices(id, entry);
+  signal.throwIfAborted();
   if (remote)
     void cleanupRecoveredRemoteTasks(id).catch((error: unknown) =>
       console.error('取消失联远端任务失败', error),
@@ -338,27 +343,48 @@ export function disposeLive(id: string, entry: Live): void {
   entry.session.dispose();
 }
 
-export async function shutdownSessions(timeoutMs: number): Promise<void> {
+export function shutdownSessions(timeoutMs: number): Promise<void> {
+  if (closingSessions) return closingSessions;
+  closingSessions = drainSessions(timeoutMs).finally(() => {
+    closingSessions = undefined;
+  });
+  return closingSessions;
+}
+
+async function drainSessions(timeoutMs: number) {
+  const openings = [...openingSessions.values()];
+  for (const { cancel } of openings) cancel.abort();
   const entries = [...live];
   const running = entries.flatMap(([, entry]) => (entry.run ? [entry.run] : []));
   for (const [, entry] of entries) {
     clearTimeout(entry.questionTimer);
     if (!entry.run && !entry.session.isCompacting) continue;
     if (entry.run) entry.run.cancelled = true;
+    if (entry.session.isCompacting) entry.session.abortCompaction();
     void entry.session.abort();
   }
-  const settled = Promise.allSettled([stopAllTasks(), ...running.map((run) => run.done)]);
-  const results = await Promise.race([
-    settled,
-    new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), timeoutMs)),
+  const settled = Promise.allSettled([
+    stopAllTasks(),
+    ...running.map((run) => run.done),
+    ...openings.map(({ opening, cancel }) =>
+      opening.catch((error: unknown) => {
+        if (error !== cancel.signal.reason) throw error;
+      }),
+    ),
   ]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), timeoutMs);
+  });
+  const results = await Promise.race([settled, timeout]);
+  clearTimeout(timer);
   for (const result of results ?? [])
     if (result.status === 'rejected') console.error('会话关闭时未能完成收尾', result.reason);
   for (const [id, entry] of entries) if (live.get(id) === entry) disposeLive(id, entry);
 }
 
 export function hasLiveSessions(): boolean {
-  return live.size > 0;
+  return live.size > 0 || openingSessions.size > 0;
 }
 
 export function invalidateSessions(providerId?: string) {
@@ -371,205 +397,14 @@ export function invalidateSessions(providerId?: string) {
   }
 }
 
-function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
-  if ('parentToolCallId' in event && event.parentToolCallId) return;
-  const steps = liveSteps.get(id) ?? new Map<string, AgentToolResult>();
-  liveSteps.set(id, steps);
-  switch (event.type) {
-    case 'tool_execution_start': {
-      const call = visibleToolCall(event.toolName, event.args);
-      steps.set(event.toolCallId, { id: event.toolCallId, ...call, startedAt: Date.now() });
-      if (entry.run) entry.run.tool = call.name;
-      runEvent(id, 'running', call.name);
-      publish(id);
-      break;
-    }
-    case 'tool_execution_update': {
-      const step = steps.get(event.toolCallId);
-      if (step) step.output = toolOutput(event.partialResult ?? {});
-      stream(id, entry);
-      break;
-    }
-    case 'tool_execution_end': {
-      const step = steps.get(event.toolCallId);
-      if (step) {
-        step.output = {
-          ...toolOutput(event.result ?? {}),
-          ...(event.isError ? { isError: true } : {}),
-        };
-        step.finishedAt = Date.now();
-      }
-      if (entry.run) entry.run.tool = undefined;
-      runEvent(id, 'running');
-      publish(id);
-      break;
-    }
-    case 'message_update': {
-      const update = event.assistantMessageEvent;
-      if (
-        (update.type === 'text_delta' ||
-          update.type === 'thinking_delta' ||
-          update.type === 'toolcall_delta') &&
-        update.delta.length > 0
-      ) {
-        const now = performance.now();
-        if (entry.outputTiming) entry.outputTiming.lastDeltaAt = now;
-        else
-          entry.outputTiming = {
-            ttftMs: Math.max(0, Date.now() - update.partial.timestamp),
-            firstDeltaAt: now,
-            lastDeltaAt: now,
-          };
-      }
-      const times = liveThinking.get(id);
-      if (times && update.type === 'thinking_start')
-        times.set(thinkingKey(update.partial.timestamp, update.contentIndex), {
-          startedAt: Date.now(),
-        });
-      else if (times && update.type === 'thinking_end') {
-        const time = times.get(thinkingKey(update.partial.timestamp, update.contentIndex));
-        if (time) time.finishedAt = Date.now();
-      }
-      stream(id, entry, update);
-      break;
-    }
-    case 'compaction_end': {
-      if (event.result) {
-        liveProjection.delete(id);
-        if (entry.run) {
-          delete entry.run.history;
-          delete entry.run.usage;
-        }
-        const { tokensBefore, estimatedTokensAfter } = event.result;
-        if (estimatedTokensAfter !== undefined) entry.compactedTokens = estimatedTokensAfter;
-        const sessionManager = entry.session.sessionManager;
-        const compaction = sessionManager.getBranch().findLast(({ type }) => type === 'compaction');
-        if (compaction) {
-          sessionManager.appendCustomEntry(COMPACTION_DETAILS, {
-            id: compaction.id,
-            mode: event.reason === 'manual' && !entry.extraCompacting ? 'manual' : 'auto',
-            ...(estimatedTokensAfter !== undefined && {
-              releasedTokens: Math.max(0, tokensBefore - estimatedTokensAfter),
-            }),
-          });
-        }
-      }
-      touch(id, entry);
-      publish(id);
-      break;
-    }
-    case 'message_end':
-      if (event.message.role === 'assistant') {
-        if (entry.run) entry.run.lastAssistant = event.message;
-        const { usage, stopReason } = event.message;
-        const { outputTiming } = entry;
-        delete entry.outputTiming;
-        delete entry.generationMetrics;
-        if (outputTiming && stopReason !== 'error' && stopReason !== 'aborted') {
-          const generationMs = outputTiming.lastDeltaAt - outputTiming.firstDeltaAt;
-          entry.generationMetrics = {
-            ttftMs: outputTiming.ttftMs,
-            ...(usage.output > 1 &&
-              generationMs > 0 && {
-                tokensPerSecond: ((usage.output - 1) * 1000) / generationMs,
-              }),
-          };
-        }
-      }
-      if (event.message.role === 'custom' && event.message.customType === TASK_NOTICE) {
-        const details = event.message.details as TaskNoticeDetails;
-        markTaskNotified(id, details);
-        markTaskNoticeDelivered(id, details);
-        if (entry.run) entry.run.receivedTask = true;
-        if (entry.run)
-          entry.run.notices = entry.run.notices.filter(
-            (notice) => notice.details.noticeId !== details.noticeId,
-          );
-      }
-      deliverPendingInput(id, event.message);
-      touch(id, entry);
-      publish(id);
-      break;
-    case 'compaction_start':
-      touch(id, entry);
-      publish(id);
-      break;
-    case 'queue_update':
-      emit(agentContract, 'queue', {
-        sessionId: id,
-        queued: queuedTexts(event.steering),
-      });
-      break;
-    case 'auto_retry_start':
-      if (entry.run) entry.run.retry = { attempt: event.attempt, maxAttempts: event.maxAttempts };
-      publish(id);
-      break;
-    case 'auto_retry_end':
-      if (entry.run) delete entry.run.retry;
-      publish(id);
-      break;
-  }
-}
-
-function stream(
-  id: string,
-  entry: Live,
-  update?: Extract<AgentSessionEvent, { type: 'message_update' }>['assistantMessageEvent'],
-) {
-  const run = entry.run;
-  if (!run) return;
-  const frame = streamReply(run, id, run.tool, update, () => {
-    const source = entry.session.messages;
-    const current = source.slice(
-      Math.max(
-        0,
-        source.findLastIndex((message) => message.role === 'user'),
-      ),
-    );
-    const partial = entry.session.state.streamingMessage;
-    if (partial) current.push(partial);
-    return projectMessages(current, liveSteps.get(id), true, undefined, liveThinking.get(id)).at(
-      -1,
-    );
-  });
-  if (frame) {
-    const usage = usageOf(entry);
-    const tokens = update && 'partial' in update && update.partial.usage.totalTokens;
-    frame.contextUsage =
-      usage && tokens
-        ? { ...usage, tokens, percent: (100 * tokens) / usage.contextWindow, estimated: false }
-        : usage;
-    emit(agentContract, 'session-stream', frame);
-  }
-}
-
-function touch(id: string, entry: Live) {
-  storeActivity(id, sessionUserMessageCount(entry.session.sessionManager));
-}
-
-function runEvent(
-  sessionId: string,
-  status: RunStatus,
-  activeTool?: string,
-  finishedRunId?: string,
-  changesError?: string,
-) {
-  const entry = live.get(sessionId);
-  emit(agentContract, 'run-event', {
-    sessionId,
-    runId: finishedRunId ?? entry?.run?.id ?? '',
-    status,
-    activeTool,
-    ...(changesError ? { changesError } : {}),
-  });
-}
+const SUBAGENT_READ_ONLY = 'delion-subagent-read-only';
 
 export async function runSubagent(
   id: string,
   prompt: string,
   signal: AbortSignal | undefined,
   onEvent: (event: AgentSessionEvent) => void,
-  options?: { readOnly?: boolean },
+  options?: { readOnly?: boolean; restrictToReads?: boolean },
 ): Promise<SubagentResult> {
   const entry = await ensureLive(id);
   if (entry.run || entry.session.isCompacting)
@@ -584,10 +419,18 @@ export async function runSubagent(
   const stop = () => cancelRun(id);
   signal?.addEventListener('abort', stop, { once: true });
   const previousReadOnly = entry.readOnly;
-  entry.readOnly = options?.readOnly === true;
   try {
+    const manager = entry.session.sessionManager;
+    const locked = manager
+      .getBranch()
+      .some((record) => record.type === 'custom' && record.customType === SUBAGENT_READ_ONLY);
+    if (options?.restrictToReads && !locked) manager.appendCustomEntry(SUBAGENT_READ_ONLY, true);
+    entry.readOnly = locked || options?.readOnly === true || options?.restrictToReads === true;
+    const instruction = entry.readOnly
+      ? 'This delegation is read-only. Inspect and report findings without changing files or external state.\n\n'
+      : '';
     const status = await runTurn(id, entry, turnId, [], () =>
-      entry.session.prompt(`${encodeMeta({ turnId, body: prompt })}${prompt}`),
+      entry.session.prompt(`${encodeMeta({ turnId, body: prompt })}${instruction}${prompt}`),
     );
     if (last?.role !== 'assistant') return { status, reply: null };
     const reply = last.content
@@ -619,8 +462,7 @@ export async function runSubagent(
 export function cancelRun(id: string): ChatQueuedDraft | null {
   const entry = live.get(id);
   clearTimeout(entry?.questionTimer);
-  const taken = entry?.run ? takeSteers(entry, entry.run) : [];
-  for (const { inputId } of taken) removePendingInput(id, inputId);
+  const draft = withdrawQueued(id);
   if (entry?.run) {
     entry.run.cancelled = true;
     const { stopCommands, stopSubagents } = sessionPreferences();
@@ -630,7 +472,7 @@ export function cancelRun(id: string): ChatQueuedDraft | null {
       for (const childId of childSessionIds(id)) stopSessionTasks(childId, matches);
   }
   void entry?.session.abort();
-  return queuedDraft(taken.map(({ input }) => input));
+  return draft;
 }
 
 export function stopArchivedRun(id: string): void {
@@ -640,14 +482,6 @@ export function stopArchivedRun(id: string): void {
   if (entry.run) entry.run.cancelled = true;
   entry.session.abortCompaction();
   void entry.session.abort();
-}
-
-export function withdrawQueued(id: string): ChatQueuedDraft | null {
-  const entry = live.get(id);
-  if (!entry?.run) return null;
-  const taken = takeSteers(entry, entry.run);
-  for (const { inputId } of taken) removePendingInput(id, inputId);
-  return queuedDraft(taken.map(({ input }) => input));
 }
 
 const goalRoundMessage = (turnId: string) => ({
@@ -711,17 +545,6 @@ export function emptyReply(message: AgentMessage | undefined) {
   return emptyReplyDisposition(message) === 'retry';
 }
 
-const noticeMessage = (notice: TaskNotice) => ({
-  customType: TASK_NOTICE,
-  content: notice.text,
-  display: true,
-  details: notice.details,
-});
-
-function undeliveredNotices(run: Run): TaskNotice[] {
-  return run.notices.filter((notice) => !notice.collected);
-}
-
 function unfinishedTurn(entry: Live): string | undefined {
   const last = projectMessages(entry.session.messages).findLast(
     (message) => !message.extension && !message.compacted,
@@ -737,10 +560,10 @@ function unfinishedTurn(entry: Live): string | undefined {
 }
 
 async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean): Promise<void> {
-  if (notice.collected) return;
+  if (closingSessions || notice.collected) return;
   if (row(id).archived) return;
   const entry = await ensureLive(id);
-  if (notice.collected || row(id).archived) return;
+  if (closingSessions || notice.collected || row(id).archived) return;
   if (!wake) {
     await entry.session.sendCustomMessage(noticeMessage(notice), { triggerTurn: false });
     return;
@@ -766,59 +589,14 @@ async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean):
   );
 }
 
-async function deliverPendingTaskNotices(id: string) {
-  for (const notice of pendingTaskNotices(id)) {
+async function deliverPendingTaskNotices(id: string, entry: Live) {
+  for (const notice of unrecordedTaskNotices(id, entry)) {
     try {
       await deliverTaskNotice(id, notice, false);
     } catch (error) {
       console.error('恢复后台任务通知失败', error);
     }
   }
-}
-
-function takeSteers(entry: Live, run: Run) {
-  return entry.session.clearQueue().steering.flatMap((prompt) => {
-    const index = run.steers.findIndex((steer) => steer.inputId === splitMeta(prompt).meta.inputId);
-    return index < 0 ? [] : run.steers.splice(index, 1);
-  });
-}
-
-function deliverPendingInput(id: string, message: AgentMessage) {
-  if (message.role !== 'user') return;
-  const { meta } = splitMeta(textOf(message.content));
-  if (meta.inputId) removePendingInput(id, meta.inputId);
-}
-
-function deliverPendingInputs(id: string, messages: readonly AgentMessage[]) {
-  if (!pendingInputIds(id).size) return;
-  for (const message of messages) deliverPendingInput(id, message);
-}
-
-export function takeRestoredInput(id: string): ChatQueuedDraft | null {
-  row(id);
-  const entry = live.get(id);
-  if (entry?.run || entry?.session.isCompacting) return null;
-  const pending = takePendingInputs(id);
-  return queuedDraft(pending.map(({ input }) => input));
-}
-
-function queuedDraft(inputs: ChatAskInput[]): ChatQueuedDraft | null {
-  if (!inputs.length) return null;
-  const { text, tokens } = joinChatInputs(inputs);
-  const view = (id: string) => {
-    try {
-      return [chatAttachmentView(id)];
-    } catch (error) {
-      console.error('无法恢复未送达消息的附件', error);
-      return [];
-    }
-  };
-  return {
-    text,
-    ...(tokens.length ? { tokens } : {}),
-    comments: inputs.flatMap(({ comments }) => comments),
-    attachments: inputs.flatMap(({ attachments }) => attachments.flatMap(view)),
-  };
 }
 
 export async function askSession(
@@ -873,6 +651,7 @@ export async function askSession(
     entry.session.agent.state.messages =
       entry.session.sessionManager.buildSessionContext().messages;
     entry.goal = restoredGoal(entry.session.sessionManager);
+    delete entry.goalTasks;
   }
   if (
     !input.replaceLastUser &&
@@ -896,6 +675,7 @@ export async function askSession(
   const previousReadOnly = entry.readOnly;
   if (input.readOnly) entry.readOnly = true;
   let delivered = false;
+  const memoryInputs = userText ? [userText] : [];
   const status = await runTurn(
     id,
     entry,
@@ -904,28 +684,38 @@ export async function askSession(
     async () => {
       delivery?.signal.throwIfAborted();
       let receiptError: unknown;
-      const unsubscribe =
-        delivery &&
-        entry.session.subscribe((event) => {
-          if (event.type === 'message_end' && event.message.role === 'user') {
-            unsubscribe?.();
-            queueMicrotask(() => {
-              const leaf = entry.session.sessionManager.getLeafEntry();
-              if (leaf?.type !== 'message' || leaf.message !== event.message) return;
-              try {
-                delivery.onDelivered();
-                delivered = true;
-              } catch (error) {
-                receiptError = error;
-              }
-            });
+      const unsubscribe = entry.session.subscribe((event) => {
+        if (event.type === 'message_end' && event.message.role === 'user') {
+          if (!delivery) {
+            const { meta, text } = splitMeta(textOf(event.message.content));
+            if (
+              meta.turnId === turnId &&
+              meta.inputId &&
+              meta.inputId !== inputId &&
+              text &&
+              entry.run?.steers.some((steer) => steer.inputId === meta.inputId)
+            )
+              memoryInputs.push(text);
+            return;
           }
-        });
+          unsubscribe?.();
+          queueMicrotask(() => {
+            const leaf = entry.session.sessionManager.getLeafEntry();
+            if (leaf?.type !== 'message' || leaf.message !== event.message) return;
+            try {
+              delivery.onDelivered();
+              delivered = true;
+            } catch (error) {
+              receiptError = error;
+            }
+          });
+        }
+      });
       try {
         await entry.session.prompt(prompt, images.length ? { images } : undefined);
         if (receiptError) throw receiptError;
       } finally {
-        unsubscribe?.();
+        unsubscribe();
       }
     },
     delivery && input.scheduled
@@ -939,16 +729,16 @@ export async function askSession(
   if (
     status === 'completed' &&
     !delivery &&
-    userText &&
+    memoryInputs.length &&
     !entry.session.isStreaming &&
     entry.session.messages.at(-1)?.role === 'assistant'
   ) {
-    void updateMemory(userText).catch(() => console.error('整理记忆失败'));
+    void updateMemory(memoryInputs).catch(() => console.error('整理记忆失败'));
   }
   return snapshot(id);
 }
 
-async function updateMemory(message: string) {
+async function updateMemory(messages: readonly string[]) {
   const prefs = personalization();
   if (!prefs.useMemory || !prefs.autoMemory) return;
   const choice = prefs.memoryModel;
@@ -965,8 +755,8 @@ async function updateMemory(message: string) {
         ? fallback.selection
         : null;
   if (!selection) return;
-  const summary = await summarizePreferences(selection, prefs.summary, message);
-  if (!summary) return;
+  const summary = await summarizePreferences(selection, prefs.summary, messages);
+  if (summary === undefined || summary === prefs.summary) return;
   const current = personalization();
   if (current.useMemory && current.autoMemory && current.summary === prefs.summary)
     savePersonalization({ summary });
@@ -976,17 +766,27 @@ type TurnStatus = 'completed' | 'failed' | 'stopped';
 
 async function compactAboveSessionThreshold(entry: Live, threshold: number) {
   const { session } = entry;
-  const usage = session.getContextUsage();
+  const usage = projectedUsage(session, session.getContextUsage());
   if (usage?.tokens == null || usage.tokens < Math.min(threshold, usage.contextWindow)) return;
   if (
     !hasCompactionProgress(session.sessionManager.getBranch(), threshold, (message) =>
-      requirePiSync().estimateTokens(message),
+      messageTokens(message, requirePiSync().estimateTokens),
     )
   )
     return;
   entry.extraCompacting = true;
   try {
-    await session.compact();
+    try {
+      await session.compact();
+    } catch (error) {
+      if (
+        entry.run?.cancelled ||
+        !(error instanceof Error) ||
+        !/^(?:Turn prefix )?summarization (?:failed|attempted to call a tool)/i.test(error.message)
+      )
+        throw error;
+      await session.compact('--trim');
+    }
   } catch (error) {
     if (!/Nothing to compact|Already compacted|Compaction cancelled/i.test(String(error)))
       console.error('会话自动压缩失败', error);
@@ -1136,7 +936,7 @@ async function runTurn(
     failure = error instanceof Error ? error.message : String(error);
     throw error;
   } finally {
-    deliverPendingInputs(id, entry.session.messages);
+    reconcilePendingInputs(id);
     settleTurn(
       id,
       turnId,
@@ -1275,23 +1075,4 @@ async function runTurn(
     }
   }
   return status;
-}
-
-async function steerRun(
-  id: string,
-  entry: Live,
-  run: Run,
-  input: ChatAskInput,
-  inputId: string = randomUUID(),
-) {
-  addPendingInput(id, { id: inputId, input });
-  try {
-    const { prompt, images } = composePrompt(input, row(id), run.id, inputId);
-    await entry.session.steer(prompt, images.length ? images : undefined);
-    run.steers.push({ prompt, input, inputId });
-  } catch (error) {
-    removePendingInput(id, inputId);
-    throw error;
-  }
-  return snapshot(id);
 }

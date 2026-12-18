@@ -1,3 +1,4 @@
+import { isSteeringBoundary } from '../stream/stream-steering';
 import type { WorkspaceChat } from '../../protocol/agent';
 import { chatInputParts } from '../../protocol/chat-input';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
@@ -51,17 +52,21 @@ export function modelMessageText(content: string): string {
 }
 
 export function modelInputMessages(messages: readonly AgentMessage[]): AgentMessage[] {
-  return messages.map((message) =>
-    message.role === 'user'
-      ? {
-          ...message,
-          content:
-            typeof message.content === 'string'
-              ? modelMessageText(message.content)
-              : message.content.map((block) =>
-                  block.type === 'text' ? { ...block, text: modelMessageText(block.text) } : block,
-                ),
-        }
-      : message,
-  );
+  return messages
+    .filter((message) => !isSteeringBoundary(message))
+    .map((message) =>
+      message.role === 'user'
+        ? {
+            ...message,
+            content:
+              typeof message.content === 'string'
+                ? modelMessageText(message.content)
+                : message.content.map((block) =>
+                    block.type === 'text'
+                      ? { ...block, text: modelMessageText(block.text) }
+                      : block,
+                  ),
+          }
+        : message,
+    );
 }

@@ -25,7 +25,7 @@ import { exportDocument } from './main/export';
 import { exportOfficePdf } from './main/office-export';
 import { documentDomain } from './main/reader-agent';
 import { createOfficeDocument } from './main/create-office';
-import { stageChatMedia } from '../../core/agent/media';
+import { stageChatMedia } from '../../core/agent/files/media';
 import {
   DOCUMENT_SKILL,
   MINERU_TOKEN,

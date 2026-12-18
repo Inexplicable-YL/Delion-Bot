@@ -1,15 +1,15 @@
 import { hostPorts } from '../../ports';
-import * as changes from '../changes';
+import * as changes from '../files/changes';
 import {
   chatFileHistory,
   chatFileKey,
   readChatFileVersion,
   type ChangeSource,
-} from '../chat-files';
-import { projectTimeline } from '../project-history';
+} from '../files/chat-files';
+import { projectTimeline } from '../files/project-history';
 import { fullAccess } from '../sandbox/mode';
 import { scopedReferencePath } from '../sandbox/scoped-files';
-import { resolveSessionFile } from '../session-path';
+import { resolveSessionFile } from '../files/session-path';
 import { isRemoteSession, row, sessionCwd, type SessionRow } from './store';
 
 export function chatReferencePath(meta: SessionRow, rawPath: string): string | null {

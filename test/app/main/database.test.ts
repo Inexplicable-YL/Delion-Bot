@@ -84,6 +84,7 @@ describe('current database format', () => {
       { module: 'core', name: '20261217-agent-task-reply' },
       { module: 'core', name: '20261218-agent-task-state' },
       { module: 'core', name: '20261219-agent-task-cleanup' },
+      { module: 'core', name: '20261220-agent-task-outcome' },
       { module: 'core', name: 'baseline' },
       { module: 'probe', name: '20260101-add-note' },
       { module: 'probe', name: 'baseline' },
@@ -142,7 +143,7 @@ describe('current database format', () => {
        VALUES ('s1', 't1', 'bash', 'build', 'completed', 10, 20, 0)`,
     ).run();
     db.prepare(
-      "DELETE FROM schema_migrations WHERE module='core' AND name IN ('20261216-agent-task-persistence', '20261217-agent-task-reply', '20261218-agent-task-state', '20261219-agent-task-cleanup')",
+      "DELETE FROM schema_migrations WHERE module='core' AND name IN ('20261216-agent-task-persistence', '20261217-agent-task-reply', '20261218-agent-task-state', '20261219-agent-task-cleanup', '20261220-agent-task-outcome')",
     ).run();
     db.exec('DROP TABLE agent_tasks');
     closeDatabase();
@@ -151,10 +152,18 @@ describe('current database format', () => {
     expect(
       upgraded
         .prepare(
-          'SELECT task_id AS id, status, started_at AS startedAt, finished_at AS finishedAt, notified FROM agent_tasks',
+          'SELECT task_id AS id, status, started_at AS startedAt, finished_at AS finishedAt, notified, error_code, timed_out FROM agent_tasks',
         )
         .get(),
-    ).toEqual({ id: 't1', status: 'completed', startedAt: 10, finishedAt: 20, notified: 1 });
+    ).toEqual({
+      id: 't1',
+      status: 'completed',
+      startedAt: 10,
+      finishedAt: 20,
+      notified: 1,
+      error_code: null,
+      timed_out: 0,
+    });
     expect(
       upgraded
         .prepare(

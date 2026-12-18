@@ -1,0 +1,209 @@
+import { ToolArgumentStream } from './tool-argument-stream';
+import { steeringBoundaryId } from './stream-steering';
+import { observeStream, type StreamTimeout } from './stream-diagnostics';
+import type { Agent } from '@earendil-works/pi-agent-core';
+import type { AssistantMessage } from '@earendil-works/pi-ai';
+import type { resizeImage } from '@earendil-works/pi-coding-agent';
+import { ReplyLoopGuard, replyLoopMessage } from './reply-loop-guard';
+import { StreamWatchdog } from './stream-watchdog';
+import { mediaRetry, requestMedia } from './request-media';
+
+function repeatingReply(tail: string) {
+  if (tail.length < 512) return false;
+  for (let width = 4; width <= Math.min(512, tail.length / 8); width++) {
+    if (tail.at(-1) !== tail.at(-1 - width)) continue;
+    const unit = tail.slice(-width);
+    if (!/[\p{L}\p{N}]/u.test(unit)) continue;
+    if (tail.endsWith(unit.repeat(Math.max(8, Math.ceil(512 / width))))) return true;
+  }
+  return false;
+}
+
+function waitFor<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', abort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', abort);
+        reject(error);
+      },
+    );
+  });
+}
+
+export function guardStream(
+  stream: Agent['streamFunction'],
+  resize: typeof resizeImage,
+  listenForSteering?: (interrupt: () => void) => () => void,
+  isCompacting?: () => boolean,
+): Agent['streamFunction'] {
+  return async (model, context, options) => {
+    const summary = isCompacting?.() ?? false;
+    const checkSummary = (message: AssistantMessage) => {
+      if (
+        summary &&
+        message.stopReason === 'stop' &&
+        !message.content.some((block) => block.type === 'text' && block.text.trim())
+      )
+        throw new Error('The model returned an empty compaction summary.');
+    };
+    const { createAssistantMessageEventStream } = await import('@earendil-works/pi-ai');
+    const output = createAssistantMessageEventStream();
+    const controller = new AbortController();
+    const signal = options?.signal
+      ? AbortSignal.any([options.signal, controller.signal])
+      : controller.signal;
+    let partial: AssistantMessage | undefined;
+    let metrics: ReturnType<typeof observeStream>;
+    const emptyReply = (): AssistantMessage => ({
+      role: 'assistant',
+      api: model.api,
+      provider: model.provider,
+      model: model.id,
+      timestamp: Date.now(),
+      stopReason: 'stop',
+      content: [],
+      usage: {
+        input: 0,
+        output: 0,
+        totalTokens: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+    });
+    let release: (() => void) | undefined;
+    const stopListening = () => {
+      release?.();
+      release = undefined;
+    };
+    const fail = (message: string, kind?: StreamTimeout | 'reply_loop') => {
+      if (controller.signal.aborted) return;
+      watchdog.dispose();
+      options?.signal?.removeEventListener('abort', cancel);
+      const reason = options?.signal?.aborted ? 'aborted' : 'error';
+      const error: AssistantMessage = {
+        ...(partial ? structuredClone(partial) : emptyReply()),
+        stopReason: reason,
+        errorMessage: message,
+      };
+      metrics?.finish(error, kind);
+      output.push({ type: 'error', reason, error });
+      controller.abort();
+    };
+    const watchdog = new StreamWatchdog(fail);
+    const cancel = () => fail('Request cancelled');
+    const run = async () => {
+      options?.signal?.throwIfAborted();
+      options?.signal?.addEventListener('abort', cancel, { once: true });
+      if (!summary)
+        release = listenForSteering?.(() => {
+          if (signal.aborted) return;
+          stopListening();
+          watchdog.dispose();
+          const message = { ...emptyReply(), responseId: steeringBoundaryId };
+          metrics?.finish(message);
+          output.push({ type: 'done', reason: 'stop', message });
+          controller.abort();
+        });
+      let fallback: ReturnType<typeof mediaRetry>;
+      for (;;) {
+        metrics = observeStream(fallback);
+        watchdog.beginAttempt();
+        partial = undefined;
+        const media = await waitFor(
+          requestMedia(context.messages, model, resize, signal, fallback),
+          signal,
+        );
+        signal.throwIfAborted();
+        if (metrics) metrics.images = media.count;
+        const source = await waitFor(
+          Promise.resolve(
+            stream(model, { ...context, messages: media.messages }, { ...options, signal }),
+          ),
+          signal,
+        );
+        let committed = false;
+        const tails = { text_delta: '', thinking_delta: '' };
+        const loopGuard = new ReplyLoopGuard();
+        const toolArguments = new ToolArgumentStream();
+        let retry: ReturnType<typeof mediaRetry>;
+        const iterator = source[Symbol.asyncIterator]();
+        let finished = false;
+        try {
+          for (;;) {
+            const next = await waitFor(iterator.next(), signal);
+            if (next.done) break;
+            const event = next.value;
+            if (signal.aborted) return;
+            metrics?.observe(event);
+            if ('partial' in event) partial = event.partial;
+            if (
+              event.type === 'error' &&
+              event.reason === 'error' &&
+              !committed &&
+              !fallback &&
+              media.count
+            ) {
+              retry = mediaRetry(event.error.errorMessage ?? '');
+              if (retry) {
+                metrics?.finish(event.error, 'media', retry);
+                break;
+              }
+            }
+            if (event.type !== 'start') {
+              committed = true;
+              stopListening();
+            }
+            watchdog.received();
+            if (event.type === 'text_delta' || event.type === 'thinking_delta') {
+              tails[event.type] = (tails[event.type] + event.delta).slice(-4096);
+              if (repeatingReply(tails[event.type]))
+                return fail('Model stopped after repeated output', 'reply_loop');
+              const trip = loopGuard.feed(event);
+              if (trip) return fail(replyLoopMessage(trip), 'reply_loop');
+            }
+            if (event.type === 'done') checkSummary(event.message);
+            toolArguments.observe(event);
+            output.push(event);
+            if (event.type === 'done' || event.type === 'error') {
+              metrics?.finish(event.type === 'done' ? event.message : event.error);
+              finished = true;
+              return;
+            }
+          }
+          if (retry) fallback = retry;
+          else {
+            const final = await waitFor(source.result(), signal);
+            stopListening();
+            checkSummary(final);
+            toolArguments.finish(final);
+            metrics?.finish(final);
+            output.end(final);
+            return;
+          }
+        } finally {
+          if (!finished)
+            void Promise.resolve()
+              .then(() => iterator.return?.())
+              .catch(() => undefined);
+        }
+      }
+    };
+    void run()
+      .catch((error: unknown) => fail(error instanceof Error ? error.message : String(error)))
+      .finally(() => {
+        watchdog.dispose();
+        options?.signal?.removeEventListener('abort', cancel);
+        stopListening();
+        output.end();
+      });
+    return output;
+  };
+}

@@ -19,7 +19,7 @@ vi.mock('node:child_process', async (importOriginal) => ({
   execFile: state.execFile,
 }));
 
-import { flushChatFiles } from '../../../../src/core/agent/chat-files';
+import { flushChatFiles } from '../../../../src/core/agent/files/chat-files';
 import { chatFileTimeline } from '../../../../src/core/agent/session/files';
 import {
   createWorkspaceEntry,

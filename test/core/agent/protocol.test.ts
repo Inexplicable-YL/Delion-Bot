@@ -2,14 +2,14 @@ import { expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ askSession: vi.fn(async () => ({})) }));
 vi.mock('../../../src/core/agent/session/run', () => ({ askSession: state.askSession }));
-vi.mock('../../../src/core/agent/chat-commands', () => ({}));
-vi.mock('../../../src/core/agent/media', () => ({}));
-vi.mock('../../../src/core/agent/providers', () => ({}));
+vi.mock('../../../src/core/agent/session/chat-commands', () => ({}));
+vi.mock('../../../src/core/agent/files/media', () => ({}));
+vi.mock('../../../src/core/agent/model/providers', () => ({}));
 vi.mock('../../../src/core/agent/session/commands', () => ({}));
 vi.mock('../../../src/core/agent/session/files', () => ({}));
 vi.mock('../../../src/core/agent/session/store', () => ({}));
-vi.mock('../../../src/core/agent/sidechat', () => ({}));
-vi.mock('../../../src/core/agent/tasks', () => ({}));
+vi.mock('../../../src/core/agent/session/sidechat', () => ({}));
+vi.mock('../../../src/core/agent/tasks/tasks', () => ({}));
 
 import { AGENT_PROTOCOL_VERSION } from '../../../src/core/protocol/agent';
 import { agentProtocol } from '../../../src/core/agent/protocol';

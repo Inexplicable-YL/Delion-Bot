@@ -5,16 +5,28 @@ const OUTCOME_UNKNOWN =
   'The tool call was interrupted before its result was recorded, so its outcome is unknown. Retry only if the operation is read-only or idempotent; if it may have changed something, verify the current state first.';
 
 export function removeOrphanToolResults(messages: AgentMessage[]): AgentMessage[] {
-  const liveCalls = new Set<string>();
+  const liveCalls = new Map<string, string>();
   const kept: AgentMessage[] = [];
   for (const message of messages) {
     if (message.role === 'assistant') {
+      liveCalls.clear();
       if (message.stopReason !== 'error' && message.stopReason !== 'aborted')
-        for (const block of message.content) if (block.type === 'toolCall') liveCalls.add(block.id);
+        for (const block of message.content)
+          if (block.type === 'toolCall') liveCalls.set(block.id, block.name);
       kept.push(message);
     } else if (message.role === 'toolResult') {
-      if (liveCalls.has(message.toolCallId)) kept.push(message);
-    } else kept.push(message);
+      if (liveCalls.get(message.toolCallId) !== message.toolName) continue;
+      liveCalls.delete(message.toolCallId);
+      kept.push(message);
+    } else {
+      if (
+        message.role === 'user' ||
+        message.role === 'compactionSummary' ||
+        message.role === 'branchSummary'
+      )
+        liveCalls.clear();
+      kept.push(message);
+    }
   }
   return kept.length === messages.length ? messages : kept;
 }
@@ -33,15 +45,15 @@ export function repairDanglingToolResults(manager: SessionManager): void {
   if (!calls.length) return;
   const tail = branch.slice(index + 1);
   if (tail.some((item) => item.type === 'message' && item.message.role !== 'toolResult')) return;
-  const answered = new Set(
+  const answered = new Map(
     tail.flatMap((item) =>
       item.type === 'message' && item.message.role === 'toolResult'
-        ? [item.message.toolCallId]
+        ? [[item.message.toolCallId, item.message.toolName] as const]
         : [],
     ),
   );
   for (const { id, name } of calls) {
-    if (answered.has(id)) continue;
+    if (answered.get(id) === name) continue;
     manager.appendMessage({
       role: 'toolResult',
       toolCallId: id,

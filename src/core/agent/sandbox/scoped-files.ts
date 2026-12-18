@@ -1,4 +1,4 @@
-import { runWithDeadline } from '../timeout';
+import { hasDeadline, runWithDeadline } from '../tools/timeout';
 import { execFile } from 'node:child_process';
 import { basename, dirname, isAbsolute, join, parse, posix, relative, sep } from 'node:path';
 import { lstatSync, realpathSync, statSync } from 'node:fs';
@@ -29,13 +29,14 @@ import { deniedMessage } from './approve-tool';
 import { fetchPublicWebPage } from '../../capabilities/public-web-fetch';
 import { CONTEXT_FILE_NAMES } from '../../capabilities/context-files';
 import { commandOutputDirectory } from './command-output';
-import { taskOutputDirectory } from '../tasks';
+import { taskOutputDirectory } from '../tasks/tasks';
 import { loadPi } from '../pi';
 import { localSandboxHelper } from './confine';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_CONTEXT_BYTES = 200_000;
 const MAX_READ_BYTES = 200_000;
+const MAX_PROGRAM_READ_BYTES = 512 * 1024;
 
 type FileRequest = {
   path?: string;
@@ -715,7 +716,11 @@ function pagedReadTool(
       const readText = () =>
         readFile(
           params.path,
-          { action: 'read', limit: MAX_READ_BYTES, ...range },
+          {
+            action: 'read',
+            limit: hasDeadline('RUN_CODE_TIMEOUT') ? MAX_PROGRAM_READ_BYTES : MAX_READ_BYTES,
+            ...range,
+          },
           cancellation,
           context?.cwd || cwd,
         );

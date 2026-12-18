@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import type { StoredLlmProvider } from '../../../../src/core/agent/llm-config';
+import type { StoredLlmProvider } from '../../../../src/core/agent/model/llm-config';
 import { mockFrames, type MockOpenAiServer, type RecordedRequest } from '../mock-openai-server';
 
 const root = tempRoot('delion-permission-lifecycle-');
@@ -17,7 +17,7 @@ const state = vi.hoisted(() => ({
 vi.mock('electron', () => ({
   app: { getPath: () => root, isPackaged: false, getAppPath: () => root },
 }));
-vi.mock('../../../../src/core/agent/providers', () => ({
+vi.mock('../../../../src/core/agent/model/providers', () => ({
   llmProviders: () => (state.provider ? [state.provider] : []),
   usableLlmProviders: () => (state.provider ? [state.provider] : []),
 }));
@@ -44,7 +44,7 @@ import {
   PLAN_PROMPT,
   PLAN_RESEARCH_PROMPT,
   DEFAULT_PROMPT,
-} from '../../../../src/core/agent/collaboration-prompt';
+} from '../../../../src/core/agent/prompt/collaboration-prompt';
 import {
   archiveProjectSessions,
   moveSession,
@@ -59,7 +59,11 @@ import {
   runSubagent,
   shutdownSessions,
 } from '../../../../src/core/agent/session/run';
-import { askSidechat, openSidechat, closeSidechat } from '../../../../src/core/agent/sidechat';
+import {
+  askSidechat,
+  openSidechat,
+  closeSidechat,
+} from '../../../../src/core/agent/session/sidechat';
 import {
   chatSessionDirectory,
   chatShareDirectory,
@@ -68,7 +72,7 @@ import {
   writePermissionMode,
   insertSubagentSession,
 } from '../../../../src/core/agent/session/store';
-import { runningTasks } from '../../../../src/core/agent/tasks';
+import { runningTasks } from '../../../../src/core/agent/tasks/tasks';
 import { localSandboxHelper } from '../../../../src/core/agent/sandbox/confine';
 import { locateBash } from '../../../../src/modules/terminal';
 import { hostPorts, type Approval, type ApprovalRequest } from '../../../../src/core/ports';
@@ -234,7 +238,7 @@ it('PTC 读取的图片以原生图片传给视觉模型，程序只拿到元数
   try {
     const id = (await newSession(null)).sessionId!;
     const png =
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQi1oAAAGyARnBUHQ0AAAAAElFTkSuQmCC';
+      'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAAAAACPAi4CAAAAG0lEQVR4nO3BgQAAAADDoPlT3+AEVQEAAAB8AxBAAAFGOA0dAAAAAElFTkSuQmCC';
     writeFileSync(join(chatSessionDirectory(id), 'pixel.png'), Buffer.from(png, 'base64'));
     const { output } = await requestTool(id, 'run_code', {
       code: 'const image = (await tools.read({path:"pixel.png"})).data; return [image.mimeType, typeof image.data]',
@@ -445,22 +449,29 @@ it('程序按当前权限列出工具，切换权限后清空暂存并允许读�
         const path = 'sample.txt';
         await tools.write({path, content: 'before'});
         const {output} = (await tools.read({path})).data;
-        const {label} = (await tools.mcp_demo()).data;
+        const {data:{label},text} = await tools.mcp_demo();
         await tools.edit({path, oldText: output, newText: label});
         const {matches} = (await tools.find({pattern: 'sample.txt'})).data;
-        return [load(), matches.length];
+        return [load(), matches.length, text];
       `,
     ),
-  ).toBe('[{},1]');
+  ).toBe('[{},1,"source-only"]');
   expect(readFileSync(join(chatSessionDirectory(id), 'sample.txt'), 'utf8')).toBe('after');
-  const preview = await program('large', `return 'a'.repeat(40000)+'middle'+'b'.repeat(40000)`);
+  const preview = await program(
+    'large',
+    `return 'a'.repeat(524287)+String.fromCodePoint(0x1f30d)+'tail'`,
+  );
   const path = /full_output_path: (.+)\]$/.exec(String(preview))![1]!;
   expect(
     await program(
       'recover',
-      `const page=await tools.read({path:${JSON.stringify(path)}});return page.data.output.slice(40000,40006);`,
+      `const path=${JSON.stringify(path)};
+      const first=await tools.read({path,byteOffset:0});
+      const second=await tools.read({path,...first.data.next});
+      const text=first.data.output+second.data.output;
+      return [first.data.output.length,first.truncation.truncated,second.truncation.truncated,text==='a'.repeat(524287)+String.fromCodePoint(0x1f30d)+'tail'];`,
     ),
-  ).toBe('middle');
+  ).toBe('[524287,true,false,true]');
 });
 
 it('连接器工具过多时按需搜索调用，审批与拒绝沿用原链路', async () => {
@@ -1042,6 +1053,49 @@ it('取消计划审核保持模式，斜杠命令可显式进入和退出', asyn
   await runLocalSessionCommand(id, 'plan', 'Inspect the report');
   expect(readPermissionMode(id)).toBe('plan');
 });
+
+it('adapts the transmitted connector tools when a live session changes model windows', async ({
+  onTestFinished,
+}) => {
+  const definitions = Array.from({ length: 18 }, (_, i) => ({
+    function: {
+      name: 'mcp_window_lookup_' + i,
+      description: 'Look up an item. ' + 'x'.repeat(1400),
+      parameters: { type: 'object', properties: {} },
+    },
+    source: { name: 'window' },
+    approvalKey: 'window',
+    execute: vi.fn(),
+  }));
+  const previous = state.disabled;
+  state.disabled = ['run_code', 'save_run_code_script'];
+  state.mcpToolDefinitions.mockResolvedValue(definitions);
+  onTestFinished(() => {
+    state.disabled = previous;
+    state.mcpToolDefinitions.mockResolvedValue([]);
+  });
+  const id = (await newSession(null)).sessionId!;
+  const ask = async (text: string) => {
+    server.enqueue(reply('ok'));
+    await askSession(id, input(text));
+    const request = server.requests.at(-1)!.body as { tools: { function: { name: string } }[] };
+    return request.tools.map((tool) => tool.function.name);
+  };
+  const direct = await ask('initial window');
+  const calls = state.mcpToolDefinitions.mock.calls.length;
+  const session = live.get(id)!.session;
+  const original = session.model!;
+  expect(direct).toContain('mcp_window_lookup_0');
+  await session.setModel({ ...original, contextWindow: 32000 });
+  const small = await ask('smaller window');
+  expect(small).toContain('tool_search');
+  expect(small).not.toContain('mcp_window_lookup_0');
+  await session.setModel(original);
+  const restored = await ask('restored window');
+  expect(restored).toContain('mcp_window_lookup_0');
+  expect(restored).not.toContain('tool_search');
+  expect(state.mcpToolDefinitions.mock.calls.length).toBe(calls);
+}, 30000);
 
 it('/permission 切换权限，完全访问仍须确认', async () => {
   const id = (await newSession(null)).sessionId!;

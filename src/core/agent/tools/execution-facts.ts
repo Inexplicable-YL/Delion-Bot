@@ -1,0 +1,65 @@
+import { z } from 'zod';
+import { taskNoticeDetailsSchema, taskStatusSchema } from '../../protocol/agent';
+
+export const TASK_NOTICE = 'delion-task';
+
+const commandFacts = z.object({
+  exitCode: z.number().int().optional(),
+  timedOut: z.literal(true).optional(),
+  taskId: z.string().optional(),
+});
+export const taskFacts = taskNoticeDetailsSchema
+  .pick({ taskId: true, kind: true, exitCode: true })
+  .extend({
+    status: taskStatusSchema.or(z.literal('stopping')),
+    timedOut: z.literal(true).optional(),
+    errorCode: z
+      .string()
+      .regex(/^[A-Z][A-Z0-9_]{0,79}$/)
+      .optional()
+      .catch(undefined),
+  });
+export type TaskFacts = z.infer<typeof taskFacts>;
+export function taskResultFacts(task: {
+  taskId: string;
+  kind: TaskFacts['kind'];
+  status: TaskFacts['status'];
+  exitCode?: number | null;
+  timedOut?: boolean;
+  errorCode?: string;
+}): TaskFacts {
+  return {
+    taskId: task.taskId,
+    kind: task.kind,
+    status: task.status,
+    ...(task.exitCode != null && { exitCode: task.exitCode }),
+    ...(task.timedOut && { timedOut: true }),
+    ...(task.errorCode && { errorCode: task.errorCode }),
+  };
+}
+
+export type CommandFacts = z.infer<typeof commandFacts>;
+
+const subagentFacts = taskFacts.pick({ taskId: true, status: true });
+const executionFacts = z.object({
+  command: commandFacts.optional(),
+  task: taskFacts.optional(),
+});
+export type ExecutionFacts = z.infer<typeof executionFacts>;
+const nestedFacts = z.object({ executionFacts: z.record(z.string(), executionFacts) });
+
+export function toolFacts(name: string, details: unknown): ExecutionFacts | undefined {
+  if (name === 'task') {
+    const subagent = subagentFacts.safeParse(details).data;
+    if (subagent) return { task: { ...subagent, kind: 'subagent' } };
+    return;
+  }
+  if (name !== 'command' && name !== 'task_output' && name !== 'task_list') return;
+  const facts = executionFacts.safeParse(details).data;
+  if (name === 'command' && facts?.command) return { command: facts.command };
+  if ((name === 'task_output' || name === 'task_list') && facts?.task) return { task: facts.task };
+}
+
+export function programFacts(details: unknown) {
+  return nestedFacts.safeParse(details).data?.executionFacts;
+}

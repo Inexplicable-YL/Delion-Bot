@@ -1,3 +1,6 @@
+import { TASK_NOTICE } from '../tools/execution-facts';
+import { projectedUsage } from '../context/context-usage';
+import { isSteeringBoundary } from '../stream/stream-steering';
 import { existsSync, statSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import type { AgentSession, SessionEntry, SessionManager } from '@earendil-works/pi-coding-agent';
@@ -13,8 +16,8 @@ import type {
 import { emit, hostPorts } from '../../ports';
 import { agentContract } from '../../protocol/agent';
 import { executionMode } from '../sandbox/mode';
-import { runningForegroundSubagents } from '../subagent';
-import { runningTasks } from '../tasks';
+import { runningForegroundSubagents } from '../tasks/subagent';
+import { runningTasks } from '../tasks/tasks';
 import {
   live,
   liveProjection,
@@ -27,14 +30,14 @@ import {
 } from './live';
 import { modelChoice, piLoaded, requirePiSync, row, sessionCwd, type ModelChoice } from './store';
 import { splitMeta } from './message-input';
-import { GOAL_ROUND, restoredGoal } from './goal';
+import { GOAL_ROUND, restoredGoal } from '../goal/goal';
 import { chatInputLabel } from '../../protocol/chat-input';
 import { MCP_INVOKE_TOOL } from '../../capabilities/tool-search';
 export { encodeMeta, splitMeta } from './message-input';
 
 type ChatMessage = WorkspaceChat['messages'][number];
 
-export const TASK_NOTICE = 'delion-task';
+export { TASK_NOTICE } from '../tools/execution-facts';
 
 export const THINKING_TIME = 'delion-thinking-time';
 
@@ -153,6 +156,7 @@ export function projectMessages(
   let lastTurnId: string | undefined;
   const steps = new Map<string, AgentToolResult>();
   for (const [index, message] of messages.entries()) {
+    if (isSteeringBoundary(message)) continue;
     const entryId = entryIds?.[index];
     if (message.role === 'user') {
       lastUserAt = message.timestamp;
@@ -476,7 +480,9 @@ export function usageOf(entry: Live | undefined): ContextUsageView | null {
   if (!entry) return null;
   const last = entry.session.messages.at(-1);
   if (entry.run?.usage && entry.run.usage.last === last) return entry.run.usage.value;
-  const usage = contextUsageView(entry.session.getSessionStats(), entry.compactedTokens);
+  const stats = entry.session.getSessionStats();
+  const contextUsage = projectedUsage(entry.session, stats.contextUsage);
+  const usage = contextUsageView({ ...stats, contextUsage }, entry.compactedTokens);
   const value = usage && { ...usage, ...entry.generationMetrics };
   if (entry.run) entry.run.usage = { last, value };
   return value;

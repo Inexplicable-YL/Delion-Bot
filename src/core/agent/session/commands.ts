@@ -10,21 +10,21 @@ import {
   type WorkspaceChat,
 } from '../../protocol/agent';
 import { hostPorts } from '../../ports';
-import * as changes from '../changes';
-import { branchChatFiles, deleteChatFiles } from '../chat-files';
-import { rebaseChatText } from '../chat-paths';
+import * as changes from '../files/changes';
+import { branchChatFiles, deleteChatFiles } from '../files/chat-files';
+import { rebaseChatText } from '../files/chat-paths';
 import { forkSessionFile, loadPi, resolveModel } from '../pi';
-import { usableLlmProviders } from '../providers';
+import { usableLlmProviders } from '../model/providers';
 import { commandOutputDirectory } from '../sandbox/command-output';
-import { closeSidechat, sidechatBusy } from '../sidechat';
-import { disposeSessionTasks, stopSessionTasks, taskOutputDirectory } from '../tasks';
-import { deleteSessionTaskFiles } from './task-history';
-import { compactionWindow } from './compaction';
+import { closeSidechat, sidechatBusy } from './sidechat';
+import { disposeSessionTasks, stopSessionTasks, taskOutputDirectory } from '../tasks/tasks';
+import { deleteSessionTaskFiles, listStoredTasks } from '../tasks/task-history';
+import { compactionWindow } from '../context/compaction';
 import { live, sessionBranch, type Live } from './live';
-import { changeGoal } from './goal';
+import { changeGoal } from '../goal/goal';
 import { cancelFullAccessRequest, setSessionPermissionMode } from './permissions';
 import { COMPACTION_DETAILS, entryTurnId, publish, snapshot } from './projection';
-import { reviewPrompt } from './review-prompt';
+import { reviewPrompt } from '../prompt/review-prompt';
 import {
   askSession,
   disposeLive,
@@ -380,7 +380,7 @@ export async function runSessionCommand(
       await (entry.run?.done ?? entry.session.waitForIdle());
       return runSessionCommand(id, name, text);
     }
-    const action = changeGoal(entry, text);
+    const action = changeGoal(entry, text, text === 'resume' ? listStoredTasks(id) : undefined);
     publish(id);
     if (action) {
       try {

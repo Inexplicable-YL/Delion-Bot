@@ -9,7 +9,7 @@ import { ToolError } from '../capabilities/domain-tools';
 import { ASK_USER_PROMPT } from '../capabilities/ask-user';
 import { commandPrompt, type Command } from '../capabilities/commands';
 import { CONTEXT_FILE_NAMES, globalContextFiles } from '../capabilities/context-files';
-import { getAgentInstruction, getProjectChatContext, personalContext } from './instruction';
+import { getAgentInstruction, getProjectChatContext, personalContext } from './prompt/instruction';
 import { effectiveDisabledSkills, listGlobalSkills } from '../capabilities/skills';
 import { loadPi, type OpenSessionInput } from './pi';
 import { mcpToolDefinitions } from '../capabilities/mcp';
@@ -27,7 +27,8 @@ import {
 import { readWebSearchConfig, webSearch } from '../capabilities/web-search';
 import { fetchWebPage } from '../capabilities/web-fetch';
 import { fetchPublicWebPage } from '../capabilities/public-web-fetch';
-import { sessionTools } from './session-read';
+import { recallOutputTool } from './context/result-history';
+import { sessionTools } from './session/session-read';
 import { executionMode, ownerRow, scopedDirectories, type ExecutionMode } from './sandbox/mode';
 import { permissionGates, webRouting } from './sandbox/permission-gates';
 import { permissionPrompt } from './sandbox/permission-prompt';
@@ -45,6 +46,7 @@ import {
   type CheckProjectInstructions,
 } from './sandbox/scoped-files';
 import { sandboxCommandTool } from './sandbox/local-command';
+import { skillCatalogPrompt } from './sandbox/skill-catalog';
 import { scopedProjectSkills, scopedSkillTool } from './sandbox/skill-tool';
 import { CommandOutput } from './sandbox/command-output';
 import {
@@ -55,11 +57,11 @@ import {
   sessionUsesPtc,
   setSessionPtc,
 } from './session/store';
-import type { TaskParent } from './tasks';
+import type { TaskParent } from './tasks/tasks';
 import { recoverProjectContext } from './session/recovery';
-import type { TimedToolDefinition } from './tool-timeout';
+import type { TimedToolDefinition } from './tools/tool-timeout';
 import { WEB_TIMEOUT_MS } from '../capabilities/web-timeout';
-import { hasDeadline } from './timeout';
+import { hasDeadline } from './tools/timeout';
 import type { SkillOrigin } from '../protocol/capabilities';
 
 const ROLE = `## Role
@@ -176,7 +178,7 @@ export function agentEnvironment() {
             ),
           ]
         : [];
-      const skillPrompt = pi.formatSkillsForPrompt(advertisedSkills, 'indirect').trim();
+      const skillPrompt = skillCatalogPrompt(advertisedSkills, pi.formatSkillsForPrompt);
       const { fileKey } = scopedFileTools(meta, pi, mode, instructions?.check);
       const scripts = disabled.has('save_run_code_script')
         ? undefined
@@ -198,6 +200,8 @@ export function agentEnvironment() {
           ...sessionCapabilities(meta, owner.id, current, instructions?.check),
         ];
       };
+      let connectorTools = new Set<ToolDefinition>();
+      let connectorWindow = Infinity;
       const loadTools = async (current: ExecutionMode) => {
         if (current === 'full' && remote && projectId && !remoteContext) {
           remoteContext = await syncRemoteContext({
@@ -214,14 +218,9 @@ export function agentEnvironment() {
               if (!disabledSkills.has(skill.name) && !skills?.has(skill.name))
                 mirroredSkills.set(skill.name, skill);
         }
-        return [
-          ...builtinTools(current),
-          ...discloseConnectorTools(
-            disclosure,
-            await mcpTools(owner.id, current),
-            !disabled.has(TOOL_SEARCH_TOOL),
-          ),
-        ];
+        const connectors = await mcpTools(owner.id, current);
+        connectorTools = new Set(connectors);
+        return [...builtinTools(current), ...connectors];
       };
       const customTools = await loadTools(mode);
       return {
@@ -259,6 +258,19 @@ ${
           mode,
           getMode: () => readPermissionMode(owner.id),
           stableTools: builtinTools('full'),
+          prepareTools(tools, contextWindow) {
+            connectorWindow = contextWindow;
+            const connectors = tools.filter((tool) => connectorTools.has(tool));
+            return [
+              ...tools.filter((tool) => !connectorTools.has(tool)),
+              ...discloseConnectorTools(
+                disclosure,
+                connectors,
+                !disabled.has(TOOL_SEARCH_TOOL),
+                contextWindow,
+              ),
+            ];
+          },
           loadTools,
           prompt(current, available) {
             const saved = current === 'full' && projectId ? getProjectChatContext(projectId) : null;
@@ -278,7 +290,11 @@ ${
                 : '',
               current === 'full' && !remote ? commandPrompt(effectiveDisabledSkills()) : '',
               disclosure.deferred.length
-                ? toolDisclosurePrompt(disclosure.deferred, available.has(MCP_INVOKE_TOOL))
+                ? toolDisclosurePrompt(
+                    disclosure.deferred,
+                    available.has(MCP_INVOKE_TOOL),
+                    connectorWindow,
+                  )
                 : '',
               current === 'full' && remoteContext
                 ? remoteContext.agentsFiles
@@ -291,17 +307,15 @@ ${content}
                     .join('\n\n')
                 : '',
               current === 'full' && skillToolEnabled && mirroredSkills.size
-                ? pi
-                    .formatSkillsForPrompt(
-                      skillReferences(
-                        [...mirroredSkills.values()].map((skill) => ({
-                          ...skill,
-                          path: remotePath(skill.filePath),
-                        })),
-                      ),
-                      'indirect',
-                    )
-                    .trim()
+                ? skillCatalogPrompt(
+                    skillReferences(
+                      [...mirroredSkills.values()].map((skill) => ({
+                        ...skill,
+                        path: remotePath(skill.filePath),
+                      })),
+                    ),
+                    pi.formatSkillsForPrompt,
+                  )
                 : '',
               saved?.instruction
                 ? `## User instructions for this project\n${saved.instruction}`
@@ -374,6 +388,7 @@ function sessionCapabilities(
       }),
     ),
     webFetchTool(mode, session),
+    recallOutputTool,
     ...sessionTools(meta.project_id).flatMap((tool) =>
       gatedTools(
         permissionGates.sessionRead(mode, Boolean(meta.project_id)),
@@ -558,38 +573,27 @@ async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefin
         const result = verifiedRead
           ? await execute(params, signal, true)
           : await execute(params, signal);
-        if (!result.ok) {
-          const payload = result.result;
-          const body = [
-            result.error.message,
-            payload?.structured !== undefined ? JSON.stringify(payload.structured) : '',
-          ]
-            .filter(Boolean)
-            .join('\n');
-          return {
-            content: [{ type: 'text' as const, text: body }, ...mcpImageBlocks(payload?.images)],
-            details: { errorCode: result.error.code },
-            ...(payload?.structured !== undefined && {
-              structuredContent: payload.structured as JsonValue,
-            }),
-            isError: true,
-          };
-        }
-        const { text, images = [], structured } = result.result;
-        const output = createProgramOutput(session, signal ?? new AbortController().signal);
-        const body = [text, structured !== undefined ? JSON.stringify(structured) : '']
-          .filter(Boolean)
-          .join('\n');
+        const { structured, images } = result.result ?? {};
+        const text = result.ok ? result.result.text : result.error.message;
+        const nested = hasDeadline('RUN_CODE_TIMEOUT');
+        const json = !nested && structured !== undefined ? JSON.stringify(structured) : '';
+        const body = json && text !== json ? [text, json].filter(Boolean).join('\n') : text;
+        let savedPath: string | undefined;
+        const output = nested
+          ? body
+          : await createProgramOutput(session, signal ?? new AbortController().signal, (file) => {
+              savedPath = file.path;
+            })(body);
+        const preview =
+          output === body
+            ? {}
+            : { truncated: true, ...(savedPath && { savedConnectorPath: savedPath }) };
         return {
-          content: [
-            {
-              type: 'text' as const,
-              text: hasDeadline('RUN_CODE_TIMEOUT') ? body : await output(body),
-            },
-            ...mcpImageBlocks(images),
-          ],
+          content: [{ type: 'text' as const, text: output }, ...mcpImageBlocks(images)],
           ...(structured !== undefined && { structuredContent: structured as JsonValue }),
-          details: { source: result.source, links: result.links },
+          ...(result.ok
+            ? { details: { source: result.source, links: result.links, ...preview } }
+            : { isError: true, details: { errorCode: result.error.code, ...preview } }),
         };
       },
     };
