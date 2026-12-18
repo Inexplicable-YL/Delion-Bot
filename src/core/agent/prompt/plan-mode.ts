@@ -14,7 +14,7 @@ export function planReview(session: string) {
       type: 'object',
       properties: { plan: { type: 'string', pattern: '^#\\s+\\S' } },
       required: ['plan'],
-    } as unknown as ToolDefinition['parameters'],
+    } as ToolDefinition['parameters'],
     async execute(_id, { plan }: { plan: string }, signal) {
       if (readPermissionMode(session) !== 'plan')
         throw new Error('exit_plan_mode is available only in Plan Mode.');

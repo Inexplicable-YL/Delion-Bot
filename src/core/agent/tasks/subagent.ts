@@ -127,10 +127,12 @@ export function taskTool(
           `The session subagent limit (${subagentLimit}) was reached. Wait for a subagent to finish.`,
         );
       if (params.taskId) {
-        let owner: string | null = null;
+        let owner: string | null;
         try {
           owner = row(params.taskId).parent_id;
-        } catch {}
+        } catch {
+          owner = null;
+        }
         if (owner !== parent.id) throw new Error(`No such subagent: ${params.taskId}`);
         if (
           running.has(params.taskId) ||

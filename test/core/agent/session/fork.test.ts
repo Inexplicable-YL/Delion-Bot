@@ -7,7 +7,7 @@ import type { MockOpenAiServer } from '../mock-openai-server';
 const root = tempRoot('delion-fork-');
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
-  provider: null as unknown,
+  provider: null as import('../../../../src/core/agent/model/llm-config').StoredLlmProvider | null,
 }));
 vi.mock('electron', () => ({ app: { getPath: () => root }, shell: {} }));
 vi.mock('../../../../src/core/agent/model/providers', () => ({

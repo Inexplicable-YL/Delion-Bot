@@ -39,24 +39,37 @@ const assistant = (
   text: string,
   stopReason: 'stop' | 'toolUse' | 'aborted' | 'error' = 'stop',
   extra: object = {},
-) =>
-  ({
-    role: 'assistant',
-    content: [
-      { type: 'thinking', thinking: '内部推理' },
-      ...(text ? [{ type: 'text', text }] : []),
-      ...(stopReason === 'toolUse'
-        ? [{ type: 'toolCall', id: `call-${clock}`, name: 'bash', arguments: { command: 'ls' } }]
-        : []),
-    ],
-    api: 'openai-completions',
-    provider: 'delion',
-    model: 'm',
-    usage: {},
-    stopReason,
-    timestamp: (clock += 1000),
-    ...extra,
-  }) as unknown as Message;
+): Message => ({
+  role: 'assistant',
+  content: [
+    { type: 'thinking', thinking: '内部推理' },
+    ...(text ? [{ type: 'text' as const, text }] : []),
+    ...(stopReason === 'toolUse'
+      ? [
+          {
+            type: 'toolCall' as const,
+            id: `call-${clock}`,
+            name: 'bash',
+            arguments: { command: 'ls' },
+          },
+        ]
+      : []),
+  ],
+  api: 'openai-completions',
+  provider: 'delion',
+  model: 'm',
+  usage: {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 0,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+  },
+  stopReason,
+  timestamp: (clock += 1000),
+  ...extra,
+});
 const toolResult = (toolCallId: string): Message =>
   ({
     role: 'toolResult',

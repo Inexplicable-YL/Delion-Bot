@@ -738,18 +738,27 @@ it('引用的会话由 Agent 按需 session_read，历史消息带回引用', as
   });
 });
 
-const assistant = (content: unknown[], extra: object = {}) =>
-  ({
-    role: 'assistant',
-    content,
-    api: 'openai-completions',
-    provider: 'delion',
-    model: 'm',
-    usage: {},
-    stopReason: 'toolUse',
-    timestamp: 20,
-    ...extra,
-  }) as unknown as AgentMessage;
+const assistant = (
+  content: Extract<AgentMessage, { role: 'assistant' }>['content'],
+  extra: object = {},
+): AgentMessage => ({
+  role: 'assistant',
+  content,
+  api: 'openai-completions',
+  provider: 'delion',
+  model: 'm',
+  usage: {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 0,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+  },
+  stopReason: 'toolUse',
+  timestamp: 20,
+  ...extra,
+});
 
 describe('projectMessages', () => {
   it('一轮内的思考、工具与正文合成一条回复，工具结果按 id 回填', () => {

@@ -5,10 +5,12 @@ import { hostPorts } from '../../ports';
 
 function chatPathPattern(spaces = false): RegExp {
   const storage = hostPorts().paths.storage();
-  let canonical = storage;
+  let canonical: string;
   try {
     canonical = realpathSync(storage);
-  } catch {}
+  } catch {
+    canonical = storage;
+  }
   const roots = [
     ...new Set(
       [storage, canonical].flatMap((root) => [

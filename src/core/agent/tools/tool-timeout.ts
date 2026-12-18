@@ -9,7 +9,7 @@ export type TimedToolDefinition = ToolDefinition & {
 export function bindToolTimeout(tool: TimedToolDefinition): ToolDefinition {
   const { timeoutMs, exposeTimeoutArgument = false } = tool;
   if (timeoutMs === undefined) return tool;
-  const { properties } = tool.parameters as unknown as { properties?: Record<string, unknown> };
+  const { properties } = tool.parameters as { properties?: Record<string, unknown> };
   let timeoutParameter: string | undefined;
   if (exposeTimeoutArgument) {
     timeoutParameter = 'toolTimeout';

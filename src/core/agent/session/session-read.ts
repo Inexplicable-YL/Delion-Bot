@@ -193,7 +193,7 @@ const json = (value: unknown, truncated = false) => ({
   details: truncated ? { truncated } : undefined,
 });
 
-const schema = (value: object) => value as unknown as ToolDefinition['parameters'];
+const schema = (value: object) => value as ToolDefinition['parameters'];
 
 export function sessionTools(projectId: string | null): ToolDefinition[] {
   return [

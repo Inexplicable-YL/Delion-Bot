@@ -919,7 +919,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
         type: 'object',
         properties: { taskId: { type: 'string' } },
         required: ['taskId'],
-      } as unknown as ToolDefinition['parameters'],
+      } as ToolDefinition['parameters'],
       async execute(_id, params: { taskId: string }) {
         const task = ownTaskOrUndefined(parent.id, params.taskId);
         if (!task) {
