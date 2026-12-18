@@ -33,6 +33,7 @@ import { lookupAddresses, lookupName, type Answer } from './dns';
 import { edgeoneChinaDomains, edgeoneDomains } from './edgeone';
 import { likelyFilable, tldOf } from './filing';
 import { netlifyDomains } from './netlify';
+import { inBindingOrder } from './order';
 import type { DomainAdapter, PlatformBinding, Zone } from './types';
 import { vercelDomains } from './vercel';
 
@@ -202,15 +203,16 @@ function stillProcessing(site: DeployedSite, listed: DomainBinding[]) {
 async function checked(site: DeployedSite, bindings: PlatformBinding[], signal: AbortSignal) {
   const listed = await Promise.all(bindings.map((binding) => settle(binding, signal)));
   const settled = [...listed, ...stillProcessing(site, listed)];
-  const opens = settled.filter((binding) => binding.state === 'active').map(({ domain }) => domain);
-  const active = opens.find((domain) => domain === site.customDomain) ?? opens[0];
-  const domains = settled.map(({ domain }) => domain);
-  const preferred =
-    active ?? (site.customDomain && domains.includes(site.customDomain) ? site.customDomain : null);
-  setCustomDomain(site.id, preferred, domains);
+  const domains = inBindingOrder(
+    settled.map(({ domain }) => domain),
+    site.lastState.customDomains,
+  );
+  const active = new Set(
+    settled.filter((binding) => binding.state === 'active').map(({ domain }) => domain),
+  );
+  setCustomDomain(site.id, domains.findLast((domain) => active.has(domain)) ?? null, domains);
   const waiting = settled.filter(
-    (binding) =>
-      (binding.state === 'pending' || binding.state === 'certificate') && binding.domain !== active,
+    (binding) => binding.state === 'pending' || binding.state === 'certificate',
   );
   setPendingDomains(
     site.id,
@@ -534,10 +536,16 @@ export async function bindDomain(siteId: string, target: DomainTarget, signal: A
     signal,
   );
   const settled = await settle(binding, signal);
-  if (settled.state === 'active') {
-    setCustomDomain(site.id, check.domain);
-    clearPendingDomain(site.id, check.domain);
+  if (settled.state !== 'failed') {
+    const domains = new Set(site.lastState.customDomains);
+    if (site.customDomain) domains.add(site.customDomain);
+    domains.delete(check.domain);
+    domains.add(check.domain);
+    setCustomDomain(site.id, settled.state === 'active' ? check.domain : site.customDomain, [
+      ...domains,
+    ]);
   }
+  if (settled.state === 'active') clearPendingDomain(site.id, check.domain);
   if (settled.state === 'pending' || settled.state === 'certificate')
     setPendingDomain(site.id, check.domain, settled.state);
   if (settled.state === 'pending')

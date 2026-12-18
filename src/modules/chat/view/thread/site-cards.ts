@@ -13,7 +13,7 @@ const siteDeployment = z.object({
 const deploymentDetails = z.object({ siteDeployments: z.array(siteDeployment).optional() });
 
 type SiteDeployment = z.infer<typeof siteDeployment>;
-type Placement = { siteId: string; entry: string; from: number; to: number };
+type Placement = { siteId: string; entry: string; from: number; to: number; duplicate?: boolean };
 
 export function siteCardPlacements(
   text: string,
@@ -34,6 +34,7 @@ export function siteCardPlacements(
   }
   const cards: Placement[] = [];
   if (!sites.size && (!siteLinks?.size || !text.includes('.'))) return cards;
+  const shown = new Set<string>();
   for (const node of unified().use(remarkParse).parse(text).children) {
     if (node.type !== 'paragraph' || node.children.length !== 1) continue;
     const child = node.children[0]!;
@@ -52,13 +53,20 @@ export function siteCardPlacements(
       : [...sites.values()].find((item) =>
           item.urls.some((value) => URL.parse(value)?.hostname === url.hostname),
         );
-    if (!site || cards.some((card) => card.siteId === site.siteId)) continue;
-    cards.push({ siteId: site.siteId, entry: site.entry, from, to });
-    sites.delete(site.siteId);
+    if (!site) continue;
+    cards.push({
+      siteId: site.siteId,
+      entry: site.entry,
+      from,
+      to,
+      ...(shown.has(site.siteId) && { duplicate: true }),
+    });
+    shown.add(site.siteId);
   }
   if (!streaming) {
     for (const { siteId, mode, entry } of sites.values()) {
-      if (mode === 'created') cards.push({ siteId, entry, from: text.length, to: text.length });
+      if (mode === 'created' && !shown.has(siteId))
+        cards.push({ siteId, entry, from: text.length, to: text.length });
     }
   }
   return cards;

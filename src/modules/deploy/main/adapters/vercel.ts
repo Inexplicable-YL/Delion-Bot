@@ -4,6 +4,7 @@ import type { Credential } from '../credentials';
 import { DeployError } from '../errors';
 import { json, send, wait, type Endpoint, type ErrorReader } from '../http';
 import { fileContent } from '../site-files';
+import { inBindingOrder } from '../domains/order';
 import { pool, type Adapter } from './types';
 
 type Vercel = Credential<'vercel'>;
@@ -230,13 +231,16 @@ export const vercel: Adapter<Vercel> = {
       list.filter(ownDomain).toSorted((a, b) => a.length - b.length)[0];
     const own = pick(names) ?? pick(aliases);
     const domainsByName = [...new Set([...names, ...aliases])];
-    const customDomains = domainsByName.filter((name) => !ownDomain(name));
+    const customDomains = inBindingOrder(
+      domainsByName.filter((name) => !ownDomain(name)),
+      request.domainOrder,
+    );
     const access = accessHint(project);
     return {
       projectRef,
       name: request.name,
       url: `https://${own ?? deployment.url}`,
-      customDomain: customDomains[0] ?? null,
+      customDomain: customDomains.at(-1) ?? null,
       customDomains,
       aliases: domainsByName.filter(ownDomain),
       deployId: deployment.id,

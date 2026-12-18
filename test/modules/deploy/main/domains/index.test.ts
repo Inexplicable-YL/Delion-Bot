@@ -926,8 +926,8 @@ describe('domainStatus', () => {
     expect(findSite(worker.id)?.customDomain).toBeNull();
   });
 
-  it('keeps the saved domain as the address while it still opens, even with others listed first', async () => {
-    const worker = site('cloudflare', 'my-site', 'new.example.test');
+  it('prefers the newest working domain even if the platform later reverses the list', async () => {
+    const worker = site('cloudflare', 'my-site', 'old.example.test');
     fakePlatform()
       .on(
         'GET',
@@ -938,8 +938,20 @@ describe('domainStatus', () => {
         ]),
       )
       .on('GET', 'https://old.example.test/', '<h1>hi</h1>')
+      .on('GET', 'https://new.example.test/', '<h1>hi</h1>')
+      .on(
+        'GET',
+        `${cloudflare}/accounts/acct-test/workers/domains?service=my-site`,
+        ok([
+          { hostname: 'new.example.test', enabled: true },
+          { hostname: 'old.example.test', enabled: true },
+        ]),
+      )
+      .on('GET', 'https://old.example.test/', '<h1>hi</h1>')
       .on('GET', 'https://new.example.test/', '<h1>hi</h1>');
 
+    await domainStatus(worker.id, signal);
+    expect(findSite(worker.id)?.customDomain).toBe('new.example.test');
     await domainStatus(worker.id, signal);
 
     expect(findSite(worker.id)?.customDomain).toBe('new.example.test');

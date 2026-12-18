@@ -568,13 +568,18 @@ function AssistantMessage({
     if (!cards.length) return text ? markdown(text, 0) : null;
     const nodes = [];
     let start = 0;
-    for (const { siteId, entry, from, to } of cards) {
+    for (const { siteId, entry, from, to, duplicate } of cards) {
       if (from > start) nodes.push(markdown(text.slice(start, from), start));
-      nodes.push(
-        <SiteCard key={siteId} siteId={siteId} onPreview={onOpenFile && (() => onOpenFile(entry))}>
-          {to > from && markdown(text.slice(from, to), from)}
-        </SiteCard>,
-      );
+      if (!duplicate)
+        nodes.push(
+          <SiteCard
+            key={siteId}
+            siteId={siteId}
+            onPreview={onOpenFile && (() => onOpenFile(entry))}
+          >
+            {to > from && markdown(text.slice(from, to), from)}
+          </SiteCard>,
+        );
       start = to;
     }
     if (start < text.length) nodes.push(markdown(text.slice(start), start));

@@ -232,6 +232,7 @@ export async function runDeploy(
       files: prepared.files,
       spa: prepared.spa,
       projectRef: existing?.projectRef ?? null,
+      domainOrder: existing?.lastState.customDomains,
     },
     { signal, progress: context.progress, pollMs: context.pollMs },
   );
@@ -269,7 +270,7 @@ export async function runDeploy(
     },
   });
   context.progress('已发布');
-  const needsPreview = access.kind === 'preview';
+  const needsPreview = access.kind === 'preview' && !site.customDomain;
   return {
     site,
     previewUrl: needsPreview ? result.previewUrl : undefined,

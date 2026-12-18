@@ -51,6 +51,16 @@ it('recognizes registered domains in later replies without a tool call', () => {
   expect(siteCardPlacements(link, [step('created')], false, sites)).toHaveLength(1);
 });
 
+it('shows one card for deployment aliases before the site registry refreshes', () => {
+  const created = step('created');
+  const alias = 'https://custom.example';
+  created.output.details.siteDeployments[0]!.urls.push(alias);
+  const text = `${link}\n\nDetails\n\n${alias}`;
+  const placements = siteCardPlacements(text, [created], false);
+  expect(placements.map(({ from, to }) => text.slice(from, to))).toEqual([link, alias]);
+  expect(placements.filter((card) => !card.duplicate)).toHaveLength(1);
+});
+
 it('places the card at the standalone link and appends a missing creation once when finished', () => {
   const created = step('created');
   const text = `Intro\n\n${link}\n\nDetails`;

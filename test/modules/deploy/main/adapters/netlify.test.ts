@@ -40,7 +40,7 @@ describe('deploy', () => {
         custom_domain: 'www.example.test',
         domain_aliases: ['more.example.test'],
       })
-      .on('GET', 'https://www.example.test/', new Response('<h1>hi</h1>'));
+      .on('GET', 'https://more.example.test/', new Response('<h1>hi</h1>'));
     const run = context();
 
     const result = await netlify.deploy(
@@ -53,7 +53,7 @@ describe('deploy', () => {
       projectRef: 'site-1',
       name: 'my-site',
       url: 'https://my-site.netlify.app',
-      customDomain: 'www.example.test',
+      customDomain: 'more.example.test',
       customDomains: ['www.example.test', 'more.example.test'],
       deployId: 'dep-1',
     });

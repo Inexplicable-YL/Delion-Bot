@@ -5,6 +5,7 @@ import { DeployError, localFailure } from '../errors';
 import { json, send, wait, type Endpoint, type ErrorReader } from '../http';
 import { fileContent, mimeType } from '../site-files';
 import { cosAuthorization, cosEncode } from './cos-sign';
+import { inBindingOrder } from '../domains/order';
 import { pool, type Adapter } from './types';
 
 type EdgeOne = Credential<'edgeone'>;
@@ -298,8 +299,15 @@ const edgeoneAdapter = (site: Site): Adapter<EdgeOne> => ({
       await wait(pollMs, signal);
     }
     const project = await findProject(site, credential, 'ProjectId', projectId, signal);
+    const bindings = project?.CustomDomains ?? [];
+    const customDomains = inBindingOrder(
+      bindings.map(({ Domain }) => Domain),
+      request.domainOrder,
+    );
     const custom =
-      project?.CustomDomains?.find((domain) => domain.Status === 'Pass')?.Domain ?? null;
+      customDomains.findLast((name) =>
+        bindings.some((binding) => binding.Domain === name && binding.Status === 'Pass'),
+      ) ?? null;
     const preset = project?.PresetDomain ?? null;
     const { mode, hint } = presetAccess(site, project, custom);
     const preview =
@@ -313,9 +321,7 @@ const edgeoneAdapter = (site: Site): Adapter<EdgeOne> => ({
       url: address ? `https://${address}` : '',
       customDomain: custom,
       ...(preset && preset !== address && { aliases: [preset] }),
-      ...(project?.CustomDomains && {
-        customDomains: project.CustomDomains.map(({ Domain }) => Domain),
-      }),
+      ...(project?.CustomDomains && { customDomains }),
       deployId: deploymentId,
       access: hint,
       ...(preview && { previewUrl: preview.url, previewExpiresAt: preview.expiresAt }),
