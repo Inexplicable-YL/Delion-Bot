@@ -70,7 +70,7 @@ export function recordTaskStart(sessionId: string, task: StartedTask): void {
        ON CONFLICT (session_id, task_id) DO UPDATE SET
          kind = excluded.kind, label = excluded.label, status = 'running',
          started_at = excluded.started_at, finished_at = NULL, exit_code = NULL,
-         error = NULL, reply = NULL, notice = NULL, notified = 0, collected = 0,
+         error = NULL, error_code = NULL, timed_out = 0, reply = NULL, notice = NULL, notified = 0, collected = 0,
          cursor = excluded.cursor, output_truncated = excluded.output_truncated, pid = excluded.pid,
          process_start = excluded.process_start,
          remote_target = excluded.remote_target, cleanup_pending = 0,
@@ -97,15 +97,16 @@ export function recordTaskCompletion(sessionId: string, task: FinishedTask): voi
     .prepare(
       `INSERT INTO agent_tasks
         (session_id, task_id, kind, label, status, started_at, finished_at, exit_code,
-         notified, collected, log_path, error, reply, notice, cursor, output_truncated)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         notified, collected, log_path, error, error_code, timed_out, reply, notice, cursor, output_truncated)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (session_id, task_id) DO UPDATE SET
          kind = excluded.kind, label = excluded.label, status = excluded.status,
          started_at = excluded.started_at, finished_at = excluded.finished_at,
          exit_code = excluded.exit_code, notified = excluded.notified,
          collected = excluded.collected,
          log_path = COALESCE(excluded.log_path, agent_tasks.log_path),
-         error = excluded.error, reply = excluded.reply, notice = excluded.notice,
+         error = excluded.error, error_code = excluded.error_code, timed_out = excluded.timed_out,
+         reply = excluded.reply, notice = excluded.notice,
          cursor = excluded.cursor, output_truncated = excluded.output_truncated`,
     )
     .run(
@@ -121,6 +122,8 @@ export function recordTaskCompletion(sessionId: string, task: FinishedTask): voi
       task.collected ? 1 : 0,
       task.full_output_path ?? null,
       task.error ?? null,
+      task.errorCode ?? null,
+      task.timedOut ? 1 : 0,
       task.reply ?? null,
       task.notice ? JSON.stringify({ text: task.notice.text, details: task.notice.details }) : null,
       task.cursor ?? 0,
@@ -154,6 +157,8 @@ interface StoredTaskRecord {
   collected: number;
   log_path: string | null;
   error: string | null;
+  error_code: string | null;
+  timed_out: number;
   reply: string | null;
   cursor: number;
   output_truncated: number;
@@ -172,6 +177,8 @@ function storedTask(row: StoredTaskRecord): StoredTask {
     collected: row.collected === 1,
     ...(row.log_path && { full_output_path: row.log_path }),
     ...(row.error && { error: row.error }),
+    ...(row.error_code && { errorCode: row.error_code }),
+    ...(row.timed_out === 1 && { timedOut: true }),
     ...(row.reply !== null && { reply: row.reply }),
     cursor: row.cursor,
     outputTruncated: row.output_truncated === 1,
@@ -179,7 +186,7 @@ function storedTask(row: StoredTaskRecord): StoredTask {
 }
 
 const storedTaskColumns = `task_id, kind, label, status, started_at, finished_at, exit_code,
-  notified, collected, log_path, error, cursor, output_truncated`;
+  notified, collected, log_path, error, error_code, timed_out, cursor, output_truncated`;
 
 export function readStoredTask(sessionId: string, taskId: string): StoredTask | undefined {
   const row = database()
@@ -318,7 +325,7 @@ export function recoverInterruptedTasks(now = Date.now()): number {
     .all() as LostTaskRow[];
   const update = database().prepare(
     `UPDATE agent_tasks
-     SET status='failed', finished_at=?, error=?, notice=?, notified=0, collected=0
+     SET status='failed', finished_at=?, error=?, error_code='TASK_LOST_ON_STARTUP', notice=?, notified=0, collected=0
      WHERE session_id=? AND task_id=? AND status='running'`,
   );
   const recover = database().transaction(() => {

@@ -47,6 +47,7 @@ import {
 import {
   cleanupRecoveredRemoteTasks,
   markTaskNoticeDelivered,
+  listStoredTasks,
   pruneTaskHistory,
   pendingTaskNotices,
   readStoredTask,
@@ -66,6 +67,7 @@ import {
   stopSessionTasks,
   stopUserTask,
   taskHistory,
+  taskControls,
   taskOutputDirectory,
   trackTask,
   type TaskOutcome,
@@ -477,6 +479,7 @@ it('启动时把未结束任务记为失去联系，保留日志并通知一次'
     notified: 0,
     finished_at: expect.any(Number),
   });
+  expect(readStoredTask(parent, taskId)?.errorCode).toBe('TASK_LOST_ON_STARTUP');
   expect(readFileSync(log, 'utf8')).toBe('partial build output\n');
   expect(sessionTaskHistory(parent)).toContainEqual(
     expect.objectContaining({
@@ -821,6 +824,51 @@ it('过期任务记录与日志会被清理，删除会话会删除任务日志'
   expect(existsSync(freshLog)).toBe(true);
   await deleteSession(parent);
   expect(existsSync(freshLog)).toBe(false);
+});
+
+it('preserves execution timeouts and failure codes in task metadata and output after eviction', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const taskId = randomUUID();
+  const parent: TaskParent = {
+    id,
+    publish: () => {},
+    deliver: async () => {},
+    recordCompletion: (task) => recordTaskCompletion(id, task),
+    readTaskRecord: (key) => readStoredTask(id, key),
+    listTaskRecords: (key) => listStoredTasks(id, key),
+  };
+  await trackTask(
+    { id: taskId, kind: 'bash', label: 'build', parent, stop: () => {} },
+    Promise.resolve({
+      status: 'failed',
+      timedOut: true,
+      errorCode: 'BACKGROUND_RUNTIME_LIMIT',
+      error: 'deadline reached',
+    }),
+  ).settled;
+  const invoke = async (name: string, args: object) => {
+    const tool = taskControls(parent).find((tool) => tool.name === name)!;
+    const result = await tool.execute('call', args, undefined, undefined, undefined as never);
+    const block = result.content[0];
+    if (block?.type !== 'text') throw new Error('Expected structured task output');
+    return JSON.parse(block.text);
+  };
+  const outcome = { taskId, errorCode: 'BACKGROUND_RUNTIME_LIMIT', timedOut: true };
+  expect(await invoke('task_output', { taskId, format: 'json' })).toMatchObject({
+    ...outcome,
+    waitTimedOut: false,
+  });
+  await disposeSessionTasks(id);
+  expect(await invoke('task_list', { taskId })).toMatchObject([outcome]);
+  expect(await invoke('task_output', { taskId, format: 'json' })).toMatchObject({
+    ...outcome,
+    waitTimedOut: false,
+  });
+  recordTaskStart(id, { id: taskId, kind: 'bash', label: 'retry', startedAt: Date.now() });
+  const retry = readStoredTask(id, taskId);
+  expect(retry?.status).toBe('running');
+  expect(retry?.errorCode).toBeUndefined();
+  expect(retry?.timedOut).toBeUndefined();
 });
 
 it('only acknowledges the persisted notice whose noticeId matches', async () => {

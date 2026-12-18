@@ -25,6 +25,8 @@ type ListedTask = {
   output_truncated?: boolean;
   status: string;
   exitCode?: number;
+  errorCode?: string;
+  timedOut?: boolean;
 };
 
 type TaskCursor = Pick<ListedTask, 'startedAt' | 'taskId'>;
@@ -94,6 +96,8 @@ export function taskList(
           startedAt: task.startedAt,
           ...(task.finishedAt != null && { finishedAt: task.finishedAt }),
           ...(task.exitCode != null && { exitCode: task.exitCode }),
+          ...(task.errorCode && { errorCode: task.errorCode }),
+          ...(task.timedOut && { timedOut: true }),
           kind: task.kind,
           label: task.label,
           notified: task.notified,

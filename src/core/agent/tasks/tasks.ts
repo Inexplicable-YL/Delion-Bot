@@ -95,6 +95,7 @@ export type FinishedTask = BackgroundTaskView & {
   reply?: string | null;
   error?: string;
   errorCode?: string;
+  timedOut?: boolean;
   full_output_path?: string;
   notified?: boolean;
   collected?: boolean;
@@ -115,6 +116,8 @@ export interface StoredTask {
   collected: boolean;
   full_output_path?: string;
   error?: string | null;
+  errorCode?: string;
+  timedOut?: boolean;
   reply?: string | null;
   cursor: number;
   outputTruncated: boolean;
@@ -286,6 +289,7 @@ export function trackTask(
             ...(entry.log && { full_output_path: entry.log }),
             ...(outcome.error && { error: outcome.error }),
             ...(outcome.errorCode && { errorCode: outcome.errorCode }),
+            ...(outcome.timedOut && { timedOut: true }),
             notified: entry.completion?.notified ?? false,
             collected: entry.collected ?? false,
             cursor: entry.cursor ?? 0,
@@ -832,6 +836,8 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
           .map((task) => ({
             taskId: task.id,
             state: task.status,
+            ...(task.outcome?.errorCode && { errorCode: task.outcome.errorCode }),
+            ...(task.outcome?.timedOut && { timedOut: true }),
             startedAt: task.startedAt,
             ...(task.outcome?.exitCode != null && { exitCode: task.outcome.exitCode }),
             ...(task.finishedAt != null && { finishedAt: task.finishedAt }),
@@ -939,6 +945,8 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
               finishedAt: stored.finishedAt,
               exitCode: stored.exitCode,
               error: stored.error,
+              errorCode: stored.errorCode,
+              timedOut: stored.timedOut,
               notified: stored.notified,
               collected,
               output,
@@ -999,6 +1007,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
             exitCode: task.outcome?.exitCode,
             error: task.outcome?.error,
             errorCode: task.outcome?.errorCode,
+            timedOut: task.outcome?.timedOut,
             notified: task.completion?.notified ?? false,
             collected: Boolean(collect || pendingRead?.collected || task.collected),
             output,

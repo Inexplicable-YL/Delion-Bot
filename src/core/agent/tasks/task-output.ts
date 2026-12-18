@@ -13,6 +13,7 @@ interface TaskOutput {
   exitCode?: number | null;
   error?: string | null;
   errorCode?: string;
+  timedOut?: boolean;
   waitTimedOut?: boolean;
   startedAt: number;
   finishedAt?: number | null;
@@ -59,6 +60,7 @@ export function taskOutputResult(task: TaskOutput, format: 'json' | 'text' = 'te
       ...(task.exitCode != null && { exitCode: task.exitCode }),
       ...(task.error && { error: task.error }),
       ...(task.errorCode && { errorCode: task.errorCode }),
+      ...(task.timedOut && { timedOut: true }),
       waitTimedOut: task.waitTimedOut ?? false,
       notified: task.notified,
       collected: task.collected,
@@ -77,6 +79,8 @@ export function taskOutputResult(task: TaskOutput, format: 'json' | 'text' = 'te
   }
   const lines = [
     'Status: ' + task.statusText,
+    ...(task.errorCode ? ['Error code: ' + task.errorCode] : []),
+    ...(task.timedOut ? ['Command execution timed out.'] : []),
     ...(task.waitTimedOut ? ['Wait timed out. The task is still running.'] : []),
     'notified: ' + task.notified,
     'collected: ' + task.collected,

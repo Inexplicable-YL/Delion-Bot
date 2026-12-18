@@ -63,6 +63,8 @@ const agentTasks = `CREATE TABLE IF NOT EXISTS agent_tasks (
   collected INTEGER NOT NULL DEFAULT 0,
   log_path TEXT,
   error TEXT,
+  error_code TEXT,
+  timed_out INTEGER NOT NULL DEFAULT 0,
   reply TEXT,
   notice TEXT,
   pid INTEGER,
@@ -116,6 +118,10 @@ export const coreSchema: Schema = {
     agentTasks,
   ],
   migrations: {
+    '20261220-agent-task-outcome': (db) => {
+      db.exec('ALTER TABLE agent_tasks ADD COLUMN error_code TEXT');
+      db.exec('ALTER TABLE agent_tasks ADD COLUMN timed_out INTEGER NOT NULL DEFAULT 0');
+    },
     '20261219-agent-task-cleanup': (db) => {
       db.exec('ALTER TABLE agent_tasks ADD COLUMN remote_target TEXT');
       db.exec('ALTER TABLE agent_tasks ADD COLUMN cleanup_pending INTEGER NOT NULL DEFAULT 0');
