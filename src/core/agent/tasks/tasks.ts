@@ -1,3 +1,4 @@
+import { fuseOutput, runWithBackgroundLimit } from './command-limits';
 import { pendingTaskRead, recordTaskRead } from './program-reads';
 import { taskList } from './task-list';
 import type { SubagentProgress } from './subagent-progress';
@@ -563,44 +564,30 @@ export function startBash(
   };
   const logClosed = finished(file, { cleanup: true });
   const tracked = parent.trackCommand?.();
-  let overran = false;
-  const runtime = setTimeout(() => {
-    overran = true;
-    abort.abort();
-  }, backgroundTimeout * 60_000);
-  const overrun: TaskOutcome = {
-    status: 'failed',
-    timedOut: true,
-    errorCode: 'BACKGROUND_RUNTIME_LIMIT',
-    error: `The command reached the ${backgroundTimeout}-minute limit for background commands and was stopped. Do not restart it unchanged; split the work or make it finish sooner.`,
-  };
   const execution = (async () => {
     try {
-      await tracked;
-      abort.signal.throwIfAborted();
-      const outcome = await run(command, {
-        signal: abort.signal,
-        taskId: id,
-        onData,
-        onStart: (processId) => {
-          const task = tasks.get(id);
-          if (!task) return;
-          task.started = true;
-          if (!processId) return;
-          task.processId = processId;
-          if (task.attached) return;
-          const processStart = processStartTime(processId);
-          if (!processStart) return;
-          task.processStart = processStart;
-          parent.recordProcess?.(id, processId, processStart);
-        },
+      return await runWithBackgroundLimit(abort.signal, backgroundTimeout, async (signal) => {
+        await tracked;
+        signal.throwIfAborted();
+        return run(command, {
+          signal,
+          taskId: id,
+          onData,
+          onStart: (processId) => {
+            const task = tasks.get(id);
+            if (!task) return;
+            task.started = true;
+            if (!processId) return;
+            task.processId = processId;
+            if (task.attached) return;
+            const processStart = processStartTime(processId);
+            if (!processStart) return;
+            task.processStart = processStart;
+            parent.recordProcess?.(id, processId, processStart);
+          },
+        });
       });
-      return overran ? overrun : outcome;
-    } catch (error) {
-      if (abort.signal.aborted) return overran ? overrun : { status: 'stopped' as const };
-      throw error;
     } finally {
-      clearTimeout(runtime);
       const finalText = tailDecoder.end();
       const task = tasks.get(id);
       if (task && finalText)
@@ -635,52 +622,6 @@ export function startBash(
     }),
   );
   return id;
-}
-
-function fuseOutput(run: BashRunner, { outputRateLimit, outputLimit }: CommandLimits): BashRunner {
-  return async (command, options) => {
-    const fuse = new AbortController();
-    let written = 0;
-    let second = Date.now();
-    let recent = 0;
-    let reason: string | undefined;
-    const blown = (): TaskOutcome | undefined =>
-      reason && !options.signal.aborted
-        ? {
-            status: 'failed',
-            errorCode: 'COMMAND_OUTPUT_LIMIT',
-            error: `The command wrote ${reason} and was stopped with its child processes. Do not retry unchanged; reduce the output or redirect it to a file.`,
-          }
-        : undefined;
-    try {
-      const outcome = await run(command, {
-        ...options,
-        signal: AbortSignal.any([options.signal, fuse.signal]),
-        onData(chunk) {
-          written += chunk.length;
-          const now = Date.now();
-          if (now - second >= 1000) {
-            second = now;
-            recent = 0;
-          }
-          recent += chunk.length;
-          reason ??=
-            written > outputLimit * MIB
-              ? `more than ${outputLimit} MiB of output`
-              : recent > outputRateLimit * MIB
-                ? `more than ${outputRateLimit} MiB of output within one second`
-                : undefined;
-          if (reason) fuse.abort();
-          options.onData(chunk);
-        },
-      });
-      return blown() ?? outcome;
-    } catch (error) {
-      const outcome = blown();
-      if (outcome) return outcome;
-      throw error;
-    }
-  };
 }
 
 async function waitTask(task: BackgroundTask, limit: ReturnType<typeof deadline>) {

@@ -188,13 +188,24 @@ it('前台等待到期移交同一命令，输出增量读取，完成由等待�
 });
 
 it('后台命令运行满 1 小时即停止并记为失败，照常通知模型原因', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
   const owner = parent();
+  const approval = Promise.withResolvers<Approval>();
+  const approve = vi.fn(async () => approval.promise);
+  provideTestHostPorts({ desktop: { ...hostPorts().desktop, approve } });
   const result = await executeCommand(
     owner,
     'serve',
     { timeoutMs: 1000, background: true, signal: new AbortController().signal },
     async (_command, options) => {
+      await requestApproval({
+        kind: 'tool',
+        session: owner.id,
+        title: 'approve',
+        fields: [],
+        signal: options.signal,
+      });
+      options.signal.throwIfAborted();
       options.onStart?.();
       return new Promise((resolve) =>
         options.signal.addEventListener('abort', () => resolve({ status: 'stopped' })),
@@ -202,6 +213,9 @@ it('后台命令运行满 1 小时即停止并记为失败，照常通知模型�
     },
   );
   expect(result.kind).toBe('background');
+  await vi.advanceTimersByTimeAsync(defaultSessionPreferences.backgroundTimeout * 60_000 + 1);
+  expect(approve).toHaveBeenCalledOnce();
+  approval.resolve({ approved: true });
   await vi.advanceTimersByTimeAsync(defaultSessionPreferences.backgroundTimeout * 60_000 - 1);
   expect(runningTasks(owner.id)).toHaveLength(1);
   await vi.advanceTimersByTimeAsync(1);
@@ -459,7 +473,7 @@ it('命令内部等待审批不消耗前台期限，也不会因用户迟迟未�
     settled = true;
   });
   try {
-    await vi.advanceTimersByTimeAsync(600_000);
+    await vi.advanceTimersByTimeAsync(defaultSessionPreferences.backgroundTimeout * 60_000 + 1);
     expect(approve).toHaveBeenCalledTimes(1);
     expect(settled).toBe(false);
     expect(workerSignal!.aborted).toBe(false);
