@@ -18,7 +18,7 @@ import { usableLlmProviders } from '../model/providers';
 import { commandOutputDirectory } from '../sandbox/command-output';
 import { closeSidechat, sidechatBusy } from './sidechat';
 import { disposeSessionTasks, stopSessionTasks, taskOutputDirectory } from '../tasks/tasks';
-import { deleteSessionTaskFiles } from '../tasks/task-history';
+import { deleteSessionTaskFiles, listStoredTasks } from '../tasks/task-history';
 import { compactionWindow } from '../context/compaction';
 import { live, sessionBranch, type Live } from './live';
 import { changeGoal } from '../goal/goal';
@@ -380,7 +380,7 @@ export async function runSessionCommand(
       await (entry.run?.done ?? entry.session.waitForIdle());
       return runSessionCommand(id, name, text);
     }
-    const action = changeGoal(entry, text);
+    const action = changeGoal(entry, text, text === 'resume' ? listStoredTasks(id) : undefined);
     publish(id);
     if (action) {
       try {

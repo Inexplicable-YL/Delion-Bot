@@ -1,3 +1,4 @@
+import { GOAL_RESUMED_TASKS, resumedTaskFacts } from './goal-tasks';
 import { createHash } from 'node:crypto';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import {
@@ -142,6 +143,10 @@ function collectOperations(branch: readonly SessionEntry[], start: number, end: 
   const operations: Operation[] = [];
   for (let index = start; index < end; index++) {
     const entry = branch[index]!;
+    if (entry.type === 'custom' && entry.customType === GOAL_RESUMED_TASKS) {
+      for (const task of resumedTaskFacts.parse(entry.data)) observeTask(task);
+      continue;
+    }
     if (entry.type === 'custom_message' && entry.customType === TASK_NOTICE) {
       const notice = taskNoticeDetailsSchema.safeParse(entry.details).data;
       if (notice)

@@ -8,7 +8,7 @@ const commandFacts = z.object({
   timedOut: z.literal(true).optional(),
   taskId: z.string().optional(),
 });
-const taskFacts = taskNoticeDetailsSchema
+export const taskFacts = taskNoticeDetailsSchema
   .pick({ taskId: true, kind: true, exitCode: true })
   .extend({
     status: taskStatusSchema.or(z.literal('stopping')),

@@ -98,6 +98,7 @@ import {
   updateTaskState,
 } from '../tasks/task-history';
 import { reviewToolBlock } from '../prompt/review-guard';
+import { trackGoalTask } from '../goal/goal-tasks';
 import { GOAL_ROUND, goalTools, restoredGoal, saveGoal } from '../goal/goal';
 import { goalPrompt } from '../goal/goal-prompt';
 import { onSessionEvent, touch, runEvent } from './events';
@@ -159,11 +160,12 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
     recordStart(task) {
       recordTaskStart(id, task);
       const current = live.get(id);
-      if (current?.goal?.status === 'active') current.goalTasks?.add(task.id);
+      if (current) trackGoalTask(current, task, 'start');
     },
     recordCompletion(task) {
-      live.get(id)?.goalTasks?.delete(task.id);
       recordTaskCompletion(id, task);
+      const current = live.get(id);
+      if (current) trackGoalTask(current, task, 'finish');
     },
     recordProcess: (taskId, processId, processStart) =>
       recordTaskProcess(id, taskId, processId, processStart),
@@ -649,6 +651,7 @@ export async function askSession(
     entry.session.agent.state.messages =
       entry.session.sessionManager.buildSessionContext().messages;
     entry.goal = restoredGoal(entry.session.sessionManager);
+    delete entry.goalTasks;
   }
   if (
     !input.replaceLastUser &&

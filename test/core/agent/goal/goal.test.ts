@@ -1,5 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { goalTools, saveGoal } from '../../../../src/core/agent/goal/goal';
+import { goalEvidence, goalRoundHistory } from '../../../../src/core/agent/goal/goal-evidence';
+import { trackGoalTask } from '../../../../src/core/agent/goal/goal-tasks';
+import type { StoredTask } from '../../../../src/core/agent/tasks/tasks';
+import {
+  changeGoal,
+  restoredGoal,
+  goalTools,
+  saveGoal,
+} from '../../../../src/core/agent/goal/goal';
 import { live, type Live, type Run } from '../../../../src/core/agent/session/live';
 
 afterEach(() => vi.useRealTimers());
@@ -76,7 +84,10 @@ it('keeps a goal active until queued inputs and new task results have been revie
   const entry = {
     goal,
     ...goalEntry(steering),
-    goalTasks: new Set(['build', 'preview']),
+    goalTasks: new Map([
+      ['build', 1],
+      ['preview', 2],
+    ]),
     run: { goalAtRequest: goal, notices },
   } as Live;
   live.set(id, entry);
@@ -245,3 +256,77 @@ it('keeps the objective active until a failed check is accounted for', async ({
   await finish(reason, current.reviewRef);
   expect(entry.goal).toMatchObject({ status: 'complete', reason });
 });
+
+it.each(['pause', 'interrupt'])(
+  'reconciles only unfinished work from the same goal on %s and resume',
+  (mode) => {
+    const entry = goalEntry();
+    const manager = entry.session.sessionManager;
+    const branch: ReturnType<typeof manager.getBranch> = [];
+    vi.spyOn(manager, 'getBranch').mockImplementation(() => branch.slice());
+    vi.mocked(manager.appendCustomEntry).mockImplementation((customType, data) => {
+      const id = String(branch.length);
+      branch.push({
+        type: 'custom',
+        customType,
+        data,
+        id,
+        parentId: branch.at(-1)?.id ?? null,
+        timestamp: new Date().toISOString(),
+      });
+      return id;
+    });
+    saveGoal(entry, { objective: 'review build', rounds: 2, maxRounds: 10, status: 'active' });
+    const record = (id: string, startedAt: number, status: StoredTask['status']): StoredTask => ({
+      id,
+      startedAt,
+      kind: 'bash',
+      status,
+      label: id,
+      finishedAt: status === 'running' ? null : 120,
+      exitCode: null,
+      notified: false,
+      collected: false,
+      cursor: 0,
+      outputTruncated: false,
+    });
+    const previous = record('old', 1, 'failed');
+    const failed = {
+      ...record('build', 2, 'failed'),
+      timedOut: true,
+      errorCode: 'BACKGROUND_RUNTIME_LIMIT',
+    };
+    const running = record('serve', 3, 'running');
+    const reused = record('review', 4, 'running');
+    for (const task of [previous, failed, running, reused]) trackGoalTask(entry, task, 'start');
+    trackGoalTask(entry, previous, 'finish');
+    if (mode === 'pause') {
+      changeGoal(entry, 'pause');
+      trackGoalTask(entry, failed, 'finish');
+    }
+    const reopened = goalEntry();
+    reopened.session = entry.session;
+    reopened.goal = restoredGoal(manager);
+    expect(reopened.goal?.status).toBe('paused');
+    changeGoal(reopened, 'resume', [
+      previous,
+      failed,
+      running,
+      { ...reused, startedAt: 30 },
+      record('unrelated', 7, 'failed'),
+    ]);
+    expect([...reopened.goalTasks!.keys()]).toEqual(['serve']);
+    const audit = goalEvidence(branch, reopened.goal!, 'span');
+    expect(audit.observedTasks).toMatchObject({
+      total: 2,
+      failedOrStopped: 1,
+      recentIssues: [{ taskId: 'build', timedOut: true, errorCode: 'BACKGROUND_RUNTIME_LIMIT' }],
+    });
+    expect(audit.reviewRef).toEqual(expect.any(String));
+    expect(() => goalRoundHistory(branch, reopened.goal!, 2)).toThrow();
+    expect(goalRoundHistory(branch, reopened.goal!, 3).taskCounts).toMatchObject({
+      running: 1,
+      failed: 1,
+    });
+  },
+);

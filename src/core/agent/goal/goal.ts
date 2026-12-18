@@ -7,6 +7,8 @@ import {
   type GoalHistoryCursor,
   type GoalIssueCursor,
 } from './goal-evidence';
+import { GOAL_TASKS, GOAL_RESUMED_TASKS, resumeTaskHistory } from './goal-tasks';
+import type { StoredTask } from '../tasks/tasks';
 import { live, type Live } from '../session/live';
 import { sessionPreferences } from '../session/store';
 
@@ -24,8 +26,10 @@ export function restoredGoal(manager: Pick<SessionManager, 'getBranch'>): Sessio
 export function saveGoal(entry: Live, goal: SessionGoal | undefined) {
   entry.session.sessionManager.appendCustomEntry(GOAL, goal ?? null);
   const objectiveChanged = goal?.objective !== entry.goal?.objective;
-  if (!goal || goal.status === 'complete') delete entry.goalTasks;
-  else if (goal.status === 'active') entry.goalTasks ??= new Set();
+  if (goal && goal.status !== 'complete' && !objectiveChanged && entry.goalTasks?.size)
+    entry.session.sessionManager.appendCustomEntry(GOAL_TASKS, [...entry.goalTasks]);
+  if (!goal || goal.status === 'complete' || objectiveChanged) delete entry.goalTasks;
+  if (goal?.status === 'active') entry.goalTasks ??= new Map();
   if (
     goal?.status !== 'active' ||
     entry.goal?.status !== 'active' ||
@@ -37,7 +41,11 @@ export function saveGoal(entry: Live, goal: SessionGoal | undefined) {
   entry.goal = goal;
 }
 
-export function changeGoal(entry: Live, args: string): 'start' | 'resume' | undefined {
+export function changeGoal(
+  entry: Live,
+  args: string,
+  records: readonly StoredTask[] = [],
+): 'start' | 'resume' | undefined {
   const goal = entry.goal;
   if (args === 'pause' || args === 'clear') {
     if (!goal) throw new Error('当前会话没有目标');
@@ -60,12 +68,20 @@ export function changeGoal(entry: Live, args: string): 'start' | 'resume' | unde
     if (!goal || (goal.status !== 'paused' && goal.status !== 'blocked'))
       throw new Error('只能继续已暂停或受阻的目标');
     const { objective, rounds, maxRounds } = goal;
+    const manager = entry.session.sessionManager;
+    const branch = manager.getBranch();
+    const last = branch.findLast((item) => item.type === 'custom' && item.customType === GOAL);
+    if (last?.type === 'custom' && sessionGoalSchema.safeParse(last.data).data?.status === 'active')
+      manager.appendCustomEntry(GOAL, goal);
+    const { active, outcomes } = resumeTaskHistory(branch, records, GOAL);
+    entry.goalTasks = active;
     saveGoal(entry, {
       objective,
       status: 'active',
       rounds: entry.run ? rounds : rounds + 1,
       maxRounds: rounds >= maxRounds ? maxRounds + sessionPreferences().goalRounds : maxRounds,
     });
+    if (outcomes.length) manager.appendCustomEntry(GOAL_RESUMED_TASKS, outcomes);
     return entry.run ? undefined : 'resume';
   }
   if (goal && goal.status !== 'complete') throw new Error('已有未完成的目标，请编辑或清除当前目标');
@@ -182,7 +198,7 @@ export function goalTools(id: string): ToolDefinition[] {
                   issueCursor ? 'span' : activityScope,
                   issueCursor,
                 ),
-                runningTasks: [...(entry.goalTasks ?? [])],
+                runningTasks: [...(entry.goalTasks?.keys() ?? [])],
               }
             : undefined;
         if (activity?.nextIssues) delete activity.reviewRef;
@@ -271,7 +287,7 @@ export function goalTools(id: string): ToolDefinition[] {
             throw new Error('A task result is waiting. Check it before updating the goal.');
         }
         if (status === 'complete' || status === 'blocked') {
-          const pending = [...(entry.goalTasks ?? [])].filter(
+          const pending = [...(entry.goalTasks?.keys() ?? [])].filter(
             (taskId) =>
               status !== 'complete' ||
               !ongoingTasks.some((task) => task.taskId === taskId && task.reason.trim()),
