@@ -87,7 +87,6 @@ export function SitesPage({
           navigate={navigate}
           onOpenSettings={openSettings}
         />
-        {hasSites && examples}
       </div>
     </div>
   );

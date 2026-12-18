@@ -46,6 +46,7 @@ import {
   updatedLabel,
 } from './site-links';
 import { SiteSettingsDialog } from './SiteSettingsDialog';
+import { SitePreviewFrame } from './SiteExamples';
 import { SiteThumbnail } from './SiteThumbnail';
 
 export function SiteList({
@@ -77,17 +78,11 @@ export function SiteList({
   const settings = settingsId ? sites.data.find((site) => site.id === settingsId) : undefined;
   return (
     <>
-      <section
-        aria-labelledby="site-list-heading"
-        className="grid min-w-0 gap-1 in-data-wallpaper:rounded-card in-data-wallpaper:p-2 in-data-wallpaper:wallpaper-panel"
-      >
-        <h2
-          className="border-b border-line px-3 pb-2 text-ui-callout text-ink-3"
-          id="site-list-heading"
-        >
+      <section aria-labelledby="site-list-heading" className="grid min-w-0 gap-3">
+        <h2 className="text-ui-title-3 text-ink" id="site-list-heading">
           网站
         </h2>
-        <ul aria-label="已发布的网站" className="grid gap-1">
+        <ul aria-label="已发布的网站" className="grid min-w-0 gap-app-gap">
           {shown.map((site) => (
             <SiteRow
               active={site.id === activeSiteId}
@@ -198,13 +193,17 @@ function SiteRow({
     <li
       ref={active ? focusSite : undefined}
       tabIndex={active ? -1 : undefined}
-      className="group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-card p-3 transition-colors duration-base hover:bg-hover has-aria-expanded:bg-hover"
+      className="group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4"
     >
       <div className="flex min-w-0 items-center gap-4">
-        <SiteThumbnail className="w-40" site={site} />
+        <span className="w-40 shrink-0 transition-opacity duration-base group-hover:opacity-90">
+          <SitePreviewFrame>
+            <SiteThumbnail className="size-full aspect-auto rounded-none shadow-none" site={site} />
+          </SitePreviewFrame>
+        </span>
         <div className="grid min-w-0 gap-1">
           <div className="flex min-w-0 items-center gap-2">
-            <h3 className="min-w-0 truncate text-ui-title-2 text-ink">{siteTitle(site)}</h3>
+            <h3 className="min-w-0 truncate text-ui-body text-ink">{siteTitle(site)}</h3>
             {status && (
               <StatusPill className="shrink-0" size="sm" tone={status.tone}>
                 {status.label}
@@ -216,7 +215,7 @@ function SiteRow({
               </StatusPill>
             )}
           </div>
-          <p className="min-w-0 truncate text-ui-body text-ink-3">{address}</p>
+          <p className="min-w-0 truncate text-ui-subhead text-ink-2">{address}</p>
           {waiting.length > 0 && (
             <p className="flex min-w-0 flex-wrap gap-x-3 text-ui-callout text-ink-2">
               {waiting.map((entry) => (
