@@ -1,4 +1,4 @@
-import { GlobeAltIcon } from '@heroicons/react/24/outline';
+import { Squares2X2Icon } from '@heroicons/react/24/outline';
 import { defineView } from '../../../app/module';
 import { SitesPage } from './SitesPage';
 
@@ -9,6 +9,6 @@ export { SiteThumbnail } from './SiteThumbnail';
 
 export const deployView = defineView({
   pages: {
-    sites: { component: SitesPage, nav: { label: '网站', icon: GlobeAltIcon } },
+    sites: { component: SitesPage, nav: { label: '网站', icon: Squares2X2Icon } },
   },
 });

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { GlobeAltIcon } from '@heroicons/react/24/outline';
+import { Squares2X2Icon } from '@heroicons/react/24/outline';
 import { cn } from '../../../ui/cn';
 import type { DeployedSite } from '../contract';
 import { deployClient } from './client';
@@ -30,7 +30,7 @@ export function SiteThumbnail({ site, className }: { site: DeployedSite; classNa
       {thumbnail.data ? (
         <img alt="" className="size-full object-cover object-top" src={thumbnail.data} />
       ) : (
-        <GlobeAltIcon className="size-5" />
+        <Squares2X2Icon className="size-5" />
       )}
     </span>
   );

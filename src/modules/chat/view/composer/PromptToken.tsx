@@ -1,4 +1,4 @@
-import { ChatBubbleLeftIcon, FolderIcon, GlobeAltIcon } from '@heroicons/react/24/outline';
+import { ChatBubbleLeftIcon, FolderIcon, Squares2X2Icon } from '@heroicons/react/24/outline';
 import type { ComponentProps, KeyboardEvent } from 'react';
 import type { ChatToken } from '../../../../core/protocol/chat-input';
 import { InlineToken } from '../../../../ui/agent/InlineToken';
@@ -21,7 +21,7 @@ export function PromptToken({ token }: { token: ChatToken }) {
       title={title}
       icon={
         token.kind === 'site' ? (
-          <GlobeAltIcon />
+          <Squares2X2Icon />
         ) : token.kind === 'connector' ? (
           <img alt="" className="object-contain" draggable={false} src={token.logo} />
         ) : (
