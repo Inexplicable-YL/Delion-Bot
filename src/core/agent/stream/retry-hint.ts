@@ -1,15 +1,18 @@
 import type { ExtensionAPI, SettingsManager } from '@earendil-works/pi-coding-agent';
 
 const RESET_HEADER =
-  /^(?:x-ratelimit-reset(?:-(?:requests|tokens))?|[\w-]+-ratelimit-(?:unified|requests|tokens)-reset)$/i;
+  /^(?:x-)?ratelimit-reset(?:-(requests|tokens))?$|^[\w-]+-ratelimit-(unified|requests|tokens|input-tokens|output-tokens)-reset$/;
 const DURATION_PART = /(\d+(?:\.\d+)?)(ms|h|m|s)/gi;
 const DURATION_UNIT: Record<string, number> = { ms: 1, s: 1_000, m: 60_000, h: 3_600_000 };
 
-function header(headers: Record<string, string>, name: string) {
-  return Object.entries(headers).find(([key]) => key.toLowerCase() === name)?.[1];
+function decimal(value: string | undefined) {
+  if (!value || !/^\d+(?:\.\d+)?$/.test(value)) return;
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount : undefined;
 }
 
 function untilDate(value: string, now: number) {
+  if (!/[a-z]{3}|\d{4}-\d{2}-\d{2}/i.test(value)) return;
   const date = Date.parse(value);
   return Number.isNaN(date) ? undefined : date - now;
 }
@@ -17,8 +20,8 @@ function untilDate(value: string, now: number) {
 function resetDelay(value: string, now: number) {
   const text = value.trim();
   if (!text) return undefined;
-  const number = Number(text);
-  if (Number.isFinite(number)) {
+  const number = decimal(text);
+  if (number !== undefined) {
     if (number >= 1e12) return number - now;
     if (number >= 1e9) return number * 1_000 - now;
     return number * 1_000;
@@ -34,21 +37,32 @@ function resetDelay(value: string, now: number) {
 }
 
 function requestedDelay(status: number, headers: Record<string, string>, now: number) {
-  const millis = Number(header(headers, 'retry-after-ms') ?? Number.NaN);
-  if (Number.isFinite(millis)) return millis;
-  const after = header(headers, 'retry-after')?.trim();
+  const fields = new Map(
+    Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value.trim()]),
+  );
+  const millis = decimal(fields.get('retry-after-ms'));
+  if (millis !== undefined) return millis;
+  const after = fields.get('retry-after');
   if (after) {
-    const seconds = Number(after);
-    return Number.isFinite(seconds) ? seconds * 1_000 : untilDate(after, now);
+    const seconds = decimal(after);
+    if (seconds !== undefined) return seconds * 1000;
+    const date = untilDate(after, now);
+    if (date !== undefined) return date;
   }
-  if (status !== 429) return undefined;
-  const resetMs = Number(header(headers, 'x-ratelimit-reset-ms') ?? Number.NaN);
-  if (Number.isFinite(resetMs)) return resetMs;
-  for (const [name, value] of Object.entries(headers)) {
+  if (status !== 429) return;
+  const resetMs = decimal(fields.get('x-ratelimit-reset-ms'));
+  if (resetMs !== undefined) return resetMs >= 1e12 ? resetMs - now : resetMs;
+  let exhausted: number | undefined;
+  let unknown: number | undefined;
+  for (const [name, value] of fields) {
     if (!RESET_HEADER.test(name)) continue;
     const delay = resetDelay(value, now);
-    if (delay !== undefined) return delay;
+    if (delay === undefined || !Number.isFinite(delay)) continue;
+    const remaining = decimal(fields.get(name.replace('-reset', '-remaining')));
+    if (remaining === 0) exhausted = Math.max(exhausted ?? 0, delay);
+    else if (remaining === undefined) unknown = Math.max(unknown ?? 0, delay);
   }
+  return exhausted ?? unknown;
 }
 
 export function serverRetryDelayMs(
@@ -66,7 +80,7 @@ export function serverRetryDelayMs(
 const MESSAGE_RETRY_MINUTES =
   /(?:please\s+)?(?:try\s+again|retry)\s+(?:in|after)\s+(\d+)\s*m(?:in(?:ute)?s?)?\s*(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s)/i;
 const MESSAGE_RETRY_SINGLE =
-  /(?:please\s+)?(?:try\s+again|retry)\s+(?:in|after)\s+(\d+(?:\.\d+)?)\s*(ms|milliseconds?|seconds?|secs?|s|m|min(?:ute)?s?)/i;
+  /(?:please\s+)?(?:try\s+again|retry)\s+(?:in|after)\s+(\d+(?:\.\d+)?)\s*(milliseconds?|ms|seconds?|secs?|s|min(?:ute)?s?|m|hours?|hrs?|h)\b/i;
 const MESSAGE_RETRY_DELAY = /"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/i;
 
 function messageDelayMs(text: string): number | undefined {
@@ -78,9 +92,11 @@ function messageDelayMs(text: string): number | undefined {
     const unitMs =
       unit.startsWith('ms') || unit.startsWith('millisecond')
         ? 1
-        : unit.startsWith('m')
-          ? 60_000
-          : 1_000;
+        : unit.startsWith('h')
+          ? 3_600_000
+          : unit.startsWith('m')
+            ? 60_000
+            : 1_000;
     return Number(single[1]) * unitMs;
   }
   const delay = MESSAGE_RETRY_DELAY.exec(text);

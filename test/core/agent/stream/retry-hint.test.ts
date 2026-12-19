@@ -57,3 +57,31 @@ it('restores retry policy overrides when the agent settles without another respo
   handlers.get('agent_settled')?.({ aborted: true });
   expect(state).toMatchObject({ baseDelayMs: 111, maxAgentDelayMs: 222 });
 });
+
+it('waits only for exhausted limits and combines simultaneous resets independently of header order', () => {
+  const fields = {
+    'X-RateLimit-Remaining-Requests': '20',
+    'X-RateLimit-Reset-Requests': '110s',
+    'x-ratelimit-remaining-tokens': '0',
+    'x-ratelimit-reset-tokens': '3.5s',
+    'anthropic-ratelimit-input-tokens-remaining': '0',
+    'anthropic-ratelimit-input-tokens-reset': '2026-12-15T00:00:08Z',
+  };
+  expect(delay(429, fields)).toBe(8000);
+  expect(delay(429, Object.fromEntries(Object.entries(fields).reverse()))).toBe(8000);
+  expect(delay(429, { ...fields, 'Retry-After': '1.25' })).toBe(1250);
+  expect(
+    delay(429, { 'x-ratelimit-remaining-requests': '2', 'x-ratelimit-reset-requests': '10s' }),
+  ).toBeUndefined();
+});
+
+it('falls through invalid hints, recognizes absolute millisecond timestamps and respects an explicit zero', () => {
+  expect(delay(429, { 'retry-after-ms': '  ', 'retry-after': '2' })).toBe(2000);
+  expect(delay(429, { 'retry-after': '-1', 'x-ratelimit-reset-ms': String(now + 2000) })).toBe(
+    2000,
+  );
+  expect(delay(429, { 'retry-after': 'invalid', 'ratelimit-reset': '5' })).toBe(5000);
+  expect(delay(429, { 'retry-after-ms': '0', 'retry-after': '10' })).toBe(0);
+  expect(messageRetryDelayMs('Retry in 1 hour', 30000)).toBe(30000);
+  expect(messageRetryDelayMs('Retry after 3 model requests', 30000)).toBeUndefined();
+});
