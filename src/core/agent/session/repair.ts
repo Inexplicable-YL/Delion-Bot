@@ -42,22 +42,56 @@ class ToolBatch {
   }
 }
 
-export function removeOrphanToolResults(messages: AgentMessage[]): AgentMessage[] {
-  let batch: ToolBatch | undefined;
-  const kept: AgentMessage[] = [];
-  for (const message of messages) {
-    if (message.role === 'assistant') batch = new ToolBatch(message);
-    else if (message.role === 'toolResult') {
-      if (!batch?.accept(message)) continue;
-    } else if (
-      message.role === 'user' ||
-      message.role === 'compactionSummary' ||
-      message.role === 'branchSummary'
-    )
-      batch = undefined;
-    kept.push(message);
+export function replayToolHistory(messages: AgentMessage[]): AgentMessage[] {
+  const replay: AgentMessage[] = [];
+  let changed = false;
+  for (let index = 0; index < messages.length; index++) {
+    const message = messages[index]!;
+    if (message.role === 'toolResult') {
+      changed = true;
+      continue;
+    }
+    if (
+      message.role !== 'assistant' ||
+      message.stopReason === 'error' ||
+      message.stopReason === 'aborted'
+    ) {
+      replay.push(message);
+      continue;
+    }
+    const batch = new ToolBatch(message);
+    const calls = new Set<string>();
+    const content = message.content.filter((block) => {
+      if (block.type !== 'toolCall') return true;
+      if (!batch.pending.has(block.id) || calls.has(block.id) || !block.name) return false;
+      calls.add(block.id);
+      return true;
+    });
+    if (content.length === message.content.length) replay.push(message);
+    else {
+      changed = true;
+      if (content.length) replay.push({ ...message, content });
+    }
+    if (!batch.pending.size) continue;
+    const deferred: AgentMessage[] = [];
+    while (index + 1 < messages.length) {
+      const next = messages[index + 1]!;
+      if (next.role === 'toolResult') {
+        if (batch.accept(next)) {
+          if (deferred.length) changed = true;
+          replay.push(next);
+        } else changed = true;
+      } else if (next.role === 'custom' || next.role === 'system') deferred.push(next);
+      else break;
+      index++;
+    }
+    for (const [id, name] of batch.pending) {
+      changed = true;
+      replay.push(missingResult(id, name, message.timestamp));
+    }
+    replay.push(...deferred);
   }
-  return kept.length === messages.length ? messages : kept;
+  return changed ? replay : messages;
 }
 
 export function repairDanglingToolResults(manager: SessionManager): void {

@@ -37,7 +37,7 @@ import { compactionWindow } from './context/compaction';
 import { runtimeContextUpdate, type RuntimeContextSections } from './context/runtime-context';
 import { permissionSnapshot, projectSnapshot, projectToolCatalog } from './context/request-prefix';
 import { budgetResults } from './context/result-budget';
-import { removeOrphanToolResults } from './session/repair';
+import { replayToolHistory } from './session/repair';
 import { modelInputMessages, splitMeta } from './session/message-input';
 import {
   loadPi,
@@ -626,7 +626,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       Boolean(ptc && input.ptc?.scriptCatalog),
     );
     const { messages: prepared, rewrittenAt } = budgetResults(
-      removeOrphanToolResults(modelInputMessages(visibleMessages)),
+      replayToolHistory(modelInputMessages(visibleMessages)),
       session.model?.contextWindow ?? model.contextWindow,
     );
     const context = withCollaborationPrompt(

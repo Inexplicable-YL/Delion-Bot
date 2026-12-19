@@ -5,7 +5,7 @@ import type { SessionManager as Manager } from '@earendil-works/pi-coding-agent'
 import { loadPi } from '../../../../src/core/agent/pi';
 import { preloadPi } from '../../../../src/core/agent/session/store';
 import {
-  removeOrphanToolResults,
+  replayToolHistory,
   repairDanglingToolResults,
 } from '../../../../src/core/agent/session/repair';
 import '../../host-mock';
@@ -134,7 +134,7 @@ describe('repair of interrupted tool calls', () => {
     });
     const messages = [live, result('live'), aborted, result('aborted')] as never[];
 
-    expect(removeOrphanToolResults(messages)).toEqual([live, result('live'), aborted]);
+    expect(replayToolHistory(messages)).toEqual([live, result('live'), aborted]);
   });
 });
 
@@ -153,7 +153,7 @@ it('accepts each parallel result once within its batch and rejects stale or misl
   const b = result('b');
   const later = { ...a, timestamp: 4 };
   const user = { role: 'user' as const, content: 'continue', timestamp: 5 };
-  const replay = removeOrphanToolResults([
+  const replay = replayToolHistory([
     first,
     result('a', 'other'),
     b,
@@ -165,7 +165,19 @@ it('accepts each parallel result once within its batch and rejects stale or misl
     user,
     later,
   ]);
-  expect(replay).toEqual([first, b, a, next, later, user]);
+  expect(replay).toEqual([
+    first,
+    b,
+    a,
+    expect.objectContaining({
+      toolCallId: 'lost',
+      isError: true,
+      details: { outcomeUnknown: true },
+    }),
+    next,
+    later,
+    user,
+  ]);
 });
 
 it('retains the first matching result and does not duplicate a missing call when reopening a parallel batch', () => {
@@ -226,4 +238,50 @@ it('does not attach a stale repair to a new branch summary', () => {
   const count = manager.getBranch().length;
   repairDanglingToolResults(manager);
   expect(manager.getBranch()).toHaveLength(count);
+});
+
+it('settles interrupted history before later instructions on a request copy and preserves recorded result order', () => {
+  const assistant = assistantWith([call('a'), call('b'), call('c')]);
+  const user = { role: 'user' as const, content: 'continue', timestamp: 8 };
+  const notice = {
+    role: 'custom' as const,
+    customType: 'notification',
+    content: 'task finished',
+    display: false,
+    details: undefined,
+    timestamp: 4,
+  };
+  const result = (id: string) => ({
+    role: 'toolResult' as const,
+    toolCallId: id,
+    toolName: 'bash',
+    content: [{ type: 'text' as const, text: id }],
+    timestamp: 5,
+    isError: false,
+  });
+  const history = [assistant, result('b'), notice, result('a'), user, result('c')];
+  const original = structuredClone(history);
+  const replay = replayToolHistory(history);
+  expect(replay).toEqual([
+    assistant,
+    result('b'),
+    result('a'),
+    expect.objectContaining({ toolCallId: 'c', isError: true }),
+    notice,
+    user,
+  ]);
+  expect(replayToolHistory(replay)).toEqual(replay);
+  expect(history).toEqual(original);
+});
+
+it('keeps call ids unique per assistant while allowing reuse in later tool rounds', () => {
+  const first = assistantWith([call('same'), call('same'), call('same', 'other')]);
+  const next = assistantWith([call('same', 'other')]);
+  const replay = replayToolHistory([first, next]);
+  expect(replay).toMatchObject([
+    { content: [call('same')] },
+    { toolCallId: 'same', toolName: 'bash' },
+    { content: [call('same', 'other')] },
+    { toolCallId: 'same', toolName: 'other' },
+  ]);
 });
