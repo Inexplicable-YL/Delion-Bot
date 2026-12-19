@@ -13,9 +13,12 @@ const fragments =
 
 function* identifiers(word: string, offset: number): Generator<Term> {
   if (word.length > 128) {
-    for (let i = 0; i < word.length; i += 64) {
-      const part = word.slice(i, i + 64);
-      yield { key: normalized(part), start: offset + i, end: offset + i + part.length };
+    for (let i = 0; i < word.length;) {
+      let end = Math.min(i + 64, word.length);
+      if (end < word.length && /[\ud800-\udbff]/.test(word[end - 1]!)) end--;
+      const part = word.slice(i, end);
+      yield { key: normalized(part), start: offset + i, end: offset + end };
+      i = end;
     }
     return;
   }

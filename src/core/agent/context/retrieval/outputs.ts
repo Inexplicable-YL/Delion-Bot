@@ -1,7 +1,7 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { resultIssues } from '../result-issues';
-import { rankDocuments, type SearchDocument } from './ranking';
-import { rankedPage } from './passages';
+import type { SearchDocument } from './ranking';
+import { rankedWindow } from './window';
 import { shortLabel } from '../text-navigation';
 
 type Result = Extract<AgentMessage, { role: 'toolResult' }>;
@@ -33,21 +33,22 @@ function* searchable(
 export function rankedOutputs(entries: Iterable<SavedOutput>, options: Options, window: number) {
   const { query, before, limit = 8 } = options;
   if (!query) throw new Error('Provide a query for ranked output search.');
-  const candidates = [...searchable(entries, options)].reverse();
-  const matches = rankDocuments(candidates, query);
-  const page = rankedPage(
-    matches,
+  const page = rankedWindow({
+    source: searchable(entries, options),
+    query,
+    scope: ['outputs', options.tool, !!options.issuesOnly],
     before,
     limit,
-    Math.max(2048, Math.min(12288, Math.floor(window / 2))),
-    (item) => item.id,
-    ({ message, id }) => ({
+    budget: Math.max(2048, Math.min(12288, Math.floor(window / 2))),
+    identity: (item) => item.id,
+    category: (item) => JSON.stringify([item.message.toolName, item.message.isError]),
+    metadata: ({ message, id }) => ({
       ref: id,
       tool: shortLabel(message.toolName, 128),
       timestamp: message.timestamp,
       isError: message.isError,
     }),
-  );
+  });
   return {
     content: [{ type: 'text' as const, text: JSON.stringify(page) }],
     details: {

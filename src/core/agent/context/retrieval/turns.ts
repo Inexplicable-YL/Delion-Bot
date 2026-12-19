@@ -2,8 +2,8 @@ import { highlightTurns } from '../highlights/turns';
 import type { SessionTurn } from '../../session/session-read';
 import { encodedSize, shortLabel } from '../text-navigation';
 import { pageEnd } from '../../session/history-page';
-import { rankDocuments, type SearchDocument } from './ranking';
-import { rankedPage } from './passages';
+import type { SearchDocument } from './ranking';
+import { rankedWindow } from './window';
 
 type Section = 'user' | 'reply';
 type Mode = 'ranked' | 'index' | 'nearby' | 'highlights';
@@ -28,7 +28,8 @@ function* sections(
   turns: readonly SessionTurn[],
   request: TurnNavigation,
 ): Generator<SearchDocument<Field>> {
-  for (const turn of turns) {
+  for (let index = turns.length - 1; index >= 0; index--) {
+    const turn = turns[index]!;
     if (request.status && turn.status !== request.status) continue;
     if (request.section !== 'reply' && turn.user)
       yield { value: { turn, section: 'user' }, text: turn.user, weight: 1.15 };
@@ -40,21 +41,23 @@ function* sections(
 function rankedTurns(turns: readonly SessionTurn[], request: TurnNavigation, budget: number) {
   if (!request.query || request.turnId)
     throw new Error('Use ranked mode with query and without turnId.');
-  const matches = rankDocuments(sections(turns, request), request.query);
-  return rankedPage(
-    matches,
-    request.before,
-    request.turns ?? 8,
+  return rankedWindow({
+    source: sections(turns, request),
+    query: request.query,
+    scope: ['turns', request.section, request.status],
+    before: request.before,
+    limit: request.turns ?? 8,
     budget,
-    (item) => item.turn.turnId + '/' + item.section,
-    ({ turn, section }) => ({
+    identity: (item) => item.turn.turnId + '/' + item.section,
+    category: (item) => item.section + '/' + item.turn.status,
+    metadata: ({ turn, section }) => ({
       turnId: turn.turnId,
       section,
       at: turn.at,
       status: turn.status,
       length: turn[section]?.length,
     }),
-  );
+  });
 }
 
 function turnDescriptor(turn: SessionTurn, section: Section | undefined, labelBytes: number) {

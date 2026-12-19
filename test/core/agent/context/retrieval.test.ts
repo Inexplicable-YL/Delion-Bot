@@ -52,3 +52,33 @@ it('keeps the matching passage and unmodified addresses in an escaped output bud
   expect(focused).toContain('targetMethod');
   expect(Buffer.byteLength(focused)).toBeLessThanOrEqual(768);
 });
+
+it('continues through older bounded windows even after more tool results arrive', () => {
+  const message = (id: string, text: string) => ({
+    id,
+    message: {
+      role: 'toolResult' as const,
+      toolName: 'read',
+      toolCallId: id,
+      timestamp: 0,
+      content: [{ type: 'text' as const, text }],
+      isError: false,
+    },
+  });
+  const source = Array.from({ length: 1030 }, (_, index) =>
+    message(String(index), index === 1029 ? 'older source' : 'repeated source'),
+  );
+  const page = JSON.parse(rankedOutputs(source, { query: 'source' }, 4096).content[0]!.text);
+  expect(page.results).toMatchObject([{ ref: '0', occurrences: 1024 }]);
+  expect(page.olderAvailable).toBe(true);
+  const next = JSON.parse(
+    rankedOutputs(
+      [message('new', 'source'), ...source],
+      { query: 'source', before: page.before },
+      4096,
+    ).content[0]!.text,
+  );
+  expect(next.scanned).toBe(6);
+  expect(next.results.some((row: { ref: string }) => row.ref === '1029')).toBe(true);
+  expect(() => rankedOutputs(source, { query: 'different', before: page.before }, 4096)).toThrow();
+});

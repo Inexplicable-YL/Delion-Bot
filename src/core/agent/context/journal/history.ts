@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
+import { attemptGroups, attemptSummary } from './attempts';
+import { diagnosticHistory, diagnosticRecord } from './diagnostic-history';
 import { readCoverage } from '../reads/coverage';
 import { branchOperations, type Operation } from './operations';
 import { accessAddress, accessSummary, fileAccess, fileOperation, fileStats } from './files';
@@ -14,6 +16,8 @@ export const historyKinds = [
   'changes',
   'paths',
   'coverage',
+  'attempts',
+  'diagnostics',
   'checks',
   'tasks',
   'skills',
@@ -98,6 +102,26 @@ function* rows(branch: readonly SessionEntry[], kind: Kind): Generator<HistoryIt
     }
     return;
   }
+  if (kind === 'attempts') {
+    for (const group of attemptGroups(operations)) {
+      const row = record(group.latest, attemptSummary(group));
+      if (group.latestIssue) row.issue = group.latestIssue.issue;
+      yield row;
+    }
+    return;
+  }
+  if (kind === 'diagnostics') {
+    const { groups, evicted } = diagnosticHistory(operations);
+    for (const group of groups) {
+      const row = record(group.latest.item, {
+        ...diagnosticRecord(group),
+        ...(evicted && { olderGroupsOmitted: true }),
+      });
+      row.key += ':' + group.latest.diagnostic.offset;
+      yield row;
+    }
+    return;
+  }
   if (kind === 'coverage') {
     for (const group of readCoverage(operations)) yield record(group.item, group.data);
     return;
@@ -157,6 +181,10 @@ const guidance: Record<Kind, string> = {
     'Historical calls, newest first. Child refs point to their parent program. Verify current state.',
   changes:
     'Recorded file operations only. Shell and connector side effects may be absent. Check status before retrying.',
+  attempts:
+    'Repeated calls with identical recorded arguments. Issues include earlier attempts. Effects may differ. Compare saved outputs before retrying.',
+  diagnostics:
+    'Heuristic groups of command, task and program diagnostics. Inspect ref at offset. Later runs may supersede these observations.',
   coverage:
     'Observed raw read ranges by path, end exclusive. Lines start at 1, bytes at 0. Split at recorded file writes. Gaps precede the last observed range. Verify live contents.',
   paths:

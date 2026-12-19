@@ -296,6 +296,8 @@
             "changes",
             "paths",
             "coverage",
+            "attempts",
+            "diagnostics",
             "checks",
             "tasks",
             "skills",
