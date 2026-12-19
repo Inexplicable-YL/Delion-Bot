@@ -50,6 +50,10 @@ it('declares connector tools directly until they exceed the budget or the switch
     Array.from({ length: 9 }, (_, index) => connector('notes', `note_${index}`, text));
   const ascii = long('a'.repeat(3_100));
   expect(discloseConnectorTools(createToolDisclosure(), ascii, true)).toBe(ascii);
+  const dense = long('a1.'.repeat(1800));
+  const disclosureForCode = createToolDisclosure();
+  discloseConnectorTools(disclosureForCode, dense, true);
+  expect(disclosureForCode.deferred).toBe(dense);
   const chinese = long('笔'.repeat(3_100));
   expect(
     discloseConnectorTools(createToolDisclosure(), chinese, true).map(({ name }) => name),

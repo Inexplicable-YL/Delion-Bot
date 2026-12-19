@@ -87,7 +87,7 @@ it('limits switch decisions to the active history segment and excludes user text
   ).not.toBe(source);
 });
 
-it('keeps diagnostic output ahead of ordinary results and skips signed history when switching back', () => {
+it('keeps diagnostic output ahead of ordinary results and preserves signed calls while shrinking unrelated results', () => {
   const [call, failure] = exchange(0, old, true);
   const source = [call, failure, ...Array.from({ length: 6 }, (_, i) => exchange(i + 1)).flat()];
   const output = projectPreviousModel(source, target, 4096, estimate);
@@ -96,7 +96,9 @@ it('keeps diagnostic output ahead of ordinary results and skips signed history w
   const signed = exchange(8, target);
   signed[0].content.unshift({ type: 'thinking', thinking: '', thinkingSignature: 'signed' });
   const returning = [...signed, ...source, ...exchange(9, target)];
-  expect(projectPreviousModel(returning, target, 4096, estimate)).toBe(returning);
+  const projected = projectPreviousModel(returning, target, 4096, estimate);
+  expect(projected[0]).toBe(signed[0]);
+  expect(projected[5]).not.toBe(returning[5]);
 });
 
 function screenshot(width: number, height: number) {

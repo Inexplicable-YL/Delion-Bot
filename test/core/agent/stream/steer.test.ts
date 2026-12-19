@@ -305,9 +305,11 @@ it('pausing a goal after a steering message still delivers the queued message', 
   await runSessionCommand(id, 'goal', 'pause');
   await running;
 
-  await vi.waitFor(() => expect(userTurns(id).map(({ content }) => content)).toContain('也处理 B'));
-  expect(openSession(id).goal?.status).toBe('paused');
-  expect(pendingCount(id)).toBe(0);
+  await vi.waitFor(() => {
+    expect(userTurns(id).map(({ content }) => content)).toContain('也处理 B');
+    expect(openSession(id).goal?.status).toBe('paused');
+    expect(pendingCount(id)).toBe(0);
+  });
 }, 30_000);
 
 it('运行中发送的消息插进本轮：当前回复结束后送达模型，沿用本轮 turnId，附件到轮末才释放', async () => {

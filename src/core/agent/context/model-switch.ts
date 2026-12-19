@@ -22,6 +22,32 @@ export function sameModel(message: Assistant, model: ModelIdentity) {
   );
 }
 
+export function replayForModel(messages: AgentMessage[], model: ModelIdentity) {
+  let projected: AgentMessage[] | undefined;
+  for (const [index, message] of messages.entries()) {
+    if (message.role !== 'assistant' || sameModel(message, model)) continue;
+    if (
+      !message.content.some(
+        (block) =>
+          block.type === 'thinking' || (block.type === 'toolCall' && block.thoughtSignature),
+      )
+    )
+      continue;
+    const content: Assistant['content'] = [];
+    for (const block of message.content) {
+      if (block.type === 'thinking') continue;
+      if (block.type === 'toolCall' && block.thoughtSignature) {
+        const call = { ...block };
+        delete call.thoughtSignature;
+        content.push(call);
+      } else content.push(block);
+    }
+    projected ??= messages.slice();
+    projected[index] = { ...message, content };
+  }
+  return projected ?? messages;
+}
+
 type HistoricalMedia = Extract<AgentMessage, { role: 'user' | 'toolResult' }>;
 type MediaCandidate = { index: number; message: HistoricalMedia; round: number; tokens: number };
 
@@ -80,14 +106,6 @@ export function projectPreviousModel(
     const message = messages[index]!;
     if (message.role === 'assistant') {
       if (message.stopReason === 'error' || message.stopReason === 'aborted') continue;
-      if (
-        message.content.some(
-          (block) =>
-            (block.type === 'thinking' && block.thinkingSignature) ||
-            (block.type === 'toolCall' && block.thoughtSignature),
-        )
-      )
-        return messages;
       if (message.content.some((block) => block.type === 'toolCall')) round++;
       tokens += estimate(message);
       continue;
