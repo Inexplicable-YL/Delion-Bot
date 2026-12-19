@@ -1,3 +1,5 @@
+import { activityCheckpoint } from '../../../../src/core/agent/context/checkpoint';
+import { recallOutput } from '../../../../src/core/agent/context/result-history';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { SessionManager as Manager } from '@earendil-works/pi-coding-agent';
 import { loadPi } from '../../../../src/core/agent/pi';
@@ -164,4 +166,64 @@ it('accepts each parallel result once within its batch and rejects stale or misl
     later,
   ]);
   expect(replay).toEqual([first, b, a, next, later, user]);
+});
+
+it('retains the first matching result and does not duplicate a missing call when reopening a parallel batch', () => {
+  const manager = SessionManager.inMemory();
+  manager.appendMessage(
+    assistantWith([call('done', 'command'), call('lost', 'command'), call('lost', 'command')]),
+  );
+  const recorded = {
+    role: 'toolResult' as const,
+    toolCallId: 'done',
+    toolName: 'command',
+    timestamp: 3,
+    isError: false,
+    content: [{ type: 'text' as const, text: 'done' }],
+  };
+  manager.appendMessage(recorded);
+  manager.appendMessage({ ...recorded, toolName: 'other' });
+  repairDanglingToolResults(manager);
+  repairDanglingToolResults(manager);
+  const results = manager
+    .getBranch()
+    .flatMap((item) =>
+      item.type === 'message' && item.message.role === 'toolResult' ? [item.message] : [],
+    );
+  expect(results).toHaveLength(3);
+  expect(results.at(-1)).toMatchObject({
+    toolCallId: 'lost',
+    isError: true,
+    details: { outcomeUnknown: true },
+  });
+  expect(recallOutput(manager.getBranch(), {}).items).toHaveLength(1);
+});
+
+it('retains uncertainty for interrupted writes instead of inferring a file change or confirmed failure', () => {
+  const manager = SessionManager.inMemory();
+  manager.appendMessage(
+    assistantWith([
+      {
+        ...call('write-file', 'write'),
+        arguments: { command: 'ls', path: 'report.txt' },
+      } as ReturnType<typeof call>,
+    ]),
+  );
+  repairDanglingToolResults(manager);
+  const history = manager.buildSessionContext().messages;
+  const checkpoint = activityCheckpoint(history);
+  expect(checkpoint.changes.size).toBe(0);
+  expect(checkpoint.text).toContain('report.txt');
+  expect(checkpoint.text).toContain('outcome unknown');
+});
+
+it('does not attach a stale repair to a new branch summary', () => {
+  const manager = SessionManager.inMemory();
+  manager.appendMessage({ role: 'user', content: 'begin', timestamp: 1 });
+  manager.appendMessage(assistantWith([call('before')]));
+  const previous = manager.getLeafId()!;
+  manager.branchWithSummary(previous, 'switched');
+  const count = manager.getBranch().length;
+  repairDanglingToolResults(manager);
+  expect(manager.getBranch()).toHaveLength(count);
 });

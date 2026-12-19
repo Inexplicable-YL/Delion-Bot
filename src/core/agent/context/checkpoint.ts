@@ -1,3 +1,4 @@
+import { isMissingToolResult } from '../session/repair';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
 import { programFacts, toolFacts, type ExecutionFacts } from '../tools/execution-facts';
@@ -79,18 +80,28 @@ export function activityCheckpoint(messages: readonly AgentMessage[]) {
         for (const image of splitMeta(text).meta.images ?? [])
           record('image ' + JSON.stringify(excerpt(image.name, 256)));
     }
+    if (message.role === 'compactionSummary' || message.role === 'branchSummary') pending.clear();
     if (message.role === 'assistant') {
       pending.clear();
+      if (message.stopReason === 'aborted' || message.stopReason === 'error') continue;
       for (const call of message.content) {
-        if (call.type !== 'toolCall' || !fileTools.has(call.name)) continue;
+        if (call.type !== 'toolCall' || !fileTools.has(call.name) || pending.has(call.id)) continue;
         const { path } = call.arguments;
         if (typeof path === 'string') pending.set(call.id, { name: call.name, path });
       }
     }
     if (message.role === 'toolResult') {
       const direct = pending.get(message.toolCallId);
+      if (direct && direct.name !== message.toolName) continue;
       pending.delete(message.toolCallId);
-      if (direct && direct.name === message.toolName) {
+      if (isMissingToolResult(message)) {
+        const target = direct ? ' ' + JSON.stringify(excerpt(direct.path, 256)) : '';
+        record(
+          'outcome unknown; verify before retrying: ' + excerpt(message.toolName, 100) + target,
+        );
+        continue;
+      }
+      if (direct) {
         if (message.isError)
           record('failed ' + direct.name + ' ' + JSON.stringify(excerpt(direct.path, 256)));
         else file(direct.name, direct.path);

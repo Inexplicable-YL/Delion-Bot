@@ -1,3 +1,4 @@
+import { isMissingToolResult } from '../session/repair';
 import { programFiles, programCalls } from './program-history';
 import { findResultText, resultTextPage } from './result-text';
 import { createHash } from 'node:crypto';
@@ -129,7 +130,7 @@ export function recallOutput(
     const entry = branch[i]!;
     if (entry.type !== 'message' || entry.message.role !== 'toolResult') continue;
     const message = entry.message;
-    if (!hasResultHistory(message.toolName)) continue;
+    if (!hasResultHistory(message.toolName) || isMissingToolResult(message)) continue;
     const id = resultRef(message);
     if (lookingForCursor) {
       if (id === before) lookingForCursor = false;

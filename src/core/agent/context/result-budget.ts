@@ -1,3 +1,4 @@
+import { isMissingToolResult } from '../session/repair';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { hasResultHistory, recoveryHint } from './result-history';
 
@@ -102,7 +103,12 @@ export function budgetResults(messages: AgentMessage[], window: number) {
       message.stopReason !== 'error'
     )
       lastAssistant = index;
-    if (message.role !== 'toolResult' || !trimmable(message.toolName)) continue;
+    if (
+      message.role !== 'toolResult' ||
+      !trimmable(message.toolName) ||
+      isMissingToolResult(message)
+    )
+      continue;
     const size = resultSize(message);
     if (!size) continue;
     if (used + size > budget) {
@@ -152,7 +158,11 @@ export function prepareSummaryResults(messages: AgentMessage[], window: number) 
   const prepared = messages.slice();
   const parts: SummaryPart[] = [];
   for (const [index, message] of messages.entries()) {
-    if (message.role === 'toolResult' && trimmable(message.toolName)) {
+    if (
+      message.role === 'toolResult' &&
+      trimmable(message.toolName) &&
+      !isMissingToolResult(message)
+    ) {
       const size = resultSize(message);
       if (size)
         parts.push({
