@@ -54,6 +54,11 @@ function preview(parts: readonly string[], budget: number, marker: string, split
   return split ? { first, last } : { first: first + last, last: '' };
 }
 
+export function textExcerpt(text: string, budget: number) {
+  if (Buffer.byteLength(text) <= budget) return text;
+  return preview([text], budget, '\n[... excerpted ...]\n', false).first;
+}
+
 function shortenedResult(message: Result, budget: number) {
   const parts = message.content.flatMap((block) => (block.type === 'text' ? [block.text] : []));
   const marker = '\n[Older output shortened. ' + recoveryHint(message) + ']\n';
