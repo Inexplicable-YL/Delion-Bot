@@ -284,6 +284,11 @@
           "enum": ["overview", "stages", "tools", "declarations", "messages", "turns", "media"],
           "description": "Inspect projected token costs. Page with offset and limit. No other options except tool on messages, tools, declarations or media."
         },
+        "compareTo": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Compare ref against this earlier ref. Use view lines (default), diagnostics, patterns or keys for JSON. Optional query, limit and offset."
+        },
         "history": {
           "type": "string",
           "enum": [

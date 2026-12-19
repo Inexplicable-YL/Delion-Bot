@@ -35,7 +35,7 @@ function* children(value: unknown) {
   } else throw new Error('The selected value has no keys. Use value instead.');
 }
 
-function parseDocument(text: string) {
+export function parseDocument(text: string) {
   try {
     const root: unknown = JSON.parse(text, (_key: string, value: unknown) => {
       if (

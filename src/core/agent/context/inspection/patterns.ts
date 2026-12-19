@@ -11,7 +11,7 @@ interface Pattern {
   sample: string;
 }
 
-function logPattern(body: string) {
+export function logPattern(body: string) {
   return body
     .replace(
       /^\s*\[?(?:\d{4}[-/]\d\d[-/]\d\d[T ])?\d\d:\d\d:\d\d(?:[.,]\d+)?(?:Z|[+-]\d\d:?\d\d)?\]?\s*/,

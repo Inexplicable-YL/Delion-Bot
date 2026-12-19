@@ -1,3 +1,4 @@
+import { comparisonPage } from './comparison/page';
 import { contextViews, type ContextView } from './report/page';
 import type { RequestView } from './request-prefix';
 import { rankedOutputs } from './retrieval/outputs';
@@ -81,7 +82,7 @@ export function recoveryHint(message: Result) {
   return 'Read the source again if needed.';
 }
 
-type RecallRequest = { ranked?: boolean; context?: ContextView } & Inspection &
+type RecallRequest = { compareTo?: string; ranked?: boolean; context?: ContextView } & Inspection &
   HistoryRequest & {
     input?: boolean;
     issuesOnly?: boolean;
@@ -315,6 +316,12 @@ export function recallOutputTool(view?: RequestView): ToolDefinition {
           description:
             'Inspect projected token costs. Page with offset and limit. No other options except tool on messages, tools, declarations or media.',
         },
+        compareTo: {
+          type: 'string',
+          minLength: 1,
+          description:
+            'Compare ref against this earlier ref. Use view lines (default), diagnostics, patterns or keys for JSON. Optional query, limit and offset.',
+        },
         history: {
           type: 'string',
           enum: historyKinds,
@@ -357,6 +364,35 @@ export function recallOutputTool(view?: RequestView): ToolDefinition {
         return view.inspect({ ...request, context: request.context });
       }
       const branch = context.sessionManager.getBranch();
+      if (request.compareTo) {
+        if (
+          !request.ref ||
+          Object.keys(request).some(
+            (key) =>
+              !['ref', 'compareTo', 'view', 'pointer', 'query', 'limit', 'offset'].includes(key),
+          )
+        )
+          throw new Error(
+            'Compare two saved output refs with optional view, pointer, query, limit or offset.',
+          );
+        const source = (ref: string) => {
+          const saved = index.entries(branch, ref).next().value;
+          if (!saved) throw new Error('Unknown output reference.');
+          const { message, id } = saved;
+          return {
+            ...metadata(message, id),
+            text: message.content
+              .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+              .join('\n'),
+          };
+        };
+        return comparisonPage(
+          source(request.compareTo),
+          source(request.ref),
+          request,
+          context.model?.contextWindow ?? 65536,
+        );
+      }
       if (request.ranked) {
         if (
           request.ref ||

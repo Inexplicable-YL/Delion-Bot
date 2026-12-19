@@ -1,6 +1,7 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { createHash } from 'node:crypto';
-import { resultRef } from './result-history';
+import { sparsePreview } from './comparison/ranges';
+import { resultRef } from './result-ref';
 import { resultIssues } from './result-issues';
 import { ToolBatch } from '../session/repair';
 import { segmentStart } from './request-prefix';
@@ -126,6 +127,19 @@ export function reduceRepeatedOutput(messages: AgentMessage[]) {
       (message.toolName === 'command' || message.toolName === 'task_output')
     ) {
       content = changedPassage(previous, current);
+      if (!content) {
+        const label =
+          '[Changed line ranges only. UTF-16 offsets exclude the end. For details use recall_output ref=' +
+          current.ref +
+          ' compareTo=' +
+          previous.ref +
+          '.]\n';
+        const limit =
+          Math.min(8192, Math.floor(Buffer.byteLength(current.text) / 2)) -
+          Buffer.byteLength(label);
+        const changes = sparsePreview(previous.text, current.text, limit);
+        if (changes) content = label + changes;
+      }
     }
     if (!content) {
       seen.set(key, current);

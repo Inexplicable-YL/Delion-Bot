@@ -1,3 +1,4 @@
+import { parseDocument } from '../inspection/json';
 import { shortLabel, encodedSize } from '../text-navigation';
 
 const priorityKeys = new Set([
@@ -138,14 +139,7 @@ export function structuredPreview(text: string, budget: number) {
   if (!input.startsWith('{') && !input.startsWith('[')) return;
   let data: unknown;
   try {
-    data = JSON.parse(input, (_key: string, value: unknown) => {
-      if (
-        typeof value === 'number' &&
-        (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))
-      )
-        throw new RangeError();
-      return value;
-    });
+    data = parseDocument(input);
   } catch {
     return;
   }
