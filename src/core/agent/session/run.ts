@@ -100,8 +100,7 @@ import {
 import { reviewToolBlock } from '../prompt/review-guard';
 import { trackGoalTask } from '../goal/goal-tasks';
 import { GOAL_ROUND, goalTools, restoredGoal, saveGoal } from '../goal/goal';
-import { goalPrompt } from '../goal/goal-prompt';
-import { goalHandoff, goalRoundPrompt } from '../goal/goal-continuation';
+import { goalHandoff, goalRecovery, goalRequestContext } from '../goal/goal-continuation';
 import { onSessionEvent, touch, runEvent } from './events';
 
 const openingSessions = new Map<string, { opening: Promise<Live>; cancel: AbortController }>();
@@ -226,11 +225,11 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
     selection,
     ...options,
     questionPrompt: delegates ? () => questionPolicyPrompt(questionPolicy()) : undefined,
-    goalPrompt: () => {
+    goalPrompt: (messages) => {
       const current = live.get(id);
       const goal = current?.goal;
       if (current?.run) current.run.goalAtRequest = goal;
-      return goal?.status === 'active' ? goalPrompt(goal) : undefined;
+      return goal?.status === 'active' ? goalRequestContext(messages, goal) : undefined;
     },
     customTools: [...options.customTools, ...extraTools(permissions?.mode ?? plan.mode)],
     ...(permissions && {
@@ -505,7 +504,12 @@ export async function resumeGoal(id: string, entry: Live): Promise<WorkspaceChat
   const action = last?.content.at(-1);
   if (action?.type === 'toolCall' && action.name === 'ask_user') return snapshot(id);
   const turnId = unfinishedTurn(entry) ?? randomUUID();
-  const prompt = goalRoundPrompt(entry.goal!);
+  const prompt = goalRecovery(
+    entry.session.sessionManager.getBranch(),
+    entry.goal!,
+    entry.goalTasks,
+    entry.session.model?.contextWindow ?? 0,
+  );
   await runTurn(id, entry, turnId, [], () =>
     entry.session.sendCustomMessage(goalRoundMessage(turnId, prompt), { triggerTurn: true }),
   );

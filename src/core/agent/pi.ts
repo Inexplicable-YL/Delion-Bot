@@ -73,7 +73,9 @@ export interface OpenSessionInput {
   compactionSelection?: () => SessionModel | undefined;
   questionPrompt?: () => string | undefined;
   personalContext?: () => string | undefined;
-  goalPrompt?: () => string | undefined;
+  goalPrompt?: (
+    messages: readonly AgentMessage[],
+  ) => { prompt: string; round?: string } | undefined;
   cwd: string;
   file?: string;
   inMemory?: SessionManager;
@@ -652,13 +654,13 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       recovered = { id: compaction.id, budget, sections };
     }
     const nested = permissions ? null : projectInstructionText(projectInstructions?.() ?? []);
-    const goal = input.goalPrompt?.();
+    const goal = input.goalPrompt?.(context);
     const policy = input.questionPrompt?.();
     const background = input.personalContext?.();
     const baseSections: RuntimeContextSections = {
       ...(policy && { question_policy: policy }),
       ...(background && { user_background: background }),
-      ...(goal && { goal }),
+      ...(goal && { goal: goal.prompt }),
       ...(compaction && recovered?.id === compaction.id && recovered.sections),
       ...(!permissions && projectInstructions && { scoped_directory_instructions: nested || null }),
     };
@@ -670,11 +672,16 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       rewrittenAt,
     );
     signal?.throwIfAborted();
-    const update = runtimeContextUpdate(context, baseSections, {
-      tokens: usage.tokens,
-      window: currentModel.contextWindow,
-      inputLimit,
-    });
+    const update = runtimeContextUpdate(
+      context,
+      baseSections,
+      {
+        tokens: usage.tokens,
+        window: currentModel.contextWindow,
+        inputLimit,
+      },
+      goal?.round,
+    );
     const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
     signal?.throwIfAborted();
     const fitted = fitHistoryWindow(

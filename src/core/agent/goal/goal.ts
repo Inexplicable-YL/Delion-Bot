@@ -12,7 +12,7 @@ import type { StoredTask } from '../tasks/tasks';
 import { live, type Live } from '../session/live';
 import { sessionPreferences } from '../session/store';
 
-export const GOAL_ROUND = 'delion-goal-round';
+export { GOAL_ROUND } from './goal-continuation';
 
 export function restoredGoal(manager: Pick<SessionManager, 'getBranch'>): SessionGoal | undefined {
   const last = manager

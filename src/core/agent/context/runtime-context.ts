@@ -66,6 +66,7 @@ export function runtimeContextUpdate(
   messages: readonly AgentMessage[],
   current: RuntimeContextSections,
   usage: { tokens: number; window: number; inputLimit: number },
+  goalRound?: string,
 ) {
   const start = segmentStart(messages);
   let latest: RuntimeContextDetails | undefined;
@@ -80,9 +81,10 @@ export function runtimeContextUpdate(
     }
   }
   const previous = complete ? latest : undefined;
-  const sections = previous
+  const sections: RuntimeContextSections = previous
     ? changedContextSections(previous.sections, current)
     : { ...current, docs: null };
+  if (sections.goal && goalRound) sections.goal_round = goalRound;
   const changed = Object.keys(sections).length > 0;
   const { window, inputLimit } = usage;
   const sameWindow =

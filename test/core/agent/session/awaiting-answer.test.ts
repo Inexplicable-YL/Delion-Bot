@@ -80,6 +80,58 @@ function enqueueQuestion() {
   });
 }
 
+it('preserves goal request prefixes through automatic continuation and session reopening', async () => {
+  const id = (await newSession(null)).sessionId!;
+  state
+    .db!.prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('session-preferences', ?)")
+    .run(JSON.stringify({ goalRounds: 2, generateTitle: false }));
+  const start = server.requests.length;
+  const objective = 'verify-unique-goal-2718';
+  server.enqueue(reply('step-1'));
+  server.enqueue(reply('step-2'));
+  const stopped = await runSessionCommand(id, 'goal', objective);
+  invalidateSessions();
+  server.enqueue(reply('step-3'));
+  server.enqueue(reply('step-4'));
+  const resumed = await runSessionCommand(id, 'goal', 'resume');
+  expect(stopped.goal).toMatchObject({ status: 'blocked', rounds: 2, maxRounds: 2 });
+  expect(resumed.goal).toMatchObject({ status: 'blocked', rounds: 4, maxRounds: 4 });
+  const requests = server.requests
+    .slice(start)
+    .map(
+      ({ body }) =>
+        (body as { messages: { role: string; content: string | { text: string }[] }[] }).messages,
+    );
+  expect(requests).toHaveLength(4);
+  for (const [index, messages] of requests.entries()) {
+    const previous = requests[index - 1] ?? [];
+    expect(messages.slice(0, previous.length)).toEqual(previous);
+    const added = messages
+      .slice(previous.length)
+      .flatMap(({ content }) =>
+        typeof content === 'string' ? [content] : content.map(({ text }) => text),
+      )
+      .join('\n');
+    const records = added
+      .split('\n')
+      .filter((line) => line.startsWith('{'))
+      .map((line) => JSON.parse(line));
+    expect(records.filter((record) => record.goalRound)).toEqual([
+      { goalRound: index + 1, maxRounds: index < 2 ? 2 : 4 },
+    ]);
+    if (index) {
+      expect(added).not.toContain(objective);
+      expect(records).toContainEqual(
+        expect.objectContaining({
+          sourceRound: index,
+          resumed: index === 2,
+          operations: { ok: 0, error: 0, unfinished: 0 },
+        }),
+      );
+    }
+  }
+});
+
 it('询问时等待回答，重新打开后继续同一轮，最终回答后才开始新轮次', async () => {
   const id = (await newSession(null)).sessionId!;
   enqueueQuestion();

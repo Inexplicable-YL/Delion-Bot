@@ -259,11 +259,11 @@ export function goalRoundActivity(
   branch: readonly SessionEntry[],
   goal: SessionGoal,
   round: number,
+  end = branch.length,
 ) {
   let start = -1;
-  let end = branch.length;
   let previousRound: number | undefined;
-  for (let index = branch.length - 1; index >= 0; index--) {
+  for (let index = end - 1; index >= 0; index--) {
     const entry = branch[index]!;
     if (entry.type !== 'custom' || entry.customType !== GOAL) continue;
     const saved = sessionGoalSchema.safeParse(entry.data).data;
