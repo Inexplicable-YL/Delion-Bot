@@ -145,6 +145,20 @@ export function programTruncation(name: string, data: unknown, details: object) 
   )
     return { truncated: true, hasMore: true, next: { artifactOffset: data.nextArtifactOffset } };
   if (name === 'task_output' && 'hasMore' in data && typeof data.hasMore === 'boolean') {
+    if ('matched' in data || 'tail' in data) {
+      const offset =
+        'nextMatchOffset' in data
+          ? data.nextMatchOffset
+          : 'previousOffset' in data
+            ? data.previousOffset
+            : undefined;
+      return {
+        truncated: truncated || data.hasMore || typeof offset === 'number',
+        hasMore: typeof offset === 'number',
+        ...(typeof offset === 'number' && { next: { offset } }),
+        ...saved,
+      };
+    }
     const hasMore = data.hasMore && 'nextOffset' in data && typeof data.nextOffset === 'number';
     return {
       truncated: truncated || data.hasMore,

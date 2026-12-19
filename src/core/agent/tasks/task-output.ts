@@ -4,6 +4,7 @@ import { pendingTaskRead, recordTaskRead } from './program-reads';
 import type { SubagentProgressView } from './subagent-progress';
 import type { TaskStatus } from '../../protocol/agent';
 import { replyPage, readLog, taskPageBytes } from './task-log';
+import { inspectTaskPage, type TaskInspection } from './task-inspection';
 
 type OutputPage = ReturnType<typeof readLog>;
 
@@ -25,15 +26,20 @@ interface TaskOutput {
   output?: OutputPage;
   log?: string;
   outputTruncated?: boolean;
-  reply?: string | null;
-  offset?: number;
-  limit?: number;
-  pageBudget?: { bytes: number; json: boolean };
+  inspection?: TaskInspection;
 }
 
-export function readTaskOutput(
-  task: Omit<TaskOutput, 'output' | 'offset' | 'limit'> & { cursor?: number },
-  params: { offset?: number; limit?: number; format?: 'json' | 'text'; window?: number },
+export async function readTaskOutput(
+  task: Omit<TaskOutput, 'output' | 'inspection'> & { cursor?: number; reply?: string | null },
+  params: {
+    offset?: number;
+    limit?: number;
+    format?: 'json' | 'text';
+    window?: number;
+    query?: string;
+    tail?: boolean;
+    signal?: AbortSignal;
+  },
   apply: Parameters<typeof recordTaskRead>[2],
 ) {
   const pending = pendingTaskRead(task.taskId);
@@ -41,24 +47,39 @@ export function readTaskOutput(
   const log = task.kind === 'bash' ? task.log : undefined;
   const window = Math.max(2048, Math.min(taskPageBytes + 1024, params.window ?? Infinity));
   const pageBudget = { bytes: window - 1024, json: params.format === 'json' };
-  const output =
-    log && existsSync(log)
-      ? readLog(
-          log,
-          params.offset ?? pending?.cursor ?? task.cursor,
-          params.limit,
-          running && !task.outputTruncated,
-          pageBudget,
-        )
+  const growing = running && !task.outputTruncated;
+  const availableLog = log && existsSync(log) ? log : undefined;
+  const reply = task.kind === 'subagent' ? task.reply : undefined;
+  if (params.query !== undefined || params.tail) {
+    const source = availableLog ?? (reply != null ? Buffer.from(reply) : undefined);
+    const inspected =
+      source !== undefined ? await inspectTaskPage(source, params, growing, pageBudget) : undefined;
+    return taskOutputResult(
+      {
+        ...task,
+        output: inspected?.page,
+        inspection: inspected?.inspection,
+        collected: pending?.collected || task.collected,
+      },
+      params.format,
+    );
+  }
+  const output = availableLog
+    ? readLog(
+        availableLog,
+        params.offset ?? pending?.cursor ?? task.cursor,
+        params.limit,
+        growing,
+        pageBudget,
+      )
+    : reply != null
+      ? replyPage(reply, params.offset, params.limit, pageBudget)
       : undefined;
   const collect = !running && (!log || Boolean(output));
   const result = taskOutputResult(
     {
       ...task,
       output,
-      offset: params.offset,
-      limit: params.limit,
-      pageBudget,
       collected: collect || pending?.collected || task.collected,
     },
     params.format,
@@ -66,7 +87,7 @@ export function readTaskOutput(
   recordTaskRead(
     task.taskId,
     {
-      ...(output && params.offset === undefined && { cursor: output.end }),
+      ...(availableLog && output && params.offset === undefined && { cursor: output.end }),
       ...(collect && { collected: true }),
     },
     apply,
@@ -75,15 +96,20 @@ export function readTaskOutput(
 }
 
 export function taskOutputResult(task: TaskOutput, format: 'json' | 'text' = 'text') {
-  const { output, log, reply } = task;
-  const report =
-    task.kind === 'subagent' && reply != null
-      ? replyPage(reply, task.offset, task.limit, task.pageBudget)
-      : undefined;
-  const page = output ?? report;
-  const hasMore = Boolean(page && page.end < page.size);
-  const outputUnavailable = task.kind === 'bash' && Boolean(log) && !output;
-  const truncated = Boolean(task.outputTruncated || hasMore || outputUnavailable);
+  const { output: page, log, inspection } = task;
+  const hasMore = Boolean(page && (inspection?.tail ? page.start > 0 : page.end < page.size));
+  const outputUnavailable = task.kind === 'bash' && Boolean(log) && !page;
+  const truncated = Boolean(
+    task.outputTruncated ||
+    hasMore ||
+    outputUnavailable ||
+    inspection?.nextMatchOffset !== undefined,
+  );
+  const cursors = {
+    ...inspection,
+    ...(page && inspection?.tail && hasMore && { previousOffset: page.start }),
+    ...(page && !inspection?.tail && inspection?.matched !== false && { nextOffset: page.end }),
+  };
   const details = {
     task: taskResultFacts(task),
     ...(truncated && { truncated }),
@@ -109,9 +135,9 @@ export function taskOutputResult(task: TaskOutput, format: 'json' | 'text' = 'te
       ...(outputUnavailable && { outputUnavailable: true }),
       output_truncated: task.outputTruncated ?? false,
       truncated,
-      ...(page && { offset: page.start, nextOffset: page.end, size: page.size, hasMore }),
-      ...(output && { full_output_path: log!, output: output.text }),
-      ...(report && { reply: report.text }),
+      ...(page && { offset: page.start, size: page.size, hasMore, ...cursors }),
+      ...(page && task.kind === 'bash' && { full_output_path: log!, output: page.text }),
+      ...(page && task.kind === 'subagent' && { reply: page.text }),
     };
     return {
       content: [{ type: 'text' as const, text: JSON.stringify(result) }],
@@ -136,22 +162,23 @@ export function taskOutputResult(task: TaskOutput, format: 'json' | 'text' = 'te
   }
   if (outputUnavailable)
     lines.push('The command log is unavailable. The reported task status is still valid.');
-  if (output) {
-    lines.push(
-      'full_output_path: ' + log,
-      `Output (bytes ${output.start}\u2013${output.end} of ${output.size}):`,
-      output.text || '(no output)',
-    );
-    if (task.outputTruncated)
-      lines.push(`Output log was truncated. Retained ${output.size} bytes.`);
-    lines.push('nextOffset: ' + output.end);
-  } else if (report) {
-    lines.push('Final reply:\n' + report.text);
-    if (hasMore || report.start > 0)
-      lines.push(
-        `Reply bytes ${report.start}-${report.end} of ${report.size}`,
-        `nextOffset: ${report.end}`,
-      );
+  if (page) {
+    if (task.kind === 'bash') lines.push('full_output_path: ' + log);
+    if (inspection?.matched !== false) {
+      if (task.kind === 'bash')
+        lines.push(
+          `Output (bytes ${page.start}\u2013${page.end} of ${page.size}):`,
+          page.text || '(no output)',
+        );
+      else {
+        lines.push('Final reply:\n' + page.text);
+        if (hasMore || page.start > 0 || inspection)
+          lines.push(`Reply bytes ${page.start}-${page.end} of ${page.size}`);
+      }
+    }
+    if (task.outputTruncated) lines.push(`Output log was truncated. Retained ${page.size} bytes.`);
+    if (task.kind === 'bash' || hasMore || page.start > 0 || inspection)
+      for (const [key, value] of Object.entries(cursors)) lines.push(key + ': ' + value);
   }
   return { content: [{ type: 'text' as const, text: lines.join('\n') }], details };
 }
