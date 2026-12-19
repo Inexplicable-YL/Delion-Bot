@@ -1,7 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { modelInputMessages } from '../session/message-input';
-import { replayToolHistory } from '../session/repair';
-import { budgetResults } from './result-budget';
+import { prepareRequestHistory } from './request-history';
 import { piLoaded, requirePiSync } from '../session/store';
 import type { AgentSession, SessionEntry } from '@earendil-works/pi-coding-agent';
 import { imageTokens } from './image-tokens';
@@ -175,10 +173,7 @@ export function projectedUsage(
 ): Usage | undefined {
   if (!usage || !session.model || !piLoaded()) return usage;
   const { estimateTokens, getCurrentSystemMessage } = requirePiSync();
-  const { messages, rewrittenAt } = budgetResults(
-    replayToolHistory(modelInputMessages(session.messages)),
-    usage.contextWindow,
-  );
+  const { messages, rewrittenAt } = prepareRequestHistory(session.messages, usage.contextWindow);
   const { tokens, reported } = measureRequest(
     messages,
     session.model,
