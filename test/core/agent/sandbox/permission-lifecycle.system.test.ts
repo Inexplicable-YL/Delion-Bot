@@ -319,6 +319,11 @@ it('保存的脚本经审批后跨会话复用，使用调用时的工具和权�
   const saved = await requestTool(id, 'run_code', { code });
   const path = join(root, 'storage', 'ptc', 'list.js').replaceAll('\\', '/');
   expect(saved.output).toEqual(JSON.stringify({ path, scope: 'user' }));
+  const afterSave = server.requests.at(-1)!.body as {
+    messages: { role: string; content: unknown }[];
+  };
+  const catalogMessages = afterSave.messages.filter((message) => message.role === 'user');
+  expect(JSON.stringify(catalogMessages)).toContain(path);
   expect(readFileSync(path, 'utf8')).toBe(content);
   writeFileSync(join(root, 'storage', 'ptc', 'suffix.js'), 'export const suffix=".txt"');
   approveFileChange.mockResolvedValueOnce({ approved: true });

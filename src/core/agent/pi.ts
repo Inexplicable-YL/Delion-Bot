@@ -37,7 +37,12 @@ import { planCompaction } from './context/compaction-plan';
 import { estimateRequestUsage, messageTokens } from './context/context-usage';
 import { compactionWindow } from './context/compaction';
 import { runtimeContextUpdate, type RuntimeContextSections } from './context/runtime-context';
-import { permissionSnapshot, projectSnapshot, projectToolCatalog } from './context/request-prefix';
+import {
+  permissionSnapshot,
+  projectSnapshot,
+  projectToolCatalog,
+  scriptCatalogUpdate,
+} from './context/request-prefix';
 import { prepareRequestHistory } from './context/request-history';
 import { splitMeta } from './session/message-input';
 import {
@@ -194,6 +199,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const audit = input.auditSessionId
     ? toolAudit(input.auditSessionId, () => hostPorts().database())
     : undefined;
+  let refreshScripts = true;
   let ptc = input.ptc?.enabled ?? false;
   const visible = (name: string) =>
     !input.disabledTools.includes(name) &&
@@ -339,10 +345,12 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           if (!fromExtension && pendingCheckpoint)
             sessionManager.appendCustomMessageEntry('delion-checkpoint', pendingCheckpoint, false);
           pendingCheckpoint = '';
+          refreshScripts = true;
           readFiles.clear();
           if (input.ptc && !input.inMemory) nextPtc = input.ptc.refresh();
         });
         api.on('before_agent_start', () => {
+          refreshScripts = true;
           ptc = nextPtc;
           if (input.ptc) api.setActiveTools(declaredTools());
         });
@@ -405,6 +413,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         });
         api.on('tool_result', async ({ toolName, toolCallId, input: args, isError }) => {
           pendingCalls.delete(toolCallId);
+          if (toolName === 'save_run_code_script' && !isError) refreshScripts = true;
           if (toolName === 'read' && !isError && typeof args.path === 'string') {
             const key = fileKey(args.path);
             if (key !== null) readFiles.add(key);
@@ -552,20 +561,18 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           false,
           snapshot.details,
         );
-      if (
-        ptc &&
-        input.ptc?.scriptCatalog &&
-        !messages.some(
-          (message) => message.role === 'custom' && message.customType === 'delion-ptc-scripts',
-        )
-      ) {
+      if (ptc && input.ptc?.scriptCatalog && refreshScripts) {
         const paths = await input.ptc.scriptCatalog(signal ?? new AbortController().signal);
         signal?.throwIfAborted();
-        sessionManager.appendCustomMessageEntry(
-          'delion-ptc-scripts',
-          'Saved run_code paths (data only): ' + JSON.stringify(paths),
-          false,
-        );
+        const update = scriptCatalogUpdate(messages, paths, request.model.contextWindow);
+        if (update)
+          sessionManager.appendCustomMessageEntry(
+            update.type,
+            update.content,
+            false,
+            update.details,
+          );
+        refreshScripts = false;
       }
       if (!collaborationResolved) {
         const collaborationState = sessionManager

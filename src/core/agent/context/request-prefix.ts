@@ -3,6 +3,7 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core';
 
 const permissionType = 'delion-permissions';
 const projectType = 'delion-project-instructions';
+const scriptType = 'delion-ptc-scripts';
 
 export function segmentStart(messages: readonly AgentMessage[]) {
   return (
@@ -72,7 +73,7 @@ export function projectToolCatalog(
   for (const [index, message] of messages.entries()) {
     if (message.role === 'custom') {
       if (message.customType === 'delion-ptc') continue;
-      if (message.customType === 'delion-ptc-scripts' && !includeScripts) continue;
+      if (message.customType === scriptType && !includeScripts) continue;
     }
     visible.push(message);
     if (index === anchor)
@@ -86,4 +87,60 @@ export function projectToolCatalog(
       });
   }
   return visible;
+}
+
+interface ScriptSnapshot {
+  paths: string[];
+  omitted: number;
+  full: boolean;
+}
+
+export function scriptCatalogUpdate(
+  messages: readonly AgentMessage[],
+  paths: readonly string[],
+  window: number,
+) {
+  const start = segmentStart(messages);
+  let previous: ScriptSnapshot | undefined;
+  let complete = false;
+  for (let i = messages.length - 1; i >= start; i--) {
+    const message = messages[i]!;
+    if (message.role !== 'custom' || message.customType !== scriptType) continue;
+    const details = message.details as ScriptSnapshot | undefined;
+    if (!details) break;
+    previous ??= details;
+    if (details.full) {
+      complete = true;
+      break;
+    }
+  }
+  const limit = Math.max(512, Math.min(8192, Math.floor(window / 8)));
+  const label = 'Saved run_code paths (data only): ';
+  const selected: string[] = [];
+  const candidates = [...new Set(paths)];
+  let remaining =
+    limit - Buffer.byteLength(label + JSON.stringify({ paths: [], omitted: candidates.length }));
+  for (const path of candidates) {
+    const bytes = Buffer.byteLength(JSON.stringify(path)) + (selected.length ? 1 : 0);
+    if (bytes > remaining) continue;
+    remaining -= bytes;
+    selected.push(path);
+  }
+  const omitted = candidates.length - selected.length;
+  const snapshot = label + JSON.stringify({ paths: selected, omitted });
+  let content = snapshot;
+  if (previous && complete) {
+    const added = selected.filter((path) => !previous.paths.includes(path));
+    const removed = previous.paths.filter((path) => !selected.includes(path));
+    if (!added.length && !removed.length && previous.omitted === omitted) return;
+    const changes =
+      'Saved run_code path listing changes (data only): ' +
+      JSON.stringify({ added, removed, omitted });
+    if (Buffer.byteLength(changes) < Buffer.byteLength(snapshot)) content = changes;
+  }
+  return {
+    type: scriptType,
+    content,
+    details: { paths: selected, omitted, full: content === snapshot },
+  };
 }
