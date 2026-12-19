@@ -32,13 +32,10 @@ import {
   extractedPreferences,
 } from './prompt/memory';
 import { planCompaction } from './context/compaction-plan';
-import { estimateRequestUsage, textTokens } from './context/context-usage';
-import {
-  permissionSnapshot,
-  projectSnapshot,
-  projectToolCatalog,
-  segmentStart,
-} from './context/request-prefix';
+import { estimateRequestUsage } from './context/context-usage';
+import { compactionWindow } from './context/compaction';
+import { runtimeContextUpdate, type RuntimeContextSections } from './context/runtime-context';
+import { permissionSnapshot, projectSnapshot, projectToolCatalog } from './context/request-prefix';
 import { budgetResults } from './context/result-budget';
 import { removeOrphanToolResults } from './session/repair';
 import { modelInputMessages, splitMeta } from './session/message-input';
@@ -155,42 +152,7 @@ function projectInstructionText(
     .join('\n\n');
 }
 
-const RUNTIME_CONTEXT = 'delion-context';
 const COLLABORATION_STATE = 'delion-collaboration-state';
-
-type RuntimeContextSections = Record<string, string | null>;
-
-interface RuntimeContextDetails {
-  sections: RuntimeContextSections;
-  full: boolean;
-}
-
-function runtimeContextDetails(message: AgentMessage): RuntimeContextDetails | undefined {
-  if (message.role !== 'custom' || message.customType !== RUNTIME_CONTEXT) return undefined;
-  const details = message.details as Partial<RuntimeContextDetails> | undefined;
-  return details &&
-    typeof details.full === 'boolean' &&
-    details.sections &&
-    typeof details.sections === 'object'
-    ? (details as RuntimeContextDetails)
-    : undefined;
-}
-
-function sameContextSections(left: RuntimeContextSections, right: RuntimeContextSections) {
-  const keys = Object.keys(left);
-  return (
-    keys.length === Object.keys(right).length &&
-    keys.every((key) => Object.hasOwn(right, key) && left[key] === right[key])
-  );
-}
-
-function changedContextSections(previous: RuntimeContextSections, current: RuntimeContextSections) {
-  const entries: RuntimeContextSections = {};
-  for (const [name, value] of Object.entries(current))
-    if (!Object.hasOwn(previous, name) || previous[name] !== value) entries[name] = value;
-  for (const name of Object.keys(previous)) if (!Object.hasOwn(current, name)) entries[name] = null;
-  return entries;
-}
 
 function withCollaborationPrompt(messages: AgentMessage[], prompt: string | null | undefined) {
   let applied = false;
@@ -218,17 +180,6 @@ function withCollaborationPrompt(messages: AgentMessage[], prompt: string | null
       timestamp: 0,
     });
   return result;
-}
-
-function renderContextSections(sections: Record<string, string | null>) {
-  const text = Object.entries(sections).flatMap(([name, value]) =>
-    value === null
-      ? [`Removed system prompt section "${name}".`]
-      : value
-        ? [`Updated system prompt section "${name}":\n\n${value}`]
-        : [],
-  );
-  return `<delion-context>\n${text.join('\n\n')}\n</delion-context>`;
 }
 
 export async function openPiSession(input: OpenSessionInput): Promise<AgentSession> {
@@ -701,57 +652,28 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       ...(compaction && recovered?.id === compaction.id && recovered.sections),
       ...(!permissions && projectInstructions && { scoped_directory_instructions: nested || null }),
     };
-    const boundary = segmentStart(context) - 1;
-    let latest: RuntimeContextDetails | undefined;
-    let complete = false;
-    for (let index = context.length - 1; index > boundary; index--) {
-      const details = runtimeContextDetails(context[index]!);
-      if (!details) continue;
-      latest ??= details;
-      if (details.full) {
-        complete = true;
-        break;
-      }
-    }
-    if (latest && complete && sameContextSections(latest.sections, baseSections)) return context;
-    const limit = session.model?.contextWindow ?? model.contextWindow;
-    const sections =
-      latest && complete
-        ? changedContextSections(latest.sections, baseSections)
-        : { ...baseSections, docs: null };
-    let contextBudget = 'Keep tool reads and output proportionate to the context window.';
-    if (!permissions) {
-      const history = session.sessionManager.getBranch();
-      const estimate = await estimateRequestUsage(
-        context,
-        session.model ?? model,
-        pi.estimateTokens,
-        history,
-        rewrittenAt,
-      );
-      const remaining = Math.max(
-        0,
-        limit - estimate.tokens - textTokens(renderContextSections(sections)),
-      );
-      contextBudget = `Approximate context: ${remaining} of ${limit} tokens remain before accounting for the next response. Keep tool reads and output proportionate to this budget.`;
-    }
-    const details: RuntimeContextDetails = { sections: baseSections, full: !complete };
-    const content = renderContextSections({
-      ...sections,
-      context_budget: contextBudget,
+    const currentModel = session.model ?? model;
+    const usage = await estimateRequestUsage(
+      context,
+      currentModel,
+      pi.estimateTokens,
+      session.sessionManager.getBranch(),
+      rewrittenAt,
+    );
+    signal?.throwIfAborted();
+    const update = runtimeContextUpdate(context, baseSections, {
+      tokens: usage.tokens,
+      window: currentModel.contextWindow,
+      inputLimit: compactionWindow(currentModel),
     });
-    session.sessionManager.appendCustomMessageEntry(RUNTIME_CONTEXT, content, false, details);
-    return [
-      ...context,
-      {
-        role: 'custom' as const,
-        customType: RUNTIME_CONTEXT,
-        content,
-        display: false,
-        details,
-        timestamp: Date.now(),
-      },
-    ];
+    if (!update) return context;
+    session.sessionManager.appendCustomMessageEntry(
+      update.customType,
+      update.content,
+      false,
+      update.details,
+    );
+    return [...context, update];
   };
   return session;
 }
