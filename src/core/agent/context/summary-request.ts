@@ -1,4 +1,5 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import { batchExcerpt, summaryToolBatch } from './summary-tool-batch';
 import { modelInputMessages } from '../session/message-input';
 import { requirePiSync } from '../session/store';
 import { prepareSummaryResults, textExcerpt } from './result-budget';
@@ -8,6 +9,7 @@ const omitted = '[Earlier exchanges omitted to fit the summary request.]';
 type Exchange = {
   messages: AgentMessage[];
   bytes: number;
+  observations?: NonNullable<ReturnType<typeof summaryToolBatch>>['observations'];
 };
 
 function summaryBytes(messages: AgentMessage[]) {
@@ -23,7 +25,20 @@ function exchanges(messages: AgentMessage[]) {
       previous.messages.push(message);
     } else groups.push({ messages: [message], bytes: 0 });
   }
-  for (const group of groups) group.bytes = summaryBytes(group.messages);
+  for (const group of groups) {
+    const first = group.messages[0];
+    if (first?.role === 'assistant') {
+      const batch = summaryToolBatch(
+        first,
+        group.messages.filter((message) => message.role === 'toolResult'),
+      );
+      if (batch) {
+        group.messages = batch.messages;
+        group.observations = batch.observations;
+      }
+    }
+    group.bytes = summaryBytes(group.messages);
+  }
   return groups.filter(({ bytes }) => bytes > 0);
 }
 
@@ -35,10 +50,9 @@ function userExcerpt(message: Extract<AgentMessage, { role: 'user' }>, budget: n
   return { ...message, content: textExcerpt(text, Math.max(0, budget - 8)) };
 }
 
-function fitHistory(prepared: AgentMessage[], budget: number) {
-  if (!prepared.length) return prepared;
+function fitHistory(groups: Exchange[], budget: number) {
+  const prepared = groups.flatMap((group) => group.messages);
   if (summaryBytes(prepared) <= budget) return prepared;
-  const groups = exchanges(prepared);
   const request = groups.findLast((group) => group.messages[0]?.role === 'user');
   const latest = request?.messages[0];
   const marker: AgentMessage = { role: 'user', content: omitted, timestamp: 0 };
@@ -53,12 +67,24 @@ function fitHistory(prepared: AgentMessage[], budget: number) {
     retained.add(request);
     remaining -= request.bytes + 2;
   }
-  for (let index = groups.length - 1; index >= 0 && remaining > 16; index--) {
-    const group = groups[index]!;
-    if (group === request) continue;
+  const candidates = groups.slice().reverse();
+  const latestIssue = candidates.find((group) =>
+    group.observations?.some((record) => record.outcome !== 'returned'),
+  );
+  if (latestIssue && (!request || candidates.indexOf(latestIssue) < candidates.indexOf(request))) {
+    candidates.splice(candidates.indexOf(latestIssue), 1);
+    candidates.unshift(latestIssue);
+  }
+  for (const group of candidates) {
+    if (remaining <= 16) break;
+    if (retained.has(group)) continue;
     const first = group.messages[0]!;
     if (group.bytes + 2 > remaining) {
-      if (
+      if (first.role === 'assistant' && group.observations) {
+        const excerpt = batchExcerpt(first, group.observations, Math.min(2048, remaining - 16));
+        if (!excerpt) continue;
+        group.messages = [excerpt];
+      } else if (
         first.role === 'assistant' &&
         group.messages.length === 1 &&
         !first.content.some((block) => block.type === 'toolCall')
@@ -97,17 +123,22 @@ export function summaryRequests(
 ) {
   const available = Math.floor((window - 1024) * 3) - Buffer.byteLength(focus ?? '');
   if (available < 512) return undefined;
-  const prepared = prepareSummaryResults(modelInputMessages(input.messagesToSummarize), window);
+  const prepared = exchanges(
+    prepareSummaryResults(modelInputMessages(input.messagesToSummarize), window),
+  );
   const previousSummary =
     input.previousSummary &&
     textExcerpt(
       input.previousSummary,
-      Math.max(Math.floor(available / 3), available - summaryBytes(prepared)),
+      Math.max(
+        Math.floor(available / 3),
+        available - summaryBytes(prepared.flatMap((group) => group.messages)),
+      ),
     );
   const history = fitHistory(prepared, available - Buffer.byteLength(previousSummary ?? ''));
   if (!history) return undefined;
   const prefix = fitHistory(
-    prepareSummaryResults(modelInputMessages(input.turnPrefixMessages), window),
+    exchanges(prepareSummaryResults(modelInputMessages(input.turnPrefixMessages), window)),
     available,
   );
   if (!prefix) return undefined;
