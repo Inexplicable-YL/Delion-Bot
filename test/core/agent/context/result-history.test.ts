@@ -176,7 +176,7 @@ it('seeks non-overlapping matches in one saved result without moving the ordinar
 it('keeps the original output reference and resolved match position when a recalled page is shortened again', async () => {
   const source = output(8, 'x'.repeat(19000) + 'match' + 'z'.repeat(24000));
   const ref = resultRef(source);
-  const page = await recallOutputTool.execute(
+  const page = await recallOutputTool().execute(
     'page',
     { ref, query: 'match' },
     undefined,
@@ -278,7 +278,7 @@ it.each(['callOffset', 'artifactOffset'] as const)(
     };
     const ref = resultRef(source);
     const branch = [entry(source)];
-    const page = await recallOutputTool.execute(
+    const page = await recallOutputTool().execute(
       'program-page',
       { ref, [field]: 2 },
       undefined,
@@ -405,7 +405,7 @@ it('recovers the exact filtered list after newer failures, compaction and a smal
   const branch = Array.from({ length: 52 }, (_, index) =>
     entry({ ...output(index, 'secret prefix ' + index + ' marker'), isError: index % 2 === 0 }),
   );
-  const listing = await recallOutputTool.execute(
+  const listing = await recallOutputTool().execute(
     'filtered',
     { query: 'marker', tool: 'command', issuesOnly: true },
     undefined,
@@ -460,7 +460,7 @@ it('recovers the exact filtered list after newer failures, compaction and a smal
 it('keeps recovered list pages anchored at the original saved index and scoped to the active branch', async () => {
   const original = [entry(output(1, 'private'))];
   const call = async (branch: SessionEntry[], request: object, stamp: number) => {
-    const page = await recallOutputTool.execute(String(stamp), request, undefined, undefined, {
+    const page = await recallOutputTool().execute(String(stamp), request, undefined, undefined, {
       sessionManager: { getBranch: () => branch },
     } as never);
     const message: Extract<AgentMessage, { role: 'toolResult' }> = JSON.parse(
@@ -543,7 +543,7 @@ it('keeps the issue filter when a shortened program page is retrieved after comp
   };
   const branch = [entry(message)];
   const ref = resultRef(message);
-  const response = await recallOutputTool.execute(
+  const response = await recallOutputTool().execute(
     'failed',
     { ref, callOffset: 0, issuesOnly: true },
     undefined,
@@ -565,4 +565,31 @@ it('keeps the issue filter when a shortened program page is retrieved after comp
       { callOffset: 2, issue: 'task_stopped' },
     ],
   });
+});
+
+it('keeps lookup and list cursors on the live branch through appends, forks and rewind', async () => {
+  const tool = recallOutputTool();
+  const shared = entry(output(1, 'common'));
+  const original = output(2, 'old branch');
+  const alternate = output(3, 'new branch');
+  let branch = [shared, entry(original)];
+  const read = async (request: { ref?: string; before?: string }) => {
+    const page = await tool.execute('page', request, undefined, undefined, {
+      sessionManager: { getBranch: () => branch.slice() },
+    } as never);
+    const content = page.content[0]!;
+    if (content.type !== 'text') throw Error('missing page');
+    return JSON.parse(content.text);
+  };
+  const ref = resultRef(original);
+  expect(await read({ ref })).toMatchObject({ text: 'old branch' });
+  branch.push(entry(output(4, 'later')));
+  expect(await read({ before: ref })).toMatchObject({ items: [{ timestamp: 1 }] });
+  branch = [shared, entry(alternate), entry(output(5, 'new tail'))];
+  await expect(read({ ref })).rejects.toThrow();
+  await expect(read({ before: ref })).rejects.toThrow();
+  expect(await read({ ref: resultRef(alternate) })).toMatchObject({ text: 'new branch' });
+  branch = [shared];
+  await expect(read({ ref: resultRef(alternate) })).rejects.toThrow();
+  expect(await read({})).toMatchObject({ items: [{ timestamp: 1 }] });
 });

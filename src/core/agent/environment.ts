@@ -399,7 +399,7 @@ function sessionCapabilities(
       }),
     ),
     webFetchTool(mode, session),
-    recallOutputTool,
+    recallOutputTool(),
     ...sessionTools(meta.project_id, meta.id).flatMap((tool) =>
       gatedTools(
         permissionGates.sessionRead(mode, Boolean(meta.project_id)),
