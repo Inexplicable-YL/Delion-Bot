@@ -1,3 +1,4 @@
+import { cacheComparison, observedCache, type InputUsage } from './cache-observations';
 import { createHash } from 'node:crypto';
 import type { Api, Model } from '@earendil-works/pi-ai';
 
@@ -148,9 +149,11 @@ function compare(previous: Snapshot | undefined, current: Snapshot | undefined):
 
 export class RequestPrefixHistory {
   private previous?: Snapshot;
+  private previousUsage?: ReturnType<typeof observedCache>;
 
   reset() {
     this.previous = undefined;
+    this.previousUsage = undefined;
   }
 
   attempt(model: Route) {
@@ -163,10 +166,17 @@ export class RequestPrefixHistory {
           current = undefined;
         }
       },
-      finish: (accepted: boolean) => {
+      finish: (accepted: boolean, usage?: InputUsage) => {
         const comparison = compare(this.previous, current);
-        if (accepted) this.previous = current;
-        return comparison;
+        if (!accepted) return comparison;
+        const observed = current ? observedCache(usage) : undefined;
+        const reuse = cacheComparison(
+          current && this.previous?.route === current.route ? this.previousUsage : undefined,
+          observed,
+        );
+        this.previous = current;
+        this.previousUsage = observed;
+        return reuse ? { ...comparison, reuse } : comparison;
       },
     };
   }

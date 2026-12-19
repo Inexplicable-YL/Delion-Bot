@@ -91,6 +91,7 @@ export class StreamDiagnostics {
         (message.stopReason === 'stop' ||
           message.stopReason === 'toolUse' ||
           message.stopReason === 'length'),
+      usage,
     );
     attempts.publish({
       ...(prefix && { prefix }),
