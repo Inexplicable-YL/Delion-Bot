@@ -1,3 +1,4 @@
+import { requestEvidence } from './request-evidence';
 import type { SessionBeforeCompactEvent } from '@earendil-works/pi-coding-agent';
 import { resolveModel, type SessionModel } from '../model/model-runtime';
 import { activityCheckpoint, includeCheckpointFiles } from './checkpoint';
@@ -57,8 +58,12 @@ export async function planCompaction(
     };
   }
   Object.assign(preparation, requests);
-  const evidence =
+  const evidence = [
+    requestEvidence(messages, window),
     progress.text &&
-    'Recent activity by turn (reference only, verify current state):\n' + progress.text;
+      'Recent activity by turn (reference only, verify current state):\n' + progress.text,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
   return { kind: 'summary' as const, target, evidence };
 }

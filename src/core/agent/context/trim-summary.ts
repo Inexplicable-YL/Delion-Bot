@@ -1,7 +1,7 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
 import { excerpt } from './checkpoint';
-import { modelMessageText, splitMeta } from '../session/message-input';
+import { latestRequest, requestExcerpt } from './request-evidence';
 
 const previousTrim = z.object({
   trim: z.object({
@@ -23,32 +23,7 @@ export function trimSummary(input: {
 }) {
   const stored = previousTrim.safeParse(input.previousDetails);
   const previous = stored.success ? stored.data.trim : undefined;
-  const latestUser = input.messages.findLastIndex((message) => message.role === 'user');
-  const requests: string[] = [];
-  let requestTurn = latestUser < 0 ? previous?.requestTurn : undefined;
-  for (let i = latestUser; i >= 0; i--) {
-    const user = input.messages[i]!;
-    if (user.role !== 'user') continue;
-    const parts =
-      typeof user.content === 'string'
-        ? [user.content]
-        : user.content.flatMap((block) => (block.type === 'text' ? [block.text] : []));
-    const messages = parts.map((part) => ({ part, meta: splitMeta(part).meta }));
-    const turn = messages[0]?.meta.turnId;
-    if (i === latestUser) requestTurn = turn;
-    else if (!turn || turn !== requestTurn) break;
-    const body = messages
-      .map(({ meta, part }) =>
-        meta.body?.trim() && !meta.tokens?.length ? meta.body : modelMessageText(part),
-      )
-      .join('\n')
-      .trim();
-    if (body) requests.push(body);
-    if (!turn) break;
-  }
-  const continuing = latestUser < 0 || (requestTurn && previous?.requestTurn === requestTurn);
-  if (continuing && previous?.request) requests.push(previous.request);
-  const request = requests.reverse().join('\n\n');
+  const { latestUser, requestTurn, continuing, parts } = latestRequest(input.messages, previous);
   let reply = '';
   for (let i = input.messages.length - 1; i > latestUser; i--) {
     const message = input.messages[i]!;
@@ -79,7 +54,7 @@ export function trimSummary(input: {
   }
   const trim = {
     ...(requestTurn && { requestTurn }),
-    request: excerpt(request, Math.floor(limit * 0.35)),
+    request: requestExcerpt(parts, Math.floor(limit * 0.35)),
     reply: excerpt(
       reply || (latestUser < 0 ? previous?.reply : '') || '',
       Math.floor(limit * 0.15),
