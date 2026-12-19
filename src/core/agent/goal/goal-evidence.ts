@@ -1,8 +1,9 @@
-import { GOAL_RESUMED_TASKS, resumedTaskFacts } from './goal-tasks';
+import { GOAL_RESUMED_TASKS, GOAL_TASK_OUTCOME, resumedTaskFacts } from './goal-tasks';
 import { createHash } from 'node:crypto';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import {
   TASK_NOTICE,
+  taskFacts,
   toolFacts,
   programFacts,
   type CommandFacts,
@@ -10,6 +11,7 @@ import {
 } from '../tools/execution-facts';
 import { taskNoticeDetailsSchema, sessionGoalSchema, type SessionGoal } from '../../protocol/agent';
 import { hasResultHistory, resultRef } from '../context/result-history';
+import { isMissingToolResult } from '../session/repair';
 import { excerpt } from '../context/checkpoint';
 
 export const GOAL = 'delion-goal';
@@ -136,13 +138,32 @@ export function goalEvidence(
 function collectOperations(branch: readonly SessionEntry[], start: number, end: number) {
   const tasks = new Map<string, TaskFacts>();
   const observeTask = (task: TaskFacts) => {
+    const previous = tasks.get(task.taskId);
+    const sameTask = previous?.kind === task.kind;
+    if (sameTask && previous.status !== 'running' && previous.status !== 'stopping') {
+      if (task.status === 'running' || task.status === 'stopping') return;
+      if (task.status === previous.status) {
+        task = { ...previous, ...task };
+        if (
+          task.errorCode === previous.errorCode &&
+          task.timedOut === previous.timedOut &&
+          task.exitCode === previous.exitCode
+        )
+          return;
+      }
+    }
     tasks.delete(task.taskId);
     tasks.set(task.taskId, task);
   };
-  const pending = new Map<string, Operation>();
+  const batch = new Map<string, Operation>();
+  const recorded = new Set<string>();
   const operations: Operation[] = [];
   for (let index = start; index < end; index++) {
     const entry = branch[index]!;
+    if (entry.type === 'custom' && entry.customType === GOAL_TASK_OUTCOME) {
+      observeTask(taskFacts.parse(entry.data));
+      continue;
+    }
     if (entry.type === 'custom' && entry.customType === GOAL_RESUMED_TASKS) {
       for (const task of resumedTaskFacts.parse(entry.data)) observeTask(task);
       continue;
@@ -158,11 +179,31 @@ function collectOperations(branch: readonly SessionEntry[], start: number, end: 
         });
       continue;
     }
+    if (
+      entry.type === 'compaction' ||
+      entry.type === 'context_edit' ||
+      entry.type === 'branch_summary'
+    ) {
+      batch.clear();
+      recorded.clear();
+    }
     if (entry.type !== 'message') continue;
     const message = entry.message;
+    if (message.role === 'assistant' || message.role === 'user') {
+      batch.clear();
+      recorded.clear();
+    }
     if (message.role === 'assistant') {
+      if (message.stopReason === 'aborted' || message.stopReason === 'error') continue;
       for (const call of message.content) {
-        if (call.type !== 'toolCall' || controls.has(call.name)) continue;
+        if (
+          call.type !== 'toolCall' ||
+          !call.id ||
+          !call.name ||
+          controls.has(call.name) ||
+          batch.has(call.id)
+        )
+          continue;
         const path = call.arguments.path;
         const operation: Operation = {
           name: call.name,
@@ -170,16 +211,16 @@ function collectOperations(branch: readonly SessionEntry[], start: number, end: 
           ...(fileTools.has(call.name) && typeof path === 'string' && { path: excerpt(path, 256) }),
         };
         operations.push(operation);
-        pending.set(call.id, operation);
+        batch.set(call.id, operation);
       }
     } else if (message.role === 'toolResult' && !controls.has(message.toolName)) {
-      const matching = pending.get(message.toolCallId);
-      const operation: Operation =
-        matching?.name === message.toolName
-          ? matching
-          : { name: message.toolName, outcome: 'unfinished' };
-      if (operation !== matching) operations.push(operation);
-      pending.delete(message.toolCallId);
+      const matching = batch.get(message.toolCallId);
+      if (recorded.has(message.toolCallId) || (matching && matching.name !== message.toolName))
+        continue;
+      const operation: Operation = matching ?? { name: message.toolName, outcome: 'unfinished' };
+      if (!matching) operations.push(operation);
+      recorded.add(message.toolCallId);
+      if (isMissingToolResult(message)) continue;
       operation.outcome = message.isError ? 'error' : 'ok';
       if (hasResultHistory(message.toolName)) operation.outputRef = resultRef(message);
       const facts = toolFacts(message.toolName, message.details);
@@ -242,14 +283,19 @@ export function goalRoundHistory(
     throw new Error(
       'That round does not belong to the active goal span. Check the current round, edits and resumes.',
     );
-  const marker = branch[start]!.id;
-  if (cursor && cursor.marker !== marker)
-    throw new Error('The goal round changed. Restart this round without the cursor.');
   const { operations, tasks } = collectOperations(branch, start, end);
   const before = cursor?.before ?? operations.length;
   const taskList = [...tasks.values()];
   const tasksBefore = cursor?.tasksBefore ?? taskList.length;
-  if (before > operations.length || tasksBefore > taskList.length)
+  const marker = createHash('sha256')
+    .update(JSON.stringify([branch[start]!.id, round, taskList]))
+    .digest('hex')
+    .slice(0, 20);
+  if (
+    (cursor && cursor.marker !== marker) ||
+    before > operations.length ||
+    tasksBefore > taskList.length
+  )
     throw new Error('The round history changed. Restart without the cursor.');
   let first = before;
   let bytes = 0;

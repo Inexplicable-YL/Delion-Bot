@@ -403,3 +403,116 @@ it('tracks a targeted task lookup through a program without collecting the repor
     reviewRef: expect.any(String),
   });
 });
+
+it('audits interrupted batches as unknown without inventing a readable result', () => {
+  const interrupted = result('upload', 'command', true);
+  const assistant = {
+    type: 'message',
+    message: {
+      role: 'assistant',
+      content: [
+        { type: 'toolCall', name: 'command', id: 'upload', arguments: {} },
+        { type: 'toolCall', name: 'write', id: 'save', arguments: { path: 'saved.md' } },
+        { type: 'toolCall', name: 'write', id: 'save', arguments: { path: 'duplicate.md' } },
+      ],
+    },
+  };
+  const branch = [
+    marker,
+    assistant,
+    result('save', 'read', true),
+    result('save', 'write', false),
+    result('save', 'write', true),
+    { ...interrupted, message: { ...interrupted.message, details: { outcomeUnknown: true } } },
+    { type: 'compaction' },
+    { ...assistant, message: { ...assistant.message, stopReason: 'aborted' } },
+  ] as SessionEntry[];
+  const audit = goalEvidence(branch, goal, 'span');
+  expect(audit.counts).toEqual({ ok: 1, error: 0, unfinished: 1 });
+  expect(audit.reviewRef).toEqual(expect.any(String));
+  expect(audit.recentIssues).toEqual([{ name: 'command', outcome: 'unfinished' }]);
+  const history = goalRoundHistory(branch, goal, 2);
+  expect(history.operations).toEqual(audit.recent);
+  expect(history.changedPaths).toEqual(['saved.md']);
+});
+
+it('keeps terminal task evidence when a stale nested lookup and a shorter notice arrive later', () => {
+  const task = {
+    taskId: 'build',
+    kind: 'bash',
+    status: 'failed',
+    exitCode: 3,
+    timedOut: true,
+    errorCode: 'BACKGROUND_RUNTIME_LIMIT',
+  };
+  const read = result('read', 'task_output', false);
+  const run = result('program', 'run_code', false);
+  const branch = [
+    marker,
+    { ...read, message: { ...read.message, details: { task } } },
+  ] as SessionEntry[];
+  const initial = goalEvidence(branch, goal, 'span');
+  const delayed = [
+    ...branch,
+    {
+      type: 'custom_message',
+      customType: 'delion-task',
+      details: {
+        taskId: 'build',
+        kind: 'bash',
+        label: 'build',
+        status: 'failed',
+        durationMs: 50,
+        noticeId: 'done',
+        exitCode: 3,
+      },
+    },
+    {
+      ...run,
+      message: {
+        ...run.message,
+        details: {
+          executionFacts: {
+            before: { task: { taskId: 'build', kind: 'bash', status: 'running' } },
+          },
+        },
+        nestedCalls: { calls: [{ id: 'before', name: 'task_list', status: 'ok' }] },
+      },
+    },
+  ] as SessionEntry[];
+  const audit = goalEvidence(delayed, goal, 'span');
+  expect(audit.observedTasks?.recentIssues).toEqual([task]);
+  expect(audit.reviewRef).toBe(initial.reviewRef);
+  expect(goalRoundHistory(delayed, goal, 2).tasks).toEqual([task]);
+});
+
+it('keeps task pages stable across repeat observations and rejects a changed task order', () => {
+  const notice = (id: number, status: 'failed' | 'running') => {
+    const lookup = result('lookup-' + id + '-' + status, 'task_list', false);
+    return {
+      ...lookup,
+      message: {
+        ...lookup.message,
+        details: { task: { taskId: 'job-' + id, kind: 'bash', status } },
+      },
+    };
+  };
+  const branch = [
+    marker,
+    ...Array.from({ length: 14 }, (_, id) => notice(id, id === 0 ? 'running' : 'failed')),
+  ] as SessionEntry[];
+  const round = goalRoundHistory(branch, goal, 2);
+  const issues = goalEvidence(branch, goal, 'span');
+  const repeated = [
+    ...branch,
+    { ...notice(1, 'failed'), message: { ...notice(1, 'failed').message, toolCallId: 'repeat' } },
+  ] as SessionEntry[];
+  expect(goalRoundHistory(repeated, goal, 2, round.next).tasks.map((task) => task.taskId)).toEqual([
+    'job-0',
+    'job-1',
+  ]);
+  expect(goalEvidence(repeated, goal, 'span', issues.nextIssues).recentIssues).toBeUndefined();
+  const changed = [...branch, notice(0, 'failed')] as SessionEntry[];
+  expect(() => goalRoundHistory(changed, goal, 2, round.next)).toThrow();
+  expect(() => goalEvidence(changed, goal, 'span', issues.nextIssues)).toThrow();
+});

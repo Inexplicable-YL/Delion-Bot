@@ -1,24 +1,36 @@
 import { z } from 'zod';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import type { Live } from '../session/live';
-import type { StoredTask } from '../tasks/tasks';
+import type { FinishedTask, StoredTask } from '../tasks/tasks';
 import { taskResultFacts, taskFacts } from '../tools/execution-facts';
 
 export const GOAL_TASKS = 'delion-goal-tasks';
+export const GOAL_TASK_OUTCOME = 'delion-goal-task-outcome';
 export const GOAL_RESUMED_TASKS = 'delion-goal-resumed-tasks';
 const pendingTasks = z.array(z.tuple([z.string(), z.number()]));
 export const resumedTaskFacts = z.array(taskFacts);
 
 export function trackGoalTask(
   entry: Live,
-  task: { id: string; startedAt: number },
-  state: 'start' | 'finish',
+  ...[task, state]:
+    | [Pick<StoredTask, 'id' | 'startedAt'>, 'start']
+    | [
+        Pick<
+          FinishedTask,
+          'id' | 'startedAt' | 'kind' | 'status' | 'exitCode' | 'timedOut' | 'errorCode'
+        >,
+        'finish',
+      ]
 ) {
   if (entry.goal?.status !== 'active') return;
   const tasks = (entry.goalTasks ??= new Map());
   if (state === 'start') tasks.set(task.id, task.startedAt);
   else {
     if (tasks.get(task.id) !== task.startedAt) return;
+    entry.session.sessionManager.appendCustomEntry(
+      GOAL_TASK_OUTCOME,
+      taskResultFacts({ ...task, taskId: task.id }),
+    );
     tasks.delete(task.id);
   }
   entry.session.sessionManager.appendCustomEntry(GOAL_TASKS, [...tasks]);
