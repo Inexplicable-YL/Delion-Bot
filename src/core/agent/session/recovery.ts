@@ -1,65 +1,80 @@
 import { decodeWorkspacePreview, renderWorkspaceEvidence } from '../context/workspace-evidence';
-import { isAbsolute, posix, relative, sep } from 'node:path';
-import { fileLists } from '../context/checkpoint';
+import { recoveryTargets } from '../context/recovery/targets';
 import { globalContextFiles } from '../../capabilities/context-files';
 import type { ScopedDirectory } from '../sandbox/mode';
 import { runVcsReads, vcsReadCommands } from '../sandbox/read-vcs';
 import { inspectCommandPath, scopedProjectInstructions } from '../sandbox/scoped-files';
+import type { SessionEntry } from '@earendil-works/pi-coding-agent';
+import type { SystemMessage } from '@earendil-works/pi-ai';
+
+export function missingInstructions(
+  files: readonly { path: string; content: string }[],
+  system?: SystemMessage,
+) {
+  const active = system
+    ? [
+        ...(typeof system.content === 'string'
+          ? [system.content]
+          : system.content.map((part) => part.text)),
+        ...Object.values(system.sections ?? {}),
+      ]
+    : [];
+  const missing = new Set<string>();
+  for (const { path, content } of files) {
+    const block =
+      '<project_instructions path="' + path + '">\n' + content + '\n</project_instructions>';
+    if (!active.some((part) => part?.includes(block))) missing.add(block);
+  }
+  return [...missing].join('\n\n') || null;
+}
 
 export async function recoverProjectContext(
   project: ScopedDirectory,
   details: unknown,
   budget: number,
-  signal?: AbortSignal,
+  signal: AbortSignal | undefined,
+  branch: readonly SessionEntry[],
+  system?: SystemMessage,
 ) {
   signal?.throwIfAborted();
   const cancellation = signal
     ? AbortSignal.any([signal, AbortSignal.timeout(8_000)])
     : AbortSignal.timeout(8_000);
-  const files = fileLists.safeParse(details);
-  const relativePath = project.remote ? posix.relative : relative;
-  const paths = files.success
-    ? [...files.data.modifiedFiles.reverse(), ...files.data.readFiles.reverse()]
-    : [];
-  const candidates = [
-    ...new Set(
-      paths.flatMap((path) => {
-        const key = relativePath(
-          project.host,
-          (project.remote ? posix.isAbsolute : isAbsolute)(path)
-            ? path
-            : project.host + (project.remote ? '/' : sep) + path,
-        );
-        if (
-          !key ||
-          key === '..' ||
-          key.startsWith('../') ||
-          key.startsWith('..\\') ||
-          isAbsolute(key)
-        )
-          return [];
-        return [project.host + '/' + key.replaceAll('\\', '/')];
-      }),
-    ),
-  ].slice(0, 4);
+  const candidates = recoveryTargets(project.host, !!project.remote, details, branch);
   const reads = vcsReadCommands('git status --short --branch', 'bash', project);
   const [instructions, status, ...previews] = await Promise.all([
     scopedProjectInstructions(project),
     reads ? runVcsReads(reads, project, cancellation).catch(() => null) : Promise.resolve(null),
-    ...candidates.map(async (path) => {
+    ...candidates.map(async ({ path, location, source }) => {
       try {
+        const limit = Math.min(budget, 4096);
+        const range =
+          location && 'line' in location && location.line > 1
+            ? { lineOffset: location.line, lineLimit: 100 }
+            : { byteOffset: location && 'byteOffset' in location ? location.byteOffset : 0 };
         const result = await inspectCommandPath(
           [project],
           path,
-          { action: 'read', limit: Math.min(budget, 4_096), byteOffset: 0 },
+          { action: 'read', limit, ...range },
           cancellation,
         );
         if (result.error) return;
-        return decodeWorkspacePreview(
+        const preview = decodeWorkspacePreview(
           path,
           Buffer.from(result.data ?? '', 'base64'),
-          Boolean(result.nextByteOffset || result.limited),
+          Boolean(result.nextByteOffset || result.nextOffset || result.limited),
         );
+        if (!preview) return;
+        if (location)
+          return {
+            ...preview,
+            ...location,
+            source,
+            truncated:
+              preview.truncated ||
+              ('line' in location ? location.line > 1 : location.byteOffset > 0),
+          };
+        return preview;
       } catch {
         return null;
       }
@@ -67,17 +82,12 @@ export async function recoverProjectContext(
   ] as const);
   signal?.throwIfAborted();
   return {
-    project_context:
-      [...globalContextFiles(), ...instructions]
-        .map(
-          ({ path, content }) =>
-            `<project_instructions path="${path}">\n${content}\n</project_instructions>`,
-        )
-        .join('\n\n') || null,
+    project_context: missingInstructions([...globalContextFiles(), ...instructions], system),
     recovered_workspace: renderWorkspaceEvidence(
       status?.exitCode === 0 ? status.output : undefined,
       previews.filter((file) => file != null),
       budget,
+      candidates.map((item) => item.relative),
     ),
   };
 }

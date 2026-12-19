@@ -865,3 +865,26 @@ it('inspects callable tools without executing a program or disclosing deferred s
     definition: { parameters: { type: 'object' } },
   });
 });
+
+it('inspects committed store shapes without returning stored values and detects edits between pages', async () => {
+  const tool = createRunCodeTool('saved-shapes', createToolDisclosure());
+  const run = (input: object) =>
+    tool.execute('store', input, undefined, undefined, context as ExtensionToolContext);
+  const inspect = { stored: true, name: 'rows', pointer: '/items', limit: 1 };
+  await run({ code: 'store("rows",{items:[{id:1,secret:"private-text"},{id:"two"}]},"fixture")' });
+  expect(tool.hasStoredValues()).toBe(true);
+  const result = await run({ inspect });
+  const text = result.content[0];
+  if (text?.type !== 'text') throw new Error('Missing inspection');
+  const page = JSON.parse(text.text);
+  expect(page).toMatchObject({
+    sampled: 2,
+    nextOffset: 1,
+    items: [{ field: 'id', occurrences: 2, types: { string: 1, number: 1 } }],
+  });
+  expect(text.text).not.toContain('private-text');
+  await run({ code: 'store("rows",null)' });
+  await expect(
+    run({ inspect: { ...inspect, offset: 1, revision: page.revision } }),
+  ).rejects.toThrow();
+});

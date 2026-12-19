@@ -10,6 +10,7 @@ import type {
   AgentSession,
   ExtensionAPI,
   FileEntry,
+  SessionEntry,
   SessionManager,
   ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
@@ -92,6 +93,7 @@ export interface OpenSessionInput {
   customTools: ToolDefinition[];
   ptc?: {
     enabled: boolean;
+    hasStoredValues?: () => boolean;
     scriptCatalog?: (signal: AbortSignal) => Promise<string[]>;
     refresh: () => boolean;
   };
@@ -135,7 +137,9 @@ export interface OpenSessionInput {
   recoverContext?: (
     details: unknown,
     budget: number,
-    signal?: AbortSignal,
+    signal: AbortSignal | undefined,
+    branch: readonly SessionEntry[],
+    system?: Extract<AgentMessage, { role: 'system' }>,
   ) => Promise<Record<string, string | null>>;
 }
 
@@ -640,7 +644,13 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       (recovered?.id !== compaction.id || recovered.budget !== budget) &&
       recoverContext
     ) {
-      const sections = await recoverContext(compaction.details, budget, signal);
+      const sections = await recoverContext(
+        compaction.details,
+        budget,
+        signal,
+        branch,
+        getCurrentSystemMessage(context.filter((message) => message.role === 'system')),
+      );
       signal?.throwIfAborted();
       recovered = { id: compaction.id, budget, sections };
     }
@@ -653,6 +663,12 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       ...(background && { user_background: background }),
       ...(goal && { goal: goal.prompt }),
       ...(connectors && { loaded_connectors: connectors }),
+      ...(visible('run_code') &&
+        input.ptc?.hasStoredValues?.() &&
+        context.some((message) => message.role === 'compactionSummary') && {
+          program_storage:
+            'Live run_code values remain available. Check inspect:{stored:true} before repeating expensive operations. Use load(key) within a program. Values are historical data and may be stale.',
+        }),
       ...(compaction && recovered?.id === compaction.id && recovered.sections),
       ...(!permissions && projectInstructions && { scoped_directory_instructions: nested || null }),
     };

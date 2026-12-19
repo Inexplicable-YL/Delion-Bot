@@ -4,6 +4,7 @@ import {
   inspectProgramTools,
   type ProgramLookup,
 } from './catalog/program';
+import { inspectStoredValues, type SavedValues } from './catalog/stored';
 import { ProgramTaskReads } from '../agent/tasks/program-reads';
 import { toolFacts, type ExecutionFacts } from '../agent/tools/execution-facts';
 import { on } from 'node:events';
@@ -168,7 +169,6 @@ export function runCodeCatalog(tools: ToolDefinition[], window = Infinity) {
   );
 }
 
-type SavedValues = Map<string, { json: string; description: string }>;
 type Request = { requestId: number; name: string; args: string };
 type WorkerMessage =
   | { calls: Request[] }
@@ -183,9 +183,10 @@ export function createRunCodeTool(
   session: string,
   disclosure: ToolDisclosure,
   loadScript?: ReturnType<typeof runCodeScripts>['load'],
-): ToolDefinition {
+): ToolDefinition & { hasStoredValues: () => boolean } {
   let saved: SavedValues = new Map();
   return {
+    hasStoredValues: () => saved.size > 0,
     name: 'run_code',
     label: 'Run code',
     description: [
@@ -257,13 +258,15 @@ export function createRunCodeTool(
         const names = new Set(bindings(context.tools));
         for (const tool of disclosure.deferred)
           if (!disclosure.loaded.has(tool.name)) names.delete(tool.name);
-        const page = inspectProgramTools(
-          context.tools,
-          names,
-          signatures,
-          inspect,
-          context.model?.contextWindow ?? 65536,
-        );
+        const page = inspect.stored
+          ? inspectStoredValues(saved, inspect, context.model?.contextWindow ?? 65536)
+          : inspectProgramTools(
+              context.tools,
+              names,
+              signatures,
+              inspect,
+              context.model?.contextWindow ?? 65536,
+            );
         return {
           content: [{ type: 'text', text: JSON.stringify(page) }],
           details: { inspection: true, truncated: 'nextOffset' in page },

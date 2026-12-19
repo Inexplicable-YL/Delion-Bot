@@ -193,13 +193,15 @@ export function agentEnvironment() {
         ? undefined
         : runCodeScripts(owner.id, project, instructions?.check);
       const requestView: NonNullable<OpenSessionInput['requestView']> = {};
+      let program: ReturnType<typeof createRunCodeTool>;
       const builtinTools = (current: ExecutionMode) => {
         const { tools: fileTools } = scopedFileTools(meta, pi, current, instructions?.check);
         const command = sandboxCommandTool(meta, current, taskParent);
+        program = createRunCodeTool(owner.id, disclosure, scripts?.load);
         return [
           ...fileTools,
           ...(command ? [command] : []),
-          createRunCodeTool(owner.id, disclosure, scripts?.load),
+          program,
           ...(scripts && current !== 'plan' ? [scripts.saveTool(current)] : []),
           scopedSkillTool(
             project,
@@ -261,6 +263,7 @@ ${
         ptc: {
           enabled: sessionUsesPtc(sessionId),
           scriptCatalog: scripts?.catalog,
+          hasStoredValues: () => program.hasStoredValues(),
           refresh: () => setSessionPtc(sessionId),
         },
         permissions: {
@@ -362,8 +365,8 @@ ${content}
         fileKey,
         projectInstructions: instructions?.context,
         ...(project && {
-          recoverContext: (details, budget, signal) =>
-            recoverProjectContext(project, details, budget, signal),
+          recoverContext: (details, budget, signal, branch, system) =>
+            recoverProjectContext(project, details, budget, signal, branch, system),
         }),
         shellPath: '',
         skillPaths: [],

@@ -10,6 +10,7 @@ import { estimateTokens } from '../connector-tokens';
 import { catalogSearch } from './search';
 
 export interface ProgramLookup extends DefinitionRequest {
+  stored?: boolean;
   name?: string;
   query?: string;
   limit?: number;
@@ -18,8 +19,9 @@ export interface ProgramLookup extends DefinitionRequest {
 export const inspectParameters = {
   type: 'object',
   description:
-    'Instead of executing, list callable tools by query or read one exact name. Optional JSON pointer into parameters. Continue with revision and nextOffset as offset.',
+    'Instead of executing, list callable tools by query or read one exact name. Optional JSON pointer into parameters. Use stored=true to list live store keys or inspect the shape of one stored name instead. Continue with revision and nextOffset as offset.',
   properties: {
+    stored: { type: 'boolean' },
     name: { type: 'string', minLength: 1 },
     query: { type: 'string', maxLength: 500 },
     pointer: { type: 'string' },
