@@ -536,7 +536,7 @@ function readPageResult(result: ScopedFileResponse) {
       : null;
   return {
     ...textResult(next ? text + continuationNotice(next) : text),
-    details: next ? { next } : undefined,
+    details: next ? { next, truncated: true } : undefined,
     structuredContent: { output: text, truncated: next !== null, next },
   };
 }

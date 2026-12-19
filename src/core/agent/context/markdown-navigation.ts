@@ -138,7 +138,7 @@ export function markdownSection(
   if (start < section.offset || start >= section.end)
     throw new Error('Offset is outside this section. Omit offset to read from its start.');
   return {
-    section: line,
+    headingLine: line,
     end: section.end,
     ...excerpt(text, start, section.end, budget - 96),
   };

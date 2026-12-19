@@ -593,3 +593,43 @@ it('keeps lookup and list cursors on the live branch through appends, forks and 
   await expect(read({ ref: resultRef(alternate) })).rejects.toThrow();
   expect(await read({})).toMatchObject({ items: [{ timestamp: 1 }] });
 });
+
+it('navigates disjoint compaction ranges by ref and keeps summaries separate from retained evidence', async () => {
+  const result = (id: string, time: number) => ({ ...entry(output(time, id)), id });
+  const checkpoint = (id: string, firstKeptEntryId: string) => ({
+    type: 'compaction' as const,
+    id,
+    firstKeptEntryId,
+    timestamp: '2026-01-01',
+    summary: 'private ' + id,
+    tokensBefore: 9000,
+    parentId: null,
+  });
+  const branch = [
+    result('first', 1),
+    result('second', 2),
+    checkpoint('a', 'second'),
+    result('third', 3),
+    checkpoint('b', 'b'),
+    result('fourth', 4),
+  ];
+  const tool = recallOutputTool();
+  const read = async (request: object) => {
+    const response = await tool.execute('read', request, undefined, undefined, {
+      sessionManager: { getBranch: () => branch },
+    } as never);
+    return JSON.parse((response.content[0] as { text: string }).text);
+  };
+  const latest = await read({ history: 'checkpoints', limit: 1 });
+  expect(JSON.stringify(latest)).not.toContain('private');
+  expect(latest.items).toMatchObject([{ covered: { results: 2 }, retainedEntries: 0 }]);
+  const ref = latest.items[0].ref;
+  expect(await read({ ref })).toMatchObject({ text: 'private b' });
+  expect(
+    (await read({ history: 'activity', ref })).items.map((x: { timestamp: number }) => x.timestamp),
+  ).toEqual([3, 2]);
+  const prior = await read({ history: 'checkpoints', before: latest.before });
+  expect(prior.items).toMatchObject([{ covered: { results: 1 }, retainedEntries: 1 }]);
+  branch.splice(4, 1);
+  await expect(read({ history: 'activity', ref })).rejects.toThrow();
+});

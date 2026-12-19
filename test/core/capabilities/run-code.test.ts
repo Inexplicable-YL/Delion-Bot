@@ -752,6 +752,10 @@ it('reclaims UTF-8 storage on replacement and commits deletions only after progr
 
 it('continues a changing unread task listing and separates output matches from text pages', () => {
   const cursor = { startedAt: 73, taskId: 'build' };
+  expect(programTruncation('recall_output', { matched: 5, nextOffset: 120 }, {})).toMatchObject({
+    hasMore: true,
+    next: { offset: 120 },
+  });
   expect(programTruncation('task_list', { nextCursor: cursor, nextOffset: 10 }, {})).toMatchObject({
     next: { cursor },
   });

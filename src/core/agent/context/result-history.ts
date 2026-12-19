@@ -21,6 +21,7 @@ const pageCount = 20;
 const resultMetadata = z.object({
   checkpointKind: z.enum(['compaction', 'branch', 'activity']).optional(),
   truncated: z.boolean().optional(),
+  next: z.unknown().optional(),
   outputPath: z.string().optional(),
   savedConnectorPath: z.string().optional(),
   captureIncomplete: z.boolean().optional(),
@@ -129,7 +130,9 @@ function metadata(
         callsComplete: message.nestedCalls.complete,
       }),
     ...(images && { imagesOmitted: images }),
-    ...(details?.truncated && { sourceTruncated: true }),
+    ...((details?.truncated || (message.toolName === 'read' && details?.next != null)) && {
+      sourceTruncated: true,
+    }),
     ...(message.toolName.startsWith('mcp_') &&
       details?.savedConnectorPath && { full_output_path: details.savedConnectorPath }),
     ...(message.toolName === 'command' &&
@@ -326,7 +329,7 @@ export function recallOutputTool(view?: RequestView): ToolDefinition {
           type: 'string',
           enum: historyKinds,
           description:
-            'Instead of ref, browse branch metadata. Filter by tool, query or issuesOnly and page with before.',
+            'Browse branch metadata. Filter by tool, query or issuesOnly and page with before. Use a compaction ref from checkpoints to scope other history views.',
         },
         ranked: {
           type: 'boolean',
@@ -414,14 +417,15 @@ export function recallOutputTool(view?: RequestView): ToolDefinition {
       }
       if (request.history) {
         if (
-          request.ref ||
           request.input ||
           request.view ||
           request.offset !== undefined ||
           request.artifactOffset !== undefined ||
           request.callOffset !== undefined
         )
-          throw new Error('Use history with optional before, tool, query, issuesOnly and limit.');
+          throw new Error(
+            'Use history with optional compaction ref, before, tool, query, issuesOnly and limit.',
+          );
         return historyPage(branch, request, context.model?.contextWindow ?? 65536);
       }
       if (request.view) {

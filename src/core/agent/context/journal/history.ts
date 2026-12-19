@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
+import { checkpointHistory, checkpointScope } from './checkpoints';
 import { attemptGroups, attemptSummary } from './attempts';
 import { diagnosticHistory, diagnosticRecord } from './diagnostic-history';
 import { readCoverage } from '../reads/coverage';
@@ -13,6 +14,7 @@ import { encodedSize, shortLabel } from '../text-navigation';
 
 export const historyKinds = [
   'activity',
+  'checkpoints',
   'changes',
   'paths',
   'coverage',
@@ -29,6 +31,7 @@ type Kind = (typeof historyKinds)[number];
 
 export interface HistoryRequest {
   history?: Kind;
+  ref?: string;
   before?: string;
   query?: string;
   limit?: number;
@@ -75,6 +78,10 @@ function record(item: Operation, data: object): HistoryItem {
 }
 
 function* rows(branch: readonly SessionEntry[], kind: Kind): Generator<HistoryItem> {
+  if (kind === 'checkpoints') {
+    yield* checkpointHistory(branch);
+    return;
+  }
   const operations = branchOperations(branch);
   if (kind === 'usage') {
     for (const group of turnUsage(branch)) {
@@ -177,6 +184,8 @@ function cursor(kind: Kind, key: string) {
 }
 
 const guidance: Record<Kind, string> = {
+  checkpoints:
+    'Use ref alone for the saved summary. With other history views, a compaction ref selects newly covered records. Counts exclude earlier compacted ranges. Changes include only recorded file operations.',
   activity:
     'Historical calls, newest first. Child refs point to their parent program. Verify current state.',
   changes:
@@ -207,14 +216,20 @@ export function historyPage(
 ) {
   const { history: kind, before, limit = 20, issuesOnly, tool, query } = request;
   if (!kind) throw new Error('Select a history kind.');
-  const header = { history: kind, hint: guidance[kind] };
+  if (request.ref && kind === 'checkpoints') throw new Error('List checkpoints without a ref.');
+  const scope = request.ref ? checkpointScope(branch, request.ref) : branch;
+  const header = {
+    history: kind,
+    hint: guidance[kind],
+    ...(request.ref && { checkpoint: request.ref }),
+  };
   const budget = Math.min(16384, Math.max(2048, Math.floor(window / 2)));
   const needle = query?.normalize('NFKC').toLowerCase();
   const selected: { key: string; value: object; cost: number }[] = [];
   let remaining = budget - encodedSize(header) - 96;
   let hasOlder = false;
   let found = !before;
-  for (const row of rows(branch, kind)) {
+  for (const row of rows(scope, kind)) {
     if (before && cursor(kind, row.key) === before) {
       found = true;
       break;

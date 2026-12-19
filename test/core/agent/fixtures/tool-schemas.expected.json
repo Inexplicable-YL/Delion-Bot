@@ -309,6 +309,7 @@
           "type": "string",
           "enum": [
             "activity",
+            "checkpoints",
             "changes",
             "paths",
             "coverage",
@@ -321,7 +322,7 @@
             "artifacts",
             "usage"
           ],
-          "description": "Instead of ref, browse branch metadata. Filter by tool, query or issuesOnly and page with before."
+          "description": "Browse branch metadata. Filter by tool, query or issuesOnly and page with before. Use a compaction ref from checkpoints to scope other history views."
         },
         "ranked": {
           "type": "boolean",
