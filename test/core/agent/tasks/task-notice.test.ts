@@ -177,14 +177,23 @@ it('父会话空闲时自动开一轮处理通知，界面显示运行中；只�
 
 it.each(['正常继续', '撤回插队消息', '停止主对话'])(
   '多个任务在同一轮完成时，每个任务的完成通知只投递一次：%s',
+  { timeout: 15_000 },
   async (action) => {
     const parent = (await newSession(null)).sessionId!;
     writePermissionMode(parent, 'full');
+    const resume = Promise.withResolvers<void>();
     const requests: RecordedRequest[] = [];
     const stop = server.onRequest((request) => {
       requests.push(request);
-      if (requests.length > 1)
-        server.enqueue(reply('已收到任务结果', requests.length === 2 ? 1000 : 0));
+      if (requests.length === 2) {
+        server.enqueue({
+          kind: 'sse',
+          frames: [
+            mockFrames.textDelta('已启动任务'),
+            { ...mockFrames.finishFrame('stop'), waitFor: resume.promise },
+          ],
+        });
+      } else if (requests.length > 2) server.enqueue(reply('已收到任务结果'));
     });
     server.enqueue({
       kind: 'sse',
@@ -203,18 +212,26 @@ it.each(['正常继续', '撤回插队消息', '停止主对话'])(
         mockFrames.finishFrame('tool_calls'),
       ],
     });
+    const turn = askSession(parent, input('同时启动四个后台任务'));
     try {
-      const turn = askSession(parent, input('同时启动四个后台任务'));
-      await vi.waitFor(() => {
-        const tasks = taskHistory(parent);
-        expect(tasks).toHaveLength(4);
-        expect(tasks.every((task) => task.status === 'completed')).toBe(true);
-      });
-      if (action === '撤回插队消息') {
-        withdrawQueued(parent);
-        withdrawQueued(parent);
-      } else if (action === '停止主对话') cancelRun(parent);
-      await turn;
+      try {
+        await vi.waitFor(
+          () => {
+            expect(requests).toHaveLength(2);
+            const tasks = taskHistory(parent);
+            expect(tasks).toHaveLength(4);
+            expect(tasks.every((task) => task.status === 'completed')).toBe(true);
+          },
+          { timeout: 10_000 },
+        );
+        if (action === '撤回插队消息') {
+          withdrawQueued(parent);
+          withdrawQueued(parent);
+        } else if (action === '停止主对话') cancelRun(parent);
+      } finally {
+        resume.resolve();
+        await turn;
+      }
       await idle(parent);
       await vi.waitFor(() =>
         expect(openSession(parent).messages.filter((message) => message.task)).toHaveLength(4),
