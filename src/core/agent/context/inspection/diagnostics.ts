@@ -35,7 +35,7 @@ function diagnosticLocation(body: string) {
 }
 
 function classify(body: string): Severity | undefined {
-  if (/^(?:FAIL(?:ED|URE)?\b|not ok\b|[×✗✘❯]\s|Test failed\b|--- FAIL:)/i.test(body))
+  if (/^(?:(?:FAIL|FAILED|FAILURE)\b|not ok\b|[×✗✘❯]\s|Test failed\b|--- FAIL:)/i.test(body))
     return 'failure';
   if (/^(?:\d+\s+(?:tests?\s+)?failed\b|Tests?:.*[1-9]\d* failed\b)/i.test(body)) return 'failure';
   if (
