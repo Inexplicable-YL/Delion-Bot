@@ -401,6 +401,14 @@ it('fits an oversized completed reply by turn without losing the latest user inp
   expect(JSON.stringify(fitted.messages[1])).toContain('original');
   expect(projection.measure(fitted, []).reported).toBe(0);
   expect(JSON.stringify(earlier)).toContain('long reply '.repeat(5000));
+  const restricted = requestProjection(
+    history,
+    { ...model, contextWindow: 8192, maxTokens: 4096 },
+    estimateTokens,
+    getCurrentSystemMessage,
+    { canReadSession: false },
+  );
+  expect(restricted.fit(restricted.prepared).messages[1]).toEqual(earlier);
 });
 
 it('compares reported cache reads only within consecutive compatible requests', () => {

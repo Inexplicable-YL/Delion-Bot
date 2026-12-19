@@ -4,7 +4,7 @@ import { resultIssues } from './result-issues';
 import { consolidateUpdates } from './control-window';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { isMissingToolResult } from '../session/repair';
-import { hasResultHistory } from './result-history';
+import { hasResultHistory } from './result-ref';
 import { shortenedResult } from './result-budget';
 
 type Estimate = (message: AgentMessage) => number;

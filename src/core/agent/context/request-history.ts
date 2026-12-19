@@ -3,7 +3,7 @@ import { fitSchemaWindow } from './schema-window';
 import { projectPreviousModel, type ModelIdentity } from './model-switch';
 import { resultIssues } from './result-issues';
 import { hasInputHistory } from './recorded-inputs';
-import { resultRef } from './result-history';
+import { resultRef } from './result-ref';
 import { projectCheckpoints } from './checkpoint-window';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { modelInputMessages } from '../session/message-input';

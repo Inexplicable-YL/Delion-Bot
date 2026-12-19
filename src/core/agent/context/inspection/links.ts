@@ -85,7 +85,7 @@ function* referenceRows(text: string, options: PageOptions) {
   let heading = -1;
   for (const line of markdownLines(text)) {
     const { body } = line;
-    if (line.end <= options.offset || /^(    |\t)/.test(body)) continue;
+    if (line.end <= options.offset || /^( {4}|\t)/.test(body)) continue;
     while (heading + 1 < headings.length && headings[heading + 1]!.offset <= line.start) heading++;
     for (const link of inlineLinks(body)) {
       const position = line.start + link.start;

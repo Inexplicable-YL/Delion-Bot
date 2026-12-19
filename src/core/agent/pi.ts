@@ -185,6 +185,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     (ptc ? name !== MCP_INVOKE_TOOL : name !== 'run_code' && name !== 'save_run_code_script');
   let nextPtc = ptc;
   const view: RequestView = input.requestView ?? {};
+  view.canReadSession =
+    visible('session_read') && input.customTools.some((tool) => tool.name === 'session_read');
   const executionTools = new Set<string>();
   const pendingCalls = new Map<
     string,
@@ -525,6 +527,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           timestamp: Date.now(),
           ...changes,
         });
+      view.canReadSession = available.includes('session_read');
       const canReview = available.includes('exit_plan_mode');
       const catalog = ptc
         ? runCodeCatalog(

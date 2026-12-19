@@ -194,7 +194,9 @@ export function requestProjection(
   const fit = (messages: AgentMessage[]) => {
     const fitted = fitHistoryWindow(messages, inputLimit, estimate, resolveSystem, rewrittenAt);
     trace?.('history fit', fitted.messages);
-    return fitEarlierReplies(history, fitted, inputLimit, estimate);
+    return view?.canReadSession === false
+      ? fitted
+      : fitEarlierReplies(history, fitted, inputLimit, estimate);
   };
   const measure = (fitted: ReturnType<typeof fit>, branch: readonly SessionEntry[]) =>
     measureRequest(
