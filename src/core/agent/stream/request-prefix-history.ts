@@ -9,11 +9,16 @@ type Snapshot = {
   tools: Fingerprint;
   system: Fingerprint;
   messages: Fingerprint[];
+  cachePolicy: string;
+  cachePositions: string;
 };
 
 export type PrefixComparison = {
   relation: 'initial' | 'route_change' | 'identical' | 'append' | 'diverged' | 'unavailable';
   area?: Area;
+  cache?: 'relocated' | 'policy_change';
+  firstChangedMessage?: number;
+  change?: 'removed' | 'replaced';
   sharedMessages: number;
   sharedBytes: number;
   previousMessages: number;
@@ -28,9 +33,54 @@ function fingerprint(value: unknown): Fingerprint {
   };
 }
 
-function snapshot(model: Route, payload: unknown): Snapshot | undefined {
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
-  const body = payload as Record<string, unknown>;
+function record(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+class CacheMarkers {
+  private readonly policy: string[] = [];
+  private readonly positions: string[] = [];
+
+  block(value: unknown, area: Area, position: string) {
+    if (!record(value) || !Object.hasOwn(value, 'cache_control')) return value;
+    const { cache_control: control, ...content } = value;
+    if (control !== undefined) {
+      const marker = record(control)
+        ? Object.keys(control)
+            .sort()
+            .map((key) => [key, control[key]])
+        : control;
+      const id = fingerprint([area, marker]).digest;
+      this.policy.push(id);
+      this.positions.push(position + ':' + id);
+    }
+    return content;
+  }
+
+  section(value: unknown, area: Area, path: string) {
+    if (!Array.isArray(value)) return value;
+    return value.map((block, index) => this.block(block, area, path + '/' + index));
+  }
+
+  message(value: unknown, index: number) {
+    const root = this.block(value, 'messages', String(index));
+    if (!record(root) || !Array.isArray(root.content)) return fingerprint(root);
+    return fingerprint({
+      ...root,
+      content: this.section(root.content, 'messages', index + '/content'),
+    });
+  }
+
+  snapshot(rootControl: unknown) {
+    return {
+      cachePolicy: fingerprint([rootControl, this.policy.sort()]).digest,
+      cachePositions: fingerprint(this.positions).digest,
+    };
+  }
+}
+
+function snapshot(model: Route, body: unknown): Snapshot | undefined {
+  if (!record(body)) return;
   const messages = body.messages ?? body.input ?? body.contents;
   if (!Array.isArray(messages)) return;
   const route = fingerprint([
@@ -43,9 +93,24 @@ function snapshot(model: Route, payload: unknown): Snapshot | undefined {
     body.prompt_cache_retention,
     body.cachedContent,
   ]).digest;
-  const tools = fingerprint([body.tools, body.tool_choice, body.toolConfig]);
-  const system = fingerprint([body.system, body.instructions, body.systemInstruction]);
-  return { route, tools, system, messages: messages.map(fingerprint) };
+  const markers = new CacheMarkers();
+  const tools = fingerprint([
+    markers.section(body.tools, 'tools', 'tools'),
+    body.tool_choice,
+    body.toolConfig,
+  ]);
+  const system = fingerprint([
+    markers.section(body.system, 'system', 'system'),
+    body.instructions,
+    body.systemInstruction,
+  ]);
+  return {
+    route,
+    tools,
+    system,
+    messages: messages.map((message, index) => markers.message(message, index)),
+    ...markers.snapshot(body.cache_control),
+  };
 }
 
 function compare(previous: Snapshot | undefined, current: Snapshot | undefined): PrefixComparison {
@@ -59,13 +124,21 @@ function compare(previous: Snapshot | undefined, current: Snapshot | undefined):
   if (!current) return result;
   if (!previous) return { ...result, relation: 'initial' };
   if (previous.route !== current.route) return { ...result, relation: 'route_change' };
+  if (previous.cachePolicy !== current.cachePolicy) result.cache = 'policy_change';
+  else if (previous.cachePositions !== current.cachePositions) result.cache = 'relocated';
   for (const area of ['tools', 'system'] as const) {
     if (previous[area].digest !== current[area].digest)
       return { ...result, relation: 'diverged', area };
   }
   for (const [index, item] of previous.messages.entries()) {
     if (item.digest !== current.messages[index]?.digest)
-      return { ...result, relation: 'diverged', area: 'messages' };
+      return {
+        ...result,
+        relation: 'diverged',
+        area: 'messages',
+        firstChangedMessage: index,
+        change: index < current.messages.length ? 'replaced' : 'removed',
+      };
     result.sharedMessages++;
     result.sharedBytes += item.bytes;
   }
