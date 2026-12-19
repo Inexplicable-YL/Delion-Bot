@@ -15,11 +15,14 @@ const resultMetadata = z.object({
   captureIncomplete: z.boolean().optional(),
 });
 
+const pageRef = z.string().regex(/^[a-f0-9]{20}$/);
+const pageOffset = z.number().int().nonnegative();
 const recallDetails = z.object({
-  source: z.object({
-    ref: z.string().regex(/^[a-f0-9]{20}$/),
-    offset: z.number().int().nonnegative(),
-  }),
+  source: z.union([
+    z.object({ ref: pageRef, offset: pageOffset }),
+    z.object({ ref: pageRef, callOffset: pageOffset }),
+    z.object({ ref: pageRef, artifactOffset: pageOffset }),
+  ]),
 });
 
 export function recoveryHint(message: Result) {
@@ -27,14 +30,21 @@ export function recoveryHint(message: Result) {
     return 'Use recall_output with ref ' + resultRef(message) + ' for the saved text.';
   if (message.toolName === 'recall_output') {
     const source = recallDetails.safeParse(message.details).data?.source;
-    if (source)
+    if (source) {
+      const position =
+        'callOffset' in source
+          ? 'callOffset ' + source.callOffset
+          : 'artifactOffset' in source
+            ? 'artifactOffset ' + source.artifactOffset
+            : 'offset ' + source.offset;
       return (
         'Use recall_output with ref ' +
         source.ref +
-        ' and offset ' +
-        source.offset +
+        ' and ' +
+        position +
         ' to read this page again.'
       );
+    }
   }
   return 'Read the source again if needed.';
 }
@@ -235,12 +245,14 @@ export const recallOutputTool: ToolDefinition = {
       'nextMatchOffset' in result;
     return {
       content: [{ type: 'text', text: JSON.stringify(result) }],
-      details:
-        'ref' in result && result.ref && !('artifacts' in result) && !('calls' in result)
-          ? { source: { ref: result.ref, offset: result.offset }, ...(truncated && { truncated }) }
-          : truncated
-            ? { truncated }
-            : undefined,
+      details: {
+        ...('text' in result && { source: { ref: result.ref, offset: result.offset } }),
+        ...('calls' in result && { source: { ref: result.ref, callOffset: result.callOffset } }),
+        ...('artifacts' in result && {
+          source: { ref: result.ref, artifactOffset: result.artifactOffset },
+        }),
+        ...(truncated && { truncated }),
+      },
     };
   },
 };

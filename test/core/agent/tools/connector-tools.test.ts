@@ -131,7 +131,8 @@ it('keeps defined falsy connector data and failure details in model tool results
   await askSession(id, askInput('调用失败工具'));
   const failureBody = JSON.stringify(server.requests[failureStart + 1]?.body);
   expect(failureBody).toContain('RATE_LIMITED');
-  expect(failureBody).toContain('[Image omitted due to model request limits]');
+  expect(failureBody).toContain('1x1');
+  expect(failureBody).not.toContain('data:image/');
 }, 30_000);
 
 it('keeps a large plain connector result intact for a run_code child', async () => {

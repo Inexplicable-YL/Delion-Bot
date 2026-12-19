@@ -6,7 +6,10 @@ import {
   recallOutputTool,
   resultRef,
 } from '../../../../src/core/agent/context/result-history';
-import { trimOlderResults } from '../../../../src/core/agent/context/result-budget';
+import {
+  shortenedResult,
+  trimOlderResults,
+} from '../../../../src/core/agent/context/result-budget';
 
 const output = (timestamp: number, text: string, toolName = 'command') => ({
   role: 'toolResult' as const,
@@ -249,3 +252,49 @@ it('pages saved child outcomes and links their files without exposing arguments 
     calls: [{ callId: 'cmd-20' }],
   });
 });
+
+it.each(['callOffset', 'artifactOffset'] as const)(
+  'restores a shortened program page by its original %s',
+  async (field) => {
+    const source = {
+      ...output(31, 'done', 'run_code'),
+      nestedCalls: {
+        complete: true,
+        calls: Array.from({ length: 20 }, (_, i) => ({
+          id: 'call-' + i,
+          name: 'mcp_demo',
+          status: 'ok' as const,
+        })),
+      },
+      details: {
+        savedOutputs: Array.from({ length: 20 }, (_, i) => ({
+          kind: 'envelope',
+          tool: 'mcp_demo',
+          callId: 'call-' + i,
+          path: 'outputs/' + i + '.json',
+          bytes: 777,
+        })),
+      },
+    };
+    const ref = resultRef(source);
+    const branch = [entry(source)];
+    const page = await recallOutputTool.execute(
+      'program-page',
+      { ref, [field]: 2 },
+      undefined,
+      undefined,
+      { sessionManager: { getBranch: () => branch } } as never,
+    );
+    const response: Extract<AgentMessage, { role: 'toolResult' }> = JSON.parse(
+      JSON.stringify({ ...output(32, '', 'recall_output'), ...page }),
+    );
+    const preview = shortenedResult(response, 256);
+    const address = JSON.stringify(preview.content).match(
+      /ref ([a-f0-9]{20}) and (callOffset|artifactOffset) (\d+)/,
+    );
+    if (!address) throw new Error('missing recovery address');
+    expect(
+      recallOutput(branch, { ref: address[1], [address[2]!]: Number(address[3]) }),
+    ).toMatchObject({ ref, [field]: 2 });
+  },
+);
