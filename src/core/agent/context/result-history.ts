@@ -1,11 +1,13 @@
+import { historyKinds, historyPage, type HistoryRequest } from './journal/history';
 import { inspectionResult, inspectionParameters, type Inspection } from './inspection/views';
 import { resultIssues } from './result-issues';
 import { savedCheckpoint } from './checkpoint-history';
-import { RecordedInputs, hasInputHistory } from './recorded-inputs';
+import { RecordedInputs } from './recorded-inputs';
 import { isMissingToolResult } from '../session/repair';
 import { programFiles, programCalls } from './program-history';
 import { findResultText, resultTextPage } from './result-text';
-import { createHash } from 'node:crypto';
+import { resultRef, hasResultHistory } from './result-ref';
+export { resultRef, hasResultHistory };
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { SessionEntry, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
@@ -76,38 +78,16 @@ export function recoveryHint(message: Result) {
   return 'Read the source again if needed.';
 }
 
-const historyTools = new Set([
-  'read',
-  'grep',
-  'find',
-  'ls',
-  'command',
-  'web_fetch',
-  'web_search',
-  'task_output',
-  'delion',
-  'read_skill',
-]);
-
-export const hasResultHistory = (name: string) =>
-  hasInputHistory(name) || historyTools.has(name) || name.startsWith('mcp_');
-
-export function resultRef(message: Result) {
-  return createHash('sha256')
-    .update(JSON.stringify([message.toolCallId, message.toolName, message.timestamp]))
-    .digest('hex')
-    .slice(0, 20);
-}
-
-type RecallRequest = Inspection & {
-  input?: boolean;
-  issuesOnly?: boolean;
-  artifactOffset?: number;
-  callOffset?: number;
-  ref?: string;
-  before?: string;
-  tool?: string;
-};
+type RecallRequest = Inspection &
+  HistoryRequest & {
+    input?: boolean;
+    issuesOnly?: boolean;
+    artifactOffset?: number;
+    callOffset?: number;
+    ref?: string;
+    before?: string;
+    tool?: string;
+  };
 
 function metadata(
   message: Result,
@@ -326,6 +306,12 @@ export function recallOutputTool(): ToolDefinition {
     parameters: {
       type: 'object',
       properties: {
+        history: {
+          type: 'string',
+          enum: historyKinds,
+          description:
+            'Instead of ref, browse branch metadata. Filter by tool, query or issuesOnly and page with before.',
+        },
         ...inspectionParameters,
         ref: { type: 'string', minLength: 1 },
         input: {
@@ -349,6 +335,18 @@ export function recallOutputTool(): ToolDefinition {
     } as ToolDefinition['parameters'],
     async execute(_id, request: RecallRequest, _signal, _update, context) {
       const branch = context.sessionManager.getBranch();
+      if (request.history) {
+        if (
+          request.ref ||
+          request.input ||
+          request.view ||
+          request.offset !== undefined ||
+          request.artifactOffset !== undefined ||
+          request.callOffset !== undefined
+        )
+          throw new Error('Use history with optional before, tool, query, issuesOnly and limit.');
+        return historyPage(branch, request, context.model?.contextWindow ?? 65536);
+      }
       if (request.view) {
         const { ref, tool, before, artifactOffset, callOffset, input, issuesOnly } = request;
         if (

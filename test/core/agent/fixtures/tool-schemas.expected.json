@@ -242,6 +242,21 @@
     "parameters": {
       "type": "object",
       "properties": {
+        "history": {
+          "type": "string",
+          "enum": [
+            "activity",
+            "changes",
+            "paths",
+            "checks",
+            "tasks",
+            "skills",
+            "resources",
+            "artifacts",
+            "usage"
+          ],
+          "description": "Instead of ref, browse branch metadata. Filter by tool, query or issuesOnly and page with before."
+        },
         "view": {
           "type": "string",
           "enum": [

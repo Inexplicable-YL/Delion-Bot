@@ -390,7 +390,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         api.on('tool_result', async ({ toolName, toolCallId, input: args, isError }) => {
           pendingCalls.delete(toolCallId);
           if (toolName === 'save_run_code_script' && !isError) refreshScripts = true;
-          if (toolName === 'read' && !isError && typeof args.path === 'string') {
+          if (toolName === 'read' && !args.inspect && !isError && typeof args.path === 'string') {
             const key = fileKey(args.path);
             if (key !== null) readFiles.add(key);
           }

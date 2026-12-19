@@ -1,3 +1,4 @@
+import { handoffNotes } from './journal/handoff';
 import { earlierActivity } from './activity-records';
 import { compactedRequest, requestEvidence } from './request-evidence';
 import type { SessionBeforeCompactEvent } from '@earendil-works/pi-coding-agent';
@@ -42,6 +43,7 @@ export async function planCompaction(
   const requests = local
     ? undefined
     : summaryRequests(preparation, summaryWindow, customInstructions);
+  const notes = handoffNotes([...earlier, ...messages], Math.min(2048, Math.floor(window / 16)));
   if (!requests) {
     const { summary, trim } = trimSummary({
       messages,
@@ -49,6 +51,7 @@ export async function planCompaction(
       previousSummary,
       previousDetails,
       activity: progress.text,
+      notes,
       rebuiltActivity: previous?.type === 'compaction',
       overflow: reason === 'overflow',
       window,
@@ -70,6 +73,7 @@ export async function planCompaction(
   Object.assign(preparation, requests);
   const evidence = [
     requestEvidence(messages, window, original),
+    notes,
     progress.text &&
       'Recent activity by turn (reference only, verify current state):\n' + progress.text,
   ]

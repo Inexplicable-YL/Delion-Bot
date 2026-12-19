@@ -21,6 +21,7 @@ export function trimSummary(input: {
   previousDetails: unknown;
   activity: string;
   rebuiltActivity?: boolean;
+  notes?: string;
   overflow: boolean;
   window: number;
 }) {
@@ -73,8 +74,10 @@ export function trimSummary(input: {
     reply: lastReply ? '\n\nLast assistant text:\n' : '',
     activity: activityText ? '\n\nRecent activity:\n' : '',
   };
+  const notes =
+    input.notes && Buffer.byteLength(input.notes) + 2 <= limit / 6 ? '\n\n' + input.notes : '';
   const available =
-    limit - Buffer.byteLength(header + Object.values(labels).join('') + activityText);
+    limit - Buffer.byteLength(header + Object.values(labels).join('') + activityText + notes);
   const requestBytes = parts.reduce(
     (sum, part, index) => sum + Buffer.byteLength(part) + (index ? 2 : 0),
     0,
@@ -102,6 +105,7 @@ export function trimSummary(input: {
     trim.request +
     labels.reply +
     trim.reply +
+    notes +
     labels.activity +
     trim.activity;
   return { summary, trim };
