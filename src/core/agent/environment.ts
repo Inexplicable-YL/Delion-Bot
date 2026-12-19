@@ -267,6 +267,7 @@ ${
           projectId,
           mode,
           getMode: () => readPermissionMode(owner.id),
+          disclosure,
           stableTools: builtinTools('full'),
           prepareTools(tools, contextWindow) {
             connectorWindow = contextWindow;

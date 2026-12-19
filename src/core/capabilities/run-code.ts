@@ -16,6 +16,7 @@ import {
   type SavedProgramOutput,
 } from './run-code-output';
 import { TOOL_SEARCH_TOOL, type ToolDisclosure } from './tool-search';
+import { connectorRecords, type ConnectorSchemaRecord } from './connector-results';
 import { SITE_DEPLOY_TOOL } from './site-deploy';
 
 const defaultSeconds = 120;
@@ -295,6 +296,7 @@ export function createRunCodeTool(
       const previews: Record<string, string> = {};
       const siteDeployments: unknown[] = [];
       const executionFacts = new Map<string, ExecutionFacts>();
+      const connectorSchemas = new Map<string, ConnectorSchemaRecord>();
       const update = () =>
         onUpdate?.({ content: [], details: { calls: [...calls], previews: { ...previews } } });
       const finish = (text: string, isError: boolean, errorCode?: string) => {
@@ -340,6 +342,7 @@ export function createRunCodeTool(
             ...(siteDeployments.length && { siteDeployments }),
             ...(savedOutputs.length && { savedOutputs: [...savedOutputs] }),
             ...(executionFacts.size && { executionFacts: Object.fromEntries(executionFacts) }),
+            ...(connectorSchemas.size && { connectorSchemas: [...connectorSchemas.values()] }),
             ...(errorCode && { errorCode }),
             ...(isError && (calls.length || queue.length) ? { callCounts: counts } : {}),
           },
@@ -418,6 +421,12 @@ export function createRunCodeTool(
         };
         const facts = toolFacts(name, result.details);
         if (facts) executionFacts.set(toolCall.id, facts);
+        if (!isError && name === TOOL_SEARCH_TOOL) {
+          for (const record of connectorRecords(result.details)) {
+            connectorSchemas.delete(record.name);
+            connectorSchemas.set(record.name, record);
+          }
+        }
         let data: unknown = structured;
 
         if (structured === undefined) {

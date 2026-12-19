@@ -121,7 +121,7 @@ it('lists servers with tool names within the catalog budget', () => {
   expect(prompt).toContain(
     '- calendar: 2 tools (mcp_calendar_create_event, mcp_calendar_list_events)',
   );
-  expect(prompt).toMatch(/- drive: 1000 tools$/);
+  expect(prompt).toMatch(/^- drive: 1000 tools$/m);
   expect(prompt).not.toContain('mcp_drive_file_0');
 });
 
@@ -165,6 +165,51 @@ it('pages ranked search results without admitting tools outside the returned pag
   const second = await run(search, { query: 'wiki', offset: 3, limit: 3 });
   expect(second.structuredContent).toMatchObject({ nextOffset: 6 });
   expect(disclosure.loaded.size).toBe(6);
+});
+
+it('keeps discovery stable when connector servers enumerate the same tools in a different order', async () => {
+  const first = discloseConnectorTools(createToolDisclosure(), connectors, true).at(-2)!;
+  const reversed = connectors.toReversed();
+  const next = discloseConnectorTools(createToolDisclosure(), reversed, true).at(-2)!;
+  expect(toolDisclosurePrompt(reversed)).toEqual(toolDisclosurePrompt(connectors));
+  const query = { query: 'wiki', limit: 4, offset: 12 };
+  expect((await run(first, query)).structuredContent).toEqual(
+    (await run(next, query)).structuredContent,
+  );
+});
+
+it('reserves space for other servers before expanding a large group in a small model window', () => {
+  const pool = [
+    ...Array.from({ length: 18 }, (_, i) => connector('a', 'read_document_' + i, 'Read')),
+    ...Array.from({ length: 8 }, (_, i) => connector('s' + i, 'list', 'List')),
+  ];
+  const prompt = toolDisclosurePrompt(pool, true, 2400);
+  for (const server of new Set(pool.map((tool) => tool.namespace!.name)))
+    expect(prompt).toContain(server + ':');
+  expect(prompt).toContain(pool.at(-1)!.name);
+});
+
+it('continues an oversized definition when the next model can fit the entire schema', async () => {
+  const disclosure = createToolDisclosure();
+  const tool = connector('drive', 'search', '文'.repeat(2400));
+  const pool = [...connectors, tool];
+  const first = discloseConnectorTools(disclosure, pool, true, 4096).at(-2)!;
+  const result = await first.execute('call', { query: tool.name }, undefined, undefined, {
+    model: { contextWindow: 4096 },
+  } as ExtensionToolContext);
+  const page = result.structuredContent as { schema: { text: string }; nextSchemaOffset: number };
+  expect(page.nextSchemaOffset).toBeGreaterThan(0);
+  expect(disclosure.loaded.has(tool.name)).toBe(false);
+  const next = discloseConnectorTools(disclosure, pool, true, 128000).at(-2)!;
+  const response = await run(next, { query: tool.name, schemaOffset: page.nextSchemaOffset });
+  const last = response.structuredContent as { schema: { text: string; complete: boolean } };
+  expect(last.schema.complete).toBe(true);
+  expect(JSON.parse(page.schema.text + last.schema.text)).toMatchObject({
+    name: tool.name,
+    description: tool.description,
+    parameters: tool.parameters,
+  });
+  expect(disclosure.loaded.has(tool.name)).toBe(true);
 });
 
 it('requires ordered fragments before invoking a definition larger than the response budget', async () => {

@@ -18,7 +18,8 @@ import type { SkillOrigin } from '../protocol/capabilities';
 import { defaultSessionPreferences } from '../protocol/session-preferences';
 import { hostPorts } from '../ports';
 import { directOnly, PENDING_IMAGE_COUNT, runCodeCatalog } from '../capabilities/run-code';
-import { MCP_INVOKE_TOOL } from '../capabilities/tool-search';
+import { MCP_INVOKE_TOOL, type ToolDisclosure } from '../capabilities/tool-search';
+import { connectorRecovery } from './context/connector-recovery';
 import { bindToolPermissions } from './sandbox/live-permissions';
 import { bindToolTimeout } from './tools/tool-timeout';
 import { followServerRetryDelay } from './stream/retry-hint';
@@ -100,6 +101,7 @@ export interface OpenSessionInput {
     mode: ExecutionMode;
     getMode: () => ExecutionMode;
     beforeRequest?: () => Promise<void>;
+    disclosure?: ToolDisclosure;
     stableTools: ToolDefinition[];
     prepareTools?: (tools: ToolDefinition[], contextWindow: number) => ToolDefinition[];
     loadTools: (mode: ExecutionMode) => Promise<ToolDefinition[]>;
@@ -630,6 +632,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     };
   }
   const { recoverContext, projectInstructions } = input;
+  const recoverConnectors = permissions?.disclosure && connectorRecovery(permissions.disclosure);
   const previous = session.agent.transformContext;
   let recovered:
     { id: string; budget: number; sections: Record<string, string | null> } | undefined;
@@ -656,9 +659,9 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       activeCollaboration,
     );
     const budget = workspaceBudget(inputLimit);
-    const compaction =
-      recoverContext &&
-      session.sessionManager.getBranch().findLast(({ type }) => type === 'compaction');
+    const branch = session.sessionManager.getBranch();
+    const connectors = recoverConnectors?.(branch, inputLimit);
+    const compaction = recoverContext && branch.findLast(({ type }) => type === 'compaction');
     if (
       compaction?.type === 'compaction' &&
       (recovered?.id !== compaction.id || recovered.budget !== budget) &&
@@ -676,6 +679,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       ...(policy && { question_policy: policy }),
       ...(background && { user_background: background }),
       ...(goal && { goal: goal.prompt }),
+      ...(connectors && { loaded_connectors: connectors }),
       ...(compaction && recovered?.id === compaction.id && recovered.sections),
       ...(!permissions && projectInstructions && { scoped_directory_instructions: nested || null }),
     };
@@ -683,7 +687,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       context,
       currentModel,
       pi.estimateTokens,
-      session.sessionManager.getBranch(),
+      branch,
       rewrittenAt,
     );
     signal?.throwIfAborted();
