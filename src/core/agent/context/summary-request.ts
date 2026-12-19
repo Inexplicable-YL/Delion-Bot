@@ -1,5 +1,6 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { batchExcerpt, summaryToolBatch } from './summary-tool-batch';
+import { replayToolHistory } from '../session/repair';
 import { modelInputMessages } from '../session/message-input';
 import { requirePiSync } from '../session/store';
 import { prepareSummaryResults, textExcerpt } from './result-budget';
@@ -19,7 +20,7 @@ function summaryBytes(messages: AgentMessage[]) {
 
 function exchanges(messages: AgentMessage[]) {
   const groups: Exchange[] = [];
-  for (const message of messages) {
+  for (const message of replayToolHistory(messages, 'summary')) {
     const previous = groups.at(-1);
     if (message.role === 'toolResult' && previous?.messages[0]?.role === 'assistant') {
       previous.messages.push(message);

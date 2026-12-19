@@ -24,31 +24,37 @@ export function isMissingToolResult(message: Result) {
   return message.isError && details?.outcomeUnknown === true;
 }
 
-class ToolBatch {
-  readonly pending = new Map<string, string>();
+type Call = Extract<Assistant['content'][number], { type: 'toolCall' }>;
+
+export class ToolBatch {
+  readonly pending = new Map<string, Call>();
 
   constructor(message: Assistant) {
     if (message.stopReason === 'error' || message.stopReason === 'aborted') return;
     for (const block of message.content) {
       if (block.type !== 'toolCall' || !block.id || !block.name || this.pending.has(block.id))
         continue;
-      this.pending.set(block.id, block.name);
+      this.pending.set(block.id, block);
     }
   }
 
   accept(message: Result) {
-    if (this.pending.get(message.toolCallId) !== message.toolName) return false;
+    if (this.pending.get(message.toolCallId)?.name !== message.toolName) return false;
     return this.pending.delete(message.toolCallId);
   }
 }
 
-export function replayToolHistory(messages: AgentMessage[]): AgentMessage[] {
+export function replayToolHistory(
+  messages: AgentMessage[],
+  purpose: 'request' | 'summary' = 'request',
+): AgentMessage[] {
   const replay: AgentMessage[] = [];
   let changed = false;
   for (let index = 0; index < messages.length; index++) {
     const message = messages[index]!;
     if (message.role === 'toolResult') {
-      changed = true;
+      if (purpose === 'summary') replay.push(message);
+      else changed = true;
       continue;
     }
     if (
@@ -85,7 +91,7 @@ export function replayToolHistory(messages: AgentMessage[]): AgentMessage[] {
       else break;
       index++;
     }
-    for (const [id, name] of batch.pending) {
+    for (const { id, name } of batch.pending.values()) {
       changed = true;
       replay.push(missingResult(id, name, message.timestamp));
     }
@@ -115,6 +121,6 @@ export function repairDanglingToolResults(manager: SessionManager): void {
     if (item.message.role !== 'toolResult') return;
     batch.accept(item.message);
   }
-  for (const [id, name] of batch.pending)
+  for (const { id, name } of batch.pending.values())
     manager.appendMessage(missingResult(id, name, Date.now()));
 }

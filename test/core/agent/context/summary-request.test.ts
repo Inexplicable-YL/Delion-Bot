@@ -235,3 +235,27 @@ it('scopes reused ids to one exchange and preserves child failures behind a succ
     },
   ]);
 });
+
+it('pairs results across intervening notices without consuming standalone outcomes from a split prefix', () => {
+  const { assistant, results } = parallelBatch(2);
+  const notice: AgentMessage = {
+    role: 'custom',
+    customType: 'delion-task',
+    content: 'job-status',
+    display: false,
+    details: undefined,
+    timestamp: 2,
+  };
+  const history = [assistant, notice, results[1]!, results[0]!];
+  const output = summaryRequests(
+    { messagesToSummarize: history, turnPrefixMessages: [results[1]!] },
+    8192,
+  )!;
+  const transcript = serialized(output.messagesToSummarize);
+  expect(transcript).toContain(resultRef(results[0]!));
+  expect(transcript).toContain(resultRef(results[1]!));
+  expect(transcript).toContain('job-status');
+  expect(transcript.split('output-1')).toHaveLength(2);
+  expect(serialized(output.turnPrefixMessages)).toContain('output-1');
+  expect(history[1]).toBe(notice);
+});

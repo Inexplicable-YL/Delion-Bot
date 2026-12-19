@@ -1,6 +1,6 @@
 import { incompleteProgram } from './program-history';
 import { ActivityRecords } from './activity-records';
-import { isMissingToolResult } from '../session/repair';
+import { isMissingToolResult, ToolBatch } from '../session/repair';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
 import {
@@ -65,9 +65,22 @@ export function activityCheckpoint(
   earlier: readonly AgentMessage[] = [],
   budget = 3000,
 ) {
-  const pending = new Map<string, { name: string; path: string }>();
+  let batch: ToolBatch | undefined;
   const changes = new Map<string, string>();
   const records = new ActivityRecords();
+  const unknown = (name: string, path: unknown) => {
+    const target = typeof path === 'string' ? ' ' + JSON.stringify(excerpt(path, 256)) : '';
+    records.add(
+      'outcome unknown; verify before retrying: ' + excerpt(name, 100) + target,
+      'unknown',
+    );
+  };
+  const finishBatch = () => {
+    if (!batch) return;
+    for (const call of batch.pending.values())
+      unknown(call.name, fileTools.has(call.name) ? call.arguments.path : undefined);
+    batch = undefined;
+  };
   const tasks = new Map<string, { facts: TaskFacts; source?: string }>();
   const observeTask = (task: TaskFacts, source?: string) => {
     const previous = tasks.get(task.taskId);
@@ -96,7 +109,7 @@ export function activityCheckpoint(
   for (let index = -earlier.length; index < messages.length; index++) {
     const message = index < 0 ? earlier[earlier.length + index]! : messages[index]!;
     if (message.role === 'user') {
-      pending.clear();
+      finishBatch();
       records.beginTurn();
     }
     const file = (name: string, path: string) => {
@@ -118,30 +131,22 @@ export function activityCheckpoint(
         for (const image of splitMeta(text).meta.images ?? [])
           records.add('image ' + JSON.stringify(excerpt(image.name, 256)));
     }
-    if (message.role === 'compactionSummary' || message.role === 'branchSummary') pending.clear();
+    if (message.role === 'compactionSummary' || message.role === 'branchSummary') finishBatch();
     if (message.role === 'assistant') {
-      pending.clear();
-      if (message.stopReason === 'aborted' || message.stopReason === 'error') continue;
-      for (const call of message.content) {
-        if (call.type !== 'toolCall' || !fileTools.has(call.name) || pending.has(call.id)) continue;
-        const { path } = call.arguments;
-        if (typeof path === 'string') pending.set(call.id, { name: call.name, path });
-      }
+      finishBatch();
+      batch = new ToolBatch(message);
     }
     if (message.role === 'custom' && message.customType === TASK_NOTICE) {
       const notice = noticeFacts(message.details);
       if (notice) observeTask(notice);
     }
     if (message.role === 'toolResult') {
-      const direct = pending.get(message.toolCallId);
-      if (direct && direct.name !== message.toolName) continue;
-      pending.delete(message.toolCallId);
+      const call = batch?.pending.get(message.toolCallId);
+      if (call && !batch?.accept(message)) continue;
+      const path = call && fileTools.has(call.name) ? call.arguments.path : undefined;
+      const direct = call && typeof path === 'string' ? { name: call.name, path } : undefined;
       if (isMissingToolResult(message)) {
-        const target = direct ? ' ' + JSON.stringify(excerpt(direct.path, 256)) : '';
-        records.add(
-          'outcome unknown; verify before retrying: ' + excerpt(message.toolName, 100) + target,
-          'unknown',
-        );
+        unknown(message.toolName, path);
         continue;
       }
       if (direct) {
@@ -238,6 +243,7 @@ export function activityCheckpoint(
         );
     }
   }
+  finishBatch();
   return { text: records.render(budget), changes };
 }
 

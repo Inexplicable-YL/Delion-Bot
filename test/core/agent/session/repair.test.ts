@@ -285,3 +285,30 @@ it('keeps call ids unique per assistant while allowing reuse in later tool round
     { toolCallId: 'same', toolName: 'other' },
   ]);
 });
+
+it('carries unrecorded changes through local compaction before repair and isolates later batches reusing the same ids', () => {
+  const write = (path: string) =>
+    assistantWith([
+      { ...call('same', 'write'), arguments: { command: 'ls', path } } as ReturnType<typeof call>,
+    ]);
+  const result = {
+    role: 'toolResult' as const,
+    toolName: 'write',
+    toolCallId: 'same',
+    content: [],
+    isError: false,
+    timestamp: 3,
+  };
+  const history = [
+    write('unknown.txt'),
+    write('saved.txt'),
+    result,
+    assistantWith([call('last', 'command')]),
+  ];
+  const pending = activityCheckpoint(history);
+  const repaired = activityCheckpoint(replayToolHistory(history));
+  expect(pending).toEqual(repaired);
+  expect([...pending.changes]).toEqual([['saved.txt', 'write']]);
+  expect(pending.text).toContain('unknown.txt');
+  expect(pending.text).toContain('command');
+});

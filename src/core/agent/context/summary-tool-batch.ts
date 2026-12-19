@@ -8,9 +8,9 @@ import { textExcerpt } from './result-budget';
 type Assistant = Extract<AgentMessage, { role: 'assistant' }>;
 type Result = Extract<AgentMessage, { role: 'toolResult' }>;
 
-function observation(position: number, name: string, result?: Result) {
+function observation(position: number, name: string, result: Result) {
   const call = { call: position, tool: name };
-  if (!result || isMissingToolResult(result)) return { ...call, outcome: 'unknown' };
+  if (isMissingToolResult(result)) return { ...call, outcome: 'unknown' };
   const facts = toolFacts(name, result.details);
   const issue = executionIssue(name, facts);
   const program = name === 'run_code' ? resultIssues(result) : undefined;
@@ -30,35 +30,19 @@ export function summaryToolBatch(assistant: Assistant, results: Result[]) {
   const calls = assistant.content.filter((block) => block.type === 'toolCall');
   if (!calls.length || assistant.stopReason === 'error' || assistant.stopReason === 'aborted')
     return;
-  const matched = new Map<string, Result>();
-  const names = new Map(calls.map((call) => [call.id, call.name]));
-  for (const result of results) {
-    if (names.get(result.toolCallId) !== result.toolName || matched.has(result.toolCallId))
-      continue;
-    matched.set(result.toolCallId, result);
-  }
+  const matched = new Map(results.map((result) => [result.toolCallId, result]));
   const observations: Observation[] = [];
   const messages: AgentMessage[] = [assistant];
   for (const [index, call] of calls.entries()) {
-    if (!names.delete(call.id)) continue;
-    const result = matched.get(call.id);
+    const result = matched.get(call.id)!;
     const record = observation(index + 1, call.name, result);
     observations.push(record);
-    if (result && calls.length === 1 && record.outcome === 'returned') {
+    if (calls.length === 1 && record.outcome === 'returned') {
       messages.push(result);
       continue;
     }
     const label = { type: 'text' as const, text: JSON.stringify(record) + '\n' };
-    if (result) messages.push({ ...result, content: [label, ...result.content] });
-    else
-      messages.push({
-        role: 'toolResult',
-        toolCallId: call.id,
-        toolName: call.name,
-        isError: true,
-        timestamp: assistant.timestamp,
-        content: [label],
-      });
+    messages.push({ ...result, content: [label, ...result.content] });
   }
   return { messages, observations };
 }
