@@ -5,12 +5,12 @@ import { guardRunaway } from '../../../../src/core/agent/tools/runaway-guard';
 function guard() {
   const handlers = new Map<string, (event: unknown) => unknown>();
   const stop = vi.fn();
-  guardRunaway(
-    {
-      on: (type: string, handler: (event: unknown) => unknown) => handlers.set(type, handler),
-    } as unknown as ExtensionAPI,
-    stop,
-  );
+  const api: Pick<ExtensionAPI, 'on'> = {
+    on: vi.fn().mockImplementation((type: string, handler: (event: unknown) => unknown) => {
+      handlers.set(type, handler);
+    }),
+  };
+  guardRunaway(api as ExtensionAPI, stop);
   const emit = (event: string, data = {}) => handlers.get(event)!(data);
   const round = () => emit('turn_start');
   const restart = () => emit('agent_start');

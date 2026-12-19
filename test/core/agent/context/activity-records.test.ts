@@ -66,7 +66,9 @@ it('keeps a recoverable nonzero exit across a second tool-only compaction under 
     ...current.slice(1).map((m, i) => entry('event-' + i, m)),
     entry('live', user('next')),
   ];
-  const event = {
+  const event: SessionBeforeCompactEvent = {
+    type: 'session_before_compact',
+    willRetry: true,
     reason: 'overflow',
     signal: new AbortController().signal,
     branchEntries: branch,
@@ -74,12 +76,13 @@ it('keeps a recoverable nonzero exit across a second tool-only compaction under 
       messagesToSummarize: current,
       turnPrefixMessages: [],
       previousSummary: prior.summary,
-      settings: { reserveTokens: 1024 },
+      isSplitTurn: false,
+      settings: { enabled: true, reserveTokens: 1024, keepRecentTokens: 512 },
       firstKeptEntryId: 'live',
       tokensBefore: 2000,
       fileOps: { read: new Set(), edited: new Set(), written: new Set() },
     },
-  } as unknown as SessionBeforeCompactEvent;
+  };
   const result = await planCompaction(event, { contextWindow: 2048, maxTokens: 1024 }, () => 1);
   if (result.kind !== 'trim') throw Error('missing local recovery');
   const { trim } = result.compaction.details;
@@ -235,7 +238,9 @@ it('reconstructs a terminal notice across an overflow cut without reviving the p
     },
     entry('live', user('other')),
   ];
-  const event = {
+  const event: SessionBeforeCompactEvent = {
+    type: 'session_before_compact',
+    willRetry: true,
     reason: 'overflow',
     signal: new AbortController().signal,
     branchEntries: branch,
@@ -243,12 +248,13 @@ it('reconstructs a terminal notice across an overflow cut without reviving the p
       messagesToSummarize: [stale],
       turnPrefixMessages: [],
       previousSummary: 'old',
-      settings: { reserveTokens: 2048 },
+      isSplitTurn: false,
+      settings: { enabled: true, reserveTokens: 2048, keepRecentTokens: 1024 },
       firstKeptEntryId: 'live',
       tokensBefore: 9000,
       fileOps: { read: new Set(), edited: new Set(), written: new Set() },
     },
-  } as unknown as SessionBeforeCompactEvent;
+  };
   const result = await planCompaction(event, { contextWindow: 8192, maxTokens: 2048 }, () => 1);
   if (result.kind !== 'trim') throw Error('missing local recovery');
   expect(result.compaction.summary).toContain('exit=17');

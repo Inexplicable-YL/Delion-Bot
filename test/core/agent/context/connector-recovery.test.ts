@@ -42,21 +42,26 @@ it('restores completed searches from nested programs and retains the usual conne
   const tools = discloseConnectorTools(first, catalog, true);
   const query = tools.at(-2)!;
   const program = createRunCodeTool('lookup', first);
-  const context = {
-    tools,
-    executeTool: async (_name: string, args: object) => ({
+  const context: Pick<ExtensionToolContext, 'tools' | 'executeTool'> = {
+    tools: tools.map((tool) => ({ ...tool, execute: vi.fn() })),
+    executeTool: async (name, args) => ({
       result: await query.execute('search', args, undefined, undefined, {} as ExtensionToolContext),
       isError: false,
-      toolCall: { id: 'search' },
+      toolCall: {
+        type: 'toolCall',
+        id: 'search',
+        name,
+        arguments: JSON.parse(JSON.stringify(args)),
+      },
       durationMs: 1,
     }),
-  } as unknown as ExtensionToolContext;
+  };
   const response = await program.execute(
     'program',
     { code: "return (await tools.tool_search({query:'mcp_docs_1 mcp_docs_2'})).data.tools.length" },
     undefined,
     undefined,
-    context,
+    context as ExtensionToolContext,
   );
   expect(response.content[0]).toMatchObject({ text: '2' });
   manager.appendMessage(searchResult(response.details, 'run_code'));
@@ -67,10 +72,15 @@ it('restores completed searches from nested programs and retains the usual conne
   const recover = connectorRecovery(restored);
   expect(recover(manager.getBranch(), 32000)).toBeUndefined();
   const executeTool = vi.fn().mockResolvedValue({ isError: false, result: { content: [] } });
+  const execution: Pick<ExtensionToolContext, 'executeTool'> = { executeTool };
   const invokeByName = (name: string) =>
-    invoke.execute('invoke', { tool_name: name }, undefined, undefined, {
-      executeTool,
-    } as unknown as ExtensionToolContext);
+    invoke.execute(
+      'invoke',
+      { tool_name: name },
+      undefined,
+      undefined,
+      execution as ExtensionToolContext,
+    );
   expect((await invokeByName('mcp_docs_2')).isError).toBe(true);
   expect((await invokeByName('mcp_docs_1')).isError).toBe(false);
   expect(executeTool).toHaveBeenCalledTimes(1);
