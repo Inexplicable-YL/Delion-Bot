@@ -1,5 +1,6 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { batchExcerpt, summaryToolBatch } from './summary-tool-batch';
+import { checkpointExcerpt } from './checkpoint-window';
 import { replayToolHistory } from '../session/repair';
 import { modelInputMessages } from '../session/message-input';
 import { requirePiSync } from '../session/store';
@@ -129,7 +130,7 @@ export function summaryRequests(
   );
   const previousSummary =
     input.previousSummary &&
-    textExcerpt(
+    checkpointExcerpt(
       input.previousSummary,
       Math.max(
         Math.floor(available / 3),

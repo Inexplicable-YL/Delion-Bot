@@ -2,6 +2,7 @@ import { projectPreviousModel, type ModelIdentity } from './model-switch';
 import { resultIssues } from './result-issues';
 import { hasInputHistory } from './recorded-inputs';
 import { resultRef } from './result-history';
+import { projectCheckpoints } from './checkpoint-window';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { modelInputMessages } from '../session/message-input';
 import { replayToolHistory } from '../session/repair';
@@ -99,7 +100,10 @@ export function prepareRequestHistory(
   },
 ) {
   const original = replayToolHistory(modelInputMessages(history));
-  const calls = shortenCompletedCalls(original, window);
+  const calls = shortenCompletedCalls(
+    projectCheckpoints(original, target?.inputLimit ?? window),
+    window,
+  );
   const switched = target
     ? projectPreviousModel(calls.messages, target.model, target.inputLimit, target.estimate)
     : calls.messages;

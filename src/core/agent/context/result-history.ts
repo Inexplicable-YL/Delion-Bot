@@ -1,4 +1,5 @@
 import { resultIssues } from './result-issues';
+import { savedCheckpoint } from './checkpoint-history';
 import { RecordedInputs, hasInputHistory } from './recorded-inputs';
 import { isMissingToolResult } from '../session/repair';
 import { programFiles, programCalls } from './program-history';
@@ -11,6 +12,7 @@ import { z } from 'zod';
 type Result = Extract<AgentMessage, { role: 'toolResult' }>;
 const pageCount = 20;
 const resultMetadata = z.object({
+  checkpointKind: z.enum(['compaction', 'branch', 'activity']).optional(),
   truncated: z.boolean().optional(),
   outputPath: z.string().optional(),
   savedConnectorPath: z.string().optional(),
@@ -129,6 +131,7 @@ function metadata(
     tool: message.toolName,
     timestamp: message.timestamp,
     isError: message.isError,
+    ...(message.toolName === 'checkpoint' && { checkpointKind: details?.checkpointKind }),
     ...(message.toolName === 'recall_output' && { indexPage: true }),
     length,
     ...(input && {
@@ -159,7 +162,7 @@ class ResultIndex {
   private anchor?: SessionEntry;
   private length = 0;
 
-  *entries(branch: readonly SessionEntry[], ref?: string, before?: string) {
+  *entries(branch: readonly SessionEntry[], ref?: string, before?: string, tool?: string) {
     if (this.length && branch[this.length - 1] !== this.anchor) {
       this.positions.clear();
       this.length = 0;
@@ -173,9 +176,17 @@ class ResultIndex {
     for (let i = branch.length - 1; i >= 0; i--) {
       if (seeking && known !== undefined && i === previous - 1) i = known;
       const entry = branch[i]!;
-      if (entry.type !== 'message' || entry.message.role !== 'toolResult') continue;
-      const message = entry.message;
-      if (!hasResultHistory(message.toolName) && !(ref && isSavedIndex(message))) continue;
+      const checkpoint = ref || tool === 'checkpoint' ? savedCheckpoint(entry) : undefined;
+      const message =
+        checkpoint ??
+        (entry.type === 'message' && entry.message.role === 'toolResult'
+          ? entry.message
+          : undefined);
+      if (
+        !message ||
+        (!checkpoint && !hasResultHistory(message.toolName) && !(ref && isSavedIndex(message)))
+      )
+        continue;
       if (isMissingToolResult(message)) continue;
       const id = resultRef(message);
       if (!this.positions.has(id) || this.positions.get(id)! < i) this.positions.set(id, i);
@@ -223,7 +234,7 @@ export function recallOutput(
   const items: (ReturnType<typeof metadata> &
     Partial<NonNullable<ReturnType<typeof resultIssues>>> & { matchOffset?: number })[] = [];
   if (request.input) index.inputs.refresh(branch);
-  for (const { message: saved, id } of index.entries(branch, ref, before)) {
+  for (const { message: saved, id } of index.entries(branch, ref, before, tool)) {
     if (tool && tool !== saved.toolName) continue;
     const issues = request.issuesOnly && !ref ? resultIssues(saved) : undefined;
     if (request.issuesOnly && !ref && !issues) continue;
@@ -326,7 +337,12 @@ export function recallOutputTool(): ToolDefinition {
         callOffset: { type: 'integer', minimum: 0 },
         offset: { type: 'integer', minimum: 0 },
         before: { type: 'string', minLength: 1 },
-        tool: { type: 'string', minLength: 1 },
+        tool: {
+          type: 'string',
+          minLength: 1,
+          description:
+            'Exact tool name. Use checkpoint to list saved summaries and activity checkpoints, then read or search their original text by ref.',
+        },
         query: { type: 'string', minLength: 1 },
         issuesOnly: { type: 'boolean' },
       },
