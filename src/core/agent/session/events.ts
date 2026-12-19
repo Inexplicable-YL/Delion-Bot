@@ -1,3 +1,4 @@
+import { isSummaryFailure } from '../context/compaction';
 import { recordToolProgress } from './tool-progress';
 import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import { agentContract, type RunStatus, type TaskNoticeDetails } from '../../protocol/agent';
@@ -62,7 +63,16 @@ export function onSessionEvent(id: string, entry: Live, event: AgentSessionEvent
       break;
     }
     case 'compaction_end': {
+      if (
+        entry.run &&
+        event.reason === 'threshold' &&
+        !event.aborted &&
+        event.errorMessage &&
+        isSummaryFailure(event.errorMessage)
+      )
+        entry.run.summaryFailed = true;
       if (event.result) {
+        if (entry.run) delete entry.run.summaryFailed;
         liveProjection.delete(id);
         if (entry.run) {
           delete entry.run.history;

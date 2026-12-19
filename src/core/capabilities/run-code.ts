@@ -16,6 +16,7 @@ import {
   type SavedProgramOutput,
 } from './run-code-output';
 import { TOOL_SEARCH_TOOL, type ToolDisclosure } from './tool-search';
+import { connectorRecords, type ConnectorSchemaRecord } from './connector-results';
 import { SITE_DEPLOY_TOOL } from './site-deploy';
 
 const defaultSeconds = 120;
@@ -48,18 +49,18 @@ const signatures: Record<string, string> = {
   read: '{output, truncated, next} for text (up to 512 KiB per page; pass ...next with path to continue) or {type:"image", mimeType, note} for images',
   ls: '{entries, limited}',
   recall_output:
-    '{items, before?} for a list, or {ref, tool, text, offset, length, nextOffset?} for a saved output',
+    '{items, before?} for a list, or {ref, tool, text, offset, length, nextOffset?} for a saved output. Use input:true for recorded write, edit or run_code arguments as JSON text.',
   session_search:
     'array of {sessionId, title, updatedAt, running} or {sessions, next?} for paged results',
   session_read:
-    '{sessionId, title, turns, before?, ...} or {turnId, section, text, offset, length, nextOffset?} for one original field',
+    '{turns, before?}, {results, before?} for a text query, or {turnId, section, text, offset, length, nextOffset?} for one original field',
   task_list: 'array of tasks with taskId, state and startedAt, or {tasks, total, nextOffset?}',
   find: '{matches, limited}',
   grep: '{matches, limited, skippedFiles?}',
   command:
     '{exitCode, output, output_truncated?, full_output_path?} or a task ID if the schema allows background:true',
   task_output:
-    'Use format:"json" for {taskId, kind, status, exitCode?, error?, waitTimedOut, notified, collected, reply?, output?, nextOffset?, hasMore?, output_truncated}. Omit offset to advance the log cursor.',
+    'Use format:"json" for {taskId, kind, status, exitCode?, error?, waitTimedOut, notified, collected, reply?, output?, nextOffset?, hasMore?, output_truncated}. Omit offset to advance the log cursor. query or tail inspects without collecting. Follow truncation.next for another match or an earlier page.',
   web_search: '{query, provider, results}',
   web_fetch: '{title, text, nextOffset, truncated, document?, ...}',
   [TOOL_SEARCH_TOOL]:
@@ -295,6 +296,7 @@ export function createRunCodeTool(
       const previews: Record<string, string> = {};
       const siteDeployments: unknown[] = [];
       const executionFacts = new Map<string, ExecutionFacts>();
+      const connectorSchemas = new Map<string, ConnectorSchemaRecord>();
       const update = () =>
         onUpdate?.({ content: [], details: { calls: [...calls], previews: { ...previews } } });
       const finish = (text: string, isError: boolean, errorCode?: string) => {
@@ -340,6 +342,7 @@ export function createRunCodeTool(
             ...(siteDeployments.length && { siteDeployments }),
             ...(savedOutputs.length && { savedOutputs: [...savedOutputs] }),
             ...(executionFacts.size && { executionFacts: Object.fromEntries(executionFacts) }),
+            ...(connectorSchemas.size && { connectorSchemas: [...connectorSchemas.values()] }),
             ...(errorCode && { errorCode }),
             ...(isError && (calls.length || queue.length) ? { callCounts: counts } : {}),
           },
@@ -418,6 +421,12 @@ export function createRunCodeTool(
         };
         const facts = toolFacts(name, result.details);
         if (facts) executionFacts.set(toolCall.id, facts);
+        if (!isError && name === TOOL_SEARCH_TOOL) {
+          for (const record of connectorRecords(result.details)) {
+            connectorSchemas.delete(record.name);
+            connectorSchemas.set(record.name, record);
+          }
+        }
         let data: unknown = structured;
 
         if (structured === undefined) {

@@ -530,7 +530,9 @@ export function insertSubagentSession(parentId: string, description: string, cwd
   return id;
 }
 
-let piSync: typeof import('@earendil-works/pi-coding-agent') | undefined;
+type SessionRuntime = typeof import('@earendil-works/pi-coding-agent') &
+  Pick<typeof import('@earendil-works/pi-ai'), 'getCurrentSystemMessage'>;
+let piSync: SessionRuntime | undefined;
 export function requirePiSync() {
   if (!piSync) throw new Error('Pi 尚未加载');
   return piSync;
@@ -541,5 +543,9 @@ export function piLoaded(): boolean {
 export async function preloadPi() {
   if (piSync) return;
   const { loadPi } = await import('../pi');
-  piSync = await loadPi();
+  const [pi, { getCurrentSystemMessage }] = await Promise.all([
+    loadPi(),
+    import('@earendil-works/pi-ai'),
+  ]);
+  piSync = { ...pi, getCurrentSystemMessage };
 }

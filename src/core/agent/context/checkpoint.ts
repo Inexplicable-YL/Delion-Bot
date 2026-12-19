@@ -1,6 +1,18 @@
+import { incompleteProgram } from './program-history';
+import { ActivityRecords } from './activity-records';
+import { isMissingToolResult, ToolBatch } from '../session/repair';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
-import { programFacts, toolFacts, type ExecutionFacts } from '../tools/execution-facts';
+import {
+  TASK_NOTICE,
+  noticeFacts,
+  mergeTaskFacts,
+  failedExecution,
+  programFacts,
+  toolFacts,
+  type TaskFacts,
+  type ExecutionFacts,
+} from '../tools/execution-facts';
 import { hasResultHistory, resultRef } from './result-history';
 import { splitMeta } from '../session/message-input';
 
@@ -48,24 +60,66 @@ export function excerpt(text: string, limit: number) {
   );
 }
 
-export function activityCheckpoint(messages: readonly AgentMessage[]) {
-  const pending = new Map<string, { name: string; path: string }>();
+export function activityCheckpoint(
+  messages: readonly AgentMessage[],
+  earlier: readonly AgentMessage[] = [],
+  budget = 3000,
+) {
+  let batch: ToolBatch | undefined;
   const changes = new Map<string, string>();
-  const turns: Set<string>[] = [];
-  for (const message of messages) {
-    if (message.role === 'user' || turns.length === 0) {
-      pending.clear();
-      turns.push(new Set());
-      if (turns.length > 6) turns.shift();
+  const records = new ActivityRecords();
+  const unknown = (name: string, path: unknown) => {
+    const target = typeof path === 'string' ? ' ' + JSON.stringify(excerpt(path, 256)) : '';
+    records.add(
+      'outcome unknown; verify before retrying: ' + excerpt(name, 100) + target,
+      'unknown',
+    );
+  };
+  const finishBatch = () => {
+    if (!batch) return;
+    for (const call of batch.pending.values())
+      unknown(call.name, fileTools.has(call.name) ? call.arguments.path : undefined);
+    batch = undefined;
+  };
+  const tasks = new Map<string, { facts: TaskFacts; source?: string }>();
+  const observeTask = (task: TaskFacts, source?: string) => {
+    const previous = tasks.get(task.taskId);
+    const facts = mergeTaskFacts(previous?.facts, task);
+    if (
+      previous &&
+      facts === previous.facts &&
+      (previous.source || !source || task.status !== facts.status)
+    )
+      return;
+    const ref = source ?? (previous?.facts.status === facts.status ? previous.source : undefined);
+    tasks.set(task.taskId, { facts, source: ref });
+    records.add(
+      ['task', executionSummary('task', { task: facts }), ref].filter(Boolean).join(' '),
+      failedExecution({ task: facts })
+        ? 'failure'
+        : facts.status === 'completed'
+          ? 'observation'
+          : 'change',
+      'task:' + task.taskId,
+    );
+  };
+  const refreshTasks = (page: TaskFacts[]) => {
+    for (const task of page) if (tasks.has(task.taskId)) observeTask(task);
+  };
+  for (let index = -earlier.length; index < messages.length; index++) {
+    const message = index < 0 ? earlier[earlier.length + index]! : messages[index]!;
+    if (message.role === 'user') {
+      finishBatch();
+      records.beginTurn();
     }
-    const turn = turns.at(-1)!;
-    const record = (event: string) => {
-      turn.delete(event);
-      turn.add(event);
-      if (turn.size > 8) turn.delete(turn.values().next().value!);
-    };
-    const file = (name: string, path: string) => {
-      record(name + ' ' + JSON.stringify(excerpt(path, 256)));
+    const file = (name: string, path: string, source?: string) => {
+      const label = name + ' ' + JSON.stringify(excerpt(path, 256));
+      records.add(
+        source ? label + ' ' + source : label,
+        name === 'read' ? 'observation' : 'change',
+        label,
+      );
+      if (index < 0) return;
       if (name === 'read' && changes.has(path)) return;
       changes.delete(path);
       changes.set(path, name);
@@ -77,28 +131,64 @@ export function activityCheckpoint(messages: readonly AgentMessage[]) {
           : message.content.find((block) => block.type === 'text')?.text;
       if (text)
         for (const image of splitMeta(text).meta.images ?? [])
-          record('image ' + JSON.stringify(excerpt(image.name, 256)));
+          records.add('image ' + JSON.stringify(excerpt(image.name, 256)));
     }
+    if (message.role === 'compactionSummary' || message.role === 'branchSummary') finishBatch();
     if (message.role === 'assistant') {
-      pending.clear();
-      for (const call of message.content) {
-        if (call.type !== 'toolCall' || !fileTools.has(call.name)) continue;
-        const { path } = call.arguments;
-        if (typeof path === 'string') pending.set(call.id, { name: call.name, path });
-      }
+      finishBatch();
+      batch = new ToolBatch(message);
+    }
+    if (message.role === 'custom' && message.customType === TASK_NOTICE) {
+      const notice = noticeFacts(message.details);
+      if (notice) observeTask(notice);
     }
     if (message.role === 'toolResult') {
-      const direct = pending.get(message.toolCallId);
-      pending.delete(message.toolCallId);
-      if (direct && direct.name === message.toolName) {
+      const call = batch?.pending.get(message.toolCallId);
+      if (call && !batch?.accept(message)) continue;
+      const path = call && fileTools.has(call.name) ? call.arguments.path : undefined;
+      const direct = call && typeof path === 'string' ? { name: call.name, path } : undefined;
+      if (isMissingToolResult(message)) {
+        unknown(message.toolName, path);
+        continue;
+      }
+      if (direct) {
+        const source =
+          direct.name === 'write' || direct.name === 'edit'
+            ? 'recall_output input=true ref=' + resultRef(message)
+            : undefined;
         if (message.isError)
-          record('failed ' + direct.name + ' ' + JSON.stringify(excerpt(direct.path, 256)));
-        else file(direct.name, direct.path);
+          records.add(
+            ['failed', direct.name, JSON.stringify(excerpt(direct.path, 256)), source]
+              .filter(Boolean)
+              .join(' '),
+            'failure',
+          );
+        else file(direct.name, direct.path, source);
       }
       const name = message.toolName;
-      const facts = executionSummary(name, toolFacts(name, message.details));
+      const execution = toolFacts(name, message.details);
+      const facts = executionSummary(name, execution);
       const programRef = name === 'run_code' ? resultRef(message) : undefined;
-      if (
+      if (programRef && incompleteProgram(message)) {
+        records.add(
+          [
+            message.isError && 'failed',
+            'run_code incomplete; verify effects before retrying;',
+            'recall_output ref=' + programRef,
+            'callOffset=0',
+          ]
+            .filter(Boolean)
+            .join(' '),
+          'unknown',
+        );
+      } else if (execution?.taskPage) {
+        refreshTasks(execution.taskPage);
+      } else if (execution?.task) {
+        observeTask(
+          execution.task,
+          hasResultHistory(name) ? 'recall_output ref=' + resultRef(message) : undefined,
+        );
+      } else if (
         facts ||
         name === 'command' ||
         name === 'run_code' ||
@@ -107,23 +197,37 @@ export function activityCheckpoint(messages: readonly AgentMessage[]) {
       ) {
         const ref =
           hasResultHistory(name) && 'recall_output ref=' + (programRef ?? resultRef(message));
-        record(
+        records.add(
           [message.isError && 'failed', excerpt(name, 100), facts, ref].filter(Boolean).join(' '),
+          message.isError || failedExecution(execution) ? 'failure' : 'observation',
         );
       } else if (name === 'task' || name === 'task_list') {
-        const text = message.content
-          .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-          .join(' ');
-        record(name + ' ' + JSON.stringify(excerpt(text, 400)));
+        records.add(name + ' result; verify current status with task_list');
       }
       const nested = name === 'run_code' ? programFacts(message.details) : undefined;
       for (const [callOffset, call] of (message.nestedCalls?.calls ?? []).entries()) {
         const path = call.arguments?.path;
         if (call.status === 'ok' && fileTools.has(call.name) && typeof path === 'string')
-          file(call.name, path);
-        const outcome = executionSummary(call.name, nested?.[call.id]);
-        if (outcome || call.status !== 'ok') {
-          record(
+          file(
+            call.name,
+            path,
+            programRef && (call.name === 'write' || call.name === 'edit')
+              ? 'recall_output input=true ref=' + programRef + ' callOffset=' + callOffset
+              : undefined,
+          );
+        const child = nested?.[call.id];
+        const outcome = executionSummary(call.name, child);
+        if (call.name === 'task_list' && child?.taskPage) refreshTasks(child.taskPage);
+        if (
+          child?.task &&
+          (call.name === 'task' || call.name === 'task_list' || call.name === 'task_output')
+        ) {
+          observeTask(
+            child.task,
+            programRef && 'program ref=' + programRef + ' callOffset=' + callOffset,
+          );
+        } else if (outcome || call.status !== 'ok') {
+          records.add(
             [
               'nested',
               excerpt(call.name, 100),
@@ -133,6 +237,7 @@ export function activityCheckpoint(messages: readonly AgentMessage[]) {
             ]
               .filter(Boolean)
               .join(' '),
+            call.status !== 'ok' || failedExecution(child) ? 'failure' : 'observation',
           );
         }
       }
@@ -143,7 +248,7 @@ export function activityCheckpoint(messages: readonly AgentMessage[]) {
     ) {
       const images = message.content.filter((block) => block.type === 'image');
       if (images.length)
-        record(
+        records.add(
           message.role +
             ' images: ' +
             images.length +
@@ -152,19 +257,8 @@ export function activityCheckpoint(messages: readonly AgentMessage[]) {
         );
     }
   }
-  const lines: string[] = [];
-  let available = 3000;
-  for (const turn of turns.reverse()) {
-    const entries: string[] = [];
-    for (const entry of [...turn].reverse()) {
-      const size = entry.length + (entries.length ? 3 : lines.length ? 1 : 0);
-      if (size > available) continue;
-      entries.unshift(entry);
-      available -= size;
-    }
-    if (entries.length) lines.unshift(entries.join(' | '));
-  }
-  return { text: lines.join('\n'), changes };
+  finishBatch();
+  return { text: records.render(budget), changes };
 }
 
 export function includeCheckpointFiles(

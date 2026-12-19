@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import type { AgentSession, SessionEntry } from '@earendil-works/pi-coding-agent';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import type { RequestView } from '../context/request-prefix';
 import type {
   AgentToolResult,
   ChatAskInput,
@@ -14,6 +15,7 @@ import { requirePiSync, row } from './store';
 import { sessionTurnRecords, type TurnRecord } from './turns';
 
 export interface Live {
+  requestView?: RequestView;
   questionTimer?: NodeJS.Timeout;
   goal?: SessionGoal;
   goalTasks?: Map<string, number>;
@@ -40,6 +42,7 @@ export interface Run extends ReplyStream {
   };
   usage?: { last: AgentMessage | undefined; value: ContextUsageView | null };
   goalAtRequest?: SessionGoal;
+  summaryFailed?: boolean;
   completedGoal?: string;
   receivedTask?: boolean;
   lastAssistant?: AgentMessage;

@@ -1,3 +1,5 @@
+import { RequestPrefixHistory } from './request-prefix-history';
+import { RequestImageCache } from './request-image-cache';
 import { ToolArgumentStream } from './tool-argument-stream';
 import { steeringBoundaryId } from './stream-steering';
 import { observeStream, type StreamTimeout } from './stream-diagnostics';
@@ -43,6 +45,8 @@ export function guardStream(
   listenForSteering?: (interrupt: () => void) => () => void,
   isCompacting?: () => boolean,
 ): Agent['streamFunction'] {
+  const images = new RequestImageCache();
+  const history = new RequestPrefixHistory();
   return async (model, context, options) => {
     const summary = isCompacting?.() ?? false;
     const checkSummary = (message: AssistantMessage) => {
@@ -113,86 +117,128 @@ export function guardStream(
           controller.abort();
         });
       let fallback: ReturnType<typeof mediaRetry>;
+      let started = false;
       for (;;) {
         metrics = observeStream(fallback);
+        if (!metrics) history.reset();
+        const prefix = metrics && !summary ? history.attempt(model) : undefined;
+        if (metrics) metrics.prefix = prefix;
         watchdog.beginAttempt();
         partial = undefined;
         const media = await waitFor(
-          requestMedia(context.messages, model, resize, signal, fallback),
+          requestMedia(context.messages, model, resize, signal, fallback, images),
           signal,
         );
         signal.throwIfAborted();
-        if (metrics) metrics.images = media.count;
-        const source = await waitFor(
-          Promise.resolve(
-            stream(model, { ...context, messages: media.messages }, { ...options, signal }),
-          ),
-          signal,
-        );
+        if (metrics) {
+          metrics.images = media.count;
+          metrics.media = media.stats;
+        }
         let committed = false;
-        const tails = { text_delta: '', thinking_delta: '' };
-        const loopGuard = new ReplyLoopGuard();
-        const toolArguments = new ToolArgumentStream();
-        let retry: ReturnType<typeof mediaRetry>;
-        const iterator = source[Symbol.asyncIterator]();
-        let finished = false;
+        const retryMedia = (error: AssistantMessage) => {
+          if (
+            signal.aborted ||
+            fallback ||
+            !media.count ||
+            committed ||
+            error.stopReason !== 'error' ||
+            error.content.length
+          )
+            return false;
+          const retry = mediaRetry(error.errorMessage ?? '');
+          if (!retry) return false;
+          metrics?.finish(error, 'media', retry);
+          fallback = retry;
+          return true;
+        };
         try {
-          for (;;) {
-            const next = await waitFor(iterator.next(), signal);
-            if (next.done) break;
-            const event = next.value;
-            if (signal.aborted) return;
-            metrics?.observe(event);
-            if ('partial' in event) partial = event.partial;
-            if (
-              event.type === 'error' &&
-              event.reason === 'error' &&
-              !committed &&
-              !fallback &&
-              media.count
-            ) {
-              retry = mediaRetry(event.error.errorMessage ?? '');
-              if (retry) {
-                metrics?.finish(event.error, 'media', retry);
+          const source = await waitFor(
+            Promise.resolve(
+              stream(
+                model,
+                { ...context, messages: media.messages },
+                {
+                  ...options,
+                  signal,
+                  ...(prefix && {
+                    onPayload: async (payload, route) => {
+                      const replacement = await options?.onPayload?.(payload, route);
+                      prefix.capture(replacement ?? payload);
+                      return replacement;
+                    },
+                  }),
+                },
+              ),
+            ),
+            signal,
+          );
+          const tails = { text_delta: '', thinking_delta: '' };
+          const loopGuard = new ReplyLoopGuard();
+          const toolArguments = new ToolArgumentStream();
+          const iterator = source[Symbol.asyncIterator]();
+          let finished = false;
+          let ended = false;
+          try {
+            for (;;) {
+              const next = await waitFor(iterator.next(), signal);
+              if (next.done) {
+                ended = true;
                 break;
               }
+              const event = next.value;
+              if (signal.aborted) return;
+              metrics?.observe(event);
+              if ('partial' in event) partial = event.partial;
+              if (event.type === 'error' && event.reason === 'error' && retryMedia(event.error))
+                break;
+              if (event.type === 'start') {
+                if (started) continue;
+                started = true;
+              }
+              if (event.type !== 'start') {
+                committed = true;
+                stopListening();
+              }
+              watchdog.received();
+              if (event.type === 'text_delta' || event.type === 'thinking_delta') {
+                tails[event.type] = (tails[event.type] + event.delta).slice(-4096);
+                if (repeatingReply(tails[event.type]))
+                  return fail('Model stopped after repeated output', 'reply_loop');
+                const trip = loopGuard.feed(event);
+                if (trip) return fail(replyLoopMessage(trip), 'reply_loop');
+              }
+              if (event.type === 'done') checkSummary(event.message);
+              toolArguments.observe(event);
+              output.push(event);
+              if (event.type === 'done' || event.type === 'error') {
+                metrics?.finish(event.type === 'done' ? event.message : event.error);
+                finished = true;
+                return;
+              }
             }
-            if (event.type !== 'start') {
-              committed = true;
+            if (ended) {
+              const final = await waitFor(source.result(), signal);
+              if (retryMedia(final)) continue;
               stopListening();
-            }
-            watchdog.received();
-            if (event.type === 'text_delta' || event.type === 'thinking_delta') {
-              tails[event.type] = (tails[event.type] + event.delta).slice(-4096);
-              if (repeatingReply(tails[event.type]))
-                return fail('Model stopped after repeated output', 'reply_loop');
-              const trip = loopGuard.feed(event);
-              if (trip) return fail(replyLoopMessage(trip), 'reply_loop');
-            }
-            if (event.type === 'done') checkSummary(event.message);
-            toolArguments.observe(event);
-            output.push(event);
-            if (event.type === 'done' || event.type === 'error') {
-              metrics?.finish(event.type === 'done' ? event.message : event.error);
-              finished = true;
+              checkSummary(final);
+              toolArguments.finish(final);
+              metrics?.finish(final);
+              output.end(final);
               return;
             }
+          } finally {
+            if (!finished)
+              void Promise.resolve()
+                .then(() => iterator.return?.())
+                .catch(() => undefined);
           }
-          if (retry) fallback = retry;
-          else {
-            const final = await waitFor(source.result(), signal);
-            stopListening();
-            checkSummary(final);
-            toolArguments.finish(final);
-            metrics?.finish(final);
-            output.end(final);
-            return;
-          }
-        } finally {
-          if (!finished)
-            void Promise.resolve()
-              .then(() => iterator.return?.())
-              .catch(() => undefined);
+        } catch (cause) {
+          const error: AssistantMessage = {
+            ...(partial ?? emptyReply()),
+            stopReason: 'error',
+            errorMessage: cause instanceof Error ? cause.message : String(cause),
+          };
+          if (!retryMedia(error)) throw cause;
         }
       }
     };

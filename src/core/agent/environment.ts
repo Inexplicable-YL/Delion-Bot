@@ -267,6 +267,7 @@ ${
           projectId,
           mode,
           getMode: () => readPermissionMode(owner.id),
+          disclosure,
           stableTools: builtinTools('full'),
           prepareTools(tools, contextWindow) {
             connectorWindow = contextWindow;
@@ -352,7 +353,8 @@ ${content}
         fileKey,
         projectInstructions: instructions?.context,
         ...(project && {
-          recoverContext: (details, signal) => recoverProjectContext(project, details, signal),
+          recoverContext: (details, budget, signal) =>
+            recoverProjectContext(project, details, budget, signal),
         }),
         shellPath: '',
         skillPaths: [],
@@ -398,8 +400,8 @@ function sessionCapabilities(
       }),
     ),
     webFetchTool(mode, session),
-    recallOutputTool,
-    ...sessionTools(meta.project_id).flatMap((tool) =>
+    recallOutputTool(),
+    ...sessionTools(meta.project_id, meta.id).flatMap((tool) =>
       gatedTools(
         permissionGates.sessionRead(mode, Boolean(meta.project_id)),
         tool,

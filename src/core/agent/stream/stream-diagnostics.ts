@@ -1,7 +1,8 @@
+import type { RequestPrefixHistory } from './request-prefix-history';
 import { channel } from 'node:diagnostics_channel';
 import type { AssistantMessage, AssistantMessageEvent } from '@earendil-works/pi-ai';
 import { isSteeringBoundary } from './stream-steering';
-import { mediaRetry } from './request-media';
+import { mediaRetry, type requestMedia } from './request-media';
 
 const attempts = channel('delion.agent.model.attempt');
 
@@ -56,6 +57,8 @@ export class StreamDiagnostics {
   private outputCharacters = 0;
   private finished = false;
   images = 0;
+  prefix?: ReturnType<RequestPrefixHistory['attempt']>;
+  media?: Awaited<ReturnType<typeof requestMedia>>['stats'];
 
   constructor(private readonly fallback: 'reduce' | 'omit' | undefined) {}
 
@@ -83,7 +86,15 @@ export class StreamDiagnostics {
     const elapsed = (time: number | undefined) =>
       time === undefined ? null : Math.round(time - this.started);
     const usage = message.usage;
+    const prefix = this.prefix?.finish(
+      !isSteeringBoundary(message) &&
+        (message.stopReason === 'stop' ||
+          message.stopReason === 'toolUse' ||
+          message.stopReason === 'length'),
+      usage,
+    );
     attempts.publish({
+      ...(prefix && { prefix }),
       outcome: isSteeringBoundary(message) ? 'steered' : message.stopReason,
       failure:
         message.stopReason === 'error'
@@ -92,6 +103,9 @@ export class StreamDiagnostics {
       mediaFallback: this.fallback ?? null,
       mediaRetry: retry ?? null,
       imageCount: this.images,
+      omittedImageCount: this.media?.omitted ?? 0,
+      resizedImageCount: this.media?.resized ?? 0,
+      invalidImageCount: this.media?.invalid ?? 0,
       eventCount: this.events,
       outputCharacters: this.outputCharacters,
       durationMs: elapsed(now),

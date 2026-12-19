@@ -290,16 +290,31 @@ it.each(['pause', 'interrupt'])(
       cursor: 0,
       outputTruncated: false,
     });
-    const previous = record('old', 1, 'failed');
+    const previous = {
+      ...record('old', 1, 'failed'),
+      status: 'failed' as const,
+      error: 'private report',
+      exitCode: 9,
+    };
     const failed = {
       ...record('build', 2, 'failed'),
+      status: 'failed' as const,
       timedOut: true,
       errorCode: 'BACKGROUND_RUNTIME_LIMIT',
     };
     const running = record('serve', 3, 'running');
     const reused = record('review', 4, 'running');
     for (const task of [previous, failed, running, reused]) trackGoalTask(entry, task, 'start');
+    trackGoalTask(entry, { ...previous, startedAt: 42 }, 'finish');
+    expect(entry.goalTasks?.has(previous.id)).toBe(true);
+    expect(goalEvidence(branch, entry.goal!, 'span').observedTasks).toBeUndefined();
     trackGoalTask(entry, previous, 'finish');
+    const beforePause = goalEvidence(branch, entry.goal!, 'span');
+    expect(beforePause.observedTasks?.recentIssues).toEqual([
+      { taskId: 'old', kind: 'bash', status: 'failed', exitCode: 9 },
+    ]);
+    expect(beforePause.reviewRef).toEqual(expect.any(String));
+    expect(JSON.stringify(branch)).not.toContain('private report');
     if (mode === 'pause') {
       changeGoal(entry, 'pause');
       trackGoalTask(entry, failed, 'finish');

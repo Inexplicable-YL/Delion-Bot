@@ -1,11 +1,18 @@
+import { sameModel, type ModelIdentity } from './model-switch';
+import { fitHistoryWindow } from './history-window';
+import { compactionWindow } from './compaction';
+import { isDeepStrictEqual } from 'node:util';
+import { prepareRequestHistory } from './request-history';
+import {
+  permissionPrefixChanged,
+  visibleHistory,
+  withCollaborationPrompt,
+  type RequestView,
+} from './request-prefix';
 import { piLoaded, requirePiSync } from '../session/store';
 import type { AgentSession, SessionEntry } from '@earendil-works/pi-coding-agent';
 import { imageTokens } from './image-tokens';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
-
-export function textTokens(text: string) {
-  return Math.ceil(Buffer.byteLength(text) / 4);
-}
 
 function extraBytes(text: string) {
   return Buffer.byteLength(text) - text.length;
@@ -67,30 +74,60 @@ export function messageTokens(
   return Math.max(0, base + Math.ceil(extra / 4) + visualAdjustment);
 }
 
-export async function estimateRequestUsage(
-  messages: readonly AgentMessage[],
-  model: { id: string; provider: string },
-  estimate: (message: AgentMessage) => number,
-  branch: readonly SessionEntry[],
-) {
+type Assistant = Extract<AgentMessage, { role: 'assistant' }>;
+type Estimate = (message: AgentMessage) => number;
+type SystemResolver = typeof import('@earendil-works/pi-ai').getCurrentSystemMessage;
+
+function measuredTokens(message: Assistant) {
+  const { totalTokens, input, output, cacheRead, cacheWrite } = message.usage;
+  const tokens = totalTokens || input + output + cacheRead + cacheWrite;
+  return Number.isSafeInteger(tokens) && tokens > 0 ? tokens : 0;
+}
+
+function belongsToSegment(assistant: Assistant, branch: readonly SessionEntry[]) {
   const boundary = branch.findLastIndex(
-    (entry) => entry.type === 'compaction' || entry.type === 'context_edit',
+    (entry) =>
+      entry.type === 'compaction' ||
+      entry.type === 'context_edit' ||
+      entry.type === 'branch_summary',
   );
-  let reportedAfterBoundary: Set<number> | undefined;
-  if (boundary >= 0) {
-    reportedAfterBoundary = new Set();
-    for (let index = boundary + 1; index < branch.length; index++) {
-      const entry = branch[index]!;
-      if (entry.type === 'message' && entry.message.role === 'assistant')
-        reportedAfterBoundary.add(entry.message.timestamp);
-    }
+  if (boundary < 0) return true;
+  let match = -1;
+  for (let index = branch.length - 1; index >= 0; index--) {
+    const entry = branch[index]!;
+    if (entry.type !== 'message' || entry.message.role !== 'assistant') continue;
+    if (entry.message.timestamp !== assistant.timestamp) continue;
+    if (!isDeepStrictEqual(entry.message, assistant)) continue;
+    if (match !== -1) return false;
+    match = index;
   }
+  return match > boundary;
+}
+
+function measureRequest(
+  messages: readonly AgentMessage[],
+  model: ModelIdentity,
+  estimate: Estimate,
+  branch: readonly SessionEntry[],
+  resolveSystem: SystemResolver,
+  rewrittenAt?: AgentMessage,
+) {
   let trailing = 0;
   let canUseReported = true;
   const systems: Extract<AgentMessage, { role: 'system' }>[] = [];
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const message = messages[i]!;
-    if (message.role === 'compactionSummary' || message.role === 'branchSummary')
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]!;
+    if (message.role === 'system') {
+      systems.push(message);
+      canUseReported = false;
+      continue;
+    }
+    if (
+      message === rewrittenAt ||
+      (canUseReported && message.role === 'custom' && permissionPrefixChanged(messages, index)) ||
+      message.role === 'compactionSummary' ||
+      message.role === 'branchSummary'
+    )
       canUseReported = false;
     if (
       canUseReported &&
@@ -98,55 +135,73 @@ export async function estimateRequestUsage(
       message.stopReason !== 'aborted' &&
       message.stopReason !== 'error'
     ) {
-      if (
-        message.model !== model.id ||
-        message.provider !== model.provider ||
-        (reportedAfterBoundary && !reportedAfterBoundary.has(message.timestamp))
-      )
-        canUseReported = false;
+      if (!sameModel(message, model)) canUseReported = false;
       else {
-        const usage = message.usage;
-        const reported =
-          usage.totalTokens || usage.input + usage.output + usage.cacheRead + usage.cacheWrite;
-        if (reported > 0) {
-          for (const system of systems) trailing += messageTokens(system, estimate);
-          return { tokens: reported + trailing, reported, trailing };
+        const reported = measuredTokens(message);
+        if (reported) {
+          if (belongsToSegment(message, branch))
+            return { tokens: reported + trailing, reported, trailing };
+          canUseReported = false;
         }
       }
     }
-    if (message.role === 'system') systems.push(message);
-    else trailing += messageTokens(message, estimate);
+    trailing += messageTokens(message, estimate);
   }
   if (systems.length) {
-    const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
-    const current = getCurrentSystemMessage(systems.reverse());
+    const current = resolveSystem(systems.reverse());
     if (current) trailing += messageTokens(current, estimate);
   }
   return { tokens: trailing, reported: 0, trailing };
 }
 
-export function projectedUsage(
-  session: Pick<AgentSession, 'messages'>,
-  usage: ReturnType<AgentSession['getContextUsage']>,
+export async function estimateRequestUsage(
+  messages: readonly AgentMessage[],
+  model: ModelIdentity,
+  estimate: Estimate,
+  branch: readonly SessionEntry[],
+  rewrittenAt?: AgentMessage,
 ) {
-  if (usage?.tokens == null || !piLoaded()) return usage;
-  const { estimateTokens } = requirePiSync();
-  const messages = session.messages;
-  let tokens = usage.tokens;
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const message = messages[i]!;
-    if (
-      message.role === 'assistant' &&
-      message.stopReason !== 'error' &&
-      message.stopReason !== 'aborted'
-    ) {
-      const { totalTokens, input, output, cacheRead, cacheWrite } = message.usage;
-      if (totalTokens || input + output + cacheRead + cacheWrite > 0) break;
-    }
-    if (message.role === 'system') continue;
-    const original = estimateTokens(message);
-    tokens += messageTokens(message, estimateTokens, original) - original;
-  }
-  if (tokens === usage.tokens) return usage;
-  return { ...usage, tokens, percent: (tokens / usage.contextWindow) * 100 };
+  const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
+  return measureRequest(messages, model, estimate, branch, getCurrentSystemMessage, rewrittenAt);
+}
+
+type Usage = NonNullable<ReturnType<AgentSession['getContextUsage']>> & { estimated?: boolean };
+
+export function projectedUsage(
+  session: Pick<AgentSession, 'messages' | 'model' | 'sessionManager'>,
+  usage: ReturnType<AgentSession['getContextUsage']>,
+  view?: RequestView,
+): Usage | undefined {
+  if (!usage || !session.model || !piLoaded()) return usage;
+  const { estimateTokens, getCurrentSystemMessage } = requirePiSync();
+  const { messages, rewrittenAt } = prepareRequestHistory(
+    visibleHistory(session.messages, view),
+    usage.contextWindow,
+    {
+      model: session.model,
+      inputLimit: compactionWindow(session.model),
+      estimate: (message) => messageTokens(message, estimateTokens),
+    },
+  );
+  const fitted = fitHistoryWindow(
+    view?.prefix ? withCollaborationPrompt(messages, view.prefix.collaboration) : messages,
+    compactionWindow(session.model),
+    (message) => messageTokens(message, estimateTokens),
+    getCurrentSystemMessage,
+    rewrittenAt,
+  );
+  const { tokens, reported } = measureRequest(
+    fitted.messages,
+    session.model,
+    estimateTokens,
+    session.sessionManager.getBranch(),
+    getCurrentSystemMessage,
+    fitted.rewrittenAt,
+  );
+  return {
+    ...usage,
+    tokens,
+    percent: (tokens / usage.contextWindow) * 100,
+    ...(!reported && { estimated: true }),
+  };
 }

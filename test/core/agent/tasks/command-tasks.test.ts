@@ -78,6 +78,39 @@ it('retains completed subagents in task history when a waiter collects the resul
   ]);
 });
 
+it('keeps completion delivery when a waiter searches a subagent report before collecting it', async () => {
+  const owner = parent();
+  const done = Promise.withResolvers<TaskOutcome>();
+  const id = randomUUID();
+  trackTask({ id, parent: owner, kind: 'subagent', label: 'Review', stop: () => {} }, done.promise);
+  const args = { taskId: id, format: 'json' };
+  await expect(
+    call(owner, 'task_output', { ...args, query: 'line', tail: true, wait: true }),
+  ).rejects.toThrow();
+  const waiting = call(owner, 'task_output', { ...args, query: 'line', wait: true });
+  done.resolve({ status: 'completed', reply: '🌍 line A\nline B' });
+  expect(JSON.parse(text(await waiting))).toMatchObject({
+    matched: true,
+    offset: 5,
+    nextMatchOffset: 12,
+    reply: 'line A\nline B',
+    collected: false,
+  });
+  expect(notices).toHaveBeenCalledTimes(1);
+  expect(
+    JSON.parse(text(await call(owner, 'task_output', { ...args, tail: true, limit: 6 }))),
+  ).toMatchObject({
+    previousOffset: 12,
+    reply: 'line B',
+    collected: false,
+  });
+  expect(JSON.parse(text(await call(owner, 'task_output', args)))).toMatchObject({
+    offset: 0,
+    collected: true,
+  });
+  expect(notices).toHaveBeenCalledTimes(1);
+});
+
 it.each([true, false])(
   'delivers an awaited result only if the program discarded its reads (commit=%s)',
   async (commit) => {

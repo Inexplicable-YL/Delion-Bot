@@ -1,9 +1,11 @@
+import { activityCheckpoint } from '../../../../src/core/agent/context/checkpoint';
+import { recallOutput } from '../../../../src/core/agent/context/result-history';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { SessionManager as Manager } from '@earendil-works/pi-coding-agent';
 import { loadPi } from '../../../../src/core/agent/pi';
 import { preloadPi } from '../../../../src/core/agent/session/store';
 import {
-  removeOrphanToolResults,
+  replayToolHistory,
   repairDanglingToolResults,
 } from '../../../../src/core/agent/session/repair';
 import '../../host-mock';
@@ -132,7 +134,7 @@ describe('repair of interrupted tool calls', () => {
     });
     const messages = [live, result('live'), aborted, result('aborted')] as never[];
 
-    expect(removeOrphanToolResults(messages)).toEqual([live, result('live'), aborted]);
+    expect(replayToolHistory(messages)).toEqual([live, result('live'), aborted]);
   });
 });
 
@@ -151,7 +153,7 @@ it('accepts each parallel result once within its batch and rejects stale or misl
   const b = result('b');
   const later = { ...a, timestamp: 4 };
   const user = { role: 'user' as const, content: 'continue', timestamp: 5 };
-  const replay = removeOrphanToolResults([
+  const replay = replayToolHistory([
     first,
     result('a', 'other'),
     b,
@@ -163,5 +165,150 @@ it('accepts each parallel result once within its batch and rejects stale or misl
     user,
     later,
   ]);
-  expect(replay).toEqual([first, b, a, next, later, user]);
+  expect(replay).toEqual([
+    first,
+    b,
+    a,
+    expect.objectContaining({
+      toolCallId: 'lost',
+      isError: true,
+      details: { outcomeUnknown: true },
+    }),
+    next,
+    later,
+    user,
+  ]);
+});
+
+it('retains the first matching result and does not duplicate a missing call when reopening a parallel batch', () => {
+  const manager = SessionManager.inMemory();
+  manager.appendMessage(
+    assistantWith([call('done', 'command'), call('lost', 'command'), call('lost', 'command')]),
+  );
+  const recorded = {
+    role: 'toolResult' as const,
+    toolCallId: 'done',
+    toolName: 'command',
+    timestamp: 3,
+    isError: false,
+    content: [{ type: 'text' as const, text: 'done' }],
+  };
+  manager.appendMessage(recorded);
+  manager.appendMessage({ ...recorded, toolName: 'other' });
+  repairDanglingToolResults(manager);
+  repairDanglingToolResults(manager);
+  const results = manager
+    .getBranch()
+    .flatMap((item) =>
+      item.type === 'message' && item.message.role === 'toolResult' ? [item.message] : [],
+    );
+  expect(results).toHaveLength(3);
+  expect(results.at(-1)).toMatchObject({
+    toolCallId: 'lost',
+    isError: true,
+    details: { outcomeUnknown: true },
+  });
+  expect(recallOutput(manager.getBranch(), {}).items).toHaveLength(1);
+});
+
+it('retains uncertainty for interrupted writes instead of inferring a file change or confirmed failure', () => {
+  const manager = SessionManager.inMemory();
+  manager.appendMessage(
+    assistantWith([
+      {
+        ...call('write-file', 'write'),
+        arguments: { command: 'ls', path: 'report.txt' },
+      } as ReturnType<typeof call>,
+    ]),
+  );
+  repairDanglingToolResults(manager);
+  const history = manager.buildSessionContext().messages;
+  const checkpoint = activityCheckpoint(history);
+  expect(checkpoint.changes.size).toBe(0);
+  expect(checkpoint.text).toContain('report.txt');
+  expect(checkpoint.text).toContain('outcome unknown');
+});
+
+it('does not attach a stale repair to a new branch summary', () => {
+  const manager = SessionManager.inMemory();
+  manager.appendMessage({ role: 'user', content: 'begin', timestamp: 1 });
+  manager.appendMessage(assistantWith([call('before')]));
+  const previous = manager.getLeafId()!;
+  manager.branchWithSummary(previous, 'switched');
+  const count = manager.getBranch().length;
+  repairDanglingToolResults(manager);
+  expect(manager.getBranch()).toHaveLength(count);
+});
+
+it('settles interrupted history before later instructions on a request copy and preserves recorded result order', () => {
+  const assistant = assistantWith([call('a'), call('b'), call('c')]);
+  const user = { role: 'user' as const, content: 'continue', timestamp: 8 };
+  const notice = {
+    role: 'custom' as const,
+    customType: 'notification',
+    content: 'task finished',
+    display: false,
+    details: undefined,
+    timestamp: 4,
+  };
+  const result = (id: string) => ({
+    role: 'toolResult' as const,
+    toolCallId: id,
+    toolName: 'bash',
+    content: [{ type: 'text' as const, text: id }],
+    timestamp: 5,
+    isError: false,
+  });
+  const history = [assistant, result('b'), notice, result('a'), user, result('c')];
+  const original = structuredClone(history);
+  const replay = replayToolHistory(history);
+  expect(replay).toEqual([
+    assistant,
+    result('b'),
+    result('a'),
+    expect.objectContaining({ toolCallId: 'c', isError: true }),
+    notice,
+    user,
+  ]);
+  expect(replayToolHistory(replay)).toEqual(replay);
+  expect(history).toEqual(original);
+});
+
+it('keeps call ids unique per assistant while allowing reuse in later tool rounds', () => {
+  const first = assistantWith([call('same'), call('same'), call('same', 'other')]);
+  const next = assistantWith([call('same', 'other')]);
+  const replay = replayToolHistory([first, next]);
+  expect(replay).toMatchObject([
+    { content: [call('same')] },
+    { toolCallId: 'same', toolName: 'bash' },
+    { content: [call('same', 'other')] },
+    { toolCallId: 'same', toolName: 'other' },
+  ]);
+});
+
+it('carries unrecorded changes through local compaction before repair and isolates later batches reusing the same ids', () => {
+  const write = (path: string) =>
+    assistantWith([
+      { ...call('same', 'write'), arguments: { command: 'ls', path } } as ReturnType<typeof call>,
+    ]);
+  const result = {
+    role: 'toolResult' as const,
+    toolName: 'write',
+    toolCallId: 'same',
+    content: [],
+    isError: false,
+    timestamp: 3,
+  };
+  const history = [
+    write('unknown.txt'),
+    write('saved.txt'),
+    result,
+    assistantWith([call('last', 'command')]),
+  ];
+  const pending = activityCheckpoint(history);
+  const repaired = activityCheckpoint(replayToolHistory(history));
+  expect(pending).toEqual(repaired);
+  expect([...pending.changes]).toEqual([['saved.txt', 'write']]);
+  expect(pending.text).toContain('unknown.txt');
+  expect(pending.text).toContain('command');
 });

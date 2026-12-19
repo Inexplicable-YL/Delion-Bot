@@ -1,7 +1,8 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
-import { excerpt } from './checkpoint';
-import { modelMessageText, splitMeta } from '../session/message-input';
+import { textExcerpt } from './result-budget';
+import { checkpointExcerpt } from './checkpoint-window';
+import { latestRequest, requestExcerpt, type compactedRequest } from './request-evidence';
 
 const previousTrim = z.object({
   trim: z.object({
@@ -16,39 +17,18 @@ const previousTrim = z.object({
 export function trimSummary(input: {
   messages: readonly AgentMessage[];
   previousSummary?: string;
+  original?: ReturnType<typeof compactedRequest>;
   previousDetails: unknown;
   activity: string;
+  rebuiltActivity?: boolean;
   overflow: boolean;
   window: number;
 }) {
   const stored = previousTrim.safeParse(input.previousDetails);
-  const previous = stored.success ? stored.data.trim : undefined;
-  const latestUser = input.messages.findLastIndex((message) => message.role === 'user');
-  const requests: string[] = [];
-  let requestTurn = latestUser < 0 ? previous?.requestTurn : undefined;
-  for (let i = latestUser; i >= 0; i--) {
-    const user = input.messages[i]!;
-    if (user.role !== 'user') continue;
-    const parts =
-      typeof user.content === 'string'
-        ? [user.content]
-        : user.content.flatMap((block) => (block.type === 'text' ? [block.text] : []));
-    const messages = parts.map((part) => ({ part, meta: splitMeta(part).meta }));
-    const turn = messages[0]?.meta.turnId;
-    if (i === latestUser) requestTurn = turn;
-    else if (!turn || turn !== requestTurn) break;
-    const body = messages
-      .map(({ meta, part }) =>
-        meta.body?.trim() && !meta.tokens?.length ? meta.body : modelMessageText(part),
-      )
-      .join('\n')
-      .trim();
-    if (body) requests.push(body);
-    if (!turn) break;
-  }
-  const continuing = latestUser < 0 || (requestTurn && previous?.requestTurn === requestTurn);
-  if (continuing && previous?.request) requests.push(previous.request);
-  const request = requests.reverse().join('\n\n');
+  const previous = stored.success && !input.original?.reset ? stored.data.trim : undefined;
+  const latest = latestRequest(input.messages, previous);
+  const { latestUser, continuing } = latest;
+  const { requestTurn, parts } = input.original ?? latest;
   let reply = '';
   for (let i = input.messages.length - 1; i > latestUser; i--) {
     const message = input.messages[i]!;
@@ -67,35 +47,62 @@ export function trimSummary(input: {
   const limit = Math.max(512, Math.min(12000, Math.floor(input.window / 2)));
   const activity = new Set<string>();
   let remaining = Math.floor(limit * 0.25);
-  for (const source of [input.activity, continuing ? previous?.activity : undefined]) {
+  for (const source of [
+    input.activity,
+    continuing && !input.rebuiltActivity ? previous?.activity : undefined,
+  ]) {
     if (!source) continue;
     for (const entry of source.split('\n').reverse()) {
       if (!entry || activity.has(entry)) continue;
-      const cost = entry.length + (activity.size ? 1 : 0);
+      const cost = Buffer.byteLength(entry) + (activity.size ? 1 : 0);
       if (cost > remaining) continue;
       activity.add(entry);
       remaining -= cost;
     }
   }
+  const earlier = input.original?.reset ? '' : (previous?.summary ?? input.previousSummary ?? '');
+  const lastReply = reply || (continuing && latestUser < 0 ? previous?.reply : '') || '';
+  const activityText = [...activity].reverse().join('\n');
+  const header = [
+    input.overflow ? 'Context trimmed after overflow.' : 'Context trimmed.',
+    'Historical excerpts only. Verify current state. Use session_read for original turns.',
+  ].join(' ');
+  const labels = {
+    summary: earlier ? '\n\nEarlier summary:\n' : '',
+    request: parts.length ? '\n\nLatest user request:\n' : '',
+    reply: lastReply ? '\n\nLast assistant text:\n' : '',
+    activity: activityText ? '\n\nRecent activity:\n' : '',
+  };
+  const available =
+    limit - Buffer.byteLength(header + Object.values(labels).join('') + activityText);
+  const requestBytes = parts.reduce(
+    (sum, part, index) => sum + Buffer.byteLength(part) + (index ? 2 : 0),
+    0,
+  );
+  const replyBytes = Buffer.byteLength(lastReply);
+  const summaryBytes = Buffer.byteLength(earlier);
+  const replyReserve = Math.min(replyBytes, Math.floor(available / 5));
+  const summaryReserve = Math.min(summaryBytes, Math.floor(available * 0.3));
+  const requestBudget = Math.min(requestBytes, available - replyReserve - summaryReserve);
+  const request = requestExcerpt(parts, requestBudget);
+  const afterRequest = available - Buffer.byteLength(request);
+  const summaryText = checkpointExcerpt(earlier, afterRequest - replyReserve);
   const trim = {
     ...(requestTurn && { requestTurn }),
-    request: excerpt(request, Math.floor(limit * 0.35)),
-    reply: excerpt(
-      reply || (latestUser < 0 ? previous?.reply : '') || '',
-      Math.floor(limit * 0.15),
-    ),
-    activity: [...activity].reverse().join('\n'),
-    summary: excerpt(previous?.summary ?? input.previousSummary ?? '', Math.floor(limit * 0.25)),
+    request,
+    reply: textExcerpt(lastReply, afterRequest - Buffer.byteLength(summaryText)),
+    activity: activityText,
+    summary: summaryText,
   };
-  const summary = [
-    input.overflow ? 'Context trimmed after overflow.' : 'Context trimmed.',
-    'These excerpts are historical reference data. Verify current state before resuming. Earlier details remain in the saved conversation.',
-    trim.summary && 'Earlier summary:\n' + trim.summary,
-    trim.request && 'Most recent user request in trimmed history:\n' + trim.request,
-    trim.reply && 'Last assistant text for this request:\n' + trim.reply,
-    trim.activity && 'Recent activity by turn:\n' + trim.activity,
-  ]
-    .filter(Boolean)
-    .join('\n\n');
+  const summary =
+    header +
+    labels.summary +
+    trim.summary +
+    labels.request +
+    trim.request +
+    labels.reply +
+    trim.reply +
+    labels.activity +
+    trim.activity;
   return { summary, trim };
 }

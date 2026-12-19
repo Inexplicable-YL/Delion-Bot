@@ -62,6 +62,10 @@ export function resultTextPage(message: Result, offset: number, byteLimit: numbe
     if (!remaining) break;
   }
   const text = pieces.join('');
+  return fitTextPage(text, pageLength, byteLimit);
+}
+
+export function fitTextPage(text: string, pageLength: number, byteLimit: number) {
   let end = Math.min(pageLength, text.length);
   const insidePair = (index: number) =>
     /[\ud800-\udbff]/.test(text.charAt(index - 1)) && /[\udc00-\udfff]/.test(text.charAt(index));

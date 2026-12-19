@@ -1,3 +1,4 @@
+import { channel } from 'node:diagnostics_channel';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -410,7 +411,7 @@ it('retains checkpoints on summary model failure and waits for new content after
   }
 }, 20000);
 
-it.each(['http error', 'blank response'])(
+it.each(['http error', 'blank response', 'truncated response', 'tool call'])(
   'recovers from a summary %s using local history without another model call',
   async (failure) => {
     const id = (await newSession(null)).sessionId!;
@@ -430,7 +431,27 @@ it.each(['http error', 'blank response'])(
       vi.spyOn(session.settingsManager, 'getCompactionKeepRecentTokens').mockReturnValue(1);
       await runLocalSessionCommand(id, 'autocompact', '1k');
       const start = server.requests.length;
-      server.enqueue(failure === 'http error' ? { kind: 'status', status: 400 } : reply('  \n  '));
+      const partial = 'uncommitted-summary-fragment';
+      if (failure === 'http error') server.enqueue({ kind: 'status', status: 400 });
+      else if (failure === 'blank response') server.enqueue(reply('  \n  '));
+      else
+        server.enqueue({
+          kind: 'sse',
+          frames: [
+            mockFrames.textDelta(partial),
+            ...(failure === 'tool call'
+              ? [
+                  mockFrames.toolCallDelta({
+                    index: 0,
+                    id: 'summary-call',
+                    name: 'read',
+                    arguments: JSON.stringify({ path: 'never-read.md' }),
+                  }),
+                ]
+              : []),
+            mockFrames.finishFrame(failure === 'tool call' ? 'tool_calls' : 'length'),
+          ],
+        });
       server.enqueue(reply('resumed'));
       const result = await askSession(id, askInput('continue'));
       expect(result.messages.at(-1)?.content).toBe('resumed');
@@ -442,9 +463,84 @@ it.each(['http error', 'blank response'])(
         details: { trim: { request: 'recent step' } },
       });
       expect(server.requests).toHaveLength(start + 2);
+      expect(JSON.stringify(compacted)).not.toContain(partial);
+      expect(JSON.stringify(server.requests.at(-1)?.body)).not.toContain(partial);
     } finally {
       await runLocalSessionCommand(id, 'autocompact', 'auto');
     }
   },
   20000,
 );
+
+it('uses a local checkpoint after automatic summarization fails during a turn', async () => {
+  const id = (await newSession(null)).sessionId!;
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.textDelta('prior response'),
+      mockFrames.finishFrame('stop'),
+      mockFrames.usageFrame(100, 1),
+    ],
+  });
+  await askSession(id, askInput('prior request'));
+  const session = live.get(id)!.session;
+  vi.spyOn(session.settingsManager, 'getCompactionKeepRecentTokens').mockReturnValue(1);
+  const events: unknown[] = [];
+  const unsubscribe = session.subscribe((event) => {
+    if (event.type === 'compaction_end')
+      events.push({
+        reason: event.reason,
+        aborted: event.aborted,
+        recorded: Boolean(event.result),
+      });
+  });
+  await runLocalSessionCommand(id, 'autocompact', '1k');
+  try {
+    const start = server.requests.length;
+    server.enqueue({
+      kind: 'sse',
+      frames: [
+        mockFrames.textDelta('completed work'),
+        mockFrames.finishFrame('stop'),
+        mockFrames.usageFrame(3000, 1),
+      ],
+    });
+    server.enqueue({ kind: 'status', status: 400 });
+    const chat = await askSession(id, askInput('keep this instruction'));
+    expect(chat.messages.at(-1)?.content).toBe('completed work');
+    expect(events).toEqual([
+      { reason: 'threshold', aborted: false, recorded: false },
+      { reason: 'manual', aborted: false, recorded: true },
+    ]);
+    expect(server.requests).toHaveLength(start + 2);
+    expect(
+      session.sessionManager.getBranch().findLast((item) => item.type === 'compaction'),
+    ).toMatchObject({ details: { trim: { request: 'keep this instruction' } } });
+  } finally {
+    unsubscribe();
+    await runLocalSessionCommand(id, 'autocompact', 'auto');
+  }
+}, 20000);
+
+it('compares actual provider request prefixes across successful session turns without publishing contents', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const attempts = channel('delion.agent.model.attempt');
+  const events: unknown[] = [];
+  const collect = (value: unknown) => {
+    events.push(value);
+  };
+  attempts.subscribe(collect);
+  try {
+    server.enqueue(reply('sensitive-provider-answer'));
+    server.enqueue(reply('sensitive-follow-up'));
+    await askSession(id, askInput('sensitive-first-message'));
+    await askSession(id, askInput('sensitive-next-message'));
+    expect(events).toMatchObject([
+      { prefix: { relation: 'initial' } },
+      { prefix: { relation: 'append', sharedMessages: expect.any(Number) } },
+    ]);
+    expect(JSON.stringify(events)).not.toContain('sensitive-');
+  } finally {
+    attempts.unsubscribe(collect);
+  }
+}, 30000);

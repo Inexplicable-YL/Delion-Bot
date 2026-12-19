@@ -758,12 +758,19 @@ it('continues a changing unread task listing and separates output matches from t
   expect(
     programTruncation('recall_output', { nextMatchOffset: 20000, nextOffset: 4096 }, {}),
   ).toMatchObject({ next: { offset: 20000 }, nextPage: { offset: 4096 } });
+  expect(
+    programTruncation('recall_output', { matched: true, input: true, nextOffset: 9000 }, {}),
+  ).toEqual({
+    truncated: true,
+    hasMore: false,
+    nextPage: { offset: 9000 },
+  });
 });
 
 it('commits nested task reads only when the enclosing program returns successfully', async () => {
   using dir = mkdtempDisposableSync(join(tmpdir(), 'ptc-read-'));
   const path = join(dir.path, 'output.log');
-  writeFileSync(path, 'abcdefgh');
+  writeFileSync(path, 'a.a.aaaa');
   const recordState = vi.fn();
   const owner: TaskParent = {
     id: 'program-test',
@@ -795,6 +802,22 @@ it('commits nested task reads only when the enclosing program returns successful
       .execute('r', args, undefined, undefined, undefined as never),
   });
   const read = "await tools.task_output({taskId:'log',format:'json',limit:4})";
+  for (let i = 0; i < 4; i++) executeTool.mockImplementationOnce(execute);
+  const inspect = await run(`
+    const pages=[];
+    for (const mode of [{query:'.'},{tail:true}]) {
+      let next={};
+      while(next) {
+        const result=await tools.task_output({taskId:'log',format:'json',limit:4,...mode,...next});
+        pages.push(result.data.offset);
+        next=result.truncation.next;
+      }
+    }
+    return pages;
+  `);
+  expect(inspect.content[0]).toMatchObject({ text: JSON.stringify([1, 3, 4, 0]) });
+  expect(recordState).not.toHaveBeenCalled();
+  writeFileSync(path, 'abcdefgh');
   executeTool.mockImplementationOnce(execute);
   const failed = await run(read + ";throw Error('discard')");
   expect(failed.isError).toBe(true);

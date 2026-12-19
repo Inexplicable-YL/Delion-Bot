@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 export interface SseFrame {
   data: unknown;
   delayMs?: number;
+  waitFor?: Promise<void>;
 }
 
 export type ScriptedResponse =
@@ -161,6 +162,7 @@ export class MockOpenAiServer {
       Connection: 'keep-alive',
     });
     for (const frame of scripted.frames) {
+      if (frame.waitFor) await frame.waitFor;
       if (frame.delayMs) await this.delay(frame.delayMs);
       if (this.closed || response.destroyed || response.writableEnded) return;
       response.write(

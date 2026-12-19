@@ -1,12 +1,38 @@
+import { createHash } from 'node:crypto';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { z } from 'zod';
 import { estimateTokens } from './connector-tokens';
 
-const definition = (tool: ToolDefinition) => ({
+export const connectorDefinition = (tool: ToolDefinition) => ({
   name: tool.name,
   server: tool.namespace?.name ?? '',
   description: tool.description,
   parameters: tool.parameters,
 });
+
+const connectorSearchDetails = z.object({
+  connectorSchemas: z.array(
+    z.object({
+      name: z.string(),
+      digest: z.string(),
+      nextSchemaOffset: z.number().int().positive().optional(),
+    }),
+  ),
+});
+
+export type ConnectorSchemaRecord = z.infer<
+  typeof connectorSearchDetails
+>['connectorSchemas'][number];
+
+export function connectorRecords(details: unknown) {
+  return connectorSearchDetails.safeParse(details).data?.connectorSchemas ?? [];
+}
+
+export function connectorDigest(tool: ToolDefinition) {
+  return createHash('sha256')
+    .update(JSON.stringify(connectorDefinition(tool)))
+    .digest('hex');
+}
 
 export function connectorResults(
   matches: readonly ToolDefinition[],
@@ -14,10 +40,10 @@ export function connectorResults(
   limit: number,
   tokenBudget: number,
 ) {
-  const tools: ReturnType<typeof definition>[] = [];
+  const tools: ReturnType<typeof connectorDefinition>[] = [];
   let remaining = tokenBudget - 128;
   for (const tool of matches.slice(offset, offset + limit)) {
-    const item = definition(tool);
+    const item = connectorDefinition(tool);
     const json = JSON.stringify(item);
     const cost = estimateTokens(json) + 1;
     if (cost > remaining) {

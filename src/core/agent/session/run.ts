@@ -61,7 +61,7 @@ import {
   turnFailures,
 } from './projection';
 import { messageTokens, projectedUsage } from '../context/context-usage';
-import { compactionWindow, hasCompactionProgress } from '../context/compaction';
+import { compactionWindow, hasCompactionProgress, isSummaryFailure } from '../context/compaction';
 import { composePrompt } from './prompt';
 import { fullAccess, resolvePolicy, type ExecutionMode } from '../sandbox/mode';
 import { permissionGates } from '../sandbox/permission-gates';
@@ -100,7 +100,8 @@ import {
 import { reviewToolBlock } from '../prompt/review-guard';
 import { trackGoalTask } from '../goal/goal-tasks';
 import { GOAL_ROUND, goalTools, restoredGoal, saveGoal } from '../goal/goal';
-import { goalPrompt } from '../goal/goal-prompt';
+import { repeatedGoalReplies, REPEATED_REPLY_LIMIT } from '../goal/goal-stall';
+import { goalHandoff, goalRecovery, goalRequestContext } from '../goal/goal-continuation';
 import { onSessionEvent, touch, runEvent } from './events';
 
 const openingSessions = new Map<string, { opening: Promise<Live>; cancel: AbortController }>();
@@ -211,8 +212,11 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
   };
   const { permissions } = options;
   signal.throwIfAborted();
+  const requestView = {};
   const session = await openPiSession({
+    requestView,
     auditSessionId: id,
+    preferLocalCompaction: () => live.get(id)?.run?.summaryFailed === true,
     compactionSelection: () => {
       const { provider } = readySelection(row(id)).selection;
       const model = compactionModel(provider.id);
@@ -225,11 +229,11 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
     selection,
     ...options,
     questionPrompt: delegates ? () => questionPolicyPrompt(questionPolicy()) : undefined,
-    goalPrompt: () => {
+    goalPrompt: (messages) => {
       const current = live.get(id);
       const goal = current?.goal;
       if (current?.run) current.run.goalAtRequest = goal;
-      return goal?.status === 'active' ? goalPrompt(goal) : undefined;
+      return goal?.status === 'active' ? goalRequestContext(messages, goal) : undefined;
     },
     customTools: [...options.customTools, ...extraTools(permissions?.mode ?? plan.mode)],
     ...(permissions && {
@@ -280,6 +284,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
   if (session.sessionFile && session.sessionFile !== meta.file)
     storeSessionFile(id, session.sessionFile);
   const entry: Live = {
+    requestView,
     goal: restoredGoal(session.sessionManager),
     session,
     cwd,
@@ -314,8 +319,27 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
       });
       return;
     }
+    const branch = session.sessionManager.getBranch();
+    const repeats = entry.goalTasks?.size ? 0 : repeatedGoalReplies(branch, goal);
+    if (repeats >= REPEATED_REPLY_LIMIT) {
+      saveGoal(entry, {
+        ...goal,
+        status: 'blocked',
+        reason: '连续' + repeats + '轮回复相同且未执行工具。请补充说明或点击继续。',
+      });
+      return;
+    }
+    const handoff = goalHandoff(
+      branch,
+      goal,
+      entry.goalTasks,
+      session.model?.contextWindow ?? 0,
+      repeats,
+    );
     saveGoal(entry, { ...goal, rounds: goal.rounds + 1 });
-    await session.sendCustomMessage(goalRoundMessage(entry.run.id), { deliverAs: 'followUp' });
+    await session.sendCustomMessage(goalRoundMessage(entry.run.id, handoff), {
+      deliverAs: 'followUp',
+    });
     publish(id);
   };
   entry.unsubscribe = session.subscribe((event) => onSessionEvent(id, entry, event));
@@ -484,9 +508,9 @@ export function stopArchivedRun(id: string): void {
   void entry.session.abort();
 }
 
-const goalRoundMessage = (turnId: string) => ({
+const goalRoundMessage = (turnId: string, content: string) => ({
   customType: GOAL_ROUND,
-  content: 'Continue working toward the active goal. Check progress against the full objective.',
+  content,
   display: false,
   details: { turnId },
 });
@@ -496,8 +520,14 @@ export async function resumeGoal(id: string, entry: Live): Promise<WorkspaceChat
   const action = last?.content.at(-1);
   if (action?.type === 'toolCall' && action.name === 'ask_user') return snapshot(id);
   const turnId = unfinishedTurn(entry) ?? randomUUID();
+  const prompt = goalRecovery(
+    entry.session.sessionManager.getBranch(),
+    entry.goal!,
+    entry.goalTasks,
+    entry.session.model?.contextWindow ?? 0,
+  );
   await runTurn(id, entry, turnId, [], () =>
-    entry.session.sendCustomMessage(goalRoundMessage(turnId), { triggerTurn: true }),
+    entry.session.sendCustomMessage(goalRoundMessage(turnId, prompt), { triggerTurn: true }),
   );
   return snapshot(id);
 }
@@ -766,7 +796,7 @@ type TurnStatus = 'completed' | 'failed' | 'stopped';
 
 async function compactAboveSessionThreshold(entry: Live, threshold: number) {
   const { session } = entry;
-  const usage = projectedUsage(session, session.getContextUsage());
+  const usage = projectedUsage(session, session.getContextUsage(), entry.requestView);
   if (usage?.tokens == null || usage.tokens < Math.min(threshold, usage.contextWindow)) return;
   if (
     !hasCompactionProgress(session.sessionManager.getBranch(), threshold, (message) =>
@@ -777,13 +807,9 @@ async function compactAboveSessionThreshold(entry: Live, threshold: number) {
   entry.extraCompacting = true;
   try {
     try {
-      await session.compact();
+      await session.compact(entry.run?.summaryFailed ? '--trim' : undefined);
     } catch (error) {
-      if (
-        entry.run?.cancelled ||
-        !(error instanceof Error) ||
-        !/^(?:Turn prefix )?summarization (?:failed|attempted to call a tool)/i.test(error.message)
-      )
+      if (entry.run?.cancelled || !(error instanceof Error) || !isSummaryFailure(error.message))
         throw error;
       await session.compact('--trim');
     }
@@ -811,6 +837,7 @@ async function runTurn(
   const autoCompaction =
     autoCompact && model ? modelAutoCompaction(entry.providerId, model.id) : undefined;
   const window = model ? Math.min(compactionWindow(model), autoCompaction ?? Infinity) : Infinity;
+  if (entry.requestView) entry.requestView.autoCompactAt = autoCompaction;
   entry.session.settingsManager.applyOverrides({
     retry: { enabled: retries > 0, maxRetries: retries, baseDelayMs: retryDelay * 1000 },
     compaction: {

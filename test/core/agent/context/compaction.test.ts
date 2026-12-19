@@ -118,7 +118,9 @@ it('tracks completed file calls by id including effects before a program failure
   ] as never;
   const { changes, text } = activityCheckpoint(messages);
   expect(text).toContain('failed write');
-  expect(text).not.toMatch(/pending.txt|broken.ts/);
+  expect(text).toContain('pending.txt');
+  expect(changes.has('pending.txt')).toBe(false);
+  expect(text).not.toContain('broken.ts');
   const files = {
     read: new Set(['pending.txt']),
     written: new Set(['denied.md']),

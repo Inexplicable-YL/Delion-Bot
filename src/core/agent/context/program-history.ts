@@ -1,6 +1,7 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
-import { programFacts } from '../tools/execution-facts';
+import { programFacts, executionIssue } from '../tools/execution-facts';
+import { hasInputHistory } from './recorded-inputs';
 
 type Result = Extract<AgentMessage, { role: 'toolResult' }>;
 const savedFiles = z.object({
@@ -20,11 +21,16 @@ export function programFiles(message: Result) {
     : undefined;
 }
 
+export function incompleteProgram(message: Result) {
+  return message.toolName === 'run_code' && message.nestedCalls?.complete === false;
+}
+
 export function programCalls(
   message: Result,
   offset: number,
   byteLimit: number,
   files: ReturnType<typeof programFiles>,
+  issuesOnly = false,
 ) {
   const nested = message.nestedCalls;
   if (message.toolName !== 'run_code' || !nested || offset > nested.calls.length)
@@ -32,12 +38,37 @@ export function programCalls(
   const facts = programFacts(message.details);
   const calls = [];
   let remaining = byteLimit - 128;
-  for (const call of nested.calls.slice(offset, offset + 20)) {
+  let nextCallOffset: number | undefined;
+  for (let index = offset; index < nested.calls.length; index++) {
+    const call = nested.calls[index]!;
     const observed = facts?.[call.id];
+    const issue = executionIssue(call.name, observed);
+    if (issuesOnly && call.status === 'ok' && !issue) continue;
+    if (calls.length === 20) {
+      nextCallOffset = index;
+      break;
+    }
     const artifact =
       files?.findIndex((file) => file.callId === call.id && file.tool === call.name) ?? -1;
+    const path = call.arguments?.path;
+    const file =
+      (call.name === 'read' ||
+        call.name === 'edit' ||
+        call.name === 'write' ||
+        call.name === 'delete' ||
+        call.name === 'mkdir') &&
+      typeof path === 'string';
+    const pathOmitted = file && Buffer.byteLength(JSON.stringify(path)) > 768;
     const row = {
+      callOffset: index,
+      ...(issue && { issue }),
       callId: call.id,
+      ...(hasInputHistory(call.name) && {
+        inputAvailable: Boolean(call.arguments),
+        ...(call.argumentsBytes !== undefined && { argumentsBytes: call.argumentsBytes }),
+      }),
+      ...(file && !pathOmitted && { path }),
+      ...(pathOmitted && { pathOmitted }),
       tool: call.name,
       status: call.status,
       ...(call.name === 'command' && observed?.command && { command: observed.command }),
@@ -46,15 +77,18 @@ export function programCalls(
       ...(artifact >= 0 && { artifactOffset: artifact }),
     };
     const cost = Buffer.byteLength(JSON.stringify(row)) + 1;
-    if (calls.length && cost > remaining) break;
+    if (calls.length && cost > remaining) {
+      nextCallOffset = index;
+      break;
+    }
     calls.push(row);
     remaining -= cost;
   }
-  const next = offset + calls.length;
   return {
     calls,
     callOffset: offset,
     complete: nested.complete,
-    ...(next < nested.calls.length && { nextCallOffset: next }),
+    ...(issuesOnly && { issuesOnly: true }),
+    ...(nextCallOffset !== undefined && { nextCallOffset }),
   };
 }

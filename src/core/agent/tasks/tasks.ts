@@ -803,7 +803,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
       name: 'task_output',
       label: 'task_output',
       description:
-        'Inspect a background command or subagent. Command output continues from the previous read. Subagent replies start at byte zero unless offset is given. Continue long replies with nextOffset. Pass offset to reread a byte range, or pass full_output_path to read or grep. Use ls or find on its parent directory to inspect this session’s logs. Set wait to await completion for a bounded time without cancelling a task still tracked by this process. Reading a completed result sets collected to true and suppresses any undelivered notification. A missing log sets outputUnavailable and leaves any pending notification intact. notified reports whether the completion notification was delivered. A timed-out wait does not collect the result. Completion otherwise sends a notification, so polling is unnecessary.',
+        'Read a background command log or subagent report. Command output continues from the previous read. Reports start at byte zero. Use nextOffset for more bytes or pass full_output_path to read or grep. Normal reads of completed results set collected and suppress pending notifications. query and tail are read-only inspections that preserve the cursor and notifications. A missing log sets outputUnavailable and leaves notifications intact. notified reports delivery. Set wait for a bounded wait on a live task. Timeout leaves it running and uncollected. Completion otherwise sends a notification, so polling is unnecessary.',
       parameters: {
         type: 'object',
         properties: {
@@ -824,8 +824,19 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
           offset: {
             type: 'integer',
             minimum: 0,
+            description: 'Starting byte for a forward read or query. Exclusive end byte for tail.',
+          },
+          query: {
+            type: 'string',
+            minLength: 1,
+            maxLength: 256,
             description:
-              'Byte offset to start reading from in the log. Omit to continue from the previous read.',
+              'Case-sensitive literal, starting at offset or zero. The page begins at the match. Repeat with nextMatchOffset as offset for the next non-overlapping hit. matched=false means no hit. Use resumeOffset after more log data arrives. Incompatible with tail.',
+          },
+          tail: {
+            type: 'boolean',
+            description:
+              'Read backward from the end or offset. Use previousOffset as offset for earlier bytes. Incompatible with query.',
           },
           wait: {
             type: 'boolean',
@@ -844,13 +855,20 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
         params: {
           taskId: string;
           offset?: number;
+          query?: string;
+          tail?: boolean;
           wait?: boolean;
           timeout?: number;
           format?: 'text' | 'json';
           limit?: number;
         },
         signal,
+        _update,
+        context,
       ) {
+        if (params.query !== undefined && params.tail)
+          throw new Error('Choose either query or tail for task_output.');
+        const page = { ...params, signal, window: context?.model?.contextWindow };
         const timeoutMs = clampTimeout(params.timeout, 30, 600) * 1000;
         const task = ownTaskOrUndefined(parent.id, params.taskId);
         if (!task) {
@@ -863,7 +881,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
               statusText: storedStatusText(stored),
               log: stored.full_output_path,
             },
-            params,
+            page,
             (state) => parent.recordState?.(stored.id, state),
           );
         }
@@ -875,7 +893,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
         }
         try {
           const status = task.outcome?.status ?? (task.stoppedBy ? 'stopping' : 'running');
-          return readTaskOutput(
+          return await readTaskOutput(
             {
               ...task.outcome,
               taskId: task.id,
@@ -892,7 +910,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
               outputTruncated: task.outputTruncated,
               progress: task.progress?.snapshot(),
             },
-            params,
+            page,
             (state) => {
               task.parent.recordState?.(task.id, state);
               if (state.cursor !== undefined) task.cursor = state.cursor;

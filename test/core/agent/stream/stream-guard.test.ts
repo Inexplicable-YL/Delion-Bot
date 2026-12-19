@@ -568,3 +568,173 @@ it('rejects a blank summary before file lists can hide it while allowing normal 
   compacting = false;
   expect(await request()).toMatchObject({ stopReason: 'stop' });
 });
+
+it('keeps the current user attachment ahead of tool screenshots without changing the saved history', async () => {
+  const messages = [
+    ...context.messages,
+    {
+      role: 'toolResult' as const,
+      toolCallId: 'screenshot',
+      toolName: 'read',
+      isError: false,
+      timestamp: 3,
+      content: [
+        { type: 'text' as const, text: 'result' },
+        { type: 'image' as const, mimeType: 'image/png', data: 'later' },
+      ],
+    },
+  ];
+  const original = structuredClone(messages);
+  const request = await requestMedia(
+    messages,
+    { ...model, inputLimits: { images: { maxPerRequest: 1 } } },
+    vi.fn(),
+    new AbortController().signal,
+  );
+  expect(request.messages[1]).toEqual(messages[1]);
+  expect(request.messages.at(-1)).toMatchObject({
+    toolCallId: 'screenshot',
+    content: [{ text: 'result' }, { type: 'text' }],
+  });
+  expect(request.stats).toMatchObject({ total: 3, omitted: 2 });
+  expect(messages).toEqual(original);
+});
+
+it('reuses resized images across text appends and applies new limits when a model changes', async () => {
+  const input = normalizeContext({
+    messages: [
+      {
+        role: 'user',
+        timestamp: 1,
+        content: [{ type: 'image', mimeType: 'image/png', data: 'aW1hZ2U=' }],
+      },
+    ],
+  });
+  const resize = vi.fn(
+    async (_bytes: Uint8Array, _mimeType: string, options?: { maxWidth?: number }) => ({
+      data: options?.maxWidth === 64 ? 'YWJj' : 'ZGVm',
+      mimeType: 'image/png',
+      originalWidth: 512,
+      originalHeight: 512,
+      width: 64,
+      height: 64,
+      wasResized: true,
+    }),
+  );
+  const requests: unknown[] = [];
+  const run = guardStream((_model, request) => {
+    requests.push(request.messages[0]);
+    const stream = createAssistantMessageEventStream();
+    stream.end({ ...partial, stopReason: 'stop' });
+    return stream;
+  }, resize);
+  for (const width of [64, 64, 128]) {
+    await (
+      await run(
+        { ...model, inputLimits: { images: { resize: { maxWidth: width } } } },
+        structuredClone(input),
+      )
+    ).result();
+    input.messages.push({ role: 'user', timestamp: 2, content: 'continue' });
+  }
+  expect(requests[0]).toEqual(requests[1]);
+  expect(requests[2]).not.toEqual(requests[1]);
+  expect(resize).toHaveBeenCalledTimes(2);
+});
+
+it('does not resend the same payload when a provider rejects a request with small images', async () => {
+  const messages = [
+    {
+      role: 'user' as const,
+      timestamp: 1,
+      content: [{ type: 'image' as const, mimeType: 'image/png', data: 'aW1hZ2U=' }],
+    },
+  ];
+  const unchanged = async () => ({
+    data: 'aW1hZ2U=',
+    mimeType: 'image/png',
+    originalWidth: 512,
+    originalHeight: 512,
+    width: 512,
+    height: 512,
+    wasResized: false,
+  });
+  const request = await requestMedia(
+    messages,
+    model,
+    unchanged,
+    new AbortController().signal,
+    'reduce',
+  );
+  expect(request.count).toBe(0);
+  expect(request.messages[0]).toMatchObject({ content: [{ type: 'text' }] });
+});
+
+it.each(['throw', 'reject', 'result', 'iterator'] as const)(
+  'recovers a media rejection delivered through %s before content',
+  async (delivery) => {
+    const attempts: number[] = [];
+    const run = guardStream((_model, request) => {
+      attempts.push(
+        request.messages.flatMap((message) =>
+          typeof message.content === 'string'
+            ? []
+            : message.content.filter((block) => block.type === 'image'),
+        ).length,
+      );
+      const stream = createAssistantMessageEventStream();
+      if (attempts.length === 1) {
+        const errorMessage = 'Invalid image format';
+        if (delivery === 'throw') throw Error(errorMessage);
+        if (delivery === 'reject') return Promise.reject(Error(errorMessage));
+        if (delivery === 'iterator') {
+          vi.spyOn(stream, Symbol.asyncIterator).mockImplementation(async function* () {
+            yield { type: 'start' as const, partial };
+            throw Error(errorMessage);
+          });
+          return stream;
+        }
+        stream.end({ ...partial, stopReason: 'error', errorMessage });
+        return stream;
+      }
+      stream.push({ type: 'start', partial });
+      stream.push({
+        type: 'done',
+        reason: 'stop',
+        message: { ...partial, stopReason: 'stop', content: [{ type: 'text', text: 'answer' }] },
+      });
+      return stream;
+    }, vi.fn());
+    const output = await run(model, context);
+    const events: string[] = [];
+    for await (const event of output) events.push(event.type);
+    expect((await output.result()).stopReason).toBe('stop');
+    expect(events).toEqual(['start', 'done']);
+    expect(attempts).toEqual([2, 0]);
+  },
+);
+
+it('keeps a partial reply when an iterator throws after delivering output', async () => {
+  const stream = createAssistantMessageEventStream();
+  const started: AssistantMessage = {
+    ...partial,
+    content: [{ type: 'text', text: 'first words' }],
+  };
+  vi.spyOn(stream, Symbol.asyncIterator).mockImplementation(async function* () {
+    yield { type: 'text_delta' as const, contentIndex: 0, delta: 'first words', partial: started };
+    throw Error('413 payload too large');
+  });
+  const provider = vi.fn(() => stream);
+  const output = await guardStream(provider, vi.fn())(model, context);
+  expect(await output.result()).toMatchObject({ stopReason: 'error', content: started.content });
+  expect(provider).toHaveBeenCalledOnce();
+});
+
+it('allows only one media retry even when both attempts throw before opening a stream', async () => {
+  const provider = vi.fn(() => {
+    throw Error('413 payload too large');
+  });
+  const output = await guardStream(provider, async () => null)(model, context);
+  expect((await output.result()).stopReason).toBe('error');
+  expect(provider).toHaveBeenCalledTimes(2);
+});

@@ -1,3 +1,5 @@
+import { fitHistoryWindow } from './context/history-window';
+import { workspaceBudget } from './context/workspace-evidence';
 import { listenForSteering } from './stream/stream-steering';
 import { toolAudit } from './tools/tool-audit';
 import { isAbsolute, join, relative, resolve } from 'node:path';
@@ -16,7 +18,8 @@ import type { SkillOrigin } from '../protocol/capabilities';
 import { defaultSessionPreferences } from '../protocol/session-preferences';
 import { hostPorts } from '../ports';
 import { directOnly, PENDING_IMAGE_COUNT, runCodeCatalog } from '../capabilities/run-code';
-import { MCP_INVOKE_TOOL } from '../capabilities/tool-search';
+import { MCP_INVOKE_TOOL, type ToolDisclosure } from '../capabilities/tool-search';
+import { connectorRecovery } from './context/connector-recovery';
 import { bindToolPermissions } from './sandbox/live-permissions';
 import { bindToolTimeout } from './tools/tool-timeout';
 import { followServerRetryDelay } from './stream/retry-hint';
@@ -32,10 +35,19 @@ import {
   extractedPreferences,
 } from './prompt/memory';
 import { planCompaction } from './context/compaction-plan';
-import { estimateRequestUsage, textTokens } from './context/context-usage';
-import { trimOlderResults } from './context/result-budget';
-import { removeOrphanToolResults } from './session/repair';
-import { modelInputMessages, splitMeta } from './session/message-input';
+import { estimateRequestUsage, messageTokens } from './context/context-usage';
+import { compactionWindow } from './context/compaction';
+import { runtimeContextUpdate, type RuntimeContextSections } from './context/runtime-context';
+import {
+  permissionSnapshot,
+  projectSnapshot,
+  visibleHistory,
+  withCollaborationPrompt,
+  type RequestView,
+  scriptCatalogUpdate,
+} from './context/request-prefix';
+import { prepareRequestHistory } from './context/request-history';
+import { splitMeta } from './session/message-input';
 import {
   loadPi,
   modelRuntime,
@@ -65,11 +77,15 @@ export function isPiProjectSkill(path: string, cwd: string): boolean {
 }
 
 export interface OpenSessionInput {
+  requestView?: RequestView;
   auditSessionId?: string;
   compactionSelection?: () => SessionModel | undefined;
+  preferLocalCompaction?: () => boolean;
   questionPrompt?: () => string | undefined;
   personalContext?: () => string | undefined;
-  goalPrompt?: () => string | undefined;
+  goalPrompt?: (
+    messages: readonly AgentMessage[],
+  ) => { prompt: string; round?: string } | undefined;
   cwd: string;
   file?: string;
   inMemory?: SessionManager;
@@ -88,6 +104,7 @@ export interface OpenSessionInput {
     mode: ExecutionMode;
     getMode: () => ExecutionMode;
     beforeRequest?: () => Promise<void>;
+    disclosure?: ToolDisclosure;
     stableTools: ToolDefinition[];
     prepareTools?: (tools: ToolDefinition[], contextWindow: number) => ToolDefinition[];
     loadTools: (mode: ExecutionMode) => Promise<ToolDefinition[]>;
@@ -120,6 +137,7 @@ export interface OpenSessionInput {
   projectInstructions?: () => { path: string; content: string }[];
   recoverContext?: (
     details: unknown,
+    budget: number,
     signal?: AbortSignal,
   ) => Promise<Record<string, string | null>>;
 }
@@ -149,81 +167,7 @@ function projectInstructionText(
     .join('\n\n');
 }
 
-const RUNTIME_CONTEXT = 'delion-context';
 const COLLABORATION_STATE = 'delion-collaboration-state';
-
-type RuntimeContextSections = Record<string, string | null>;
-
-interface RuntimeContextDetails {
-  sections: RuntimeContextSections;
-  full: boolean;
-}
-
-function runtimeContextDetails(message: AgentMessage): RuntimeContextDetails | undefined {
-  if (message.role !== 'custom' || message.customType !== RUNTIME_CONTEXT) return undefined;
-  const details = message.details as Partial<RuntimeContextDetails> | undefined;
-  return details &&
-    typeof details.full === 'boolean' &&
-    details.sections &&
-    typeof details.sections === 'object'
-    ? (details as RuntimeContextDetails)
-    : undefined;
-}
-
-function sameContextSections(left: RuntimeContextSections, right: RuntimeContextSections) {
-  const keys = Object.keys(left);
-  return (
-    keys.length === Object.keys(right).length &&
-    keys.every((key) => Object.hasOwn(right, key) && left[key] === right[key])
-  );
-}
-
-function changedContextSections(previous: RuntimeContextSections, current: RuntimeContextSections) {
-  const entries: RuntimeContextSections = {};
-  for (const [name, value] of Object.entries(current))
-    if (!Object.hasOwn(previous, name) || previous[name] !== value) entries[name] = value;
-  for (const name of Object.keys(previous)) if (!Object.hasOwn(current, name)) entries[name] = null;
-  return entries;
-}
-
-function withCollaborationPrompt(messages: AgentMessage[], prompt: string | null | undefined) {
-  let applied = false;
-  const result = messages.map((message) => {
-    if (message.role !== 'system') return message;
-    const sections = message.sections;
-    if (!prompt) {
-      if (!sections || !Object.hasOwn(sections, 'collaboration_mode')) return message;
-      const { collaboration_mode: _, ...rest } = sections;
-      return { ...message, sections: rest };
-    }
-    if (!applied) {
-      applied = true;
-      return { ...message, sections: { ...sections, collaboration_mode: prompt } };
-    }
-    if (!sections || !Object.hasOwn(sections, 'collaboration_mode')) return message;
-    const { collaboration_mode: _, ...rest } = sections;
-    return { ...message, sections: rest };
-  });
-  if (prompt && !applied)
-    result.unshift({
-      role: 'system' as const,
-      content: '',
-      sections: { collaboration_mode: prompt },
-      timestamp: 0,
-    });
-  return result;
-}
-
-function renderContextSections(sections: Record<string, string | null>) {
-  const text = Object.entries(sections).flatMap(([name, value]) =>
-    value === null
-      ? [`Removed system prompt section "${name}".`]
-      : value
-        ? [`Updated system prompt section "${name}":\n\n${value}`]
-        : [],
-  );
-  return `<delion-context>\n${text.join('\n\n')}\n</delion-context>`;
-}
 
 export async function openPiSession(input: OpenSessionInput): Promise<AgentSession> {
   const pi = await loadPi();
@@ -233,12 +177,13 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const audit = input.auditSessionId
     ? toolAudit(input.auditSessionId, () => hostPorts().database())
     : undefined;
+  let refreshScripts = true;
   let ptc = input.ptc?.enabled ?? false;
   const visible = (name: string) =>
     !input.disabledTools.includes(name) &&
     (ptc ? name !== MCP_INVOKE_TOOL : name !== 'run_code' && name !== 'save_run_code_script');
   let nextPtc = ptc;
-  let catalog = '';
+  const view: RequestView = input.requestView ?? {};
   const executionTools = new Set<string>();
   const pendingCalls = new Map<
     string,
@@ -295,7 +240,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     [
       ...new Set([
         ...(permissions?.stableTools.map(({ name }) => name) ?? []),
-        ...executable.keys(),
+        ...[...executable.keys()].sort(),
       ]),
     ].filter((name) => visible(name) && registered.get(name) !== 'deferred');
   let permissionTools = input.customTools;
@@ -377,10 +322,12 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           if (!fromExtension && pendingCheckpoint)
             sessionManager.appendCustomMessageEntry('delion-checkpoint', pendingCheckpoint, false);
           pendingCheckpoint = '';
+          refreshScripts = true;
           readFiles.clear();
           if (input.ptc && !input.inMemory) nextPtc = input.ptc.refresh();
         });
         api.on('before_agent_start', () => {
+          refreshScripts = true;
           ptc = nextPtc;
           if (input.ptc) api.setActiveTools(declaredTools());
         });
@@ -388,8 +335,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         api.on('session_before_compact', async (event) => {
           pendingCheckpoint = '';
           const plan = await planCompaction(
-            event,
-            (session.model ?? model).contextWindow,
+            event.reason === 'threshold' && input.preferLocalCompaction?.()
+              ? { ...event, customInstructions: '--trim' }
+              : event,
+            session.model ?? model,
             pi.estimateTokens,
             input.compactionSelection,
           );
@@ -443,6 +392,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         });
         api.on('tool_result', async ({ toolName, toolCallId, input: args, isError }) => {
           pendingCalls.delete(toolCallId);
+          if (toolName === 'save_run_code_script' && !isError) refreshScripts = true;
           if (toolName === 'read' && !isError && typeof args.path === 'string') {
             const key = fileKey(args.path);
             if (key !== null) readFiles.add(key);
@@ -540,7 +490,6 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     const { getCurrentTools, getToolStateChanges, toToolDeclaration } =
       await import('@earendil-works/pi-ai');
     const api = permissionApi;
-    const type = 'delion-permissions';
     const previous = session.agent.prepareRequest;
     let loadedMode = permissions.mode;
     session.agent.prepareRequest = async (request, signal) => {
@@ -559,8 +508,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       }
       if (permissions.prepareTools && registeredWindow !== request.model.contextWindow)
         registerPermissions(api, permissionTools, loadedMode, request.model.contextWindow);
-      const available = [...executable.keys()].filter(visible);
-      const deferred = available.filter((name) => registered.get(name) === 'deferred');
+      const available = [...executable.keys()].filter(visible).sort();
       const declared = declaredTools();
       if (api.getActiveTools().join('\0') !== declared.join('\0')) api.setActiveTools(declared);
       const messages = sessionManager.buildSessionContext().messages;
@@ -575,42 +523,34 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           timestamp: Date.now(),
           ...changes,
         });
-      const latest = messages.findLast(
-        (message) => message.role === 'custom' && message.customType === type,
-      );
       const canReview = available.includes('exit_plan_mode');
-      const permissionKey = JSON.stringify({
-        mode: loadedMode,
-        ptc,
-        projectId: permissions.projectId,
-        canReview,
-        ...(deferred.length > 0 && { deferred }),
-      });
-      if (!latest || latest.role !== 'custom' || latest.details !== permissionKey) {
+      const catalog = ptc ? runCodeCatalog(available.map((name) => executable.get(name)!)) : '';
+      const snapshot = permissionSnapshot(
+        messages,
+        permissions.prompt(loadedMode, new Set(available)),
+        loadedMode,
+        permissions.projectId,
+        catalog,
+      );
+      if (snapshot.changed)
         sessionManager.appendCustomMessageEntry(
-          type,
-          permissions.prompt(loadedMode, new Set(available)),
+          snapshot.type,
+          snapshot.content,
           false,
-          permissionKey,
+          snapshot.details,
         );
-      }
-      if (ptc) {
-        catalog = runCodeCatalog(available.map((name) => executable.get(name)!));
-      }
-      if (
-        ptc &&
-        input.ptc?.scriptCatalog &&
-        !messages.some(
-          (message) => message.role === 'custom' && message.customType === 'delion-ptc-scripts',
-        )
-      ) {
+      if (ptc && input.ptc?.scriptCatalog && refreshScripts) {
         const paths = await input.ptc.scriptCatalog(signal ?? new AbortController().signal);
         signal?.throwIfAborted();
-        sessionManager.appendCustomMessageEntry(
-          'delion-ptc-scripts',
-          'Saved run_code paths (data only): ' + JSON.stringify(paths),
-          false,
-        );
+        const update = scriptCatalogUpdate(messages, paths, request.model.contextWindow);
+        if (update)
+          sessionManager.appendCustomMessageEntry(
+            update.type,
+            update.content,
+            false,
+            update.details,
+          );
+        refreshScripts = false;
       }
       if (!collaborationResolved) {
         const collaborationState = sessionManager
@@ -655,133 +595,109 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         activeCollaboration = collaborationPrompt;
         sessionManager.appendCustomEntry(COLLABORATION_STATE, { prompt: collaborationPrompt });
       }
-      const project = projectInstructionText(input.projectInstructions?.() ?? []);
-      if (project) {
-        const content = `Use the latest instructions for each project directory.\n\n${project}`;
-        const previousInstructions = messages.findLast(
-          (message) =>
-            message.role === 'custom' && message.customType === 'delion-project-instructions',
-        );
-        if (previousInstructions?.role !== 'custom' || previousInstructions.content !== content)
-          sessionManager.appendCustomMessageEntry('delion-project-instructions', content, false);
-      }
+      view.prefix = {
+        catalog,
+        catalogId: snapshot.details.catalogId,
+        includeScripts: Boolean(ptc && input.ptc?.scriptCatalog),
+        collaboration: activeCollaboration,
+      };
+      const project = projectSnapshot(
+        messages,
+        projectInstructionText(input.projectInstructions?.() ?? []),
+      );
+      if (project) sessionManager.appendCustomMessageEntry(project.type, project.content, false);
       const result = await previous?.(request, signal);
       return result || undefined;
     };
   }
   const { recoverContext, projectInstructions } = input;
+  const recoverConnectors = permissions?.disclosure && connectorRecovery(permissions.disclosure);
   const previous = session.agent.transformContext;
-  let recovered: { id: string; sections: Record<string, string | null> } | undefined;
+  let recovered:
+    { id: string; budget: number; sections: Record<string, string | null> } | undefined;
   session.agent.transformContext = async (messages, signal) => {
-    const anchor =
-      ptc && catalog
-        ? messages.findLast(
-            (message) => message.role === 'custom' && message.customType === 'delion-permissions',
-          )
-        : undefined;
-    const visibleMessages = messages.flatMap<AgentMessage>((message) => {
-      if (message.role !== 'custom') return [message];
-      if (message === anchor)
-        return [
-          message,
-          {
-            role: 'custom',
-            customType: 'delion-ptc',
-            content: catalog,
-            display: false,
-            details: undefined,
-            timestamp: message.timestamp,
-          },
-        ];
-      if (message.customType === 'delion-ptc') return [];
-      if (message.customType === 'delion-ptc-scripts' && !(ptc && input.ptc?.scriptCatalog))
-        return [];
-      return [message];
-    });
-    const prepared = trimOlderResults(
-      removeOrphanToolResults(modelInputMessages(visibleMessages)),
-      session.model?.contextWindow ?? model.contextWindow,
+    const visibleMessages = visibleHistory(messages, view);
+    const currentModel = session.model ?? model;
+    const inputLimit = compactionWindow(currentModel);
+    const { messages: prepared, rewrittenAt } = prepareRequestHistory(
+      visibleMessages,
+      currentModel.contextWindow,
+      {
+        model: currentModel,
+        inputLimit,
+        estimate: (message) => messageTokens(message, pi.estimateTokens),
+      },
     );
     const context = withCollaborationPrompt(
       previous ? await previous(prepared, signal) : prepared,
-      activeCollaboration,
+      view.prefix?.collaboration,
     );
-    const compaction =
-      recoverContext &&
-      session.sessionManager.getBranch().findLast(({ type }) => type === 'compaction');
-    if (compaction?.type === 'compaction' && recovered?.id !== compaction.id && recoverContext) {
-      const sections = await recoverContext(compaction.details, signal);
+    const budget = workspaceBudget(inputLimit);
+    const branch = session.sessionManager.getBranch();
+    const connectors = recoverConnectors?.(branch, inputLimit);
+    const compaction = recoverContext && branch.findLast(({ type }) => type === 'compaction');
+    if (
+      compaction?.type === 'compaction' &&
+      (recovered?.id !== compaction.id || recovered.budget !== budget) &&
+      recoverContext
+    ) {
+      const sections = await recoverContext(compaction.details, budget, signal);
       signal?.throwIfAborted();
-      recovered = { id: compaction.id, sections };
+      recovered = { id: compaction.id, budget, sections };
     }
     const nested = permissions ? null : projectInstructionText(projectInstructions?.() ?? []);
-    const goal = input.goalPrompt?.();
+    const goal = input.goalPrompt?.(context);
     const policy = input.questionPrompt?.();
     const background = input.personalContext?.();
     const baseSections: RuntimeContextSections = {
       ...(policy && { question_policy: policy }),
       ...(background && { user_background: background }),
-      ...(goal && { goal }),
+      ...(goal && { goal: goal.prompt }),
+      ...(connectors && { loaded_connectors: connectors }),
       ...(compaction && recovered?.id === compaction.id && recovered.sections),
       ...(!permissions && projectInstructions && { scoped_directory_instructions: nested || null }),
     };
-    let boundary = -1;
-    for (let index = context.length - 1; index >= 0; index--) {
-      const role = context[index]!.role;
-      if (role === 'compactionSummary' || role === 'branchSummary') {
-        boundary = index;
-        break;
-      }
-    }
-    let latest: RuntimeContextDetails | undefined;
-    let complete = false;
-    for (let index = context.length - 1; index > boundary; index--) {
-      const details = runtimeContextDetails(context[index]!);
-      if (!details) continue;
-      latest ??= details;
-      if (details.full) {
-        complete = true;
-        break;
-      }
-    }
-    if (latest && complete && sameContextSections(latest.sections, baseSections)) return context;
-    const limit = session.model?.contextWindow ?? model.contextWindow;
-    const sections =
-      latest && complete
-        ? changedContextSections(latest.sections, baseSections)
-        : { ...baseSections, docs: null };
-    let contextBudget = 'Keep tool reads and output proportionate to the context window.';
-    if (!permissions) {
-      const history = session.sessionManager.getBranch();
-      const estimate = await estimateRequestUsage(
-        context,
-        session.model ?? model,
-        pi.estimateTokens,
-        history,
-      );
-      const remaining = Math.max(
-        0,
-        limit - estimate.tokens - textTokens(renderContextSections(sections)),
-      );
-      contextBudget = `Approximate context: ${remaining} of ${limit} tokens remain before accounting for the next response. Keep tool reads and output proportionate to this budget.`;
-    }
-    const details: RuntimeContextDetails = { sections: baseSections, full: !complete };
-    const content = renderContextSections({
-      ...sections,
-      context_budget: contextBudget,
-    });
-    session.sessionManager.appendCustomMessageEntry(RUNTIME_CONTEXT, content, false, details);
-    return [
-      ...context,
+    const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
+    signal?.throwIfAborted();
+    const estimate = (message: AgentMessage) => messageTokens(message, pi.estimateTokens);
+    const fitted = fitHistoryWindow(
+      context,
+      inputLimit,
+      estimate,
+      getCurrentSystemMessage,
+      rewrittenAt,
+    );
+    const usage = await estimateRequestUsage(
+      fitted.messages,
+      currentModel,
+      pi.estimateTokens,
+      branch,
+      fitted.rewrittenAt,
+    );
+    signal?.throwIfAborted();
+    const update = runtimeContextUpdate(
+      context,
+      baseSections,
       {
-        role: 'custom' as const,
-        customType: RUNTIME_CONTEXT,
-        content,
-        display: false,
-        details,
-        timestamp: Date.now(),
+        tokens: usage.tokens,
+        window: currentModel.contextWindow,
+        inputLimit,
+        autoCompactAt: view.autoCompactAt,
       },
-    ];
+      goal?.round,
+    );
+    if (update) {
+      const id = session.sessionManager.appendCustomMessageEntry(
+        update.customType,
+        update.content,
+        false,
+        update.details,
+      );
+      update.timestamp = Date.parse(session.sessionManager.getEntry(id)!.timestamp);
+      return fitHistoryWindow([...context, update], inputLimit, estimate, getCurrentSystemMessage)
+        .messages;
+    }
+    return fitted.messages;
   };
   return session;
 }
