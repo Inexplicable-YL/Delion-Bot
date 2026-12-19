@@ -1,3 +1,4 @@
+import { commandHelp, pagedCommandHelp } from './catalog/command-help';
 import { z } from 'zod';
 import { type Command, enabledCommandDomains } from './commands';
 import { englishError } from '../errors';
@@ -16,9 +17,14 @@ export async function executeDomainCommand(
   input: unknown,
   allowed?: (command: Command) => boolean,
   sessionId?: string,
+  window = Infinity,
 ) {
   const commands = availableCommands();
   if (name === 'help') {
+    if (pagedCommandHelp(input)) {
+      const enabled = new Map([...commands].filter(([, command]) => !allowed || allowed(command)));
+      return commandHelp(enabledCommandDomains(effectiveDisabledSkills()), enabled, input, window);
+    }
     const selected =
       typeof input === 'object' && input !== null && 'command' in input
         ? String(input.command)

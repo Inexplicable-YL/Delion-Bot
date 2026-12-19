@@ -1,3 +1,9 @@
+import {
+  boundedProgramCatalog,
+  inspectParameters,
+  inspectProgramTools,
+  type ProgramLookup,
+} from './catalog/program';
 import { ProgramTaskReads } from '../agent/tasks/program-reads';
 import { toolFacts, type ExecutionFacts } from '../agent/tools/execution-facts';
 import { on } from 'node:events';
@@ -44,7 +50,7 @@ const runCodePrompt = `## Programmatic tool calls
 - To inspect an image, await tools.read({path}). Tool images attach automatically in call order, subject to the model's per-message and per-request limits and up to ${INLINE_IMAGE_MAX} per program. Only metadata is available to the script. Read only the images you need.
 - store(key, value, description?) saves JSON for later programs in this live session (64 keys, 2 MiB total). load(key) returns a copy or undefined. load() lists keys and descriptions. storageUsage() returns {keys,maxKeys,bytes,maxBytes} including descriptions. forget(key) releases a stored value and returns whether it existed. Only a successful program commits writes and deletions. Permission changes and session reloads clear them.
 - Each call follows session permissions and approvals. Every call resolves to {isError,data,error,truncation}. Check truncation.truncated for partial results. When truncation.hasMore is true, spread truncation.next over the original arguments to continue. A truncated result without next has no guaranteed continuation. Use truncation.full_output_path with read or grep when provided. When structured data has accompanying text, result.text contains the text blocks. Check isError before using data. On failure error has code, message, toolName and toolCallId. PTC_TOOL_CALL_LIMIT_EXCEEDED means the call did not run. PTC_RESULT_TOO_LARGE means it ran but the result exceeded 2 MiB. Check error.toolSucceeded and read error.full_output_path when present. Respect denials. Stopping or timing out does not undo completed operations. Check effects before retrying.`;
-const description = `Compose available file, web, session, task, Delion and MCP tools in isolated QuickJS. Return a string or JSON value. The budget is ${defaultCalls} calls per ${defaultSeconds} seconds of run_code timeout, rounded up and capped at ${maxRecordedCalls}. Failed calls count. Returns over 64 KiB include a preview and full_output_path for read or grep.`;
+const description = `Compose available file, web, session, task, Delion and MCP tools in isolated QuickJS. Return a string or JSON value. The budget is ${defaultCalls} calls per ${defaultSeconds} seconds of run_code timeout, rounded up and capped at ${maxRecordedCalls}. Failed calls count. Large returns (up to 64 KiB inline, less on small windows) include a preview and full_output_path for read or grep.`;
 const signatures: Record<string, string> = {
   read: '{output, truncated, next} for text (up to 512 KiB per page; pass ...next with path to continue) or {type:"image", mimeType, note} for images',
   ls: '{entries, limited}',
@@ -64,7 +70,7 @@ const signatures: Record<string, string> = {
   web_search: '{query, provider, results}',
   web_fetch: '{title, text, nextOffset, truncated, document?, ...}',
   [TOOL_SEARCH_TOOL]:
-    '{tools: [{name, server, description, parameters}], hint?, nextOffset?, schema?, nextSchemaOffset?}',
+    '{tools, hint?, nextOffset?, schema?, nextSchemaOffset?} or {items, total, nextOffset?} for browsing',
 };
 
 function argumentType(schema: unknown, depth = 0): string {
@@ -133,12 +139,12 @@ function argumentType(schema: unknown, depth = 0): string {
   return notes.length ? `${signature} [${notes.join(' ')}]` : signature;
 }
 
-export function runCodeCatalog(tools: ToolDefinition[]) {
+export function runCodeCatalog(tools: ToolDefinition[], window = Infinity) {
   const children = tools.filter(
     ({ name, exposure }) =>
       !directOnly.has(name) && exposure !== 'deferred' && exposure !== 'model-only',
   );
-  return [
+  const lines = [
     'Current run_code tools. Use only these bindings inside run_code, even for one call. Signatures describe JSON arguments and result.data. Brackets after types describe constraints. oneOf requires exactly one match. Success data is structured content, decoded JSON or plain text.',
     ...children.map(
       ({ name, description, parameters }) =>
@@ -154,7 +160,12 @@ export function runCodeCatalog(tools: ToolDefinition[]) {
           'Example: const found = await tools.find({pattern:"*.md"}); if(found.isError) return found.error; const {matches,limited} = found.data; const pages = await Promise.all(matches.slice(0,5).map(path => tools.read({path}))); store("docs", pages); return {titles: pages.map(p => p.isError ? p.error : p.data.output.split("\\n")[0]), limited};',
         ]
       : []),
-  ].join('\n');
+  ];
+  return boundedProgramCatalog(
+    children.map(({ name }, index) => ({ name, signature: lines[index + 1]! })),
+    lines.join('\n'),
+    window,
+  );
 }
 
 type SavedValues = Map<string, { json: string; description: string }>;
@@ -181,7 +192,7 @@ export function createRunCodeTool(
       description,
       runCodePrompt,
       loadScript &&
-        'Provide exactly one of code or path. A saved script runs its default export with args (default null) and the tools and permissions available now.',
+        'Provide exactly one of inspect, code or path. A saved script runs its default export with args (default null) and the tools and permissions available now.',
     ]
       .filter(Boolean)
       .join('\n'),
@@ -191,6 +202,7 @@ export function createRunCodeTool(
     parameters: {
       type: 'object',
       properties: {
+        inspect: inspectParameters,
         code: { type: 'string', minLength: 1, maxLength: maxProgramChars },
         ...(loadScript && {
           path: {
@@ -218,20 +230,45 @@ export function createRunCodeTool(
             'Whole program in seconds including tool calls but excluding approvals. Default 120, maximum 600.',
         },
       },
-      required: loadScript ? [] : ['code'],
     } as ToolDefinition['parameters'],
     async execute(
       id,
       {
+        inspect,
         code,
         path,
         args,
         timeout,
-      }: { code?: string; path?: string; args?: unknown; timeout?: number },
+      }: {
+        inspect?: ProgramLookup;
+        code?: string;
+        path?: string;
+        args?: unknown;
+        timeout?: number;
+      },
       signal,
       onUpdate,
       context,
     ) {
+      if (inspect) {
+        signal?.throwIfAborted();
+        if (code !== undefined || path !== undefined || args !== undefined)
+          throw new Error('Use inspect without code, path or args.');
+        const names = new Set(bindings(context.tools));
+        for (const tool of disclosure.deferred)
+          if (!disclosure.loaded.has(tool.name)) names.delete(tool.name);
+        const page = inspectProgramTools(
+          context.tools,
+          names,
+          signatures,
+          inspect,
+          context.model?.contextWindow ?? 65536,
+        );
+        return {
+          content: [{ type: 'text', text: JSON.stringify(page) }],
+          details: { inspection: true, truncated: 'nextOffset' in page },
+        };
+      }
       if (path !== undefined && !loadScript) throw new Error('Script execution is disabled.');
       if (Boolean(code?.trim()) === Boolean(path?.trim()))
         throw new Error('Provide exactly one of code or path.');
@@ -276,8 +313,11 @@ export function createRunCodeTool(
       const cancellation = AbortSignal.any([limit.signal, stop.signal]);
       using taskReads = new ProgramTaskReads();
       const savedOutputs: SavedProgramOutput[] = [];
-      const programOutput = createProgramOutput(session, cancellation, (output) =>
-        savedOutputs.push(output),
+      const programOutput = createProgramOutput(
+        session,
+        cancellation,
+        (output) => savedOutputs.push(output),
+        context.model?.contextWindow,
       );
       const queue: Request[] = [];
       const active = new Set<Promise<void>>();
@@ -459,7 +499,7 @@ export function createRunCodeTool(
           isError,
           data,
           ...(accompanyingText && { text: accompanyingText }),
-          truncation: programTruncation(name, data, details),
+          truncation: programTruncation(name, data, details, args),
           error: isError
             ? {
                 code: typeof code === 'string' ? code : 'PTC_TOOL_FAILED',

@@ -526,17 +526,33 @@ function domainTool(session: string, mode: ExecutionMode): ToolDefinition {
     description:
       mode === 'plan'
         ? 'Read Delion data and workspace resources, or release this session’s temporary document job. Call help for available commands.'
-        : 'Call a Delion app command. Call help to list enabled commands and their parameters.',
+        : 'Call a Delion app command. Call help with input.view domains or summary and optional query to browse. Use input.view schema with input.command for exact parameters. Follow nextOffset as offset.',
     parameters: {
       type: 'object',
       properties: { command: { type: 'string' }, input: { type: 'object' } },
       required: ['command'],
     } as unknown as ToolDefinition['parameters'],
-    async execute(_id, { command, input = {} }: { command: string; input?: object }) {
+    async execute(
+      _id,
+      { command, input = {} }: { command: string; input?: object },
+      _signal,
+      _update,
+      context,
+    ) {
       try {
         const capture = new CommandOutput(session);
         capture.append(
-          Buffer.from(JSON.stringify(await executeDomainCommand(command, input, allowed, session))),
+          Buffer.from(
+            JSON.stringify(
+              await executeDomainCommand(
+                command,
+                input,
+                allowed,
+                session,
+                context.model?.contextWindow,
+              ),
+            ),
+          ),
         );
         const { output, ...metadata } = await capture.result();
         return metadata.full_output_path || metadata.output_truncated

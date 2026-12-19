@@ -521,7 +521,12 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           ...changes,
         });
       const canReview = available.includes('exit_plan_mode');
-      const catalog = ptc ? runCodeCatalog(available.map((name) => executable.get(name)!)) : '';
+      const catalog = ptc
+        ? runCodeCatalog(
+            available.map((name) => executable.get(name)!),
+            request.model.contextWindow,
+          )
+        : '';
       const snapshot = permissionSnapshot(
         messages,
         permissions.prompt(loadedMode, new Set(available)),

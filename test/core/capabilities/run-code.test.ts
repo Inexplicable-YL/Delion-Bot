@@ -833,3 +833,35 @@ it('commits nested task reads only when the enclosing program returns successful
   expect(recordState).toHaveBeenCalledTimes(1);
   expect(recordState).toHaveBeenCalledWith('log', { cursor: 8, collected: true });
 });
+
+it('inspects callable tools without executing a program or disclosing deferred schemas', async () => {
+  const disclosure = createToolDisclosure();
+  disclosure.deferred = [
+    {
+      name: 'mcp_demo',
+      label: 'Demo',
+      description: 'Private',
+      parameters: { type: 'object' } as ToolDefinition['parameters'],
+      execute: vi.fn(),
+    },
+  ];
+  const tool = createRunCodeTool('inspection', disclosure);
+  const inspect = async (params: object) => {
+    const result = await tool.execute(
+      'inspect',
+      { inspect: params },
+      undefined,
+      undefined,
+      context as ExtensionToolContext,
+    );
+    const block = result.content[0];
+    if (block?.type !== 'text') throw Error();
+    return JSON.parse(block.text);
+  };
+  expect(await inspect({ query: 'read' })).toMatchObject({ items: [{ name: 'read' }] });
+  await expect(inspect({ name: 'mcp_demo' })).rejects.toThrow();
+  await expect(inspect({ name: 'ask_user' })).rejects.toThrow();
+  expect(await inspect({ name: 'read' })).toMatchObject({
+    definition: { parameters: { type: 'object' } },
+  });
+});

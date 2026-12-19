@@ -291,7 +291,7 @@
   },
   {
     "name": "delion",
-    "description": "Call a Delion app command. Call help to list enabled commands and their parameters.",
+    "description": "Call a Delion app command. Call help with input.view domains or summary and optional query to browse. Use input.view schema with input.command for exact parameters. Follow nextOffset as offset.",
     "parameters": {
       "type": "object",
       "properties": { "command": { "type": "string" }, "input": { "type": "object" } },

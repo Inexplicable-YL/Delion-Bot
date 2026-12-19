@@ -59,10 +59,13 @@ export function createProgramOutput(
   session: string,
   signal: AbortSignal,
   record?: (output: SavedProgramOutput) => void,
+  window = Infinity,
 ) {
   const saved = new Map<string, Promise<string>>();
   return async (text: string, child?: string, callId?: string) => {
-    const budget = child ? displayBytes : returnBytes;
+    const budget = child
+      ? displayBytes
+      : Math.min(returnBytes, Math.max(2048, Math.floor(window / 2)));
     if (Buffer.byteLength(text) <= budget) return text;
     let note: string;
     if (child === 'read') note = '[Display shortened. Use read on the source for the full page.]';
@@ -91,7 +94,7 @@ export function createProgramOutput(
   };
 }
 
-export function programTruncation(name: string, data: unknown, details: object) {
+export function programTruncation(name: string, data: unknown, details: object, args?: object) {
   const shortened = 'truncated' in details && details.truncated === true;
   if (!data || typeof data !== 'object') return { truncated: shortened };
   const truncated =
@@ -182,6 +185,30 @@ export function programTruncation(name: string, data: unknown, details: object) 
     typeof data.next === 'object'
   ) {
     return { truncated: true, hasMore: true, next: data.next };
+  }
+  if (
+    name === 'delion' &&
+    args &&
+    'command' in args &&
+    args.command === 'help' &&
+    'input' in args &&
+    args.input &&
+    typeof args.input === 'object' &&
+    'view' in data &&
+    'nextOffset' in data &&
+    typeof data.nextOffset === 'number'
+  ) {
+    return {
+      truncated: true,
+      hasMore: true,
+      next: {
+        input: {
+          ...args.input,
+          offset: data.nextOffset,
+          ...('revision' in data && { revision: data.revision }),
+        },
+      },
+    };
   }
   if (name === 'tool_search') {
     if ('nextSchemaOffset' in data && typeof data.nextSchemaOffset === 'number')
