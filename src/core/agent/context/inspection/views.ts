@@ -1,3 +1,5 @@
+import { patternPage } from './patterns';
+import { passagePage } from './passages';
 import { notebookPage } from './notebook';
 import { delimitedPage } from './delimited';
 import { symbolPage, symbolBody } from './symbols';
@@ -15,6 +17,9 @@ import { textOverview } from './overview';
 const views = [
   'overview',
   'lines',
+  'ranges',
+  'passages',
+  'patterns',
   'tail',
   'around',
   'matches',
@@ -46,7 +51,7 @@ export const inspectionParameters = {
     type: 'string',
     enum: views,
     description:
-      'section, symbol and code use line from outline, symbols and fences. Use zero-based cell and output for notebooks. table and data treat the first CSV row as headers. around centers on offset. tail pages backward. keys, value, rows and columns use JSON Pointer. records reads JSON Lines. Diagnostics and patch summaries are heuristic.',
+      'ranges uses query like 1-5,38,44-50. passages ranks by query. patterns summarizes recurring log lines. section, symbol and code use line from outline, symbols and fences. Use zero-based cell and output for notebooks. table and data treat the first CSV row as headers. around centers on offset. tail pages backward. keys, value, rows and columns use JSON Pointer. records reads JSON Lines. Diagnostics and patch summaries are heuristic.',
   },
   line: { type: 'integer', minimum: 1 },
   limit: { type: 'integer', minimum: 1, maximum: 100 },
@@ -143,6 +148,13 @@ export function inspectText(text: string, request: Inspection, budget: number, p
     case 'around':
       if (offset === undefined) throw new Error('Provide an offset to center the passage.');
       return aroundOffset(text, offset, budget);
+    case 'patterns':
+      return patternPage(text, options);
+    case 'passages':
+      return passagePage(text, options);
+    case 'ranges':
+      if (!query) throw new Error('Provide line ranges in query.');
+      return linePage(text, options, undefined, query);
     case 'lines':
       return linePage(text, options, line);
     case 'matches':

@@ -1,13 +1,24 @@
+import { selectedLines } from './ranges';
 import { checkedOffset, encodedSize, excerpt, sourceLines, tailOffset } from '../text-navigation';
 import { fitTextPage } from '../result-text';
 import type { PageOptions } from './page';
 
-export function linePage(text: string, options: PageOptions, line: number | undefined) {
+export function linePage(
+  text: string,
+  options: PageOptions,
+  line: number | undefined,
+  ranges?: string,
+) {
   const { offset, budget, limit } = options;
   checkedOffset(text, offset);
+  const selected = ranges ? selectedLines(ranges) : undefined;
+  let last = 0;
   const rows = [];
   let remaining = budget - 96;
   for (const current of sourceLines(text)) {
+    last = current.number;
+    if (selected && current.number > selected.last) break;
+    if (selected && !selected.includes(current.number)) continue;
     if (current.end <= offset || (line && current.number < line)) continue;
     const start = Math.max(offset, current.start);
     if (rows.length === limit || (rows.length && remaining < 192))
@@ -26,7 +37,7 @@ export function linePage(text: string, options: PageOptions, line: number | unde
     rows.push(row);
     if (next < current.end) return { rows, nextOffset: next };
   }
-  return { rows };
+  return { rows, ...(selected && selected.last > last && { endOfFile: last }) };
 }
 
 export function tailPage(text: string, end: number, budget: number) {

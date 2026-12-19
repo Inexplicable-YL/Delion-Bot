@@ -29,6 +29,9 @@
               "enum": [
                 "overview",
                 "lines",
+                "ranges",
+                "passages",
+                "patterns",
                 "tail",
                 "around",
                 "matches",
@@ -54,7 +57,7 @@
                 "fences",
                 "code"
               ],
-              "description": "section, symbol and code use line from outline, symbols and fences. Use zero-based cell and output for notebooks. table and data treat the first CSV row as headers. around centers on offset. tail pages backward. keys, value, rows and columns use JSON Pointer. records reads JSON Lines. Diagnostics and patch summaries are heuristic."
+              "description": "ranges uses query like 1-5,38,44-50. passages ranks by query. patterns summarizes recurring log lines. section, symbol and code use line from outline, symbols and fences. Use zero-based cell and output for notebooks. table and data treat the first CSV row as headers. around centers on offset. tail pages backward. keys, value, rows and columns use JSON Pointer. records reads JSON Lines. Diagnostics and patch summaries are heuristic."
             },
             "line": { "type": "integer", "minimum": 1 },
             "limit": { "type": "integer", "minimum": 1, "maximum": 100 },
@@ -100,7 +103,19 @@
         "path": { "type": "string" },
         "pattern": { "type": "string" },
         "limit": { "type": "integer", "minimum": 1, "maximum": 200 },
-        "offset": { "type": "integer", "minimum": 0 }
+        "offset": { "type": "integer", "minimum": 0 },
+        "maxDepth": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Limit traversal depth. Use 1 for immediate children."
+        },
+        "skipHidden": { "type": "boolean" },
+        "filesOnly": { "type": "boolean" },
+        "view": {
+          "type": "string",
+          "enum": ["tree"],
+          "description": "Group paths under common directories on this page."
+        }
       },
       "required": ["pattern"]
     }
@@ -114,7 +129,29 @@
         "path": { "type": "string" },
         "pattern": { "type": "string" },
         "limit": { "type": "integer", "minimum": 1, "maximum": 200 },
-        "offset": { "type": "integer", "minimum": 0 }
+        "offset": { "type": "integer", "minimum": 0 },
+        "maxDepth": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Limit traversal depth. Use 1 for immediate children."
+        },
+        "skipHidden": { "type": "boolean" },
+        "glob": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Filter by filename glob, e.g. *.ts."
+        },
+        "view": {
+          "type": "string",
+          "enum": ["files", "regions"],
+          "description": "Group by path with page counts, or merge adjacent matching lines with context. Counts apply to this page only."
+        },
+        "context": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8,
+          "description": "Include surrounding lines. Implies regions."
+        }
       },
       "required": ["pattern"]
     }
@@ -271,6 +308,9 @@
           "enum": [
             "overview",
             "lines",
+            "ranges",
+            "passages",
+            "patterns",
             "tail",
             "around",
             "matches",
@@ -296,7 +336,7 @@
             "fences",
             "code"
           ],
-          "description": "section, symbol and code use line from outline, symbols and fences. Use zero-based cell and output for notebooks. table and data treat the first CSV row as headers. around centers on offset. tail pages backward. keys, value, rows and columns use JSON Pointer. records reads JSON Lines. Diagnostics and patch summaries are heuristic."
+          "description": "ranges uses query like 1-5,38,44-50. passages ranks by query. patterns summarizes recurring log lines. section, symbol and code use line from outline, symbols and fences. Use zero-based cell and output for notebooks. table and data treat the first CSV row as headers. around centers on offset. tail pages backward. keys, value, rows and columns use JSON Pointer. records reads JSON Lines. Diagnostics and patch summaries are heuristic."
         },
         "line": { "type": "integer", "minimum": 1 },
         "limit": { "type": "integer", "minimum": 1, "maximum": 100 },
