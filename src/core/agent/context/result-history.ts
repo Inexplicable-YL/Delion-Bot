@@ -1,3 +1,4 @@
+import { rankedOutputs } from './retrieval/outputs';
 import { historyKinds, historyPage, type HistoryRequest } from './journal/history';
 import { inspectionResult, inspectionParameters, type Inspection } from './inspection/views';
 import { resultIssues } from './result-issues';
@@ -78,7 +79,7 @@ export function recoveryHint(message: Result) {
   return 'Read the source again if needed.';
 }
 
-type RecallRequest = Inspection &
+type RecallRequest = { ranked?: boolean } & Inspection &
   HistoryRequest & {
     input?: boolean;
     issuesOnly?: boolean;
@@ -312,6 +313,11 @@ export function recallOutputTool(): ToolDefinition {
           description:
             'Instead of ref, browse branch metadata. Filter by tool, query or issuesOnly and page with before.',
         },
+        ranked: {
+          type: 'boolean',
+          description:
+            'Search saved outputs by relevance with query, optional tool, limit and before. Read passages by returned ref and offset.',
+        },
         ...inspectionParameters,
         ref: { type: 'string', minLength: 1 },
         input: {
@@ -335,6 +341,25 @@ export function recallOutputTool(): ToolDefinition {
     } as ToolDefinition['parameters'],
     async execute(_id, request: RecallRequest, _signal, _update, context) {
       const branch = context.sessionManager.getBranch();
+      if (request.ranked) {
+        if (
+          request.ref ||
+          request.input ||
+          request.history ||
+          request.view ||
+          request.offset !== undefined ||
+          request.artifactOffset !== undefined ||
+          request.callOffset !== undefined
+        )
+          throw new Error(
+            'Use ranked with output query and optional tool, before, issuesOnly or limit.',
+          );
+        return rankedOutputs(
+          index.entries(branch, undefined, undefined, request.tool),
+          request,
+          context.model?.contextWindow ?? 65536,
+        );
+      }
       if (request.history) {
         if (
           request.ref ||

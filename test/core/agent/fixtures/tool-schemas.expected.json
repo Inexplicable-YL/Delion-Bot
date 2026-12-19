@@ -257,6 +257,10 @@
           ],
           "description": "Instead of ref, browse branch metadata. Filter by tool, query or issuesOnly and page with before."
         },
+        "ranked": {
+          "type": "boolean",
+          "description": "Search saved outputs by relevance with query, optional tool, limit and before. Read passages by returned ref and offset."
+        },
         "view": {
           "type": "string",
           "enum": [
@@ -341,6 +345,15 @@
       "type": "object",
       "properties": {
         "sessionId": { "type": "string" },
+        "mode": {
+          "type": "string",
+          "enum": ["index", "ranked", "nearby"],
+          "description": "index lists short excerpts. ranked searches terms with query and returns passage offsets. nearby centers excerpts around turnId. Omit mode to read original text."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "stopped", "interrupted", "running", "waiting_input"]
+        },
         "query": {
           "type": "string",
           "minLength": 1,
