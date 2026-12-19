@@ -112,10 +112,12 @@ export function activityCheckpoint(
       finishBatch();
       records.beginTurn();
     }
-    const file = (name: string, path: string) => {
+    const file = (name: string, path: string, source?: string) => {
+      const label = name + ' ' + JSON.stringify(excerpt(path, 256));
       records.add(
-        name + ' ' + JSON.stringify(excerpt(path, 256)),
+        source ? label + ' ' + source : label,
         name === 'read' ? 'observation' : 'change',
+        label,
       );
       if (index < 0) return;
       if (name === 'read' && changes.has(path)) return;
@@ -150,12 +152,18 @@ export function activityCheckpoint(
         continue;
       }
       if (direct) {
+        const source =
+          direct.name === 'write' || direct.name === 'edit'
+            ? 'recall_output input=true ref=' + resultRef(message)
+            : undefined;
         if (message.isError)
           records.add(
-            'failed ' + direct.name + ' ' + JSON.stringify(excerpt(direct.path, 256)),
+            ['failed', direct.name, JSON.stringify(excerpt(direct.path, 256)), source]
+              .filter(Boolean)
+              .join(' '),
             'failure',
           );
-        else file(direct.name, direct.path);
+        else file(direct.name, direct.path, source);
       }
       const name = message.toolName;
       const execution = toolFacts(name, message.details);
@@ -200,7 +208,13 @@ export function activityCheckpoint(
       for (const [callOffset, call] of (message.nestedCalls?.calls ?? []).entries()) {
         const path = call.arguments?.path;
         if (call.status === 'ok' && fileTools.has(call.name) && typeof path === 'string')
-          file(call.name, path);
+          file(
+            call.name,
+            path,
+            programRef && (call.name === 'write' || call.name === 'edit')
+              ? 'recall_output input=true ref=' + programRef + ' callOffset=' + callOffset
+              : undefined,
+          );
         const child = nested?.[call.id];
         const outcome = executionSummary(call.name, child);
         if (call.name === 'task_list' && child?.taskPage) refreshTasks(child.taskPage);

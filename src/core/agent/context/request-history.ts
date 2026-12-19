@@ -1,5 +1,7 @@
 import { projectPreviousModel, type ModelIdentity } from './model-switch';
 import { resultIssues } from './result-issues';
+import { hasInputHistory } from './recorded-inputs';
+import { resultRef } from './result-history';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { modelInputMessages } from '../session/message-input';
 import { replayToolHistory } from '../session/repair';
@@ -15,10 +17,11 @@ type RecordedCall = {
   bytes: number;
 };
 
-const shortened =
-  '[Historical input omitted after successful execution. Read current state before making changes.]';
-
-function projectedArguments(call: Call) {
+function projectedArguments(call: Call, ref: string) {
+  const shortened =
+    '[Successful input shortened. Use recall_output with input true and ref ' +
+    ref +
+    '. Verify current state before editing.]';
   const args = call.arguments;
   if (call.name === 'write' && typeof args.content === 'string')
     return { ...args, content: shortened };
@@ -35,7 +38,8 @@ function projectedArguments(call: Call) {
 function shortenCompletedCalls(messages: AgentMessage[], window: number) {
   const budget = Math.max(4096, Math.floor(window));
   const target = Math.floor(budget * 0.75);
-  const completed: RecordedCall[] = [];
+  const completed: (RecordedCall & { result: Extract<AgentMessage, { role: 'toolResult' }> })[] =
+    [];
   const pending = new Map<string, RecordedCall>();
   let cursor = 0;
   let bytes = 0;
@@ -49,7 +53,7 @@ function shortenCompletedCalls(messages: AgentMessage[], window: number) {
         continue;
       for (const [block, call] of message.content.entries()) {
         if (call.type !== 'toolCall' || call.thoughtSignature) continue;
-        if (call.name !== 'write' && call.name !== 'edit' && call.name !== 'run_code') continue;
+        if (!hasInputHistory(call.name)) continue;
         const size = Buffer.byteLength(JSON.stringify(call.arguments));
         if (size < 1024) continue;
         pending.set(call.id, { assistant: index, block, call, bytes: size });
@@ -61,12 +65,12 @@ function shortenCompletedCalls(messages: AgentMessage[], window: number) {
     if (!recorded) continue;
     pending.delete(message.toolCallId);
     if (recorded.call.name !== message.toolName || resultIssues(message)) continue;
-    completed.push(recorded);
+    completed.push({ ...recorded, result: message });
     bytes += recorded.bytes;
     if (bytes <= budget) continue;
     while (bytes > target && cursor < completed.length) {
       const item = completed[cursor++]!;
-      const args = projectedArguments(item.call);
+      const args = projectedArguments(item.call, resultRef(item.result));
       if (!args) continue;
       const saved = item.bytes - Buffer.byteLength(JSON.stringify(args));
       if (saved <= 0) continue;

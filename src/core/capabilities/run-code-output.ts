@@ -132,6 +132,14 @@ export function programTruncation(name: string, data: unknown, details: object) 
       ...('nextOffset' in data &&
         typeof data.nextOffset === 'number' && { nextPage: { offset: data.nextOffset } }),
     };
+  if (name === 'recall_output' && 'matched' in data && !('nextMatchOffset' in data)) {
+    const moreText = 'nextOffset' in data && typeof data.nextOffset === 'number';
+    return {
+      truncated: truncated || moreText,
+      hasMore: false,
+      ...(moreText && { nextPage: { offset: data.nextOffset } }),
+    };
+  }
   if (
     name === 'recall_output' &&
     'nextCallOffset' in data &&

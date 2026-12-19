@@ -758,6 +758,13 @@ it('continues a changing unread task listing and separates output matches from t
   expect(
     programTruncation('recall_output', { nextMatchOffset: 20000, nextOffset: 4096 }, {}),
   ).toMatchObject({ next: { offset: 20000 }, nextPage: { offset: 4096 } });
+  expect(
+    programTruncation('recall_output', { matched: true, input: true, nextOffset: 9000 }, {}),
+  ).toEqual({
+    truncated: true,
+    hasMore: false,
+    nextPage: { offset: 9000 },
+  });
 });
 
 it('commits nested task reads only when the enclosing program returns successfully', async () => {

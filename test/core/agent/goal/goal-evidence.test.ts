@@ -95,12 +95,17 @@ it('limits the audit to the active span after resuming a paused goal', () => {
     marker,
     result('after', 'edit', false),
   ] as SessionEntry[];
-  expect(goalEvidence(branch, goal)).toEqual({
+  const audit = goalEvidence(branch, goal);
+  expect(audit).toEqual({
     scope: 'recent',
     countsPartial: false,
     partial: true,
     counts: { ok: 1, error: 0, unfinished: 0 },
-    recent: [{ name: 'edit', outcome: 'ok' }],
+    recent: [{ name: 'edit', outcome: 'ok', outputRef: expect.any(String) }],
+  });
+  expect(recallOutput(branch, { ref: audit.recent[0]!.outputRef })).toMatchObject({
+    tool: 'edit',
+    isError: false,
   });
 });
 

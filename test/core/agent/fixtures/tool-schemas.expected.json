@@ -191,6 +191,10 @@
       "type": "object",
       "properties": {
         "ref": { "type": "string", "minLength": 1 },
+        "input": {
+          "type": "boolean",
+          "description": "Search or read recorded write, edit and run_code arguments as JSON text instead of output. Keep input true when paging. With a program ref add callOffset for a recorded write or edit child. Missing arguments cannot be reconstructed. Check current state before acting."
+        },
         "artifactOffset": { "type": "integer", "minimum": 0 },
         "callOffset": { "type": "integer", "minimum": 0 },
         "offset": { "type": "integer", "minimum": 0 },

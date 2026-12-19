@@ -49,7 +49,7 @@ const signatures: Record<string, string> = {
   read: '{output, truncated, next} for text (up to 512 KiB per page; pass ...next with path to continue) or {type:"image", mimeType, note} for images',
   ls: '{entries, limited}',
   recall_output:
-    '{items, before?} for a list, or {ref, tool, text, offset, length, nextOffset?} for a saved output',
+    '{items, before?} for a list, or {ref, tool, text, offset, length, nextOffset?} for a saved output. Use input:true for recorded write, edit or run_code arguments as JSON text.',
   session_search:
     'array of {sessionId, title, updatedAt, running} or {sessions, next?} for paged results',
   session_read:

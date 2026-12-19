@@ -1,6 +1,7 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
 import { programFacts, executionIssue } from '../tools/execution-facts';
+import { hasInputHistory } from './recorded-inputs';
 
 type Result = Extract<AgentMessage, { role: 'toolResult' }>;
 const savedFiles = z.object({
@@ -62,6 +63,10 @@ export function programCalls(
       callOffset: index,
       ...(issue && { issue }),
       callId: call.id,
+      ...(hasInputHistory(call.name) && {
+        inputAvailable: Boolean(call.arguments),
+        ...(call.argumentsBytes !== undefined && { argumentsBytes: call.argumentsBytes }),
+      }),
       ...(file && !pathOmitted && { path }),
       ...(pathOmitted && { pathOmitted }),
       tool: call.name,
