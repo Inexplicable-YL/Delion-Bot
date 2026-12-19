@@ -15,7 +15,7 @@ Continuation behavior:
 - Temporary rough edges are acceptable while the work is moving in the right direction. Completion still requires the requested end state to be true and verified.
 
 Budget:
-- Goal round: ${goal.rounds} of ${goal.maxRounds}
+- Check get_goal for the current round and limit.
 - Automatic continuation stops when the round limit is reached.
 
 Work from evidence:

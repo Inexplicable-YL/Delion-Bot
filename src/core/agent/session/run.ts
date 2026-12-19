@@ -101,6 +101,7 @@ import { reviewToolBlock } from '../prompt/review-guard';
 import { trackGoalTask } from '../goal/goal-tasks';
 import { GOAL_ROUND, goalTools, restoredGoal, saveGoal } from '../goal/goal';
 import { goalPrompt } from '../goal/goal-prompt';
+import { goalHandoff, goalRoundPrompt } from '../goal/goal-continuation';
 import { onSessionEvent, touch, runEvent } from './events';
 
 const openingSessions = new Map<string, { opening: Promise<Live>; cancel: AbortController }>();
@@ -314,8 +315,16 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
       });
       return;
     }
+    const handoff = goalHandoff(
+      session.sessionManager.getBranch(),
+      goal,
+      entry.goalTasks,
+      session.model?.contextWindow ?? 0,
+    );
     saveGoal(entry, { ...goal, rounds: goal.rounds + 1 });
-    await session.sendCustomMessage(goalRoundMessage(entry.run.id), { deliverAs: 'followUp' });
+    await session.sendCustomMessage(goalRoundMessage(entry.run.id, handoff), {
+      deliverAs: 'followUp',
+    });
     publish(id);
   };
   entry.unsubscribe = session.subscribe((event) => onSessionEvent(id, entry, event));
@@ -484,9 +493,9 @@ export function stopArchivedRun(id: string): void {
   void entry.session.abort();
 }
 
-const goalRoundMessage = (turnId: string) => ({
+const goalRoundMessage = (turnId: string, content: string) => ({
   customType: GOAL_ROUND,
-  content: 'Continue working toward the active goal. Check progress against the full objective.',
+  content,
   display: false,
   details: { turnId },
 });
@@ -496,8 +505,9 @@ export async function resumeGoal(id: string, entry: Live): Promise<WorkspaceChat
   const action = last?.content.at(-1);
   if (action?.type === 'toolCall' && action.name === 'ask_user') return snapshot(id);
   const turnId = unfinishedTurn(entry) ?? randomUUID();
+  const prompt = goalRoundPrompt(entry.goal!);
   await runTurn(id, entry, turnId, [], () =>
-    entry.session.sendCustomMessage(goalRoundMessage(turnId), { triggerTurn: true }),
+    entry.session.sendCustomMessage(goalRoundMessage(turnId, prompt), { triggerTurn: true }),
   );
   return snapshot(id);
 }

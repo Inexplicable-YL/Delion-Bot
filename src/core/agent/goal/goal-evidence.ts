@@ -255,11 +255,10 @@ function collectOperations(branch: readonly SessionEntry[], start: number, end: 
 
 export type GoalHistoryCursor = { marker: string; before: number; tasksBefore: number };
 
-export function goalRoundHistory(
+export function goalRoundActivity(
   branch: readonly SessionEntry[],
   goal: SessionGoal,
   round: number,
-  cursor?: GoalHistoryCursor,
 ) {
   let start = -1;
   let end = branch.length;
@@ -282,11 +281,39 @@ export function goalRoundHistory(
       'That round does not belong to the active goal span. Check the current round, edits and resumes.',
     );
   const { operations, tasks } = collectOperations(branch, start, end);
+  const counts = { ok: 0, error: 0, unfinished: 0 };
+  const changed = new Set<string>();
+  const issues = [];
+  for (const operation of operations) {
+    counts[operation.outcome]++;
+    if (operation.outcome !== 'ok') issues.push(operation);
+    else if (operation.path && operation.name !== 'read') {
+      changed.delete(operation.path);
+      changed.add(operation.path);
+    }
+  }
+  return { operations, tasks, counts, changed, issues, previousRound, markerId: branch[start]!.id };
+}
+
+export function goalRoundHistory(
+  branch: readonly SessionEntry[],
+  goal: SessionGoal,
+  round: number,
+  cursor?: GoalHistoryCursor,
+) {
+  const {
+    operations,
+    tasks,
+    counts,
+    changed: changes,
+    previousRound,
+    markerId,
+  } = goalRoundActivity(branch, goal, round);
   const before = cursor?.before ?? operations.length;
   const taskList = [...tasks.values()];
   const tasksBefore = cursor?.tasksBefore ?? taskList.length;
   const marker = createHash('sha256')
-    .update(JSON.stringify([branch[start]!.id, round, taskList]))
+    .update(JSON.stringify([markerId, round, taskList]))
     .digest('hex')
     .slice(0, 20);
   if (
@@ -303,16 +330,9 @@ export function goalRoundHistory(
     first--;
     bytes += cost;
   }
-  const counts = { ok: 0, error: 0, unfinished: 0 };
-  for (const operation of operations) counts[operation.outcome]++;
   const firstTask = Math.max(0, tasksBefore - 12);
   const taskCounts = { completed: 0, failed: 0, stopped: 0, running: 0, stopping: 0 };
   for (const task of tasks.values()) taskCounts[task.status]++;
-  const changes = new Set<string>();
-  for (const operation of operations) {
-    if (operation.path && operation.outcome === 'ok' && operation.name !== 'read')
-      changes.add(operation.path);
-  }
   return {
     round,
     counts,
