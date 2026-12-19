@@ -40,6 +40,7 @@ export interface Run extends ReplyStream {
   };
   usage?: { last: AgentMessage | undefined; value: ContextUsageView | null };
   goalAtRequest?: SessionGoal;
+  summaryFailed?: boolean;
   completedGoal?: string;
   receivedTask?: boolean;
   lastAssistant?: AgentMessage;

@@ -24,3 +24,9 @@ export function hasCompactionProgress(
   }
   return false;
 }
+
+export function isSummaryFailure(message: string) {
+  return /^(?:Auto-compaction failed: )?(?:Turn prefix )?summarization (?:failed|attempted to call a tool)/i.test(
+    message,
+  );
+}

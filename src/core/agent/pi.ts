@@ -76,6 +76,7 @@ export function isPiProjectSkill(path: string, cwd: string): boolean {
 export interface OpenSessionInput {
   auditSessionId?: string;
   compactionSelection?: () => SessionModel | undefined;
+  preferLocalCompaction?: () => boolean;
   questionPrompt?: () => string | undefined;
   personalContext?: () => string | undefined;
   goalPrompt?: (
@@ -358,7 +359,9 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         api.on('session_before_compact', async (event) => {
           pendingCheckpoint = '';
           const plan = await planCompaction(
-            event,
+            event.reason === 'threshold' && input.preferLocalCompaction?.()
+              ? { ...event, customInstructions: '--trim' }
+              : event,
             session.model ?? model,
             pi.estimateTokens,
             input.compactionSelection,

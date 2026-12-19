@@ -61,7 +61,7 @@ import {
   turnFailures,
 } from './projection';
 import { messageTokens, projectedUsage } from '../context/context-usage';
-import { compactionWindow, hasCompactionProgress } from '../context/compaction';
+import { compactionWindow, hasCompactionProgress, isSummaryFailure } from '../context/compaction';
 import { composePrompt } from './prompt';
 import { fullAccess, resolvePolicy, type ExecutionMode } from '../sandbox/mode';
 import { permissionGates } from '../sandbox/permission-gates';
@@ -214,6 +214,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
   signal.throwIfAborted();
   const session = await openPiSession({
     auditSessionId: id,
+    preferLocalCompaction: () => live.get(id)?.run?.summaryFailed === true,
     compactionSelection: () => {
       const { provider } = readySelection(row(id)).selection;
       const model = compactionModel(provider.id);
@@ -803,13 +804,9 @@ async function compactAboveSessionThreshold(entry: Live, threshold: number) {
   entry.extraCompacting = true;
   try {
     try {
-      await session.compact();
+      await session.compact(entry.run?.summaryFailed ? '--trim' : undefined);
     } catch (error) {
-      if (
-        entry.run?.cancelled ||
-        !(error instanceof Error) ||
-        !/^(?:Turn prefix )?summarization (?:failed|attempted to call a tool)/i.test(error.message)
-      )
+      if (entry.run?.cancelled || !(error instanceof Error) || !isSummaryFailure(error.message))
         throw error;
       await session.compact('--trim');
     }
