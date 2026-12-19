@@ -179,6 +179,12 @@ export function goalTools(id: string): ToolDefinition[] {
           throw new Error('Use activityScope for summaries or activityRound for a single round.');
         if (activityCursor && !activityRound)
           throw new Error('activityCursor requires activityRound.');
+        const window = entry?.session.model?.contextWindow ?? 16_384;
+        const runningTasks = [...(entry?.goalTasks?.keys() ?? [])];
+        const fixedBytes = Buffer.byteLength(
+          JSON.stringify({ goal: entry?.goal, blocker: entry?.goalBlocker, runningTasks }),
+        );
+        const byteLimit = Math.max(1024, Math.min(12_288, window - fixedBytes - 768));
         if (activityRound !== undefined) {
           if (entry?.goal?.status !== 'active') throw new Error('No active goal.');
           const history = goalRoundHistory(
@@ -186,6 +192,7 @@ export function goalTools(id: string): ToolDefinition[] {
             entry.goal,
             activityRound,
             activityCursor,
+            byteLimit,
           );
           return result(entry.goal, entry.goalBlocker, undefined, history);
         }
@@ -197,8 +204,9 @@ export function goalTools(id: string): ToolDefinition[] {
                   entry.goal,
                   issueCursor ? 'span' : activityScope,
                   issueCursor,
+                  byteLimit,
                 ),
-                runningTasks: [...(entry.goalTasks?.keys() ?? [])],
+                runningTasks,
               }
             : undefined;
         if (activity?.nextIssues) delete activity.reviewRef;

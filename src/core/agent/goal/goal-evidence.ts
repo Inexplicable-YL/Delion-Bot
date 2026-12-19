@@ -35,6 +35,54 @@ type Operation = {
   callOffset?: number;
 };
 
+class ActivityPage {
+  private remaining: number;
+
+  constructor(byteLimit: number) {
+    this.remaining = byteLimit;
+  }
+
+  private take(value: unknown, required = false) {
+    const cost = Buffer.byteLength(JSON.stringify(value)) + 1;
+    if (!required && cost > this.remaining) return false;
+    this.remaining -= cost;
+    return true;
+  }
+
+  select(
+    operations: readonly Operation[],
+    before: number,
+    operationLimit: number,
+    tasks: readonly TaskFacts[],
+    tasksBefore: number,
+    taskLimit: number,
+  ) {
+    let first = before;
+    let firstTask = tasksBefore;
+    let includeOperations = true;
+    let includeTasks = true;
+    while (includeOperations || includeTasks) {
+      includeOperations =
+        first > 0 &&
+        before - first < operationLimit &&
+        this.take(operations[first - 1], first === before);
+      if (includeOperations) first--;
+      includeTasks =
+        firstTask > 0 &&
+        tasksBefore - firstTask < taskLimit &&
+        this.take(tasks[firstTask - 1], firstTask === tasksBefore && first === before);
+      if (includeTasks) firstTask--;
+    }
+    return { first, firstTask };
+  }
+
+  tail<T>(items: readonly T[], limit: number) {
+    let start = items.length;
+    while (start > 0 && items.length - start < limit && this.take(items[start - 1])) start--;
+    return items.slice(start);
+  }
+}
+
 export type GoalIssueCursor = { marker: string; before: number; tasksBefore: number };
 
 function issuePageMarker(reviewRef: string, before: number, tasksBefore: number) {
@@ -49,6 +97,7 @@ export function goalEvidence(
   goal: SessionGoal,
   scope: 'recent' | 'span' = 'recent',
   cursor?: GoalIssueCursor,
+  byteLimit = 12_288,
 ) {
   let start = branch.length;
   let messages = 0;
@@ -104,8 +153,10 @@ export function goalEvidence(
     );
   const before = cursor?.before ?? issues.length;
   const tasksBefore = cursor?.tasksBefore ?? taskIssues.length;
-  const first = Math.max(0, before - 8);
-  const firstTask = Math.max(0, tasksBefore - 8);
+  const page = new ActivityPage(byteLimit);
+  const { first, firstTask } = page.select(issues, before, 8, taskIssues, tasksBefore, 8);
+  const recentTasks = page.tail(observed, 12);
+  const recent = page.tail(operations, 24);
   const moreIssues = first > 0 || firstTask > 0;
   return {
     ...(reviewRef && { reviewRef }),
@@ -122,18 +173,18 @@ export function goalEvidence(
     partial:
       resumed ||
       countsPartial ||
-      operations.length > 24 ||
-      tasks.size > 12 ||
+      operations.length > recent.length ||
+      tasks.size > recentTasks.length ||
       moreIssues ||
       cursor !== undefined,
     counts,
-    recent: operations.slice(-24),
+    recent,
     ...(issues.length && { recentIssues: issues.slice(first, before) }),
     ...(tasks.size && {
       observedTasks: {
         total: tasks.size,
         failedOrStopped: taskIssues.length,
-        recent: observed.slice(-12),
+        recent: recentTasks,
         recentIssues: taskIssues.slice(firstTask, tasksBefore),
       },
     }),
@@ -300,6 +351,7 @@ export function goalRoundHistory(
   goal: SessionGoal,
   round: number,
   cursor?: GoalHistoryCursor,
+  byteLimit = 12_288,
 ) {
   const {
     operations,
@@ -322,15 +374,9 @@ export function goalRoundHistory(
     tasksBefore > taskList.length
   )
     throw new Error('The round history changed. Restart without the cursor.');
-  let first = before;
-  let bytes = 0;
-  while (first > 0 && before - first < 24) {
-    const cost = Buffer.byteLength(JSON.stringify(operations[first - 1])) + 1;
-    if (first !== before && bytes + cost > 8192) break;
-    first--;
-    bytes += cost;
-  }
-  const firstTask = Math.max(0, tasksBefore - 12);
+  const page = new ActivityPage(byteLimit);
+  const { first, firstTask } = page.select(operations, before, 24, taskList, tasksBefore, 12);
+  const changedPaths = page.tail([...changes], 12);
   const taskCounts = { completed: 0, failed: 0, stopped: 0, running: 0, stopping: 0 };
   for (const task of tasks.values()) taskCounts[task.status]++;
   return {
@@ -341,8 +387,8 @@ export function goalRoundHistory(
     operations: operations.slice(first, before),
     firstOperation: first,
     totalOperations: operations.length,
-    changedPaths: [...changes].slice(-12),
-    changedPathsPartial: changes.size > 12,
+    changedPaths,
+    changedPathsPartial: changes.size > changedPaths.length,
     ...((first > 0 || firstTask > 0) && {
       next: { marker, before: first, tasksBefore: firstTask },
     }),

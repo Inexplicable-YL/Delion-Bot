@@ -584,3 +584,66 @@ it.each([false, true])(
     expect(goalRoundHistory(branch, goal, 2).changedPaths).toEqual(['known.md']);
   },
 );
+
+it('walks oversized mixed issue and round pages across window changes without dropping work or changing review identity', () => {
+  const branch = [marker] as SessionEntry[];
+  for (let i = 0; i < 37; i++) {
+    const id = 'edit-' + i;
+    const path = String.fromCodePoint(0x4e2d).repeat(225) + i + '.txt';
+    branch.push(
+      ...([
+        {
+          type: 'message',
+          message: {
+            role: 'assistant',
+            stopReason: 'toolUse',
+            content: [{ type: 'toolCall', name: 'edit', id, arguments: { path } }],
+          },
+        },
+        result(id, 'edit', true),
+        {
+          type: 'custom_message',
+          customType: 'delion-task',
+          details: {
+            taskId: 'task-' + i,
+            kind: 'bash',
+            label: 'check',
+            status: 'failed',
+            durationMs: 4,
+            noticeId: 'note-' + i,
+            exitCode: 7,
+          },
+        },
+      ] as SessionEntry[]),
+    );
+  }
+  const audit = goalEvidence(branch, goal, 'span');
+  const paths: string[] = [];
+  const tasks: string[] = [];
+  let next: typeof audit.nextIssues;
+  do {
+    const budget = paths.length % 2 === 0 ? 1700 : 3000;
+    const page = goalEvidence(branch, goal, 'span', next, budget);
+    expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThanOrEqual(budget + 512);
+    expect(page.reviewRef).toBe(audit.reviewRef);
+    paths.push(...(page.recentIssues ?? []).map((item) => item.path!));
+    tasks.push(...(page.observedTasks?.recentIssues ?? []).map((task) => task.taskId));
+    next = page.nextIssues;
+    expect(paths.length + tasks.length).toBeLessThanOrEqual(74);
+  } while (next);
+  expect(new Set(paths).size).toBe(37);
+  expect(new Set(tasks).size).toBe(37);
+  const reviewed: string[] = [];
+  const observed: string[] = [];
+  let cursor: ReturnType<typeof goalRoundHistory>['next'];
+  do {
+    const page = goalRoundHistory(branch, goal, goal.rounds, cursor, 1550);
+    expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThanOrEqual(2062);
+    reviewed.push(...page.operations.map((item) => item.path!));
+    observed.push(...page.tasks.map((task) => task.taskId));
+    cursor = page.next;
+    expect(reviewed.length + observed.length).toBeLessThanOrEqual(74);
+  } while (cursor);
+  expect(reviewed.sort()).toEqual(paths.sort());
+  expect(observed.sort()).toEqual(tasks.sort());
+});
