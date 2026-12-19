@@ -141,10 +141,23 @@ it('pages through invalid UTF-8 without skipping the rest of the log', async () 
     options.onData(Buffer.from('end of log'));
     return { status: 'completed', exitCode: 0 };
   });
-  const first = await call('task_output', { taskId, wait: true });
-  expect(first).toContain('\uFFFD');
-  expect(first).not.toContain('end of log');
-  expect(await call('task_output', { taskId })).toContain('end of log');
+  let offset = 0;
+  let assembled = '';
+  for (;;) {
+    const text = await call('task_output', { taskId, wait: true, format: 'json' });
+    const page = JSON.parse(text);
+    expect(page.offset).toBe(offset);
+    expect(page.nextOffset).toBeGreaterThan(offset);
+    assembled += page.output;
+    offset = page.nextOffset;
+    if (!page.hasMore) {
+      expect(offset).toBe(page.size);
+      expect(assembled === readFileSync(page.full_output_path, 'utf8')).toBe(true);
+      break;
+    }
+  }
+  expect(assembled).toContain('\uFFFD');
+  expect(assembled.endsWith('end of log')).toBe(true);
 });
 
 it('keeps UTF-8 boundaries and only advances the cursor for continuation reads', async () => {

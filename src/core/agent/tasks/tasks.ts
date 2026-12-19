@@ -850,7 +850,10 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
           limit?: number;
         },
         signal,
+        _update,
+        context,
       ) {
+        const page = { ...params, window: context?.model?.contextWindow };
         const timeoutMs = clampTimeout(params.timeout, 30, 600) * 1000;
         const task = ownTaskOrUndefined(parent.id, params.taskId);
         if (!task) {
@@ -863,7 +866,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
               statusText: storedStatusText(stored),
               log: stored.full_output_path,
             },
-            params,
+            page,
             (state) => parent.recordState?.(stored.id, state),
           );
         }
@@ -892,7 +895,7 @@ export function taskControls(parent: TaskParent): ToolDefinition[] {
               outputTruncated: task.outputTruncated,
               progress: task.progress?.snapshot(),
             },
-            params,
+            page,
             (state) => {
               task.parent.recordState?.(task.id, state);
               if (state.cursor !== undefined) task.cursor = state.cursor;

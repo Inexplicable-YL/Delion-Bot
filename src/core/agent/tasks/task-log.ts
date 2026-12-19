@@ -19,11 +19,41 @@ function incompleteSuffix(bytes: Buffer, start: number, end: number) {
   return width > count ? count : 0;
 }
 
+type PageBudget = { bytes: number; json: boolean };
+
+function outputPage(
+  bytes: Buffer,
+  start: number,
+  end: number,
+  size: number,
+  base: number,
+  budget?: PageBudget,
+) {
+  let text = bytes.toString('utf8', start, end);
+  if (budget) {
+    const cost = (value: string) =>
+      budget.json ? Buffer.byteLength(JSON.stringify(value)) - 2 : Buffer.byteLength(value);
+    if (cost(text) > budget.bytes) {
+      let low = start;
+      let high = end;
+      while (low + 1 < high) {
+        const middle = Math.floor((low + high) / 2);
+        if (cost(bytes.toString('utf8', start, middle)) <= budget.bytes) low = middle;
+        else high = middle;
+      }
+      end = low - incompleteSuffix(bytes, start, low);
+      text = bytes.toString('utf8', start, end);
+    }
+  }
+  return { text, start: base + start, end: base + end, size };
+}
+
 export function readLog(
   log: string,
   offset: number | undefined,
   limit = taskPageBytes,
   growing = false,
+  budget?: PageBudget,
 ) {
   const fd = openSync(log, 'r');
   try {
@@ -42,24 +72,19 @@ export function readLog(
       if (continuation(end)) end = boundary;
     }
     if (growing && end === length) end -= incompleteSuffix(buffer, start, end);
-    return {
-      text: buffer.toString('utf8', start, end),
-      start: requested + start,
-      end: requested + end,
-      size,
-    };
+    return outputPage(buffer, start, end, size, requested, budget);
   } finally {
     closeSync(fd);
   }
 }
 
-export function replyPage(reply: string, offset = 0, limit = taskPageBytes) {
+export function replyPage(reply: string, offset = 0, limit = taskPageBytes, budget?: PageBudget) {
   const bytes = Buffer.from(reply);
   let start = Math.min(offset, bytes.length);
   while (start < bytes.length && (bytes[start]! & 0xc0) === 0x80) start++;
   let end = Math.min(start + limit, bytes.length);
   while (end < bytes.length && (bytes[end]! & 0xc0) === 0x80) end--;
-  return { text: bytes.toString('utf8', start, end), start, end, size: bytes.length };
+  return outputPage(bytes, start, end, bytes.length, 0, budget);
 }
 
 const previewBytes = 12 * 1024;

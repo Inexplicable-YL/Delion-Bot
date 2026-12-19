@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { pendingTaskRead, recordTaskRead } from './program-reads';
 import type { SubagentProgressView } from './subagent-progress';
 import type { TaskStatus } from '../../protocol/agent';
-import { replyPage, readLog } from './task-log';
+import { replyPage, readLog, taskPageBytes } from './task-log';
 
 type OutputPage = ReturnType<typeof readLog>;
 
@@ -28,16 +28,19 @@ interface TaskOutput {
   reply?: string | null;
   offset?: number;
   limit?: number;
+  pageBudget?: { bytes: number; json: boolean };
 }
 
 export function readTaskOutput(
   task: Omit<TaskOutput, 'output' | 'offset' | 'limit'> & { cursor?: number },
-  params: { offset?: number; limit?: number; format?: 'json' | 'text' },
+  params: { offset?: number; limit?: number; format?: 'json' | 'text'; window?: number },
   apply: Parameters<typeof recordTaskRead>[2],
 ) {
   const pending = pendingTaskRead(task.taskId);
   const running = task.status === 'running' || task.status === 'stopping';
   const log = task.kind === 'bash' ? task.log : undefined;
+  const window = Math.max(2048, Math.min(taskPageBytes + 1024, params.window ?? Infinity));
+  const pageBudget = { bytes: window - 1024, json: params.format === 'json' };
   const output =
     log && existsSync(log)
       ? readLog(
@@ -45,6 +48,7 @@ export function readTaskOutput(
           params.offset ?? pending?.cursor ?? task.cursor,
           params.limit,
           running && !task.outputTruncated,
+          pageBudget,
         )
       : undefined;
   const collect = !running && (!log || Boolean(output));
@@ -54,6 +58,7 @@ export function readTaskOutput(
       output,
       offset: params.offset,
       limit: params.limit,
+      pageBudget,
       collected: collect || pending?.collected || task.collected,
     },
     params.format,
@@ -73,7 +78,7 @@ export function taskOutputResult(task: TaskOutput, format: 'json' | 'text' = 'te
   const { output, log, reply } = task;
   const report =
     task.kind === 'subagent' && reply != null
-      ? replyPage(reply, task.offset, task.limit)
+      ? replyPage(reply, task.offset, task.limit, task.pageBudget)
       : undefined;
   const page = output ?? report;
   const hasMore = Boolean(page && page.end < page.size);
