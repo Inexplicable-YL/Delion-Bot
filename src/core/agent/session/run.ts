@@ -212,7 +212,9 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
   };
   const { permissions } = options;
   signal.throwIfAborted();
+  const requestView = {};
   const session = await openPiSession({
+    requestView,
     auditSessionId: id,
     preferLocalCompaction: () => live.get(id)?.run?.summaryFailed === true,
     compactionSelection: () => {
@@ -282,6 +284,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
   if (session.sessionFile && session.sessionFile !== meta.file)
     storeSessionFile(id, session.sessionFile);
   const entry: Live = {
+    requestView,
     goal: restoredGoal(session.sessionManager),
     session,
     cwd,
@@ -793,7 +796,7 @@ type TurnStatus = 'completed' | 'failed' | 'stopped';
 
 async function compactAboveSessionThreshold(entry: Live, threshold: number) {
   const { session } = entry;
-  const usage = projectedUsage(session, session.getContextUsage());
+  const usage = projectedUsage(session, session.getContextUsage(), entry.requestView);
   if (usage?.tokens == null || usage.tokens < Math.min(threshold, usage.contextWindow)) return;
   if (
     !hasCompactionProgress(session.sessionManager.getBranch(), threshold, (message) =>
@@ -834,6 +837,7 @@ async function runTurn(
   const autoCompaction =
     autoCompact && model ? modelAutoCompaction(entry.providerId, model.id) : undefined;
   const window = model ? Math.min(compactionWindow(model), autoCompaction ?? Infinity) : Infinity;
+  if (entry.requestView) entry.requestView.autoCompactAt = autoCompaction;
   entry.session.settingsManager.applyOverrides({
     retry: { enabled: retries > 0, maxRetries: retries, baseDelayMs: retryDelay * 1000 },
     compaction: {

@@ -2,6 +2,28 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { expect, it } from 'vitest';
 import { runtimeContextUpdate } from '../../../../src/core/agent/context/runtime-context';
 
+it('uses the earlier automatic threshold for pressure and restores the physical input budget when reset', () => {
+  const usage = { window: 128000, inputLimit: 100000, tokens: 7900 };
+  const custom = { ...usage, autoCompactAt: 8000 };
+  const active = runtimeContextUpdate([], { goal: 'continue' }, custom)!;
+  expect(active.details.budget).toMatchObject({
+    pressure: 'critical',
+    inputLimit: 100000,
+    autoCompactAt: 8000,
+  });
+  expect(active.details.budget!.remaining).toBeLessThan(100);
+  expect(runtimeContextUpdate([active], { goal: 'continue' }, custom)).toBeUndefined();
+  const reset = runtimeContextUpdate([active], { goal: 'continue' }, usage)!;
+  expect(reset.details.budget).toMatchObject({ pressure: 'normal', remaining: 92100 });
+  expect(
+    runtimeContextUpdate(
+      [active, reset],
+      { goal: 'continue' },
+      { ...usage, autoCompactAt: 150000 },
+    ),
+  ).toBeUndefined();
+});
+
 it('adds a pressure reminder once per band and avoids repeated updates near a threshold', () => {
   const messages: AgentMessage[] = [];
   const send = (tokens: number) => {

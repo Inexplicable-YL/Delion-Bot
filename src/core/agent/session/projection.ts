@@ -486,7 +486,7 @@ export function usageOf(entry: Live | undefined): ContextUsageView | null {
   const last = entry.session.messages.at(-1);
   if (entry.run?.usage && entry.run.usage.last === last) return entry.run.usage.value;
   const stats = entry.session.getSessionStats();
-  const contextUsage = projectedUsage(entry.session, stats.contextUsage);
+  const contextUsage = projectedUsage(entry.session, stats.contextUsage, entry.requestView);
   const usage = contextUsageView({ ...stats, contextUsage }, entry.compactedTokens);
   const value = usage && {
     ...usage,

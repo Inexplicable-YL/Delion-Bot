@@ -1,9 +1,17 @@
 import { budgetResults } from '../../../../src/core/agent/context/result-budget';
+import {
+  permissionSnapshot,
+  projectToolCatalog,
+  withCollaborationPrompt,
+} from '../../../../src/core/agent/context/request-prefix';
+import { fitHistoryWindow } from '../../../../src/core/agent/context/history-window';
+import { preloadPi, requirePiSync } from '../../../../src/core/agent/session/store';
 import { estimateTokens } from '@earendil-works/pi-coding-agent';
 import { expect, it } from 'vitest';
 import {
   estimateRequestUsage,
   messageTokens,
+  projectedUsage,
 } from '../../../../src/core/agent/context/context-usage';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 
@@ -27,6 +35,125 @@ const answer = {
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
   },
 } as AgentMessage;
+
+it('counts the current program catalog, script visibility and collaboration sections in the session estimate', async () => {
+  await preloadPi();
+  const pi = requirePiSync();
+  const manager = pi.SessionManager.inMemory();
+  const catalog = 'tool definition '.repeat(160);
+  const permissions = permissionSnapshot([], 'policy', 'plan', 'project', catalog);
+  manager.appendMessage({
+    role: 'system',
+    content: 'context',
+    sections: { role: 'role' },
+    timestamp: 0,
+  });
+  manager.appendCustomMessageEntry(
+    permissions.type,
+    permissions.content,
+    false,
+    permissions.details,
+  );
+  manager.appendCustomMessageEntry('delion-ptc-scripts', 'tool paths '.repeat(80), false);
+  manager.appendMessage(user);
+  const messages = manager.buildSessionContext().messages;
+  const original = structuredClone(messages);
+  const collaboration = 'collaboration '.repeat(120);
+  const usage = { tokens: 0, percent: 0, contextWindow: 64000 };
+  const session = {
+    messages,
+    sessionManager: manager,
+    model: { ...model, contextWindow: 64000, maxTokens: 4096 },
+  } as Parameters<typeof projectedUsage>[0];
+  for (const includeScripts of [false, true]) {
+    const prefix = {
+      catalog,
+      catalogId: permissions.details.catalogId,
+      includeScripts,
+      collaboration,
+    };
+    const current = projectedUsage(session, usage, { prefix });
+    const visible = withCollaborationPrompt(
+      projectToolCatalog(messages, catalog, prefix.catalogId, includeScripts),
+      collaboration,
+    );
+    const expected = await estimateRequestUsage(
+      visible,
+      model,
+      estimateTokens,
+      manager.getBranch(),
+    );
+    expect(current?.tokens).toBe(expected.tokens);
+    expect(current?.estimated).toBe(true);
+    expect(current!.tokens!).toBeGreaterThan(projectedUsage(session, usage)!.tokens!);
+  }
+  expect(messages).toEqual(original);
+});
+
+it('invalidates previous measurements on an active catalog or mode change and accepts the next measured request', async () => {
+  const marker = (mode: string, catalog: string, policy: string) => {
+    const snapshot = permissionSnapshot([], policy, mode, null, catalog);
+    return {
+      role: 'custom' as const,
+      customType: snapshot.type,
+      details: snapshot.details,
+      content: policy,
+      timestamp: 1,
+      display: false,
+    };
+  };
+  const history = [marker('full', 'old', 'first'), answer, user];
+  const fresh = marker('full', 'old', 'second');
+  expect((await estimateRequestUsage([...history, fresh], model, estimate, [])).reported).toBe(362);
+  for (const next of [
+    marker('full', 'new', 'third'),
+    marker('plan', 'old', 'plan'),
+    marker('full', '', 'direct'),
+  ]) {
+    const changed = [...history, next];
+    expect((await estimateRequestUsage(changed, model, estimate, [])).reported).toBe(0);
+    expect(
+      (await estimateRequestUsage([...changed, { ...answer, timestamp: 4 }], model, estimate, []))
+        .reported,
+    ).toBe(362);
+  }
+});
+
+it('keeps a reliable provider measurement after a bounded history has already been sent', async () => {
+  await preloadPi();
+  const { getCurrentSystemMessage } = requirePiSync();
+  const result: AgentMessage = {
+    role: 'toolResult',
+    toolCallId: 'log',
+    toolName: 'command',
+    timestamp: 1,
+    isError: false,
+    content: [{ type: 'text', text: 'x'.repeat(9600) }],
+  };
+  const extra = { ...user, content: 'y'.repeat(9600) };
+  for (const [history, reported] of [
+    [[result, answer, extra], 0],
+    [[result, answer, extra, { ...answer, timestamp: 5 }], 362],
+    [[answer, extra, result], 362],
+  ] as [AgentMessage[], number][]) {
+    const fitted = fitHistoryWindow(
+      history,
+      4096,
+      (message) => messageTokens(message, estimateTokens),
+      getCurrentSystemMessage,
+    );
+    expect(fitted.tokens).toBeLessThan(4096);
+    const usage = await estimateRequestUsage(
+      fitted.messages,
+      model,
+      estimateTokens,
+      [],
+      fitted.rewrittenAt,
+    );
+    expect(usage.reported).toBe(reported);
+    if (!reported) expect(usage.tokens).toBe(fitted.tokens);
+  }
+});
 
 it('anchors the tail at a matching provider measurement and includes cached input once', async () => {
   const tail = { ...user, content: String.fromCodePoint(0x4e2d).repeat(40) };

@@ -41,7 +41,9 @@ import { runtimeContextUpdate, type RuntimeContextSections } from './context/run
 import {
   permissionSnapshot,
   projectSnapshot,
-  projectToolCatalog,
+  visibleHistory,
+  withCollaborationPrompt,
+  type RequestView,
   scriptCatalogUpdate,
 } from './context/request-prefix';
 import { prepareRequestHistory } from './context/request-history';
@@ -75,6 +77,7 @@ export function isPiProjectSkill(path: string, cwd: string): boolean {
 }
 
 export interface OpenSessionInput {
+  requestView?: RequestView;
   auditSessionId?: string;
   compactionSelection?: () => SessionModel | undefined;
   preferLocalCompaction?: () => boolean;
@@ -166,34 +169,6 @@ function projectInstructionText(
 
 const COLLABORATION_STATE = 'delion-collaboration-state';
 
-function withCollaborationPrompt(messages: AgentMessage[], prompt: string | null | undefined) {
-  let applied = false;
-  const result = messages.map((message) => {
-    if (message.role !== 'system') return message;
-    const sections = message.sections;
-    if (!prompt) {
-      if (!sections || !Object.hasOwn(sections, 'collaboration_mode')) return message;
-      const { collaboration_mode: _, ...rest } = sections;
-      return { ...message, sections: rest };
-    }
-    if (!applied) {
-      applied = true;
-      return { ...message, sections: { ...sections, collaboration_mode: prompt } };
-    }
-    if (!sections || !Object.hasOwn(sections, 'collaboration_mode')) return message;
-    const { collaboration_mode: _, ...rest } = sections;
-    return { ...message, sections: rest };
-  });
-  if (prompt && !applied)
-    result.unshift({
-      role: 'system' as const,
-      content: '',
-      sections: { collaboration_mode: prompt },
-      timestamp: 0,
-    });
-  return result;
-}
-
 export async function openPiSession(input: OpenSessionInput): Promise<AgentSession> {
   const pi = await loadPi();
   const runtime = await modelRuntime();
@@ -208,8 +183,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     !input.disabledTools.includes(name) &&
     (ptc ? name !== MCP_INVOKE_TOOL : name !== 'run_code' && name !== 'save_run_code_script');
   let nextPtc = ptc;
-  let catalog = '';
-  let catalogId: string | null = null;
+  const view: RequestView = input.requestView ?? {};
   const executionTools = new Set<string>();
   const pendingCalls = new Map<
     string,
@@ -550,7 +524,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           ...changes,
         });
       const canReview = available.includes('exit_plan_mode');
-      catalog = ptc ? runCodeCatalog(available.map((name) => executable.get(name)!)) : '';
+      const catalog = ptc ? runCodeCatalog(available.map((name) => executable.get(name)!)) : '';
       const snapshot = permissionSnapshot(
         messages,
         permissions.prompt(loadedMode, new Set(available)),
@@ -558,7 +532,6 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         permissions.projectId,
         catalog,
       );
-      catalogId = snapshot.details.catalogId;
       if (snapshot.changed)
         sessionManager.appendCustomMessageEntry(
           snapshot.type,
@@ -622,6 +595,12 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         activeCollaboration = collaborationPrompt;
         sessionManager.appendCustomEntry(COLLABORATION_STATE, { prompt: collaborationPrompt });
       }
+      view.prefix = {
+        catalog,
+        catalogId: snapshot.details.catalogId,
+        includeScripts: Boolean(ptc && input.ptc?.scriptCatalog),
+        collaboration: activeCollaboration,
+      };
       const project = projectSnapshot(
         messages,
         projectInstructionText(input.projectInstructions?.() ?? []),
@@ -637,12 +616,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   let recovered:
     { id: string; budget: number; sections: Record<string, string | null> } | undefined;
   session.agent.transformContext = async (messages, signal) => {
-    const visibleMessages = projectToolCatalog(
-      messages,
-      catalog,
-      catalogId,
-      Boolean(ptc && input.ptc?.scriptCatalog),
-    );
+    const visibleMessages = visibleHistory(messages, view);
     const currentModel = session.model ?? model;
     const inputLimit = compactionWindow(currentModel);
     const { messages: prepared, rewrittenAt } = prepareRequestHistory(
@@ -656,7 +630,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     );
     const context = withCollaborationPrompt(
       previous ? await previous(prepared, signal) : prepared,
-      activeCollaboration,
+      view.prefix?.collaboration,
     );
     const budget = workspaceBudget(inputLimit);
     const branch = session.sessionManager.getBranch();
@@ -683,12 +657,22 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       ...(compaction && recovered?.id === compaction.id && recovered.sections),
       ...(!permissions && projectInstructions && { scoped_directory_instructions: nested || null }),
     };
-    const usage = await estimateRequestUsage(
+    const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
+    signal?.throwIfAborted();
+    const estimate = (message: AgentMessage) => messageTokens(message, pi.estimateTokens);
+    const fitted = fitHistoryWindow(
       context,
+      inputLimit,
+      estimate,
+      getCurrentSystemMessage,
+      rewrittenAt,
+    );
+    const usage = await estimateRequestUsage(
+      fitted.messages,
       currentModel,
       pi.estimateTokens,
       branch,
-      rewrittenAt,
+      fitted.rewrittenAt,
     );
     signal?.throwIfAborted();
     const update = runtimeContextUpdate(
@@ -698,16 +682,9 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         tokens: usage.tokens,
         window: currentModel.contextWindow,
         inputLimit,
+        autoCompactAt: view.autoCompactAt,
       },
       goal?.round,
-    );
-    const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
-    signal?.throwIfAborted();
-    const fitted = fitHistoryWindow(
-      update ? [...context, update] : context,
-      inputLimit,
-      (message) => messageTokens(message, pi.estimateTokens),
-      getCurrentSystemMessage,
     );
     if (update) {
       const id = session.sessionManager.appendCustomMessageEntry(
@@ -717,6 +694,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         update.details,
       );
       update.timestamp = Date.parse(session.sessionManager.getEntry(id)!.timestamp);
+      return fitHistoryWindow([...context, update], inputLimit, estimate, getCurrentSystemMessage)
+        .messages;
     }
     return fitted.messages;
   };

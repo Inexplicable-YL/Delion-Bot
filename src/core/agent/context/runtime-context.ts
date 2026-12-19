@@ -1,6 +1,5 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { segmentStart } from './request-prefix';
-import { textTokens } from './context-usage';
 
 const RUNTIME_CONTEXT = 'delion-context';
 
@@ -9,7 +8,14 @@ export type RuntimeContextSections = Record<string, string | null>;
 interface RuntimeContextDetails {
   sections: RuntimeContextSections;
   full: boolean;
-  budget?: { window: number; inputLimit: number; pressure: Pressure };
+  goalRound?: string;
+  budget?: {
+    window: number;
+    inputLimit: number;
+    pressure: Pressure;
+    autoCompactAt?: number;
+    remaining?: number;
+  };
 }
 
 function runtimeContextDetails(message: AgentMessage): RuntimeContextDetails | undefined {
@@ -62,10 +68,41 @@ const guidance: Record<Pressure, string> = {
     'Compaction may be imminent. Record unfinished work and verification status concisely. Avoid bulk output and do not repeat completed actions.',
 };
 
+function budgetNotice({
+  window,
+  pressure,
+  autoCompactAt,
+  remaining,
+}: NonNullable<RuntimeContextDetails['budget']>) {
+  const boundary =
+    autoCompactAt === undefined
+      ? 'the response reserve'
+      : 'automatic compaction at ' + autoCompactAt + ' tokens';
+  return `At this update, approximately ${remaining} input tokens remain before ${boundary} in a ${window}-token window. ${guidance[pressure]}`;
+}
+
+export function runtimeSnapshot(message: AgentMessage, sections: Set<string>) {
+  const details = runtimeContextDetails(message);
+  const budget = details?.budget;
+  if (!details || budget?.remaining === undefined) return;
+  for (const name of Object.keys(details.sections)) sections.add(name);
+  return {
+    full: details.full,
+    render: () =>
+      renderContextSections({
+        ...Object.fromEntries([...sections].map((name) => [name, null])),
+        ...details.sections,
+        docs: null,
+        ...(details.goalRound && { goal_round: details.goalRound }),
+        context_budget: budgetNotice(budget),
+      }),
+  };
+}
+
 export function runtimeContextUpdate(
   messages: readonly AgentMessage[],
   current: RuntimeContextSections,
-  usage: { tokens: number; window: number; inputLimit: number },
+  usage: { tokens: number; window: number; inputLimit: number; autoCompactAt?: number },
   goalRound?: string,
 ) {
   const start = segmentStart(messages);
@@ -87,26 +124,42 @@ export function runtimeContextUpdate(
   if (sections.goal && goalRound) sections.goal_round = goalRound;
   const changed = Object.keys(sections).length > 0;
   const { window, inputLimit } = usage;
+  const autoCompactAt =
+    usage.autoCompactAt !== undefined && usage.autoCompactAt < inputLimit
+      ? usage.autoCompactAt
+      : undefined;
+  const threshold = autoCompactAt ?? inputLimit;
   const sameWindow =
-    previous?.budget?.window === window && previous.budget.inputLimit === inputLimit;
-  const used = usage.tokens + (changed ? textTokens(renderContextSections(sections)) : 0);
+    previous?.budget?.window === window &&
+    previous.budget.inputLimit === inputLimit &&
+    previous.budget.autoCompactAt === autoCompactAt;
+  const used =
+    usage.tokens +
+    (changed ? Math.ceil(Buffer.byteLength(renderContextSections(sections)) / 4) : 0);
   const pressure = pressureLevel(
     used,
-    inputLimit,
+    threshold,
     sameWindow ? previous?.budget?.pressure : undefined,
   );
   if (!changed && sameWindow && previous?.budget?.pressure === pressure) return;
-  const remaining = Math.max(0, inputLimit - used);
-  const contextBudget = `At this update, approximately ${remaining} input tokens remain before the response reserve in a ${window}-token window. ${guidance[pressure]}`;
+  const remaining = Math.max(0, threshold - used);
+  const budget = {
+    window,
+    inputLimit,
+    pressure,
+    remaining,
+    ...(autoCompactAt !== undefined && { autoCompactAt }),
+  };
   const details: RuntimeContextDetails = {
     sections: current,
     full: !complete,
-    budget: { window, inputLimit, pressure },
+    ...(current.goal && goalRound && { goalRound }),
+    budget,
   };
   return {
     role: 'custom' as const,
     customType: RUNTIME_CONTEXT,
-    content: renderContextSections({ ...sections, context_budget: contextBudget }),
+    content: renderContextSections({ ...sections, context_budget: budgetNotice(budget) }),
     display: false,
     details,
     timestamp: Date.now(),

@@ -3,14 +3,16 @@ import { fitHistoryWindow } from './history-window';
 import { compactionWindow } from './compaction';
 import { isDeepStrictEqual } from 'node:util';
 import { prepareRequestHistory } from './request-history';
+import {
+  permissionPrefixChanged,
+  visibleHistory,
+  withCollaborationPrompt,
+  type RequestView,
+} from './request-prefix';
 import { piLoaded, requirePiSync } from '../session/store';
 import type { AgentSession, SessionEntry } from '@earendil-works/pi-coding-agent';
 import { imageTokens } from './image-tokens';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
-
-export function textTokens(text: string) {
-  return Math.ceil(Buffer.byteLength(text) / 4);
-}
 
 function extraBytes(text: string) {
   return Buffer.byteLength(text) - text.length;
@@ -122,6 +124,7 @@ function measureRequest(
     }
     if (
       message === rewrittenAt ||
+      (canUseReported && message.role === 'custom' && permissionPrefixChanged(messages, index)) ||
       message.role === 'compactionSummary' ||
       message.role === 'branchSummary'
     )
@@ -167,31 +170,34 @@ type Usage = NonNullable<ReturnType<AgentSession['getContextUsage']>> & { estima
 export function projectedUsage(
   session: Pick<AgentSession, 'messages' | 'model' | 'sessionManager'>,
   usage: ReturnType<AgentSession['getContextUsage']>,
+  view?: RequestView,
 ): Usage | undefined {
   if (!usage || !session.model || !piLoaded()) return usage;
   const { estimateTokens, getCurrentSystemMessage } = requirePiSync();
-  const { messages, rewrittenAt } = prepareRequestHistory(session.messages, usage.contextWindow, {
-    model: session.model,
-    inputLimit: compactionWindow(session.model),
-    estimate: (message) => messageTokens(message, estimateTokens),
-  });
+  const { messages, rewrittenAt } = prepareRequestHistory(
+    visibleHistory(session.messages, view),
+    usage.contextWindow,
+    {
+      model: session.model,
+      inputLimit: compactionWindow(session.model),
+      estimate: (message) => messageTokens(message, estimateTokens),
+    },
+  );
   const fitted = fitHistoryWindow(
-    messages,
+    view?.prefix ? withCollaborationPrompt(messages, view.prefix.collaboration) : messages,
     compactionWindow(session.model),
     (message) => messageTokens(message, estimateTokens),
     getCurrentSystemMessage,
+    rewrittenAt,
   );
-  const { tokens, reported } =
-    fitted.messages === messages
-      ? measureRequest(
-          messages,
-          session.model,
-          estimateTokens,
-          session.sessionManager.getBranch(),
-          getCurrentSystemMessage,
-          rewrittenAt,
-        )
-      : { tokens: fitted.tokens, reported: 0 };
+  const { tokens, reported } = measureRequest(
+    fitted.messages,
+    session.model,
+    estimateTokens,
+    session.sessionManager.getBranch(),
+    getCurrentSystemMessage,
+    fitted.rewrittenAt,
+  );
   return {
     ...usage,
     tokens,

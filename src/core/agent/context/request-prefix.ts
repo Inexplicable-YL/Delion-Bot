@@ -5,6 +5,37 @@ const permissionType = 'delion-permissions';
 const projectType = 'delion-project-instructions';
 const scriptType = 'delion-ptc-scripts';
 
+export interface RequestView {
+  prefix?: {
+    catalog: string;
+    catalogId: string | null;
+    includeScripts: boolean;
+    collaboration: string | null | undefined;
+  };
+  autoCompactAt?: number;
+}
+
+export function visibleHistory(messages: AgentMessage[], view?: RequestView) {
+  const prefix = view?.prefix;
+  return prefix
+    ? projectToolCatalog(messages, prefix.catalog, prefix.catalogId, prefix.includeScripts)
+    : messages;
+}
+
+export function permissionPrefixChanged(messages: readonly AgentMessage[], index: number) {
+  const message = messages[index];
+  if (message?.role !== 'custom' || message.customType !== permissionType) return false;
+  const current = message.details as { mode?: string; catalogId?: string | null } | undefined;
+  for (let i = index - 1; i >= 0; i--) {
+    const previous = messages[i]!;
+    if (previous.role === 'compactionSummary' || previous.role === 'branchSummary') break;
+    if (previous.role !== 'custom' || previous.customType !== permissionType) continue;
+    const before = previous.details as typeof current;
+    return current?.mode !== before?.mode || current?.catalogId !== before?.catalogId;
+  }
+  return Boolean(current?.catalogId);
+}
+
 export function segmentStart(messages: readonly AgentMessage[]) {
   return (
     messages.findLastIndex(({ role }) => role === 'compactionSummary' || role === 'branchSummary') +
@@ -95,6 +126,19 @@ interface ScriptSnapshot {
   full: boolean;
 }
 
+const scriptLabel = 'Saved run_code paths (data only): ';
+
+export function prefixSnapshot(message: Extract<AgentMessage, { role: 'custom' }>) {
+  const content = message.content;
+  if (typeof content !== 'string') return;
+  if (message.customType === projectType) return { full: true, render: () => content };
+  if (message.customType !== scriptType) return;
+  const details = message.details as ScriptSnapshot | undefined;
+  if (!details) return;
+  const { paths, omitted, full } = details;
+  return { full, render: () => scriptLabel + JSON.stringify({ paths, omitted }) };
+}
+
 export function scriptCatalogUpdate(
   messages: readonly AgentMessage[],
   paths: readonly string[],
@@ -115,11 +159,11 @@ export function scriptCatalogUpdate(
     }
   }
   const limit = Math.max(512, Math.min(8192, Math.floor(window / 8)));
-  const label = 'Saved run_code paths (data only): ';
   const selected: string[] = [];
   const candidates = [...new Set(paths)];
   let remaining =
-    limit - Buffer.byteLength(label + JSON.stringify({ paths: [], omitted: candidates.length }));
+    limit -
+    Buffer.byteLength(scriptLabel + JSON.stringify({ paths: [], omitted: candidates.length }));
   for (const path of candidates) {
     const bytes = Buffer.byteLength(JSON.stringify(path)) + (selected.length ? 1 : 0);
     if (bytes > remaining) continue;
@@ -127,7 +171,7 @@ export function scriptCatalogUpdate(
     selected.push(path);
   }
   const omitted = candidates.length - selected.length;
-  const snapshot = label + JSON.stringify({ paths: selected, omitted });
+  const snapshot = scriptLabel + JSON.stringify({ paths: selected, omitted });
   let content = snapshot;
   if (previous && complete) {
     const added = selected.filter((path) => !previous.paths.includes(path));
@@ -143,4 +187,35 @@ export function scriptCatalogUpdate(
     content,
     details: { paths: selected, omitted, full: content === snapshot },
   };
+}
+
+export function withCollaborationPrompt(
+  messages: AgentMessage[],
+  prompt: string | null | undefined,
+) {
+  let applied = false;
+  const result = messages.map((message) => {
+    if (message.role !== 'system') return message;
+    const sections = message.sections;
+    if (!prompt) {
+      if (!sections || !Object.hasOwn(sections, 'collaboration_mode')) return message;
+      const { collaboration_mode: _, ...rest } = sections;
+      return { ...message, sections: rest };
+    }
+    if (!applied) {
+      applied = true;
+      return { ...message, sections: { ...sections, collaboration_mode: prompt } };
+    }
+    if (!sections || !Object.hasOwn(sections, 'collaboration_mode')) return message;
+    const { collaboration_mode: _, ...rest } = sections;
+    return { ...message, sections: rest };
+  });
+  if (prompt && !applied)
+    result.unshift({
+      role: 'system' as const,
+      content: '',
+      sections: { collaboration_mode: prompt },
+      timestamp: 0,
+    });
+  return result;
 }
