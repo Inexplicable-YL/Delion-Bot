@@ -1,36 +1,15 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import {
-  failedExecution,
+  executionIssue,
   programFacts,
   toolFacts,
-  type ExecutionFacts,
+  type ExecutionIssue,
 } from '../tools/execution-facts';
 import { incompleteProgram } from './program-history';
 
 type Result = Extract<AgentMessage, { role: 'toolResult' }>;
-type Issue =
-  | 'tool_error'
-  | 'timed_out'
-  | 'nonzero_exit'
-  | 'task_failed'
-  | 'task_stopped'
-  | 'unfinished_call'
-  | 'incomplete_program';
-
-function executionIssue(name: string, facts?: ExecutionFacts): Issue | undefined {
-  if (!failedExecution(facts)) return;
-  if (name === 'command' && facts?.command) {
-    if (facts.command.timedOut) return 'timed_out';
-    if (facts.command.exitCode) return 'nonzero_exit';
-  }
-  if (name === 'task_output' || name === 'task_list' || name === 'task') {
-    if (facts?.task?.status === 'failed') return 'task_failed';
-    if (facts?.task?.status === 'stopped') return 'task_stopped';
-  }
-}
-
 export function resultIssues(message: Result) {
-  const reasons = new Set<Issue>();
+  const reasons = new Set<ExecutionIssue>();
   const direct = executionIssue(message.toolName, toolFacts(message.toolName, message.details));
   if (direct) reasons.add(direct);
   if (message.isError) reasons.add('tool_error');

@@ -477,3 +477,92 @@ it('keeps recovered list pages anchored at the original saved index and scoped t
   expect(() => recallOutput([...branch, entry(replay)], { ref: resultRef(replay) })).toThrow();
   expect(() => recallOutput([entry({ ...saved, isError: true })], { ref })).toThrow();
 });
+
+it('follows sparse child failures across byte-limited pages using absolute offsets and original artifacts', () => {
+  const calls = Array.from({ length: 165 }, (_, i) => ({
+    id: 'program/' + i,
+    name: i % 5 === 0 ? 'edit' : 'command',
+    arguments: { path: 'a'.repeat(320) + i },
+    status: i % 5 === 0 ? ('error' as const) : ('ok' as const),
+  }));
+  const message = {
+    ...output(87, 'done', 'run_code'),
+    nestedCalls: { complete: true, calls },
+    details: {
+      executionFacts: { 'program/83': { command: { exitCode: 12 } } },
+      savedOutputs: [
+        { kind: 'envelope', tool: 'command', callId: 'program/83', path: 'out.json', bytes: 210 },
+      ],
+    },
+  };
+  const branch = [entry(message)];
+  const ref = resultRef(message);
+  const index = recallOutput(branch, { issuesOnly: true }).items?.[0];
+  expect(index?.childIssues).toBe(34);
+  const found: number[] = [];
+  let callOffset = 0;
+  for (;;) {
+    const page = recallOutput(branch, { ref, callOffset, issuesOnly: true }, 2048);
+    if (!('calls' in page)) throw Error('missing child page');
+    expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThanOrEqual(2048);
+    expect(page.calls[0]?.callOffset).toBe(callOffset);
+    for (const call of page.calls) {
+      found.push(call.callOffset);
+      if (call.callOffset === 83)
+        expect(call).toMatchObject({
+          artifactOffset: 0,
+          issue: 'nonzero_exit',
+          command: { exitCode: 12 },
+        });
+    }
+    if (page.nextCallOffset === undefined) break;
+    expect(page.nextCallOffset).toBeGreaterThan(callOffset);
+    callOffset = page.nextCallOffset;
+  }
+  expect(found).toEqual(calls.flatMap((_, i) => (i % 5 === 0 || i === 83 ? [i] : [])));
+  expect(recallOutput(branch, { ref, callOffset: 161, issuesOnly: true })).toMatchObject({
+    calls: [],
+    complete: true,
+  });
+});
+
+it('keeps the issue filter when a shortened program page is retrieved after compaction', async () => {
+  const message = {
+    ...output(91, 'done', 'run_code'),
+    nestedCalls: {
+      complete: false,
+      calls: [
+        { id: 'a', name: 'command', arguments: {}, status: 'ok' as const },
+        { id: 'b', name: 'edit', arguments: {}, status: 'unfinished' as const },
+        { id: 'c', name: 'task_output', arguments: {}, status: 'ok' as const },
+      ],
+    },
+    details: {
+      executionFacts: { c: { task: { taskId: 'job', status: 'stopped', kind: 'bash' } } },
+    },
+  };
+  const branch = [entry(message)];
+  const ref = resultRef(message);
+  const response = await recallOutputTool.execute(
+    'failed',
+    { ref, callOffset: 0, issuesOnly: true },
+    undefined,
+    undefined,
+    { sessionManager: { getBranch: () => branch } } as never,
+  );
+  const stored: Extract<AgentMessage, { role: 'toolResult' }> = JSON.parse(
+    JSON.stringify({ ...output(92, '', 'recall_output'), ...response }),
+  );
+  expect(shortenedResult(stored, 256).details).toMatchObject({
+    source: { ref, callOffset: 0, issuesOnly: true },
+  });
+  expect(JSON.stringify(shortenedResult(stored, 256).content)).toContain('issuesOnly true');
+  const page = recallOutput(branch, { ref, callOffset: 0, issuesOnly: true });
+  expect(page).toMatchObject({
+    complete: false,
+    calls: [
+      { callOffset: 1, status: 'unfinished' },
+      { callOffset: 2, issue: 'task_stopped' },
+    ],
+  });
+});

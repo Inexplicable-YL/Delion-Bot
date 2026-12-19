@@ -101,3 +101,24 @@ export function failedExecution(facts?: ExecutionFacts) {
     facts?.task?.status === 'stopped'
   );
 }
+
+export type ExecutionIssue =
+  | 'tool_error'
+  | 'timed_out'
+  | 'nonzero_exit'
+  | 'task_failed'
+  | 'task_stopped'
+  | 'unfinished_call'
+  | 'incomplete_program';
+
+export function executionIssue(name: string, facts?: ExecutionFacts): ExecutionIssue | undefined {
+  if (!failedExecution(facts)) return;
+  if (name === 'command' && facts?.command) {
+    if (facts.command.timedOut) return 'timed_out';
+    if (facts.command.exitCode) return 'nonzero_exit';
+  }
+  if (name === 'task_output' || name === 'task_list' || name === 'task') {
+    if (facts?.task?.status === 'failed') return 'task_failed';
+    if (facts?.task?.status === 'stopped') return 'task_stopped';
+  }
+}
