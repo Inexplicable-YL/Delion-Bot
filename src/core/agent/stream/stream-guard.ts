@@ -1,3 +1,4 @@
+import { RequestImageCache } from './request-image-cache';
 import { ToolArgumentStream } from './tool-argument-stream';
 import { steeringBoundaryId } from './stream-steering';
 import { observeStream, type StreamTimeout } from './stream-diagnostics';
@@ -43,6 +44,7 @@ export function guardStream(
   listenForSteering?: (interrupt: () => void) => () => void,
   isCompacting?: () => boolean,
 ): Agent['streamFunction'] {
+  const images = new RequestImageCache();
   return async (model, context, options) => {
     const summary = isCompacting?.() ?? false;
     const checkSummary = (message: AssistantMessage) => {
@@ -118,11 +120,14 @@ export function guardStream(
         watchdog.beginAttempt();
         partial = undefined;
         const media = await waitFor(
-          requestMedia(context.messages, model, resize, signal, fallback),
+          requestMedia(context.messages, model, resize, signal, fallback, images),
           signal,
         );
         signal.throwIfAborted();
-        if (metrics) metrics.images = media.count;
+        if (metrics) {
+          metrics.images = media.count;
+          metrics.media = media.stats;
+        }
         const source = await waitFor(
           Promise.resolve(
             stream(model, { ...context, messages: media.messages }, { ...options, signal }),

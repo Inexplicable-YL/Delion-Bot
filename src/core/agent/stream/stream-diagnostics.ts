@@ -1,7 +1,7 @@
 import { channel } from 'node:diagnostics_channel';
 import type { AssistantMessage, AssistantMessageEvent } from '@earendil-works/pi-ai';
 import { isSteeringBoundary } from './stream-steering';
-import { mediaRetry } from './request-media';
+import { mediaRetry, type requestMedia } from './request-media';
 
 const attempts = channel('delion.agent.model.attempt');
 
@@ -56,6 +56,7 @@ export class StreamDiagnostics {
   private outputCharacters = 0;
   private finished = false;
   images = 0;
+  media?: Awaited<ReturnType<typeof requestMedia>>['stats'];
 
   constructor(private readonly fallback: 'reduce' | 'omit' | undefined) {}
 
@@ -92,6 +93,9 @@ export class StreamDiagnostics {
       mediaFallback: this.fallback ?? null,
       mediaRetry: retry ?? null,
       imageCount: this.images,
+      omittedImageCount: this.media?.omitted ?? 0,
+      resizedImageCount: this.media?.resized ?? 0,
+      invalidImageCount: this.media?.invalid ?? 0,
       eventCount: this.events,
       outputCharacters: this.outputCharacters,
       durationMs: elapsed(now),

@@ -568,3 +568,104 @@ it('rejects a blank summary before file lists can hide it while allowing normal 
   compacting = false;
   expect(await request()).toMatchObject({ stopReason: 'stop' });
 });
+
+it('keeps the current user attachment ahead of tool screenshots without changing the saved history', async () => {
+  const messages = [
+    ...context.messages,
+    {
+      role: 'toolResult' as const,
+      toolCallId: 'screenshot',
+      toolName: 'read',
+      isError: false,
+      timestamp: 3,
+      content: [
+        { type: 'text' as const, text: 'result' },
+        { type: 'image' as const, mimeType: 'image/png', data: 'later' },
+      ],
+    },
+  ];
+  const original = structuredClone(messages);
+  const request = await requestMedia(
+    messages,
+    { ...model, inputLimits: { images: { maxPerRequest: 1 } } },
+    vi.fn(),
+    new AbortController().signal,
+  );
+  expect(request.messages[1]).toEqual(messages[1]);
+  expect(request.messages.at(-1)).toMatchObject({
+    toolCallId: 'screenshot',
+    content: [{ text: 'result' }, { type: 'text' }],
+  });
+  expect(request.stats).toMatchObject({ total: 3, omitted: 2 });
+  expect(messages).toEqual(original);
+});
+
+it('reuses resized images across text appends and applies new limits when a model changes', async () => {
+  const input = normalizeContext({
+    messages: [
+      {
+        role: 'user',
+        timestamp: 1,
+        content: [{ type: 'image', mimeType: 'image/png', data: 'aW1hZ2U=' }],
+      },
+    ],
+  });
+  const resize = vi.fn(
+    async (_bytes: Uint8Array, _mimeType: string, options?: { maxWidth?: number }) => ({
+      data: options?.maxWidth === 64 ? 'YWJj' : 'ZGVm',
+      mimeType: 'image/png',
+      originalWidth: 512,
+      originalHeight: 512,
+      width: 64,
+      height: 64,
+      wasResized: true,
+    }),
+  );
+  const requests: unknown[] = [];
+  const run = guardStream((_model, request) => {
+    requests.push(request.messages[0]);
+    const stream = createAssistantMessageEventStream();
+    stream.end({ ...partial, stopReason: 'stop' });
+    return stream;
+  }, resize);
+  for (const width of [64, 64, 128]) {
+    await (
+      await run(
+        { ...model, inputLimits: { images: { resize: { maxWidth: width } } } },
+        structuredClone(input),
+      )
+    ).result();
+    input.messages.push({ role: 'user', timestamp: 2, content: 'continue' });
+  }
+  expect(requests[0]).toEqual(requests[1]);
+  expect(requests[2]).not.toEqual(requests[1]);
+  expect(resize).toHaveBeenCalledTimes(2);
+});
+
+it('does not resend the same payload when a provider rejects a request with small images', async () => {
+  const messages = [
+    {
+      role: 'user' as const,
+      timestamp: 1,
+      content: [{ type: 'image' as const, mimeType: 'image/png', data: 'aW1hZ2U=' }],
+    },
+  ];
+  const unchanged = async () => ({
+    data: 'aW1hZ2U=',
+    mimeType: 'image/png',
+    originalWidth: 512,
+    originalHeight: 512,
+    width: 512,
+    height: 512,
+    wasResized: false,
+  });
+  const request = await requestMedia(
+    messages,
+    model,
+    unchanged,
+    new AbortController().signal,
+    'reduce',
+  );
+  expect(request.count).toBe(0);
+  expect(request.messages[0]).toMatchObject({ content: [{ type: 'text' }] });
+});
