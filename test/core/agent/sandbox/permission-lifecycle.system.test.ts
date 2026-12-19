@@ -203,29 +203,40 @@ async function requestTool(id: string, name: string, args: object) {
   };
 }
 
-it('preserves structured results through nested reminders and ends the turn at the fifth call', async () => {
+it('allows repeated nested reads within one decision and interrupts the fifth repeated decision', async () => {
   state.disabled = ['save_run_code_script'];
   try {
     const id = (await newSession(null)).sessionId!;
     const start = server.requests.length;
-    server.enqueue({
-      kind: 'sse',
-      frames: [
-        mockFrames.toolCallDelta({
-          index: 0,
-          id: 'repeat',
-          name: 'run_code',
-          arguments: JSON.stringify({
-            code: 'for(let i=0;i<5;i++) { const r=await tools.ls({path:"."}); if(!Array.isArray(r.data.entries)) throw Error("lost structure"); } return "continued"',
+    for (let decision = 1; decision <= 5; decision++) {
+      server.enqueue({
+        kind: 'sse',
+        frames: [
+          mockFrames.toolCallDelta({
+            index: 0,
+            id: 'repeat-' + decision,
+            name: 'run_code',
+            arguments: JSON.stringify({
+              code:
+                'for(let i=0;i<5;i++) { const r=await tools.ls({path:"."}); if(!Array.isArray(r.data.entries)) throw Error("lost structure"); } return ' +
+                decision,
+            }),
           }),
-        }),
-        mockFrames.finishFrame('tool_calls'),
-      ],
-    });
+          mockFrames.finishFrame('tool_calls'),
+        ],
+      });
+    }
     const chat = await askSession(id, input('repeat'));
-    expect(server.requests).toHaveLength(start + 1);
+    expect(server.requests).toHaveLength(start + 5);
     expect(chat.messages.at(-1)).toMatchObject({ interrupted: true });
-    expect(chat.messages.at(-1)?.toolResults?.[0]?.output?.isError).toBe(true);
+    const calls = chat.messages.flatMap((message) => message.toolResults ?? []);
+    expect(calls.map((call) => Boolean(call.output?.isError))).toEqual([
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
   } finally {
     state.disabled = ['run_code', 'save_run_code_script'];
   }
