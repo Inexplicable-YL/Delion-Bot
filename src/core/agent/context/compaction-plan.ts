@@ -1,3 +1,5 @@
+import { fitRetainedTurns } from './retained-turns';
+import { requirePiSync, piLoaded } from '../session/store';
 import { handoffNotes } from './journal/handoff';
 import { earlierActivity } from './activity-records';
 import { compactedRequest, requestEvidence } from './request-evidence';
@@ -22,6 +24,10 @@ export async function planCompaction(
     !hasCompactionProgress(branchEntries, window, (message) => messageTokens(message, estimate))
   )
     return { kind: 'cancel' as const };
+  if (piLoaded()) {
+    const projection = requirePiSync().buildSessionProjection(branchEntries);
+    fitRetainedTurns(preparation, projection, (message) => messageTokens(message, estimate));
+  }
   const { fileOps, tokensBefore, firstKeptEntryId, previousSummary } = preparation;
   const messages = [...preparation.messagesToSummarize, ...preparation.turnPrefixMessages];
   const original = compactedRequest(branchEntries, firstKeptEntryId, messages);
