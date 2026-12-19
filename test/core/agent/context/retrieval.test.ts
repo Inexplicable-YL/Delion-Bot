@@ -82,3 +82,20 @@ it('continues through older bounded windows even after more tool results arrive'
   expect(next.results.some((row: { ref: string }) => row.ref === '1029')).toBe(true);
   expect(() => rankedOutputs(source, { query: 'different', before: page.before }, 4096)).toThrow();
 });
+
+it('pages user references by last mention across turns without mixing identical file and session names', () => {
+  const input = [
+    { ...turns[0]!, files: ['one', 'repeat'] },
+    { ...turns[1]!, files: ['repeat'], sessions: ['repeat'] },
+  ];
+  const page = navigateTurns(input, { mode: 'references', turns: 1 }, 2048);
+  if (!('unique' in page)) throw new Error();
+  expect(page.unique).toBe(3);
+  expect(page.items[0]?.references).toMatchObject([
+    { kind: 'files', mentions: 2 },
+    { kind: 'sessions', mentions: 1 },
+  ]);
+  expect(navigateTurns(input, { mode: 'references', before: page.before }, 2048)).toMatchObject({
+    items: [{ references: [{ name: 'one' }] }],
+  });
+});

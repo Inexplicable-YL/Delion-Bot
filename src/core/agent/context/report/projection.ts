@@ -77,7 +77,7 @@ export function inspectProjection(
   switch (query.context) {
     case 'stages': {
       const { rows, observe } = stages!;
-      observe('history fit', messages, estimate);
+      observe('earlier replies', messages, estimate);
       return reportPage(
         query,
         window,

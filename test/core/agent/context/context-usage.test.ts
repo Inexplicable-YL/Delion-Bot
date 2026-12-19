@@ -1,3 +1,5 @@
+import { encodeMeta } from '../../../../src/core/agent/session/message-input';
+import { requestProjection } from '../../../../src/core/agent/context/context-usage';
 import { inspectProjection } from '../../../../src/core/agent/context/report/projection';
 import { getCurrentSystemMessage } from '@earendil-works/pi-ai';
 import { budgetResults } from '../../../../src/core/agent/context/result-budget';
@@ -377,4 +379,26 @@ it('explains projected headroom and savings without exposing prompt contents', (
   expect(stages.items[0].tokens - stages.saved).toBe(report.projectedEstimate);
   expect(inspect('turns').total).toBe(2);
   expect(JSON.stringify([report, stages, inspect('messages')])).not.toContain('private prompt');
+});
+
+it('fits an oversized completed reply by turn without losing the latest user input or changing storage', () => {
+  const turn = (id: string) => ({ ...user, content: encodeMeta({ turnId: id, body: id }) + id });
+  const earlier = {
+    ...answer,
+    content: [{ type: 'text', text: 'long reply '.repeat(5000) }],
+  } as AgentMessage;
+  const request = turn('current');
+  const history = [turn('original'), earlier, request];
+  const projection = requestProjection(
+    history,
+    { ...model, contextWindow: 8192, maxTokens: 4096 },
+    estimateTokens,
+    getCurrentSystemMessage,
+  );
+  const fitted = projection.fit(projection.prepared);
+  expect(fitted.tokens).toBeLessThan(4096);
+  expect(fitted.messages.at(-1)).toMatchObject({ content: 'current' });
+  expect(JSON.stringify(fitted.messages[1])).toContain('original');
+  expect(projection.measure(fitted, []).reported).toBe(0);
+  expect(JSON.stringify(earlier)).toContain('long reply '.repeat(5000));
 });

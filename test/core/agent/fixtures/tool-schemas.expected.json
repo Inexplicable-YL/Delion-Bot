@@ -407,9 +407,25 @@
         "sessionId": { "type": "string" },
         "mode": {
           "type": "string",
-          "enum": ["index", "ranked", "nearby", "highlights"],
-          "description": "index lists short excerpts. ranked searches terms with query and returns passage offsets. nearby centers excerpts around turnId. highlights locates possible constraints, corrections, decisions and pending work. Omit mode to read original text."
+          "enum": ["index", "ranked", "nearby", "highlights", "references"],
+          "description": "index lists short excerpts. ranked searches terms with query and returns passage offsets. nearby centers excerpts around turnId. references groups user files and mentions by name. highlights locates possible constraints, corrections, decisions and pending work. Omit mode to read original text."
         },
+        "view": {
+          "type": "string",
+          "enum": [
+            "outline",
+            "section",
+            "passages",
+            "links",
+            "fences",
+            "code",
+            "ranges",
+            "around",
+            "tail"
+          ],
+          "description": "With turnId and section, inspect original text. Select section or code by line. passages uses query. ranges uses query like 1-6,20."
+        },
+        "line": { "type": "integer", "minimum": 1 },
         "status": {
           "type": "string",
           "enum": ["completed", "stopped", "interrupted", "running", "waiting_input"]

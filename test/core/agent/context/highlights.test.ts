@@ -39,7 +39,7 @@ it('returns historical quotes at exact offsets and pages across turns', () => {
     reply: 'Blocked on review.',
   }));
   const page = navigateTurns(turns, { mode: 'highlights', turns: 1 }, 4096);
-  if (!('hint' in page)) throw new Error('Expected highlights');
+  if (!('hint' in page) || 'unique' in page) throw new Error('Expected highlights');
   const quote = page.items[0]!.quotes.find((item) => item.section === 'user')!;
   expect(user.slice(quote.offset, quote.offset + quote.text.length)).toBe(correction);
   expect(page.items[0]!.quotes).toHaveLength(2);

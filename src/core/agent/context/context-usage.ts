@@ -1,4 +1,5 @@
 import { sameModel, type ModelIdentity } from './model-switch';
+import { fitEarlierReplies } from './projection/replies';
 import { fitHistoryWindow } from './history-window';
 import { compactionWindow } from './compaction';
 import { isDeepStrictEqual } from 'node:util';
@@ -190,8 +191,11 @@ export function requestProjection(
   );
   const context = (messages: AgentMessage[]) =>
     view?.prefix ? withCollaborationPrompt(messages, view.prefix.collaboration) : messages;
-  const fit = (messages: AgentMessage[]) =>
-    fitHistoryWindow(messages, inputLimit, estimate, resolveSystem, rewrittenAt);
+  const fit = (messages: AgentMessage[]) => {
+    const fitted = fitHistoryWindow(messages, inputLimit, estimate, resolveSystem, rewrittenAt);
+    trace?.('history fit', fitted.messages);
+    return fitEarlierReplies(history, fitted, inputLimit, estimate);
+  };
   const measure = (fitted: ReturnType<typeof fit>, branch: readonly SessionEntry[]) =>
     measureRequest(
       fitted.messages,
