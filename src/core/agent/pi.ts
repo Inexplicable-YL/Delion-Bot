@@ -33,6 +33,12 @@ import {
 } from './prompt/memory';
 import { planCompaction } from './context/compaction-plan';
 import { estimateRequestUsage, textTokens } from './context/context-usage';
+import {
+  permissionSnapshot,
+  projectSnapshot,
+  projectToolCatalog,
+  segmentStart,
+} from './context/request-prefix';
 import { trimOlderResults } from './context/result-budget';
 import { removeOrphanToolResults } from './session/repair';
 import { modelInputMessages, splitMeta } from './session/message-input';
@@ -239,6 +245,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     (ptc ? name !== MCP_INVOKE_TOOL : name !== 'run_code' && name !== 'save_run_code_script');
   let nextPtc = ptc;
   let catalog = '';
+  let catalogId: string | null = null;
   const executionTools = new Set<string>();
   const pendingCalls = new Map<
     string,
@@ -295,7 +302,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     [
       ...new Set([
         ...(permissions?.stableTools.map(({ name }) => name) ?? []),
-        ...executable.keys(),
+        ...[...executable.keys()].sort(),
       ]),
     ].filter((name) => visible(name) && registered.get(name) !== 'deferred');
   let permissionTools = input.customTools;
@@ -540,7 +547,6 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     const { getCurrentTools, getToolStateChanges, toToolDeclaration } =
       await import('@earendil-works/pi-ai');
     const api = permissionApi;
-    const type = 'delion-permissions';
     const previous = session.agent.prepareRequest;
     let loadedMode = permissions.mode;
     session.agent.prepareRequest = async (request, signal) => {
@@ -559,8 +565,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       }
       if (permissions.prepareTools && registeredWindow !== request.model.contextWindow)
         registerPermissions(api, permissionTools, loadedMode, request.model.contextWindow);
-      const available = [...executable.keys()].filter(visible);
-      const deferred = available.filter((name) => registered.get(name) === 'deferred');
+      const available = [...executable.keys()].filter(visible).sort();
       const declared = declaredTools();
       if (api.getActiveTools().join('\0') !== declared.join('\0')) api.setActiveTools(declared);
       const messages = sessionManager.buildSessionContext().messages;
@@ -575,28 +580,23 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           timestamp: Date.now(),
           ...changes,
         });
-      const latest = messages.findLast(
-        (message) => message.role === 'custom' && message.customType === type,
-      );
       const canReview = available.includes('exit_plan_mode');
-      const permissionKey = JSON.stringify({
-        mode: loadedMode,
-        ptc,
-        projectId: permissions.projectId,
-        canReview,
-        ...(deferred.length > 0 && { deferred }),
-      });
-      if (!latest || latest.role !== 'custom' || latest.details !== permissionKey) {
+      catalog = ptc ? runCodeCatalog(available.map((name) => executable.get(name)!)) : '';
+      const snapshot = permissionSnapshot(
+        messages,
+        permissions.prompt(loadedMode, new Set(available)),
+        loadedMode,
+        permissions.projectId,
+        catalog,
+      );
+      catalogId = snapshot.details.catalogId;
+      if (snapshot.changed)
         sessionManager.appendCustomMessageEntry(
-          type,
-          permissions.prompt(loadedMode, new Set(available)),
+          snapshot.type,
+          snapshot.content,
           false,
-          permissionKey,
+          snapshot.details,
         );
-      }
-      if (ptc) {
-        catalog = runCodeCatalog(available.map((name) => executable.get(name)!));
-      }
       if (
         ptc &&
         input.ptc?.scriptCatalog &&
@@ -655,16 +655,11 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         activeCollaboration = collaborationPrompt;
         sessionManager.appendCustomEntry(COLLABORATION_STATE, { prompt: collaborationPrompt });
       }
-      const project = projectInstructionText(input.projectInstructions?.() ?? []);
-      if (project) {
-        const content = `Use the latest instructions for each project directory.\n\n${project}`;
-        const previousInstructions = messages.findLast(
-          (message) =>
-            message.role === 'custom' && message.customType === 'delion-project-instructions',
-        );
-        if (previousInstructions?.role !== 'custom' || previousInstructions.content !== content)
-          sessionManager.appendCustomMessageEntry('delion-project-instructions', content, false);
-      }
+      const project = projectSnapshot(
+        messages,
+        projectInstructionText(input.projectInstructions?.() ?? []),
+      );
+      if (project) sessionManager.appendCustomMessageEntry(project.type, project.content, false);
       const result = await previous?.(request, signal);
       return result || undefined;
     };
@@ -673,31 +668,12 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const previous = session.agent.transformContext;
   let recovered: { id: string; sections: Record<string, string | null> } | undefined;
   session.agent.transformContext = async (messages, signal) => {
-    const anchor =
-      ptc && catalog
-        ? messages.findLast(
-            (message) => message.role === 'custom' && message.customType === 'delion-permissions',
-          )
-        : undefined;
-    const visibleMessages = messages.flatMap<AgentMessage>((message) => {
-      if (message.role !== 'custom') return [message];
-      if (message === anchor)
-        return [
-          message,
-          {
-            role: 'custom',
-            customType: 'delion-ptc',
-            content: catalog,
-            display: false,
-            details: undefined,
-            timestamp: message.timestamp,
-          },
-        ];
-      if (message.customType === 'delion-ptc') return [];
-      if (message.customType === 'delion-ptc-scripts' && !(ptc && input.ptc?.scriptCatalog))
-        return [];
-      return [message];
-    });
+    const visibleMessages = projectToolCatalog(
+      messages,
+      catalog,
+      catalogId,
+      Boolean(ptc && input.ptc?.scriptCatalog),
+    );
     const prepared = trimOlderResults(
       removeOrphanToolResults(modelInputMessages(visibleMessages)),
       session.model?.contextWindow ?? model.contextWindow,
@@ -725,14 +701,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       ...(compaction && recovered?.id === compaction.id && recovered.sections),
       ...(!permissions && projectInstructions && { scoped_directory_instructions: nested || null }),
     };
-    let boundary = -1;
-    for (let index = context.length - 1; index >= 0; index--) {
-      const role = context[index]!.role;
-      if (role === 'compactionSummary' || role === 'branchSummary') {
-        boundary = index;
-        break;
-      }
-    }
+    const boundary = segmentStart(context) - 1;
     let latest: RuntimeContextDetails | undefined;
     let complete = false;
     for (let index = context.length - 1; index > boundary; index--) {

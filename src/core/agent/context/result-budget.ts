@@ -68,30 +68,49 @@ function shortenedResult(message: Result, budget: number) {
   return { ...message, content };
 }
 
+type ResultAllocation = {
+  index: number;
+  message: Result;
+  size: number;
+  limit: number;
+};
+
 export function trimOlderResults(messages: AgentMessage[], window: number) {
-  const olderLimit = Math.max(1024, Math.min(8192, Math.floor(window / 8)));
-  const boundary = Math.floor(messages.length / 8) * 8 - 8;
   const budget = Math.max(4096, Math.floor(window * 2));
-  const parts: { index: number; message: Result; size: number }[] = [];
+  const headroom = Math.floor(budget / 8);
+  const results: ResultAllocation[] = [];
+  const tiers = [Math.min(8192, Math.max(1024, Math.floor(window / 8))), 256, 128, 0].map(
+    (limit) => ({ limit, cursor: 0 }),
+  );
+  let used = 0;
+  let pressured = false;
   for (const [index, message] of messages.entries()) {
     if (message.role !== 'toolResult' || !trimmable(message.toolName)) continue;
     const size = resultSize(message);
     if (!size) continue;
-    parts.push({ index, message, size });
+    if (used + size > budget) {
+      pressured = true;
+      const target = Math.max(0, budget - headroom - size);
+      for (const tier of tiers) {
+        const floor = tier.limit < 256 ? Math.max(target, Math.floor(budget / 2)) : target;
+        while (used > floor && tier.cursor < results.length) {
+          const part = results[tier.cursor++]!;
+          if (part.limit <= tier.limit) continue;
+          used -= part.limit - tier.limit;
+          part.limit = tier.limit;
+        }
+        if (used <= target) break;
+      }
+    }
+    const available = budget - used;
+    const limit = size > available ? available - headroom : size;
+    results.push({ index, message, size, limit });
+    used += limit;
   }
+  if (!pressured) return messages;
   const prepared = messages.slice();
-  if (!parts.length) return messages;
-  const reserve = Math.min(256, Math.floor(budget / 2 / parts.length));
-  let remaining = budget;
-  for (const part of parts) remaining -= Math.min(part.size, reserve);
-  for (let i = parts.length - 1; i >= 0; i--) {
-    const { index, message, size } = parts[i]!;
-    remaining += Math.min(size, reserve);
-    const limit =
-      index < boundary && !message.isError ? Math.min(olderLimit, remaining) : remaining;
-    if (size > limit) prepared[index] = shortenedResult(message, limit);
-    remaining -= Math.min(size, limit);
-  }
+  for (const { index, message, size, limit } of results)
+    if (limit < size) prepared[index] = shortenedResult(message, limit);
   return prepared;
 }
 
