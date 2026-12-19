@@ -13,6 +13,7 @@ interface RuntimeContextDetails {
     window: number;
     inputLimit: number;
     pressure: Pressure;
+    advice?: string;
     autoCompactAt?: number;
     remaining?: number;
   };
@@ -71,6 +72,7 @@ const guidance: Record<Pressure, string> = {
 function budgetNotice({
   window,
   pressure,
+  advice,
   autoCompactAt,
   remaining,
 }: NonNullable<RuntimeContextDetails['budget']>) {
@@ -78,7 +80,7 @@ function budgetNotice({
     autoCompactAt === undefined
       ? 'the response reserve'
       : 'automatic compaction at ' + autoCompactAt + ' tokens';
-  return `At this update, approximately ${remaining} input tokens remain before ${boundary} in a ${window}-token window. ${guidance[pressure]}`;
+  return `At this update, approximately ${remaining} input tokens remain before ${boundary} in a ${window}-token window. ${guidance[pressure]}${advice ? ' ' + advice : ''}`;
 }
 
 export function runtimeSnapshot(message: AgentMessage, sections: Set<string>) {
@@ -102,7 +104,13 @@ export function runtimeSnapshot(message: AgentMessage, sections: Set<string>) {
 export function runtimeContextUpdate(
   messages: readonly AgentMessage[],
   current: RuntimeContextSections,
-  usage: { tokens: number; window: number; inputLimit: number; autoCompactAt?: number },
+  usage: {
+    tokens: number;
+    window: number;
+    inputLimit: number;
+    autoCompactAt?: number;
+    pressureAdvice?: () => string | undefined;
+  },
   goalRound?: string,
 ) {
   const start = segmentStart(messages);
@@ -148,6 +156,7 @@ export function runtimeContextUpdate(
     inputLimit,
     pressure,
     remaining,
+    ...(pressure !== 'normal' && usage.pressureAdvice && { advice: usage.pressureAdvice() }),
     ...(autoCompactAt !== undefined && { autoCompactAt }),
   };
   const details: RuntimeContextDetails = {

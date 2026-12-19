@@ -1,4 +1,4 @@
-import { fitHistoryWindow } from './context/history-window';
+import { contextFootprint, footprintNotice } from './context/footprint';
 import { workspaceBudget } from './context/workspace-evidence';
 import { listenForSteering } from './stream/stream-steering';
 import { toolAudit } from './tools/tool-audit';
@@ -35,18 +35,14 @@ import {
   extractedPreferences,
 } from './prompt/memory';
 import { planCompaction } from './context/compaction-plan';
-import { estimateRequestUsage, messageTokens } from './context/context-usage';
-import { compactionWindow } from './context/compaction';
+import { requestProjection } from './context/context-usage';
 import { runtimeContextUpdate, type RuntimeContextSections } from './context/runtime-context';
 import {
   permissionSnapshot,
   projectSnapshot,
-  visibleHistory,
-  withCollaborationPrompt,
   type RequestView,
   scriptCatalogUpdate,
 } from './context/request-prefix';
-import { prepareRequestHistory } from './context/request-history';
 import { splitMeta } from './session/message-input';
 import {
   loadPi,
@@ -617,22 +613,18 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   let recovered:
     { id: string; budget: number; sections: Record<string, string | null> } | undefined;
   session.agent.transformContext = async (messages, signal) => {
-    const visibleMessages = visibleHistory(messages, view);
     const currentModel = session.model ?? model;
-    const inputLimit = compactionWindow(currentModel);
-    const { messages: prepared, rewrittenAt } = prepareRequestHistory(
-      visibleMessages,
-      currentModel.contextWindow,
-      {
-        model: currentModel,
-        inputLimit,
-        estimate: (message) => messageTokens(message, pi.estimateTokens),
-      },
+    const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
+    signal?.throwIfAborted();
+    const projection = requestProjection(
+      messages,
+      currentModel,
+      pi.estimateTokens,
+      getCurrentSystemMessage,
+      view,
     );
-    const context = withCollaborationPrompt(
-      previous ? await previous(prepared, signal) : prepared,
-      view.prefix?.collaboration,
-    );
+    const { prepared, inputLimit } = projection;
+    const context = projection.context(previous ? await previous(prepared, signal) : prepared);
     const budget = workspaceBudget(inputLimit);
     const branch = session.sessionManager.getBranch();
     const connectors = recoverConnectors?.(branch, inputLimit);
@@ -658,24 +650,9 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       ...(compaction && recovered?.id === compaction.id && recovered.sections),
       ...(!permissions && projectInstructions && { scoped_directory_instructions: nested || null }),
     };
-    const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
     signal?.throwIfAborted();
-    const estimate = (message: AgentMessage) => messageTokens(message, pi.estimateTokens);
-    const fitted = fitHistoryWindow(
-      context,
-      inputLimit,
-      estimate,
-      getCurrentSystemMessage,
-      rewrittenAt,
-    );
-    const usage = await estimateRequestUsage(
-      fitted.messages,
-      currentModel,
-      pi.estimateTokens,
-      branch,
-      fitted.rewrittenAt,
-    );
-    signal?.throwIfAborted();
+    const fitted = projection.fit(context);
+    const usage = projection.measure(fitted, branch);
     const update = runtimeContextUpdate(
       context,
       baseSections,
@@ -684,6 +661,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         window: currentModel.contextWindow,
         inputLimit,
         autoCompactAt: view.autoCompactAt,
+        pressureAdvice: () =>
+          footprintNotice(
+            contextFootprint(fitted.messages, projection.estimate, getCurrentSystemMessage),
+          ),
       },
       goal?.round,
     );
@@ -695,8 +676,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         update.details,
       );
       update.timestamp = Date.parse(session.sessionManager.getEntry(id)!.timestamp);
-      return fitHistoryWindow([...context, update], inputLimit, estimate, getCurrentSystemMessage)
-        .messages;
+      return projection.fit([...context, update]).messages;
     }
     return fitted.messages;
   };

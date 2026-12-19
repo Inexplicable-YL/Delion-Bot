@@ -1,3 +1,5 @@
+import { reduceRepeatedOutput } from './repeated-output';
+import { fitSchemaWindow } from './schema-window';
 import { projectPreviousModel, type ModelIdentity } from './model-switch';
 import { resultIssues } from './result-issues';
 import { hasInputHistory } from './recorded-inputs';
@@ -104,14 +106,19 @@ export function prepareRequestHistory(
     projectCheckpoints(original, target?.inputLimit ?? window),
     window,
   );
+  const schemas = fitSchemaWindow(
+    reduceRepeatedOutput(calls.messages),
+    target?.inputLimit ?? window,
+  );
   const switched = target
-    ? projectPreviousModel(calls.messages, target.model, target.inputLimit, target.estimate)
-    : calls.messages;
+    ? projectPreviousModel(schemas.messages, target.model, target.inputLimit, target.estimate)
+    : schemas.messages;
   const outputs = budgetResults(switched, window);
-  if (calls.rewrite < 0) return outputs;
+  const rewrite = Math.max(calls.rewrite, schemas.rewrite);
+  if (rewrite < 0) return outputs;
   const rewrittenAt =
-    outputs.rewrittenAt && outputs.messages.lastIndexOf(outputs.rewrittenAt) > calls.rewrite
+    outputs.rewrittenAt && outputs.messages.lastIndexOf(outputs.rewrittenAt) > rewrite
       ? outputs.rewrittenAt
-      : outputs.messages[calls.rewrite];
+      : outputs.messages[rewrite];
   return { messages: outputs.messages, rewrittenAt };
 }
