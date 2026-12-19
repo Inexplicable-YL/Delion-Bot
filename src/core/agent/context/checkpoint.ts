@@ -1,3 +1,4 @@
+import { incompleteProgram } from './program-history';
 import { ActivityRecords } from './activity-records';
 import { isMissingToolResult } from '../session/repair';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
@@ -154,7 +155,19 @@ export function activityCheckpoint(
       const execution = toolFacts(name, message.details);
       const facts = executionSummary(name, execution);
       const programRef = name === 'run_code' ? resultRef(message) : undefined;
-      if (execution?.taskPage) {
+      if (programRef && incompleteProgram(message)) {
+        records.add(
+          [
+            message.isError && 'failed',
+            'run_code incomplete; verify effects before retrying;',
+            'recall_output ref=' + programRef,
+            'callOffset=0',
+          ]
+            .filter(Boolean)
+            .join(' '),
+          'unknown',
+        );
+      } else if (execution?.taskPage) {
         refreshTasks(execution.taskPage);
       } else if (execution?.task) {
         observeTask(

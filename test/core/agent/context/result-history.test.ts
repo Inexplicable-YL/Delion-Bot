@@ -298,3 +298,35 @@ it.each(['callOffset', 'artifactOffset'] as const)(
     ).toMatchObject({ ref, [field]: 2 });
   },
 );
+
+it('keeps absolute child offsets across byte-limited program pages without exposing arbitrary arguments', () => {
+  const calls = Array.from({ length: 35 }, (_, i) => ({
+    id: 'p/' + i,
+    name: i === 0 ? 'mcp_demo' : 'write',
+    status: 'ok' as const,
+    arguments: {
+      path: i === 0 ? 'private path' : i === 1 ? 'z'.repeat(4000) : 'docs/' + i + 'a'.repeat(300),
+      content: 'private payload',
+    },
+  }));
+  const program = { ...output(123, 'done', 'run_code'), nestedCalls: { complete: false, calls } };
+  const branch = [entry(program)];
+  const ref = resultRef(program);
+  const observed: number[] = [];
+  let callOffset = 0;
+  for (;;) {
+    const page = recallOutput(branch, { ref, callOffset }, 2048);
+    if (!('calls' in page)) throw Error('missing calls');
+    expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThanOrEqual(2048);
+    expect(JSON.stringify(page)).not.toContain('private');
+    expect(page.complete).toBe(false);
+    for (const call of page.calls) {
+      observed.push(call.callOffset);
+      if (call.callOffset === 1) expect(call.pathOmitted).toBe(true);
+    }
+    if (page.nextCallOffset === undefined) break;
+    expect(page.nextCallOffset).toBeGreaterThan(callOffset);
+    callOffset = page.nextCallOffset;
+  }
+  expect(observed).toEqual(calls.map((_, i) => i));
+});

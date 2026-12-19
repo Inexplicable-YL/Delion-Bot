@@ -20,6 +20,10 @@ export function programFiles(message: Result) {
     : undefined;
 }
 
+export function incompleteProgram(message: Result) {
+  return message.toolName === 'run_code' && message.nestedCalls?.complete === false;
+}
+
 export function programCalls(
   message: Result,
   offset: number,
@@ -32,12 +36,24 @@ export function programCalls(
   const facts = programFacts(message.details);
   const calls = [];
   let remaining = byteLimit - 128;
-  for (const call of nested.calls.slice(offset, offset + 20)) {
+  for (const [index, call] of nested.calls.slice(offset, offset + 20).entries()) {
     const observed = facts?.[call.id];
     const artifact =
       files?.findIndex((file) => file.callId === call.id && file.tool === call.name) ?? -1;
+    const path = call.arguments?.path;
+    const file =
+      (call.name === 'read' ||
+        call.name === 'edit' ||
+        call.name === 'write' ||
+        call.name === 'delete' ||
+        call.name === 'mkdir') &&
+      typeof path === 'string';
+    const pathOmitted = file && Buffer.byteLength(JSON.stringify(path)) > 768;
     const row = {
+      callOffset: offset + index,
       callId: call.id,
+      ...(file && !pathOmitted && { path }),
+      ...(pathOmitted && { pathOmitted }),
       tool: call.name,
       status: call.status,
       ...(call.name === 'command' && observed?.command && { command: observed.command }),

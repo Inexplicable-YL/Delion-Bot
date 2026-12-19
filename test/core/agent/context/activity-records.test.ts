@@ -1,3 +1,4 @@
+import { prepareRequestHistory } from '../../../../src/core/agent/context/request-history';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { SessionBeforeCompactEvent, SessionEntry } from '@earendil-works/pi-coding-agent';
 import { expect, it } from 'vitest';
@@ -286,4 +287,38 @@ it('updates only known task records from a paged listing and drops references to
   expect(final.text).toContain('exit=19');
   expect(final.text).not.toContain(resultRef(old));
   expect(final.text).not.toMatch(/running|unrelated/);
+});
+
+it('retains an incomplete program input and a way to verify partial file effects after compaction', () => {
+  const script: AgentMessage = {
+    ...assistant,
+    content: [
+      { type: 'toolCall', name: 'run_code', id: 'program', arguments: { code: 'x'.repeat(10000) } },
+    ],
+  };
+  const program = {
+    ...command('program', 0),
+    toolName: 'run_code',
+    nestedCalls: {
+      complete: false,
+      calls: [
+        {
+          id: 'program/1',
+          name: 'write',
+          status: 'ok' as const,
+          arguments: { path: 'saved.md', content: 'private text' },
+        },
+      ],
+    },
+  };
+  const messages = [script, program];
+  expect(prepareRequestHistory(messages, 4096).messages[0]).toEqual(script);
+  const checkpoint = activityCheckpoint(
+    [...messages, ...Array.from({ length: 15 }, (_, i) => command('later' + i, 0))],
+    [],
+    180,
+  );
+  expect(checkpoint.text).toContain(resultRef(program));
+  expect(checkpoint.changes.get('saved.md')).toBe('write');
+  expect(checkpoint.text).not.toContain('private text');
 });

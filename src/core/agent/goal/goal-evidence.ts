@@ -1,3 +1,4 @@
+import { incompleteProgram } from '../context/program-history';
 import { GOAL_RESUMED_TASKS, GOAL_TASK_OUTCOME, resumedTaskFacts } from './goal-tasks';
 import { createHash } from 'node:crypto';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
@@ -29,6 +30,8 @@ type Operation = {
   command?: CommandFacts;
   outputRef?: string;
   programRef?: string;
+  callsComplete?: false;
+  callCount?: number;
   callOffset?: number;
 };
 
@@ -210,6 +213,11 @@ function collectOperations(branch: readonly SessionEntry[], start: number, end: 
       recorded.add(message.toolCallId);
       if (isMissingToolResult(message)) continue;
       operation.outcome = message.isError ? 'error' : 'ok';
+      if (incompleteProgram(message)) {
+        operation.callsComplete = false;
+        operation.callCount = message.nestedCalls!.calls.length;
+        if (!message.isError) operation.outcome = 'unfinished';
+      }
       if (hasResultHistory(message.toolName)) operation.outputRef = resultRef(message);
       const facts = toolFacts(message.toolName, message.details);
       if (facts?.command) operation.command = facts.command;

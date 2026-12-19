@@ -552,3 +552,35 @@ it('limits page-based updates to goal tasks already observed directly or through
     expect(audit.reviewRef).toEqual(expect.any(String));
   }
 });
+
+it.each([false, true])(
+  'reviews an incomplete program separately from known child effects when parent error is %s',
+  (isError) => {
+    const run = result('program', 'run_code', isError);
+    const branch = [
+      marker,
+      {
+        ...run,
+        message: {
+          ...run.message,
+          nestedCalls: {
+            complete: false,
+            calls: [{ id: 'saved', name: 'edit', status: 'ok', arguments: { path: 'known.md' } }],
+          },
+        },
+      },
+    ] as SessionEntry[];
+    const audit = goalEvidence(branch, goal, 'span');
+    expect(audit.reviewRef).toEqual(expect.any(String));
+    expect(audit.counts).toEqual({ ok: 1, unfinished: isError ? 0 : 1, error: isError ? 1 : 0 });
+    expect(audit.recentIssues).toMatchObject([
+      { name: 'run_code', callsComplete: false, callCount: 1 },
+    ]);
+    const ref = audit.recentIssues![0]!.outputRef;
+    expect(recallOutput(branch, { ref, callOffset: 0 })).toMatchObject({
+      complete: false,
+      calls: [{ callOffset: 0, path: 'known.md', status: 'ok' }],
+    });
+    expect(goalRoundHistory(branch, goal, 2).changedPaths).toEqual(['known.md']);
+  },
+);
