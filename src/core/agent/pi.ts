@@ -347,7 +347,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           pendingCheckpoint = '';
           const plan = await planCompaction(
             event,
-            (session.model ?? model).contextWindow,
+            session.model ?? model,
             pi.estimateTokens,
             input.compactionSelection,
           );

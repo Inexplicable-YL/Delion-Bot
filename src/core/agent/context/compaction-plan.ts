@@ -8,12 +8,12 @@ import { trimSummary } from './trim-summary';
 
 export async function planCompaction(
   { customInstructions, preparation, reason, signal, branchEntries }: SessionBeforeCompactEvent,
-  contextWindow: number,
+  model: Parameters<typeof compactionWindow>[0],
   estimate: Parameters<typeof messageTokens>[1],
   selection?: () => SessionModel | undefined,
 ) {
   signal.throwIfAborted();
-  const window = contextWindow - preparation.settings.reserveTokens;
+  const window = model.contextWindow - preparation.settings.reserveTokens;
   if (
     reason === 'threshold' &&
     !hasCompactionProgress(branchEntries, window, (message) => messageTokens(message, estimate))
@@ -29,7 +29,7 @@ export async function planCompaction(
   const selected = local ? undefined : selection?.();
   const target = selected ? await resolveModel(selected) : undefined;
   signal.throwIfAborted();
-  const summaryWindow = target ? Math.min(window, compactionWindow(target.model)) : window;
+  const summaryWindow = compactionWindow(target?.model ?? model);
   const requests = local
     ? undefined
     : summaryRequests(preparation, summaryWindow, customInstructions);
