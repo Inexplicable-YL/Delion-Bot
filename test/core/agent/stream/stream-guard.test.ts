@@ -669,3 +669,72 @@ it('does not resend the same payload when a provider rejects a request with smal
   expect(request.count).toBe(0);
   expect(request.messages[0]).toMatchObject({ content: [{ type: 'text' }] });
 });
+
+it.each(['throw', 'reject', 'result', 'iterator'] as const)(
+  'recovers a media rejection delivered through %s before content',
+  async (delivery) => {
+    const attempts: number[] = [];
+    const run = guardStream((_model, request) => {
+      attempts.push(
+        request.messages.flatMap((message) =>
+          typeof message.content === 'string'
+            ? []
+            : message.content.filter((block) => block.type === 'image'),
+        ).length,
+      );
+      const stream = createAssistantMessageEventStream();
+      if (attempts.length === 1) {
+        const errorMessage = 'Invalid image format';
+        if (delivery === 'throw') throw Error(errorMessage);
+        if (delivery === 'reject') return Promise.reject(Error(errorMessage));
+        if (delivery === 'iterator') {
+          vi.spyOn(stream, Symbol.asyncIterator).mockImplementation(async function* () {
+            yield { type: 'start' as const, partial };
+            throw Error(errorMessage);
+          });
+          return stream;
+        }
+        stream.end({ ...partial, stopReason: 'error', errorMessage });
+        return stream;
+      }
+      stream.push({ type: 'start', partial });
+      stream.push({
+        type: 'done',
+        reason: 'stop',
+        message: { ...partial, stopReason: 'stop', content: [{ type: 'text', text: 'answer' }] },
+      });
+      return stream;
+    }, vi.fn());
+    const output = await run(model, context);
+    const events: string[] = [];
+    for await (const event of output) events.push(event.type);
+    expect((await output.result()).stopReason).toBe('stop');
+    expect(events).toEqual(['start', 'done']);
+    expect(attempts).toEqual([2, 0]);
+  },
+);
+
+it('keeps a partial reply when an iterator throws after delivering output', async () => {
+  const stream = createAssistantMessageEventStream();
+  const started: AssistantMessage = {
+    ...partial,
+    content: [{ type: 'text', text: 'first words' }],
+  };
+  vi.spyOn(stream, Symbol.asyncIterator).mockImplementation(async function* () {
+    yield { type: 'text_delta' as const, contentIndex: 0, delta: 'first words', partial: started };
+    throw Error('413 payload too large');
+  });
+  const provider = vi.fn(() => stream);
+  const output = await guardStream(provider, vi.fn())(model, context);
+  expect(await output.result()).toMatchObject({ stopReason: 'error', content: started.content });
+  expect(provider).toHaveBeenCalledOnce();
+});
+
+it('allows only one media retry even when both attempts throw before opening a stream', async () => {
+  const provider = vi.fn(() => {
+    throw Error('413 payload too large');
+  });
+  const output = await guardStream(provider, async () => null)(model, context);
+  expect((await output.result()).stopReason).toBe('error');
+  expect(provider).toHaveBeenCalledTimes(2);
+});
