@@ -1,4 +1,5 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import { extraTokenUnits } from './text-cost';
 import { segmentStart } from './request-prefix';
 
 const RUNTIME_CONTEXT = 'delion-context';
@@ -141,9 +142,8 @@ export function runtimeContextUpdate(
     previous?.budget?.window === window &&
     previous.budget.inputLimit === inputLimit &&
     previous.budget.autoCompactAt === autoCompactAt;
-  const used =
-    usage.tokens +
-    (changed ? Math.ceil(Buffer.byteLength(renderContextSections(sections)) / 4) : 0);
+  const additional = changed ? renderContextSections(sections) : '';
+  const used = usage.tokens + Math.ceil((additional.length + extraTokenUnits(additional)) / 4);
   const pressure = pressureLevel(
     used,
     threshold,

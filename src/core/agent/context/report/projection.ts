@@ -3,6 +3,8 @@ import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { requestProjection } from '../context-usage';
 import { contextFootprint, footprintNotice } from '../footprint';
 import { shortLabel } from '../text-navigation';
+import { reportedCache } from './cache';
+import { toolReductions } from './reductions';
 import { mediaCosts, messageCosts, turnCosts } from './messages';
 import { reportPage, type ContextQuery } from './page';
 
@@ -57,6 +59,11 @@ export function inspectProjection(
   resolveSystem: ResolveSystem,
   view?: ProjectionArguments[4],
 ) {
+  if (query.context === 'cache') {
+    const { summary, rows } = reportedCache(branch);
+    return reportPage(query, model.contextWindow, summary, rows);
+  }
+  let original: readonly AgentMessage[] = history;
   const stages = query.context === 'stages' ? stageRecorder(resolveSystem) : undefined;
   const projection = requestProjection(
     history,
@@ -64,7 +71,11 @@ export function inspectProjection(
     estimateTokens,
     resolveSystem,
     view,
-    stages?.observe,
+    query.context === 'reductions'
+      ? (stage, messages) => {
+          if (stage === 'model input') original = messages;
+        }
+      : stages?.observe,
   );
   const { estimate, inputLimit } = projection;
   const context = projection.context(projection.prepared);
@@ -84,6 +95,10 @@ export function inspectProjection(
         { ...summary, saved: rows[0]!.tokens - fitted.tokens },
         rows,
       );
+    }
+    case 'reductions': {
+      const report = toolReductions(original, messages, estimate, tool);
+      return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
     }
     case 'messages':
       return reportPage(query, window, summary, messageCosts(messages, estimate, tool));

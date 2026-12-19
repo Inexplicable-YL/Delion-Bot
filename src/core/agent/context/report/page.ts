@@ -3,6 +3,8 @@ import { encodedSize } from '../text-navigation';
 export const contextViews = [
   'overview',
   'stages',
+  'reductions',
+  'cache',
   'tools',
   'declarations',
   'messages',
@@ -20,6 +22,10 @@ export interface ContextQuery {
 const guidance: Record<ContextView, string> = {
   overview:
     'Estimates before this result. Reported usage includes the response through the last compatible measurement. Shares use local estimates.',
+  cache:
+    'Successful requests with reported usage, newest first. Read counts are provider observations. Deltas restart across model changes, missing measurements or checkpoints.',
+  reductions:
+    'Estimated calls and outputs before and after projection. Excludes replacement notes, reasoning and declarations. Use stages for the full prompt.',
   stages:
     'Sequential local estimates. Positive savings reduce the next prompt. Stored history is unchanged.',
   tools:
@@ -43,12 +49,13 @@ export function reportPage(
   const { context, offset = 0, limit = 12 } = query;
   if (
     query.tool &&
+    context !== 'reductions' &&
     context !== 'tools' &&
     context !== 'declarations' &&
     context !== 'media' &&
     context !== 'messages'
   )
-    throw new Error('Filter tools, declarations, messages or media by tool.');
+    throw new Error('Filter reductions, tools, declarations, messages or media by tool.');
   if (!rows && (query.offset !== undefined || query.limit !== undefined))
     throw new Error('Use overview without pagination.');
   const header = { context, hint: guidance[context], ...summary };

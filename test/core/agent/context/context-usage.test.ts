@@ -402,3 +402,86 @@ it('fits an oversized completed reply by turn without losing the latest user inp
   expect(projection.measure(fitted, []).reported).toBe(0);
   expect(JSON.stringify(earlier)).toContain('long reply '.repeat(5000));
 });
+
+it('compares reported cache reads only within consecutive compatible requests', () => {
+  const measured = (model = 'one', cacheRead = 150, input = 200) => ({
+    type: 'message',
+    message: { ...answer, model, usage: { cacheRead, input, cacheWrite: 0 } },
+  });
+  const branch = [
+    measured(),
+    measured('one', 0),
+    measured('two'),
+    { type: 'compaction' },
+    measured('two'),
+    measured('two', 0, 0),
+    measured('two'),
+  ];
+  const report = JSON.parse(
+    inspectProjection(
+      { context: 'cache' },
+      branch as never,
+      [],
+      { ...model, contextWindow: 32000, maxTokens: 4096 },
+      estimateTokens,
+      getCurrentSystemMessage,
+    ).content[0]!.text,
+  );
+  expect(report).toMatchObject({
+    measured: 5,
+    unmeasured: 1,
+    prompt: 1600,
+    read: 600,
+    comparisons: 1,
+    dropsToZero: 1,
+    items: [
+      { boundary: 'unmeasured' },
+      { boundary: 'compaction' },
+      { boundary: 'model' },
+      { readDelta: -150 },
+      { boundary: 'start' },
+    ],
+  });
+});
+
+it('accounts for repeated tool evidence without returning the original output', () => {
+  const results = Array.from({ length: 8 }, (_, i): AgentMessage => ({
+    role: 'toolResult',
+    toolName: 'command',
+    toolCallId: String(i),
+    timestamp: i,
+    isError: false,
+    content: [{ type: 'text', text: 'private data '.repeat(600) }],
+  }));
+  const text = inspectProjection(
+    { context: 'reductions', tool: 'command' },
+    [],
+    [
+      user,
+      ...results.flatMap((result, i) => [
+        {
+          ...answer,
+          stopReason: 'toolUse',
+          content: [
+            {
+              type: 'toolCall',
+              id: String(i),
+              name: 'command',
+              arguments: { command: 'echo test' },
+            },
+          ],
+        } as AgentMessage,
+        result,
+      ]),
+      user,
+    ],
+    { ...model, contextWindow: 8192, maxTokens: 4096 },
+    estimateTokens,
+    getCurrentSystemMessage,
+  ).content[0]!.text;
+  const report = JSON.parse(text);
+  expect(report.items[0].original.results).toBe(8);
+  expect(report.toolSavings).toBeGreaterThan(0);
+  expect(report.originalToolEstimate - report.projectedToolEstimate).toBe(report.toolSavings);
+  expect(text).not.toContain('private data');
+});

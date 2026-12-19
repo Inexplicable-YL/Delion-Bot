@@ -314,7 +314,7 @@ export function recallOutputTool(view?: RequestView): ToolDefinition {
           type: 'string',
           enum: contextViews,
           description:
-            'Inspect projected token costs. Page with offset and limit. No other options except tool on messages, tools, declarations or media.',
+            'Inspect projected token costs or reported cache usage. Page with offset and limit. Filter messages, tools, reductions, declarations or media by tool.',
         },
         compareTo: {
           type: 'string',
