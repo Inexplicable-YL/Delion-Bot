@@ -1,3 +1,4 @@
+import { sameModel, type ModelIdentity } from './model-switch';
 import { fitHistoryWindow } from './history-window';
 import { compactionWindow } from './compaction';
 import { isDeepStrictEqual } from 'node:util';
@@ -72,7 +73,6 @@ export function messageTokens(
 }
 
 type Assistant = Extract<AgentMessage, { role: 'assistant' }>;
-type ModelIdentity = { id: string; provider: string; api?: string };
 type Estimate = (message: AgentMessage) => number;
 type SystemResolver = typeof import('@earendil-works/pi-ai').getCurrentSystemMessage;
 
@@ -132,12 +132,7 @@ function measureRequest(
       message.stopReason !== 'aborted' &&
       message.stopReason !== 'error'
     ) {
-      if (
-        message.model !== model.id ||
-        message.provider !== model.provider ||
-        (model.api && message.api !== model.api)
-      )
-        canUseReported = false;
+      if (!sameModel(message, model)) canUseReported = false;
       else {
         const reported = measuredTokens(message);
         if (reported) {
@@ -175,7 +170,11 @@ export function projectedUsage(
 ): Usage | undefined {
   if (!usage || !session.model || !piLoaded()) return usage;
   const { estimateTokens, getCurrentSystemMessage } = requirePiSync();
-  const { messages, rewrittenAt } = prepareRequestHistory(session.messages, usage.contextWindow);
+  const { messages, rewrittenAt } = prepareRequestHistory(session.messages, usage.contextWindow, {
+    model: session.model,
+    inputLimit: compactionWindow(session.model),
+    estimate: (message) => messageTokens(message, estimateTokens),
+  });
   const fitted = fitHistoryWindow(
     messages,
     compactionWindow(session.model),

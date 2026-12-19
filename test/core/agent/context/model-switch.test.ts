@@ -1,0 +1,98 @@
+import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import { estimateTokens } from '@earendil-works/pi-coding-agent';
+import { expect, it } from 'vitest';
+import {
+  estimateRequestUsage,
+  messageTokens,
+} from '../../../../src/core/agent/context/context-usage';
+import { projectPreviousModel } from '../../../../src/core/agent/context/model-switch';
+import { prepareRequestHistory } from '../../../../src/core/agent/context/request-history';
+import { resultRef } from '../../../../src/core/agent/context/result-history';
+
+const old = { provider: 'local', id: 'large', api: 'openai-completions' as const };
+const target = { ...old, id: 'small' };
+const estimate = (message: AgentMessage) => messageTokens(message, estimateTokens);
+function exchange(index: number, model = old, failed = false) {
+  const id = 'check-' + index;
+  const assistant: Extract<AgentMessage, { role: 'assistant' }> = {
+    role: 'assistant',
+    api: model.api,
+    provider: model.provider,
+    model: model.id,
+    timestamp: index * 2,
+    content: [{ type: 'toolCall', name: 'command', id, arguments: { command: 'check' } }],
+    stopReason: 'toolUse',
+    usage: {
+      input: 1200,
+      output: 20,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 1220,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+  };
+  const result: Extract<AgentMessage, { role: 'toolResult' }> = {
+    role: 'toolResult',
+    toolName: 'command',
+    toolCallId: id,
+    timestamp: index * 2 + 1,
+    isError: false,
+    details: { command: { exitCode: failed ? 2 : 0 } },
+    content: [{ type: 'text', text: 'a'.repeat(1600) }],
+  };
+  return [assistant, result] as const;
+}
+const user: AgentMessage = { role: 'user', content: 'latest user constraint', timestamp: 100 };
+
+it('reclaims older output before the last five rounds and keeps the projected prefix stable after the target responds', async () => {
+  const rounds = Array.from({ length: 7 }, (_, i) => exchange(i));
+  const source = [...rounds.flat(), user];
+  const saved = structuredClone(source);
+  const prepare = (messages: AgentMessage[]) =>
+    prepareRequestHistory(messages, 8192, { model: target, inputLimit: 4096, estimate });
+  const first = prepare(source);
+  expect(first.messages[1]).not.toEqual(source[1]);
+  expect(JSON.stringify(first.messages[1])).toContain(resultRef(rounds[0]![1]));
+  expect(first.messages.slice(4)).toEqual(source.slice(4));
+  expect(source).toEqual(saved);
+  const extended = prepare([...source, ...exchange(101, target), user]);
+  expect(extended.messages.slice(0, source.length)).toEqual(first.messages);
+  expect(
+    (await estimateRequestUsage(first.messages, target, estimate, [], first.rewrittenAt)).reported,
+  ).toBe(0);
+  expect(
+    (await estimateRequestUsage(extended.messages, target, estimate, [], extended.rewrittenAt))
+      .reported,
+  ).toBe(1220);
+});
+
+it('limits switch decisions to the active history segment and excludes user text and aborted model attempts', () => {
+  const source = Array.from({ length: 7 }, (_, i) => exchange(i)).flat();
+  expect(projectPreviousModel(source, old, 4096, estimate)).toBe(source);
+  expect(projectPreviousModel(source, target, 128000, estimate)).toBe(source);
+  const [aborted] = exchange(8, target);
+  const same: AgentMessage[] = [...source, { ...aborted, stopReason: 'aborted' }];
+  expect(projectPreviousModel(same, old, 4096, estimate)).toBe(same);
+  const cut: AgentMessage[] = [
+    ...source,
+    { role: 'branchSummary', fromId: 'old', summary: 'earlier', timestamp: 30 },
+    ...exchange(9),
+    { ...user, content: 'x'.repeat(50000) },
+  ];
+  expect(projectPreviousModel(cut, target, 4096, estimate)).toBe(cut);
+  expect(
+    projectPreviousModel(source, { ...old, api: 'anthropic-messages' }, 4096, estimate),
+  ).not.toBe(source);
+});
+
+it('keeps diagnostic output ahead of ordinary results and skips signed history when switching back', () => {
+  const [call, failure] = exchange(0, old, true);
+  const source = [call, failure, ...Array.from({ length: 6 }, (_, i) => exchange(i + 1)).flat()];
+  const output = projectPreviousModel(source, target, 4096, estimate);
+  expect(output[1]).toBe(failure);
+  expect(output[3]).not.toBe(source[3]);
+  const signed = exchange(8, target);
+  signed[0].content.unshift({ type: 'thinking', thinking: '', thinkingSignature: 'signed' });
+  const returning = [...signed, ...source, ...exchange(9, target)];
+  expect(projectPreviousModel(returning, target, 4096, estimate)).toBe(returning);
+});

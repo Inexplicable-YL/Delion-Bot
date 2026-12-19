@@ -1,3 +1,4 @@
+import { projectPreviousModel, type ModelIdentity } from './model-switch';
 import { resultIssues } from './result-issues';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { modelInputMessages } from '../session/message-input';
@@ -84,10 +85,21 @@ function shortenCompletedCalls(messages: AgentMessage[], window: number) {
   return { messages: projected ?? messages, rewrite };
 }
 
-export function prepareRequestHistory(history: readonly AgentMessage[], window: number) {
+export function prepareRequestHistory(
+  history: readonly AgentMessage[],
+  window: number,
+  target?: {
+    model: ModelIdentity;
+    inputLimit: number;
+    estimate: (message: AgentMessage) => number;
+  },
+) {
   const original = replayToolHistory(modelInputMessages(history));
   const calls = shortenCompletedCalls(original, window);
-  const outputs = budgetResults(calls.messages, window);
+  const switched = target
+    ? projectPreviousModel(calls.messages, target.model, target.inputLimit, target.estimate)
+    : calls.messages;
+  const outputs = budgetResults(switched, window);
   if (calls.rewrite < 0) return outputs;
   const rewrittenAt =
     outputs.rewrittenAt && outputs.messages.lastIndexOf(outputs.rewrittenAt) > calls.rewrite

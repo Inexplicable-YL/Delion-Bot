@@ -637,16 +637,21 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       catalogId,
       Boolean(ptc && input.ptc?.scriptCatalog),
     );
+    const currentModel = session.model ?? model;
+    const inputLimit = compactionWindow(currentModel);
     const { messages: prepared, rewrittenAt } = prepareRequestHistory(
       visibleMessages,
-      session.model?.contextWindow ?? model.contextWindow,
+      currentModel.contextWindow,
+      {
+        model: currentModel,
+        inputLimit,
+        estimate: (message) => messageTokens(message, pi.estimateTokens),
+      },
     );
     const context = withCollaborationPrompt(
       previous ? await previous(prepared, signal) : prepared,
       activeCollaboration,
     );
-    const currentModel = session.model ?? model;
-    const inputLimit = compactionWindow(currentModel);
     const budget = workspaceBudget(inputLimit);
     const compaction =
       recoverContext &&
