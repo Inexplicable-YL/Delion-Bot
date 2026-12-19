@@ -1,3 +1,4 @@
+import { diagnosticSummary } from './inspection/diagnostics';
 import { resultIssues } from './result-issues';
 import { isMissingToolResult } from '../session/repair';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
@@ -72,12 +73,21 @@ export function shortenedResult(message: Result, budget: number) {
       : ' Review child issues with callOffset ' + offset + ' and issuesOnly true.';
   const marker = '\n[Older output shortened. ' + hint + ']\n';
   const detailed = '\n[Older output shortened. ' + hint + child + ']\n';
-  const { first, last } = preview(
-    parts,
-    budget,
-    child && Buffer.byteLength(detailed) <= budget ? detailed : marker,
-    parts.length > 1,
-  );
+  let notice = child && Buffer.byteLength(detailed) <= budget ? detailed : marker;
+  if (
+    budget >= 512 &&
+    (message.toolName === 'command' ||
+      message.toolName === 'task_output' ||
+      message.toolName === 'run_code') &&
+    resultIssues(message)
+  ) {
+    const evidence = diagnosticSummary(parts.join('\n'), Math.floor(budget / 2));
+    if (evidence) {
+      const candidate = notice + '[Possible diagnostics]\n' + evidence + '\n';
+      if (Buffer.byteLength(candidate) <= budget - 96) notice = candidate;
+    }
+  }
+  const { first, last } = preview(parts, budget, notice, parts.length > 1);
   const content: Result['content'] = [];
   let index = 0;
   for (const block of message.content) {
