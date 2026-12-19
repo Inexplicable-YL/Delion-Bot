@@ -52,7 +52,7 @@ const signatures: Record<string, string> = {
   session_search:
     'array of {sessionId, title, updatedAt, running} or {sessions, next?} for paged results',
   session_read:
-    '{sessionId, title, turns, before?, ...} or {turnId, section, text, offset, length, nextOffset?} for one original field',
+    '{turns, before?}, {results, before?} for a text query, or {turnId, section, text, offset, length, nextOffset?} for one original field',
   task_list: 'array of tasks with taskId, state and startedAt, or {tasks, total, nextOffset?}',
   find: '{matches, limited}',
   grep: '{matches, limited, skippedFiles?}',

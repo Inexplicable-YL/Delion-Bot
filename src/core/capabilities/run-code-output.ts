@@ -121,7 +121,7 @@ export function programTruncation(name: string, data: unknown, details: object) 
   )
     return { truncated: true, hasMore: true, next: { cursor: data.nextCursor } };
   if (
-    name === 'recall_output' &&
+    (name === 'recall_output' || name === 'session_read') &&
     'nextMatchOffset' in data &&
     typeof data.nextMatchOffset === 'number'
   )
