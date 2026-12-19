@@ -1,7 +1,7 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
 import { excerpt } from './checkpoint';
-import { latestRequest, requestExcerpt } from './request-evidence';
+import { latestRequest, requestExcerpt, type compactedRequest } from './request-evidence';
 
 const previousTrim = z.object({
   trim: z.object({
@@ -16,14 +16,17 @@ const previousTrim = z.object({
 export function trimSummary(input: {
   messages: readonly AgentMessage[];
   previousSummary?: string;
+  original?: ReturnType<typeof compactedRequest>;
   previousDetails: unknown;
   activity: string;
   overflow: boolean;
   window: number;
 }) {
   const stored = previousTrim.safeParse(input.previousDetails);
-  const previous = stored.success ? stored.data.trim : undefined;
-  const { latestUser, requestTurn, continuing, parts } = latestRequest(input.messages, previous);
+  const previous = stored.success && !input.original?.reset ? stored.data.trim : undefined;
+  const latest = latestRequest(input.messages, previous);
+  const { latestUser, continuing } = latest;
+  const { requestTurn, parts } = input.original ?? latest;
   let reply = '';
   for (let i = input.messages.length - 1; i > latestUser; i--) {
     const message = input.messages[i]!;
@@ -56,11 +59,14 @@ export function trimSummary(input: {
     ...(requestTurn && { requestTurn }),
     request: requestExcerpt(parts, Math.floor(limit * 0.35)),
     reply: excerpt(
-      reply || (latestUser < 0 ? previous?.reply : '') || '',
+      reply || (continuing && latestUser < 0 ? previous?.reply : '') || '',
       Math.floor(limit * 0.15),
     ),
     activity: [...activity].reverse().join('\n'),
-    summary: excerpt(previous?.summary ?? input.previousSummary ?? '', Math.floor(limit * 0.25)),
+    summary: excerpt(
+      input.original?.reset ? '' : (previous?.summary ?? input.previousSummary ?? ''),
+      Math.floor(limit * 0.25),
+    ),
   };
   const summary = [
     input.overflow ? 'Context trimmed after overflow.' : 'Context trimmed.',

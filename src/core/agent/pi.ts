@@ -683,13 +683,15 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       (message) => messageTokens(message, pi.estimateTokens),
       getCurrentSystemMessage,
     );
-    if (update)
-      session.sessionManager.appendCustomMessageEntry(
+    if (update) {
+      const id = session.sessionManager.appendCustomMessageEntry(
         update.customType,
         update.content,
         false,
         update.details,
       );
+      update.timestamp = Date.parse(session.sessionManager.getEntry(id)!.timestamp);
+    }
     return fitted.messages;
   };
   return session;

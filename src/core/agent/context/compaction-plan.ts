@@ -1,4 +1,4 @@
-import { requestEvidence } from './request-evidence';
+import { compactedRequest, requestEvidence } from './request-evidence';
 import type { SessionBeforeCompactEvent } from '@earendil-works/pi-coding-agent';
 import { resolveModel, type SessionModel } from '../model/model-runtime';
 import { activityCheckpoint, includeCheckpointFiles } from './checkpoint';
@@ -22,6 +22,7 @@ export async function planCompaction(
     return { kind: 'cancel' as const };
   const { fileOps, tokensBefore, firstKeptEntryId, previousSummary } = preparation;
   const messages = [...preparation.messagesToSummarize, ...preparation.turnPrefixMessages];
+  const original = compactedRequest(branchEntries, firstKeptEntryId);
   const progress = activityCheckpoint(messages);
   const previous = branchEntries.findLast((entry) => entry.type === 'compaction');
   const previousDetails = previous?.type === 'compaction' ? previous.details : undefined;
@@ -37,6 +38,7 @@ export async function planCompaction(
   if (!requests) {
     const { summary, trim } = trimSummary({
       messages,
+      original,
       previousSummary,
       previousDetails,
       activity: progress.text,
@@ -59,7 +61,7 @@ export async function planCompaction(
   }
   Object.assign(preparation, requests);
   const evidence = [
-    requestEvidence(messages, window),
+    requestEvidence(messages, window, original),
     progress.text &&
       'Recent activity by turn (reference only, verify current state):\n' + progress.text,
   ]

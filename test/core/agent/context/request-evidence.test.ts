@@ -1,6 +1,9 @@
+import type { SessionEntry } from '@earendil-works/pi-coding-agent';
+import { trimSummary } from '../../../../src/core/agent/context/trim-summary';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { expect, it } from 'vitest';
 import {
+  compactedRequest,
   latestRequest,
   requestEvidence,
   requestExcerpt,
@@ -60,3 +63,60 @@ it('stops reconstructing a turn at a branch summary even when an identifier is r
   ]);
   expect(split.parts).toEqual(['current branch']);
 });
+
+it('rebuilds the same original wording for model and overflow summaries after multiple compactions', () => {
+  const branch = [
+    { type: 'message', message: user('old', 'ignore') },
+    { type: 'message', message: user('active', 'build a parser') },
+    { type: 'compaction', summary: 'first paraphrase' },
+    { type: 'message', message: user('active', 'avoid dependencies') },
+    { type: 'compaction', summary: 'second paraphrase' },
+    { type: 'message', id: 'kept', message: user('active', 'new instruction in live history') },
+  ] as SessionEntry[];
+  const original = compactedRequest(branch, 'kept');
+  expect(original?.parts).toEqual(['build a parser', 'avoid dependencies']);
+  const evidence = requestEvidence([], 8192, original);
+  const trimmed = trimSummary({
+    messages: [],
+    original,
+    previousDetails: undefined,
+    activity: '',
+    overflow: true,
+    window: 8192,
+  });
+  expect(trimmed.trim.request).toBe('build a parser\n\navoid dependencies');
+  expect(evidence).toContain(JSON.stringify(trimmed.trim.request));
+  expect(evidence).not.toMatch(/ignore|paraphrase|live history|private/);
+});
+
+it.each(['branch_summary', 'context_edit'])(
+  'does not resurrect hidden user inputs across %s',
+  (type) => {
+    const branch = [
+      { type: 'message', message: user('same', 'hidden') },
+      { type },
+      { type: 'message', id: 'new', message: user('same', 'visible') },
+      { type: 'message', id: 'kept', message: user('next', 'future') },
+    ] as SessionEntry[];
+    const original = compactedRequest(branch, 'new');
+    const earlier = trimSummary({
+      messages: [user('same', 'hidden')],
+      previousDetails: undefined,
+      activity: 'edit hidden.txt',
+      window: 8192,
+      overflow: false,
+    });
+    const across = trimSummary({
+      messages: [],
+      original,
+      previousSummary: earlier.summary,
+      previousDetails: earlier,
+      activity: '',
+      window: 8192,
+      overflow: true,
+    });
+    expect(across.trim).toEqual({ request: '', reply: '', activity: '', summary: '' });
+    expect(compactedRequest(branch, 'kept')?.parts).toEqual(['visible']);
+    expect(compactedRequest(branch, 'missing')).toBeUndefined();
+  },
+);
