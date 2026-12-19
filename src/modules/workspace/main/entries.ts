@@ -17,6 +17,8 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { hostPorts } from '../../../core/ports';
 import { LocalizedError } from '../../../core/errors';
+import { deleteSession } from '../../../core/agent/session/commands';
+import { invalidateSessions } from '../../../core/agent/session/run';
 import { deleteProjectHistory } from '../../../core/agent/files/project-history';
 import { availablePath, diskName } from './disk-name';
 import { localFileFormat } from './files';
@@ -344,8 +346,6 @@ export async function removeWorkspaceEntry(value: unknown): Promise<void> {
   const item = entry(id);
   if (item.kind === 'project') {
     assertNoChildProjects(item.id);
-    const { deleteSession } = await import('../../../core/agent/session/commands');
-    const { invalidateSessions } = await import('../../../core/agent/session/run');
     const ids = hostPorts()
       .database()
       .prepare('SELECT id FROM sessions WHERE project_id=? AND parent_id IS NULL')
