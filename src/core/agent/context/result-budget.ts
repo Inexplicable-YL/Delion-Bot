@@ -60,7 +60,7 @@ export function textExcerpt(text: string, budget: number) {
   return preview([text], budget, '\n[... excerpted ...]\n', false).first;
 }
 
-function shortenedResult(message: Result, budget: number) {
+export function shortenedResult(message: Result, budget: number) {
   const parts = message.content.flatMap((block) => (block.type === 'text' ? [block.text] : []));
   const marker = '\n[Older output shortened. ' + recoveryHint(message) + ']\n';
   const { first, last } = preview(parts, budget, marker, parts.length > 1);

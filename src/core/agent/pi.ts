@@ -1,3 +1,4 @@
+import { fitHistoryWindow } from './context/history-window';
 import { workspaceBudget } from './context/workspace-evidence';
 import { listenForSteering } from './stream/stream-steering';
 import { toolAudit } from './tools/tool-audit';
@@ -33,7 +34,7 @@ import {
   extractedPreferences,
 } from './prompt/memory';
 import { planCompaction } from './context/compaction-plan';
-import { estimateRequestUsage } from './context/context-usage';
+import { estimateRequestUsage, messageTokens } from './context/context-usage';
 import { compactionWindow } from './context/compaction';
 import { runtimeContextUpdate, type RuntimeContextSections } from './context/runtime-context';
 import { permissionSnapshot, projectSnapshot, projectToolCatalog } from './context/request-prefix';
@@ -674,14 +675,22 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       window: currentModel.contextWindow,
       inputLimit,
     });
-    if (!update) return context;
-    session.sessionManager.appendCustomMessageEntry(
-      update.customType,
-      update.content,
-      false,
-      update.details,
+    const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
+    signal?.throwIfAborted();
+    const fitted = fitHistoryWindow(
+      update ? [...context, update] : context,
+      inputLimit,
+      (message) => messageTokens(message, pi.estimateTokens),
+      getCurrentSystemMessage,
     );
-    return [...context, update];
+    if (update)
+      session.sessionManager.appendCustomMessageEntry(
+        update.customType,
+        update.content,
+        false,
+        update.details,
+      );
+    return fitted.messages;
   };
   return session;
 }

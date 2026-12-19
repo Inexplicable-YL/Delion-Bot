@@ -1,3 +1,5 @@
+import { fitHistoryWindow } from './history-window';
+import { compactionWindow } from './compaction';
 import { isDeepStrictEqual } from 'node:util';
 import { prepareRequestHistory } from './request-history';
 import { piLoaded, requirePiSync } from '../session/store';
@@ -174,14 +176,23 @@ export function projectedUsage(
   if (!usage || !session.model || !piLoaded()) return usage;
   const { estimateTokens, getCurrentSystemMessage } = requirePiSync();
   const { messages, rewrittenAt } = prepareRequestHistory(session.messages, usage.contextWindow);
-  const { tokens, reported } = measureRequest(
+  const fitted = fitHistoryWindow(
     messages,
-    session.model,
-    estimateTokens,
-    session.sessionManager.getBranch(),
+    compactionWindow(session.model),
+    (message) => messageTokens(message, estimateTokens),
     getCurrentSystemMessage,
-    rewrittenAt,
   );
+  const { tokens, reported } =
+    fitted.messages === messages
+      ? measureRequest(
+          messages,
+          session.model,
+          estimateTokens,
+          session.sessionManager.getBranch(),
+          getCurrentSystemMessage,
+          rewrittenAt,
+        )
+      : { tokens: fitted.tokens, reported: 0 };
   return {
     ...usage,
     tokens,
