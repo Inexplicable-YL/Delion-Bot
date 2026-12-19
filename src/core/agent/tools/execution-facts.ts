@@ -92,3 +92,12 @@ export function mergeTaskFacts(previous: TaskFacts | undefined, task: TaskFacts)
     return previous;
   return next;
 }
+
+export function failedExecution(facts?: ExecutionFacts) {
+  return (
+    facts?.command?.timedOut ||
+    Boolean(facts?.command?.exitCode) ||
+    facts?.task?.status === 'failed' ||
+    facts?.task?.status === 'stopped'
+  );
+}

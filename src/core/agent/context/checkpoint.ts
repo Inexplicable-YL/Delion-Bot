@@ -7,6 +7,7 @@ import {
   TASK_NOTICE,
   noticeFacts,
   mergeTaskFacts,
+  failedExecution,
   programFacts,
   toolFacts,
   type TaskFacts,
@@ -238,15 +239,6 @@ export function activityCheckpoint(
     }
   }
   return { text: records.render(budget), changes };
-}
-
-function failedExecution(facts?: ExecutionFacts) {
-  return (
-    facts?.command?.timedOut ||
-    Boolean(facts?.command?.exitCode) ||
-    facts?.task?.status === 'failed' ||
-    facts?.task?.status === 'stopped'
-  );
 }
 
 export function includeCheckpointFiles(

@@ -330,3 +330,73 @@ it('keeps absolute child offsets across byte-limited program pages without expos
   }
   expect(observed).toEqual(calls.map((_, i) => i));
 });
+
+it('finds recorded failures without relying on the saved output text or replaying commands', () => {
+  const nonzero = { ...output(1, 'same'), details: { command: { exitCode: 8 } } };
+  const timeout = { ...output(2, 'same'), details: { command: { timedOut: true } } };
+  const task = {
+    ...output(3, 'same', 'task_output'),
+    details: { task: { taskId: 'job', kind: 'bash', status: 'failed' } },
+  };
+  const fake = { ...output(4, 'error exit=9', 'read'), details: nonzero.details };
+  const missing = { ...output(5, 'unknown'), isError: true, details: { outcomeUnknown: true } };
+  const branch = [nonzero, timeout, task, fake, missing].map(entry);
+  const page = recallOutput(branch, { issuesOnly: true });
+  expect(page.items).toMatchObject([
+    { ref: resultRef(task), issues: ['task_failed'] },
+    { ref: resultRef(timeout), issues: ['timed_out'] },
+    { ref: resultRef(nonzero), issues: ['nonzero_exit'] },
+  ]);
+  expect(
+    recallOutput(branch, { issuesOnly: true, tool: 'command', query: 'same' }).items,
+  ).toHaveLength(2);
+  expect(() => recallOutput(branch, { issuesOnly: true, ref: resultRef(task) })).toThrow();
+});
+
+it('points from an issue listing to the first failed child even when a program itself succeeded', () => {
+  const calls = Array.from({ length: 28 }, (_, i) => ({
+    id: 'child-' + i,
+    name: 'command',
+    arguments: { command: 'private command' },
+    status: 'ok' as const,
+  }));
+  const program = {
+    ...output(10, 'private text', 'run_code'),
+    nestedCalls: { complete: false, calls },
+    details: {
+      executionFacts: {
+        'child-23': { command: { exitCode: 7 } },
+        'child-26': { command: { timedOut: true } },
+      },
+    },
+  };
+  const branch = [entry(program)];
+  const list = recallOutput(branch, { issuesOnly: true });
+  const item = list.items?.[0];
+  expect(item).toMatchObject({
+    issues: ['incomplete_program', 'nonzero_exit', 'timed_out'],
+    childIssues: 2,
+    firstCallOffset: 23,
+  });
+  expect(JSON.stringify(list)).not.toContain('private');
+  const page = recallOutput(branch, { ref: item?.ref, callOffset: item?.firstCallOffset });
+  if (!('calls' in page)) throw Error('missing program page');
+  expect(page.calls[0]).toMatchObject({ callOffset: 23, command: { exitCode: 7 } });
+});
+
+it('pages only matching failures under a small byte budget across unrelated appends', () => {
+  const branch = Array.from({ length: 75 }, (_, i) =>
+    entry({ ...output(i, 'data'), isError: i % 2 === 0 }),
+  );
+  const refs: string[] = [];
+  let before: string | undefined;
+  do {
+    const page = recallOutput(branch, { issuesOnly: true, before }, 2048);
+    if (!page.items) throw Error('missing result list');
+    expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThanOrEqual(2048);
+    refs.push(...page.items.map((item) => item.ref));
+    before = page.before;
+    branch.push(entry({ ...output(branch.length, 'later'), isError: true }));
+  } while (before);
+  expect(refs).toEqual(Array.from({ length: 38 }, (_, i) => resultRef(output(74 - i * 2, 'data'))));
+});
