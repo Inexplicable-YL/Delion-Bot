@@ -204,3 +204,40 @@ it('navigates a long skill by heading and detects edits between pages', async ()
   writeFileSync(path, section);
   expect(await read(request)).toMatchObject({ isError: true });
 });
+
+it('finds applicable sections and references without following example links', async () => {
+  const project = { host: join(root, 'project') };
+  const path = writeSkill('guide', 'guide', 'Guide');
+  const body = [
+    '---',
+    'name: guide',
+    'description: Guide',
+    '---',
+    '# Setup',
+    'Use [manual](docs/setup(v1).md).',
+    '~~~',
+    '[example](example.md)',
+    '~~~',
+    '## Rollback',
+    'Restore deployment from a snapshot.',
+    '# Tests',
+    'Run checks.',
+  ].join('\n');
+  writeFileSync(path, body);
+  const tool = scopedSkillTool(project, await scopedProjectSkills(project));
+  const read = async (params: object) => {
+    const result = await tool.execute('test', { name: 'guide', ...params }, undefined, undefined, {
+      model: { contextWindow: 4096 },
+    } as never);
+    const block = result.content[0];
+    if (block?.type !== 'text') throw Error();
+    return JSON.parse(block.text);
+  };
+  const guide = await read({ view: 'guide', query: 'snapshot' });
+  expect(guide.rows).toMatchObject([{ section: 10, under: ['Setup'] }]);
+  const links = await read({ view: 'links', revision: guide.revision });
+  expect(links.rows).toMatchObject([{ section: 5, target: 'docs/setup(v1).md' }]);
+  expect((await read({ section: 10, revision: guide.revision })).text).toContain(
+    'Restore deployment',
+  );
+});

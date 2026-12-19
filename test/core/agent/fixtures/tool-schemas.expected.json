@@ -54,6 +54,7 @@
                 "symbols",
                 "symbol",
                 "imports",
+                "links",
                 "fences",
                 "code"
               ],
@@ -235,6 +236,11 @@
       "type": "object",
       "properties": {
         "name": { "type": "string" },
+        "view": {
+          "type": "string",
+          "enum": ["guide", "links", "passages"],
+          "description": "With name, browse section previews, list Markdown references or rank passages by query."
+        },
         "outline": { "type": "boolean" },
         "section": { "type": "integer", "minimum": 1 },
         "revision": { "type": "string" },
@@ -341,6 +347,7 @@
             "symbols",
             "symbol",
             "imports",
+            "links",
             "fences",
             "code"
           ],

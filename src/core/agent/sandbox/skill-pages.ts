@@ -1,9 +1,13 @@
+import { referencePage } from '../context/inspection/links';
+import { passagePage } from '../context/inspection/passages';
+import { skillGuide } from './skill-guide';
 import { createHash } from 'node:crypto';
 import { markdownOutline, markdownSection } from '../context/markdown-navigation';
 import { encodedSize, excerpt, matchWindows } from '../context/text-navigation';
 
 export interface SkillRequest {
   name?: string;
+  view?: 'guide' | 'links' | 'passages';
   offset?: number;
   limit?: number;
   query?: string;
@@ -20,10 +24,28 @@ export function skillPage(body: string, request: SkillRequest, window: number) {
   const digest = createHash('sha256').update(body).digest('hex').slice(0, 16);
   if (revision && digest !== revision)
     throw new Error('Skill changed. Read again without a revision or offset.');
-  if (!revision && !offset && !outline && !query && !section && Buffer.byteLength(body) <= budget)
+  if (
+    !request.view &&
+    !revision &&
+    !offset &&
+    !outline &&
+    !query &&
+    !section &&
+    Buffer.byteLength(body) <= budget
+  )
     return { text: body };
   const header = { revision: digest, length: body.length };
   const available = budget - encodedSize(header) - 128;
+  if (request.view) {
+    if (outline || section !== undefined) throw new Error('Use view without outline or section.');
+    const options = { offset: offset ?? 0, limit, budget: available, query };
+    const render = { guide: skillGuide, links: referencePage, passages: passagePage }[request.view];
+    const page = render(body, options);
+    return {
+      text: JSON.stringify({ ...header, view: request.view, ...page }),
+      details: { truncated: 'nextOffset' in page, revision: digest },
+    };
+  }
   const page = outline
     ? markdownOutline(body, offset ?? 0, limit, available, query)
     : section !== undefined

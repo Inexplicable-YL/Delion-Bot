@@ -30,11 +30,8 @@ function scanHeading(line: TextLine, previous?: TextLine) {
     };
 }
 
-export function markdownHeadings(text: string) {
-  const headings: Heading[] = [];
-  const path: Heading[] = [];
+export function* markdownLines(text: string) {
   let fence: string | undefined;
-  let previous: TextLine | undefined;
   let frontmatter = false;
   let comment = false;
   for (const line of sourceLines(text)) {
@@ -55,16 +52,22 @@ export function markdownHeadings(text: string) {
     }
     if (comment || /^ {0,3}<!--/.test(body)) {
       comment = !body.includes('-->');
-      previous = undefined;
       continue;
     }
     const open = /^ {0,3}(\x60{3,}|~{3,})/.exec(body);
     if (open) {
       fence = open[1];
-      previous = undefined;
       continue;
     }
-    const found = scanHeading(line, previous);
+    yield line;
+  }
+}
+export function markdownHeadings(text: string) {
+  const headings: Heading[] = [];
+  const path: Heading[] = [];
+  let previous: TextLine | undefined;
+  for (const line of markdownLines(text)) {
+    const found = scanHeading(line, previous?.end === line.start ? previous : undefined);
     if (!found) {
       previous = line;
       continue;

@@ -1,3 +1,4 @@
+import { referencePage } from './links';
 import { patternPage } from './patterns';
 import { passagePage } from './passages';
 import { notebookPage } from './notebook';
@@ -42,6 +43,7 @@ const views = [
   'symbols',
   'symbol',
   'imports',
+  'links',
   'fences',
   'code',
 ] as const;
@@ -136,6 +138,8 @@ export function inspectText(text: string, request: Inspection, budget: number, p
       return symbolBody(text, sourceLanguage(path), line, offset, budget);
     case 'imports':
       return importsPage(text, sourceLanguage(path), options);
+    case 'links':
+      return referencePage(text, options);
     case 'fences':
       return fencePage(text, options);
     case 'code':

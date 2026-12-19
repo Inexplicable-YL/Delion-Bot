@@ -55,7 +55,7 @@ function skillNotes(items: readonly Operation[], order: Map<Operation, number>) 
     const skill = skillRead(item);
     if (!skill) continue;
     const { name, view, section } = skill;
-    if (view === 'matches' || view === 'outline') continue;
+    if (view !== 'instructions' && view !== 'section') continue;
     skills.set(name, {
       text: JSON.stringify({ skill: name, view, section, ...accessAddress(item) }),
       topic: 'skills',

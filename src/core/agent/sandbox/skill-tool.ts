@@ -119,6 +119,12 @@ export function scopedSkillTool(
       type: 'object',
       properties: {
         name: { type: 'string' },
+        view: {
+          type: 'string',
+          enum: ['guide', 'links', 'passages'],
+          description:
+            'With name, browse section previews, list Markdown references or rank passages by query.',
+        },
         outline: { type: 'boolean' },
         section: { type: 'integer', minimum: 1 },
         revision: { type: 'string' },
@@ -166,7 +172,7 @@ export function scopedSkillTool(
         }
         const skills = listGlobalSkills().filter((skill) => skill.enabled);
         if (!name) {
-          if (request.section !== undefined || request.outline || request.revision)
+          if (request.view || request.section !== undefined || request.outline || request.revision)
             return text('Provide a skill name.', true);
           const disabled = project && !project.remote ? readDisabledSkillPaths() : undefined;
           const local = [...(catalog?.values() ?? [])].map((skill) =>

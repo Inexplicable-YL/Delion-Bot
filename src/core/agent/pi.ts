@@ -115,7 +115,7 @@ export interface OpenSessionInput {
   scopedResources?: {
     selectedSkills: Map<string, SkillOrigin>;
     agentsFiles: { path: string; content: string }[];
-    skillPrompt: (window: number) => string;
+    skillPrompt: (window: number, branch?: readonly SessionEntry[]) => string;
   };
   agentsFilesOverride?: (base: { agentsFiles: { path: string; content: string }[] }) => {
     agentsFiles: { path: string; content: string }[];
@@ -290,10 +290,19 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     shellPath: input.shellPath,
     defaultTools: ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls'],
   });
+  const sessionManager =
+    input.inMemory ??
+    (input.file
+      ? pi.SessionManager.open(input.file, piSessionsDir(), input.cwd)
+      : pi.SessionManager.create(
+          input.cwd,
+          piSessionsDir(),
+          input.parentSession ? { parentSession: input.parentSession } : undefined,
+        ));
   const scopedResources = input.scopedResources;
   const prompt = [
     ...input.appendSystemPrompt,
-    scopedResources?.skillPrompt(model.contextWindow),
+    scopedResources?.skillPrompt(model.contextWindow, sessionManager.getBranch()),
   ].filter((part): part is string => Boolean(part));
   const resourceLoader = new pi.DefaultResourceLoader({
     cwd: input.cwd,
@@ -420,15 +429,6 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     }),
   });
   await resourceLoader.reload();
-  const sessionManager =
-    input.inMemory ??
-    (input.file
-      ? pi.SessionManager.open(input.file, piSessionsDir(), input.cwd)
-      : pi.SessionManager.create(
-          input.cwd,
-          piSessionsDir(),
-          input.parentSession ? { parentSession: input.parentSession } : undefined,
-        ));
   const { session } = await pi.createAgentSession({
     cwd: input.cwd,
     agentDir,

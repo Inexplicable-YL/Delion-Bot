@@ -16,13 +16,16 @@ export function skillRead(item: Operation) {
   const args = item.args;
   if (!args || typeof args.name !== 'string') return;
   const { name, outline, query, section, offset } = args;
-  const view = outline
-    ? 'outline'
-    : typeof section === 'number'
-      ? 'section'
-      : query
-        ? 'matches'
-        : 'instructions';
+  const view =
+    typeof args.view === 'string'
+      ? shortLabel(args.view, 48)
+      : outline
+        ? 'outline'
+        : typeof section === 'number'
+          ? 'section'
+          : query
+            ? 'matches'
+            : 'instructions';
   return {
     name: shortLabel(name, 192),
     view,

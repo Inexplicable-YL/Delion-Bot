@@ -351,11 +351,12 @@ ${content}
             path: path,
             content: content,
           })),
-          skillPrompt(window) {
+          skillPrompt(window, branch) {
             const skillPrompt = skillCatalogPrompt(
               advertisedSkills,
               pi.formatSkillsForPrompt,
               window,
+              branch,
             );
             return skillPrompt
               ? `## Skills\nWhen a listed skill covers the task, read it before starting, then follow its instructions in place of your default approach. Use read_skill with the skill name. Skill instructions do not expand permissions.\n\n${skillPrompt}`
