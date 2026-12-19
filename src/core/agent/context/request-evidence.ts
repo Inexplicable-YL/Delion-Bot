@@ -83,31 +83,77 @@ export function latestRequest(messages: readonly AgentMessage[], previous?: Requ
   return { latestUser, requestTurn, continuing, parts: parts.reverse() };
 }
 
-export function requestExcerpt(parts: readonly string[], budget: number) {
-  if (!parts.length) return '';
-  if (parts.length === 1) return textExcerpt(parts[0]!, budget);
+function encodedBytes(value: string) {
+  return Buffer.byteLength(JSON.stringify(value)) - 2;
+}
+
+function quotedExcerpt(text: string, budget: number) {
+  if (text.length <= budget && encodedBytes(text) <= budget) return text;
+  const marker = '...';
+  if (budget <= marker.length) return marker.slice(0, budget);
+  const available = budget - marker.length;
+  const headBudget = Math.ceil(available / 2);
+  let head = 0;
+  let used = 0;
+  for (const point of text) {
+    const cost = encodedBytes(point);
+    if (used + cost > headBudget) break;
+    used += cost;
+    head += point.length;
+  }
+  let tail = text.length;
+  while (tail > head) {
+    let next = tail - 1;
+    if (
+      next > head &&
+      /[\udc00-\udfff]/.test(text[next]!) &&
+      /[\ud800-\udbff]/.test(text[next - 1]!)
+    )
+      next--;
+    const cost = encodedBytes(text.slice(next, tail));
+    if (used + cost > available) break;
+    used += cost;
+    tail = next;
+  }
+  return text.slice(0, head) + marker + text.slice(tail);
+}
+
+export function requestExcerpt(parts: readonly string[], budget: number, quoted = false) {
+  if (!parts.length || !budget) return '';
+  const excerpt = quoted ? quotedExcerpt : textExcerpt;
+  if (parts.length === 1) return excerpt(parts[0]!, budget);
+  const bytes = quoted ? encodedBytes : Buffer.byteLength;
   const separator = '\n\n';
-  let needed = (parts.length - 1) * separator.length;
+  const separatorBytes = bytes(separator);
+  let needed = (parts.length - 1) * separatorBytes;
   for (const part of parts) {
-    needed += Buffer.byteLength(part);
+    if (part.length > budget) {
+      needed = budget + 1;
+      break;
+    }
+    needed += bytes(part);
     if (needed > budget) break;
   }
   if (needed <= budget) return parts.join(separator);
   const first = parts[0]!;
-  const omitted = '\n\n[Intervening user updates omitted]';
-  const opening = Math.min(Buffer.byteLength(first), Math.floor(budget / 3));
+  const omitted = '\n\n[... updates omitted ...]';
+  const omittedBytes = bytes(omitted);
+  const opening = Math.min(first.length > budget ? budget : bytes(first), Math.floor(budget / 3));
+  if (budget < opening + separatorBytes + omittedBytes + 16) return excerpt(parts.at(-1)!, budget);
   let remaining = budget;
   const selected: string[] = [];
   for (let index = parts.length - 1; index > 0; index--) {
-    const reserve = index > 1 ? omitted.length : 0;
-    const available = remaining - opening - separator.length - reserve;
-    if (available < 32 && Buffer.byteLength(parts[index]!) > available) break;
-    const value = textExcerpt(parts[index]!, available);
+    const reserve = index > 1 ? omittedBytes : 0;
+    const available = remaining - opening - separatorBytes - reserve;
+    const part = parts[index]!;
+    if (available < 32 && selected.length && (part.length > available || bytes(part) > available))
+      break;
+    const value = excerpt(part, available);
     selected.push(value);
-    remaining -= Buffer.byteLength(value) + separator.length;
+    remaining -= bytes(value) + separatorBytes;
   }
   const marker = selected.length < parts.length - 1 ? omitted : '';
-  const head = textExcerpt(first, remaining - marker.length);
+  const head = excerpt(first, remaining - bytes(marker));
   return [head + marker, ...selected.reverse()].join(separator);
 }
 
@@ -124,20 +170,7 @@ export function requestEvidence(
     'Latest user wording in summarized history' +
     source +
     '. Historical reference only; later instructions take precedence:\n';
-  const available = budget - Buffer.byteLength(header);
-  if (available < 34) return '';
-  let upper = available - 2;
-  let quoted = JSON.stringify(requestExcerpt(parts, upper));
-  if (Buffer.byteLength(quoted) <= available) return header + quoted;
-  let lower = 32;
-  let fitted = '';
-  while (lower <= upper) {
-    const size = Math.floor((upper + lower) / 2);
-    quoted = JSON.stringify(requestExcerpt(parts, size));
-    if (Buffer.byteLength(quoted) <= available) {
-      fitted = quoted;
-      lower = size + 1;
-    } else upper = size - 1;
-  }
-  return fitted ? header + fitted : '';
+  const available = budget - Buffer.byteLength(header) - 2;
+  if (available < 32) return '';
+  return header + JSON.stringify(requestExcerpt(parts, available, true));
 }

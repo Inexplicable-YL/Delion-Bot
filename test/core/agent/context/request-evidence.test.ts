@@ -235,3 +235,31 @@ it('includes the turn locator and JSON escapes in the model summary evidence bud
     expect(JSON.parse(evidence.split('\n').at(-1)!)).toMatch(/^start .* end$/s);
   }
 });
+
+it('keeps the newest correction ahead of expensive JSON escapes in an earlier instruction', () => {
+  const turn = 'dd52e9ab-af1c-4499-ba67-9b3967485060';
+  const noise = String.fromCharCode(1, 2, 34, 92).repeat(5000);
+  const corrections = [user(turn, 'fix ' + noise), user(turn, noise), user(turn, 'do not deploy')];
+  for (const window of [1024, 2048, 4096, 8192]) {
+    const evidence = requestEvidence(corrections, window);
+    expect(Buffer.byteLength(evidence)).toBeLessThanOrEqual(Math.max(256, window / 8));
+    expect(evidence).toContain(turn);
+    const body = JSON.parse(evidence.split('\n').at(-1)!);
+    expect(body.startsWith('fix ')).toBe(true);
+    expect(body.endsWith('do not deploy')).toBe(true);
+  }
+});
+
+it('counts quoted separators exactly and never splits a Unicode scalar in the middle of a correction', () => {
+  const symbols = String.fromCodePoint(0x1f310, 0x4e2d, 10, 34, 92, 2);
+  const updates = ['revise', symbols.repeat(70), 'stop ' + symbols.repeat(80) + ' now'];
+  const full = updates.join('\n\n');
+  const exact = Buffer.byteLength(JSON.stringify(full)) - 2;
+  expect(requestExcerpt(updates, exact, true)).toBe(full);
+  for (const budget of [84, 96, 129, 156, 205, 514, 1024]) {
+    const excerpt = requestExcerpt(updates, budget, true);
+    expect(Buffer.byteLength(JSON.stringify(excerpt)) - 2).toBeLessThanOrEqual(budget);
+    expect(excerpt.isWellFormed()).toBe(true);
+    expect(excerpt).toMatch(/^revise.*stop .* now$/s);
+  }
+});
