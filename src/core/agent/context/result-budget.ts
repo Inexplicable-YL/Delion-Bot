@@ -1,3 +1,4 @@
+import { evidencePreview } from './projection/preview';
 import { resultIssues } from './result-issues';
 import { isMissingToolResult } from '../session/repair';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
@@ -72,12 +73,25 @@ export function shortenedResult(message: Result, budget: number) {
       : ' Review child issues with callOffset ' + offset + ' and issuesOnly true.';
   const marker = '\n[Older output shortened. ' + hint + ']\n';
   const detailed = '\n[Older output shortened. ' + hint + child + ']\n';
-  const { first, last } = preview(
-    parts,
-    budget,
-    child && Buffer.byteLength(detailed) <= budget ? detailed : marker,
-    parts.length > 1,
-  );
+  let notice = child && Buffer.byteLength(detailed) <= budget ? detailed : marker;
+  const available = budget - Buffer.byteLength(notice);
+  if (parts.length === 1 && available >= 256) {
+    const evidence = evidencePreview(message, parts[0]!, available);
+    if (evidence?.body && Buffer.byteLength(evidence.body) <= available) {
+      return {
+        ...message,
+        content: message.content.map((block) => {
+          if (block.type !== 'text') return block;
+          return { ...block, text: notice + evidence.body };
+        }),
+      };
+    }
+    if (evidence?.insert) {
+      const candidate = notice + evidence.insert + '\n';
+      if (Buffer.byteLength(candidate) <= budget - 96) notice = candidate;
+    }
+  }
+  const { first, last } = preview(parts, budget, notice, parts.length > 1);
   const content: Result['content'] = [];
   let index = 0;
   for (const block of message.content) {

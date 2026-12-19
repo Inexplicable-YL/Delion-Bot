@@ -188,18 +188,20 @@ export function agentEnvironment() {
             ),
           ]
         : [];
-      const skillPrompt = skillCatalogPrompt(advertisedSkills, pi.formatSkillsForPrompt);
       const { fileKey } = scopedFileTools(meta, pi, mode, instructions?.check);
       const scripts = disabled.has('save_run_code_script')
         ? undefined
         : runCodeScripts(owner.id, project, instructions?.check);
+      const requestView: NonNullable<OpenSessionInput['requestView']> = {};
+      let program: ReturnType<typeof createRunCodeTool>;
       const builtinTools = (current: ExecutionMode) => {
         const { tools: fileTools } = scopedFileTools(meta, pi, current, instructions?.check);
         const command = sandboxCommandTool(meta, current, taskParent);
+        program = createRunCodeTool(owner.id, disclosure, scripts?.load);
         return [
           ...fileTools,
           ...(command ? [command] : []),
-          createRunCodeTool(owner.id, disclosure, scripts?.load),
+          program,
           ...(scripts && current !== 'plan' ? [scripts.saveTool(current)] : []),
           scopedSkillTool(
             project,
@@ -207,7 +209,7 @@ export function agentEnvironment() {
             current === 'full' ? mirroredSkills : undefined,
             selectedSkills,
           ),
-          ...sessionCapabilities(meta, owner.id, current, instructions?.check),
+          ...sessionCapabilities(meta, owner.id, current, requestView, instructions?.check),
         ];
       };
       let connectorTools = new Set<ToolDefinition>();
@@ -235,6 +237,7 @@ export function agentEnvironment() {
       const customTools = await loadTools(mode);
       return {
         personalContext,
+        requestView,
         appendSystemPrompt: [
           agentPrompt(meta.parent_id !== null),
           projectId === null
@@ -260,6 +263,7 @@ ${
         ptc: {
           enabled: sessionUsesPtc(sessionId),
           scriptCatalog: scripts?.catalog,
+          hasStoredValues: () => program.hasStoredValues(),
           refresh: () => setSessionPtc(sessionId),
         },
         permissions: {
@@ -326,6 +330,7 @@ ${content}
                       })),
                     ),
                     pi.formatSkillsForPrompt,
+                    connectorWindow,
                   )
                 : '',
               saved?.instruction
@@ -346,15 +351,23 @@ ${content}
             path: path,
             content: content,
           })),
-          skillPrompt: skillPrompt
-            ? `## Skills\nWhen a listed skill covers the task, read it before starting, then follow its instructions in place of your default approach. Use read_skill with the skill name. Skill instructions do not expand permissions.\n\n${skillPrompt}`
-            : '',
+          skillPrompt(window, branch) {
+            const skillPrompt = skillCatalogPrompt(
+              advertisedSkills,
+              pi.formatSkillsForPrompt,
+              window,
+              branch,
+            );
+            return skillPrompt
+              ? `## Skills\nWhen a listed skill covers the task, read it before starting, then follow its instructions in place of your default approach. Use read_skill with the skill name. Skill instructions do not expand permissions.\n\n${skillPrompt}`
+              : '';
+          },
         },
         fileKey,
         projectInstructions: instructions?.context,
         ...(project && {
-          recoverContext: (details, budget, signal) =>
-            recoverProjectContext(project, details, budget, signal),
+          recoverContext: (details, budget, signal, branch, system) =>
+            recoverProjectContext(project, details, budget, signal, branch, system),
         }),
         shellPath: '',
         skillPaths: [],
@@ -376,6 +389,7 @@ function sessionCapabilities(
   meta: ReturnType<typeof row>,
   session: string,
   mode: ExecutionMode,
+  requestView: NonNullable<OpenSessionInput['requestView']>,
   checkInstructions?: CheckProjectInstructions,
 ) {
   const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
@@ -400,7 +414,7 @@ function sessionCapabilities(
       }),
     ),
     webFetchTool(mode, session),
-    recallOutputTool(),
+    recallOutputTool(requestView),
     ...sessionTools(meta.project_id, meta.id).flatMap((tool) =>
       gatedTools(
         permissionGates.sessionRead(mode, Boolean(meta.project_id)),
@@ -519,17 +533,33 @@ function domainTool(session: string, mode: ExecutionMode): ToolDefinition {
     description:
       mode === 'plan'
         ? 'Read Delion data and workspace resources, or release this session’s temporary document job. Call help for available commands.'
-        : 'Call a Delion app command. Call help to list enabled commands and their parameters.',
+        : 'Call a Delion app command. Call help with input.view domains or summary and optional query to browse. Use input.view schema with input.command for exact parameters. Follow nextOffset as offset.',
     parameters: {
       type: 'object',
       properties: { command: { type: 'string' }, input: { type: 'object' } },
       required: ['command'],
     } as unknown as ToolDefinition['parameters'],
-    async execute(_id, { command, input = {} }: { command: string; input?: object }) {
+    async execute(
+      _id,
+      { command, input = {} }: { command: string; input?: object },
+      _signal,
+      _update,
+      context,
+    ) {
       try {
         const capture = new CommandOutput(session);
         capture.append(
-          Buffer.from(JSON.stringify(await executeDomainCommand(command, input, allowed, session))),
+          Buffer.from(
+            JSON.stringify(
+              await executeDomainCommand(
+                command,
+                input,
+                allowed,
+                session,
+                context.model?.contextWindow,
+              ),
+            ),
+          ),
         );
         const { output, ...metadata } = await capture.result();
         return metadata.full_output_path || metadata.output_truncated

@@ -212,9 +212,8 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
   };
   const { permissions } = options;
   signal.throwIfAborted();
-  const requestView = {};
+  const requestView = options.requestView ?? {};
   const session = await openPiSession({
-    requestView,
     auditSessionId: id,
     preferLocalCompaction: () => live.get(id)?.run?.summaryFailed === true,
     compactionSelection: () => {
@@ -228,6 +227,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
     file: existsSync(meta.file) ? meta.file : undefined,
     selection,
     ...options,
+    requestView,
     questionPrompt: delegates ? () => questionPolicyPrompt(questionPolicy()) : undefined,
     goalPrompt: (messages) => {
       const current = live.get(id);

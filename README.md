@@ -89,6 +89,8 @@ In this example, only the local development section changed. For a second opinio
 
 ### Conversations and context
 
+**Pick up a long task.** Ask the agent to compare two test runs or find the instruction you gave earlier. It can look up saved output and read relevant passages after compaction. It also reuses matching file ranges and repeated output to keep more room for new work.
+
 **Ask a side question.** Try `/btw Why use --frozen-lockfile here?` A side chat (旁问) carries over the current context. Close it to discard the detour, or choose 保留为新会话 to keep it as a separate conversation.
 
 **Explore a different approach.** `/fork` creates a conversation from the latest reply. Try a minimal fix in one conversation and outline a complete onboarding guide in the other. Both chats still operate on the same project files. Use separate working directories if the edits need to stay independent.

@@ -1,7 +1,9 @@
+import { reduceRepeatedOutput } from './repeated-output';
+import { fitSchemaWindow } from './schema-window';
 import { projectPreviousModel, type ModelIdentity } from './model-switch';
 import { resultIssues } from './result-issues';
 import { hasInputHistory } from './recorded-inputs';
-import { resultRef } from './result-history';
+import { resultRef } from './result-ref';
 import { projectCheckpoints } from './checkpoint-window';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { modelInputMessages } from '../session/message-input';
@@ -90,28 +92,40 @@ function shortenCompletedCalls(messages: AgentMessage[], window: number) {
   return { messages: projected ?? messages, rewrite };
 }
 
+export type ProjectionTrace = (stage: string, messages: readonly AgentMessage[]) => void;
+
 export function prepareRequestHistory(
   history: readonly AgentMessage[],
   window: number,
   target?: {
+    trace?: ProjectionTrace;
     model: ModelIdentity;
     inputLimit: number;
     estimate: (message: AgentMessage) => number;
   },
 ) {
   const original = replayToolHistory(modelInputMessages(history));
-  const calls = shortenCompletedCalls(
-    projectCheckpoints(original, target?.inputLimit ?? window),
-    window,
-  );
+  const trace = target?.trace;
+  trace?.('model input', original);
+  const checkpoints = projectCheckpoints(original, target?.inputLimit ?? window);
+  trace?.('checkpoints', checkpoints);
+  const calls = shortenCompletedCalls(checkpoints, window);
+  trace?.('completed arguments', calls.messages);
+  const repeated = reduceRepeatedOutput(calls.messages);
+  trace?.('repeated outputs', repeated);
+  const schemas = fitSchemaWindow(repeated, target?.inputLimit ?? window);
+  trace?.('tool schemas', schemas.messages);
   const switched = target
-    ? projectPreviousModel(calls.messages, target.model, target.inputLimit, target.estimate)
-    : calls.messages;
+    ? projectPreviousModel(schemas.messages, target.model, target.inputLimit, target.estimate)
+    : schemas.messages;
+  trace?.('model switch', switched);
   const outputs = budgetResults(switched, window);
-  if (calls.rewrite < 0) return outputs;
+  trace?.('output budgets', outputs.messages);
+  const rewrite = Math.max(calls.rewrite, schemas.rewrite);
+  if (rewrite < 0) return outputs;
   const rewrittenAt =
-    outputs.rewrittenAt && outputs.messages.lastIndexOf(outputs.rewrittenAt) > calls.rewrite
+    outputs.rewrittenAt && outputs.messages.lastIndexOf(outputs.rewrittenAt) > rewrite
       ? outputs.rewrittenAt
-      : outputs.messages[calls.rewrite];
+      : outputs.messages[rewrite];
   return { messages: outputs.messages, rewrittenAt };
 }

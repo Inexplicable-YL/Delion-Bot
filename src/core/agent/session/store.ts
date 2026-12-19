@@ -14,7 +14,7 @@ import type { StoredLlmProvider } from '../model/llm-config';
 import { readDisabledTools } from '../../capabilities/tools';
 import { hostPorts } from '../../ports';
 import { llmProviders, usableLlmProviders } from '../model/providers';
-import type { SessionModel } from '../pi';
+import { loadPi, type SessionModel } from '../model/model-runtime';
 import { forgetSessionInputs } from './inputs';
 import { forgetSessionTurns } from './turns';
 
@@ -542,7 +542,6 @@ export function piLoaded(): boolean {
 }
 export async function preloadPi() {
   if (piSync) return;
-  const { loadPi } = await import('../pi');
   const [pi, { getCurrentSystemMessage }] = await Promise.all([
     loadPi(),
     import('@earendil-works/pi-ai'),

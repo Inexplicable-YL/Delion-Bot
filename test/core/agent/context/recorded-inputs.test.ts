@@ -218,3 +218,62 @@ it('recovers recorded child changes by absolute index without inventing omitted 
   expect(response.inputTool).toBe('write');
   expect(response.text).toBe(JSON.stringify(args).slice(40, response.nextOffset));
 });
+
+it('pages branch activity over program children without exposing commands and records checks before later edits', async () => {
+  const program: Extract<AgentMessage, { role: 'toolResult' }> = {
+    ...outcome('run_code', 'program'),
+    nestedCalls: {
+      complete: true,
+      calls: [
+        {
+          id: 'a',
+          name: 'command',
+          arguments: { command: 'pnpm test --token sensitive' },
+          status: 'ok' as const,
+        },
+        {
+          id: 'b',
+          name: 'write',
+          arguments: { path: 'app.ts', content: 'sensitive' },
+          status: 'ok' as const,
+        },
+      ],
+    },
+    details: { executionFacts: { a: { command: { exitCode: 0 } } } },
+  };
+  const branch = [
+    entry('a', {
+      ...assistant,
+      content: [
+        { type: 'toolCall', name: 'run_code', id: 'program', arguments: { code: 'sensitive' } },
+      ],
+    }),
+    entry('b', program),
+    compact,
+  ];
+  const tool = recallOutputTool();
+  const read = async (request: object) => {
+    const page = await tool.execute('id', request, undefined, undefined, {
+      sessionManager: { getBranch: () => branch },
+    } as never);
+    const block = page.content[0];
+    if (block?.type !== 'text') throw Error();
+    expect(block.text).not.toContain('sensitive');
+    return JSON.parse(block.text);
+  };
+  const page = await read({ history: 'activity', limit: 1 });
+  expect(page.items).toMatchObject([{ tool: 'write', callOffset: 1, input: true }]);
+  expect((await read({ history: 'activity', before: page.before })).items).toMatchObject([
+    { tool: 'command' },
+    { tool: 'run_code' },
+  ]);
+  expect((await read({ history: 'checks' })).items).toMatchObject([
+    { kind: 'test', execution: 'exit_zero', fileChangesSince: 1, callOffset: 0 },
+  ]);
+  expect((await read({ history: 'paths', query: 'app.ts' })).items).toMatchObject([
+    { changes: 1, lastChange: { tool: 'write', ref: resultRef(program) } },
+  ]);
+  expect((await read({ history: 'usage' })).items).toMatchObject([
+    { requests: 1, prompt: 10, output: 10, results: 1 },
+  ]);
+});

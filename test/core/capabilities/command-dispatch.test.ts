@@ -51,3 +51,39 @@ it('本地化错误把英文交给模型，用户文案保持中文', async () =
   await expect(executeDomainCommand('fail', {})).rejects.toThrow('English reason.');
   await expect(executeDomainCommand('fail', {})).rejects.not.toThrow('中文原因');
 });
+
+it('filters paged help before ranking and supports exact nested parameter selection', async () => {
+  const read = vi.fn();
+  registerCommandDomain({
+    name: 'documents',
+    description: 'Text',
+    commands: {
+      document_read: {
+        description: 'View',
+        effect: 'read',
+        schema: z.object({ title: z.string().min(2) }),
+        execute: read,
+      },
+      document_write: {
+        description: 'Save',
+        effect: 'write',
+        schema: z.object({ title: z.string() }),
+        execute: vi.fn(),
+      },
+    },
+  });
+  const page = await executeDomainCommand(
+    'help',
+    { domain: 'documents', query: 'title' },
+    (command) => command.effect === 'read',
+  );
+  expect(page).toMatchObject({ items: [{ name: 'document_read', required: ['title'] }], total: 1 });
+  expect(
+    await executeDomainCommand('help', {
+      command: 'document_read',
+      view: 'schema',
+      pointer: '/properties/title',
+    }),
+  ).toMatchObject({ definition: { type: 'string', minLength: 2 } });
+  expect(read).not.toHaveBeenCalled();
+});

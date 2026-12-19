@@ -263,3 +263,31 @@ it('recomputes disclosure for smaller windows and drops loaded schemas when defi
   expect(disclosure.loaded.has(pool[0]!.name)).toBe(false);
   expect(discloseConnectorTools(disclosure, refreshed, true, 128000)).toBe(refreshed);
 });
+
+it('browses servers and nested fields without unlocking a connector', async () => {
+  const disclosure = createToolDisclosure();
+  const item = connector('reports', 'read', 'Inspect reports');
+  item.parameters = {
+    type: 'object',
+    required: ['a/b'],
+    properties: { 'a/b': { type: 'object', properties: { format: { enum: ['csv', 'html'] } } } },
+  } as ToolDefinition['parameters'];
+  const search = discloseConnectorTools(disclosure, [...connectors, item], true).at(-2)!;
+  const browse = async (view: string, options: object = {}) =>
+    (await run(search, { view, server: 'reports', ...options })).structuredContent;
+  expect(await browse('servers')).toMatchObject({
+    items: [{ server: 'reports', tools: 1, loaded: 0 }],
+  });
+  expect(await browse('summary')).toMatchObject({
+    items: [{ name: item.name, required: ['a/b'] }],
+  });
+  expect(await browse('fields', { query: item.name })).toMatchObject({
+    items: [{ pointer: '/properties/a~1b', required: true }],
+  });
+  expect(await browse('fields', { query: item.name, pointer: '/properties/a~1b' })).toMatchObject({
+    items: [{ name: 'format', options: ['csv', 'html'] }],
+  });
+  expect(disclosure.loaded.size).toBe(0);
+  await run(search, { query: item.name });
+  expect(await browse('loaded')).toMatchObject({ items: [{ name: item.name, loaded: true }] });
+});

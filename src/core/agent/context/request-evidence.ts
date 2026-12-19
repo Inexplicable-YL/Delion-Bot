@@ -2,6 +2,7 @@ import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { chatInputLabel } from '../../protocol/chat-input';
 import { splitMeta } from '../session/message-input';
+import { priorityExcerpt } from './highlights/excerpt';
 import { textExcerpt } from './result-budget';
 
 type RequestHistory = {
@@ -120,9 +121,11 @@ function quotedExcerpt(text: string, budget: number) {
 
 export function requestExcerpt(parts: readonly string[], budget: number, quoted = false) {
   if (!parts.length || !budget) return '';
-  const excerpt = quoted ? quotedExcerpt : textExcerpt;
-  if (parts.length === 1) return excerpt(parts[0]!, budget);
   const bytes = quoted ? encodedBytes : Buffer.byteLength;
+  const excerpt = (text: string, limit: number) =>
+    priorityExcerpt(text, 'user', limit, bytes) ??
+    (quoted ? quotedExcerpt : textExcerpt)(text, limit);
+  if (parts.length === 1) return excerpt(parts[0]!, budget);
   const separator = '\n\n';
   const separatorBytes = bytes(separator);
   let needed = (parts.length - 1) * separatorBytes;

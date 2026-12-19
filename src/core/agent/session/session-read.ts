@@ -1,3 +1,5 @@
+import { inspectionResult, type Inspection } from '../context/inspection/views';
+import { navigateTurns, type TurnNavigation } from '../context/retrieval/turns';
 import { fitTextPage } from '../context/result-text';
 import { encodedBytes, fitSessionList, fitTurnPage, pageEnd, textBoundary } from './history-page';
 import { findTurnMatch, searchTurns } from './turn-search';
@@ -258,6 +260,33 @@ Pass turns (default 10) and optionally before to page backward, or pass only tur
         type: 'object',
         properties: {
           sessionId: { type: 'string' },
+          mode: {
+            type: 'string',
+            enum: ['index', 'ranked', 'nearby', 'highlights', 'references'],
+            description:
+              'index lists short excerpts. ranked searches terms with query and returns passage offsets. nearby centers excerpts around turnId. references groups user files and mentions by name. highlights locates possible constraints, corrections, decisions and pending work. Omit mode to read original text.',
+          },
+          view: {
+            type: 'string',
+            enum: [
+              'outline',
+              'section',
+              'passages',
+              'links',
+              'fences',
+              'code',
+              'ranges',
+              'around',
+              'tail',
+            ],
+            description:
+              'With turnId and section, inspect original text. Select section or code by line. passages uses query. ranges uses query like 1-6,20.',
+          },
+          line: { type: 'integer', minimum: 1 },
+          status: {
+            type: 'string',
+            enum: ['completed', 'stopped', 'interrupted', 'running', 'waiting_input'],
+          },
           query: {
             type: 'string',
             minLength: 1,
@@ -285,15 +314,10 @@ Pass turns (default 10) and optionally before to page backward, or pass only tur
       }),
       execute: async (
         _id,
-        params: {
-          sessionId: string;
-          query?: string;
-          turns?: number;
-          before?: string;
-          turnId?: string;
-          section?: 'user' | 'reply';
-          offset?: number;
-        },
+        params: TurnNavigation &
+          Pick<Inspection, 'view' | 'line'> & {
+            sessionId: string;
+          },
         _signal,
         _onUpdate,
         context,
@@ -303,13 +327,17 @@ Pass turns (default 10) and optionally before to page backward, or pass only tur
           (!params.query.trim() || /[\uD800-\uDFFF]/u.test(params.query))
         )
           throw new Error('Use a nonblank literal search query.');
-        if (params.section && !params.turnId && !params.query)
+        if (params.view && (params.mode || !params.turnId || !params.section))
+          throw new Error('Use view with turnId and section, without mode.');
+        if (!params.view && params.line !== undefined) throw new Error('Use line with a view.');
+        if (!params.mode && params.status) throw new Error('Use status with index or ranked mode.');
+        if (!params.mode && params.section && !params.turnId && !params.query)
           throw new Error('section requires turnId or query.');
         if (params.turnId && params.query && !params.section)
           throw new Error('To search one turn, choose section user or reply.');
         if (params.offset !== undefined && (!params.section || !params.turnId))
           throw new Error('offset requires section and turnId.');
-        if (params.turnId && (params.turns !== undefined || params.before))
+        if (!params.mode && params.turnId && (params.turns !== undefined || params.before))
           throw new Error('turnId cannot be combined with turns or before.');
         const sessionId =
           params.sessionId === 'current' && currentId ? currentId : params.sessionId;
@@ -317,6 +345,10 @@ Pass turns (default 10) and optionally before to page backward, or pass only tur
         const { branch, runningTurn, turnRecords } = sessionBranch(sessionId);
         const byteLimit = Math.max(2048, context.model?.contextWindow ?? 65536);
         const turns = sessionTurns(branch, runningTurn, turnRecords);
+        if (params.mode) {
+          const page = navigateTurns(turns, params, byteLimit - encodedBytes({ sessionId }));
+          return json({ sessionId, ...page }, 'before' in page && Boolean(page.before));
+        }
         if (params.query && !params.turnId) {
           const page = searchTurns(
             turns,
@@ -330,6 +362,21 @@ Pass turns (default 10) and optionally before to page backward, or pass only tur
           if (!turn)
             throw new Error('The requested turn is not in the current branch of this session.');
           const source = turn[params.section];
+          if (params.view) {
+            if (source === null) throw new Error('There is no final reply to inspect.');
+            return inspectionResult(
+              source,
+              params,
+              {
+                sessionId,
+                turnId: turn.turnId,
+                status: turn.status,
+                section: params.section,
+                length: source.length,
+              },
+              byteLimit,
+            );
+          }
           const offset = params.offset ?? 0;
           const length = source?.length ?? 0;
           if (offset > length || (source && textBoundary(source, offset) !== offset))

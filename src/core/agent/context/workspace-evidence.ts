@@ -1,9 +1,13 @@
+import { fitStatus } from './recovery/status';
 import { fitTextPage } from './result-text';
 
 export type WorkspacePreview = {
   path: string;
   text: string;
   truncated: boolean;
+  line?: number;
+  byteOffset?: number;
+  source?: 'edit' | 'read';
 };
 
 const header =
@@ -31,20 +35,16 @@ export function renderWorkspaceEvidence(
   status: string | undefined,
   previews: readonly WorkspacePreview[],
   budget: number,
+  paths: readonly string[] = [],
 ) {
   const lines = [header];
   let remaining = budget - Buffer.byteLength(header);
   if (status) {
     const allowance = previews.length ? Math.floor(remaining / 4) : remaining;
     const label = 'Git status (short):\n';
-    const marker = '\n[Status shortened]';
-    const room = Math.min(4096, allowance - label.length - marker.length - 2);
-    if (room >= 16) {
-      const sample = fitTextPage(status.slice(0, room + 1), room, room);
-      const cut = sample.length < status.length;
-      const completeLines =
-        cut && sample.includes('\n') ? sample.slice(0, sample.lastIndexOf('\n')) : sample;
-      const entry = label + completeLines + (cut ? marker : '');
+    const room = Math.min(4096, allowance - label.length - 2);
+    if (room >= 36) {
+      const entry = label + fitStatus(status, paths, room);
       lines.push(entry);
       remaining -= Buffer.byteLength(entry) + 2;
     }
@@ -62,7 +62,7 @@ export function renderWorkspaceEvidence(
     const room = 32 + Math.floor(remaining / (selected.length - index));
     const text = fitTextPage(file.text, file.text.length, room + 2);
     item.line = JSON.stringify({
-      path: file.path,
+      ...file,
       text,
       truncated: file.truncated || text.length < file.text.length,
     });

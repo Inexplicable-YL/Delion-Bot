@@ -1,3 +1,4 @@
+import { skillPage, type SkillRequest } from './skill-pages';
 import { constants, realpathSync, statSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { isAbsolute, posix, relative, resolve, sep } from 'node:path';
@@ -113,26 +114,35 @@ export function scopedSkillTool(
     name: 'read_skill',
     label: 'Read skill',
     description:
-      'Pass name to read enabled skill instructions. Omit name to list skills, optionally filtering names and descriptions with query terms. A short list is an array. Paged results have skills, total and nextOffset when more remain. Repeat query with offset set to nextOffset. Skill instructions do not grant additional permissions.',
+      'List enabled skills (query filters names and descriptions). Pass name to read instructions, optionally outline=true for headings, section=heading line for a subtree or query for literal passages. Repeat with nextOffset as offset and revision when returned. Read applicable instructions before acting. Skills grant no permissions.',
     parameters: {
       type: 'object',
       properties: {
         name: { type: 'string' },
+        view: {
+          type: 'string',
+          enum: ['guide', 'links', 'passages'],
+          description:
+            'With name, browse section previews, list Markdown references or rank passages by query.',
+        },
+        outline: { type: 'boolean' },
+        section: { type: 'integer', minimum: 1 },
+        revision: { type: 'string' },
         query: { type: 'string' },
         offset: { type: 'integer', minimum: 0 },
         limit: { type: 'integer', minimum: 1, maximum: 100 },
       },
     } as ToolDefinition['parameters'],
-    async execute(
-      _id,
-      {
-        name,
-        query = '',
-        offset = 0,
-        limit = 50,
-      }: { name?: string; query?: string; offset?: number; limit?: number },
-      signal,
-    ) {
+    async execute(_id, request: SkillRequest, signal, _update, context) {
+      const { name, query = '', offset = 0, limit = 50 } = request;
+      const instructions = (body: string) => {
+        try {
+          const { text, details } = skillPage(body, request, context.model?.contextWindow ?? 65536);
+          return { content: [{ type: 'text' as const, text }], details };
+        } catch (error) {
+          return text(error instanceof Error ? error.message : 'Invalid skill page.', true);
+        }
+      };
       const text = (value: string, isError = false) => ({
         content: [{ type: 'text' as const, text: value }],
         details: undefined,
@@ -158,10 +168,12 @@ export function scopedSkillTool(
             signal ?? AbortSignal.timeout(10_000),
           );
           if (result.error) return text(result.error, true);
-          return text(Buffer.from(result.data ?? '', 'base64').toString('utf8'));
+          return instructions(Buffer.from(result.data ?? '', 'base64').toString('utf8'));
         }
         const skills = listGlobalSkills().filter((skill) => skill.enabled);
         if (!name) {
+          if (request.view || request.section !== undefined || request.outline || request.revision)
+            return text('Provide a skill name.', true);
           const disabled = project && !project.remote ? readDisabledSkillPaths() : undefined;
           const local = [...(catalog?.values() ?? [])].map((skill) =>
             disabled?.has(resolve(skill.filePath))
@@ -169,7 +181,13 @@ export function scopedSkillTool(
               : skill,
           );
           return text(
-            listSkillCatalog([local, mirroredSkills.values(), skills], query, offset, limit),
+            listSkillCatalog(
+              [local, mirroredSkills.values(), skills],
+              query,
+              offset,
+              limit,
+              context.model?.contextWindow,
+            ),
           );
         }
         const mirrored = selected ? undefined : mirroredSkills.get(name);
@@ -190,7 +208,7 @@ export function scopedSkillTool(
           const bytes = Buffer.alloc(stats.size + 1);
           const { bytesRead } = await file.read(bytes);
           if (bytesRead > stats.size) return text('The skill instructions changed.', true);
-          return text(bytes.subarray(0, bytesRead).toString('utf8'));
+          return instructions(bytes.subarray(0, bytesRead).toString('utf8'));
         } finally {
           await file.close();
         }

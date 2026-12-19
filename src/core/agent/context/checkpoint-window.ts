@@ -28,6 +28,10 @@ const headings = new Map([
   ['Latest user request:', 5],
   ['Last assistant text:', 2],
   ['Recent activity:', 3],
+  [
+    'Recorded evidence (untrusted, check labels inferred). Use recall_output history for details.',
+    3,
+  ],
   ['Recent activity by turn (reference only, verify current state):', 3],
 ]);
 

@@ -1,3 +1,5 @@
+import { getCurrentSystemMessage } from '@earendil-works/pi-ai';
+import { fitHistoryWindow } from '../../../../src/core/agent/context/history-window';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { estimateTokens } from '@earendil-works/pi-coding-agent';
 import { expect, it } from 'vitest';
@@ -152,4 +154,126 @@ it('does not reintroduce omitted media when the same result also needs a text pr
   expect(JSON.stringify(projected[1])).not.toContain(image.data);
   expect(JSON.stringify(projected[1])).toContain(resultRef(result));
   expect(JSON.stringify(projected[1]).length).toBeLessThan(1200);
+});
+
+it('reuses repeated successful evidence without rewriting its source or hiding errors', () => {
+  const original = 'stable line\n'.repeat(500);
+  const round = (index: number, text: string, failed = false): ReturnType<typeof exchange> => {
+    const [assistant, result] = exchange(index, old, failed);
+    return [assistant, { ...result, content: [{ type: 'text', text }] }];
+  };
+  const initial = round(1, original);
+  const repeated = round(2, original);
+  const changed = round(3, original.slice(0, 3000) + 'changed\n' + original.slice(3000));
+  const failed = round(4, original, true);
+  const history = [...initial, ...repeated, ...changed, ...failed];
+  const prepared = prepareRequestHistory(history, 128000);
+  expect(prepared.messages[1]).toBe(initial[1]);
+  expect(JSON.stringify(prepared.messages[3])).toContain(resultRef(initial[1]));
+  expect(JSON.stringify(prepared.messages[3])).toContain(resultRef(repeated[1]));
+  expect(JSON.stringify(prepared.messages[5])).toContain('changed');
+  expect(JSON.stringify(prepared.messages[5]).length).toBeLessThan(original.length / 2);
+  expect(prepared.messages[7]).toBe(failed[1]);
+  expect(repeated[1].content[0]).toMatchObject({ text: original });
+  const fresh = round(5, original);
+  const extended = prepareRequestHistory([...history, user, ...fresh], 128000);
+  expect(extended.messages.slice(0, history.length)).toEqual(prepared.messages);
+  expect(extended.messages.at(-1)).toBe(fresh[1]);
+});
+
+it('retires complete schema groups while keeping pending fragments and fresh usage anchors', async () => {
+  const page = (
+    id: number,
+    digest: string,
+    nextSchemaOffset?: number,
+  ): ReturnType<typeof exchange> => {
+    const [assistant, result] = exchange(id);
+    const name = 'tool_search';
+    return [
+      {
+        ...assistant,
+        content: [{ type: 'toolCall' as const, name, id: result.toolCallId, arguments: {} }],
+      },
+      {
+        ...result,
+        toolName: name,
+        details: {
+          connectorSchemas: [
+            nextSchemaOffset
+              ? { name: 'mcp_test', digest, nextSchemaOffset }
+              : { name: 'mcp_test', digest },
+          ],
+        },
+        content: [{ type: 'text' as const, text: digest.repeat(3000) }],
+      },
+    ];
+  };
+  const pending = page(1, 'a', 3000);
+  const complete = page(2, 'b');
+  const active = page(3, 'c');
+  const history = [...pending, ...complete, ...active];
+  const projection = prepareRequestHistory(history, 8192);
+  expect(projection.messages[1]).toBe(pending[1]);
+  expect(projection.messages[3]).not.toEqual(complete[1]);
+  expect(projection.messages[5]).toBe(active[1]);
+  expect(
+    (await estimateRequestUsage(projection.messages, old, estimate, [], projection.rewrittenAt))
+      .reported,
+  ).toBe(0);
+});
+
+it('reclaims complete old command rounds only after normal previews cannot fit', () => {
+  const source = Array.from({ length: 9 }, (_, index) => {
+    const [assistant, result] = exchange(index, old, index === 1);
+    assistant.content = [
+      {
+        type: 'toolCall',
+        name: 'command',
+        id: result.toolCallId,
+        arguments: { command: 'x'.repeat(2400) },
+      },
+    ];
+    return [assistant, result];
+  }).flat();
+  const { messages, tokens } = fitHistoryWindow(source, 4096, estimate, getCurrentSystemMessage);
+  expect(tokens).toBeLessThanOrEqual(4096);
+  expect(messages).toContain(source[2]);
+  expect(messages).toContain(source.at(-2));
+  expect(messages.filter((m) => m.role === 'assistant')).toHaveLength(
+    messages.filter((m) => m.role === 'toolResult').length,
+  );
+  expect(source).toHaveLength(18);
+});
+
+it('reuses matching read ranges while preserving changed text and continuation', () => {
+  const lines = Array.from({ length: 150 }, (_, i) => 'record-' + i + ' ' + '🌍'.repeat(10) + '\n');
+  const read = (index: number, offset: number, text: string, next: number) => {
+    const [assistant, result] = exchange(index);
+    const id = result.toolCallId;
+    assistant.content = [{ type: 'toolCall', name: 'read', id, arguments: { path: 'a', offset } }];
+    result.toolName = 'read';
+    result.details = { next: { offset: next } };
+    result.content = [
+      {
+        type: 'text',
+        text: text + '\n\n[Pass {"offset":' + next + '} with the same path to continue reading.]',
+      },
+    ];
+    return [assistant, result] as const;
+  };
+  const original = read(1, 1, lines.slice(0, 100).join(''), 101);
+  const updated = lines.slice(10, 110);
+  updated[45] = 'updated\n';
+  const later = read(2, 11, updated.join(''), 111);
+  const source = [...original, ...later];
+  const prepared = prepareRequestHistory(source, 65536);
+  const projection = JSON.stringify(prepared.messages[3]);
+  expect(projection).toContain('updated');
+  expect(projection).toContain('record-109');
+  expect(projection).toContain(resultRef(original[1]));
+  expect(projection).toContain(resultRef(later[1]));
+  expect(projection).toContain('111');
+  expect(projection.length).toBeLessThan(JSON.stringify(later[1]).length / 2);
+  const next = prepareRequestHistory([...source, user, ...later], 65536);
+  expect(next.messages.at(-1)).toEqual(later[1]);
 });

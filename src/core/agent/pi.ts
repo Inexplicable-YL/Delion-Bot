@@ -1,4 +1,4 @@
-import { fitHistoryWindow } from './context/history-window';
+import { contextFootprint, footprintNotice } from './context/footprint';
 import { workspaceBudget } from './context/workspace-evidence';
 import { listenForSteering } from './stream/stream-steering';
 import { toolAudit } from './tools/tool-audit';
@@ -10,6 +10,7 @@ import type {
   AgentSession,
   ExtensionAPI,
   FileEntry,
+  SessionEntry,
   SessionManager,
   ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
@@ -35,18 +36,15 @@ import {
   extractedPreferences,
 } from './prompt/memory';
 import { planCompaction } from './context/compaction-plan';
-import { estimateRequestUsage, messageTokens } from './context/context-usage';
-import { compactionWindow } from './context/compaction';
+import { inspectProjection } from './context/report/projection';
+import { requestProjection } from './context/context-usage';
 import { runtimeContextUpdate, type RuntimeContextSections } from './context/runtime-context';
 import {
   permissionSnapshot,
   projectSnapshot,
-  visibleHistory,
-  withCollaborationPrompt,
   type RequestView,
   scriptCatalogUpdate,
 } from './context/request-prefix';
-import { prepareRequestHistory } from './context/request-history';
 import { splitMeta } from './session/message-input';
 import {
   loadPi,
@@ -95,6 +93,7 @@ export interface OpenSessionInput {
   customTools: ToolDefinition[];
   ptc?: {
     enabled: boolean;
+    hasStoredValues?: () => boolean;
     scriptCatalog?: (signal: AbortSignal) => Promise<string[]>;
     refresh: () => boolean;
   };
@@ -116,7 +115,7 @@ export interface OpenSessionInput {
   scopedResources?: {
     selectedSkills: Map<string, SkillOrigin>;
     agentsFiles: { path: string; content: string }[];
-    skillPrompt: string;
+    skillPrompt: (window: number, branch?: readonly SessionEntry[]) => string;
   };
   agentsFilesOverride?: (base: { agentsFiles: { path: string; content: string }[] }) => {
     agentsFiles: { path: string; content: string }[];
@@ -138,7 +137,9 @@ export interface OpenSessionInput {
   recoverContext?: (
     details: unknown,
     budget: number,
-    signal?: AbortSignal,
+    signal: AbortSignal | undefined,
+    branch: readonly SessionEntry[],
+    system?: Extract<AgentMessage, { role: 'system' }>,
   ) => Promise<Record<string, string | null>>;
 }
 
@@ -184,6 +185,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     (ptc ? name !== MCP_INVOKE_TOOL : name !== 'run_code' && name !== 'save_run_code_script');
   let nextPtc = ptc;
   const view: RequestView = input.requestView ?? {};
+  view.canReadSession =
+    visible('session_read') && input.customTools.some((tool) => tool.name === 'session_read');
   const executionTools = new Set<string>();
   const pendingCalls = new Map<
     string,
@@ -289,10 +292,20 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     shellPath: input.shellPath,
     defaultTools: ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls'],
   });
+  const sessionManager =
+    input.inMemory ??
+    (input.file
+      ? pi.SessionManager.open(input.file, piSessionsDir(), input.cwd)
+      : pi.SessionManager.create(
+          input.cwd,
+          piSessionsDir(),
+          input.parentSession ? { parentSession: input.parentSession } : undefined,
+        ));
   const scopedResources = input.scopedResources;
-  const prompt = [...input.appendSystemPrompt, scopedResources?.skillPrompt].filter(
-    (part): part is string => Boolean(part),
-  );
+  const prompt = [
+    ...input.appendSystemPrompt,
+    scopedResources?.skillPrompt(model.contextWindow, sessionManager.getBranch()),
+  ].filter((part): part is string => Boolean(part));
   const resourceLoader = new pi.DefaultResourceLoader({
     cwd: input.cwd,
     agentDir,
@@ -393,7 +406,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         api.on('tool_result', async ({ toolName, toolCallId, input: args, isError }) => {
           pendingCalls.delete(toolCallId);
           if (toolName === 'save_run_code_script' && !isError) refreshScripts = true;
-          if (toolName === 'read' && !isError && typeof args.path === 'string') {
+          if (toolName === 'read' && !args.inspect && !isError && typeof args.path === 'string') {
             const key = fileKey(args.path);
             if (key !== null) readFiles.add(key);
           }
@@ -418,15 +431,6 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     }),
   });
   await resourceLoader.reload();
-  const sessionManager =
-    input.inMemory ??
-    (input.file
-      ? pi.SessionManager.open(input.file, piSessionsDir(), input.cwd)
-      : pi.SessionManager.create(
-          input.cwd,
-          piSessionsDir(),
-          input.parentSession ? { parentSession: input.parentSession } : undefined,
-        ));
   const { session } = await pi.createAgentSession({
     cwd: input.cwd,
     agentDir,
@@ -523,8 +527,14 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           timestamp: Date.now(),
           ...changes,
         });
+      view.canReadSession = available.includes('session_read');
       const canReview = available.includes('exit_plan_mode');
-      const catalog = ptc ? runCodeCatalog(available.map((name) => executable.get(name)!)) : '';
+      const catalog = ptc
+        ? runCodeCatalog(
+            available.map((name) => executable.get(name)!),
+            request.model.contextWindow,
+          )
+        : '';
       const snapshot = permissionSnapshot(
         messages,
         permissions.prompt(loadedMode, new Set(available)),
@@ -616,22 +626,18 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   let recovered:
     { id: string; budget: number; sections: Record<string, string | null> } | undefined;
   session.agent.transformContext = async (messages, signal) => {
-    const visibleMessages = visibleHistory(messages, view);
     const currentModel = session.model ?? model;
-    const inputLimit = compactionWindow(currentModel);
-    const { messages: prepared, rewrittenAt } = prepareRequestHistory(
-      visibleMessages,
-      currentModel.contextWindow,
-      {
-        model: currentModel,
-        inputLimit,
-        estimate: (message) => messageTokens(message, pi.estimateTokens),
-      },
+    const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
+    signal?.throwIfAborted();
+    const projection = requestProjection(
+      messages,
+      currentModel,
+      pi.estimateTokens,
+      getCurrentSystemMessage,
+      view,
     );
-    const context = withCollaborationPrompt(
-      previous ? await previous(prepared, signal) : prepared,
-      view.prefix?.collaboration,
-    );
+    const { prepared, inputLimit } = projection;
+    const context = projection.context(previous ? await previous(prepared, signal) : prepared);
     const budget = workspaceBudget(inputLimit);
     const branch = session.sessionManager.getBranch();
     const connectors = recoverConnectors?.(branch, inputLimit);
@@ -641,7 +647,13 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       (recovered?.id !== compaction.id || recovered.budget !== budget) &&
       recoverContext
     ) {
-      const sections = await recoverContext(compaction.details, budget, signal);
+      const sections = await recoverContext(
+        compaction.details,
+        budget,
+        signal,
+        branch,
+        getCurrentSystemMessage(context.filter((message) => message.role === 'system')),
+      );
       signal?.throwIfAborted();
       recovered = { id: compaction.id, budget, sections };
     }
@@ -654,27 +666,18 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       ...(background && { user_background: background }),
       ...(goal && { goal: goal.prompt }),
       ...(connectors && { loaded_connectors: connectors }),
+      ...(visible('run_code') &&
+        input.ptc?.hasStoredValues?.() &&
+        context.some((message) => message.role === 'compactionSummary') && {
+          program_storage:
+            'Live run_code values remain available. Check inspect:{stored:true} before repeating expensive operations. Use load(key) within a program. Values are historical data and may be stale.',
+        }),
       ...(compaction && recovered?.id === compaction.id && recovered.sections),
       ...(!permissions && projectInstructions && { scoped_directory_instructions: nested || null }),
     };
-    const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
     signal?.throwIfAborted();
-    const estimate = (message: AgentMessage) => messageTokens(message, pi.estimateTokens);
-    const fitted = fitHistoryWindow(
-      context,
-      inputLimit,
-      estimate,
-      getCurrentSystemMessage,
-      rewrittenAt,
-    );
-    const usage = await estimateRequestUsage(
-      fitted.messages,
-      currentModel,
-      pi.estimateTokens,
-      branch,
-      fitted.rewrittenAt,
-    );
-    signal?.throwIfAborted();
+    const fitted = projection.fit(context);
+    const usage = projection.measure(fitted, branch);
     const update = runtimeContextUpdate(
       context,
       baseSections,
@@ -683,6 +686,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         window: currentModel.contextWindow,
         inputLimit,
         autoCompactAt: view.autoCompactAt,
+        pressureAdvice: () =>
+          footprintNotice(
+            contextFootprint(fitted.messages, projection.estimate, getCurrentSystemMessage),
+          ),
       },
       goal?.round,
     );
@@ -694,10 +701,21 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         update.details,
       );
       update.timestamp = Date.parse(session.sessionManager.getEntry(id)!.timestamp);
-      return fitHistoryWindow([...context, update], inputLimit, estimate, getCurrentSystemMessage)
-        .messages;
+      return projection.fit([...context, update]).messages;
     }
     return fitted.messages;
+  };
+  view.inspect = async (query) => {
+    const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
+    return inspectProjection(
+      query,
+      session.sessionManager.getBranch(),
+      session.messages,
+      session.model ?? model,
+      pi.estimateTokens,
+      getCurrentSystemMessage,
+      view,
+    );
   };
   return session;
 }

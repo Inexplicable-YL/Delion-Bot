@@ -1,0 +1,93 @@
+import { encodedSize } from '../text-navigation';
+
+export const contextViews = [
+  'overview',
+  'stages',
+  'reductions',
+  'cache',
+  'tools',
+  'declarations',
+  'messages',
+  'turns',
+  'media',
+] as const;
+export type ContextView = (typeof contextViews)[number];
+export interface ContextQuery {
+  context: ContextView;
+  offset?: number;
+  limit?: number;
+  tool?: string;
+}
+
+const guidance: Record<ContextView, string> = {
+  overview:
+    'Estimates before this result. Reported usage includes the response through the last compatible measurement. Shares use local estimates.',
+  cache:
+    'Successful requests with reported usage, newest first. Read counts are provider observations. Deltas restart across model changes, missing measurements or checkpoints.',
+  reductions:
+    'Estimated calls and outputs before and after projection. Excludes replacement notes, reasoning and declarations. Use stages for the full prompt.',
+  stages:
+    'Sequential local estimates. Positive savings reduce the next prompt. Stored history is unchanged.',
+  tools:
+    'Projected tool outputs, largest first. Use ref to inspect saved text. Issues include incomplete results.',
+  declarations:
+    'Approximate cost of current tool definitions, largest first. Separate from calls and results.',
+  messages:
+    'Largest estimated messages. Positions are zero-based in the current projection. Use ref to retrieve saved text.',
+  turns:
+    'Projected user turns in chronological order. Turn zero covers state preceding the first visible user request.',
+  media:
+    'Visible images. Positions count messages and blocks from zero. Image costs depend on the provider.',
+};
+
+export function reportPage(
+  query: ContextQuery,
+  window: number,
+  summary: object,
+  rows?: readonly object[],
+) {
+  const { context, offset = 0, limit = 12 } = query;
+  if (
+    query.tool &&
+    context !== 'reductions' &&
+    context !== 'tools' &&
+    context !== 'declarations' &&
+    context !== 'media' &&
+    context !== 'messages'
+  )
+    throw new Error('Filter reductions, tools, declarations, messages or media by tool.');
+  if (!rows && (query.offset !== undefined || query.limit !== undefined))
+    throw new Error('Use overview without pagination.');
+  const header = { context, hint: guidance[context], ...summary };
+  const page: object[] = [];
+  if (rows) {
+    const budget = Math.min(12288, Math.max(2048, Math.floor(window / 3)));
+    let remaining = budget - encodedSize(header) - 128;
+    for (let i = offset; i < rows.length && page.length < limit; i++) {
+      const row = rows[i]!;
+      const cost = encodedSize(row) + 1;
+      if (cost > remaining) {
+        if (!page.length) throw new Error('Context row exceeds the page budget.');
+        break;
+      }
+      remaining -= cost;
+      page.push(row);
+    }
+  }
+  const next = offset + page.length;
+  const more = rows && next < rows.length;
+  return {
+    content: [
+      {
+        type: 'text' as const,
+        text: JSON.stringify({
+          ...header,
+          ...(rows && { total: rows.length, offset, items: page }),
+          ...(more && { nextOffset: next }),
+        }),
+      },
+    ],
+    details: { indexPage: true, ...(more && { truncated: true }) },
+  };
+}
+export type ContextInspector = (query: ContextQuery) => Promise<ReturnType<typeof reportPage>>;

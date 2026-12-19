@@ -1,3 +1,4 @@
+import { inspectFile, fileInspectionParameters, type FileInspection } from './file-inspection';
 import { hasDeadline, runWithDeadline } from '../tools/timeout';
 import { execFile } from 'node:child_process';
 import { basename, dirname, isAbsolute, join, parse, posix, relative, sep } from 'node:path';
@@ -31,21 +32,27 @@ import { CONTEXT_FILE_NAMES } from '../../capabilities/context-files';
 import { commandOutputDirectory } from './command-output';
 import { taskOutputDirectory } from '../tasks/tasks';
 import { loadPi } from '../pi';
+import {
+  directReadLimit,
+  findOptions,
+  grepOptions,
+  renderSearchPage,
+  searchRequest,
+  type SearchOptions,
+} from './search-pages';
+import { continuationNotice } from '../context/reads/page';
 import { localSandboxHelper } from './confine';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_CONTEXT_BYTES = 200_000;
-const MAX_READ_BYTES = 200_000;
 const MAX_PROGRAM_READ_BYTES = 512 * 1024;
 
-type FileRequest = {
+type FileRequest = SearchOptions & {
   path?: string;
   content?: string;
   oldText?: string;
   newText?: string;
   pattern?: string;
-  offset?: number;
-  limit?: number;
 };
 type Action = Exclude<ScopedFileOperation['action'], 'stat' | 'create' | 'read' | 'instructions'>;
 
@@ -424,6 +431,7 @@ export type CommandInspection = Pick<
   | 'limit'
   | 'byteOffset'
   | 'lineOffset'
+  | 'context'
   | 'lineLimit'
 > & { action: 'read' | 'ls' | 'find' | 'grep' | 'stat' };
 
@@ -519,12 +527,6 @@ const textResult = (text: string, isError = false) => ({
   ...(isError ? { isError: true } : {}),
 });
 
-function listResult({ entries = [], limited = false, nextOffset }: ScopedFileResponse) {
-  return textResult(
-    JSON.stringify({ entries, limited, ...(nextOffset && { next: { offset: nextOffset } }) }),
-  );
-}
-
 function readPageResult(result: ScopedFileResponse) {
   const text = Buffer.from(result.data ?? '', 'base64').toString('utf8');
   const next = result.nextOffset
@@ -533,12 +535,8 @@ function readPageResult(result: ScopedFileResponse) {
       ? { byteOffset: result.nextByteOffset }
       : null;
   return {
-    ...textResult(
-      next
-        ? `${text}\n\n[Pass ${JSON.stringify(next)} with the same path to continue reading.]`
-        : text,
-    ),
-    details: next ? { next } : undefined,
+    ...textResult(next ? text + continuationNotice(next) : text),
+    details: next ? { next, truncated: true } : undefined,
     structuredContent: { output: text, truncated: next !== null, next },
   };
 }
@@ -681,6 +679,11 @@ function pagedReadTool(
                   properties: { byteOffset: { type: 'integer', minimum: 0 } },
                   required: ['byteOffset'],
                 },
+                {
+                  type: 'object',
+                  properties: { inspect: { type: 'object' } },
+                  required: ['inspect'],
+                },
                 { type: 'null' },
               ],
             },
@@ -694,6 +697,7 @@ function pagedReadTool(
       ...nativeRead.parameters,
       properties: {
         ...nativeRead.parameters.properties,
+        inspect: fileInspectionParameters,
         offset: { ...nativeRead.parameters.properties.offset, type: 'integer', minimum: 1 },
         limit: { ...nativeRead.parameters.properties.limit, type: 'integer', minimum: 1 },
         byteOffset: {
@@ -704,9 +708,49 @@ function pagedReadTool(
         },
       },
     },
-    async execute(id, params: ReadToolInput & { byteOffset?: number }, signal, onUpdate, context) {
+    async execute(
+      id,
+      params: ReadToolInput & { byteOffset?: number; inspect?: FileInspection },
+      signal,
+      onUpdate,
+      context,
+    ) {
       const cancellation = signal ?? new AbortController().signal;
       if (cancellation.aborted) return textResult('The operation was cancelled.', true);
+      if (params.inspect) {
+        if (
+          params.offset !== undefined ||
+          params.byteOffset !== undefined ||
+          params.limit !== undefined
+        )
+          return textResult('Use inspect.offset and inspect.limit without raw page options.', true);
+        const result = await readFile(
+          params.path,
+          { action: 'read', byteOffset: 0, limit: MAX_IMAGE_BYTES },
+          cancellation,
+          context?.cwd || cwd,
+        );
+        if (result.error) return textResult(result.error, true);
+        if (result.nextByteOffset || result.nextOffset || result.limited)
+          return textResult(
+            'File exceeds the inspection limit. Use raw read ranges or grep.',
+            true,
+          );
+        cancellation.throwIfAborted();
+        try {
+          return inspectFile(
+            params.path,
+            Buffer.from(result.data ?? '', 'base64'),
+            params.inspect,
+            context?.model?.contextWindow ?? 65536,
+          );
+        } catch (error) {
+          return textResult(
+            error instanceof Error ? error.message : 'Unable to inspect this file.',
+            true,
+          );
+        }
+      }
       const extensionMime = imageMimeOf(params.path);
       let fullFile = Boolean(extensionMime && extensionMime !== 'image/svg+xml');
       const range =
@@ -718,7 +762,9 @@ function pagedReadTool(
           params.path,
           {
             action: 'read',
-            limit: hasDeadline('RUN_CODE_TIMEOUT') ? MAX_PROGRAM_READ_BYTES : MAX_READ_BYTES,
+            limit: hasDeadline('RUN_CODE_TIMEOUT')
+              ? MAX_PROGRAM_READ_BYTES
+              : directReadLimit(context?.model?.contextWindow),
             ...range,
           },
           cancellation,
@@ -822,7 +868,7 @@ export function scopedFileTools(
     label: action,
     description,
     parameters,
-    async execute(_id, params: FileRequest, signal) {
+    async execute(_id, params: FileRequest, signal, _update, context) {
       const cancellation = signal ?? new AbortController().signal;
       if (cancellation.aborted) return textResult('The operation was cancelled.', true);
       await checkInstructions?.([params.path ?? '.'], cancellation);
@@ -831,33 +877,25 @@ export function scopedFileTools(
         const result = await inspectCommandPath(
           readableDirectories,
           input,
-          {
-            action,
-            pattern: params.pattern,
-            ...(params.limit !== undefined && { limit: params.limit }),
-            ...(params.offset !== undefined && { offset: params.offset }),
-          },
+          searchRequest(action, params),
           cancellation,
           unrestricted,
         );
         if (result.error) return textResult(result.error, true);
-        if (action === 'ls') return listResult(result);
-        const { root } = targetPath(input, readableDirectories, true);
-        const prefix = root.host.replaceAll('\\', '/').replace(/\/$/, '');
-        const matches =
-          action === 'find'
-            ? (result.entries ?? []).map((path) => `${prefix}/${path}`)
-            : (result.matches ?? []).map((match) => ({
-                ...match,
-                path: `${prefix}/${match.path}`,
-              }));
+        const prefix =
+          action === 'ls'
+            ? ''
+            : targetPath(input, readableDirectories, true)
+                .root.host.replaceAll('\\', '/')
+                .replace(/\/$/, '');
         return textResult(
-          JSON.stringify({
-            matches,
-            limited: Boolean(result.limited),
-            ...(result.nextOffset && { next: { offset: result.nextOffset } }),
-            ...(result.skippedFiles && { skippedFiles: result.skippedFiles }),
-          }),
+          renderSearchPage(
+            action,
+            result,
+            prefix,
+            params,
+            hasDeadline('RUN_CODE_TIMEOUT') ? undefined : context?.model?.contextWindow,
+          ),
         );
       }
       if (
@@ -1025,12 +1063,12 @@ export function scopedFileTools(
     createTool(
       'find',
       'Find names by glob pattern in workspace directories, ordinary local external directories, or this session’s saved output directory. Protected paths are excluded. At most 200 matches are returned; when the result carries next, call again with that offset to read on. limited without next means some content was not searched or returned.',
-      parameters({ path, pattern: string, limit, offset }, ['pattern']),
+      parameters({ path, pattern: string, limit, offset, ...findOptions }, ['pattern']),
     ),
     createTool(
       'grep',
       'Find text matching a regular expression in workspace files, ordinary local external paths, or this session’s saved logs. Protected paths are excluded. At most 200 matches are returned; when the result carries next, call again with that offset to read on. limited without next means some content was not searched or returned.',
-      parameters({ path, pattern: string, limit, offset }, ['pattern']),
+      parameters({ path, pattern: string, limit, offset, ...grepOptions }, ['pattern']),
     ),
   ];
   if (!readOnly && directories.length) {

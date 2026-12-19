@@ -1,3 +1,7 @@
+import { encodeMeta } from '../../../../src/core/agent/session/message-input';
+import { requestProjection } from '../../../../src/core/agent/context/context-usage';
+import { inspectProjection } from '../../../../src/core/agent/context/report/projection';
+import { getCurrentSystemMessage } from '@earendil-works/pi-ai';
 import { budgetResults } from '../../../../src/core/agent/context/result-budget';
 import {
   permissionSnapshot,
@@ -347,4 +351,145 @@ it('invalidates a measurement only when pressure changed the history it measured
     );
     expect(usage.reported).toBe(expected);
   }
+});
+
+it('explains projected headroom and savings without exposing prompt contents', () => {
+  const messages: AgentMessage[] = [
+    { role: 'system', content: 'private prompt', timestamp: 0 },
+    user,
+    answer,
+    user,
+  ];
+  const inspect = (context: 'stages' | 'overview' | 'messages' | 'turns') =>
+    JSON.parse(
+      inspectProjection(
+        { context },
+        [],
+        messages,
+        { ...model, contextWindow: 32000, maxTokens: 4096 },
+        estimateTokens,
+        getCurrentSystemMessage,
+        { autoCompactAt: 12000 },
+      ).content[0]!.text,
+    );
+  const report = inspect('overview');
+  expect(report).toMatchObject({ reported: 362, estimatedSuffix: 10, used: 372, remaining: 11628 });
+  const stages = inspect('stages');
+  expect(stages.items.at(-1).tokens).toBe(report.projectedEstimate);
+  expect(stages.items[0].tokens - stages.saved).toBe(report.projectedEstimate);
+  expect(inspect('turns').total).toBe(2);
+  expect(JSON.stringify([report, stages, inspect('messages')])).not.toContain('private prompt');
+});
+
+it('fits an oversized completed reply by turn without losing the latest user input or changing storage', () => {
+  const turn = (id: string) => ({ ...user, content: encodeMeta({ turnId: id, body: id }) + id });
+  const earlier = {
+    ...answer,
+    content: [{ type: 'text', text: 'long reply '.repeat(5000) }],
+  } as AgentMessage;
+  const request = turn('current');
+  const history = [turn('original'), earlier, request];
+  const projection = requestProjection(
+    history,
+    { ...model, contextWindow: 8192, maxTokens: 4096 },
+    estimateTokens,
+    getCurrentSystemMessage,
+  );
+  const fitted = projection.fit(projection.prepared);
+  expect(fitted.tokens).toBeLessThan(4096);
+  expect(fitted.messages.at(-1)).toMatchObject({ content: 'current' });
+  expect(JSON.stringify(fitted.messages[1])).toContain('original');
+  expect(projection.measure(fitted, []).reported).toBe(0);
+  expect(JSON.stringify(earlier)).toContain('long reply '.repeat(5000));
+  const restricted = requestProjection(
+    history,
+    { ...model, contextWindow: 8192, maxTokens: 4096 },
+    estimateTokens,
+    getCurrentSystemMessage,
+    { canReadSession: false },
+  );
+  expect(restricted.fit(restricted.prepared).messages[1]).toEqual(earlier);
+});
+
+it('compares reported cache reads only within consecutive compatible requests', () => {
+  const measured = (model = 'one', cacheRead = 150, input = 200) => ({
+    type: 'message',
+    message: { ...answer, model, usage: { cacheRead, input, cacheWrite: 0 } },
+  });
+  const branch = [
+    measured(),
+    measured('one', 0),
+    measured('two'),
+    { type: 'compaction' },
+    measured('two'),
+    measured('two', 0, 0),
+    measured('two'),
+  ];
+  const report = JSON.parse(
+    inspectProjection(
+      { context: 'cache' },
+      branch as never,
+      [],
+      { ...model, contextWindow: 32000, maxTokens: 4096 },
+      estimateTokens,
+      getCurrentSystemMessage,
+    ).content[0]!.text,
+  );
+  expect(report).toMatchObject({
+    measured: 5,
+    unmeasured: 1,
+    prompt: 1600,
+    read: 600,
+    comparisons: 1,
+    dropsToZero: 1,
+    items: [
+      { boundary: 'unmeasured' },
+      { boundary: 'compaction' },
+      { boundary: 'model' },
+      { readDelta: -150 },
+      { boundary: 'start' },
+    ],
+  });
+});
+
+it('accounts for repeated tool evidence without returning the original output', () => {
+  const results = Array.from({ length: 8 }, (_, i): AgentMessage => ({
+    role: 'toolResult',
+    toolName: 'command',
+    toolCallId: String(i),
+    timestamp: i,
+    isError: false,
+    content: [{ type: 'text', text: 'private data '.repeat(600) }],
+  }));
+  const text = inspectProjection(
+    { context: 'reductions', tool: 'command' },
+    [],
+    [
+      user,
+      ...results.flatMap((result, i) => [
+        {
+          ...answer,
+          stopReason: 'toolUse',
+          content: [
+            {
+              type: 'toolCall',
+              id: String(i),
+              name: 'command',
+              arguments: { command: 'echo test' },
+            },
+          ],
+        } as AgentMessage,
+        result,
+      ]),
+      user,
+    ],
+    { ...model, contextWindow: 8192, maxTokens: 4096 },
+    estimateTokens,
+    getCurrentSystemMessage,
+  ).content[0]!.text;
+  const report = JSON.parse(text);
+  expect(report.items[0].original.results).toBe(8);
+  expect(report.toolSavings).toBeGreaterThan(0);
+  expect(report.originalToolEstimate - report.projectedToolEstimate).toBe(report.toolSavings);
+  expect(text).not.toContain('private data');
 });

@@ -1170,6 +1170,12 @@ describe('受限普通对话', () => {
         ]),
       });
       expect(await read('blob.dat')).toMatchObject({ isError: true });
+      expect(await read('blob.dat', { inspect: { view: 'lines' } })).toMatchObject({
+        isError: true,
+      });
+      expect(await read('notes.png', { inspect: { view: 'lines', limit: 1 } })).toMatchObject({
+        structuredContent: { truncated: true, next: { inspect: { offset: 11 } } },
+      });
     },
   );
 
@@ -1352,11 +1358,12 @@ describe('受限普通对话', () => {
           { path: globalSource, content: globalRules },
           { path: `${projectPath()}/CLAUDE.md`, content: rules },
         ]);
-        expect(options.scopedResources?.skillPrompt).toContain('Validate project files');
-        expect(options.scopedResources?.skillPrompt).not.toContain('Read the test fixtures.');
-        expect(options.scopedResources?.skillPrompt).toContain('Use the global workflow');
-        expect(options.scopedResources?.skillPrompt).toContain(state.globalSkills[0]!.path);
-        expect(options.scopedResources?.skillPrompt).not.toContain('Never advertised workflow');
+        const skillPrompt = options.scopedResources?.skillPrompt(128000);
+        expect(skillPrompt).toContain('Validate project files');
+        expect(skillPrompt).not.toContain('Read the test fixtures.');
+        expect(skillPrompt).toContain('Use the global workflow');
+        expect(skillPrompt).toContain(state.globalSkills[0]!.path);
+        expect(skillPrompt).not.toContain('Never advertised workflow');
         const call = (name: string, params: unknown) =>
           options.customTools
             .find((tool) => tool.name === name)!

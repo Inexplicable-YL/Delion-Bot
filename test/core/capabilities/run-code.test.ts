@@ -752,6 +752,10 @@ it('reclaims UTF-8 storage on replacement and commits deletions only after progr
 
 it('continues a changing unread task listing and separates output matches from text pages', () => {
   const cursor = { startedAt: 73, taskId: 'build' };
+  expect(programTruncation('recall_output', { matched: 5, nextOffset: 120 }, {})).toMatchObject({
+    hasMore: true,
+    next: { offset: 120 },
+  });
   expect(programTruncation('task_list', { nextCursor: cursor, nextOffset: 10 }, {})).toMatchObject({
     next: { cursor },
   });
@@ -832,4 +836,59 @@ it('commits nested task reads only when the enclosing program returns successful
   expect(success.content[0]).toMatchObject({ text: JSON.stringify(['abcd', [], 'efgh']) });
   expect(recordState).toHaveBeenCalledTimes(1);
   expect(recordState).toHaveBeenCalledWith('log', { cursor: 8, collected: true });
+});
+
+it('inspects callable tools without executing a program or disclosing deferred schemas', async () => {
+  const disclosure = createToolDisclosure();
+  disclosure.deferred = [
+    {
+      name: 'mcp_demo',
+      label: 'Demo',
+      description: 'Private',
+      parameters: { type: 'object' } as ToolDefinition['parameters'],
+      execute: vi.fn(),
+    },
+  ];
+  const tool = createRunCodeTool('inspection', disclosure);
+  const inspect = async (params: object) => {
+    const result = await tool.execute(
+      'inspect',
+      { inspect: params },
+      undefined,
+      undefined,
+      context as ExtensionToolContext,
+    );
+    const block = result.content[0];
+    if (block?.type !== 'text') throw Error();
+    return JSON.parse(block.text);
+  };
+  expect(await inspect({ query: 'read' })).toMatchObject({ items: [{ name: 'read' }] });
+  await expect(inspect({ name: 'mcp_demo' })).rejects.toThrow();
+  await expect(inspect({ name: 'ask_user' })).rejects.toThrow();
+  expect(await inspect({ name: 'read' })).toMatchObject({
+    definition: { parameters: { type: 'object' } },
+  });
+});
+
+it('inspects committed store shapes without returning stored values and detects edits between pages', async () => {
+  const tool = createRunCodeTool('saved-shapes', createToolDisclosure());
+  const run = (input: object) =>
+    tool.execute('store', input, undefined, undefined, context as ExtensionToolContext);
+  const inspect = { stored: true, name: 'rows', pointer: '/items', limit: 1 };
+  await run({ code: 'store("rows",{items:[{id:1,secret:"private-text"},{id:"two"}]},"fixture")' });
+  expect(tool.hasStoredValues()).toBe(true);
+  const result = await run({ inspect });
+  const text = result.content[0];
+  if (text?.type !== 'text') throw new Error('Missing inspection');
+  const page = JSON.parse(text.text);
+  expect(page).toMatchObject({
+    sampled: 2,
+    nextOffset: 1,
+    items: [{ field: 'id', occurrences: 2, types: { string: 1, number: 1 } }],
+  });
+  expect(text.text).not.toContain('private-text');
+  await run({ code: 'store("rows",null)' });
+  await expect(
+    run({ inspect: { ...inspect, offset: 1, revision: page.revision } }),
+  ).rejects.toThrow();
 });

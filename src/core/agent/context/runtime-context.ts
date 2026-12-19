@@ -1,4 +1,5 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import { extraTokenUnits } from './text-cost';
 import { segmentStart } from './request-prefix';
 
 const RUNTIME_CONTEXT = 'delion-context';
@@ -13,6 +14,7 @@ interface RuntimeContextDetails {
     window: number;
     inputLimit: number;
     pressure: Pressure;
+    advice?: string;
     autoCompactAt?: number;
     remaining?: number;
   };
@@ -71,6 +73,7 @@ const guidance: Record<Pressure, string> = {
 function budgetNotice({
   window,
   pressure,
+  advice,
   autoCompactAt,
   remaining,
 }: NonNullable<RuntimeContextDetails['budget']>) {
@@ -78,7 +81,7 @@ function budgetNotice({
     autoCompactAt === undefined
       ? 'the response reserve'
       : 'automatic compaction at ' + autoCompactAt + ' tokens';
-  return `At this update, approximately ${remaining} input tokens remain before ${boundary} in a ${window}-token window. ${guidance[pressure]}`;
+  return `At this update, approximately ${remaining} input tokens remain before ${boundary} in a ${window}-token window. ${guidance[pressure]}${advice ? ' ' + advice : ''}`;
 }
 
 export function runtimeSnapshot(message: AgentMessage, sections: Set<string>) {
@@ -102,7 +105,13 @@ export function runtimeSnapshot(message: AgentMessage, sections: Set<string>) {
 export function runtimeContextUpdate(
   messages: readonly AgentMessage[],
   current: RuntimeContextSections,
-  usage: { tokens: number; window: number; inputLimit: number; autoCompactAt?: number },
+  usage: {
+    tokens: number;
+    window: number;
+    inputLimit: number;
+    autoCompactAt?: number;
+    pressureAdvice?: () => string | undefined;
+  },
   goalRound?: string,
 ) {
   const start = segmentStart(messages);
@@ -133,9 +142,8 @@ export function runtimeContextUpdate(
     previous?.budget?.window === window &&
     previous.budget.inputLimit === inputLimit &&
     previous.budget.autoCompactAt === autoCompactAt;
-  const used =
-    usage.tokens +
-    (changed ? Math.ceil(Buffer.byteLength(renderContextSections(sections)) / 4) : 0);
+  const additional = changed ? renderContextSections(sections) : '';
+  const used = usage.tokens + Math.ceil((additional.length + extraTokenUnits(additional)) / 4);
   const pressure = pressureLevel(
     used,
     threshold,
@@ -148,6 +156,7 @@ export function runtimeContextUpdate(
     inputLimit,
     pressure,
     remaining,
+    ...(pressure !== 'normal' && usage.pressureAdvice && { advice: usage.pressureAdvice() }),
     ...(autoCompactAt !== undefined && { autoCompactAt }),
   };
   const details: RuntimeContextDetails = {

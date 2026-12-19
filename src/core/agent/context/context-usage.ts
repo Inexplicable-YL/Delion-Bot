@@ -1,8 +1,9 @@
 import { sameModel, type ModelIdentity } from './model-switch';
+import { fitEarlierReplies } from './projection/replies';
 import { fitHistoryWindow } from './history-window';
 import { compactionWindow } from './compaction';
 import { isDeepStrictEqual } from 'node:util';
-import { prepareRequestHistory } from './request-history';
+import { prepareRequestHistory, type ProjectionTrace } from './request-history';
 import {
   permissionPrefixChanged,
   visibleHistory,
@@ -14,10 +15,7 @@ import type { AgentSession, SessionEntry } from '@earendil-works/pi-coding-agent
 import { imageTokens } from './image-tokens';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 
-function extraBytes(text: string) {
-  return Buffer.byteLength(text) - text.length;
-}
-
+import { extraTokenUnits as extraBytes } from './text-cost';
 export function messageTokens(
   message: AgentMessage,
   estimate: (message: AgentMessage) => number,
@@ -111,6 +109,7 @@ function measureRequest(
   branch: readonly SessionEntry[],
   resolveSystem: SystemResolver,
   rewrittenAt?: AgentMessage,
+  cost: Estimate = (message) => messageTokens(message, estimate),
 ) {
   let trailing = 0;
   let canUseReported = true;
@@ -145,11 +144,11 @@ function measureRequest(
         }
       }
     }
-    trailing += messageTokens(message, estimate);
+    trailing += cost(message);
   }
   if (systems.length) {
     const current = resolveSystem(systems.reverse());
-    if (current) trailing += messageTokens(current, estimate);
+    if (current) trailing += cost(current);
   }
   return { tokens: trailing, reported: 0, trailing };
 }
@@ -165,6 +164,60 @@ export async function estimateRequestUsage(
   return measureRequest(messages, model, estimate, branch, getCurrentSystemMessage, rewrittenAt);
 }
 
+export function requestProjection(
+  history: AgentMessage[],
+  model: ModelIdentity & { contextWindow: number; maxTokens: number },
+  base: Estimate,
+  resolveSystem: SystemResolver,
+  view?: RequestView,
+  observe?: (stage: string, messages: readonly AgentMessage[], estimate: Estimate) => void,
+) {
+  const inputLimit = compactionWindow(model);
+  const costs = new WeakMap<AgentMessage, number>();
+  const estimate = (message: AgentMessage) => {
+    const known = costs.get(message);
+    if (known !== undefined) return known;
+    const cost = messageTokens(message, base);
+    costs.set(message, cost);
+    return cost;
+  };
+  const trace: ProjectionTrace | undefined = observe
+    ? (stage, messages) => observe(stage, messages, estimate)
+    : undefined;
+  const { messages: prepared, rewrittenAt } = prepareRequestHistory(
+    visibleHistory(history, view),
+    model.contextWindow,
+    { model, inputLimit, estimate, trace },
+  );
+  const context = (messages: AgentMessage[]) =>
+    view?.prefix ? withCollaborationPrompt(messages, view.prefix.collaboration) : messages;
+  const fit = (messages: AgentMessage[]) => {
+    const fitted = fitHistoryWindow(messages, inputLimit, estimate, resolveSystem, rewrittenAt);
+    trace?.('history fit', fitted.messages);
+    return view?.canReadSession === false
+      ? fitted
+      : fitEarlierReplies(history, fitted, inputLimit, estimate);
+  };
+  const measure = (fitted: ReturnType<typeof fit>, branch: readonly SessionEntry[]) =>
+    measureRequest(
+      fitted.messages,
+      model,
+      base,
+      branch,
+      resolveSystem,
+      fitted.rewrittenAt,
+      estimate,
+    );
+  return {
+    prepared,
+    inputLimit,
+    context,
+    fit,
+    measure,
+    estimate,
+  };
+}
+
 type Usage = NonNullable<ReturnType<AgentSession['getContextUsage']>> & { estimated?: boolean };
 
 export function projectedUsage(
@@ -174,30 +227,15 @@ export function projectedUsage(
 ): Usage | undefined {
   if (!usage || !session.model || !piLoaded()) return usage;
   const { estimateTokens, getCurrentSystemMessage } = requirePiSync();
-  const { messages, rewrittenAt } = prepareRequestHistory(
-    visibleHistory(session.messages, view),
-    usage.contextWindow,
-    {
-      model: session.model,
-      inputLimit: compactionWindow(session.model),
-      estimate: (message) => messageTokens(message, estimateTokens),
-    },
-  );
-  const fitted = fitHistoryWindow(
-    view?.prefix ? withCollaborationPrompt(messages, view.prefix.collaboration) : messages,
-    compactionWindow(session.model),
-    (message) => messageTokens(message, estimateTokens),
-    getCurrentSystemMessage,
-    rewrittenAt,
-  );
-  const { tokens, reported } = measureRequest(
-    fitted.messages,
+  const projection = requestProjection(
+    session.messages,
     session.model,
     estimateTokens,
-    session.sessionManager.getBranch(),
     getCurrentSystemMessage,
-    fitted.rewrittenAt,
+    view,
   );
+  const fitted = projection.fit(projection.context(projection.prepared));
+  const { tokens, reported } = projection.measure(fitted, session.sessionManager.getBranch());
   return {
     ...usage,
     tokens,

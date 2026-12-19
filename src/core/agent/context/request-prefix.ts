@@ -6,6 +6,8 @@ const projectType = 'delion-project-instructions';
 const scriptType = 'delion-ptc-scripts';
 
 export interface RequestView {
+  canReadSession?: boolean;
+  inspect?: import('./report/page').ContextInspector;
   prefix?: {
     catalog: string;
     catalogId: string | null;
