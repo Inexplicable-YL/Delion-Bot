@@ -70,9 +70,6 @@ export function CredentialsPanel() {
   return (
     <div className="grid gap-8">
       <SectionHeader title="网站发布" />
-      <p className="text-ui-callout text-ink-2">
-        凭据经系统钥匙串加密后只保存在这台电脑上，只在填写验证和发布时由应用直接发给对应平台，不会交给模型，也不会写进对话或日志。
-      </p>
       {status.error && <ErrorText>{errorMessage(status.error)}</ErrorText>}
       {data && (
         <>
