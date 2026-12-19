@@ -1,3 +1,4 @@
+import { inspectFile, fileInspectionParameters, type FileInspection } from './file-inspection';
 import { hasDeadline, runWithDeadline } from '../tools/timeout';
 import { execFile } from 'node:child_process';
 import { basename, dirname, isAbsolute, join, parse, posix, relative, sep } from 'node:path';
@@ -681,6 +682,11 @@ function pagedReadTool(
                   properties: { byteOffset: { type: 'integer', minimum: 0 } },
                   required: ['byteOffset'],
                 },
+                {
+                  type: 'object',
+                  properties: { inspect: { type: 'object' } },
+                  required: ['inspect'],
+                },
                 { type: 'null' },
               ],
             },
@@ -694,6 +700,7 @@ function pagedReadTool(
       ...nativeRead.parameters,
       properties: {
         ...nativeRead.parameters.properties,
+        inspect: fileInspectionParameters,
         offset: { ...nativeRead.parameters.properties.offset, type: 'integer', minimum: 1 },
         limit: { ...nativeRead.parameters.properties.limit, type: 'integer', minimum: 1 },
         byteOffset: {
@@ -704,9 +711,49 @@ function pagedReadTool(
         },
       },
     },
-    async execute(id, params: ReadToolInput & { byteOffset?: number }, signal, onUpdate, context) {
+    async execute(
+      id,
+      params: ReadToolInput & { byteOffset?: number; inspect?: FileInspection },
+      signal,
+      onUpdate,
+      context,
+    ) {
       const cancellation = signal ?? new AbortController().signal;
       if (cancellation.aborted) return textResult('The operation was cancelled.', true);
+      if (params.inspect) {
+        if (
+          params.offset !== undefined ||
+          params.byteOffset !== undefined ||
+          params.limit !== undefined
+        )
+          return textResult('Use inspect.offset and inspect.limit without raw page options.', true);
+        const result = await readFile(
+          params.path,
+          { action: 'read', byteOffset: 0, limit: MAX_IMAGE_BYTES },
+          cancellation,
+          context?.cwd || cwd,
+        );
+        if (result.error) return textResult(result.error, true);
+        if (result.nextByteOffset || result.nextOffset || result.limited)
+          return textResult(
+            'File exceeds the inspection limit. Use raw read ranges or grep.',
+            true,
+          );
+        cancellation.throwIfAborted();
+        try {
+          return inspectFile(
+            params.path,
+            Buffer.from(result.data ?? '', 'base64'),
+            params.inspect,
+            context?.model?.contextWindow ?? 65536,
+          );
+        } catch (error) {
+          return textResult(
+            error instanceof Error ? error.message : 'Unable to inspect this file.',
+            true,
+          );
+        }
+      }
       const extensionMime = imageMimeOf(params.path);
       let fullFile = Boolean(extensionMime && extensionMime !== 'image/svg+xml');
       const range =

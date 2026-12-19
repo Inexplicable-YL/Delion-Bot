@@ -20,6 +20,55 @@
           "description": "Maximum number of lines to read",
           "minimum": 1
         },
+        "inspect": {
+          "type": "object",
+          "description": "Read a focused view of a complete UTF-8 file up to 5 MiB instead of a raw page. Repeat inspect with returned revision and nextOffset as inspect.offset. Code structure and diagnostics are heuristic.",
+          "properties": {
+            "view": {
+              "type": "string",
+              "enum": [
+                "overview",
+                "lines",
+                "tail",
+                "around",
+                "matches",
+                "outline",
+                "section",
+                "diagnostics",
+                "files",
+                "hunks",
+                "keys",
+                "value",
+                "rows",
+                "columns",
+                "records",
+                "table",
+                "data",
+                "cells",
+                "cell",
+                "outputs",
+                "output",
+                "symbols",
+                "symbol",
+                "imports",
+                "fences",
+                "code"
+              ],
+              "description": "section, symbol and code use line from outline, symbols and fences. Use zero-based cell and output for notebooks. table and data treat the first CSV row as headers. around centers on offset. tail pages backward. keys, value, rows and columns use JSON Pointer. records reads JSON Lines. Diagnostics and patch summaries are heuristic."
+            },
+            "line": { "type": "integer", "minimum": 1 },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100 },
+            "pointer": { "type": "string" },
+            "cell": { "type": "integer", "minimum": 0 },
+            "output": { "type": "integer", "minimum": 0 },
+            "delimiter": { "type": "string", "enum": [",", "\t", ";", "|"] },
+            "fields": { "type": "array", "items": { "type": "string" }, "maxItems": 12 },
+            "offset": { "type": "integer", "minimum": 0 },
+            "query": { "type": "string", "minLength": 1, "maxLength": 500 },
+            "revision": { "type": "string" }
+          },
+          "required": ["view"]
+        },
         "byteOffset": {
           "type": "integer",
           "minimum": 0,
@@ -210,13 +259,27 @@
             "value",
             "rows",
             "columns",
-            "records"
+            "records",
+            "table",
+            "data",
+            "cells",
+            "cell",
+            "outputs",
+            "output",
+            "symbols",
+            "symbol",
+            "imports",
+            "fences",
+            "code"
           ],
-          "description": "With ref only. section uses line from outline. around centers on offset. tail pages backward. keys, value, rows and columns use JSON Pointer. records reads JSON Lines. Diagnostics and patch summaries are heuristic."
+          "description": "section, symbol and code use line from outline, symbols and fences. Use zero-based cell and output for notebooks. table and data treat the first CSV row as headers. around centers on offset. tail pages backward. keys, value, rows and columns use JSON Pointer. records reads JSON Lines. Diagnostics and patch summaries are heuristic."
         },
         "line": { "type": "integer", "minimum": 1 },
         "limit": { "type": "integer", "minimum": 1, "maximum": 100 },
         "pointer": { "type": "string" },
+        "cell": { "type": "integer", "minimum": 0 },
+        "output": { "type": "integer", "minimum": 0 },
+        "delimiter": { "type": "string", "enum": [",", "\t", ";", "|"] },
         "fields": { "type": "array", "items": { "type": "string" }, "maxItems": 12 },
         "ref": { "type": "string", "minLength": 1 },
         "input": {

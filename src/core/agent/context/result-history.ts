@@ -384,6 +384,9 @@ export function recallOutputTool(): ToolDefinition {
         return inspectionResult(body, request, info, context.model?.contextWindow ?? 65536);
       }
       if (
+        request.cell !== undefined ||
+        request.output !== undefined ||
+        request.delimiter !== undefined ||
         request.pointer !== undefined ||
         request.line !== undefined ||
         request.fields ||

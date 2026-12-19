@@ -1,3 +1,9 @@
+import { notebookPage } from './notebook';
+import { delimitedPage } from './delimited';
+import { symbolPage, symbolBody } from './symbols';
+import { sourceLanguage } from './source-lines';
+import { importsPage } from './imports';
+import { codeBlock, fencePage } from './fences';
 import { markdownOutline, markdownSection } from '../markdown-navigation';
 import { matchWindows, encodedSize } from '../text-navigation';
 import { aroundOffset, linePage, tailPage } from './lines';
@@ -22,6 +28,17 @@ const views = [
   'rows',
   'columns',
   'records',
+  'table',
+  'data',
+  'cells',
+  'cell',
+  'outputs',
+  'output',
+  'symbols',
+  'symbol',
+  'imports',
+  'fences',
+  'code',
 ] as const;
 
 export const inspectionParameters = {
@@ -29,11 +46,14 @@ export const inspectionParameters = {
     type: 'string',
     enum: views,
     description:
-      'With ref only. section uses line from outline. around centers on offset. tail pages backward. keys, value, rows and columns use JSON Pointer. records reads JSON Lines. Diagnostics and patch summaries are heuristic.',
+      'section, symbol and code use line from outline, symbols and fences. Use zero-based cell and output for notebooks. table and data treat the first CSV row as headers. around centers on offset. tail pages backward. keys, value, rows and columns use JSON Pointer. records reads JSON Lines. Diagnostics and patch summaries are heuristic.',
   },
   line: { type: 'integer', minimum: 1 },
   limit: { type: 'integer', minimum: 1, maximum: 100 },
   pointer: { type: 'string' },
+  cell: { type: 'integer', minimum: 0 },
+  output: { type: 'integer', minimum: 0 },
+  delimiter: { type: 'string', enum: [',', '\t', ';', '|'] },
   fields: { type: 'array', items: { type: 'string' }, maxItems: 12 },
 };
 
@@ -45,13 +65,22 @@ export interface Inspection {
   limit?: number;
   pointer?: string;
   fields?: string[];
+  cell?: number;
+  output?: number;
+  delimiter?: ',' | '\t' | ';' | '|';
 }
 
-export function inspectText(text: string, request: Inspection, budget: number) {
+export function inspectText(text: string, request: Inspection, budget: number, path = '') {
   const { view, line, query, offset, limit = 20, pointer, fields } = request;
   if (budget < 1024) throw new Error('Insufficient space for this view.');
-  if (line !== undefined && view !== 'section' && view !== 'lines')
-    throw new Error('Use line with section or lines.');
+  if (
+    line !== undefined &&
+    view !== 'section' &&
+    view !== 'lines' &&
+    view !== 'symbol' &&
+    view !== 'code'
+  )
+    throw new Error('Use line with section, symbol, code or lines.');
   if (
     pointer !== undefined &&
     view !== 'keys' &&
@@ -60,12 +89,53 @@ export function inspectText(text: string, request: Inspection, budget: number) {
     view !== 'rows'
   )
     throw new Error('Use pointer with keys, value, columns or rows.');
-  if (fields && view !== 'rows' && view !== 'records')
-    throw new Error('Use fields with rows or records.');
-  if (query && view && ['overview', 'lines', 'tail', 'around', 'section', 'value'].includes(view))
+  if (fields && view !== 'rows' && view !== 'records' && view !== 'table' && view !== 'data')
+    throw new Error('Use fields with rows, records, table or data.');
+  if (
+    query &&
+    view &&
+    [
+      'overview',
+      'lines',
+      'tail',
+      'around',
+      'section',
+      'value',
+      'cell',
+      'output',
+      'symbol',
+      'code',
+    ].includes(view)
+  )
     throw new Error('Omit query or use matches to find offsets.');
   const options = { offset: offset ?? 0, query, limit, budget };
+  if (request.cell !== undefined && view !== 'cell' && view !== 'output' && view !== 'outputs')
+    throw new Error('Choose cell, outputs or output.');
+  if (request.output !== undefined && view !== 'output')
+    throw new Error('Choose output to select one cell output.');
+  if (request.delimiter !== undefined && view !== 'table' && view !== 'data')
+    throw new Error('Use delimiter with table or data.');
   switch (view) {
+    case 'cells':
+    case 'cell':
+    case 'outputs':
+    case 'output':
+      return notebookPage(text, view, request.cell, request.output, options);
+    case 'table':
+    case 'data':
+      return delimitedPage(text, view, request.delimiter, fields, options);
+    case 'symbols':
+      return symbolPage(text, sourceLanguage(path), options);
+    case 'symbol':
+      if (!line) throw new Error('Use line from symbols.');
+      return symbolBody(text, sourceLanguage(path), line, offset, budget);
+    case 'imports':
+      return importsPage(text, sourceLanguage(path), options);
+    case 'fences':
+      return fencePage(text, options);
+    case 'code':
+      if (!line) throw new Error('Use line from fences.');
+      return codeBlock(text, line, offset, budget);
     case 'overview':
       return textOverview(text, budget);
     case 'tail':
