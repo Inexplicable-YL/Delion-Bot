@@ -23,7 +23,7 @@ export async function planCompaction(
     return { kind: 'cancel' as const };
   const { fileOps, tokensBefore, firstKeptEntryId, previousSummary } = preparation;
   const messages = [...preparation.messagesToSummarize, ...preparation.turnPrefixMessages];
-  const original = compactedRequest(branchEntries, firstKeptEntryId);
+  const original = compactedRequest(branchEntries, firstKeptEntryId, messages);
   const previous = branchEntries.findLast((entry) => entry.type === 'compaction');
   const previousDetails = previous?.type === 'compaction' ? previous.details : undefined;
   const earlier =

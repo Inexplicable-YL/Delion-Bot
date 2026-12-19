@@ -22,8 +22,18 @@ function userRequest(message: User) {
   return { turn: first.meta.turnId, body: text.trim() };
 }
 
-export function compactedRequest(branch: readonly SessionEntry[], firstKeptEntryId: string) {
+export function compactedRequest(
+  branch: readonly SessionEntry[],
+  firstKeptEntryId: string,
+  projected: readonly AgentMessage[] = [],
+) {
   const cut = branch.findLastIndex((entry) => entry.id === firstKeptEntryId);
+  if (cut < 0) return;
+  const edited = new Set<string>();
+  for (let index = cut; index < branch.length; index++) {
+    const entry = branch[index]!;
+    if (entry.type === 'context_edit') edited.add(entry.targetId);
+  }
   const parts: string[] = [];
   let requestTurn: string | undefined;
   for (let index = cut - 1; index >= 0; index--) {
@@ -33,6 +43,10 @@ export function compactedRequest(branch: readonly SessionEntry[], firstKeptEntry
       break;
     }
     if (entry.type !== 'message' || entry.message.role !== 'user') continue;
+    if (edited.has(entry.id)) {
+      const latest = latestRequest(projected);
+      return { requestTurn: latest.requestTurn, parts: latest.parts, reset: true };
+    }
     const { turn, body } = userRequest(entry.message);
     if (requestTurn && turn !== requestTurn) break;
     requestTurn = turn;

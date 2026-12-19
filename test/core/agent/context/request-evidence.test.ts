@@ -120,3 +120,62 @@ it.each(['branch_summary', 'context_edit'])(
     expect(compactedRequest(branch, 'missing')).toBeUndefined();
   },
 );
+
+it('uses edited wording for a user entry replaced after the retained cut and forgets deleted content', () => {
+  const original = user('active', 'private original');
+  const replacement = user('active', 'use the public report');
+  const branch = [
+    { type: 'message', id: 'source', message: original },
+    { type: 'message', id: 'live', message: user('later', 'not summarized') },
+    { type: 'context_edit', targetId: 'source', replacement: { content: 'use the public report' } },
+  ] as SessionEntry[];
+  const updated = compactedRequest(branch, 'live', [replacement]);
+  expect(updated?.parts).toEqual(['use the public report']);
+  const deleted = compactedRequest(
+    [
+      ...branch,
+      {
+        type: 'context_edit',
+        id: 'remove',
+        parentId: 'live',
+        timestamp: '2026-01-01',
+        targetId: 'source',
+        replacement: null,
+      },
+    ],
+    'live',
+    [],
+  );
+  const previous = trimSummary({
+    messages: [original],
+    previousDetails: undefined,
+    activity: '',
+    overflow: true,
+    window: 4096,
+  });
+  const afterDelete = trimSummary({
+    messages: [],
+    original: deleted,
+    previousDetails: previous,
+    previousSummary: previous.summary,
+    activity: '',
+    overflow: true,
+    window: 4096,
+  });
+  expect(afterDelete.trim.request).toBe('');
+  expect(afterDelete.summary).not.toContain('private original');
+});
+
+it('retains same-turn history for an unrelated edit to the live suffix', () => {
+  const branch = [
+    { type: 'message', id: 'earlier', message: user('active', 'first constraint') },
+    { type: 'compaction', summary: 'intermediate' },
+    { type: 'message', id: 'correction', message: user('active', 'second constraint') },
+    { type: 'message', id: 'live', message: user('other', 'different task') },
+    { type: 'context_edit', targetId: 'live', replacement: null },
+  ] as SessionEntry[];
+  expect(compactedRequest(branch, 'live', [user('active', 'second constraint')])?.parts).toEqual([
+    'first constraint',
+    'second constraint',
+  ]);
+});
