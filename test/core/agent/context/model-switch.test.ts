@@ -96,3 +96,60 @@ it('keeps diagnostic output ahead of ordinary results and skips signed history w
   const returning = [...signed, ...source, ...exchange(9, target)];
   expect(projectPreviousModel(returning, target, 4096, estimate)).toBe(returning);
 });
+
+function screenshot(width: number, height: number) {
+  const bytes = Buffer.alloc(24);
+  bytes.write('89504e470d0a1a0a0000000d49484452', 0, 'hex');
+  bytes.writeUInt32BE(width, 16);
+  bytes.writeUInt32BE(height, 20);
+  return { type: 'image' as const, mimeType: 'image/png', data: bytes.toString('base64') };
+}
+
+it('reclaims an old screenshot before diagnostic text and preserves the current attachment across model follow-ups', () => {
+  const [call, result] = exchange(0, old, true);
+  const oldImage = screenshot(1920, 1080);
+  result.content.push(oldImage);
+  const attachment: AgentMessage = { role: 'user', content: [screenshot(512, 512)], timestamp: 0 };
+  const current: AgentMessage = { role: 'user', content: [screenshot(2048, 2048)], timestamp: 9 };
+  const source = [attachment, call, result, current];
+  const saved = structuredClone(source);
+  const next = { ...target, input: ['image', 'text'] };
+  const projected = projectPreviousModel(source, next, 4096, estimate);
+  expect(projected[0]).toBe(attachment);
+  expect(projected[2]).toMatchObject({ content: [result.content[0], { type: 'text' }] });
+  expect(JSON.stringify(projected[2])).toContain('1920x1080');
+  expect(projected[3]).toBe(current);
+  expect(
+    projectPreviousModel([...source, ...exchange(10, target)], next, 4096, estimate).slice(
+      0,
+      source.length,
+    ),
+  ).toEqual(projected);
+  expect(source).toEqual(saved);
+});
+
+it('removes historical image costs on a text-only switch without charging user wording or removing saved attachments', () => {
+  const [call, result] = exchange(0);
+  const image = screenshot(1400, 1400);
+  result.content.push(image);
+  const wording = { type: 'text' as const, text: 'user'.repeat(2500) };
+  const prior: AgentMessage = { role: 'user', content: [wording, image], timestamp: 0 };
+  const source = [prior, call, result, user];
+  const projected = projectPreviousModel(source, { ...target, input: ['text'] }, 128000, estimate);
+  expect(projected[0]).toMatchObject({ content: [wording, { type: 'text' }] });
+  expect(projected[2]).toMatchObject({ content: [result.content[0], { type: 'text' }] });
+  expect(JSON.stringify(projected)).not.toContain(image.data);
+  expect(
+    projectPreviousModel(source, { ...target, input: ['text', 'image'] }, 128000, estimate),
+  ).toBe(source);
+});
+
+it('does not reintroduce omitted media when the same result also needs a text preview', () => {
+  const [call, result] = exchange(0);
+  const image = screenshot(2048, 2048);
+  result.content = [image, { type: 'text', text: 'large'.repeat(5000) }];
+  const projected = projectPreviousModel([call, result, user], target, 4096, estimate);
+  expect(JSON.stringify(projected[1])).not.toContain(image.data);
+  expect(JSON.stringify(projected[1])).toContain(resultRef(result));
+  expect(JSON.stringify(projected[1]).length).toBeLessThan(1200);
+});
