@@ -1,3 +1,4 @@
+import type { RequestPrefixHistory } from './request-prefix-history';
 import { channel } from 'node:diagnostics_channel';
 import type { AssistantMessage, AssistantMessageEvent } from '@earendil-works/pi-ai';
 import { isSteeringBoundary } from './stream-steering';
@@ -56,6 +57,7 @@ export class StreamDiagnostics {
   private outputCharacters = 0;
   private finished = false;
   images = 0;
+  prefix?: ReturnType<RequestPrefixHistory['attempt']>;
   media?: Awaited<ReturnType<typeof requestMedia>>['stats'];
 
   constructor(private readonly fallback: 'reduce' | 'omit' | undefined) {}
@@ -84,7 +86,14 @@ export class StreamDiagnostics {
     const elapsed = (time: number | undefined) =>
       time === undefined ? null : Math.round(time - this.started);
     const usage = message.usage;
+    const prefix = this.prefix?.finish(
+      !isSteeringBoundary(message) &&
+        (message.stopReason === 'stop' ||
+          message.stopReason === 'toolUse' ||
+          message.stopReason === 'length'),
+    );
     attempts.publish({
+      ...(prefix && { prefix }),
       outcome: isSteeringBoundary(message) ? 'steered' : message.stopReason,
       failure:
         message.stopReason === 'error'

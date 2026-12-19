@@ -1,3 +1,4 @@
+import { channel } from 'node:diagnostics_channel';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -448,3 +449,26 @@ it.each(['http error', 'blank response'])(
   },
   20000,
 );
+
+it('compares actual provider request prefixes across successful session turns without publishing contents', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const attempts = channel('delion.agent.model.attempt');
+  const events: unknown[] = [];
+  const collect = (value: unknown) => {
+    events.push(value);
+  };
+  attempts.subscribe(collect);
+  try {
+    server.enqueue(reply('sensitive-provider-answer'));
+    server.enqueue(reply('sensitive-follow-up'));
+    await askSession(id, askInput('sensitive-first-message'));
+    await askSession(id, askInput('sensitive-next-message'));
+    expect(events).toMatchObject([
+      { prefix: { relation: 'initial' } },
+      { prefix: { relation: 'append', sharedMessages: expect.any(Number) } },
+    ]);
+    expect(JSON.stringify(events)).not.toContain('sensitive-');
+  } finally {
+    attempts.unsubscribe(collect);
+  }
+}, 30000);

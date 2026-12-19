@@ -1,3 +1,4 @@
+import { RequestPrefixHistory } from './request-prefix-history';
 import { RequestImageCache } from './request-image-cache';
 import { ToolArgumentStream } from './tool-argument-stream';
 import { steeringBoundaryId } from './stream-steering';
@@ -45,6 +46,7 @@ export function guardStream(
   isCompacting?: () => boolean,
 ): Agent['streamFunction'] {
   const images = new RequestImageCache();
+  const history = new RequestPrefixHistory();
   return async (model, context, options) => {
     const summary = isCompacting?.() ?? false;
     const checkSummary = (message: AssistantMessage) => {
@@ -117,6 +119,9 @@ export function guardStream(
       let fallback: ReturnType<typeof mediaRetry>;
       for (;;) {
         metrics = observeStream(fallback);
+        if (!metrics) history.reset();
+        const prefix = metrics && !summary ? history.attempt(model) : undefined;
+        if (metrics) metrics.prefix = prefix;
         watchdog.beginAttempt();
         partial = undefined;
         const media = await waitFor(
@@ -130,7 +135,21 @@ export function guardStream(
         }
         const source = await waitFor(
           Promise.resolve(
-            stream(model, { ...context, messages: media.messages }, { ...options, signal }),
+            stream(
+              model,
+              { ...context, messages: media.messages },
+              {
+                ...options,
+                signal,
+                ...(prefix && {
+                  onPayload: async (payload, route) => {
+                    const replacement = await options?.onPayload?.(payload, route);
+                    prefix.capture(replacement ?? payload);
+                    return replacement;
+                  },
+                }),
+              },
+            ),
           ),
           signal,
         );
