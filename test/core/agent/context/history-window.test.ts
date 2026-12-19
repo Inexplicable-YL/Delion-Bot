@@ -147,3 +147,48 @@ it('retains images and original references across both output and request budget
   const next = budgetResults([...structuredClone(history), user(40), result('tiny', 16)], 8192);
   expect(fit(next.messages).messages.slice(0, 2)).toEqual(fitted.messages);
 });
+
+it('drops only older media when a new attachment displaces a prior screenshot', () => {
+  const image = {
+    type: 'image' as const,
+    mimeType: 'image/png',
+    data: Buffer.from('47494638396100080008', 'hex').toString('base64'),
+  };
+  const first = {
+    role: 'user' as const,
+    content: [image, { type: 'text' as const, text: 'previous' }],
+    timestamp: 1,
+  };
+  const last = {
+    role: 'user' as const,
+    content: [image, { type: 'text' as const, text: 'current' }],
+    timestamp: 2,
+  };
+  const view = fit([first, last], 6500);
+  expect(view.tokens).toBeLessThan(6500);
+  expect(view.messages[1]).toBe(last);
+  expect(view.messages[0]).toMatchObject({ content: [{ type: 'text' }, { text: 'previous' }] });
+  expect(first.content[0]).toBe(image);
+});
+
+it('keeps structured result status and a route to complete data when nested arrays exceed the budget', () => {
+  const payload = JSON.stringify({
+    rows: Array.from({ length: 2000 }, (_, i) => ({ value: i })),
+    total: 2000,
+    hasMore: true,
+  });
+  const response = {
+    ...result('page', 0),
+    toolName: 'delion',
+    content: [{ type: 'text' as const, text: payload }],
+  };
+  const fitted = fit([user(1200), response]);
+  expect(fitted.tokens).toBeLessThan(4096);
+  const block = fitted.messages[1];
+  if (block?.role !== 'toolResult' || block.content[0]?.type !== 'text') throw Error();
+  expect(block.content[0].text).toContain(resultRef(response));
+  expect(JSON.parse(block.content[0].text.trim().split('\n').at(-1)!)).toMatchObject({
+    partial: true,
+    preview: { total: 2000, hasMore: true },
+  });
+});

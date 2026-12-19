@@ -1,3 +1,5 @@
+import { getCurrentSystemMessage } from '@earendil-works/pi-ai';
+import { fitHistoryWindow } from '../../../../src/core/agent/context/history-window';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { estimateTokens } from '@earendil-works/pi-coding-agent';
 import { expect, it } from 'vitest';
@@ -218,4 +220,27 @@ it('retires complete schema groups while keeping pending fragments and fresh usa
     (await estimateRequestUsage(projection.messages, old, estimate, [], projection.rewrittenAt))
       .reported,
   ).toBe(0);
+});
+
+it('reclaims complete old command rounds only after normal previews cannot fit', () => {
+  const source = Array.from({ length: 9 }, (_, index) => {
+    const [assistant, result] = exchange(index, old, index === 1);
+    assistant.content = [
+      {
+        type: 'toolCall',
+        name: 'command',
+        id: result.toolCallId,
+        arguments: { command: 'x'.repeat(2400) },
+      },
+    ];
+    return [assistant, result];
+  }).flat();
+  const { messages, tokens } = fitHistoryWindow(source, 4096, estimate, getCurrentSystemMessage);
+  expect(tokens).toBeLessThanOrEqual(4096);
+  expect(messages).toContain(source[2]);
+  expect(messages).toContain(source.at(-2));
+  expect(messages.filter((m) => m.role === 'assistant')).toHaveLength(
+    messages.filter((m) => m.role === 'toolResult').length,
+  );
+  expect(source).toHaveLength(18);
 });
