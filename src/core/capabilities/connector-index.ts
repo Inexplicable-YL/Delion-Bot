@@ -7,14 +7,15 @@ function words(text: string) {
     .normalize('NFKC')
     .replace(/(\p{Lu}+)(\p{Lu}\p{Ll})/gu, '$1 $2')
     .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1 $2');
-  const tokens = new Set<string>();
+  const tokens = new Map<string, number>();
+  const add = (token: string) => tokens.set(token, (tokens.get(token) ?? 0) + 1);
   for (const part of separated.toLowerCase().match(/\p{Script=Han}+|[\p{L}\p{N}]+/gu) ?? []) {
-    if (!/^\p{Script=Han}/u.test(part)) tokens.add(part);
+    if (!/^\p{Script=Han}/u.test(part)) add(part);
     else {
       const chars = Array.from(part);
       for (const [i, char] of chars.entries()) {
-        tokens.add(char);
-        if (i) tokens.add(chars[i - 1] + char);
+        add(char);
+        if (i) add(chars[i - 1] + char);
       }
     }
   }
@@ -40,9 +41,30 @@ function parameterTerms(parameters: ToolDefinition['parameters']) {
         descriptions.push(field);
       else if (key === 'enum' && Array.isArray(field))
         descriptions.push(...field.filter((v) => typeof v === 'string'));
-      else if (['items', 'oneOf', 'anyOf', 'allOf', 'additionalProperties'].includes(key))
+      else if (
+        [
+          'items',
+          'prefixItems',
+          'oneOf',
+          'anyOf',
+          'allOf',
+          'additionalProperties',
+          'if',
+          'then',
+          'else',
+          'not',
+          'contains',
+        ].includes(key)
+      )
         pending.push(field);
-      else if ((key === '$defs' || key === 'definitions') && field && typeof field === 'object')
+      else if (
+        (key === '$defs' ||
+          key === 'definitions' ||
+          key === 'patternProperties' ||
+          key === 'dependentSchemas') &&
+        field &&
+        typeof field === 'object'
+      )
         pending.push(...Object.values(field));
     }
   }
@@ -52,6 +74,8 @@ function parameterTerms(parameters: ToolDefinition['parameters']) {
 export function createConnectorIndex(tools: readonly ToolDefinition[]) {
   const postings = new Map<string, Map<number, number>>();
   const exact = new Map<string, number[]>();
+  const lengths: number[] = [];
+
   for (const [index, tool] of tools.entries()) {
     const name = normalize(tool.name);
     const ids = exact.get(name) ?? [];
@@ -65,17 +89,21 @@ export function createConnectorIndex(tools: readonly ToolDefinition[]) {
       [tool.description, 3],
       [params.descriptions, 1],
     ] as const;
+    let length = 0;
     for (const [text, weight] of fields) {
-      for (const word of words(text)) {
+      for (const [word, count] of words(text)) {
+        length += count;
         let matches = postings.get(word);
         if (!matches) {
           matches = new Map();
           postings.set(word, matches);
         }
-        if (!matches.has(index)) matches.set(index, weight);
+        matches.set(index, (matches.get(index) ?? 0) + weight * Math.min(4, count));
       }
     }
+    lengths.push(length);
   }
+  const average = lengths.reduce((sum, n) => sum + n, 0) / lengths.length || 1;
   return (query: string) => {
     const exactMatches = new Set<number>();
     const keywords: string[] = [];
@@ -85,7 +113,7 @@ export function createConnectorIndex(tools: readonly ToolDefinition[]) {
       else keywords.push(item);
     }
     const scores = new Map<number, { matched: number; score: number }>();
-    for (const word of words(keywords.join(' '))) {
+    for (const word of words(keywords.join(' ')).keys()) {
       const matches = postings.get(word);
       if (!matches) continue;
       const specificity = 1 + Math.log((tools.length + 1) / (matches.size + 1));
@@ -93,7 +121,8 @@ export function createConnectorIndex(tools: readonly ToolDefinition[]) {
         if (exactMatches.has(index)) continue;
         const score = scores.get(index) ?? { matched: 0, score: 0 };
         score.matched++;
-        score.score += weight * specificity;
+        const normalization = 0.35 + (0.65 * lengths[index]!) / average;
+        score.score += (specificity * weight * 2.5) / (weight + 1.5 * normalization);
         scores.set(index, score);
       }
     }

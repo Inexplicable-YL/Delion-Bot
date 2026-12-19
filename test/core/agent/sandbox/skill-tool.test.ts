@@ -160,7 +160,7 @@ it('bounds skill advertisements at complete entries and leaves omitted workflows
   expect(Buffer.byteLength(prompt)).toBeLessThanOrEqual(16 * 1024);
   expect(prompt).not.toContain('workflow-0');
   expect(prompt).toContain('workflow-1');
-  expect(prompt).not.toContain('workflow-79');
+  expect(prompt).toContain('workflow-79');
   const catalog = new Map(skills.map((skill) => [skill.name, skill]));
   const result = await scopedSkillTool(undefined, catalog).execute(
     'find',
@@ -172,4 +172,35 @@ it('bounds skill advertisements at complete entries and leaves omitted workflows
   const [content] = result.content;
   if (content?.type !== 'text') throw new Error('Missing result');
   expect(JSON.parse(content.text)).toMatchObject([{ name: 'workflow-79' }]);
+});
+
+it('navigates a long skill by heading and detects edits between pages', async () => {
+  const project = { host: join(root, 'project') };
+  const path = writeSkill('guide', 'guide', 'Guidance');
+  const section = '# Install\r\n~~~\n# Example\n~~~\n## Verify\n' + '😀'.repeat(4000) + '\n';
+  writeFileSync(path, '---\nname: guide\ndescription: Guidance\n---\n' + section + '# Other\n');
+  const tool = scopedSkillTool(project, await scopedProjectSkills(project));
+  const read = (params: object) =>
+    tool.execute('guide', { name: 'guide', ...params }, undefined, undefined, {
+      model: { contextWindow: 4096 },
+    } as never);
+  const page = async (params: object) => {
+    const [block] = (await read(params)).content;
+    if (block?.type !== 'text') throw Error();
+    expect(Buffer.byteLength(block.text)).toBeLessThanOrEqual(2048);
+    return JSON.parse(block.text);
+  };
+  const outline = await page({ outline: true });
+  expect(outline.headings.map((h: { line: number }) => h.line)).toEqual([5, 9, 11]);
+  const request = { section: 5, revision: outline.revision };
+  let content = '';
+  let offset;
+  do {
+    const result = await page({ ...request, offset });
+    content += result.text;
+    offset = result.nextOffset;
+  } while (offset);
+  expect(content).toBe(section);
+  writeFileSync(path, section);
+  expect(await read(request)).toMatchObject({ isError: true });
 });

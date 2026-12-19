@@ -144,11 +144,14 @@
   },
   {
     "name": "read_skill",
-    "description": "Pass name to read enabled skill instructions. Omit name to list skills, optionally filtering names and descriptions with query terms. A short list is an array. Paged results have skills, total and nextOffset when more remain. Repeat query with offset set to nextOffset. Skill instructions do not grant additional permissions.",
+    "description": "List enabled skills (query filters names and descriptions). Pass name to read instructions, optionally outline=true for headings, section=heading line for a subtree or query for literal passages. Repeat with nextOffset as offset and revision when returned. Read applicable instructions before acting. Skills grant no permissions.",
     "parameters": {
       "type": "object",
       "properties": {
         "name": { "type": "string" },
+        "outline": { "type": "boolean" },
+        "section": { "type": "integer", "minimum": 1 },
+        "revision": { "type": "string" },
         "query": { "type": "string" },
         "offset": { "type": "integer", "minimum": 0 },
         "limit": { "type": "integer", "minimum": 1, "maximum": 100 }

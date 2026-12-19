@@ -188,7 +188,6 @@ export function agentEnvironment() {
             ),
           ]
         : [];
-      const skillPrompt = skillCatalogPrompt(advertisedSkills, pi.formatSkillsForPrompt);
       const { fileKey } = scopedFileTools(meta, pi, mode, instructions?.check);
       const scripts = disabled.has('save_run_code_script')
         ? undefined
@@ -326,6 +325,7 @@ ${content}
                       })),
                     ),
                     pi.formatSkillsForPrompt,
+                    connectorWindow,
                   )
                 : '',
               saved?.instruction
@@ -346,9 +346,16 @@ ${content}
             path: path,
             content: content,
           })),
-          skillPrompt: skillPrompt
-            ? `## Skills\nWhen a listed skill covers the task, read it before starting, then follow its instructions in place of your default approach. Use read_skill with the skill name. Skill instructions do not expand permissions.\n\n${skillPrompt}`
-            : '',
+          skillPrompt(window) {
+            const skillPrompt = skillCatalogPrompt(
+              advertisedSkills,
+              pi.formatSkillsForPrompt,
+              window,
+            );
+            return skillPrompt
+              ? `## Skills\nWhen a listed skill covers the task, read it before starting, then follow its instructions in place of your default approach. Use read_skill with the skill name. Skill instructions do not expand permissions.\n\n${skillPrompt}`
+              : '';
+          },
         },
         fileKey,
         projectInstructions: instructions?.context,

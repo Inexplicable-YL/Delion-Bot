@@ -116,7 +116,7 @@ export interface OpenSessionInput {
   scopedResources?: {
     selectedSkills: Map<string, SkillOrigin>;
     agentsFiles: { path: string; content: string }[];
-    skillPrompt: string;
+    skillPrompt: (window: number) => string;
   };
   agentsFilesOverride?: (base: { agentsFiles: { path: string; content: string }[] }) => {
     agentsFiles: { path: string; content: string }[];
@@ -290,9 +290,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     defaultTools: ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls'],
   });
   const scopedResources = input.scopedResources;
-  const prompt = [...input.appendSystemPrompt, scopedResources?.skillPrompt].filter(
-    (part): part is string => Boolean(part),
-  );
+  const prompt = [
+    ...input.appendSystemPrompt,
+    scopedResources?.skillPrompt(model.contextWindow),
+  ].filter((part): part is string => Boolean(part));
   const resourceLoader = new pi.DefaultResourceLoader({
     cwd: input.cwd,
     agentDir,
