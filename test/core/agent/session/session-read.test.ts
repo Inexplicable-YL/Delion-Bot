@@ -447,4 +447,44 @@ describe('session_search / session_read', () => {
       call('authorized', 'session_read', { ...args, before: 'not-in-branch' }),
     ).rejects.toThrow();
   });
+  it('resolves current against its bound session and checks project scope on every original-text page', async () => {
+    const manager = SessionManager.create(root, join(root, 'sessions'));
+    const source = (String.fromCodePoint(0x1f30d) + String.fromCodePoint(0x8bfb) + '\n"').repeat(
+      1500,
+    );
+    manager.appendMessage(user(source, 'current-turn'));
+    manager.appendMessage(assistant('answer'));
+    state
+      .db!.prepare(
+        `INSERT INTO sessions (id,project_id,file,title,message_count,created_at,updated_at) VALUES ('current-source','bound',?,'current test',1,'2026-11-01','2026-11-02')`,
+      )
+      .run(manager.getSessionFile());
+    const read = async (project: string, offset: number) => {
+      const tool = sessionTools(project, 'current-source').find(
+        (tool) => tool.name === 'session_read',
+      )!;
+      const result = await tool.execute(
+        'read',
+        { sessionId: 'current', turnId: 'current-turn', section: 'user', offset } as never,
+        undefined,
+        undefined,
+        { model: { contextWindow: 4096 } } as never,
+      );
+      const block = result.content[0]!;
+      if (block.type !== 'text') throw Error('missing text');
+      expect(Buffer.byteLength(block.text)).toBeLessThanOrEqual(4096);
+      return JSON.parse(block.text) as { text: string; nextOffset?: number; sessionId: string };
+    };
+    let received = '';
+    for (let i = 0; i < 10; i++) {
+      const page = await read('bound', received.length);
+      expect(page.sessionId).toBe('current-source');
+      expect(page.text.isWellFormed()).toBe(true);
+      received += page.text;
+      if (page.nextOffset === undefined) break;
+      expect(page.nextOffset).toBe(received.length);
+    }
+    expect(received).toBe(source);
+    await expect(read('unauthorized', 0)).rejects.toThrow();
+  });
 });
