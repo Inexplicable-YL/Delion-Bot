@@ -1,5 +1,5 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
-import { resultRef, hasResultHistory } from './result-history';
+import { resultRef, hasResultHistory } from './result-ref';
 import { isMissingToolResult } from '../session/repair';
 import { resultIssues } from './result-issues';
 
@@ -14,7 +14,7 @@ type Category =
   | 'catalogs'
   | 'other';
 
-function category(message: AgentMessage): Category {
+export function messageCategory(message: AgentMessage): Category {
   switch (message.role) {
     case 'system':
       return 'instructions';
@@ -74,7 +74,7 @@ export function contextFootprint(
     if (message.role === 'system') continue;
     const cost = estimate(message);
     if (!cost) continue;
-    const group = category(message);
+    const group = messageCategory(message);
     tokens += cost;
     categories.set(group, (categories.get(group) ?? 0) + cost);
     if (message.role === 'user') turns++;

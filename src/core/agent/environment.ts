@@ -192,6 +192,7 @@ export function agentEnvironment() {
       const scripts = disabled.has('save_run_code_script')
         ? undefined
         : runCodeScripts(owner.id, project, instructions?.check);
+      const requestView: NonNullable<OpenSessionInput['requestView']> = {};
       const builtinTools = (current: ExecutionMode) => {
         const { tools: fileTools } = scopedFileTools(meta, pi, current, instructions?.check);
         const command = sandboxCommandTool(meta, current, taskParent);
@@ -206,7 +207,7 @@ export function agentEnvironment() {
             current === 'full' ? mirroredSkills : undefined,
             selectedSkills,
           ),
-          ...sessionCapabilities(meta, owner.id, current, instructions?.check),
+          ...sessionCapabilities(meta, owner.id, current, requestView, instructions?.check),
         ];
       };
       let connectorTools = new Set<ToolDefinition>();
@@ -234,6 +235,7 @@ export function agentEnvironment() {
       const customTools = await loadTools(mode);
       return {
         personalContext,
+        requestView,
         appendSystemPrompt: [
           agentPrompt(meta.parent_id !== null),
           projectId === null
@@ -383,6 +385,7 @@ function sessionCapabilities(
   meta: ReturnType<typeof row>,
   session: string,
   mode: ExecutionMode,
+  requestView: NonNullable<OpenSessionInput['requestView']>,
   checkInstructions?: CheckProjectInstructions,
 ) {
   const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
@@ -407,7 +410,7 @@ function sessionCapabilities(
       }),
     ),
     webFetchTool(mode, session),
-    recallOutputTool(),
+    recallOutputTool(requestView),
     ...sessionTools(meta.project_id, meta.id).flatMap((tool) =>
       gatedTools(
         permissionGates.sessionRead(mode, Boolean(meta.project_id)),

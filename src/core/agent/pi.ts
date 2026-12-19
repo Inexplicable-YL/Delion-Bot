@@ -35,6 +35,7 @@ import {
   extractedPreferences,
 } from './prompt/memory';
 import { planCompaction } from './context/compaction-plan';
+import { inspectProjection } from './context/report/projection';
 import { requestProjection } from './context/context-usage';
 import { runtimeContextUpdate, type RuntimeContextSections } from './context/runtime-context';
 import {
@@ -684,6 +685,18 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       return projection.fit([...context, update]).messages;
     }
     return fitted.messages;
+  };
+  view.inspect = async (query) => {
+    const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
+    return inspectProjection(
+      query,
+      session.sessionManager.getBranch(),
+      session.messages,
+      session.model ?? model,
+      pi.estimateTokens,
+      getCurrentSystemMessage,
+      view,
+    );
   };
   return session;
 }

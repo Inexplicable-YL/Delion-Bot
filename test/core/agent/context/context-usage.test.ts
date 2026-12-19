@@ -1,3 +1,5 @@
+import { inspectProjection } from '../../../../src/core/agent/context/report/projection';
+import { getCurrentSystemMessage } from '@earendil-works/pi-ai';
 import { budgetResults } from '../../../../src/core/agent/context/result-budget';
 import {
   permissionSnapshot,
@@ -347,4 +349,32 @@ it('invalidates a measurement only when pressure changed the history it measured
     );
     expect(usage.reported).toBe(expected);
   }
+});
+
+it('explains projected headroom and savings without exposing prompt contents', () => {
+  const messages: AgentMessage[] = [
+    { role: 'system', content: 'private prompt', timestamp: 0 },
+    user,
+    answer,
+    user,
+  ];
+  const inspect = (context: 'stages' | 'overview' | 'messages' | 'turns') =>
+    JSON.parse(
+      inspectProjection(
+        { context },
+        [],
+        messages,
+        { ...model, contextWindow: 32000, maxTokens: 4096 },
+        estimateTokens,
+        getCurrentSystemMessage,
+        { autoCompactAt: 12000 },
+      ).content[0]!.text,
+    );
+  const report = inspect('overview');
+  expect(report).toMatchObject({ reported: 362, estimatedSuffix: 10, used: 372, remaining: 11628 });
+  const stages = inspect('stages');
+  expect(stages.items.at(-1).tokens).toBe(report.projectedEstimate);
+  expect(stages.items[0].tokens - stages.saved).toBe(report.projectedEstimate);
+  expect(inspect('turns').total).toBe(2);
+  expect(JSON.stringify([report, stages, inspect('messages')])).not.toContain('private prompt');
 });

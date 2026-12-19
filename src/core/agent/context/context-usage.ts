@@ -2,7 +2,7 @@ import { sameModel, type ModelIdentity } from './model-switch';
 import { fitHistoryWindow } from './history-window';
 import { compactionWindow } from './compaction';
 import { isDeepStrictEqual } from 'node:util';
-import { prepareRequestHistory } from './request-history';
+import { prepareRequestHistory, type ProjectionTrace } from './request-history';
 import {
   permissionPrefixChanged,
   visibleHistory,
@@ -169,6 +169,7 @@ export function requestProjection(
   base: Estimate,
   resolveSystem: SystemResolver,
   view?: RequestView,
+  observe?: (stage: string, messages: readonly AgentMessage[], estimate: Estimate) => void,
 ) {
   const inputLimit = compactionWindow(model);
   const costs = new WeakMap<AgentMessage, number>();
@@ -179,10 +180,13 @@ export function requestProjection(
     costs.set(message, cost);
     return cost;
   };
+  const trace: ProjectionTrace | undefined = observe
+    ? (stage, messages) => observe(stage, messages, estimate)
+    : undefined;
   const { messages: prepared, rewrittenAt } = prepareRequestHistory(
     visibleHistory(history, view),
     model.contextWindow,
-    { model, inputLimit, estimate },
+    { model, inputLimit, estimate, trace },
   );
   const context = (messages: AgentMessage[]) =>
     view?.prefix ? withCollaborationPrompt(messages, view.prefix.collaboration) : messages;

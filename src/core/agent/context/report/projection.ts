@@ -1,0 +1,133 @@
+import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import type { SessionEntry } from '@earendil-works/pi-coding-agent';
+import { requestProjection } from '../context-usage';
+import { contextFootprint, footprintNotice } from '../footprint';
+import { shortLabel } from '../text-navigation';
+import { mediaCosts, messageCosts, turnCosts } from './messages';
+import { reportPage, type ContextQuery } from './page';
+
+type ProjectionArguments = Parameters<typeof requestProjection>;
+type Estimate = ProjectionArguments[2];
+type ResolveSystem = ProjectionArguments[3];
+
+function declarations(
+  messages: readonly AgentMessage[],
+  estimate: Estimate,
+  resolveSystem: ResolveSystem,
+  tool?: string,
+) {
+  const system = resolveSystem(messages.filter((message) => message.role === 'system'));
+  const rows = [];
+  for (const definition of system?.toolsAdded ?? []) {
+    if (tool && tool !== definition.name) continue;
+    const tokens = estimate({
+      role: 'system',
+      timestamp: 0,
+      content: '',
+      toolsAdded: [definition],
+    });
+    rows.push({ tool: shortLabel(definition.name, 128), tokens });
+  }
+  return rows.sort((a, b) => b.tokens - a.tokens);
+}
+
+function stageRecorder(resolveSystem: ResolveSystem) {
+  const rows: { stage: string; messages: number; tokens: number; saved?: number }[] = [];
+  const observe = (stage: string, messages: readonly AgentMessage[], estimate: Estimate) => {
+    const system = resolveSystem(messages.filter((message) => message.role === 'system'));
+    let tokens = system ? estimate(system) : 0;
+    for (const message of messages) if (message.role !== 'system') tokens += estimate(message);
+    const previous = rows.at(-1);
+    rows.push({
+      stage,
+      messages: messages.length,
+      tokens,
+      ...(previous && { saved: previous.tokens - tokens }),
+    });
+  };
+  return { rows, observe };
+}
+
+export function inspectProjection(
+  query: ContextQuery,
+  branch: readonly SessionEntry[],
+  history: AgentMessage[],
+  model: ProjectionArguments[1],
+  estimateTokens: Estimate,
+  resolveSystem: ResolveSystem,
+  view?: ProjectionArguments[4],
+) {
+  const stages = query.context === 'stages' ? stageRecorder(resolveSystem) : undefined;
+  const projection = requestProjection(
+    history,
+    model,
+    estimateTokens,
+    resolveSystem,
+    view,
+    stages?.observe,
+  );
+  const { estimate, inputLimit } = projection;
+  const context = projection.context(projection.prepared);
+  stages?.observe('collaboration', context, estimate);
+  const fitted = projection.fit(context);
+  const { messages } = fitted;
+  const window = model.contextWindow;
+  const { tool } = query;
+  const summary = { projectedEstimate: fitted.tokens };
+  switch (query.context) {
+    case 'stages': {
+      const { rows, observe } = stages!;
+      observe('history fit', messages, estimate);
+      return reportPage(
+        query,
+        window,
+        { ...summary, saved: rows[0]!.tokens - fitted.tokens },
+        rows,
+      );
+    }
+    case 'messages':
+      return reportPage(query, window, summary, messageCosts(messages, estimate, tool));
+    case 'turns':
+      return reportPage(query, window, summary, turnCosts(messages, estimate));
+    case 'media':
+      return reportPage(query, window, summary, mediaCosts(messages, estimate, tool));
+    case 'declarations': {
+      const rows = declarations(messages, estimate, resolveSystem, tool);
+      return reportPage(
+        query,
+        window,
+        { ...summary, declarationEstimate: rows.reduce((sum, row) => sum + row.tokens, 0) },
+        rows,
+      );
+    }
+    case 'tools': {
+      const rows = contextFootprint(messages, estimate, resolveSystem)
+        .tools.filter((row) => !tool || row.name === tool)
+        .map((row) => ({ ...row, name: shortLabel(row.name, 128) }));
+      return reportPage(query, window, summary, rows);
+    }
+    case 'overview': {
+      const usage = projection.measure(fitted, branch);
+      const report = contextFootprint(messages, estimate, resolveSystem);
+      const limit = Math.min(inputLimit, view?.autoCompactAt ?? inputLimit);
+      return reportPage(query, window, {
+        window,
+        inputLimit,
+        responseReserve: window - inputLimit,
+        ...(view?.autoCompactAt !== undefined && { autoCompactAt: view.autoCompactAt }),
+        ...summary,
+        reported: usage.reported,
+        estimatedSuffix: usage.trailing,
+        used: usage.tokens,
+        remaining: Math.max(0, limit - usage.tokens),
+        ...(usage.tokens > limit && { excess: usage.tokens - limit }),
+        turns: report.turns,
+        rounds: report.rounds,
+        images: report.images,
+        issues: report.issues,
+        categories: report.categories,
+        advice: footprintNotice(report),
+      });
+    }
+  }
+}

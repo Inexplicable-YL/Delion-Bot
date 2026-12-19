@@ -1,3 +1,5 @@
+import { contextViews, type ContextView } from './report/page';
+import type { RequestView } from './request-prefix';
 import { rankedOutputs } from './retrieval/outputs';
 import { historyKinds, historyPage, type HistoryRequest } from './journal/history';
 import { inspectionResult, inspectionParameters, type Inspection } from './inspection/views';
@@ -79,7 +81,7 @@ export function recoveryHint(message: Result) {
   return 'Read the source again if needed.';
 }
 
-type RecallRequest = { ranked?: boolean } & Inspection &
+type RecallRequest = { ranked?: boolean; context?: ContextView } & Inspection &
   HistoryRequest & {
     input?: boolean;
     issuesOnly?: boolean;
@@ -297,7 +299,7 @@ export function recallOutput(
   return { items };
 }
 
-export function recallOutputTool(): ToolDefinition {
+export function recallOutputTool(view?: RequestView): ToolDefinition {
   const index = new ResultIndex();
   return {
     name: 'recall_output',
@@ -307,6 +309,12 @@ export function recallOutputTool(): ToolDefinition {
     parameters: {
       type: 'object',
       properties: {
+        context: {
+          type: 'string',
+          enum: contextViews,
+          description:
+            'Inspect projected token costs. Page with offset and limit. No other options except tool on messages, tools, declarations or media.',
+        },
         history: {
           type: 'string',
           enum: historyKinds,
@@ -340,6 +348,14 @@ export function recallOutputTool(): ToolDefinition {
       },
     } as ToolDefinition['parameters'],
     async execute(_id, request: RecallRequest, _signal, _update, context) {
+      if (request.context) {
+        if (
+          Object.keys(request).some((key) => !['context', 'offset', 'limit', 'tool'].includes(key))
+        )
+          throw new Error('Use context with optional offset, limit and tool.');
+        if (!view?.inspect) throw new Error('Live context is unavailable.');
+        return view.inspect({ ...request, context: request.context });
+      }
       const branch = context.sessionManager.getBranch();
       if (request.ranked) {
         if (
