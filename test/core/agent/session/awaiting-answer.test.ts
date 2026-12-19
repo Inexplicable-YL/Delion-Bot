@@ -80,6 +80,29 @@ function enqueueQuestion() {
   });
 }
 
+it('interrupts a repeated text-only goal loop and starts fresh when the user resumes', async () => {
+  const id = (await newSession(null)).sessionId!;
+  state
+    .db!.prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('session-preferences', ?)")
+    .run(JSON.stringify({ goalRounds: 7, generateTitle: false }));
+  const start = server.requests.length;
+  for (let i = 0; i < 5; i++) server.enqueue(reply('no change'));
+  const stopped = await runSessionCommand(id, 'goal', 'check repeated answers');
+  expect(stopped.goal).toMatchObject({ status: 'blocked', rounds: 5, maxRounds: 7 });
+  expect(server.requests).toHaveLength(start + 5);
+  const body = server.requests.at(-1)!.body as { messages: { content: { text: string }[] }[] };
+  const records = body.messages
+    .at(-1)!
+    .content[0]!.text.split('\n')
+    .filter((line) => line.startsWith('{'))
+    .map((line) => JSON.parse(line));
+  expect(records).toContainEqual(expect.objectContaining({ repeatedReplies: 4, repeatLimit: 5 }));
+  server.enqueue(reply('no change'));
+  server.enqueue(reply('no change'));
+  const resumed = await runSessionCommand(id, 'goal', 'resume');
+  expect(resumed.goal).toMatchObject({ status: 'blocked', rounds: 7, maxRounds: 7 });
+});
+
 it('preserves goal request prefixes through automatic continuation and session reopening', async () => {
   const id = (await newSession(null)).sessionId!;
   state

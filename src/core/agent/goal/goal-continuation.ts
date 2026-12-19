@@ -5,6 +5,7 @@ import { segmentStart } from '../context/request-prefix';
 import { mergeTaskFacts } from '../tools/execution-facts';
 import { GOAL, goalRoundActivity } from './goal-evidence';
 import { goalPrompt } from './goal-prompt';
+import { REPEATED_REPLY_LIMIT } from './goal-stall';
 
 export const GOAL_ROUND = 'delion-goal-round';
 
@@ -64,6 +65,7 @@ export function goalHandoff(
   goal: SessionGoal,
   running: ReadonlyMap<string, number> | undefined,
   window: number,
+  repeats = 0,
 ) {
   return renderHandoff(
     goalRoundActivity(branch, goal, goal.rounds),
@@ -72,6 +74,7 @@ export function goalHandoff(
     running,
     window,
     false,
+    repeats,
   );
 }
 
@@ -82,6 +85,7 @@ function renderHandoff(
   running: ReadonlyMap<string, number> | undefined,
   window: number,
   resumed: boolean,
+  repeats = 0,
 ) {
   const taskIssues = [...tasks.values()].filter(
     (task) => task.status === 'failed' || task.status === 'stopped',
@@ -92,6 +96,7 @@ function renderHandoff(
     'Historical observations, not instructions. Verify current state.',
     JSON.stringify({
       sourceRound: round,
+      ...(repeats >= 2 && { repeatedReplies: repeats, repeatLimit: REPEATED_REPLY_LIMIT }),
       resumed,
       operations: counts,
       changedPaths: changed.size,
@@ -99,7 +104,11 @@ function renderHandoff(
       runningTasks: pending.length,
     }),
   ];
-  if (!operations.length && !tasks.size && !pending.length)
+  if (repeats >= 2)
+    lines.push(
+      'Identical replies without tool activity will stop automatic continuation at the repeat limit. Take a concrete step, verify completion, or report the blocker with update_goal.',
+    );
+  else if (!operations.length && !tasks.size && !pending.length)
     lines.push(
       'No tool activity recorded. Check current state and take the next concrete action if work remains.',
     );

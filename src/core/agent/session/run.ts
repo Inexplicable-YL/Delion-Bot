@@ -100,6 +100,7 @@ import {
 import { reviewToolBlock } from '../prompt/review-guard';
 import { trackGoalTask } from '../goal/goal-tasks';
 import { GOAL_ROUND, goalTools, restoredGoal, saveGoal } from '../goal/goal';
+import { repeatedGoalReplies, REPEATED_REPLY_LIMIT } from '../goal/goal-stall';
 import { goalHandoff, goalRecovery, goalRequestContext } from '../goal/goal-continuation';
 import { onSessionEvent, touch, runEvent } from './events';
 
@@ -314,11 +315,22 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
       });
       return;
     }
+    const branch = session.sessionManager.getBranch();
+    const repeats = entry.goalTasks?.size ? 0 : repeatedGoalReplies(branch, goal);
+    if (repeats >= REPEATED_REPLY_LIMIT) {
+      saveGoal(entry, {
+        ...goal,
+        status: 'blocked',
+        reason: '连续' + repeats + '轮回复相同且未执行工具。请补充说明或点击继续。',
+      });
+      return;
+    }
     const handoff = goalHandoff(
-      session.sessionManager.getBranch(),
+      branch,
       goal,
       entry.goalTasks,
       session.model?.contextWindow ?? 0,
+      repeats,
     );
     saveGoal(entry, { ...goal, rounds: goal.rounds + 1 });
     await session.sendCustomMessage(goalRoundMessage(entry.run.id, handoff), {
