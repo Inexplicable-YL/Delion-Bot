@@ -1,3 +1,4 @@
+import { resultIssues } from './result-issues';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { isMissingToolResult } from '../session/repair';
 import { hasResultHistory } from './result-history';
@@ -48,7 +49,7 @@ export function fitHistoryWindow(
       (hasResultHistory(message.toolName) || message.toolName === 'recall_output') &&
       message.content.some((block) => block.type === 'text' && block.text.length)
     ) {
-      const queue = message.isError ? failures : successes;
+      const queue = resultIssues(message) ? failures : successes;
       queue.push({ index, message, tokens: size });
     }
     if (tokens <= inputLimit) continue;

@@ -1,3 +1,7 @@
+import { getCurrentSystemMessage } from '@earendil-works/pi-ai';
+import { fitHistoryWindow } from '../../../../src/core/agent/context/history-window';
+import { budgetResults, shortenedResult } from '../../../../src/core/agent/context/result-budget';
+import { resultRef } from '../../../../src/core/agent/context/result-history';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { expect, it } from 'vitest';
 import { prepareRequestHistory } from '../../../../src/core/agent/context/request-history';
@@ -116,4 +120,78 @@ it('projects parallel completed edits without replacing the failed sibling or re
   expect(first.content[1]).toMatchObject({ id: 'edit', arguments: { path: 'parser.ts' } });
   expect(projected.messages.slice(1)).toEqual(results);
   expect(assistant).toEqual(original);
+});
+
+it.each(['nonzero', 'unfinished', 'error'] as const)(
+  'retains original program input when a returned child had a %s outcome',
+  (kind) => {
+    const [assistant, result] = batch('program', 0);
+    if (assistant?.role !== 'assistant' || result?.role !== 'toolResult')
+      throw Error('missing exchange');
+    const code = 'x'.repeat(12000);
+    assistant.content = [
+      { type: 'toolCall', id: 'program', name: 'run_code', arguments: { code } },
+    ];
+    result.toolName = 'run_code';
+    result.nestedCalls = {
+      complete: true,
+      calls: [
+        { id: 'ok', name: 'read', status: 'ok' },
+        { id: 'build', name: 'command', status: kind === 'nonzero' ? 'ok' : kind },
+      ],
+    };
+    result.details =
+      kind === 'nonzero' ? { executionFacts: { build: { command: { exitCode: 2 } } } } : {};
+    result.content = [{ type: 'text', text: 'long'.repeat(1000) }];
+    const source = [assistant, result, ...batch('success', 12000)];
+    const projected = prepareRequestHistory(source, 4096);
+    expect(projected.messages[0]).toEqual(assistant);
+    expect(projected.messages[2]).not.toEqual(source[2]);
+    const preview = shortenedResult(result, 256).content[0]!;
+    if (preview.type !== 'text') throw Error('missing text');
+    expect(Buffer.byteLength(preview.text)).toBeLessThanOrEqual(256);
+    expect(preview.text).toContain(resultRef(result));
+    expect(preview.text).toContain('callOffset 1');
+    const compact = shortenedResult(result, 128).content[0]!;
+    if (compact.type !== 'text') throw Error('missing reference');
+    expect(compact.text).toContain(resultRef(result));
+  },
+);
+
+it('protects a nonzero command result ahead of routine output in both history budgets', () => {
+  const command = (id: string, exitCode: number, length: number) => ({
+    role: 'toolResult' as const,
+    toolName: 'command',
+    toolCallId: id,
+    timestamp: 1,
+    isError: false,
+    details: { command: { exitCode } },
+    content: [{ type: 'text' as const, text: id.repeat(length) }],
+  });
+  const failed = command('x', 1, 3000);
+  const normal = command('a', 0, 4200);
+  const last = command('z', 0, 1100);
+  const source = [failed, normal, last];
+  const projected = budgetResults(source, 4096).messages;
+  expect(projected[0]).toBe(failed);
+  expect(projected[1]).not.toBe(normal);
+  expect(budgetResults([...source, command('y', 0, 40)], 4096).messages.slice(0, 3)).toEqual(
+    projected,
+  );
+  const fitted = fitHistoryWindow(
+    source,
+    8000,
+    (message) =>
+      message.role === 'toolResult'
+        ? message.content.reduce(
+            (total, block) => total + (block.type === 'text' ? block.text.length : 0),
+            0,
+          )
+        : 0,
+    getCurrentSystemMessage,
+  );
+  expect(fitted.tokens).toBeLessThanOrEqual(8000);
+  expect(fitted.messages[0]).toBe(failed);
+  expect(fitted.messages[1]).not.toBe(normal);
+  expect(fitted.messages[2]).toBe(last);
 });

@@ -1,4 +1,4 @@
-import { incompleteProgram } from './program-history';
+import { resultIssues } from './result-issues';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { modelInputMessages } from '../session/message-input';
 import { replayToolHistory } from '../session/repair';
@@ -59,8 +59,7 @@ function shortenCompletedCalls(messages: AgentMessage[], window: number) {
     const recorded = pending.get(message.toolCallId);
     if (!recorded) continue;
     pending.delete(message.toolCallId);
-    if (message.isError || incompleteProgram(message) || recorded.call.name !== message.toolName)
-      continue;
+    if (recorded.call.name !== message.toolName || resultIssues(message)) continue;
     completed.push(recorded);
     bytes += recorded.bytes;
     if (bytes <= budget) continue;

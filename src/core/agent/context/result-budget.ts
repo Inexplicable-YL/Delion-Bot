@@ -1,3 +1,4 @@
+import { resultIssues } from './result-issues';
 import { isMissingToolResult } from '../session/repair';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { hasResultHistory, recoveryHint } from './result-history';
@@ -62,8 +63,21 @@ export function textExcerpt(text: string, budget: number) {
 
 export function shortenedResult(message: Result, budget: number) {
   const parts = message.content.flatMap((block) => (block.type === 'text' ? [block.text] : []));
-  const marker = '\n[Older output shortened. ' + recoveryHint(message) + ']\n';
-  const { first, last } = preview(parts, budget, marker, parts.length > 1);
+  const hint = recoveryHint(message);
+  const offset =
+    message.toolName === 'run_code' ? resultIssues(message)?.firstCallOffset : undefined;
+  const child =
+    offset === undefined
+      ? ''
+      : ' Review child issues with callOffset ' + offset + ' and issuesOnly true.';
+  const marker = '\n[Older output shortened. ' + hint + ']\n';
+  const detailed = '\n[Older output shortened. ' + hint + child + ']\n';
+  const { first, last } = preview(
+    parts,
+    budget,
+    child && Buffer.byteLength(detailed) <= budget ? detailed : marker,
+    parts.length > 1,
+  );
   const content: Result['content'] = [];
   let index = 0;
   for (const block of message.content) {
@@ -88,10 +102,13 @@ export function trimOlderResults(messages: AgentMessage[], window: number) {
 export function budgetResults(messages: AgentMessage[], window: number) {
   const budget = Math.max(4096, Math.floor(window * 2));
   const headroom = Math.floor(budget / 8);
-  const results: ResultAllocation[] = [];
-  const tiers = [Math.min(8192, Math.max(1024, Math.floor(window / 8))), 256, 128, 0].map(
-    (limit) => ({ limit, cursor: 0 }),
-  );
+  const successes: ResultAllocation[] = [];
+  const issues: ResultAllocation[] = [];
+  const previewLimit = Math.min(8192, Math.max(1024, Math.floor(window / 8)));
+  const tiers = [previewLimit, 256, 128, 0].flatMap((limit) => [
+    { limit, results: successes, cursor: 0 },
+    { limit, results: issues, cursor: 0 },
+  ]);
   let used = 0;
   let pressured = false;
   let lastAssistant = -1;
@@ -116,8 +133,8 @@ export function budgetResults(messages: AgentMessage[], window: number) {
       const target = Math.max(0, budget - headroom - size);
       for (const tier of tiers) {
         const floor = tier.limit < 256 ? Math.max(target, Math.floor(budget / 2)) : target;
-        while (used > floor && tier.cursor < results.length) {
-          const part = results[tier.cursor++]!;
+        while (used > floor && tier.cursor < tier.results.length) {
+          const part = tier.results[tier.cursor++]!;
           if (part.limit <= tier.limit) continue;
           if (part.index < lastAssistant) lastRewrite = index;
           used -= part.limit - tier.limit;
@@ -128,13 +145,15 @@ export function budgetResults(messages: AgentMessage[], window: number) {
     }
     const available = budget - used;
     const limit = size > available ? available - headroom : size;
+    const results = resultIssues(message) ? issues : successes;
     results.push({ index, message, size, limit });
     used += limit;
   }
   if (!pressured) return { messages, rewrittenAt: undefined };
   const prepared = messages.slice();
-  for (const { index, message, size, limit } of results)
-    if (limit < size) prepared[index] = shortenedResult(message, limit);
+  for (const results of [successes, issues])
+    for (const { index, message, size, limit } of results)
+      if (limit < size) prepared[index] = shortenedResult(message, limit);
   return { messages: prepared, rewrittenAt: prepared[lastRewrite] };
 }
 
