@@ -1,3 +1,4 @@
+import { earlierActivity } from './activity-records';
 import { compactedRequest, requestEvidence } from './request-evidence';
 import type { SessionBeforeCompactEvent } from '@earendil-works/pi-coding-agent';
 import { resolveModel, type SessionModel } from '../model/model-runtime';
@@ -23,9 +24,15 @@ export async function planCompaction(
   const { fileOps, tokensBefore, firstKeptEntryId, previousSummary } = preparation;
   const messages = [...preparation.messagesToSummarize, ...preparation.turnPrefixMessages];
   const original = compactedRequest(branchEntries, firstKeptEntryId);
-  const progress = activityCheckpoint(messages);
   const previous = branchEntries.findLast((entry) => entry.type === 'compaction');
   const previousDetails = previous?.type === 'compaction' ? previous.details : undefined;
+  const earlier =
+    previous?.type === 'compaction' ? earlierActivity(branchEntries, previous, messages) : [];
+  const progress = activityCheckpoint(
+    messages,
+    earlier,
+    Math.min(3000, Math.max(128, Math.floor(window / 8))),
+  );
   includeCheckpointFiles(fileOps, progress.changes, previousDetails);
   const local = customInstructions?.trim() === '--trim' || reason === 'overflow';
   const selected = local ? undefined : selection?.();

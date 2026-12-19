@@ -49,7 +49,7 @@ export function trimSummary(input: {
     if (!source) continue;
     for (const entry of source.split('\n').reverse()) {
       if (!entry || activity.has(entry)) continue;
-      const cost = entry.length + (activity.size ? 1 : 0);
+      const cost = Buffer.byteLength(entry) + (activity.size ? 1 : 0);
       if (cost > remaining) continue;
       activity.add(entry);
       remaining -= cost;

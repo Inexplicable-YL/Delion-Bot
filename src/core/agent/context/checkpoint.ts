@@ -1,3 +1,4 @@
+import { ActivityRecords } from './activity-records';
 import { isMissingToolResult } from '../session/repair';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
@@ -49,24 +50,26 @@ export function excerpt(text: string, limit: number) {
   );
 }
 
-export function activityCheckpoint(messages: readonly AgentMessage[]) {
+export function activityCheckpoint(
+  messages: readonly AgentMessage[],
+  earlier: readonly AgentMessage[] = [],
+  budget = 3000,
+) {
   const pending = new Map<string, { name: string; path: string }>();
   const changes = new Map<string, string>();
-  const turns: Set<string>[] = [];
-  for (const message of messages) {
-    if (message.role === 'user' || turns.length === 0) {
+  const records = new ActivityRecords();
+  for (let index = -earlier.length; index < messages.length; index++) {
+    const message = index < 0 ? earlier[earlier.length + index]! : messages[index]!;
+    if (message.role === 'user') {
       pending.clear();
-      turns.push(new Set());
-      if (turns.length > 6) turns.shift();
+      records.beginTurn();
     }
-    const turn = turns.at(-1)!;
-    const record = (event: string) => {
-      turn.delete(event);
-      turn.add(event);
-      if (turn.size > 8) turn.delete(turn.values().next().value!);
-    };
     const file = (name: string, path: string) => {
-      record(name + ' ' + JSON.stringify(excerpt(path, 256)));
+      records.add(
+        name + ' ' + JSON.stringify(excerpt(path, 256)),
+        name === 'read' ? 'observation' : 'change',
+      );
+      if (index < 0) return;
       if (name === 'read' && changes.has(path)) return;
       changes.delete(path);
       changes.set(path, name);
@@ -78,7 +81,7 @@ export function activityCheckpoint(messages: readonly AgentMessage[]) {
           : message.content.find((block) => block.type === 'text')?.text;
       if (text)
         for (const image of splitMeta(text).meta.images ?? [])
-          record('image ' + JSON.stringify(excerpt(image.name, 256)));
+          records.add('image ' + JSON.stringify(excerpt(image.name, 256)));
     }
     if (message.role === 'compactionSummary' || message.role === 'branchSummary') pending.clear();
     if (message.role === 'assistant') {
@@ -96,18 +99,23 @@ export function activityCheckpoint(messages: readonly AgentMessage[]) {
       pending.delete(message.toolCallId);
       if (isMissingToolResult(message)) {
         const target = direct ? ' ' + JSON.stringify(excerpt(direct.path, 256)) : '';
-        record(
+        records.add(
           'outcome unknown; verify before retrying: ' + excerpt(message.toolName, 100) + target,
+          'unknown',
         );
         continue;
       }
       if (direct) {
         if (message.isError)
-          record('failed ' + direct.name + ' ' + JSON.stringify(excerpt(direct.path, 256)));
+          records.add(
+            'failed ' + direct.name + ' ' + JSON.stringify(excerpt(direct.path, 256)),
+            'failure',
+          );
         else file(direct.name, direct.path);
       }
       const name = message.toolName;
-      const facts = executionSummary(name, toolFacts(name, message.details));
+      const execution = toolFacts(name, message.details);
+      const facts = executionSummary(name, execution);
       const programRef = name === 'run_code' ? resultRef(message) : undefined;
       if (
         facts ||
@@ -118,23 +126,26 @@ export function activityCheckpoint(messages: readonly AgentMessage[]) {
       ) {
         const ref =
           hasResultHistory(name) && 'recall_output ref=' + (programRef ?? resultRef(message));
-        record(
+        records.add(
           [message.isError && 'failed', excerpt(name, 100), facts, ref].filter(Boolean).join(' '),
+          message.isError || failedExecution(execution) ? 'failure' : 'observation',
+          execution?.task && 'task:' + execution.task.taskId,
         );
       } else if (name === 'task' || name === 'task_list') {
         const text = message.content
           .flatMap((block) => (block.type === 'text' ? [block.text] : []))
           .join(' ');
-        record(name + ' ' + JSON.stringify(excerpt(text, 400)));
+        records.add(name + ' ' + JSON.stringify(excerpt(text, 400)));
       }
       const nested = name === 'run_code' ? programFacts(message.details) : undefined;
       for (const [callOffset, call] of (message.nestedCalls?.calls ?? []).entries()) {
         const path = call.arguments?.path;
         if (call.status === 'ok' && fileTools.has(call.name) && typeof path === 'string')
           file(call.name, path);
-        const outcome = executionSummary(call.name, nested?.[call.id]);
+        const child = nested?.[call.id];
+        const outcome = executionSummary(call.name, child);
         if (outcome || call.status !== 'ok') {
-          record(
+          records.add(
             [
               'nested',
               excerpt(call.name, 100),
@@ -144,6 +155,8 @@ export function activityCheckpoint(messages: readonly AgentMessage[]) {
             ]
               .filter(Boolean)
               .join(' '),
+            call.status !== 'ok' || failedExecution(child) ? 'failure' : 'observation',
+            child?.task && 'task:' + child.task.taskId,
           );
         }
       }
@@ -154,7 +167,7 @@ export function activityCheckpoint(messages: readonly AgentMessage[]) {
     ) {
       const images = message.content.filter((block) => block.type === 'image');
       if (images.length)
-        record(
+        records.add(
           message.role +
             ' images: ' +
             images.length +
@@ -163,19 +176,16 @@ export function activityCheckpoint(messages: readonly AgentMessage[]) {
         );
     }
   }
-  const lines: string[] = [];
-  let available = 3000;
-  for (const turn of turns.reverse()) {
-    const entries: string[] = [];
-    for (const entry of [...turn].reverse()) {
-      const size = entry.length + (entries.length ? 3 : lines.length ? 1 : 0);
-      if (size > available) continue;
-      entries.unshift(entry);
-      available -= size;
-    }
-    if (entries.length) lines.unshift(entries.join(' | '));
-  }
-  return { text: lines.join('\n'), changes };
+  return { text: records.render(budget), changes };
+}
+
+function failedExecution(facts?: ExecutionFacts) {
+  return (
+    facts?.command?.timedOut ||
+    Boolean(facts?.command?.exitCode) ||
+    facts?.task?.status === 'failed' ||
+    facts?.task?.status === 'stopped'
+  );
 }
 
 export function includeCheckpointFiles(
