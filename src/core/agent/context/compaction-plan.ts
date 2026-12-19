@@ -49,6 +49,7 @@ export async function planCompaction(
       previousSummary,
       previousDetails,
       activity: progress.text,
+      rebuiltActivity: previous?.type === 'compaction',
       overflow: reason === 'overflow',
       window,
     });

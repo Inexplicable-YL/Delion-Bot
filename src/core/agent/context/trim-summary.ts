@@ -19,6 +19,7 @@ export function trimSummary(input: {
   original?: ReturnType<typeof compactedRequest>;
   previousDetails: unknown;
   activity: string;
+  rebuiltActivity?: boolean;
   overflow: boolean;
   window: number;
 }) {
@@ -45,7 +46,10 @@ export function trimSummary(input: {
   const limit = Math.max(512, Math.min(12000, Math.floor(input.window / 2)));
   const activity = new Set<string>();
   let remaining = Math.floor(limit * 0.25);
-  for (const source of [input.activity, continuing ? previous?.activity : undefined]) {
+  for (const source of [
+    input.activity,
+    continuing && !input.rebuiltActivity ? previous?.activity : undefined,
+  ]) {
     if (!source) continue;
     for (const entry of source.split('\n').reverse()) {
       if (!entry || activity.has(entry)) continue;

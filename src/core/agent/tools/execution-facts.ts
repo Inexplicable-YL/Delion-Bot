@@ -63,3 +63,30 @@ export function toolFacts(name: string, details: unknown): ExecutionFacts | unde
 export function programFacts(details: unknown) {
   return nestedFacts.safeParse(details).data?.executionFacts;
 }
+
+export function noticeFacts(details: unknown) {
+  const notice = taskNoticeDetailsSchema.safeParse(details).data;
+  if (notice) return taskResultFacts(notice);
+}
+
+export function mergeTaskFacts(previous: TaskFacts | undefined, task: TaskFacts): TaskFacts {
+  if (!previous || previous.kind !== task.kind) return task;
+  if (previous.status === 'stopping' && task.status === 'running') return previous;
+  if (previous.status !== 'running' && previous.status !== 'stopping') {
+    if (task.status === 'running' || task.status === 'stopping') return previous;
+  }
+  if (task.status !== previous.status) return task;
+  const next = {
+    ...previous,
+    ...(task.exitCode != null && { exitCode: task.exitCode }),
+    ...(task.timedOut && { timedOut: true as const }),
+    ...(task.errorCode && { errorCode: task.errorCode }),
+  };
+  if (
+    next.errorCode === previous.errorCode &&
+    next.timedOut === previous.timedOut &&
+    next.exitCode === previous.exitCode
+  )
+    return previous;
+  return next;
+}

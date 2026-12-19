@@ -1,3 +1,4 @@
+import { TASK_NOTICE } from '../tools/execution-facts';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { splitMeta } from '../session/message-input';
@@ -25,6 +26,17 @@ export function earlierActivity(
   for (let index = cut - 1; index >= 0 && retained.length < 512; index--) {
     const entry = branch[index]!;
     if (entry.type === 'context_edit' || entry.type === 'branch_summary') break;
+    if (entry.type === 'custom_message' && entry.customType === TASK_NOTICE) {
+      retained.push({
+        role: 'custom',
+        customType: TASK_NOTICE,
+        details: entry.details,
+        content: '',
+        display: false,
+        timestamp: Date.parse(entry.timestamp),
+      });
+      continue;
+    }
     if (entry.type !== 'message') continue;
     const message = entry.message;
     if (message.role === 'user') {
@@ -61,7 +73,8 @@ export class ActivityRecords {
 
   add(text: string, priority: Priority = 'observation', key = text) {
     const current = this.turns.at(-1)!;
-    current.delete(key);
+    if (key !== text) for (const turn of this.turns) turn.delete(key);
+    else current.delete(key);
     current.set(key, { text, priority, order: this.order++, turn: this.turn });
     if (current.size <= 8) return;
     let least = current.keys().next().value!;

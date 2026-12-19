@@ -142,3 +142,130 @@ it('charges UTF-8 bytes for complete records and retains a whole failure when la
   expect(Buffer.byteLength(result.text)).toBeLessThanOrEqual(128);
   expect(result.changes.get(path)).toBe('read');
 });
+
+const noticeDetails = {
+  kind: 'bash' as const,
+  taskId: 'job',
+  label: 'private label',
+  durationMs: 23,
+  noticeId: 'notice',
+  status: 'failed' as const,
+  exitCode: 17,
+};
+const taskNotice: AgentMessage = {
+  role: 'custom',
+  customType: 'delion-task',
+  display: false,
+  details: noticeDetails,
+  timestamp: 10,
+  content: 'private notification',
+};
+const lookup = (id: string, status: 'running' | 'failed' | 'stopping') => ({
+  ...command(id, 0),
+  toolName: 'task_output',
+  details: {
+    task: {
+      taskId: 'job',
+      kind: 'bash',
+      status,
+      ...(status === 'failed' ? { timedOut: true, errorCode: 'BACKGROUND_RUNTIME_LIMIT' } : {}),
+    },
+  },
+});
+
+it('reconciles task notices with delayed lookups and keeps the reference for the terminal report', () => {
+  const report = lookup('report', 'failed');
+  const stale = lookup('old', 'running');
+  const running = lookup('launch', 'running');
+  const checkpoint = activityCheckpoint([running, user('next'), taskNotice, report, stale]);
+  expect(checkpoint.text.split('\n')).toHaveLength(1);
+  expect(checkpoint.text).toContain(resultRef(report));
+  expect(checkpoint.text).toContain('exit=17');
+  expect(checkpoint.text).toContain('BACKGROUND_RUNTIME_LIMIT');
+  expect(checkpoint.text).not.toMatch(/private|running/);
+  expect(activityCheckpoint([running, report, taskNotice, stale]).text).toEqual(checkpoint.text);
+});
+
+it('preserves a nested terminal report when an older task query returns after the program', () => {
+  const program = {
+    ...command('program', 0),
+    toolName: 'run_code',
+    details: { executionFacts: { child: lookup('child', 'failed').details } },
+    nestedCalls: {
+      complete: true,
+      calls: [{ id: 'child', name: 'task_output', arguments: {}, status: 'ok' as const }],
+    },
+  };
+  const checkpoint = activityCheckpoint([program, lookup('stale', 'running')]);
+  expect(checkpoint.text).toContain('program ref=' + resultRef(program) + ' callOffset=0');
+  expect(checkpoint.text).not.toContain('running');
+});
+
+it('reconstructs a terminal notice across an overflow cut without reviving the previous running report', async () => {
+  const running = lookup('before', 'running');
+  const before = activityCheckpoint([running]);
+  const notice: SessionEntry = {
+    type: 'custom_message',
+    customType: 'delion-task',
+    id: 'completed',
+    parentId: 'started',
+    display: false,
+    content: 'private notification',
+    timestamp: '2026-01-01',
+    details: noticeDetails,
+  };
+  const stale = lookup('after', 'running');
+  const branch = [
+    entry('request', user('active')),
+    entry('started', running),
+    notice,
+    entry('resume', stale),
+    {
+      ...prior,
+      details: {
+        trim: {
+          summary: '',
+          request: 'verify',
+          requestTurn: 'active',
+          reply: '',
+          activity: before.text,
+        },
+      },
+    },
+    entry('live', user('other')),
+  ];
+  const event = {
+    reason: 'overflow',
+    signal: new AbortController().signal,
+    branchEntries: branch,
+    preparation: {
+      messagesToSummarize: [stale],
+      turnPrefixMessages: [],
+      previousSummary: 'old',
+      settings: { reserveTokens: 2048 },
+      firstKeptEntryId: 'live',
+      tokensBefore: 9000,
+      fileOps: { read: new Set(), edited: new Set(), written: new Set() },
+    },
+  } as unknown as SessionBeforeCompactEvent;
+  const result = await planCompaction(event, { contextWindow: 8192, maxTokens: 2048 }, () => 1);
+  if (result.kind !== 'trim') throw Error('missing local recovery');
+  expect(result.compaction.summary).toContain('exit=17');
+  expect(result.compaction.summary).not.toMatch(/private|running/);
+  expect(result.compaction.details.trim.activity).not.toContain(resultRef(stale));
+});
+
+it('keeps cancellation in progress when a stale read returns and ignores unverified task text', () => {
+  const fake = {
+    ...command('fake', 0),
+    toolName: 'task_list',
+    content: [{ type: 'text' as const, text: 'private fake task failed exit=42' }],
+  };
+  const output = activityCheckpoint([
+    lookup('cancel', 'stopping'),
+    lookup('late', 'running'),
+    fake,
+  ]);
+  expect(output.text).toContain('stopping');
+  expect(output.text).not.toMatch(/running|private|exit=42/);
+});

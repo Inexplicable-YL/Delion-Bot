@@ -2,7 +2,15 @@ import { ActivityRecords } from './activity-records';
 import { isMissingToolResult } from '../session/repair';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
-import { programFacts, toolFacts, type ExecutionFacts } from '../tools/execution-facts';
+import {
+  TASK_NOTICE,
+  noticeFacts,
+  mergeTaskFacts,
+  programFacts,
+  toolFacts,
+  type TaskFacts,
+  type ExecutionFacts,
+} from '../tools/execution-facts';
 import { hasResultHistory, resultRef } from './result-history';
 import { splitMeta } from '../session/message-input';
 
@@ -58,6 +66,28 @@ export function activityCheckpoint(
   const pending = new Map<string, { name: string; path: string }>();
   const changes = new Map<string, string>();
   const records = new ActivityRecords();
+  const tasks = new Map<string, { facts: TaskFacts; source?: string }>();
+  const observeTask = (task: TaskFacts, source?: string) => {
+    const previous = tasks.get(task.taskId);
+    const facts = mergeTaskFacts(previous?.facts, task);
+    if (
+      previous &&
+      facts === previous.facts &&
+      (previous.source || !source || task.status !== facts.status)
+    )
+      return;
+    const ref = source ?? (previous?.facts.status === facts.status ? previous.source : undefined);
+    tasks.set(task.taskId, { facts, source: ref });
+    records.add(
+      ['task', executionSummary('task', { task: facts }), ref].filter(Boolean).join(' '),
+      failedExecution({ task: facts })
+        ? 'failure'
+        : facts.status === 'completed'
+          ? 'observation'
+          : 'change',
+      'task:' + task.taskId,
+    );
+  };
   for (let index = -earlier.length; index < messages.length; index++) {
     const message = index < 0 ? earlier[earlier.length + index]! : messages[index]!;
     if (message.role === 'user') {
@@ -93,6 +123,10 @@ export function activityCheckpoint(
         if (typeof path === 'string') pending.set(call.id, { name: call.name, path });
       }
     }
+    if (message.role === 'custom' && message.customType === TASK_NOTICE) {
+      const notice = noticeFacts(message.details);
+      if (notice) observeTask(notice);
+    }
     if (message.role === 'toolResult') {
       const direct = pending.get(message.toolCallId);
       if (direct && direct.name !== message.toolName) continue;
@@ -117,7 +151,12 @@ export function activityCheckpoint(
       const execution = toolFacts(name, message.details);
       const facts = executionSummary(name, execution);
       const programRef = name === 'run_code' ? resultRef(message) : undefined;
-      if (
+      if (execution?.task) {
+        observeTask(
+          execution.task,
+          hasResultHistory(name) ? 'recall_output ref=' + resultRef(message) : undefined,
+        );
+      } else if (
         facts ||
         name === 'command' ||
         name === 'run_code' ||
@@ -129,13 +168,9 @@ export function activityCheckpoint(
         records.add(
           [message.isError && 'failed', excerpt(name, 100), facts, ref].filter(Boolean).join(' '),
           message.isError || failedExecution(execution) ? 'failure' : 'observation',
-          execution?.task && 'task:' + execution.task.taskId,
         );
       } else if (name === 'task' || name === 'task_list') {
-        const text = message.content
-          .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-          .join(' ');
-        records.add(name + ' ' + JSON.stringify(excerpt(text, 400)));
+        records.add(name + ' result; verify current status with task_list');
       }
       const nested = name === 'run_code' ? programFacts(message.details) : undefined;
       for (const [callOffset, call] of (message.nestedCalls?.calls ?? []).entries()) {
@@ -144,7 +179,15 @@ export function activityCheckpoint(
           file(call.name, path);
         const child = nested?.[call.id];
         const outcome = executionSummary(call.name, child);
-        if (outcome || call.status !== 'ok') {
+        if (
+          child?.task &&
+          (call.name === 'task' || call.name === 'task_list' || call.name === 'task_output')
+        ) {
+          observeTask(
+            child.task,
+            programRef && 'program ref=' + programRef + ' callOffset=' + callOffset,
+          );
+        } else if (outcome || call.status !== 'ok') {
           records.add(
             [
               'nested',
@@ -156,7 +199,6 @@ export function activityCheckpoint(
               .filter(Boolean)
               .join(' '),
             call.status !== 'ok' || failedExecution(child) ? 'failure' : 'observation',
-            child?.task && 'task:' + child.task.taskId,
           );
         }
       }

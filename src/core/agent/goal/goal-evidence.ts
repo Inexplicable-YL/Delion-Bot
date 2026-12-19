@@ -3,13 +3,15 @@ import { createHash } from 'node:crypto';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import {
   TASK_NOTICE,
+  noticeFacts,
+  mergeTaskFacts,
   taskFacts,
   toolFacts,
   programFacts,
   type CommandFacts,
   type TaskFacts,
 } from '../tools/execution-facts';
-import { taskNoticeDetailsSchema, sessionGoalSchema, type SessionGoal } from '../../protocol/agent';
+import { sessionGoalSchema, type SessionGoal } from '../../protocol/agent';
 import { hasResultHistory, resultRef } from '../context/result-history';
 import { isMissingToolResult } from '../session/repair';
 import { excerpt } from '../context/checkpoint';
@@ -139,21 +141,10 @@ function collectOperations(branch: readonly SessionEntry[], start: number, end: 
   const tasks = new Map<string, TaskFacts>();
   const observeTask = (task: TaskFacts) => {
     const previous = tasks.get(task.taskId);
-    const sameTask = previous?.kind === task.kind;
-    if (sameTask && previous.status !== 'running' && previous.status !== 'stopping') {
-      if (task.status === 'running' || task.status === 'stopping') return;
-      if (task.status === previous.status) {
-        task = { ...previous, ...task };
-        if (
-          task.errorCode === previous.errorCode &&
-          task.timedOut === previous.timedOut &&
-          task.exitCode === previous.exitCode
-        )
-          return;
-      }
-    }
+    const next = mergeTaskFacts(previous, task);
+    if (next === previous) return;
     tasks.delete(task.taskId);
-    tasks.set(task.taskId, task);
+    tasks.set(task.taskId, next);
   };
   const batch = new Map<string, Operation>();
   const recorded = new Set<string>();
@@ -169,14 +160,8 @@ function collectOperations(branch: readonly SessionEntry[], start: number, end: 
       continue;
     }
     if (entry.type === 'custom_message' && entry.customType === TASK_NOTICE) {
-      const notice = taskNoticeDetailsSchema.safeParse(entry.details).data;
-      if (notice)
-        observeTask({
-          taskId: notice.taskId,
-          kind: notice.kind,
-          status: notice.status,
-          ...(notice.exitCode != null && { exitCode: notice.exitCode }),
-        });
+      const notice = noticeFacts(entry.details);
+      if (notice) observeTask(notice);
       continue;
     }
     if (
