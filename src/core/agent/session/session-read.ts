@@ -261,9 +261,9 @@ Pass turns (default 10) and optionally before to page backward, or pass only tur
           sessionId: { type: 'string' },
           mode: {
             type: 'string',
-            enum: ['index', 'ranked', 'nearby'],
+            enum: ['index', 'ranked', 'nearby', 'highlights'],
             description:
-              'index lists short excerpts. ranked searches terms with query and returns passage offsets. nearby centers excerpts around turnId. Omit mode to read original text.',
+              'index lists short excerpts. ranked searches terms with query and returns passage offsets. nearby centers excerpts around turnId. highlights locates possible constraints, corrections, decisions and pending work. Omit mode to read original text.',
           },
           status: {
             type: 'string',

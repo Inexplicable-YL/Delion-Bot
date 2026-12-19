@@ -1,3 +1,4 @@
+import { extraTokenUnits } from './text-cost';
 import { focusedGroups, focusedExcerpt } from './retrieval/focus';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { batchExcerpt, summaryToolBatch } from './summary-tool-batch';
@@ -15,9 +16,18 @@ type Exchange = {
   observations?: NonNullable<ReturnType<typeof summaryToolBatch>>['observations'];
 };
 
-function summaryBytes(messages: AgentMessage[]) {
+function transcript(messages: AgentMessage[]) {
   const { convertToLlm, serializeConversation } = requirePiSync();
-  return Buffer.byteLength(serializeConversation(convertToLlm(messages)));
+  return serializeConversation(convertToLlm(messages));
+}
+function summaryCost(value: string) {
+  return Math.max(
+    Buffer.byteLength(value),
+    Math.ceil((value.length + extraTokenUnits(value)) * 0.75),
+  );
+}
+function summaryBytes(messages: AgentMessage[]) {
+  return Buffer.byteLength(transcript(messages));
 }
 
 function exchanges(messages: AgentMessage[]) {
@@ -114,7 +124,7 @@ function fitHistory(groups: Exchange[], budget: number, focus?: string) {
         group.messages = [
           {
             ...first,
-            content: [{ type: 'text', text: focusedExcerpt(text, focus, remaining - 16) }],
+            content: [{ type: 'text', text: focusedExcerpt(text, focus, remaining - 16, 'reply') }],
           },
         ];
       } else if (first.role === 'user' && remaining > 128) {
@@ -133,6 +143,20 @@ function fitHistory(groups: Exchange[], budget: number, focus?: string) {
   ];
 }
 
+function budgetedHistory(groups: Exchange[], budget: number, focus?: string) {
+  const first = fitHistory(
+    groups.map((group) => ({ ...group })),
+    budget,
+    focus,
+  );
+  if (!first) return;
+  const cost = summaryCost(transcript(first));
+  if (cost <= budget) return first;
+  const allowance = Math.floor((budget * budget) / cost);
+  const second = fitHistory(groups, allowance, focus);
+  if (second && summaryCost(transcript(second)) <= budget) return second;
+}
+
 export function summaryRequests(
   input: {
     messagesToSummarize: AgentMessage[];
@@ -142,23 +166,28 @@ export function summaryRequests(
   window: number,
   focus?: string,
 ) {
-  const available = Math.floor((window - 1024) * 3) - Buffer.byteLength(focus ?? '');
+  const available = Math.floor((window - 1024) * 3) - summaryCost(focus ?? '');
   if (available < 512) return undefined;
   const prepared = exchanges(
     prepareSummaryResults(modelInputMessages(input.messagesToSummarize), window),
   );
-  const previousSummary =
-    input.previousSummary &&
-    checkpointExcerpt(
-      input.previousSummary,
-      Math.max(
-        Math.floor(available / 3),
-        available - summaryBytes(prepared.flatMap((group) => group.messages)),
-      ),
+  let previousSummary = input.previousSummary;
+  if (previousSummary) {
+    const limit = Math.max(
+      Math.floor(available / 3),
+      available - summaryBytes(prepared.flatMap((group) => group.messages)),
     );
-  const history = fitHistory(prepared, available - Buffer.byteLength(previousSummary ?? ''), focus);
+    previousSummary = checkpointExcerpt(previousSummary, limit);
+    const cost = summaryCost(previousSummary);
+    if (cost > limit)
+      previousSummary = checkpointExcerpt(
+        previousSummary,
+        Math.floor((Buffer.byteLength(previousSummary) * limit) / cost),
+      );
+  }
+  const history = budgetedHistory(prepared, available - summaryCost(previousSummary ?? ''), focus);
   if (!history) return undefined;
-  const prefix = fitHistory(
+  const prefix = budgetedHistory(
     exchanges(prepareSummaryResults(modelInputMessages(input.turnPrefixMessages), window)),
     available,
     focus,

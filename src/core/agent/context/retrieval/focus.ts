@@ -1,6 +1,8 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { rankDocuments, type SearchDocument } from './ranking';
 import { passage } from './passages';
+import { priorityExcerpt } from '../highlights/excerpt';
+import type { Voice } from '../highlights/signals';
 import { textExcerpt } from '../result-budget';
 
 interface Group {
@@ -55,9 +57,15 @@ export function focusedGroups<T extends Group>(
   return selected;
 }
 
-export function focusedExcerpt(text: string, focus: string | undefined, budget: number) {
-  if (!focus?.trim() || budget < 512 || Buffer.byteLength(text) <= budget)
-    return textExcerpt(text, budget);
+export function focusedExcerpt(
+  text: string,
+  focus: string | undefined,
+  budget: number,
+  voice: Voice = 'user',
+) {
+  if (!focus?.trim() || budget < 512)
+    return priorityExcerpt(text, voice, budget) ?? textExcerpt(text, budget);
+  if (Buffer.byteLength(text) <= budget) return text;
   const match = rankDocuments([{ value: 0, text }], focus)[0];
   if (!match || match.start < budget / 6 || text.length - match.end < budget / 6)
     return textExcerpt(text, budget);

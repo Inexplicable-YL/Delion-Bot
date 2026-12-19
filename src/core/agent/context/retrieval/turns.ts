@@ -1,3 +1,4 @@
+import { highlightTurns } from '../highlights/turns';
 import type { SessionTurn } from '../../session/session-read';
 import { encodedSize, shortLabel } from '../text-navigation';
 import { pageEnd } from '../../session/history-page';
@@ -5,7 +6,7 @@ import { rankDocuments, type SearchDocument } from './ranking';
 import { rankedPage } from './passages';
 
 type Section = 'user' | 'reply';
-type Mode = 'ranked' | 'index' | 'nearby';
+type Mode = 'ranked' | 'index' | 'nearby' | 'highlights';
 
 export interface TurnNavigation {
   mode?: Mode;
@@ -154,6 +155,8 @@ export function navigateTurns(
     throw new Error('Use offset only when reading one original section.');
   const available = Math.min(12288, budget);
   switch (request.mode) {
+    case 'highlights':
+      return highlightTurns(turns, request, available);
     case 'ranked':
       return rankedTurns(turns, request, available);
     case 'index':
@@ -161,6 +164,6 @@ export function navigateTurns(
     case 'nearby':
       return nearbyTurns(turns, request, available);
     default:
-      throw new Error('Choose ranked, nearby or index mode.');
+      throw new Error('Choose ranked, nearby, highlights or index mode.');
   }
 }

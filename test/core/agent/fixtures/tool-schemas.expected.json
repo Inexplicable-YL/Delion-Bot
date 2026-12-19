@@ -392,8 +392,8 @@
         "sessionId": { "type": "string" },
         "mode": {
           "type": "string",
-          "enum": ["index", "ranked", "nearby"],
-          "description": "index lists short excerpts. ranked searches terms with query and returns passage offsets. nearby centers excerpts around turnId. Omit mode to read original text."
+          "enum": ["index", "ranked", "nearby", "highlights"],
+          "description": "index lists short excerpts. ranked searches terms with query and returns passage offsets. nearby centers excerpts around turnId. highlights locates possible constraints, corrections, decisions and pending work. Omit mode to read original text."
         },
         "status": {
           "type": "string",

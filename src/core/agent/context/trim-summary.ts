@@ -1,5 +1,6 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
+import { priorityExcerpt } from './highlights/excerpt';
 import { textExcerpt } from './result-budget';
 import { checkpointExcerpt } from './checkpoint-window';
 import { latestRequest, requestExcerpt, type compactedRequest } from './request-evidence';
@@ -90,10 +91,11 @@ export function trimSummary(input: {
   const request = requestExcerpt(parts, requestBudget);
   const afterRequest = available - Buffer.byteLength(request);
   const summaryText = checkpointExcerpt(earlier, afterRequest - replyReserve);
+  const replyBudget = afterRequest - Buffer.byteLength(summaryText);
   const trim = {
     ...(requestTurn && { requestTurn }),
     request,
-    reply: textExcerpt(lastReply, afterRequest - Buffer.byteLength(summaryText)),
+    reply: priorityExcerpt(lastReply, 'reply', replyBudget) ?? textExcerpt(lastReply, replyBudget),
     activity: activityText,
     summary: summaryText,
   };
