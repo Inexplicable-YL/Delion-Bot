@@ -295,6 +295,7 @@
             "activity",
             "changes",
             "paths",
+            "coverage",
             "checks",
             "tasks",
             "skills",

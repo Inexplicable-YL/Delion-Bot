@@ -1,5 +1,7 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { createHash } from 'node:crypto';
+import { ReadWindow } from './reads/overlap';
+import { readPage } from './reads/page';
 import { sparsePreview } from './comparison/ranges';
 import { resultRef } from './result-ref';
 import { resultIssues } from './result-issues';
@@ -83,6 +85,7 @@ function changedPassage(previous: Sample, current: Sample) {
 }
 
 export function reduceRepeatedOutput(messages: AgentMessage[]) {
+  const reads = new ReadWindow();
   const seen = new Map<string, Sample>();
   const sources = new Map<string, Sample>();
   let result: AgentMessage[] | undefined;
@@ -90,6 +93,7 @@ export function reduceRepeatedOutput(messages: AgentMessage[]) {
   for (let index = segmentStart(messages); index < messages.length; index++) {
     const message = messages[index]!;
     if (message.role === 'user') {
+      reads.clear();
       seen.clear();
       sources.clear();
       batch = undefined;
@@ -107,6 +111,17 @@ export function reduceRepeatedOutput(messages: AgentMessage[]) {
     if (!current) {
       sources.delete(source);
       continue;
+    }
+    if (message.toolName === 'read') {
+      const page = readPage(message, call.arguments);
+      if (page) {
+        const text = reads.project(page);
+        if (text) {
+          result ??= messages.slice();
+          result[index] = { ...message, content: [{ type: 'text', text }] };
+        }
+        continue;
+      }
     }
     const digest = createHash('sha256').update(current.text).digest('hex');
     const key = message.toolName + ':' + digest;

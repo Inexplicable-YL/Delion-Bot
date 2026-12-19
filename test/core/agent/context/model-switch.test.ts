@@ -244,3 +244,36 @@ it('reclaims complete old command rounds only after normal previews cannot fit',
   );
   expect(source).toHaveLength(18);
 });
+
+it('reuses matching read ranges while preserving changed text and continuation', () => {
+  const lines = Array.from({ length: 150 }, (_, i) => 'record-' + i + ' ' + '🌍'.repeat(10) + '\n');
+  const read = (index: number, offset: number, text: string, next: number) => {
+    const [assistant, result] = exchange(index);
+    const id = result.toolCallId;
+    assistant.content = [{ type: 'toolCall', name: 'read', id, arguments: { path: 'a', offset } }];
+    result.toolName = 'read';
+    result.details = { next: { offset: next } };
+    result.content = [
+      {
+        type: 'text',
+        text: text + '\n\n[Pass {"offset":' + next + '} with the same path to continue reading.]',
+      },
+    ];
+    return [assistant, result] as const;
+  };
+  const original = read(1, 1, lines.slice(0, 100).join(''), 101);
+  const updated = lines.slice(10, 110);
+  updated[45] = 'updated\n';
+  const later = read(2, 11, updated.join(''), 111);
+  const source = [...original, ...later];
+  const prepared = prepareRequestHistory(source, 65536);
+  const projection = JSON.stringify(prepared.messages[3]);
+  expect(projection).toContain('updated');
+  expect(projection).toContain('record-109');
+  expect(projection).toContain(resultRef(original[1]));
+  expect(projection).toContain(resultRef(later[1]));
+  expect(projection).toContain('111');
+  expect(projection.length).toBeLessThan(JSON.stringify(later[1]).length / 2);
+  const next = prepareRequestHistory([...source, user, ...later], 65536);
+  expect(next.messages.at(-1)).toEqual(later[1]);
+});

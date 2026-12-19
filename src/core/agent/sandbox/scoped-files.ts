@@ -40,6 +40,7 @@ import {
   searchRequest,
   type SearchOptions,
 } from './search-pages';
+import { continuationNotice } from '../context/reads/page';
 import { localSandboxHelper } from './confine';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -534,11 +535,7 @@ function readPageResult(result: ScopedFileResponse) {
       ? { byteOffset: result.nextByteOffset }
       : null;
   return {
-    ...textResult(
-      next
-        ? `${text}\n\n[Pass ${JSON.stringify(next)} with the same path to continue reading.]`
-        : text,
-    ),
+    ...textResult(next ? text + continuationNotice(next) : text),
     details: next ? { next } : undefined,
     structuredContent: { output: text, truncated: next !== null, next },
   };

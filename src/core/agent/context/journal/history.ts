@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
+import { readCoverage } from '../reads/coverage';
 import { branchOperations, type Operation } from './operations';
 import { accessAddress, accessSummary, fileAccess, fileOperation, fileStats } from './files';
 import { checkSummary, executionHistory } from './verification';
@@ -12,6 +13,7 @@ export const historyKinds = [
   'activity',
   'changes',
   'paths',
+  'coverage',
   'checks',
   'tasks',
   'skills',
@@ -96,6 +98,10 @@ function* rows(branch: readonly SessionEntry[], kind: Kind): Generator<HistoryIt
     }
     return;
   }
+  if (kind === 'coverage') {
+    for (const group of readCoverage(operations)) yield record(group.item, group.data);
+    return;
+  }
   if (kind === 'paths') {
     for (const [path, entry] of fileAccess(operations)) {
       const row = record(entry.last, accessSummary(path, entry));
@@ -151,6 +157,8 @@ const guidance: Record<Kind, string> = {
     'Historical calls, newest first. Child refs point to their parent program. Verify current state.',
   changes:
     'Recorded file operations only. Shell and connector side effects may be absent. Check status before retrying.',
+  coverage:
+    'Observed raw read ranges by path, end exclusive. Lines start at 1, bytes at 0. Split at recorded file writes. Gaps precede the last observed range. Verify live contents.',
   paths:
     'Grouped by recorded path. Counts are observations, not filesystem state. Reads may be partial.',
   checks:
