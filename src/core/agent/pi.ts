@@ -1,3 +1,4 @@
+import { workspaceBudget } from './context/workspace-evidence';
 import { listenForSteering } from './stream/stream-steering';
 import { toolAudit } from './tools/tool-audit';
 import { isAbsolute, join, relative, resolve } from 'node:path';
@@ -123,6 +124,7 @@ export interface OpenSessionInput {
   projectInstructions?: () => { path: string; content: string }[];
   recoverContext?: (
     details: unknown,
+    budget: number,
     signal?: AbortSignal,
   ) => Promise<Record<string, string | null>>;
 }
@@ -617,7 +619,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   }
   const { recoverContext, projectInstructions } = input;
   const previous = session.agent.transformContext;
-  let recovered: { id: string; sections: Record<string, string | null> } | undefined;
+  let recovered:
+    { id: string; budget: number; sections: Record<string, string | null> } | undefined;
   session.agent.transformContext = async (messages, signal) => {
     const visibleMessages = projectToolCatalog(
       messages,
@@ -633,13 +636,20 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       previous ? await previous(prepared, signal) : prepared,
       activeCollaboration,
     );
+    const currentModel = session.model ?? model;
+    const inputLimit = compactionWindow(currentModel);
+    const budget = workspaceBudget(inputLimit);
     const compaction =
       recoverContext &&
       session.sessionManager.getBranch().findLast(({ type }) => type === 'compaction');
-    if (compaction?.type === 'compaction' && recovered?.id !== compaction.id && recoverContext) {
-      const sections = await recoverContext(compaction.details, signal);
+    if (
+      compaction?.type === 'compaction' &&
+      (recovered?.id !== compaction.id || recovered.budget !== budget) &&
+      recoverContext
+    ) {
+      const sections = await recoverContext(compaction.details, budget, signal);
       signal?.throwIfAborted();
-      recovered = { id: compaction.id, sections };
+      recovered = { id: compaction.id, budget, sections };
     }
     const nested = permissions ? null : projectInstructionText(projectInstructions?.() ?? []);
     const goal = input.goalPrompt?.();
@@ -652,7 +662,6 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       ...(compaction && recovered?.id === compaction.id && recovered.sections),
       ...(!permissions && projectInstructions && { scoped_directory_instructions: nested || null }),
     };
-    const currentModel = session.model ?? model;
     const usage = await estimateRequestUsage(
       context,
       currentModel,
@@ -664,7 +673,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     const update = runtimeContextUpdate(context, baseSections, {
       tokens: usage.tokens,
       window: currentModel.contextWindow,
-      inputLimit: compactionWindow(currentModel),
+      inputLimit,
     });
     if (!update) return context;
     session.sessionManager.appendCustomMessageEntry(

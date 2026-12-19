@@ -352,7 +352,8 @@ ${content}
         fileKey,
         projectInstructions: instructions?.context,
         ...(project && {
-          recoverContext: (details, signal) => recoverProjectContext(project, details, signal),
+          recoverContext: (details, budget, signal) =>
+            recoverProjectContext(project, details, budget, signal),
         }),
         shellPath: '',
         skillPaths: [],
