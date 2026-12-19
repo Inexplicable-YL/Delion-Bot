@@ -88,6 +88,9 @@ export function activityCheckpoint(
       'task:' + task.taskId,
     );
   };
+  const refreshTasks = (page: TaskFacts[]) => {
+    for (const task of page) if (tasks.has(task.taskId)) observeTask(task);
+  };
   for (let index = -earlier.length; index < messages.length; index++) {
     const message = index < 0 ? earlier[earlier.length + index]! : messages[index]!;
     if (message.role === 'user') {
@@ -151,7 +154,9 @@ export function activityCheckpoint(
       const execution = toolFacts(name, message.details);
       const facts = executionSummary(name, execution);
       const programRef = name === 'run_code' ? resultRef(message) : undefined;
-      if (execution?.task) {
+      if (execution?.taskPage) {
+        refreshTasks(execution.taskPage);
+      } else if (execution?.task) {
         observeTask(
           execution.task,
           hasResultHistory(name) ? 'recall_output ref=' + resultRef(message) : undefined,
@@ -179,6 +184,7 @@ export function activityCheckpoint(
           file(call.name, path);
         const child = nested?.[call.id];
         const outcome = executionSummary(call.name, child);
+        if (call.name === 'task_list' && child?.taskPage) refreshTasks(child.taskPage);
         if (
           child?.task &&
           (call.name === 'task' || call.name === 'task_list' || call.name === 'task_output')

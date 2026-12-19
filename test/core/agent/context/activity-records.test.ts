@@ -269,3 +269,21 @@ it('keeps cancellation in progress when a stale read returns and ignores unverif
   expect(output.text).toContain('stopping');
   expect(output.text).not.toMatch(/running|private|exit=42/);
 });
+
+it('updates only known task records from a paged listing and drops references to superseded output', () => {
+  const old = lookup('launch', 'running');
+  const list = {
+    ...command('list', 0),
+    toolName: 'task_list',
+    details: {
+      taskPage: [
+        { taskId: 'unrelated', status: 'failed', kind: 'subagent', exitCode: 23 },
+        { taskId: 'job', status: 'failed', kind: 'bash', exitCode: 19 },
+      ],
+    },
+  };
+  const final = activityCheckpoint([old, list]);
+  expect(final.text).toContain('exit=19');
+  expect(final.text).not.toContain(resultRef(old));
+  expect(final.text).not.toMatch(/running|unrelated/);
+});

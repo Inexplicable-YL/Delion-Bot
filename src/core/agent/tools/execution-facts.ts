@@ -44,6 +44,7 @@ const subagentFacts = taskFacts.pick({ taskId: true, status: true });
 const executionFacts = z.object({
   command: commandFacts.optional(),
   task: taskFacts.optional(),
+  taskPage: z.array(taskFacts).max(100).optional(),
 });
 export type ExecutionFacts = z.infer<typeof executionFacts>;
 const nestedFacts = z.object({ executionFacts: z.record(z.string(), executionFacts) });
@@ -56,6 +57,7 @@ export function toolFacts(name: string, details: unknown): ExecutionFacts | unde
   }
   if (name !== 'command' && name !== 'task_output' && name !== 'task_list') return;
   const facts = executionFacts.safeParse(details).data;
+  if (name === 'task_list' && facts?.taskPage) return { taskPage: facts.taskPage };
   if (name === 'command' && facts?.command) return { command: facts.command };
   if ((name === 'task_output' || name === 'task_list') && facts?.task) return { task: facts.task };
 }

@@ -516,3 +516,39 @@ it('keeps task pages stable across repeat observations and rejects a changed tas
   expect(() => goalRoundHistory(changed, goal, 2, round.next)).toThrow();
   expect(() => goalEvidence(changed, goal, 'span', issues.nextIssues)).toThrow();
 });
+
+it('limits page-based updates to goal tasks already observed directly or through a program', () => {
+  const task = { taskId: 'build', kind: 'bash', status: 'running' };
+  const lookup = result('active', 'task_output', false);
+  const page = {
+    taskPage: [
+      { ...task, status: 'failed', exitCode: 3 },
+      { taskId: 'old', kind: 'bash', status: 'failed' },
+    ],
+  };
+  const list = result('all', 'task_list', false);
+  const run = result('program', 'run_code', false);
+  const initial = [marker, { ...lookup, message: { ...lookup.message, details: { task } } }];
+  for (const update of [
+    { ...list, message: { ...list.message, details: page } },
+    {
+      ...run,
+      message: {
+        ...run.message,
+        details: { executionFacts: { child: page } },
+        nestedCalls: {
+          complete: true,
+          calls: [{ id: 'child', name: 'task_list', arguments: {}, status: 'ok' }],
+        },
+      },
+    },
+  ]) {
+    const audit = goalEvidence([...initial, update] as SessionEntry[], goal, 'span');
+    expect(audit.observedTasks).toMatchObject({
+      total: 1,
+      failedOrStopped: 1,
+      recentIssues: [{ taskId: 'build', exitCode: 3 }],
+    });
+    expect(audit.reviewRef).toEqual(expect.any(String));
+  }
+});

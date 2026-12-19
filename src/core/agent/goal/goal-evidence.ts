@@ -146,6 +146,9 @@ function collectOperations(branch: readonly SessionEntry[], start: number, end: 
     tasks.delete(task.taskId);
     tasks.set(task.taskId, next);
   };
+  const refreshTasks = (page: TaskFacts[]) => {
+    for (const task of page) if (tasks.has(task.taskId)) observeTask(task);
+  };
   const batch = new Map<string, Operation>();
   const recorded = new Set<string>();
   const operations: Operation[] = [];
@@ -211,9 +214,11 @@ function collectOperations(branch: readonly SessionEntry[], start: number, end: 
       const facts = toolFacts(message.toolName, message.details);
       if (facts?.command) operation.command = facts.command;
       if (facts?.task) observeTask(facts.task);
+      if (facts?.taskPage) refreshTasks(facts.taskPage);
       const nested = message.toolName === 'run_code' ? programFacts(message.details) : undefined;
       for (const [callOffset, call] of (message.nestedCalls?.calls ?? []).entries()) {
         const observation = nested?.[call.id];
+        if (call.name === 'task_list' && observation?.taskPage) refreshTasks(observation.taskPage);
         if (
           (call.name === 'task_output' || call.name === 'task_list' || call.name === 'task') &&
           observation?.task

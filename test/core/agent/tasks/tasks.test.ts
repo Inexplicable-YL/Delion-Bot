@@ -412,7 +412,20 @@ it('filters and pages historical tasks deterministically without collecting thei
     undefined,
     undefined as never,
   );
-  expect(browse.details).toBeUndefined();
+  expect(browse.details).toEqual({
+    taskPage: [{ taskId: 'ignored', status: 'failed', kind: 'subagent' }],
+  });
+  const bounded = await list.execute(
+    'page',
+    { kind: 'subagent', state: 'completed', limit: 1 },
+    undefined,
+    undefined,
+    undefined as never,
+  );
+  expect(bounded.details).toEqual({
+    truncated: true,
+    taskPage: [{ taskId: 'third', status: 'completed', kind: 'subagent' }],
+  });
   const page = async (offset: number, filters: object = {}) =>
     JSON.parse(
       textOf(
