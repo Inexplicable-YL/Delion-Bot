@@ -1,3 +1,4 @@
+import { encodedBytes, pageEnd, textBoundary } from './history-page';
 import type { SessionTurn } from './session-read';
 
 type Section = 'user' | 'reply';
@@ -23,10 +24,6 @@ type TurnMatch = {
   }[];
 };
 
-export function textBoundary(text: string, end: number) {
-  return end < text.length && /[\uDC00-\uDFFF]/.test(text[end]!) ? end - 1 : end;
-}
-
 export function findTurnMatch(text: string, section: Section, query: string, start = 0) {
   const offset = text.indexOf(query, start);
   if (offset < 0) return;
@@ -43,13 +40,16 @@ export function findTurnMatch(text: string, section: Section, query: string, sta
   };
 }
 
-export function searchTurns(turns: readonly SessionTurn[], request: ConversationQuery) {
+export function searchTurns(
+  turns: readonly SessionTurn[],
+  request: ConversationQuery,
+  budget: number,
+) {
   const { before, query, section } = request;
-  const end = before ? turns.findIndex((turn) => turn.turnId === before) : turns.length;
-  if (end < 0) throw new Error('The search cursor is not in the current branch of this session.');
+  const end = pageEnd(turns, before);
   const results: TurnMatch[] = [];
   const sections: Section[] = section ? [section] : ['user', 'reply'];
-  let remaining = 16_384;
+  let remaining = Math.min(16_384, budget) - encodedBytes({ results });
   for (let index = end - 1; index >= 0; index--) {
     const turn = turns[index]!;
     const matches: TurnMatch['matches'] = [];
@@ -61,8 +61,20 @@ export function searchTurns(turns: readonly SessionTurn[], request: Conversation
     }
     if (!matches.length) continue;
     const result = { turnId: turn.turnId, at: turn.at, status: turn.status, matches };
-    const size = Buffer.byteLength(JSON.stringify(result)) + 1;
-    if (results.length && (size > remaining || results.length >= (request.turns ?? 10)))
+    const room = remaining - (index ? encodedBytes({ before: turn.turnId }) - 1 : 0);
+    let size = encodedBytes(result) + 1;
+    if (!results.length && size > room) {
+      for (const match of matches) {
+        match.excerpt = query;
+        match.excerptOffset = match.offset;
+      }
+      size = encodedBytes(result) + 1;
+      if (size > room) {
+        for (const match of matches) match.excerpt = '';
+        size = encodedBytes(result) + 1;
+      }
+    }
+    if (results.length && (size > room || results.length >= (request.turns ?? 10)))
       return { before: results.at(-1)!.turnId, results: results.reverse() };
     results.push(result);
     remaining -= size;

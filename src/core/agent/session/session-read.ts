@@ -1,5 +1,6 @@
 import { fitTextPage } from '../context/result-text';
-import { findTurnMatch, searchTurns, textBoundary } from './turn-search';
+import { encodedBytes, fitSessionList, fitTurnPage, pageEnd, textBoundary } from './history-page';
+import { findTurnMatch, searchTurns } from './turn-search';
 import { chatInputLabel } from '../../protocol/chat-input';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type { SessionEntry, ToolDefinition } from '@earendil-works/pi-coding-agent';
@@ -155,11 +156,7 @@ export function pageTurns(
       throw new Error(`Turn ${options.turnId} is not in the current branch of this session.`);
     return { turns: [clip(turn, limit)] };
   }
-  const end = options.before
-    ? turns.findIndex((item) => item.turnId === options.before)
-    : turns.length;
-  if (end < 0)
-    throw new Error(`Turn ${options.before} is not in the current branch of this session.`);
+  const end = pageEnd(turns, options.before);
   const picked: SessionTurn[] = [];
   let used = 0;
   let start = end;
@@ -222,6 +219,9 @@ export function sessionTools(projectId: string | null, currentId?: string): Tool
           limit = 20,
           cursor,
         }: { query?: string; limit?: number; cursor?: { updatedAt: string; sessionId: string } },
+        _signal,
+        _onUpdate,
+        context,
       ) => {
         const pattern = '%' + query.replace(/[\\%_]/g, '\\$&') + '%';
         const rows = hostPorts()
@@ -239,16 +239,14 @@ export function sessionTools(projectId: string | null, currentId?: string): Tool
             ...(cursor ? [cursor.updatedAt, cursor.sessionId] : []),
             limit + 1,
           ) as { sessionId: string; title: string; updatedAt: string }[];
-        const sessions = rows
-          .slice(0, limit)
-          .map((row) => ({ ...row, running: sessionRunning(row.sessionId) }));
-        if (!cursor && rows.length <= limit) return json(sessions);
-        const last = sessions.at(-1);
-        const next =
-          last && rows.length > limit
-            ? { sessionId: last.sessionId, updatedAt: last.updatedAt }
-            : undefined;
-        return json({ sessions, next }, Boolean(next));
+        const sessions = rows.map((row) => ({ ...row, running: sessionRunning(row.sessionId) }));
+        const page = fitSessionList(
+          sessions,
+          limit,
+          Math.max(2048, context.model?.contextWindow ?? 65536),
+          Boolean(cursor),
+        );
+        return json(page, !Array.isArray(page) && Boolean(page.next));
       },
     },
     {
@@ -317,10 +315,14 @@ Pass turns (default 10) and optionally before to page backward, or pass only tur
           params.sessionId === 'current' && currentId ? currentId : params.sessionId;
         const { title } = readableSession(sessionId, projectId);
         const { branch, runningTurn, turnRecords } = sessionBranch(sessionId);
-        const byteLimit = Math.max(2048, context.model?.contextWindow ?? Infinity);
+        const byteLimit = Math.max(2048, context.model?.contextWindow ?? 65536);
         const turns = sessionTurns(branch, runningTurn, turnRecords);
         if (params.query && !params.turnId) {
-          const page = searchTurns(turns, { ...params, query: params.query });
+          const page = searchTurns(
+            turns,
+            { ...params, query: params.query },
+            byteLimit - encodedBytes({ sessionId }),
+          );
           return json({ sessionId, ...page }, Boolean(page.before));
         }
         if (params.section) {
@@ -338,17 +340,19 @@ Pass turns (default 10) and optionally before to page backward, or pass only tur
             const match = source
               ? findTurnMatch(source, params.section, params.query, offset)
               : undefined;
-            return json(
-              {
-                sessionId,
-                turnId: turn.turnId,
-                status: turn.status,
-                section: params.section,
-                found: Boolean(match),
-                ...match,
-              },
-              match?.nextMatchOffset !== undefined,
-            );
+            const result = {
+              sessionId,
+              turnId: turn.turnId,
+              status: turn.status,
+              section: params.section,
+              found: Boolean(match),
+              ...match,
+            };
+            if (match && encodedBytes(result) > byteLimit) {
+              result.excerpt = params.query;
+              result.excerptOffset = match.offset;
+            }
+            return json(result, match?.nextMatchOffset !== undefined);
           }
           const page = {
             sessionId,
@@ -378,9 +382,11 @@ Pass turns (default 10) and optionally before to page backward, or pass only tur
             ? { turnId: params.turnId }
             : { turns: params.turns, before: params.before },
         );
+        const fitted = fitTurnPage(sessionId, title, page, byteLimit);
         return json(
-          { sessionId, title, ...page },
-          Boolean(page.before) || page.turns.some((turn) => turn.truncated),
+          fitted,
+          Boolean(fitted.before || fitted.titleTruncated) ||
+            fitted.turns.some((turn) => turn.truncated),
         );
       },
     },
