@@ -179,3 +179,59 @@ it('retains same-turn history for an unrelated edit to the live suffix', () => {
     'second constraint',
   ]);
 });
+
+it('bounds the complete emergency handoff in UTF-8 across window sizes while retaining the last correction and failure reference', () => {
+  const bulk = String.fromCodePoint(0x1f310, 0x4e2d).repeat(12000);
+  const activity = 'command exit=2 recall_output ref=0123456789abcdef0123';
+  const messages = [
+    user('active', 'build ' + bulk),
+    user('active', 'skip deployment'),
+    {
+      role: 'assistant',
+      stopReason: 'stop',
+      content: [{ type: 'text', text: 'reply ' + bulk + ' end' }],
+    },
+  ] as AgentMessage[];
+  for (const window of [1024, 2048, 4096, 8192, 32768]) {
+    const result = trimSummary({
+      messages,
+      window,
+      previousDetails: undefined,
+      previousSummary: 'prior ' + bulk + ' end',
+      overflow: true,
+      activity,
+    });
+    expect(Buffer.byteLength(result.summary)).toBeLessThanOrEqual(Math.min(12000, window / 2));
+    expect(result.summary.isWellFormed()).toBe(true);
+    expect(result.trim.request).toMatch(/^build .*skip deployment$/s);
+    expect(result.trim.reply).toMatch(/^reply .* end$/s);
+    expect(result.trim.summary).toMatch(/^prior .* end$/s);
+    expect(result.trim.activity).toBe(activity);
+  }
+});
+
+it('returns unused space to the original request and keeps all same-turn updates when they fit exactly', () => {
+  const parts = ['begin ' + 'x'.repeat(1320), 'limit scope', 'stop after tests'];
+  const whole = parts.join('\n\n');
+  expect(requestExcerpt(parts, Buffer.byteLength(whole))).toBe(whole);
+  const result = trimSummary({
+    messages: parts.map((part) => user('active', part)),
+    window: 4096,
+    previousDetails: undefined,
+    overflow: true,
+    activity: '',
+  });
+  expect(result.trim.request).toBe(whole);
+  expect(Buffer.byteLength(result.summary)).toBeLessThanOrEqual(2048);
+});
+
+it('includes the turn locator and JSON escapes in the model summary evidence budget', () => {
+  const turn = '65b7e3d4-9a92-45f3-937f-536a81f49a2d';
+  const body = 'start ' + String.fromCharCode(1, 34, 92, 10).repeat(5000) + ' end';
+  for (const window of [2048, 4096, 16384, 64000]) {
+    const evidence = requestEvidence([user(turn, body)], window);
+    expect(Buffer.byteLength(evidence)).toBeLessThanOrEqual(Math.min(4096, window / 8));
+    expect(evidence).toContain(turn);
+    expect(JSON.parse(evidence.split('\n').at(-1)!)).toMatch(/^start .* end$/s);
+  }
+});

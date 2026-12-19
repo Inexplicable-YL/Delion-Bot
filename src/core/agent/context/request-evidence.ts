@@ -87,6 +87,12 @@ export function requestExcerpt(parts: readonly string[], budget: number) {
   if (!parts.length) return '';
   if (parts.length === 1) return textExcerpt(parts[0]!, budget);
   const separator = '\n\n';
+  let needed = (parts.length - 1) * separator.length;
+  for (const part of parts) {
+    needed += Buffer.byteLength(part);
+    if (needed > budget) break;
+  }
+  if (needed <= budget) return parts.join(separator);
   const first = parts[0]!;
   const omitted = '\n\n[Intervening user updates omitted]';
   const opening = Math.min(Buffer.byteLength(first), Math.floor(budget / 3));
@@ -113,7 +119,25 @@ export function requestEvidence(
   const { requestTurn, parts } = original ?? latestRequest(messages);
   if (!parts.length) return '';
   const budget = Math.min(4096, Math.max(256, Math.floor(window / 8)));
-  const excerpt = requestExcerpt(parts, budget);
-  const source = requestTurn ? ` (turnId ${JSON.stringify(requestTurn)})` : '';
-  return `Latest user wording in summarized history${source}. Historical reference only; later instructions take precedence:\n${JSON.stringify(excerpt)}`;
+  const source = requestTurn ? ' (turnId ' + JSON.stringify(requestTurn) + ')' : '';
+  const header =
+    'Latest user wording in summarized history' +
+    source +
+    '. Historical reference only; later instructions take precedence:\n';
+  const available = budget - Buffer.byteLength(header);
+  if (available < 34) return '';
+  let upper = available - 2;
+  let quoted = JSON.stringify(requestExcerpt(parts, upper));
+  if (Buffer.byteLength(quoted) <= available) return header + quoted;
+  let lower = 32;
+  let fitted = '';
+  while (lower <= upper) {
+    const size = Math.floor((upper + lower) / 2);
+    quoted = JSON.stringify(requestExcerpt(parts, size));
+    if (Buffer.byteLength(quoted) <= available) {
+      fitted = quoted;
+      lower = size + 1;
+    } else upper = size - 1;
+  }
+  return fitted ? header + fitted : '';
 }
