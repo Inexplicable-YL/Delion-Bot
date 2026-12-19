@@ -195,3 +195,31 @@ it('protects a nonzero command result ahead of routine output in both history bu
   expect(fitted.messages[1]).not.toBe(normal);
   expect(fitted.messages[2]).toBe(last);
 });
+
+it('budgets only replayable reasoning and arguments when moving a signed call to another model', () => {
+  const history = batch('record', 8000);
+  const assistant = history[0];
+  if (assistant?.role !== 'assistant') throw Error('missing call');
+  const call = assistant.content[0];
+  if (call?.type !== 'toolCall') throw Error('missing tool');
+  call.thoughtSignature = 'bound';
+  assistant.content.unshift({
+    type: 'thinking',
+    thinking: 'private'.repeat(3000),
+    thinkingSignature: 'signed',
+  });
+  const saved = structuredClone(history);
+  const prepare = (id: string) =>
+    prepareRequestHistory(history, 4096, {
+      model: { id, provider: 'local' },
+      inputLimit: 2048,
+      estimate: () => 100,
+    }).messages;
+  const switched = prepare('other');
+  expect(switched[0]).toMatchObject({ content: [{ type: 'toolCall', id: 'record' }] });
+  expect(JSON.stringify(switched[0])).not.toContain('thoughtSignature');
+  expect(JSON.stringify(switched[0]).length).toBeLessThan(1024);
+  expect(switched[1]).toEqual(history[1]);
+  expect(prepare('test')).toEqual(saved);
+  expect(history).toEqual(saved);
+});

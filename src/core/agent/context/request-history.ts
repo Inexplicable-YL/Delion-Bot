@@ -1,6 +1,6 @@
 import { reduceRepeatedOutput } from './repeated-output';
 import { fitSchemaWindow } from './schema-window';
-import { projectPreviousModel, type ModelIdentity } from './model-switch';
+import { projectPreviousModel, replayForModel, type ModelIdentity } from './model-switch';
 import { resultIssues } from './result-issues';
 import { hasInputHistory } from './recorded-inputs';
 import { resultRef } from './result-ref';
@@ -104,7 +104,8 @@ export function prepareRequestHistory(
     estimate: (message: AgentMessage) => number;
   },
 ) {
-  const original = replayToolHistory(modelInputMessages(history));
+  const replay = replayToolHistory(modelInputMessages(history));
+  const original = target ? replayForModel(replay, target.model) : replay;
   const trace = target?.trace;
   trace?.('model input', original);
   const checkpoints = projectCheckpoints(original, target?.inputLimit ?? window);
