@@ -400,3 +400,80 @@ it('pages only matching failures under a small byte budget across unrelated appe
   } while (before);
   expect(refs).toEqual(Array.from({ length: 38 }, (_, i) => resultRef(output(74 - i * 2, 'data'))));
 });
+
+it('recovers the exact filtered list after newer failures, compaction and a smaller model window', async () => {
+  const branch = Array.from({ length: 52 }, (_, index) =>
+    entry({ ...output(index, 'secret prefix ' + index + ' marker'), isError: index % 2 === 0 }),
+  );
+  const listing = await recallOutputTool.execute(
+    'filtered',
+    { query: 'marker', tool: 'command', issuesOnly: true },
+    undefined,
+    undefined,
+    { sessionManager: { getBranch: () => branch } } as never,
+  );
+  const saved: Extract<AgentMessage, { role: 'toolResult' }> = JSON.parse(
+    JSON.stringify({ ...output(60, '', 'recall_output'), ...listing }),
+  );
+  const initial = JSON.parse(listing.content[0]!.type === 'text' ? listing.content[0]!.text : '');
+  const preview = shortenedResult(saved, 256);
+  const ref = /ref ([a-f0-9]{20})/.exec(JSON.stringify(preview.content))?.[1];
+  expect(ref).toBe(resultRef(saved));
+  expect(JSON.stringify(saved.details)).not.toContain('marker');
+  branch.push(
+    entry(saved),
+    {
+      type: 'compaction',
+      id: 'cut',
+      parentId: null,
+      timestamp: '2026-01-02',
+      summary: 'later',
+      tokensBefore: 8192,
+      firstKeptEntryId: 'entry',
+    },
+    entry({ ...output(61, 'new marker'), isError: true }),
+  );
+  let offset = 0;
+  let restored = '';
+  for (;;) {
+    const page = recallOutput(branch, { ref, offset }, 2048);
+    if (!('text' in page)) throw Error('missing list page');
+    expect(page).toMatchObject({ indexPage: true, offset });
+    expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThanOrEqual(2048);
+    restored += page.text;
+    if (page.nextOffset === undefined) break;
+    expect(page.nextOffset).toBeGreaterThan(offset);
+    offset = page.nextOffset;
+  }
+  expect(offset).toBeGreaterThan(0);
+  expect(JSON.parse(restored)).toEqual(initial);
+  const older = recallOutput(branch, {
+    before: initial.before,
+    query: 'marker',
+    issuesOnly: true,
+    tool: 'command',
+  });
+  expect(older.items?.map((item) => item.timestamp)).toEqual([10, 8, 6, 4, 2, 0]);
+  expect(recallOutput(branch, { tool: 'recall_output' }).items).toEqual([]);
+});
+
+it('keeps recovered list pages anchored at the original saved index and scoped to the active branch', async () => {
+  const original = [entry(output(1, 'private'))];
+  const call = async (branch: SessionEntry[], request: object, stamp: number) => {
+    const page = await recallOutputTool.execute(String(stamp), request, undefined, undefined, {
+      sessionManager: { getBranch: () => branch },
+    } as never);
+    const message: Extract<AgentMessage, { role: 'toolResult' }> = JSON.parse(
+      JSON.stringify({ ...output(stamp, '', 'recall_output'), ...page }),
+    );
+    return message;
+  };
+  const saved = await call(original, {}, 2);
+  const ref = resultRef(saved);
+  const branch = [...original, entry(saved)];
+  const replay = await call(branch, { ref }, 3);
+  expect(JSON.stringify(shortenedResult(replay, 256).content)).toContain(ref);
+  expect(() => recallOutput(original, { ref })).toThrow();
+  expect(() => recallOutput([...branch, entry(replay)], { ref: resultRef(replay) })).toThrow();
+  expect(() => recallOutput([entry({ ...saved, isError: true })], { ref })).toThrow();
+});
