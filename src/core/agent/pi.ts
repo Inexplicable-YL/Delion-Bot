@@ -39,7 +39,7 @@ import {
   projectToolCatalog,
   segmentStart,
 } from './context/request-prefix';
-import { trimOlderResults } from './context/result-budget';
+import { budgetResults } from './context/result-budget';
 import { removeOrphanToolResults } from './session/repair';
 import { modelInputMessages, splitMeta } from './session/message-input';
 import {
@@ -674,7 +674,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       catalogId,
       Boolean(ptc && input.ptc?.scriptCatalog),
     );
-    const prepared = trimOlderResults(
+    const { messages: prepared, rewrittenAt } = budgetResults(
       removeOrphanToolResults(modelInputMessages(visibleMessages)),
       session.model?.contextWindow ?? model.contextWindow,
     );
@@ -727,6 +727,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         session.model ?? model,
         pi.estimateTokens,
         history,
+        rewrittenAt,
       );
       const remaining = Math.max(
         0,

@@ -488,7 +488,11 @@ export function usageOf(entry: Live | undefined): ContextUsageView | null {
   const stats = entry.session.getSessionStats();
   const contextUsage = projectedUsage(entry.session, stats.contextUsage);
   const usage = contextUsageView({ ...stats, contextUsage }, entry.compactedTokens);
-  const value = usage && { ...usage, ...entry.generationMetrics };
+  const value = usage && {
+    ...usage,
+    ...(contextUsage?.estimated && { estimated: true }),
+    ...entry.generationMetrics,
+  };
   if (entry.run) entry.run.usage = { last, value };
   return value;
 }

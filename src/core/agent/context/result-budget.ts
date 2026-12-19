@@ -81,6 +81,10 @@ type ResultAllocation = {
 };
 
 export function trimOlderResults(messages: AgentMessage[], window: number) {
+  return budgetResults(messages, window).messages;
+}
+
+export function budgetResults(messages: AgentMessage[], window: number) {
   const budget = Math.max(4096, Math.floor(window * 2));
   const headroom = Math.floor(budget / 8);
   const results: ResultAllocation[] = [];
@@ -89,7 +93,15 @@ export function trimOlderResults(messages: AgentMessage[], window: number) {
   );
   let used = 0;
   let pressured = false;
+  let lastAssistant = -1;
+  let lastRewrite = -1;
   for (const [index, message] of messages.entries()) {
+    if (
+      message.role === 'assistant' &&
+      message.stopReason !== 'aborted' &&
+      message.stopReason !== 'error'
+    )
+      lastAssistant = index;
     if (message.role !== 'toolResult' || !trimmable(message.toolName)) continue;
     const size = resultSize(message);
     if (!size) continue;
@@ -101,6 +113,7 @@ export function trimOlderResults(messages: AgentMessage[], window: number) {
         while (used > floor && tier.cursor < results.length) {
           const part = results[tier.cursor++]!;
           if (part.limit <= tier.limit) continue;
+          if (part.index < lastAssistant) lastRewrite = index;
           used -= part.limit - tier.limit;
           part.limit = tier.limit;
         }
@@ -112,11 +125,11 @@ export function trimOlderResults(messages: AgentMessage[], window: number) {
     results.push({ index, message, size, limit });
     used += limit;
   }
-  if (!pressured) return messages;
+  if (!pressured) return { messages, rewrittenAt: undefined };
   const prepared = messages.slice();
   for (const { index, message, size, limit } of results)
     if (limit < size) prepared[index] = shortenedResult(message, limit);
-  return prepared;
+  return { messages: prepared, rewrittenAt: prepared[lastRewrite] };
 }
 
 type SummaryPart = {

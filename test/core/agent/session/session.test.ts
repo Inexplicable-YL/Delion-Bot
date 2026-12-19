@@ -75,7 +75,13 @@ vi.mock('../../../../src/core/agent/pi', () => ({
       agent: { peekQueuedMessages: () => [] },
       settingsManager: { applyOverrides: vi.fn() },
       get model() {
-        return { id: modelId, contextWindow: 1_000_000, maxTokens: 8192 };
+        return {
+          id: modelId,
+          provider: 'openai',
+          api: 'openai-completions',
+          contextWindow: 1_000_000,
+          maxTokens: 8192,
+        };
       },
       setModel: async ({ id }: { id: string }) => {
         modelId = id;
@@ -1103,6 +1109,25 @@ describe('会话命令', () => {
     expect((await reply(second, '')).reply).toContain('983.616k tokens（默认）');
     const input = { text: '继续', attachments: [], context: [], comments: [] };
     state.contextTokens = 200_000;
+    state.onPrompt = () => {
+      state.messages.push({
+        role: 'assistant',
+        model: state.modelSwitches.at(-1)!,
+        provider: 'openai',
+        api: 'openai-completions',
+        timestamp: Date.now(),
+        content: [{ type: 'text', text: 'ok' }],
+        stopReason: 'stop',
+        usage: {
+          input: 199_999,
+          output: 1,
+          cacheRead: 0,
+          cacheWrite: 0,
+          totalTokens: 200_000,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+      });
+    };
     await askSession(second, input);
     expect(state.compactCalls).toEqual([]);
 
@@ -1253,11 +1278,11 @@ describe('上下文用量', () => {
       timestamp: 1000,
       durationMs: 15_000,
       usage: {
-        input: 10,
+        input: 9968,
         output: 32,
         cacheRead: 0,
         cacheWrite: 0,
-        totalTokens: 42,
+        totalTokens: 10000,
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
       },
     } satisfies Extract<AgentMessage, { role: 'assistant' }>;

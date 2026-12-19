@@ -1,3 +1,4 @@
+import { budgetResults } from '../../../../src/core/agent/context/result-budget';
 import { estimateTokens } from '@earendil-works/pi-coding-agent';
 import { expect, it } from 'vitest';
 import {
@@ -148,4 +149,75 @@ it('counts the active system message once after changing models', async () => {
   expect(merged.tokens).toBe(
     estimateTokens({ ...updated, sections: { role: 'updated system', skills: 'persisted' } }),
   );
+});
+
+it('rejects retained measurements with the same timestamp as a different reply and accepts the actual new message', async () => {
+  const later = {
+    ...answer,
+    content: [{ type: 'text' as const, text: 'new reply' }],
+  } as AgentMessage;
+  const branch = [
+    { type: 'message', message: answer },
+    { type: 'context_edit' },
+    { type: 'message', message: later },
+  ] as never;
+  expect((await estimateRequestUsage([answer, user], model, estimate, branch)).reported).toBe(0);
+  expect(
+    (await estimateRequestUsage([structuredClone(later), user], model, estimate, branch)).reported,
+  ).toBe(362);
+});
+
+it('recounts the active system state on a schema update or a protocol switch', async () => {
+  const system = {
+    role: 'system' as const,
+    content: '',
+    sections: { role: 'start' },
+    timestamp: 1,
+  };
+  const change = { ...system, sections: { role: 'changed' } };
+  expect(await estimateRequestUsage([system, answer, change, user], model, estimate, [])).toEqual({
+    tokens: 30,
+    reported: 0,
+    trailing: 30,
+  });
+  expect(
+    (
+      await estimateRequestUsage(
+        [answer, user],
+        { ...model, api: 'anthropic-messages' },
+        estimate,
+        [],
+      )
+    ).reported,
+  ).toBe(0);
+});
+
+it('invalidates a measurement only when pressure changed the history it measured', async () => {
+  const output = (id: string, size: number): AgentMessage => ({
+    role: 'toolResult',
+    toolCallId: id,
+    toolName: 'command',
+    timestamp: 1,
+    isError: false,
+    content: [{ type: 'text', text: 'b'.repeat(size) }],
+  });
+  const first = output('first', 6000);
+  const next = output('next', 6000);
+  const after = { ...answer, timestamp: 8 };
+  for (const [messages, expected] of [
+    [[first, answer, output('small', 32)], 362],
+    [[first, answer, next], 0],
+    [[first, answer, next, after], 362],
+    [[answer, first, next], 362],
+  ] as [AgentMessage[], number][]) {
+    const request = budgetResults(messages, 4096);
+    const usage = await estimateRequestUsage(
+      request.messages,
+      model,
+      estimate,
+      [],
+      request.rewrittenAt,
+    );
+    expect(usage.reported).toBe(expected);
+  }
 });
