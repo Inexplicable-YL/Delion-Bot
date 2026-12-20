@@ -97,7 +97,7 @@ export function CredentialsPanel() {
                   <SelectItem value={none}>{i18nT('deploy.not_specified')}</SelectItem>
                   {configured.map((provider) => (
                     <SelectItem key={provider} value={provider}>
-                      {providerNames[provider]}
+                      {i18nT(providerNames[provider])}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -108,12 +108,12 @@ export function CredentialsPanel() {
           <SettingsGroup settingId="sites-credentials" title={i18nT('deploy.platform_credentials')}>
             {siteProviders.map((provider) => (
               <SettingRow
-                description={guides[provider].summary}
+                description={i18nT(guides[provider].summary)}
                 key={provider}
                 settingId={`sites-credential-${provider}`}
                 title={
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="whitespace-nowrap">{providerNames[provider]}</span>
+                    <span className="whitespace-nowrap">{i18nT(providerNames[provider])}</span>
                     <StatusPill
                       className="whitespace-nowrap"
                       size="sm"
@@ -167,7 +167,7 @@ export function CredentialsPanel() {
         description={
           removing
             ? i18nT('deploy.published_sites_are_not', {
-                value0: providerNames[removing],
+                value0: i18nT(providerNames[removing]),
                 value1:
                   isEdgeOne(removing) && data?.certificateKey[removing]
                     ? i18nT('deploy.and_tencent_cloud_api')
@@ -189,7 +189,7 @@ export function CredentialsPanel() {
 }
 
 function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClose: () => void }) {
-  const name = providerNames[provider];
+  const name = i18nT(providerNames[provider]);
   const tokenId = useId();
   const [token, setToken] = useState('');
   const [extra, setExtra] = useState('');
@@ -251,7 +251,7 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
             disabled={save.isPending}
           />
         </DialogHeader>
-        <DialogDescription className="sr-only">{guides[provider].summary}</DialogDescription>
+        <DialogDescription className="sr-only">{i18nT(guides[provider].summary)}</DialogDescription>
         <form
           className="flex min-h-0 flex-col"
           onSubmit={(event) => {
@@ -268,7 +268,7 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
             <div className="grid gap-2">
               <div className="flex flex-wrap items-center justify-between gap-x-2">
                 <label className="text-ui-body" htmlFor={tokenId}>
-                  API Token <HelpHint text={guides[provider].summary} />
+                  API Token <HelpHint text={i18nT(guides[provider].summary)} />
                 </label>
                 <Button
                   className="-mr-2 text-ui-button-sm"
@@ -306,7 +306,7 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
                 hint={accountHint}
                 label={
                   <span>
-                    Account ID <HelpHint text={accountIdPlace} />
+                    Account ID <HelpHint text={i18nT(accountIdPlace)} />
                   </span>
                 }
               >
@@ -536,7 +536,7 @@ function CertificateKeyDialog({
           />
         </DialogHeader>
         <DialogDescription>
-          {name} · {editing ? guide.summary : i18nT('deploy.tencent_cloud_api_key')}
+          {name} · {editing ? i18nT(guide.summary) : i18nT('deploy.tencent_cloud_api_key')}
         </DialogDescription>
         {!editing && remove.error && <ErrorText>{errorMessage(remove.error)}</ErrorText>}
         {!editing && (

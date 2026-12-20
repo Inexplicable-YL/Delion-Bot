@@ -16,8 +16,6 @@ import { errorMessage } from '../../../../core/protocol/contract';
 import { useChatTabSource } from '../ChatSource';
 import { basenameOf, dirnameOf, reviewClient, reviewTabId } from '../../../review/view';
 
-const fileManagerName = window.nisyro?.platform === 'darwin' ? 'Finder' : 'chat.explorer';
-
 function TurnFileRow({
   sessionId,
   turnId,
@@ -70,7 +68,7 @@ function TurnFileRow({
         {
           key: 'reveal',
           icon: <FolderOpen />,
-          label: fileManagerName,
+          label: window.nisyro?.platform === 'darwin' ? 'Finder' : i18nT('chat.explorer'),
           onSelect: () => void chatClient.revealFile({ sessionId, path: file.path }).catch(fail),
         },
       ]}

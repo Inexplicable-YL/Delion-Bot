@@ -56,7 +56,7 @@ function Bound({ binding }: { binding: DomainBinding }) {
           size="sm"
           tone={statePill[binding.state].tone}
         >
-          {statePill[binding.state].label}
+          {i18nT(statePill[binding.state].label)}
         </StatusPill>
         {binding.state === 'active' && <HelpHint text={binding.note} />}
       </div>
@@ -108,7 +108,7 @@ export function DomainDialog({ site, onClose }: { site: DeployedSite; onClose: (
       inspect.reset();
       showToast({
         variant: binding.state === 'failed' ? 'error' : 'success',
-        title: `${binding.domain}：${statePill[binding.state].label}`,
+        title: `${binding.domain}：${i18nT(statePill[binding.state].label)}`,
         description: binding.state === 'failed' ? binding.note : undefined,
       });
       await options.refetch();
@@ -144,7 +144,7 @@ export function DomainDialog({ site, onClose }: { site: DeployedSite; onClose: (
           <DialogClose aria-label={i18nT('deploy.close')} disabled={busy} />
         </DialogHeader>
         <DialogDescription className="sr-only">
-          {providerNames[site.provider]} · {siteTitle(site)}
+          {i18nT(providerNames[site.provider])} · {siteTitle(site)}
         </DialogDescription>
         <div className="-mx-6 min-h-0 overflow-y-auto px-6">
           {options.error && <ErrorText className="mt-3">{errorMessage(options.error)}</ErrorText>}
@@ -215,7 +215,9 @@ export function DomainDialog({ site, onClose }: { site: DeployedSite; onClose: (
                 </Field>
               )}
               <Field
-                error={subdomain && !sub.success ? sub.error.issues[0]?.message : undefined}
+                error={
+                  subdomain && !sub.success ? i18nT(sub.error.issues[0]?.message ?? '') : undefined
+                }
                 label={
                   <span>
                     {i18nT('deploy.subdomain')}
@@ -263,7 +265,7 @@ export function DomainDialog({ site, onClose }: { site: DeployedSite; onClose: (
               {bind.error && <ErrorText>{errorMessage(bind.error)}</ErrorText>}
               {data.lookupErrors.map((error) => (
                 <p className="text-ui-subhead text-warning" key={error.provider}>
-                  {providerNames[error.provider]}：{error.message}
+                  {i18nT(providerNames[error.provider])}：{error.message}
                 </p>
               ))}
               {isEdgeOne(site.provider) && !needsConfirmation && (

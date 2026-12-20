@@ -128,10 +128,13 @@ function ensureExportFolder(): { id: string; path: string } {
         .prepare(
           "SELECT id, local_path AS path FROM workspace_entries WHERE parent_id IS NULL AND name=? AND kind='folder' LIMIT 1",
         )
-        .get(EXPORT_FOLDER_NAME) as { id: string; path: string | null } | undefined,
+        .get(i18nT(EXPORT_FOLDER_NAME)) as { id: string; path: string | null } | undefined,
     ) ??
     usable(
-      row(createWorkspaceEntry({ parentId: null, name: EXPORT_FOLDER_NAME, kind: 'folder' }).id),
+      row(
+        createWorkspaceEntry({ parentId: null, name: i18nT(EXPORT_FOLDER_NAME), kind: 'folder' })
+          .id,
+      ),
     );
   if (!folder) throw new Error(i18nT('document.unable_to_create_preview'));
   db.prepare('INSERT OR REPLACE INTO workspace_settings VALUES (?, ?)').run(

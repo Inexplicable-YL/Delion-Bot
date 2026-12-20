@@ -623,7 +623,7 @@ function DiffReview({
   return (
     <Shell
       label={i18nT('review.change_review_2', {
-        value0: STATUS_TEXT[detail.status],
+        value0: i18nT(STATUS_TEXT[detail.status]),
         value1: detail.path,
       })}
       onKeyDown={preview ? previewHistory.onKeyDown : undefined}

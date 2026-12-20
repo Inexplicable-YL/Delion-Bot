@@ -297,7 +297,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
           goal
             ? {
                 variant: 'neutral',
-                title: i18nT('chat.target_2', { value0: goalStatus[goal.status] }),
+                title: i18nT('chat.target_2', { value0: i18nT(goalStatus[goal.status]) }),
                 description: goal.objective,
               }
             : {

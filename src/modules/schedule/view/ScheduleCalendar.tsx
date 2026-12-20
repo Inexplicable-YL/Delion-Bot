@@ -24,7 +24,7 @@ import {
 function RunChip({ run, onOpen }: { run: DayRun; onOpen: (task: ScheduleTask) => void }) {
   const spread = run.firstAt !== run.lastAt;
   const status = scheduleStatus(run.task);
-  const label = taskStatusLabels[status];
+  const label = i18nT(taskStatusLabels[status]);
   return (
     <button
       type="button"
@@ -95,7 +95,7 @@ function DayEntries({
               >
                 <span className="truncate text-ui-body text-ink">{run.task.title}</span>
                 <span className="text-ui-caption text-ink-2 tabular-nums">
-                  {runRangeLabel(run)} · {taskStatusLabels[scheduleStatus(run.task)]}
+                  {runRangeLabel(run)} · {i18nT(taskStatusLabels[scheduleStatus(run.task)])}
                 </span>
               </button>
             </li>
@@ -130,7 +130,7 @@ export function ScheduleCalendar({
       <div className="grid grid-cols-7 border-b border-line bg-page/50 in-data-wallpaper:bg-field">
         {weekDays.map((day) => (
           <div className="py-2 text-center text-ui-subhead text-ink-2" key={day}>
-            {day}
+            {i18nT(day)}
           </div>
         ))}
       </div>

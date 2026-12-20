@@ -146,7 +146,7 @@ export function SettingsNav({ value, selectedSetting, onSectionChange }: Setting
                 )}
               >
                 {GroupIcon && <GroupIcon className="size-5 shrink-0" />}
-                {title}
+                {i18nT(title)}
               </span>
             )}
             {items.map(({ id, icon: Icon, settingId, label }) => {
@@ -174,7 +174,7 @@ export function SettingsNav({ value, selectedSetting, onSectionChange }: Setting
                   <span
                     className={settingId ? 'whitespace-nowrap md:whitespace-normal' : 'truncate'}
                   >
-                    {label ?? settingsSectionLabels[id]}
+                    {i18nT(label ?? settingsSectionLabels[id])}
                   </span>
                 </button>
               );

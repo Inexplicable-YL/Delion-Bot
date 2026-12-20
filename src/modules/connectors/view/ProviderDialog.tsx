@@ -49,7 +49,7 @@ export function ProviderDialog({
           <DialogClose aria-label={i18nT('connectors.close_configuration', { value0: name })} />
         </DialogHeader>
         <DialogDescription>
-          {guides[provider].text}
+          {i18nT(guides[provider].text)}
           <a
             className="mt-1 block w-fit text-accent-ink underline-offset-4 hover:underline"
             href={guides[provider].url}

@@ -120,7 +120,7 @@ export function SiteExamples({
           <button
             className="grid w-full gap-2 rounded-card text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-50"
             disabled={disabled}
-            onClick={() => onChoose(example.prompt)}
+            onClick={() => onChoose(i18nT(example.prompt))}
             type="button"
           >
             <span className="block transition-opacity duration-base group-hover:opacity-90">
@@ -131,8 +131,10 @@ export function SiteExamples({
               </SitePreviewFrame>
             </span>
             <span className="grid min-w-0 px-1">
-              <span className="truncate text-ui-body text-ink">{example.title}</span>
-              <span className="truncate text-ui-subhead text-ink-2">{example.description}</span>
+              <span className="truncate text-ui-body text-ink">{i18nT(example.title)}</span>
+              <span className="truncate text-ui-subhead text-ink-2">
+                {i18nT(example.description)}
+              </span>
             </span>
           </button>
         </li>

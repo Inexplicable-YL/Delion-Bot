@@ -12,12 +12,12 @@ export function PermissionGaps({ result }: { result: SavedCredential }) {
         {result.gaps.map((gap) => (
           <li className="grid gap-0.5" key={gap.name}>
             <span className="flex flex-wrap items-center gap-2 font-semibold">
-              {gap.name}
+              {i18nT(gap.name)}
               <StatusPill size="sm" tone={gap.required ? 'red' : 'neutral'}>
-                {gap.need}
+                {i18nT(gap.need)}
               </StatusPill>
             </span>
-            <span>{gap.why}</span>
+            <span>{i18nT(gap.why)}</span>
           </li>
         ))}
       </ul>

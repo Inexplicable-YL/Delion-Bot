@@ -39,8 +39,8 @@ export function NameDialog({
   return (
     <Dialog open={request !== null} onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent>
-        <DialogTitle>{request?.title}</DialogTitle>
-        <DialogDescription>{request?.description}</DialogDescription>
+        <DialogTitle>{i18nT(request?.title ?? '')}</DialogTitle>
+        <DialogDescription>{i18nT(request?.description ?? '')}</DialogDescription>
         <form className="mt-4 grid gap-4" onSubmit={submit}>
           <Field label={i18nT('library.name')}>
             <Input
@@ -58,7 +58,7 @@ export function NameDialog({
               {i18nT('library.cancel')}
             </Button>
             <Button disabled={busy || !name.trim()} type="submit" variant="accent">
-              {request?.confirmLabel}
+              {i18nT(request?.confirmLabel ?? '')}
             </Button>
           </div>
         </form>

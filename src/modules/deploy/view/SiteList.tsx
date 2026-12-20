@@ -264,7 +264,7 @@ function SiteRow({
           {!grid && (
             <p className="flex min-w-0 items-center gap-x-3 text-ui-callout text-ink-2">
               <span className="truncate">
-                {providerNames[site.provider]} ·{' '}
+                {i18nT(providerNames[site.provider])} ·{' '}
                 <time
                   dateTime={deployed}
                   title={i18nT('deploy.recent_deployments', {
@@ -395,12 +395,12 @@ function RedeployDialog({
         <div className="-mx-6 min-h-0 overflow-y-auto px-6">
           <DialogDescription className="wrap-anywhere">
             {i18nT('deploy.will_overwrite')}
-            {providerNames[site.provider]} {i18nT('deploy.on')}
+            {i18nT(providerNames[site.provider])} {i18nT('deploy.on')}
             {siteTitle(site)}」（{siteAddress(site)}）
           </DialogDescription>
           {missing && (
             <ErrorText className="mt-3">
-              {i18nT('deploy.please_add_first')} {providerNames[site.provider]}{' '}
+              {i18nT('deploy.please_add_first')} {i18nT(providerNames[site.provider])}{' '}
               {i18nT('deploy.credentials')}
             </ErrorText>
           )}
@@ -502,7 +502,7 @@ function RemoveDialog({
   const missing = status.data ? !status.data.configured[site.provider] : false;
   const failed = remove.isError && remove.variables === false;
   const localOnly = failed || missing;
-  const platform = providerNames[site.provider];
+  const platform = i18nT(providerNames[site.provider]);
   return (
     <ConfirmDialog
       busy={remove.isPending}

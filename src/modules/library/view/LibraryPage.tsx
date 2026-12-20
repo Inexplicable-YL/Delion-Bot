@@ -141,9 +141,9 @@ function FilterMenu<T extends string>({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button aria-label={`${label}：${labels[value]}`} size="sm" variant="ghost">
+        <Button aria-label={`${label}：${i18nT(labels[value])}`} size="sm" variant="ghost">
           <Icon />
-          {labels[value]}
+          {i18nT(labels[value])}
           <ChevronDownIcon />
         </Button>
       </DropdownMenuTrigger>
@@ -151,7 +151,7 @@ function FilterMenu<T extends string>({
         <DropdownMenuRadioGroup onValueChange={(next) => onChange(next as T)} value={value}>
           {options.map((option) => (
             <DropdownMenuRadioItem key={option} value={option}>
-              {labels[option]}
+              {i18nT(labels[option])}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -477,7 +477,7 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
               <header className="flex flex-wrap items-center justify-between gap-app-gap">
                 <div className="flex min-w-0 items-center gap-2">
                   <h1 className="min-w-0 truncate text-ui-large-title font-normal">
-                    {source === 'all' ? i18nT('library.all') : librarySourceLabels[source]}
+                    {source === 'all' ? i18nT('library.all') : i18nT(librarySourceLabels[source])}
                   </h1>
                   {!sidebarVisible && (
                     <IconButton
@@ -521,7 +521,11 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <SegmentedControl
                   aria-label={i18nT('library.data_type')}
-                  labels={libraryTabLabels}
+                  labels={
+                    Object.fromEntries(
+                      libraryTabs.map((id) => [id, i18nT(libraryTabLabels[id])]),
+                    ) as Record<LibraryTab, string>
+                  }
                   onChange={setTab}
                   options={libraryTabs}
                   value={tab}

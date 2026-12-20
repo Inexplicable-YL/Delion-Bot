@@ -132,7 +132,7 @@ export function SelectionToolbar({
                 <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
                   <DropdownMenuTrigger asChild>
                     <Button variant="ghost" size="sm" className="gap-1 pr-2">
-                      {blockLabels[format.block]}
+                      {i18nT(blockLabels[format.block])}
                       <ChevronDown className="size-3.5" />
                     </Button>
                   </DropdownMenuTrigger>
@@ -149,7 +149,7 @@ export function SelectionToolbar({
                         key={type}
                         onSelect={() => run?.((view) => setBlockType(view, type))}
                       >
-                        {blockLabels[type]}
+                        {i18nT(blockLabels[type])}
                         {format.block === type && <Check className="ml-auto text-ink" />}
                       </DropdownMenuItem>
                     ))}

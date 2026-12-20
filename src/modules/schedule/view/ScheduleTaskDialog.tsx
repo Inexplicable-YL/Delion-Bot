@@ -139,7 +139,10 @@ export function ScheduleTaskDialog({
                 aria-label={i18nT('schedule.mission_details')}
                 className="[&_button]:font-normal"
                 options={tabs}
-                labels={tabLabels}
+                labels={{
+                  rule: i18nT(tabLabels.rule),
+                  history: i18nT(tabLabels.history),
+                }}
                 value={tab}
                 onChange={setTab}
               />

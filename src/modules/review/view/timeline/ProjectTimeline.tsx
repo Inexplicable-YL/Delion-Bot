@@ -313,7 +313,7 @@ export function ProjectTimeline({
                   }
                   onSelect={(event) => event.preventDefault()}
                 >
-                  {source.label}
+                  {i18nT(source.label)}
                 </DropdownMenuCheckboxItem>
               ))}
             </DropdownMenuContent>

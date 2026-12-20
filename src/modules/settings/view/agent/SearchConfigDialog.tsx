@@ -124,7 +124,7 @@ export function SearchConfigDialog({ onClose }: { onClose: () => void }) {
                   <div className="min-w-0 flex-1 grid gap-0.5">
                     <span className="truncate text-ui-body">{entry.name}</span>
                     <span className="text-ui-subhead text-ink-2">
-                      {webSearchProviderLabels[entry.provider]}
+                      {i18nT(webSearchProviderLabels[entry.provider])}
                       {entry.provider === 'deepseek' ? i18nT('settings.pay_per_view') : ''}
                     </span>
                   </div>
@@ -341,7 +341,7 @@ function EntryForm({
               type="button"
               variant={provider === id ? 'default' : 'outline'}
             >
-              {webSearchProviderLabels[id]}
+              {i18nT(webSearchProviderLabels[id])}
             </Button>
           ))}
         </div>

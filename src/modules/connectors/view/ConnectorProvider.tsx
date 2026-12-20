@@ -58,7 +58,7 @@ export function ConnectorProvider({
     listed(
       slugs.filter((slug) => category === null || featuredApps[slug].category === category),
     ).filter((item) =>
-      `${item.name} ${featuredApps[item.slug].description}`.toLowerCase().includes(keyword),
+      `${item.name} ${i18nT(featuredApps[item.slug].description)}`.toLowerCase().includes(keyword),
     );
   const available = toolkit.options.filter((slug) => !connected.has(slug));
   const browsing = category === null && !keyword;

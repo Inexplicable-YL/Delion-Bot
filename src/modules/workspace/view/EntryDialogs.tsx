@@ -215,7 +215,7 @@ export function EntryDialogs({
       }}
     >
       <DialogContent>
-        <DialogTitle>{request ? (titles[request.action] ?? '') : ''}</DialogTitle>
+        <DialogTitle>{request ? i18nT(titles[request.action] ?? '') : ''}</DialogTitle>
         <DialogDescription>
           {request?.action === 'note'
             ? i18nT('workspace.use_the_file_name')

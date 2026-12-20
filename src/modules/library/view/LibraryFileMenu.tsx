@@ -149,10 +149,11 @@ export function LibraryFileMenu({
               <dl className="mt-5 grid grid-cols-3 gap-x-3 gap-y-4 border-t border-line py-5 text-ui-body">
                 <dt className="text-ink-2">{i18nT('library.file_type')}</dt>
                 <dd className="col-span-2 break-words">
-                  {fileTypes[extension] ??
-                    (extension
+                  {fileTypes[extension]
+                    ? i18nT(fileTypes[extension]!)
+                    : extension
                       ? i18nT('library.file', { value0: extension.slice(1).toUpperCase() })
-                      : i18nT('library.file_2'))}
+                      : i18nT('library.file_2')}
                 </dd>
                 <dt className="text-ink-2">{i18nT('library.latest_updates')}</dt>
                 <dd className="col-span-2">

@@ -38,7 +38,7 @@ export function ConnectorAppTile({
   const status = waiting
     ? { text: i18nT('connectors.waiting_for_authorization'), tone: 'text-ink-2' }
     : {
-        text: featuredApps[app.slug].description,
+        text: i18nT(featuredApps[app.slug].description),
         tone: 'text-ink-2 in-data-wallpaper:text-ink/90',
       };
   return (

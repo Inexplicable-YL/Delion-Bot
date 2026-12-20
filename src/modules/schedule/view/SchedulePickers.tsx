@@ -80,7 +80,7 @@ function CalendarGrid({ value, onChange }: { value: string; onChange: (value: st
       <div className="grid grid-cols-7 gap-1 text-center">
         {days.map((day) => (
           <span className="py-1 text-ui-caption text-ink-2" key={day}>
-            {day}
+            {i18nT(day)}
           </span>
         ))}
         {Array.from({ length: 42 }, (_, index) => {

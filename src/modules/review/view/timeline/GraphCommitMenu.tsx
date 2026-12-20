@@ -211,7 +211,7 @@ export function GraphActionDialog({
         : action.kind === 'tag'
           ? i18nT('review.tag_name')
           : null;
-  const title = labels[action.kind];
+  const title = i18nT(labels[action.kind]);
   const run = useMutation({
     mutationFn: async () => {
       if (action.kind === 'compare') {

@@ -153,7 +153,7 @@ export function SetupProgress({
                   className="size-1.5 rounded-full border border-line-strong"
                 />
               )}
-              {stepLabels[step]}
+              {i18nT(stepLabels[step])}
             </li>
           );
         })}
@@ -203,7 +203,7 @@ export function SetupProgress({
                   className={cn('flex min-w-0 gap-2', line.ok === false && 'text-danger')}
                   key={`${index}-${line.step}`}
                 >
-                  <span className="w-7 shrink-0 text-ink-2">{stepLabels[line.step]}</span>
+                  <span className="w-7 shrink-0 text-ink-2">{i18nT(stepLabels[line.step])}</span>
                   <span className="min-w-0 wrap-anywhere text-ink-2">
                     {line.ok === false ? '✕ ' : line.ok ? '✓ ' : ''}
                     {line.detail}

@@ -98,7 +98,7 @@ export function SiteAnalysisDialog({ site, onClose }: { site: DeployedSite; onCl
           <DialogClose aria-label={i18nT('deploy.close')} />
         </DialogHeader>
         <DialogDescription className="truncate">
-          {siteTitle(site)} · {providerNames[site.provider]}
+          {siteTitle(site)} · {i18nT(providerNames[site.provider])}
         </DialogDescription>
         <SettingsGroup title={i18nT('deploy.last_published_2')}>
           <DetailRow label={i18nT('deploy.number_of_files')}>
@@ -149,7 +149,7 @@ export function SiteSettingsDialog({
   const [name, setName] = useState(title);
   const [confirming, setConfirming] = useState(false);
   const offline = Boolean(site.unpublishedAt);
-  const platform = providerNames[site.provider];
+  const platform = i18nT(providerNames[site.provider]);
   const parsed = siteTitleInput.safeParse(name);
   const changed = parsed.success && parsed.data !== title;
   const rename = useMutation({
@@ -228,7 +228,9 @@ export function SiteSettingsDialog({
                       className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-ink-2"
                     />
                   </div>
-                  {!parsed.success && <ErrorText>{parsed.error.issues[0]?.message}</ErrorText>}
+                  {!parsed.success && (
+                    <ErrorText>{i18nT(parsed.error.issues[0]?.message ?? '')}</ErrorText>
+                  )}
                 </div>
               </SettingsRow>
               {!offline && (
@@ -242,7 +244,7 @@ export function SiteSettingsDialog({
                         <StatusPill size="sm" tone={domainTone[binding.state]}>
                           {binding.state === 'active'
                             ? i18nT('deploy.bound')
-                            : domainStateLabels[binding.state]}
+                            : i18nT(domainStateLabels[binding.state])}
                         </StatusPill>
                       )}
                     </span>
@@ -273,7 +275,7 @@ export function SiteSettingsDialog({
               </DetailRow>
               {access && !offline && (
                 <DetailRow label={i18nT('deploy.access_scope')}>
-                  {access.label} <HelpHint text={access.note} />
+                  {i18nT(access.label)} <HelpHint text={access.note} />
                 </DetailRow>
               )}
               <DetailRow label={i18nT('deploy.recently_deployed')}>
@@ -375,7 +377,7 @@ export function PublicationDialog({
       confirmLabel={offline ? i18nT('deploy.back_online') : i18nT('deploy.unpublish')}
       description={
         <span className="wrap-anywhere">
-          {providerNames[site.provider]} {i18nT('deploy.will')}
+          {i18nT(providerNames[site.provider])} {i18nT('deploy.will')}
           {offline ? i18nT('deploy.restore') : i18nT('deploy.pause')}
           {i18nT('deploy.to')}
           {siteTitle(site)}

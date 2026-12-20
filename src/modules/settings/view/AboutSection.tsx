@@ -50,7 +50,13 @@ function PersonLinks({ links }: { links: SocialLink[] }) {
       {links.map(({ kind, label, url }) => {
         const meta = socialLinkMeta[kind];
         return (
-          <Button asChild aria-label={label ?? meta.label} key={url} size="icon-sm" variant="ghost">
+          <Button
+            asChild
+            aria-label={i18nT(label ?? meta.label)}
+            key={url}
+            size="icon-sm"
+            variant="ghost"
+          >
             <a href={url} rel="noreferrer" target="_blank">
               {meta.icon}
             </a>
@@ -85,7 +91,7 @@ function PersonIdentity({ person }: { person: CreditPerson }) {
           src={person.avatar}
         />
       )}
-      <span className="text-ui-body text-ink">{person.name}</span>
+      <span className="text-ui-body text-ink">{i18nT(person.name)}</span>
     </div>
   );
 }

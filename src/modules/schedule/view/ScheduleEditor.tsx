@@ -84,12 +84,12 @@ function ColorPicker({
         >
           {schedulePalette.map(({ key, label }) => (
             <button
-              aria-label={label}
+              aria-label={i18nT(label)}
               aria-pressed={value === key}
               className="grid size-control-xs place-items-center rounded-pill hover:bg-hover touch:size-control-lg"
               key={key}
               onClick={() => onChange(key)}
-              title={label}
+              title={i18nT(label)}
               type="button"
             >
               <span
@@ -289,7 +289,7 @@ export function ScheduleEditor({
                 <SelectContent align="end" collisionBoundary={dialogBoundary}>
                   {scheduleFrequencies.map((value) => (
                     <SelectItem key={value} value={value}>
-                      {frequencyLabels[value]}
+                      {i18nT(frequencyLabels[value])}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -304,7 +304,7 @@ export function ScheduleEditor({
                   canDecrease={!disabled && draft.interval > 1}
                   canIncrease={!disabled && draft.interval < 999}
                   input={{
-                    unit: intervals[draft.frequency as keyof typeof intervals],
+                    unit: i18nT(intervals[draft.frequency as keyof typeof intervals]),
                     value: draft.interval,
                     min: 1,
                     max: 999,
@@ -326,7 +326,9 @@ export function ScheduleEditor({
                       key={day}
                       size="icon-sm"
                       className="text-ui-body font-normal"
-                      aria-label={i18nT('schedule.week_3', { value0: weekdayLabels[day] })}
+                      aria-label={i18nT('schedule.week_3', {
+                        value0: i18nT(weekdayLabels[day]),
+                      })}
                       aria-pressed={draft.weekdays.includes(day)}
                       variant={draft.weekdays.includes(day) ? 'default' : 'secondary'}
                       onClick={() =>
@@ -339,7 +341,7 @@ export function ScheduleEditor({
                         })
                       }
                     >
-                      {weekdayLabels[day]}
+                      {i18nT(weekdayLabels[day])}
                     </Button>
                   ))}
                 </div>
@@ -430,12 +432,12 @@ export function ScheduleEditor({
                       className="text-ui-body font-normal"
                       aria-label={i18nT('schedule.send_to')}
                     >
-                      <SelectValue>{targetLabels[draft.target]}</SelectValue>
+                      <SelectValue>{i18nT(targetLabels[draft.target])}</SelectValue>
                     </SelectTrigger>
                     <SelectContent align="end" collisionBoundary={dialogBoundary}>
                       {Object.entries(targetLabels).map(([value, label]) => (
                         <SelectItem key={value} value={value}>
-                          {label}
+                          {i18nT(label)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -552,7 +554,7 @@ export function ScheduleEditor({
                     >
                       <SelectValue>
                         {draft.permission
-                          ? permissionLabels[draft.permission]
+                          ? i18nT(permissionLabels[draft.permission])
                           : i18nT('schedule.follow_target_conversation')}
                       </SelectValue>
                     </SelectTrigger>
@@ -566,7 +568,7 @@ export function ScheduleEditor({
                       </SelectItem>
                       {permissionModeSchema.options.map((value) => (
                         <SelectItem key={value} value={value}>
-                          {permissionLabels[value]}
+                          {i18nT(permissionLabels[value])}
                         </SelectItem>
                       ))}
                     </SelectContent>

@@ -6,6 +6,7 @@ import {
   subscribeLocale,
   translate,
 } from '../../../src/core/protocol/i18n';
+import { errorMessage } from '../../../src/core/protocol/contract';
 
 afterEach(() => {
   setLocale('zh-CN');
@@ -28,5 +29,23 @@ describe('主进程 i18n 运行时', () => {
     expect(getLocale()).toBe('en-US');
     expect(listener).toHaveBeenCalledTimes(1);
     unsubscribe();
+  });
+
+  it('界面错误统一翻译消息 ID 和结构化校验消息', () => {
+    const locale = getLocale();
+    expect(errorMessage(new Error('settings.save_failed'))).toBe(
+      translate(locale, 'settings.save_failed'),
+    );
+    const validation = JSON.stringify([
+      { message: 'settings.save_failed' },
+      { message: 'deploy.please_fill_in_the_2' },
+    ]);
+    expect(errorMessage(new Error(validation))).toBe(
+      [
+        translate(locale, 'settings.save_failed'),
+        translate(locale, 'deploy.please_fill_in_the_2'),
+      ].join('; '),
+    );
+    expect(errorMessage(new Error('untranslated failure'))).toBe('untranslated failure');
   });
 });

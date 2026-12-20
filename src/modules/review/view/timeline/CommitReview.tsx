@@ -115,10 +115,10 @@ export function CommitReview({
                   )}
                   <span
                     className={cn('ml-auto shrink-0 text-ui-subhead font-semibold', status.color)}
-                    title={status.label}
+                    title={i18nT(status.label)}
                   >
                     <span aria-hidden="true">{status.letter}</span>
-                    <span className="sr-only">{status.label}</span>
+                    <span className="sr-only">{i18nT(status.label)}</span>
                   </span>
                 </button>
               </li>

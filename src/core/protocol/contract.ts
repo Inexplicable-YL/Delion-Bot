@@ -87,7 +87,19 @@ export function implement<C extends Contract>(contract: C, handlers: Handlers<C>
 }
 
 export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  const message = error instanceof Error ? error.message : String(error);
+  try {
+    const issues: unknown = JSON.parse(message);
+    if (!Array.isArray(issues)) return i18nT(message);
+    const localized = issues.flatMap((issue) =>
+      issue && typeof issue === 'object' && 'message' in issue && typeof issue.message === 'string'
+        ? [i18nT(issue.message)]
+        : [],
+    );
+    return localized.length ? localized.join('; ') : i18nT(message);
+  } catch {
+    return i18nT(message);
+  }
 }
 
 export function createClient<C extends Contract>(

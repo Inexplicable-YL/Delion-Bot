@@ -100,7 +100,7 @@ export function updateView(state: UpdateSnapshot): UpdateView {
         status:
           state.failedAt === 'install'
             ? i18nT('update.the_installation_wizard_cannot')
-            : REASON_STATUS[reason],
+            : i18nT(REASON_STATUS[reason]),
         ...failureAction(reason, state.failedAt),
         progress: null,
       };

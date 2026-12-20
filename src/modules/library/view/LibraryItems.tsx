@@ -27,7 +27,7 @@ function metaOf(item: LibraryItem, now: number): string {
     formatBytes(item.size) ?? '0 B',
     item.source === 'share'
       ? item.folder || null
-      : librarySourceLabels[librarySourceGroup(item.source)],
+      : i18nT(librarySourceLabels[librarySourceGroup(item.source)]),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -56,7 +56,7 @@ function entries(props: LibraryItemsProps, preview: boolean) {
       meta: [
         modifiedLabel(site.updatedAt, props.now),
         formatBytes(site.lastState.totalBytes),
-        providerNames[site.provider],
+        i18nT(providerNames[site.provider]),
       ].join(' · '),
       file: null,
     }));

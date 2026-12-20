@@ -176,8 +176,8 @@ export function CapabilitiesSection() {
                             indeterminate={!allEnabled && enabledCount > 0}
                             label={
                               ptc
-                                ? group.label
-                                : `${group.label}：${allEnabled ? i18nT('settings.close_all') : i18nT('settings.turn_all_on')}`
+                                ? i18nT(group.label)
+                                : `${i18nT(group.label)}：${allEnabled ? i18nT('settings.close_all') : i18nT('settings.turn_all_on')}`
                             }
                             onChange={(next) =>
                               void run(() =>
@@ -198,13 +198,13 @@ export function CapabilitiesSection() {
                           {i18nT('settings.resident_ability')}
                           {lockedReason}
                         </span>
-                      ) : (
-                        ptc?.description
-                      )
+                      ) : ptc?.description ? (
+                        i18nT(ptc.description)
+                      ) : undefined
                     }
                     key={group.id}
                     settingId={`capabilities-${group.id}`}
-                    title={group.label}
+                    title={i18nT(group.label)}
                   >
                     {rows.map((capability) => (
                       <div
@@ -214,13 +214,13 @@ export function CapabilitiesSection() {
                       >
                         <div className="grid min-w-0 gap-0.5">
                           <div className="flex min-w-0 items-baseline gap-2">
-                            <span className="truncate text-ui-body">{capability.label}</span>
+                            <span className="truncate text-ui-body">{i18nT(capability.label)}</span>
                             <span className="truncate font-mono text-ui-subhead text-ink-2">
                               {capability.name}
                             </span>
                           </div>
                           <span className="line-clamp-2 text-ui-subhead text-ink-2">
-                            {capability.description}
+                            {i18nT(capability.description)}
                           </span>
                         </div>
                         {capability.lockedReason ? (
@@ -232,7 +232,7 @@ export function CapabilitiesSection() {
                           <Switch
                             checked={capability.enabled}
                             disabled={busy || ptc?.enabled === false}
-                            label={capability.label}
+                            label={i18nT(capability.label)}
                             onChange={(next) =>
                               void run(() =>
                                 capabilitiesClient.setBuiltinCapability({

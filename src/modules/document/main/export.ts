@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { BrowserWindow, session } from 'electron';
 import { hostPorts } from '../../../core/ports';
+import { t as i18nT } from '../../../core/protocol/i18n';
 
 const PRINT_PARTITION = 'document-print';
 
@@ -52,7 +53,7 @@ async function printPdf(html: string): Promise<Uint8Array> {
 
 export async function exportDocument(request: ExportRequest): Promise<string | null> {
   const target = await hostPorts().desktop.pickSavePath(hostPorts().workspaceClient(), {
-    title: dialogTitles[request.format],
+    title: i18nT(dialogTitles[request.format]),
     defaultPath: `${request.title}.${request.format}`,
     extension: request.format,
   });

@@ -156,7 +156,7 @@ export function GraphSyncActions({
           }}
         >
           <DialogContent size="sm">
-            <DialogTitle>{labels[pending.kind]}</DialogTitle>
+            <DialogTitle>{i18nT(labels[pending.kind])}</DialogTitle>
             <DialogDescription className="my-3 wrap-anywhere">
               {i18nT('review.branch_local')}
               {pending.branch} {i18nT('review.push_to')} {pending.remote}/{pending.target}
@@ -190,7 +190,7 @@ export function GraphSyncActions({
                   setPending(null);
                 }}
               >
-                {labels[pending.kind]}
+                {i18nT(labels[pending.kind])}
               </Button>
             </DialogFooter>
           </DialogContent>

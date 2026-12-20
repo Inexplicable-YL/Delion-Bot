@@ -82,18 +82,18 @@ export function ScheduleRecommendations({
               onClick={() =>
                 onChoose(
                   i18nT('schedule.please_create_automation_task', {
-                    value0: title,
-                    value1: when,
-                    value2: description,
+                    value0: i18nT(title),
+                    value1: i18nT(when),
+                    value2: i18nT(description),
                   }),
                 )
               }
             >
               <Icon className="mt-0.5 size-5 shrink-0 text-ink-2" aria-hidden />
               <span className="grid min-w-0 gap-1">
-                <span className="text-ui-headline">{title}</span>
-                <span className="text-ui-callout text-ink-2">{description}</span>
-                <span className="text-ui-caption text-ink-2 tabular-nums">{when}</span>
+                <span className="text-ui-headline">{i18nT(title)}</span>
+                <span className="text-ui-callout text-ink-2">{i18nT(description)}</span>
+                <span className="text-ui-caption text-ink-2 tabular-nums">{i18nT(when)}</span>
               </span>
             </button>
           </Card>

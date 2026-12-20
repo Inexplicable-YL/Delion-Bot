@@ -374,7 +374,7 @@ async function resolveTarget(siteId: string, target: DomainTarget, signal: Abort
   if (!parsed.success)
     throw localFailure(
       'check',
-      parsed.error.issues[0]?.message ?? i18nT('deploy.the_domain_name_format'),
+      i18nT(parsed.error.issues[0]?.message ?? 'deploy.the_domain_name_format'),
       site.provider,
     );
   const { choices } = await listChoices(site, signal);

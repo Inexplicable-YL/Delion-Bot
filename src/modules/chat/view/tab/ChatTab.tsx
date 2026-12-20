@@ -672,7 +672,7 @@ function ChatSessionView({
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-app py-app">
           <div className="mx-auto my-auto grid w-full max-w-reading shrink-0 gap-6">
             <h1 className="wrap-anywhere text-center text-ui-large-title text-ink">
-              {projectId === null ? greeting : project?.name}
+              {projectId === null ? i18nT(greeting ?? '') : project?.name}
             </h1>
             {composer(true)}
             {modelSetup}

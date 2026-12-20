@@ -120,7 +120,7 @@ export function DeliveryHistory({ taskId, navigate }: { taskId: string; navigate
                         {item.source === 'manual'
                           ? i18nT('schedule.run_manually')
                           : i18nT('schedule.run_as_scheduled')}{' '}
-                        · {deliveryStatusLabels[item.status]}
+                        · {i18nT(deliveryStatusLabels[item.status])}
                       </span>
                     </span>
                     {item.reply && (

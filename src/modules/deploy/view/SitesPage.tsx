@@ -48,7 +48,7 @@ export function SitesPage({
   });
   const busy = !window.nisyro || startChat.isPending;
   const create = (
-    <Button disabled={busy} onClick={() => startChat.mutate(newSitePrompt)} variant="accent">
+    <Button disabled={busy} onClick={() => startChat.mutate(i18nT(newSitePrompt))} variant="accent">
       <PlusIcon />
       {i18nT('deploy.create_new_website')}
     </Button>

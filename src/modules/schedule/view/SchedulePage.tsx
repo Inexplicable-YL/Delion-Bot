@@ -72,12 +72,12 @@ function SortMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          aria-label={i18nT('schedule.sort_by', { value0: scheduleSortLabels[value] })}
+          aria-label={i18nT('schedule.sort_by', { value0: i18nT(scheduleSortLabels[value]) })}
           size="sm"
           variant="ghost"
         >
           <ArrowsUpDownIcon />
-          {scheduleSortLabels[value]}
+          {i18nT(scheduleSortLabels[value])}
           <ChevronDownIcon />
         </Button>
       </DropdownMenuTrigger>
@@ -88,7 +88,7 @@ function SortMenu({
         >
           {scheduleSorts.map((option) => (
             <DropdownMenuRadioItem key={option} value={option}>
-              {scheduleSortLabels[option]}
+              {i18nT(scheduleSortLabels[option])}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -117,7 +117,7 @@ function ScheduleRow({ task, onOpen }: { task: ScheduleTask; onOpen: () => void 
           {scheduleRunLabel(task)}
         </span>
         <span className="hidden w-28 shrink-0 truncate text-ui-body text-ink-2 md:block">
-          {frequencyLabels[task.timing.frequency]}
+          {i18nT(frequencyLabels[task.timing.frequency])}
         </span>
       </button>
     </li>
@@ -271,7 +271,7 @@ function ScheduleCatalog({
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem
                       disabled={startChat.isPending}
-                      onSelect={() => startChat.mutate(defaultPrompt)}
+                      onSelect={() => startChat.mutate(i18nT(defaultPrompt))}
                     >
                       <ChatBubbleLeftIcon />
                       {i18nT('schedule.created_in_conversation')}
@@ -289,7 +289,12 @@ function ScheduleCatalog({
             <SegmentedControl
               className="max-w-full [&_button]:font-normal"
               options={filters}
-              labels={filterLabels}
+              labels={{
+                enabled: i18nT(filterLabels.enabled),
+                paused: i18nT(filterLabels.paused),
+                ended: i18nT(filterLabels.ended),
+                all: i18nT(filterLabels.all),
+              }}
               value={filter}
               onChange={setFilter}
               aria-label={i18nT('schedule.task_status')}
@@ -420,7 +425,9 @@ function ScheduleCatalog({
                   ? i18nT('schedule.no_matching_tasks')
                   : currentTasks.length === 0 || filter === 'all'
                     ? i18nT('schedule.there_are_currently_no')
-                    : i18nT('schedule.there_are_no_tasks', { value0: filterLabels[filter] })
+                    : i18nT('schedule.there_are_no_tasks', {
+                        value0: i18nT(filterLabels[filter]),
+                      })
               }
               description={
                 keyword

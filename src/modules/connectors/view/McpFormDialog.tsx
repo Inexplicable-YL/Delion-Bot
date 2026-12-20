@@ -143,8 +143,8 @@ export function McpFormDialog({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="http">{transportLabels.http}</SelectItem>
-                      <SelectItem value="stdio">{transportLabels.stdio}</SelectItem>
+                      <SelectItem value="http">{i18nT(transportLabels.http)}</SelectItem>
+                      <SelectItem value="stdio">{i18nT(transportLabels.stdio)}</SelectItem>
                     </SelectContent>
                   </Select>
                 </Field>
@@ -176,7 +176,7 @@ export function McpFormDialog({
                     hint={
                       <>
                         {i18nT('connectors.the_child_process_inherits')}
-                        {secretHint}
+                        {i18nT(secretHint)}
                       </>
                     }
                   >
@@ -258,7 +258,7 @@ export function McpFormDialog({
                         )}
                       </div>
                     ))}
-                    <p className="text-ui-subhead text-ink-2">{secretHint}</p>
+                    <p className="text-ui-subhead text-ink-2">{i18nT(secretHint)}</p>
                     <Button
                       className="justify-self-start"
                       onClick={() => {

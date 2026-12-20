@@ -129,7 +129,7 @@ export function LibrarySidebar({
                   aria-hidden
                   className={cn('size-5 shrink-0', active ? 'text-accent-ink' : 'text-ink-2')}
                 />
-                <span className="min-w-0 flex-1 truncate">{label}</span>
+                <span className="min-w-0 flex-1 truncate">{i18nT(label)}</span>
                 {count > 0 && (
                   <span className="text-ui-caption tabular-nums text-ink-2">{count}</span>
                 )}

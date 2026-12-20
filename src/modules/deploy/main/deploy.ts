@@ -93,7 +93,10 @@ export async function prepareDeploy(
 ): Promise<PreparedDeploy> {
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success)
-    throw localFailure('validate', parsed.error.issues.map((issue) => issue.message).join('；'));
+    throw localFailure(
+      'validate',
+      parsed.error.issues.map((issue) => i18nT(issue.message)).join('；'),
+    );
   const existing = parsed.data.siteId ? getSite(parsed.data.siteId) : null;
   if (existing && parsed.data.provider && parsed.data.provider !== existing.provider)
     throw localFailure(
@@ -163,7 +166,7 @@ export function expectedAccess({ provider, existing, credential }: PreparedDeplo
     const access = {
       public: last.checked ? i18nT('deploy.public') : i18nT('deploy.the_platform_is_set'),
       restricted: i18nT('deploy.restricted_access'),
-      preview: previewAccess,
+      preview: i18nT(previewAccess),
       regional: i18nT('deploy.only_accessible_outside_mainland'),
       unchecked: i18nT('deploy.not_confirmed_for_public'),
     };
@@ -180,7 +183,9 @@ export function expectedAccess({ provider, existing, credential }: PreparedDeplo
     case 'edgeone-china':
     case 'edgeone':
       if (existing?.customDomain) return i18nT('deploy.custom_domain_names_are');
-      return area === 'overseas' ? i18nT('deploy.only_accessible_outside_mainland') : previewAccess;
+      return area === 'overseas'
+        ? i18nT('deploy.only_accessible_outside_mainland')
+        : i18nT(previewAccess);
   }
 }
 

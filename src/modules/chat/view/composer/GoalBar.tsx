@@ -22,7 +22,7 @@ export function GoalBar({
     <EditableBar
       name={i18nT('chat.target')}
       icon={<FlagIcon className="size-4 shrink-0 text-ink-2" />}
-      status={goalStatus[goal.status]}
+      status={i18nT(goalStatus[goal.status])}
       embedded={embedded}
       value={goal.objective}
       draft={draft}

@@ -125,7 +125,8 @@ function NotificationRow({
                 {item.body}
               </span>
               <span className="mt-2 block text-ui-subhead tabular-nums text-ink-2">
-                {kinds[item.source]?.label ?? item.source} · {formatTime(item.createdAt, now)}
+                {i18nT(kinds[item.source]?.label ?? item.source)} ·{' '}
+                {formatTime(item.createdAt, now)}
               </span>
             </span>
           </button>
@@ -180,7 +181,7 @@ export function notificationsPage(kinds: Kinds) {
 
 function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kinds }) {
   const [sort, setSort] = useState<NotificationSort>('unread');
-  const sortTitle = i18nT('notifications.sort_by', { value0: sortLabels[sort] });
+  const sortTitle = i18nT('notifications.sort_by', { value0: i18nT(sortLabels[sort]) });
   const all = Object.keys(kinds);
   const hidden = useNotificationSourceFilter((store) => store.hidden);
   const toggleSource = useNotificationSourceFilter((store) => store.toggleSource);
@@ -203,7 +204,7 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
   const markRead = (id: string) => action.mutate(() => notificationsClient.markRead(id));
   const snooze = (until: string | null) =>
     action.mutate(() => notificationsClient.setSnooze(until));
-  const label = (source: string) => kinds[source]?.label ?? source;
+  const label = (source: string) => i18nT(kinds[source]?.label ?? source);
   const compareGroups = (a: NotificationItem, b: NotificationItem) => {
     if (sort === 'unread') return Number(!!a.readAt) - Number(!!b.readAt);
     if (sort === 'source') return label(a.source).localeCompare(label(b.source), getLocale());
@@ -287,7 +288,7 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
               >
                 {Object.entries(sortLabels).map(([value, name]) => (
                   <DropdownMenuRadioItem key={value} value={value}>
-                    {name}
+                    {i18nT(name)}
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>

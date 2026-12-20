@@ -26,10 +26,10 @@ function ChangeStatus({ status }: { status: keyof typeof STATUS_MARK }) {
   return (
     <span
       className={cn('shrink-0 text-ui-subhead font-semibold', color)}
-      title={STATUS_TEXT[status]}
+      title={i18nT(STATUS_TEXT[status])}
     >
       <span aria-hidden="true">{letter}</span>
-      <span className="sr-only">{STATUS_TEXT[status]}</span>
+      <span className="sr-only">{i18nT(STATUS_TEXT[status])}</span>
     </span>
   );
 }

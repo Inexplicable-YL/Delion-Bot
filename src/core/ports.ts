@@ -183,7 +183,7 @@ export class CredentialDecryptionError extends Error {
   constructor(namespace: SecretNamespace, cause: unknown) {
     super(
       i18nT('core.this_machine_cannot_decrypt', {
-        value0: secretLabels.get(namespace) ?? i18nT('core.saved_credentials'),
+        value0: i18nT(secretLabels.get(namespace) ?? 'core.saved_credentials'),
       }),
       { cause },
     );
