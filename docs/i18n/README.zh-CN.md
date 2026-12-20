@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="../assets/wordmark.svg" alt="Nisyro" width="760">
+  <img src="../assets/wordmark.png" alt="Nisyro" width="560">
 </p>
 
 <h1 align="center">Nisyro</h1>
