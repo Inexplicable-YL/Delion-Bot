@@ -946,7 +946,7 @@ class Channel {
             value0: this.target.host,
             value1: backoff,
           }),
-          reason,
+          reason.replace(/[\r\n]/g, ' '),
         );
         await new Promise((resolve) => setTimeout(resolve, backoff));
         backoff = Math.min(backoff * 2, RECONNECT_MAX_MS);
