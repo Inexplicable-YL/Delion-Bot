@@ -31,6 +31,7 @@ describe('界面 i18n 运行时', () => {
     const listener = vi.fn();
     const unsubscribe = subscribeLocale(listener);
     setLocale('en-US');
+    document.documentElement.lang = 'zh-CN';
     setLocale('en-US');
     expect(getLocale()).toBe('en-US');
     expect(document.documentElement.lang).toBe('en-US');

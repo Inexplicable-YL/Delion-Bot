@@ -60,9 +60,9 @@ export function subscribeLocale(listener: () => void): () => void {
 }
 
 export function setLocale(locale: Locale): void {
+  if (browser.document?.documentElement) browser.document.documentElement.lang = locale;
   if (activeLocale === locale) return;
   activeLocale = locale;
-  if (browser.document) browser.document.documentElement.lang = locale;
   browser.localStorage?.setItem(storageKey, locale);
   for (const listener of listeners) listener();
 }
