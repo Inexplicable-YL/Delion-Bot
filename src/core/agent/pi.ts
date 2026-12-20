@@ -2,7 +2,11 @@ import { ToolCalibration } from './context/tool-calibration';
 import { incrementalCompaction } from './context/incremental-compaction';
 import { contextFootprint, footprintNotice } from './context/footprint';
 import { workspaceBudget } from './context/workspace-evidence';
-import { interruptibleTool, listenForSteering } from './stream/stream-steering';
+import {
+  interruptibleTool,
+  listenForSteering,
+  type SteeringContext,
+} from './stream/stream-steering';
 import { toolAudit } from './tools/tool-audit';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
@@ -139,6 +143,7 @@ export interface OpenSessionInput {
   afterTool?: (toolCallId: string) => Promise<void>;
   onRunaway?: (toolName: string) => void;
   retryAfterLimit?: () => number;
+  steeringContext?: () => SteeringContext;
   fileKey?: (path: string) => string | null;
   projectInstructions?: () => { path: string; content: string }[];
   recoverContext?: (
@@ -504,7 +509,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       return send(model, context, options);
     },
     pi.resizeImage,
-    (interrupt) => listenForSteering(session, interrupt),
+    (interrupt) => listenForSteering(session, () => interrupt(input.steeringContext?.())),
     () => session.isCompacting,
     input.auditSessionId,
   );

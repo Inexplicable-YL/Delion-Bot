@@ -425,7 +425,7 @@ it('releases a silent provider on steering and leaves the turn signal available 
   expect(steer).toBeUndefined();
 });
 
-it('cuts off a partial tool call and keeps only a bounded excerpt of visible text', async () => {
+it('retains bounded draft context without replaying tool calls, redacted reasoning or signatures', async () => {
   const source = createAssistantMessageEventStream();
   let steer: (() => void) | undefined;
   const run = guardStream(
@@ -441,15 +441,40 @@ it('cuts off a partial tool call and keeps only a bounded excerpt of visible tex
   const output = await run(model, context);
   const iterator = output[Symbol.asyncIterator]();
   const draft = Array.from({ length: 300 }, (_, i) => String(i)).join(' ');
-  source.push({ type: 'text_delta', partial, contentIndex: 0, delta: draft });
+  const current: AssistantMessage = { ...partial, content: [{ type: 'text', text: draft }] };
+  source.push({ type: 'text_delta', partial: current, contentIndex: 0, delta: draft });
   await iterator.next();
-  source.push({ type: 'toolcall_delta', partial, contentIndex: 1, delta: '{"key":"secret' });
+  current.content.push(
+    { type: 'thinking', thinking: 'private-block', redacted: true },
+    {
+      type: 'thinking',
+      thinking: draft + ' recent-direction',
+      thinkingSignature: 'opaque-signature',
+    },
+    {
+      type: 'toolCall',
+      id: 'call-123',
+      name: 'lookup',
+      arguments: { path: 'src/main.ts', token: 'secret', query: draft },
+    },
+  );
+  source.push({
+    type: 'toolcall_delta',
+    partial: current,
+    contentIndex: 3,
+    delta: '{"path":"src/main.ts"',
+  });
   await iterator.next();
   steer?.();
   const boundary = await output.result();
   expect(boundary.content).toEqual([]);
   const replay = JSON.stringify(modelInputMessages([boundary]));
   expect(replay).toContain(draft.slice(-512));
+  expect(replay).toContain('recent-direction');
+  expect(replay).toContain('lookup');
+  expect(replay).toContain('src/main.ts');
+  expect(replay).not.toMatch(/private-block|opaque-signature|call-123/);
+  expect(String(boundary.diagnostics?.[0]?.details?.draft).length).toBeLessThanOrEqual(2400);
   expect(replay).not.toContain(draft);
   expect(replay).not.toContain('secret');
   expect(steer).toBeUndefined();

@@ -247,6 +247,15 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
     }),
     ...(meta.parent_id ? { parentSession: row(meta.parent_id).file } : {}),
     retryAfterLimit: () => sessionPreferences().retryAfterLimit,
+    steeringContext: () => {
+      const run = live.get(id)?.run;
+      return {
+        delivered: run?.streamedReply,
+        scheduled: run?.scheduled,
+        receivedTask: run?.receivedTask,
+        goal: run?.goalAtRequest?.status === 'active',
+      };
+    },
     onRunaway: (toolName) => {
       const run = live.get(id)?.run;
       if (run) run.runaway = toolName;
@@ -849,6 +858,7 @@ async function runTurn(
   let finishRun!: () => void;
   const run: Run = {
     streamedAt: 0,
+    scheduled: typeof source === 'object',
     id: turnId,
     readOnly: entry.readOnly === true,
     cancelled: false,

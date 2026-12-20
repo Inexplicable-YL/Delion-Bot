@@ -103,6 +103,37 @@ it('delivers steering once while waiting for first output and keeps the transcri
   expect(contents(id)).toEqual(['original', 'correction', 'corrected']);
 }, 15000);
 
+it('recovers the direction of an unfinished tool call before any answer text', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const entry = await ensureLive(id);
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.reasoningDelta('investigate-scheduler'),
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'incomplete-123',
+        name: 'read',
+        arguments: '{"path":"scheduler.ts"',
+      }),
+      { ...mockFrames.finishFrame('tool_calls'), delayMs: 5000 },
+    ],
+  });
+  server.enqueue(reply('updated'));
+  const turn = askSession(id, input('original'));
+  await vi.waitFor(() =>
+    expect(entry.session.state.streamingMessage).toMatchObject({
+      content: [{ type: 'thinking' }, { type: 'toolCall' }],
+    }),
+  );
+  await askSession(id, input('correction'));
+  await turn;
+  expect(contents(id)).toEqual(['original', 'correction', 'updated']);
+  expect(lastRequest()).toContain('investigate-scheduler');
+  expect(lastRequest()).toContain('scheduler.ts');
+  expect(lastRequest()).not.toContain('incomplete-123');
+}, 15000);
+
 it('replaces a streamed draft with one response to all pending corrections', async () => {
   const id = (await newSession(null)).sessionId!;
   const count = server.requests.length;

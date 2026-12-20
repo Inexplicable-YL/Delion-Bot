@@ -1,7 +1,49 @@
 import type { AgentSession, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import type { AssistantMessage } from '@earendil-works/pi-ai';
 
 export const steeringBoundaryId = 'delion:steering-boundary';
+
+export interface SteeringContext {
+  delivered?: boolean;
+  scheduled?: boolean;
+  receivedTask?: boolean;
+  goal?: boolean;
+}
+
+export function interruptedDraft(partial: AssistantMessage | undefined) {
+  const lines: string[] = [];
+  let remaining = 2400;
+  for (const block of partial?.content.toReversed() ?? []) {
+    let label: string;
+    let body: string;
+    if (block.type === 'toolCall') {
+      label = '[tool call, did not run] ' + block.name + ' ';
+      body = JSON.stringify(block.arguments, (key, value: unknown) =>
+        /^(?:password|secret|token|api[_-]?key|authorization|access[_-]?token)$/i.test(key)
+          ? '[redacted]'
+          : value,
+      );
+    } else {
+      if (block.type === 'thinking' && block.redacted) continue;
+      label = block.type === 'text' ? '[text] ' : '[thinking] ';
+      body = (block.type === 'text' ? block.text : block.thinking).trim();
+      if (!body) continue;
+    }
+    const limit = Math.min(800, remaining) - label.length;
+    if (limit < 2) break;
+    const excerpt =
+      body.length <= limit
+        ? body
+        : block.type === 'toolCall'
+          ? body.slice(0, limit - 1) + '…'
+          : '…' + body.slice(1 - limit);
+    lines.push(label + excerpt);
+    remaining -= label.length + excerpt.length + 1;
+    if (remaining <= 0) break;
+  }
+  return lines.reverse().join('\n');
+}
 
 export function isSteeringBoundary(message: AgentMessage) {
   return (

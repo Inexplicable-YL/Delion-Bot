@@ -55,25 +55,25 @@ export function modelMessageText(content: string): string {
 export function modelInputMessages(messages: readonly AgentMessage[]): AgentMessage[] {
   return messages.map((message) => {
     if (message.role === 'assistant' && isSteeringBoundary(message)) {
-      const draft = message.diagnostics?.find(({ type }) => type === steeringBoundaryId)?.details
-        ?.draft;
-      const notice = draft
-        ? 'The user may have seen part of the discarded draft. Its final excerpt was ' +
-          JSON.stringify(draft)
-        : 'No answer text was streamed.';
+      const details = message.diagnostics?.find(({ type }) => type === steeringBoundaryId)?.details;
+      const notice = [
+        'New user input interrupted this response. None of its tool calls ran. Earlier tool results still apply.',
+        details?.delivered
+          ? 'Part of this draft was sent to the chat. The user may have seen it.'
+          : 'Do not assume the user saw the draft.',
+        details?.scheduled && 'The interrupted turn was a scheduled task.',
+        details?.receivedTask && 'Check for outstanding background task results to report.',
+        details?.goal && 'The interrupted work was part of an active goal.',
+        'Follow the new user input. Treat the unfinished draft only as context.',
+        details?.draft && JSON.stringify(details.draft),
+      ]
+        .filter(Boolean)
+        .join('\n');
       return {
         ...message,
         responseId: undefined,
         diagnostics: undefined,
-        content: [
-          {
-            type: 'text',
-            text:
-              '[New input interrupted this response. No tools from this response ran. ' +
-              notice +
-              ']',
-          },
-        ],
+        content: [{ type: 'text', text: notice }],
       };
     }
     return message.role === 'user'

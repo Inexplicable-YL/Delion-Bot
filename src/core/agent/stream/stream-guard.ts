@@ -2,7 +2,7 @@ import { SignedHistory } from './signed-history';
 import { RequestPrefixHistory } from './request-prefix-history';
 import { RequestImageCache } from './request-image-cache';
 import { ToolArgumentStream } from './tool-argument-stream';
-import { steeringBoundaryId } from './stream-steering';
+import { interruptedDraft, steeringBoundaryId, type SteeringContext } from './stream-steering';
 import { observeStream } from './stream-diagnostics';
 import { streamFailure, type StreamTimeout } from './stream-failure';
 import type { Agent } from '@earendil-works/pi-agent-core';
@@ -44,7 +44,7 @@ function waitFor<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
 export function guardStream(
   stream: Agent['streamFunction'],
   resize: typeof resizeImage,
-  listenForSteering?: (interrupt: () => void) => () => void,
+  listenForSteering?: (interrupt: (context?: SteeringContext) => void) => () => void,
   isCompacting?: () => boolean,
   auditSessionId?: string,
 ): Agent['streamFunction'] {
@@ -71,7 +71,6 @@ export function guardStream(
       : controller.signal;
     let partial: AssistantMessage | undefined;
     let response: ProviderResponse | undefined;
-    let draft = '';
     let metrics: ReturnType<typeof observeStream>;
     const emptyReply = (): AssistantMessage => ({
       role: 'assistant',
@@ -129,15 +128,18 @@ export function guardStream(
       options?.signal?.throwIfAborted();
       options?.signal?.addEventListener('abort', cancel, { once: true });
       if (!summary)
-        release = listenForSteering?.(() => {
+        release = listenForSteering?.((context) => {
           if (signal.aborted) return;
           stopListening();
           watchdog.dispose();
           const message = { ...emptyReply(), responseId: steeringBoundaryId };
-          if (draft)
-            message.diagnostics = [
-              { type: steeringBoundaryId, timestamp: message.timestamp, details: { draft } },
-            ];
+          message.diagnostics = [
+            {
+              type: steeringBoundaryId,
+              timestamp: message.timestamp,
+              details: { ...context, draft: interruptedDraft(partial) },
+            },
+          ];
           metrics?.finish(message);
           output.push({ type: 'done', reason: 'stop', message });
           controller.abort();
@@ -232,7 +234,6 @@ export function guardStream(
                 started = true;
               }
               if (event.type !== 'start') committed = true;
-              if (event.type === 'text_delta') draft = (draft + event.delta).slice(-512);
               watchdog.received();
               if (event.type === 'text_delta' || event.type === 'thinking_delta') {
                 tails[event.type] = (tails[event.type] + event.delta).slice(-4096);
