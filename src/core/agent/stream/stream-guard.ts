@@ -2,10 +2,11 @@ import { SignedHistory } from './signed-history';
 import { RequestPrefixHistory } from './request-prefix-history';
 import { RequestImageCache } from './request-image-cache';
 import { ToolArgumentStream } from './tool-argument-stream';
-import { steeringBoundaryId } from './stream-steering';
-import { observeStream, type StreamTimeout } from './stream-diagnostics';
+import { interruptedDraft, steeringBoundaryId, type SteeringContext } from './stream-steering';
+import { observeStream } from './stream-diagnostics';
+import { streamFailure, type StreamTimeout } from './stream-failure';
 import type { Agent } from '@earendil-works/pi-agent-core';
-import type { AssistantMessage } from '@earendil-works/pi-ai';
+import type { AssistantMessage, ProviderResponse } from '@earendil-works/pi-ai';
 import type { resizeImage } from '@earendil-works/pi-coding-agent';
 import { ReplyLoopGuard, replyLoopMessage } from './reply-loop-guard';
 import { StreamWatchdog } from './stream-watchdog';
@@ -43,8 +44,9 @@ function waitFor<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
 export function guardStream(
   stream: Agent['streamFunction'],
   resize: typeof resizeImage,
-  listenForSteering?: (interrupt: () => void) => () => void,
+  listenForSteering?: (interrupt: (context?: SteeringContext) => void) => () => void,
   isCompacting?: () => boolean,
+  auditSessionId?: string,
 ): Agent['streamFunction'] {
   const signatures = new SignedHistory();
   const images = new RequestImageCache();
@@ -60,12 +62,15 @@ export function guardStream(
         throw new Error('The model returned an empty compaction summary.');
     };
     const { createAssistantMessageEventStream } = await import('@earendil-works/pi-ai');
+    const { isContextOverflow, isRetryableAssistantError } =
+      await import('@earendil-works/pi-ai/compat');
     const output = createAssistantMessageEventStream();
     const controller = new AbortController();
     const signal = options?.signal
       ? AbortSignal.any([options.signal, controller.signal])
       : controller.signal;
     let partial: AssistantMessage | undefined;
+    let response: ProviderResponse | undefined;
     let metrics: ReturnType<typeof observeStream>;
     const emptyReply = (): AssistantMessage => ({
       role: 'assistant',
@@ -89,6 +94,21 @@ export function guardStream(
       release?.();
       release = undefined;
     };
+    const finish = (message: AssistantMessage, kind?: StreamTimeout | 'reply_loop') => {
+      if (message.stopReason !== 'error') {
+        metrics?.finish(message);
+        return message;
+      }
+      const result = streamFailure(
+        message,
+        response,
+        kind,
+        isRetryableAssistantError(message),
+        isContextOverflow(message, model.contextWindow),
+      );
+      metrics?.finish(message, result.failure);
+      return result.message;
+    };
     const fail = (message: string, kind?: StreamTimeout | 'reply_loop') => {
       if (controller.signal.aborted) return;
       watchdog.dispose();
@@ -99,21 +119,27 @@ export function guardStream(
         stopReason: reason,
         errorMessage: message,
       };
-      metrics?.finish(error, kind);
-      output.push({ type: 'error', reason, error });
+      output.push({ type: 'error', reason, error: finish(error, kind) });
       controller.abort();
     };
-    const watchdog = new StreamWatchdog(fail);
+    const watchdog = new StreamWatchdog(model.id, options?.timeoutMs, fail);
     const cancel = () => fail('Request cancelled');
     const run = async () => {
       options?.signal?.throwIfAborted();
       options?.signal?.addEventListener('abort', cancel, { once: true });
       if (!summary)
-        release = listenForSteering?.(() => {
+        release = listenForSteering?.((context) => {
           if (signal.aborted) return;
           stopListening();
           watchdog.dispose();
           const message = { ...emptyReply(), responseId: steeringBoundaryId };
+          message.diagnostics = [
+            {
+              type: steeringBoundaryId,
+              timestamp: message.timestamp,
+              details: { ...context, draft: interruptedDraft(partial) },
+            },
+          ];
           metrics?.finish(message);
           output.push({ type: 'done', reason: 'stop', message });
           controller.abort();
@@ -121,12 +147,13 @@ export function guardStream(
       let fallback: ReturnType<typeof mediaRetry>;
       let started = false;
       for (;;) {
-        metrics = observeStream(fallback);
+        metrics = observeStream(fallback, auditSessionId, summary);
         if (!metrics) history.reset();
         const prefix = metrics && !summary ? history.attempt(model) : undefined;
         if (metrics) metrics.prefix = prefix;
         watchdog.beginAttempt();
         partial = undefined;
+        response = undefined;
         const media = await waitFor(
           requestMedia(context.messages, model, resize, signal, fallback, images),
           signal,
@@ -162,6 +189,14 @@ export function guardStream(
                 { ...context, messages: request.messages },
                 {
                   ...options,
+                  timeoutMs: watchdog.requestMs,
+                  maxRetries: 0,
+                  onResponse: (received, route) => {
+                    if (signal.aborted) return;
+                    response = received;
+                    if (metrics) metrics.status = received.status;
+                    return options?.onResponse?.(received, route);
+                  },
                   signal,
                   ...(prefix && {
                     onPayload: async (payload, route) => {
@@ -198,10 +233,7 @@ export function guardStream(
                 if (started) continue;
                 started = true;
               }
-              if (event.type !== 'start') {
-                committed = true;
-                stopListening();
-              }
+              if (event.type !== 'start') committed = true;
               watchdog.received();
               if (event.type === 'text_delta' || event.type === 'thinking_delta') {
                 tails[event.type] = (tails[event.type] + event.delta).slice(-4096);
@@ -215,12 +247,17 @@ export function guardStream(
                 request.remember?.(event.message);
               }
               toolArguments.observe(event);
-              output.push(event);
               if (event.type === 'done' || event.type === 'error') {
-                metrics?.finish(event.type === 'done' ? event.message : event.error);
+                stopListening();
                 finished = true;
+                output.push(
+                  event.type === 'error'
+                    ? { ...event, error: finish(event.error) }
+                    : { ...event, message: finish(event.message) },
+                );
                 return;
               }
+              output.push(event);
             }
             if (ended) {
               const final = await waitFor(source.result(), signal);
@@ -229,8 +266,7 @@ export function guardStream(
               checkSummary(final);
               request.remember?.(final);
               toolArguments.finish(final);
-              metrics?.finish(final);
-              output.end(final);
+              output.end(finish(final));
               return;
             }
           } finally {

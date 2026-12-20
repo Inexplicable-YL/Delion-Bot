@@ -1,3 +1,4 @@
+import { modelError } from '../stream/stream-failure';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
@@ -246,6 +247,15 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
     }),
     ...(meta.parent_id ? { parentSession: row(meta.parent_id).file } : {}),
     retryAfterLimit: () => sessionPreferences().retryAfterLimit,
+    steeringContext: () => {
+      const run = live.get(id)?.run;
+      return {
+        delivered: run?.streamedReply,
+        scheduled: run?.scheduled,
+        receivedTask: run?.receivedTask,
+        goal: run?.goalAtRequest?.status === 'active',
+      };
+    },
     onRunaway: (toolName) => {
       const run = live.get(id)?.run;
       if (run) run.runaway = toolName;
@@ -470,10 +480,7 @@ export async function runSubagent(
       reply: reply || null,
       ...(status === 'failed'
         ? {
-            error:
-              last.stopReason === 'error'
-                ? (last.errorMessage ?? '未知错误')
-                : (failure ?? '未知错误'),
+            error: last.stopReason === 'error' ? modelError(last) : (failure ?? '未知错误'),
           }
         : {}),
     };
@@ -851,6 +858,7 @@ async function runTurn(
   let finishRun!: () => void;
   const run: Run = {
     streamedAt: 0,
+    scheduled: typeof source === 'object',
     id: turnId,
     readOnly: entry.readOnly === true,
     cancelled: false,
@@ -945,7 +953,7 @@ async function runTurn(
       stopNotice = failure;
     } else if (last?.role === 'assistant' && last.stopReason === 'error') {
       status = 'failed';
-      failure = last.errorMessage;
+      failure = modelError(last);
     } else if (last?.role === 'assistant') {
       const final = last.content.at(-1);
       if (final?.type === 'toolCall' && final.name === 'ask_user') {

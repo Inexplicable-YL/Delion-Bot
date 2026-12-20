@@ -47,6 +47,7 @@ const knownErrors = new Set([
   'PTC_UNAWAITED_CALLS',
   'PTC_WORKER_EXIT',
   'TOOL_TIMEOUT',
+  'USER_STEERED',
   'INVALID_INPUT',
   'NOT_CONFIGURED',
   'UPSTREAM_ERROR',

@@ -133,6 +133,7 @@ export function followServerRetryDelay(
     });
     applied = undefined;
   };
+  api.on('before_provider_request', restore);
   api.on('after_provider_response', ({ status, headers }) => {
     restore();
     const delayMs = serverRetryDelayMs(status, headers, maxDelayMs());
@@ -141,9 +142,12 @@ export function followServerRetryDelay(
   api.on('agent_settled', restore);
   api.on('message_end', ({ message }) => {
     if (applied || message.role !== 'assistant' || message.stopReason !== 'error') return;
-    const delayMs = message.errorMessage
-      ? messageRetryDelayMs(message.errorMessage, maxDelayMs())
-      : undefined;
+    const delay = message.diagnostics?.findLast(({ type }) => type === 'delion.model.failure')
+      ?.details?.retryAfterMs;
+    const delayMs =
+      typeof delay === 'number'
+        ? Math.min(delay, maxDelayMs())
+        : messageRetryDelayMs(message.errorMessage ?? '', maxDelayMs());
     if (delayMs !== undefined) apply(delayMs);
   });
 }

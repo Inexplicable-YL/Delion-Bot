@@ -380,6 +380,106 @@ it('前台命令到期转后台，原进程结束后只投递一次结果并唤�
   }
 });
 
+it.each([true, false])(
+  'steering supersedes a foreground command (already running=%s)',
+  async (running) => {
+    const id = (await newSession(null)).sessionId!;
+    writePermissionMode(id, 'full');
+    const entry = await ensureLive(id);
+    const marker = join(entry.cwd, 'started.txt');
+    const initial = foregroundBash('echo ready > started.txt; sleep 15', 30);
+    const finish = Promise.withResolvers<void>();
+    if (!running) initial.frames[1]!.waitFor = finish.promise;
+    const { requests, stop } = recorded();
+    server.enqueue(initial);
+    server.enqueue(reply('updated'));
+    const turn = askSession(id, input('run'));
+    try {
+      await vi.waitFor(
+        () => {
+          expect(requests).toHaveLength(1);
+          if (running) expect(existsSync(marker)).toBe(true);
+        },
+        { timeout: 5000 },
+      );
+      await askSession(id, input('new-instruction-123'));
+      finish.resolve();
+      const result = await turn;
+      expect(requests).toHaveLength(2);
+      expect(JSON.stringify(requests[1]!.body).match(/new-instruction-123/g)).toHaveLength(1);
+      expect(result.messages.at(-1)?.content).toBe('updated');
+      expect(runningTasks(id)).toEqual([]);
+      expect(existsSync(marker)).toBe(running);
+      if (running) {
+        expect(sessionTaskHistory(id)).toMatchObject([{ status: 'stopped' }]);
+        const report = await entry.requestView!.inspect!({ context: 'audit' });
+        expect(JSON.parse(report.content[0]!.text)).toMatchObject({
+          items: [{ tool: 'command', error_code: 'USER_STEERED' }],
+        });
+      }
+    } finally {
+      stop();
+      finish.resolve();
+      if (sessionRunning(id)) cancelRun(id);
+      await turn;
+    }
+  },
+  15000,
+);
+
+it('steering stops a foreground subagent but leaves a background command running when its wait is interrupted', async () => {
+  const id = (await newSession(null)).sessionId!;
+  writePermissionMode(id, 'full');
+  const entry = await ensureLive(id);
+  server.enqueue(backgroundBash('sleep 30'));
+  server.enqueue(reply('started'));
+  await askSession(id, input('start'));
+  const background = runningTasks(id)[0]!;
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'wait',
+        name: 'task_output',
+        arguments: JSON.stringify({ taskId: background.id, wait: true, timeout: 20 }),
+      }),
+      mockFrames.toolCallDelta({
+        index: 1,
+        id: 'delegate',
+        name: 'task',
+        arguments: JSON.stringify({ description: 'check', prompt: 'inspect' }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue(reply('working', 10000));
+  server.enqueue(reply('updated'));
+  const { requests, stop } = recorded();
+  const turn = askSession(id, input('inspect'));
+  try {
+    await vi.waitFor(() => expect(requests).toHaveLength(2), { timeout: 5000 });
+    await askSession(id, input('change'));
+    await turn;
+    expect(runningTasks(id)).toMatchObject([{ id: background.id }]);
+    expect(sessionTaskHistory(id)).toContainEqual(
+      expect.objectContaining({ kind: 'subagent', status: 'stopped' }),
+    );
+    const report = await entry.requestView!.inspect!({ context: 'audit' });
+    expect(JSON.parse(report.content[0]!.text).items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ tool: 'task', error_code: 'USER_STEERED' }),
+        expect.objectContaining({ tool: 'task_output', error_code: 'USER_STEERED' }),
+      ]),
+    );
+  } finally {
+    stop();
+    if (sessionRunning(id)) cancelRun(id);
+    await turn;
+    await disposeSessionTasks(id);
+  }
+}, 15000);
+
 it('前台命令返回后仍在会话任务历史中保留结果', async () => {
   const parent = (await newSession(null)).sessionId!;
   writePermissionMode(parent, 'full');

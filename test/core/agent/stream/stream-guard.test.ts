@@ -11,6 +11,7 @@ import { isRetryableAssistantError } from '@earendil-works/pi-ai/utils/retry';
 import { ReplyLoopGuard } from '../../../../src/core/agent/stream/reply-loop-guard';
 import { roundedIntegerPath } from '../../../../src/core/agent/stream/tool-argument-stream';
 import { guardStream } from '../../../../src/core/agent/stream/stream-guard';
+import { modelInputMessages } from '../../../../src/core/agent/session/message-input';
 import { requestMedia } from '../../../../src/core/agent/stream/request-media';
 
 const model: Model<'openai-completions'> = {
@@ -51,10 +52,12 @@ const context = normalizeContext({
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 it('bounds the entire request even when the provider keeps sending events', async () => {
   vi.useFakeTimers();
+  vi.stubEnv('DELION_LLM_REQUEST_TIMEOUT_MS', '1200000');
   const source = createAssistantMessageEventStream();
   let signal: AbortSignal | undefined;
   const output = await guardStream((_model, _context, options) => {
@@ -102,7 +105,7 @@ it.each(['cancel', 'idle'])('preserves streamed text and usage on %s', async (re
   source.push({ type: 'text_delta', partial: message, contentIndex: 0, delta: 'partial answer' });
   await vi.advanceTimersByTimeAsync(1);
   if (reason === 'cancel') controller.abort();
-  else await vi.advanceTimersByTimeAsync(300000);
+  else await vi.advanceTimersByTimeAsync(3600000);
   const result = await output.result();
   message.content.length = 0;
   expect(result).toMatchObject({
@@ -161,12 +164,35 @@ it.each([false, true])(
       return stream;
     }, vi.fn());
     const result = await run(model, context);
-    await vi.advanceTimersByTimeAsync(300000);
+    await vi.advanceTimersByTimeAsync(started ? 3600000 : 300000);
     const message = await result.result();
     expect(message.stopReason).toBe('error');
     expect(isRetryableAssistantError(message)).toBe(true);
   },
 );
+
+it('honors model deadlines below one polling interval and a shorter caller deadline', async () => {
+  vi.useFakeTimers();
+  vi.stubEnv('DELION_LLM_FIRST_EVENT_TIMEOUT_MS', '1000');
+  vi.stubEnv(
+    'DELION_LLM_MODEL_TIMEOUTS',
+    JSON.stringify({ m: { firstEventMs: 100, idleMs: 200 } }),
+  );
+  const run = guardStream(() => createAssistantMessageEventStream(), vi.fn());
+  const outputs = await Promise.all([
+    run(model, context, { timeoutMs: 50 }),
+    run(model, context),
+    run({ ...model, id: 'other' }, context),
+  ]);
+  const settled: number[] = [];
+  outputs.forEach((output, i) => void output.result().then(() => settled.push(i)));
+  for (const [i, ms] of [50, 50, 900].entries()) {
+    await vi.advanceTimersByTimeAsync(ms - 1);
+    expect(settled).toHaveLength(i);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled.at(-1)).toBe(i);
+  }
+});
 
 it.each(['text_delta', 'thinking_delta'] as const)('stops a looping %s', async (type) => {
   const run = guardStream(() => {
@@ -399,7 +425,7 @@ it('releases a silent provider on steering and leaves the turn signal available 
   expect(steer).toBeUndefined();
 });
 
-it('stops accepting preemption once the model has delivered content', async () => {
+it('retains bounded draft context without replaying tool calls, redacted reasoning or signatures', async () => {
   const source = createAssistantMessageEventStream();
   let steer: (() => void) | undefined;
   const run = guardStream(
@@ -414,16 +440,44 @@ it('stops accepting preemption once the model has delivered content', async () =
   );
   const output = await run(model, context);
   const iterator = output[Symbol.asyncIterator]();
-  source.push({ type: 'text_delta', partial, contentIndex: 0, delta: 'visible' });
+  const draft = Array.from({ length: 300 }, (_, i) => String(i)).join(' ');
+  const current: AssistantMessage = { ...partial, content: [{ type: 'text', text: draft }] };
+  source.push({ type: 'text_delta', partial: current, contentIndex: 0, delta: draft });
   await iterator.next();
+  current.content.push(
+    { type: 'thinking', thinking: 'private-block', redacted: true },
+    {
+      type: 'thinking',
+      thinking: draft + ' recent-direction',
+      thinkingSignature: 'opaque-signature',
+    },
+    {
+      type: 'toolCall',
+      id: 'call-123',
+      name: 'lookup',
+      arguments: { path: 'src/main.ts', token: 'secret', query: draft },
+    },
+  );
+  source.push({
+    type: 'toolcall_delta',
+    partial: current,
+    contentIndex: 3,
+    delta: '{"path":"src/main.ts"',
+  });
+  await iterator.next();
+  steer?.();
+  const boundary = await output.result();
+  expect(boundary.content).toEqual([]);
+  const replay = JSON.stringify(modelInputMessages([boundary]));
+  expect(replay).toContain(draft.slice(-512));
+  expect(replay).toContain('recent-direction');
+  expect(replay).toContain('lookup');
+  expect(replay).toContain('src/main.ts');
+  expect(replay).not.toMatch(/private-block|opaque-signature|call-123/);
+  expect(String(boundary.diagnostics?.[0]?.details?.draft).length).toBeLessThanOrEqual(2400);
+  expect(replay).not.toContain(draft);
+  expect(replay).not.toContain('secret');
   expect(steer).toBeUndefined();
-  const message: AssistantMessage = {
-    ...partial,
-    stopReason: 'stop',
-    content: [{ type: 'text', text: 'visible' }],
-  };
-  source.push({ type: 'done', reason: 'stop', message });
-  expect(await output.result()).toEqual(message);
 });
 
 it('preserves unquoted integer IDs across interleaved tool streams and final message copies', async () => {

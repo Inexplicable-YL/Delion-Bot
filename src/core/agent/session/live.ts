@@ -45,6 +45,8 @@ export interface Run extends ReplyStream {
   summaryFailed?: boolean;
   completedGoal?: string;
   receivedTask?: boolean;
+  scheduled?: boolean;
+  streamedReply?: boolean;
   lastAssistant?: AgentMessage;
   tool?: string;
   retry?: { attempt: number; maxAttempts: number };

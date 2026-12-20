@@ -85,6 +85,7 @@ describe('current database format', () => {
       { module: 'core', name: '20261218-agent-task-state' },
       { module: 'core', name: '20261219-agent-task-cleanup' },
       { module: 'core', name: '20261220-agent-task-outcome' },
+      { module: 'core', name: '20261220-model-attempts' },
       { module: 'core', name: 'baseline' },
       { module: 'probe', name: '20260101-add-note' },
       { module: 'probe', name: 'baseline' },
@@ -115,6 +116,31 @@ describe('current database format', () => {
 
     const again = openDatabase([{ id: 'probe', schema: upgradedProbe }]);
     expect(again.prepare('SELECT id, note FROM probe').all()).toEqual([{ id: 'kept', note: null }]);
+  });
+
+  it('bounds migrated model diagnostics by session and removes them with their owner', () => {
+    freshRoot();
+    const db = openWorkspace();
+    db.exec(`DROP TABLE model_attempts;
+      DELETE FROM schema_migrations WHERE module='core' AND name='20261220-model-attempts';
+      INSERT INTO sessions (id, file, created_at, updated_at) VALUES ('a','','',''), ('b','','','');`);
+    closeDatabase();
+    const upgraded = openWorkspace();
+    upgraded.exec(`INSERT INTO model_attempts (session_id, metrics) VALUES ('b','{}');
+      WITH RECURSIVE series(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM series WHERE i<257)
+      INSERT INTO model_attempts (session_id, metrics) SELECT 'a',json_object('startedAt', i) FROM series;`);
+    expect(
+      upgraded
+        .prepare(
+          `SELECT count(*) AS total, min(json_extract(metrics, '$.startedAt')) AS oldest
+      FROM model_attempts WHERE session_id='a'`,
+        )
+        .get(),
+    ).toEqual({ total: 256, oldest: 2 });
+    upgraded.prepare("DELETE FROM sessions WHERE id='a'").run();
+    expect(upgraded.prepare('SELECT session_id FROM model_attempts').all()).toEqual([
+      { session_id: 'b' },
+    ]);
   });
 
   it('copies finished task history into the persisted task table when upgrading', () => {

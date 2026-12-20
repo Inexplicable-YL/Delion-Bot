@@ -2,10 +2,15 @@ import { ToolCalibration } from './context/tool-calibration';
 import { incrementalCompaction } from './context/incremental-compaction';
 import { contextFootprint, footprintNotice } from './context/footprint';
 import { workspaceBudget } from './context/workspace-evidence';
-import { listenForSteering } from './stream/stream-steering';
+import {
+  interruptibleTool,
+  listenForSteering,
+  type SteeringContext,
+} from './stream/stream-steering';
 import { toolAudit } from './tools/tool-audit';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { writeFileSync } from 'node:fs';
 import type {
@@ -138,6 +143,7 @@ export interface OpenSessionInput {
   afterTool?: (toolCallId: string) => Promise<void>;
   onRunaway?: (toolName: string) => void;
   retryAfterLimit?: () => number;
+  steeringContext?: () => SteeringContext;
   fileKey?: (path: string) => string | null;
   projectInstructions?: () => { path: string; content: string }[];
   recoverContext?: (
@@ -203,7 +209,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   let pendingImageCount = () => 0;
   const wrapToolExecution = (tool: ToolDefinition): ToolDefinition => {
     executionTools.add(tool.name);
-    const timed = bindToolTimeout(tool);
+    const timed = interruptibleTool(bindToolTimeout(tool), () => session);
     return {
       ...timed,
       async execute(id, args, signal, onUpdate, context) {
@@ -298,6 +304,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   };
   const agentDir = piAgentDir();
   const settingsManager = pi.SettingsManager.inMemory({
+    steeringMode: 'all',
     shellPath: input.shellPath,
     defaultTools: ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls'],
   });
@@ -458,6 +465,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   });
   const beforeToolCall = session.agent.beforeToolCall;
   session.agent.beforeToolCall = async (call, signal) => {
+    if (session.getSteeringMessages().length)
+      return { block: true, reason: 'Skipped before execution because new user input is pending.' };
     const path = roundedIntegerPath(call.toolCall.arguments, call.args);
     if (path)
       return {
@@ -470,18 +479,39 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   };
   const segments = incrementalCompaction(
     session,
-    guardStream(session.agent.streamFunction, pi.resizeImage, undefined, () => true),
+    guardStream(
+      session.agent.streamFunction,
+      pi.resizeImage,
+      undefined,
+      () => true,
+      input.auditSessionId,
+    ),
     input.compactionSelection,
   );
   view.precompute = () => {
     void segments.prepare().catch(() => undefined);
   };
   view.stopPrecompute = segments.clear;
+  const send = session.agent.streamFunction;
   session.agent.streamFunction = guardStream(
-    session.agent.streamFunction,
+    async (model, context, options) => {
+      if (
+        session.retryAttempt &&
+        !session.isCompacting &&
+        !/^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?:[:/]|$)/i.test(model.baseUrl)
+      ) {
+        const until =
+          Date.now() +
+          (input.retryAfterLimit?.() ?? defaultSessionPreferences.retryAfterLimit) * 1000;
+        while (Date.now() < until && hostPorts().network.isOnline?.() === false)
+          await sleep(Math.min(1000, until - Date.now()), undefined, { signal: options?.signal });
+      }
+      return send(model, context, options);
+    },
     pi.resizeImage,
-    (interrupt) => listenForSteering(session, interrupt),
+    (interrupt) => listenForSteering(session, () => interrupt(input.steeringContext?.())),
     () => session.isCompacting,
+    input.auditSessionId,
   );
   pendingImageCount = () =>
     [...session.getSteeringMessages(), ...session.getFollowUpMessages()].reduce(
@@ -745,6 +775,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       pi.estimateTokens,
       getCurrentSystemMessage,
       view,
+      input.auditSessionId,
     );
   };
   return session;

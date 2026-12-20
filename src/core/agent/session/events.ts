@@ -98,7 +98,10 @@ export function onSessionEvent(id: string, entry: Live, event: AgentSessionEvent
     }
     case 'message_end':
       if (event.message.role === 'assistant') {
-        if (entry.run) entry.run.lastAssistant = event.message;
+        if (entry.run) {
+          entry.run.lastAssistant = event.message;
+          delete entry.run.streamedReply;
+        }
         const { usage, stopReason } = event.message;
         const { outputTiming } = entry;
         delete entry.outputTiming;
@@ -170,6 +173,17 @@ function stream(
         ? { ...usage, tokens, percent: (100 * tokens) / usage.contextWindow, estimated: false }
         : usage;
     emit(agentContract, 'session-stream', frame);
+    if (
+      !run.streamedReply &&
+      update &&
+      'partial' in update &&
+      update.partial.content.some((block) =>
+        block.type === 'text'
+          ? block.text
+          : block.type === 'thinking' && !block.redacted && block.thinking,
+      )
+    )
+      run.streamedReply = true;
   }
 }
 

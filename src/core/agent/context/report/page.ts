@@ -5,6 +5,8 @@ export const contextViews = [
   'stages',
   'reductions',
   'cache',
+  'attempts',
+  'audit',
   'tools',
   'declarations',
   'messages',
@@ -24,6 +26,10 @@ const guidance: Record<ContextView, string> = {
     'Estimates before this result. Reported usage includes the response through the last compatible measurement. Shares use local estimates.',
   cache:
     'Successful requests with reported usage, newest first. Read counts are provider observations. Deltas restart across model changes, missing measurements or checkpoints.',
+  attempts:
+    'Latest 256 model attempts in this session, newest first. Failure rate excludes cancelled and steered attempts. Summary requests include precomputation.',
+  audit:
+    'Completed tool calls in this session, newest first. Call IDs are local to this report. Child calls refer to their parent program.',
   reductions:
     'Estimated calls and outputs before and after projection. Excludes replacement notes, reasoning and declarations. Use stages for the full prompt.',
   stages:

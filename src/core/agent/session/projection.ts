@@ -1,3 +1,4 @@
+import { modelError } from '../stream/stream-failure';
 import { TASK_NOTICE } from '../tools/execution-facts';
 import { projectedUsage } from '../context/context-usage';
 import { isSteeringBoundary } from '../stream/stream-steering';
@@ -201,7 +202,7 @@ export function projectMessages(
         }
       }
       if (message.stopReason === 'aborted') reply.stopped = true;
-      if (message.stopReason === 'error') interrupt(reply, message.errorMessage ?? '未知错误');
+      if (message.stopReason === 'error') interrupt(reply, modelError(message));
       reply.finishedAt = message.timestamp + (message.durationMs ?? 0);
       if (entryId) reply.entryId = entryId;
     } else if (message.role === 'toolResult') {
