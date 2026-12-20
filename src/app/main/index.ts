@@ -170,8 +170,8 @@ if (smokeTest) {
 
 const initialized = app.whenReady().then(() => {
   if (!hasSingleInstanceLock) return false;
-  applyMainLocale(savedLocale());
   provideHostPorts(electronPorts);
+  applyMainLocale(savedLocale());
   if (process.platform === 'win32') app.setAppUserModelId('io.nisyro.desktop');
   if (process.platform === 'darwin') {
     Menu.setApplicationMenu(buildMacApplicationMenu());
