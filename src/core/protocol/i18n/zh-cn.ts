@@ -520,7 +520,7 @@ export const messages: Record<string, string> = {
   'connectors.composio_rejected_http_400': 'Composio 拒绝{value0}（HTTP 400）。{value1}{value2}',
   'connectors.composio_request_failed_http':
     'Composio 请求失败（HTTP {value0}），请稍后重试。{value1}',
-  'connectors.configuration': '配置',
+  'connectors.configure_provider': '配置 {name}',
   'connectors.connect': '连接',
   'connectors.connect_other_accounts': '连接其他账户',
   'connectors.connected': '已连接',

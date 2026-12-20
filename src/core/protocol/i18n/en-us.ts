@@ -543,7 +543,7 @@ export const messages: Record<string, string> = {
     'Composio rejected: {value0} (HTTP 400). {value1}{value2}',
   'connectors.composio_request_failed_http':
     'Composio request failed (HTTP {value0}). Please try again later.{value1}',
-  'connectors.configuration': 'Configuration',
+  'connectors.configure_provider': 'Configure {name}',
   'connectors.connect': 'Connect',
   'connectors.connect_other_accounts': 'Connect other accounts',
   'connectors.connected': 'Connected',

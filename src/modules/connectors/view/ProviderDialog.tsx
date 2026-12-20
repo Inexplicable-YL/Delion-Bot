@@ -43,9 +43,7 @@ export function ProviderDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>
-            {i18nT('connectors.configuration')} {name}
-          </DialogTitle>
+          <DialogTitle>{i18nT('connectors.configure_provider', { name })}</DialogTitle>
           <DialogClose aria-label={i18nT('connectors.close_configuration', { value0: name })} />
         </DialogHeader>
         <DialogDescription>

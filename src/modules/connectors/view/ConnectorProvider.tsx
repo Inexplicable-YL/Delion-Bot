@@ -147,8 +147,7 @@ export function ConnectorProvider({
               </div>
             ) : (
               <Button size="sm" variant="secondary" onClick={() => setConfiguring(true)}>
-                {i18nT('connectors.configuration')}
-                {name}
+                {i18nT('connectors.configure_provider', { name })}
               </Button>
             )}
           </div>
