@@ -88,7 +88,7 @@ export function CapabilitiesSection() {
   const list = useQuery({
     queryKey: ['capabilities', 'builtin'],
     queryFn: () => capabilitiesClient.listBuiltinCapabilities(),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
   });
   const capabilities = list.data;
   const [busy, setBusy] = useState(false);
@@ -102,7 +102,7 @@ export function CapabilitiesSection() {
   };
 
   const run = async (operation: () => Promise<AgentCapabilityView[]>) => {
-    if (!window.delionBot || busy) return;
+    if (!window.nisyro || busy) return;
     setBusy(true);
     try {
       queryClient.setQueryData(['capabilities', 'builtin'], await operation());
@@ -115,7 +115,7 @@ export function CapabilitiesSection() {
   return (
     <div className="grid gap-10" data-setting-id="capabilities" ref={watchCapabilities}>
       <SectionHeader title="内置能力" />
-      {!window.delionBot ? (
+      {!window.nisyro ? (
         <p className="text-ui-body text-ink-2">内置能力配置仅在桌面端可用。</p>
       ) : (
         <>

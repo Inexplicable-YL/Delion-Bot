@@ -18,7 +18,7 @@ import { Sheet, SheetContent, SheetTrigger } from '../../../ui/Sheet';
 import { useEditorSettings } from '../../../modules/document/view';
 import { usePreferences } from './preferences';
 import { showToast, Toaster } from '../../../ui/Toast';
-import { DelionBotBrand } from '../../../modules/settings/view';
+import { NisyroBrand } from '../../../modules/settings/view';
 import { cn } from '../../../ui/cn';
 import { useMediaQuery } from '../../../ui/use-media-query';
 import { withViewTransition } from '../../../ui/view-transition';
@@ -62,8 +62,8 @@ import {
 } from '../../../ui/Dialog';
 import { errorMessage } from '../../../core/protocol/contract';
 
-const platform = window.delionBot?.platform === 'darwin' ? 'mac' : 'other';
-const fileManagerName = window.delionBot?.platform === 'darwin' ? 'Finder' : '资源管理器';
+const platform = window.nisyro?.platform === 'darwin' ? 'mac' : 'other';
+const fileManagerName = window.nisyro?.platform === 'darwin' ? 'Finder' : '资源管理器';
 
 function ShortcutSection({ children, title }: { children: ReactNode; title: string }) {
   return (
@@ -94,18 +94,18 @@ function ShortcutRow({ hint, keys, label }: { hint?: string; keys?: string[]; la
 function WindowControls() {
   const windowState = useQuery({
     queryKey: ['window', 'state'],
-    queryFn: () => window.delionBot!.window.getState(),
-    enabled: Boolean(window.delionBot),
+    queryFn: () => window.nisyro!.window.getState(),
+    enabled: Boolean(window.nisyro),
   });
   const maximized = windowState.data?.maximized ?? false;
-  if (!window.delionBot || platform === 'mac') return null;
+  if (!window.nisyro || platform === 'mac') return null;
 
   return (
     <WindowControlBar
       maximized={maximized}
-      onClose={() => window.delionBot?.window.close()}
-      onMinimize={() => window.delionBot?.window.minimize()}
-      onToggleMaximize={() => window.delionBot?.window.toggleMaximize()}
+      onClose={() => window.nisyro?.window.close()}
+      onMinimize={() => window.nisyro?.window.minimize()}
+      onToggleMaximize={() => window.nisyro?.window.toggleMaximize()}
     />
   );
 }
@@ -186,7 +186,7 @@ export function AppShell({
   const sourcesActive = view === 'sources';
 
   const openProjectDirectory = (target: 'vscode' | 'explorer') => {
-    if (view !== 'workbench' || !projectId || !window.delionBot) return;
+    if (view !== 'workbench' || !projectId || !window.nisyro) return;
     const effective: 'vscode' | 'explorer' = projectIsRemote ? 'vscode' : target;
     if (effective === target) setPreference('projectOpenTarget', target);
     void workspaceClient
@@ -453,7 +453,7 @@ export function AppShell({
                 <Search />
               </IconButton>
             )}
-            {view === 'workbench' && projectId && window.delionBot && (
+            {view === 'workbench' && projectId && window.nisyro && (
               <div className="[-webkit-app-region:no-drag] flex shrink-0 items-center gap-1 px-2">
                 <div className="glass flex h-control-md items-center rounded-full px-0.5">
                   <button
@@ -575,7 +575,7 @@ export function AppShell({
           {!narrow && sidebarCollapsed ? (
             <nav aria-label="快捷入口" className="app-rail">
               <div className="grid h-toolbar place-items-center">
-                <DelionBotBrand className="size-6" />
+                <NisyroBrand className="size-6" />
               </div>
               <div className="app-rail-primary">
                 {navItems(
@@ -594,8 +594,8 @@ export function AppShell({
             <>
               <div className="flex h-toolbar shrink-0 items-center gap-0.5 px-1">
                 <div className="flex min-w-0 items-center gap-2 px-1">
-                  <DelionBotBrand alt="" className="-ml-0.5 size-6 shrink-0" />
-                  <span className="truncate text-ui-title-3">Delion Bot</span>
+                  <NisyroBrand alt="" className="-ml-0.5 size-6 shrink-0" />
+                  <span className="truncate text-ui-title-3">Nisyro</span>
                 </div>
                 <div className="flex-1" />
                 {navItems([notificationsItem, searchItem], 'header')}

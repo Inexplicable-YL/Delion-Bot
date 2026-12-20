@@ -15,7 +15,7 @@ import { errorMessage } from '../../../../core/protocol/contract';
 import { useChatTabSource } from '../ChatSource';
 import { basenameOf, dirnameOf, reviewClient, reviewTabId } from '../../../review/view';
 
-const fileManagerName = window.delionBot?.platform === 'darwin' ? 'Finder' : '资源管理器';
+const fileManagerName = window.nisyro?.platform === 'darwin' ? 'Finder' : '资源管理器';
 
 function TurnFileRow({
   sessionId,
@@ -88,7 +88,7 @@ function TurnRevertAction({
   const { data: state } = useQuery({
     queryKey,
     queryFn: () => reviewClient.turnRevertState({ sessionId, turnId }),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
   });
   const [confirming, setConfirming] = useState(false);
   const revert = useMutation({

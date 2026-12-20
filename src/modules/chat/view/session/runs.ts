@@ -82,7 +82,7 @@ export function useSessionRunStatus(sessionId: string): RunStatus | null {
 }
 
 useRuns.subscribe(({ viewing }, previous) => {
-  if (viewing !== previous.viewing && typeof window !== 'undefined' && window.delionBot)
+  if (viewing !== previous.viewing && typeof window !== 'undefined' && window.nisyro)
     void chatClient.setViewedSessions(Object.keys(viewing)).catch(console.error);
 });
 

@@ -90,7 +90,7 @@ export function emptyProjectId({ owner, ready, root }: Store): string | null {
 }
 
 function saveLayoutNow() {
-  if (typeof window === 'undefined' || !window.delionBot) return Promise.resolve(false);
+  if (typeof window === 'undefined' || !window.nisyro) return Promise.resolve(false);
   const { owner, root, focus, maximized } = useWorkbenchLayout.getState();
   if (!owner) return Promise.resolve(true);
   const pending = workspaceClient
@@ -189,7 +189,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
     set({ initToken: token, ready: false });
     let saved: WorkbenchLayout | null = null;
     let loadFailed = false;
-    if (typeof window !== 'undefined' && window.delionBot) {
+    if (typeof window !== 'undefined' && window.nisyro) {
       try {
         saved = await workspaceClient.layout(owner);
       } catch (cause) {

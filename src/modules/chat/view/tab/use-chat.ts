@@ -133,7 +133,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
 
   useQuery({
     queryKey: ['chat-session-seed', sessionId],
-    enabled: !chat && Boolean(window.delionBot),
+    enabled: !chat && Boolean(window.nisyro),
     queryFn: async () => {
       try {
         useSessions.getState().putChat(sessionId, await agentClient['open-session']({ sessionId }));
@@ -177,8 +177,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
     const text = draft.prompt;
     const tokens = draft.tokens;
     const comments = draft.comments ?? [];
-    if (!window.delionBot || !canSendInput(text, false, attachments.length, comments.length))
-      return;
+    if (!window.nisyro || !canSendInput(text, false, attachments.length, comments.length)) return;
     const requested = sessionId;
     const hasImages = hasChatImages(text);
     const command = parseSessionCommand(hasImages ? stripChatImageTokens(text) : text);
@@ -313,7 +312,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
     draft: typeof emptyDraft,
     references: ChatReference[],
   ) => {
-    if (!window.delionBot) return;
+    if (!window.nisyro) return;
     const requested = sessionId;
     const text = draft.prompt;
     if (attachments.length) {
@@ -431,7 +430,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
     comments: ChatComment[] = [],
     tokens?: ChatTokenPosition[],
   ) => {
-    if (!window.delionBot || busy) return;
+    if (!window.nisyro || busy) return;
     const requested = sessionId;
     const last = storedChat?.messages.findLast((message) => message.role === 'user');
     const references = referenceContext(
@@ -476,7 +475,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
   };
 
   const askAbout = async (text: string, context: string[]) => {
-    if (!window.delionBot) return;
+    if (!window.nisyro) return;
     const requested = sessionId;
     setPending((count) => count + 1);
     setError(null);
@@ -510,7 +509,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
   };
 
   const selectModel = (provider: LlmProviderView, model: string) => {
-    if (!window.delionBot) return;
+    if (!window.nisyro) return;
     const { effort, effortLevels } = llmModelSettings(provider, model);
     optimisticChat({
       effort: effort ?? null,
@@ -528,7 +527,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
   };
 
   const selectPermissionMode = (mode: PermissionMode) => {
-    if (!window.delionBot) return;
+    if (!window.nisyro) return;
     void agentClient['set-permission-mode']({ sessionId, mode })
       .catch((e: unknown) =>
         showToast({ variant: 'error', title: '切换 Agent 权限失败', description: errorMessage(e) }),
@@ -537,7 +536,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
   };
 
   const selectEffort = (level: string) => {
-    if (!window.delionBot) return;
+    if (!window.nisyro) return;
     optimisticChat({ effort: level });
     void agentClient['set-effort']({ sessionId, level })
       .then(() => refresh())
@@ -553,7 +552,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
   };
 
   const refresh = () => {
-    if (!window.delionBot) return;
+    if (!window.nisyro) return;
     void agentClient['open-session']({ sessionId })
       .then((value) => useSessions.getState().putChat(sessionId, value))
       .catch(() => {});
@@ -581,7 +580,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       selectEffort,
       selectPermissionMode,
       fork: (entryId: string) => {
-        if (!window.delionBot) return;
+        if (!window.nisyro) return;
         void fork(entryId).catch((e: unknown) =>
           showToast({ variant: 'error', title: '分支失败', description: errorMessage(e) }),
         );

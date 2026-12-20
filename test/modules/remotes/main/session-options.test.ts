@@ -15,7 +15,7 @@ vi.mock('../../../../src/core/remote/context', () => ({
   syncRemoteContext: async () => ({
     skillPaths: [
       'C:\\data\\remote-context\\r1\\p-remote\\repo\\.agents\\skills',
-      'C:\\data\\remote-context\\r1\\p-remote\\home\\.delion\\skills',
+      'C:\\data\\remote-context\\r1\\p-remote\\home\\.nisyro\\skills',
     ],
     agentsFiles: [{ path: '/root/proj/AGENTS.md', content: '暗号：菠萝' }],
   }),
@@ -41,7 +41,7 @@ import { agentEnvironment } from '../../../../src/core/agent/environment';
 import { provideTestHostPorts } from '../../../core/host-mock';
 import { tempRoot } from '../../../core/host';
 
-const localProject = tempRoot('delion-session-options-');
+const localProject = tempRoot('nisyro-session-options-');
 afterAll(() => rmSync(localProject, { recursive: true, force: true }));
 
 provideTestHostPorts({
@@ -89,7 +89,7 @@ describe('远程会话环境', () => {
     expect(names(options.customTools)).toEqual(
       [
         'delete',
-        'delion',
+        'nisyro',
         'download_file',
         'edit',
         'find',
@@ -132,13 +132,13 @@ describe('远程会话环境', () => {
 });
 
 describe('本地会话环境', () => {
-  it('本地完全访问在真实项目目录中使用文件工具和 Delion 命令', async () => {
+  it('本地完全访问在真实项目目录中使用文件工具和 Nisyro 命令', async () => {
     state.remote = false;
     const options = await agentEnvironment().sessionOptions('p-local', localProject, {
       sessionId: 'local-chat',
     });
     expect(names(options.customTools)).toEqual(
-      expect.arrayContaining(['delion', 'command', 'read', 'write', 'web_fetch', 'web_search']),
+      expect.arrayContaining(['nisyro', 'command', 'read', 'write', 'web_fetch', 'web_search']),
     );
     const prompt = options.permissions!.prompt('full', new Set(names(options.customTools)));
     expect(prompt).toContain(`Working directory: ${localProject.replaceAll('\\', '/')}`);

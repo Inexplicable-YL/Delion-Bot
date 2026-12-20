@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 assert.equal(process.platform, 'darwin', '请在 macOS 上验证 Mac 产物');
 assert.equal(process.arch, 'arm64', 'macOS 仅支持 Apple Silicon');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const bundle = resolve(process.argv[2] || join(root, 'dist', 'mac-arm64', 'Delion Bot.app'));
+const bundle = resolve(process.argv[2] || join(root, 'dist', 'mac-arm64', 'Nisyro.app'));
 const resources = join(bundle, 'Contents', 'Resources');
 const signed = process.argv.includes('--signed');
 const teamId = process.env.APPLE_TEAM_ID || '';
@@ -59,11 +59,11 @@ const plist = (key: string) =>
       encoding: 'utf8',
     },
   ).trim();
-assert.equal(plist('CFBundleIdentifier'), 'io.delionbot.desktop');
+assert.equal(plist('CFBundleIdentifier'), 'io.nisyro.desktop');
 assert.equal(plist('CFBundleShortVersionString'), version);
 assert.equal(plist('LSApplicationCategoryType'), 'public.app-category.productivity');
 assert.equal(
-  execFileSync('/usr/bin/lipo', ['-archs', join(bundle, 'Contents/MacOS/Delion Bot')], {
+  execFileSync('/usr/bin/lipo', ['-archs', join(bundle, 'Contents/MacOS/Nisyro')], {
     encoding: 'utf8',
   }).trim(),
   'arm64',
@@ -97,10 +97,10 @@ for (const name of [...licenses, 'README.md']) {
 }
 assert.ok(statSync(join(resources, 'scopedfs', 'scopedfs')).mode & 0o111);
 for (const arch of ['amd64', 'arm64']) {
-  const name = `delion-helper-linux-${arch}`;
+  const name = `nisyro-helper-linux-${arch}`;
   assert.deepEqual(
-    readFileSync(join(resources, 'delion-helper', name)),
-    readFileSync(join(root, 'vendor/delion-helper', name)),
+    readFileSync(join(resources, 'nisyro-helper', name)),
+    readFileSync(join(root, 'vendor/nisyro-helper', name)),
   );
   assert.deepEqual(
     readFileSync(join(resources, 'remote-rg', `rg-linux-${arch}`)),
@@ -108,7 +108,7 @@ for (const arch of ['amd64', 'arm64']) {
   );
 }
 if (!process.argv.includes('--dir')) {
-  const prefix = join(resolve(bundle, '../..'), `Delion-Bot-${version}-mac-${process.arch}`);
+  const prefix = join(resolve(bundle, '../..'), `Nisyro-${version}-mac-${process.arch}`);
   for (const extension of ['dmg', 'zip']) assert.ok(statSync(`${prefix}.${extension}`).size > 0);
   execFileSync('/usr/bin/hdiutil', ['verify', '-quiet', `${prefix}.dmg`], {
     timeout: 120000,
@@ -116,7 +116,7 @@ if (!process.argv.includes('--dir')) {
   });
   execFileSync('/usr/bin/unzip', ['-tq', `${prefix}.zip`], { timeout: 120000, stdio: 'inherit' });
   if (signed) {
-    const directory = mkdtempSync(join(tmpdir(), 'delion-signed-archives-'));
+    const directory = mkdtempSync(join(tmpdir(), 'nisyro-signed-archives-'));
     const mount = join(directory, 'dmg');
     try {
       execFileSync('/usr/bin/ditto', ['-x', '-k', `${prefix}.zip`, join(directory, 'zip')], {
@@ -124,7 +124,7 @@ if (!process.argv.includes('--dir')) {
         stdio: 'pipe',
       });
       assert.equal(
-        cdHash(readSignature(join(directory, 'zip', 'Delion Bot.app'))),
+        cdHash(readSignature(join(directory, 'zip', 'Nisyro.app'))),
         bundleHash,
         'ZIP 内的应用与目录包不一致',
       );
@@ -135,7 +135,7 @@ if (!process.argv.includes('--dir')) {
       );
       try {
         assert.equal(
-          cdHash(readSignature(join(mount, 'Delion Bot.app'))),
+          cdHash(readSignature(join(mount, 'Nisyro.app'))),
           bundleHash,
           'DMG 内的应用与目录包不一致',
         );

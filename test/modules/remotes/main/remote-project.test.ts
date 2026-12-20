@@ -72,7 +72,7 @@ function createDb(): Database.Database {
 }
 
 beforeEach(() => {
-  state.root = mkdtempSync(join(tmpdir(), 'delion-remote-'));
+  state.root = mkdtempSync(join(tmpdir(), 'nisyro-remote-'));
   state.db = createDb();
   provideTestHostPorts({ database: () => state.db!, projects: projectsPort });
   state.locate.mockReset();

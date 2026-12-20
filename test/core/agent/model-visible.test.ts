@@ -13,7 +13,7 @@ import { workspaceModule } from '../../../src/modules/workspace';
 import { provideTestHostPorts } from '../host-mock';
 
 it('记录计划模式发给模型的提示词、工具定义和命令帮助', async () => {
-  const profile = realpathSync(mkdtempSync(join(tmpdir(), 'delion-model-visible-')));
+  const profile = realpathSync(mkdtempSync(join(tmpdir(), 'nisyro-model-visible-')));
   const id = '10000000-0000-4000-8000-000000000001';
   try {
     provideTestHostPorts({
@@ -73,9 +73,9 @@ it('记录计划模式发给模型的提示词、工具定义和命令帮助', a
       const listing =
         last?.role === 'toolResult' && last.toolCallId === 'list' ? last.content[0] : undefined;
       const call: Pick<ToolCall, 'name' | 'id' | 'arguments'> | undefined = first
-        ? { id: 'help', name: 'delion', arguments: { command: 'help' } }
+        ? { id: 'help', name: 'nisyro', arguments: { command: 'help' } }
         : requests === 2
-          ? { id: 'list', name: 'recall_output', arguments: { tool: 'delion' } }
+          ? { id: 'list', name: 'recall_output', arguments: { tool: 'nisyro' } }
           : requests === 3 && listing?.type === 'text'
             ? {
                 id: 'recall',
@@ -106,18 +106,18 @@ it('记录计划模式发给模型的提示词、工具定义和命令帮助', a
     try {
       await session.prompt('Show the available commands.');
       const help = session.messages.find((message) => message.role === 'toolResult');
-      expect(help).toMatchObject({ toolName: 'delion', isError: false });
-      expect(tools).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'delion' })]));
+      expect(help).toMatchObject({ toolName: 'nisyro', isError: false });
+      expect(tools).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'nisyro' })]));
       const content = help?.content[0];
       expect(help?.content).toHaveLength(1);
-      if (content?.type !== 'text') throw new Error('Expected delion help as text.');
+      if (content?.type !== 'text') throw new Error('Expected nisyro help as text.');
       const recalled = session.messages.find(
         (message) => message.role === 'toolResult' && message.toolCallId === 'recall',
       );
       if (recalled?.role !== 'toolResult' || recalled.content[0]?.type !== 'text')
         throw Error('Missing recalled text');
       expect(JSON.parse(recalled.content[0].text)).toMatchObject({
-        tool: 'delion',
+        tool: 'nisyro',
         text: content.text.slice(0, 16_384),
       });
       const normalizePath = (text: string) =>
@@ -139,7 +139,7 @@ it('记录计划模式发给模型的提示词、工具定义和命令帮助', a
       );
       await expect(await json(tools)).toMatchFileSnapshot('./fixtures/tool-schemas.expected.json');
       await expect(await json(JSON.parse(content.text))).toMatchFileSnapshot(
-        './fixtures/delion-help.expected.json',
+        './fixtures/nisyro-help.expected.json',
       );
     } finally {
       session.dispose();

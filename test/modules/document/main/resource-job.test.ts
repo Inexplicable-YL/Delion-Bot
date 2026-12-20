@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 
 const profile = vi.hoisted(() => ({ root: '' }));
-profile.root = mkdtempSync(join(tmpdir(), 'delion-document-resource-'));
+profile.root = mkdtempSync(join(tmpdir(), 'nisyro-document-resource-'));
 vi.mock('electron', () => ({ app: { getPath: () => profile.root } }));
 vi.mock('../../../../src/modules/document/main/mineru', async () => {
   const { copyFile, mkdir } = await import('node:fs/promises');

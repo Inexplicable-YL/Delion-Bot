@@ -58,7 +58,7 @@ import {
   workspaceResourceResolver,
 } from '../../../../src/modules/workspace/main/read-resource';
 
-const root = tempRoot('delion-domain-permissions-');
+const root = tempRoot('nisyro-domain-permissions-');
 const helper = resolve(
   '.build',
   'scopedfs',
@@ -92,7 +92,7 @@ const session = async (mode: 'plan' | 'approval' | 'auto-approval' | 'full') => 
     customTools
       .find((tool) => tool.name === name)!
       .execute('call', input, undefined, undefined, { cwd } as never);
-  const command = (name: string, input: object = {}) => call('delion', { command: name, input });
+  const command = (name: string, input: object = {}) => call('nisyro', { command: name, input });
   return { id, cwd, call, command };
 };
 const json = (result: { content: { type: string; text?: string }[] }) =>
@@ -254,7 +254,7 @@ it('新注册的命令按作用决定 help 可见性和执行审批', async () =
   expect(execute).toHaveBeenCalledTimes(2);
 });
 
-it('preserves the typed error code thrown by a Delion command', async () => {
+it('preserves the typed error code thrown by a Nisyro command', async () => {
   registerCommandDomain({
     name: 'test-errors',
     description: 'Command failures',

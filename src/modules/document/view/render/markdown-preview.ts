@@ -175,7 +175,7 @@ export function renderMarkdownPreview(
   const imageUrl = (src: string) => {
     if (/^https?:\/\/|^data:image\/(?:png|jpe?g|gif|webp|bmp);base64,/i.test(src)) return src;
     const resolved = options?.resolveImage?.(src);
-    return resolved?.startsWith('delion-resource://') ? resolved : null;
+    return resolved?.startsWith('nisyro-resource://') ? resolved : null;
   };
   for (const image of preview.querySelectorAll<HTMLImageElement>('img')) {
     image.loading = 'lazy';

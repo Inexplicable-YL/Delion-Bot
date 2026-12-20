@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 
 it('在各 TypeScript 项目执行完整规则，并提供快速语法检查', () => {
   const root = resolve(import.meta.dirname, '../..');
-  const fixture = mkdtempSync(join(tmpdir(), 'delion-lint-'));
+  const fixture = mkdtempSync(join(tmpdir(), 'nisyro-lint-'));
   try {
     const configs = [
       '.oxlintrc.json',

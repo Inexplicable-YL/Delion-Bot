@@ -31,7 +31,7 @@ type ChatDraft = {
 export const emptyDraft: ChatDraft = { prompt: '' };
 export const emptyAttachments: ChatMediaView[] = [];
 
-const STORAGE_KEY = 'delion.session.drafts';
+const STORAGE_KEY = 'nisyro.session.drafts';
 const MAX_SESSIONS = 30;
 
 export function registerChatAttachmentCheck(check: () => boolean): () => void {

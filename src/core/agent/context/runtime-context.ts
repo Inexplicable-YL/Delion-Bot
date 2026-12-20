@@ -2,7 +2,7 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { textTokens } from './text-cost';
 import { segmentStart } from './request-prefix';
 
-const RUNTIME_CONTEXT = 'delion-context';
+const RUNTIME_CONTEXT = 'nisyro-context';
 
 export type RuntimeContextSections = Record<string, string | null>;
 
@@ -47,7 +47,7 @@ function renderContextSections(sections: Record<string, string | null>) {
         ? [`Updated system prompt section "${name}":\n\n${value}`]
         : [],
   );
-  return `<delion-context>\n${text.join('\n\n')}\n</delion-context>`;
+  return `<nisyro-context>\n${text.join('\n\n')}\n</nisyro-context>`;
 }
 
 type Pressure = 'normal' | 'watch' | 'tight' | 'critical';

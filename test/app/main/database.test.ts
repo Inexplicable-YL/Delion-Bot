@@ -29,7 +29,7 @@ const upgradedProbe: Schema = {
 };
 
 function freshRoot(): string {
-  state.root = mkdtempSync(join(tmpdir(), 'delion-db-'));
+  state.root = mkdtempSync(join(tmpdir(), 'nisyro-db-'));
   provideTestHostPorts({ paths: { userData: () => state.root } });
   return state.root;
 }
@@ -213,7 +213,7 @@ describe('current database format', () => {
       .run();
     closeDatabase();
     expect(() => openDatabase([{ id: 'probe', schema: probe }])).toThrow(
-      '数据库由更新版本的 Delion Bot 创建',
+      '数据库由更新版本的 Nisyro 创建',
     );
   });
 
@@ -222,7 +222,7 @@ describe('current database format', () => {
     openDatabase([{ id: 'probe', schema: upgradedProbe }]);
     closeDatabase();
 
-    expect(() => openDatabase([])).toThrow('数据库由更新版本的 Delion Bot 创建');
+    expect(() => openDatabase([])).toThrow('数据库由更新版本的 Nisyro 创建');
   });
 
   it('keeps at most 10,000 approval decisions and purges expired rows on write and reopen', () => {
@@ -263,13 +263,13 @@ describe('current database format', () => {
 
   it('rejects a database from a newer version without clearing its data', () => {
     const root = freshRoot();
-    const db = new Database(join(root, 'delion.db'));
+    const db = new Database(join(root, 'nisyro.db'));
     db.exec('CREATE TABLE sample (value TEXT)');
     db.exec("INSERT INTO sample VALUES ('keep')");
     db.pragma(`user_version = ${SCHEMA_VERSION + 1}`);
     db.close();
     expect(() => openWorkspace()).toThrow('数据库格式不受支持');
-    const stored = new Database(join(root, 'delion.db'));
+    const stored = new Database(join(root, 'nisyro.db'));
     expect(stored.prepare('SELECT value FROM sample').get()).toEqual({ value: 'keep' });
     stored.close();
   });

@@ -16,7 +16,7 @@ let installer: typeof import('../../../../src/modules/document/main/document-ski
 
 beforeEach(async () => {
   vi.resetModules();
-  root = mkdtempSync(join(tmpdir(), 'delion-document-skills-test-'));
+  root = mkdtempSync(join(tmpdir(), 'nisyro-document-skills-test-'));
   mocks.directory = join(root, 'installed');
   mocks.digest = '062674b4487dead9dd9b4a3689129bed7fe967d5e63a688672cbb34f2d8758d8';
   const prefix = 'skills-c82f95bc9d46711013adb11f692bcd915f559ce0';

@@ -47,8 +47,8 @@ const FILTER_LABELS: Record<'all' | SkillOrigin, string> = {
   ...ORIGIN_LABELS,
 };
 const ORIGIN_DESCRIPTIONS: Record<SkillOrigin, string> = {
-  builtin: 'Delion Bot 提供的 Skills，保存在 ~/.delion-bot/skills',
-  user: '~/.delion-bot/skills 与 ~/.agents/skills 里你自己放的',
+  builtin: 'Nisyro 提供的 Skills，保存在 ~/.nisyro/skills',
+  user: '~/.nisyro/skills 与 ~/.agents/skills 里你自己放的',
   project: '项目里的 .agents/skills',
 };
 
@@ -68,7 +68,7 @@ function groupSkills(skills: SkillView[]): SkillGroup[] {
       group = {
         key,
         origin: skill.origin,
-        title: skill.group?.label ?? (skill.origin === 'builtin' ? 'Delion Bot 内置' : '本机'),
+        title: skill.group?.label ?? (skill.origin === 'builtin' ? 'Nisyro 内置' : '本机'),
         items: [],
       };
       groups.push(group);
@@ -93,7 +93,7 @@ export function SkillsTab() {
   const list = useQuery({
     queryKey: ['capabilities', 'skills'],
     queryFn: () => capabilitiesClient.listSkills(),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
   });
   const skills = list.data;
   const [busy, setBusy] = useState(false);
@@ -105,7 +105,7 @@ export function SkillsTab() {
   const refresh = () => void list.refetch();
 
   const toggle = async (skill: SkillView, next: boolean) => {
-    if (!window.delionBot || busy) return;
+    if (!window.nisyro || busy) return;
     setBusy(true);
     const previous = skills;
     setSkills(
@@ -130,7 +130,7 @@ export function SkillsTab() {
     );
   };
 
-  if (!window.delionBot) {
+  if (!window.nisyro) {
     return (
       <div className="grid gap-10">
         <SectionHeader title="技能" />
@@ -171,8 +171,8 @@ export function SkillsTab() {
           <div className="grid gap-1 py-3.5">
             <span className="text-ui-headline text-ink">还没有发现 Skill</span>
             <span className="text-ui-subhead text-ink-2">
-              在用户主目录的 .delion-bot/skills 或 .agents/skills，或项目里的 .agents/skills
-              放入包含 SKILL.md 的子文件夹（frontmatter 带 name 与 description），回到此页刷新。
+              在用户主目录的 .nisyro/skills 或 .agents/skills，或项目里的 .agents/skills 放入包含
+              SKILL.md 的子文件夹（frontmatter 带 name 与 description），回到此页刷新。
             </span>
           </div>
         </SettingsGroup>
@@ -362,7 +362,7 @@ function SkillUploadDialog({ onClose, skill }: { onClose: () => void; skill: Ski
   const project = projects.find((entry) => entry.id === projectId);
 
   const upload = async (overwrite: boolean) => {
-    if (!window.delionBot || busy || !project) return;
+    if (!window.nisyro || busy || !project) return;
     setBusy(true);
     try {
       setUploaded(

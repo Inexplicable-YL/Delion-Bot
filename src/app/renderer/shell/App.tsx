@@ -75,7 +75,7 @@ function ModulePage({ target, drawer }: { target: NavTarget; drawer: PageDrawer 
 }
 
 function prewarmAgentAfterPaint(element: HTMLDivElement | null) {
-  const desktop = window.delionBot;
+  const desktop = window.nisyro;
   if (!element || !desktop) return;
   let frame = requestAnimationFrame(() => {
     frame = requestAnimationFrame(() => {
@@ -113,7 +113,7 @@ export function connectAppEvents() {
       event.preventDefault();
   };
   window.addEventListener('beforeunload', beforeUnload);
-  window.delionBot?.window.onTrayAction((action) => {
+  window.nisyro?.window.onTrayAction((action) => {
     const navigation = useNavigationStore.getState();
     if (action === 'new-chat') void navigation.newChat(null);
     else if (action === 'new-project') navigation.newProject();

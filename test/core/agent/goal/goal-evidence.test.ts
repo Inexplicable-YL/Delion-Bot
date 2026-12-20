@@ -10,7 +10,7 @@ const goal = {
   rounds: 2,
   maxRounds: 10,
 };
-const marker = { type: 'custom', customType: 'delion-goal', data: goal };
+const marker = { type: 'custom', customType: 'nisyro-goal', data: goal };
 const result = (id: string, name: string, isError: boolean) => ({
   type: 'message',
   message: {
@@ -126,7 +126,7 @@ it('separates successful reads from the terminal status and de-duplicates task p
     { ...read, message: { ...read.message, ...page } },
     {
       type: 'custom_message',
-      customType: 'delion-task',
+      customType: 'nisyro-task',
       content: 'private output',
       details: { ...task, noticeId: 'notice', durationMs: 39, label: 'private label' },
     },
@@ -244,7 +244,7 @@ it('pages completed tasks independently of tool calls and retains only the lates
     },
     ...Array.from({ length: 27 }, (_, i) => ({
       type: 'custom_message',
-      customType: 'delion-task',
+      customType: 'nisyro-task',
       details: {
         taskId: String(i),
         kind: 'bash',
@@ -257,7 +257,7 @@ it('pages completed tasks independently of tool calls and retains only the lates
     })),
     {
       type: 'custom_message',
-      customType: 'delion-task',
+      customType: 'nisyro-task',
       details: {
         taskId: '0',
         kind: 'bash',
@@ -353,7 +353,7 @@ it('pages operation failures and task outcomes independently and invalidates cha
     ...Array.from({ length: 18 }, (_, i) => result('check-' + i, 'command', true)),
     ...Array.from({ length: 9 }, (_, i) => ({
       type: 'custom_message',
-      customType: 'delion-task',
+      customType: 'nisyro-task',
       details: {
         taskId: 'task-' + i,
         kind: 'bash',
@@ -461,7 +461,7 @@ it('keeps terminal task evidence when a stale nested lookup and a shorter notice
     ...branch,
     {
       type: 'custom_message',
-      customType: 'delion-task',
+      customType: 'nisyro-task',
       details: {
         taskId: 'build',
         kind: 'bash',
@@ -608,7 +608,7 @@ it('walks oversized mixed issue and round pages across window changes without dr
         result(id, 'edit', true),
         {
           type: 'custom_message',
-          customType: 'delion-task',
+          customType: 'nisyro-task',
           details: {
             taskId: 'task-' + i,
             kind: 'bash',

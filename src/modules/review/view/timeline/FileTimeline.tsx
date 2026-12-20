@@ -109,7 +109,7 @@ export function FileTimeline({
           <IconButton
             aria-label="刷新时间线"
             className="[&_svg]:size-3.5"
-            disabled={path === null || !window.delionBot}
+            disabled={path === null || !window.nisyro}
             onClick={() => void timeline.refetch({ cancelRefetch: false })}
             size="xs"
             title="刷新时间线"
@@ -121,7 +121,7 @@ export function FileTimeline({
               <IconButton
                 aria-label="时间线更多操作"
                 className="[&_svg]:size-3.5"
-                disabled={!window.delionBot}
+                disabled={!window.nisyro}
                 ref={moreButton}
                 size="xs"
                 title="时间线更多操作"

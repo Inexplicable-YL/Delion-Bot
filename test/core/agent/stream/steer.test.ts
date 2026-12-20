@@ -7,7 +7,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { StoredLlmProvider } from '../../../../src/core/agent/model/llm-config';
 import { mockFrames, type MockOpenAiServer, type RecordedRequest } from '../mock-openai-server';
 
-const root = mkdtempSync(join(tmpdir(), 'delion-steer-'));
+const root = mkdtempSync(join(tmpdir(), 'nisyro-steer-'));
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   provider: null as StoredLlmProvider | null,

@@ -1,7 +1,7 @@
-appId: io.delionbot.desktop
-productName: Delion Bot
-artifactName: 'Delion-Bot-${version}-${os}-${arch}.${ext}'
-icon: assets/DelionBot_white_bg.png
+appId: io.nisyro.desktop
+productName: Nisyro
+artifactName: 'Nisyro-${version}-${os}-${arch}.${ext}'
+icon: assets/Nisyro_white_bg.png
 asar: true
 publish: null
 directories:
@@ -11,8 +11,8 @@ files:
   - out/preload/**/*
   - out/renderer/**/*
   - package.json
-  - assets/DelionBot_white_bg.png
-  - assets/DelionBot_black_bg.png
+  - assets/Nisyro_white_bg.png
+  - assets/Nisyro_black_bg.png
   # 渲染层依赖已移入 devDependencies，由 Vite 打进 out/；
   # 下面只兜底排除依赖收集中漏进产物或带全平台 prebuild 的部分。
   # esbuild 是 Vite 的构建期工具，electron-builder 的 pnpm 依赖收集会漏收它。
@@ -41,11 +41,11 @@ extraResources:
       - LICENSES/*.txt
   - from: .build/scopedfs
     to: scopedfs
-  # 远端 helper 的静态二进制：Delion Bot 上传到远端后经 ssh -L 隧道访问（主进程按 resources/delion-helper 探测）
-  - from: vendor/delion-helper
-    to: delion-helper
+  # 远端 helper 的静态二进制：Nisyro 上传到远端后经 ssh -L 隧道访问（主进程按 resources/nisyro-helper 探测）
+  - from: vendor/nisyro-helper
+    to: nisyro-helper
     filter:
-      - 'delion-helper-*'
+      - 'nisyro-helper-*'
   # helper 优先使用的 Linux rg：打包前由 pnpm fetch:remote-rg 下载到 .build，仓库不提交
   - from: .build/remote-rg
     to: remote-rg
@@ -80,7 +80,7 @@ win:
       arch:
         - x64
 mac:
-  icon: out/main/icons/DelionBot_white_bg.png
+  icon: out/main/icons/Nisyro_white_bg.png
   category: public.app-category.productivity
   target:
     - target: dmg

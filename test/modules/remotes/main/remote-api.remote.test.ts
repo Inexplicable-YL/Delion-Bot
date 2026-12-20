@@ -27,9 +27,9 @@ import { projectLocation } from '../../../../src/modules/workspace';
 import { importRemoteProject } from '../../../../src/modules/remotes/main/projects';
 import { parentOf, targetOf } from '../../../../src/modules/remotes/main/api';
 
-const host = process.env.DELION_REMOTE_HOST!;
-const keyPath = process.env.DELION_REMOTE_KEY ?? null;
-const testRoot = '/tmp/delion-api-test';
+const host = process.env.NISYRO_REMOTE_HOST!;
+const keyPath = process.env.NISYRO_REMOTE_KEY ?? null;
+const testRoot = '/tmp/nisyro-api-test';
 
 function createDb(): Database.Database {
   const db = new Database(':memory:');
@@ -54,7 +54,7 @@ function createDb(): Database.Database {
 }
 
 beforeAll(async () => {
-  state.root = mkdtempSync(join(tmpdir(), 'delion-remote-api-'));
+  state.root = mkdtempSync(join(tmpdir(), 'nisyro-remote-api-'));
   state.db = createDb();
   const target = targetOf({ host, keyPath });
   await writeRemoteFile(target, `${testRoot}/a b.txt`, Buffer.from('hello\n'));

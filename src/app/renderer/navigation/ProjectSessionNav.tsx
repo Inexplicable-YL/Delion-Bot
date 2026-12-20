@@ -64,7 +64,7 @@ import {
 } from '../../../ui/Dialog';
 import { errorMessage } from '../../../core/protocol/contract';
 
-const fileManagerName = window.delionBot?.platform === 'darwin' ? 'Finder' : '资源管理器';
+const fileManagerName = window.nisyro?.platform === 'darwin' ? 'Finder' : '资源管理器';
 
 export type { NavSessionSummary };
 
@@ -127,8 +127,7 @@ export function ProjectSessionNav({
     queryKey: ['chat', 'archived'],
     queryFn: () => chatClient.archived(),
     enabled:
-      Boolean(window.delionBot) &&
-      (chatList.status !== 'active' || projectList.status !== 'active'),
+      Boolean(window.nisyro) && (chatList.status !== 'active' || projectList.status !== 'active'),
   });
   const archivedIn = (projectId: string | null): NavSessionSummary[] =>
     (archived.data ?? [])
@@ -399,7 +398,7 @@ export function ProjectSessionNav({
               disabled={archiving}
               onClick={() =>
                 void runAction('归档失败', async () => {
-                  if (!window.delionBot) throw new Error('会话管理仅在桌面端可用');
+                  if (!window.nisyro) throw new Error('会话管理仅在桌面端可用');
                   setArchiving(true);
                   try {
                     const ids = await chatClient.archiveProject(key);

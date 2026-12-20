@@ -13,7 +13,7 @@ import { provideTestHostPorts } from '../../../core/host-mock';
 import { hostPorts } from '../../../../src/core/ports';
 import { removeUpload } from '../../../../src/modules/chat/main/attachments';
 
-state.root = mkdtempSync(join(tmpdir(), 'delion-attachments-'));
+state.root = mkdtempSync(join(tmpdir(), 'nisyro-attachments-'));
 const trash = vi.fn(async (path: string) => rmSync(path));
 beforeEach(() => {
   trash.mockClear();

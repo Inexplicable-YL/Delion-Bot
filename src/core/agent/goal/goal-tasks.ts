@@ -4,9 +4,9 @@ import type { Live } from '../session/live';
 import type { FinishedTask, StoredTask } from '../tasks/tasks';
 import { taskResultFacts, taskFacts } from '../tools/execution-facts';
 
-export const GOAL_TASKS = 'delion-goal-tasks';
-export const GOAL_TASK_OUTCOME = 'delion-goal-task-outcome';
-export const GOAL_RESUMED_TASKS = 'delion-goal-resumed-tasks';
+export const GOAL_TASKS = 'nisyro-goal-tasks';
+export const GOAL_TASK_OUTCOME = 'nisyro-goal-task-outcome';
+export const GOAL_RESUMED_TASKS = 'nisyro-goal-resumed-tasks';
 const pendingTasks = z.array(z.tuple([z.string(), z.number()]));
 export const resumedTaskFacts = z.array(taskFacts);
 

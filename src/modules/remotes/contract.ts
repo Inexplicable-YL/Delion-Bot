@@ -76,7 +76,7 @@ export function remoteAssetUrl(
   }
   const target = segments.join('/') || '/';
   if (!withinRemotePath(root, target)) return src;
-  return `delion-resource://remote-raw/${encodeURIComponent(projectId)}?path=${encodeURIComponent(target)}`;
+  return `nisyro-resource://remote-raw/${encodeURIComponent(projectId)}?path=${encodeURIComponent(target)}`;
 }
 
 export interface RemoteBrowseResult {

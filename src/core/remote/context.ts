@@ -6,7 +6,7 @@ import { remoteBackend, setContextMirrors, writeRemoteFile } from './operations'
 import { shellQuote, type RemoteTarget } from './transport';
 
 const REPO_SKILL_DIR = '.agents/skills';
-const HOME_SKILL_DIR = '.delion-bot/skills';
+const HOME_SKILL_DIR = '.nisyro/skills';
 
 const MIRROR_FILE_LIMIT = '1048576c';
 const SYNC_TIMEOUT_SECONDS = 30;

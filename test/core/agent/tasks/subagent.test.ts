@@ -9,7 +9,7 @@ import type { SubagentDetails } from '../../../../src/core/protocol/agent';
 import type { StoredLlmProvider } from '../../../../src/core/agent/model/llm-config';
 import { mockFrames, type MockOpenAiServer, type RecordedRequest } from '../mock-openai-server';
 
-const root = mkdtempSync(join(tmpdir(), 'delion-subagent-'));
+const root = mkdtempSync(join(tmpdir(), 'nisyro-subagent-'));
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   provider: null as StoredLlmProvider | null,

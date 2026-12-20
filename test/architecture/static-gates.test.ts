@@ -7,7 +7,7 @@ import { brokenMarkdownLinks } from '../../scripts/check-docs';
 import { sourceFindings } from '../../scripts/verify-source-baseline';
 
 it('源码基线识别语法变动，允许格式编辑，并要求删除失效条目', () => {
-  const root = mkdtempSync(join(tmpdir(), 'delion-inventory-'));
+  const root = mkdtempSync(join(tmpdir(), 'nisyro-inventory-'));
   const baseline = 'source.json';
   const file = 'src/example.ts';
   try {

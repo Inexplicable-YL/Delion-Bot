@@ -47,7 +47,7 @@ type PreferencesStore = PreferenceValues & {
   ) => void;
 };
 
-const storageKey = 'delion.preferences';
+const storageKey = 'nisyro.preferences';
 
 export const usePreferences = create<PreferencesStore>()(
   persist(

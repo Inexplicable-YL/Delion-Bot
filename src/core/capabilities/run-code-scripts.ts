@@ -25,7 +25,7 @@ export function runCodeScripts(
     root: { host: hostPorts().paths.storage() },
     directory: 'ptc',
   };
-  const local = project && { root: project, directory: '.delion/ptc' };
+  const local = project && { root: project, directory: '.nisyro/ptc' };
   const roots = local ? [local, user] : [user];
   const prefix = ({ root, directory }: typeof user) =>
     root.host.replaceAll('\\', '/').replace(/\/$/, '') + '/' + directory + '/';
@@ -105,7 +105,7 @@ export function runCodeScripts(
         description:
           'Save a tested reusable QuickJS program as an ES module. Export default async function(args) { ... } using the current tools. Use static imports from sibling files only, e.g. import {format} from "./format.js". ' +
           (project
-            ? 'Prefer project scope in .delion/ptc. '
+            ? 'Prefer project scope in .nisyro/ptc. '
             : 'Only user scope is available here. ') +
           'Get user agreement before sharing across projects with user scope or replacing an existing script. Return the saved path to the user. Run later with run_code({path, args}).',
         executionMode: 'sequential',

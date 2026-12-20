@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const STORAGE_KEY = 'delion.session.drafts';
+const STORAGE_KEY = 'nisyro.session.drafts';
 
 it('adds a captured region as a model-readable image while preserving the user draft', async () => {
   const { appendChatImage, useChatDrafts } = await loadFresh();

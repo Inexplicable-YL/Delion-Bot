@@ -132,7 +132,7 @@ it('keeps the objective active until a failed check is accounted for', async ({
   const run: Pick<Run, 'notices' | 'goalAtRequest'> = { notices: [], goalAtRequest: goal };
   entry.run = run as Run;
   vi.spyOn(entry.session.sessionManager, 'getBranch').mockReturnValue([
-    { type: 'custom', customType: 'delion-goal', data: goal },
+    { type: 'custom', customType: 'nisyro-goal', data: goal },
     {
       type: 'message',
       message: {
@@ -194,7 +194,7 @@ it('keeps the objective active until a failed check is accounted for', async ({
     reviewRef: expect.any(String),
   });
   vi.mocked(entry.session.sessionManager.getBranch).mockReturnValue([
-    { type: 'custom', customType: 'delion-goal', data: goal },
+    { type: 'custom', customType: 'nisyro-goal', data: goal },
     {
       type: 'message',
       message: {
@@ -210,10 +210,10 @@ it('keeps the objective active until a failed check is accounted for', async ({
   ] as ReturnType<Live['session']['sessionManager']['getBranch']>);
   await expect(finish()).rejects.toThrow(/command/);
   vi.mocked(entry.session.sessionManager.getBranch).mockReturnValue([
-    { type: 'custom', customType: 'delion-goal', data: entry.goal },
+    { type: 'custom', customType: 'nisyro-goal', data: entry.goal },
     {
       type: 'custom_message',
-      customType: 'delion-task',
+      customType: 'nisyro-task',
       details: {
         taskId: 'build',
         kind: 'bash',

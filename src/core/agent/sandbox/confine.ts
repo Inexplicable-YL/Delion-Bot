@@ -158,7 +158,7 @@ function confineMacos(argv: readonly string[], policy: SandboxPolicy): ConfinedC
       denialSignatures: macDenials,
     };
   }
-  const temporary = mkdtempSync(join(tmpdir(), 'delion-command-'));
+  const temporary = mkdtempSync(join(tmpdir(), 'nisyro-command-'));
   const writable = [...policy.writableRoots, temporary]
     .map((root) => `(subpath ${mbplString(root)})`)
     .join(' ');

@@ -5,7 +5,7 @@ import { llmContract } from '../../../core/protocol/llm';
 import { chatContract } from '../../chat/contract';
 import { settingsContract } from '../contract';
 
-const bridge = typeof window === 'undefined' ? undefined : window.delionBot?.bridge;
+const bridge = typeof window === 'undefined' ? undefined : window.nisyro?.bridge;
 
 export const settingsClient = createClient(settingsContract, bridge);
 export const agentClient = createClient(agentContract, bridge);

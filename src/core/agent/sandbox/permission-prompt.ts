@@ -21,11 +21,11 @@ const modeInstructions = {
   ],
   'auto-approval': [
     'Mode: automatic approval.',
-    'File reads, web access, connector calls, and Delion app commands run directly. Deleting files, writing outside the session roots, and changes on an SSH project still require approval. Shell commands run in the workspace-write sandbox.',
+    'File reads, web access, connector calls, and Nisyro app commands run directly. Deleting files, writing outside the session roots, and changes on an SSH project still require approval. Shell commands run in the workspace-write sandbox.',
   ],
   full: [
     'Mode: full access.',
-    'Delion runs commands under the current OS or SSH account without a file sandbox or per-command approval. The file tools still protect credential paths such as .env and Git internals. Keep reads, writes, and network actions within the user’s request.',
+    'Nisyro runs commands under the current OS or SSH account without a file sandbox or per-command approval. The file tools still protect credential paths such as .env and Git internals. Keep reads, writes, and network actions within the user’s request.',
   ],
 } satisfies Record<ExecutionMode, string[]>;
 
@@ -84,7 +84,7 @@ export function permissionPrompt(
       root && !chat && tools.has('read')
         ? '- Project tools load directory instructions as needed. If a tool reports that instructions were loaded, apply them to that directory and retry the operation.'
         : '',
-      tools.has('read') && (hasCommand || tools.has('delion'))
+      tools.has('read') && (hasCommand || tools.has('nisyro'))
         ? '- Use read or grep with full_output_path for a saved tool result. Use ls or find on its parent directory. Saved output is read-only and limited to this session and its subagents. These files remain on this application host even in an SSH session. If output_truncated is true, the stored output is incomplete.'
         : '',
       root && full
@@ -183,7 +183,7 @@ export function permissionPrompt(
           .filter(Boolean)
           .join('\n')
       : '',
-    web.length || tools.has('read_skill') || tools.has('session_read') || tools.has('delion')
+    web.length || tools.has('read_skill') || tools.has('session_read') || tools.has('nisyro')
       ? [
           '## Web, connectors, skills, and sessions',
           web.length
@@ -202,10 +202,10 @@ export function permissionPrompt(
               ? '- Use session_search and session_read for other ordinary chats when available. Their approval applies only to that session operation.'
               : '- Use session_search and session_read for eligible sessions in this project when available.'
             : '',
-          tools.has('delion')
+          tools.has('nisyro')
             ? mode === 'plan'
-              ? '- Call delion help for read-only app commands, workspace resource reads, and release_document cleanup. Planning does not allow workspace changes or preparing a local document job.'
-              : '- Call the delion tool with command help to inspect app command parameters. The app checks approval for each operation that needs it.'
+              ? '- Call nisyro help for read-only app commands, workspace resource reads, and release_document cleanup. Planning does not allow workspace changes or preparing a local document job.'
+              : '- Call the nisyro tool with command help to inspect app command parameters. The app checks approval for each operation that needs it.'
             : '',
         ]
           .filter(Boolean)

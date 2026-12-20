@@ -58,7 +58,7 @@ export function ConnectionForm({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!window.delionBot || busy) return;
+    if (!window.nisyro || busy) return;
     const invalid = problem();
     if (invalid) {
       setError(invalid);
@@ -84,7 +84,7 @@ export function ConnectionForm({
   };
 
   const remove = async () => {
-    if (!window.delionBot || !connection || busy) return;
+    if (!window.nisyro || !connection || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -99,7 +99,7 @@ export function ConnectionForm({
   };
 
   const pickKey = async () => {
-    if (!window.delionBot || busy) return;
+    if (!window.nisyro || busy) return;
     try {
       const picked = await remotesClient.pickKey();
       if (picked) setKeyPath(picked);

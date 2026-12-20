@@ -12,7 +12,7 @@ interface HostCertificate {
 
 const unreachable = (failure: DeployFailure) =>
   unsent(failure)
-    ? `Delion Bot 的请求没能从这台电脑发到腾讯云（${plainNetwork(failure.message)}）。这是 Delion Bot 自己的问题，跟你的密钥和网络无关，请更新 Delion Bot 后再试。`
+    ? `Nisyro 的请求没能从这台电脑发到腾讯云（${plainNetwork(failure.message)}）。这是 Nisyro 自己的问题，跟你的密钥和网络无关，请更新 Nisyro 后再试。`
     : `没能连上腾讯云 API（${plainNetwork(failure.message)}），请检查这台电脑的网络或代理后再试。`;
 
 const applied = new Map<string, number>();
@@ -77,7 +77,7 @@ export async function certify(
   const mode = current?.Mode ?? 'disable';
   const state = current?.HostCertInfo?.List?.[0]?.Status ?? '';
   if (mode === 'sslcert')
-    return `EdgeOne 上 ${domain} 用的是你自己上传的证书，Delion Bot 不会替换它。https 还打不开时，到 EdgeOne 控制台检查这张证书。`;
+    return `EdgeOne 上 ${domain} 用的是你自己上传的证书，Nisyro 不会替换它。https 还打不开时，到 EdgeOne 控制台检查这张证书。`;
   const attempt = `${provider}:${zone}:${domain}`;
   const last = applied.get(attempt);
   const failed = state === 'failed' || state === 'issued';
@@ -85,7 +85,7 @@ export async function certify(
     return `已经用你的腾讯云 API 密钥申请了 EdgeOne 免费证书。${status[state] ?? status.applying}`;
   if (last !== undefined && now() - last < RETRY_MS)
     return failed
-      ? `EdgeOne 申请免费证书没有成功。半小时后再查状态时，Delion Bot 会再申请一次。${byHand}`
+      ? `EdgeOne 申请免费证书没有成功。半小时后再查状态时，Nisyro 会再申请一次。${byHand}`
       : `已经用你的腾讯云 API 密钥申请了 EdgeOne 免费证书。${status.applying}`;
   try {
     await teoCall(

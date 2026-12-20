@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Message } from '@earendil-works/pi-ai';
 import type { SessionManager as Manager } from '@earendil-works/pi-coding-agent';
 
-const root = mkdtempSync(join(tmpdir(), 'delion-session-read-'));
+const root = mkdtempSync(join(tmpdir(), 'nisyro-session-read-'));
 const state = vi.hoisted(() => ({ db: null as Database.Database | null }));
 vi.mock('electron', () => ({ app: { getPath: () => root }, shell: {} }));
 vi.mock('../../../../src/core/agent/model/providers', () => ({
@@ -32,7 +32,7 @@ let clock = 1_000;
 
 const user = (text: string, turnId: string, meta: object = {}): Message => ({
   role: 'user',
-  content: `<delion-meta>${JSON.stringify({ turnId, body: text, ...meta })}</delion-meta>\n${text}`,
+  content: `<nisyro-meta>${JSON.stringify({ turnId, body: text, ...meta })}</nisyro-meta>\n${text}`,
   timestamp: (clock += 1000),
 });
 const assistant = (
@@ -56,7 +56,7 @@ const assistant = (
       : []),
   ],
   api: 'openai-completions',
-  provider: 'delion',
+  provider: 'nisyro',
   model: 'm',
   usage: {
     input: 0,
@@ -150,7 +150,7 @@ describe('sessionTurns', () => {
     manager.appendMessage(user('原任务', 'g1'));
     manager.appendMessage(assistant('第一轮结论'));
     manager.appendCustomMessageEntry(
-      'delion-goal-round',
+      'nisyro-goal-round',
       'Continue working toward the active goal.',
       false,
       { turnId: 'g2' },

@@ -60,14 +60,14 @@ export function updateView(state: UpdateSnapshot): UpdateView {
       };
     case 'ready':
       return {
-        status: '更新已下载，安装时将退出 Delion Bot 并打开安装向导',
+        status: '更新已下载，安装时将退出 Nisyro 并打开安装向导',
         action: 'install',
         label: '安装更新',
         progress: null,
       };
     case 'installing':
       return {
-        status: '正在打开安装向导，Delion Bot 即将退出',
+        status: '正在打开安装向导，Nisyro 即将退出',
         action: null,
         label: null,
         progress: null,
@@ -106,9 +106,9 @@ export const useUpdateState = create<UpdateState>(() => ({
 }));
 
 export function startUpdateMirror() {
-  if (!window.delionBot) return;
-  if (window.delionBot.updatedOnLaunch) {
-    showToast({ variant: 'success', title: `已更新至 Delion Bot ${window.delionBot.version}` });
+  if (!window.nisyro) return;
+  if (window.nisyro.updatedOnLaunch) {
+    showToast({ variant: 'success', title: `已更新至 Nisyro ${window.nisyro.version}` });
   }
   const receive = (snapshot: UpdateSnapshot) => {
     const previous = useUpdateState.getState().snapshot;
@@ -139,7 +139,7 @@ export function startUpdateMirror() {
 }
 
 export async function runUpdateAction(action: UpdateAction): Promise<boolean> {
-  if (!window.delionBot) return false;
+  if (!window.nisyro) return false;
   if (action === 'install') {
     if (useUpdateState.getState().preparingInstall) return false;
     useUpdateState.setState({ preparingInstall: true });
@@ -185,7 +185,7 @@ export async function runUpdateAction(action: UpdateAction): Promise<boolean> {
 
 export async function deferInstall(): Promise<boolean> {
   try {
-    if (!window.delionBot) return false;
+    if (!window.nisyro) return false;
     await updateClient.deferInstall();
     return true;
   } catch (error) {

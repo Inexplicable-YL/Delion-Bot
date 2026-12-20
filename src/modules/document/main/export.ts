@@ -20,7 +20,7 @@ async function exportedContent(request: ExportRequest) {
 }
 
 async function printPdf(html: string): Promise<Uint8Array> {
-  const directory = await mkdtemp(join(hostPorts().paths.temp(), 'delion-print-'));
+  const directory = await mkdtemp(join(hostPorts().paths.temp(), 'nisyro-print-'));
   const file = join(directory, 'document.html');
   const fileUrl = pathToFileURL(file).href;
   await writeFile(file, html);

@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Inexplicable-YL/delion-bot/helper/internal/api"
+	"github.com/Inexplicable-YL/nisyro/helper/internal/api"
 )
 
 const portsLimit = 256

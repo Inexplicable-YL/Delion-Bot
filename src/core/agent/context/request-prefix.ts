@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 
-const permissionType = 'delion-permissions';
-const projectType = 'delion-project-instructions';
-const scriptType = 'delion-ptc-scripts';
+const permissionType = 'nisyro-permissions';
+const projectType = 'nisyro-project-instructions';
+const scriptType = 'nisyro-ptc-scripts';
 
 export interface RequestView {
   canReadSession?: boolean;
@@ -108,14 +108,14 @@ export function projectToolCatalog(
   const visible: AgentMessage[] = [];
   for (const [index, message] of messages.entries()) {
     if (message.role === 'custom') {
-      if (message.customType === 'delion-ptc') continue;
+      if (message.customType === 'nisyro-ptc') continue;
       if (message.customType === scriptType && !includeScripts) continue;
     }
     visible.push(message);
     if (index === anchor)
       visible.push({
         role: 'custom',
-        customType: 'delion-ptc',
+        customType: 'nisyro-ptc',
         content: catalog,
         display: false,
         details: undefined,

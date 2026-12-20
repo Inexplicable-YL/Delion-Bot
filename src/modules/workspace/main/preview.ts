@@ -9,7 +9,7 @@ import { readRemoteRange, statRemoteFile } from '../../../core/remote/operations
 import { projectLocation } from './entries';
 import { resolveWorkspaceAsset, workspacePreviewPath } from './documents';
 
-const previewScheme = 'delion-resource';
+const previewScheme = 'nisyro-resource';
 
 type PreviewHost = (request: Request, url: URL) => Promise<Response>;
 const previewHosts = new Map<string, PreviewHost>();

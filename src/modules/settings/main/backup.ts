@@ -8,12 +8,12 @@ import { availablePath } from '../../workspace';
 import type { BackupResult } from '../contract';
 import { cacheDirectoryNames } from './cache';
 
-const databaseFiles = new Set(['delion.db', 'delion.db-wal', 'delion.db-shm', 'delion.db-journal']);
+const databaseFiles = new Set(['nisyro.db', 'nisyro.db-wal', 'nisyro.db-shm', 'nisyro.db-journal']);
 
 function backupFolderName(now: Date) {
   const pad = (value: number) => String(value).padStart(2, '0');
   const date = [now.getFullYear(), pad(now.getMonth() + 1), pad(now.getDate())].join('-');
-  return `Delion Bot 备份 ${date} ${pad(now.getHours())}-${pad(now.getMinutes())}`;
+  return `Nisyro 备份 ${date} ${pad(now.getHours())}-${pad(now.getMinutes())}`;
 }
 
 function isInside(parent: string, child: string) {
@@ -47,7 +47,7 @@ export async function exportUserData(window: BrowserWindow | null): Promise<Back
   const skills = builtinSkillsDirectory();
   for (const source of [dataDirectory, workspace, skills]) {
     if (isInside(source, parent)) {
-      return { status: 'failed', reason: '不能保存到 Delion Bot 的数据目录里，请另选一个位置' };
+      return { status: 'failed', reason: '不能保存到 Nisyro 的数据目录里，请另选一个位置' };
     }
   }
 
@@ -56,7 +56,7 @@ export async function exportUserData(window: BrowserWindow | null): Promise<Back
   await mkdir(backupData, { recursive: true });
   hostPorts()
     .database()
-    .exec(`VACUUM INTO '${join(backupData, 'delion.db').replaceAll("'", "''")}'`);
+    .exec(`VACUUM INTO '${join(backupData, 'nisyro.db').replaceAll("'", "''")}'`);
 
   const skipped: string[] = [];
   for (const entry of await readdir(dataDirectory)) {

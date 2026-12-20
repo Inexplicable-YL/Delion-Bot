@@ -51,7 +51,7 @@ export function resourceLabels(item: Operation) {
     }
     case 'read_skill':
       return skillRead(item);
-    case 'delion': {
+    case 'nisyro': {
       const command = item.args?.command;
       if (typeof command === 'string') return { command: shortLabel(command, 120) };
       return;

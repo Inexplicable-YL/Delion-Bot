@@ -75,7 +75,7 @@ function NewChatLanding({ projectId }: { projectId: string | null }) {
         .getState()
         .settleLanding(projectId)
         .then(() => null),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
     staleTime: projectId === null ? Infinity : 0,
     gcTime: 0,
     retry: false,
@@ -164,7 +164,7 @@ export const documentHost: DocumentHost = {
   loadDocument: async (tabKey: TabId): Promise<LoadedDocument> => {
     const target = parseDocumentTabId(tabKey);
     if (!target) throw new Error('无效的文档标签');
-    if (!window.delionBot) throw new Error('文件预览仅在桌面端可用');
+    if (!window.nisyro) throw new Error('文件预览仅在桌面端可用');
     const { content, entry, watchesDisk } = await readDocument(
       target,
       useWorkspaceStore.getState().workspace.entries,
@@ -239,7 +239,7 @@ export function WorkbenchShell() {
 
   const onCreated = async (entry: WorkspaceEntry) => {
     if (entry.kind === 'project') return;
-    if (window.delionBot && entry.path) {
+    if (window.nisyro && entry.path) {
       try {
         useWorkspaceStore
           .getState()
@@ -291,7 +291,7 @@ export function WorkbenchShell() {
     saveAsNewNote: (entryId, value) => openDialog('note', noteContainer(), value),
   };
 
-  if (owner && !loaded && workspaceError === null && window.delionBot)
+  if (owner && !loaded && workspaceError === null && window.nisyro)
     return <div className="min-h-0 flex-1 bg-page" />;
 
   return (

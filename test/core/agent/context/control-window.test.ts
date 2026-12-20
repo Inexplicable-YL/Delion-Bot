@@ -57,7 +57,7 @@ it('preserves unsuperseded policy, task and user data while reclaiming obsolete 
     user('project request'),
     {
       role: 'custom',
-      customType: 'delion-permissions',
+      customType: 'nisyro-permissions',
       content: 'policy'.repeat(1000),
       details: { mode: 'full' },
       display: false,

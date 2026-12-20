@@ -7,7 +7,7 @@ const { runEventListeners } = vi.hoisted(() => {
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
     value: {
-      delionBot: {
+      nisyro: {
         bridge: {
           invoke,
           subscribe: (channel: string, listener: (event: RunEvent) => void) => {

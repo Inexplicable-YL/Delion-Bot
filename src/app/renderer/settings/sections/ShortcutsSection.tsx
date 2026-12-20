@@ -26,7 +26,7 @@ import { showToast } from '../../../../ui/Toast';
 import { ErrorText } from '../../../../ui/Alert';
 import { errorMessage } from '../../../../core/protocol/contract';
 
-const platform = window.delionBot?.platform === 'darwin' ? 'mac' : 'other';
+const platform = window.nisyro?.platform === 'darwin' ? 'mac' : 'other';
 
 function acceleratorText(accelerator: string | null, family?: 'digit'): string {
   if (!accelerator) return '未绑定';

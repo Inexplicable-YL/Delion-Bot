@@ -21,7 +21,7 @@ import './styles/globals.css';
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
 });
-connectQueryEvents(queryClient, contracts, window.delionBot?.bridge);
+connectQueryEvents(queryClient, contracts, window.nisyro?.bridge);
 for (const view of views) view.start?.(useNavigationStore.getState().navigate);
 useUpdateState.setState({ beforeInstall: saveWorkspace });
 void useWorkspaceStore.getState().load();
@@ -31,7 +31,7 @@ connectAppearance(queryClient);
 connectAppEvents();
 connectLocalWorkspaceQueries(queryClient);
 connectLibraryQueries(queryClient);
-window.delionBot?.window.onStateChange((state) =>
+window.nisyro?.window.onStateChange((state) =>
   queryClient.setQueryData(['window', 'state'], state),
 );
 installTitleTooltips();

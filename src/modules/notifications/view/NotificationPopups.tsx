@@ -90,7 +90,7 @@ export function NotificationPopups({
         window.addEventListener('focus', readCurrent);
         const unsubscribe = subscribe(
           notificationsContract,
-          window.delionBot?.bridge,
+          window.nisyro?.bridge,
           'arrived',
           ({ id, source, target, muted }) => {
             if (inCenter) return;

@@ -1,7 +1,7 @@
 import { createClient, subscribe, type EventPayload } from '../../../core/protocol/contract';
 import { workspaceContract } from '../contract';
 
-const bridge = typeof window === 'undefined' ? undefined : window.delionBot?.bridge;
+const bridge = typeof window === 'undefined' ? undefined : window.nisyro?.bridge;
 
 export const workspaceClient = createClient(workspaceContract, bridge);
 

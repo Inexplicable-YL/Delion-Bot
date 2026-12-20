@@ -51,7 +51,7 @@ const access = (kind: 'preview' | 'restricted' | 'public') => ({
 });
 
 beforeEach(async () => {
-  userData = await mkdtemp(join(tmpdir(), 'delion-thumbnails-'));
+  userData = await mkdtemp(join(tmpdir(), 'nisyro-thumbnails-'));
   provideTestHostPorts({ paths: { userData: () => userData } });
 });
 

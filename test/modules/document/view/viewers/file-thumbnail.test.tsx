@@ -51,7 +51,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const open = (name: string, url = 'delion-resource://library/file') =>
+const open = (name: string, url = 'nisyro-resource://library/file') =>
   act(async () =>
     root.render(
       <QueryClientProvider client={client}>
@@ -81,7 +81,7 @@ it.each([
     });
     await open(`example.${extension}`);
     expect(render).toHaveBeenCalledOnce();
-    expect(render.mock.calls[0]![1]).toBe('delion-resource://library/file');
+    expect(render.mock.calls[0]![1]).toBe('nisyro-resource://library/file');
     expect(host.querySelector('img[alt="document artwork"]')).not.toBeNull();
     expect(host.querySelector('[role="status"]')).toBeNull();
     expect(destroy).not.toHaveBeenCalled();

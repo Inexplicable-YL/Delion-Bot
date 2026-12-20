@@ -18,12 +18,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Inexplicable-YL/delion-bot/helper/internal/api"
-	"github.com/Inexplicable-YL/delion-bot/helper/internal/files"
-	"github.com/Inexplicable-YL/delion-bot/helper/internal/ports"
-	"github.com/Inexplicable-YL/delion-bot/helper/internal/search"
-	"github.com/Inexplicable-YL/delion-bot/helper/internal/tasks"
-	"github.com/Inexplicable-YL/delion-bot/helper/internal/watch"
+	"github.com/Inexplicable-YL/nisyro/helper/internal/api"
+	"github.com/Inexplicable-YL/nisyro/helper/internal/files"
+	"github.com/Inexplicable-YL/nisyro/helper/internal/ports"
+	"github.com/Inexplicable-YL/nisyro/helper/internal/search"
+	"github.com/Inexplicable-YL/nisyro/helper/internal/tasks"
+	"github.com/Inexplicable-YL/nisyro/helper/internal/watch"
 )
 
 const (
@@ -137,14 +137,14 @@ func (s *server) idleLoop() {
 func main() {
 	port := flag.Int("port", 0, "监听端口；0 表示由系统分配")
 	tokenFile := flag.String("token-file", "", "存放访问 token 的文件（至少 16 字节）")
-	runFile := flag.String("run-file", "", "把端口、pid 与版本写到这个文件：Delion Bot 重连时据此复用这个实例")
+	runFile := flag.String("run-file", "", "把端口、pid 与版本写到这个文件：Nisyro 重连时据此复用这个实例")
 	lockFile := flag.String("lock-file", "", "启动时独占加锁的文件：同一目录只允许一个实例")
 	idle := flag.Duration("idle-timeout", time.Hour, "这么久收不到任何请求就退出，并终止在跑的任务")
 	flag.StringVar(&search.BundledRg, "rg", "", "优先使用的 rg 可执行文件；不可用时退回 PATH 里的 rg")
 	showVersion := flag.Bool("version", false, "打印版本后退出")
 	flag.Parse()
 
-	logger := log.New(os.Stderr, "delion-helper: ", log.LstdFlags)
+	logger := log.New(os.Stderr, "nisyro-helper: ", log.LstdFlags)
 	if *showVersion {
 		fmt.Println(helperVersion)
 		return
@@ -185,7 +185,7 @@ func main() {
 		defer os.Remove(*runFile)
 	}
 
-	fmt.Printf("DELION-HELPER port=%d pid=%d version=%s\n", bound, os.Getpid(), helperVersion)
+	fmt.Printf("NISYRO-HELPER port=%d pid=%d version=%s\n", bound, os.Getpid(), helperVersion)
 
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)

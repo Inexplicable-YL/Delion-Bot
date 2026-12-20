@@ -11,7 +11,7 @@ const bridge = vi.hoisted(() => {
   const bridge = { invoke: vi.fn(), subscribe: () => () => {} };
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
-    value: { delionBot: { bridge } },
+    value: { nisyro: { bridge } },
   });
   return bridge;
 });
@@ -29,7 +29,7 @@ function installLayoutApi(get: (owner: WorkbenchOwner) => WorkbenchLayout | null
   );
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
-    value: { delionBot: { bridge } },
+    value: { nisyro: { bridge } },
   });
   return { layout, save };
 }

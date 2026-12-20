@@ -30,7 +30,7 @@ export async function loadImages(
 }
 
 export function fetchImage(url: string): Promise<LoadedImage | null> {
-  if (!url.startsWith('delion-resource:')) return Promise.resolve(null);
+  if (!url.startsWith('nisyro-resource:')) return Promise.resolve(null);
   return fetch(url).then(async (response) => {
     if (!response.ok) return null;
     const blob = await response.blob();

@@ -8,7 +8,7 @@ type SitePreferences = { layout: SiteLayout };
 
 export const useSitePreferences = create<SitePreferences>()(
   persist((): SitePreferences => ({ layout: 'list' }), {
-    name: 'delion.deploy.preferences',
+    name: 'nisyro.deploy.preferences',
     version: 1,
   }),
 );

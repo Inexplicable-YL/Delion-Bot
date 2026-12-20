@@ -31,7 +31,7 @@ async function restart() {
       ['.', ...(process.argv.includes('--smoke-test') ? ['--smoke-test'] : [])],
       {
         stdio: 'inherit',
-        env: { ...process.env, DELION_DEV_URL: 'http://127.0.0.1:5173' },
+        env: { ...process.env, NISYRO_DEV_URL: 'http://127.0.0.1:5173' },
       },
     );
     child = current;

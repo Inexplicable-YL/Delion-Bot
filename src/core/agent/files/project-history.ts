@@ -595,7 +595,7 @@ async function restoreContent(
   const parent = await realpath(folder);
   const root = await realpath(directory);
   if (parent !== root && !inside(root, parent)) throw new Error('文件目录已被替换，无法恢复');
-  const temporary = join(parent, `.delion-restore-${randomBytes(16).toString('hex')}`);
+  const temporary = join(parent, `.nisyro-restore-${randomBytes(16).toString('hex')}`);
   try {
     await writeFile(temporary, content, { flag: 'wx', flush: true });
     await chmod(temporary, mode);

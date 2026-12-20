@@ -90,7 +90,7 @@ const priorities = [
   'ls',
   'recall_output',
   'task_output',
-  'delion',
+  'nisyro',
 ];
 
 export function boundedProgramCatalog(

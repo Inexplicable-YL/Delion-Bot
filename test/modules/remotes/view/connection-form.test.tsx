@@ -6,14 +6,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const bridge = vi.hoisted(() => {
   const procedures = new Map<string, (input: unknown) => Promise<unknown>>();
-  window.delionBot = {
+  window.nisyro = {
     platform: 'win32',
     bridge: {
       invoke: async (channel: string, input: unknown) =>
         procedures.get(channel)?.(input) ?? Promise.resolve(undefined),
       subscribe: () => () => {},
     },
-  } as unknown as NonNullable<typeof window.delionBot>;
+  } as unknown as NonNullable<typeof window.nisyro>;
   return { procedures };
 });
 

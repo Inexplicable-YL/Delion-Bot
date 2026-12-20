@@ -100,7 +100,7 @@ it('时间选择器用键盘调整时分，并支持秒', async () => {
 });
 
 it('时区选择器可搜索时区并记住最近使用', async () => {
-  localStorage.removeItem('delion.schedule.time-zones');
+  localStorage.removeItem('nisyro.schedule.time-zones');
   const onChange = vi.fn();
   const view = await render(<ScheduleZonePicker onChange={onChange} value="UTC" />);
   try {
@@ -112,7 +112,7 @@ it('时区选择器可搜索时区并记住最近使用', async () => {
     )!;
     await act(async () => tokyo.click());
     expect(onChange).toHaveBeenCalledWith('Asia/Tokyo');
-    expect(localStorage.getItem('delion.schedule.time-zones')).toContain('Asia/Tokyo');
+    expect(localStorage.getItem('nisyro.schedule.time-zones')).toContain('Asia/Tokyo');
     await act(async () => button('时区，UTC').click());
     const reopened = document.querySelector<HTMLInputElement>('[aria-label="搜索时区"]')!;
     await act(async () => setInput(reopened, 'zzzz'));

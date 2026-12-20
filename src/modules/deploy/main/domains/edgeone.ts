@@ -17,10 +17,10 @@ interface PagesDomain {
 }
 
 const manualCertificate =
-  'EdgeOne 不会自动给自定义域名配 HTTPS 证书：解析生效后，到控制台这个 Pages 项目的「域名管理」里给它申请免费证书，不然 https 打不开。也可以在 设置 › 网站发布 › EdgeOne 填腾讯云 API 密钥，让 Delion Bot 自动申请。';
+  'EdgeOne 不会自动给自定义域名配 HTTPS 证书：解析生效后，到控制台这个 Pages 项目的「域名管理」里给它申请免费证书，不然 https 打不开。也可以在 设置 › 网站发布 › EdgeOne 填腾讯云 API 密钥，让 Nisyro 自动申请。';
 
 const keyedCertificate =
-  '你在设置里填了腾讯云 API 密钥：解析生效后，Delion Bot 会自动给它申请 EdgeOne 免费证书。';
+  '你在设置里填了腾讯云 API 密钥：解析生效后，Nisyro 会自动给它申请 EdgeOne 免费证书。';
 
 const certificateText = (credential: EdgeOne) =>
   credential.certificateKey ? keyedCertificate : manualCertificate;

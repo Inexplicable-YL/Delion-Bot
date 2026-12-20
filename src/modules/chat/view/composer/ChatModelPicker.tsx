@@ -54,7 +54,7 @@ export function ChatModelPicker({
   const providerQuery = useQuery({
     queryKey: ['llm', 'providers'],
     queryFn: () => llmClient.list(),
-    enabled: Boolean(window.delionBot) && page === 'models',
+    enabled: Boolean(window.nisyro) && page === 'models',
   });
   const providers = providerQuery.data?.filter((provider) => provider.enabled);
   const expandedProviderId =

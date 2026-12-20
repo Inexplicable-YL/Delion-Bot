@@ -78,11 +78,7 @@ export function SidechatPanel({
   const send = async () => {
     const currentDraft = useChatDrafts.getState().drafts[key] ?? emptyDraft;
     const { prompt, tokens, comments = [] } = currentDraft;
-    if (
-      !window.delionBot ||
-      busy ||
-      !canSendInput(prompt, false, attachments.length, comments.length)
-    )
+    if (!window.nisyro || busy || !canSendInput(prompt, false, attachments.length, comments.length))
       return;
     const references = referenceContext(prompt, referenceOptions);
     const files = references.filter((ref) => !ref.session);

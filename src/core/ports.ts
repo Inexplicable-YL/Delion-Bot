@@ -43,7 +43,7 @@ export interface Paths {
   bash(): string;
 }
 
-export type BundledResource = 'delion-helper' | 'remote-rg' | 'openssh' | 'scopedfs';
+export type BundledResource = 'nisyro-helper' | 'remote-rg' | 'openssh' | 'scopedfs';
 
 export interface SqlStatement {
   run(...params: unknown[]): unknown;

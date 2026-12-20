@@ -7,7 +7,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        感谢你帮助改进 Delion Bot 的文档。提交前请先搜索现有 Issue，避免重复反馈。
+        感谢你帮助改进 Nisyro 的文档。提交前请先搜索现有 Issue，避免重复反馈。
   - type: textarea
     id: location
     attributes:

@@ -28,7 +28,7 @@ const builtin = new Set([
   'get_goal',
   'update_goal',
   'exit_plan_mode',
-  'delion',
+  'nisyro',
 ]);
 
 interface AuditRow {

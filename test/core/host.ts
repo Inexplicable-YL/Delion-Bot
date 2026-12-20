@@ -9,7 +9,7 @@ export function tempRoot(prefix: string): string {
 
 export function canCreateRestrictedProcess(helper: string): boolean {
   if (process.platform !== 'win32') return false;
-  const workspace = mkdtempSync(join(tmpdir(), 'delion-sandbox-probe-'));
+  const workspace = mkdtempSync(join(tmpdir(), 'nisyro-sandbox-probe-'));
   try {
     return (
       spawnSync(

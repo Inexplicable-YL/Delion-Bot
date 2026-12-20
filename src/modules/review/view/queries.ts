@@ -5,7 +5,7 @@ export function projectChangesQuery(projectId: string) {
   return queryOptions({
     queryKey: ['review', 'uncommitted', projectId],
     queryFn: () => reviewClient.readUncommittedChanges(projectId),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
     staleTime: 10_000,
     refetchInterval: 10_000,
   });
@@ -15,7 +15,7 @@ export function fileTimelineQuery(path: string | null, enabled = true) {
   return queryOptions({
     queryKey: ['review', 'fileTimeline', path],
     queryFn: path === null ? skipToken : () => reviewClient.fileTimeline({ path }),
-    enabled: enabled && path !== null && Boolean(window.delionBot),
+    enabled: enabled && path !== null && Boolean(window.nisyro),
     refetchInterval: 10_000,
   });
 }
@@ -24,7 +24,7 @@ export function fileTimelineFilesQuery() {
   return queryOptions({
     queryKey: ['review', 'fileTimeline', 'files'],
     queryFn: () => reviewClient.fileTimelineFiles(),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
   });
 }
 
@@ -39,7 +39,7 @@ export function projectGraphQuery(
   return queryOptions({
     queryKey: ['review', 'projectGraph', projectId, allBranches, limit],
     queryFn: () => reviewClient.projectGraph({ projectId, allBranches, limit }),
-    enabled: open && Boolean(window.delionBot),
+    enabled: open && Boolean(window.nisyro),
     refetchInterval: 10_000,
     placeholderData: (previous, query) =>
       query?.queryKey[2] === projectId && query.queryKey[3] === allBranches ? previous : undefined,
@@ -55,7 +55,7 @@ export function projectTimelineQuery(
   return queryOptions({
     queryKey: ['review', 'projectTimeline', projectId, path, limit],
     queryFn: () => reviewClient.projectTimeline({ projectId, path, limit }),
-    enabled: enabled && Boolean(window.delionBot),
+    enabled: enabled && Boolean(window.nisyro),
     refetchInterval: 10_000,
     placeholderData: (previous, query) =>
       query?.queryKey[2] === projectId && query.queryKey[3] === path ? previous : undefined,
@@ -66,7 +66,7 @@ export function projectCommitQuery(projectId: string, hash: string, enabled = tr
   return queryOptions({
     queryKey: ['review', 'project-review', { kind: 'commit', projectId, hash, base }],
     queryFn: () => reviewClient.readProjectCommit({ projectId, hash, base }),
-    enabled: enabled && Boolean(window.delionBot),
+    enabled: enabled && Boolean(window.nisyro),
     staleTime: Infinity,
   });
 }
@@ -75,7 +75,7 @@ export function projectCommitUrlQuery(projectId: string, hash: string, enabled: 
   return queryOptions({
     queryKey: ['review', 'projectCommitUrl', projectId, hash],
     queryFn: () => reviewClient.projectCommitUrl({ projectId, hash }),
-    enabled: enabled && Boolean(window.delionBot),
+    enabled: enabled && Boolean(window.nisyro),
     staleTime: Infinity,
   });
 }

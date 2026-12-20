@@ -17,7 +17,7 @@ export const notifyRunFinished: Notifier['notifyRunFinished'] = (
       .prepare('SELECT title FROM sessions WHERE id=?')
       .get(sessionId) as { title: string } | undefined;
     const title = status === 'completed' ? '任务完成' : '任务失败';
-    const body = detail ?? row?.title ?? 'Delion Bot 会话';
+    const body = detail ?? row?.title ?? 'Nisyro 会话';
     if (!source) return void notifySession(sessionId, title, body, 'run');
     const titles = { schedule: `自动化${title}`, goal: '目标达成', background: '后台任务全部结束' };
     notifySession(sessionId, titles[source], body, source);

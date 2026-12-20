@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const outDir = join(root, 'vendor', 'delion-helper');
+const outDir = join(root, 'vendor', 'nisyro-helper');
 const archFlag = process.argv.indexOf('--arch') + 1;
 const arch = archFlag > 0 ? process.argv[archFlag] : null;
 if (arch && arch !== 'amd64' && arch !== 'arm64') {
@@ -30,7 +30,7 @@ console.log(probe.stdout.trim());
 
 mkdirSync(outDir, { recursive: true });
 for (const [goos, goarch] of targets) {
-  const name = `delion-helper-${goos}-${goarch}`;
+  const name = `nisyro-helper-${goos}-${goarch}`;
   const out = join(outDir, name);
   const build = spawnSync('go', ['build', '-trimpath', '-ldflags', '-s -w', '-o', out, './'], {
     cwd: join(root, 'helper'),

@@ -80,7 +80,7 @@ function record(round: Round): AgentMessage {
     lines.push('Path: ' + JSON.stringify(shortLabel(single.arguments.path, 128)));
   return {
     role: 'custom',
-    customType: 'delion-history',
+    customType: 'nisyro-history',
     display: false,
     details: undefined,
     timestamp: round.assistant.timestamp,

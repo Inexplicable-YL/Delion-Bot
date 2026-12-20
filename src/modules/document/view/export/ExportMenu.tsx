@@ -18,7 +18,7 @@ import { showToast } from '../../../../ui/Toast';
 import { createClient, errorMessage } from '../../../../core/protocol/contract';
 import { documentContract } from '../../contract';
 
-const documentClient = createClient(documentContract, window.delionBot?.bridge);
+const documentClient = createClient(documentContract, window.nisyro?.bridge);
 
 type ExportFormat = 'pdf' | 'docx' | 'md';
 
@@ -64,7 +64,7 @@ export function ExportMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <DocumentToolbarButton label="下载" disabled={busy || !window.delionBot}>
+        <DocumentToolbarButton label="下载" disabled={busy || !window.nisyro}>
           {busy ? <Spinner size="xs" /> : <Download />}
         </DocumentToolbarButton>
       </DropdownMenuTrigger>

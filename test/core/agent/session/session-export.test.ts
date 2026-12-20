@@ -21,7 +21,7 @@ import { provideTestHostPorts } from '../../host-mock';
 import { exportSession } from '../../../../src/core/agent/session/session-export';
 
 beforeEach(async () => {
-  boundary.root = await mkdtemp(join(tmpdir(), 'delion-session-export-'));
+  boundary.root = await mkdtemp(join(tmpdir(), 'nisyro-session-export-'));
   boundary.file = join(boundary.root, 'pi.jsonl');
   boundary.save.mockReset();
   provideTestHostPorts({
@@ -132,9 +132,9 @@ it.each(promptFormats)('exports $language messages and attachments', async (head
         {
           type: 'text',
           text:
-            '<delion-meta>' +
+            '<nisyro-meta>' +
             JSON.stringify(meta) +
-            '</delion-meta>\n' +
+            '</nisyro-meta>\n' +
             headers.sources +
             '\n- src/example.m\n' +
             '<attachment name="说明.txt">\n' +
@@ -219,9 +219,9 @@ it.each(promptFormats)('exports $language messages and attachments', async (head
   });
   expect(lines[5]).toMatchObject({ callId: lines[3].id, images: [] });
   expect(log).not.toMatch(/-secret|\u6267\u884c\u7ed3\u679c/);
-  expect(log).not.toMatch(/已放弃|内部|delion-meta|已删除路径/);
+  expect(log).not.toMatch(/已放弃|内部|nisyro-meta|已删除路径/);
   expect(await readFile(boundary.file, 'utf8')).toBe(session);
-  expect((await readdir(boundary.root)).some((name) => name.startsWith('.delion-export-'))).toBe(
+  expect((await readdir(boundary.root)).some((name) => name.startsWith('.nisyro-export-'))).toBe(
     false,
   );
 });

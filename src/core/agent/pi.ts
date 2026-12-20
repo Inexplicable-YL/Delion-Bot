@@ -180,7 +180,7 @@ function projectInstructionText(
     .join('\n\n');
 }
 
-const COLLABORATION_STATE = 'delion-collaboration-state';
+const COLLABORATION_STATE = 'nisyro-collaboration-state';
 
 export async function openPiSession(input: OpenSessionInput): Promise<AgentSession> {
   const pi = await loadPi();
@@ -349,7 +349,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         let pendingCheckpoint = '';
         api.on('session_compact', ({ fromExtension }) => {
           if (!fromExtension && pendingCheckpoint)
-            sessionManager.appendCustomMessageEntry('delion-checkpoint', pendingCheckpoint, false);
+            sessionManager.appendCustomMessageEntry('nisyro-checkpoint', pendingCheckpoint, false);
           pendingCheckpoint = '';
           segments.clear();
           refreshScripts = true;

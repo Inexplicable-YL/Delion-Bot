@@ -5,7 +5,7 @@ import type { ModelIdentity } from './model-switch';
 
 type Route = ModelIdentity & { baseUrl?: string };
 type Tools = NonNullable<SystemMessage['toolsAdded']>;
-const diagnostics = channel('delion.agent.tool-calibration');
+const diagnostics = channel('nisyro.agent.tool-calibration');
 
 function fingerprint(model: Route, tools: Tools) {
   return createHash('sha256')

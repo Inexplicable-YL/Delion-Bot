@@ -49,7 +49,7 @@ export function useSessionTitle(sessionId: string | null) {
   const { data: storedTitle } = useQuery({
     queryKey: ['chat', 'sessionTitle', sessionId],
     queryFn:
-      sessionId && listedTitle === undefined && window.delionBot
+      sessionId && listedTitle === undefined && window.nisyro
         ? () => chatClient.sessionTitle(sessionId)
         : skipToken,
   });
@@ -83,7 +83,7 @@ export const useSessions = create<SessionsState>((set, get) => {
     permissions: {},
     refreshTimers: {},
     refresh: async (projectId) => {
-      if (typeof window === 'undefined' || !window.delionBot) return;
+      if (typeof window === 'undefined' || !window.nisyro) return;
       const sessions = await chatClient.listSessions({ projectId });
       set((state) => ({ lists: { ...state.lists, [poolKey(projectId)]: sessions } }));
     },
@@ -140,7 +140,7 @@ export function querySessions(
   projectId: string | null,
   query: string,
 ): Promise<ChatSessionSummary[]> {
-  return typeof window !== 'undefined' && window.delionBot
+  return typeof window !== 'undefined' && window.nisyro
     ? chatClient.listSessions({ projectId, query })
     : Promise.resolve([]);
 }
@@ -273,13 +273,13 @@ export async function updateSession(
   sessionId: string,
   patch: { archived?: boolean; pinned?: boolean },
 ): Promise<void> {
-  if (!window.delionBot) throw new Error('会话管理仅在桌面端可用');
+  if (!window.nisyro) throw new Error('会话管理仅在桌面端可用');
   await chatClient.update({ id: sessionId, patch });
   await refreshSessionLists();
 }
 
 export async function moveSession(sessionId: string, projectId: string | null): Promise<void> {
-  if (!window.delionBot) throw new Error('会话管理仅在桌面端可用');
+  if (!window.nisyro) throw new Error('会话管理仅在桌面端可用');
   await chatClient.move({ id: sessionId, projectId });
   await refreshSessionLists();
 }

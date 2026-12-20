@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 
-const root = mkdtempSync(join(tmpdir(), 'delion-tasks-'));
+const root = mkdtempSync(join(tmpdir(), 'nisyro-tasks-'));
 const delivered: { parentId: string; notice: TaskNotice; wake: boolean }[] = [];
 vi.mock('electron', () => ({
   app: { getPath: () => root, isPackaged: false, getAppPath: () => root },

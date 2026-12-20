@@ -6,7 +6,7 @@ export interface ReleaseNote {
   items: string[];
 }
 
-const lastSeenKey = 'delion.release-notes.last-seen';
+const lastSeenKey = 'nisyro.release-notes.last-seen';
 
 export function parseReleaseNotes(markdown: string): ReleaseNote[] {
   const notes: ReleaseNote[] = [];

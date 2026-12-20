@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { StoredLlmProvider } from '../../../../src/core/agent/model/llm-config';
 import type { MockOpenAiServer, RecordedRequest } from '../mock-openai-server';
 
-const root = mkdtempSync(join(tmpdir(), 'delion-sidechat-'));
+const root = mkdtempSync(join(tmpdir(), 'nisyro-sidechat-'));
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   provider: null as StoredLlmProvider | null,
@@ -112,7 +112,7 @@ it('旁问沿用主会话的系统提示与历史，不写文件、不进数据�
   const sideSent = sent(side.requests[0]!);
   const sameInstructions = (message: string) =>
     message
-      .replace(/<delion-context>[\s\S]*?<\/delion-context>/g, '')
+      .replace(/<nisyro-context>[\s\S]*?<\/nisyro-context>/g, '')
       .replace(/,\{"type":"text","text":""\}/g, '')
       .replace(/Approximate context: \d+ of \d+ tokens remain/, 'Approximate context');
   expect(sideSent.slice(0, mainSent.length).map(sameInstructions)).toEqual(

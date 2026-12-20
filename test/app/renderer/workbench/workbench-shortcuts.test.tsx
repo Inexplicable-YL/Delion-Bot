@@ -35,7 +35,7 @@ let container: HTMLDivElement;
 let root: Root;
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  window.delionBot = { platform: 'darwin' } as unknown as NonNullable<typeof window.delionBot>;
+  window.nisyro = { platform: 'darwin' } as unknown as NonNullable<typeof window.nisyro>;
   state.closeTab.mockReset();
   container = document.createElement('div');
   document.body.append(container);
@@ -47,7 +47,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
-  delete window.delionBot;
+  delete window.nisyro;
   vi.unstubAllGlobals();
 });
 const press = (target: Element, modifiers: KeyboardEventInit) => {
@@ -73,7 +73,7 @@ it('弹窗内不关闭后方工作台标签', () => {
   expect(state.closeTab).not.toHaveBeenCalled();
 });
 it('Windows 保留原有输入区域守卫与 Ctrl+W 行为', () => {
-  window.delionBot = { platform: 'win32' } as unknown as NonNullable<typeof window.delionBot>;
+  window.nisyro = { platform: 'win32' } as unknown as NonNullable<typeof window.nisyro>;
   expect(press(container.querySelector('textarea')!, { ctrlKey: true }).defaultPrevented).toBe(
     false,
   );

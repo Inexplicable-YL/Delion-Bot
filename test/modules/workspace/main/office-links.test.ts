@@ -21,7 +21,7 @@ db.exec(
 
 const link: OfficeExportLink = {
   entryId: '00000000-0000-4000-8000-000000000002',
-  path: 'Delion Bot/workspace/预览导出/A.pdf',
+  path: 'Nisyro/workspace/预览导出/A.pdf',
   version: 'v1',
   exportedAt: '2026-09-28T00:00:00.000Z',
 };
@@ -55,7 +55,7 @@ describe('office export links', () => {
   });
 
   it('builds preview info with stale flag from source version', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'delion-link-'));
+    const dir = await mkdtemp(join(tmpdir(), 'nisyro-link-'));
     try {
       const path = join(dir, 'A.pdf');
       await writeFile(path, '%PDF-1.4');

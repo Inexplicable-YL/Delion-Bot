@@ -17,7 +17,7 @@ const defaultLayout: WorkbenchLayout = {
 
 function currentProjectId(): string | null {
   const raw =
-    typeof localStorage === 'undefined' ? null : localStorage.getItem('delion.workspace.project');
+    typeof localStorage === 'undefined' ? null : localStorage.getItem('nisyro.workspace.project');
   return raw ? raw : null;
 }
 
@@ -27,7 +27,7 @@ export function WorkspaceSection() {
   const [resetConfirm, setResetConfirm] = useState(false);
 
   const chooseDirectory = () => {
-    if (!window.delionBot) return;
+    if (!window.nisyro) return;
     void workspaceClient
       .chooseDirectory()
       .then(() => useWorkspaceStore.getState().refresh())
@@ -39,7 +39,7 @@ export function WorkspaceSection() {
   const projectId = currentProjectId();
 
   const resetLayout = async () => {
-    if (!window.delionBot || busy || !projectId) return;
+    if (!window.nisyro || busy || !projectId) return;
     setBusy(true);
     try {
       await workspaceClient.saveLayout({
@@ -87,7 +87,7 @@ export function WorkspaceSection() {
               </div>
             ) : (
               <Button
-                disabled={busy || !window.delionBot || !projectId}
+                disabled={busy || !window.nisyro || !projectId}
                 onClick={() => {
                   setResetConfirm(true);
                 }}

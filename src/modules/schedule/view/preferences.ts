@@ -11,7 +11,7 @@ interface SchedulePreferences {
 
 export const useSchedulePreferences = create<SchedulePreferences>()(
   persist((): SchedulePreferences => ({ layout: 'list', sort: 'default' }), {
-    name: 'delion.schedule.preferences',
+    name: 'nisyro.schedule.preferences',
     version: 2,
   }),
 );

@@ -10,13 +10,13 @@ const { api, bridge } = vi.hoisted(() => {
   };
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
-    value: { delionBot: { bridge } },
+    value: { nisyro: { bridge } },
   });
   return { api: handlers, bridge };
 });
 import { useWorkspaceStore } from '../../../../src/modules/workspace/view/store';
 
-const workspaceState = { entries: [], directory: 'C:/delion' };
+const workspaceState = { entries: [], directory: 'C:/nisyro' };
 
 function installDela(handlers: { workspace?: () => Promise<unknown> }) {
   const state = vi.fn(handlers.workspace ?? (async () => workspaceState));
@@ -82,7 +82,7 @@ describe('workspace store mirror', () => {
   });
 
   it('keeps files listed in a share directory that is not a workspace entry', async () => {
-    const share = 'C:/delion/chat-share/11111111-1111-4111-8111-111111111111';
+    const share = 'C:/nisyro/chat-share/11111111-1111-4111-8111-111111111111';
     const report: WorkspaceEntry = {
       id: `${share}/报告.md`,
       parentId: share,

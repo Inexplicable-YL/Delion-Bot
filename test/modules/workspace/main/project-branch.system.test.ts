@@ -15,7 +15,7 @@ import {
 import { provideTestHostPorts } from '../../../core/host-mock';
 
 it('按来源列出并切换分支', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'delion-project-branch-'));
+  const root = mkdtempSync(join(tmpdir(), 'nisyro-project-branch-'));
   const cwd = join(root, 'repo');
   try {
     mkdirSync(cwd);

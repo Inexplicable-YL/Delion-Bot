@@ -3,8 +3,8 @@ import type { WorkspaceChat } from '../../protocol/agent';
 import { chatInputParts } from '../../protocol/chat-input';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 
-const META_PREFIX = '<delion-meta>';
-const META_SUFFIX = '</delion-meta>\n';
+const META_PREFIX = '<nisyro-meta>';
+const META_SUFFIX = '</nisyro-meta>\n';
 
 type UserMessageMeta = Omit<Partial<WorkspaceChat['messages'][number]>, 'attachments'> & {
   body?: string;

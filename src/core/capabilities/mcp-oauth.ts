@@ -33,7 +33,7 @@ export function mcpOAuth(id: string, serverUrl: string) {
       return result;
     },
   };
-  const client = { serverUrl, store, clientName: 'Delion Bot', settings: {} };
+  const client = { serverUrl, store, clientName: 'Nisyro', settings: {} };
   return {
     serverUrl,
     store,

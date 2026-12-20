@@ -1,5 +1,5 @@
 name: 功能建议
-description: 提交希望 Delion Bot 新增或改进的功能
+description: 提交希望 Nisyro 新增或改进的功能
 title: '[Feature] '
 labels:
   - enhancement
@@ -7,7 +7,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        感谢你帮助改进 Delion Bot。提交前请先搜索现有 Issue，避免重复建议。
+        感谢你帮助改进 Nisyro。提交前请先搜索现有 Issue，避免重复建议。
   - type: textarea
     id: scenario
     attributes:
@@ -20,7 +20,7 @@ body:
     id: outcome
     attributes:
       label: 期望结果
-      description: 希望 Delion Bot 做到什么？最终解决什么样的问题？
+      description: 希望 Nisyro 做到什么？最终解决什么样的问题？
       placeholder: 例如：选中多个文件后，一次移动到同一个目录。
     validations:
       required: true

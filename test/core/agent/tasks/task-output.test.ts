@@ -47,7 +47,7 @@ it('reassembles escaped subagent reports from bounded serialized pages with orig
 });
 
 it('commits only the source bytes delivered by bounded command pages, including speculative program reads', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'delion-task-page-'));
+  const dir = mkdtempSync(join(tmpdir(), 'nisyro-task-page-'));
   const log = join(dir, 'command.log');
   try {
     const raw = ('\u0000\u0003' + String.fromCodePoint(0x1f30d) + '\r\n').repeat(1600);

@@ -6,7 +6,7 @@ import {
 
 const alpha = '11111111-1111-4111-8111-111111111111';
 const beta = '22222222-2222-4222-8222-222222222222';
-const directory = '/data/Delion Bot';
+const directory = '/data/Nisyro';
 const root = `${directory}/chat-share/${alpha}`;
 
 function share(focusedTab: string | null, title = '周报') {

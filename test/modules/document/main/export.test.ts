@@ -35,7 +35,7 @@ let db: Database.Database;
 const database = vi.fn(() => db);
 beforeEach(() => {
   vi.clearAllMocks();
-  directory = mkdtempSync(join(tmpdir(), 'delion-export-test-'));
+  directory = mkdtempSync(join(tmpdir(), 'nisyro-export-test-'));
   source = join(directory, '文档.pptx');
   writeFileSync(source, 'synthetic presentation');
   db = new Database(':memory:');
@@ -58,7 +58,7 @@ beforeEach(() => {
   vi.mocked(spawn).mockImplementation((_command, _args, options) => {
     const child = Object.assign(new EventEmitter(), { stderr: new EventEmitter() });
     queueMicrotask(() => {
-      writeFileSync(options!.env!.DELION_PPTX_OUTPUT!, '%PDF-1.4\nfixture');
+      writeFileSync(options!.env!.NISYRO_PPTX_OUTPUT!, '%PDF-1.4\nfixture');
       child.emit('close', 0);
     });
     return child as ReturnType<typeof spawn>;

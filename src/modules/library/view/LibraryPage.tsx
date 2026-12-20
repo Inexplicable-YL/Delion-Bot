@@ -484,7 +484,7 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
                     onCreateOffice={(format) => office.mutate(format)}
                     onUpload={upload.mutate}
                   >
-                    <Button disabled={!window.delionBot || creatingFile} variant="accent">
+                    <Button disabled={!window.nisyro || creatingFile} variant="accent">
                       <PlusIcon />
                       创建
                     </Button>
@@ -520,8 +520,8 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
                 </div>
               </div>
             </div>
-            {!window.delionBot ? (
-              <EmptyState title="请在 Delion Bot 桌面端使用资料" />
+            {!window.nisyro ? (
+              <EmptyState title="请在 Nisyro 桌面端使用资料" />
             ) : tab === 'web' && source !== 'all' ? (
               <EmptyState
                 action={

@@ -448,12 +448,12 @@ export function LlmSection() {
   const providerList = useQuery({
     queryKey: ['llm', 'providers'],
     queryFn: () => llmClient.list(),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
   });
   const catalogList = useQuery({
     queryKey: ['llm', 'catalog'],
     queryFn: () => llmClient.catalog(),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
   });
   const providers = providerList.data;
   const catalog = catalogList.data ?? [];
@@ -467,7 +467,7 @@ export function LlmSection() {
       : defaultDetail(providers ?? []);
 
   const run = async (operation: () => Promise<void>) => {
-    if (!window.delionBot) return;
+    if (!window.nisyro) return;
     setBusy(true);
     setSelection(detail);
     try {
@@ -479,7 +479,7 @@ export function LlmSection() {
     setBusy(false);
   };
 
-  if (!window.delionBot) {
+  if (!window.nisyro) {
     return (
       <div className="grid gap-10" data-setting-id="providers">
         <SectionHeader title="模型服务" />
@@ -728,7 +728,7 @@ function ProviderDetail({
   };
 
   const verify = () => {
-    if (!window.delionBot || verifying) return;
+    if (!window.nisyro || verifying) return;
     verifyConnection.mutate(
       { id: provider?.id, api, baseUrl, apiKey: apiKey || undefined },
       { onSuccess: (result) => result.baseUrl && adoptApiBase(result.baseUrl) },
@@ -736,7 +736,7 @@ function ProviderDetail({
   };
 
   const verifyModel = async (id: string) => {
-    if (!window.delionBot || modelChecks[id]?.result === null) return;
+    if (!window.nisyro || modelChecks[id]?.result === null) return;
     const inputs = { baseUrl, apiKey, settings: modelConfigs[id] };
     setModelChecks((current) => ({ ...current, [id]: { ...inputs, result: null } }));
     const request = {
@@ -767,7 +767,7 @@ function ProviderDetail({
   };
 
   const persist = async (next: Partial<typeof form> = {}) => {
-    if (creating || !window.delionBot) return;
+    if (creating || !window.nisyro) return;
     const d = { ...form, ...next };
     if (!d.name.trim()) {
       setError('名称不能为空');
@@ -794,7 +794,7 @@ function ProviderDetail({
   };
 
   const save = async () => {
-    if (!window.delionBot || saving) return;
+    if (!window.nisyro || saving) return;
     setSaving(true);
     setError(null);
     try {

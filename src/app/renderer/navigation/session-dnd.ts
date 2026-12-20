@@ -2,8 +2,8 @@ import { useSessions } from '../../../modules/chat/view';
 import { useWorkbenchLayout } from '../workbench/layout-store';
 import { useNavigationStore } from './view';
 
-export const sessionDragType = 'application/x-delion-session';
-export const archivedSessionDragType = 'application/x-delion-archived-session';
+export const sessionDragType = 'application/x-nisyro-session';
+export const archivedSessionDragType = 'application/x-nisyro-archived-session';
 
 export function acceptsSessionDrop(types: readonly string[]): boolean {
   return types.includes(sessionDragType) && useWorkbenchLayout.getState().owner?.kind === 'project';

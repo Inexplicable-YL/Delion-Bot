@@ -139,7 +139,7 @@ export function ProjectFileTree({
       );
       return workspaceClient.searchLocal({ rootId, query: term });
     },
-    enabled: Boolean(term) && Boolean(window.delionBot),
+    enabled: Boolean(term) && Boolean(window.nisyro),
   });
   const searching = trimmedQuery !== '';
   const searchEntries = search.data && term === trimmedQuery ? search.data : [];

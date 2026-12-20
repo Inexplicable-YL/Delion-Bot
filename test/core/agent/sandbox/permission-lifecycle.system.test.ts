@@ -7,7 +7,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { StoredLlmProvider } from '../../../../src/core/agent/model/llm-config';
 import { mockFrames, type MockOpenAiServer, type RecordedRequest } from '../mock-openai-server';
 
-const root = tempRoot('delion-permission-lifecycle-');
+const root = tempRoot('nisyro-permission-lifecycle-');
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   provider: null as StoredLlmProvider | null,
@@ -81,9 +81,9 @@ import { canCreateRestrictedProcess, tempRoot } from '../../host';
 import { askInput as input, reply, startMockModel, stopMockModel } from '../../mock-model';
 
 const stripContext = (value: unknown): unknown => {
-  const context = /\n*<delion-context>[\s\S]*?<\/delion-context>/g;
+  const context = /\n*<nisyro-context>[\s\S]*?<\/nisyro-context>/g;
   if (typeof value === 'string')
-    return value.includes('<delion-context>') ? value.replace(context, '') : value;
+    return value.includes('<nisyro-context>') ? value.replace(context, '') : value;
   if (Array.isArray(value))
     return value.flatMap((item) => {
       if (
@@ -91,7 +91,7 @@ const stripContext = (value: unknown): unknown => {
         typeof item === 'object' &&
         'text' in item &&
         typeof item.text === 'string' &&
-        item.text.includes('<delion-context>')
+        item.text.includes('<nisyro-context>')
       ) {
         const text = item.text.replace(context, '');
         return text ? [{ ...item, text }] : [];
@@ -723,7 +723,7 @@ it('降权时停止完全访问的后台命令，保留正在回答的会话', a
   const id = (await newSession(null)).sessionId!;
   state.disabled = ['run_code', 'save_run_code_script'];
   writePermissionMode(id, 'full');
-  const marker = 'delion-perm-sleep-marker';
+  const marker = 'nisyro-perm-sleep-marker';
   server.enqueue(backgroundBash(`sleep 20; echo ${marker}`));
   server.enqueue(reply('后台已起', 1500));
   const run = askSession(id, input('跑后台'));

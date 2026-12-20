@@ -107,13 +107,13 @@ export function CommandsSection() {
   const instructionQuery = useQuery({
     queryKey: ['settings', 'instruction'],
     queryFn: () => settingsClient.instruction(),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
   });
   const key = ['settings', 'personalization'];
   const profile = useQuery({
     queryKey: key,
     queryFn: () => settingsClient.personalization(),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
   });
   const [summaryDraft, setSummaryDraft] = useState<string | null>(null);
   const saveProfile = async (patch: Partial<Personalization>) => {
@@ -131,7 +131,7 @@ export function CommandsSection() {
   };
 
   const remove = async (id: string) => {
-    if (!window.delionBot) return;
+    if (!window.nisyro) return;
     setBusy(true);
     try {
       await chatClient.deleteCommand(id);
@@ -145,7 +145,7 @@ export function CommandsSection() {
   return (
     <div className="grid gap-10">
       <SectionHeader title="个性化" />
-      {!window.delionBot ? (
+      {!window.nisyro ? (
         <p className="text-ui-body text-ink-2">指令配置仅在桌面端可用。</p>
       ) : (
         <>
@@ -383,7 +383,7 @@ function CommandFormDialog({
   const [error, setError] = useState<string | null>(null);
 
   const save = async () => {
-    if (!window.delionBot || busy) return;
+    if (!window.nisyro || busy) return;
     setBusy(true);
     setError(null);
     const id = editing.mode === 'edit' ? editing.command.id : undefined;

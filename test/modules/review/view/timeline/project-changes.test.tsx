@@ -12,7 +12,7 @@ import { workspaceClient } from '../../../../../src/modules/workspace/view';
 import type { reviewClient } from '../../../../../src/modules/review/view/client';
 import { layoutCommits } from '../../../../../src/modules/review/view/timeline/commit-graph';
 
-const { api, delion } = vi.hoisted(() => {
+const { api, nisyro } = vi.hoisted(() => {
   const api = {
     projectGraph: vi.fn<typeof reviewClient.projectGraph>(),
     projectCommitUrl: vi.fn<typeof reviewClient.projectCommitUrl>().mockResolvedValue(null),
@@ -24,7 +24,7 @@ const { api, delion } = vi.hoisted(() => {
     readDocument: vi.fn<(id: string) => Promise<DocumentContent>>(),
     saveNote: vi.fn<(input: { id: string; text: string; revision: string }) => Promise<string>>(),
   };
-  const delion = {
+  const nisyro = {
     bridge: {
       invoke: (channel: string, input: never) => {
         if (channel === 'document:read') return api.readDocument(input);
@@ -33,9 +33,9 @@ const { api, delion } = vi.hoisted(() => {
       },
       subscribe: () => () => {},
     },
-  } as unknown as NonNullable<typeof window.delionBot>;
-  window.delionBot = delion;
-  return { api, delion };
+  } as unknown as NonNullable<typeof window.nisyro>;
+  window.nisyro = nisyro;
+  return { api, nisyro };
 });
 import { useDocumentDrafts } from '../../../../../src/modules/document/view';
 import { ProjectChanges } from '../../../../../src/modules/review/view/timeline/ProjectChanges';
@@ -134,7 +134,7 @@ beforeEach(() => {
     },
   );
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  window.delionBot = delion;
+  window.nisyro = nisyro;
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -143,7 +143,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
-  delete window.delionBot;
+  delete window.nisyro;
   queryClient.clear();
   useDocumentDrafts.setState({ drafts: {} });
   vi.clearAllMocks();

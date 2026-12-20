@@ -75,7 +75,7 @@ import { hasDeadline } from './tools/timeout';
 import type { SkillOrigin } from '../protocol/capabilities';
 
 const ROLE = `## Role
-You are the agent in Delion Bot, a local-first personal agent workbench. Delion is the product; these instructions are authoritative for this session.
+You are the agent in Nisyro, a local-first personal agent workbench. Nisyro is the product; these instructions are authoritative for this session.
 
 The user may not be watching you as you work, and they usually want the result rather than a running commentary on the work. What they get back should be something they can use as it is — a file they can open, an answer they can act on — rather than an account of effort.`;
 
@@ -129,7 +129,7 @@ ${REPLY_RULES}
 - To show images together, put one image per line with no blank lines between them. A blank line starts a new group, so a blank line between every image displays each one separately. For many images, prefer a blank line after every 8 images.`;
 
 const CHAT_HISTORY_PROMPT = `## Local file history
-Delion automatically records changes to tracked chat files, like VS Code Local History. The user can compare and restore versions of shared files from the file timeline. Nearby edits may be grouped. Files over 5 MiB have metadata only.
+Nisyro automatically records changes to tracked chat files, like VS Code Local History. The user can compare and restore versions of shared files from the file timeline. Nearby edits may be grouped. Files over 5 MiB have metadata only.
 For routine edits, update the original file directly. Create a separate backup, such as a .bak file or a copied folder, only when the user asks for one. For an operation that needs independent recovery beyond local history, explain the need to the user first.`;
 
 export function agentEnvironment() {
@@ -251,7 +251,7 @@ export function agentEnvironment() {
               : '## Project workspace\nThe project file root is unavailable in this session.',
           projectId === null ? CHAT_HISTORY_PROMPT : '',
           `## Creating and installing skills
-- When creating, adding, or installing a skill globally, use ~/.delion-bot/skills/<skill-name>/SKILL.md. Here ~ means the OS user's home directory, not a chat workspace or project directory. Resolve it on the host where the installation will run.
+- When creating, adding, or installing a skill globally, use ~/.nisyro/skills/<skill-name>/SKILL.md. Here ~ means the OS user's home directory, not a chat workspace or project directory. Resolve it on the host where the installation will run.
 ${
   projectId === null
     ? '- In ordinary chat, install skills globally. Do not install them in the chat working or deliverables directories.'
@@ -303,8 +303,8 @@ ${
               !remote && available.has('delete') && !sessionPreferences().nativeDelete
                 ? 'For recoverable file deletion use the delete tool. If recoverable deletion fails, report the failure instead of bypassing it with another deletion command or inline script. Never fall back to permanent deletion. Permission checks still apply.'
                 : '',
-              remote && available.has('delion')
-                ? 'Delion app commands and document jobs run on this application host. command runs on the SSH host. Use a local session to read documents.'
+              remote && available.has('nisyro')
+                ? 'Nisyro app commands and document jobs run on this application host. command runs on the SSH host. Use a local session to read documents.'
                 : '',
               current === 'full' && !remote ? commandPrompt(effectiveDisabledSkills()) : '',
               disclosure.deferred.length
@@ -535,12 +535,12 @@ function domainTool(session: string, mode: ExecutionMode): ToolDefinition {
   const allowed = (command: Command) =>
     permissionGates.domainCommand(mode, command.effect) !== 'deny';
   const tool: ToolDefinition = {
-    name: 'delion',
-    label: 'Delion',
+    name: 'nisyro',
+    label: 'Nisyro',
     description:
       mode === 'plan'
-        ? 'Read Delion data and workspace resources, or release this session’s temporary document job. Call help for available commands.'
-        : 'Call a Delion app command. Call help with input.view domains or summary and optional query to browse. Use input.view schema with input.command for exact parameters. Follow nextOffset as offset.',
+        ? 'Read Nisyro data and workspace resources, or release this session’s temporary document job. Call help for available commands.'
+        : 'Call a Nisyro app command. Call help with input.view domains or summary and optional query to browse. Use input.view schema with input.command for exact parameters. Follow nextOffset as offset.',
     parameters: {
       type: 'object',
       properties: { command: { type: 'string' }, input: { type: 'object' } },
@@ -576,9 +576,9 @@ function domainTool(session: string, mode: ExecutionMode): ToolDefinition {
       }
     },
   };
-  const approved = approveTool(tool, session, '运行 Delion 操作', undefined, (input) => {
+  const approved = approveTool(tool, session, '运行 Nisyro 操作', undefined, (input) => {
     const { command } = input as { command: string };
-    return { keys: [`delion:${command}`], label: `运行 Delion 操作 ${command}` };
+    return { keys: [`nisyro:${command}`], label: `运行 Nisyro 操作 ${command}` };
   });
   const confirmed = (confirmation: NonNullable<Command['confirmation']>) =>
     confirmTool(
@@ -598,7 +598,7 @@ function domainTool(session: string, mode: ExecutionMode): ToolDefinition {
           content: [
             {
               type: 'text',
-              text: 'This Delion command is unavailable in the current permission mode. Use read for files or delion help for available commands.',
+              text: 'This Nisyro command is unavailable in the current permission mode. Use read for files or nisyro help for available commands.',
             },
           ],
           details: undefined,

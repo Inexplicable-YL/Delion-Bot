@@ -17,10 +17,10 @@ import { onRemoteChange } from '../../../src/core/remote/events';
 import { exec, shellQuote, type RemoteTarget } from '../../../src/core/remote/transport';
 
 const target: RemoteTarget = {
-  host: process.env.DELION_REMOTE_HOST!,
-  keyPath: process.env.DELION_REMOTE_KEY ?? null,
+  host: process.env.NISYRO_REMOTE_HOST!,
+  keyPath: process.env.NISYRO_REMOTE_KEY ?? null,
 };
-const root = '/tmp/delion-tools-test';
+const root = '/tmp/nisyro-tools-test';
 const mangled = (path: string) => resolveLocal(path);
 
 describe('远程工具（真机）', () => {
@@ -97,7 +97,7 @@ describe('远程工具（真机）', () => {
   it('stat 对未列过的路径仍能回答', async () => {
     const stat = await ops.ls.stat('/tmp');
     expect(stat.isDirectory()).toBe(true);
-    await expect(ops.ls.stat('/tmp/delion-not-here-9f3')).rejects.toThrow(/不存在/);
+    await expect(ops.ls.stat('/tmp/nisyro-not-here-9f3')).rejects.toThrow(/不存在/);
   });
 
   it('find 的 glob 返回相对路径并支持 ** 与 *', async () => {

@@ -47,8 +47,8 @@ export function commandPrompt(disabledSkills: ReadonlySet<string>): string | nul
   const enabled = enabledCommandDomains(disabledSkills);
   if (enabled.length === 0) return null;
   return [
-    '## Local Delion commands',
-    'Call the delion tool with command help to inspect available commands and arguments.',
+    '## Local Nisyro commands',
+    'Call the nisyro tool with command help to inspect available commands and arguments.',
     ...enabled.map((domain) => `- ${domain.name}: ${domain.description}`),
   ].join('\n');
 }

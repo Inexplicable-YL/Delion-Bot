@@ -196,7 +196,7 @@ export function SiteSettingsDialog({
               <SettingsRow
                 label={
                   <span>
-                    站点名称 <HelpHint text="仅修改 Delion Bot 中的显示名称。" />
+                    站点名称 <HelpHint text="仅修改 Nisyro 中的显示名称。" />
                   </span>
                 }
               >

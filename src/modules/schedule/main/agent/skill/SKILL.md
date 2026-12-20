@@ -5,7 +5,7 @@ description: Create, inspect, change, pause, resume, and delete one-time and rec
 
 # Automations
 
-Use the `delion` command tool's schedule domain. Run `schedule_list` to inspect current tasks, the current UTC time, and the system time zone. Use the time zone the user specifies. If they omit one, use the system time zone.
+Use the `nisyro` command tool's schedule domain. Run `schedule_list` to inspect current tasks, the current UTC time, and the system time zone. Use the time zone the user specifies. If they omit one, use the system time zone.
 
 Create or change a task only when the user's request authorizes that change. Ask for missing details if they affect when or where the task runs. Use a prompt that will make sense to the receiving chat at delivery time.
 

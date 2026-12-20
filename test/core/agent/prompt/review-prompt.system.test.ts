@@ -32,7 +32,7 @@ const commit = (cwd: string, name: string) => {
 };
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'delion-review-'));
+  root = mkdtempSync(join(tmpdir(), 'nisyro-review-'));
   const upstream = join(root, 'upstream');
   mkdirSync(upstream);
   git(upstream, 'init', '-q', '-b', 'main');

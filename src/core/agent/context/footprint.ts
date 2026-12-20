@@ -30,13 +30,13 @@ export function messageCategory(message: AgentMessage): Category {
       return 'outputs';
     case 'custom':
       switch (message.customType) {
-        case 'delion-project-instructions':
-        case 'delion-permissions':
+        case 'nisyro-project-instructions':
+        case 'nisyro-permissions':
           return 'instructions';
-        case 'delion-ptc':
-        case 'delion-ptc-scripts':
+        case 'nisyro-ptc':
+        case 'nisyro-ptc-scripts':
           return 'catalogs';
-        case 'delion-checkpoint':
+        case 'nisyro-checkpoint':
           return 'checkpoints';
         default:
           return 'state';

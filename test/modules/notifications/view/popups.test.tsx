@@ -67,7 +67,7 @@ const shown = () =>
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.stubGlobal('delionBot', {
+  vi.stubGlobal('nisyro', {
     bridge: {
       subscribe: (_: string, listener: typeof arrive) => {
         arrive = listener;

@@ -51,17 +51,17 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
   const catalogQuery = useQuery({
     queryKey: ['llm', 'catalog'],
     queryFn: () => llmClient.catalog(),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
     retry: false,
   });
   const catalog: LlmCatalogProvider[] | null =
     catalogQuery.data ?? (catalogQuery.isError ? [] : null);
 
-  if (!window.delionBot) {
+  if (!window.nisyro) {
     return (
       <DesktopOnlyNotice
         description="模型服务的凭据不会暴露给浏览器。"
-        title="模型服务仅在 Delion Bot 桌面端可用"
+        title="模型服务仅在 Nisyro 桌面端可用"
       />
     );
   }
@@ -86,7 +86,7 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
   };
 
   const verify = async () => {
-    if (!window.delionBot || verifyBusy || (vendor ? !selected : !baseUrl.trim())) return;
+    if (!window.nisyro || verifyBusy || (vendor ? !selected : !baseUrl.trim())) return;
     setVerifyBusy(true);
     setVerifyResult(null);
     setImportNotice(null);
@@ -118,7 +118,7 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
   };
 
   const save = async () => {
-    if (state === 'busy' || !window.delionBot || !selected) return;
+    if (state === 'busy' || !window.nisyro || !selected) return;
     setState('busy');
     setError(null);
     const provider = vendor

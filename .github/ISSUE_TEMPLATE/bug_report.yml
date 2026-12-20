@@ -1,5 +1,5 @@
 name: 错误报告
-description: 报告可以复现的 Delion Bot 使用问题
+description: 报告可以复现的 Nisyro 使用问题
 title: '[Bug] '
 labels:
   - bug
@@ -7,8 +7,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        感谢你帮助改进 Delion Bot。请勿上传 API Key、Token、Cookie、邮件内容、私人文件或其他个人信息。
-        提交前请先搜索现有 Issue，并确认问题来自 Delion Bot 本身。
+        感谢你帮助改进 Nisyro。请勿上传 API Key、Token、Cookie、邮件内容、私人文件或其他个人信息。
+        提交前请先搜索现有 Issue，并确认问题来自 Nisyro 本身。
   - type: textarea
     id: description
     attributes:
@@ -19,7 +19,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Delion Bot 版本
+      label: Nisyro 版本
       description: 可以在“设置 › 关于”查看；不知道时填写“未知”。
       placeholder: 例如：1.2.0
     validations:
@@ -36,7 +36,7 @@ body:
     id: steps
     attributes:
       label: 复现步骤
-      description: 从打开 Delion Bot 开始，怎样可以再次看到这个问题？
+      description: 从打开 Nisyro 开始，怎样可以再次看到这个问题？
       placeholder: |
         1. 打开……
         2. 点击……

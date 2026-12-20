@@ -5,12 +5,12 @@ const { tmpdir } = require('node:os');
 const { deflateSync } = require('node:zlib');
 const assert = require('node:assert/strict');
 const root = resolve(process.argv[2] || '.');
-const profile = mkdtempSync(join(tmpdir(), 'delion-pdf-'));
+const profile = mkdtempSync(join(tmpdir(), 'nisyro-pdf-'));
 app.setPath('userData', profile);
 app.commandLine.appendSwitch('force-device-scale-factor', '1');
 protocol.registerSchemesAsPrivileged([
   {
-    scheme: 'delion-resource',
+    scheme: 'nisyro-resource',
     privileges: {
       standard: true,
       secure: true,
@@ -126,7 +126,7 @@ const routes = {
     title: workspace.entries.find((entry) => entry.id === id).name,
     format: 'pdf',
     mime: 'application/pdf',
-    previewUrl: `delion-resource://workspace/${encodeURIComponent(id)}`,
+    previewUrl: `nisyro-resource://workspace/${encodeURIComponent(id)}`,
   }),
   'window:get-state': () => ({ maximized: false }),
   'settings:theme': () => 'light',
@@ -137,7 +137,7 @@ for (const [name, handler] of Object.entries(routes)) ipcMain.handle(name, handl
 app
   .whenReady()
   .then(async () => {
-    protocol.handle('delion-resource', async (request) => {
+    protocol.handle('nisyro-resource', async (request) => {
       await new Promise((r) => setTimeout(r, 30));
       const range = request.headers.get('range')?.match(/bytes=(\d+)-(\d*)/);
       const start = range ? Number(range[1]) : 0;

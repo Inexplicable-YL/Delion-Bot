@@ -14,13 +14,13 @@ import { exec, probeRemote } from '../src/core/remote/transport';
 import { registerPreviewProtocol, registerPreviewScheme } from '../src/modules/workspace';
 import { remoteReferences } from '../src/modules/remotes';
 
-const host = process.env.DELION_REMOTE_HOST;
+const host = process.env.NISYRO_REMOTE_HOST;
 if (!host) {
-  console.log(JSON.stringify({ result: 'skipped', reason: '未设置 DELION_REMOTE_HOST' }));
+  console.log(JSON.stringify({ result: 'skipped', reason: '未设置 NISYRO_REMOTE_HOST' }));
   app.exit(0);
 }
-const target = { host: host!, keyPath: process.env.DELION_REMOTE_KEY ?? null };
-const profile = mkdtempSync(join(tmpdir(), 'delion-remote-gui-'));
+const target = { host: host!, keyPath: process.env.NISYRO_REMOTE_KEY ?? null };
+const profile = mkdtempSync(join(tmpdir(), 'nisyro-remote-gui-'));
 app.setPath('userData', profile);
 app.setPath('documents', profile);
 app.setPath('home', profile);
@@ -38,7 +38,7 @@ app
     openDatabase(modules);
 
     const home = (await probeRemote(target)).home;
-    const root = `${home}/delion-gui-smoke`;
+    const root = `${home}/nisyro-gui-smoke`;
     fixtureRoot = root;
     await exec(
       target,
@@ -136,7 +136,7 @@ app
       );
     await click('保存并连接');
     await wait(
-      `[...document.querySelectorAll('[role="option"] button')].some(b => b.textContent.trim() === 'delion-gui-smoke')`,
+      `[...document.querySelectorAll('[role="option"] button')].some(b => b.textContent.trim() === 'nisyro-gui-smoke')`,
       '面板里的远端目录清单',
     );
     assert.ok((await helperCount()) >= 1, '连接后服务器上应有 helper 进程');
@@ -144,10 +144,10 @@ app
     await shoot('directory-home');
 
     await evaluate(
-      `[...document.querySelectorAll('[role="option"] button')].find(b => b.textContent.trim() === 'delion-gui-smoke').click()`,
+      `[...document.querySelectorAll('[role="option"] button')].find(b => b.textContent.trim() === 'nisyro-gui-smoke').click()`,
     );
     await wait(
-      `document.querySelector('[aria-label="项目名称"]').value === 'delion-gui-smoke'`,
+      `document.querySelector('[aria-label="项目名称"]').value === 'nisyro-gui-smoke'`,
       '项目名称跟随选中的目录',
     );
     await shoot('directory-selected');
@@ -158,8 +158,8 @@ app
       '远端目录树里的文件行',
     );
     const entry = await evaluate(`(async () => {
-      const state = await window.delionBot.bridge.invoke('workspace:state');
-      const item = state.entries.find(e => e.name === 'delion-gui-smoke');
+      const state = await window.nisyro.bridge.invoke('workspace:state');
+      const item = state.entries.find(e => e.name === 'nisyro-gui-smoke');
       return item ? { id: item.id, remoteId: item.remoteId ?? null, path: item.path ?? null } : null;
     })()`);
     assert.ok(entry, '工作区状态里没有刚添加的远程项目');
@@ -237,14 +237,14 @@ app
       await new Promise((resolve) => setTimeout(resolve, 400));
       watched = await evaluate(outsideShown);
     }
-    assert.ok(watched, 'Delion Bot 之外建的文件没有出现在目录树里（watch 没生效）');
+    assert.ok(watched, 'Nisyro 之外建的文件没有出现在目录树里（watch 没生效）');
 
     await evaluate(`(async () => {
       window.__term = { id: crypto.randomUUID(), data: '' };
-      window.delionBot.bridge.subscribe('terminal:event', (event) => {
+      window.nisyro.bridge.subscribe('terminal:event', (event) => {
         if (event.type === 'data') window.__term.data += event.data;
       });
-      await window.delionBot.bridge.invoke('terminal:create', {
+      await window.nisyro.bridge.invoke('terminal:create', {
         projectId: ${JSON.stringify(entry.id)},
         id: window.__term.id,
       });
@@ -258,22 +258,22 @@ app
       }
       if (!termData.includes(prompt)) {
         const snapshots = await evaluate(
-          `(async () => (await window.delionBot.bridge.invoke('terminal:list', ${JSON.stringify(entry.id)})).map(s => ({ exitCode: s.exitCode, tail: s.buffer.slice(-400) })))()`,
+          `(async () => (await window.nisyro.bridge.invoke('terminal:list', ${JSON.stringify(entry.id)})).map(s => ({ exitCode: s.exitCode, tail: s.buffer.slice(-400) })))()`,
         );
         throw new Error(
           `远端终端里没等到项目目录。\n事件数据：${JSON.stringify(termData.slice(-400))}\n快照：${JSON.stringify(snapshots)}`,
         );
       }
       await evaluate(
-        `window.delionBot.bridge.invoke('terminal:write', { id: window.__term.id, data: 'echo MARK-$(pwd)\\r' })`,
+        `window.nisyro.bridge.invoke('terminal:write', { id: window.__term.id, data: 'echo MARK-$(pwd)\\r' })`,
       );
       await wait(`window.__term.data.includes('MARK-${root}')`, '远端终端执行命令的输出');
       const buffer = await evaluate(
-        `(async () => (await window.delionBot.bridge.invoke('terminal:list', ${JSON.stringify(entry.id)})).map(s => s.buffer).join(''))()`,
+        `(async () => (await window.nisyro.bridge.invoke('terminal:list', ${JSON.stringify(entry.id)})).map(s => s.buffer).join(''))()`,
       );
       assert.ok(buffer.includes(`MARK-${root}`), '终端快照里没有命令输出');
     } finally {
-      await evaluate(`window.delionBot.bridge.invoke('terminal:close', window.__term.id)`).catch(
+      await evaluate(`window.nisyro.bridge.invoke('terminal:close', window.__term.id)`).catch(
         () => {},
       );
     }

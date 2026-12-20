@@ -99,7 +99,7 @@ type ReferenceOptions = {
 };
 
 const noTokens: ChatTokenPosition[] = [];
-const tokenClipboardType = 'application/x-delion-chat-input';
+const tokenClipboardType = 'application/x-nisyro-chat-input';
 const setTokens = StateEffect.define<ChatTokenPosition[]>({ map: mapTokens });
 function mapTokens(tokens: ChatTokenPosition[], changes: ChangeDesc) {
   return tokens.flatMap((item) => {

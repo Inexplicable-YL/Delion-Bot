@@ -100,7 +100,7 @@ const chatImageMimes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/w
 type ChatBlock = { type: 'text'; text: string } | { type: 'image'; id: string; name: string };
 
 const chatImageTokenRe =
-  /!\[([^\]\n]*)\]\(delion-img:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/g;
+  /!\[([^\]\n]*)\]\(nisyro-img:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/g;
 
 export function parseChatBlocks(text: string): ChatBlock[] {
   const blocks: ChatBlock[] = [];
@@ -129,7 +129,7 @@ export function hasChatImages(text: string): boolean {
 
 export function chatImageToken(id: string, name: string): string {
   const alt = name.replace(/[[\]\n]/g, ' ').trim() || '图片';
-  return `![${alt}](delion-img:${id})`;
+  return `![${alt}](nisyro-img:${id})`;
 }
 
 export function chatFileKind(

@@ -4,13 +4,13 @@ import { join } from 'node:path';
 
 const profileDirectory = () => {
   if (process.platform === 'win32')
-    return join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'delion-bot');
+    return join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'nisyro');
   if (process.platform === 'darwin')
-    return join(homedir(), 'Library', 'Application Support', 'delion-bot');
-  return join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'delion-bot');
+    return join(homedir(), 'Library', 'Application Support', 'nisyro');
+  return join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'nisyro');
 };
 
-const workspaceDirectory = () => join(homedir(), 'Documents', 'Delion Bot');
+const workspaceDirectory = () => join(homedir(), 'Documents', 'Nisyro');
 
 const directoryBytes = (directory: string) =>
   readdirSync(directory, { recursive: true, encoding: 'utf8' }).reduce((total, name) => {
@@ -31,7 +31,7 @@ for (const directory of [profileDirectory(), workspaceDirectory()]) {
     rmSync(directory, { recursive: true, force: true, maxRetries: 3 });
   } catch (error) {
     console.error(
-      `删除失败：${directory}\n请先退出正在运行的 Delion Bot（pnpm dev），再重新执行。\n${(error as Error).message}`,
+      `删除失败：${directory}\n请先退出正在运行的 Nisyro（pnpm dev），再重新执行。\n${(error as Error).message}`,
     );
     process.exit(1);
   }

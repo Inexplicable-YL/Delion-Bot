@@ -75,7 +75,7 @@ it('fits summaries and activity together and retrieves the complete checkpoint o
   const before = manager.appendMessage({ role: 'user', content: 'build', timestamp: 1 });
   manager.appendCompaction(checkpoint, null, 84000);
   const activity = 'log 🌍\n'.repeat(800) + 'verify tests';
-  manager.appendCustomMessageEntry('delion-checkpoint', activity, false);
+  manager.appendCustomMessageEntry('nisyro-checkpoint', activity, false);
   manager.appendMessage({ role: 'user', content: 'follow up', timestamp: 2 });
   const messages = manager.buildSessionContext().messages;
   const projected = prepareRequestHistory(messages, 4096).messages;

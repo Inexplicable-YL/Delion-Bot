@@ -32,7 +32,7 @@ it('shortens old connector, domain and skill results and keeps schemas and repli
     isError: false,
     content: [{ type: 'text' as const, text: 'x'.repeat(10_000) }],
   });
-  const names = ['mcp_echo_srv_echo', 'delion', 'read_skill', 'tool_search', 'task', 'ask_user'];
+  const names = ['mcp_echo_srv_echo', 'nisyro', 'read_skill', 'tool_search', 'task', 'ask_user'];
   const messages = Array.from({ length: 16 }, (_, index) => result(names[index % names.length]!));
   const prepared = trimOlderResults(messages, 8000);
   const shortened = (index: number) =>

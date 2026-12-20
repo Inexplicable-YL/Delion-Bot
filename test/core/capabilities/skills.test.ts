@@ -4,8 +4,8 @@ import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const home = mkdtempSync(join(tmpdir(), 'delion-skills-'));
-const projects = mkdtempSync(join(tmpdir(), 'delion-skill-projects-'));
+const home = mkdtempSync(join(tmpdir(), 'nisyro-skills-'));
+const projects = mkdtempSync(join(tmpdir(), 'nisyro-skill-projects-'));
 let database: DatabaseSync;
 vi.mock('electron', () => ({ app: { getPath: () => home }, shell: {} }));
 
@@ -98,7 +98,7 @@ it('writes the document skill but excludes it until its MinerU token is configur
 it('discovers installed standalone skills as builtin and preserves their resources', async () => {
   registerBuiltinSkill({ name: 'docx', files: [] });
   expect(await byName('docx')).toEqual([]);
-  const path = writeSkill(join(home, '.delion-bot', 'skills'), 'docx');
+  const path = writeSkill(join(home, '.nisyro', 'skills'), 'docx');
   const resource = join(dirname(path), 'reference.txt');
   writeFileSync(resource, 'upstream resource');
   const [skill] = await byName('docx');
@@ -123,7 +123,7 @@ it('受限技能按已启用的名称读取，并隐藏目录路径', async () =
 });
 
 it('opens a manual-only global skill only while explicitly selected', async () => {
-  const path = join(home, '.delion-bot', 'skills', 'manual-only', 'SKILL.md');
+  const path = join(home, '.nisyro', 'skills', 'manual-only', 'SKILL.md');
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(
     path,
@@ -143,7 +143,7 @@ it('opens a manual-only global skill only while explicitly selected', async () =
 });
 
 it('still honors disable-model-invocation when the skill frontmatter starts with a BOM', async () => {
-  const path = join(home, '.delion-bot', 'skills', 'bom-only', 'SKILL.md');
+  const path = join(home, '.nisyro', 'skills', 'bom-only', 'SKILL.md');
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(
     path,
@@ -198,7 +198,7 @@ describe('分组', () => {
 });
 
 it('restores user-edited builtin skills to the bundled version', async () => {
-  const path = join(home, '.delion-bot', 'skills', 'custom', 'SKILL.md');
+  const path = join(home, '.nisyro', 'skills', 'custom', 'SKILL.md');
   const bundled = readFileSync(path, 'utf8');
   writeFileSync(path, `${bundled}\n用户补充的指引\n`);
   vi.resetModules();

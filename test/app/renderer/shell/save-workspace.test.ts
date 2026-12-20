@@ -4,9 +4,9 @@ import { afterEach, beforeEach, expect, it, vi, type Mock } from 'vitest';
 const invoke = vi.hoisted(() => {
   const invoke = vi.fn();
   const subscribe = () => () => {};
-  window.delionBot = {
+  window.nisyro = {
     bridge: { invoke, subscribe },
-  } as unknown as NonNullable<typeof window.delionBot>;
+  } as unknown as NonNullable<typeof window.nisyro>;
   return invoke;
 });
 import { useDocumentDrafts } from '../../../../src/modules/document/view';
@@ -72,7 +72,7 @@ it('保存所有文件草稿和邮件、写入聊天与布局后才安装', asyn
   useWorkbenchLayout.setState({ ready: true, owner: { kind: 'session', id: 's1' } });
   install = vi.fn(async () => {
     expect(useUpdateState.getState().preparingInstall).toBe(true);
-    expect(JSON.parse(localStorage.getItem('delion.session.drafts')!)).toEqual({
+    expect(JSON.parse(localStorage.getItem('nisyro.session.drafts')!)).toEqual({
       session: { prompt: '未发送文字' },
     });
     order.push('install');

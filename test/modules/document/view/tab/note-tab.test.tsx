@@ -7,10 +7,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DocumentContent } from '../../../../../src/modules/workspace/contract';
 import type { TabId } from '../../../../../src/core/protocol/workbench';
 
-const { read, save, delion } = vi.hoisted(() => {
+const { read, save, nisyro } = vi.hoisted(() => {
   const read = vi.fn<(id: string) => Promise<DocumentContent>>();
   const save = vi.fn<(input: { id: string; text: string; revision: string }) => Promise<string>>();
-  const delion = {
+  const nisyro = {
     bridge: {
       invoke: (channel: string, input: never) => {
         if (channel === 'document:read') return read(input);
@@ -19,9 +19,9 @@ const { read, save, delion } = vi.hoisted(() => {
       },
       subscribe: () => () => {},
     },
-  } as unknown as NonNullable<typeof window.delionBot>;
-  window.delionBot = delion;
-  return { read, save, delion };
+  } as unknown as NonNullable<typeof window.nisyro>;
+  window.nisyro = nisyro;
+  return { read, save, nisyro };
 });
 
 import {
@@ -57,7 +57,7 @@ beforeEach(() => {
   Range.prototype.getBoundingClientRect ??= () => new DOMRect();
   read.mockResolvedValue({ title: 'a.ts', format: 'text', text: 'hello', revision: 'r1' });
   save.mockResolvedValue('r2');
-  window.delionBot = delion;
+  window.nisyro = nisyro;
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -68,7 +68,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   client.clear();
   host.remove();
-  delete window.delionBot;
+  delete window.nisyro;
   useDocumentDrafts.setState({ drafts: {}, refcounts: {}, loading: {} });
   useDocumentView.setState({ modes: {}, scrolls: {} });
   vi.clearAllMocks();

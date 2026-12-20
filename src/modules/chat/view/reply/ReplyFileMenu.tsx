@@ -46,7 +46,7 @@ export function ReplyFileMenu({
             ).catch(openFailed)
           }
         >
-          {window.delionBot?.platform === 'darwin' ? '在 Finder 中打开' : '在资源管理器中打开'}
+          {window.nisyro?.platform === 'darwin' ? '在 Finder 中打开' : '在资源管理器中打开'}
         </ContextMenuItem>
       )}
       {hasVsCode && (

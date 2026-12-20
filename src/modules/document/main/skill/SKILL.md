@@ -5,11 +5,11 @@ description: Read text, tables, formulas, and images from PDF, Word, PowerPoint,
 
 # Read documents
 
-Documents are parsed by MinerU (mineru.net) with the user's own MinerU token. The token is configured in Delion Bot under Settings › Skills. Never ask the user to paste the token into the chat.
+Documents are parsed by MinerU (mineru.net) with the user's own MinerU token. The token is configured in Nisyro under Settings › Skills. Never ask the user to paste the token into the chat.
 
-1. Call `delion` with `{"command":"prepare_document","input":{"ref":{"type":"workspace","id":"<file-path-or-entry-id>"}}}`. Use workspace references for ordinary local files too. The command checks path permissions, uploads the document to MinerU, and waits for the result. Large documents can take several minutes.
+1. Call `nisyro` with `{"command":"prepare_document","input":{"ref":{"type":"workspace","id":"<file-path-or-entry-id>"}}}`. Use workspace references for ordinary local files too. The command checks path permissions, uploads the document to MinerU, and waits for the result. Large documents can take several minutes.
 2. The result lists `content` (a Markdown file), `characters`, and `images` (files extracted from the document). Use read or grep to inspect `content` in sections. Read only the parts you need.
-3. Finish reading the text and images, then call `delion` with `{"command":"release_document","input":{"jobId":"<returned-job-id>"}}` to remove the temporary files.
+3. Finish reading the text and images, then call `nisyro` with `{"command":"release_document","input":{"jobId":"<returned-job-id>"}}` to remove the temporary files.
 
 For a PDF on the web, call `web_fetch` first. If it returns `document`, that job is already parsed: use its `content`, `images`, and `jobId` in steps 2–3. Do not download it again or call `prepare_document`. PDF downloads have a separate 128 MiB limit. Larger files fail without parsing a truncated copy.
 

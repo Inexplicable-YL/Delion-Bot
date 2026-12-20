@@ -3,7 +3,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { DelionBotApi } from '../../../../src/app/preload/api';
+import type { NisyroApi } from '../../../../src/app/preload/api';
 import type { WorkspaceEntry } from '../../../../src/modules/workspace/contract';
 const workspace = vi.hoisted(() => {
   const handlers: Record<string, (input: never) => unknown> = {};
@@ -19,7 +19,7 @@ const workspace = vi.hoisted(() => {
       return () => {};
     },
   };
-  window.delionBot = { bridge } as unknown as NonNullable<typeof window.delionBot>;
+  window.nisyro = { bridge } as unknown as NonNullable<typeof window.nisyro>;
   return { handlers, remotes, listeners, bridge };
 });
 import { ProjectFileTree, useWorkspaceStore } from '../../../../src/modules/workspace/view';
@@ -72,7 +72,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
-  delete window.delionBot;
+  delete window.nisyro;
   vi.unstubAllGlobals();
 });
 
@@ -191,7 +191,7 @@ it('keeps two connections on the same remote path apart', async () => {
           },
         ],
   );
-  window.delionBot = { bridge: workspace.bridge } as unknown as DelionBotApi;
+  window.nisyro = { bridge: workspace.bridge } as unknown as NisyroApi;
   workspace.remotes.list = async () => [];
   workspace.remotes.watchDirectories = async () => ({ watching: 0 });
   workspace.remotes.listDirectory = listRemoteDirectory;
@@ -228,7 +228,7 @@ it('refreshes a remote directory after the tools changed it', async () => {
       ? [{ name: 'src', path: '/home/u/proj/src', directory: true, size: null, modifiedAt: null }]
       : [{ name: 'new.txt', path: `${path}/new.txt`, directory: false, size: 1, modifiedAt: null }],
   );
-  window.delionBot = { bridge: workspace.bridge } as unknown as DelionBotApi;
+  window.nisyro = { bridge: workspace.bridge } as unknown as NisyroApi;
   workspace.remotes.list = async () => [];
   workspace.remotes.watchDirectories = async () => ({ watching: 0 });
   workspace.remotes.listDirectory = listRemoteDirectory;

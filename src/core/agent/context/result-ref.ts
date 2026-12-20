@@ -11,7 +11,7 @@ const historyTools = new Set([
   'web_fetch',
   'web_search',
   'task_output',
-  'delion',
+  'nisyro',
   'read_skill',
 ]);
 

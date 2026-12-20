@@ -48,7 +48,7 @@ function write(path: string, size: number) {
 
 beforeEach(() => {
   state.failRemove = false;
-  state.root = mkdtempSync(join(tmpdir(), 'delion-cache-'));
+  state.root = mkdtempSync(join(tmpdir(), 'nisyro-cache-'));
   write(join(state.root, 'Cache', 'Cache_Data', 'a.bin'), 1000);
   write(join(state.root, 'Code Cache', 'js', 'b.js'), 2000);
   write(join(state.root, 'Partitions', 'sample-partition', 'Cache', 'c.bin'), 500);
@@ -58,7 +58,7 @@ beforeEach(() => {
   );
   write(join(state.root, 'Local Storage', 'leveldb', 'e.lld'), 4000);
   write(join(state.root, 'misc', 'Cache'), 700);
-  write(join(state.root, 'delion.db'), 8000);
+  write(join(state.root, 'nisyro.db'), 8000);
 });
 
 afterEach(() => {
@@ -100,7 +100,7 @@ it('清除只删缓存目录，其余文件原地不动', async () => {
   );
   expect(existsSync(join(state.root, 'Local Storage', 'leveldb', 'e.lld'))).toBe(true);
   expect(existsSync(join(state.root, 'misc', 'Cache'))).toBe(true);
-  expect(statSync(join(state.root, 'delion.db')).size).toBe(8000);
+  expect(statSync(join(state.root, 'nisyro.db')).size).toBe(8000);
 });
 
 it('有文件删不掉时如实回报 blocked', async () => {

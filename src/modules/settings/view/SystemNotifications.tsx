@@ -27,7 +27,7 @@ export function SystemNotifications() {
   const taskQuery = useQuery({
     queryKey: ['settings', 'taskNotifications'],
     queryFn: () => settingsClient.taskNotifications(),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
   });
   const task = taskQuery.data;
   const loadError = taskQuery.error;
@@ -40,7 +40,7 @@ export function SystemNotifications() {
     const previous = task;
     queryClient.setQueryData(['settings', 'taskNotifications'], { ...task, [key]: next });
     const save = async () => {
-      const saved = window.delionBot
+      const saved = window.nisyro
         ? await settingsClient.setTaskNotifications({ ...task, [key]: next })
         : ({ ...task, [key]: next } satisfies TaskNotificationPrefs);
       queryClient.setQueryData(['settings', 'taskNotifications'], saved);
@@ -55,7 +55,7 @@ export function SystemNotifications() {
   };
 
   const changeSnooze = async (until: string | null) => {
-    if (!window.delionBot) return;
+    if (!window.nisyro) return;
     setBusy(true);
     const failureTitle = until === null ? '恢复通知失败' : '暂停通知失败';
     try {
@@ -109,7 +109,7 @@ export function SystemNotifications() {
         title="暂停通知"
       >
         <div className="flex flex-wrap items-center gap-2">
-          {window.delionBot ? (
+          {window.nisyro ? (
             <>
               <Button
                 disabled={busy}

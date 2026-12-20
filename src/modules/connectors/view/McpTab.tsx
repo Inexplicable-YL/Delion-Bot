@@ -26,7 +26,7 @@ export function McpTab() {
   const list = useQuery({
     queryKey: ['capabilities', 'mcpServers'],
     queryFn: () => capabilitiesClient.listMcpServers(),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
     refetchInterval: (query) =>
       query.state.data?.some((view) => view.status === 'connecting') ? 500 : false,
   });
@@ -42,7 +42,7 @@ export function McpTab() {
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
   const toggle = async (server: McpServerView, next: boolean) => {
-    if (!window.delionBot || busy) return;
+    if (!window.nisyro || busy) return;
     setBusy(true);
     const previous = servers;
     setServers(
@@ -60,7 +60,7 @@ export function McpTab() {
   };
 
   const reconnect = async (id: string) => {
-    if (!window.delionBot || busy) return;
+    if (!window.nisyro || busy) return;
     setReconnecting(id);
     try {
       await capabilitiesClient.refreshMcpServer(id);
@@ -72,7 +72,7 @@ export function McpTab() {
   };
 
   const remove = async (id: string) => {
-    if (!window.delionBot || busy) return;
+    if (!window.nisyro || busy) return;
     setBusy(true);
     try {
       setServers(await capabilitiesClient.removeMcpServer(id));
@@ -87,7 +87,7 @@ export function McpTab() {
   return (
     <CollapsibleSection onOpenChange={setExpanded} open={open} title="自定义连接器">
       <div className="grid gap-6 pt-6">
-        {window.delionBot ? (
+        {window.nisyro ? (
           <Button
             className={empty ? 'justify-self-center' : 'justify-self-end'}
             onClick={() => {

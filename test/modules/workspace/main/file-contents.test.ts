@@ -26,7 +26,7 @@ import { workspaceState } from '../../../../src/modules/workspace/main/actions';
 
 beforeEach(() => {
   vi.useFakeTimers();
-  mocks.root = mkdtempSync(join(tmpdir(), 'delion-office-watch-'));
+  mocks.root = mkdtempSync(join(tmpdir(), 'nisyro-office-watch-'));
   mocks.send.mockClear();
   provideTestHostPorts({ broadcaster: { send: mocks.send, subscribe: vi.fn() } });
 });

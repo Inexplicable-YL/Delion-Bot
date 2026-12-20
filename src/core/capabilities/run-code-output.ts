@@ -192,7 +192,7 @@ export function programTruncation(name: string, data: unknown, details: object, 
     return { truncated: true, hasMore: true, next: data.next };
   }
   if (
-    name === 'delion' &&
+    name === 'nisyro' &&
     args &&
     'command' in args &&
     args.command === 'help' &&

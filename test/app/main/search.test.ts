@@ -27,7 +27,7 @@ const hitsOf = (query: string, group: string) =>
   querySearch(query).find((item) => item.id === group)?.hits ?? [];
 
 beforeAll(() => {
-  state.root = mkdtempSync(join(tmpdir(), 'delion-search-'));
+  state.root = mkdtempSync(join(tmpdir(), 'nisyro-search-'));
   provideTestHostPorts({ database: getDatabase });
   openDatabase([
     { id: 'workspace', schema: workspaceSchema },

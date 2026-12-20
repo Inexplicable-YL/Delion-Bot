@@ -36,7 +36,7 @@ const reply = (text: string) =>
     role: 'assistant',
     content: [{ type: 'text', text }],
     api: 'openai-completions',
-    provider: 'delion',
+    provider: 'nisyro',
     model: 'm',
     usage: {},
     stopReason: 'stop',

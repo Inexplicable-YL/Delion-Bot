@@ -24,7 +24,7 @@ export function openDatabase(modules: readonly ModuleDefinition[]): Database.Dat
   closeDatabase();
   const dir = hostPorts().paths.userData();
   mkdirSync(dir, { recursive: true });
-  const db = new Database(join(dir, 'delion.db'));
+  const db = new Database(join(dir, 'nisyro.db'));
   try {
     const version = db.pragma('user_version', { simple: true }) as number;
     if (version > SCHEMA_VERSION)
@@ -81,7 +81,7 @@ function applySchemas(db: Database.Database, owners: Owner[]): void {
         name !== baseline && !Object.hasOwn(schemas.get(module)?.migrations ?? {}, name),
     )
   )
-    throw new Error('数据库由更新版本的 Delion Bot 创建，请升级到最新版本');
+    throw new Error('数据库由更新版本的 Nisyro 创建，请升级到最新版本');
   const record = db.prepare(
     'INSERT INTO schema_migrations (module, name, applied_at) VALUES (?, ?, ?)',
   );

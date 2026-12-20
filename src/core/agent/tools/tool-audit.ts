@@ -4,7 +4,7 @@ import { channel } from 'node:diagnostics_channel';
 import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import type { Approval, SqlDatabase } from '../../ports';
 
-const events = channel('delion.tool');
+const events = channel('nisyro.tool');
 
 type Permission =
   'not_evaluated' | 'blocked' | 'allowed' | 'approved' | 'denied' | 'cancelled' | 'unavailable';

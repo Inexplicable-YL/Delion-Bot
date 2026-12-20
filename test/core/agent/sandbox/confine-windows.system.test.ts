@@ -12,8 +12,8 @@ const helper = resolve('.build', 'scopedfs', 'scopedfs.exe');
 describe.skipIf(!existsSync(helper) || !canCreateRestrictedProcess(helper))(
   'Windows 内核策略沙箱（需要可创建受限进程的账户）',
   () => {
-    const root = mkdtempSync(join(tmpdir(), 'delion-confine-workspace-'));
-    const outside = mkdtempSync(join(tmpdir(), 'delion-confine-outside-'));
+    const root = mkdtempSync(join(tmpdir(), 'nisyro-confine-workspace-'));
+    const outside = mkdtempSync(join(tmpdir(), 'nisyro-confine-outside-'));
 
     afterAll(() => {
       rmSync(root, { recursive: true, force: true });

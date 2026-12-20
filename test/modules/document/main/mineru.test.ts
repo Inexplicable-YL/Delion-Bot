@@ -18,7 +18,7 @@ import {
   saveDocumentToken,
 } from '../../../../src/modules/document/main/mineru';
 
-const root = mkdtempSync(join(tmpdir(), 'delion-mineru-'));
+const root = mkdtempSync(join(tmpdir(), 'nisyro-mineru-'));
 const pdf = join(root, 'paper.pdf');
 const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 provideTestHostPorts({ network: { fetch } });

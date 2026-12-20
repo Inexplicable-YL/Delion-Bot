@@ -182,7 +182,7 @@ function NewRemoteProjectPanel({
     }
     if (value.startsWith('config:')) {
       const alias = value.slice('config:'.length);
-      if (!window.delionBot) return;
+      if (!window.nisyro) return;
       void remotesClient
         .save({ label: alias, host: alias, port: null, keyPath: null })
         .then(async (saved) => {
@@ -213,7 +213,7 @@ function NewRemoteProjectPanel({
     .slice(0, 5);
 
   const importProject = async () => {
-    if (!window.delionBot || !connectionId || !target || importing) return;
+    if (!window.nisyro || !connectionId || !target || importing) return;
     onImportingChange(true);
     setError(null);
     const projectName = name.trim() || undefined;

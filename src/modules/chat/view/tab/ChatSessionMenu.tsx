@@ -55,7 +55,7 @@ export function ChatSessionMenu({
       .openProjectDirectory({ id: project.id, target })
       .catch((error: unknown) => fail('打开项目失败', error));
   };
-  const platform = window.delionBot?.platform;
+  const platform = window.nisyro?.platform;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

@@ -102,7 +102,7 @@ describe('导航历史', () => {
     useNavigationStore.getState().navigate('settings');
     useNavigationStore.getState().goBack();
     expect(useNavigationStore.getState()).toMatchObject({ view: 'workbench', projectId: 'p1' });
-    expect(localStorage.getItem('delion.workspace.project')).toBe('p1');
+    expect(localStorage.getItem('nisyro.workspace.project')).toBe('p1');
   });
 
   it('会话与项目之间切换时关闭抽屉并逐步后退', () => {

@@ -6,9 +6,9 @@ import { expect, it, vi } from 'vitest';
 
 const invoke = vi.hoisted(() => {
   const invoke = vi.fn();
-  window.delionBot = {
+  window.nisyro = {
     bridge: { invoke, subscribe: () => () => {} },
-  } as unknown as NonNullable<typeof window.delionBot>;
+  } as unknown as NonNullable<typeof window.nisyro>;
   return invoke;
 });
 

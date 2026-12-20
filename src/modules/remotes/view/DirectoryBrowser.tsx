@@ -88,7 +88,7 @@ export function DirectoryBrowser({
 
   const createFolder = async () => {
     const name = creating?.trim();
-    if (!window.delionBot || !name) return;
+    if (!window.nisyro || !name) return;
     const invalid = /[/\0]/.test(name)
       ? '文件夹名不能包含 /，只能新建一层'
       : name === '.' || name === '..'

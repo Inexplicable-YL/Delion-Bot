@@ -5,7 +5,7 @@ import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { HelperExecOptions, HelperExecResult } from '../../../../src/core/remote/helper';
 
-const root = mkdtempSync(join(tmpdir(), 'delion-remote-tasks-'));
+const root = mkdtempSync(join(tmpdir(), 'nisyro-remote-tasks-'));
 const helper = vi.hoisted(() => ({
   execs: [] as {
     command: string;

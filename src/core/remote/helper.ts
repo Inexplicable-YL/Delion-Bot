@@ -44,7 +44,7 @@ function helperArch(machine: string): 'amd64' | 'arm64' | null {
 }
 
 export function helperArtifact(arch: string): string | null {
-  const path = join(hostPorts().paths.bundled('delion-helper'), `delion-helper-linux-${arch}`);
+  const path = join(hostPorts().paths.bundled('nisyro-helper'), `nisyro-helper-linux-${arch}`);
   return existsSync(path) ? path : null;
 }
 
@@ -54,7 +54,7 @@ function rgArtifact(arch: string): string | null {
 }
 
 function helperRemoteDir(digest: string): string {
-  return `$HOME/.delion-bot/helper/${HELPER_VERSION}-${digest.slice(0, 8)}`;
+  return `$HOME/.nisyro/helper/${HELPER_VERSION}-${digest.slice(0, 8)}`;
 }
 
 interface Artifact {
@@ -90,7 +90,7 @@ async function diagnoseEnvironment(target: RemoteTarget, dir: string): Promise<s
       `printf 'mount='; findmnt -no OPTIONS -T "$dir" 2>/dev/null || true`,
       `printf '|writable='; [ -w "$dir" ] && echo yes || echo no`,
       `printf '|selinux='; getenforce 2>/dev/null || echo absent`,
-      `printf '|direct='; "$dir/delion-helper" --version >/dev/null 2>&1 && echo ok || echo "exit-$?"`,
+      `printf '|direct='; "$dir/nisyro-helper" --version >/dev/null 2>&1 && echo ok || echo "exit-$?"`,
     ].join('\n');
     const result = await exec(target, script, { timeoutMs: BOOTSTRAP_TIMEOUT_MS });
     if (result.code !== 0) return null;
@@ -655,12 +655,12 @@ async function findOrStart(
     'runtime="$dir/runtime/$node"',
     'umask 077',
     'mkdir -p "$runtime"',
-    'alive() { [ -s "$runtime/run.json" ] && pid=$(sed -n \'s/.*"pid":\\([0-9]*\\).*/\\1/p\' "$runtime/run.json") && [ -n "$pid" ] && [ "$(readlink "/proc/$pid/exe" 2>/dev/null)" = "$dir/delion-helper" ]; }',
+    'alive() { [ -s "$runtime/run.json" ] && pid=$(sed -n \'s/.*"pid":\\([0-9]*\\).*/\\1/p\' "$runtime/run.json") && [ -n "$pid" ] && [ "$(readlink "/proc/$pid/exe" 2>/dev/null)" = "$dir/nisyro-helper" ]; }',
     'if alive; then printf REUSE; cat "$runtime/run.json"; printf "\\n"; cat "$runtime/token"; exit 0; fi',
     `printf '%s' ${shellQuote(token)} > "$runtime/token.new"`,
     'mv -f "$runtime/token.new" "$runtime/token"',
     'rm -f "$runtime/run.json"',
-    `setsid nohup "$dir/delion-helper" --port 0 --token-file "$runtime/token" --run-file "$runtime/run.json" --lock-file "$runtime/lock" --idle-timeout ${IDLE_TIMEOUT}${rg ? ` --rg "${rg}"` : ''} >> "$runtime/helper.log" 2>&1 < /dev/null &`,
+    `setsid nohup "$dir/nisyro-helper" --port 0 --token-file "$runtime/token" --run-file "$runtime/run.json" --lock-file "$runtime/lock" --idle-timeout ${IDLE_TIMEOUT}${rg ? ` --rg "${rg}"` : ''} >> "$runtime/helper.log" 2>&1 < /dev/null &`,
     'for i in $(seq 1 40); do alive && break; sleep 0.25; done',
     'if alive; then printf START; cat "$runtime/run.json"; printf "\\n"; cat "$runtime/token"; else printf START-FAILED; tail -n 3 "$runtime/helper.log" 2>/dev/null; exit 4; fi',
   ].join('\n');
@@ -705,12 +705,12 @@ async function bootstrap(
   const digest = sha256Of(readFileSync(helper));
   const dir = helperRemoteDir(digest);
   const artifacts: Artifact[] = [
-    { label: 'helper', dir, file: 'delion-helper', local: helper, digest },
+    { label: 'helper', dir, file: 'nisyro-helper', local: helper, digest },
   ];
   let remoteRg: string | null = null;
   if (rg) {
     const rgDigest = sha256Of(readFileSync(rg));
-    const rgDir = `$HOME/.delion-bot/rg/${rgDigest.slice(0, 8)}`;
+    const rgDir = `$HOME/.nisyro/rg/${rgDigest.slice(0, 8)}`;
     artifacts.push({ label: 'rg', dir: rgDir, file: 'rg', local: rg, digest: rgDigest });
     remoteRg = `${rgDir}/rg`;
   }

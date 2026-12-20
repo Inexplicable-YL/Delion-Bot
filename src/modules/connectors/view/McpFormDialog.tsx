@@ -51,7 +51,7 @@ export function McpFormDialog({
   const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
-    if (!window.delionBot || busy) return;
+    if (!window.nisyro || busy) return;
     const parsed = parseMcpForm(
       { transport, name, command, argsText, envText, url, headers },
       { isEdit },
@@ -100,7 +100,7 @@ export function McpFormDialog({
               ? '留空的连接字段会保留原值。保存后会重新连接。'
               : transport === 'http'
                 ? '使用 Streamable HTTP 连接。需要访问令牌时，可填写 Authorization 标头。'
-                : '保存后，Delion Bot 会启动本地命令并连接。'}
+                : '保存后，Nisyro 会启动本地命令并连接。'}
           </DialogDescription>
         </div>
         <form
@@ -168,7 +168,7 @@ export function McpFormDialog({
                   </Field>
                   <Field
                     label="环境变量（每行 KEY=VALUE）"
-                    hint={<>子进程默认继承 Delion Bot 进程的环境变量；{secretHint}</>}
+                    hint={<>子进程默认继承 Nisyro 进程的环境变量；{secretHint}</>}
                   >
                     <Textarea
                       className={codeAreaClass}

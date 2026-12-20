@@ -22,7 +22,7 @@ import { builtinSkills } from './commands';
 const SKILL_ENTRY_FILE = 'SKILL.md';
 
 export function builtinSkillsDirectory(): string {
-  return join(hostPorts().paths.home(), '.delion-bot', 'skills');
+  return join(hostPorts().paths.home(), '.nisyro', 'skills');
 }
 
 export function globalSkillDirectories(): string[] {

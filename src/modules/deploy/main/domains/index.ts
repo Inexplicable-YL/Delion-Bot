@@ -436,22 +436,22 @@ export async function checkDomain(
   const { site, domain, listed } = await resolveTarget(siteId, target, signal);
   const platform = providerNames[site.provider];
   const conflicts: DomainCheck['conflicts'] = [];
-  const checked = ['Delion Bot 里登记的网站'];
+  const checked = ['Nisyro 里登记的网站'];
   const other = takenDomains(site.id).find((entry) => entry.domain === domain);
   if (other)
     conflicts.push({
       blocking: true,
       message:
         other.state === 'active'
-          ? `${domain} 已经是 Delion Bot 里网站「${other.site}」（${providerNames[other.provider]}）的自定义域名。`
-          : `${domain} 已经绑在 Delion Bot 里的网站「${other.site}」（${providerNames[other.provider]}）上，还在等生效。先在那个网站上解绑或删除它，或者换一个子域名。`,
+          ? `${domain} 已经是 Nisyro 里网站「${other.site}」（${providerNames[other.provider]}）的自定义域名。`
+          : `${domain} 已经绑在 Nisyro 里的网站「${other.site}」（${providerNames[other.provider]}）上，还在等生效。先在那个网站上解绑或删除它，或者换一个子域名。`,
     });
   const [owner, answers, wildcard] = await Promise.allSettled([
     adapterFor(site.provider).owner(credentialFor(site.provider), site, domain, signal),
     lookupName(domain, signal),
     domain === target.apex
       ? Promise.resolve([])
-      : lookupName(`delion-${randomBytes(6).toString('hex')}.${target.apex}`, signal),
+      : lookupName(`nisyro-${randomBytes(6).toString('hex')}.${target.apex}`, signal),
   ]);
   const here = owner.status === 'fulfilled' && owner.value.here;
   if (owner.status === 'fulfilled') {

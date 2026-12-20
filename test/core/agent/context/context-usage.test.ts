@@ -58,7 +58,7 @@ it('counts the current program catalog, script visibility and collaboration sect
     false,
     permissions.details,
   );
-  manager.appendCustomMessageEntry('delion-ptc-scripts', 'tool paths '.repeat(80), false);
+  manager.appendCustomMessageEntry('nisyro-ptc-scripts', 'tool paths '.repeat(80), false);
   manager.appendMessage(user);
   const messages = manager.buildSessionContext().messages;
   const original = structuredClone(messages);

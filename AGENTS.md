@@ -102,9 +102,9 @@ Existing violations are capped in `eslint-suppressions.json`; a file's cap may o
 - Do not write .mjs files; always convert them to .ts.
 - Prefer mature community dependencies and do not reinvent the wheel; check maintenance status, license, and size before introducing a new dependency.
 
-# Delion Bot architecture
+# Nisyro architecture
 
-Delion Bot is a local-first personal agent. The first release uses its own data directory, imports no legacy data, and keeps no compatibility layer for the previous version. See `docs/adr/` for design decisions.
+Nisyro is a local-first personal agent. The first release uses its own data directory, imports no legacy data, and keeps no compatibility layer for the previous version. See `docs/adr/` for design decisions.
 
 Feature modules live in `src/modules/`. Export the module definition and cross-module interfaces through `index.ts`, declare IPC contracts in `contract.ts` where needed, and put implementations in `main/`, `view/`, or `data/`. Group `view/` by surface (`tab/`, `composer/`, `timeline/`) once it outgrows a few files. Register main-process modules in `src/app/modules.ts`.
 
@@ -134,7 +134,7 @@ A module's `view/` reaches the shell through a host interface the shell implemen
 Before making changes, locate the relevant module and read its contract and implementation.
 
 ```text
-delion-bot/
+nisyro/
 ├─ src/
 │  ├─ core/                   Agent kernel; depends only on Pi and Node
 │  │  ├─ protocol/            Agent protocol, contract utilities, shared vocabulary (files, remote, workbench), desktop-private view types

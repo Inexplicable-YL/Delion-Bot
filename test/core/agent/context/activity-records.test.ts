@@ -162,7 +162,7 @@ const noticeDetails = {
 };
 const taskNotice: AgentMessage = {
   role: 'custom',
-  customType: 'delion-task',
+  customType: 'nisyro-task',
   display: false,
   details: noticeDetails,
   timestamp: 10,
@@ -214,7 +214,7 @@ it('reconstructs a terminal notice across an overflow cut without reviving the p
   const before = activityCheckpoint([running]);
   const notice: SessionEntry = {
     type: 'custom_message',
-    customType: 'delion-task',
+    customType: 'nisyro-task',
     id: 'completed',
     parentId: 'started',
     display: false,

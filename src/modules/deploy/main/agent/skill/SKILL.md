@@ -5,13 +5,13 @@ description: Publish a static website (a single HTML page or a front-end build o
 
 # Deploy a static website
 
-Publishing puts every uploaded file on a platform where it is meant to be public on the internet. Whether visitors can really open the address depends on the user's platform account, so the tool opens it once without logging in and returns `access`. Delion Bot does not host sites; it uploads to the platform account the user configured in Settings › 网站发布.
+Publishing puts every uploaded file on a platform where it is meant to be public on the internet. Whether visitors can really open the address depends on the user's platform account, so the tool opens it once without logging in and returns `access`. Nisyro does not host sites; it uploads to the platform account the user configured in Settings › 网站发布.
 
 `site_deploy`, `site_domain_bind` and `site_delete` show the user a confirmation card. When the user declines one, that attempt is over: say it did not run and wait for the user. Do not call the tool again unless the user asks for it again.
 
 ## 1. Check what exists
 
-Run the `delion` command `site_list`. It returns the websites published from this app and which platforms have credentials.
+Run the `nisyro` command `site_list`. It returns the websites published from this app and which platforms have credentials.
 
 - If no platform is configured, tell the user to open Settings › 网站发布 and add one. Never ask the user for a token, API key, account ID or password, and never read one from a file.
 - If several platforms are configured and none is the default, ask which one to use.
@@ -70,7 +70,7 @@ Use this when the user wants the site on their own domain. Default platform addr
      2. The subdomain to put in front of that main domain, such as `www` or `blog`, with `@` for the main domain itself. Give every option a description that shows the full domain it makes (for example `www` → `www.example.com`, `@` → `example.com`), so no option is left without one. Leave out every option whose full domain is in `taken`.
 3. Run `site_domain_check` with `siteId`, `apex` (the main domain) and `subdomain`. Tell the user every conflict as returned. When one is `blocking`, do not bind: say what to do from the message (unbind it elsewhere, delete the old record, or pick another subdomain) and ask for another subdomain. When one has `ask` (for example an EdgeOne domain whose suffix most likely cannot get ICP filing), say what it says before any card and ask whether to use another domain or go on; call `site_domain_bind` only after they say to go on. Otherwise call `site_domain_bind` with the same `siteId`, `apex` and `subdomain`. The app shows the user a confirmation with the check result first, and checks again before binding.
 4. Tell the user what the check in the result looked at (`check.checked`) and what it found (`check.conflicts`, or no conflicts). Report `state` and `note`. When `records` is not empty, list every record exactly as returned (type, name, value) and say where to add it. Records under a domain on Cloudflare must have the proxy (orange cloud) off. Never invent or change a record, and never offer to change DNS on another platform for them.
-5. When the user says they added the records, run `site_domain_status` and report again. `pending` can take minutes and sometimes up to 48 hours. `certificate` means DNS already works and http opens, and only the HTTPS certificate is missing: pass on the note about the certificate, which says whether Delion Bot already applied for a free EdgeOne certificate with the user's Tencent Cloud API key and at which step it is or why it failed, and do not ask the user to change DNS records. Never ask the user for that key; it is saved in Settings › 网站发布 › EdgeOne. Right after a bind the platform may not list the domain yet; `site_domain_status` still returns it as `pending`, and `site_list` shows it in `pendingDomains`.
+5. When the user says they added the records, run `site_domain_status` and report again. `pending` can take minutes and sometimes up to 48 hours. `certificate` means DNS already works and http opens, and only the HTTPS certificate is missing: pass on the note about the certificate, which says whether Nisyro already applied for a free EdgeOne certificate with the user's Tencent Cloud API key and at which step it is or why it failed, and do not ask the user to change DNS records. Never ask the user for that key; it is saved in Settings › 网站发布 › EdgeOne. Right after a bind the platform may not list the domain yet; `site_domain_status` still returns it as `pending`, and `site_list` shows it in `pendingDomains`.
 
 Once a domain is `active`, it is the address to give visitors, and the 网站 page copies and opens it.
 

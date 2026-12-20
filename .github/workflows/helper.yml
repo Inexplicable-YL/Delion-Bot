@@ -47,7 +47,7 @@ jobs:
       - name: Test helper locally (no SSH)
         working-directory: helper
         env:
-          DELION_REQUIRE_LINUX_SANDBOX_TEST: '1'
+          NISYRO_REQUIRE_LINUX_SANDBOX_TEST: '1'
         run: go test -count=1 -timeout=2m ./...
       - name: Build helper
         env:
@@ -57,10 +57,10 @@ jobs:
         env:
           HELPER_ARCH: ${{ matrix.arch }}
         run: |
-          "./vendor/delion-helper/delion-helper-linux-${HELPER_ARCH}" --version
+          "./vendor/nisyro-helper/nisyro-helper-linux-${HELPER_ARCH}" --version
       - uses: actions/upload-artifact@v7
         with:
           name: helper-linux-${{ matrix.arch }}
-          path: vendor/delion-helper/delion-helper-linux-${{ matrix.arch }}
+          path: vendor/nisyro-helper/nisyro-helper-linux-${{ matrix.arch }}
           if-no-files-found: error
           retention-days: 7

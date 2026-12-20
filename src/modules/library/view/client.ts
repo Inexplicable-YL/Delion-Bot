@@ -7,13 +7,13 @@ import { libraryContract } from '../contract';
 const CHANGE_DEBOUNCE_MS = 300;
 const libraryItemsKey = ['library', 'items'];
 
-export const libraryClient = createClient(libraryContract, window.delionBot?.bridge);
+export const libraryClient = createClient(libraryContract, window.nisyro?.bridge);
 
 export function useLibraryItems() {
   return useQuery({
     queryKey: libraryItemsKey,
     queryFn: () => libraryClient.items(),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
     networkMode: 'always',
   });
 }

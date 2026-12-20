@@ -24,7 +24,7 @@ import {
   DialogClose,
 } from '../../../ui/Dialog';
 
-const search = createClient(searchContract, window.delionBot?.bridge);
+const search = createClient(searchContract, window.nisyro?.bridge);
 
 const groupIcons: Record<SearchIcon, OutlineIcon> = {
   folder: FolderKanban,

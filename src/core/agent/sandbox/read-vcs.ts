@@ -244,11 +244,11 @@ const gitConfig = [
   '-c',
   'format.pretty=medium',
   '-c',
-  'gpg.program=delion-readonly-no-gpg',
+  'gpg.program=nisyro-readonly-no-gpg',
   '-c',
-  'gpg.ssh.program=delion-readonly-no-gpg',
+  'gpg.ssh.program=nisyro-readonly-no-gpg',
   '-c',
-  'gpg.x509.program=delion-readonly-no-gpg',
+  'gpg.x509.program=nisyro-readonly-no-gpg',
   '-c',
   'core.fsmonitor=false',
   '-c',
@@ -328,7 +328,7 @@ async function runVcsProgram(
     let bytes = 0;
     const invocation = [program, ...args].map(shellQuote).join(' ');
     const command = ghLogs
-      ? `XDG_CACHE_HOME=$(/usr/bin/mktemp -d /tmp/delion-gh.XXXXXXXXXX) && export XDG_CACHE_HOME && trap '/bin/rm -rf -- "$XDG_CACHE_HOME"' EXIT && command -p ${invocation}`
+      ? `XDG_CACHE_HOME=$(/usr/bin/mktemp -d /tmp/nisyro-gh.XXXXXXXXXX) && export XDG_CACHE_HOME && trap '/bin/rm -rf -- "$XDG_CACHE_HOME"' EXIT && command -p ${invocation}`
       : `command -p ${invocation}`;
     const result = await helperSession(root.remote).exec(command, {
       cwd: root.host,
@@ -360,7 +360,7 @@ async function runVcsProgram(
     .map((entry) => join(entry, windows ? `${program}.exe` : program))
     .find((path) => statSync(path, { throwIfNoEntry: false })?.isFile());
   if (!executable) return { exitCode: null, output: '', error: `Cannot find ${program}.` };
-  const cache = ghLogs ? await mkdtemp(join(tmpdir(), 'delion-gh-')) : undefined;
+  const cache = ghLogs ? await mkdtemp(join(tmpdir(), 'nisyro-gh-')) : undefined;
   try {
     return await new Promise((resolve) => {
       const child = execFile(

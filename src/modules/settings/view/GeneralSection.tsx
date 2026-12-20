@@ -23,12 +23,12 @@ export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
   const desktop = useQuery({
     queryKey: ['settings', 'desktop'],
     queryFn: () => settingsClient.desktop(),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
   });
   const session = useQuery({
     queryKey: ['settings', 'sessionPreferences'],
     queryFn: () => settingsClient.sessionPreferences(),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
   });
   const fail = (cause: unknown) =>
     showToast({ variant: 'error', title: '操作失败', description: errorMessage(cause) });
@@ -55,7 +55,7 @@ export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
   const openAtLogin = useQuery({
     queryKey: ['settings', 'openAtLogin'],
     queryFn: () => settingsClient.openAtLogin().catch(() => false),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
   }).data;
   const [busy, setBusy] = useState(false);
 
@@ -65,7 +65,7 @@ export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
     const save = async () => {
       queryClient.setQueryData(
         ['settings', 'openAtLogin'],
-        window.delionBot ? await settingsClient.setOpenAtLogin(next) : next,
+        window.nisyro ? await settingsClient.setOpenAtLogin(next) : next,
       );
     };
     try {
@@ -104,7 +104,7 @@ export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
             '桌面通知',
             <>
               应用在后台时，用系统通知提醒任务、审批和待回答。关闭后通知中心和应用内提醒照常。
-              {['win32', 'darwin'].includes(window.delionBot?.platform ?? '') && (
+              {['win32', 'darwin'].includes(window.nisyro?.platform ?? '') && (
                 <Button
                   size="sm"
                   variant="link"
@@ -137,7 +137,7 @@ export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
             <Button
               size="sm"
               variant="secondary"
-              disabled={!window.delionBot}
+              disabled={!window.nisyro}
               onClick={() =>
                 void workspaceClient
                   .chooseDirectory()

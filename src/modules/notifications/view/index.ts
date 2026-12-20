@@ -15,7 +15,7 @@ export function notificationsView(kinds: Record<string, NoticeKind>) {
   return defineView({
     pages: { notifications: { component: notificationsPage(kinds) } },
     start(navigate) {
-      subscribe(notificationsContract, window.delionBot?.bridge, 'open', ({ id, target }) =>
+      subscribe(notificationsContract, window.nisyro?.bridge, 'open', ({ id, target }) =>
         openNotification({ id, target, readAt: null }, navigate),
       );
     },

@@ -22,7 +22,7 @@ export const readNetlifyError: ErrorReader = (body, text) => {
 
 const headers = (credential: Netlify, extra: Record<string, string> = {}) => ({
   Authorization: `Bearer ${credential.token}`,
-  'User-Agent': 'Delion Bot',
+  'User-Agent': 'Nisyro',
   ...extra,
 });
 

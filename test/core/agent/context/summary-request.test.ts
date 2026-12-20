@@ -240,7 +240,7 @@ it('pairs results across intervening notices without consuming standalone outcom
   const { assistant, results } = parallelBatch(2);
   const notice: AgentMessage = {
     role: 'custom',
-    customType: 'delion-task',
+    customType: 'nisyro-task',
     content: 'job-status',
     display: false,
     details: undefined,

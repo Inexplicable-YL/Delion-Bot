@@ -537,7 +537,7 @@ describe('public DNS on a pending binding', () => {
 
     const waiting = fakePlatform().on('POST', edgeone, zoned('pending'));
     const [first] = await domainStatus(pages.id, signal);
-    expect(first!.note).toContain('Delion Bot 会自动给它申请 EdgeOne 免费证书');
+    expect(first!.note).toContain('Nisyro 会自动给它申请 EdgeOne 免费证书');
     expect(waiting.calls.some((call) => call.url.includes('tencentcloudapi'))).toBe(false);
 
     const teo = 'https://teo.intl.tencentcloudapi.com';
@@ -695,7 +695,7 @@ describe('checkDomain', () => {
       },
     ]);
     expect(check.checked).toEqual([
-      'Delion Bot 里登记的网站',
+      'Nisyro 里登记的网站',
       'Cloudflare 上已绑定的域名',
       '公共 DNS 查询',
       'Cloudflare 上的 DNS 记录',
@@ -755,7 +755,7 @@ describe('checkDomain', () => {
       {
         blocking: true,
         message: expect.stringContaining(
-          '已经绑在 Delion Bot 里的网站「my-site」（Vercel）上，还在等生效',
+          '已经绑在 Nisyro 里的网站「my-site」（Vercel）上，还在等生效',
         ),
       },
     ]);
@@ -986,7 +986,7 @@ describe('domainStatus', () => {
     expect(bound.check).toEqual({
       domain: 'test.example.test',
       conflicts: [],
-      checked: ['Delion Bot 里登记的网站', 'Cloudflare 上已绑定的域名', '公共 DNS 查询'],
+      checked: ['Nisyro 里登记的网站', 'Cloudflare 上已绑定的域名', '公共 DNS 查询'],
     });
     expect(pendingDomains(worker.id)).toEqual(['test.example.test']);
     expect(findSite(worker.id)?.pendingDomains).toEqual([

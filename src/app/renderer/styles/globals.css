@@ -229,17 +229,17 @@
   font-size: var(--code-size);
 }
 
-.delion-brand-dark {
+.nisyro-brand-dark {
   display: none;
 }
-:root.dark .delion-brand-light {
+:root.dark .nisyro-brand-light {
   display: none;
 }
-:root.dark .delion-brand-dark {
+:root.dark .nisyro-brand-dark {
   display: block;
 }
 
-/* 只为 streamdown 保留，Delion Bot 代码不使用，换掉 Markdown 渲染器时删除。 */
+/* 只为 streamdown 保留，Nisyro 代码不使用，换掉 Markdown 渲染器时删除。 */
 @theme inline {
   --color-background: var(--surface);
   --color-foreground: var(--ink);
@@ -567,11 +567,11 @@ svg[viewBox='0 0 24 24'][data-slot='icon']:is(.size-5, .size-6),
   box-shadow: var(--shadow-document-page);
 }
 
-.pdfViewer.delion-pdf-pages {
+.pdfViewer.nisyro-pdf-pages {
   padding-block: 2rem;
 }
 
-.pdfViewer.delion-pdf-pages .page {
+.pdfViewer.nisyro-pdf-pages .page {
   margin: 0 auto 2rem;
   box-shadow: var(--shadow-document-page);
 }

@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { resolveSessionFile } from '../../../../src/core/agent/files/session-path';
 
-const root = mkdtempSync(join(tmpdir(), 'delion-session-file-'));
+const root = mkdtempSync(join(tmpdir(), 'nisyro-session-file-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 const cwd = join(root, 'project');

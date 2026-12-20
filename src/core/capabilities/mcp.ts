@@ -48,7 +48,7 @@ async function loadMcpSdk(): Promise<McpSdk> {
 const CONNECT_TIMEOUT_MS = 10_000;
 const TOOL_TIMEOUT_MS = 120_000;
 const STDERR_TAIL_CHARS = 500;
-const CLIENT_INFO = { name: 'Delion Bot', version: '0.0.0' };
+const CLIENT_INFO = { name: 'Nisyro', version: '0.0.0' };
 
 const nameField = z.string().trim().min(1).max(60);
 const commandField = z.string().trim().min(1).max(500);

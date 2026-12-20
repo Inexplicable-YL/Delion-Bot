@@ -184,7 +184,7 @@ async function netlifyGaps(
     request<T>(
       'netlify',
       `${netlifyApi}${path}`,
-      { headers: { Authorization: `Bearer ${token}`, 'User-Agent': 'Delion Bot' } },
+      { headers: { Authorization: `Bearer ${token}`, 'User-Agent': 'Nisyro' } },
       readNetlifyError,
       signal,
     );

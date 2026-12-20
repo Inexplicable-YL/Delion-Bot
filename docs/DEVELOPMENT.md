@@ -1,6 +1,6 @@
-# Delion Bot 开发文档
+# Nisyro 开发文档
 
-面向构建、修改和发布 Delion Bot 的贡献者。本文介绍架构和开发入口。
+面向构建、修改和发布 Nisyro 的贡献者。本文介绍架构和开发入口。
 
 本文档不是详细的技术细节，而是为不同的开发场景提供一份尽可能准确的导航。
 
@@ -23,10 +23,10 @@
 
 ## 1. 产品与边界
 
-本地个人 Agent：内核是通用 agent，领域知识外置为 skills 与 `delion` 命令，工作台 GUI 是壳。
+本地个人 Agent：内核是通用 agent，领域知识外置为 skills 与 `nisyro` 命令，工作台 GUI 是壳。
 
 - 单用户、单应用、单 package。Windows x64 是正式发布目标，Apple Silicon macOS 为预览。平台与验收范围见 §15。
-- 没有 Delion Bot 账号、托管模型或云同步。模型与搜索服务由用户自行配置。
+- 没有 Nisyro 账号、托管模型或云同步。模型与搜索服务由用户自行配置。
 - 不做的功能见 [what-we-not-do.md](what-we-not-do.md)。
 - 首版使用独立的应用数据和工作目录，不导入旧版数据。
 
@@ -38,19 +38,19 @@
 
 可在聊天中让 Agent 用 `recall_output` 检查本会话。传 `context: "attempts"` 查看最近 256 次模型请求的耗时、缓存、媒体降级与失败分类，失败率排除取消和插队。传 `context: "audit"` 查看工具耗时、权限、父子调用和错误码。两种报告都支持 `offset` 和 `limit` 分页。诊断表随会话删除，不保存请求正文、工具参数或密钥。
 
-模型请求默认最多等 5 分钟收到首个事件，之后允许 60 分钟无事件，整次请求限 75 分钟。只有解析出的模型事件会刷新空闲计时。可用 `DELION_LLM_FIRST_EVENT_TIMEOUT_MS`、`DELION_LLM_STREAM_IDLE_TIMEOUT_MS` 和 `DELION_LLM_REQUEST_TIMEOUT_MS` 覆盖各项时限，单位为正整数毫秒。`DELION_LLM_MODEL_TIMEOUTS` 按模型 ID 优先覆盖，例如 `{"slow-model":{"firstEventMs":600000,"idleMs":3600000,"requestMs":4800000}}`。调用方指定的更短时限仍然生效。
+模型请求默认最多等 5 分钟收到首个事件，之后允许 60 分钟无事件，整次请求限 75 分钟。只有解析出的模型事件会刷新空闲计时。可用 `NISYRO_LLM_FIRST_EVENT_TIMEOUT_MS`、`NISYRO_LLM_STREAM_IDLE_TIMEOUT_MS` 和 `NISYRO_LLM_REQUEST_TIMEOUT_MS` 覆盖各项时限，单位为正整数毫秒。`NISYRO_LLM_MODEL_TIMEOUTS` 按模型 ID 优先覆盖，例如 `{"slow-model":{"firstEventMs":600000,"idleMs":3600000,"requestMs":4800000}}`。调用方指定的更短时限仍然生效。
 
-`@earendil-works/pi-coding-agent` 的 `createAgentSession` 是 Agent 内核。Pi 管理会话树、工具上下文、压缩、重试和 Skills。请求失败时，认证、权限、额度或内容审核错误直接结束。暂时性故障和服务端的 `x-should-retry` 指令由同一套策略处理。远程请求重试前若设备离线，会在设置的等待上限内等待联网。Delion 读取响应里的 Retry-After、限流重置时间与错误正文里的等待提示（如 `try again in 20s`、`"retryDelay": "30s"`），让 Pi 下一次自动重试按服务端要求等待，不超过设置的上限（默认 120 秒）；断流与流式看门狗的首事件超时、空闲超时都按超时错误报告，由 Pi 按设置重试。回复只有推理、因输出上限截断而没有正文或工具调用时，同一轮用隐藏消息续写，最多 3 次，仍无内容则本轮失败；回复既没有正文也没有工具调用时，同一轮追问一次，仍为空则本轮失败。回复末尾反复出现同一段文字，或最后 256 行和句子只集中在少数几句里、连续几千字符只重复少数几个词时，流被中止，本轮以复读错误结束。失控保护给每次顶层工具调用与结果算指纹：同一调用第三次得到相同结果时在结果后附一次提醒，第五次拦下并结束本轮，轮次记为失败；等待中的 task_output 只提醒。这些停止的原因除了写进 `agent_turns.error`，还以 `delion-turn-failure` 自定义记录（不进入模型上下文）存进会话文件，对话投影据此在该轮回复末尾显示中断说明。Delion 在压缩后补充当前项目指令、Git 状态和少量文件预览，并向模型提供上下文余量估计。请求期的运行上下文以隐藏消息持久追加进会话记录：同一状态不重复写入，运行状态变化只追加增量，压缩摘要之后重新追加完整上下文，避免改写历史前缀而打断模型服务的前缀缓存。协作模式指令只作为请求视图的 system 段更新，不进入历史消息。受限项目在首次操作子目录前自动加载该路径的目录指令。
+`@earendil-works/pi-coding-agent` 的 `createAgentSession` 是 Agent 内核。Pi 管理会话树、工具上下文、压缩、重试和 Skills。请求失败时，认证、权限、额度或内容审核错误直接结束。暂时性故障和服务端的 `x-should-retry` 指令由同一套策略处理。远程请求重试前若设备离线，会在设置的等待上限内等待联网。Nisyro 读取响应里的 Retry-After、限流重置时间与错误正文里的等待提示（如 `try again in 20s`、`"retryDelay": "30s"`），让 Pi 下一次自动重试按服务端要求等待，不超过设置的上限（默认 120 秒）；断流与流式看门狗的首事件超时、空闲超时都按超时错误报告，由 Pi 按设置重试。回复只有推理、因输出上限截断而没有正文或工具调用时，同一轮用隐藏消息续写，最多 3 次，仍无内容则本轮失败；回复既没有正文也没有工具调用时，同一轮追问一次，仍为空则本轮失败。回复末尾反复出现同一段文字，或最后 256 行和句子只集中在少数几句里、连续几千字符只重复少数几个词时，流被中止，本轮以复读错误结束。失控保护给每次顶层工具调用与结果算指纹：同一调用第三次得到相同结果时在结果后附一次提醒，第五次拦下并结束本轮，轮次记为失败；等待中的 task_output 只提醒。这些停止的原因除了写进 `agent_turns.error`，还以 `nisyro-turn-failure` 自定义记录（不进入模型上下文）存进会话文件，对话投影据此在该轮回复末尾显示中断说明。Nisyro 在压缩后补充当前项目指令、Git 状态和少量文件预览，并向模型提供上下文余量估计。请求期的运行上下文以隐藏消息持久追加进会话记录：同一状态不重复写入，运行状态变化只追加增量，压缩摘要之后重新追加完整上下文，避免改写历史前缀而打断模型服务的前缀缓存。协作模式指令只作为请求视图的 system 段更新，不进入历史消息。受限项目在首次操作子目录前自动加载该路径的目录指令。
 
 `src/core/agent/context/` 统一整理发给模型的历史消息，并用同一套估算逻辑报告上下文占用。同一模型、同一上下文段内，优先采用服务商上报的用量，仅对后续内容做本地估算。主进程按需加载 `gpt-tokenizer` 的 BPE 词表，文本预算默认使用 `o200k_base`，早期 GPT-4 和 GPT-3.5 Turbo 使用 `cl100k_base`。Anthropic Messages 和 Gemini 会尝试用工具定义和固定短消息校准工具开销，失败时沿用本地估算。本地估算可能与服务商计费不同。请求阶段的缩减保留会话树中的原始记录。Agent 可在当前分支内按引用回读工具结果，按检查点定位历史操作，或在权限允许时读取原始对话片段。模型服务报告的缓存用量与本地估算分开呈现。
 
-自动压缩接近阈值时会在后台预生成稳定历史段的摘要，提交时核对模型和原文，再为新增内容生成摘要。预生成可能产生额外的模型用量。会话内按段保留近期摘要，并为用户原话和执行记录预留空间。遇到上下文溢出时，Delion 直接用裁剪保留最新上下文，不再向模型发送一次可能同样超出窗口的摘要请求。也可用 `/compact --trim` 手动裁剪。原始记录仍保存在会话树中，可以打开新对话并引用原会话。较早的大段工具结果（文件、搜索、命令、`run_code`、`delion` 命令、技能读取与连接器）只在请求副本里缩短，完整内容仍留在会话记录中；`tool_search` 的说明、子 Agent 回复和用户回答不缩短。
+自动压缩接近阈值时会在后台预生成稳定历史段的摘要，提交时核对模型和原文，再为新增内容生成摘要。预生成可能产生额外的模型用量。会话内按段保留近期摘要，并为用户原话和执行记录预留空间。遇到上下文溢出时，Nisyro 直接用裁剪保留最新上下文，不再向模型发送一次可能同样超出窗口的摘要请求。也可用 `/compact --trim` 手动裁剪。原始记录仍保存在会话树中，可以打开新对话并引用原会话。较早的大段工具结果（文件、搜索、命令、`run_code`、`nisyro` 命令、技能读取与连接器）只在请求副本里缩短，完整内容仍留在会话记录中；`tool_search` 的说明、子 Agent 回复和用户回答不缩短。
 
-各权限模式共用 Delion Bot 的文件、命令和联网工具。文件操作经 `scopedfs` 子进程校验路径，`command` 按会话的文件效果策略执行命令，`delion` 提供领域能力。`ls` 按名称排序、每页最多 1,000 条，`grep` 与 `find` 每页最多 200 条；结果带 `next.offset` 时按它继续读取下一页，没有 `next` 的 `limited` 只表示有内容未能搜索。MCP 配置整份加密保存在 `mcp-servers.bin`。`/代码审查` 及携带只读标记的回合沿用会话权限，但只允许只读工具；其中 `command` 只接受能通过只读 Git/GitHub 分类器的前台查询，并沿只读执行路径运行，写命令与权限升级请求在审批前被拒绝。只读 Git 查询固定输出格式并覆盖本地签名程序配置，GitHub CLI 按子命令解析参数。只读状态会传给委托出的子 Agent 和 `run_code` 中的子调用。
+各权限模式共用 Nisyro 的文件、命令和联网工具。文件操作经 `scopedfs` 子进程校验路径，`command` 按会话的文件效果策略执行命令，`nisyro` 提供领域能力。`ls` 按名称排序、每页最多 1,000 条，`grep` 与 `find` 每页最多 200 条；结果带 `next.offset` 时按它继续读取下一页，没有 `next` 的 `limited` 只表示有内容未能搜索。MCP 配置整份加密保存在 `mcp-servers.bin`。`/代码审查` 及携带只读标记的回合沿用会话权限，但只允许只读工具；其中 `command` 只接受能通过只读 Git/GitHub 分类器的前台查询，并沿只读执行路径运行，写命令与权限升级请求在审批前被拒绝。只读 Git 查询固定输出格式并覆盖本地签名程序配置，GitHub CLI 按子命令解析参数。只读状态会传给委托出的子 Agent 和 `run_code` 中的子调用。
 
 会话在创建和成功压缩时读取程序化工具调用开关，分支继承来源会话的模式。PTC 模式下，模型直接调用 `run_code` 和提问、计划审核、目标管理、技能读取、派发子任务等控制工具。普通工具清单随权限更新，只能在 QuickJS 工作线程中通过 Pi 的嵌套调用使用。后台命令须显式指定 `background: true`。
 
-开启脚本后，程序可用 `tools.save_run_code_script({name, scope, content})` 保存导出默认函数的 JavaScript 模块。项目脚本在项目的 `.delion/ptc/` 下，个人脚本在应用存储的 `ptc/` 下。使用 `run_code({path, args})` 运行时，脚本只取得当轮允许的工具，文件沙箱和审批照常生效。
+开启脚本后，程序可用 `tools.save_run_code_script({name, scope, content})` 保存导出默认函数的 JavaScript 模块。项目脚本在项目的 `.nisyro/ptc/` 下，个人脚本在应用存储的 `ptc/` 下。使用 `run_code({path, args})` 运行时，脚本只取得当轮允许的工具，文件沙箱和审批照常生效。
 
 主机限制独立查询的并发数，写入、命令和连接器操作依次独占执行。调用额度随程序时限调整，超额调用单独返回错误。`store` 和 `load` 在同一会话的程序间复用临时 JSON 数据，权限切换或会话重新加载时清空。模型收到程序的最终返回值或错误，以及子调用按调用顺序返回的图片；程序的图片额度会扣除当前会话请求中已有的图片。宿主通过 Pi 的原生图片块传图，QuickJS 读取图片文件时只拿到元数据。聊天界面的子调用预览单独限长，不影响程序取值。过长的结果复用会话的命令输出存储和只读权限。
 
@@ -60,7 +60,7 @@
 
 两个容易踩的目录事实：
 
-- **rg/fd 落在 `~/.pi/agent/bin`，不是 `userData/pi/bin`**。bin 只认 `PI_CODING_AGENT_DIR`，Delion Bot 不设置它。`userData/pi` 里隔离的是 auth、models、sessions 与 skills，bin 是唯一例外。
+- **rg/fd 落在 `~/.pi/agent/bin`，不是 `userData/pi/bin`**。bin 只认 `PI_CODING_AGENT_DIR`，Nisyro 不设置它。`userData/pi` 里隔离的是 auth、models、sessions 与 skills，bin 是唯一例外。
 - 搜索工具**随包分发**。Pi 自身的兜底是从 GitHub 直连下载，大陆大概率失败，所以 rg/fd 经 `extraResources` 进 `resources/bin`，启动时前插 PATH 直接命中（来源与升级见 [vendor/bin/README](../vendor/bin/README.md)）。
 
 `web_fetch` 用纯 JS `@mdream/js` 转 Markdown，不执行 JavaScript。PDF 按 MIME 或文件头识别，完整下载后交给 MinerU 解析——**不能把网页截断的字节当成完整 PDF**。`web_search` 由用户提供搜索服务，默认关闭；`web_fetch` 默认开启。
@@ -78,9 +78,9 @@
 
 不变量：缺失记录必须展示为警告，不能伪装成「没有改动」；落盘失败通过完成事件上报，不覆盖模型原先的结果。
 
-### 2.2 delion 命令
+### 2.2 nisyro 命令
 
-Agent 通过 `delion` 工具调用领域能力。传入 `command: "help"` 可查看当前权限下启用的命令与参数。
+Agent 通过 `nisyro` 工具调用领域能力。传入 `command: "help"` 可查看当前权限下启用的命令与参数。
 
 命令域连同对应的内置 Skill 注册进 `core/capabilities` 的注册表，core 不认识具体业务（见 [ADR 0001](adr/0001-modular-monolith.md)）。系统提示按已启用的命令域生成，停用 Skill 后命令与说明一并消失。资源读取（`ResourceResolver`）与文档读取器也按同样方式注册。
 
@@ -88,7 +88,7 @@ Agent 通过 `delion` 工具调用领域能力。传入 `command: "help"` 可查
 
 ### 2.3 skills
 
-内置 Skills（schedule、document-reading、deploy-site）由各模块注册，由应用写入 `~/.delion-bot/skills` 并交给 Pi。
+内置 Skills（schedule、document-reading、deploy-site）由各模块注册，由应用写入 `~/.nisyro/skills` 并交给 Pi。
 
 设置 › 技能 按来源分三组：内置、本机、每个本地项目。**开关的粒度不一样**——全局 skill 按名称记禁用，项目里的按 `SKILL.md` 绝对路径记，因为同名的可以共存且互不牵连。
 
@@ -109,7 +109,7 @@ Agent 通过 `delion` 工具调用领域能力。传入 `command: "help"` 可查
 - **目录校验**（`main/site-files.ts`）：工作区围栏（字面路径与 realpath 各查一次）→ lstat 真实目录 → 根 `index.html` 为常规文件 → 遍历跳过符号链接、忽略 `.git`、`node_modules`、`.DS_Store`、`.env*`，相对路径用 POSIX 分隔符 → 空站点拒绝 → 通用与平台上限。拒绝把 `.html` 文件当 `path`。只读用户文件，单页应用的回退配置在内存里生成。
 - **确认**：计划模式与审查只读拒绝；请求批准与自动批准都弹确认；完全访问直接发布，但命中疑似敏感内容时仍弹确认。确认框列出平台、新建或覆盖、文件数、总大小、忽略项与命中的路径和规则名。`site_delete` 同样在请求批准与自动批准下逐次确认，确认框写明平台、网站、网址和删除后无法恢复；计划模式拒绝，完全访问直接删除。
 - **新建与更新**：更新必须带登记表里的 `siteId`，平台与项目名沿用登记值。新建时平台上已有同名项目但不在登记表里，直接拒绝，不覆盖。
-- **登记表**：`deployed_sites` 由模块自己的 `data/schema.ts` 建在 `delion.db`（ADR [0006](adr/0006-data-ownership.md)），只在平台返回成功后写入。资料的「网站」子项与「网站」页只读这张表，不按扩展名收集本地 HTML。
+- **登记表**：`deployed_sites` 由模块自己的 `data/schema.ts` 建在 `nisyro.db`（ADR [0006](adr/0006-data-ownership.md)），只在平台返回成功后写入。资料的「网站」子项与「网站」页只读这张表，不按扩展名收集本地 HTML。
 - **「网站」页**：先给三个示例和「创建新网站」，点了只新建一个普通对话、把请求填进输入框，由用户自己发送，不直接发布。网站卡片的缩略图由主进程截（`main/thumbnails.ts`）：在隔离的非持久分区里用隐藏窗口打开公开地址，拒绝权限、弹窗和下载，主文档返回 2xx/3xx 才截，否则显示占位图；只能用预览链接或访客打不开的网站不截。图存在 userData 的 `site-thumbnails/`，文件名带网址与部署时间的哈希，重新发布或换网址后重截，删除网站时一并删除。有网站时列表一行一个网站：大缩略图、名称、完整网址、相对的部署时间（撤销发布时后面写「已撤销发布」）、「分享」和「管理」，平台、公开范围、发布检查和待生效的域名都放进站点设置；悬停整行变灰并出现「在浏览器中打开」。「管理」菜单有编辑、更新、设置，不显示访客数：编辑优先打开做这个网站的对话（只有它能改自己的文件），对话不在时在同一项目里新建，输入框里放好「对 [站点标签] 进行这些更改：」由用户接着写（`view/site-chat.ts`，标签是 `site` 类型的输入标签，连点不重复）；设置弹窗（`view/SiteSettingsDialog.tsx`）可以改登记表里的显示名（`title`）、绑定域名、删除，以及在 Cloudflare、Netlify、Vercel 上撤销发布和恢复上线（`main/offline.ts`，状态记在 `unpublished` 列，撤销期间更新、分享、截图和域名接口都拒绝）。各平台的接口与未核实项见[站点设置与撤销发布](deploy.md#站点设置与撤销发布)。
 - **凭据**：`site-deploy` 命名空间按平台保存 JSON，`site-deploy-default` 保存默认平台，都经 `safeStorage`。保存前用只读接口校验，失败不保存。Token 只在主进程的请求头里出现，不进模型上下文、会话记录和日志；工具结果只回平台名、网址和错误原文。
 - **错误**：平台错误原文透出，附 `retryable`。网络错误码、超时、Electron `net::ERR_*`（证书类除外）与 408、429、5xx 可重试。
@@ -159,12 +159,12 @@ Agent 通过 `delion` 工具调用领域能力。传入 `command: "help"` 可查
 - **执行与状态**：`tools/` 管理工具执行限制与审计，`sandbox/` 负责权限与受限执行，`files/` 管理聊天文件和项目变更，`tasks/` 管理后台任务和子 Agent，`goal/` 跟踪目标与完成证据。
 - **上下文是 pull 模型**：@ 引用是会话 cwd 下文件的绝对路径，模型自主 read。引用以 token 内联在文本里，因此没有数量上限；附件是另一套 count（上限 5）。
 - **聊天附件**只传文件引用，不注入内容：普通聊天把发送的图片和附件存进会话工作目录的 `uploads/`，提示词列出真实绝对路径，之后可 @ 引用；项目聊天的文档附件引用 chat-media 副本，文本附件仍内联。文档由 document-reading skill 按需解析。远端项目用不到本机的文档读取命令，发送文档附件会提示切换本机会话。Fork 先完成聊天文件复制，再替换历史中指向原会话的路径；仅当新路径存在时替换。
-- **会话命令**由 Delion Bot 自己处理，Pi 的斜杠命令用于其终端界面。自定义指令须避开会话命令的名称。会话命令独立于用户消息。
-- **插队**：运行中发送走 Pi 的 `steer()`。待送达消息按顺序一起交给模型。插队消息等待一秒后仍未撤回时，中断模型流、前台命令、程序、任务等待或前台子 Agent。尚未开始的工具在检查到插队时直接跳过。已发生的改动不会回滚，后台任务继续运行。续答时模型可见未完成的正文、未遮蔽的思考尾部与未执行工具的名称和参数摘录。每块最多 800 字符，总计最多 2400 字符，优先保留最近的内容。摘录仅用于续答，不会作为正式回复导出或触发工具执行。插队沿用本轮 turnId，改动按轮归属，改动卡片只挂在本轮最后一段回复上。消息在交给 Pi 之前先落库：模型尚未收到时进程中断，下次打开会话把它放回输入框；停止与撤回同样把未送达的消息还给输入框。Pi 已答完、Delion Bot 还在收尾时发来的消息，等收尾结束后作为新一轮。运行中不接受 / 命令。
+- **会话命令**由 Nisyro 自己处理，Pi 的斜杠命令用于其终端界面。自定义指令须避开会话命令的名称。会话命令独立于用户消息。
+- **插队**：运行中发送走 Pi 的 `steer()`。待送达消息按顺序一起交给模型。插队消息等待一秒后仍未撤回时，中断模型流、前台命令、程序、任务等待或前台子 Agent。尚未开始的工具在检查到插队时直接跳过。已发生的改动不会回滚，后台任务继续运行。续答时模型可见未完成的正文、未遮蔽的思考尾部与未执行工具的名称和参数摘录。每块最多 800 字符，总计最多 2400 字符，优先保留最近的内容。摘录仅用于续答，不会作为正式回复导出或触发工具执行。插队沿用本轮 turnId，改动按轮归属，改动卡片只挂在本轮最后一段回复上。消息在交给 Pi 之前先落库：模型尚未收到时进程中断，下次打开会话把它放回输入框；停止与撤回同样把未送达的消息还给输入框。Pi 已答完、Nisyro 还在收尾时发来的消息，等收尾结束后作为新一轮。运行中不接受 / 命令。
 - **一轮执行只有一个入口** `runTurn`：用户发送、插队收尾后的新一轮与后台任务唤醒都经过它，运行状态、改动快照与完成通知才不会漏。
 - **跨会话读取**读 Pi 当前分支的原文（跨越压缩点，不含被编辑重发放弃的分支），按轮返回用户消息与最终回复，省略工具与推理；只限当前项目内未归档的会话。从 `@` 菜单引用会话时，由模型按需读取。
 - **子 Agent** 是独立的 Pi 会话（header 的 `parentSession` 指向父会话，`sessions.parent_id` 登记），不继承历史，工具与父会话相同但不能再派子 Agent。只有最终回复回到父会话上下文。子会话不进会话列表与搜索，随父会话归档、删除。全应用同时运行的子 Agent 有上限，超出直接报错，不排队。task 和其他可关的内置工具一样经 excludeTools 移出工具表，默认开启；关掉它不影响后台 bash。
-- **后台任务**（bash 与子 Agent）结束时经 `sendCustomMessage` 给父会话投一条通知，每个任务只投一次：父会话运行中插进本轮，空闲时开一轮。用户在面板上手动停止的只追加进记录、不唤醒；停止主对话不停后台任务，但在开启停止子 Agent 后，主对话的停止会递归停止子 Agent 会话里仍在运行的后台任务，并仍按停止命令开关筛选后台命令。归档、删除会话与退出应用时全部结束、不投递，重启后不复活原进程：任务表从开始就落在 SQLite，上次未结束的任务在启动时标记失败，保留日志，并在所属会话下次打开时补一条失联通知；Windows 上会按保存的进程身份结束仍存活的进程树，POSIX 上会按进程组清理崩溃后仍存活的本地命令，包括组长已经退出但组员仍在的情况。远端任务在启动或所属会话打开时请求 helper 取消仍未结束的任务。重启后的 `task_list`、`task_output`、`task_stop` 从任务表读取状态、持久化的读取位置与日志截断标记，`task_output` 仍可读取已保存日志或子 Agent 的最终回复；等待只适用于当前进程仍在跟踪的任务。bash 输出写进 `userData/background-tasks` 下的日志（达到输出总量上限时命令就会被停止，日志不会继续增长），旧日志不会在启动时清空；删除会话会删除其任务日志，超过保留期限的已完成任务、日志和子 Agent 回复在启动时回收。进程树由 Delion Bot 自己结束（Windows `taskkill /T`，其余平台进程组）；远程会话的后台 bash 是 helper 任务，退出应用时等取消送达后才关隧道。
+- **后台任务**（bash 与子 Agent）结束时经 `sendCustomMessage` 给父会话投一条通知，每个任务只投一次：父会话运行中插进本轮，空闲时开一轮。用户在面板上手动停止的只追加进记录、不唤醒；停止主对话不停后台任务，但在开启停止子 Agent 后，主对话的停止会递归停止子 Agent 会话里仍在运行的后台任务，并仍按停止命令开关筛选后台命令。归档、删除会话与退出应用时全部结束、不投递，重启后不复活原进程：任务表从开始就落在 SQLite，上次未结束的任务在启动时标记失败，保留日志，并在所属会话下次打开时补一条失联通知；Windows 上会按保存的进程身份结束仍存活的进程树，POSIX 上会按进程组清理崩溃后仍存活的本地命令，包括组长已经退出但组员仍在的情况。远端任务在启动或所属会话打开时请求 helper 取消仍未结束的任务。重启后的 `task_list`、`task_output`、`task_stop` 从任务表读取状态、持久化的读取位置与日志截断标记，`task_output` 仍可读取已保存日志或子 Agent 的最终回复；等待只适用于当前进程仍在跟踪的任务。bash 输出写进 `userData/background-tasks` 下的日志（达到输出总量上限时命令就会被停止，日志不会继续增长），旧日志不会在启动时清空；删除会话会删除其任务日志，超过保留期限的已完成任务、日志和子 Agent 回复在启动时回收。进程树由 Nisyro 自己结束（Windows `taskkill /T`，其余平台进程组）；远程会话的后台 bash 是 helper 任务，退出应用时等取消送达后才关隧道。
 - 编辑重发在 Pi 会话树上分支，旧分支保留在 JSONL。
 - **会话导出**由主进程将当前 Pi 分支的核心对话和工具记录写成 `session.jsonl`，保留文件引用和回复评论，并与图片和上传附件一起保存为 ZIP。
 
@@ -172,13 +172,13 @@ Agent 通过 `delion` 工具调用领域能力。传入 `command: "help"` 可查
 
 把远端 Linux 主机上的目录登记为项目。**本地内核 + 远程执行**：内核、模型密钥、会话 JSONL、skills 与系统提示都在本地，只有工具执行、终端、目录读取与文件预览落到 SSH 远端。
 
-- **helper 是唯一通道**：工具调用、目录树、预览、上下文镜像、@ 候选与端口发现全部经远端 helper（`ssh -L` 隧道 + 远端 `127.0.0.1` 上的 HTTP），没有一次性 ssh 的退路。helper 是 Go 静态二进制，放在 `~/.delion-bot/helper/<版本>-<sha8>/`，在远端常驻；随包的 Linux rg 一并上传到 `~/.delion-bot/rg/<sha8>/`，远端没装 rg 也按 `.gitignore` 搜索。端点、任务与生命周期规则见 [helper/README.md](../helper/README.md)。只支持 Linux amd64/arm64；`$HOME` 禁止执行（noexec、只读挂载、SELinux）的服务器不支持，向导会给出分类过的原因并停在「连接」。
+- **helper 是唯一通道**：工具调用、目录树、预览、上下文镜像、@ 候选与端口发现全部经远端 helper（`ssh -L` 隧道 + 远端 `127.0.0.1` 上的 HTTP），没有一次性 ssh 的退路。helper 是 Go 静态二进制，放在 `~/.nisyro/helper/<版本>-<sha8>/`，在远端常驻；随包的 Linux rg 一并上传到 `~/.nisyro/rg/<sha8>/`，远端没装 rg 也按 `.gitignore` 搜索。端点、任务与生命周期规则见 [helper/README.md](../helper/README.md)。只支持 Linux amd64/arm64；`$HOME` 禁止执行（noexec、只读挂载、SELinux）的服务器不支持，向导会给出分类过的原因并停在「连接」。
 - **依赖方向**：`remotes` 只暴露 `RemoteBackend`（文件操作、命令、搜索、后台命令），不认识 Pi 与 Agent；七个远程工具的 Pi 适配在 `core/agent/remote-tools`，由 lint 守住。远程项目的登记与浏览也在 `remotes`（`importProject`、`listDirectory`、`readDocument`、`uploadFiles`、`ports`、`references`），`workspace` 只保留条目身份与本地树。
 - **ssh 的职责**收窄到引导 helper、连接自检、目录选择器首页的主目录解析与终端 `ssh -tt`。**System32 那份 OpenSSH 可能是旧版本**（Windows 本机实测 System32 为 9.5p2、Program Files 为 10.0p2），排障时先确认实际生效的是哪一个。
 - **任务接回**：命令以任务运行，按客户端生成的 id 去重，断线后按字节偏移续读输出并拿到真实退出码。断线期间超出缓冲的部分接不回来，工具输出里会补一行说明。取消必须显式调用——断开连接已经不会终止任务。
 - **路径归一化是最容易静默改错文件的点**：工具在调用 operations 前用宿主 `node:path` 解析参数，Windows 本机实测 `path.resolve('/home/u/proj','src/a.ts')` → `E:\home\u\proj\src\a.ts`。operations 只对 Windows 形态去盘符、转分隔符，原生 POSIX 路径不套用这些规则。
 - **本地不碰远端路径**：远程项目内禁新建 / 重命名 / 移动，目录不进本地扫描也不 `fs.watch`。远端条目 id 是「项目 id + 远端路径」，两台连接上的同路径目录不会混。
-- **认证**：Delion Bot 不存任何口令，密钥走 ssh 自身的 `~/.ssh/config` 与 agent，主机指纹不自动接受。
+- **认证**：Nisyro 不存任何口令，密钥走 ssh 自身的 `~/.ssh/config` 与 agent，主机指纹不自动接受。
 - **ssh 一次调用一个子进程，没有多路复用**。并发握手太多时主机会直接断开，所以 `pnpm test:remote` 必须串行；App 侧日常调用都走 helper 的一条隧道，只有引导与重连才付 ssh 握手。
 - 同一 SSH 用户在每个远端节点、每个 helper 版本各有一个实例。重启与重连仍可复用该节点的实例。共享 HOME 的节点可共用可执行文件，运行状态各自保存。
 - **不做**：远端文件写回与编辑器内保存；远端 PPTX 内嵌预览；远程会话中的本机业务命令；JS 扩展宿主；远端 MCP 端口转发。
@@ -247,8 +247,8 @@ node-pty + xterm.js。本地终端跟随用户自己的 shell：Windows 优先 P
 
 1. **契约**：在 `contract.ts` 中用 `defineContract` 声明通道与入参 schema，返回值用 `z.custom<T>()` 只给类型。
 2. **主进程**：在 `index.ts` 中用 `defineModule` 和 `implement` 导出模块；实现放在 `main/`。别的模块需要提供数据时，在 `index.ts` 中开注册口。
-3. **登记**：模块加进 `app/modules.ts`，契约加进 `app/contracts.ts`，删除旧的 `ipcMain.handle`、preload 文件和 `DelionBotApi` 字段。
-4. **界面**：组件放在 `view/`，从 `view/index.ts` 导出。用 `createClient(contract, window.delionBot?.bridge)` 加 `useQuery` 取数，不写 Effect、requestId 和定时器。
+3. **登记**：模块加进 `app/modules.ts`，契约加进 `app/contracts.ts`，删除旧的 `ipcMain.handle`、preload 文件和 `NisyroApi` 字段。
+4. **界面**：组件放在 `view/`，从 `view/index.ts` 导出。用 `createClient(contract, window.nisyro?.bridge)` 加 `useQuery` 取数，不写 Effect、requestId 和定时器。
 5. **跳转**：业务页在 `view/index.ts` 的视图定义里登记，外壳从 `app/views.ts` 的清单装配。
 6. **测试**：主进程查询对着 `database.ts` 建出的真实表跑，不写影子 schema；UI 不写快照和样式断言。
 
@@ -310,11 +310,11 @@ Apple Silicon 则把校验后的官方 Node 解压到 `.tools/`，保留原目�
 | `pnpm test:system`                  | 只跑 `*.system.test.ts`：真实 git / tar / helper / 受限进程        |
 | `pnpm test:coverage`                | 单元测试和覆盖率下限，Windows CI 使用                              |
 | `pnpm smoke`                        | Electron 冒烟：SQLite、React 渲染、Pi runtime 与 preload 隔离      |
-| `pnpm smoke:runtime`                | 离线执行 Pi Bash/grep/find、真实 delion help 桥与平台工具定位      |
+| `pnpm smoke:runtime`                | 离线执行 Pi Bash/grep/find、真实 nisyro help 桥与平台工具定位      |
 | `pnpm smoke:desktop`                | 原生菜单、关闭/恢复、取消退出后终端仍存活                          |
 | `pnpm smoke:workspace`              | 工作区与模型配置回归（macOS CI 运行）                              |
 | `pnpm smoke:pdf`                    | PDF.js 阅读器                                                      |
-| `pnpm smoke:remote`                 | 真窗口远程冒烟：需 `DELION_REMOTE_HOST`，可选 `DELION_REMOTE_KEY`  |
+| `pnpm smoke:remote`                 | 真窗口远程冒烟：需 `NISYRO_REMOTE_HOST`，可选 `NISYRO_REMOTE_KEY`  |
 | `pnpm build:helper`                 | 重建远端 helper 静态二进制（`--all` 含 arm64）                     |
 | `pnpm fetch:remote-rg`              | 下载上传给远端的 Linux rg 到 `.build/remote-rg`（不入库）          |
 | `pnpm package:dir` / `package:dist` | 未安装的可执行目录 / 当前平台安装产物                              |
@@ -412,8 +412,8 @@ CI 在 PR 创建、提交更新、重新打开和推送到 `main` 时运行。
 pnpm build && pnpm smoke && pnpm smoke:runtime
 pnpm smoke:desktop && pnpm smoke:workspace
 CSC_IDENTITY_AUTO_DISCOVERY=false pnpm package:dist --mac --arm64 -c.electronDist=node_modules/electron/dist
-node scripts/verify-macos-package.ts "dist/mac-arm64/Delion Bot.app"
-"dist/mac-arm64/Delion Bot.app/Contents/MacOS/Delion Bot" --smoke-test
+node scripts/verify-macos-package.ts "dist/mac-arm64/Nisyro.app"
+"dist/mac-arm64/Nisyro.app/Contents/MacOS/Nisyro" --smoke-test
 ```
 
 冒烟也可以传入 `app.asar` 路径，用开发 Electron 加载包内代码与资源；实际 `.app` 另用 `--smoke-test` 检查。**这些检查不代表正式签名应用、全部账号业务或全部模型调用已验收。**

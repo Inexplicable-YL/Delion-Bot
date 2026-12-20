@@ -100,7 +100,7 @@ export function ChatComposerMenu({
   const branchQuery = useQuery({
     queryKey: ['workspace', 'branch', projectId],
     queryFn: () => (projectId ? workspaceClient.projectBranch(projectId) : null),
-    enabled: localProject && Boolean(window.delionBot),
+    enabled: localProject && Boolean(window.nisyro),
   });
   const [branchesOpen, setBranchesOpen] = useState(false);
   const branchSearch = useRef<HTMLInputElement>(null);
@@ -108,7 +108,7 @@ export function ChatComposerMenu({
   const branchesQuery = useQuery({
     queryKey: ['workspace', 'branches', projectId],
     queryFn: () => (projectId ? workspaceClient.projectBranches(projectId) : null),
-    enabled: localProject && branchesOpen && Boolean(window.delionBot),
+    enabled: localProject && branchesOpen && Boolean(window.nisyro),
   });
   const branchFilter = branchKeyword.trim().toLowerCase();
   const branchGroups = (['local', 'remote'] as const).map((kind) => ({
@@ -131,7 +131,7 @@ export function ChatComposerMenu({
   const { data: skills, isError } = useQuery({
     queryKey: ['capabilities', 'skills'],
     queryFn: () => capabilitiesClient.listSkills(),
-    enabled: skillsOpen && Boolean(window.delionBot),
+    enabled: skillsOpen && Boolean(window.nisyro),
   });
   const visibleSkills = visibleComposerSkills(skills, projectId);
   const { defer, onCloseAutoFocus } = useAfterMenuClose();

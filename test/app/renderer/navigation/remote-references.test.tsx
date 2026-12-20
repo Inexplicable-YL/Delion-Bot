@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const remoteReferences = vi.hoisted(() => {
   const remoteReferences = vi.fn();
-  window.delionBot = {
+  window.nisyro = {
     bridge: {
       invoke: (_channel: string, input: string) => remoteReferences(input),
       subscribe: () => () => {},

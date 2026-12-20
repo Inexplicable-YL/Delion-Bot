@@ -1,15 +1,15 @@
 {
-  "name": "delion-bot",
+  "name": "nisyro",
   "version": "1.0.0",
   "private": true,
   "description": "A local-first personal agent workspace",
-  "author": "Delion Bot contributors",
+  "author": "Nisyro contributors",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Inexplicable-YL/delion-bot.git"
+    "url": "git+https://github.com/Inexplicable-YL/nisyro.git"
   },
-  "homepage": "https://github.com/Inexplicable-YL/delion-bot#readme",
-  "bugs": "https://github.com/Inexplicable-YL/delion-bot/issues",
+  "homepage": "https://github.com/Inexplicable-YL/nisyro#readme",
+  "bugs": "https://github.com/Inexplicable-YL/nisyro/issues",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "main": "out/main/index.cjs",

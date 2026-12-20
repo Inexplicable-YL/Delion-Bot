@@ -7,12 +7,12 @@ import type { WorkspaceChat } from '../../../../src/core/protocol/agent';
 import type { LocalCommandReply } from '../../../../src/modules/chat/contract';
 import { useSidechats } from '../../../../src/modules/chat/view/session/sidechat-store';
 
-const { api, delion, runListeners } = vi.hoisted(() => {
+const { api, nisyro, runListeners } = vi.hoisted(() => {
   const runListeners = new Set<
     (event: { sessionId: string; runId: string; status: string }) => void
   >();
   const api: Record<string, (input: never) => unknown> = {};
-  const delion = {
+  const nisyro = {
     bridge: {
       invoke: async (channel: string, input: never) => api[channel]!(input),
       subscribe: (
@@ -24,8 +24,8 @@ const { api, delion, runListeners } = vi.hoisted(() => {
       },
     },
   };
-  vi.stubGlobal('delionBot', delion);
-  return { api, delion, runListeners };
+  vi.stubGlobal('nisyro', nisyro);
+  return { api, nisyro, runListeners };
 });
 import { useNavigationStore } from '../../../../src/app/renderer/navigation/view';
 import { DocumentChat } from '../../../../src/app/renderer/workbench/DocumentChat';
@@ -166,7 +166,7 @@ beforeEach(() => {
       ],
     }),
   });
-  vi.stubGlobal('delionBot', delion);
+  vi.stubGlobal('nisyro', nisyro);
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   host = document.createElement('div');
   document.body.append(host);
@@ -199,7 +199,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.useRealTimers();
-  delete window.delionBot;
+  delete window.nisyro;
   vi.unstubAllGlobals();
 });
 

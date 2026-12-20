@@ -432,7 +432,7 @@ export function invalidateSessions(providerId?: string) {
   }
 }
 
-const SUBAGENT_READ_ONLY = 'delion-subagent-read-only';
+const SUBAGENT_READ_ONLY = 'nisyro-subagent-read-only';
 
 export async function runSubagent(
   id: string,
@@ -540,11 +540,11 @@ export async function resumeGoal(id: string, entry: Live): Promise<WorkspaceChat
   return snapshot(id);
 }
 
-const OUTPUT_BUDGET_RETRY = 'delion-output-budget-retry';
+const OUTPUT_BUDGET_RETRY = 'nisyro-output-budget-retry';
 export const OUTPUT_BUDGET_RETRIES = 3;
 const OUTPUT_BUDGET_PROMPT =
   'Your previous response spent its whole output budget on reasoning and produced no answer or tool call. Think briefly this time and go straight to the answer or the next tool call.';
-const EMPTY_REPLY_RETRY = 'delion-empty-reply-retry';
+const EMPTY_REPLY_RETRY = 'nisyro-empty-reply-retry';
 const EMPTY_REPLY_PROMPT =
   'Your previous response was empty: it contained no text and no tool call. Reply to the user now with a concise answer, or call the tool the task still needs.';
 
@@ -1079,7 +1079,7 @@ async function runTurn(
             void runTurn(id, entry, turnId, [], () =>
               entry.session.sendCustomMessage(
                 {
-                  customType: 'delion-question-timeout',
+                  customType: 'nisyro-question-timeout',
                   display: false,
                   content,
                   details: { turnId },

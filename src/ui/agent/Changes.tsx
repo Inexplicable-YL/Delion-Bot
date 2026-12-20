@@ -113,7 +113,7 @@ export function ChangedFile({
             className="rounded-r-none pr-2 text-ink active:scale-100"
             onClick={onOpen}
             size="sm"
-            title="在 Delion Bot 中打开"
+            title="在 Nisyro 中打开"
             variant="ghost"
           >
             打开

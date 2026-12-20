@@ -9,7 +9,7 @@ import {
   type toolkit,
 } from '../contract';
 
-export const connectorsClient = createClient(connectorsContract, window.delionBot?.bridge);
+export const connectorsClient = createClient(connectorsContract, window.nisyro?.bridge);
 export const connectorStatusKey = ['connectors', 'status'] as const;
 export const connectorAccountsKey = (name: Infer<typeof provider> | undefined) =>
   ['connectors', name, 'accounts'] as const;
@@ -46,7 +46,7 @@ export function useConnectorStatus(enabled = true) {
   return useQuery({
     queryKey: connectorStatusKey,
     queryFn: () => connectorsClient.status(),
-    enabled: enabled && Boolean(window.delionBot),
+    enabled: enabled && Boolean(window.nisyro),
   });
 }
 

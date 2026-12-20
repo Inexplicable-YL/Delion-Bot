@@ -142,7 +142,7 @@ export function followServerRetryDelay(
   api.on('agent_settled', restore);
   api.on('message_end', ({ message }) => {
     if (applied || message.role !== 'assistant' || message.stopReason !== 'error') return;
-    const delay = message.diagnostics?.findLast(({ type }) => type === 'delion.model.failure')
+    const delay = message.diagnostics?.findLast(({ type }) => type === 'nisyro.model.failure')
       ?.details?.retryAfterMs;
     const delayMs =
       typeof delay === 'number'

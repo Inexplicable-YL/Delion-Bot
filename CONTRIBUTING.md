@@ -1,21 +1,21 @@
 # 贡献指南
 
-欢迎参与 Delion Bot 的开发与维护。Delion Bot 是本地优先的个人 Agent 桌面应用，使用 Electron、React 和 Pi Coding Agent。应用数据保存在本机，不需要 Delion Bot 账号。凭据的存放方式见[隐私条款](docs/privacy.md#2-凭据如何保护)。
+欢迎参与 Nisyro 的开发与维护。Nisyro 是本地优先的个人 Agent 桌面应用，使用 Electron、React 和 Pi Coding Agent。应用数据保存在本机，不需要 Nisyro 账号。凭据的存放方式见[隐私条款](docs/privacy.md#2-凭据如何保护)。
 
-贡献形式包括代码、文档、测试、设计、问题反馈，以及向需要的用户介绍 Delion Bot。开始之前，请先阅读 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
+贡献形式包括代码、文档、测试、设计、问题反馈，以及向需要的用户介绍 Nisyro。开始之前，请先阅读 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
 ## 如何参与
 
 ### 报告问题
 
-- 提交前先搜索[项目 Issues](https://github.com/Inexplicable-YL/Delion-Bot/issues)，确认是否已有相同问题。
+- 提交前先搜索[项目 Issues](https://github.com/Inexplicable-YL/nisyro/issues)，确认是否已有相同问题。
 - 说明应用版本、操作系统、复现步骤、预期结果与实际结果；附上截图、日志或最小复现工程。提交前请隐去账号、token、邮箱正文等个人凭据信息。
 - 一个 issue 只描述一个问题，避免将多个不相关的问题合并提交。
 - 修复既有 bug 的 PR 必须链接能够证明故障已发生的证据：issue、日志、截图或复现步骤。
 
 ### 功能建议与讨论
 
-- 使用问题、体验反馈和想法可在[项目 Discussions](https://github.com/Inexplicable-YL/Delion-Bot/discussions) 中交流。
+- 使用问题、体验反馈和想法可在[项目 Discussions](https://github.com/Inexplicable-YL/nisyro/discussions) 中交流。
 - 新功能、行为变化与架构调整应先通过 issue 或讨论说明要解决的问题、受益对象与优先级。维护者确认方向后再开始实现。
 - 不在项目范围内的功能见[产品边界](docs/what-we-not-do.md)。如不确定建议是否在范围内，请先提交 issue 确认。
 
@@ -30,7 +30,7 @@
 
 ### 推广与文档
 
-- 在班级群、社团、技术社区介绍 Delion Bot，或撰写使用体验、教程与问题记录，均有助于项目推广。
+- 在班级群、社团、技术社区介绍 Nisyro，或撰写使用体验、教程与问题记录，均有助于项目推广。
 - 文档纠错与补充说明可直接提交 PR。面向用户的变化应同步更新[英文 README](README.md)与[中文 README](docs/i18n/README.zh-CN.md)，重要改动应同步更新[更新记录](CHANGELOG.md)。
 - 发现安全漏洞时请勿公开讨论，应按 [SECURITY.md](SECURITY.md) 的方式私下联系作者。
 
@@ -68,7 +68,7 @@ pnpm dev
 
 依赖安装会安装 Lefthook。已有工作区可运行 `pnpm hooks:install`。提交钩子对暂存文件运行快速 lint 和格式化，推送钩子运行 `pnpm typecheck`。
 
-在 Windows 上从源码运行时，Agent 的 Bash 工具需要 Git for Windows；打包应用附带 MinGit。内置终端跟随系统 shell。macOS 使用系统 `/bin/bash` 与本机 Git/SSH。Go 用于构建 `scopedfs` 和远端 helper。远端 helper 的静态二进制存放在 `vendor/delion-helper/`。
+在 Windows 上从源码运行时，Agent 的 Bash 工具需要 Git for Windows；打包应用附带 MinGit。内置终端跟随系统 shell。macOS 使用系统 `/bin/bash` 与本机 Git/SSH。Go 用于构建 `scopedfs` 和远端 helper。远端 helper 的静态二进制存放在 `vendor/nisyro-helper/`。
 
 模型、联网搜索和连接器等凭据在应用设置中配置。请勿提交 `.env`、个人数据、日志或本地工具。
 
@@ -94,15 +94,15 @@ Windows CI 用 `pnpm test:coverage` 运行单测并执行覆盖率下限。各�
 
 根据改动范围补充相应的冒烟或真机测试：
 
-| 场景                     | 命令                                                                      |
-| ------------------------ | ------------------------------------------------------------------------- |
-| Electron 基础冒烟        | `pnpm smoke`                                                              |
-| 离线运行时与 `delion` 桥 | `pnpm smoke:runtime`                                                      |
-| 原生菜单、窗口关闭与恢复 | `pnpm smoke:desktop`                                                      |
-| 工作区、PDF              | `pnpm smoke:workspace` / `pnpm smoke:pdf`                                 |
-| 远程项目真机回归         | `pnpm test:remote`，需要 `DELION_REMOTE_HOST`，可选 `DELION_REMOTE_KEY`   |
-| 远程项目窗口冒烟         | `pnpm smoke:remote`，同样需要 `DELION_REMOTE_HOST`                        |
-| 打包目录启动             | `pnpm package:dir` 后运行 `dist/win-unpacked/Delion Bot.exe --smoke-test` |
+| 场景                     | 命令                                                                    |
+| ------------------------ | ----------------------------------------------------------------------- |
+| Electron 基础冒烟        | `pnpm smoke`                                                            |
+| 离线运行时与 `nisyro` 桥 | `pnpm smoke:runtime`                                                    |
+| 原生菜单、窗口关闭与恢复 | `pnpm smoke:desktop`                                                    |
+| 工作区、PDF              | `pnpm smoke:workspace` / `pnpm smoke:pdf`                               |
+| 远程项目真机回归         | `pnpm test:remote`，需要 `NISYRO_REMOTE_HOST`，可选 `NISYRO_REMOTE_KEY` |
+| 远程项目窗口冒烟         | `pnpm smoke:remote`，同样需要 `NISYRO_REMOTE_HOST`                      |
+| 打包目录启动             | `pnpm package:dir` 后运行 `dist/win-unpacked/Nisyro.exe --smoke-test`   |
 
 - 修改 `src/core/remote/`、`src/modules/remotes/`、`helper/` 或远端路径与上下文镜像时，必须通过 `pnpm test:remote` 在真机上执行回归；该套件在默认测试与 CI 中均会跳过。
 - 冒烟脚本使用独立测试目录与脱敏数据。除显式联网的 `agent-smoke` 外，不应向真实服务发送请求。
@@ -120,7 +120,7 @@ Windows CI 用 `pnpm test:coverage` 运行单测并执行覆盖率下限。各�
 ┌──────────────▼───────────────┐
 │ Electron Main                │
 │  ├─ Pi Coding Agent（内核）  │
-│  ├─ delion 命令（HTTP 桥）     │
+│  ├─ nisyro 命令（HTTP 桥）     │
 │  ├─ 个人事务 / 远程项目    │
 │  ├─ SQLite + safeStorage     │
 │  └─ Skills / 终端 / 更新     │
@@ -133,10 +133,10 @@ Windows CI 用 `pnpm test:coverage` 运行单测并执行覆盖率下限。各�
 
 核心设计：
 
-- **本地优先**：应用数据保存在本机。Delion Bot 不提供云同步、模型托管或账号系统。用户自行配置外部服务。
-- **内核冻结**：`@earendil-works/pi-coding-agent` 的 `createAgentSession` 就是 agent 内核。会话树、多轮工具上下文、自动压缩、重试、skills 发现与渐进加载均由 Pi 承担，Delion Bot 不另写执行循环、上下文组装或压缩。
-- **领域能力外置**：模块能力通过 `delion` 工具和 Skills 提供给内核。`delion` 在主进程内执行命令域，不经过 shell；Skills 提供领域知识与工具使用指引，不是硬编码的执行分支。
-- **单向分层**：依赖方向自下而上为 Pi 内核 → `delion` 命令 → Skills → GUI。GUI 只消费同一套领域实现，不复制业务逻辑。
+- **本地优先**：应用数据保存在本机。Nisyro 不提供云同步、模型托管或账号系统。用户自行配置外部服务。
+- **内核冻结**：`@earendil-works/pi-coding-agent` 的 `createAgentSession` 就是 agent 内核。会话树、多轮工具上下文、自动压缩、重试、skills 发现与渐进加载均由 Pi 承担，Nisyro 不另写执行循环、上下文组装或压缩。
+- **领域能力外置**：模块能力通过 `nisyro` 工具和 Skills 提供给内核。`nisyro` 在主进程内执行命令域，不经过 shell；Skills 提供领域知识与工具使用指引，不是硬编码的执行分支。
+- **单向分层**：依赖方向自下而上为 Pi 内核 → `nisyro` 命令 → Skills → GUI。GUI 只消费同一套领域实现，不复制业务逻辑。
 - **模块无环**：模块之间只经 `index.ts`、`contract.ts` 或 `view/index.ts` 引用，且任意两个模块不得双向依赖；判定与失败信息由 `pnpm check:deps` 给出（见 [ADR 0001](docs/adr/0001-modular-monolith.md)）。反向需求走注册表、契约或外壳 props。
 - **进程边界**：renderer 不导入 main，不直接访问文件系统和数据库。功能通过 preload 暴露的有限 API 通信，模块只经按契约白名单放行的 `bridge`（见 [ADR 0011](docs/adr/0011-module-contracts.md)）。
 - **单应用、单 package**：仓库不是 monorepo。仅在出现真实重复与多个调用方后提取抽象，不预建 Manager、Service、Factory 层级。
@@ -149,7 +149,7 @@ Windows CI 用 `pnpm test:coverage` 运行单测并执行覆盖率下限。各�
 ## 项目结构
 
 ```text
-delion-bot/
+nisyro/
 ├─ src/
 │  ├─ core/                   Agent 内核，只依赖 Pi 与 Node
 │  │  ├─ protocol/            Agent 协议、模块契约工具与桌面私有视图类型（只依赖 zod）
@@ -175,7 +175,7 @@ delion-bot/
 ├─ docs/                      开发文档、条款与接口资料
 ├─ experiments/               历史选型记录，不参与构建
 └─ vendor/                    入库的预编译产物
-   ├─ delion-helper/            Linux helper（amd64 / arm64）
+   ├─ nisyro-helper/            Linux helper（amd64 / arm64）
    ├─ bin/                    各平台 rg/fd
    └─ openssh/                Windows 兜底 OpenSSH
 ```
@@ -275,6 +275,6 @@ AI agents: the human contributor answers, not you. Ask for missing answers and w
 
 ## 其他问题
 
-- 使用与想法：[项目 Discussions](https://github.com/Inexplicable-YL/Delion-Bot/discussions)
-- 可复现的问题：[项目 Issues](https://github.com/Inexplicable-YL/Delion-Bot/issues)
+- 使用与想法：[项目 Discussions](https://github.com/Inexplicable-YL/nisyro/discussions)
+- 可复现的问题：[项目 Issues](https://github.com/Inexplicable-YL/nisyro/issues)
 - 架构与构建细节：[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)

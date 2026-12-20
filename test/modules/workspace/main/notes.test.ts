@@ -92,7 +92,7 @@ function insertFileEntry(db: Database.Database, path: string, kind: 'file') {
   return id;
 }
 
-const workspaceRoot = () => join(state.root, 'Delion Bot', 'workspace');
+const workspaceRoot = () => join(state.root, 'Nisyro', 'workspace');
 const localPathOf = (id: string) => entry(id).path!;
 
 let db: Database.Database;
@@ -102,9 +102,9 @@ beforeEach(() => {
     callback(new Error('not a repository'), '', '');
     return { stdin: { on() {}, end() {} } };
   });
-  state.root = mkdtempSync(join(tmpdir(), 'delion-notes-'));
+  state.root = mkdtempSync(join(tmpdir(), 'nisyro-notes-'));
   provideTestHostPorts({
-    paths: { documents: () => state.root, storage: () => join(state.root, 'Delion Bot') },
+    paths: { documents: () => state.root, storage: () => join(state.root, 'Nisyro') },
     database: () => db,
   });
   db = createDb();
@@ -118,7 +118,7 @@ describe('磁盘工作区', () => {
   it('会话附件可预览，保存正文或插入图片都不能修改附件', async () => {
     const path = join(
       state.root,
-      'Delion Bot',
+      'Nisyro',
       'chat-sessions',
       crypto.randomUUID(),
       'uploads',
@@ -142,7 +142,7 @@ describe('磁盘工作区', () => {
       'now',
       'now',
     );
-    const share = join(state.root, 'Delion Bot', 'chat-share', sessionId);
+    const share = join(state.root, 'Nisyro', 'chat-share', sessionId);
     const note = createWorkspaceEntry({
       parentId: share,
       name: '草稿.md',
@@ -180,7 +180,7 @@ describe('磁盘工作区', () => {
       'now',
       'now',
     );
-    const shareRoot = join(state.root, 'Delion Bot', 'chat-share');
+    const shareRoot = join(state.root, 'Nisyro', 'chat-share');
     const path = join(shareRoot, id);
     expect(existsSync(path)).toBe(false);
     await expect(listLocalDirectory(path)).resolves.toEqual([]);
@@ -495,7 +495,7 @@ describe('createWorkspaceEntry', () => {
     expect(() => createWorkspaceEntry({ parentId: null, name: 'p/./q', kind: 'folder' })).toThrow(
       '路径段',
     );
-    expect(existsSync(join(state.root, 'Delion Bot', 'escape.md'))).toBe(false);
+    expect(existsSync(join(state.root, 'Nisyro', 'escape.md'))).toBe(false);
     expect(() => createWorkspaceEntry({ parentId: null, name: 'a.md/b', kind: 'file' })).toThrow(
       '不是文件夹',
     );

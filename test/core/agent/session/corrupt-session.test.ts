@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
-const root = mkdtempSync(join(tmpdir(), 'delion-corrupt-session-'));
+const root = mkdtempSync(join(tmpdir(), 'nisyro-corrupt-session-'));
 const state = vi.hoisted(() => ({ db: null as Database.Database | null }));
 
 vi.mock('electron', () => ({ app: { getPath: () => root }, shell: {} }));
@@ -29,7 +29,7 @@ beforeAll(async () => {
     CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `);
   provideTestHostPorts({
-    paths: { userData: () => root, storage: () => join(root, 'Delion Bot') },
+    paths: { userData: () => root, storage: () => join(root, 'Nisyro') },
     database: () => state.db!,
   });
   await preloadPi();

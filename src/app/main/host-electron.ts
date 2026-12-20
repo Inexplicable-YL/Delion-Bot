@@ -84,7 +84,7 @@ function readSealed(namespace: SecretNamespace): string | null {
 }
 
 const bundledInRepo: Record<BundledResource, string> = {
-  'delion-helper': join('vendor', 'delion-helper'),
+  'nisyro-helper': join('vendor', 'nisyro-helper'),
   'remote-rg': join('.build', 'remote-rg'),
   openssh: join('vendor', 'openssh'),
   scopedfs: join('.build', 'scopedfs'),

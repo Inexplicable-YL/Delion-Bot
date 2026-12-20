@@ -136,7 +136,7 @@ export async function readWorkspaceEntry(id: string): Promise<DocumentContent> {
   }
   if (format === 'binary') return { title: item.name, format, revision: version };
   if (streamedFormats.has(format)) {
-    const previewUrl = `delion-resource://workspace/${encodeURIComponent(id)}?v=${version}`;
+    const previewUrl = `nisyro-resource://workspace/${encodeURIComponent(id)}?v=${version}`;
     if (format === 'pdf')
       return { title: item.name, format, previewUrl, mime: 'application/pdf', revision: version };
     const office = format as 'docx' | 'xlsx' | 'pptx';

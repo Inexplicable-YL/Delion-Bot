@@ -53,7 +53,7 @@ export function ProjectChanges({
   const branch = useQuery({
     queryKey: ['workspace', 'branch', projectId],
     queryFn: () => workspaceClient.projectBranch(projectId),
-    enabled: Boolean(summary?.available && window.delionBot),
+    enabled: Boolean(summary?.available && window.nisyro),
     refetchInterval: 10_000,
   });
   const branchName =

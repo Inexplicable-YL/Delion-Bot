@@ -18,12 +18,12 @@ const { creates, nextId } = vi.hoisted(() => {
     'agent:open-session': ({ sessionId }: { sessionId: string }) =>
       useSessions.getState().chats[sessionId] ?? emptyChat(sessionId, null),
   };
-  window.delionBot = {
+  window.nisyro = {
     bridge: {
       invoke: async (channel: string, input: never) => handlers[channel]!(input),
       subscribe: () => () => {},
     },
-  } as unknown as NonNullable<typeof window.delionBot>;
+  } as unknown as NonNullable<typeof window.nisyro>;
   return { creates, nextId };
 });
 import { useSessions } from '../../../../src/modules/chat/view';

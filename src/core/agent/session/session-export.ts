@@ -76,7 +76,7 @@ export async function exportSession(id: string, owner: ClientHandle | null) {
   const session = row(id);
   const filePath = await hostPorts().desktop.pickSavePath(owner, {
     title: '导出会话',
-    defaultPath: 'Delion Bot - ' + (safeName(session.title) || '会话') + '.zip',
+    defaultPath: 'Nisyro - ' + (safeName(session.title) || '会话') + '.zip',
     extension: 'zip',
   });
   if (!filePath) return { saved: false, missing: [] };
@@ -85,7 +85,7 @@ export async function exportSession(id: string, owner: ClientHandle | null) {
   const branch = await sessionExportBranch(id);
   if (!branch.some((entry) => entry.type === 'message'))
     throw new Error('这个会话还没有可导出的记录');
-  const staging = await mkdtemp(join(dirname(filePath), '.delion-export-'));
+  const staging = await mkdtemp(join(dirname(filePath), '.nisyro-export-'));
   const temporaryZip = join(staging, 'session.zip');
   try {
     const missing = await writeSessionArchive(temporaryZip, session, branch);

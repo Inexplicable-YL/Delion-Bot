@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import * as XLSX from 'xlsx';
 
 it('uses content detection for Office previews even when the extension is absent', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'delion-file-type-'));
+  const directory = await mkdtemp(join(tmpdir(), 'nisyro-file-type-'));
   try {
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([['中文', 42]]), '数据');

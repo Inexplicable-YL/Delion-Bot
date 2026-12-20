@@ -11,7 +11,7 @@ const { api, bridge } = vi.hoisted(() => {
     invoke: async (channel: string, input: never) => api[channel]!(input),
     subscribe: () => () => {},
   };
-  window.delionBot = { bridge } as unknown as NonNullable<typeof window.delionBot>;
+  window.nisyro = { bridge } as unknown as NonNullable<typeof window.nisyro>;
   return { api, bridge };
 });
 import { dismissToast, toasts } from '../../../../src/ui/Toast';
@@ -25,8 +25,8 @@ const skill = {
   name: 'lint',
   description: '代码检查',
   enabled: true,
-  path: '/home/u/.delion-bot/skills/lint/SKILL.md',
-  id: '/home/u/.delion-bot/skills/lint/SKILL.md',
+  path: '/home/u/.nisyro/skills/lint/SKILL.md',
+  id: '/home/u/.nisyro/skills/lint/SKILL.md',
   origin: 'user' as const,
 };
 
@@ -49,7 +49,7 @@ const localProject: WorkspaceEntry = {
 
 const state = (entries: WorkspaceEntry[]): WorkspaceState => ({
   entries,
-  directory: '/tmp/delion',
+  directory: '/tmp/nisyro',
 });
 
 function buttonByText(text: string): HTMLButtonElement {
@@ -72,7 +72,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   for (const toast of toasts()) dismissToast(toast.id);
-  delete window.delionBot;
+  delete window.nisyro;
   vi.unstubAllGlobals();
 });
 
@@ -91,7 +91,7 @@ async function renderTab() {
 
 function stubCapabilities(handlers: Record<string, (input: never) => unknown>) {
   for (const [name, handler] of Object.entries(handlers)) api[`capabilities:${name}`] = handler;
-  window.delionBot = { bridge } as unknown as NonNullable<typeof window.delionBot>;
+  window.nisyro = { bridge } as unknown as NonNullable<typeof window.nisyro>;
 }
 
 async function openDialog(

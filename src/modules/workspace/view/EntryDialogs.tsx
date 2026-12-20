@@ -111,7 +111,7 @@ export function EntryDialogs({
   };
 
   const importFolder = async () => {
-    if (!window.delionBot || busy) return;
+    if (!window.nisyro || busy) return;
     setBusy(true);
     setModalError(null);
     const importAndOpen = async () => {
@@ -131,7 +131,7 @@ export function EntryDialogs({
   };
 
   const submit = async () => {
-    if (!request || !window.delionBot) return;
+    if (!request || !window.nisyro) return;
     if (request.action === 'promote' || request.action === 'import') return;
     setBusy(true);
     setModalError(null);
@@ -174,8 +174,8 @@ export function EntryDialogs({
   const removalOf = (entry: WorkspaceEntry | undefined) =>
     entry?.kind === 'project'
       ? entry.remoteId
-        ? '从 Delion Bot 移除项目并删除其全部聊天记录；远端目录与文件保留。'
-        : '从 Delion Bot 移除项目并删除其全部聊天记录；目录与文件保留。'
+        ? '从 Nisyro 移除项目并删除其全部聊天记录；远端目录与文件保留。'
+        : '从 Nisyro 移除项目并删除其全部聊天记录；目录与文件保留。'
       : '将文件或文件夹移至系统回收站。';
   const removal =
     subjects.length > 1

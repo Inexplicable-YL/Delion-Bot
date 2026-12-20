@@ -11,7 +11,7 @@ if (packaged) {
   Object.defineProperty(app, 'isPackaged', { value: true });
   process.resourcesPath = dirname(root);
 }
-const profile = mkdtempSync(join(tmpdir(), 'delion-desktop-smoke-'));
+const profile = mkdtempSync(join(tmpdir(), 'nisyro-desktop-smoke-'));
 for (const name of ['userData', 'documents', 'home']) app.setPath(name, profile);
 process.argv.push('--terminal-smoke-test');
 app.setLoginItemSettings = () => {
@@ -59,22 +59,20 @@ async function run(window) {
     throw new Error(`Timed out: ${label}`);
   };
   await wait(() => js("!!document.querySelector('main')"), 'app mounted');
-  assert.equal(await js('window.delionBot.platform'), process.platform);
+  assert.equal(await js('window.nisyro.platform'), process.platform);
   const composer =
     '!!document.querySelector(\'[aria-label="对话"] [data-slot="prompt-input-toolbar"]\')';
   await wait(() => js(composer), 'chat composer mounted');
-  const chat = await js(
-    "window.delionBot.bridge.invoke('agent:create-session', { projectId: null })",
-  );
+  const chat = await js("window.nisyro.bridge.invoke('agent:create-session', { projectId: null })");
   assert.ok(chat);
   const sessionId = JSON.stringify(chat.sessionId);
   const requestFullAccess = () =>
     js(
-      `void window.delionBot.bridge.invoke('agent:set-permission-mode', { sessionId: ${sessionId}, mode: 'full' })`,
+      `void window.nisyro.bridge.invoke('agent:set-permission-mode', { sessionId: ${sessionId}, mode: 'full' })`,
     );
   const mode = () =>
     js(
-      `window.delionBot.bridge.invoke('agent:open-session', { sessionId: ${sessionId} }).then(chat => chat.permissionMode)`,
+      `window.nisyro.bridge.invoke('agent:open-session', { sessionId: ${sessionId} }).then(chat => chat.permissionMode)`,
     );
   const modal = "document.querySelector('[role=alertdialog]')";
   const clickModalButton = (label) =>
@@ -99,7 +97,7 @@ async function run(window) {
   await clickModalButton('启用完全访问');
   await wait(async () => (await mode()) === 'full', 'full access enabled after confirmation');
   await js(
-    `window.delionBot.bridge.invoke('agent:set-permission-mode', { sessionId: ${sessionId}, mode: 'approval' })`,
+    `window.nisyro.bridge.invoke('agent:set-permission-mode', { sessionId: ${sessionId}, mode: 'approval' })`,
   );
   window.webContents.send('chat:permissionRequestsChanged', {
     sessionId: chat.sessionId,
@@ -108,7 +106,7 @@ async function run(window) {
         id: randomUUID(),
         kind: 'operation',
         title: '联网搜索',
-        fields: [{ label: '搜索词', value: 'Delion Bot' }],
+        fields: [{ label: '搜索词', value: 'Nisyro' }],
       },
     ],
   });
@@ -199,23 +197,23 @@ async function run(window) {
     }
   }
   if (process.platform === 'darwin') {
-    const update = await js("window.delionBot.bridge.invoke('update:state')");
+    const update = await js("window.nisyro.bridge.invoke('update:state')");
     assert.equal(update.phase, packaged ? 'unsupported' : 'idle');
     if (!packaged) {
-      const checked = await js("window.delionBot.bridge.invoke('update:check')");
+      const checked = await js("window.nisyro.bridge.invoke('update:check')");
       assert.equal(checked.phase, 'unsupported');
       assert.equal(checked.reason, 'not-packaged');
-      assert.deepEqual(await js("window.delionBot.bridge.invoke('update:state')"), checked);
+      assert.deepEqual(await js("window.nisyro.bridge.invoke('update:state')"), checked);
     }
-    const workspace = await js("window.delionBot.bridge.invoke('workspace:state')");
+    const workspace = await js("window.nisyro.bridge.invoke('workspace:state')");
     console.log(
       '[EXPECTED] macOS PPTX export must reject the request. Electron will log the IPC error; the assertion below checks it.',
     );
     const exportError = await js(
-      "window.delionBot.bridge.invoke('document:exportOfficePdf', { type: 'workspace', id: '00000000-0000-4000-8000-000000000001' }).then(() => '', error => error.message)",
+      "window.nisyro.bridge.invoke('document:exportOfficePdf', { type: 'workspace', id: '00000000-0000-4000-8000-000000000001' }).then(() => '', error => error.message)",
     );
     assert.match(exportError, /当前平台暂不支持 PPTX 转 PDF/);
-    assert.deepEqual(await js("window.delionBot.bridge.invoke('workspace:state')"), workspace);
+    assert.deepEqual(await js("window.nisyro.bridge.invoke('workspace:state')"), workspace);
     console.log('[PASS] macOS PPTX export rejected as expected; workspace unchanged.');
     assert.equal(
       await js('document.querySelector(\'header button[aria-label="关闭"]\') === null'),
@@ -254,20 +252,20 @@ async function run(window) {
   } else assert.equal(Menu.getApplicationMenu(), null);
 
   const project = await js(
-    "window.delionBot.bridge.invoke('workspace:create', { parentId: null, name: '生命周期测试', kind: 'project' })",
+    "window.nisyro.bridge.invoke('workspace:create', { parentId: null, name: '生命周期测试', kind: 'project' })",
   );
   const id = randomUUID();
   await js(
-    `window.delionBot.bridge.invoke('terminal:create', { projectId: '${project.id}', id: '${id}' })`,
+    `window.nisyro.bridge.invoke('terminal:create', { projectId: '${project.id}', id: '${id}' })`,
   );
   const checkRuntime = async (marker) => {
     await js(
-      `window.delionBot.bridge.invoke('terminal:write', { id: '${id}', data: ${JSON.stringify(`echo ${marker}\r`)} })`,
+      `window.nisyro.bridge.invoke('terminal:write', { id: '${id}', data: ${JSON.stringify(`echo ${marker}\r`)} })`,
     );
     await wait(
       () =>
         js(
-          `window.delionBot.bridge.invoke('terminal:list', '${project.id}').then(items => items.some(item => item.id === '${id}' && item.buffer.includes('${marker}\\r\\n') && item.exitCode === null))`,
+          `window.nisyro.bridge.invoke('terminal:list', '${project.id}').then(items => items.some(item => item.id === '${id}' && item.buffer.includes('${marker}\\r\\n') && item.exitCode === null))`,
         ),
       'live PTY',
     );

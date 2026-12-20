@@ -30,7 +30,7 @@ afterEach(async () => {
 const open = (renderToolbar: (controls?: ReactNode) => ReactNode = toolbar) =>
   act(async () => {
     root.render(
-      <OfficePreview url="delion-resource://workspace/slides" toolbar={renderToolbar}>
+      <OfficePreview url="nisyro-resource://workspace/slides" toolbar={renderToolbar}>
         <button data-fallback="">legacy preview</button>
       </OfficePreview>,
     );
@@ -81,7 +81,7 @@ it('keeps the last successful preview while the next version loads or is incompl
         </OfficePreview>,
       ),
     );
-  await update('delion-resource://workspace/slides?v=2');
+  await update('nisyro-resource://workspace/slides?v=2');
   expect(host.querySelector('[aria-hidden="false"]')).toBe(previous);
   expect(oldDestroy).not.toHaveBeenCalled();
   const nextDestroy = vi.fn();
@@ -90,7 +90,7 @@ it('keeps the last successful preview while the next version loads or is incompl
   const current = host.querySelector('[aria-hidden="false"]');
   expect(current).not.toBe(previous);
   render.mockRejectedValueOnce(new Error('incomplete zip'));
-  await update('delion-resource://workspace/slides?v=3');
+  await update('nisyro-resource://workspace/slides?v=3');
   expect(host.querySelector('[aria-hidden="false"]')).toBe(current);
   expect(nextDestroy).not.toHaveBeenCalled();
 });

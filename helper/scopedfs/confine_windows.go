@@ -102,7 +102,7 @@ type tokenDefaultDacl struct {
 }
 
 func fail(format string, arguments ...any) {
-	fmt.Fprintf(os.Stderr, "delion-sandbox: %s\n", fmt.Sprintf(format, arguments...))
+	fmt.Fprintf(os.Stderr, "nisyro-sandbox: %s\n", fmt.Sprintf(format, arguments...))
 	os.Exit(sandboxUnavailableExit)
 }
 
@@ -350,7 +350,7 @@ func aclGrants(dacl uintptr, capability *syscall.SID) bool {
 }
 
 func privateTemp(capability *syscall.SID) (string, error) {
-	root, err := os.MkdirTemp("", "delion-sandbox-")
+	root, err := os.MkdirTemp("", "nisyro-sandbox-")
 	if err != nil {
 		return "", err
 	}

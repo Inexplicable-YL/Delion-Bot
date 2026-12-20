@@ -253,7 +253,7 @@ export function PdfReader({
           <div
             key={`${url}:${attempt}`}
             ref={attachViewer}
-            className="pdfViewer delion-pdf-pages"
+            className="pdfViewer nisyro-pdf-pages"
             data-document-content=""
           />
         </div>

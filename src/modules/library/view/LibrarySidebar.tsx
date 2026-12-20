@@ -95,7 +95,7 @@ export function LibrarySidebar({
         >
           <button
             className="flex h-control-md w-full items-center gap-2 rounded-control px-3 text-left text-ui-body text-ink transition-colors duration-base hover:bg-hover disabled:pointer-events-none disabled:text-ink-3"
-            disabled={!window.delionBot || creating}
+            disabled={!window.nisyro || creating}
             type="button"
           >
             <PlusIcon aria-hidden className="size-5 shrink-0" />

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { taskNoticeDetailsSchema, taskStatusSchema } from '../../protocol/agent';
 
-export const TASK_NOTICE = 'delion-task';
+export const TASK_NOTICE = 'nisyro-task';
 
 const commandFacts = z.object({
   exitCode: z.number().int().optional(),

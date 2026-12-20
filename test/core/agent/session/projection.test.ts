@@ -28,7 +28,7 @@ it('counts user messages from branch history after compaction hides them from th
     role: 'assistant',
     content: [{ type: 'text', text: '保留的回复' }],
     api: 'openai-completions',
-    provider: 'delion',
+    provider: 'nisyro',
     model: 'm',
     stopReason: 'stop',
     usage: {
@@ -99,7 +99,7 @@ it('失控保护停下的轮次在回复末尾显示原因，已有中断说明�
     fields: Pick<Assistant, 'content' | 'stopReason' | 'timestamp'> & Partial<Assistant>,
   ): Assistant => ({
     api: 'openai-completions',
-    provider: 'delion',
+    provider: 'nisyro',
     model: 'm',
     usage: {
       input: 0,
@@ -174,7 +174,7 @@ it('a timestamped turn failure only marks the reply it described', async () => {
       role: 'assistant',
       content: [],
       api: 'openai-completions',
-      provider: 'delion',
+      provider: 'nisyro',
       model: 'm',
       stopReason: 'stop',
       usage,
@@ -190,7 +190,7 @@ it('a timestamped turn failure only marks the reply it described', async () => {
       role: 'assistant',
       content: [{ type: 'text', text: '成功回复' }],
       api: 'openai-completions',
-      provider: 'delion',
+      provider: 'nisyro',
       model: 'm',
       stopReason: 'stop',
       usage,

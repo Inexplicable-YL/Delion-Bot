@@ -28,7 +28,7 @@ vi.mock('electron', () => ({
 }));
 
 beforeEach(() => {
-  storage.directory = mkdtempSync(join(tmpdir(), 'delion-credentials-test-'));
+  storage.directory = mkdtempSync(join(tmpdir(), 'nisyro-credentials-test-'));
   storage.available = true;
   provideHostPorts(electronPorts);
 });

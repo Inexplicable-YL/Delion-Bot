@@ -32,7 +32,7 @@ type ShellTarget = 'projects' | 'chat' | 'sources' | 'settings';
 
 export type AppView = ShellView | Exclude<keyof NavTargets, ShellTarget>;
 
-const projectStorageKey = 'delion.workspace.project';
+const projectStorageKey = 'nisyro.workspace.project';
 
 type RestoreRequest = {
   title: string;
@@ -359,7 +359,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
     openSources: () => get().navigate('sources'),
 
     newChat: async (projectId) => {
-      if (!window.delionBot) return null;
+      if (!window.nisyro) return null;
       try {
         const sessionId = await createSession(projectId);
         if (projectId === null) openSession(sessionId);

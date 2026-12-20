@@ -18,19 +18,19 @@ export const useShortcuts = create<Store>((set) => ({
   bindings: defaultKeybindings(),
 
   load: async () => {
-    if (!window.delionBot) return;
+    if (!window.nisyro) return;
     try {
       set({ bindings: mergeKeybindings(await settingsClient.keybindings()) });
     } catch {}
   },
 
   setBinding: async (id, accelerator) => {
-    if (!window.delionBot) return;
+    if (!window.nisyro) return;
     set({ bindings: mergeKeybindings(await settingsClient.setKeybindings({ [id]: accelerator })) });
   },
 
   resetAll: async () => {
-    if (!window.delionBot) return;
+    if (!window.nisyro) return;
     set({ bindings: mergeKeybindings(await settingsClient.resetKeybindings()) });
   },
 }));

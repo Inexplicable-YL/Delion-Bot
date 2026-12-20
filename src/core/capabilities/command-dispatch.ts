@@ -47,7 +47,7 @@ export async function executeDomainCommand(
   }
   const command = commands.get(name);
   if (!command || (allowed && !allowed(command)))
-    throw new Error(`Command not found or its skill is disabled: ${name}. Use delion help.`);
+    throw new Error(`Command not found or its skill is disabled: ${name}. Use nisyro help.`);
   try {
     return await command.execute(input, sessionId);
   } catch (error) {

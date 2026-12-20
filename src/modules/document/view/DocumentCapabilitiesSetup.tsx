@@ -13,7 +13,7 @@ import { DocumentTokenDialog } from './DocumentTokenDialog';
 
 const capabilities = createClient(
   capabilitiesContract,
-  typeof window === 'undefined' ? undefined : window.delionBot?.bridge,
+  typeof window === 'undefined' ? undefined : window.nisyro?.bridge,
 );
 const skillsQueryKey = ['capabilities', 'skills'];
 const editingQueryKey = ['document', 'skills-dependency'];
@@ -33,7 +33,7 @@ function DocumentReadingSetup() {
   const skills = useQuery({
     queryKey: skillsQueryKey,
     queryFn: () => capabilities.listSkills(),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
   });
   const skill = skills.data?.find((item) => item.name === READING_SKILL && item.dependency);
   const dependency = skill?.dependency;
@@ -81,7 +81,7 @@ function DocumentEditingSetup({ showInstalled }: { showInstalled: boolean }) {
   const status = useQuery({
     queryKey: editingQueryKey,
     queryFn: () => documentClient.skillsDependency(),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
     refetchInterval: (query) =>
       install.isPending || query.state.data?.status === 'installing' ? 1000 : false,
   });

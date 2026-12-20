@@ -13,7 +13,7 @@ const { api, bridge, invoke } = vi.hoisted(() => {
   const api: Record<string, (input: never) => unknown> = {};
   const invoke = vi.fn();
   const bridge = { invoke, subscribe: () => () => {} };
-  window.delionBot = { bridge } as unknown as NonNullable<typeof window.delionBot>;
+  window.nisyro = { bridge } as unknown as NonNullable<typeof window.nisyro>;
   return { api, bridge, invoke };
 });
 import { LlmSection } from '../../../../src/modules/settings/view/agent/LlmSection';
@@ -38,12 +38,12 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   for (const toast of toasts()) dismissToast(toast.id);
-  delete window.delionBot;
+  delete window.nisyro;
   vi.unstubAllGlobals();
 });
 
 it('登录项等待系统批准时保持关闭、说明原因，批准后可重试开启', async () => {
-  const message = '请在 macOS「系统设置 › 通用 › 登录项」中允许 Delion Bot，然后返回重试。';
+  const message = '请在 macOS「系统设置 › 通用 › 登录项」中允许 Nisyro，然后返回重试。';
   const setOpenAtLogin = vi.fn().mockRejectedValueOnce(new Error(message)).mockResolvedValue(true);
   const routes: Record<string, (input: unknown) => unknown> = {
     'settings:openAtLogin': () => false,
@@ -52,7 +52,7 @@ it('登录项等待系统批准时保持关闭、说明原因，批准后可重�
     'settings:taskNotifications': () => ({ failed: true, completed: false }),
   };
   invoke.mockImplementation(async (channel: string, input: unknown) => routes[channel]?.(input));
-  window.delionBot = { platform: 'darwin' } as unknown as NonNullable<typeof window.delionBot>;
+  window.nisyro = { platform: 'darwin' } as unknown as NonNullable<typeof window.nisyro>;
   await act(async () =>
     root.render(
       <QueryClientProvider client={new QueryClient()}>
@@ -83,7 +83,7 @@ function button(text: string): HTMLButtonElement {
 
 function stubLlm(handlers: Record<string, (input: never) => unknown>) {
   for (const [name, handler] of Object.entries(handlers)) api[`llm:${name}`] = handler;
-  window.delionBot = { bridge } as unknown as NonNullable<typeof window.delionBot>;
+  window.nisyro = { bridge } as unknown as NonNullable<typeof window.nisyro>;
 }
 
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));

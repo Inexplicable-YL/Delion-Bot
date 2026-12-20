@@ -4,7 +4,7 @@ import { hostPorts } from '../ports';
 import type { SkillDependency } from '../protocol/capabilities';
 
 export function documentJobsDirectory(sessionId?: string) {
-  const root = join(hostPorts().paths.temp(), 'delion-document-reading');
+  const root = join(hostPorts().paths.temp(), 'nisyro-document-reading');
   return sessionId ? join(root, sessionId) : root;
 }
 

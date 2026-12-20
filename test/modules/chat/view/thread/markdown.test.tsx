@@ -48,7 +48,7 @@ it('纯文本显示保留 Markdown 标记和换行，普通网址可以打开', 
 
 it('加粗的网址后面紧跟中文标点时，仍按加粗链接显示', async () => {
   const text =
-    '网址：**https://delion-check.ruoqin.vip**。\n\n- 已生效：**https://a.example.org/x**（可以访问），*https://b.example.org*，~~https://c.example.org~~。';
+    '网址：**https://nisyro-check.ruoqin.vip**。\n\n- 已生效：**https://a.example.org/x**（可以访问），*https://b.example.org*，~~https://c.example.org~~。';
   await act(async () => root.render(<ChatMarkdown>{text}</ChatMarkdown>));
 
   expect(host.textContent).not.toMatch(/[*~]/);
@@ -58,7 +58,7 @@ it('加粗的网址后面紧跟中文标点时，仍按加粗链接显示', asyn
       link.textContent,
     ]),
   ).toEqual([
-    ['strong', 'https://delion-check.ruoqin.vip'],
+    ['strong', 'https://nisyro-check.ruoqin.vip'],
     ['strong', 'https://a.example.org/x'],
     ['EM', 'https://b.example.org'],
     ['DEL', 'https://c.example.org'],
@@ -131,7 +131,7 @@ it.each(['\\*x ', '😀 ', '&amp; ', '**重点** '])(
   },
 );
 const localSrc = (path: string) =>
-  `delion-resource://reply-image/${sessionId}?path=${encodeURIComponent(path)}`;
+  `nisyro-resource://reply-image/${sessionId}?path=${encodeURIComponent(path)}`;
 
 async function renderReply(
   markdown: string,
@@ -163,7 +163,7 @@ it('回复内本机图片原位预览，外部图片由用户打开链接', asyn
 });
 
 it('loads reply thumbnails instead of originals in the message', async () => {
-  vi.stubGlobal('delionBot', {});
+  vi.stubGlobal('nisyro', {});
   const url = 'data:image/png;base64,thumbnail';
   const preview = vi
     .spyOn(chatClient, 'imagePreview')
@@ -221,7 +221,7 @@ it('相邻行的图片合成一组，空行后的图片单独显示', async () =
 });
 
 it('含空格的 Windows 图片路径也按图片显示，代码里的不处理', async () => {
-  const path = String.raw`C:\Users\me\Documents\Delion Bot\tmp\image2.png`;
+  const path = String.raw`C:\Users\me\Documents\Nisyro\tmp\image2.png`;
   const sources = await renderReply(`图 1\n\n![状态机](${path}) 结束\n\n\`![代码](a b.png)\``);
 
   expect(sources).toEqual([localSrc(path)]);
@@ -232,7 +232,7 @@ it.each(['streaming', 'static'] as const)(
   '含空格的本地文件路径可用于图片链接和文件列表 (%s)',
   async (mode) => {
     const onOpen = vi.fn();
-    const base = 'C:/Users/me/Documents/Delion Bot';
+    const base = 'C:/Users/me/Documents/Nisyro';
     const image = `${base}/chat-sessions/shots/02-hub.png`;
     const dir = `${base}/chat-share/silent-tape`;
     const page = `${dir}/index.html`;

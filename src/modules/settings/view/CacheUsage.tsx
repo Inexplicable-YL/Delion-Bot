@@ -17,14 +17,14 @@ export function CacheUsage() {
   const size = useQuery({
     queryKey: ['settings', 'storageUsage'],
     queryFn: () => settingsClient.storageUsage(),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
     retry: false,
   });
   const client = useQueryClient();
   const autoClean = useQuery({
     queryKey: ['settings', 'autoClean'],
     queryFn: () => settingsClient.autoClean(),
-    enabled: Boolean(window.delionBot),
+    enabled: Boolean(window.nisyro),
   });
   const onError = (cause: unknown) =>
     showToast({ variant: 'error', title: '操作失败', description: errorMessage(cause) });
@@ -53,7 +53,7 @@ export function CacheUsage() {
   const format = (value: number) => formatBytes(value) ?? '0 B';
 
   const clear = async () => {
-    if (!window.delionBot || busy) return;
+    if (!window.nisyro || busy) return;
     setBusy(true);
     const clearAndReport = async () => {
       const result = await settingsClient.clearCache();
@@ -80,11 +80,7 @@ export function CacheUsage() {
         <SettingRow
           settingId="storage-usage"
           title={
-            usage
-              ? 'Delion Bot 占用 ' + format(total)
-              : size.isError
-                ? '无法统计存储空间'
-                : '正在统计…'
+            usage ? 'Nisyro 占用 ' + format(total) : size.isError ? '无法统计存储空间' : '正在统计…'
           }
           description="仅统计应用数据目录，不含外部项目和工作目录。"
         >
@@ -161,7 +157,7 @@ export function CacheUsage() {
             </div>
           ) : (
             <Button
-              disabled={busy || !bytes || !window.delionBot}
+              disabled={busy || !bytes || !window.nisyro}
               onClick={() => setConfirming(true)}
               size="sm"
               variant="secondary"

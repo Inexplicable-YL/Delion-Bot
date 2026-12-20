@@ -32,7 +32,7 @@ import {
   type SiteDeployPlan,
 } from '../../../src/core/capabilities/site-deploy';
 
-const root = tempRoot('delion-site-deploy-tool-');
+const root = tempRoot('nisyro-site-deploy-tool-');
 const db = new Database(':memory:');
 const approve = vi.fn(async (): Promise<Approval> => ({ approved: true }));
 const siteId = '2ffc9c88-01cf-41bb-a7bc-e500029cd8c0';

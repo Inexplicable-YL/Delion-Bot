@@ -5,7 +5,7 @@ import { showToast } from '../../../../ui/Toast';
 import { documentClient } from '../client';
 
 export async function saveMarkdownImage(entryId: string, file: File) {
-  if (!window.delionBot) throw new Error('仅桌面应用支持插入本地图片');
+  if (!window.nisyro) throw new Error('仅桌面应用支持插入本地图片');
   return documentClient.saveNoteImage({
     id: entryId,
     name: file.name,

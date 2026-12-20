@@ -32,7 +32,7 @@ export function RemotePortsDialog({
   const ports = useQuery({
     queryKey: ['workspace', 'remote-ports', projectId],
     queryFn: () => remotesClient.ports(projectId),
-    enabled: open && Boolean(window.delionBot),
+    enabled: open && Boolean(window.nisyro),
     gcTime: 0,
   });
   const state = ports.data ?? null;
@@ -47,7 +47,7 @@ export function RemotePortsDialog({
   };
 
   const openPort = async (port: number) => {
-    if (!window.delionBot || busyPort !== null) return;
+    if (!window.nisyro || busyPort !== null) return;
     setBusyPort(port);
     try {
       await remotesClient.openPort({ projectId, port });
@@ -59,7 +59,7 @@ export function RemotePortsDialog({
   };
 
   const stopPort = async (port: number) => {
-    if (!window.delionBot || busyPort !== null) return;
+    if (!window.nisyro || busyPort !== null) return;
     setBusyPort(port);
     try {
       await remotesClient.closePort({ projectId, port });

@@ -35,17 +35,17 @@ function isBackdrop(target: EventTarget): boolean {
 function ViewerWindowControls() {
   const windowState = useQuery({
     queryKey: ['window', 'state'],
-    queryFn: () => window.delionBot!.window.getState(),
-    enabled: Boolean(window.delionBot),
+    queryFn: () => window.nisyro!.window.getState(),
+    enabled: Boolean(window.nisyro),
   });
-  if (!window.delionBot || window.delionBot.platform === 'darwin') return null;
+  if (!window.nisyro || window.nisyro.platform === 'darwin') return null;
   return (
     <WindowControls
       className="-mr-4 ml-2"
       maximized={windowState.data?.maximized ?? false}
-      onClose={() => window.delionBot?.window.close()}
-      onMinimize={() => window.delionBot?.window.minimize()}
-      onToggleMaximize={() => window.delionBot?.window.toggleMaximize()}
+      onClose={() => window.nisyro?.window.close()}
+      onMinimize={() => window.nisyro?.window.minimize()}
+      onToggleMaximize={() => window.nisyro?.window.toggleMaximize()}
     />
   );
 }

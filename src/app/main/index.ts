@@ -67,7 +67,7 @@ app.commandLine.appendSwitch('enable-smooth-scrolling');
 app.commandLine.appendSwitch('lang', 'zh-CN');
 registerPreviewScheme();
 
-const devUrl = !app.isPackaged ? process.env.DELION_DEV_URL : undefined;
+const devUrl = !app.isPackaged ? process.env.NISYRO_DEV_URL : undefined;
 
 ipcMain.on('window:minimize', (event) => {
   BrowserWindow.fromWebContents(event.sender)?.minimize();
@@ -105,12 +105,12 @@ const terminalSmokeTest = process.argv.includes('--terminal-smoke-test');
 const smokeTest = process.argv.includes('--smoke-test') || terminalSmokeTest;
 let startHidden = process.argv.includes('--hidden');
 if (smokeTest && !terminalSmokeTest) {
-  const profile = mkdtempSync(join(tmpdir(), 'delion-smoke-'));
+  const profile = mkdtempSync(join(tmpdir(), 'nisyro-smoke-'));
   app.setPath('userData', profile);
   app.setPath('documents', profile);
   app.setPath('home', profile);
 } else if (!terminalSmokeTest) {
-  const profile = join(app.getPath('appData'), 'delion-bot');
+  const profile = join(app.getPath('appData'), 'nisyro');
   mkdirSync(profile, { recursive: true });
   app.setPath('userData', profile);
 }
@@ -150,7 +150,7 @@ if (smokeTest) {
 const initialized = app.whenReady().then(() => {
   if (!hasSingleInstanceLock) return false;
   provideHostPorts(electronPorts);
-  if (process.platform === 'win32') app.setAppUserModelId('io.delionbot.desktop');
+  if (process.platform === 'win32') app.setAppUserModelId('io.nisyro.desktop');
   if (process.platform === 'darwin') {
     const action = (value: TrayAction) => () => {
       if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -160,7 +160,7 @@ const initialized = app.whenReady().then(() => {
     Menu.setApplicationMenu(
       Menu.buildFromTemplate([
         {
-          label: 'Delion Bot',
+          label: 'Nisyro',
           submenu: [
             { role: 'about' },
             { label: '设置…', click: action('open-settings') },
@@ -200,7 +200,7 @@ const initialized = app.whenReady().then(() => {
   applyTheme(savedTheme());
   if (process.platform === 'darwin') {
     app.dock?.setIcon(
-      nativeImage.createFromPath(join(__dirname, 'icons', `DelionBot_${savedIcon()}_bg.png`)),
+      nativeImage.createFromPath(join(__dirname, 'icons', `Nisyro_${savedIcon()}_bg.png`)),
     );
   }
   registerAgentIpc();
@@ -238,7 +238,7 @@ async function createWindow(): Promise<void> {
     show: !smokeTest && (!startHidden || !desktopPreferences().tray),
     backgroundColor: backgroundColor(),
     icon: nativeImage.createFromPath(
-      join(app.getAppPath(), 'assets', `DelionBot_${savedIcon()}_bg.png`),
+      join(app.getAppPath(), 'assets', `Nisyro_${savedIcon()}_bg.png`),
     ),
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     titleBarOverlay: process.platform === 'darwin',
@@ -248,7 +248,7 @@ async function createWindow(): Promise<void> {
       nodeIntegration: false,
       sandbox: true,
       additionalArguments:
-        app.isPackaged && process.argv.includes('--updated') ? ['--delion-updated'] : [],
+        app.isPackaged && process.argv.includes('--updated') ? ['--nisyro-updated'] : [],
     },
   });
   mainWindow = window;
@@ -291,7 +291,7 @@ async function createWindow(): Promise<void> {
       defaultId: 1,
       cancelId: 1,
       title: '仍有未保存的内容',
-      message: '有未保存的笔记，确定抛弃并退出 Delion Bot 吗？',
+      message: '有未保存的笔记，确定抛弃并退出 Nisyro 吗？',
     });
     if (choice === 0) {
       quitting = wasQuitting;
@@ -369,7 +369,7 @@ async function createWindow(): Promise<void> {
 
   if (smokeTest && !terminalSmokeTest) {
     for (const name of ['white', 'black']) {
-      const iconPath = join(app.getAppPath(), 'assets', `DelionBot_${name}_bg.png`);
+      const iconPath = join(app.getAppPath(), 'assets', `Nisyro_${name}_bg.png`);
       if (nativeImage.createFromPath(iconPath).isEmpty()) {
         throw new Error(`Application icon failed to load: ${iconPath}`);
       }
@@ -382,14 +382,14 @@ async function createWindow(): Promise<void> {
       if (row.value !== 'ok') throw new Error('SQLite smoke check failed');
       await new Promise((resolve) => setTimeout(resolve, 300));
       const rendered = await window.webContents.executeJavaScript(
-        `document.querySelector('main') !== null && document.querySelector('aside[aria-label="主导航"]') !== null && window.delionBot?.version === ${JSON.stringify(app.getVersion())} && typeof window.delionBot?.bridge.invoke === 'function' && typeof window.require === 'undefined'`,
+        `document.querySelector('main') !== null && document.querySelector('aside[aria-label="主导航"]') !== null && window.nisyro?.version === ${JSON.stringify(app.getVersion())} && typeof window.nisyro?.bridge.invoke === 'function' && typeof window.require === 'undefined'`,
       );
       if (!rendered) throw new Error('Renderer or preload smoke check failed');
       const pi = await loadPi();
       if (typeof pi.createAgentSession !== 'function')
         throw new Error('Pi runtime smoke check failed');
       await new Promise<void>((resolve, reject) => {
-        const pty = spawnPty(locateBash(), ['--noprofile', '--norc', '-c', 'echo DELION_PTY_OK'], {
+        const pty = spawnPty(locateBash(), ['--noprofile', '--norc', '-c', 'echo NISYRO_PTY_OK'], {
           cols: 80,
           rows: 24,
           ...(process.platform === 'win32' ? { useConptyDll: true } : {}),
@@ -397,7 +397,7 @@ async function createWindow(): Promise<void> {
         let output = '';
         pty.onData((data) => {
           output += data;
-          if (output.includes('DELION_PTY_OK')) resolve();
+          if (output.includes('NISYRO_PTY_OK')) resolve();
         });
         pty.onExit(({ exitCode }) => {
           if (exitCode !== 0) reject(new Error(`PTY smoke check failed (${exitCode}): ${output}`));
@@ -423,10 +423,10 @@ function showMainWindow(window: BrowserWindow): void {
 function createTray(window: BrowserWindow): void {
   tray?.destroy();
   const icon = nativeImage
-    .createFromPath(join(app.getAppPath(), 'assets', `DelionBot_${savedIcon()}_bg.png`))
+    .createFromPath(join(app.getAppPath(), 'assets', `Nisyro_${savedIcon()}_bg.png`))
     .resize({ width: 16, height: 16 });
   tray = new Tray(icon);
-  tray.setToolTip('Delion Bot');
+  tray.setToolTip('Nisyro');
   tray.on('click', () => showMainWindow(window));
   if (process.platform === 'win32') {
     createTrayMenuWindow();
@@ -559,7 +559,7 @@ initialized
     console.error(error);
     if (!smokeTest) {
       dialog.showErrorBox(
-        'Delion Bot 无法启动',
+        'Nisyro 无法启动',
         error instanceof Error ? error.message : String(error),
       );
     }

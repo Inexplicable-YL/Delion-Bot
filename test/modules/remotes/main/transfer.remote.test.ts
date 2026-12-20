@@ -23,11 +23,11 @@ import { readRemoteRange, statRemoteFile } from '../../../../src/core/remote/ope
 import type { RemoteTarget } from '../../../../src/core/remote/transport';
 
 const target: RemoteTarget = {
-  host: process.env.DELION_REMOTE_HOST!,
-  keyPath: process.env.DELION_REMOTE_KEY ?? null,
+  host: process.env.NISYRO_REMOTE_HOST!,
+  keyPath: process.env.NISYRO_REMOTE_KEY ?? null,
 };
-const root = '/tmp/delion-transfer-test';
-const local = mkdtempSync(join(tmpdir(), 'delion-transfer-'));
+const root = '/tmp/nisyro-transfer-test';
+const local = mkdtempSync(join(tmpdir(), 'nisyro-transfer-'));
 
 afterAll(() => rmSync(local, { recursive: true, force: true }));
 
@@ -62,7 +62,7 @@ describe('远端文件传输（真机）', () => {
     await openRemoteFile(target, remotePath);
     const { openPath } = await import('electron').then((m) => m.shell);
     const opened = vi.mocked(openPath).mock.calls.at(-1)?.[0] ?? '';
-    expect(opened).toContain(join('delion-remote-open', ''));
+    expect(opened).toContain(join('nisyro-remote-open', ''));
     expect(opened.endsWith('-open.txt')).toBe(true);
     expect(readFileSync(opened, 'utf8')).toBe('打开我\n');
 

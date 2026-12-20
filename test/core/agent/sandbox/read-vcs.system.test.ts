@@ -88,7 +88,7 @@ it('按操作和参数判断 Git、GitHub CLI 是否只读', () => {
 });
 
 it('Git 状态和差异读取不会刷新索引或调用过滤器', async () => {
-  const host = mkdtempSync(join(tmpdir(), 'delion-read-git-'));
+  const host = mkdtempSync(join(tmpdir(), 'nisyro-read-git-'));
   const root = { host };
   const git = (...args: string[]) =>
     execFileSync('git', args, { cwd: host, stdio: ['ignore', 'ignore', 'pipe'] });
@@ -98,8 +98,8 @@ it('Git 状态和差异读取不会刷新索引或调用过滤器', async () => 
     writeFileSync(join(host, 'a.txt'), 'before\n');
     git('add', '--', 'a.txt');
     git('-c', 'user.email=dev@example.test', '-c', 'user.name=Dev', 'commit', '-qm', 'first');
-    writeFileSync(join(host, '.gitattributes'), '*.txt filter=delion-test\n');
-    git('config', 'filter.delion-test.clean', 'printf ran > filter-ran; cat');
+    writeFileSync(join(host, '.gitattributes'), '*.txt filter=nisyro-test\n');
+    git('config', 'filter.nisyro-test.clean', 'printf ran > filter-ran; cat');
     writeFileSync(join(host, 'a.txt'), 'after\n');
     const index = readFileSync(join(host, '.git', 'index'));
     const reads = vcsReadCommands('git status --short && git diff -- a.txt', 'bash', root)!;
@@ -115,7 +115,7 @@ it('Git 状态和差异读取不会刷新索引或调用过滤器', async () => 
 });
 
 it('固定 Git 输出格式并覆盖本地签名配置，只读查询不会执行仓库指定的程序', async () => {
-  const host = mkdtempSync(join(tmpdir(), 'delion-read-git-config-'));
+  const host = mkdtempSync(join(tmpdir(), 'nisyro-read-git-config-'));
   const root = { host };
   const git = (...args: string[]) =>
     execFileSync('git', args, { cwd: host, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
@@ -169,7 +169,7 @@ it('固定 Git 输出格式并覆盖本地签名配置，只读查询不会执�
 });
 
 it('清空用户 Git 配置后仍允许读取当前仓库', async () => {
-  const host = mkdtempSync(join(tmpdir(), 'delion-read-git-owner-'));
+  const host = mkdtempSync(join(tmpdir(), 'nisyro-read-git-owner-'));
   const root = { host };
   try {
     execFileSync('git', ['init', '-q'], { cwd: host });

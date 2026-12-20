@@ -11,8 +11,8 @@ import {
 } from '../contract';
 import { cn } from '../../../ui/cn';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/Select';
-import blackLogo from '../../../../assets/DelionBot_black_bg.svg';
-import whiteLogo from '../../../../assets/DelionBot_white_bg.svg';
+import blackLogo from '../../../../assets/Nisyro_black_bg.svg';
+import whiteLogo from '../../../../assets/Nisyro_white_bg.svg';
 import { SectionHeader } from '../../../ui/SectionHeader';
 import { SettingRow } from '../../../ui/SettingRow';
 import { SettingsGroup } from '../../../ui/SettingsGroup';
@@ -69,7 +69,7 @@ export function AppearanceSection({
     useQuery({
       queryKey: ['settings', 'icon'],
       queryFn: () => settingsClient.icon(),
-      enabled: Boolean(window.delionBot),
+      enabled: Boolean(window.nisyro),
     }).data ?? 'white';
   const themeSave = useOptionSave();
   const iconSave = useOptionSave();
@@ -86,7 +86,7 @@ export function AppearanceSection({
     void iconSave.save(async () => {
       queryClient.setQueryData(
         ['settings', 'icon'],
-        window.delionBot ? await settingsClient.setIcon(next) : next,
+        window.nisyro ? await settingsClient.setIcon(next) : next,
       );
     });
   };
@@ -198,7 +198,7 @@ export function AppearanceSection({
   return (
     <div className="grid gap-8">
       <SectionHeader title="外观" />
-      {window.delionBot ? (
+      {window.nisyro ? (
         <AppearanceOptions themePicker={themePicker} fontControl={fontControl}>
           {display}
         </AppearanceOptions>

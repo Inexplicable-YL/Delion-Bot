@@ -58,7 +58,7 @@ const verbs: Record<string, { doing: string; done: string; noun: string }> = {
   download_file: { doing: '正在下载', done: '下载', noun: '个文件' },
   session_read: { doing: '正在读取会话', done: '读取会话', noun: '次' },
   session_search: { doing: '正在搜索会话', done: '搜索会话', noun: '次' },
-  delion: { doing: '正在运行 Delion 操作', done: '运行 Delion 操作', noun: '次' },
+  nisyro: { doing: '正在运行 Nisyro 操作', done: '运行 Nisyro 操作', noun: '次' },
   task_list: { doing: '正在查看后台任务', done: '查看后台任务', noun: '次' },
   task_output: { doing: '正在读取任务输出', done: '读取任务输出', noun: '次' },
   task_stop: { doing: '正在停止任务', done: '停止任务', noun: '次' },
@@ -143,7 +143,7 @@ function stepTarget(result: AgentToolResult): { short: string; full: string } {
       return { short: basename(path) || '.', full: path };
     }
     case 'bash':
-    case 'delion':
+    case 'nisyro':
     case 'command': {
       const command = text('command');
       return { short: command.split('\n')[0]!, full: command };

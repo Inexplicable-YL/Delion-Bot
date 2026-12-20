@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { TurnChanges } from '../../../../../src/core/protocol/agent';
 
-const { api, delion } = vi.hoisted(() => {
+const { api, nisyro } = vi.hoisted(() => {
   const api = {
     'agent:read-turn-changes': vi.fn<
       (input: {
@@ -26,14 +26,14 @@ const { api, delion } = vi.hoisted(() => {
       async () => {},
     ),
   };
-  const delion = {
+  const nisyro = {
     bridge: {
       invoke: (channel: string, input: never) => api[channel as keyof typeof api](input),
       subscribe: () => () => {},
     },
-  } as unknown as NonNullable<typeof window.delionBot>;
-  window.delionBot = delion;
-  return { api, delion };
+  } as unknown as NonNullable<typeof window.nisyro>;
+  window.nisyro = nisyro;
+  return { api, nisyro };
 });
 import { TurnChangesCard } from '../../../../../src/modules/chat/view/thread/TurnChangesCard';
 import { ChatTabSourceProvider } from '../../../../../src/modules/chat/view/ChatSource';
@@ -88,7 +88,7 @@ beforeEach(() => {
     addEventListener: () => {},
     removeEventListener: () => {},
   }));
-  window.delionBot = delion;
+  window.nisyro = nisyro;
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -97,7 +97,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
-  delete window.delionBot;
+  delete window.nisyro;
   vi.clearAllMocks();
 });
 
@@ -122,7 +122,7 @@ it('审阅与打开按解析出的标签键落位，已删除文件不提供审�
   });
 
   api['chat:locateFile'].mockResolvedValue('E:\\workspace\\Test\\src\\app.ts');
-  const open = host.querySelector<HTMLButtonElement>('[title="在 Delion Bot 中打开"]')!;
+  const open = host.querySelector<HTMLButtonElement>('[title="在 Nisyro 中打开"]')!;
   await act(async () => open.click());
   expect(api['chat:locateFile']).toHaveBeenCalledWith({ sessionId, path: 'src/app.ts' });
   await act(async () => {});
@@ -167,7 +167,7 @@ it('最后一个回复的改动卡片默认展开', async () => {
 });
 
 it('普通聊天显示共享目录内的相对路径，审阅和打开使用原路径', async () => {
-  const cwd = `C:\\Delion Bot\\chat-share\\${sessionId}`;
+  const cwd = `C:\\Nisyro\\chat-share\\${sessionId}`;
   const report = `${cwd}\\report.md`;
   const draft = `${cwd}\\notes\\weekly\\draft.md`;
   const turn = turnFixture({
@@ -196,7 +196,7 @@ it('普通聊天显示共享目录内的相对路径，审阅和打开使用原�
     aside: true,
   });
   await act(async () =>
-    nestedFile!.querySelector<HTMLButtonElement>('[title="在 Delion Bot 中打开"]')!.click(),
+    nestedFile!.querySelector<HTMLButtonElement>('[title="在 Nisyro 中打开"]')!.click(),
   );
   expect(api['chat:locateFile']).toHaveBeenCalledWith({
     sessionId,

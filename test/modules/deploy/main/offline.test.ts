@@ -220,7 +220,7 @@ describe('unpublishSite', () => {
     const platform = fakePlatform()
       .on(
         'PUT',
-        'https://api.netlify.com/api/v1/sites/site-1/disable?reason=Unpublished%20in%20Delion%20Bot',
+        'https://api.netlify.com/api/v1/sites/site-1/disable?reason=Unpublished%20in%20Nisyro',
         undefined,
       )
       .on('POST', 'https://api.vercel.com/v1/projects/prj_1/pause', undefined);

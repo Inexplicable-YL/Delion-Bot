@@ -7,7 +7,7 @@ import type { WorkspaceChat } from '../../../../../src/core/protocol/agent';
 
 const invoke = vi.hoisted(() => {
   const invoke = vi.fn();
-  vi.stubGlobal('delionBot', { bridge: { invoke, subscribe: () => () => {} } });
+  vi.stubGlobal('nisyro', { bridge: { invoke, subscribe: () => () => {} } });
   return invoke;
 });
 

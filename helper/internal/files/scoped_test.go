@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Inexplicable-YL/delion-bot/helper/scope"
+	"github.com/Inexplicable-YL/nisyro/helper/scope"
 )
 
 func TestRemoteScopedFiles(t *testing.T) {

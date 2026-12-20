@@ -1,6 +1,6 @@
 import { tabIdSchema, type TabId } from '../../../core/protocol/workbench';
 
-export const tabDragType = 'application/x-delion-tab';
+export const tabDragType = 'application/x-nisyro-tab';
 
 export interface TabDragPayload {
   tabId: TabId;

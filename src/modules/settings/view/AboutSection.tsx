@@ -1,7 +1,7 @@
 import { GlobeAltIcon as Globe, PencilIcon as Feather } from '@heroicons/react/24/outline';
 import type { ReactNode } from 'react';
 import { Button } from '../../../ui/Button';
-import { DelionBotBrand } from './DelionBrand';
+import { NisyroBrand } from './NisyroBrand';
 import {
   creditSections,
   type CreditPerson,
@@ -67,12 +67,12 @@ function PersonIdentity({ person }: { person: CreditPerson }) {
         <span aria-hidden="true" className="inline-grid size-6">
           <img
             alt=""
-            className="delion-brand-light col-start-1 row-start-1 size-full object-contain"
+            className="nisyro-brand-light col-start-1 row-start-1 size-full object-contain"
             src={person.logo.light}
           />
           <img
             alt=""
-            className="delion-brand-dark col-start-1 row-start-1 size-full object-contain"
+            className="nisyro-brand-dark col-start-1 row-start-1 size-full object-contain"
             src={person.logo.dark}
           />
         </span>
@@ -112,16 +112,14 @@ export function AboutSection() {
     <div className="grid gap-10" data-setting-id="about">
       <SectionHeader title="关于" />
       <section className="grid justify-items-center gap-1.5 px-6 pb-10 pt-6 text-center">
-        <DelionBotBrand className="h-48 w-48" />
-        <h2 className="text-ui-large-title">Delion Bot</h2>
-        <p className="text-ui-body text-ink-2">
-          The world keeps changing. Delion Bot stays with you.
-        </p>
+        <NisyroBrand className="h-48 w-48" />
+        <h2 className="text-ui-large-title">Nisyro</h2>
+        <p className="text-ui-body text-ink-2">The world keeps changing. Nisyro stays with you.</p>
         <p className="mt-5 text-ui-subhead text-ink-2">
-          版本 {window.delionBot?.version ?? '浏览器预览'}
+          版本 {window.nisyro?.version ?? '浏览器预览'}
         </p>
         <Button asChild size="sm" variant="ghost">
-          <a href="https://github.com/Inexplicable-YL/delion-bot" rel="noreferrer" target="_blank">
+          <a href="https://github.com/Inexplicable-YL/nisyro" rel="noreferrer" target="_blank">
             <GithubMark />
             GitHub 仓库
           </a>

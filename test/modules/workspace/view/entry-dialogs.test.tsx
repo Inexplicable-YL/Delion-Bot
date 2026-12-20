@@ -13,7 +13,7 @@ import { useWorkspaceStore } from '../../../../src/modules/workspace/view/store'
 
 it('keeps the shared confirmation open on failure and allows retrying', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  window.delionBot = {} as NonNullable<typeof window.delionBot>;
+  window.nisyro = {} as NonNullable<typeof window.nisyro>;
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
@@ -56,7 +56,7 @@ it('keeps the shared confirmation open on failure and allows retrying', async ()
   } finally {
     await act(async () => root.unmount());
     host.remove();
-    delete window.delionBot;
+    delete window.nisyro;
     vi.unstubAllGlobals();
   }
 });

@@ -47,7 +47,7 @@ async function until(assertion: () => void | Promise<void>, timeoutMs = 5000) {
 }
 
 beforeAll(() => {
-  state.root = mkdtempSync(join(tmpdir(), 'delion-mcp-'));
+  state.root = mkdtempSync(join(tmpdir(), 'nisyro-mcp-'));
   provideTestHostPorts({ paths: { userData: () => state.root } });
 });
 
@@ -156,19 +156,19 @@ describe('MCP 连接与工具发现', () => {
   }, 20000);
 
   it('stdio 服务器不继承应用环境中的密钥变量，配置的环境变量优先', async () => {
-    process.env.DELION_TEST_WEBHOOK_TOKEN = 'ambient';
+    process.env.NISYRO_TEST_WEBHOOK_TOKEN = 'ambient';
     try {
-      await addMcpServer({ ...echoConfig, env: { DELION_TEST_VISIBLE: 'configured' } });
+      await addMcpServer({ ...echoConfig, env: { NISYRO_TEST_VISIBLE: 'configured' } });
       const result = await executeMcpTool('mcp_echo_srv_env', {
-        names: ['DELION_TEST_WEBHOOK_TOKEN', 'DELION_TEST_VISIBLE', 'PATH'],
+        names: ['NISYRO_TEST_WEBHOOK_TOKEN', 'NISYRO_TEST_VISIBLE', 'PATH'],
       });
       expect(JSON.parse((result as { result: { text: string } }).result.text)).toEqual({
-        DELION_TEST_WEBHOOK_TOKEN: null,
-        DELION_TEST_VISIBLE: 'configured',
+        NISYRO_TEST_WEBHOOK_TOKEN: null,
+        NISYRO_TEST_VISIBLE: 'configured',
         PATH: expect.any(String),
       });
     } finally {
-      delete process.env.DELION_TEST_WEBHOOK_TOKEN;
+      delete process.env.NISYRO_TEST_WEBHOOK_TOKEN;
     }
   }, 20000);
 
@@ -238,7 +238,7 @@ describe('MCP 连接与工具发现', () => {
   }, 20000);
 
   it('归一化同名冲突：路由按登记执行', async () => {
-    await addMcpServer({ ...echoConfig, name: 'a', env: { DELION_TOOL_NAME: 'b_echo' } });
+    await addMcpServer({ ...echoConfig, name: 'a', env: { NISYRO_TOOL_NAME: 'b_echo' } });
     const views = await addMcpServer({ ...echoConfig, name: 'a-b' });
     expect(views.find((view) => view.name === 'a-b')!.error).toContain('已跳过');
     expect(await mcpToolDefinitions()).toHaveLength(7);

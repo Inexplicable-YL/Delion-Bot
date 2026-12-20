@@ -558,7 +558,7 @@ export function WorkbenchExplorer({
                       return;
                     }
                     if (event.target !== event.currentTarget) return;
-                    if (!event.dataTransfer.types.includes('application/x-delion-entry')) return;
+                    if (!event.dataTransfer.types.includes('application/x-nisyro-entry')) return;
                     event.preventDefault();
                     event.dataTransfer.dropEffect = 'move';
                   }}

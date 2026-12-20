@@ -16,7 +16,7 @@ export function useReferenceOptions(
   const sessions = useSessions((state) => state.lists[poolKey(projectId)]);
   const { data } = useQuery({
     queryKey: ['chat', 'reference-sessions', projectId],
-    queryFn: chat && !sessions && window.delionBot ? () => querySessions(projectId, '') : skipToken,
+    queryFn: chat && !sessions && window.nisyro ? () => querySessions(projectId, '') : skipToken,
   });
   if (!chat) return noReferences;
   return [

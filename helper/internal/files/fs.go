@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"syscall"
 
-	"github.com/Inexplicable-YL/delion-bot/helper/internal/api"
+	"github.com/Inexplicable-YL/nisyro/helper/internal/api"
 )
 
 const (
@@ -178,7 +178,7 @@ func HandleRead(w http.ResponseWriter, r *http.Request, logger *log.Logger) {
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Length", strconv.FormatInt(want, 10))
-	w.Header().Set("X-Delion-File-Size", strconv.FormatInt(info.Size(), 10))
+	w.Header().Set("X-Nisyro-File-Size", strconv.FormatInt(info.Size(), 10))
 	w.WriteHeader(http.StatusOK)
 	if _, err := io.CopyN(w, file, want); err != nil {
 		logger.Printf("发送 %s 中断：%v", path, err)
@@ -202,7 +202,7 @@ func HandleWrite(w http.ResponseWriter, r *http.Request) {
 		api.Error(w, http.StatusBadRequest, "no_directory", fmt.Sprintf("目录不存在：%s", dir))
 		return
 	}
-	temp, err := os.CreateTemp(dir, ".delion-tmp-*")
+	temp, err := os.CreateTemp(dir, ".nisyro-tmp-*")
 	if err != nil {
 		api.Error(w, http.StatusInternalServerError, "temp_failed", err.Error())
 		return

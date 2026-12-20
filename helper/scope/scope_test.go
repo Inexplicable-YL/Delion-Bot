@@ -14,7 +14,7 @@ func TestRunAcceptsMacOSTempAlias(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("Requires macOS temporary directory aliases")
 	}
-	directory, err := os.MkdirTemp("/tmp", "delion-scope-")
+	directory, err := os.MkdirTemp("/tmp", "nisyro-scope-")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -123,7 +123,7 @@ it('puts a conflict that needs the user’s word first and says when the certifi
 
   vi.mocked(recentCheck).mockReturnValue({
     domain: 'test3.example.dev',
-    checked: ['Delion Bot 里登记的网站'],
+    checked: ['Nisyro 里登记的网站'],
     conflicts: [{ blocking: false, ask: true, message: '后缀 .dev 多半做不了工信部备案。' }],
   });
   const fields = confirmation(target).fields;

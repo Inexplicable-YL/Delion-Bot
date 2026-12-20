@@ -67,7 +67,7 @@ it('历史 Markdown 默认只读预览，可切换到只读源码，且不使用
     exists: true,
     bytes: new TextEncoder().encode(text),
   });
-  const resolveImage = vi.fn(() => 'delion-resource://note-asset/current.png');
+  const resolveImage = vi.fn(() => 'nisyro-resource://note-asset/current.png');
   const quoteToChat = vi.fn();
   try {
     await act(async () =>

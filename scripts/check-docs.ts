@@ -89,7 +89,7 @@ export function brokenMarkdownLinks(
 function treeViolations(files: readonly string[], agents: string): string[] {
   const tree = markdown
     .parse(agents)
-    .children.find((node) => node.type === 'code' && node.value.startsWith('delion-bot/'));
+    .children.find((node) => node.type === 'code' && node.value.startsWith('nisyro/'));
   if (!tree || tree.type !== 'code') return ['AGENTS.md: directory tree is missing.'];
   const paths: string[] = [];
   const parents: string[] = [];

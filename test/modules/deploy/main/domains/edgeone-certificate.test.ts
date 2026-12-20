@@ -146,9 +146,7 @@ describe('certify', () => {
       throw new Error('net::ERR_INVALID_ARGUMENT');
     });
     const unsent = await certify('edgeone-china', key, 'zone-9', 'test2.mine.test', signal, now);
-    expect(unsent).toMatch(
-      /^Delion Bot 的请求没能从这台电脑发到腾讯云（.+net::ERR_INVALID_ARGUMENT）/,
-    );
+    expect(unsent).toMatch(/^Nisyro 的请求没能从这台电脑发到腾讯云（.+net::ERR_INVALID_ARGUMENT）/);
     expect(unsent).toContain('跟你的密钥和网络无关');
     expect(unsent).not.toContain('没有接受申请');
 
@@ -180,7 +178,7 @@ describe('checkCertificateKey', () => {
       throw new Error('net::ERR_INVALID_ARGUMENT');
     });
     await expect(checkCertificateKey('edgeone-china', key, [], signal)).rejects.toThrow(
-      /^没能验证这个密钥。Delion Bot 的请求没能从这台电脑发到腾讯云/,
+      /^没能验证这个密钥。Nisyro 的请求没能从这台电脑发到腾讯云/,
     );
 
     fakePlatform()

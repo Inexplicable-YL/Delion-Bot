@@ -45,7 +45,7 @@ it('reclaims only older recoverable results when all individually affordable par
 it('preserves failure diagnostics and policy when only the current output needs shortening', () => {
   const policy = {
     role: 'custom' as const,
-    customType: 'delion-permissions',
+    customType: 'nisyro-permissions',
     content: 'p'.repeat(4000),
     timestamp: 1,
     details: undefined,
@@ -179,7 +179,7 @@ it('keeps structured result status and a route to complete data when nested arra
   });
   const response = {
     ...result('page', 0),
-    toolName: 'delion',
+    toolName: 'nisyro',
     content: [{ type: 'text' as const, text: payload }],
   };
   const fitted = fit([user(1200), response]);

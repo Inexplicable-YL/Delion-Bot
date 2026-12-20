@@ -14,6 +14,6 @@ export const useEditorSettings = create<{
       setNewTabs: (newTabs) => set({ newTabs }),
       toggleWordWrap: () => set((state) => ({ wordWrap: !state.wordWrap })),
     }),
-    { name: 'delion.editor' },
+    { name: 'nisyro.editor' },
   ),
 );

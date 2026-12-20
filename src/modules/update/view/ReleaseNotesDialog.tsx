@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../../../
 
 export function ReleaseNotesDialog() {
   const [notes] = useState(() =>
-    window.delionBot ? takePendingReleaseNotes(window.delionBot.version) : [],
+    window.nisyro ? takePendingReleaseNotes(window.nisyro.version) : [],
   );
   const [open, setOpen] = useState(notes.length > 0);
   if (!notes.length) return null;

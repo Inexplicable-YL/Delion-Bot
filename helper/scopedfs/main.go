@@ -6,7 +6,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/Inexplicable-YL/delion-bot/helper/scope"
+	"github.com/Inexplicable-YL/nisyro/helper/scope"
 )
 
 func main() {

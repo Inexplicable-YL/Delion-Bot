@@ -33,7 +33,7 @@ const state = vi.hoisted(() => ({
     >(),
 }));
 
-vi.mock('electron', () => ({ app: { getPath: () => '/tmp/delion-sandbox-policy' } }));
+vi.mock('electron', () => ({ app: { getPath: () => '/tmp/nisyro-sandbox-policy' } }));
 vi.mock('../../../../src/core/capabilities/skills', () => ({
   builtinSkillsDirectory: () => '/tmp/skills',
   ensureBuiltinSkills: () => {},
@@ -105,7 +105,7 @@ function modelPrompt(
   return [...appendSystemPrompt, permissions!.prompt(permissions!.mode, available)].join('\n');
 }
 
-const root = realpathSync(mkdtempSync(join(tmpdir(), 'delion-sandbox-policy-')));
+const root = realpathSync(mkdtempSync(join(tmpdir(), 'nisyro-sandbox-policy-')));
 const privatePath = (id: string) => chatSessionDirectory(id).replaceAll('\\', '/');
 const sharedPath = (id: string) => chatShareDirectory(id).replaceAll('\\', '/');
 const projectPath = () =>
@@ -245,15 +245,15 @@ it.skipIf(
   );
   expect(matches).toContain('same term public');
   expect(matches).not.toContain('same term confidential');
-  process.env.DELION_ENV_PROBE = 'inherited';
+  process.env.NISYRO_ENV_PROBE = 'inherited';
   try {
     expect(
       await run('command', {
-        command: `"${process.execPath}" -e "process.stdout.write(process.env.DELION_ENV_PROBE || 'missing')"`,
+        command: `"${process.execPath}" -e "process.stdout.write(process.env.NISYRO_ENV_PROBE || 'missing')"`,
       }),
     ).toMatchObject({ content: [{ text: expect.stringContaining('inherited') }] });
   } finally {
-    delete process.env.DELION_ENV_PROBE;
+    delete process.env.NISYRO_ENV_PROBE;
   }
 });
 
@@ -743,7 +743,7 @@ it('请求批准提供联网和连接器，拒绝和取消均不调用连接器'
   expect(prompt).toContain('Mode: request approval');
   expect(prompt).toContain('Every shell command asks before it runs');
   expect(customTools.map((tool) => tool.name)).toEqual(
-    expect.arrayContaining(['download_file', 'web_search', 'web_fetch', 'mail_send', 'delion']),
+    expect.arrayContaining(['download_file', 'web_search', 'web_fetch', 'mail_send', 'nisyro']),
   );
   expect(customTools.map((tool) => tool.name)).not.toContain('bash');
   const send = customTools.find(({ name }) => name === 'mail_send')!;
@@ -767,15 +767,15 @@ it('请求批准提供联网和连接器，拒绝和取消均不调用连接器'
   expect(approveToolAction.mock.lastCall?.[0].grant?.keys).toEqual(['mailbox:mail_send']);
   await expect(
     customTools
-      .find(({ name }) => name === 'delion')!
+      .find(({ name }) => name === 'nisyro')!
       .execute('call', { command: 'list_workspace_entries' }, undefined, undefined, {} as never),
   ).resolves.toMatchObject({ isError: true });
   expect(approveToolAction.mock.lastCall?.[0].grant?.keys).toEqual([
-    'delion:list_workspace_entries',
+    'nisyro:list_workspace_entries',
   ]);
   approveToolAction.mockClear();
   const denied = await customTools
-    .find(({ name }) => name === 'delion')!
+    .find(({ name }) => name === 'nisyro')!
     .execute('call', { command: 'unlisted_command' }, undefined, undefined, {} as never);
   expect(denied).toMatchObject({ isError: true });
   expect(approveToolAction).not.toHaveBeenCalled();
@@ -808,7 +808,7 @@ it.each(['plan', 'approval', 'auto-approval', 'full'] as const)(
       customTools
         .find((tool) => tool.name === name)!
         .execute('call', input, undefined, undefined, {} as never);
-    await expect(run('web_search', { query: 'Delion' })).resolves.toMatchObject({
+    await expect(run('web_search', { query: 'Nisyro' })).resolves.toMatchObject({
       content: [{ text: expect.stringContaining('Search result') }],
     });
     await expect(run('web_fetch', { url: 'https://page.example/' })).resolves.toMatchObject({
@@ -864,7 +864,7 @@ it.each(['auto-approval', 'plan'] as const)(
       customTools
         .find((tool) => tool.name === name)!
         .execute('call', input, undefined, undefined, {} as never);
-    await expect(run('web_search', { query: 'Delion Bot' })).resolves.toMatchObject({
+    await expect(run('web_search', { query: 'Nisyro' })).resolves.toMatchObject({
       content: [{ text: expect.stringContaining('Result') }],
     });
     await expect(run('read_item', {})).resolves.toMatchObject({
@@ -1340,13 +1340,13 @@ describe('受限普通对话', () => {
             name: 'global-skill',
             description: 'Use the global workflow',
             enabled: true,
-            path: join(root, 'home', '.delion-bot', 'skills', 'global-skill', 'SKILL.md'),
+            path: join(root, 'home', '.nisyro', 'skills', 'global-skill', 'SKILL.md'),
           },
           {
             name: 'hidden-global-skill',
             description: 'Never advertised workflow',
             enabled: true,
-            path: join(root, 'home', '.delion-bot', 'skills', 'hidden-global-skill', 'SKILL.md'),
+            path: join(root, 'home', '.nisyro', 'skills', 'hidden-global-skill', 'SKILL.md'),
             disableModelInvocation: true,
           },
         ];
@@ -1493,7 +1493,7 @@ describe('受限普通对话', () => {
         'command',
         'session_read',
         'session_search',
-        'delion',
+        'nisyro',
         'web_search',
         'web_fetch',
       ]),
@@ -1501,9 +1501,9 @@ describe('受限普通对话', () => {
     expect(
       names.some((name) => ['write', 'edit', 'mkdir', 'delete', 'download_file'].includes(name)),
     ).toBe(false);
-    const delion = options.customTools.find(({ name }) => name === 'delion')!;
+    const nisyro = options.customTools.find(({ name }) => name === 'nisyro')!;
     await expect(
-      delion.execute('call', { command: 'remove_entry' }, undefined, undefined, {} as never),
+      nisyro.execute('call', { command: 'remove_entry' }, undefined, undefined, {} as never),
     ).resolves.toMatchObject({ isError: true });
     const prompt = modelPrompt(options);
     expect(prompt).toContain(`${privatePath(id)}`);
@@ -1513,7 +1513,7 @@ describe('受限普通对话', () => {
     expect(prompt).toContain('Retry only after identifying a concrete correction');
     expect(prompt).not.toContain('Use download_file');
     expect(prompt).toContain(id);
-    expect(prompt).not.toContain('DELION_COMMAND');
+    expect(prompt).not.toContain('NISYRO_COMMAND');
     expect(prompt).toContain(privatePath(id));
   });
 
@@ -1543,7 +1543,7 @@ describe('受限普通对话', () => {
     expect(modelPrompt(full)).toContain(`Working directory: ${privatePath(id)}`);
     expect(modelPrompt(full)).toContain(privatePath(id));
     const names = full.customTools.map(({ name }) => name);
-    expect(names).toEqual(expect.arrayContaining(['command', 'delion', 'web_search', 'web_fetch']));
+    expect(names).toEqual(expect.arrayContaining(['command', 'nisyro', 'web_search', 'web_fetch']));
     expect(names).not.toContain('bash');
     db.prepare(
       `INSERT INTO workspace_entries (id, name, kind, local_path, updated_at) VALUES ('p1', '课题', 'project', ?, 'x')`,
@@ -1849,7 +1849,7 @@ describe('受限普通对话', () => {
     const id = insertSession(null);
     mkdirSync(join(root, 'user'), { recursive: true });
     mkdirSync(join(root, 'home'), { recursive: true });
-    const secret = join(root, 'user', 'delion.db');
+    const secret = join(root, 'user', 'nisyro.db');
     writeFileSync(secret, 'secret');
     const link = join(chatShareDirectory(id), 'outside');
     symlinkSync(join(root, 'user'), link, process.platform === 'win32' ? 'junction' : 'dir');
@@ -1858,7 +1858,7 @@ describe('受限普通对话', () => {
     expect(() => referenceFilePath(id, secret)).toThrow(
       'The path is outside the current workspace.',
     );
-    expect(() => referenceFilePath(id, `${sharedPath(id)}/outside/delion.db`)).toThrow(
+    expect(() => referenceFilePath(id, `${sharedPath(id)}/outside/nisyro.db`)).toThrow(
       'The link is outside the current workspace.',
     );
     expect(() => referenceFilePath(id, `${privatePath(id)}/../../etc/passwd`)).toThrow();

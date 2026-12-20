@@ -226,12 +226,12 @@ beforeEach(() => {
     },
   ];
   state.modelSwitches = [];
-  state.root = tempRoot('delion-session-');
+  state.root = tempRoot('nisyro-session-');
   provideTestHostPorts({
     paths: {
       userData: () => state.root,
       documents: () => state.root,
-      storage: () => join(state.root, 'Delion Bot'),
+      storage: () => join(state.root, 'Nisyro'),
     },
     database: () => state.db!,
     projects: projectsPort,
@@ -703,7 +703,7 @@ it('文件修改请求：带文件与行号进 prompt，并把文件作为引用
 
 it('文件夹引用把目录路径交给 Agent 按需列出', async () => {
   state.configured = true;
-  const external = mkdtempSync(join(process.cwd(), 'delion-reference-folder-'));
+  const external = mkdtempSync(join(process.cwd(), 'nisyro-reference-folder-'));
   try {
     const folder = `${external.replaceAll('\\', '/')}/整理 资料/`;
     mkdirSync(folder);
@@ -751,7 +751,7 @@ const assistant = (
   role: 'assistant',
   content,
   api: 'openai-completions',
-  provider: 'delion',
+  provider: 'nisyro',
   model: 'm',
   usage: {
     input: 0,
@@ -844,7 +844,7 @@ describe('会话归属与 cwd', () => {
 
   it('随聊会话的 cwd 是存储目录下 chat-sessions/<id> 的私有目录，目录随即建好', async () => {
     const chat = await newSession(null);
-    const dir = join(state.root, 'Delion Bot', 'chat-sessions', chat.sessionId!);
+    const dir = join(state.root, 'Nisyro', 'chat-sessions', chat.sessionId!);
     expect(chat.cwd).toBe(dir);
     expect(statSync(dir).isDirectory()).toBe(true);
     expect((await newSession(null)).sessionId).toBe(chat.sessionId);
@@ -861,7 +861,7 @@ describe('会话归属与 cwd', () => {
       .run(otherDir);
     const chat = await newSession(null);
     expect(['old-null', 'other-cwd']).not.toContain(chat.sessionId);
-    expect(chat.cwd).toBe(join(state.root, 'Delion Bot', 'chat-sessions', chat.sessionId!));
+    expect(chat.cwd).toBe(join(state.root, 'Nisyro', 'chat-sessions', chat.sessionId!));
     expect((await newSession(null)).sessionId).toBe(chat.sessionId);
   });
 
@@ -891,7 +891,7 @@ describe('会话归属与 cwd', () => {
       )
       .run();
     expect(openSession('old-project').cwd).toBe(state.root);
-    expect(openSession('old-chat').cwd).toBe(join(state.root, 'Delion Bot', 'workspace'));
+    expect(openSession('old-chat').cwd).toBe(join(state.root, 'Nisyro', 'workspace'));
   });
 
   it('移动会话改写归属与 cwd，重建空闲实例；回答进行中拒绝移动', async () => {
@@ -902,7 +902,7 @@ describe('会话归属与 cwd', () => {
       )
       .run(state.root);
     const id = (await newSession(null)).sessionId!;
-    const privateDir = join(state.root, 'Delion Bot', 'chat-sessions', id);
+    const privateDir = join(state.root, 'Nisyro', 'chat-sessions', id);
     await askSession(id, { text: '你好', attachments: [], context: [], comments: [] });
 
     moveSession(id, 'p1');

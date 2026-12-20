@@ -46,7 +46,7 @@ export function officeExportPreviewInfo(
       return null;
     const stats = statSync(link.path);
     return {
-      previewUrl: `delion-resource://workspace/${encodeURIComponent(link.entryId)}?v=${stats.mtimeMs}-${stats.size}`,
+      previewUrl: `nisyro-resource://workspace/${encodeURIComponent(link.entryId)}?v=${stats.mtimeMs}-${stats.size}`,
       title: basename(link.path),
       stale: link.version !== version,
     };

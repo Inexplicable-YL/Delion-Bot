@@ -15,7 +15,7 @@ import { documentModule } from '../src/modules/document';
 import { workspaceModule } from '../src/modules/workspace';
 
 const root = resolve('.');
-const profile = mkdtempSync(join(tmpdir(), 'delion-runtime-中文-'));
+const profile = mkdtempSync(join(tmpdir(), 'nisyro-runtime-中文-'));
 (app as typeof app & { setAppPath(path: string): void }).setAppPath(root);
 for (const name of ['userData', 'documents', 'home'] as const) app.setPath(name, profile);
 process.env.PI_CODING_AGENT_DIR = join(profile, 'pi');
@@ -61,29 +61,29 @@ const smoke = app.whenReady().then(async () => {
       shellPath: locateBash(),
     });
     assert.match(
-      text(await bash.execute('smoke-bash', { command: 'printf delion', timeout: 5 })),
-      /delion/,
+      text(await bash.execute('smoke-bash', { command: 'printf nisyro', timeout: 5 })),
+      /nisyro/,
     );
     const commands = await executeDomainCommand('help', {});
     assert.ok(
       Array.isArray(commands) &&
         commands.some((command) => command.name === 'list_workspace_entries'),
     );
-    writeFileSync(join(profile, 'fixture 测试.txt'), 'delion-runtime-needle 中文\n');
+    writeFileSync(join(profile, 'fixture 测试.txt'), 'nisyro-runtime-needle 中文\n');
     assert.match(
       text(
         await pi
           .createGrepTool(profile)
-          .execute('smoke-grep', { pattern: 'delion-runtime-needle' }),
+          .execute('smoke-grep', { pattern: 'nisyro-runtime-needle' }),
       ),
-      /delion-runtime-needle/,
+      /nisyro-runtime-needle/,
     );
     assert.match(
       text(await pi.createFindTool(profile).execute('smoke-find', { pattern: '*.txt' })),
       /fixture 测试\.txt/,
     );
     console.log(
-      'Runtime smoke passed: platform Bash/SSH, bundled rg/fd, Pi bash/grep/find, delion command registry.',
+      'Runtime smoke passed: platform Bash/SSH, bundled rg/fd, Pi bash/grep/find, nisyro command registry.',
     );
     exitCode = 0;
   } catch (error) {

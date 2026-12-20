@@ -13,9 +13,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Inexplicable-YL/delion-bot/helper/internal/sse"
+	"github.com/Inexplicable-YL/nisyro/helper/internal/sse"
 
-	"github.com/Inexplicable-YL/delion-bot/helper/internal/api"
+	"github.com/Inexplicable-YL/nisyro/helper/internal/api"
 )
 
 const (

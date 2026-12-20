@@ -302,7 +302,7 @@ export function ScheduleTimePicker({
   );
 }
 
-const zoneHistoryKey = 'delion.schedule.time-zones';
+const zoneHistoryKey = 'nisyro.schedule.time-zones';
 
 function ZoneOptions({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const [search, setSearch] = useState('');

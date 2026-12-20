@@ -6,7 +6,7 @@ export function storageDirectory() {
   const row = getDatabase()
     .prepare("SELECT value FROM workspace_settings WHERE key='directory'")
     .get() as { value: string } | undefined;
-  return row?.value ?? join(hostPorts().paths.documents(), 'Delion Bot');
+  return row?.value ?? join(hostPorts().paths.documents(), 'Nisyro');
 }
 
 export function writeStorage(path: string): void {

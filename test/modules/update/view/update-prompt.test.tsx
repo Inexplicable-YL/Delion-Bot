@@ -5,14 +5,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { UpdateSnapshot } from '../../../../src/modules/update/contract';
 const bridge = vi.hoisted(() => {
   const procedures = new Map<string, () => Promise<unknown>>();
-  const delion = {
+  const nisyro = {
     bridge: {
       invoke: async (channel: string) => procedures.get(channel)?.(),
       subscribe: () => () => {},
     },
-  } as unknown as NonNullable<typeof window.delionBot>;
-  window.delionBot = delion;
-  return { procedures, delion };
+  } as unknown as NonNullable<typeof window.nisyro>;
+  window.nisyro = nisyro;
+  return { procedures, nisyro };
 });
 import { UpdatePrompt } from '../../../../src/modules/update/view/UpdatePrompt';
 import { useUpdateState } from '../../../../src/modules/update/view/update';
@@ -62,7 +62,7 @@ afterEach(async () => {
   container.remove();
   useUpdateState.setState({ snapshot: null, preparingInstall: false, dismissedVersion: null });
   bridge.procedures.clear();
-  window.delionBot = bridge.delion;
+  window.nisyro = bridge.nisyro;
   vi.unstubAllGlobals();
 });
 

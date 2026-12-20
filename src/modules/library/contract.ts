@@ -29,5 +29,5 @@ export const libraryContract = defineContract('library', {
 });
 
 export function libraryPreviewUrl(item: Pick<LibraryItem, 'path' | 'modifiedAt' | 'size'>) {
-  return `delion-resource://library/${encodeURIComponent(item.path)}?v=${encodeURIComponent(item.modifiedAt)}-${item.size}`;
+  return `nisyro-resource://library/${encodeURIComponent(item.path)}?v=${encodeURIComponent(item.modifiedAt)}-${item.size}`;
 }

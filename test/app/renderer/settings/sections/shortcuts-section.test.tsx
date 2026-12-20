@@ -2,12 +2,12 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { DelionBotApi } from '../../../../../src/app/preload/api';
+import type { NisyroApi } from '../../../../../src/app/preload/api';
 
 const { invoke } = vi.hoisted(() => {
   const invoke = vi.fn();
-  window.delionBot = { bridge: { invoke, subscribe: () => () => {} } } as unknown as NonNullable<
-    typeof window.delionBot
+  window.nisyro = { bridge: { invoke, subscribe: () => () => {} } } as unknown as NonNullable<
+    typeof window.nisyro
   >;
   return { invoke };
 });
@@ -30,7 +30,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
-  delete window.delionBot;
+  delete window.nisyro;
   vi.unstubAllGlobals();
 });
 
@@ -54,7 +54,7 @@ it('rejects a digit-family recording that conflicts at other digits', async () =
     writes.push(patch);
     return patch;
   });
-  window.delionBot = {} as unknown as DelionBotApi;
+  window.nisyro = {} as unknown as NisyroApi;
   await act(async () => root.render(<ShortcutsSection />));
   await act(async () =>
     container

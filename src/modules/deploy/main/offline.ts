@@ -135,7 +135,7 @@ async function netlifySwitch(
 ) {
   const credential = credentialFor('netlify');
   const query =
-    action === 'disable' ? `?reason=${encodeURIComponent('Unpublished in Delion Bot')}` : '';
+    action === 'disable' ? `?reason=${encodeURIComponent('Unpublished in Nisyro')}` : '';
   await send(
     netlifyEndpoint(action === 'disable' ? 'unpublish' : 'republish', signal),
     `${netlifyBase}/sites/${encodeURIComponent(site.projectRef)}/${action}${query}`,

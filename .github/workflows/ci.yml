@@ -83,10 +83,10 @@ jobs:
               - '.github/workflows/helper.yml'
               - 'helper/**'
               - 'scripts/build-helper.ts'
-              - 'vendor/delion-helper/**'
+              - 'vendor/nisyro-helper/**'
             runtime:
               - 'helper/**'
-              - 'vendor/delion-helper/**'
+              - 'vendor/nisyro-helper/**'
               - 'scripts/**'
               - 'src/app/main/**'
               - 'src/core/remote/**'

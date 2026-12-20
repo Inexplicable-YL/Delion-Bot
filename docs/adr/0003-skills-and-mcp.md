@@ -12,8 +12,8 @@
 - 第三方能力只经 Agent Skills 与 MCP 接入。
 - MCP 支持 stdio 与 Streamable HTTP，不支持旧版 HTTP+SSE。MCP 凭据经系统凭据加密保存。
 - 项目级 Skill 只认社区约定的 `.agents/skills`，本机与远程项目一致。`.pi/skills` 属于 Pi CLI，不读取。
-- 内置 Skill 的开关同时决定 Agent 能调用哪些 `delion` 命令域；侧栏入口的显隐不影响命令。
-- Delion Bot 自己的项目树命令与 `read_resource` 属于基本能力，不受 Skill 开关控制。
+- 内置 Skill 的开关同时决定 Agent 能调用哪些 `nisyro` 命令域；侧栏入口的显隐不影响命令。
+- Nisyro 自己的项目树命令与 `read_resource` 属于基本能力，不受 Skill 开关控制。
 - Skill 说明不增加权限。
 
 ## 后果

@@ -10,14 +10,14 @@ import {
 } from '../../../modules/settings/contract';
 import { settingsClient } from '../../../modules/settings/view';
 
-const themeStorageKey = 'delion.theme';
-const fontSizeStorageKey = 'delion.font-size';
+const themeStorageKey = 'nisyro.theme';
+const fontSizeStorageKey = 'nisyro.font-size';
 function clampFontSize(value: number): number {
   return Math.min(fontSizeMax, Math.max(fontSizeMin, Math.round(value)));
 }
 
 function initialTheme(): ThemePreference {
-  if (window.delionBot) return 'system';
+  if (window.nisyro) return 'system';
   const theme = localStorage.getItem(themeStorageKey);
   return theme === 'light' || theme === 'dark' ? theme : 'system';
 }
@@ -69,7 +69,7 @@ export function connectAppearance(client: QueryClient) {
     );
     root.style.fontSize = `${fontSize}px`;
     localStorage.setItem(fontSizeStorageKey, String(fontSize));
-    if (!window.delionBot) {
+    if (!window.nisyro) {
       localStorage.setItem(themeStorageKey, theme);
       root.style.zoom = String(client.getQueryData<ZoomPreference>(['settings', 'zoom']) ?? 1);
     }
@@ -93,7 +93,7 @@ export function connectAppearance(client: QueryClient) {
 
 export function useAppearance() {
   const queryClient = useQueryClient();
-  const enabled = Boolean(window.delionBot);
+  const enabled = Boolean(window.nisyro);
   useQuery({
     queryKey: ['settings', 'appearance'],
     queryFn: () => settingsClient.appearance(),
@@ -122,21 +122,21 @@ export function useAppearance() {
   const changeTheme = async (next: ThemePreference) => {
     queryClient.setQueryData(
       ['settings', 'theme'],
-      window.delionBot ? await settingsClient.setTheme(next) : next,
+      window.nisyro ? await settingsClient.setTheme(next) : next,
     );
   };
 
   const changeZoom = async (next: ZoomPreference) => {
     queryClient.setQueryData(
       ['settings', 'zoom'],
-      window.delionBot ? await settingsClient.setZoom(next) : next,
+      window.nisyro ? await settingsClient.setZoom(next) : next,
     );
   };
 
   const changeFontSize = async (next: number) => {
     queryClient.setQueryData(
       ['settings', 'fontSize'],
-      window.delionBot ? await settingsClient.setFontSize(next) : clampFontSize(next),
+      window.nisyro ? await settingsClient.setFontSize(next) : clampFontSize(next),
     );
   };
 

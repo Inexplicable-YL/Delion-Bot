@@ -57,7 +57,7 @@ afterEach(() => {
 
 it('bounds the entire request even when the provider keeps sending events', async () => {
   vi.useFakeTimers();
-  vi.stubEnv('DELION_LLM_REQUEST_TIMEOUT_MS', '1200000');
+  vi.stubEnv('NISYRO_LLM_REQUEST_TIMEOUT_MS', '1200000');
   const source = createAssistantMessageEventStream();
   let signal: AbortSignal | undefined;
   const output = await guardStream((_model, _context, options) => {
@@ -173,9 +173,9 @@ it.each([false, true])(
 
 it('honors model deadlines below one polling interval and a shorter caller deadline', async () => {
   vi.useFakeTimers();
-  vi.stubEnv('DELION_LLM_FIRST_EVENT_TIMEOUT_MS', '1000');
+  vi.stubEnv('NISYRO_LLM_FIRST_EVENT_TIMEOUT_MS', '1000');
   vi.stubEnv(
-    'DELION_LLM_MODEL_TIMEOUTS',
+    'NISYRO_LLM_MODEL_TIMEOUTS',
     JSON.stringify({ m: { firstEventMs: 100, idleMs: 200 } }),
   );
   const run = guardStream(() => createAssistantMessageEventStream(), vi.fn());
@@ -345,7 +345,7 @@ it.each([
 
 it('reports separate redacted attempts for media fallback and transport failure', async () => {
   const events: unknown[] = [];
-  const diagnostics = channel('delion.agent.model.attempt');
+  const diagnostics = channel('nisyro.agent.model.attempt');
   const collect = (value: unknown) => events.push(value);
   diagnostics.subscribe(collect);
   try {
@@ -402,7 +402,7 @@ it('releases a silent provider on steering and leaves the turn signal available 
       };
     },
   );
-  const diagnostics = channel('delion.agent.model.attempt');
+  const diagnostics = channel('nisyro.agent.model.attempt');
   const collect = vi.fn();
   diagnostics.subscribe(collect);
   try {

@@ -13,7 +13,7 @@ export const useChatDisplay = create<z.infer<typeof displaySettings>>()(
   persist<z.infer<typeof displaySettings>>(
     () => ({ expandTrace: false, showContext: true, plainText: false, changesCard: 'detailed' }),
     {
-      name: 'delion.chat.display',
+      name: 'nisyro.chat.display',
       merge: (stored, current) => ({
         ...current,
         ...displaySettings.partial().safeParse(stored).data,

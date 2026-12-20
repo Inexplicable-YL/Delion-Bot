@@ -10,7 +10,7 @@ const state = vi.hoisted(() => ({
   sessions: [] as { file: string }[],
   pending: [] as { payload: string }[],
 }));
-state.root = mkdtempSync(join(tmpdir(), 'delion-media-'));
+state.root = mkdtempSync(join(tmpdir(), 'nisyro-media-'));
 vi.mock('electron', () => ({
   app: { getPath: () => state.root },
   nativeImage: {},

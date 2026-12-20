@@ -21,7 +21,7 @@ const groups: {
     { action: 'new-chat', label: '新建对话', icon: PencilSquareIcon },
     { action: 'new-project', label: '新建项目', icon: FolderPlusIcon },
   ],
-  [{ action: 'quit', label: '退出 Delion Bot', icon: PowerIcon }],
+  [{ action: 'quit', label: '退出 Nisyro', icon: PowerIcon }],
 ];
 
 const colorScheme = window.matchMedia('(prefers-color-scheme: dark)');
@@ -34,7 +34,7 @@ applyColorScheme();
 colorScheme.addEventListener('change', applyColorScheme);
 
 function dismiss(): void {
-  window.delionBot?.trayMenu.dismiss();
+  window.nisyro?.trayMenu.dismiss();
 }
 
 function nextItemIndex(key: string, current: number, count: number): number | undefined {
@@ -68,7 +68,7 @@ function attachResize(panel: HTMLDivElement): () => void {
   const report = () => {
     const rect = panel.getBoundingClientRect();
     const inset = Math.round(rect.left);
-    window.delionBot?.trayMenu.resize({
+    window.nisyro?.trayMenu.resize({
       width: Math.ceil(rect.width + inset * 2),
       height: Math.ceil(rect.height + inset * 2),
       inset,
@@ -90,7 +90,7 @@ function TrayMenu() {
       ref={() => attachKeyboard()}
     >
       <div
-        aria-label="Delion Bot"
+        aria-label="Nisyro"
         className="min-w-44 rounded-card bg-surface p-1 text-ink shadow-raised"
         ref={(node) => {
           if (!node) return;
@@ -105,7 +105,7 @@ function TrayMenu() {
               <button
                 className={cn(menuItem, 'w-full focus:bg-hover')}
                 key={item.action}
-                onClick={() => window.delionBot?.trayMenu.select(item.action)}
+                onClick={() => window.nisyro?.trayMenu.select(item.action)}
                 onPointerMove={(event) => event.currentTarget.focus()}
                 role="menuitem"
                 type="button"

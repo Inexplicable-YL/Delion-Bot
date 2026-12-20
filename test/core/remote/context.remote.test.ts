@@ -21,18 +21,18 @@ const skill = (name: string, description: string, body: string) =>
   `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`;
 
 beforeEach(() => {
-  state.root = mkdtempSync(join(tmpdir(), 'delion-context-'));
+  state.root = mkdtempSync(join(tmpdir(), 'nisyro-context-'));
 });
 afterEach(() => rmSync(state.root, { force: true, recursive: true }));
 
 const target: RemoteTarget = {
-  host: process.env.DELION_REMOTE_HOST!,
-  keyPath: process.env.DELION_REMOTE_KEY ?? null,
+  host: process.env.NISYRO_REMOTE_HOST!,
+  keyPath: process.env.NISYRO_REMOTE_KEY ?? null,
 };
 
 describe('远端上下文镜像（真机）', () => {
   const ops = remoteBackend(target);
-  const root = `/tmp/delion-context-${Date.now()}`;
+  const root = `/tmp/nisyro-context-${Date.now()}`;
   const remoteDir = `${root}/nested/proj`;
   const home = `${root}/home`;
   const repoSkillFiles: [string, string][] = [
@@ -40,11 +40,11 @@ describe('远端上下文镜像（真机）', () => {
     ['.agents/skills/alpha/ref/note.txt', '附属文件\n'],
   ];
   const ignoredRepoSkill: [string, string] = [
-    '.delion-bot/skills/beta/SKILL.md',
+    '.nisyro/skills/beta/SKILL.md',
     skill('beta', '旧目录技能', 'BETA 正文'),
   ];
   const serverSkillFile: [string, string] = [
-    '.delion-bot/skills/gamma/SKILL.md',
+    '.nisyro/skills/gamma/SKILL.md',
     skill('gamma', '服务器共享技能', 'GAMMA 正文'),
   ];
 
@@ -78,7 +78,7 @@ describe('远端上下文镜像（真机）', () => {
     const mirror = contextMirrorRoot('r1', 'p1');
     expect(context.skillPaths).toEqual([
       join(mirror, 'repo', '.agents', 'skills'),
-      join(mirror, 'home', '.delion-bot', 'skills'),
+      join(mirror, 'home', '.nisyro', 'skills'),
     ]);
     expect(existsSync(join(mirror, 'repo', ignoredRepoSkill[0]))).toBe(false);
 

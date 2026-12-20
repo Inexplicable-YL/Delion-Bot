@@ -23,8 +23,8 @@ const { api, desktop, events } = vi.hoisted(() => {
         return () => events.delete(channel);
       },
     },
-  } as unknown as NonNullable<typeof window.delionBot>;
-  window.delionBot = desktop;
+  } as unknown as NonNullable<typeof window.nisyro>;
+  window.nisyro = desktop;
   return { api: handlers, desktop, events };
 });
 import { useTreeState } from '../../../../src/app/renderer/navigation/store';
@@ -76,7 +76,7 @@ const localProject: WorkspaceEntry = {
   parentId: null,
   name: '本地项目',
   kind: 'project',
-  path: 'D:/delion/workspace/本地项目',
+  path: 'D:/nisyro/workspace/本地项目',
   remoteId: null,
   updatedAt: '2026-10-09T00:00:00.000Z',
 };
@@ -86,14 +86,14 @@ const localFolder: WorkspaceEntry = {
   parentId: localProject.id,
   name: '资料',
   kind: 'folder',
-  path: 'D:/delion/workspace/本地项目/资料',
+  path: 'D:/nisyro/workspace/本地项目/资料',
   remoteId: null,
   updatedAt: '2026-10-09T00:00:00.000Z',
 };
 
 const workspace: WorkspaceState = {
   entries: [remoteProject, localProject],
-  directory: 'D:/delion',
+  directory: 'D:/nisyro',
 };
 
 beforeEach(() => {
@@ -105,7 +105,7 @@ beforeEach(() => {
   root = createRoot(container);
   queryClient = new QueryClient();
   connectQueryEvents(queryClient, [chatContract, reviewContract], desktop.bridge);
-  delete window.delionBot;
+  delete window.nisyro;
   for (const name of Object.keys(api)) delete api[name];
   api.sessionTitle = () => '新对话';
   useWorkspaceStore.setState({
@@ -180,7 +180,7 @@ it('hides the write entries while a remote project is open', async () => {
 });
 
 it('opens a project session when entering an empty layout and after closing its last tab', async () => {
-  window.delionBot = desktop;
+  window.nisyro = desktop;
   api.layout = () => null;
   api.listSessions = () => [];
   let sessionNumber = 0;
@@ -251,7 +251,7 @@ it.each(['project', 'chat'])(
     const imported = vi.fn(() => []);
     api.importDroppedFiles = imported;
     api.state = () => workspace;
-    window.delionBot = { ...desktop, pathForFile: () => path };
+    window.nisyro = { ...desktop, pathForFile: () => path };
     await render(
       scope === 'project' ? localProject.id : null,
       null,
@@ -331,7 +331,7 @@ it.each(['picker', 'drop', 'empty'])('adds %s uploads to the chat', async (sourc
   const sourcePath = 'D:/Downloads/原稿.md';
   const file = new File(['draft'], '原稿.md');
   const pathForFile = vi.fn(() => sourcePath);
-  window.delionBot = { ...desktop, pathForFile };
+  window.nisyro = { ...desktop, pathForFile };
   await render(null, null, sessionId);
 
   const explorerToggle = container.querySelector('[aria-controls="workspace-explorer"]');
@@ -426,14 +426,14 @@ it.each(['empty action', 'double-click'])(
   async (source) => {
     const created: WorkspaceEntry = {
       ...localProject,
-      id: 'D:/delion/workspace/本地项目/a/b.md',
+      id: 'D:/nisyro/workspace/本地项目/a/b.md',
       name: 'b.md',
       kind: 'file',
     };
     const create = vi.fn(async () => created);
     api.create = create;
     api.state = async () => workspace;
-    window.delionBot = desktop;
+    window.nisyro = desktop;
     const { onAction, onCreated } = await render(localProject.id);
     const createButton = container.querySelector<HTMLButtonElement>('[aria-label="新建文件"]')!;
     expect(createButton).toBeTruthy();
@@ -472,7 +472,7 @@ it('switches the project sidebar and reuses the diff tab for the same file', asy
   const { useWorkbenchLayout } =
     await import('../../../../src/app/renderer/workbench/layout-store');
   const { walkGroups } = await import('../../../../src/app/renderer/workbench/layout-schema');
-  window.delionBot = desktop;
+  window.nisyro = desktop;
   const read = vi.fn(async () => ({
     available: true,
     warnings: [],
@@ -519,8 +519,8 @@ it('switches the project sidebar and reuses the diff tab for the same file', asy
 it('restores a searchable deleted file from a saved timeline version without a selected file', async () => {
   const sessionId = crypto.randomUUID();
   const path = 'share/notes/lost.txt';
-  const file = `D:/delion/chat-share/${sessionId}/notes/lost.txt`;
-  const otherFile = `D:/delion/chat-share/${crypto.randomUUID()}/notes/lost.txt`;
+  const file = `D:/nisyro/chat-share/${sessionId}/notes/lost.txt`;
+  const otherFile = `D:/nisyro/chat-share/${crypto.randomUUID()}/notes/lost.txt`;
   const savedId = 'a'.repeat(40);
   const deletedId = 'b'.repeat(40);
   const at = '2026-11-29T01:03:00Z';
@@ -555,7 +555,7 @@ it('restores a searchable deleted file from a saved timeline version without a s
   }));
   api.fileTimeline = loadTimeline;
   api.restoreFileVersion = vi.fn();
-  window.delionBot = desktop;
+  window.nisyro = desktop;
 
   const search = () => document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
   const options = () => Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'));
@@ -661,7 +661,7 @@ it('keeps loading the pinned timeline when another file is selected and opens it
   });
   focusManager.setFocused(true);
   const sessionId = crypto.randomUUID();
-  const folder = `D:/delion/chat-share/${sessionId}`;
+  const folder = `D:/nisyro/chat-share/${sessionId}`;
   const files = ['first.txt', 'second.txt'].map((name) => ({
     ...localFolder,
     id: `${folder}/${name}`,
@@ -688,7 +688,7 @@ it('keeps loading the pinned timeline when another file is selected and opens it
     entries: [...savedEntries],
   }));
   api.fileTimeline = loadTimeline;
-  window.delionBot = desktop;
+  window.nisyro = desktop;
   useWorkspaceStore.setState({ workspace: { ...workspace, entries: files } });
   const group: GroupNode = {
     type: 'group',

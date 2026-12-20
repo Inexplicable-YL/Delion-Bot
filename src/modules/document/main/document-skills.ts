@@ -42,7 +42,7 @@ export function installDocumentSkills(): Promise<void> {
   const signal = controller.signal;
   state = { status: 'installing', phase: '下载 document-skills' };
   installation = (async () => {
-    const staging = await mkdtemp(join(hostPorts().paths.temp(), 'delion-document-skills-'));
+    const staging = await mkdtemp(join(hostPorts().paths.temp(), 'nisyro-document-skills-'));
     const installed: string[] = [];
     try {
       const response = await hostPorts().network.fetch(

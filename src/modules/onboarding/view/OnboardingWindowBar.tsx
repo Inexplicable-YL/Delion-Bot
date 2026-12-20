@@ -11,18 +11,18 @@ export function OnboardingWindowBar({ children }: { children?: ReactNode }) {
         </div>
       )}
       <div className="flex h-full items-center gap-2 [-webkit-app-region:no-drag]">
-        {window.delionBot && window.delionBot.platform !== 'darwin' && (
+        {window.nisyro && window.nisyro.platform !== 'darwin' && (
           <>
             <WindowControlButton
               aria-label="最小化"
-              onClick={() => window.delionBot?.window.minimize()}
+              onClick={() => window.nisyro?.window.minimize()}
             >
               <Minus className="size-4" />
             </WindowControlButton>
             <WindowControlButton
               aria-label="关闭"
               close
-              onClick={() => window.delionBot?.window.close()}
+              onClick={() => window.nisyro?.window.close()}
             >
               <X className="size-4" />
             </WindowControlButton>

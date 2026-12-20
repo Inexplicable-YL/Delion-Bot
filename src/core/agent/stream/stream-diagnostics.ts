@@ -6,7 +6,7 @@ import type { requestMedia } from './request-media';
 import type { Failure } from './stream-failure';
 import { hostPorts } from '../../ports';
 
-const attempts = channel('delion.agent.model.attempt');
+const attempts = channel('nisyro.agent.model.attempt');
 
 export class StreamDiagnostics {
   private readonly started = performance.now();

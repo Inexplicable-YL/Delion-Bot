@@ -21,7 +21,7 @@ export function piAgentDir(): string {
   return join(hostPorts().paths.userData(), 'pi');
 }
 
-const piProviderName = (provider: StoredLlmProvider) => `delion-${provider.id}`;
+const piProviderName = (provider: StoredLlmProvider) => `nisyro-${provider.id}`;
 
 export interface SessionModel {
   provider: StoredLlmProvider;
@@ -175,7 +175,7 @@ export async function verifyModel(input: {
         id: input.model,
         name: input.model,
         api: input.api ?? 'openai-completions',
-        provider: 'delion-verify',
+        provider: 'nisyro-verify',
         baseUrl: input.baseUrl.replace(/\/+$/, ''),
         reasoning: input.reasoning,
         input: ['text'],

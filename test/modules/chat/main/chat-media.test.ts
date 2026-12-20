@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ root: '' }));
-state.root = mkdtempSync(join(tmpdir(), 'delion-chat-media-'));
+state.root = mkdtempSync(join(tmpdir(), 'nisyro-chat-media-'));
 vi.mock('electron', () => ({
   app: { getPath: () => state.root },
   nativeImage: {},
@@ -31,7 +31,7 @@ registerDocumentReader({
 afterAll(() => rmSync(state.root, { recursive: true, force: true }));
 
 const request = (id: string, range?: string) => {
-  const url = new URL(`delion-resource://chat-media/${id}`);
+  const url = new URL(`nisyro-resource://chat-media/${id}`);
   return chatMediaResponse(new Request(url, range ? { headers: { range } } : undefined), url);
 };
 

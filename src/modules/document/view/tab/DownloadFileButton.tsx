@@ -20,7 +20,7 @@ export function DownloadFileButton({ entryId }: { entryId: string }) {
       .finally(() => setBusy(false));
   };
   return (
-    <DocumentToolbarButton label="下载" disabled={busy || !window.delionBot} onClick={download}>
+    <DocumentToolbarButton label="下载" disabled={busy || !window.nisyro} onClick={download}>
       {busy ? <Spinner size="xs" /> : <Download />}
     </DocumentToolbarButton>
   );

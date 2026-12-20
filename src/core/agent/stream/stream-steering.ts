@@ -2,7 +2,7 @@ import type { AgentSession, ToolDefinition } from '@earendil-works/pi-coding-age
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 
-export const steeringBoundaryId = 'delion:steering-boundary';
+export const steeringBoundaryId = 'nisyro:steering-boundary';
 
 export interface SteeringContext {
   delivered?: boolean;

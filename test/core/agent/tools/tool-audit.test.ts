@@ -12,7 +12,7 @@ it('并发子调用独立记录审批结果，诊断按会话隔离且保留父�
   const audit = toolAudit('session-secret', () => db);
   const events: unknown[] = [];
   const listener = (event: unknown) => events.push(event);
-  subscribe('delion.tool', listener);
+  subscribe('nisyro.tool', listener);
   try {
     const root = { toolCallId: 'parent-secret', toolName: 'run_code' };
     audit.observe({ ...root, type: 'tool_execution_start', args: { code: 'source-secret' } });
@@ -72,7 +72,7 @@ it('并发子调用独立记录审批结果，诊断按会话隔离且保留父�
     });
     expect(JSON.stringify(report)).not.toContain('secret');
   } finally {
-    unsubscribe('delion.tool', listener);
+    unsubscribe('nisyro.tool', listener);
     db.close();
   }
 });

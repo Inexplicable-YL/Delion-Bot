@@ -25,8 +25,8 @@ jobs:
         shell: bash
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      DELION_REMOTE_HOST: ''
-      PACKAGED_APP: 'dist/mac-arm64/Delion Bot.app'
+      NISYRO_REMOTE_HOST: ''
+      PACKAGED_APP: 'dist/mac-arm64/Nisyro.app'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -35,12 +35,12 @@ jobs:
         if: inputs.helper
         with:
           name: helper-linux-amd64
-          path: vendor/delion-helper
+          path: vendor/nisyro-helper
       - uses: actions/download-artifact@v8
         if: inputs.helper
         with:
           name: helper-linux-arm64
-          path: vendor/delion-helper
+          path: vendor/nisyro-helper
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
@@ -67,7 +67,7 @@ jobs:
       - name: Report sandbox launch failures
         if: failure()
         run: |
-          /usr/bin/log show --last 6m --style compact --predicate 'eventMessage CONTAINS "delion-command"' 2>/dev/null | tail -n 30 || true
+          /usr/bin/log show --last 6m --style compact --predicate 'eventMessage CONTAINS "nisyro-command"' 2>/dev/null | tail -n 30 || true
           python3 - <<'PY'
           import json
           from pathlib import Path
@@ -103,7 +103,7 @@ jobs:
         run: node scripts/verify-macos-package.ts "$PACKAGED_APP"
       - name: Smoke test packaged app and native dependencies
         run: |
-          node scripts/ci-smoke.ts "Packaged Electron and native dependencies" "$PACKAGED_APP/Contents/MacOS/Delion Bot" --smoke-test
+          node scripts/ci-smoke.ts "Packaged Electron and native dependencies" "$PACKAGED_APP/Contents/MacOS/Nisyro" --smoke-test
           node scripts/ci-smoke.ts "Packaged desktop behavior" pnpm smoke:desktop "$PACKAGED_APP/Contents/Resources/app.asar"
           node scripts/ci-smoke.ts "Packaged terminal behavior" pnpm exec electron scripts/terminal-smoke.cjs "$PACKAGED_APP/Contents/Resources/app.asar"
       - uses: actions/upload-artifact@v7

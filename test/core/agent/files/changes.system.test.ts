@@ -32,7 +32,7 @@ let cwd: string;
 let sessionId: string;
 
 beforeEach(async () => {
-  root = await fsPromises.realpath(mkdtempSync(join(tmpdir(), 'delion-changes-')));
+  root = await fsPromises.realpath(mkdtempSync(join(tmpdir(), 'nisyro-changes-')));
   cwd = join(root, 'project');
   profile.path = join(root, 'profile');
   provideTestHostPorts({ paths: { userData: () => profile.path } });
@@ -52,7 +52,7 @@ function commit() {
   git('add', '.');
   git(
     '-c',
-    'user.name=Delion Bot Test',
+    'user.name=Nisyro Test',
     '-c',
     'user.email=test@example.com',
     'commit',

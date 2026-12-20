@@ -32,7 +32,7 @@ const harness = vi.hoisted(() => {
       return () => {};
     },
   };
-  window.delionBot = { bridge } as unknown as NonNullable<typeof window.delionBot>;
+  window.nisyro = { bridge } as unknown as NonNullable<typeof window.nisyro>;
   return { state, bridge };
 });
 
@@ -58,7 +58,7 @@ beforeEach(() => {
     'update:download': async () => base,
     'update:install': async () => base,
   };
-  window.delionBot = { bridge: harness.bridge } as unknown as NonNullable<typeof window.delionBot>;
+  window.nisyro = { bridge: harness.bridge } as unknown as NonNullable<typeof window.nisyro>;
   useUpdateState.setState({ snapshot: null, preparingInstall: false, dismissedVersion: null });
 });
 

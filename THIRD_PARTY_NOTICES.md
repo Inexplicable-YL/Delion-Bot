@@ -1,6 +1,6 @@
 # Third-party notices
 
-Delion Bot is based on [Dela](https://github.com/Chang-Yo/Dela). The project code is distributed under [GPL-3.0-or-later](LICENSE). Third-party components retain their own licenses.
+Nisyro is based on [Dela](https://github.com/Chang-Yo/Dela). The project code is distributed under [GPL-3.0-or-later](LICENSE). Third-party components retain their own licenses.
 
 | Component                                 | Source and license                                                                                                                                                         |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -19,4 +19,4 @@ Installers include the project license and checked-in notices in `resources/noti
 
 The repository history contains [Italianno](LICENSES/italianno.txt), a font under the SIL Open Font License 1.1 that current installers do not use.
 
-See [`pnpm-lock.yaml`](pnpm-lock.yaml) for exact JavaScript dependency versions. The tagged source and build instructions are available from [GitHub Releases](https://github.com/Inexplicable-YL/delion-bot/releases).
+See [`pnpm-lock.yaml`](pnpm-lock.yaml) for exact JavaScript dependency versions. The tagged source and build instructions are available from [GitHub Releases](https://github.com/Inexplicable-YL/nisyro/releases).

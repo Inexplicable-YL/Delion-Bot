@@ -11,7 +11,7 @@ const { api, bridge } = vi.hoisted(() => {
     invoke: async (channel: string, input: never) => api[channel]!(input),
     subscribe: () => () => {},
   };
-  window.delionBot = { bridge } as unknown as NonNullable<typeof window.delionBot>;
+  window.nisyro = { bridge } as unknown as NonNullable<typeof window.nisyro>;
   return { api, bridge };
 });
 import { SearchConfigDialog } from '../../../../src/modules/settings/view/agent/SearchConfigDialog';
@@ -29,7 +29,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
-  delete window.delionBot;
+  delete window.nisyro;
   vi.unstubAllGlobals();
 });
 
@@ -51,7 +51,7 @@ it('导入 DeepSeek 密钥后切换到 Brave，不应把 DeepSeek 密钥保存�
   ];
   api['capabilities:readWebSearchKey'] = readWebSearchKey;
   api['capabilities:saveWebSearchEntry'] = saveWebSearchEntry;
-  window.delionBot = { bridge } as unknown as NonNullable<typeof window.delionBot>;
+  window.nisyro = { bridge } as unknown as NonNullable<typeof window.nisyro>;
 
   await act(async () =>
     root.render(

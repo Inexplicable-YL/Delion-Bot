@@ -35,8 +35,8 @@ export interface ExplorerItem {
   importable?: boolean;
 }
 
-export const explorerDragType = 'application/x-delion-entry';
-export const explorerSelectionDragType = 'application/x-delion-entries';
+export const explorerDragType = 'application/x-nisyro-entry';
+export const explorerSelectionDragType = 'application/x-nisyro-entries';
 
 export function draggedEntryIds(data: DataTransfer): string[] {
   const selection = data.getData(explorerSelectionDragType);

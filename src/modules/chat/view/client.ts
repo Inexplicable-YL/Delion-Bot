@@ -4,7 +4,7 @@ import { createClient, subscribe, type EventPayload } from '../../../core/protoc
 import { llmContract } from '../../../core/protocol/llm';
 import { chatContract } from '../contract';
 
-const bridge = typeof window === 'undefined' ? undefined : window.delionBot?.bridge;
+const bridge = typeof window === 'undefined' ? undefined : window.nisyro?.bridge;
 
 export const agentClient = createClient(agentContract, bridge);
 export const chatClient = createClient(chatContract, bridge);

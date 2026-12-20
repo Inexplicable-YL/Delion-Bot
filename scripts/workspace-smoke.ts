@@ -37,7 +37,7 @@ import { settingsModule } from '../src/modules/settings';
 import { updateModule } from '../src/modules/update';
 import { registerAgentIpc } from '../src/app/main/agent-ipc';
 
-const profile = mkdtempSync(join(tmpdir(), 'delion-workspace-test-'));
+const profile = mkdtempSync(join(tmpdir(), 'nisyro-workspace-test-'));
 app.setPath('userData', profile);
 registerPreviewScheme();
 const pdf = new TextEncoder().encode('%PDF-1.4\nfixture');
@@ -277,29 +277,29 @@ app
       maximized: null,
     };
     await invoke(
-      `await window.delionBot.bridge.invoke('workspace:saveLayout', { owner: { kind: 'project', id: ${JSON.stringify(promoted.id)} }, layout: ${JSON.stringify(layout)} });`,
+      `await window.nisyro.bridge.invoke('workspace:saveLayout', { owner: { kind: 'project', id: ${JSON.stringify(promoted.id)} }, layout: ${JSON.stringify(layout)} });`,
     );
     const provider = await invoke(
-      `return await window.delionBot.bridge.invoke('llm:save', { name: '测试模型服务', baseUrl: 'https://models.example.com/api/v1', apiKey: 'test-model-key', models: ['qwen', 'deepseek-chat', 'minimax'] });`,
+      `return await window.nisyro.bridge.invoke('llm:save', { name: '测试模型服务', baseUrl: 'https://models.example.com/api/v1', apiKey: 'test-model-key', models: ['qwen', 'deepseek-chat', 'minimax'] });`,
     );
-    const providers = await invoke(`return await window.delionBot.bridge.invoke('llm:list');`);
+    const providers = await invoke(`return await window.nisyro.bridge.invoke('llm:list');`);
     assert.equal(providers.length, 1);
     assert.equal(providers[0].enabled, true);
     assert.equal('apiKey' in providers[0], false);
     const verified = await invoke(
-      `return await window.delionBot.bridge.invoke('llm:verify', { id: ${JSON.stringify(providers[0].id)}, baseUrl: ${JSON.stringify(providers[0].baseUrl)} });`,
+      `return await window.nisyro.bridge.invoke('llm:verify', { id: ${JSON.stringify(providers[0].id)}, baseUrl: ${JSON.stringify(providers[0].baseUrl)} });`,
     );
     assert.equal(verified.ok, true, verified.message);
     assert.deepEqual(verified.models, ['qwen', 'minimax']);
     await invoke(
-      `await window.delionBot.bridge.invoke('llm:setEnabled', { id: ${JSON.stringify(provider.id)}, enabled: false });`,
+      `await window.nisyro.bridge.invoke('llm:setEnabled', { id: ${JSON.stringify(provider.id)}, enabled: false });`,
     );
     assert.equal(
-      (await invoke(`return await window.delionBot.bridge.invoke('llm:list');`))[0].enabled,
+      (await invoke(`return await window.nisyro.bridge.invoke('llm:list');`))[0].enabled,
       false,
     );
     assert.deepEqual(
-      await invoke(`return await window.delionBot.bridge.invoke('connectors:status');`),
+      await invoke(`return await window.nisyro.bridge.invoke('connectors:status');`),
       { active: null, configured: { composio: false, pipedream: false } },
     );
     await invoke(`await document.fonts.ready;`);
@@ -325,7 +325,7 @@ app
       (await win.webContents.capturePage()).toPNG(),
     );
     await invoke(
-      `await window.delionBot.bridge.invoke('workspace:remove', ${JSON.stringify(moveTo)});`,
+      `await window.nisyro.bridge.invoke('workspace:remove', ${JSON.stringify(moveTo)});`,
     );
     const connectorButton =
       "[...document.querySelectorAll('#main-nav button')].find((button) => button.querySelector('span')?.textContent === '连接器')";
@@ -391,7 +391,7 @@ app
       if(!connect || connect.disabled) throw new Error('Gmail 连接入口不可用');
       connect.click();
       for(let i=0;i<80;i++) {
-        const accounts=await window.delionBot.bridge.invoke('connectors:accounts', 'composio');
+        const accounts=await window.nisyro.bridge.invoke('connectors:accounts', 'composio');
         if(accounts.some(item=>item.toolkit.slug==='gmail' && item.status==='ACTIVE')) break;
         await new Promise(r=>setTimeout(r,100));
       }
@@ -446,7 +446,7 @@ app
     closeDatabase();
     assert.deepEqual(
       await invoke(
-        `return await window.delionBot.bridge.invoke('workspace:layout', { kind: 'project', id: ${JSON.stringify(promoted.id)} });`,
+        `return await window.nisyro.bridge.invoke('workspace:layout', { kind: 'project', id: ${JSON.stringify(promoted.id)} });`,
       ),
       layout,
     );

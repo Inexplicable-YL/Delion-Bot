@@ -7,7 +7,7 @@
 - 用 [开发指南](DEVELOPMENT.md) 中的工具链，在干净的工作区运行 `pnpm install --frozen-lockfile`、`pnpm check` 和 `pnpm smoke`。
 - 从用户角度整理 [更新记录](../CHANGELOG.md) 的「未发布」条目。确定发布内容与日期后，将首版条目放入 `## 1.0.0 - YYYY-MM-DD`。保留「未发布」标题用于后续变更。
 - 核对 [使用条款](terms.md)、[隐私条款](privacy.md)、[许可证](../LICENSE) 和 [第三方声明](../THIRD_PARTY_NOTICES.md)。确认发布包所用素材的分发授权，并为需要提供源码的组件备好对应版本的源码。
-- 确认 [GitHub 私密漏洞报告](https://github.com/Inexplicable-YL/delion-bot/security/advisories/new) 已启用。核对 `macos-release` 环境中的 Developer ID 证书及 Apple 公证凭据；所需 secret 名见 [发布工作流](../.github/workflows/release.yml)。
+- 确认 [GitHub 私密漏洞报告](https://github.com/Inexplicable-YL/nisyro/security/advisories/new) 已启用。核对 `macos-release` 环境中的 Developer ID 证书及 Apple 公证凭据；所需 secret 名见 [发布工作流](../.github/workflows/release.yml)。
 - 合并发布提交到 `main`。在该提交的 `CI required` 检查通过后，由维护者创建并推送与包版本一致的标签（例如 `v1.0.0`）。
 
 ## 验收草稿与安装包

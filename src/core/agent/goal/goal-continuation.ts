@@ -7,7 +7,7 @@ import { GOAL, goalRoundActivity } from './goal-evidence';
 import { goalPrompt } from './goal-prompt';
 import { REPEATED_REPLY_LIMIT } from './goal-stall';
 
-export const GOAL_ROUND = 'delion-goal-round';
+export const GOAL_ROUND = 'nisyro-goal-round';
 
 function goalRoundPrompt(goal: SessionGoal) {
   return [

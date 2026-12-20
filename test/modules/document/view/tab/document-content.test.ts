@@ -8,7 +8,7 @@ const invoke = vi.hoisted(() => {
   const invoke = vi.fn();
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
-    value: { delionBot: { bridge: { invoke, subscribe: () => () => {} } } },
+    value: { nisyro: { bridge: { invoke, subscribe: () => () => {} } } },
   });
   return invoke;
 });

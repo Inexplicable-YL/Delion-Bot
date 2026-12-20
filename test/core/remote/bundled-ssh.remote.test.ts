@@ -23,7 +23,7 @@ import { exec } from '../../../src/core/remote/transport';
 describe('自带 ssh 回退（真机）', () => {
   it('用自带的客户端真连一次远端', async () => {
     const result = await exec(
-      { host: process.env.DELION_REMOTE_HOST!, keyPath: process.env.DELION_REMOTE_KEY ?? null },
+      { host: process.env.NISYRO_REMOTE_HOST!, keyPath: process.env.NISYRO_REMOTE_KEY ?? null },
       'echo bundled-ok',
     );
     expect(result.stdout.toString().trim()).toBe('bundled-ok');

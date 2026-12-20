@@ -9,7 +9,7 @@ if (root.endsWith('.asar')) {
   Object.defineProperty(app, 'isPackaged', { value: true });
   process.resourcesPath = dirname(root);
 }
-const profile = mkdtempSync(join(tmpdir(), 'delion-terminal-smoke-'));
+const profile = mkdtempSync(join(tmpdir(), 'nisyro-terminal-smoke-'));
 app.setPath('userData', profile);
 app.setPath('documents', profile);
 if (process.platform === 'win32') process.env.APPDATA = profile;
@@ -42,7 +42,7 @@ const lines = (buffer) =>
 async function run(window) {
   const js = (source) => window.webContents.executeJavaScript(source);
   let projectId;
-  const sessions = () => js(`window.delionBot.bridge.invoke('terminal:list', '${projectId}')`);
+  const sessions = () => js(`window.nisyro.bridge.invoke('terminal:list', '${projectId}')`);
   const wait = async (check, label) => {
     const until = Date.now() + 15000;
     while (Date.now() < until) {
@@ -76,7 +76,7 @@ async function run(window) {
 
   projectId = (
     await js(
-      `window.delionBot.bridge.invoke('workspace:create', { parentId: null, name: '${PROJECT}', kind: 'project' })`,
+      `window.nisyro.bridge.invoke('workspace:create', { parentId: null, name: '${PROJECT}', kind: 'project' })`,
     )
   ).id;
   await new Promise((resolve) => {
@@ -107,28 +107,28 @@ async function run(window) {
   const [first] = await sessions();
   assert.doesNotMatch(first.buffer, /Cannot load PSReadline/i);
 
-  await type('echo DELION_EDITX');
+  await type('echo NISYRO_EDITX');
   for (const keyCode of ['Left', 'Delete', 'Enter']) await press(keyCode);
-  await printed(first.id, 'DELION_EDIT');
+  await printed(first.id, 'NISYRO_EDIT');
 
   await js(
-    `window.delionBot.bridge.invoke('terminal:write', { id: '${first.id}', data: 'echo INTERRUPT_READY; sleep 30\\r' })`,
+    `window.nisyro.bridge.invoke('terminal:write', { id: '${first.id}', data: 'echo INTERRUPT_READY; sleep 30\\r' })`,
   );
   await printed(first.id, 'INTERRUPT_READY');
   await press('c', ['control']);
   await promptAfter(first.id, 'INTERRUPT_READY');
   await js(
-    `window.delionBot.bridge.invoke('terminal:write', { id: '${first.id}', data: 'echo INTERRUPT_OK\\r' })`,
+    `window.nisyro.bridge.invoke('terminal:write', { id: '${first.id}', data: 'echo INTERRUPT_OK\\r' })`,
   );
   await printed(first.id, 'INTERRUPT_OK');
 
   await js(`Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
-    readText: async () => 'echo DELION_PASTE',
+    readText: async () => 'echo NISYRO_PASTE',
     writeText: async (text) => { window.terminalCopiedText = text; }
   } })`);
   await press('v', clipboardModifiers);
   await press('Enter');
-  await printed(first.id, 'DELION_PASTE');
+  await printed(first.id, 'NISYRO_PASTE');
 
   const box = await js(`(() => {
     const span = [...document.querySelectorAll('.xterm-rows span')]
@@ -166,9 +166,9 @@ async function run(window) {
   await wait(async () => (await sessions()).length === 2, 'second session');
   const second = (await sessions()).find((item) => item.id !== first.id);
   await js(
-    `window.delionBot.bridge.invoke('terminal:write', { id: '${second.id}', data: 'echo DELION_SECOND; pwd\\r' })`,
+    `window.nisyro.bridge.invoke('terminal:write', { id: '${second.id}', data: 'echo NISYRO_SECOND; pwd\\r' })`,
   );
-  await printed(second.id, 'DELION_SECOND');
+  await printed(second.id, 'NISYRO_SECOND');
   await wait(
     async () => (await sessions()).find((item) => item.id === second.id).buffer.includes(PROJECT),
     'project cwd',

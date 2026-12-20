@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { StoredLlmProvider } from '../../../../src/core/agent/model/llm-config';
 import { mockFrames, type MockOpenAiServer } from '../mock-openai-server';
 
-const root = mkdtempSync(join(tmpdir(), 'delion-run-notify-'));
+const root = mkdtempSync(join(tmpdir(), 'nisyro-run-notify-'));
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   provider: null as StoredLlmProvider | null,

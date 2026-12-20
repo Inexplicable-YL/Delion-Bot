@@ -1,4 +1,4 @@
-﻿import { randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -32,7 +32,7 @@ import { provideTestHostPorts } from '../../../core/host-mock';
 import { createOfficeDocument } from '../../../../src/modules/document/main/create-office';
 
 beforeEach(() => {
-  mocks.directory = mkdtempSync(join(tmpdir(), 'delion-office-create-'));
+  mocks.directory = mkdtempSync(join(tmpdir(), 'nisyro-office-create-'));
   mocks.enabled = true;
   mocks.insert.mockReset().mockImplementation(() => randomUUID());
   provideTestHostPorts({});

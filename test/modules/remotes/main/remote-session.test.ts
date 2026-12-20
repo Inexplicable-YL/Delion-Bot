@@ -27,7 +27,7 @@ const provider: StoredLlmProvider = {
 };
 
 beforeEach(() => {
-  state.root = mkdtempSync(join(tmpdir(), 'delion-remote-session-'));
+  state.root = mkdtempSync(join(tmpdir(), 'nisyro-remote-session-'));
   provideTestHostPorts({
     paths: { userData: () => state.root },
     database: () =>
@@ -118,7 +118,7 @@ describe('远程会话接线', () => {
         manager
           .getBranch()
           .filter(
-            (entry) => entry.type === 'custom_message' && entry.customType === 'delion-context',
+            (entry) => entry.type === 'custom_message' && entry.customType === 'nisyro-context',
           ),
       ).toHaveLength(1);
       const repeated = await session.agent.transformContext!(
@@ -213,7 +213,7 @@ describe('远程会话接线', () => {
     try {
       const user = (turnId: string, text: string, timestamp: number) => ({
         role: 'user',
-        content: `<delion-meta>${JSON.stringify({ turnId, body: text })}</delion-meta>\n${text}`,
+        content: `<nisyro-meta>${JSON.stringify({ turnId, body: text })}</nisyro-meta>\n${text}`,
         timestamp,
       });
       const firstRequest = [user('turn-1', 'Inspect the file', 1_000)] as never as Parameters<
@@ -223,8 +223,8 @@ describe('远程会话接线', () => {
       expect(first).toHaveLength(2);
       expect(first[0]!.role).toBe('user');
       expect(contentOf(first[0]!)).toBe('Inspect the file');
-      expect(first[1]).toMatchObject({ role: 'custom', customType: 'delion-context' });
-      expect(JSON.stringify(contentOf(first[1]!))).toContain('<delion-context>');
+      expect(first[1]).toMatchObject({ role: 'custom', customType: 'nisyro-context' });
+      expect(JSON.stringify(contentOf(first[1]!))).toContain('<nisyro-context>');
       expect(JSON.stringify(contentOf(first[1]!))).toContain('context_budget');
       expect(JSON.stringify(contentOf(first[1]!))).toContain('Use concise answers.');
       expect(JSON.stringify(first.at(-1))).not.toContain('"role":"system"');
@@ -283,7 +283,7 @@ describe('远程会话接线', () => {
         session.sessionManager
           .getBranch()
           .filter(
-            (entry) => entry.type === 'custom_message' && entry.customType === 'delion-context',
+            (entry) => entry.type === 'custom_message' && entry.customType === 'nisyro-context',
           ),
       ).toHaveLength(2);
     } finally {
@@ -329,7 +329,7 @@ describe('远程会话接线', () => {
       const context = await session.agent.transformContext!(splitTurn);
       expect(context).toHaveLength(splitTurn.length + 1);
       const injected = context.at(-1)!;
-      expect(injected).toMatchObject({ role: 'custom', customType: 'delion-context' });
+      expect(injected).toMatchObject({ role: 'custom', customType: 'nisyro-context' });
       expect(JSON.stringify(contentOf(injected))).toContain('Remember the design constraints.');
       expect(JSON.stringify(contentOf(injected))).toContain('context_budget');
     } finally {

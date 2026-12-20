@@ -42,7 +42,7 @@ export async function openSidechat(
   parentId: string,
   options: { quote?: string; question?: Omit<ChatAskInput, 'replaceLastUser'> } = {},
 ) {
-  if (!window.delionBot) return;
+  if (!window.nisyro) return;
   const key = sidechatDraftKey(parentId);
   const drafts = useChatDrafts.getState();
   const draft = drafts.drafts[key] ?? emptyDraft;

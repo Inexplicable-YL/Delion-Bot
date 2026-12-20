@@ -346,7 +346,7 @@ export function ChatComposer({
   const searchQuery = useQuery({
     queryKey: webSearchOptionsKey,
     queryFn: () => capabilitiesClient.listWebSearchOptions(),
-    enabled: !sidechat && Boolean(window.delionBot),
+    enabled: !sidechat && Boolean(window.nisyro),
   });
   const searchEntries = searchQuery.data?.entries ?? null;
   const searchSelectedId = searchQuery.data?.selectedId ?? null;
@@ -377,13 +377,13 @@ export function ChatComposer({
   const { data: capabilities } = useQuery({
     queryKey: ['capabilities', 'builtin'],
     queryFn: () => capabilitiesClient.listBuiltinCapabilities(),
-    enabled: showAgentActions && Boolean(window.delionBot),
+    enabled: showAgentActions && Boolean(window.nisyro),
   });
   const { data: skills } = useQuery({
     queryKey: ['capabilities', 'skills'],
     queryFn: () => capabilitiesClient.listSkills(),
     enabled:
-      Boolean(window.delionBot) &&
+      Boolean(window.nisyro) &&
       (menu?.kind === 'command' || (showAgentActions && !context?.remote)),
   });
   const agentActions = [
@@ -643,7 +643,7 @@ export function ChatComposer({
   };
 
   const addFiles = async (files: File[]) => {
-    if (!window.delionBot) return;
+    if (!window.nisyro) return;
     let imageCount = images.length;
     let attachmentCount = attachments.length + loading.length;
     const attachedIds = attachments.map(({ id }) => id);
@@ -730,7 +730,7 @@ export function ChatComposer({
   const primaryLabel = queueKey === 'Enter' ? '排队' : '插入';
 
   const selectSearchEntry = async (id: string | null) => {
-    if (!window.delionBot) return;
+    if (!window.nisyro) return;
     try {
       await capabilitiesClient.selectWebSearchEntry(id);
       void refreshSearch();

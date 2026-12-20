@@ -1,6 +1,6 @@
 import process from 'node:process';
 
-const echoToolName = process.env.DELION_TOOL_NAME ?? 'echo';
+const echoToolName = process.env.NISYRO_TOOL_NAME ?? 'echo';
 
 interface JsonRpcRequest {
   jsonrpc: '2.0';

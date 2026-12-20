@@ -8,7 +8,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { StoredLlmProvider } from '../../../../src/core/agent/model/llm-config';
 import { mockFrames, type MockOpenAiServer } from '../mock-openai-server';
 
-const root = mkdtempSync(join(tmpdir(), 'delion-retry-'));
+const root = mkdtempSync(join(tmpdir(), 'nisyro-retry-'));
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   provider: null as StoredLlmProvider | null,
@@ -597,7 +597,7 @@ it('uses a local checkpoint after automatic summarization fails during a turn', 
 
 it('compares actual provider request prefixes across successful session turns without publishing contents', async () => {
   const id = (await newSession(null)).sessionId!;
-  const attempts = channel('delion.agent.model.attempt');
+  const attempts = channel('nisyro.agent.model.attempt');
   const events: unknown[] = [];
   const collect = (value: unknown) => {
     events.push(value);

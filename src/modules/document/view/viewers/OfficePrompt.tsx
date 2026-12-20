@@ -81,7 +81,7 @@ const useOfficeExports = create<{
   },
 }));
 
-if (typeof window !== 'undefined' && window.delionBot)
+if (typeof window !== 'undefined' && window.nisyro)
   onDocumentEvent('officeExportProgress', (event: OfficeExportEvent) => {
     const key = exportKey(event.ref);
     useOfficeExports.setState((state) => {
@@ -92,13 +92,13 @@ if (typeof window !== 'undefined' && window.delionBot)
   });
 
 function useOfficeExport(ref: ResourceRef | undefined, onExported: (() => void) | undefined) {
-  const supported = window.delionBot?.platform === 'win32';
+  const supported = window.nisyro?.platform === 'win32';
   const active = useOfficeExports((state) => (ref ? state.runs[exportKey(ref)] : undefined));
   const exporting = !!active && !active.error;
   const now = useNow(1000, exporting);
   const elapsed = active ? Math.max(0, Math.round((now - active.startedAt) / 1000)) : 0;
   const run = () => {
-    if (supported && ref && window.delionBot) useOfficeExports.getState().start(ref, onExported);
+    if (supported && ref && window.nisyro) useOfficeExports.getState().start(ref, onExported);
   };
   return {
     supported,

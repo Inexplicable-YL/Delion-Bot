@@ -48,7 +48,7 @@ function terminalTheme(style: CSSStyleDeclaration): ITheme {
 const noTabs: never[] = [];
 
 export function TerminalTab({ tabId }: { tabId: string }) {
-  const desktop = Boolean(window.delionBot);
+  const desktop = Boolean(window.nisyro);
   const projectId = tabId.slice('terminal:'.length);
   const tabs = useTerminalStore((state) => state.tabs[projectId]) ?? noTabs;
   const remembered = useTerminalStore((state) => state.active[projectId]);
@@ -139,7 +139,7 @@ export function TerminalTab({ tabId }: { tabId: string }) {
     const selection = terminal.onSelectionChange(() => setHasSelection(terminal.hasSelection()));
     terminal.attachCustomKeyEventHandler((event) => {
       const clipboardModifier =
-        window.delionBot?.platform === 'darwin'
+        window.nisyro?.platform === 'darwin'
           ? event.metaKey && !event.ctrlKey && !event.shiftKey
           : event.ctrlKey && !event.metaKey && event.shiftKey;
       if (event.type === 'keydown' && clipboardModifier && !event.altKey) {
@@ -255,7 +255,7 @@ export function TerminalTab({ tabId }: { tabId: string }) {
         <Button
           aria-label="复制终端选区"
           title={
-            window.delionBot?.platform === 'darwin' ? '复制选区（⌘C）' : '复制选区（Ctrl+Shift+C）'
+            window.nisyro?.platform === 'darwin' ? '复制选区（⌘C）' : '复制选区（Ctrl+Shift+C）'
           }
           disabled={!hasSelection}
           variant="ghost"
@@ -266,7 +266,7 @@ export function TerminalTab({ tabId }: { tabId: string }) {
         </Button>
         <Button
           aria-label="粘贴到终端"
-          title={window.delionBot?.platform === 'darwin' ? '粘贴（⌘V）' : '粘贴（Ctrl+Shift+V）'}
+          title={window.nisyro?.platform === 'darwin' ? '粘贴（⌘V）' : '粘贴（Ctrl+Shift+V）'}
           disabled={!active || active.exitCode !== null}
           variant="ghost"
           size="icon-sm"

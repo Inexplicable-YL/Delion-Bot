@@ -294,7 +294,7 @@ export function ConversationSection({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="auto">自动选择</SelectItem>
-              {window.delionBot?.platform === 'win32' ? (
+              {window.nisyro?.platform === 'win32' ? (
                 <>
                   <SelectItem value="cmd">cmd.exe</SelectItem>
                   <SelectItem value="powershell">Windows PowerShell</SelectItem>

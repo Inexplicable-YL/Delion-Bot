@@ -45,7 +45,7 @@ export function connectLocalWorkspaceQueries(queryClient: QueryClient) {
 export function useLocalReferenceFiles(cwd: string | null) {
   return useQuery({
     queryKey: localReferencesKey(cwd),
-    queryFn: cwd && window.delionBot ? () => workspaceClient.localReferenceFiles(cwd) : skipToken,
+    queryFn: cwd && window.nisyro ? () => workspaceClient.localReferenceFiles(cwd) : skipToken,
     networkMode: 'always',
   });
 }

@@ -5,7 +5,7 @@ import type Database from 'better-sqlite3';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { mockFrames, type MockOpenAiServer } from '../mock-openai-server';
 
-const root = mkdtempSync(join(tmpdir(), 'delion-ask-user-'));
+const root = mkdtempSync(join(tmpdir(), 'nisyro-ask-user-'));
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   provider: null as unknown,

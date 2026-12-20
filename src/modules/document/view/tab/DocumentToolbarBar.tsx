@@ -41,7 +41,7 @@ export function DocumentToolbarBar({
   const openInFolder =
     entryId && !parseRemoteNodeId(entryId) && !isChatStoragePath(directory, entryId)
       ? () => {
-          if (window.delionBot)
+          if (window.nisyro)
             void workspaceClient.openLocal(entryId).catch((cause: unknown) =>
               showToast({
                 variant: 'error',

@@ -22,7 +22,7 @@ function remoteDocumentTitle(path: string): string {
 
 function remotePreviewUrl(projectId: string, path: string, revision: string): string {
   const query = `path=${encodeURIComponent(path)}&v=${encodeURIComponent(revision)}`;
-  return `delion-resource://remote/${encodeURIComponent(projectId)}?${query}`;
+  return `nisyro-resource://remote/${encodeURIComponent(projectId)}?${query}`;
 }
 
 export function remoteDocumentMime(path: string): string {

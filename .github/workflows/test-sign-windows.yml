@@ -48,8 +48,8 @@ jobs:
         timeout-minutes: 5
         shell: pwsh
         run: |
-          $installers = @(Get-ChildItem signed/Delion-Bot-*-win-x64.exe -File)
-          if ($installers.Count -ne 1) { throw 'Expected one signed Delion Bot installer' }
+          $installers = @(Get-ChildItem signed/Nisyro-*-win-x64.exe -File)
+          if ($installers.Count -ne 1) { throw 'Expected one signed Nisyro installer' }
           $path = $installers[0].FullName
           Write-Host 'Reading embedded installer certificate'
           $certificate = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
@@ -69,7 +69,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: test-signed-windows-installer
-          path: signed/Delion-Bot-*-win-x64.exe
+          path: signed/Nisyro-*-win-x64.exe
           if-no-files-found: error
           compression-level: 0
           retention-days: 7

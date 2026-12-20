@@ -28,7 +28,7 @@ export const useTaskHistory = create<TaskHistoryState>()(
         })),
     }),
     {
-      name: 'delion.session.task-history',
+      name: 'nisyro.session.task-history',
       partialize: ({ clearedBefore }) => ({ clearedBefore }),
       merge: (persisted, current) => {
         const parsed = storedHistory.safeParse(persisted);

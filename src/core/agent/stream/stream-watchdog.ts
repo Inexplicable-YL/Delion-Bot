@@ -4,7 +4,7 @@ const checkMs = 5_000;
 const resumeGraceMs = 30_000;
 
 function modelTimeouts(id: string) {
-  const value = process.env.DELION_LLM_MODEL_TIMEOUTS;
+  const value = process.env.NISYRO_LLM_MODEL_TIMEOUTS;
   if (!value) return;
   try {
     const settings = JSON.parse(value)?.[id] as Record<string, unknown> | undefined;
@@ -40,13 +40,13 @@ export class StreamWatchdog {
     const local = modelTimeouts(model);
     this.firstEventMs = timeout(
       local?.firstEventMs,
-      process.env.DELION_LLM_FIRST_EVENT_TIMEOUT_MS,
+      process.env.NISYRO_LLM_FIRST_EVENT_TIMEOUT_MS,
       300_000,
     );
-    this.idleMs = timeout(local?.idleMs, process.env.DELION_LLM_STREAM_IDLE_TIMEOUT_MS, 3600_000);
+    this.idleMs = timeout(local?.idleMs, process.env.NISYRO_LLM_STREAM_IDLE_TIMEOUT_MS, 3600_000);
     this.requestMs = Math.min(
       callerMs && callerMs > 0 ? callerMs : Infinity,
-      timeout(local?.requestMs, process.env.DELION_LLM_REQUEST_TIMEOUT_MS, 75 * 60_000),
+      timeout(local?.requestMs, process.env.NISYRO_LLM_REQUEST_TIMEOUT_MS, 75 * 60_000),
     );
     this.deadline = this.lastCheck + this.requestMs;
   }

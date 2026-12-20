@@ -306,7 +306,7 @@ func internalName(name string) bool {
 	folded := strings.ToLower(strings.TrimRight(name, " ."))
 	switch folded {
 	case ".git", ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".config", ".netrc", ".npmrc",
-		".pypirc", ".git-credentials", ".password-store", ".vault-token", ".env", ".delion-bot", "appdata",
+		".pypirc", ".git-credentials", ".password-store", ".vault-token", ".env", ".nisyro", "appdata",
 		"$recycle.bin", "system volume information", "ntuser.dat":
 		return true
 	}
@@ -315,8 +315,8 @@ func internalName(name string) bool {
 		return true
 	}
 	return strings.HasPrefix(folded, ".env.") || strings.HasPrefix(folded, "ntuser.dat.") ||
-		strings.HasPrefix(folded, "ntuser.dat{") || strings.HasPrefix(folded, "delion-command-") ||
-		strings.HasPrefix(folded, "delion-command.") ||
+		strings.HasPrefix(folded, "ntuser.dat{") || strings.HasPrefix(folded, "nisyro-command-") ||
+		strings.HasPrefix(folded, "nisyro-command.") ||
 		(strings.HasPrefix(folded, "git~") && !strings.Contains(folded, "."))
 }
 
@@ -385,7 +385,7 @@ func openVerifiedFile(root *os.Root, name string) (*os.File, error) {
 func saveFile(ctx context.Context, dir *os.Root, name string, data []byte, mode fs.FileMode, create bool) error {
 	var nonce [16]byte
 	rand.Read(nonce[:])
-	staged := ".delion-" + hex.EncodeToString(nonce[:])
+	staged := ".nisyro-" + hex.EncodeToString(nonce[:])
 	file, err := dir.OpenFile(staged, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return err

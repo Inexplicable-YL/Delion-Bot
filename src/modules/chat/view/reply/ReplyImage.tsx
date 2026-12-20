@@ -141,7 +141,7 @@ export function ReplyImages({ images }: { images: ReplyImageItem[] }) {
     queries: images.map((image, index) => ({
       queryKey: ['chat', 'image-preview', sources[index]],
       queryFn: () => fetchImagePreview({ sessionId, image }),
-      enabled: Boolean(window.delionBot),
+      enabled: Boolean(window.nisyro),
       staleTime: 5 * 60 * 1000,
       retry: false,
     })),
@@ -150,7 +150,7 @@ export function ReplyImages({ images }: { images: ReplyImageItem[] }) {
     ...image,
     src: sources[index]!,
     preview:
-      window.delionBot && previews[index]!.isPending ? undefined : (previews[index]!.data ?? null),
+      window.nisyro && previews[index]!.isPending ? undefined : (previews[index]!.data ?? null),
   }));
   if (use(FileLinkContext))
     return items.map((image, index) => <SingleImage key={index} image={image} />);

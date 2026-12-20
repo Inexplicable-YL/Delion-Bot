@@ -1,7 +1,7 @@
-import type { DelionBotApi } from '../preload/api';
+import type { NisyroApi } from '../preload/api';
 
 declare global {
   interface Window {
-    delionBot?: DelionBotApi;
+    nisyro?: NisyroApi;
   }
 }

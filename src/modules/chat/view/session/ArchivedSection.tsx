@@ -66,7 +66,7 @@ export function ArchivedSection() {
   const groups = [...byProject.values()];
 
   const change = async (id: string, remove: boolean) => {
-    if (busy || !window.delionBot) return;
+    if (busy || !window.nisyro) return;
     setBusy(true);
     try {
       if (remove) {
@@ -87,7 +87,7 @@ export function ArchivedSection() {
   };
 
   const removeAll = async () => {
-    if (busy || !window.delionBot || !sessions?.length) return;
+    if (busy || !window.nisyro || !sessions?.length) return;
     setBusy(true);
     const removeEach = async () => {
       for (const session of sessions) {
@@ -119,7 +119,7 @@ export function ArchivedSection() {
   return (
     <div className="grid gap-10">
       <SectionHeader title="已归档对话" />
-      {!window.delionBot ? (
+      {!window.nisyro ? (
         <p className="text-ui-body text-ink-2">已归档对话管理仅在桌面端可用。</p>
       ) : (
         <>

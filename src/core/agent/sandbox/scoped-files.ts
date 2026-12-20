@@ -58,7 +58,7 @@ type Action = Exclude<ScopedFileOperation['action'], 'stat' | 'create' | 'read' 
 
 export const windowsDevice = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i;
 const sensitiveName =
-  /^(?:\.git|git~\d+|\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.config|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.password-store|\.vault-token|\.env(?:\..*)?|\.delion-bot|appdata|\$recycle\.bin|system volume information|ntuser\.dat(?:[.{].*)?|delion-command[-.].*|.*\.(?:key|pem|pfx|p12|kdbx))$/i;
+  /^(?:\.git|git~\d+|\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.config|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.password-store|\.vault-token|\.env(?:\..*)?|\.nisyro|appdata|\$recycle\.bin|system volume information|ntuser\.dat(?:[.{].*)?|nisyro-command[-.].*|.*\.(?:key|pem|pfx|p12|kdbx))$/i;
 
 function absoluteLocalPath(input: string) {
   return process.platform === 'win32' ? /^[a-z]:[\\/]/i.test(input) : /^\/(?!\/)/.test(input);
@@ -84,7 +84,7 @@ function externalProtectedPaths(writable = false) {
     paths.storage(),
     paths.bundled('scopedfs'),
     ...(application ? [application] : []),
-    join(paths.temp(), 'delion-document-reading'),
+    join(paths.temp(), 'nisyro-document-reading'),
     join(paths.home(), 'Library'),
     ...(windows
       ? ['Windows', 'ProgramData'].map((name) => join(system, name))

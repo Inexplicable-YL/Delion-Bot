@@ -64,7 +64,7 @@ export const useDocumentDrafts = create<Store>((set, get) => {
     },
     acquire: async (key, force = false, initialContent) => {
       if (!force) setHandle('refcounts', key, (get().refcounts[key] ?? 0) + 1);
-      if (!window.delionBot || (!force && get().drafts[key])) return;
+      if (!window.nisyro || (!force && get().drafts[key])) return;
       if (force && get().drafts[key]?.saving) {
         const pending = get().saving[key];
         if (!pending || !(await pending)) return;
@@ -160,7 +160,7 @@ export const useDocumentDrafts = create<Store>((set, get) => {
           const draft = get().drafts[key];
           if (!draft) return true;
           if (draft.text === draft.saved) return true;
-          if (!window.delionBot) return false;
+          if (!window.nisyro) return false;
           if (!draft.content.revision) {
             const message = '此文档没有可用的保存版本。';
             set((s) => ({

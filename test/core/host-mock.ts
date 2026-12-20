@@ -7,11 +7,11 @@ import { vi } from 'vitest';
 import { coreSchema } from '../../src/core/data/schema';
 import { provideHostPorts, type BundledResource, type HostPorts } from '../../src/core/ports';
 
-const scratch = mkdtempSync(join(tmpdir(), 'delion-test-'));
+const scratch = mkdtempSync(join(tmpdir(), 'nisyro-test-'));
 let storageOverride: string | null = null;
 const secrets = new Map<string, string>();
 const bundledInRepo: Record<BundledResource, string> = {
-  'delion-helper': 'vendor/delion-helper',
+  'nisyro-helper': 'vendor/nisyro-helper',
   'remote-rg': '.build/remote-rg',
   openssh: 'vendor/openssh',
   scopedfs: '.build/scopedfs',

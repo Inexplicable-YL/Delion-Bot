@@ -4,11 +4,11 @@
 
 ## 结论
 
-建议默认采用 **文档读取 skill + MarkItDown + 页面/嵌入图片回退**。Docling 可作为需要本地 OCR 的可选工具，暂不随 Delion Bot 默认分发。
+建议默认采用 **文档读取 skill + MarkItDown + 页面/嵌入图片回退**。Docling 可作为需要本地 OCR 的可选工具，暂不随 Nisyro 默认分发。
 
 这是选型阶段的历史记录。文档读取现已接入设置页和资源命令，当前架构见 `docs/DEVELOPMENT.md`；本报告以下内容描述实验时的实现和验收范围。
 
-实验时：这是工具与 skill 脚本实验，不是已完成的 Delion Bot 功能迁移。Pi 自动选择 skill、附件临时文件交接、应用内图片消息、安装包升级与干净机器启动尚未验收。现有 GUI 预览和 Agent 读取代码未改动。
+实验时：这是工具与 skill 脚本实验，不是已完成的 Nisyro 功能迁移。Pi 自动选择 skill、附件临时文件交接、应用内图片消息、安装包升级与干净机器启动尚未验收。现有 GUI 预览和 Agent 读取代码未改动。
 
 ## 样本与方法
 
@@ -17,25 +17,25 @@
 - Office 参考文字由 openpyxl 和 python-pptx 读取。PDF 先用 PDFium 检查文本层；用户 PDF 无文本层，查看渲染页后人工选取九个可见文字片段。
 - 归一化 Unicode、HTML 实体和空白后检查参考片段是否出现。该指标是**选定参考文字的覆盖率**，不衡量表格结构、图片理解、版式、幻觉或所有遗漏，不能称为通用准确率。
 - 每个工具在同一进程连续转换每份文件两次；另外用独立 CLI 进程测 skill 的完整执行耗时。
-- 基线直接调用 Delion Bot 的 `parseDocumentFile`，绕过已知的 `read_resource` DOCX/PPTX 分支遗漏，因此基线表现比实际 Agent 入口更乐观。
+- 基线直接调用 Nisyro 的 `parseDocumentFile`，绕过已知的 `read_resource` DOCX/PPTX 分支遗漏，因此基线表现比实际 Agent 入口更乐观。
 - 原文件、提取正文、页面图片、日志、模型和工具环境只放在被忽略的 `.tools/document-eval/`。本报告只记录统计与合成样本标识。
 
 ## 内容结果
 
-| 项目                          | Delion Bot 现有解析函数 | MarkItDown 0.1.8   | Docling 2.139.0                         |
-| ----------------------------- | ----------------------- | ------------------ | --------------------------------------- |
-| 用户 XLSX：11 个参考字段      | 不支持                  | 11/11              | 11/11                                   |
-| 用户 PPTX：230 段参考文字     | 230/230                 | 230/230            | 230/230                                 |
-| 用户图片 PDF                  | 无文本                  | 无文本，需要看图   | 9 个可见片段命中 7 个，手写英文标语遗漏 |
-| 合成 XLSX：9 个参考片段       | 不支持                  | 9/9                | 9/9                                     |
-| 合成 PPTX 正文与重排页序      | 正文齐全，页序错误      | 正文齐全，页序正确 | 正文齐全，页序正确                      |
-| 合成 PPTX 备注                | 遗漏                    | 保留               | 遗漏                                    |
-| 普通 DOCX 正文/表格：7 个片段 | 7/7                     | 7/7                | 7/7                                     |
-| 变更命名空间前缀 DOCX         | 空正文                  | 7/7                | 转换失败                                |
-| 中文双页 PDF：5 个片段        | 1/5；第一页正文遗漏     | 5/5                | 5/5                                     |
-| 生成扫描 PDF                  | 无文本                  | 无文本，需要看图   | 4 个片段命中 3 个；编号中的 O 识别成 0  |
-| DOCX 页眉                     | 遗漏                    | 遗漏               | 遗漏                                    |
-| 无缓存 XLSX 公式              | 不支持                  | 未保留公式         | 未保留公式                              |
+| 项目                          | Nisyro 现有解析函数 | MarkItDown 0.1.8   | Docling 2.139.0                         |
+| ----------------------------- | ------------------- | ------------------ | --------------------------------------- |
+| 用户 XLSX：11 个参考字段      | 不支持              | 11/11              | 11/11                                   |
+| 用户 PPTX：230 段参考文字     | 230/230             | 230/230            | 230/230                                 |
+| 用户图片 PDF                  | 无文本              | 无文本，需要看图   | 9 个可见片段命中 7 个，手写英文标语遗漏 |
+| 合成 XLSX：9 个参考片段       | 不支持              | 9/9                | 9/9                                     |
+| 合成 PPTX 正文与重排页序      | 正文齐全，页序错误  | 正文齐全，页序正确 | 正文齐全，页序正确                      |
+| 合成 PPTX 备注                | 遗漏                | 保留               | 遗漏                                    |
+| 普通 DOCX 正文/表格：7 个片段 | 7/7                 | 7/7                | 7/7                                     |
+| 变更命名空间前缀 DOCX         | 空正文              | 7/7                | 转换失败                                |
+| 中文双页 PDF：5 个片段        | 1/5；第一页正文遗漏 | 5/5                | 5/5                                     |
+| 生成扫描 PDF                  | 无文本              | 无文本，需要看图   | 4 个片段命中 3 个；编号中的 O 识别成 0  |
+| DOCX 页眉                     | 遗漏                | 遗漏               | 遗漏                                    |
+| 无缓存 XLSX 公式              | 不支持              | 未保留公式         | 未保留公式                              |
 
 Docling 的 PPTX 初次字符串检查只有 229/230；核对后发现差异只是 `<` 被输出为 `&lt;`。计分已修正实体解码，两者实际参考文字均齐全。
 
@@ -81,11 +81,11 @@ MarkItDown 自身的 Magika 识别依赖及 ONNX Runtime 已计入上述体积�
 
 便携包实测 **89.5 MiB ZIP / 240.1 MiB 解压文件**（93,894,108 / 251,736,564 字节）。字节数记录在 `.tools/document-eval/data/portable.json`；包文件为 `document-reading-windows-x64.zip`。它包含第三方安装元数据与随包许可证，但尚未完成完整传递依赖许可证审计、下载校验/更新机制、NSIS 集成或干净 Windows VM 验收，不应直接作为正式发布产物。
 
-建议首次使用时由 Delion Bot 准备固定版本的便携工具包；skill 只调用已准备好的 Python，不让 Agent 自由安装/升级依赖。若要求完全离线开箱即用，则随安装包分发，成本需要明确接受。Docling 若提供，作为独立可选增强下载，并另行管理模型。
+建议首次使用时由 Nisyro 准备固定版本的便携工具包；skill 只调用已准备好的 Python，不让 Agent 自由安装/升级依赖。若要求完全离线开箱即用，则随安装包分发，成本需要明确接受。Docling 若提供，作为独立可选增强下载，并另行管理模型。
 
 ## 解耦边界
 
-1. Delion Bot 保留 邮件/工作区的资源获取，将可读取的本地文件交给工具。临时文件的生存期需覆盖整个子进程调用，结束后清理。
+1. Nisyro 保留 邮件/工作区的资源获取，将可读取的本地文件交给工具。临时文件的生存期需覆盖整个子进程调用，结束后清理。
 2. skill 负责选择文字提取、查看图片、处理空正文、检查遗漏和按需读取输出。
 3. 成熟工具负责格式识别与解析；不把格式表、ZIP/XML 解析搬到另一份脚本里重写。
 4. Pi 继续使用已有 bash/read/grep 能力；保留现有图片消息通道，避免 skill 为调用视觉模型重复取得凭据。
@@ -104,4 +104,4 @@ MarkItDown 自身的 Magika 识别依赖及 ONNX Runtime 已计入上述体积�
 
 正式实现接入后，已移除一次性评测脚本、重复的实验 skill、依赖清单与统计 JSON。本报告保留选型依据；当前脚本与固定依赖见 `src/modules/document/main/skill`，安装和使用流程见开发文档。以上测量是当时的实验结果，不代表当前完整 Agent 链路的验收。
 
-参考：[MarkItDown](https://github.com/microsoft/markitdown)、[Docling](https://github.com/docling-project/docling)、[Agent Skills 脚本实践](https://agentskills.io/skill-creation/using-scripts)、[Python Windows embeddable runtime](https://docs.python.org/3.12/using/windows.html#the-embeddable-package)。skill 与实验脚本是 Delion Bot 自编实现，没有复制 Anthropic 文档 skills。
+参考：[MarkItDown](https://github.com/microsoft/markitdown)、[Docling](https://github.com/docling-project/docling)、[Agent Skills 脚本实践](https://agentskills.io/skill-creation/using-scripts)、[Python Windows embeddable runtime](https://docs.python.org/3.12/using/windows.html#the-embeddable-package)。skill 与实验脚本是 Nisyro 自编实现，没有复制 Anthropic 文档 skills。

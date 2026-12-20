@@ -22,7 +22,7 @@ it.each([
     const actor = { kind: 'agent' as const, sessionId: owner, turnId: randomUUID() };
     const executed: string[] = [];
     const inputs: unknown[] = [];
-    const tools: ToolDefinition[] = ['ls', 'delion', 'command'].map((name) => ({
+    const tools: ToolDefinition[] = ['ls', 'nisyro', 'command'].map((name) => ({
       name,
       label: name,
       description: name,
@@ -36,7 +36,7 @@ it.each([
       async execute(id, args) {
         executed.push(id);
         inputs.push(args);
-        if (fail && name === 'delion') throw new Error('command failed');
+        if (fail && name === 'nisyro') throw new Error('command failed');
         return { content: [{ type: 'text', text: id }], details: undefined };
       },
     }));
@@ -92,7 +92,7 @@ it.each([
         timestamp: Date.now(),
         stopReason: first ? 'toolUse' : 'stop',
         content: first
-          ? ['ls', 'ls', 'delion', 'command'].map((name, index) => ({
+          ? ['ls', 'ls', 'nisyro', 'command'].map((name, index) => ({
               type: 'toolCall' as const,
               id: `call-${index}`,
               name,

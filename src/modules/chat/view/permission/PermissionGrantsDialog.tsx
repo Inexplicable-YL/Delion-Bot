@@ -28,7 +28,7 @@ export function PermissionGrantsDialog({
   const grants = useQuery({
     queryKey: ['chat', 'permission-grants', sessionId],
     queryFn: () => chatClient.permissionGrants(sessionId),
-    enabled: open && Boolean(window.delionBot),
+    enabled: open && Boolean(window.nisyro),
   });
   const revoke = useMutation({
     mutationFn: (grant: { scope: 'session' | 'project'; key: string }) =>

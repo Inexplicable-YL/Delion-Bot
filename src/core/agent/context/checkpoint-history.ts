@@ -25,7 +25,7 @@ export function savedCheckpoint(entry: SessionEntry) {
     );
   if (
     entry.type === 'custom_message' &&
-    entry.customType === 'delion-checkpoint' &&
+    entry.customType === 'nisyro-checkpoint' &&
     typeof entry.content === 'string'
   )
     return checkpointRecord('activity', Date.parse(entry.timestamp), entry.content);
@@ -39,7 +39,7 @@ export function visibleCheckpoint(message: AgentMessage) {
     };
   if (
     message.role === 'custom' &&
-    message.customType === 'delion-checkpoint' &&
+    message.customType === 'nisyro-checkpoint' &&
     typeof message.content === 'string'
   )
     return { kind: 'activity' as const, text: message.content };

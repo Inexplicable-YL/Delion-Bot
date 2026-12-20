@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Inexplicable-YL/delion-bot/helper/internal/api"
-	"github.com/Inexplicable-YL/delion-bot/helper/scope"
+	"github.com/Inexplicable-YL/nisyro/helper/internal/api"
+	"github.com/Inexplicable-YL/nisyro/helper/scope"
 )
 
 func coversPath(parent, child string) bool {
@@ -35,7 +35,7 @@ func HandleScoped(w http.ResponseWriter, r *http.Request) {
 		api.JSON(w, http.StatusOK, scope.Response{Error: "远程授权目录不可用"})
 		return
 	}
-	helperDir := filepath.Join(home, ".delion-bot")
+	helperDir := filepath.Join(home, ".nisyro")
 	if canonical, err := filepath.EvalSymlinks(helperDir); err == nil {
 		helperDir = canonical
 	}

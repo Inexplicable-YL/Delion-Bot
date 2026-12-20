@@ -104,7 +104,7 @@ export function streamFailure(
   const delay = reason ? messageRetryDelayMs(raw, Infinity) : undefined;
   const status = response && response.status >= 400 ? ' (HTTP ' + response.status + ')' : '';
   const diagnostic = {
-    type: 'delion.model.failure',
+    type: 'nisyro.model.failure',
     timestamp: Date.now(),
     error: { code: failure, message: advice[failure] + status },
     ...(delay !== undefined && { details: { retryAfterMs: delay } }),
@@ -122,7 +122,7 @@ export function streamFailure(
 
 export function modelError(message: AssistantMessage) {
   return (
-    message.diagnostics?.findLast(({ type }) => type === 'delion.model.failure')?.error?.message ??
+    message.diagnostics?.findLast(({ type }) => type === 'nisyro.model.failure')?.error?.message ??
     message.errorMessage ??
     '未知错误'
   );

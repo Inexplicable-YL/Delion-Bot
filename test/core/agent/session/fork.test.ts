@@ -4,7 +4,7 @@ import type Database from 'better-sqlite3';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { MockOpenAiServer } from '../mock-openai-server';
 
-const root = tempRoot('delion-fork-');
+const root = tempRoot('nisyro-fork-');
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   provider: null as import('../../../../src/core/agent/model/llm-config').StoredLlmProvider | null,

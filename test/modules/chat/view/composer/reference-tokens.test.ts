@@ -141,14 +141,14 @@ describe('referenceEntryCandidates（随聊只提供交付目录）', () => {
     path,
     updatedAt: '2026-10-09T00:00:00.000Z',
   });
-  const share = '/data/Delion Bot/chat-share/s1';
+  const share = '/data/Nisyro/chat-share/s1';
 
   it('只列共享目录里的文件，资料库和私有目录的文件不进候选', () => {
     const entries = [
       file(`${share}/报告.md`),
       file(`${share}/notes/草稿.md`),
-      file('/data/Delion Bot/workspace/笔记.md'),
-      file('/data/Delion Bot/chat-sessions/s1/私有.md'),
+      file('/data/Nisyro/workspace/笔记.md'),
+      file('/data/Nisyro/chat-sessions/s1/私有.md'),
     ];
     expect(referenceEntryCandidates(entries, share, null, null, [])).toEqual([
       ref(`${share}/报告.md`, '报告.md'),

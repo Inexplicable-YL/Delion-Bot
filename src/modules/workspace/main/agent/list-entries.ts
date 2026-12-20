@@ -12,7 +12,7 @@ import {
 
 export const listWorkspaceEntriesTool = tool(
   'read',
-  'Browse or loosely filter workspace entries by name. This read-only command covers projects, folders, notes, and local files. Leave query empty to browse. Pass parentId to list only its direct children or omit it to list all entries. Returns entries and references readable with delion read_resource.',
+  'Browse or loosely filter workspace entries by name. This read-only command covers projects, folders, notes, and local files. Leave query empty to browse. Pass parentId to list only its direct children or omit it to list all entries. Returns entries and references readable with nisyro read_resource.',
   z
     .object({ query, parentId: workspaceEntryIdSchema.nullable().optional(), offset, limit })
     .strict(),

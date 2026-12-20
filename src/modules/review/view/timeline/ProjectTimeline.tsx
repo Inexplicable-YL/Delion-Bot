@@ -267,7 +267,7 @@ export function ProjectTimeline({
           <IconButton
             aria-label="刷新时间线"
             className="[&_svg]:size-3.5"
-            disabled={!window.delionBot}
+            disabled={!window.nisyro}
             onClick={() => void timeline.refetch({ cancelRefetch: false })}
             size="xs"
             title="刷新时间线"

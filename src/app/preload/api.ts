@@ -1,6 +1,6 @@
 import type { Bridge } from '../../core/protocol/contract';
 
-export interface DelionBotApi {
+export interface NisyroApi {
   readonly bridge: Bridge;
   readonly platform: string;
   pathForFile(file: File): string;

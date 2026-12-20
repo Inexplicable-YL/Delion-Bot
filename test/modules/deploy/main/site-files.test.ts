@@ -32,7 +32,7 @@ async function failure(promise: Promise<unknown>) {
 }
 
 beforeEach(async () => {
-  workspace = await realpath(await mkdtemp(join(tmpdir(), 'delion-site-')));
+  workspace = await realpath(await mkdtemp(join(tmpdir(), 'nisyro-site-')));
 });
 
 describe('collectSite', () => {
@@ -78,7 +78,7 @@ describe('collectSite', () => {
     await put('page.html');
     await put('site/index.html');
     await symlink(join(workspace, 'site'), join(workspace, 'alias'), directoryLinkType);
-    const elsewhere = await realpath(await mkdtemp(join(tmpdir(), 'delion-other-')));
+    const elsewhere = await realpath(await mkdtemp(join(tmpdir(), 'nisyro-other-')));
     await writeFile(join(elsewhere, 'index.html'), 'x');
 
     expect((await failure(collectSite('page.html', [workspace]))).message).toContain('.html');

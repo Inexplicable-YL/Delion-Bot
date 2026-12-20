@@ -29,7 +29,7 @@ export const useLibraryPreferences = create<LibraryPreferences>()(
         })),
     }),
     {
-      name: 'delion.library.preferences',
+      name: 'nisyro.library.preferences',
       version: 1,
       partialize: ({ layout, sort, favorites, sidebarCollapsed, sidebarWidth }) => ({
         layout,

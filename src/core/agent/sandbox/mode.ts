@@ -92,8 +92,8 @@ export function scopedDirectories(meta: SessionRow): ScopedDirectory[] {
     paths.userData(),
     join(storage, 'chat-sessions'),
     join(storage, 'chat-share'),
-    join(paths.home(), '.delion-bot'),
-    join(paths.temp(), 'delion-document-reading'),
+    join(paths.home(), '.nisyro'),
+    join(paths.temp(), 'nisyro-document-reading'),
     ...(process.platform === 'linux' ? ['/dev', '/proc', '/sys', '/run'] : []),
     ...(process.platform === 'darwin' ? ['/dev', '/System'] : []),
   ].map(resolvedPath);

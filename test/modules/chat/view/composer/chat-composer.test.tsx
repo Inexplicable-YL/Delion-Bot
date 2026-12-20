@@ -16,12 +16,12 @@ const bridge = vi.hoisted(() => {
   const bridge = {
     invoke: (_channel: string, _input: unknown): Promise<unknown> => Promise.resolve(undefined),
   };
-  window.delionBot = {
+  window.nisyro = {
     bridge: {
       invoke: (channel: string, input: unknown) => bridge.invoke(channel, input),
       subscribe: () => () => {},
     },
-  } as unknown as NonNullable<typeof window.delionBot>;
+  } as unknown as NonNullable<typeof window.nisyro>;
   return bridge;
 });
 import {
@@ -442,7 +442,7 @@ afterEach(async () => {
   host.remove();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  delete window.delionBot;
+  delete window.nisyro;
 });
 
 it('命中率文本只在拿到两个累计字段且分母大于 0 时才算数，其余留空', () => {
@@ -533,7 +533,7 @@ it('附件添加完成前显示加载卡片并拦截发送，相同内容不会�
           resolve({ id: crypto.randomUUID(), name, size: 5, kind: 'attachment', previewUrl: null });
       }),
   );
-  window.delionBot = {} as NonNullable<typeof window.delionBot>;
+  window.nisyro = {} as NonNullable<typeof window.nisyro>;
   vi.spyOn(bridge, 'invoke').mockImplementation((channel, input) =>
     channel === 'agent:stage-media'
       ? stageMedia(input as { name: string })

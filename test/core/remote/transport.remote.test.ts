@@ -12,8 +12,8 @@ import {
 } from '../../../src/core/remote/transport';
 
 const target: RemoteTarget = {
-  host: process.env.DELION_REMOTE_HOST!,
-  keyPath: process.env.DELION_REMOTE_KEY ?? null,
+  host: process.env.NISYRO_REMOTE_HOST!,
+  keyPath: process.env.NISYRO_REMOTE_KEY ?? null,
 };
 
 describe('transport（真机）', () => {

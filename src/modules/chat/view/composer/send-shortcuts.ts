@@ -19,7 +19,7 @@ export function otherSendKey(key: SendShortcut): SendShortcut {
 
 export const useSendShortcuts = create<z.infer<typeof shortcuts>>()(
   persist(() => defaultSendShortcuts, {
-    name: 'delion.chat.send-shortcuts',
+    name: 'nisyro.chat.send-shortcuts',
     merge: (stored, current) => shortcuts.safeParse(stored).data ?? current,
   }),
 );

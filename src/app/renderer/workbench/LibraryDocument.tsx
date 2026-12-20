@@ -65,7 +65,7 @@ export function LibraryDocument({ path, sessionId, onOpen, onClose, title }: Lib
     if (event.nativeEvent.isComposing) return;
     const target = event.target instanceof HTMLElement ? event.target : null;
     if (target?.closest('[role="dialog"]')) return;
-    const mac = window.delionBot?.platform === 'darwin';
+    const mac = window.nisyro?.platform === 'darwin';
     const action = matchShortcut(bindings, event.nativeEvent, 'workbench', mac ? 'mac' : 'other');
     if (action === 'find') {
       event.preventDefault();

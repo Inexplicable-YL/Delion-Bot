@@ -1,13 +1,13 @@
 <p align="center">
-  <img src="../assets/wordmark.svg" alt="Delion Bot" width="760">
+  <img src="../assets/wordmark.svg" alt="Nisyro" width="760">
 </p>
 
-<h1 align="center">Delion Bot</h1>
+<h1 align="center">Nisyro</h1>
 <p align="center">
   本地优先的桌面 Agent 工作台，在一个窗口里对话、编辑文件、审查代码和安排定时任务。
 </p>
 <p align="center">
-  <a href="https://github.com/Inexplicable-YL/delion-bot/releases"><img src="../assets/download.svg" alt="下载 Delion Bot：Windows / macOS"></a>
+  <a href="https://github.com/Inexplicable-YL/nisyro/releases"><img src="../assets/download.svg" alt="下载 Nisyro：Windows / macOS"></a>
   <a href="https://github.com/earendil-works/pi"><img src="../assets/pi.svg" alt="基于 Pi 构建"></a>
   <a href="../../LICENSE"><img src="../assets/license.svg" alt="GPL-3.0-or-later"></a>
 </p>
@@ -28,7 +28,7 @@ _示例：新同事照着 README 启动项目，第一条命令就报错。把�
 
 ## 快速开始
 
-从 [GitHub Releases](https://github.com/Inexplicable-YL/delion-bot/releases) 下载对应的安装包。如果还没有安装包，可以[从源码运行](#从源码运行)。安装前请阅读[使用条款](../terms.md)和[隐私条款](../privacy.md)。
+从 [GitHub Releases](https://github.com/Inexplicable-YL/nisyro/releases) 下载对应的安装包。如果还没有安装包，可以[从源码运行](#从源码运行)。安装前请阅读[使用条款](../terms.md)和[隐私条款](../privacy.md)。
 
 | 桌面平台          | 安装包                     |
 | ----------------- | -------------------------- |
@@ -39,7 +39,7 @@ _示例：新同事照着 README 启动项目，第一条命令就报错。把�
 
 ### 连接模型
 
-与 Agent 对话需要先配置模型服务，无需注册 Delion Bot 账号。如果在首次引导中跳过了这一步，之后可以打开「设置 → 模型服务」补充。
+与 Agent 对话需要先配置模型服务，无需注册 Nisyro 账号。如果在首次引导中跳过了这一步，之后可以打开「设置 → 模型服务」补充。
 
 - **内置服务商**：选择服务商，填入 API Key，选好模型后点击「保存并完成」。
 - **自定义服务**：选择「自定义」，填写名称、API 协议、API 地址和密钥。点击「检测连接」，再点「导入模型」，选好模型后保存。
@@ -155,7 +155,7 @@ Agent 修改文件后，点击本轮改动里的文件查看差异。在 Git 项
 桌面应用运行在 Windows 或 Mac 上，项目可以放在 Linux x64 或 arm64 主机上。
 
 1. 先用本机 SSH 确认能登录。在「新建远程项目」里选择 `~/.ssh/config` 中的主机，或在「设置 → 远程连接」填写 SSH 目的地、端口和私钥路径。
-2. 连接并选择远端项目目录。Delion Bot 会在主机上安装辅助程序。SSH 负责读取凭据，文件操作和命令在远端执行，对话记录保存在本机。
+2. 连接并选择远端项目目录。Nisyro 会在主机上安装辅助程序。SSH 负责读取凭据，文件操作和命令在远端执行，对话记录保存在本机。
 3. 如果在远端启动了开发服务器，在监听端口列表点击「打开」。应用会建立 SSH 隧道并用本机浏览器访问该服务。用完后停止转发即可关闭隧道。
 
 ### 技能、联网与连接器
@@ -183,7 +183,7 @@ Agent 修改文件后，点击本轮改动里的文件查看差异。在 Git 项
 
 ## 数据与权限
 
-对话、资料和设置保存在本机，Delion Bot 不提供云同步。**本地保存不等于离线推理。** 模型服务会收到对话上下文，包括用到的文件内容和工具结果。联网搜索会发送查询词，连接器会把调用参数交给对应服务。**使用 MinerU 解析时，PDF 或 Office 原文件会上传到 MinerU。** 在应用里预览文档和请求外部解析是两个独立操作。
+对话、资料和设置保存在本机，Nisyro 不提供云同步。**本地保存不等于离线推理。** 模型服务会收到对话上下文，包括用到的文件内容和工具结果。联网搜索会发送查询词，连接器会把调用参数交给对应服务。**使用 MinerU 解析时，PDF 或 Office 原文件会上传到 MinerU。** 在应用里预览文档和请求外部解析是两个独立操作。
 
 | 会话模式 | 何时需要你确认                                                                             |
 | -------- | ------------------------------------------------------------------------------------------ |
@@ -199,8 +199,8 @@ Agent 修改文件后，点击本轮改动里的文件查看差异。在 Git 项
 准备 [Node.js 24.22.1](../../.node-version)、[pnpm 12.3.4](../../package.json) 和 Go 1.25.2 或更高版本。在 Windows 上开发时，Agent 执行 Bash 命令需要 Git for Windows。
 
 ```sh
-git clone https://github.com/Inexplicable-YL/delion-bot.git
-cd delion-bot
+git clone https://github.com/Inexplicable-YL/nisyro.git
+cd nisyro
 pnpm install --frozen-lockfile
 pnpm dev
 ```
@@ -209,13 +209,13 @@ pnpm dev
 
 ## 项目文档
 
-[问题反馈](https://github.com/Inexplicable-YL/delion-bot/issues) · [社区讨论](https://github.com/Inexplicable-YL/delion-bot/discussions) · [第三方声明](../../THIRD_PARTY_NOTICES.md)
+[问题反馈](https://github.com/Inexplicable-YL/nisyro/issues) · [社区讨论](https://github.com/Inexplicable-YL/nisyro/discussions) · [第三方声明](../../THIRD_PARTY_NOTICES.md)
 
 - [贡献指南](../../CONTRIBUTING.md) · [开发指南](../DEVELOPMENT.md) · [架构决策](../adr/README.md)
 - [功能边界](../what-we-not-do.md) · [更新记录](../../CHANGELOG.md) · [发布指南](../RELEASE.md)
 
 ## 许可与致谢
 
-Delion Bot 基于 [Dela](https://github.com/Chang-Yo/Dela) 的源码修改，于 2026 年 11 月 20 日成为独立项目。项目代码以 [GPL-3.0-or-later](../../LICENSE) 发布，第三方代码和素材保留原有权利与许可。
+Nisyro 基于 [Dela](https://github.com/Chang-Yo/Dela) 的源码修改，于 2026 年 11 月 20 日成为独立项目。项目代码以 [GPL-3.0-or-later](../../LICENSE) 发布，第三方代码和素材保留原有权利与许可。
 
-感谢 Dela 的作者和贡献者、Delion Bot 的贡献者，以及曾为上游项目提供软件包分发服务的 [FRAMENEO](https://www.frameneo.com/)。
+感谢 Dela 的作者和贡献者、Nisyro 的贡献者，以及曾为上游项目提供软件包分发服务的 [FRAMENEO](https://www.frameneo.com/)。

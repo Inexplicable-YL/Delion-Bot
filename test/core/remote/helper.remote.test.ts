@@ -17,14 +17,14 @@ import {
 } from '../../../src/core/remote/helper';
 
 const target: RemoteTarget = {
-  host: process.env.DELION_REMOTE_HOST!,
-  keyPath: process.env.DELION_REMOTE_KEY ?? null,
+  host: process.env.NISYRO_REMOTE_HOST!,
+  keyPath: process.env.NISYRO_REMOTE_KEY ?? null,
 };
 
 const digest = createHash('sha256')
   .update(readFileSync(helperArtifact('amd64')!))
   .digest('hex');
-const remoteDir = `$HOME/.delion-bot/helper/${HELPER_VERSION}-${digest.slice(0, 8)}`;
+const remoteDir = `$HOME/.nisyro/helper/${HELPER_VERSION}-${digest.slice(0, 8)}`;
 const runtimeDir = `"${remoteDir}/runtime/$(hostname)"`;
 
 async function helperPid(): Promise<string> {
@@ -47,7 +47,7 @@ async function killLocalTunnels(): Promise<void> {
 describe('helper 通道（真机）', () => {
   it('上传、启动、隧道、握手一次走通，远端产物与本地一致', async () => {
     await readyHelper(target);
-    const check = await exec(target, `sha256sum ${remoteDir}/delion-helper | cut -d' ' -f1`);
+    const check = await exec(target, `sha256sum ${remoteDir}/nisyro-helper | cut -d' ' -f1`);
     expect(check.stdout.toString().trim()).toBe(digest);
   }, 180_000);
 
@@ -57,7 +57,7 @@ describe('helper 通道（真机）', () => {
     expect(pid).toMatch(/^\d+$/);
     const check = await exec(
       target,
-      `set -e; runtime=${runtimeDir}; test -s "$runtime/token"; test -f "$runtime/lock"; test -f "$runtime/helper.log"; test "$(readlink /proc/${pid}/exe)" = "${remoteDir}/delion-helper"`,
+      `set -e; runtime=${runtimeDir}; test -s "$runtime/token"; test -f "$runtime/lock"; test -f "$runtime/helper.log"; test "$(readlink /proc/${pid}/exe)" = "${remoteDir}/nisyro-helper"`,
     );
     expect(check.code).toBe(0);
   }, 60_000);
@@ -65,11 +65,11 @@ describe('helper 通道（真机）', () => {
   it('二进制读写往返一致，写入时自动建父目录', async () => {
     const session = helperSession(target);
     const body = Buffer.from(Array.from({ length: 4096 }, (_, index) => index % 251));
-    await session.writeFile('/tmp/delion-helper-test/deep/roundtrip.bin', body);
+    await session.writeFile('/tmp/nisyro-helper-test/deep/roundtrip.bin', body);
     expect(
-      (await session.readFile('/tmp/delion-helper-test/deep/roundtrip.bin')).equals(body),
+      (await session.readFile('/tmp/nisyro-helper-test/deep/roundtrip.bin')).equals(body),
     ).toBe(true);
-    await exec(target, 'rm -rf /tmp/delion-helper-test');
+    await exec(target, 'rm -rf /tmp/nisyro-helper-test');
   }, 60_000);
 
   it('执行命令拿到退出码、工作目录与注入的环境变量', async () => {
@@ -123,7 +123,7 @@ describe('helper 通道（真机）', () => {
     expect(await helperPid()).toBe(pidBefore);
   }, 120_000);
 
-  it('Delion Bot 关掉通道再连回来：复用同一个远端实例', async () => {
+  it('Nisyro 关掉通道再连回来：复用同一个远端实例', async () => {
     await readyHelper(target);
     const pidBefore = await helperPid();
     closeHelper();
@@ -143,7 +143,7 @@ describe('helper 通道（真机）', () => {
 
   it('glob 与 search 在远端仓库上给出结构化结果', async () => {
     const session = helperSession(target);
-    const dir = '/tmp/delion-search-test';
+    const dir = '/tmp/nisyro-search-test';
     await session.writeFile(`${dir}/src/a.ts`, 'const alpha = 1;\nconst beta = 2;\n');
     await session.writeFile(`${dir}/name:colon.txt`, 'alpha\n');
     expect((await session.glob(dir, '*.ts', 100)).files).toEqual(['src/a.ts']);
@@ -162,7 +162,7 @@ describe('helper 通道（真机）', () => {
 
   it('随包上传的 rg 生效：远端没装 rg 也按 .gitignore 跳过文件', async () => {
     const session = helperSession(target);
-    const dir = '/tmp/delion-rg-test';
+    const dir = '/tmp/nisyro-rg-test';
     await exec(target, `rm -rf ${dir} && mkdir -p ${dir}/.git`);
     await session.writeFile(`${dir}/.gitignore`, 'dist/\n');
     await session.writeFile(`${dir}/src/kept.ts`, 'const alpha = 1;\n');
@@ -175,7 +175,7 @@ describe('helper 通道（真机）', () => {
 
   it('watch：远端自己改的目录会推事件，撤销后不再推', async () => {
     const session = helperSession(target);
-    const dir = '/tmp/delion-watch-test';
+    const dir = '/tmp/nisyro-watch-test';
     await exec(target, `rm -rf ${dir} && mkdir -p ${dir}`);
     const events: WatchEvent[] = [];
     const controller = new AbortController();

@@ -51,7 +51,7 @@ async function renderCharts(tree: Root): Promise<Map<Code, string>> {
   const config = { ...mermaidConfig(), theme: 'default' as const };
   const rendered = await Promise.all(
     charts.map((node) =>
-      renderMermaid(`delion-export-mermaid-${crypto.randomUUID()}`, node.value, config).then(
+      renderMermaid(`nisyro-export-mermaid-${crypto.randomUUID()}`, node.value, config).then(
         ({ svg }) => svg,
         () => null,
       ),

@@ -11,7 +11,7 @@ const state = vi.hoisted(() => ({
   disabled: new Set<string>(),
 }));
 
-vi.mock('electron', () => ({ app: { getPath: () => '/tmp/delion-skill-tool' } }));
+vi.mock('electron', () => ({ app: { getPath: () => '/tmp/nisyro-skill-tool' } }));
 vi.mock('../../../../src/core/capabilities/skills', () => ({
   listGlobalSkills: () => [],
   readDisabledSkillPaths: () => state.disabled,
@@ -26,7 +26,7 @@ import {
   scopedSkillTool,
 } from '../../../../src/core/agent/sandbox/skill-tool';
 
-const root = realpathSync(mkdtempSync(join(tmpdir(), 'delion-skill-tool-')));
+const root = realpathSync(mkdtempSync(join(tmpdir(), 'nisyro-skill-tool-')));
 provideTestHostPorts({
   paths: { userData: () => join(root, 'user'), home: () => join(root, 'home') },
 });

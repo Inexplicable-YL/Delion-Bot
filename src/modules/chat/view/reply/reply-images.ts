@@ -35,11 +35,11 @@ export function galleryLayout(
 }
 
 export function replyImageUrl(sessionId: string, path: string): string {
-  return `delion-resource://reply-image/${encodeURIComponent(sessionId)}?path=${encodeURIComponent(path)}`;
+  return `nisyro-resource://reply-image/${encodeURIComponent(sessionId)}?path=${encodeURIComponent(path)}`;
 }
 
 export function chatMediaUrl(id: string): string {
-  return `delion-resource://chat-media/${encodeURIComponent(id)}`;
+  return `nisyro-resource://chat-media/${encodeURIComponent(id)}`;
 }
 
 export function replyImageSrc(sessionId: string, image: ReplyImageItem): string {

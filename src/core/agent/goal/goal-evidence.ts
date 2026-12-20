@@ -17,7 +17,7 @@ import { hasResultHistory, resultRef } from '../context/result-history';
 import { isMissingToolResult } from '../session/repair';
 import { excerpt } from '../context/checkpoint';
 
-export const GOAL = 'delion-goal';
+export const GOAL = 'nisyro-goal';
 
 const fileTools = new Set(['edit', 'write', 'read', 'delete', 'mkdir']);
 const controls = new Set(['get_goal', 'update_goal']);

@@ -13,7 +13,7 @@ chat 同时装着会话界面、轮次文件版本与撤销、项目改动审阅
 - `chat`：会话界面、轮次编排、输入框与权限提示；拥有聊天标签与会话列表。不拥有审阅。
 - `document`：文档的展示、编辑、查找与导出。一个文件只有一个 `document:` 标签；GUI 预览与 Agent 文档读取是两条不相交的路径；编辑器与查看器是两个表面，共用工具栏、路径与视图状态。条目的身份、路径与底层文件读写归 workspace。
 - `review`：改动审阅（未提交的 Git 改动与本地文件历史）。经宿主接缝打开，不依赖 chat；chat 依赖 review 的改动卡片与标签构造，方向不反转。review 渲染文档差异时复用 document 的渲染。
-- `workspace`：条目身份与路径、本地树、项目转换、布局持久化与 `delion-resource://` 预览协议。不拥有文档的展示、编辑与导出，也不拥有远端执行。
+- `workspace`：条目身份与路径、本地树、项目转换、布局持久化与 `nisyro-resource://` 预览协议。不拥有文档的展示、编辑与导出，也不拥有远端执行。
 - `remotes`：远端项目的登记、浏览与执行；对 Agent 只暴露 `RemoteBackend`，核心负责 Pi 工具适配；remotes 不依赖 workspace。
 - `library`：随聊文件的资料页，按会话归属组织。
 - 标签 kind 与模块一一对应（`chat:`、`document:`、`review:`、`terminal:`），标签 id 格式稳定。

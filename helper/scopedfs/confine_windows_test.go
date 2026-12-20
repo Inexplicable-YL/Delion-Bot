@@ -12,8 +12,8 @@ import (
 )
 
 func TestConfineNativeRuntimes(t *testing.T) {
-	if os.Getenv("DELION_SANDBOX_E2E") != "1" {
-		t.Skip("set DELION_SANDBOX_E2E=1 to run the privileged Windows sandbox integration test")
+	if os.Getenv("NISYRO_SANDBOX_E2E") != "1" {
+		t.Skip("set NISYRO_SANDBOX_E2E=1 to run the privileged Windows sandbox integration test")
 	}
 	node, err := exec.LookPath("node.exe")
 	if err != nil {
@@ -82,8 +82,8 @@ func runForTest(t *testing.T, token syscall.Token, workspace, temp, command stri
 }
 
 func TestConfineIntegration(t *testing.T) {
-	if os.Getenv("DELION_SANDBOX_E2E") != "1" {
-		t.Skip("set DELION_SANDBOX_E2E=1 to run the privileged Windows sandbox integration test")
+	if os.Getenv("NISYRO_SANDBOX_E2E") != "1" {
+		t.Skip("set NISYRO_SANDBOX_E2E=1 to run the privileged Windows sandbox integration test")
 	}
 	workspace := t.TempDir()
 	outside := t.TempDir()
@@ -131,8 +131,8 @@ func TestConfineIntegration(t *testing.T) {
 }
 
 func TestConfineAllowsExistingEveryoneWriteAccess(t *testing.T) {
-	if os.Getenv("DELION_SANDBOX_E2E") != "1" {
-		t.Skip("set DELION_SANDBOX_E2E=1 to run the privileged Windows sandbox integration test")
+	if os.Getenv("NISYRO_SANDBOX_E2E") != "1" {
+		t.Skip("set NISYRO_SANDBOX_E2E=1 to run the privileged Windows sandbox integration test")
 	}
 	workspace := t.TempDir()
 	shared := t.TempDir()
@@ -160,8 +160,8 @@ func TestConfineAllowsExistingEveryoneWriteAccess(t *testing.T) {
 }
 
 func TestConfineReadOnlyDeniesWrites(t *testing.T) {
-	if os.Getenv("DELION_SANDBOX_E2E") != "1" {
-		t.Skip("set DELION_SANDBOX_E2E=1 to run the privileged Windows sandbox integration test")
+	if os.Getenv("NISYRO_SANDBOX_E2E") != "1" {
+		t.Skip("set NISYRO_SANDBOX_E2E=1 to run the privileged Windows sandbox integration test")
 	}
 	workspace := t.TempDir()
 	capability := sandboxSID(workspace, "read-only")
@@ -186,8 +186,8 @@ func TestConfineReadOnlyDeniesWrites(t *testing.T) {
 }
 
 func TestGrantSurvivesRecreatedDirectory(t *testing.T) {
-	if os.Getenv("DELION_SANDBOX_E2E") != "1" {
-		t.Skip("set DELION_SANDBOX_E2E=1 to run the privileged Windows sandbox integration test")
+	if os.Getenv("NISYRO_SANDBOX_E2E") != "1" {
+		t.Skip("set NISYRO_SANDBOX_E2E=1 to run the privileged Windows sandbox integration test")
 	}
 	parent := t.TempDir()
 	workspace := filepath.Join(parent, "project")

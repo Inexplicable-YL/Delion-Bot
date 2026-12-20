@@ -41,7 +41,7 @@ export function SitesPage({
     onError: (error) =>
       showToast({ variant: 'error', title: '无法打开对话', description: errorMessage(error) }),
   });
-  const busy = !window.delionBot || startChat.isPending;
+  const busy = !window.nisyro || startChat.isPending;
   const create = (
     <Button disabled={busy} onClick={() => startChat.mutate(newSitePrompt)} variant="accent">
       <PlusIcon />

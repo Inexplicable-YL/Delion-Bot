@@ -150,8 +150,8 @@ export function linkProjectFolder(path: unknown): WorkspaceEntry {
     throw new LocalizedError('Choose a folder.', '请选择一个文件夹');
   if (resolved === resolve(containerPath(null)))
     throw new LocalizedError(
-      'This is the Delion Bot workspace directory itself. Create projects inside it.',
-      '这是 Delion Bot 的工作区目录本身，请在其中新建项目',
+      'This is the Nisyro workspace directory itself. Create projects inside it.',
+      '这是 Nisyro 的工作区目录本身，请在其中新建项目',
     );
   const db = hostPorts().database();
   const existing = db

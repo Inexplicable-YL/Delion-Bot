@@ -1,13 +1,13 @@
 <p align="center">
-  <img src="docs/assets/wordmark.svg" alt="Delion Bot" width="760">
+  <img src="docs/assets/wordmark.svg" alt="Nisyro" width="760">
 </p>
 
-<h1 align="center">Delion Bot</h1>
+<h1 align="center">Nisyro</h1>
 <p align="center">
   A local-first desktop agent for editing files, reviewing code, and scheduling tasks alongside your chats.
 </p>
 <p align="center">
-  <a href="https://github.com/Inexplicable-YL/delion-bot/releases"><img src="docs/assets/download.svg" alt="Download Delion Bot for Windows or macOS"></a>
+  <a href="https://github.com/Inexplicable-YL/nisyro/releases"><img src="docs/assets/download.svg" alt="Download Nisyro for Windows or macOS"></a>
   <a href="https://github.com/earendil-works/pi"><img src="docs/assets/pi.svg" alt="Powered by Pi"></a>
   <a href="LICENSE"><img src="docs/assets/license.svg" alt="GPL-3.0-or-later"></a>
 </p>
@@ -28,7 +28,7 @@ _Example: a teammate follows the README and the first command fails. Compare the
 
 ## Get started
 
-Choose a package from [GitHub Releases](https://github.com/Inexplicable-YL/delion-bot/releases). If no package is available, [run from source](#build-from-source). Read the [terms of use](docs/terms.md) and [privacy terms](docs/privacy.md) before installation. Both are in Chinese.
+Choose a package from [GitHub Releases](https://github.com/Inexplicable-YL/nisyro/releases). If no package is available, [run from source](#build-from-source). Read the [terms of use](docs/terms.md) and [privacy terms](docs/privacy.md) before installation. Both are in Chinese.
 
 | Desktop                | Package                     |
 | ---------------------- | --------------------------- |
@@ -39,7 +39,7 @@ The first release uses its own data and workspace directories. It does not impor
 
 ### Connect a model
 
-You need a model provider to chat with the agent. You do not need a Delion Bot account. If you skip this step during setup, open Settings → Model services (设置 → 模型服务) later.
+You need a model provider to chat with the agent. You do not need a Nisyro account. If you skip this step during setup, open Settings → Model services (设置 → 模型服务) later.
 
 - **Listed provider:** Enter your API key, choose a model, and select Save and finish (保存并完成).
 - **Custom endpoint:** Select 自定义, then enter a name, protocol, API URL, and key. Test the connection (检测连接), import models (导入模型), and choose one to save.
@@ -155,7 +155,7 @@ The scheduler runs locally. **Keep the app running and the computer awake at the
 Run the desktop app on Windows or macOS and work on a Linux x64 or arm64 host.
 
 1. Confirm that you can log in with SSH. Pick a host from `~/.ssh/config` in New remote project (新建远程项目), or enter the destination, port, and key path under Settings → Remote connections (远程连接).
-2. Connect and select the remote project directory. Delion Bot installs a helper on the host. SSH reads your credentials. File operations and commands run on the host, while chat history stays on your desktop.
+2. Connect and select the remote project directory. Nisyro installs a helper on the host. SSH reads your credentials. File operations and commands run on the host, while chat history stays on your desktop.
 3. Start a development server on the host. Choose Open (打开) beside a listening port to create an SSH tunnel and visit the service in your local browser. Stop forwarding to close the tunnel.
 
 ### Skills, web access, and connectors
@@ -183,7 +183,7 @@ Start from a personal homepage, event invitation, or product page in Sites (网�
 
 ## Data and permissions
 
-Delion Bot stores chats, library items, and settings on your device without cloud sync. **Local storage does not mean offline inference.** Your model provider receives conversation context, including file contents and tool results the agent uses. Search services receive queries, and connectors send tool arguments to their services. **MinerU receives the original PDF or Office file when you request parsing.** Previewing a document in the app is a separate action.
+Nisyro stores chats, library items, and settings on your device without cloud sync. **Local storage does not mean offline inference.** Your model provider receives conversation context, including file contents and tool results the agent uses. Search services receive queries, and connectors send tool arguments to their services. **MinerU receives the original PDF or Office file when you request parsing.** Previewing a document in the app is a separate action.
 
 | Session mode                | What to expect                                                                                                                                                                        |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -199,8 +199,8 @@ Restricted modes limit writes but do not isolate all reads or network access. Pr
 Use Node.js [24.22.1](.node-version), [pnpm 12.3.4](package.json), and Go 1.25.2 or later. On Windows, install Git for Windows for the agent’s Bash commands.
 
 ```sh
-git clone https://github.com/Inexplicable-YL/delion-bot.git
-cd delion-bot
+git clone https://github.com/Inexplicable-YL/nisyro.git
+cd nisyro
 pnpm install --frozen-lockfile
 pnpm dev
 ```
@@ -209,7 +209,7 @@ Run `pnpm check` for the project checks, then `pnpm smoke` to test the built des
 
 ## Project links
 
-[Report a bug](https://github.com/Inexplicable-YL/delion-bot/issues) · [Discussions](https://github.com/Inexplicable-YL/delion-bot/discussions) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Report a bug](https://github.com/Inexplicable-YL/nisyro/issues) · [Discussions](https://github.com/Inexplicable-YL/nisyro/discussions) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 The following guides are in Chinese:
 
@@ -218,6 +218,6 @@ The following guides are in Chinese:
 
 ## License and credits
 
-Delion Bot is based on [Dela](https://github.com/Chang-Yo/Dela) and started as a separate project on November 20, 2026. The project code is under [GPL-3.0-or-later](LICENSE). Third-party code and assets retain their original rights and licenses.
+Nisyro is based on [Dela](https://github.com/Chang-Yo/Dela) and started as a separate project on November 20, 2026. The project code is under [GPL-3.0-or-later](LICENSE). Third-party code and assets retain their original rights and licenses.
 
-Thanks to the authors and contributors of Dela and Delion Bot. [FRAMENEO](https://www.frameneo.com/) provided package distribution for the upstream project.
+Thanks to the authors and contributors of Dela and Nisyro. [FRAMENEO](https://www.frameneo.com/) provided package distribution for the upstream project.

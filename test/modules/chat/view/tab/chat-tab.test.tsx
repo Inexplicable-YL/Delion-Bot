@@ -7,9 +7,9 @@ import type { WorkspaceChat } from '../../../../../src/core/protocol/agent';
 
 const bridge = vi.hoisted(() => {
   const invoke = vi.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue([]);
-  window.delionBot = {
+  window.nisyro = {
     bridge: { invoke, subscribe: () => () => {} },
-  } as unknown as NonNullable<typeof window.delionBot>;
+  } as unknown as NonNullable<typeof window.nisyro>;
   return { invoke };
 });
 

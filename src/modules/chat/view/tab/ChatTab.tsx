@@ -154,7 +154,7 @@ function ChatComposerArea({
   const { data: initialRequests } = useQuery({
     queryKey: ['chat', 'permission-requests', sessionId],
     queryFn: () => chatClient.permissionRequests(sessionId),
-    enabled: Boolean(chat) && pushed === undefined && Boolean(window.delionBot),
+    enabled: Boolean(chat) && pushed === undefined && Boolean(window.nisyro),
   });
   const request = (pushed ?? initialRequests)?.[0];
   const referenceOptions = useReferenceOptions(files, chat, referenceFolders);
@@ -359,7 +359,7 @@ function ChatSessionView({
     queryKey: ['chat', 'task-history', active, chat?.revision],
     queryFn: () => chatClient.taskHistory(active),
     gcTime: 0,
-    enabled: !floating && chat !== null && Boolean(window.delionBot),
+    enabled: !floating && chat !== null && Boolean(window.nisyro),
     placeholderData: (previous) => previous,
   });
   const clearedBefore = useTaskHistory((state) => state.clearedBefore[active]);
@@ -596,11 +596,7 @@ function ChatSessionView({
             history={history}
             messages={(compacted ? messagesAfterCompaction : chat?.messages) ?? []}
             canDownload={Boolean(
-              window.delionBot &&
-              chat?.messages.length &&
-              !busy &&
-              !chat.running &&
-              !chat.compacting,
+              window.nisyro && chat?.messages.length && !busy && !chat.running && !chat.compacting,
             )}
             project={project}
           />

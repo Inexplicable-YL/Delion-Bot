@@ -40,11 +40,11 @@ type ChatMessage = WorkspaceChat['messages'][number];
 
 export { TASK_NOTICE } from '../tools/execution-facts';
 
-export const THINKING_TIME = 'delion-thinking-time';
+export const THINKING_TIME = 'nisyro-thinking-time';
 
-export const COMPACTION_DETAILS = 'delion-compaction-details';
+export const COMPACTION_DETAILS = 'nisyro-compaction-details';
 
-export const TURN_FAILURE = 'delion-turn-failure';
+export const TURN_FAILURE = 'nisyro-turn-failure';
 
 const storedCompaction = z.object({
   id: z.string(),

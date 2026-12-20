@@ -12,7 +12,7 @@ import { provideTestHostPorts } from '../host-mock';
 import { documentReader, registerDocumentReader } from '../../../src/core/capabilities/documents';
 
 const profile = vi.hoisted(() => ({ root: '' }));
-profile.root = mkdtempSync(join(tmpdir(), 'delion-web-document-'));
+profile.root = mkdtempSync(join(tmpdir(), 'nisyro-web-document-'));
 vi.mock('../../../src/modules/document/main/mineru', async () => {
   const { copyFile, mkdir } = await import('node:fs/promises');
   return {
@@ -293,7 +293,7 @@ describe('web_fetch', () => {
       ),
     );
     await expect(fetchWebPage('https://example.com/file')).rejects.toThrow('download interrupted');
-    expect(await readdir(join(profile.root, 'delion-document-reading'))).toEqual([]);
+    expect(await readdir(join(profile.root, 'nisyro-document-reading'))).toEqual([]);
   });
 
   it('PDF 超过下载上限时明确失败，不留下截断文件', async () => {
@@ -309,7 +309,7 @@ describe('web_fetch', () => {
       ),
     );
     await expect(fetchWebPage('https://example.com/large')).rejects.toThrow('128 MiB');
-    expect(await readdir(join(profile.root, 'delion-document-reading'))).toEqual([]);
+    expect(await readdir(join(profile.root, 'nisyro-document-reading'))).toEqual([]);
   });
 
   it('普通网页仍按 2 MiB 截断并说明内容不完整', async () => {

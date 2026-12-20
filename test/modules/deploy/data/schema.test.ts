@@ -17,7 +17,7 @@ const columns =
   'id, provider, name, project_ref, url, custom_domain, workspace_dir, last_state, created_at, updated_at';
 
 function oldDatabase(table: string, migrations: string[], insert: string) {
-  root = mkdtempSync(join(tmpdir(), 'delion-deploy-db-'));
+  root = mkdtempSync(join(tmpdir(), 'nisyro-deploy-db-'));
   provideTestHostPorts({ paths: { userData: () => root } });
   const old = openDatabase([
     {

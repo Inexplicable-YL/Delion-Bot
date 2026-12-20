@@ -38,7 +38,7 @@ beforeEach(async () => {
   hostPorts().secrets.remove(CREDENTIALS_NAMESPACE);
   hostPorts().secrets.remove(DEFAULT_NAMESPACE);
   await saveCredential({ provider: 'vercel', token: 'fake-vercel-token' }, async () => {});
-  workspace = await realpath(await mkdtemp(join(tmpdir(), 'delion-deploy-')));
+  workspace = await realpath(await mkdtemp(join(tmpdir(), 'nisyro-deploy-')));
   await mkdir(join(workspace, 'dist'));
   await writeFile(join(workspace, 'dist/index.html'), '<h1>hi</h1>');
   await writeFile(join(workspace, 'dist/app.js'), `const key = "${fakeToken}";`);

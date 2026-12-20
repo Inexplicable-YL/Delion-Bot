@@ -3,7 +3,7 @@ import { act, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { DelionBotApi } from '../../../../src/app/preload/api';
+import type { NisyroApi } from '../../../../src/app/preload/api';
 import type { WorkspaceEntry, WorkspaceState } from '../../../../src/modules/workspace/contract';
 import type {
   RemoteBrowseResult,
@@ -26,9 +26,9 @@ const { workspaceApi, remotesApi, listeners, bridge } = vi.hoisted(() => {
     },
     subscribe,
   };
-  window.delionBot = {
+  window.nisyro = {
     bridge,
-  } as unknown as DelionBotApi;
+  } as unknown as NisyroApi;
   return { workspaceApi: handlers, remotesApi: remotes, listeners, bridge };
 });
 import { NewRemoteProjectDialog } from '../../../../src/app/renderer/workspace/remote/NewRemoteProjectDialog';
@@ -40,7 +40,7 @@ let container: HTMLDivElement;
 let root: Root;
 let queryClient: QueryClient;
 
-const emptyState: WorkspaceState = { entries: [], directory: '/tmp/delion' };
+const emptyState: WorkspaceState = { entries: [], directory: '/tmp/nisyro' };
 
 const saved: RemoteConnection = {
   id: 'r-1',
@@ -94,7 +94,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
-  delete window.delionBot;
+  delete window.nisyro;
   vi.unstubAllGlobals();
 });
 
@@ -136,7 +136,7 @@ function api(overrides: Record<string, unknown> = {}, workspace = {}) {
   };
   Object.assign(remotesApi, remotes);
   Object.assign(workspaceApi, { state: async () => emptyState, ...workspace });
-  window.delionBot = { bridge } as unknown as DelionBotApi;
+  window.nisyro = { bridge } as unknown as NisyroApi;
   return {
     remotes,
     emit: (progress: RemoteSetupProgress) => listeners.get('remotes:setupProgress')!(progress),

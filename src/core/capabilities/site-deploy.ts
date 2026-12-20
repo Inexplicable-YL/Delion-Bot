@@ -54,7 +54,7 @@ export function siteDeployer(): SiteDeployer | null {
 export const SITE_DEPLOY_TOOL = 'site_deploy';
 
 export const SITE_DEPLOY_DESCRIPTION = `Publish a static website directory to the user's own Cloudflare, Netlify, Vercel or EdgeOne account, where it is meant to be public on the internet.
-Before calling: tell the user the site is meant to be public, run the delion command site_list, and ask the user to choose between creating a new site and updating an existing one. Never choose for them. Pass siteId only when the user chose to update that registered site; omit it to create a new site.
+Before calling: tell the user the site is meant to be public, run the nisyro command site_list, and ask the user to choose between creating a new site and updating an existing one. Never choose for them. Pass siteId only when the user chose to update that registered site; omit it to create a new site.
 path must be a directory inside the workspace whose root contains a regular index.html. Never pass an .html file; stage a single page into its own directory first (see the deploy-site skill). Symlinks are skipped; .git, node_modules, .DS_Store and .env* are ignored. User files are never modified.
 provider defaults to the platform the user set as default in Settings. Credentials are configured only by the user in Settings; never ask the user for a token.
 Show only one visitor address per site, including the card. Use customDomain (the newest working custom domain), otherwise previewUrl for preview access, otherwise url. For a preview link, mention previewExpiresAt. Never show deploymentUrl. Explain access.note and never call the site public unless access.kind is public.
