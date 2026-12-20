@@ -12,6 +12,7 @@ export type ModelIdentity = {
   provider: string;
   api?: string;
   input?: readonly string[];
+  thinkingPrefixBinding?: boolean;
 };
 
 export function sameModel(message: Assistant, model: ModelIdentity) {
@@ -20,6 +21,33 @@ export function sameModel(message: Assistant, model: ModelIdentity) {
     message.provider === model.provider &&
     (!model.api || message.api === model.api)
   );
+}
+
+export function prefixBound(model: ModelIdentity) {
+  return (
+    model.thinkingPrefixBinding ?? (model.api === 'anthropic-messages' || /claude/i.test(model.id))
+  );
+}
+
+export function signed(message: Assistant) {
+  return message.content.some((block) =>
+    block.type === 'thinking'
+      ? Boolean(block.thinkingSignature)
+      : block.type === 'toolCall' && Boolean(block.thoughtSignature),
+  );
+}
+
+export function unsigned(message: Assistant) {
+  const content: Assistant['content'] = [];
+  for (const block of message.content) {
+    if (block.type === 'thinking') continue;
+    if (block.type === 'toolCall' && block.thoughtSignature) {
+      const call = { ...block };
+      delete call.thoughtSignature;
+      content.push(call);
+    } else content.push(block);
+  }
+  return { ...message, content };
 }
 
 export function replayForModel(messages: AgentMessage[], model: ModelIdentity) {
@@ -33,17 +61,8 @@ export function replayForModel(messages: AgentMessage[], model: ModelIdentity) {
       )
     )
       continue;
-    const content: Assistant['content'] = [];
-    for (const block of message.content) {
-      if (block.type === 'thinking') continue;
-      if (block.type === 'toolCall' && block.thoughtSignature) {
-        const call = { ...block };
-        delete call.thoughtSignature;
-        content.push(call);
-      } else content.push(block);
-    }
     projected ??= messages.slice();
-    projected[index] = { ...message, content };
+    projected[index] = unsigned(message);
   }
   return projected ?? messages;
 }

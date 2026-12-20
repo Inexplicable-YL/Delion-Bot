@@ -1,3 +1,4 @@
+import { SignedHistory } from '../../../../src/core/agent/stream/signed-history';
 import { getCurrentSystemMessage } from '@earendil-works/pi-ai';
 import { fitHistoryWindow } from '../../../../src/core/agent/context/history-window';
 import { budgetResults, shortenedResult } from '../../../../src/core/agent/context/result-budget';
@@ -5,7 +6,10 @@ import { resultRef } from '../../../../src/core/agent/context/result-history';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { expect, it } from 'vitest';
 import { prepareRequestHistory } from '../../../../src/core/agent/context/request-history';
-import { estimateRequestUsage } from '../../../../src/core/agent/context/context-usage';
+import {
+  requestProjection,
+  estimateRequestUsage,
+} from '../../../../src/core/agent/context/context-usage';
 
 function batch(id: string, size: number, failed = false): AgentMessage[] {
   return [
@@ -222,4 +226,32 @@ it('budgets only replayable reasoning and arguments when moving a signed call to
   expect(switched[1]).toEqual(history[1]);
   expect(prepare('test')).toEqual(saved);
   expect(history).toEqual(saved);
+});
+
+it('keeps prefix-bound history stable under pressure and removes displaced signatures on the wire', () => {
+  const model = {
+    id: 'test',
+    provider: 'local',
+    api: 'anthropic-messages',
+    contextWindow: 4096,
+    maxTokens: 1024,
+    baseUrl: 'https://example.com',
+  };
+  const initial = batch('initial', 20000);
+  const reply = batch('signed', 2)[0]!;
+  if (reply.role !== 'assistant') throw new Error();
+  reply.api = 'anthropic-messages';
+  reply.content.unshift({ type: 'thinking', thinking: 'private', thinkingSignature: 'signature' });
+  const history = [...initial, reply, ...batch('signed', 2).slice(1)];
+  const projection = requestProjection(history, model, () => 3000, getCurrentSystemMessage);
+  expect(projection.fit(projection.prepared).messages).toEqual(history);
+  const binding = new SignedHistory();
+  const first = { role: 'user' as const, content: 'first', timestamp: 1 };
+  binding.prepare(model, [first], [first]).remember?.(reply);
+  expect(binding.prepare(model, [first, reply], [first, reply]).messages[1]).toEqual(reply);
+  const changed = [{ ...first, content: 'edited' }, reply];
+  expect(binding.prepare(model, changed, changed).messages[1]?.content).toEqual(
+    reply.content.slice(1),
+  );
+  expect(reply.content).toHaveLength(2);
 });

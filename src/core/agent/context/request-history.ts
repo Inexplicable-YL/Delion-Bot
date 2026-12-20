@@ -1,7 +1,13 @@
 import { projectionCost } from './text-cost';
 import { reduceRepeatedOutput } from './repeated-output';
 import { fitSchemaWindow } from './schema-window';
-import { projectPreviousModel, replayForModel, type ModelIdentity } from './model-switch';
+import {
+  prefixBound,
+  signed,
+  projectPreviousModel,
+  replayForModel,
+  type ModelIdentity,
+} from './model-switch';
 import { resultIssues } from './result-issues';
 import { hasInputHistory } from './recorded-inputs';
 import { resultRef } from './result-ref';
@@ -109,7 +115,12 @@ export function prepareRequestHistory(
   const original = target ? replayForModel(replay, target.model) : replay;
   const trace = target?.trace;
   trace?.('model input', original);
-  const checkpoints = projectCheckpoints(original, target?.inputLimit ?? window, target?.model.id);
+  if (target && prefixBound(target.model)) return { messages: original, rewrittenAt: undefined };
+  const boundary =
+    original.findLastIndex((message) => message.role === 'assistant' && signed(message)) + 1;
+  const prefix = original.slice(0, boundary);
+  const suffix = boundary ? original.slice(boundary) : original;
+  const checkpoints = projectCheckpoints(suffix, target?.inputLimit ?? window, target?.model.id);
   trace?.('checkpoints', checkpoints);
   const calls = shortenCompletedCalls(checkpoints, window, target?.model.id);
   trace?.('completed arguments', calls.messages);
@@ -124,10 +135,11 @@ export function prepareRequestHistory(
   const outputs = budgetResults(switched, window, target?.model.id);
   trace?.('output budgets', outputs.messages);
   const rewrite = Math.max(calls.rewrite, schemas.rewrite);
-  if (rewrite < 0) return outputs;
+  const messages = boundary ? [...prefix, ...outputs.messages] : outputs.messages;
+  if (rewrite < 0) return { ...outputs, messages };
   const rewrittenAt =
     outputs.rewrittenAt && outputs.messages.lastIndexOf(outputs.rewrittenAt) > rewrite
       ? outputs.rewrittenAt
       : outputs.messages[rewrite];
-  return { messages: outputs.messages, rewrittenAt };
+  return { messages, rewrittenAt };
 }
