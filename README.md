@@ -22,9 +22,9 @@
   <a href="#build-from-source">Build from source</a>
 </p>
 
-![Atlas Docs file tree, a conversation identifying a missing install step, and the original README side by side](docs/screenshots/workspace.png)
+![Atlas Docs workspace showing Shanghai walking routes, a chat about missing dependencies, and the original README side by side](docs/screenshots/en-US/workspace.png)
 
-_Example: a teammate follows the README and the first command fails. Compare the agent’s diagnosis with the original instructions. The screenshots use sample data and show the Chinese interface._
+_Example: a teammate follows the README and the first command fails. Compare the agent’s diagnosis with the original instructions. All screenshots use sample data._
 
 ## Get started
 
@@ -81,7 +81,7 @@ Open code, Markdown, or images from Files (文件). Split the view to compare tw
 
 Click a file in the agent’s change summary to see what changed during that turn. In a Git project, Changes (改动) shows the working tree, including uncommitted edits you or another tool made outside the chat.
 
-![README diff in the Git working tree. The added line on the right runs pnpm install --frozen-lockfile before pnpm dev](docs/screenshots/review.png)
+![README diff in the Git working tree. The added line on the right runs pnpm install --frozen-lockfile before pnpm dev](docs/screenshots/en-US/review.png)
 
 In this example, only the local development section changed. For a second opinion, ask for a **read-only review**:
 
@@ -141,14 +141,14 @@ Switching chats leaves running tasks in progress. Return to the original chat fo
 
 ### Automation
 
-Open Automation → New task (自动化任务 → 新建任务). Here’s how to set up a weekday documentation check:
+Open Automated tasks → New task (自动化任务 → 新建任务). Here’s how to set up a weekday documentation check:
 
 1. Enter a prompt: “Check Markdown files changed in the past day. List broken relative links with file names and line numbers. Report only.”
 2. Choose a project and destination. Start a new chat for each run to keep reports separate, reuse a thread to compare reports over time, or select an existing conversation.
 3. Set the time zone, start time, and recurrence. Run once, every few minutes or hours, daily, on weekdays, weekly, monthly, or on a custom schedule.
 4. Check the permissions and run it manually once. Review delivery history, pause or edit tasks in the list, and look for overlapping runs on the calendar.
 
-![Automation calendar with weekday link checks, daily route checks, and weekly and monthly tasks](docs/screenshots/calendar.png)
+![Automation calendar with weekday link checks, daily route checks, and weekly and monthly tasks](docs/screenshots/en-US/calendar.png)
 
 The scheduler runs locally. **Keep the app running and the computer awake at the scheduled time.** When plugged in, you can enable Keep awake (保持唤醒) under General. Successful delivery means the request reached the chat. A tool that needs approval will still wait for you.
 
@@ -173,15 +173,15 @@ Run the desktop app on Windows or macOS and work on a Linux x64 or arm64 host.
 
 ### Publish a static site
 
-Start from a personal homepage, event invitation, or product page in Sites (网站). Selecting an example opens a draft request for you to edit and send. If you already have a frontend build, specify the output directory:
+Start from a personal homepage, event invitation, or product page under Website (网站). Selecting an example opens a draft request for you to edit and send. If you already have a frontend build, specify the output directory:
 
 > Check the static pages and asset references in dist. Publish only that directory. First show me the file count, size, target platform, and whether this would replace an existing site.
 
-![Five published example sites with thumbnails, URLs, hosting providers, deployment times, and Share and Manage buttons](docs/screenshots/sites.png)
+![Five published example sites with thumbnails, URLs, hosting providers, deployment times, and Share and Manage buttons](docs/screenshots/en-US/sites.png)
 
 1. Add your Cloudflare, Netlify, Vercel, or EdgeOne credentials under Settings → Site publishing (网站发布). EdgeOne China and international accounts use separate tokens.
 2. Choose a static directory with an `index.html` at its root. Review the platform, file count, size, potential secrets, and any replacement before confirming. **Your hosting provider serves the uploaded files publicly.** Server-side rendering and serverless functions are unsupported.
-3. Copy the link from the site card in chat. From Sites, update the files, bind a custom domain, or check its status. Cloudflare, Netlify, and Vercel let you unpublish and restore a site. EdgeOne only offers deletion. See the [platform guide](docs/deploy.md) for setup and limits.
+3. Copy the link from the site card in chat. Under Website, update the files, bind a custom domain, or check its status. Cloudflare, Netlify, and Vercel let you unpublish and restore a site. EdgeOne only offers deletion. See the [platform guide](docs/deploy.md) for setup and limits.
 
 ## Data and permissions
 
