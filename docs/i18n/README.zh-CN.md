@@ -2,7 +2,7 @@
   <img src="../assets/wordmark.png" alt="Nisyro" width="560">
 </p>
 
-<h1 align="center">Nisyro</h1>
+<h1 align="center">Nisyro Harness</h1>
 <p align="center">
   本地优先的桌面 Agent 工作台，在一个窗口里对话、编辑文件、审查代码和安排定时任务。
 </p>

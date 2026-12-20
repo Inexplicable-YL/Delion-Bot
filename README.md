@@ -2,7 +2,7 @@
   <img src="docs/assets/wordmark.png" alt="Nisyro" width="560">
 </p>
 
-<h1 align="center">Nisyro</h1>
+<h1 align="center">Nisyro Harness</h1>
 <p align="center">
   A local-first desktop agent for editing files, reviewing code, and scheduling tasks alongside your chats.
 </p>
