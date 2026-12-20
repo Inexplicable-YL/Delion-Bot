@@ -800,7 +800,7 @@ async function compactAboveSessionThreshold(entry: Live, threshold: number) {
   if (usage?.tokens == null || usage.tokens < Math.min(threshold, usage.contextWindow)) return;
   if (
     !hasCompactionProgress(session.sessionManager.getBranch(), threshold, (message) =>
-      messageTokens(message, requirePiSync().estimateTokens),
+      messageTokens(message, requirePiSync().estimateTokens, session.model?.id),
     )
   )
     return;
@@ -895,8 +895,7 @@ async function runTurn(
           captureError = error instanceof Error ? error.message : String(error);
         },
       );
-    if (autoCompaction !== undefined && !run.cancelled)
-      await compactAboveSessionThreshold(entry, window);
+    if (autoCompact && model && !run.cancelled) await compactAboveSessionThreshold(entry, window);
     if (run.cancelled) status = 'stopped';
     else await start();
     const latest = () => run.lastAssistant;

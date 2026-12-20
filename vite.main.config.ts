@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
@@ -25,6 +25,16 @@ function prepareMacosIcons(outputDirectory: string) {
 export default defineConfig({
   envDir: false,
   plugins: [
+    {
+      name: 'tokenizer-license',
+      generateBundle() {
+        this.emitFile({
+          type: 'asset',
+          fileName: 'gpt-tokenizer.LICENSE',
+          source: readFileSync(resolve('node_modules/gpt-tokenizer/LICENSE')),
+        });
+      },
+    },
     {
       name: 'macos-icons',
       buildStart() {

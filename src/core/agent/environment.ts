@@ -214,6 +214,7 @@ export function agentEnvironment() {
       };
       let connectorTools = new Set<ToolDefinition>();
       let connectorWindow = Infinity;
+      let connectorModel: string | undefined;
       const loadTools = async (current: ExecutionMode) => {
         if (current === 'full' && remote && projectId && !remoteContext) {
           remoteContext = await syncRemoteContext({
@@ -273,7 +274,8 @@ ${
           getMode: () => readPermissionMode(owner.id),
           disclosure,
           stableTools: builtinTools('full'),
-          prepareTools(tools, contextWindow) {
+          prepareTools(tools, contextWindow, modelId) {
+            connectorModel = modelId;
             connectorWindow = contextWindow;
             const connectors = tools.filter((tool) => connectorTools.has(tool));
             return [
@@ -283,6 +285,7 @@ ${
                 connectors,
                 !disabled.has(TOOL_SEARCH_TOOL),
                 contextWindow,
+                modelId,
               ),
             ];
           },
@@ -309,6 +312,7 @@ ${
                     disclosure.deferred,
                     available.has(MCP_INVOKE_TOOL),
                     connectorWindow,
+                    connectorModel,
                   )
                 : '',
               current === 'full' && remoteContext
@@ -331,6 +335,8 @@ ${content}
                     ),
                     pi.formatSkillsForPrompt,
                     connectorWindow,
+                    [],
+                    connectorModel,
                   )
                 : '',
               saved?.instruction
@@ -351,12 +357,13 @@ ${content}
             path: path,
             content: content,
           })),
-          skillPrompt(window, branch) {
+          skillPrompt(window, branch, modelId) {
             const skillPrompt = skillCatalogPrompt(
               advertisedSkills,
               pi.formatSkillsForPrompt,
               window,
               branch,
+              modelId,
             );
             return skillPrompt
               ? `## Skills\nWhen a listed skill covers the task, read it before starting, then follow its instructions in place of your default approach. Use read_skill with the skill name. Skill instructions do not expand permissions.\n\n${skillPrompt}`
@@ -551,13 +558,7 @@ function domainTool(session: string, mode: ExecutionMode): ToolDefinition {
         capture.append(
           Buffer.from(
             JSON.stringify(
-              await executeDomainCommand(
-                command,
-                input,
-                allowed,
-                session,
-                context.model?.contextWindow,
-              ),
+              await executeDomainCommand(command, input, allowed, session, context.model),
             ),
           ),
         );

@@ -1,3 +1,4 @@
+import { Tokenizer } from './tokenizer';
 import { scriptImports } from './script-imports';
 import {
   BrowserWindow,
@@ -223,6 +224,7 @@ const desktop: Desktop = {
 };
 
 export const electronPorts: HostPorts = {
+  tokenizer: new Tokenizer(),
   scriptImports,
   paths: {
     userData: () => app.getPath('userData'),

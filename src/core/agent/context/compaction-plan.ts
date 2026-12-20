@@ -7,26 +7,44 @@ import type { SessionBeforeCompactEvent } from '@earendil-works/pi-coding-agent'
 import { resolveModel, type SessionModel } from '../model/model-runtime';
 import { activityCheckpoint, includeCheckpointFiles } from './checkpoint';
 import { hasCompactionProgress, compactionWindow } from './compaction';
-import { messageTokens } from './context-usage';
+import { messageTokens, requestProjection } from './context-usage';
+import type { RequestView } from './request-prefix';
 import { summaryRequests } from './summary-request';
 import { trimSummary } from './trim-summary';
 
 export async function planCompaction(
   { customInstructions, preparation, reason, signal, branchEntries }: SessionBeforeCompactEvent,
-  model: Parameters<typeof compactionWindow>[0],
+  model: Parameters<typeof requestProjection>[1],
   estimate: Parameters<typeof messageTokens>[1],
   selection?: () => SessionModel | undefined,
+  view?: RequestView,
 ) {
   signal.throwIfAborted();
   const window = model.contextWindow - preparation.settings.reserveTokens;
   if (
     reason === 'threshold' &&
-    !hasCompactionProgress(branchEntries, window, (message) => messageTokens(message, estimate))
+    !hasCompactionProgress(branchEntries, window, (message) =>
+      messageTokens(message, estimate, model.id),
+    )
   )
     return { kind: 'cancel' as const };
   if (piLoaded()) {
     const projection = requirePiSync().buildSessionProjection(branchEntries);
-    fitRetainedTurns(preparation, projection, (message) => messageTokens(message, estimate));
+    if (reason === 'threshold') {
+      const request = requestProjection(
+        projection.messages,
+        model,
+        estimate,
+        requirePiSync().getCurrentSystemMessage,
+        view,
+      );
+      const fitted = request.fit(request.context(request.prepared));
+      if (request.measure(fitted, branchEntries).tokens < window)
+        return { kind: 'cancel' as const };
+    }
+    fitRetainedTurns(preparation, projection, (message) =>
+      messageTokens(message, estimate, model.id),
+    );
   }
   const { fileOps, tokensBefore, firstKeptEntryId, previousSummary } = preparation;
   const messages = [...preparation.messagesToSummarize, ...preparation.turnPrefixMessages];
@@ -48,7 +66,7 @@ export async function planCompaction(
   const summaryWindow = compactionWindow(target?.model ?? model);
   const requests = local
     ? undefined
-    : summaryRequests(preparation, summaryWindow, customInstructions);
+    : summaryRequests(preparation, summaryWindow, customInstructions, target?.model.id ?? model.id);
   const notes = handoffNotes([...earlier, ...messages], Math.min(2048, Math.floor(window / 16)));
   if (!requests) {
     const { summary, trim } = trimSummary({

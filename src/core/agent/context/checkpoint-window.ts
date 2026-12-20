@@ -1,3 +1,4 @@
+import { fitTokenExcerpt, projectionCost } from './text-cost';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { checkpointRecord, visibleCheckpoint } from './checkpoint-history';
 import { textExcerpt } from './result-budget';
@@ -135,32 +136,39 @@ export function checkpointExcerpt(text: string, limit: number) {
   ].join('\n\n');
 }
 
-export function projectCheckpoints(messages: AgentMessage[], inputLimit: number) {
-  const budget = Math.max(512, Math.min(49152, Math.floor(inputLimit * 0.75)));
+export function projectCheckpoints(messages: AgentMessage[], inputLimit: number, modelId?: string) {
+  const cost = (text: string) => projectionCost(text, modelId);
+  const budget = Math.max(128, Math.min(12288, Math.floor((inputLimit * 3) / 16)));
   const checkpoints = messages.flatMap((message, index) => {
     const found = visibleCheckpoint(message);
-    return found ? [{ ...found, index, message, bytes: Buffer.byteLength(found.text) }] : [];
+    return found ? [{ ...found, index, message, tokens: cost(found.text) }] : [];
   });
-  if (checkpoints.reduce((total, item) => total + item.bytes, 0) <= budget) return messages;
+  if (checkpoints.reduce((total, item) => total + item.tokens, 0) <= budget) return messages;
   const projected = messages.slice();
-  const retained = checkpoints.slice(-Math.max(2, Math.floor(budget / 384)));
+  const retained = checkpoints.slice(-Math.max(2, Math.floor(budget / 96)));
   const omitted = checkpoints.length - retained.length;
   let available = budget;
   const gap = omitted
     ? '[' + omitted + ' older checkpoints omitted. Use recall_output with tool checkpoint.]\n'
     : '';
-  available -= Buffer.byteLength(gap);
+  available -= cost(gap);
   const first = retained[0]!;
-  for (const [rank, item] of retained.sort((a, b) => a.bytes - b.bytes).entries()) {
+  for (const [rank, item] of retained.sort((a, b) => a.tokens - b.tokens).entries()) {
     const { index, message, kind, text } = item;
     const limit = Math.floor(available / (retained.length - rank));
     let summary = text;
-    if (item.bytes > limit) {
+    if (item.tokens > limit) {
       const ref = resultRef(checkpointRecord(kind, message.timestamp, text));
       const hint = '[Read full checkpoint with recall_output ref=' + ref + ']\n';
-      summary = hint + checkpointExcerpt(text, limit - Buffer.byteLength(hint));
+      summary =
+        hint +
+        fitTokenExcerpt(
+          Math.max(0, limit - cost(hint)),
+          (bytes) => checkpointExcerpt(text, bytes),
+          cost,
+        );
     }
-    available -= Buffer.byteLength(summary);
+    available -= cost(summary);
     if (item === first) summary = gap + summary;
     if (summary === text) continue;
     if (message.role === 'custom') projected[index] = { ...message, content: summary };

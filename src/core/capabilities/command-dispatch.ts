@@ -1,3 +1,4 @@
+import { catalogBudget, type CatalogModel } from './catalog/definition';
 import { commandHelp, pagedCommandHelp } from './catalog/command-help';
 import { z } from 'zod';
 import { type Command, enabledCommandDomains } from './commands';
@@ -17,13 +18,18 @@ export async function executeDomainCommand(
   input: unknown,
   allowed?: (command: Command) => boolean,
   sessionId?: string,
-  window = Infinity,
+  model?: CatalogModel,
 ) {
   const commands = availableCommands();
   if (name === 'help') {
     if (pagedCommandHelp(input)) {
       const enabled = new Map([...commands].filter(([, command]) => !allowed || allowed(command)));
-      return commandHelp(enabledCommandDomains(effectiveDisabledSkills()), enabled, input, window);
+      return commandHelp(
+        enabledCommandDomains(effectiveDisabledSkills()),
+        enabled,
+        input,
+        catalogBudget(model),
+      );
     }
     const selected =
       typeof input === 'object' && input !== null && 'command' in input

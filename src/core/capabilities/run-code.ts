@@ -4,6 +4,7 @@ import {
   inspectProgramTools,
   type ProgramLookup,
 } from './catalog/program';
+import { catalogBudget, type CatalogModel } from './catalog/definition';
 import { inspectStoredValues, type SavedValues } from './catalog/stored';
 import { ProgramTaskReads } from '../agent/tasks/program-reads';
 import { toolFacts, type ExecutionFacts } from '../agent/tools/execution-facts';
@@ -140,7 +141,7 @@ function argumentType(schema: unknown, depth = 0): string {
   return notes.length ? `${signature} [${notes.join(' ')}]` : signature;
 }
 
-export function runCodeCatalog(tools: ToolDefinition[], window = Infinity) {
+export function runCodeCatalog(tools: ToolDefinition[], model?: CatalogModel) {
   const children = tools.filter(
     ({ name, exposure }) =>
       !directOnly.has(name) && exposure !== 'deferred' && exposure !== 'model-only',
@@ -165,7 +166,7 @@ export function runCodeCatalog(tools: ToolDefinition[], window = Infinity) {
   return boundedProgramCatalog(
     children.map(({ name }, index) => ({ name, signature: lines[index + 1]! })),
     lines.join('\n'),
-    window,
+    model,
   );
 }
 
@@ -258,15 +259,10 @@ export function createRunCodeTool(
         const names = new Set(bindings(context.tools));
         for (const tool of disclosure.deferred)
           if (!disclosure.loaded.has(tool.name)) names.delete(tool.name);
+        const budget = catalogBudget(context.model);
         const page = inspect.stored
-          ? inspectStoredValues(saved, inspect, context.model?.contextWindow ?? 65536)
-          : inspectProgramTools(
-              context.tools,
-              names,
-              signatures,
-              inspect,
-              context.model?.contextWindow ?? 65536,
-            );
+          ? inspectStoredValues(saved, inspect, budget)
+          : inspectProgramTools(context.tools, names, signatures, inspect, budget);
         return {
           content: [{ type: 'text', text: JSON.stringify(page) }],
           details: { inspection: true, truncated: 'nextOffset' in page },

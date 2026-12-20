@@ -1,3 +1,4 @@
+import { projectionCost } from './text-cost';
 import { reduceRepeatedOutput } from './repeated-output';
 import { fitSchemaWindow } from './schema-window';
 import { projectPreviousModel, replayForModel, type ModelIdentity } from './model-switch';
@@ -17,7 +18,7 @@ type RecordedCall = {
   assistant: number;
   block: number;
   call: Call;
-  bytes: number;
+  tokens: number;
 };
 
 function projectedArguments(call: Call, ref: string) {
@@ -38,14 +39,14 @@ function projectedArguments(call: Call, ref: string) {
     return { ...args, oldText: shortened, newText: shortened };
 }
 
-function shortenCompletedCalls(messages: AgentMessage[], window: number) {
-  const budget = Math.max(4096, Math.floor(window));
+function shortenCompletedCalls(messages: AgentMessage[], window: number, modelId?: string) {
+  const budget = Math.max(1024, Math.floor(window / 4));
   const target = Math.floor(budget * 0.75);
   const completed: (RecordedCall & { result: Extract<AgentMessage, { role: 'toolResult' }> })[] =
     [];
   const pending = new Map<string, RecordedCall>();
   let cursor = 0;
-  let bytes = 0;
+  let tokens = 0;
   let rewrite = -1;
   let projected: AgentMessage[] | undefined;
   for (const [index, message] of messages.entries()) {
@@ -57,9 +58,9 @@ function shortenCompletedCalls(messages: AgentMessage[], window: number) {
       for (const [block, call] of message.content.entries()) {
         if (call.type !== 'toolCall' || call.thoughtSignature) continue;
         if (!hasInputHistory(call.name)) continue;
-        const size = Buffer.byteLength(JSON.stringify(call.arguments));
-        if (size < 1024) continue;
-        pending.set(call.id, { assistant: index, block, call, bytes: size });
+        const size = projectionCost(JSON.stringify(call.arguments), modelId);
+        if (size < 256) continue;
+        pending.set(call.id, { assistant: index, block, call, tokens: size });
       }
       continue;
     }
@@ -69,13 +70,13 @@ function shortenCompletedCalls(messages: AgentMessage[], window: number) {
     pending.delete(message.toolCallId);
     if (recorded.call.name !== message.toolName || resultIssues(message)) continue;
     completed.push({ ...recorded, result: message });
-    bytes += recorded.bytes;
-    if (bytes <= budget) continue;
-    while (bytes > target && cursor < completed.length) {
+    tokens += recorded.tokens;
+    if (tokens <= budget) continue;
+    while (tokens > target && cursor < completed.length) {
       const item = completed[cursor++]!;
       const args = projectedArguments(item.call, resultRef(item.result));
       if (!args) continue;
-      const saved = item.bytes - Buffer.byteLength(JSON.stringify(args));
+      const saved = item.tokens - projectionCost(JSON.stringify(args), modelId);
       if (saved <= 0) continue;
       projected ??= messages.slice();
       const previous = projected[item.assistant] as Assistant;
@@ -85,7 +86,7 @@ function shortenCompletedCalls(messages: AgentMessage[], window: number) {
           : previous;
       copy.content[item.block] = { ...item.call, arguments: args };
       projected[item.assistant] = copy;
-      bytes -= saved;
+      tokens -= saved;
       rewrite = index;
     }
   }
@@ -108,19 +109,19 @@ export function prepareRequestHistory(
   const original = target ? replayForModel(replay, target.model) : replay;
   const trace = target?.trace;
   trace?.('model input', original);
-  const checkpoints = projectCheckpoints(original, target?.inputLimit ?? window);
+  const checkpoints = projectCheckpoints(original, target?.inputLimit ?? window, target?.model.id);
   trace?.('checkpoints', checkpoints);
-  const calls = shortenCompletedCalls(checkpoints, window);
+  const calls = shortenCompletedCalls(checkpoints, window, target?.model.id);
   trace?.('completed arguments', calls.messages);
   const repeated = reduceRepeatedOutput(calls.messages);
   trace?.('repeated outputs', repeated);
-  const schemas = fitSchemaWindow(repeated, target?.inputLimit ?? window);
+  const schemas = fitSchemaWindow(repeated, target?.inputLimit ?? window, target?.model.id);
   trace?.('tool schemas', schemas.messages);
   const switched = target
     ? projectPreviousModel(schemas.messages, target.model, target.inputLimit, target.estimate)
     : schemas.messages;
   trace?.('model switch', switched);
-  const outputs = budgetResults(switched, window);
+  const outputs = budgetResults(switched, window, target?.model.id);
   trace?.('output budgets', outputs.messages);
   const rewrite = Math.max(calls.rewrite, schemas.rewrite);
   if (rewrite < 0) return outputs;

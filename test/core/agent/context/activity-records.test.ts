@@ -83,7 +83,11 @@ it('keeps a recoverable nonzero exit across a second tool-only compaction under 
       fileOps: { read: new Set(), edited: new Set(), written: new Set() },
     },
   };
-  const result = await planCompaction(event, { contextWindow: 2048, maxTokens: 1024 }, () => 1);
+  const result = await planCompaction(
+    event,
+    { id: 'test', provider: 'local', contextWindow: 2048, maxTokens: 1024 },
+    () => 1,
+  );
   if (result.kind !== 'trim') throw Error('missing local recovery');
   const { trim } = result.compaction.details;
   expect(Buffer.byteLength(trim.activity)).toBeLessThanOrEqual(128);
@@ -255,7 +259,11 @@ it('reconstructs a terminal notice across an overflow cut without reviving the p
       fileOps: { read: new Set(), edited: new Set(), written: new Set() },
     },
   };
-  const result = await planCompaction(event, { contextWindow: 8192, maxTokens: 2048 }, () => 1);
+  const result = await planCompaction(
+    event,
+    { id: 'test', provider: 'local', contextWindow: 8192, maxTokens: 2048 },
+    () => 1,
+  );
   if (result.kind !== 'trim') throw Error('missing local recovery');
   expect(result.compaction.summary).toContain('exit=17');
   expect(result.compaction.summary).not.toMatch(/private|running/);

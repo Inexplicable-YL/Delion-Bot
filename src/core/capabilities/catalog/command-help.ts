@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Command, CommandDomain } from '../commands';
 import { catalogSearch } from './search';
-import { catalogBudget, catalogDescription, catalogPage, definitionPage } from './definition';
+import { type CatalogBudget, catalogDescription, catalogPage, definitionPage } from './definition';
 
 const requestSchema = z.object({
   view: z.enum(['domains', 'summary', 'schema']).default('summary'),
@@ -30,7 +30,11 @@ interface CommandEntry {
   required: string[];
 }
 
-function domainOverview(domains: readonly CommandDomain[], candidates: readonly CommandEntry[]) {
+function domainOverview(
+  domains: readonly CommandDomain[],
+  candidates: readonly CommandEntry[],
+  budget: CatalogBudget,
+) {
   const grouped = new Map<string, CommandEntry[]>();
   for (const candidate of candidates) {
     const same = grouped.get(candidate.group) ?? [];
@@ -46,7 +50,7 @@ function domainOverview(domains: readonly CommandDomain[], candidates: readonly 
     return [
       {
         domain: domain.name,
-        ...catalogDescription(domain.description),
+        ...catalogDescription(domain.description, budget),
         commands: entries.length,
         effects: Object.fromEntries(counts),
         ...(domain.skill && { skill: domain.skill.name }),
@@ -59,10 +63,9 @@ export function commandHelp(
   domains: readonly CommandDomain[],
   commands: ReadonlyMap<string, Command>,
   input: unknown,
-  window: number,
+  budget: CatalogBudget,
 ) {
   const request = requestSchema.parse(input);
-  const budget = catalogBudget(window);
   const { domain, view, query, effect, command: exact } = request;
   if (view === 'schema' && !exact) throw new Error('Use input.command to select one command.');
   if (view !== 'schema' && (request.pointer !== undefined || request.revision))
@@ -99,7 +102,7 @@ export function commandHelp(
   if (view === 'schema') throw new Error('No enabled command with this name and filters.');
   const matches = catalogSearch(candidates, query);
   if (view === 'domains') {
-    const rows = domainOverview(domains, matches);
+    const rows = domainOverview(domains, matches, budget);
     return { view, ...catalogPage(rows, request, budget, (row) => row) };
   }
   return {
@@ -108,7 +111,7 @@ export function commandHelp(
       name: row.name,
       domain: row.group,
       effect: row.command.effect,
-      ...catalogDescription(row.description),
+      ...catalogDescription(row.description, budget),
       required: row.required,
       parameterCount: row.parameters.length,
     })),

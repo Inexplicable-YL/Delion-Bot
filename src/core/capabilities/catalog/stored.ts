@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { jsonAt, pointerPart } from '../json-pointer';
-import { estimateTokens } from '../connector-tokens';
-import { catalogBudget, catalogDescription, catalogPage } from './definition';
+import { type CatalogBudget, catalogDescription, catalogPage } from './definition';
 import type { ProgramLookup } from './program';
 
 type SavedValue = { json: string; description: string };
@@ -26,7 +25,7 @@ function matches(query: string | undefined, ...values: string[]) {
   return values.some((value) => value.normalize('NFKC').toLowerCase().includes(term));
 }
 
-function storedCatalog(saved: SavedValues, request: ProgramLookup, budget: number) {
+function storedCatalog(saved: SavedValues, request: ProgramLookup, budget: CatalogBudget) {
   if (request.pointer !== undefined) throw new Error('Select a stored name before using pointer.');
   let bytes = 0;
   const hash = createHash('sha256');
@@ -43,11 +42,11 @@ function storedCatalog(saved: SavedValues, request: ProgramLookup, budget: numbe
   const page = catalogPage(
     candidates,
     request,
-    budget - 64,
+    { ...budget, tokens: budget.tokens - 64 },
     ({ key, description, json, size }) => ({
       name: key,
       jsonBytes: size,
-      ...(description && catalogDescription(description)),
+      ...(description && catalogDescription(description, budget)),
       ...shape(JSON.parse(json)),
     }),
   );
@@ -87,22 +86,32 @@ function fieldSummary(rows: unknown[], query?: string) {
   return { fields, observed, types: Object.fromEntries(types) };
 }
 
-function fieldName(key: string) {
-  if (estimateTokens(JSON.stringify(key)) < 96) return { field: key };
-  const { description } = catalogDescription(key);
+function fieldName(key: string, budget: CatalogBudget) {
+  if (budget.count(JSON.stringify(key)) < 96) return { field: key };
+  const { description } = catalogDescription(key, budget);
   return { field: description, shortened: true };
 }
 
-function storedShape(value: unknown, pointer: string, request: ProgramLookup, budget: number) {
+function storedShape(
+  value: unknown,
+  pointer: string,
+  request: ProgramLookup,
+  budget: CatalogBudget,
+) {
   if (Array.isArray(value)) {
     const { observed, types, fields } = fieldSummary(value, request.query);
-    const page = catalogPage([...fields], request, budget - 64, ([key, field]) => ({
-      ...fieldName(key),
-      occurrences: field.occurrences,
-      types: Object.fromEntries(field.types),
-      minLength: field.minLength,
-      maxLength: field.maxLength,
-    }));
+    const page = catalogPage(
+      [...fields],
+      request,
+      { ...budget, tokens: budget.tokens - 64 },
+      ([key, field]) => ({
+        ...fieldName(key, budget),
+        occurrences: field.occurrences,
+        types: Object.fromEntries(field.types),
+        minLength: field.minLength,
+        maxLength: field.maxLength,
+      }),
+    );
     return { ...shape(value), sampled: observed, types, ...page };
   }
   if (!value || typeof value !== 'object') return shape(value);
@@ -110,16 +119,19 @@ function storedShape(value: unknown, pointer: string, request: ProgramLookup, bu
   const page = catalogPage(entries, request, budget, ([key, child]) => {
     const path = pointer + '/' + pointerPart(key);
     return {
-      ...fieldName(key),
+      ...fieldName(key, budget),
       ...shape(child),
-      ...(estimateTokens(JSON.stringify(path)) <= 96 && { pointer: path }),
+      ...(budget.count(JSON.stringify(path)) <= 96 && { pointer: path }),
     };
   });
   return { ...shape(value), ...page };
 }
 
-export function inspectStoredValues(saved: SavedValues, request: ProgramLookup, window: number) {
-  const budget = catalogBudget(window);
+export function inspectStoredValues(
+  saved: SavedValues,
+  request: ProgramLookup,
+  budget: CatalogBudget,
+) {
   const { name, pointer = '', revision } = request;
   if (!name) return storedCatalog(saved, request, budget);
   const entry = saved.get(name);
@@ -131,6 +143,6 @@ export function inspectStoredValues(saved: SavedValues, request: ProgramLookup, 
   const root: unknown = JSON.parse(entry.json);
   const value = jsonAt(root, pointer);
   const header = { name, revision: digest, jsonBytes: Buffer.byteLength(entry.json) };
-  const room = budget - estimateTokens(JSON.stringify(header)) - 32;
-  return { ...header, ...storedShape(value, pointer, request, room) };
+  const room = budget.tokens - budget.count(JSON.stringify(header)) - 32;
+  return { ...header, ...storedShape(value, pointer, request, { ...budget, tokens: room }) };
 }

@@ -121,7 +121,7 @@ function customProviderConfig(provider: StoredLlmProvider) {
 const registeredConfigs = new Map<string, string>();
 
 export async function resolveModel({ provider, model: modelId, effort }: SessionModel) {
-  const runtime = await modelRuntime();
+  const [runtime] = await Promise.all([modelRuntime(), hostPorts().tokenizer.prepare(modelId)]);
   const name = piProviderName(provider);
   const config = provider.piProvider
     ? builtinProviderConfig(runtime, provider, provider.piProvider)

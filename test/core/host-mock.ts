@@ -1,3 +1,4 @@
+import { Tokenizer } from '../../src/app/main/tokenizer';
 import { scriptImports } from '../../src/app/main/script-imports';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,6 +18,7 @@ const bundledInRepo: Record<BundledResource, string> = {
 };
 
 const testPorts: HostPorts = {
+  tokenizer: new Tokenizer(),
   scriptImports,
   paths: {
     userData: () => scratch,

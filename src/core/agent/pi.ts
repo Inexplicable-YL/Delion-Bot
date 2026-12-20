@@ -105,7 +105,11 @@ export interface OpenSessionInput {
     beforeRequest?: () => Promise<void>;
     disclosure?: ToolDisclosure;
     stableTools: ToolDefinition[];
-    prepareTools?: (tools: ToolDefinition[], contextWindow: number) => ToolDefinition[];
+    prepareTools?: (
+      tools: ToolDefinition[],
+      contextWindow: number,
+      modelId: string,
+    ) => ToolDefinition[];
     loadTools: (mode: ExecutionMode) => Promise<ToolDefinition[]>;
     prompt: (mode: ExecutionMode, available: ReadonlySet<string>) => string;
   };
@@ -115,7 +119,7 @@ export interface OpenSessionInput {
   scopedResources?: {
     selectedSkills: Map<string, SkillOrigin>;
     agentsFiles: { path: string; content: string }[];
-    skillPrompt: (window: number, branch?: readonly SessionEntry[]) => string;
+    skillPrompt: (window: number, branch?: readonly SessionEntry[], modelId?: string) => string;
   };
   agentsFilesOverride?: (base: { agentsFiles: { path: string; content: string }[] }) => {
     agentsFiles: { path: string; content: string }[];
@@ -247,17 +251,18 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       ]),
     ].filter((name) => visible(name) && registered.get(name) !== 'deferred');
   let permissionTools = input.customTools;
-  let registeredWindow = model.contextWindow;
+  let registeredModel = model;
   const registerPermissions = (
     api: ExtensionAPI,
     definitions: ToolDefinition[],
     mode: ExecutionMode,
-    contextWindow = model.contextWindow,
+    active = model,
   ) => {
     if (!permissions) return;
     permissionTools = definitions;
-    registeredWindow = contextWindow;
-    const tools = permissions.prepareTools?.(definitions, contextWindow) ?? definitions;
+    registeredModel = active;
+    const tools =
+      permissions.prepareTools?.(definitions, active.contextWindow, active.id) ?? definitions;
     executable = new Map(
       tools.map((tool) => [
         tool.name,
@@ -304,7 +309,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const scopedResources = input.scopedResources;
   const prompt = [
     ...input.appendSystemPrompt,
-    scopedResources?.skillPrompt(model.contextWindow, sessionManager.getBranch()),
+    scopedResources?.skillPrompt(model.contextWindow, sessionManager.getBranch(), model.id),
   ].filter((part): part is string => Boolean(part));
   const resourceLoader = new pi.DefaultResourceLoader({
     cwd: input.cwd,
@@ -354,6 +359,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             session.model ?? model,
             pi.estimateTokens,
             input.compactionSelection,
+            view,
           );
           if (plan.kind === 'cancel') return { cancel: true };
           if (plan.kind === 'trim') return { compaction: plan.compaction };
@@ -507,11 +513,15 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         const nextTools = await permissions.loadTools(current);
         signal?.throwIfAborted();
         if (permissions.getMode() !== current) continue;
-        registerPermissions(api, nextTools, current, request.model.contextWindow);
+        registerPermissions(api, nextTools, current, request.model);
         loadedMode = current;
       }
-      if (permissions.prepareTools && registeredWindow !== request.model.contextWindow)
-        registerPermissions(api, permissionTools, loadedMode, request.model.contextWindow);
+      if (
+        permissions.prepareTools &&
+        (registeredModel.contextWindow !== request.model.contextWindow ||
+          registeredModel.id !== request.model.id)
+      )
+        registerPermissions(api, permissionTools, loadedMode, request.model);
       const available = [...executable.keys()].filter(visible).sort();
       const declared = declaredTools();
       if (api.getActiveTools().join('\0') !== declared.join('\0')) api.setActiveTools(declared);
@@ -532,7 +542,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       const catalog = ptc
         ? runCodeCatalog(
             available.map((name) => executable.get(name)!),
-            request.model.contextWindow,
+            request.model,
           )
         : '';
       const snapshot = permissionSnapshot(
@@ -682,6 +692,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       context,
       baseSections,
       {
+        modelId: currentModel.id,
         tokens: usage.tokens,
         window: currentModel.contextWindow,
         inputLimit,

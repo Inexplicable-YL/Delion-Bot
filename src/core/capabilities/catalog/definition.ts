@@ -17,11 +17,27 @@ export interface Definition {
   effect?: string;
 }
 
-export function catalogBudget(window: number) {
-  return Math.min(4096, Math.max(512, Math.floor(window / 12)));
+export interface CatalogModel {
+  contextWindow: number;
+  id: string;
 }
 
-export function definitionPage(definition: Definition, request: DefinitionRequest, budget: number) {
+export function catalogBudget(model?: CatalogModel) {
+  const window = model?.contextWindow ?? Infinity;
+  return {
+    tokens: Math.min(4096, Math.max(512, Math.floor(window / 12))),
+    modelId: model?.id,
+    count: (value: string) => estimateTokens(value, model?.id),
+  };
+}
+
+export type CatalogBudget = ReturnType<typeof catalogBudget>;
+
+export function definitionPage(
+  definition: Definition,
+  request: DefinitionRequest,
+  budget: CatalogBudget,
+) {
   const { offset = 0, pointer, revision } = request;
   const selected = pointer === undefined ? definition : jsonAt(definition.parameters, pointer);
   const json = JSON.stringify(selected);
@@ -31,11 +47,11 @@ export function definitionPage(definition: Definition, request: DefinitionReques
   if (offset >= json.length || (offset && /[\ud800-\udbff]/.test(json[offset - 1]!)))
     throw new Error('Invalid definition offset. Use nextOffset from the previous page.');
   const header = { name: definition.name, revision: digest };
-  if (!offset && estimateTokens(json) + estimateTokens(JSON.stringify(header)) + 12 <= budget)
+  if (!offset && budget.count(json) + budget.count(JSON.stringify(header)) + 12 <= budget.tokens)
     return { ...header, definition: selected };
-  const remaining = budget - estimateTokens(JSON.stringify(header)) - 96;
+  const remaining = budget.tokens - budget.count(JSON.stringify(header)) - 96;
   if (remaining < 16) throw new Error('Insufficient space for definition metadata.');
-  const fragment = schemaFragment(json, offset, remaining);
+  const fragment = schemaFragment(json, offset, remaining, budget.modelId);
   return {
     ...header,
     offset,
@@ -51,15 +67,15 @@ export function definitionPage(definition: Definition, request: DefinitionReques
 export function catalogPage<T>(
   values: readonly T[],
   options: { limit?: number; offset?: number },
-  budget: number,
+  budget: CatalogBudget,
   render: (value: T) => object,
 ) {
   const { offset = 0, limit = 20 } = options;
   const items = [];
-  let remaining = budget - 64;
+  let remaining = budget.tokens - 64;
   for (const value of values.slice(offset, offset + limit)) {
     const row = render(value);
-    const cost = estimateTokens(JSON.stringify(row)) + 1;
+    const cost = budget.count(JSON.stringify(row)) + 1;
     if (cost > remaining) {
       if (!items.length) throw new Error('Catalog entry too large. Select an exact name.');
       break;
@@ -75,7 +91,7 @@ export function catalogPage<T>(
   };
 }
 
-export function catalogDescription(description: string) {
-  const { text, next } = schemaFragment(description, 0, 96);
+export function catalogDescription(description: string, budget: CatalogBudget) {
+  const { text, next } = schemaFragment(description, 0, 96, budget.modelId);
   return { description: text, ...(next !== undefined && { descriptionTruncated: true }) };
 }
