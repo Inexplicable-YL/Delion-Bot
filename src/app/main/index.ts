@@ -171,6 +171,7 @@ if (smokeTest) {
 const initialized = app.whenReady().then(() => {
   if (!hasSingleInstanceLock) return false;
   provideHostPorts(electronPorts);
+  openDatabase(modules);
   applyMainLocale(savedLocale());
   if (process.platform === 'win32') app.setAppUserModelId('io.nisyro.desktop');
   if (process.platform === 'darwin') {
@@ -185,7 +186,6 @@ const initialized = app.whenReady().then(() => {
       tray.setContextMenu(buildTrayContextMenu(mainWindow));
     if (trayMenu && !trayMenu.isDestroyed()) trayMenu.destroy();
   });
-  openDatabase(modules);
   recoverInterruptedTasks();
   void cleanupRecoveredRemoteTasks().catch((error: unknown) =>
     console.error(i18nT('main.failed_to_cancel_disconnected'), error),
