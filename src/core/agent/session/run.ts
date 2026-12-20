@@ -800,7 +800,7 @@ async function compactAboveSessionThreshold(entry: Live, threshold: number) {
   if (usage?.tokens == null || usage.tokens < Math.min(threshold, usage.contextWindow)) return;
   if (
     !hasCompactionProgress(session.sessionManager.getBranch(), threshold, (message) =>
-      messageTokens(message, requirePiSync().estimateTokens),
+      messageTokens(message, requirePiSync().estimateTokens, session.model?.id),
     )
   )
     return;

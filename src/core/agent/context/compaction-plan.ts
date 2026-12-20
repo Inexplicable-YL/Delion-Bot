@@ -13,7 +13,7 @@ import { trimSummary } from './trim-summary';
 
 export async function planCompaction(
   { customInstructions, preparation, reason, signal, branchEntries }: SessionBeforeCompactEvent,
-  model: Parameters<typeof compactionWindow>[0],
+  model: Parameters<typeof compactionWindow>[0] & { id?: string },
   estimate: Parameters<typeof messageTokens>[1],
   selection?: () => SessionModel | undefined,
 ) {
@@ -21,12 +21,16 @@ export async function planCompaction(
   const window = model.contextWindow - preparation.settings.reserveTokens;
   if (
     reason === 'threshold' &&
-    !hasCompactionProgress(branchEntries, window, (message) => messageTokens(message, estimate))
+    !hasCompactionProgress(branchEntries, window, (message) =>
+      messageTokens(message, estimate, model.id),
+    )
   )
     return { kind: 'cancel' as const };
   if (piLoaded()) {
     const projection = requirePiSync().buildSessionProjection(branchEntries);
-    fitRetainedTurns(preparation, projection, (message) => messageTokens(message, estimate));
+    fitRetainedTurns(preparation, projection, (message) =>
+      messageTokens(message, estimate, model.id),
+    );
   }
   const { fileOps, tokensBefore, firstKeptEntryId, previousSummary } = preparation;
   const messages = [...preparation.messagesToSummarize, ...preparation.turnPrefixMessages];

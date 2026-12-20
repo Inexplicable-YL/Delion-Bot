@@ -682,6 +682,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       context,
       baseSections,
       {
+        modelId: currentModel.id,
         tokens: usage.tokens,
         window: currentModel.contextWindow,
         inputLimit,

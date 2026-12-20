@@ -1,3 +1,12 @@
+import { hostPorts } from '../../ports';
+
+export function textTokens(text: string, modelId?: string) {
+  return (
+    hostPorts().tokenizer.counter(modelId)?.count(text) ??
+    Math.ceil((text.length + extraTokenUnits(text)) / 4)
+  );
+}
+
 type Density = {
   ascii: number;
   digits: number;

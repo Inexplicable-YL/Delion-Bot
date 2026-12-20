@@ -14,62 +14,72 @@ import { piLoaded, requirePiSync } from '../session/store';
 import type { AgentSession, SessionEntry } from '@earendil-works/pi-coding-agent';
 import { imageTokens } from './image-tokens';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import { hostPorts } from '../../ports';
+import { extraTokenUnits } from './text-cost';
 
-import { extraTokenUnits as extraBytes } from './text-cost';
-export function messageTokens(
-  message: AgentMessage,
-  estimate: (message: AgentMessage) => number,
-  base = estimate(message),
-) {
-  if (!base) return 0;
+export function messageTokens(message: AgentMessage, estimate: Estimate, modelId?: string) {
+  if (message.role === 'bashExecution' && message.excludeFromContext) return 0;
+  const counter = hostPorts().tokenizer.counter(modelId);
+  let tokens = 0;
   let extra = 0;
-  let visualAdjustment = 0;
+  const add = (text: string) => {
+    if (counter) tokens += counter.count(text);
+    else extra += extraTokenUnits(text);
+  };
   switch (message.role) {
     case 'user':
     case 'toolResult':
     case 'custom':
-      if (typeof message.content === 'string') extra = extraBytes(message.content);
+      if (message.role === 'toolResult' && counter) add(message.toolCallId);
+      if (typeof message.content === 'string') add(message.content);
       else
         for (const block of message.content) {
-          if (block.type === 'text') extra += extraBytes(block.text);
+          if (block.type === 'text') add(block.text);
           else if (block.type === 'image') {
-            const tokens = imageTokens(block);
-            if (tokens !== undefined) {
+            const size = imageTokens(block);
+            if (counter && size !== undefined) tokens += size;
+            else {
               const baseline = estimate({
                 role: 'user',
                 content: [block],
                 timestamp: message.timestamp,
               });
-              visualAdjustment += tokens - baseline;
+              if (counter) tokens += baseline;
+              else if (size !== undefined) tokens += size - baseline;
             }
           }
         }
       break;
     case 'assistant':
       for (const block of message.content) {
-        if (block.type === 'text') extra += extraBytes(block.text);
-        else if (block.type === 'thinking') extra += extraBytes(block.thinking);
-        else if (block.type === 'toolCall')
-          extra += extraBytes(block.name) + extraBytes(JSON.stringify(block.arguments));
+        if (block.type === 'text') add(block.text);
+        else if (block.type === 'thinking') add(block.thinking);
+        else if (block.type === 'toolCall') {
+          if (counter) add(block.id);
+          add(block.name);
+          add(JSON.stringify(block.arguments));
+        }
       }
       break;
     case 'system':
-      if (typeof message.content === 'string') extra = extraBytes(message.content);
-      else for (const block of message.content) extra += extraBytes(block.text);
+      if (typeof message.content === 'string') add(message.content);
+      else for (const block of message.content) add(block.text);
       if (message.sections)
-        for (const section of Object.values(message.sections))
-          if (section) extra += extraBytes(section);
-      if (message.toolsAdded) extra += extraBytes(JSON.stringify(message.toolsAdded));
+        for (const section of Object.values(message.sections)) if (section) add(section);
+      if (message.toolsAdded) add(JSON.stringify(message.toolsAdded));
       break;
     case 'compactionSummary':
     case 'branchSummary':
-      extra = extraBytes(message.summary);
+      add(message.summary);
       break;
     case 'bashExecution':
-      extra = extraBytes(message.command) + extraBytes(message.output);
+      add(message.command);
+      add(message.output);
       break;
   }
-  return Math.max(0, base + Math.ceil(extra / 4) + visualAdjustment);
+  if (counter) return tokens + 4;
+  const base = estimate(message);
+  return base ? Math.max(0, base + Math.ceil(extra / 4) + tokens) : 0;
 }
 
 type Assistant = Extract<AgentMessage, { role: 'assistant' }>;
@@ -109,7 +119,7 @@ function measureRequest(
   branch: readonly SessionEntry[],
   resolveSystem: SystemResolver,
   rewrittenAt?: AgentMessage,
-  cost: Estimate = (message) => messageTokens(message, estimate),
+  cost: Estimate = (message) => messageTokens(message, estimate, model.id),
 ) {
   let trailing = 0;
   let canUseReported = true;
@@ -177,7 +187,7 @@ export function requestProjection(
   const estimate = (message: AgentMessage) => {
     const known = costs.get(message);
     if (known !== undefined) return known;
-    const cost = messageTokens(message, base);
+    const cost = messageTokens(message, base, model.id);
     costs.set(message, cost);
     return cost;
   };
@@ -209,6 +219,7 @@ export function requestProjection(
       estimate,
     );
   return {
+    encoding: hostPorts().tokenizer.counter(model.id)?.encoding,
     prepared,
     inputLimit,
     context,

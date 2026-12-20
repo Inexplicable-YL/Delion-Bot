@@ -84,7 +84,10 @@ export function inspectProjection(
   const { messages } = fitted;
   const window = model.contextWindow;
   const { tool } = query;
-  const summary = { projectedEstimate: fitted.tokens };
+  const summary = {
+    projectedEstimate: fitted.tokens,
+    textEstimator: projection.encoding ?? 'density',
+  };
   switch (query.context) {
     case 'stages': {
       const { rows, observe } = stages!;

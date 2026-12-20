@@ -7,7 +7,16 @@ import type { SandboxMode } from './agent/sandbox/mode';
 
 export type ClientHandle = object;
 
+export interface TextCounter {
+  encoding: string;
+  count(text: string): number;
+}
+
 export interface HostPorts {
+  tokenizer: {
+    prepare(modelId: string): Promise<void>;
+    counter(modelId?: string): TextCounter | undefined;
+  };
   paths: Paths;
   scriptImports(source: string): Promise<string[]>;
   secrets: SecretStore;
