@@ -51,10 +51,12 @@ const context = normalizeContext({
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 it('bounds the entire request even when the provider keeps sending events', async () => {
   vi.useFakeTimers();
+  vi.stubEnv('DELION_LLM_REQUEST_TIMEOUT_MS', '1200000');
   const source = createAssistantMessageEventStream();
   let signal: AbortSignal | undefined;
   const output = await guardStream((_model, _context, options) => {
@@ -102,7 +104,7 @@ it.each(['cancel', 'idle'])('preserves streamed text and usage on %s', async (re
   source.push({ type: 'text_delta', partial: message, contentIndex: 0, delta: 'partial answer' });
   await vi.advanceTimersByTimeAsync(1);
   if (reason === 'cancel') controller.abort();
-  else await vi.advanceTimersByTimeAsync(300000);
+  else await vi.advanceTimersByTimeAsync(3600000);
   const result = await output.result();
   message.content.length = 0;
   expect(result).toMatchObject({
@@ -161,12 +163,35 @@ it.each([false, true])(
       return stream;
     }, vi.fn());
     const result = await run(model, context);
-    await vi.advanceTimersByTimeAsync(300000);
+    await vi.advanceTimersByTimeAsync(started ? 3600000 : 300000);
     const message = await result.result();
     expect(message.stopReason).toBe('error');
     expect(isRetryableAssistantError(message)).toBe(true);
   },
 );
+
+it('honors model deadlines below one polling interval and a shorter caller deadline', async () => {
+  vi.useFakeTimers();
+  vi.stubEnv('DELION_LLM_FIRST_EVENT_TIMEOUT_MS', '1000');
+  vi.stubEnv(
+    'DELION_LLM_MODEL_TIMEOUTS',
+    JSON.stringify({ m: { firstEventMs: 100, idleMs: 200 } }),
+  );
+  const run = guardStream(() => createAssistantMessageEventStream(), vi.fn());
+  const outputs = await Promise.all([
+    run(model, context, { timeoutMs: 50 }),
+    run(model, context),
+    run({ ...model, id: 'other' }, context),
+  ]);
+  const settled: number[] = [];
+  outputs.forEach((output, i) => void output.result().then(() => settled.push(i)));
+  for (const [i, ms] of [50, 50, 900].entries()) {
+    await vi.advanceTimersByTimeAsync(ms - 1);
+    expect(settled).toHaveLength(i);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled.at(-1)).toBe(i);
+  }
+});
 
 it.each(['text_delta', 'thinking_delta'] as const)('stops a looping %s', async (type) => {
   const run = guardStream(() => {

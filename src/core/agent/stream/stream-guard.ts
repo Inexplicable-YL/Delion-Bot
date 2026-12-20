@@ -104,7 +104,7 @@ export function guardStream(
       output.push({ type: 'error', reason, error });
       controller.abort();
     };
-    const watchdog = new StreamWatchdog(fail);
+    const watchdog = new StreamWatchdog(model.id, options?.timeoutMs, fail);
     const cancel = () => fail('Request cancelled');
     const run = async () => {
       options?.signal?.throwIfAborted();
@@ -164,6 +164,7 @@ export function guardStream(
                 { ...context, messages: request.messages },
                 {
                   ...options,
+                  timeoutMs: watchdog.requestMs,
                   signal,
                   ...(prefix && {
                     onPayload: async (payload, route) => {
