@@ -36,7 +36,12 @@ beforeEach(() => {
 describe('notifyRunFinished', () => {
   it('notifies on failure by default and includes the session title', () => {
     notifyRunFinished('session-1', 'failed');
-    expect(notifySession).toHaveBeenCalledWith('session-1', '任务失败', '整理复习计划', 'run');
+    expect(notifySession).toHaveBeenCalledWith(
+      'session-1',
+      'settings.task_failed',
+      '整理复习计划',
+      'run',
+    );
   });
 
   it('respects an explicit opt-out from completion notices', () => {
@@ -47,7 +52,12 @@ describe('notifyRunFinished', () => {
 
   it('notifies on completion by default', () => {
     notifyRunFinished('session-1', 'completed');
-    expect(notifySession).toHaveBeenCalledWith('session-1', '任务完成', '整理复习计划', 'run');
+    expect(notifySession).toHaveBeenCalledWith(
+      'session-1',
+      'settings.mission_accomplished',
+      '整理复习计划',
+      'run',
+    );
   });
 });
 
@@ -56,7 +66,7 @@ describe('notifyScheduleFailed', () => {
     notifyScheduleFailed('task-1', '每日简报', '会话已归档');
     expect(notifyScheduleTask).toHaveBeenCalledWith(
       'task-1',
-      '自动化任务投递失败',
+      'settings.automated_task_delivery_failed',
       '每日简报 · 会话已归档',
     );
   });

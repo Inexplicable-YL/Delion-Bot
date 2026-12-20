@@ -1,4 +1,3 @@
-import { t as i18nT } from '../../../core/protocol/i18n';
 import { hostPorts, type Notifier } from '../../../core/ports';
 import { t } from '../../../core/protocol/i18n';
 import { notifyScheduleTask, notifySession } from '../../chat';
@@ -18,29 +17,29 @@ export const notifyRunFinished: Notifier['notifyRunFinished'] = (
       .database()
       .prepare('SELECT title FROM sessions WHERE id=?')
       .get(sessionId) as { title: string } | undefined;
-    const title =
-      status === 'completed' ? t('settings.mission_accomplished') : t('settings.task_failed');
+    const titleKey =
+      status === 'completed' ? 'settings.mission_accomplished' : 'settings.task_failed';
     const body = detail ?? row?.title ?? t('settings.nisyro_session');
-    if (!source) return void notifySession(sessionId, title, body, 'run');
-    const titles = {
+    if (!source) return void notifySession(sessionId, titleKey, body, 'run');
+    const titleKeys = {
       schedule:
         status === 'completed'
-          ? t('settings.automated_task_completed')
-          : t('settings.automation_task_failed'),
-      goal: t('settings.goal_achieved'),
-      background: t('settings.all_background_tasks_are'),
+          ? 'settings.automated_task_completed'
+          : 'settings.automation_task_failed',
+      goal: 'settings.goal_achieved',
+      background: 'settings.all_background_tasks_are',
     };
-    notifySession(sessionId, titles[source], body, source);
+    notifySession(sessionId, titleKeys[source], body, source);
   } catch (error) {
-    console.error(i18nT('settings.task_end_notification_failed'), error);
+    console.error(t('settings.task_end_notification_failed'), error);
   }
 };
 
 export const notifyScheduleFailed: Notifier['notifyScheduleFailed'] = (taskId, title, error) => {
   try {
     if (!getTaskNotificationPrefs().failed) return;
-    notifyScheduleTask(taskId, t('settings.automated_task_delivery_failed'), `${title} · ${error}`);
+    notifyScheduleTask(taskId, 'settings.automated_task_delivery_failed', `${title} · ${error}`);
   } catch (cause) {
-    console.error(i18nT('settings.automation_task_failure_notification'), cause);
+    console.error(t('settings.automation_task_failure_notification'), cause);
   }
 };

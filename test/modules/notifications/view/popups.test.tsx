@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { setLocale, t } from '../../../../src/core/protocol/i18n';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -16,7 +17,7 @@ const { markRead, notices } = vi.hoisted(() => ({
       id: string;
       source: string;
       target: { page: 'chat'; sessionId: string; projectId: null };
-      title: string;
+      titleKey: string;
       body: string;
       readAt: null;
     }>,
@@ -37,7 +38,7 @@ const notice = (id: string, source: string, sessionId: string) => ({
   id,
   source,
   target: { page: 'chat' as const, sessionId, projectId: null },
-  title: id,
+  titleKey: id,
   body: '会话',
   readAt: null,
 });
@@ -86,8 +87,19 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount());
+  setLocale('zh-CN');
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+it('按显示时的语言翻译缓存通知的标题，保留会话原文', () => {
+  const titleKey = 'settings.task_failed';
+  notices.items = [{ ...notice('failed', 'run', 'other'), titleKey, body: '任务完成' }];
+  setLocale('en-US');
+  render();
+  act(() => arrive({ ...notices.items[0], muted: false }));
+  expect(shown()).toEqual([t(titleKey)]);
+  expect(container.textContent).toContain(notices.items[0]!.body);
 });
 
 it('失焦时当前会话的通知保留未读，聚焦后再读；其他会话照常弹出，关闭不标已读', () => {

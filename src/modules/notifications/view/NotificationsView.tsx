@@ -98,6 +98,7 @@ function NotificationRow({
   onOpen: () => void;
   onMarkRead: () => void;
 }) {
+  const title = i18nT(item.titleKey);
   const unread = !item.readAt;
   return (
     <ContextMenu>
@@ -114,7 +115,7 @@ function NotificationRow({
             <SourceIcon kind={kinds[item.source]} />
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-2">
-                <span className="min-w-0 break-words text-ui-body font-normal">{item.title}</span>
+                <span className="min-w-0 break-words text-ui-body font-normal">{title}</span>
                 {unread ? (
                   <StatusPill className="shrink-0" size="sm" tone="accent">
                     {i18nT('notifications.unread')}
@@ -133,7 +134,7 @@ function NotificationRow({
           {unread ? (
             <Button
               aria-label={i18nT('notifications.mark_as_read', {
-                value0: item.title,
+                value0: title,
               })}
               className="absolute top-1/2 right-2.5 -translate-y-1/2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 touch:opacity-100"
               disabled={loading}
@@ -150,7 +151,7 @@ function NotificationRow({
       <ContextMenuContent>
         <ContextMenuItem onSelect={onOpen}>
           <Open />
-          {i18nT('notifications.turn_on_notifications')}
+          {i18nT('notifications.open_notification')}
         </ContextMenuItem>
         {unread ? (
           <ContextMenuItem disabled={loading} onSelect={onMarkRead}>
@@ -161,7 +162,7 @@ function NotificationRow({
         <ContextMenuSeparator />
         <ContextMenuItem
           onSelect={() => {
-            const text = [item.title, item.body].filter(Boolean).join('\n');
+            const text = [title, item.body].filter(Boolean).join('\n');
             void navigator.clipboard.writeText(text).catch(notifyFailure);
           }}
         >

@@ -39,7 +39,7 @@ function Popup({
       <ToastCard
         variant="neutral"
         icon={kind?.icon ?? BellIcon}
-        title={item.title}
+        title={i18nT(item.titleKey)}
         className="animate-toast-in items-center motion-reduce:animate-none"
         onClose={onClose}
         action={

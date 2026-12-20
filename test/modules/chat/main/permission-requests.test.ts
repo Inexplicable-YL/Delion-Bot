@@ -65,7 +65,7 @@ describe('审批请求', () => {
       items: [
         {
           source: 'chat',
-          title: '需要你的审批',
+          titleKey: 'chat.need_your_approval',
           target: { page: 'chat', projectId: null, sessionId },
         },
       ],

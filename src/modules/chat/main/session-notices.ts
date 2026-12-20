@@ -48,14 +48,14 @@ export function registerSessionNotices(): void {
 
 export function notifySession(
   sessionId: string,
-  title: string,
+  titleKey: string,
   body: string,
   source: (typeof sources)[number] = 'chat',
 ): string {
   const id = `${source}:${randomUUID()}`;
   const href = { sessionId };
-  upsertNotification(source, ACCOUNT, id, title, body, new Date().toISOString(), href);
-  systemNotifyItem({ id, source, title, href }, body);
+  upsertNotification(source, ACCOUNT, id, titleKey, body, new Date().toISOString(), href);
+  systemNotifyItem({ id, source, titleKey, href }, body);
   publishNotificationState();
   return id;
 }
@@ -77,11 +77,11 @@ export function settleSessionNotice(id: string): void {
   );
 }
 
-export function notifyScheduleTask(taskId: string, title: string, body: string): void {
+export function notifyScheduleTask(taskId: string, titleKey: string, body: string): void {
   const id = `schedule:${randomUUID()}`;
   const href = { taskId };
-  upsertNotification('schedule', ACCOUNT, id, title, body, new Date().toISOString(), href);
-  systemNotifyItem({ id, source: 'schedule', title, href }, body);
+  upsertNotification('schedule', ACCOUNT, id, titleKey, body, new Date().toISOString(), href);
+  systemNotifyItem({ id, source: 'schedule', titleKey, href }, body);
   publishNotificationState();
 }
 

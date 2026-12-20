@@ -2375,7 +2375,7 @@ export const messages: Record<string, string> = {
   'notifications.sort_by': 'Sort: {value0}',
   'notifications.there_is_no_notification': 'No {value0} notifications.',
   'notifications.tomorrow_at_9am': 'Tomorrow at 9 AM',
-  'notifications.turn_on_notifications': 'Turn on notifications',
+  'notifications.open_notification': 'Open notification',
   'notifications.unread': 'Unread',
   'notifications.unread_first': 'Unread first',
   'notifications.unread_items': '{value0} unread',

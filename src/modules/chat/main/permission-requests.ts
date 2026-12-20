@@ -243,11 +243,7 @@ export function requestChatPermission(
     if (waiting) return;
     approvalNotices.set(
       sessionId,
-      notifySession(
-        sessionId,
-        i18nT('chat.need_your_approval'),
-        `${session.title} · ${request.title}`,
-      ),
+      notifySession(sessionId, 'chat.need_your_approval', `${session.title} · ${request.title}`),
     );
   });
 }

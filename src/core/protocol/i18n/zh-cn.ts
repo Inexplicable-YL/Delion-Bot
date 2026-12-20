@@ -2148,7 +2148,7 @@ export const messages: Record<string, string> = {
   'notifications.sort_by': '排序：{value0}',
   'notifications.there_is_no_notification': '没有{value0}通知。',
   'notifications.tomorrow_at_9am': '明天早上 9 点',
-  'notifications.turn_on_notifications': '打开通知',
+  'notifications.open_notification': '打开通知',
   'notifications.unread': '未读',
   'notifications.unread_first': '未读优先',
   'notifications.unread_items': '{value0} 条未读',
