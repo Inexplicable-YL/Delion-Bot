@@ -14,6 +14,7 @@ export interface RequestView {
     includeScripts: boolean;
     collaboration: string | null | undefined;
   };
+  calibration?: import('./tool-calibration').ToolCalibration;
   autoCompactAt?: number;
   precompute?: () => void;
   stopPrecompute?: () => void;

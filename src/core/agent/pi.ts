@@ -1,3 +1,4 @@
+import { ToolCalibration } from './context/tool-calibration';
 import { incrementalCompaction } from './context/incremental-compaction';
 import { contextFootprint, footprintNotice } from './context/footprint';
 import { workspaceBudget } from './context/workspace-evidence';
@@ -190,6 +191,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     (ptc ? name !== MCP_INVOKE_TOOL : name !== 'run_code' && name !== 'save_run_code_script');
   let nextPtc = ptc;
   const view: RequestView = input.requestView ?? {};
+  const calibration = new ToolCalibration();
+  view.calibration = calibration;
   view.canReadSession =
     visible('session_read') && input.customTools.some((tool) => tool.name === 'session_read');
   const executionTools = new Set<string>();
@@ -655,6 +658,15 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     );
     const { prepared, inputLimit } = projection;
     const context = projection.context(previous ? await previous(prepared, signal) : prepared);
+    const tools = getCurrentSystemMessage(
+      context.filter((message) => message.role === 'system'),
+    )?.toolsAdded;
+    if (tools?.length)
+      void calibration.refresh(currentModel, tools, async () => {
+        const resolved = await runtime.getAuth(currentModel, { signal });
+        if (resolved?.auth.baseUrl && resolved.auth.baseUrl !== currentModel.baseUrl) return;
+        return resolved?.auth.apiKey;
+      });
     const budget = workspaceBudget(inputLimit);
     const branch = session.sessionManager.getBranch();
     const connectors = recoverConnectors?.(branch, inputLimit);

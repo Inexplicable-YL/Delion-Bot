@@ -187,7 +187,14 @@ export function requestProjection(
   const estimate = (message: AgentMessage) => {
     const known = costs.get(message);
     if (known !== undefined) return known;
-    const cost = messageTokens(message, base, model.id);
+    const remote =
+      message.role === 'system' && message.toolsAdded?.length
+        ? view?.calibration?.read(model, message.toolsAdded)
+        : undefined;
+    const cost =
+      message.role === 'system' && remote !== undefined
+        ? remote + messageTokens({ ...message, toolsAdded: undefined }, base, model.id)
+        : messageTokens(message, base, model.id);
     costs.set(message, cost);
     return cost;
   };
