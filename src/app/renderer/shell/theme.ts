@@ -61,12 +61,12 @@ export function connectAppearance(client: QueryClient) {
     const hasWallpaper = Boolean(wallpaper) || wallpaperMode !== 'plain';
     root.toggleAttribute('data-wallpaper', hasWallpaper);
     root.toggleAttribute('data-default-wallpaper', !wallpaper && wallpaperMode !== 'plain');
-    applyWallpaperSunAngle();
+    applyWallpaperSun();
     root.style.setProperty(
       '--app-wallpaper',
       wallpaper
         ? `url("${wallpaper.src}")`
-        : 'linear-gradient(var(--wallpaper-sun-angle), var(--wallpaper-gradient-start), var(--wallpaper-gradient-end))',
+        : 'linear-gradient(var(--wallpaper-sun-angle), var(--wallpaper-gradient-start) var(--wallpaper-sun-stop), var(--wallpaper-gradient-end) var(--wallpaper-end-stop), var(--wallpaper-gradient-end) 100%)',
     );
     root.style.setProperty(
       '--wallpaper-position',
@@ -84,16 +84,25 @@ export function connectAppearance(client: QueryClient) {
       root.style.zoom = String(client.getQueryData<ZoomPreference>(['settings', 'zoom']) ?? 1);
     }
   };
-  const applyWallpaperSunAngle = () => {
+  const applyWallpaperSun = () => {
     if (!root.hasAttribute('data-default-wallpaper')) return;
     const now = new Date();
     const minutes = now.getHours() * 60 + now.getMinutes();
+    const sunBalance = Math.cos(((minutes - 720) / 1440) * 2 * Math.PI);
     root.style.setProperty('--wallpaper-sun-angle', `${minutes / 4}deg`);
+    root.style.setProperty(
+      '--wallpaper-sun-stop',
+      `${((Math.max(sunBalance, 0) * 100) / 3).toFixed(2)}%`,
+    );
+    root.style.setProperty(
+      '--wallpaper-end-stop',
+      `${(100 + (Math.min(sunBalance, 0) * 100) / 3).toFixed(2)}%`,
+    );
   };
   apply();
-  window.setInterval(applyWallpaperSunAngle, 60_000);
+  window.setInterval(applyWallpaperSun, 60_000);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) applyWallpaperSunAngle();
+    if (!document.hidden) applyWallpaperSun();
   });
   systemTheme.addEventListener('change', apply);
   client.getQueryCache().subscribe(({ type, query }) => {
