@@ -3837,7 +3837,7 @@ export const messages: Record<string, string> = {
   'shell.new': 'New',
   'shell.new_chat': 'New chat',
   'shell.new_chat_2': 'New conversation',
-  'shell.new_chat_3': 'Start a new chat',
+  'shell.new_chat_3': 'New chat',
   'shell.new_chat_in': 'New chat in {project}',
   'shell.new_connection': 'New connection',
   'shell.new_connection_2': 'New connection…',
