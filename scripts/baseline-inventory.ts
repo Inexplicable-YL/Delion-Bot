@@ -37,6 +37,20 @@ export function countInventory(findings: readonly Finding[]) {
   );
 }
 
+const inventoryTotal = (counts: Record<string, number> | undefined) =>
+  Object.values(counts ?? {}).reduce((total, count) => total + count, 0);
+
+export function sourceAllowanceIncreases(
+  previous: z.infer<typeof inventorySchema>,
+  current: z.infer<typeof inventorySchema>,
+) {
+  return Object.entries(current).flatMap(([file, counts]) => {
+    const before = inventoryTotal(previous[file]);
+    const after = inventoryTotal(counts);
+    return after > before ? [`${file}: source allowance increased from ${before} to ${after}`] : [];
+  });
+}
+
 export function verifyInventory(
   root: string,
   file: string,

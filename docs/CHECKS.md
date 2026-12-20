@@ -24,6 +24,6 @@ LinkedIn 的这条署名链接对自动请求返回 999，外链任务跳过该�
 
 ## 更新基线与快照
 
-- 移除已有源码违规后运行 `pnpm baseline:prune`，提交减少的条目。CI 对照 Git 基点拒绝新增条目和次数增长。
+- 移除已有源码违规后运行 `pnpm baseline:prune`，提交减少的条目。CI 对照 Git 基点按文件限制允许总次数；标识符更名可以迁移指纹，总次数不得增长。
 - 增加测试后，在装有 Go 的 Windows 环境运行 `pnpm baseline:coverage`。覆盖率命令先构建 `scopedfs`，再运行单测。CI 对照 Git 基点拒绝降低下限。
 - 有意改变模型输出时，运行 `pnpm exec vitest run test/core/agent/model-visible.test.ts -u` 并审阅测试旁边的 `*.expected.*`。测试用本地替身应答模型请求。

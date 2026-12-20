@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { inventorySchema } from './baseline-inventory.ts';
+import { inventorySchema, sourceAllowanceIncreases } from './baseline-inventory.ts';
 import { coverageBaselinePath, coverageBaselineSchema } from './verify-coverage.ts';
 
 const root = resolve(import.meta.dirname, '..');
@@ -25,10 +25,7 @@ const previousSource = readPrevious(sourcePath);
 const source = inventorySchema.parse(JSON.parse(readFileSync(join(root, sourcePath), 'utf8')));
 if (previousSource !== undefined) {
   const previous = inventorySchema.parse(previousSource);
-  for (const [file, counts] of Object.entries(source))
-    for (const [fingerprint, count] of Object.entries(counts))
-      if (count > (previous[file]?.[fingerprint] ?? 0))
-        errors.push(`${file}: source allowance increased for ${fingerprint}`);
+  errors.push(...sourceAllowanceIncreases(previous, source));
 }
 
 const priorCoverage = readPrevious(coverageBaselinePath);

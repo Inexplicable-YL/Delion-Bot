@@ -2,7 +2,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { countInventory, verifyInventory } from '../../scripts/baseline-inventory';
+import {
+  countInventory,
+  sourceAllowanceIncreases,
+  verifyInventory,
+} from '../../scripts/baseline-inventory';
 import { brokenMarkdownLinks } from '../../scripts/check-docs';
 import { sourceFindings } from '../../scripts/verify-source-baseline';
 
@@ -53,6 +57,23 @@ it('源码检查定位新的 React 渲染限制和尖括号断言', () => {
   expect(sourceFindings('src/example.ts', 'const result = <any>value;')[0]?.rule).toBe(
     'assertion-to-any',
   );
+});
+
+it('源码基线允许指纹随标识符更名迁移，但拒绝文件允许次数增长', () => {
+  const file = 'test/example.test.ts';
+  const before = countInventory(sourceFindings(file, 'window.sourceApi as unknown as Result;'));
+  const renamed = countInventory(sourceFindings(file, 'window.renamedApi as unknown as Result;'));
+  expect(renamed).not.toEqual(before);
+  expect(sourceAllowanceIncreases(before, renamed)).toEqual([]);
+  const increased = countInventory(
+    sourceFindings(
+      file,
+      'window.sourceApi as unknown as Result; window.renamedApi as unknown as Result;',
+    ),
+  );
+  expect(sourceAllowanceIncreases(before, increased)).toEqual([
+    `${file}: source allowance increased from 1 to 2`,
+  ]);
 });
 
 it('文档检查验证图片、引用定义、编码路径和 GitHub 锚点', () => {
