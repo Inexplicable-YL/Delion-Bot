@@ -53,21 +53,38 @@ export function modelMessageText(content: string): string {
 }
 
 export function modelInputMessages(messages: readonly AgentMessage[]): AgentMessage[] {
-  return messages
-    .filter((message) => !isSteeringBoundary(message))
-    .map((message) =>
-      message.role === 'user'
-        ? {
-            ...message,
-            content:
-              typeof message.content === 'string'
-                ? modelMessageText(message.content)
-                : message.content.map((block) =>
-                    block.type === 'text'
-                      ? { ...block, text: modelMessageText(block.text) }
-                      : block,
-                  ),
-          }
-        : message,
-    );
+  return messages.map((message) => {
+    if (message.role === 'assistant' && isSteeringBoundary(message)) {
+      const draft = message.content[0];
+      const notice =
+        draft?.type === 'text'
+          ? 'The user may have seen part of the discarded draft. Its final excerpt was ' +
+            JSON.stringify(draft.text)
+          : 'No answer text was streamed.';
+      return {
+        ...message,
+        responseId: undefined,
+        content: [
+          {
+            type: 'text',
+            text:
+              '[New input interrupted this response. No tools from this response ran. ' +
+              notice +
+              ']',
+          },
+        ],
+      };
+    }
+    return message.role === 'user'
+      ? {
+          ...message,
+          content:
+            typeof message.content === 'string'
+              ? modelMessageText(message.content)
+              : message.content.map((block) =>
+                  block.type === 'text' ? { ...block, text: modelMessageText(block.text) } : block,
+                ),
+        }
+      : message;
+  });
 }

@@ -2,7 +2,7 @@ import { ToolCalibration } from './context/tool-calibration';
 import { incrementalCompaction } from './context/incremental-compaction';
 import { contextFootprint, footprintNotice } from './context/footprint';
 import { workspaceBudget } from './context/workspace-evidence';
-import { listenForSteering } from './stream/stream-steering';
+import { interruptibleTool, listenForSteering } from './stream/stream-steering';
 import { toolAudit } from './tools/tool-audit';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
@@ -203,7 +203,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   let pendingImageCount = () => 0;
   const wrapToolExecution = (tool: ToolDefinition): ToolDefinition => {
     executionTools.add(tool.name);
-    const timed = bindToolTimeout(tool);
+    const timed = interruptibleTool(bindToolTimeout(tool), () => session);
     return {
       ...timed,
       async execute(id, args, signal, onUpdate, context) {
@@ -298,6 +298,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   };
   const agentDir = piAgentDir();
   const settingsManager = pi.SettingsManager.inMemory({
+    steeringMode: 'all',
     shellPath: input.shellPath,
     defaultTools: ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls'],
   });

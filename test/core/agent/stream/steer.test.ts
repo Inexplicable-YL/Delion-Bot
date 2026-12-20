@@ -11,6 +11,7 @@ const root = mkdtempSync(join(tmpdir(), 'delion-steer-'));
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   provider: null as StoredLlmProvider | null,
+  started: vi.fn(),
 }));
 vi.mock('electron', () => ({ app: { getPath: () => root }, shell: {} }));
 vi.mock('../../../../src/core/agent/model/providers', () => ({
@@ -21,7 +22,20 @@ vi.mock('../../../../src/core/agent/environment', () => ({
   agentEnvironment: () => ({
     sessionOptions: async () => ({
       appendSystemPrompt: [],
-      customTools: [],
+      customTools: [
+        {
+          name: 'command',
+          label: 'Command',
+          description: 'Run a command',
+          parameters: { type: 'object', properties: {} },
+          execute(_id: string, _args: unknown, signal: AbortSignal) {
+            state.started(signal);
+            return new Promise<never>((_, reject) => {
+              signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+            });
+          },
+        },
+      ],
       shellPath: process.env.SHELL ?? 'bash',
       skillPaths: [],
       globalSkillDirs: [],
@@ -101,6 +115,51 @@ it('delivers steering once while waiting for first output and keeps the transcri
   expect(pendingCount(id)).toBe(0);
   invalidateSessions();
   expect(contents(id)).toEqual(['original', 'correction', 'corrected']);
+}, 15000);
+
+it('replaces a streamed draft with one response to all pending corrections', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const count = server.requests.length;
+  server.enqueue(reply('xyz', 5000));
+  server.enqueue(reply('updated'));
+  const session = (await ensureLive(id)).session;
+  const turn = askSession(id, input('original'));
+  await vi.waitFor(() =>
+    expect(session.state.streamingMessage).toMatchObject({ content: [{ text: 'x' }] }),
+  );
+  await askSession(id, input('first change'));
+  await askSession(id, input('second change'));
+  await turn;
+  expect(server.requests.length - count).toBe(2);
+  expect(contents(id)).toEqual(['original', 'first change', 'second change', 'updated']);
+  expect(lastRequest().match(/first change|second change/g)).toEqual([
+    'first change',
+    'second change',
+  ]);
+  expect(pendingCount(id)).toBe(0);
+  invalidateSessions();
+  expect(contents(id)).toEqual(['original', 'first change', 'second change', 'updated']);
+}, 15000);
+
+it('cancels a foreground tool and pairs its result before continuing the turn', async () => {
+  const id = (await newSession(null)).sessionId!;
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({ index: 0, id: 'busy', name: 'command', arguments: '{}' }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue(reply('updated'));
+  const turn = askSession(id, input('run'));
+  await vi.waitFor(() => expect(state.started).toHaveBeenCalled());
+  await askSession(id, input('correction'));
+  await turn;
+  expect(state.started.mock.calls[0]?.[0].aborted).toBe(true);
+  expect(lastRequest()).toContain('"tool_call_id":"busy"');
+  expect(lastRequest().match(/correction/g)).toHaveLength(1);
+  expect(contents(id).at(-1)).toBe('updated');
+  expect(pendingCount(id)).toBe(0);
 }, 15000);
 
 async function startSlowTurn(id: string) {

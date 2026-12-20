@@ -399,7 +399,7 @@ it('releases a silent provider on steering and leaves the turn signal available 
   expect(steer).toBeUndefined();
 });
 
-it('stops accepting preemption once the model has delivered content', async () => {
+it('cuts off a partial tool call and keeps only a bounded excerpt of visible text', async () => {
   const source = createAssistantMessageEventStream();
   let steer: (() => void) | undefined;
   const run = guardStream(
@@ -414,16 +414,14 @@ it('stops accepting preemption once the model has delivered content', async () =
   );
   const output = await run(model, context);
   const iterator = output[Symbol.asyncIterator]();
-  source.push({ type: 'text_delta', partial, contentIndex: 0, delta: 'visible' });
+  const draft = Array.from({ length: 300 }, (_, i) => String(i)).join(' ');
+  source.push({ type: 'text_delta', partial, contentIndex: 0, delta: draft });
   await iterator.next();
+  source.push({ type: 'toolcall_delta', partial, contentIndex: 1, delta: '{"key":"secret' });
+  await iterator.next();
+  steer?.();
+  expect((await output.result()).content).toEqual([{ type: 'text', text: draft.slice(-512) }]);
   expect(steer).toBeUndefined();
-  const message: AssistantMessage = {
-    ...partial,
-    stopReason: 'stop',
-    content: [{ type: 'text', text: 'visible' }],
-  };
-  source.push({ type: 'done', reason: 'stop', message });
-  expect(await output.result()).toEqual(message);
 });
 
 it('preserves unquoted integer IDs across interleaved tool streams and final message copies', async () => {

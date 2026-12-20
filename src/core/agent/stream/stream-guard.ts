@@ -66,6 +66,7 @@ export function guardStream(
       ? AbortSignal.any([options.signal, controller.signal])
       : controller.signal;
     let partial: AssistantMessage | undefined;
+    let draft = '';
     let metrics: ReturnType<typeof observeStream>;
     const emptyReply = (): AssistantMessage => ({
       role: 'assistant',
@@ -114,6 +115,7 @@ export function guardStream(
           stopListening();
           watchdog.dispose();
           const message = { ...emptyReply(), responseId: steeringBoundaryId };
+          if (draft) message.content.push({ type: 'text', text: draft });
           metrics?.finish(message);
           output.push({ type: 'done', reason: 'stop', message });
           controller.abort();
@@ -198,10 +200,9 @@ export function guardStream(
                 if (started) continue;
                 started = true;
               }
-              if (event.type !== 'start') {
-                committed = true;
-                stopListening();
-              }
+              if (event.type !== 'start') committed = true;
+              if (event.type === 'text_delta') draft = (draft + event.delta).slice(-512);
+              if (event.type === 'done' || event.type === 'error') stopListening();
               watchdog.received();
               if (event.type === 'text_delta' || event.type === 'thinking_delta') {
                 tails[event.type] = (tails[event.type] + event.delta).slice(-4096);
