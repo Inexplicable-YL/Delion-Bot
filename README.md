@@ -95,7 +95,9 @@ In this example, only the local development section changed. For a second opinio
 
 **Explore a different approach.** `/fork` creates a conversation from the latest reply. Try a minimal fix in one conversation and outline a complete onboarding guide in the other. Both chats still operate on the same project files. Use separate working directories if the edits need to stay independent.
 
-**Continue a long investigation.** Expand earlier messages or tool activity to see how the agent reached a conclusion. Try `/compact Keep verified commands, failure causes, and open questions` to summarize the thread. After compaction, ask the agent to find an earlier file edit, check a saved tool result, or search a background task log for an error. While the agent works, queue a follow-up or use Insert (插入) to add a constraint to the current task.
+**Continue a long investigation.** Expand earlier messages or tool activity to see how the agent reached a conclusion. Try `/compact Keep verified commands, failure causes, and open questions` to summarize the thread. After compaction, ask the agent to find an earlier file edit, check a saved tool result, or search a background task log for an error. While the agent works, queue a follow-up or use Insert (插入) to change direction in the current turn.
+
+**Change direction.** If your inserted message is still pending after one second, the agent interrupts the current reply, foreground command, program, subagent, or wait for a task. Background tasks keep running. Changes already made stay in place. You can ask the agent to check recent model requests and tool calls if a task stalls.
 
 #### Chat commands
 
