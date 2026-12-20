@@ -1,4 +1,4 @@
-import { isSteeringBoundary } from '../stream/stream-steering';
+import { isSteeringBoundary, steeringBoundaryId } from '../stream/stream-steering';
 import type { WorkspaceChat } from '../../protocol/agent';
 import { chatInputParts } from '../../protocol/chat-input';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
@@ -55,15 +55,16 @@ export function modelMessageText(content: string): string {
 export function modelInputMessages(messages: readonly AgentMessage[]): AgentMessage[] {
   return messages.map((message) => {
     if (message.role === 'assistant' && isSteeringBoundary(message)) {
-      const draft = message.content[0];
-      const notice =
-        draft?.type === 'text'
-          ? 'The user may have seen part of the discarded draft. Its final excerpt was ' +
-            JSON.stringify(draft.text)
-          : 'No answer text was streamed.';
+      const draft = message.diagnostics?.find(({ type }) => type === steeringBoundaryId)?.details
+        ?.draft;
+      const notice = draft
+        ? 'The user may have seen part of the discarded draft. Its final excerpt was ' +
+          JSON.stringify(draft)
+        : 'No answer text was streamed.';
       return {
         ...message,
         responseId: undefined,
+        diagnostics: undefined,
         content: [
           {
             type: 'text',

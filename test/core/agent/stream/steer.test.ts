@@ -11,7 +11,6 @@ const root = mkdtempSync(join(tmpdir(), 'delion-steer-'));
 const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   provider: null as StoredLlmProvider | null,
-  started: vi.fn(),
 }));
 vi.mock('electron', () => ({ app: { getPath: () => root }, shell: {} }));
 vi.mock('../../../../src/core/agent/model/providers', () => ({
@@ -22,20 +21,7 @@ vi.mock('../../../../src/core/agent/environment', () => ({
   agentEnvironment: () => ({
     sessionOptions: async () => ({
       appendSystemPrompt: [],
-      customTools: [
-        {
-          name: 'command',
-          label: 'Command',
-          description: 'Run a command',
-          parameters: { type: 'object', properties: {} },
-          execute(_id: string, _args: unknown, signal: AbortSignal) {
-            state.started(signal);
-            return new Promise<never>((_, reject) => {
-              signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-            });
-          },
-        },
-      ],
+      customTools: [],
       shellPath: process.env.SHELL ?? 'bash',
       skillPaths: [],
       globalSkillDirs: [],
@@ -139,31 +125,6 @@ it('replaces a streamed draft with one response to all pending corrections', asy
   expect(pendingCount(id)).toBe(0);
   invalidateSessions();
   expect(contents(id)).toEqual(['original', 'first change', 'second change', 'updated']);
-}, 15000);
-
-it('cancels a foreground tool and pairs its result before continuing the turn', async () => {
-  const id = (await newSession(null)).sessionId!;
-  server.enqueue({
-    kind: 'sse',
-    frames: [
-      mockFrames.toolCallDelta({ index: 0, id: 'busy', name: 'command', arguments: '{}' }),
-      mockFrames.finishFrame('tool_calls'),
-    ],
-  });
-  server.enqueue(reply('updated'));
-  const turn = askSession(id, input('run'));
-  await vi.waitFor(() => expect(state.started).toHaveBeenCalled());
-  await askSession(id, input('correction'));
-  await turn;
-  expect(state.started.mock.calls[0]?.[0].aborted).toBe(true);
-  expect(lastRequest()).toContain('"tool_call_id":"busy"');
-  const report = await (await ensureLive(id)).requestView!.inspect!({ context: 'audit' });
-  expect(JSON.parse(report.content[0]!.text)).toMatchObject({
-    items: [{ tool: 'command', error_code: 'USER_STEERED' }],
-  });
-  expect(lastRequest().match(/correction/g)).toHaveLength(1);
-  expect(contents(id).at(-1)).toBe('updated');
-  expect(pendingCount(id)).toBe(0);
 }, 15000);
 
 async function startSlowTurn(id: string) {

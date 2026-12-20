@@ -460,6 +460,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   });
   const beforeToolCall = session.agent.beforeToolCall;
   session.agent.beforeToolCall = async (call, signal) => {
+    if (session.getSteeringMessages().length)
+      return { block: true, reason: 'Skipped before execution because new user input is pending.' };
     const path = roundedIntegerPath(call.toolCall.arguments, call.args);
     if (path)
       return {

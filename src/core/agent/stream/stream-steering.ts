@@ -4,7 +4,11 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core';
 export const steeringBoundaryId = 'delion:steering-boundary';
 
 export function isSteeringBoundary(message: AgentMessage) {
-  return message.role === 'assistant' && message.responseId === steeringBoundaryId;
+  return (
+    message.role === 'assistant' &&
+    message.responseId === steeringBoundaryId &&
+    message.content.length === 0
+  );
 }
 
 export function listenForSteering(session: AgentSession, interrupt: () => void) {
@@ -52,6 +56,10 @@ export function interruptibleTool(
         if (!steering.signal.aborted || !result.isError) return result;
         return {
           ...result,
+          details: {
+            ...(typeof result.details === 'object' && result.details),
+            errorCode: 'USER_STEERED',
+          },
           content: [...result.content, { type: 'text', text: interruption }],
         };
       } catch (error) {

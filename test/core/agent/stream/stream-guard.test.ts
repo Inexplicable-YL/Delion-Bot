@@ -11,6 +11,7 @@ import { isRetryableAssistantError } from '@earendil-works/pi-ai/utils/retry';
 import { ReplyLoopGuard } from '../../../../src/core/agent/stream/reply-loop-guard';
 import { roundedIntegerPath } from '../../../../src/core/agent/stream/tool-argument-stream';
 import { guardStream } from '../../../../src/core/agent/stream/stream-guard';
+import { modelInputMessages } from '../../../../src/core/agent/session/message-input';
 import { requestMedia } from '../../../../src/core/agent/stream/request-media';
 
 const model: Model<'openai-completions'> = {
@@ -445,7 +446,12 @@ it('cuts off a partial tool call and keeps only a bounded excerpt of visible tex
   source.push({ type: 'toolcall_delta', partial, contentIndex: 1, delta: '{"key":"secret' });
   await iterator.next();
   steer?.();
-  expect((await output.result()).content).toEqual([{ type: 'text', text: draft.slice(-512) }]);
+  const boundary = await output.result();
+  expect(boundary.content).toEqual([]);
+  const replay = JSON.stringify(modelInputMessages([boundary]));
+  expect(replay).toContain(draft.slice(-512));
+  expect(replay).not.toContain(draft);
+  expect(replay).not.toContain('secret');
   expect(steer).toBeUndefined();
 });
 

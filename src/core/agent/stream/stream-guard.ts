@@ -134,7 +134,10 @@ export function guardStream(
           stopListening();
           watchdog.dispose();
           const message = { ...emptyReply(), responseId: steeringBoundaryId };
-          if (draft) message.content.push({ type: 'text', text: draft });
+          if (draft)
+            message.diagnostics = [
+              { type: steeringBoundaryId, timestamp: message.timestamp, details: { draft } },
+            ];
           metrics?.finish(message);
           output.push({ type: 'done', reason: 'stop', message });
           controller.abort();
