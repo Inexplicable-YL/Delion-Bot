@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { readFile, stat } from 'node:fs/promises';
 import { posix, resolve } from 'node:path';
 import { fullAccess } from '../../../core/agent/sandbox/mode';
@@ -51,21 +52,21 @@ export async function openReferenceDirectory(sessionId: string, path: string): P
   const file = directory
     ? { path: resolve(directory), target: null }
     : referenceFile(sessionId, path);
-  if (file.target) throw new Error('远程文件夹无法在本机文件管理器中打开');
-  if (!(await stat(file.path)).isDirectory()) throw new Error('请选择文件夹');
+  if (file.target) throw new Error(i18nT('chat.remote_folder_cannot_be'));
+  if (!(await stat(file.path)).isDirectory()) throw new Error(i18nT('chat.please_select_a_folder'));
   await hostPorts().desktop.open(file.path);
 }
 
 export async function pickReferenceFolder(sessionId: string): Promise<string | null> {
   const meta = row(sessionId);
-  if (isRemoteSession(meta)) throw new Error('远程项目无法引用本机文件夹');
+  if (isRemoteSession(meta)) throw new Error(i18nT('chat.remote_project_cannot_reference_2'));
   const owner = hostPorts().workspaceClient();
   if (!owner) return null;
   const [picked] = await hostPorts().desktop.pickFiles(owner, 'directory');
   if (!picked) return null;
   const path = `${(process.platform === 'win32' ? picked.replaceAll('\\', '/') : picked).replace(/\/+$/, '')}/`;
   const directory = scopedPromptPath(meta, path);
-  if (!directory) throw new Error('此文件夹不可引用，请选择可读取的本地文件夹');
+  if (!directory) throw new Error(i18nT('chat.this_folder_cannot_be'));
   return directory;
 }
 
@@ -74,16 +75,16 @@ export async function readReferenceFile(sessionId: string, path: string): Promis
   if (file.scoped) {
     const result = await readScopedReference(file.scoped.meta, file.scoped.path, 'read');
     const bytes = Buffer.from(result.data ?? '', 'base64');
-    if (!isTextContent(bytes)) throw new Error('仅支持复制文本文件的内容');
+    if (!isTextContent(bytes)) throw new Error(i18nT('chat.only_supports_copying_the'));
     return bytes.toString('utf8');
   }
   const info = file.target ? await statRemoteFile(file.target, file.path) : await stat(file.path);
-  if ('isFile' in info && !info.isFile()) throw new Error('请选择文件');
-  if ((info.size ?? 0) > TEXT_PREVIEW_MAX_BYTES) throw new Error('文件超过 50 MB');
+  if ('isFile' in info && !info.isFile()) throw new Error(i18nT('chat.please_select_file'));
+  if ((info.size ?? 0) > TEXT_PREVIEW_MAX_BYTES) throw new Error(i18nT('chat.file_exceeds_50_mb'));
   const bytes = file.target
     ? await readRemoteRange(file.target, file.path, 0, TEXT_PREVIEW_MAX_BYTES)
     : await readFile(file.path);
-  if (!isTextContent(bytes)) throw new Error('仅支持复制文本文件的内容');
+  if (!isTextContent(bytes)) throw new Error(i18nT('chat.only_supports_copying_the'));
   return bytes.toString('utf8');
 }
 

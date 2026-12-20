@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -92,18 +93,18 @@ export function composePrompt(
   const projectId = session.project_id;
   const { comments } = input;
   if (!userText.trim() && !images.length && !attachments.length && !comments.length)
-    throw new Error('请输入内容或添加文件');
+    throw new Error(i18nT('core.please_enter_content_or'));
   if (
     permissionGates.documentAttachment[mode] === 'deny' &&
     attachments.some((attachment) => 'path' in attachment)
   )
-    throw new Error('当前权限支持图片和文本附件。请添加图片或粘贴文档文本。');
+    throw new Error(i18nT('core.current_permissions_support_image'));
   if (
     attachments.some((attachment) => 'path' in attachment) &&
     projectId &&
     hostPorts().projects.remoteOf(projectId)
   )
-    throw new Error('文档附件目前只支持本机会话，请切换到随聊或本地项目');
+    throw new Error(i18nT('core.document_attachments_currently_only'));
   const promptPath = (path: string) => scopedPromptPath(session, path);
   const replyComments = comments.filter(({ file }) => !file);
   const changeRequests = comments.flatMap(({ quote, comment, file }) => {

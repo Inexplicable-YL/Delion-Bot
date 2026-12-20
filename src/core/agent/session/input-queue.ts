@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { randomUUID } from 'node:crypto';
 import type { ChatAskInput, ChatQueuedDraft } from '../../protocol/agent';
 import { joinChatInputs } from '../../protocol/chat-input';
@@ -71,7 +72,7 @@ function queuedDraft(inputs: ChatAskInput[]): ChatQueuedDraft | null {
     try {
       return [chatAttachmentView(id)];
     } catch (error) {
-      console.error('无法恢复未送达消息的附件', error);
+      console.error(i18nT('core.unable_to_recover_attachments'), error);
       return [];
     }
   };

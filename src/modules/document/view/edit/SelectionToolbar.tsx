@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState, type Ref } from 'react';
 import {
   ArrowUpIcon as ArrowUp,
@@ -28,16 +29,16 @@ import {
 } from './markdown-format';
 
 const blockLabels: Record<BlockType, string> = {
-  paragraph: '正文',
-  heading1: '一级标题',
-  heading2: '二级标题',
-  heading3: '三级标题',
-  heading4: '四级标题',
-  heading5: '五级标题',
-  heading6: '六级标题',
-  ordered: '编号列表',
-  bullet: '项目符号列表',
-  task: '检查清单',
+  paragraph: 'document.text',
+  heading1: 'document.first_level_title',
+  heading2: 'document.second_level_title',
+  heading3: 'document.level_3_headings',
+  heading4: 'document.level_4_heading',
+  heading5: 'document.level_5_heading',
+  heading6: 'document.level_6_headings',
+  ordered: 'document.numbered_list',
+  bullet: 'document.bulleted_list',
+  task: 'document.checklist',
 };
 const blockMenu: BlockType[] = [
   'paragraph',
@@ -84,7 +85,7 @@ export function SelectionToolbar({
         side="top"
         updatePositionStrategy="always"
         hideWhenDetached
-        aria-label={format ? '文本格式' : '选中文本'}
+        aria-label={format ? i18nT('document.text_format') : i18nT('document.select_text')}
         role="toolbar"
         className="flex min-w-0 items-center gap-1 rounded-full px-1 py-0.5 data-link-editing:py-1"
         onOpenAutoFocus={(event) => event.preventDefault()}
@@ -98,7 +99,7 @@ export function SelectionToolbar({
             {onRequestChange && (
               <>
                 <Button variant="ghost" size="sm" onClick={onRequestChange}>
-                  提出修改请求
+                  {i18nT('document.submit_a_modification_request')}
                 </Button>
                 {format && <DocumentToolbarDivider />}
               </>
@@ -106,7 +107,7 @@ export function SelectionToolbar({
             {format && (
               <>
                 <DocumentToolbarButton
-                  label={format.link ? '取消链接' : '添加链接'}
+                  label={format.link ? i18nT('document.unlink') : i18nT('document.add_link')}
                   aria-pressed={format.link}
                   disabled={!format.link && !format.singleLine}
                   onClick={() => (format.link ? run?.(removeLink) : setLinkDraft(''))}
@@ -114,14 +115,14 @@ export function SelectionToolbar({
                   <Link />
                 </DocumentToolbarButton>
                 <DocumentToolbarButton
-                  label="粗体"
+                  label={i18nT('document.bold')}
                   aria-pressed={format.bold}
                   onClick={() => run?.((view) => toggleInline(view, 'StrongEmphasis'))}
                 >
                   <Bold />
                 </DocumentToolbarButton>
                 <DocumentToolbarButton
-                  label="斜体"
+                  label={i18nT('document.italics')}
                   aria-pressed={format.italic}
                   onClick={() => run?.((view) => toggleInline(view, 'Emphasis'))}
                 >
@@ -169,8 +170,8 @@ export function SelectionToolbar({
           >
             <input
               ref={(input) => input?.focus()}
-              aria-label="链接地址"
-              placeholder="粘贴链接…"
+              aria-label={i18nT('document.link_address')}
+              placeholder={i18nT('document.paste_link')}
               className="w-64 bg-transparent text-ui-body text-ink outline-none placeholder:text-ink-2"
               value={linkDraft}
               onChange={(event) => setLinkDraft(event.target.value)}
@@ -183,7 +184,7 @@ export function SelectionToolbar({
               }}
             />
             <IconButton
-              aria-label="确认链接"
+              aria-label={i18nT('document.confirm_link')}
               className="size-7 rounded-full bg-ink text-page hover:bg-ink hover:text-page disabled:bg-ink-3 disabled:opacity-100"
               disabled={!linkDraft.trim()}
               type="submit"

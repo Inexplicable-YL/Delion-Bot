@@ -1,3 +1,4 @@
+import { t as i18nT } from '../protocol/i18n';
 import {
   closeSync,
   constants,
@@ -184,7 +185,7 @@ export async function setSkillEnabled(id: string, enabled: boolean): Promise<Ski
 
 export async function findSkill(id: string): Promise<SkillView> {
   const skill = (await listSkills()).find((item) => item.id === id);
-  if (!skill) throw new Error('Skill 不存在或已被移除');
+  if (!skill) throw new Error(i18nT('core.skill_does_not_exist'));
   return skill;
 }
 

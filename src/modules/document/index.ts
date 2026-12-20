@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../core/protocol/i18n';
 import { defineModule } from '../../app/module';
 import { registerBuiltinSkill, registerCommandDomain } from '../../core/capabilities/commands';
 import { DOCUMENT_SKILLS, documentSkillsDependency } from './main/document-skills';
@@ -43,7 +44,8 @@ export { DOCUMENT_SKILL } from './main/mineru';
 export const documentModule = defineModule({
   id: 'document',
   ipc: implement(documentContract, {
-    stageRegionImage: (bytes) => stageChatMedia('文档选区.png', Buffer.from(bytes)),
+    stageRegionImage: (bytes) =>
+      stageChatMedia(i18nT('document.document_selection_png'), Buffer.from(bytes)),
     createOffice: createOfficeDocument,
     skillsDependency: documentSkillsDependency,
     saveReaderToken: async (token) => {

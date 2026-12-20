@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState, type ReactNode } from 'react';
 import type { OfficeInstance } from 'office-lite';
 
@@ -42,7 +43,8 @@ export function OfficeThumbnail({ url, fallback }: { url: string; fallback: Reac
             const page = stage.querySelector<HTMLElement>('.dl-page, .pl-slide, .xl-paper');
             const width = page ? parseFloat(page.style.width) || page.offsetWidth : 0;
             const height = page ? parseFloat(page.style.height) || page.offsetHeight : 0;
-            if (!page || !width || !height) throw new Error('文档没有可预览的页面');
+            if (!page || !width || !height)
+              throw new Error(i18nT('document.document_has_no_previewable'));
             const frame = page.closest<HTMLElement>('.pl-slide-box') ?? page;
             frame.style.margin = '0';
             stage.style.width = `${width}px`;

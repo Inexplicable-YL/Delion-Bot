@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState, type ReactNode } from 'react';
 import {
   ArrowLeftIcon as ArrowLeft,
@@ -35,7 +36,10 @@ export function WizardShell({
       <OnboardingWindowBar>
         {stepCount > 0 && (
           <div
-            aria-label={`第 ${step + 1} 步，共 ${stepCount} 步`}
+            aria-label={i18nT('onboarding.step_of', {
+              value0: step + 1,
+              value1: stepCount,
+            })}
             className="flex items-center gap-2"
             role="group"
           >
@@ -69,16 +73,19 @@ export function WizardShell({
           {onBack && (
             <Button className="text-ink-2" onClick={onBack} variant="ghost">
               <ArrowLeft aria-hidden="true" />
-              上一步
+              {i18nT('onboarding.previous_step')}
             </Button>
           )}
         </div>
         {footer ?? (
-          <p className="text-center text-ui-subhead text-ink-2">所有数据本地存储，不上传服务器</p>
+          <p className="text-center text-ui-subhead text-ink-2">
+            {i18nT('onboarding.all_data_is_stored')}
+          </p>
         )}
         {onSkip ? (
           <Button className="justify-self-end text-ink-2" onClick={onSkip} variant="ghost">
-            跳过
+            {i18nT('onboarding.skip')}
+
             <ArrowRight aria-hidden="true" />
           </Button>
         ) : (

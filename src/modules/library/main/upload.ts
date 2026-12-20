@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { deleteSession } from '../../../core/agent/session/commands';
 import { chatShareDirectory, insertSession, storeTitle } from '../../../core/agent/session/store';
 import { hostPorts } from '../../../core/ports';
@@ -14,7 +15,7 @@ export async function uploadLibraryFiles(kind: LibraryUploadKind) {
 
   const sessionId = insertSession(null);
   try {
-    storeTitle(sessionId, '新会话', true);
+    storeTitle(sessionId, i18nT('library.new_session'), true);
     const imported =
       kind === 'attachment'
         ? await uploadAttachments({ sessionId, paths })

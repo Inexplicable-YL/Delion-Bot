@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
@@ -155,18 +156,18 @@ function stateOf(bytes: Buffer, budget: { remaining: number }): FileState {
     text: null,
     note: null,
   };
-  if (bytes.length > TEXT_BYTE_LIMIT) state.note = '文件超过 1 MiB，只提供变更标记';
+  if (bytes.length > TEXT_BYTE_LIMIT) state.note = i18nT('core.files_larger_than_1');
   else {
     try {
       if (bytes.includes(0)) throw new Error('binary');
       const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-      if (budget.remaining < bytes.length) state.note = '本次文本快照超过 16 MiB 预算';
+      if (budget.remaining < bytes.length) state.note = i18nT('core.this_text_snapshot_exceeds');
       else {
         state.text = text;
         budget.remaining -= bytes.length;
       }
     } catch {
-      state.note = '二进制或非 UTF-8 文件，不提供文本 diff';
+      state.note = i18nT('core.binary_or_non_utf');
     }
   }
   return state;
@@ -177,11 +178,11 @@ async function readDisk(
   path: string,
 ): Promise<FileState | { content: Buffer; mode: number } | null> {
   const target = resolve(cwd, path);
-  if (!inside(cwd, target)) throw new Error('路径超出工作目录');
+  if (!inside(cwd, target)) throw new Error(i18nT('core.path_exceeds_working_directory'));
   try {
     const info = await lstat(target);
     if (info.isSymbolicLink() || !inside(cwd, await realpath(target)))
-      throw new Error('非普通文件或符号链接，不记录内容');
+      throw new Error(i18nT('core.not_an_ordinary_file'));
     if (!info.isFile()) return null;
     if (info.size > TEXT_BYTE_LIMIT)
       return {
@@ -189,7 +190,7 @@ async function readDisk(
         mode: info.mode & 0o777,
         fingerprint: `metadata:${info.size}:${info.mtimeMs}`,
         text: null,
-        note: '文件超过 1 MiB，仅按大小与修改时间判断变化',
+        note: i18nT('core.if_the_file_exceeds'),
       };
     return { content: await readFile(target), mode: info.mode & 0o777 };
   } catch (error) {
@@ -235,7 +236,7 @@ export async function captureDirectory(
   ]
     .filter(included)
     .sort();
-  if (paths.length > FILE_LIMIT) warnings.add('工作目录超过 10,000 个文件，本轮记录不完整');
+  if (paths.length > FILE_LIMIT) warnings.add(i18nT('core.the_working_directory_has'));
   const tracked = paths
     .slice(0, FILE_LIMIT)
     .filter((path) => !inside(changesRoot(), resolve(cwd, path)));
@@ -336,7 +337,9 @@ function detail(file: SavedChange, gitPatch?: string): FileChangeDetail {
     note:
       file.before?.note ??
       file.after?.note ??
-      (summary.textDiff && patch === null ? '差异计算超出上限，仍可读取前后文本' : null),
+      (summary.textDiff && patch === null
+        ? i18nT('core.the_difference_calculation_exceeds')
+        : null),
   };
 }
 
@@ -344,11 +347,11 @@ function changesRoot() {
   return join(hostPorts().paths.userData(), 'chat-changes');
 }
 function sessionDirectory(sessionId: string) {
-  if (!/^[0-9a-f-]{36}$/i.test(sessionId)) throw new Error('无效会话标识');
+  if (!/^[0-9a-f-]{36}$/i.test(sessionId)) throw new Error(i18nT('core.invalid_session_id'));
   return join(changesRoot(), sessionId);
 }
 function turnPath(sessionId: string, turnId: string) {
-  if (!/^[0-9a-f-]{36}$/i.test(turnId)) throw new Error('无效轮次标识');
+  if (!/^[0-9a-f-]{36}$/i.test(turnId)) throw new Error(i18nT('core.invalid_round_identifier'));
   return join(sessionDirectory(sessionId), `${turnId}.json.gz`);
 }
 
@@ -375,7 +378,7 @@ export async function freezeTurnChanges(
     } catch (error) {
       warnings = [...warnings, errorText(error)];
     }
-  } else warnings = [unavailableReason ?? '未能记录轮前状态'];
+  } else warnings = [unavailableReason ?? i18nT('core.failed_to_record_pre')];
   await writeTurn(sessionId, {
     turnId,
     cwd,
@@ -410,7 +413,7 @@ function storedState(file: StoredFile | null, budget: { remaining: number }): Fi
       mode: file.mode,
       fingerprint: file.fingerprint,
       text: null,
-      note: '文件超过 5 MiB，未保存内容',
+      note: i18nT('core.file_exceeds_5_mib'),
     };
   return { ...stateOf(file.content, budget), mode: file.mode };
 }
@@ -445,7 +448,7 @@ async function writeTurn(sessionId: string, saved: SavedTurn): Promise<void> {
 }
 
 function baselinePath(sessionId: string, turnId: string) {
-  if (!/^[0-9a-f-]{36}$/i.test(turnId)) throw new Error('无效轮次标识');
+  if (!/^[0-9a-f-]{36}$/i.test(turnId)) throw new Error(i18nT('core.invalid_round_identifier'));
   return join(sessionDirectory(sessionId), 'before', `${turnId}.json.gz`);
 }
 
@@ -535,7 +538,7 @@ export async function readTurnFileChange(
   path: string,
 ): Promise<FileChangeDetail> {
   const file = (await loadTurn(sessionId, turnId))?.files.find((file) => file.path === path);
-  if (!file) throw new Error('本轮没有此文件的变更记录');
+  if (!file) throw new Error(i18nT('core.there_is_no_change'));
   return detail(file);
 }
 
@@ -550,9 +553,10 @@ async function uncommitted(
   cwd = await realpath(cwd);
   if (requestedPath !== undefined) {
     const target = resolve(cwd, requestedPath);
-    if (!inside(cwd, target) || target === cwd) throw new Error('文件路径超出工作目录或指向目录');
+    if (!inside(cwd, target) || target === cwd)
+      throw new Error(i18nT('core.file_path_extends_beyond'));
     requestedPath = slash(relative(cwd, target));
-    if (!included(requestedPath)) throw new Error('此文件不在审阅范围内');
+    if (!included(requestedPath)) throw new Error(i18nT('core.this_document_is_outside'));
   }
   const pathspec = requestedPath === undefined ? '.' : `:(literal)${requestedPath}`;
   const repo = await repository(cwd);
@@ -626,10 +630,10 @@ async function uncommitted(
   const selected = [...new Set(paths.filter(Boolean).map(slash))]
     .filter((path) => included(path) && (requestedPath === undefined || path === requestedPath))
     .sort();
-  if (selected.length > FILE_LIMIT) summary.warnings.push('变更超过 10,000 个文件，列表不完整');
+  if (selected.length > FILE_LIMIT) summary.warnings.push(i18nT('core.more_than_10_000'));
   for (const path of selected.slice(0, FILE_LIMIT)) {
     try {
-      if (!inside(cwd, resolve(cwd, path))) throw new Error('Git 路径超出工作目录');
+      if (!inside(cwd, resolve(cwd, path))) throw new Error(i18nT('core.git_path_exceeds_working'));
       const current = await diskState(cwd, path, newBudget);
       if (current) current.mode = current.mode & 0o111 ? 0o755 : 0o644;
       if (current) after.files[path] = current;
@@ -648,7 +652,7 @@ async function uncommitted(
       const [mode, type, objectId] = entry.slice(0, entry.indexOf('\t')).split(' ');
       if (type !== 'blob' || mode === '120000') {
         before.unreadable.push(path);
-        summary.warnings.push(`${path}: 符号链接或子模块暂不提供 diff`);
+        summary.warnings.push(i18nT('core.symbolic_links_or_submodules', { value0: path }));
         continue;
       }
       const size = Number(
@@ -661,7 +665,7 @@ async function uncommitted(
               mode: 0,
               fingerprint: `git:${objectId}`,
               text: null,
-              note: '文件超过 16 MiB，不提供文本 diff',
+              note: i18nT('core.text_diff_is_not'),
             }
           : stateOf(await command(cwd, 'git', ['cat-file', 'blob', objectId!]), oldBudget);
       old.mode = mode === '100755' ? 0o755 : 0o644;
@@ -681,6 +685,7 @@ async function uncommitted(
       ),
     ]),
   ];
+
   summary.files = files.map(fileSummary);
   return { summary, files };
 }
@@ -694,7 +699,7 @@ export async function readUncommittedFileChange(
 ): Promise<FileChangeDetail> {
   const { summary, files } = await uncommitted(cwd, path);
   const file = files[0];
-  if (!file) throw new Error('此文件当前没有未提交改动');
+  if (!file) throw new Error(i18nT('core.this_file_currently_has'));
   if (summary.head && file.before && fileSummary(file).textDiff) {
     const patch = (
       await command(summary.cwd, 'git', [

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../protocol/i18n';
 import type {
   McpOAuthServerStore,
   McpOAuthState,
@@ -73,7 +74,7 @@ export function mcpOAuth(id: string, serverUrl: string) {
               url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
             )
           )
-            throw new Error('不支持的授权地址');
+            throw new Error(i18nT('core.unsupported_authorization_address'));
           signal.throwIfAborted();
           const [response] = await Promise.all([
             oauth.waitForLoopbackSignIn({ callback, authorization, signal }),

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import type { SessionManager, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { sessionGoalSchema, type SessionGoal } from '../../protocol/agent';
 import {
@@ -48,8 +49,9 @@ export function changeGoal(
 ): 'start' | 'resume' | undefined {
   const goal = entry.goal;
   if (args === 'pause' || args === 'clear') {
-    if (!goal) throw new Error('当前会话没有目标');
-    if (args === 'pause' && goal.status !== 'active') throw new Error('目标未在执行');
+    if (!goal) throw new Error(i18nT('core.there_are_no_goals'));
+    if (args === 'pause' && goal.status !== 'active')
+      throw new Error(i18nT('core.target_is_not_executing'));
     saveGoal(entry, args === 'clear' ? undefined : { ...goal, status: 'paused' });
     if (goal.status === 'active' && entry.run && !entry.run.cancelled) {
       entry.run.cancelled = 'goal';
@@ -59,14 +61,14 @@ export function changeGoal(
   }
   const edit = /^(?:编辑|edit)(?:\s+([\s\S]+))?$/.exec(args);
   if (edit) {
-    if (!goal || goal.status === 'complete') throw new Error('请先用 /目标 设置新目标');
-    if (!edit[1]) throw new Error('用法：/目标 编辑 新目标描述');
+    if (!goal || goal.status === 'complete') throw new Error(i18nT('core.please_set_a_new'));
+    if (!edit[1]) throw new Error(i18nT('core.usage_target_edit_new'));
     saveGoal(entry, { ...goal, objective: edit[1] });
     return;
   }
   if (args === 'resume') {
     if (!goal || (goal.status !== 'paused' && goal.status !== 'blocked'))
-      throw new Error('只能继续已暂停或受阻的目标');
+      throw new Error(i18nT('core.can_only_resume_paused'));
     const { objective, rounds, maxRounds } = goal;
     const manager = entry.session.sessionManager;
     const branch = manager.getBranch();
@@ -84,8 +86,8 @@ export function changeGoal(
     if (outcomes.length) manager.appendCustomEntry(GOAL_RESUMED_TASKS, outcomes);
     return entry.run ? undefined : 'resume';
   }
-  if (goal && goal.status !== 'complete') throw new Error('已有未完成的目标，请编辑或清除当前目标');
-  if (entry.run || entry.session.isCompacting) throw new Error('请等待当前回答完成');
+  if (goal && goal.status !== 'complete') throw new Error(i18nT('core.there_are_unfinished_goals'));
+  if (entry.run || entry.session.isCompacting) throw new Error(i18nT('core.please_wait_for_the'));
   saveGoal(entry, {
     objective: args,
     status: 'active',
@@ -117,6 +119,7 @@ export function goalTools(id: string): ToolDefinition[] {
         ),
       },
     ],
+
     details: undefined,
   });
   return [

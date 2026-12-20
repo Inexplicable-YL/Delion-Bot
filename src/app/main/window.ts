@@ -1,4 +1,5 @@
 import { BrowserWindow, type IpcMainInvokeEvent, type WebContents } from 'electron';
+import { t } from '../../core/protocol/i18n';
 
 export function sendToRenderer(target: WebContents, channel: string, ...args: unknown[]) {
   if (target.isDestroyed() || target.isCrashed()) return;
@@ -8,8 +9,8 @@ export function sendToRenderer(target: WebContents, channel: string, ...args: un
 
 export function checkWorkspaceSender(event: IpcMainInvokeEvent) {
   const frame = event.senderFrame;
-  if (!frame || frame !== event.sender.mainFrame) throw new Error('不允许的调用来源');
-  if (!isWorkspaceWindow(frame.url)) throw new Error('不允许的调用来源');
+  if (!frame || frame !== event.sender.mainFrame) throw new Error(t('main.unauthorized_caller'));
+  if (!isWorkspaceWindow(frame.url)) throw new Error(t('main.unauthorized_caller'));
 }
 
 function isWorkspaceWindow(value: string): boolean {

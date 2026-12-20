@@ -2,6 +2,7 @@ import { isTimelineReview, parseReviewTabId } from '../../../modules/review/view
 import { parseDocumentTabId } from '../../../modules/document/view/tab/tab-id';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { storageJoin } from '../../../modules/workspace/view';
+import { t } from '../../../core/protocol/i18n';
 
 export function chatSharePath(directory: string, sessionId: string): string {
   return storageJoin(directory, 'chat-share', sessionId);
@@ -71,7 +72,7 @@ function folder(directory: string, session: { id: string; title: string }): Work
   return {
     id: path,
     parentId: null,
-    name: session.title || '新对话',
+    name: session.title || t('shell.new_chat'),
     kind: 'folder',
     path,
     updatedAt: '',

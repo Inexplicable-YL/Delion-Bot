@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -13,13 +14,12 @@ import { errorMessage } from '../../../core/protocol/contract';
 import { projectDirectory } from './entries';
 import { remoteProjectOf } from '../../remotes';
 
-const remoteSshHint =
-  '远端项目还需在 VS Code 中安装 Remote - SSH 扩展，并把该主机配置进 ssh config。';
+const remoteSshHint = 'workspace.the_remote_project_also';
 
 export async function openProjectDirectory(id: string, target: ProjectOpenTarget): Promise<void> {
   const root = remoteProjectOf(workspaceEntryIdSchema.parse(id));
   if (root) {
-    if (target !== 'vscode') throw new Error('远程项目没有本地目录');
+    if (target !== 'vscode') throw new Error(i18nT('workspace.the_remote_project_has'));
     return openInVsCode(root.path, `ssh-remote+${remoteById(root.remoteId).host}`);
   }
   const path = projectDirectory(id);
@@ -32,7 +32,7 @@ export async function openProjectDirectory(id: string, target: ProjectOpenTarget
     ]
       .flatMap((directory) => (directory ? [join(directory, 'Git', 'git-bash.exe')] : []))
       .find((candidate) => existsSync(candidate));
-    if (!executable) throw new Error('未找到 Git Bash，请安装 Git for Windows');
+    if (!executable) throw new Error(i18nT('workspace.git_bash_not_found'));
     return launchProjectApp('Git Bash', executable, [`--cd=${path}`]);
   }
   if (target === 'github-desktop') {
@@ -46,13 +46,17 @@ export async function openProjectDirectory(id: string, target: ProjectOpenTarget
             join(directory, 'GitHub Desktop.app', 'Contents', 'MacOS', 'GitHub Desktop'),
           );
     const executable = candidates.find((candidate) => candidate && existsSync(candidate));
-    if (!executable) throw new Error('未找到 GitHub Desktop');
+    if (!executable) throw new Error(i18nT('workspace.github_desktop_not_found'));
     return launchProjectApp('GitHub Desktop', executable, [`--cli-open=${path}`]);
   }
   await hostPorts()
     .desktop.open(path)
     .catch((error: unknown) => {
-      throw new Error(`无法打开项目目录：${errorMessage(error)}`);
+      throw new Error(
+        i18nT('workspace.unable_to_open_project', {
+          value0: errorMessage(error),
+        }),
+      );
     });
 }
 function gitOutput(directory: string, args: string[], timeout: number): Promise<string | null> {
@@ -81,6 +85,7 @@ export async function projectBranches(id: unknown) {
       'refs/heads/',
       'refs/remotes/',
     ],
+
     3000,
   );
   for (const line of output?.trim().split(/\r?\n/) ?? []) {
@@ -99,14 +104,18 @@ export async function switchProjectBranch(
 ): Promise<void> {
   const name = z.string().min(1).parse(branch);
   if (remoteProjectOf(workspaceEntryIdSchema.parse(id)))
-    throw new Error('远程项目的分支需要在远端切换');
+    throw new Error(i18nT('workspace.the_branch_of_the'));
   const directory = projectDirectory(id);
   const ref = kind === 'local' ? `refs/heads/${name}` : `refs/remotes/${name}`;
   if (
     name.startsWith('-') ||
     (await gitOutput(directory, ['show-ref', '--verify', '--quiet', ref], 3000)) === null
   )
-    throw new Error(kind === 'local' ? '请选择已有的本地分支' : '请选择已有的远程分支');
+    throw new Error(
+      kind === 'local'
+        ? i18nT('workspace.please_select_an_existing')
+        : i18nT('workspace.please_select_an_existing_2'),
+    );
   let args = ['switch', '--no-guess', '--', name];
   if (kind === 'remote') {
     const localName = name.slice(name.indexOf('/') + 1);
@@ -166,6 +175,7 @@ async function findVsCode(): Promise<string | undefined> {
           join(directory, 'Visual Studio Code.app', 'Contents', 'Resources', 'app', 'bin', 'code'),
         ),
       ];
+
   return candidates.find((candidate) => existsSync(candidate));
 }
 
@@ -181,8 +191,8 @@ export async function openInVsCode(
   if (!executable)
     throw new Error(
       remoteAuthority
-        ? `未找到 VS Code 程序。${remoteSshHint}`
-        : '未找到 VS Code 程序，可在文件夹中显示后手动打开。',
+        ? i18nT('workspace.vs_code_program_not', { value0: remoteSshHint })
+        : i18nT('workspace.the_vs_code_program'),
     );
   return launchProjectApp(
     'VS Code',
@@ -198,7 +208,16 @@ function launchProjectApp(name: string, executable: string, args: string[]): Pro
       stdio: 'ignore',
       windowsHide: false,
     });
-    child.once('error', (error) => reject(new Error(`启动 ${name} 失败：${error.message}`)));
+    child.once('error', (error) =>
+      reject(
+        new Error(
+          i18nT('workspace.failed_to_start', {
+            value0: name,
+            value1: error.message,
+          }),
+        ),
+      ),
+    );
     child.once('spawn', () => {
       child.unref();
       resolve();

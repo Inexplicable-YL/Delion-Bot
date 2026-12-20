@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import {
   lazy,
   Suspense,
@@ -83,9 +84,10 @@ export function ReviewTab({ tabId, groupId }: { tabId: TabId; groupId: string })
   if (!target)
     return (
       <Shell>
-        <Centered>无效的审阅标签</Centered>
+        <Centered>{i18nT('review.invalid_review_tag')}</Centered>
       </Shell>
     );
+
   if (target.kind === 'commit') return <CommitReview {...target} />;
   if (target.kind === 'snapshot' || target.kind === 'project-snapshot')
     return <SnapshotFileReview groupId={groupId} tabId={tabId} target={target} />;
@@ -95,6 +97,7 @@ export function ReviewTab({ tabId, groupId }: { tabId: TabId; groupId: string })
     return (
       <UncommittedFileReview findKey={findKey} projectId={target.projectId} path={target.path} />
     );
+
   if (target.kind === 'turn')
     return (
       <TurnFileReview
@@ -104,6 +107,7 @@ export function ReviewTab({ tabId, groupId }: { tabId: TabId; groupId: string })
         turnId={target.turnId}
       />
     );
+
   if (isTimelineReview(target)) return <TimelineFileReview findKey={findKey} target={target} />;
   return <ProjectFileReview findKey={findKey} target={target} />;
 }
@@ -325,11 +329,15 @@ function SnapshotReview({
   }
   let content: ReactNode;
   if (!bytes)
-    content = <Centered>{exists ? '此版本未保存文件内容' : '此版本中文件已删除'}</Centered>;
+    content = (
+      <Centered>
+        {exists ? i18nT('review.file_contents_not_saved') : i18nT('review.file_deleted_in_this')}
+      </Centered>
+    );
   else if (mime) content = <ImagePreview key={eventId} bytes={bytes} mime={mime} title={name} />;
-  else content = <Centered>此文件格式无法预览</Centered>;
+  else content = <Centered>{i18nT('review.this_file_format_cannot')}</Centered>;
   return (
-    <Shell label="历史文件">
+    <Shell label={i18nT('review.historical_documents')}>
       <DocumentToolbar
         path={path
           .split(/[/\\]+/)
@@ -381,14 +389,14 @@ function LoadState({ error, onRetry }: { error: Error | null; onRetry: () => voi
           <div className="min-w-0 text-left">
             <p className="break-words">{errorMessage(error)}</p>
             <Button variant="ghost" onClick={onRetry}>
-              重试
+              {i18nT('review.retry')}
             </Button>
           </div>
         </Centered>
       ) : (
         <Centered role="status">
           <Spinner className="mr-2" />
-          正在打开…
+          {i18nT('review.opening')}
         </Centered>
       )}
     </Shell>
@@ -424,6 +432,7 @@ function FileReview({
         loadFailure={loadFailure}
       />
     );
+
   return (
     <DiffReview
       detail={detail}
@@ -521,7 +530,11 @@ const SPLIT_MIN_WIDTH = 900;
 const MIN_PANE_RATIO = 0.25;
 const diffLayouts = ['auto', 'unified', 'split'] as const;
 type DiffLayout = (typeof diffLayouts)[number];
-const diffLayoutLabels = { auto: '自动', unified: '内联', split: '并排' };
+const diffLayoutLabels = {
+  auto: 'review.auto',
+  unified: 'review.inline',
+  split: 'review.side_by_side',
+};
 
 const MarkdownDiff = lazy(() =>
   import('../diff/MarkdownDiff').then((module) => ({ default: module.MarkdownDiff })),
@@ -600,14 +613,19 @@ function DiffReview({
     command(view);
   };
   const copy = () =>
-    void navigator.clipboard
-      .writeText(after ?? '')
-      .catch((cause: unknown) =>
-        showToast({ variant: 'error', title: '复制失败', description: errorMessage(cause) }),
-      );
+    void navigator.clipboard.writeText(after ?? '').catch((cause: unknown) =>
+      showToast({
+        variant: 'error',
+        title: i18nT('review.copy_failed'),
+        description: errorMessage(cause),
+      }),
+    );
   return (
     <Shell
-      label={`改动审阅：${STATUS_TEXT[detail.status]} ${detail.path}`}
+      label={i18nT('review.change_review_2', {
+        value0: STATUS_TEXT[detail.status],
+        value1: detail.path,
+      })}
       onKeyDown={preview ? previewHistory.onKeyDown : undefined}
     >
       <DocumentToolbar
@@ -620,14 +638,14 @@ function DiffReview({
               }
             : undefined
         }
-        previewLabel="预览 Markdown 差异"
+        previewLabel={i18nT('review.preview_markdown_differences')}
         onOpenInFolder={
           file && !isChatStoragePath(directory, file.entryId)
             ? () =>
                 void workspaceClient.openLocal(file.entryId).catch((cause: unknown) =>
                   showToast({
                     variant: 'error',
-                    title: '打开所在文件夹失败',
+                    title: i18nT('review.failed_to_open_the'),
                     description: errorMessage(cause),
                   }),
                 )
@@ -637,21 +655,21 @@ function DiffReview({
         controls={
           textDiff && (
             <>
-              <DocumentToolbarButton label="复制全文" onClick={copy}>
+              <DocumentToolbarButton label={i18nT('review.copy_full_text')} onClick={copy}>
                 <DocumentDuplicateIcon />
               </DocumentToolbarButton>
               {file && (
                 <>
                   <DocumentToolbarDivider />
                   <DocumentToolbarButton
-                    label="撤销"
+                    label={i18nT('review.cancel_2')}
                     disabled={preview ? !previewHistory.canUndo : !editorState?.canUndo}
                     onClick={() => (preview ? previewHistory.run('undo') : runHistory(undo))}
                   >
                     <ArrowUturnLeftIcon />
                   </DocumentToolbarButton>
                   <DocumentToolbarButton
-                    label="重做"
+                    label={i18nT('review.redo')}
                     disabled={preview ? !previewHistory.canRedo : !editorState?.canRedo}
                     onClick={() => (preview ? previewHistory.run('redo') : runHistory(redo))}
                   >
@@ -663,8 +681,8 @@ function DiffReview({
               {!preview && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button aria-label="差异布局" size="sm" variant="outline">
-                      {diffLayoutLabels[layout]}
+                    <Button aria-label={i18nT('review.diff_layout')} size="sm" variant="outline">
+                      {i18nT(diffLayoutLabels[layout])}
                       <ChevronDownIcon className="size-3.5" />
                     </Button>
                   </DropdownMenuTrigger>
@@ -677,23 +695,31 @@ function DiffReview({
                           onSelect={() => setLayout(option)}
                           value={option}
                         >
-                          {diffLayoutLabels[option]}
+                          {i18nT(diffLayoutLabels[option])}
                         </DropdownMenuRadioItem>
                       ))}
                     </DropdownMenuRadioGroup>
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
-              <DocumentToolbarButton label="上一个改动" onClick={() => jumpToChange('previous')}>
+              <DocumentToolbarButton
+                label={i18nT('review.last_change')}
+                onClick={() => jumpToChange('previous')}
+              >
                 <ArrowUpIcon />
               </DocumentToolbarButton>
-              <DocumentToolbarButton label="下一个改动" onClick={() => jumpToChange('next')}>
+              <DocumentToolbarButton
+                label={i18nT('review.next_change')}
+                onClick={() => jumpToChange('next')}
+              >
                 <ArrowDownIcon />
               </DocumentToolbarButton>
               {!preview && detail.before !== null && after !== null && (
                 <DocumentToolbarButton
                   label={
-                    editorState?.contextExpanded ? '收起所有未修改的代码' : '展开所有未修改的代码'
+                    editorState?.contextExpanded
+                      ? i18nT('review.collapse_all_unmodified_code')
+                      : i18nT('review.expand_all_unmodified_code')
                   }
                   aria-pressed={editorState?.contextExpanded ?? false}
                   onClick={() => {
@@ -718,7 +744,7 @@ function DiffReview({
           {errorMessage(loadFailure.error)}
           {loadFailure.retry && (
             <button className="ml-3 underline" onClick={loadFailure.retry}>
-              重试
+              {i18nT('review.retry')}
             </button>
           )}
         </p>
@@ -730,7 +756,7 @@ function DiffReview({
         >
           {file.error}
           <button className="ml-3 underline" onClick={file.onSave}>
-            重试保存
+            {i18nT('review.retry_saving')}
           </button>
           {file.onReload && <ReloadDraftButton onReload={file.onReload} />}
         </div>
@@ -744,10 +770,13 @@ function DiffReview({
             gridTemplateColumns: split ? `${width * splitRatio}px minmax(0, 1fr)` : undefined,
           }}
         >
-          {(split ? ['原始代码', '修改后的代码'] : ['代码']).map((label, index) => (
+          {(split
+            ? [i18nT('review.original_code'), i18nT('review.modified_code')]
+            : [i18nT('review.code')]
+          ).map((label, index) => (
             <CodeScrollbar
               key={index}
-              label={`横向滚动${label}`}
+              label={i18nT('review.horizontal_scroll', { value0: label })}
               className="row-start-1"
               style={{ gridColumn: index + 1 }}
             />
@@ -814,7 +843,7 @@ function DiffReview({
           {(preview || split) && width > 0 && (
             <div className="absolute inset-y-0 z-raised w-px" style={{ left: width * splitRatio }}>
               <Resizer
-                label="调整差异视图分栏宽度"
+                label={i18nT('review.adjust_the_column_width')}
                 value={width * splitRatio}
                 min={width * MIN_PANE_RATIO}
                 max={width * (1 - MIN_PANE_RATIO)}
@@ -826,7 +855,7 @@ function DiffReview({
           )}
         </div>
       ) : (
-        <Centered>此文件没有可展示的文本差异</Centered>
+        <Centered>{i18nT('review.this_file_has_no')}</Centered>
       )}
     </Shell>
   );
@@ -834,7 +863,7 @@ function DiffReview({
 
 function Shell({
   children,
-  label = '改动审阅',
+  label = i18nT('review.change_review'),
   onKeyDown,
 }: {
   children: ReactNode;

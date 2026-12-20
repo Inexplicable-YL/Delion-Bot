@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { create } from 'zustand';
 import {
   parseRemoteNodeId,
@@ -162,7 +163,7 @@ export const useDocumentDrafts = create<Store>((set, get) => {
           if (draft.text === draft.saved) return true;
           if (!window.nisyro) return false;
           if (!draft.content.revision) {
-            const message = '此文档没有可用的保存版本。';
+            const message = i18nT('document.there_is_no_saved');
             set((s) => ({
               drafts: s.drafts[key]
                 ? { ...s.drafts, [key]: { ...s.drafts[key]!, saving: false, error: message } }

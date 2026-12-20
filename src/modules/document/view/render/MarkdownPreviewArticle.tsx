@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useRef, type RefCallback } from 'react';
 import { renderMermaid } from './mermaid';
 import './markdown-preview.css';
@@ -39,7 +40,7 @@ export function MarkdownPreviewArticle({
       contentEditable={editable || undefined}
       spellCheck={editable ? false : undefined}
       role={editable ? 'textbox' : undefined}
-      aria-label="Markdown 预览"
+      aria-label={i18nT('document.markdown_preview')}
       aria-multiline={editable || undefined}
       onClick={(event) => {
         if (editable && !event.ctrlKey && !event.metaKey) return;

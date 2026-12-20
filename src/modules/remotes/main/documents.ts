@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import type { DocumentContent } from '../../../core/protocol/files';
@@ -61,7 +62,10 @@ export async function readRemoteDocument(
     };
   if (format === 'image' && size > IMAGE_LIMIT)
     throw new Error(
-      `图片 ${Math.round(size / 1024 / 1024)} MB，超过应用内预览上限（${IMAGE_LIMIT / 1024 / 1024} MB）`,
+      i18nT('remotes.image_mb_exceeds_in', {
+        value0: Math.round(size / 1024 / 1024),
+        value1: IMAGE_LIMIT / 1024 / 1024,
+      }),
     );
   if (size > TEXT_PREVIEW_MAX_BYTES) return { title, format: 'binary', revision };
   const truncated = size > TEXT_EDIT_MAX_BYTES;
@@ -100,8 +104,8 @@ export async function saveRemoteDocument(
 ): Promise<string> {
   const current = await readRemoteDocument(projectId, target, path);
   if (current.text === undefined || current.readOnly)
-    throw new Error('只有可编辑的文本文件可以保存');
-  if (current.revision !== revision) throw new Error('文件已在远端修改，无法保存。你的草稿仍在。');
+    throw new Error(i18nT('remotes.only_editable_text_files'));
+  if (current.revision !== revision) throw new Error(i18nT('remotes.the_file_has_been'));
   const result = await helperSession(target).scopedFile(
     root,
     {

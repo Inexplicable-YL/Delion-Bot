@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { hostPorts } from '../../ports';
 import * as changes from '../files/changes';
 import {
@@ -20,7 +21,7 @@ export function chatReferencePath(meta: SessionRow, rawPath: string): string | n
 
 function sessionFilePath(sessionId: string, rawPath: string): string {
   const meta = row(sessionId);
-  if (isRemoteSession(meta)) throw new Error('远程项目的文件不在本机，请用远端方式打开');
+  if (isRemoteSession(meta)) throw new Error(i18nT('core.the_file_of_the'));
   const chatPath = chatReferencePath(meta, rawPath);
   if (chatPath) return chatPath;
   if (!fullAccess(meta)) return scopedReferencePath(meta, rawPath);

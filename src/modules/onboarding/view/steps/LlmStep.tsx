@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -60,8 +61,8 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
   if (!window.nisyro) {
     return (
       <DesktopOnlyNotice
-        description="模型服务的凭据不会暴露给浏览器。"
-        title="模型服务仅在 Nisyro 桌面端可用"
+        description={i18nT('onboarding.credentials_for_the_model')}
+        title={i18nT('onboarding.model_serving_is_only')}
       />
     );
   }
@@ -154,23 +155,21 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
       }}
     >
       <header className="grid gap-2">
-        <h2 className="text-ui-large-title">配置模型服务</h2>
-        <p className="text-ui-body text-ink-2">
-          选择 Pi 内置的厂商，或自定义模型服务，密钥加密保存于本机。
-        </p>
+        <h2 className="text-ui-large-title">{i18nT('onboarding.configure_model_service')}</h2>
+        <p className="text-ui-body text-ink-2">{i18nT('onboarding.select_pi_s_built')}</p>
       </header>
       <StepGuide
         steps={[
           {
-            title: '选择服务商',
+            title: i18nT('onboarding.choose_a_service_provider'),
             content: (
               <div className="grid">
                 <StepSelect
                   disabled={catalog === null}
                   key={catalog === null ? 'loading' : 'ready'}
-                  label="服务商"
+                  label={i18nT('onboarding.service_provider')}
                   onValueChange={chooseVendor}
-                  placeholder="正在读取厂商目录…"
+                  placeholder={i18nT('onboarding.reading_manufacturer_catalog')}
                   value={catalog === null ? undefined : vendorId}
                 >
                   {catalog?.map((item) => (
@@ -178,23 +177,25 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
                       {item.name}
                     </SelectItem>
                   ))}
-                  <SelectItem value={CUSTOM}>自定义</SelectItem>
+                  <SelectItem value={CUSTOM}>{i18nT('onboarding.customize')}</SelectItem>
                 </StepSelect>
                 <Collapse open={custom}>
                   <div className="grid gap-4 pt-4">
                     <label className="grid gap-2">
-                      <span className="text-ui-headline text-ink-2">名称</span>
+                      <span className="text-ui-headline text-ink-2">
+                        {i18nT('onboarding.name')}
+                      </span>
                       <Input
                         size="lg"
                         autoComplete="off"
                         onChange={(event) => setName(event.target.value)}
-                        placeholder="给这个服务起个名字"
+                        placeholder={i18nT('onboarding.give_this_service_a')}
                         required
                         value={name}
                       />
                     </label>
                     <StepSelect
-                      label="API 协议"
+                      label={i18nT('onboarding.api_protocol')}
                       value={api}
                       disabled={verifyBusy}
                       onValueChange={(value) => {
@@ -210,7 +211,9 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
                       ))}
                     </StepSelect>
                     <label className="grid gap-2">
-                      <span className="text-ui-headline text-ink-2">API 地址</span>
+                      <span className="text-ui-headline text-ink-2">
+                        {i18nT('onboarding.api_address')}
+                      </span>
                       <Input
                         size="lg"
                         autoComplete="off"
@@ -226,7 +229,7 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
             ),
           },
           {
-            title: '填写密钥并检测',
+            title: i18nT('onboarding.fill_in_the_key'),
             content: (
               <div className="grid gap-2.5">
                 <div className="relative">
@@ -243,19 +246,27 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
                   />
                   <div className="absolute inset-y-0 right-0.5 flex items-center gap-1">
                     <IconButton
-                      aria-label="检测连接"
+                      aria-label={i18nT('onboarding.check_connection')}
                       className="hover:text-ink-2 disabled:cursor-not-allowed"
                       disabled={verifyBusy || (vendor ? !selected : !baseUrl.trim())}
                       onClick={() => void verify()}
-                      title="检测连接"
+                      title={i18nT('onboarding.check_connection')}
                     >
                       {verifyBusy ? <Spinner /> : <PlugZap aria-hidden="true" />}
                     </IconButton>
                     <IconButton
-                      aria-label={showKey ? '隐藏 API Key' : '显示 API Key'}
+                      aria-label={
+                        showKey
+                          ? i18nT('onboarding.hide_api_key')
+                          : i18nT('onboarding.show_api_key')
+                      }
                       className="hover:text-ink-2"
                       onClick={() => setShowKey((value) => !value)}
-                      title={showKey ? '隐藏 API Key' : '显示 API Key'}
+                      title={
+                        showKey
+                          ? i18nT('onboarding.hide_api_key')
+                          : i18nT('onboarding.show_api_key')
+                      }
                     >
                       {showKey ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
                     </IconButton>
@@ -281,7 +292,8 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
                     {detected.length > 0 && (
                       <Button onClick={() => setImportOpen(true)} variant="outline">
                         <ListPlus aria-hidden="true" />
-                        导入模型（{detected.length}）
+                        {i18nT('onboarding.import_model_2')}
+                        {detected.length}）
                       </Button>
                     )}
                   </div>
@@ -295,18 +307,18 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
             ),
           },
           {
-            title: '选择模型',
+            title: i18nT('onboarding.select_model'),
             content: (
               <div className="grid gap-4">
                 <StepSelect
                   disabled={options.length === 0}
                   key={options.length === 0 ? 'empty' : 'ready'}
-                  label="模型"
+                  label={i18nT('onboarding.model')}
                   onValueChange={(value) => {
                     setModel(value);
                     if (vendor) setVerifyResult(null);
                   }}
-                  placeholder="先检测连接，导入可用模型"
+                  placeholder={i18nT('onboarding.first_detect_the_connection')}
                   value={selected === '' ? undefined : selected}
                 >
                   {vendor
@@ -323,14 +335,14 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
                 </StepSelect>
                 {custom && models.length === 0 && (
                   <span className="text-ui-subhead text-ink-2">
-                    自定义服务没有预设模型，检测后从列表导入。
+                    {i18nT('onboarding.custom_services_do_not')}
                   </span>
                 )}
                 {error && <ErrorText size="sm">{error}</ErrorText>}
                 <StepButton
-                  busyLabel="保存中…"
+                  busyLabel={i18nT('onboarding.saving')}
                   disabled={options.length === 0}
-                  idleLabel="保存并完成"
+                  idleLabel={i18nT('onboarding.save_and_complete')}
                   state={state}
                 />
               </div>

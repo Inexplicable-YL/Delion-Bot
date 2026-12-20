@@ -4,6 +4,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { Button } from '../../../ui/Button';
 import { EmptyState } from '../../../ui/EmptyState';
+import { t } from '../../../core/protocol/i18n';
 
 export function GroupEmptyState({ onNewChat }: { onNewChat: () => void }) {
   return (
@@ -11,13 +12,13 @@ export function GroupEmptyState({ onNewChat }: { onNewChat: () => void }) {
       action={
         <Button onClick={onNewChat} size="sm" variant="secondary">
           <SquarePen className="size-4" />
-          新建对话
+          {t('shell.new_chat_2')}
         </Button>
       }
       className="min-h-0 flex-1 @max-[180px]:[&>svg]:size-5 @max-[180px]:[&>p:first-of-type]:max-w-full @max-[180px]:[&>p:first-of-type]:truncate @max-[180px]:[&>p:first-of-type]:text-ui-subhead @max-[280px]:[&>p:nth-of-type(2)]:hidden"
-      description="拖动标签到此组，或从导航打开内容"
+      description={t('shell.drag_a_tab_here')}
       icon={LayoutGrid}
-      title="此组没有打开的标签"
+      title={t('shell.no_open_tabs_in')}
     />
   );
 }

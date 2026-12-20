@@ -1,3 +1,4 @@
+import { t as i18nT, translate } from '../../../../core/protocol/i18n';
 import { useChatDisplay } from '../display-settings';
 import { memo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -74,11 +75,11 @@ function MessageImage({ id, name }: { id: string; name: string }) {
   });
   const ask = useReplyImageContext()?.ask;
   const [viewing, setViewing] = useState(false);
-  const title = name || '图片';
+  const title = name || i18nT('chat.pictures_2');
   return url ? (
     <>
       <button
-        aria-label={`放大查看 ${title}`}
+        aria-label={i18nT('chat.zoom_in_to_view', { value0: title })}
         className="cursor-zoom-in"
         onClick={() => setViewing(true)}
         title={name || undefined}
@@ -95,7 +96,9 @@ function MessageImage({ id, name }: { id: string; name: string }) {
           footer={
             ask && (
               <ImageQuestionForm
-                label={`关于“${title}”的询问`}
+                label={i18nT('chat.inquiry_about', {
+                  value0: title,
+                })}
                 onAsk={async (question) => {
                   setViewing(false);
                   void ask(
@@ -119,7 +122,7 @@ ${chatImageToken(id, name)}`,
       className="grid size-20 place-items-center rounded-card border border-line border-line/60 bg-inset text-ui-subhead text-ink-2"
       title={name || undefined}
     >
-      图片
+      {i18nT('chat.pictures_2')}
     </span>
   );
 }
@@ -131,7 +134,11 @@ function ScheduledBubble({ scheduled }: { scheduled: NonNullable<ThreadMessage['
       className="flex max-w-message items-center gap-2 rounded-card border border-dashed border-line-strong bg-field px-3.5 py-2 text-ui-chat-body text-ink"
     >
       <Clock aria-hidden className="size-4 shrink-0" />
-      <span className="shrink-0">{scheduled.manual ? '自动化任务 · 手动运行' : '自动化任务'}</span>
+      <span className="shrink-0">
+        {scheduled.manual
+          ? i18nT('chat.automated_tasks_run_manually')
+          : i18nT('chat.automate_tasks')}
+      </span>
       <span className="min-w-0 truncate">{scheduled.title}</span>
     </div>
   );
@@ -219,7 +226,7 @@ function UserMessage({
                   return true;
                 },
               }}
-              placeholderText="编辑消息"
+              placeholderText={i18nT('chat.edit_message')}
               handleRef={editRef}
               referenceOptions={sourceOptions}
             />
@@ -290,17 +297,20 @@ function UserMessage({
       ) : null}
       <MessageActions>
         {message.content ? (
-          <CopyAction label="复制消息" text={chatInputLabel(message.content, message.tokens)} />
+          <CopyAction
+            label={i18nT('chat.copy_message')}
+            text={chatInputLabel(message.content, message.tokens)}
+          />
         ) : null}
         {editable && (
           <IconButton
-            aria-label="编辑消息"
+            aria-label={i18nT('chat.edit_message')}
             onClick={() => {
               setText(message.content);
               setDraftTokens(message.tokens ?? []);
               setEditing(true);
             }}
-            title="编辑并重新发送"
+            title={i18nT('chat.edit_and_resend')}
           >
             <Pencil />
           </IconButton>
@@ -327,14 +337,14 @@ function ReplyTime({ at }: { at: number }) {
   const day = date.getFullYear() === now.getFullYear() ? dateFormat : fullDateFormat;
   const label =
     at >= today
-      ? `今天 ${clock}`
+      ? i18nT('chat.today', { value0: clock })
       : at >= yesterday
-        ? `昨天 ${clock}`
+        ? i18nT('chat.yesterday', { value0: clock })
         : `${day.format(date)} ${clock}`;
   return <DropdownMenuLabel className="tabular-nums">{label}</DropdownMenuLabel>;
 }
 
-const INTERRUPT_PREFIX = '本次执行中断：';
+const INTERRUPT_PREFIX = 'chat.this_execution_is_interrupted';
 type ReplyParts = ChatParts;
 type ReplyTraceData = { parts: ReplyParts; durationMs: number };
 
@@ -346,8 +356,12 @@ function replyDuration({ startedAt, finishedAt }: WorkspaceChat['messages'][numb
 
 function splitInterrupt(parts: ReplyParts) {
   const last = parts.at(-1);
-  if (last?.type === 'text' && last.text.startsWith(INTERRUPT_PREFIX))
-    return { parts: parts.slice(0, -1), reason: last.text.slice(INTERRUPT_PREFIX.length) };
+  if (last?.type === 'text') {
+    const prefix = [i18nT(INTERRUPT_PREFIX), translate('zh-CN', INTERRUPT_PREFIX)].find((text) =>
+      last.text.startsWith(text),
+    );
+    if (prefix) return { parts: parts.slice(0, -1), reason: last.text.slice(prefix.length) };
+  }
   return { parts, reason: null };
 }
 
@@ -523,7 +537,7 @@ function AssistantMessage({
   }
   const split = splitInterrupt(traceParts(message));
   const parts = foldedTrace?.parts ?? split.parts;
-  const reason = message.interrupted ? (split.reason ?? '未知错误') : null;
+  const reason = message.interrupted ? (split.reason ?? i18nT('chat.unknown_error')) : null;
   const moved = foldedTrace === null;
   const content = moved
     ? ''
@@ -563,6 +577,7 @@ function AssistantMessage({
         {source}
       </ChatMarkdown>
     );
+
     if (!last || !SiteCard) return markdown(text, 0);
     const cards = siteCardPlacements(text, toolResults ?? [], streaming, siteLinks);
     if (!cards.length) return text ? markdown(text, 0) : null;
@@ -608,12 +623,12 @@ function AssistantMessage({
           {complete && (content || Boolean(toolResults?.length)) && (
             <MessageActions className="mt-1 opacity-100">
               {toolResults?.length ? <ReplySources steps={toolResults} /> : null}
-              {content && <CopyAction label="复制回答" text={content} />}
+              {content && <CopyAction label={i18nT('chat.copy_answer')} text={content} />}
               {content && onSaveNote && (
                 <IconButton
-                  aria-label="保存为笔记"
+                  aria-label={i18nT('chat.save_as_note')}
                   onClick={() => onSaveNote(content)}
-                  title="保存为笔记"
+                  title={i18nT('chat.save_as_note')}
                 >
                   <NotebookPen />
                 </IconButton>
@@ -621,7 +636,10 @@ function AssistantMessage({
               {(onRetry || forkEntryId) && (
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
-                    <IconButton aria-label="更多操作" title="更多操作">
+                    <IconButton
+                      aria-label={i18nT('chat.more_actions')}
+                      title={i18nT('chat.more_actions')}
+                    >
                       <Ellipsis />
                     </IconButton>
                   </DropdownMenuTrigger>
@@ -630,13 +648,13 @@ function AssistantMessage({
                     {onRetry && (
                       <DropdownMenuItem onSelect={onRetry}>
                         <ArrowPath />
-                        重试
+                        {i18nT('chat.retry')}
                       </DropdownMenuItem>
                     )}
                     {forkEntryId && (
                       <DropdownMenuItem onSelect={() => onFork!(forkEntryId)}>
                         <BranchIcon />
-                        创建对话分支
+                        {i18nT('chat.create_conversation_branch')}
                       </DropdownMenuItem>
                     )}
                   </DropdownMenuContent>
@@ -647,7 +665,9 @@ function AssistantMessage({
         </div>
       )}
       {reason && <ErrorCard onRetry={onRetry} reason={reason} />}
-      {message.stopped && !live && <p className="my-2 text-ui-body text-ink-2">已停止</p>}
+      {message.stopped && !live && (
+        <p className="my-2 text-ui-body text-ink-2">{i18nT('chat.stopped')}</p>
+      )}
       {showChanges && (
         <TurnChangesCard
           key={expandChanges ? 'open' : 'closed'}
@@ -668,7 +688,8 @@ function RetryDivider({ attempt, maxAttempts }: { attempt: number; maxAttempts: 
     <div className="my-6 flex items-center gap-3 text-ui-body text-ink-2" role="status">
       <span className="h-px flex-1 bg-line" />
       <Shimmer>
-        连接中断，正在重试（{attempt}/{maxAttempts}）
+        {i18nT('chat.connection_interrupted_retrying')}
+        {attempt}/{maxAttempts}）
       </Shimmer>
       <span className="h-px flex-1 bg-line" />
     </div>
@@ -843,7 +864,7 @@ export function ChatThread({
       <div
         ref={scrollRef}
         className="size-full overflow-y-auto [overflow-anchor:none]"
-        aria-label="对话消息"
+        aria-label={i18nT('chat.conversation_message')}
         onScroll={(event) => {
           if (scroll.update(event.currentTarget) && historyStart !== null) setHistoryStart(null);
         }}
@@ -874,7 +895,7 @@ export function ChatThread({
                   }}
                 >
                   <ChevronUpIcon aria-hidden />
-                  查看更早的消息
+                  {i18nT('chat.view_older_news')}
                 </Button>
               </div>
             )}
@@ -916,7 +937,7 @@ export function ChatThread({
                 />
               ) : message.task && taskBubbles.has(index) ? (
                 <Card
-                  aria-label="后台任务回执"
+                  aria-label={i18nT('chat.background_task_receipt')}
                   className="my-3 w-full bg-field px-3 py-0 shadow-hairline"
                   key={`${chat.sessionId}:${start + index}`}
                   role="group"
@@ -954,7 +975,10 @@ export function ChatThread({
             {chat.queued?.map((text, index) => (
               <UserRow
                 key={`${chat.sessionId}:insert:${index}`}
-                message={{ role: 'user', content: stripChatImageTokens(text) || '图片或附件' }}
+                message={{
+                  role: 'user',
+                  content: stripChatImageTokens(text) || i18nT('chat.picture_or_attachment'),
+                }}
                 onOpenSource={onOpenSource}
                 onOpenSession={onOpenSession}
                 onEdit={handleEditLast}
@@ -970,7 +994,7 @@ export function ChatThread({
       </div>
       {!atBottom && messages.length > 0 && (
         <button
-          aria-label="回到底部"
+          aria-label={i18nT('chat.back_to_bottom')}
           className="absolute bottom-3 left-1/2 z-10 grid size-8 -translate-x-1/2 place-items-center rounded-full border border-line bg-surface text-ink-2 shadow-raised transition-colors hover:bg-hover-strong hover:text-ink"
           onClick={() => {
             scroll.setFollowing(true);

@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from '../../../ui/DropdownMenu';
 import { IconButton } from '../../../ui/IconButton';
+import { t } from '../../../core/protocol/i18n';
 
 export function useSessionSchedules(sessionId: string | null, enabled = true) {
   return (
@@ -34,9 +35,9 @@ export function SessionSchedules({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <IconButton
-          aria-label="此对话的自动化任务"
+          aria-label={t('shell.scheduled_tasks_for_this')}
           className="desktop-no-drag"
-          title="此对话的自动化任务"
+          title={t('shell.scheduled_tasks_for_this')}
         >
           <ClockIcon />
         </IconButton>

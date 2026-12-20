@@ -1,48 +1,57 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import type { PermissionMode } from '../../../core/protocol/agent';
 import type { ScheduleTask, ScheduleTiming } from '../contract';
 
 export const frequencyLabels = {
-  once: '仅一次',
-  minutes: '每 N 分钟',
-  hours: '每 N 小时',
-  daily: '每天',
-  weekdays: '工作日',
-  weekly: '每周',
-  monthly: '每月',
-  custom: '自定义规则',
+  once: 'schedule.only_once',
+  minutes: 'schedule.every_n_minutes',
+  hours: 'schedule.every_n_hours',
+  daily: 'schedule.every_day',
+  weekdays: 'schedule.working_day',
+  weekly: 'schedule.weekly',
+  monthly: 'schedule.monthly',
+  custom: 'schedule.custom_rules',
 } satisfies Record<ScheduleTiming['frequency'], string>;
 
 export const weekdayLabels = {
-  MO: '一',
-  TU: '二',
-  WE: '三',
-  TH: '四',
-  FR: '五',
-  SA: '六',
-  SU: '日',
+  MO: 'schedule.one',
+  TU: 'schedule.two',
+  WE: 'schedule.three',
+  TH: 'schedule.four',
+  FR: 'schedule.five',
+  SA: 'schedule.six',
+  SU: 'schedule.day_2',
 };
-export const targetLabels = { existing: '已有对话', reused: '复用同一新对话', new: '每次新建对话' };
+export const targetLabels = {
+  existing: 'schedule.already_have_a_conversation',
+  reused: 'schedule.reuse_the_same_conversation',
+  new: 'schedule.each_new_conversation',
+};
 export const permissionLabels = {
-  plan: '计划模式',
-  approval: '请求批准',
-  'auto-approval': '自动批准',
-  full: '完全访问',
+  plan: 'schedule.planning_mode',
+  approval: 'schedule.request_approval',
+  'auto-approval': 'schedule.automatic_approval',
+  full: 'schedule.full_access',
 } satisfies Record<PermissionMode, string>;
-export const taskStatusLabels = { enabled: '已启用', paused: '已暂停', ended: '已结束' };
+export const taskStatusLabels = {
+  enabled: 'schedule.active',
+  paused: 'schedule.suspended',
+  ended: 'schedule.ended',
+};
 
 export const scheduleSorts = ['default', 'next', 'updated', 'name'] as const;
 export type ScheduleSort = (typeof scheduleSorts)[number];
 
 export const scheduleSortLabels: Record<ScheduleSort, string> = {
-  default: '默认',
-  next: '下次运行',
-  updated: '最近更新',
-  name: '名称',
+  default: 'schedule.default',
+  next: 'schedule.next_run',
+  updated: 'schedule.latest_updates',
+  name: 'schedule.name',
 };
 export const deliveryStatusLabels = {
-  pending: '等待投递',
-  delivered: '已送达',
-  failed: '投递失败',
+  pending: 'schedule.waiting_for_delivery',
+  delivered: 'schedule.delivered',
+  failed: 'schedule.delivery_failed',
 };
 
 export function scheduleStatus(task: ScheduleTask) {
@@ -58,14 +67,17 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', {
 export const formatScheduleDate = (date: string) => dateFormat.format(new Date(date));
 
 export function scheduleStateLabel(task: ScheduleTask) {
-  if (task.running) return task.lastDelivery?.status === 'pending' ? '等待投递' : '执行中';
-  return taskStatusLabels[scheduleStatus(task)];
+  if (task.running)
+    return task.lastDelivery?.status === 'pending'
+      ? i18nT('schedule.waiting_for_delivery')
+      : i18nT('schedule.executing');
+  return i18nT(taskStatusLabels[scheduleStatus(task)]);
 }
 
 export function scheduleRunLabel(task: ScheduleTask) {
   if (task.running) return scheduleStateLabel(task);
   if (task.nextAt) return formatScheduleDate(task.nextAt);
-  return task.enabled ? '已结束' : '已暂停';
+  return task.enabled ? i18nT('schedule.ended') : i18nT('schedule.suspended');
 }
 
 export function sortTasks(tasks: ScheduleTask[], sort: ScheduleSort) {

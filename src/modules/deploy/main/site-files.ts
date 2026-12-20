@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { SiteProvider } from '../contract';
@@ -51,27 +52,33 @@ async function fenced(target: string, roots: string[]) {
 
 export async function collectSite(path: string, roots: string[]): Promise<SiteBundle> {
   const stage = 'validate';
-  if (roots.length === 0) throw localFailure(stage, '当前会话没有可用的工作区目录，无法发布网站。');
-  if (/\.html?$/i.test(path))
-    throw localFailure(
-      stage,
-      'path 必须是目录，不能是 .html 文件。先在工作区里建一个目录，把页面放成该目录的 index.html 再发布。',
-    );
+  if (roots.length === 0) throw localFailure(stage, i18nT('deploy.there_is_no_workspace'));
+  if (/\.html?$/i.test(path)) throw localFailure(stage, i18nT('deploy.path_must_be_a'));
   const target = isAbsolute(path) ? resolve(path) : resolve(roots[0]!, path);
   if (!roots.some((root) => inside(resolve(root), target)) && !(await fenced(target, roots)))
-    throw localFailure(stage, `目录不在当前工作区内：${target}`);
-  const info = await lstat(target).catch(() => null);
-  if (!info) throw localFailure(stage, `目录不存在：${target}`);
-  if (info.isSymbolicLink()) throw localFailure(stage, `path 不能是符号链接：${target}`);
-  if (!info.isDirectory()) throw localFailure(stage, `path 不是目录：${target}`);
-  const real = await realpath(target);
-  if (!(await fenced(real, roots))) throw localFailure(stage, `目录不在当前工作区内：${target}`);
-  const index = await lstat(join(real, 'index.html')).catch(() => null);
-  if (!index?.isFile())
     throw localFailure(
       stage,
-      '目录根部必须有 index.html，并且它是普通文件（不能是符号链接或目录）。',
+      i18nT('deploy.directory_is_not_in', {
+        value0: target,
+      }),
     );
+  const info = await lstat(target).catch(() => null);
+  if (!info)
+    throw localFailure(stage, i18nT('deploy.directory_does_not_exist', { value0: target }));
+  if (info.isSymbolicLink())
+    throw localFailure(stage, i18nT('deploy.path_cannot_be_a', { value0: target }));
+  if (!info.isDirectory())
+    throw localFailure(stage, i18nT('deploy.path_is_not_a', { value0: target }));
+  const real = await realpath(target);
+  if (!(await fenced(real, roots)))
+    throw localFailure(
+      stage,
+      i18nT('deploy.directory_is_not_in', {
+        value0: target,
+      }),
+    );
+  const index = await lstat(join(real, 'index.html')).catch(() => null);
+  if (!index?.isFile()) throw localFailure(stage, i18nT('deploy.there_must_be_index'));
 
   const files: SiteFile[] = [];
   const ignored: string[] = [];
@@ -100,13 +107,23 @@ export async function collectSite(path: string, roots: string[]): Promise<SiteBu
       files.push({ path: posix, size, absolute });
       totalBytes += size;
       if (files.length > commonLimits.files)
-        throw localFailure(stage, `文件数超过上限 ${commonLimits.files}。`);
+        throw localFailure(
+          stage,
+          i18nT('deploy.the_number_of_files_2', {
+            value0: commonLimits.files,
+          }),
+        );
       if (totalBytes > commonLimits.totalBytes)
-        throw localFailure(stage, `总大小超过上限 ${commonLimits.totalBytes / MiB} MiB。`);
+        throw localFailure(
+          stage,
+          i18nT('deploy.total_size_exceeds_limit', {
+            value0: commonLimits.totalBytes / MiB,
+          }),
+        );
     }
   };
   await walk(real);
-  if (files.length === 0) throw localFailure(stage, '目录里没有可发布的文件。');
+  if (files.length === 0) throw localFailure(stage, i18nT('deploy.there_are_no_publishable'));
   return { root: real, files, totalBytes, ignored, skippedLinks };
 }
 
@@ -119,7 +136,7 @@ export function preflight(
   if (bundle.files.length > limit.files)
     throw localFailure(
       stage,
-      `文件数 ${bundle.files.length} 超过该平台上限 ${limit.files}。`,
+      i18nT('deploy.the_number_of_files', { value0: bundle.files.length, value1: limit.files }),
       provider,
     );
   if (limit.fileBytes) {
@@ -127,18 +144,22 @@ export function preflight(
     if (large)
       throw localFailure(
         stage,
-        `${large.path} 大小超过该平台单文件上限 ${limit.fileBytes / MiB} MiB。`,
+        i18nT('deploy.the_size_of_exceeds', { value0: large.path, value1: limit.fileBytes / MiB }),
         provider,
       );
   }
   if (provider === 'netlify') {
     const invalid = bundle.files.find((file) => /[#?]/.test(file.path));
     if (invalid)
-      throw localFailure(stage, `Netlify 不接受路径里含 # 或 ? 的文件：${invalid.path}`, provider);
+      throw localFailure(
+        stage,
+        i18nT('deploy.netlify_does_not_accept', { value0: invalid.path }),
+        provider,
+      );
   }
   const notices: string[] = [];
   if (limit.softTotalBytes && bundle.totalBytes > limit.softTotalBytes)
-    notices.push('总大小超过 Vercel Hobby 方案的 100 MB 上传上限，Pro 账号可能允许。');
+    notices.push(i18nT('deploy.the_total_size_exceeds'));
   return notices;
 }
 

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { readOnlyTools, pathTools } from './capture-tools';
 import { lstatSync, readFileSync, type Stats } from 'node:fs';
 import { lstat, readFile } from 'node:fs/promises';
@@ -187,7 +188,7 @@ async function statFiles(directory: string) {
   const paths = (await pathsIn(directory))
     .map((path) => slash(relative(directory, resolve(directory, path))))
     .filter(tracked);
-  if (paths.length > FILE_LIMIT) throw new Error('项目文件超过 10,000 个，未记录命令改动');
+  if (paths.length > FILE_LIMIT) throw new Error(i18nT('core.project_files_exceed_10'));
   const stats = new Map<string, Stats>();
   for (const path of paths) {
     const info = await lstat(join(directory, path)).catch(notFound);
@@ -202,7 +203,7 @@ async function startWindow(projectId: string, owner: Owner): Promise<WindowStart
   if (!repository) return { kind: 'files', stats: await statFiles(directory) };
   const head = await git.gitHead(directory);
   const dirty = (await git.gitDirtyPaths(directory, repository)).filter(tracked);
-  if (dirty.length > FILE_LIMIT) throw new Error('未提交的文件超过 10,000 个，未记录命令改动');
+  if (dirty.length > FILE_LIMIT) throw new Error(i18nT('core.more_than_10_000_2'));
   const states = new Map<string, State | null>();
   for (const resource of dirty) states.set(resource, await readState(join(directory, resource)));
   return { kind: 'git', head, states };

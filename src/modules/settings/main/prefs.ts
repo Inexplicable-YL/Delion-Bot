@@ -7,11 +7,13 @@ import {
   fontSizeMax,
   fontSizeMin,
   iconSchema,
+  localeSchema,
   taskNotificationsSchema,
   themeSchema,
   zoomSchema,
   wallpaperModeSchema,
   type IconPreference,
+  type LocalePreference,
   type TaskNotificationPrefs,
   type ThemePreference,
   type ZoomPreference,
@@ -51,6 +53,10 @@ export function desktopPreferences() {
 
 export function savedIcon(): IconPreference {
   return iconSchema.catch('white').parse(readSetting('icon'));
+}
+
+export function savedLocale(): LocalePreference {
+  return localeSchema.catch('zh-CN').parse(readSetting('locale'));
 }
 
 export function savedZoom(): ZoomPreference {

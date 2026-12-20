@@ -11,6 +11,7 @@ import { cn } from './cn';
 import { useDialogFocus } from './use-dialog-focus';
 import { IconButton } from './IconButton';
 import { dialogOverlay, dialogPanel } from './motion';
+import { t } from './i18n';
 
 const contentVariants = cva(dialogPanel, {
   variants: {
@@ -91,7 +92,7 @@ function DialogFooter({ className, ...props }: ComponentProps<'div'>) {
 }
 
 function DialogClose({
-  'aria-label': label = '关闭',
+  'aria-label': label = t('ui.close'),
   className,
   ...props
 }: ComponentProps<typeof IconButton>) {
@@ -177,7 +178,7 @@ function ConfirmDialogBody({
       <DialogFooter>
         <AlertDialogPrimitive.Cancel asChild>
           <Button disabled={busy} variant="secondary">
-            取消
+            {t('ui.cancel')}
           </Button>
         </AlertDialogPrimitive.Cancel>
         <Button

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import {
   getDocument,
   GlobalWorkerOptions,
@@ -26,7 +27,7 @@ export async function loadRangedPdf(
   });
   const length = Number(initial.headers.get('content-range')?.split('/')[1]);
   if (initial.status !== 206 || !Number.isSafeInteger(length) || length <= 0)
-    throw new Error('无法分段读取 PDF');
+    throw new Error(i18nT('document.unable_to_read_pdf'));
   const bytes = new Uint8Array(await initial.arrayBuffer());
   if (controller.signal.aborted) return null;
   const range = new PDFDataRangeTransport(length, bytes, true);
@@ -36,9 +37,10 @@ export async function loadRangedPdf(
       signal: controller.signal,
     })
       .then(async (response) => {
-        if (response.status !== 206) throw new Error('PDF 分段读取失败');
+        if (response.status !== 206)
+          throw new Error(i18nT('document.pdf_segmented_reading_failed'));
         const data = new Uint8Array(await response.arrayBuffer());
-        if (data.length !== end - begin) throw new Error('PDF 分段数据不完整');
+        if (data.length !== end - begin) throw new Error(i18nT('document.pdf_segmented_data_is'));
         if (!controller.signal.aborted) range.onDataRange(begin, data);
       })
       .catch(fail);

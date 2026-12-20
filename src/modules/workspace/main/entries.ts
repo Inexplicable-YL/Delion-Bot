@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   closeSync,
@@ -49,7 +50,7 @@ function checkParent(parentId: string | null, movingId?: string) {
     if (!suffix || (!isAbsolute(suffix) && suffix !== '..' && !suffix.startsWith(`..${sep}`)))
       throw new LocalizedError(
         'An entry cannot be moved into itself or its own folder.',
-        '不能移入自身或子文件夹',
+        i18nT('workspace.cannot_move_into_itself'),
       );
   }
   const seen = new Set<string>();
@@ -58,12 +59,15 @@ function checkParent(parentId: string | null, movingId?: string) {
     if (current === movingId || seen.has(current))
       throw new LocalizedError(
         'An entry cannot be moved into itself or its own folder.',
-        '不能移入自身或子文件夹',
+        i18nT('workspace.cannot_move_into_itself'),
       );
     seen.add(current);
     const parent = entry(current);
     if (parent.kind !== 'folder' && parent.kind !== 'project')
-      throw new LocalizedError('Choose a folder or project.', '请选择一个文件夹或项目');
+      throw new LocalizedError(
+        'Choose a folder or project.',
+        i18nT('workspace.please_select_a_folder_2'),
+      );
     current = parent.parentId;
   }
 }
@@ -76,11 +80,12 @@ function createAtPath(
 ): WorkspaceEntry {
   const folder = kind === 'folder' || /[\\/]$/.test(name);
   const segments = name.split(/[\\/]+/).filter(Boolean);
-  if (!segments.length) throw new LocalizedError('Enter a name.', '请输入名称');
+  if (!segments.length)
+    throw new LocalizedError('Enter a name.', i18nT('workspace.please_enter_name'));
   if (segments.some((segment) => segment === '.' || segment === '..'))
     throw new LocalizedError(
       'The name cannot contain "." or ".." path segments.',
-      '名称不能包含「.」或「..」路径段',
+      i18nT('workspace.name_cannot_contain_or'),
     );
   let directory = containerPath(parentId);
   let parent = parentId;
@@ -90,14 +95,19 @@ function createAtPath(
     if (stats && !stats.isDirectory())
       throw new LocalizedError(
         `"${segment}" already exists and is not a folder.`,
-        `「${segment}」已存在且不是文件夹`,
+        i18nT('workspace.already_exists_and_is', {
+          value0: segment,
+        }),
       );
     if (!stats) mkdirSync(directory);
     parent = directory;
   }
   const path = join(directory, diskName(segments.at(-1)!));
   if (existsSync(path))
-    throw new LocalizedError(`"${basename(path)}" already exists.`, `「${basename(path)}」已存在`);
+    throw new LocalizedError(
+      `"${basename(path)}" already exists.`,
+      i18nT('workspace.already_exists', { value0: basename(path) }),
+    );
   userFileWrite(
     [path],
     () => (folder ? mkdirSync(path) : writeFileSync(path, text ?? '', { flag: 'wx' })),
@@ -120,7 +130,7 @@ export function createWorkspaceEntry(input: WorkspaceCreateInput): WorkspaceEntr
   if (parsed.parentId && remoteProjectOf(parsed.parentId))
     throw new LocalizedError(
       'Creating files and folders in remote projects is not supported yet.',
-      '远程项目内暂不支持新建文件与文件夹',
+      i18nT('workspace.new_files_and_folders'),
     );
   if (parsed.kind === 'folder' || parsed.kind === 'file')
     return createAtPath(parsed.parentId, parsed.name, parsed.kind, parsed.text);
@@ -147,11 +157,11 @@ export function linkProjectFolder(path: unknown): WorkspaceEntry {
   const resolved = resolve(z.string().min(1).max(32_767).parse(path));
   prepareStorage();
   if (!statSync(resolved, { throwIfNoEntry: false })?.isDirectory())
-    throw new LocalizedError('Choose a folder.', '请选择一个文件夹');
+    throw new LocalizedError('Choose a folder.', i18nT('workspace.please_select_a_folder'));
   if (resolved === resolve(containerPath(null)))
     throw new LocalizedError(
       'This is the Nisyro workspace directory itself. Create projects inside it.',
-      '这是 Nisyro 的工作区目录本身，请在其中新建项目',
+      i18nT('workspace.this_is_nisyro_s'),
     );
   const db = hostPorts().database();
   const existing = db
@@ -173,12 +183,21 @@ export function projectDirectory(id: unknown): string {
   prepareStorage();
   const item = entry(projectId);
   if (item.kind !== 'project')
-    throw new LocalizedError('Only projects can use this entry point.', '只有项目可以使用此入口');
+    throw new LocalizedError(
+      'Only projects can use this entry point.',
+      i18nT('workspace.only_projects_can_use'),
+    );
   if (remoteProjectOf(projectId))
-    throw new LocalizedError('Remote projects have no local directory.', '远程项目没有本地目录');
+    throw new LocalizedError(
+      'Remote projects have no local directory.',
+      i18nT('workspace.the_remote_project_has'),
+    );
   const path = entryLocalPath(item);
   if (!statSync(path).isDirectory())
-    throw new LocalizedError('The project directory does not exist.', '项目目录不存在');
+    throw new LocalizedError(
+      'The project directory does not exist.',
+      i18nT('workspace.project_directory_does_not'),
+    );
   return path;
 }
 
@@ -204,7 +223,10 @@ export function updateWorkspaceEntry(id: string, input: unknown): WorkspaceEntry
   const current = entry(id);
   if (remoteProjectOf(id)) {
     if (parsed.parentId !== undefined || parsed.kind)
-      throw new LocalizedError('Remote projects cannot be moved.', '远程项目不能移动');
+      throw new LocalizedError(
+        'Remote projects cannot be moved.',
+        i18nT('workspace.remote_projects_cannot_be'),
+      );
     if (parsed.name !== undefined)
       hostPorts()
         .database()
@@ -214,7 +236,10 @@ export function updateWorkspaceEntry(id: string, input: unknown): WorkspaceEntry
   }
   if (parsed.parentId !== undefined) checkParent(parsed.parentId, id);
   if (parsed.kind && current.kind !== 'folder' && current.kind !== 'project')
-    throw new LocalizedError('Only folders can become projects.', '只有文件夹可以作为项目开展');
+    throw new LocalizedError(
+      'Only folders can become projects.',
+      i18nT('workspace.only_folders_can_be'),
+    );
   if (parsed.kind === 'folder' && current.kind === 'project') assertNoChildProjects(current.id);
   const from = managedPath(current)!;
   let name = parsed.name ?? current.name;
@@ -302,7 +327,7 @@ export function importWorkspaceFiles(parentId: string | null, paths: string[]): 
   if (parentId && remoteProjectOf(parentId))
     throw new LocalizedError(
       'Importing local files into remote projects is not supported yet. Upload them by dragging onto the remote directory.',
-      '远程项目内暂不支持导入本地文件，请拖到远端目录上上传',
+      i18nT('workspace.importing_local_files_into'),
     );
   prepareStorage();
   const imported: { id: string; name: string; path: string }[] = [];
@@ -337,7 +362,9 @@ function assertNoChildProjects(projectId: string): void {
   if (children.length)
     throw new LocalizedError(
       `This project contains other projects (${children.map((child) => child.name).join(', ')}). Remove them first.`,
-      `项目下还有项目（${children.map((child) => child.name).join('、')}），请先移除它们`,
+      i18nT('workspace.there_are_items_under', {
+        value0: children.map((child) => child.name).join('、'),
+      }),
     );
 }
 

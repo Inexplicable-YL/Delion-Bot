@@ -1,3 +1,4 @@
+import { t as i18nT } from '../protocol/i18n';
 import { ToolCalibration } from './context/tool-calibration';
 import { incrementalCompaction } from './context/incremental-compaction';
 import { contextFootprint, footprintNotice } from './context/footprint';
@@ -294,6 +295,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
                   text: 'This operation is unavailable under the current session permissions.',
                 },
               ],
+
               details: { errorCode: 'PERMISSION_CHANGED' },
               isError: true,
             }
@@ -428,6 +430,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         });
       },
     ],
+
     additionalSkillPaths: input.skillPaths,
     ...(input.restricted ? { systemPrompt: prompt.join('\n\n') } : { appendSystemPrompt: prompt }),
     agentsFilesOverride: scopedResources
@@ -784,7 +787,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
 export async function forkSessionFile(file: string, cwd: string, entryId: string): Promise<string> {
   const pi = await loadPi();
   const forked = pi.SessionManager.open(file, piSessionsDir(), cwd).createBranchedSession(entryId);
-  if (!forked) throw new Error('分支会话没有写出文件');
+  if (!forked) throw new Error(i18nT('core.branch_session_is_not'));
   return forked;
 }
 

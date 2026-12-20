@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { type ChatCommandView, SESSION_COMMANDS } from '../../protocol/agent';
@@ -8,7 +9,7 @@ const commandName = z
   .trim()
   .min(1)
   .max(20)
-  .regex(/^[\p{L}\p{N}_-]+$/u, '名称只能包含文字、数字、下划线或短横线');
+  .regex(/^[\p{L}\p{N}_-]+$/u, 'core.names_can_only_contain');
 const chatCommandInputSchema = z.object({
   id: z.string().uuid().optional(),
   name: commandName,
@@ -37,14 +38,18 @@ export function listChatCommands(): ChatCommandView[] {
 export function saveChatCommand(input: unknown): ChatCommandView {
   const command = chatCommandInputSchema.parse(input);
   if (SESSION_COMMANDS.some((item) => item.name === command.name.toLowerCase()))
-    throw new Error(`/${command.name} 是内置命令，请换一个名称`);
+    throw new Error(
+      i18nT('core.is_a_built_in', {
+        value0: command.name,
+      }),
+    );
   const commands = listChatCommands();
   if (commands.some((item) => item.name === command.name && item.id !== command.id))
-    throw new Error('已有同名指令');
+    throw new Error(i18nT('core.a_command_with_the'));
   let saved: ChatCommandView;
   if (command.id) {
     const index = commands.findIndex((item) => item.id === command.id);
-    if (index < 0) throw new Error('指令不存在');
+    if (index < 0) throw new Error(i18nT('core.the_command_does_not'));
     saved = { id: command.id, name: command.name, prompt: command.prompt };
     commands[index] = saved;
   } else {

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { create } from 'zustand';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import type {
@@ -273,13 +274,13 @@ export async function updateSession(
   sessionId: string,
   patch: { archived?: boolean; pinned?: boolean },
 ): Promise<void> {
-  if (!window.nisyro) throw new Error('会话管理仅在桌面端可用');
+  if (!window.nisyro) throw new Error(i18nT('chat.chat_management_is_only'));
   await chatClient.update({ id: sessionId, patch });
   await refreshSessionLists();
 }
 
 export async function moveSession(sessionId: string, projectId: string | null): Promise<void> {
-  if (!window.nisyro) throw new Error('会话管理仅在桌面端可用');
+  if (!window.nisyro) throw new Error(i18nT('chat.chat_management_is_only'));
   await chatClient.move({ id: sessionId, projectId });
   await refreshSessionLists();
 }
@@ -289,7 +290,9 @@ export async function exportSessionArchive(sessionId: string): Promise<void> {
   if (saved)
     showToast({
       variant: missing.length ? 'neutral' : 'success',
-      title: missing.length ? '会话已导出，部分文件未打包' : '会话已导出',
+      title: missing.length
+        ? i18nT('chat.the_session_was_exported')
+        : i18nT('chat.session_exported'),
       description: missing.length ? missing.join('、') : undefined,
     });
 }

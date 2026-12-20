@@ -1,9 +1,10 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import type { CSSProperties, Ref } from 'react';
 import { cn } from '../../../../ui/cn';
 
 export function CodeScrollbar({
   ref,
-  label = '横向滚动代码',
+  label = i18nT('document.horizontal_scrolling_code'),
   className,
   style,
 }: {

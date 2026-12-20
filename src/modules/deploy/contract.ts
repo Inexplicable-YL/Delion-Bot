@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../core/protocol/i18n';
 import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
 
@@ -15,8 +16,8 @@ export const providerNames: Record<SiteProvider, string> = {
   cloudflare: 'Cloudflare',
   netlify: 'Netlify',
   vercel: 'Vercel',
-  edgeone: 'EdgeOne 国际站',
-  'edgeone-china': 'EdgeOne 中国站',
+  edgeone: 'deploy.edgeone_international_station',
+  'edgeone-china': 'deploy.edgeone_china_station',
 };
 
 export const edgeoneAreas = ['global', 'overseas', 'mainland'] as const;
@@ -101,21 +102,21 @@ export const siteTitle = (site: Pick<DeployedSite, 'name' | 'title'>) => site.ti
 export const siteTitleInput = z
   .string()
   .trim()
-  .min(1, '请填写站点名称')
-  .max(80, '站点名称最多 80 个字');
+  .min(1, 'deploy.please_fill_in_the_2')
+  .max(80, 'deploy.site_name_can_be');
 
 export const unpublishable = (provider: SiteProvider) => !isEdgeOne(provider);
 
 export const unpublishRefusal = (provider: SiteProvider) =>
   unpublishable(provider)
     ? null
-    : `${providerNames[provider]} 暂时不能只下线网站。要让网站打不开，只能删除。`;
+    : i18nT('deploy.cannot_just_take_the', { value0: i18nT(providerNames[provider]) });
 export type SiteState = z.infer<typeof siteStateSchema>;
 export type SensitiveFinding = z.infer<typeof finding>;
 
 const certificateKey = z.object({
-  secretId: z.string().trim().min(1, '请填写 SecretId。').max(200),
-  secretKey: z.string().trim().min(1, '请填写 SecretKey。').max(200),
+  secretId: z.string().trim().min(1, 'deploy.please_fill_in_the').max(200),
+  secretKey: z.string().trim().min(1, 'deploy.please_fill_in_secretkey').max(200),
 });
 
 export const certificateKeyInput = certificateKey.extend({ provider: edgeoneProvider });
@@ -202,7 +203,7 @@ export const domainName = z
       .string()
       .regex(
         /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/,
-        '域名格式不对，例如 blog.example.com。',
+        'deploy.the_domain_name_is_3',
       ),
   );
 
@@ -212,7 +213,7 @@ export const subdomainName = z
   .toLowerCase()
   .regex(
     /^(?:@|[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*)$/,
-    '子域名只能用字母、数字和连字符，例如 www；要绑定主域名本身就填 @。',
+    'deploy.subdomain_names_can_only',
   );
 
 export const domainTarget = z.object({ apex: domainName, subdomain: subdomainName });
@@ -236,10 +237,10 @@ export type DnsRecord = z.infer<typeof dnsRecord>;
 export const domainStates = ['active', 'certificate', 'pending', 'failed'] as const;
 
 export const domainStateLabels: Record<(typeof domainStates)[number], string> = {
-  active: '已生效',
-  certificate: '只差 HTTPS 证书',
-  pending: '等待解析',
-  failed: '验证失败',
+  active: 'deploy.already_effective',
+  certificate: 'deploy.just_missing_the_https',
+  pending: 'deploy.waiting_for_parsing',
+  failed: 'deploy.authentication_failed',
 };
 
 const domainBinding = z.object({

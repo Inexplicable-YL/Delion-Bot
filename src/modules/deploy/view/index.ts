@@ -9,6 +9,6 @@ export { SiteThumbnail } from './SiteThumbnail';
 
 export const deployView = defineView({
   pages: {
-    sites: { component: SitesPage, nav: { label: '网站', icon: Squares2X2Icon } },
+    sites: { component: SitesPage, nav: { label: 'deploy.website', icon: Squares2X2Icon } },
   },
 });

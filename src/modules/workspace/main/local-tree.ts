@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { mkdir, readdir, stat } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { basename, dirname, join, relative, resolve, isAbsolute, sep } from 'node:path';
@@ -83,10 +84,10 @@ async function readDirectory(path: string, parentId: string | null, stored: Work
 
 export async function listLocalDirectory(id: string | null): Promise<WorkspaceEntry[]> {
   prepareStorage();
-  if (id && remoteProjectOf(id)) throw new Error('远程目录请通过远程接口读取');
+  if (id && remoteProjectOf(id)) throw new Error(i18nT('workspace.please_read_the_remote'));
   const parent = id ? entry(id) : null;
   if (parent && parent.kind !== 'project' && parent.kind !== 'folder')
-    throw new Error('请选择目录');
+    throw new Error(i18nT('workspace.please_select_a_directory'));
   const path = parent?.path ?? join(hostPorts().paths.storage(), 'workspace');
   return markGitIgnored(await readDirectory(resolve(path), id, storedEntries()), path);
 }
@@ -241,6 +242,7 @@ export async function searchLocalWorkspace(
           .filter((item) => item.kind === 'project' && item.path && !item.remoteId)
           .map((item) => item.path!),
       ];
+
   const decorated = await Promise.all(
     [...new Set(directories)].map((directory) =>
       markGitIgnored(

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { errorMessage } from '../../../../core/protocol/contract';
@@ -34,14 +35,14 @@ export type GraphRequest = {
   branch: string | null;
 };
 const labels = {
-  checkout: '签出',
-  track: '签出并跟踪远程分支',
-  detach: '签出（已分离）',
-  branch: '创建并切换分支',
-  delete: '删除本地分支',
-  tag: '创建标记',
-  pick: '挑拣',
-  compare: '相较于',
+  checkout: 'review.check_out',
+  track: 'review.check_out_and_track',
+  detach: 'review.check_out_detached',
+  branch: 'review.create_and_switch_branches',
+  delete: 'review.delete_local_branch',
+  tag: 'review.create_tag',
+  pick: 'review.pick',
+  compare: 'review.compared_to',
 };
 
 export function GraphCommitMenu({
@@ -78,7 +79,11 @@ export function GraphCommitMenu({
       });
       open(reviewTabId({ kind: 'commit', projectId, hash: commit.hash, base }));
     } catch (cause) {
-      showToast({ variant: 'error', title: '无法比较提交', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: i18nT('review.unable_to_compare_commits'),
+        description: errorMessage(cause),
+      });
     }
   };
   return (
@@ -90,13 +95,24 @@ export function GraphCommitMenu({
         addToChat && (
           <>
             <ContextMenuSeparator />
-            <ContextMenuItem onSelect={() => void addToChat(projectId, `Git 提交 ${commit.hash}`)}>
-              添加到聊天
+            <ContextMenuItem
+              onSelect={() =>
+                void addToChat(projectId, i18nT('review.git_commit', { value0: commit.hash }))
+              }
+            >
+              {i18nT('review.add_to_chat')}
             </ContextMenuItem>
             <ContextMenuItem
-              onSelect={() => void addToChat(projectId, `请解释 Git 提交 ${commit.hash} 的更改。`)}
+              onSelect={() =>
+                void addToChat(
+                  projectId,
+                  i18nT('review.please_explain_the_changes', {
+                    value0: commit.hash,
+                  }),
+                )
+              }
             >
-              解释更改
+              {i18nT('review.explain_changes')}
             </ContextMenuItem>
           </>
         )
@@ -104,7 +120,7 @@ export function GraphCommitMenu({
     >
       {(canCheckout || canDetach) && <ContextMenuSeparator />}
       {canCheckout && (
-        <ContextMenuSub label="签出">
+        <ContextMenuSub label={i18nT('review.check_out')}>
           {locals.map((name) => (
             <ContextMenuItem key={name} onSelect={() => request({ kind: 'checkout', name })}>
               {name}
@@ -122,15 +138,15 @@ export function GraphCommitMenu({
       )}
       {canDetach && (
         <ContextMenuItem onSelect={() => request({ kind: 'detach' })}>
-          签出（已分离）
+          {i18nT('review.check_out_detached')}
         </ContextMenuItem>
       )}
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => request({ kind: 'branch', name: '' })}>
-        创建分支…
+        {i18nT('review.create_branch')}
       </ContextMenuItem>
       {locals.length > 0 && (
-        <ContextMenuSub label="删除分支">
+        <ContextMenuSub label={i18nT('review.delete_branch')}>
           {locals.map((name) => (
             <ContextMenuItem key={name} onSelect={() => request({ kind: 'delete', name })}>
               {name}
@@ -140,27 +156,31 @@ export function GraphCommitMenu({
       )}
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => request({ kind: 'tag', name: '' })}>
-        创建标记…
+        {i18nT('review.create_tag_2')}
       </ContextMenuItem>
       {!commit.current && (
         <>
           <ContextMenuSeparator />
-          <ContextMenuItem onSelect={() => request({ kind: 'pick' })}>挑拣</ContextMenuItem>
+          <ContextMenuItem onSelect={() => request({ kind: 'pick' })}>
+            {i18nT('review.pick')}
+          </ContextMenuItem>
         </>
       )}
       <ContextMenuSeparator />
       {remote && (
-        <ContextMenuItem onSelect={() => void compare(remote, false)}>与远程比较</ContextMenuItem>
+        <ContextMenuItem onSelect={() => void compare(remote, false)}>
+          {i18nT('review.compare_with_remote')}
+        </ContextMenuItem>
       )}
       {graph.head && (!commit.current || remote) && (
         <ContextMenuItem
           onSelect={() => void compare(commit.current && remote ? remote : 'HEAD', true)}
         >
-          与合并基础比较
+          {i18nT('review.compare_to_consolidated_base')}
         </ContextMenuItem>
       )}
       <ContextMenuItem onSelect={() => request({ kind: 'compare', name: '' })}>
-        相较于…
+        {i18nT('review.compared_to_2')}
       </ContextMenuItem>
     </CommitMenuItems>
   );
@@ -185,11 +205,11 @@ export function GraphActionDialog({
   const [mainline, setMainline] = useState('1');
   const input =
     action.kind === 'compare'
-      ? '分支、标记或提交哈希'
+      ? i18nT('review.branch_tag_or_commit')
       : action.kind === 'branch'
-        ? '分支名称'
+        ? i18nT('review.branch_name')
         : action.kind === 'tag'
-          ? '标记名称'
+          ? i18nT('review.tag_name')
           : null;
   const title = labels[action.kind];
   const run = useMutation({
@@ -213,7 +233,8 @@ export function GraphActionDialog({
       await reviewClient.applyCommitAction({ projectId, hash, action: selected });
     },
     onSuccess: () => {
-      if (action.kind !== 'compare') showToast({ variant: 'success', title: `${title}完成` });
+      if (action.kind !== 'compare')
+        showToast({ variant: 'success', title: i18nT('review.completed', { value0: title }) });
       onClose();
     },
     onSettled: () => {
@@ -231,9 +252,11 @@ export function GraphActionDialog({
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription className="my-3 wrap-anywhere">
           {action.kind === 'pick'
-            ? `将此提交应用到 ${branch ?? 'HEAD'}。`
+            ? i18nT('review.apply_this_commit_to', {
+                value0: branch ?? 'HEAD',
+              })
             : action.kind === 'detach'
-              ? '签出后 HEAD 将与分支分离。'
+              ? i18nT('review.head_will_be_detached')
               : !input && 'name' in action
                 ? `${action.name} · `
                 : null}
@@ -255,13 +278,14 @@ export function GraphActionDialog({
           )}
           {action.kind === 'pick' && parents.length > 1 && (
             <Select value={mainline} onValueChange={setMainline}>
-              <SelectTrigger aria-label="主线父提交">
+              <SelectTrigger aria-label={i18nT('review.mainline_parent_commit')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {parents.map((parent, index) => (
                   <SelectItem key={parent} value={String(index + 1)}>
-                    主线 {index + 1} · {parent.slice(0, 8)}
+                    {i18nT('review.main_line')}
+                    {index + 1} · {parent.slice(0, 8)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -277,14 +301,14 @@ export function GraphActionDialog({
           )}
           <DialogFooter>
             <Button variant="secondary" disabled={run.isPending} onClick={onClose}>
-              取消
+              {i18nT('review.cancel')}
             </Button>
             <Button
               type="submit"
               variant={action.kind === 'delete' ? 'destructive' : 'accent'}
               disabled={run.isPending || (!!input && !name.trim())}
             >
-              {action.kind === 'compare' ? '比较' : title}
+              {action.kind === 'compare' ? i18nT('review.compare') : title}
             </Button>
           </DialogFooter>
         </form>

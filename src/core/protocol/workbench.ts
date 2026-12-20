@@ -1,3 +1,4 @@
+import { t as i18nT } from './i18n';
 import { z } from 'zod';
 
 const tabKinds = ['chat', 'document', 'review', 'terminal'] as const;
@@ -48,7 +49,7 @@ const maxSplitChildren = 4;
 
 export const tabIdSchema = z
   .templateLiteral([z.enum(tabKinds), z.literal(':'), z.string().min(1)])
-  .refine((value) => value.length <= 512, { message: 'TabId 过长' });
+  .refine((value) => value.length <= 512, { message: 'core.tabid_is_too_long' });
 const groupIdSchema = z.string().min(1).max(64);
 
 const groupNodeSchema = z
@@ -61,11 +62,11 @@ const groupNodeSchema = z
     preview: tabIdSchema.optional(),
   })
   .refine((node) => new Set(node.tabs).size === node.tabs.length, {
-    message: '组内标签重复',
+    message: 'core.duplicate_tags_within_group',
     path: ['tabs'],
   })
   .refine((node) => node.active === null || node.tabs.includes(node.active), {
-    message: '活动标签不在该组内',
+    message: 'core.activity_tag_is_not',
     path: ['active'],
   });
 
@@ -91,7 +92,13 @@ export const workbenchLayoutSchema: z.ZodType<WorkbenchLayout> = z
     const count = (node: LayoutNode): number =>
       node.type === 'group' ? 1 : 1 + node.children.reduce((sum, child) => sum + count(child), 0);
     if (count(layout.root) > maxLayoutNodes)
-      ctx.addIssue({ code: 'custom', path: ['root'], message: `布局节点数超过 ${maxLayoutNodes}` });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['root'],
+        message: i18nT('core.the_number_of_layout', {
+          value0: maxLayoutNodes,
+        }),
+      });
     const groups = new Set<string>();
     const collect = (node: LayoutNode) => {
       if (node.type === 'group') groups.add(node.id);
@@ -99,7 +106,15 @@ export const workbenchLayoutSchema: z.ZodType<WorkbenchLayout> = z
     };
     collect(layout.root);
     if (!groups.has(layout.focus))
-      ctx.addIssue({ code: 'custom', path: ['focus'], message: '焦点组不存在' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['focus'],
+        message: i18nT('core.focus_group_does_not'),
+      });
     if (layout.maximized !== null && !groups.has(layout.maximized))
-      ctx.addIssue({ code: 'custom', path: ['maximized'], message: '最大化组不存在' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['maximized'],
+        message: i18nT('core.maximize_group_does_not'),
+      });
   });

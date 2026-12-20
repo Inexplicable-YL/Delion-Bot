@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -31,8 +32,8 @@ import { errorMessage } from '../../../../core/protocol/contract';
 const webSearchProviderLabels: Record<WebSearchEntry['provider'], string> = {
   deepseek: 'DeepSeek',
   brave: 'Brave Search API',
-  google: 'Google 搜索',
-  custom: '自定义端点',
+  google: 'settings.google_search',
+  custom: 'settings.custom_endpoint',
 };
 
 const providers = Object.keys(webSearchProviderLabels) as WebSearchEntry['provider'][];
@@ -45,7 +46,10 @@ function parseHeaders(
     if (!line.trim()) continue;
     const index = line.indexOf(':');
     if (index <= 0 || !line.slice(index + 1).trim())
-      return { ok: false, error: `请求头格式错误（应为 Key: Value）：${line.trim()}` };
+      return {
+        ok: false,
+        error: i18nT('settings.request_header_format_error', { value0: line.trim() }),
+      };
     headers[line.slice(0, index).trim()] = line.slice(index + 1).trim();
   }
   return { ok: true, headers };
@@ -107,9 +111,9 @@ export function SearchConfigDialog({ onClose }: { onClose: () => void }) {
           />
         ) : (
           <>
-            <DialogTitle>搜索服务</DialogTitle>
+            <DialogTitle>{i18nT('settings.search_service')}</DialogTitle>
             <DialogDescription>
-              管理搜索服务配置；当前使用哪一条在聊天输入框左下角选择。
+              {i18nT('settings.manage_search_service_configuration')}
             </DialogDescription>
             <ul className="mt-4 flex flex-col gap-2">
               {(entries ?? []).map((entry) => (
@@ -121,7 +125,7 @@ export function SearchConfigDialog({ onClose }: { onClose: () => void }) {
                     <span className="truncate text-ui-body">{entry.name}</span>
                     <span className="text-ui-subhead text-ink-2">
                       {webSearchProviderLabels[entry.provider]}
-                      {entry.provider === 'deepseek' ? ' · 按次计费' : ''}
+                      {entry.provider === 'deepseek' ? i18nT('settings.pay_per_view') : ''}
                     </span>
                   </div>
                   {confirmDeleteId === entry.id ? (
@@ -131,29 +135,29 @@ export function SearchConfigDialog({ onClose }: { onClose: () => void }) {
                       size="sm"
                       variant="destructive"
                     >
-                      确认删除
+                      {i18nT('settings.confirm_deletion')}
                     </Button>
                   ) : (
                     <>
                       <Button
-                        aria-label={`编辑 ${entry.name}`}
+                        aria-label={i18nT('settings.edit_3', { value0: entry.name })}
                         disabled={busy}
                         onClick={() => {
                           setConfirmDeleteId(null);
                           setDraft(entry);
                         }}
                         size="icon-xs"
-                        title="编辑"
+                        title={i18nT('settings.edit')}
                         variant="ghost"
                       >
                         <Pencil />
                       </Button>
                       <Button
-                        aria-label={`删除 ${entry.name}`}
+                        aria-label={i18nT('settings.delete', { value0: entry.name })}
                         disabled={busy}
                         onClick={() => setConfirmDeleteId(entry.id)}
                         size="icon-xs"
-                        title="删除（含密钥，需二次确认）"
+                        title={i18nT('settings.delete_including_key_need')}
                         variant="ghost"
                       >
                         <Trash2 />
@@ -164,7 +168,7 @@ export function SearchConfigDialog({ onClose }: { onClose: () => void }) {
               ))}
               {entries?.length === 0 && (
                 <li>
-                  <EmptyState title="还没有搜索配置，点下方添加。" />
+                  <EmptyState title={i18nT('settings.there_is_no_search')} />
                 </li>
               )}
             </ul>
@@ -179,7 +183,7 @@ export function SearchConfigDialog({ onClose }: { onClose: () => void }) {
               variant="outline"
             >
               <Plus />
-              添加搜索服务
+              {i18nT('settings.add_search_service')}
             </Button>
           </>
         )}
@@ -285,14 +289,14 @@ function EntryForm({
       const sources = keySources ?? (await capabilitiesClient.listWebSearchKeySources());
       setKeySources(sources);
       if (sources.length === 0) {
-        onError('没有找到已配置密钥的 DeepSeek 模型供应商，请先在「模型服务」中添加');
+        onError(i18nT('settings.no_deepseek_model_supplier'));
         return;
       }
       const target = id ?? sources[0]!.id;
       setSourceId(target);
       const key = await capabilitiesClient.readWebSearchKey(target);
       if (!key) {
-        onError('导入失败：该供应商没有可用的密钥');
+        onError(i18nT('settings.import_failed_no_keys'));
         return;
       }
       setApiKey(key);
@@ -312,9 +316,15 @@ function EntryForm({
         void save();
       }}
     >
-      <DialogTitle>{draft.id ? '编辑搜索服务' : '添加搜索服务'}</DialogTitle>
+      <DialogTitle>
+        {draft.id ? i18nT('settings.edit_search_service') : i18nT('settings.add_search_service')}
+      </DialogTitle>
       <div className="mt-4 flex flex-col gap-4">
-        <div aria-label="搜索服务类型" className="flex flex-wrap gap-2" role="radiogroup">
+        <div
+          aria-label={i18nT('settings.search_service_type')}
+          className="flex flex-wrap gap-2"
+          role="radiogroup"
+        >
           {providers.map((id) => (
             <Button
               aria-pressed={provider === id}
@@ -335,20 +345,17 @@ function EntryForm({
             </Button>
           ))}
         </div>
-        <Field label="名称">
+        <Field label={i18nT('settings.name')}>
           <Input
             autoComplete="off"
             onChange={(event) => setName(event.target.value)}
-            placeholder="区分用途或账号，如「工作账号」"
+            placeholder={i18nT('settings.differentiate_purposes_or_accounts')}
             required
             value={name}
           />
         </Field>
         {provider === 'brave' && (
-          <Field
-            label="API Key"
-            hint="走 Brave 为大模型设计的 LLM Context 端点，返回从页面抽取的内容片段。"
-          >
+          <Field label="API Key" hint={i18nT('settings.use_brave_s_llm')}>
             <Input
               autoComplete="off"
               onChange={(event) => setApiKey(event.target.value)}
@@ -373,11 +380,11 @@ function EntryForm({
                 value={apiKey}
               />
             </Field>
-            <Field label="搜索引擎 ID（cx）">
+            <Field label={i18nT('settings.search_engine_id_cx')}>
               <Input
                 autoComplete="off"
                 onChange={(event) => setCx(event.target.value)}
-                placeholder="Programmable Search 的搜索引擎 ID"
+                placeholder={i18nT('settings.search_engine_id_for')}
                 required
                 spellCheck={false}
                 value={cx}
@@ -387,7 +394,7 @@ function EntryForm({
         )}
         {provider === 'deepseek' && (
           <>
-            <Field label="API Key" hint="按成功请求计费：5 元 / 千次。">
+            <Field label="API Key" hint={i18nT('settings.billing_based_on_successful')}>
               <Input
                 autoComplete="off"
                 onChange={(event) => setApiKey(event.target.value)}
@@ -401,7 +408,7 @@ function EntryForm({
             {keySources && keySources.length > 1 ? (
               <Select value={sourceId} onValueChange={(value) => void importKey(value)}>
                 <SelectTrigger
-                  aria-label="选择要导入密钥的 DeepSeek 供应商"
+                  aria-label={i18nT('settings.select_the_deepseek_vendor')}
                   className="w-full text-ui-body"
                 >
                   <SelectValue />
@@ -416,7 +423,9 @@ function EntryForm({
               </Select>
             ) : (
               <div className="flex items-center justify-between gap-2">
-                <span className="text-ui-subhead text-ink-2">已配置过 DeepSeek 模型？</span>
+                <span className="text-ui-subhead text-ink-2">
+                  {i18nT('settings.already_configured_a_deepseek')}
+                </span>
                 <Button
                   disabled={busy}
                   onClick={() => void importKey()}
@@ -424,20 +433,20 @@ function EntryForm({
                   type="button"
                   variant="outline"
                 >
-                  导入已有 API
+                  {i18nT('settings.import_existing_api')}
                 </Button>
               </div>
             )}
             <div className="flex items-start justify-between gap-3 rounded-card border p-3">
               <div className="grid gap-0.5">
-                <span className="text-ui-body">网页读取也使用 DeepSeek</span>
+                <span className="text-ui-body">{i18nT('settings.web_page_reading_also')}</span>
                 <span className="text-ui-subhead text-ink-2">
-                  web_fetch 改走官方接口，取不到正文或 PDF 时回退本地抓取；同样按次计费。
+                  {i18nT('settings.web_fetch_changes_to')}
                 </span>
               </div>
               <Switch
                 checked={useForFetch}
-                label="网页读取也使用 DeepSeek"
+                label={i18nT('settings.web_page_reading_also')}
                 onChange={setUseForFetch}
               />
             </div>
@@ -446,11 +455,13 @@ function EntryForm({
         {provider === 'custom' && (
           <>
             <Field
-              label="端点地址"
+              label={i18nT('settings.endpoint_address')}
               hint={
                 <>
-                  用 {'{query}'}、{'{count}'} 占位搜索词与条数；不含 {'{query}'} 的 GET 请求按
-                  SearXNG 追加 q 与 format=json。结果自动识别 results、data、items 等常见结构。
+                  {i18nT('settings.use')}
+                  {'{query}'}、{'{count}'} {i18nT('settings.placeholder_search_terms_and')}{' '}
+                  {'{query}'}
+                  {i18nT('settings.the_get_request_by')}
                 </>
               }
             >
@@ -464,7 +475,7 @@ function EntryForm({
                 value={url}
               />
             </Field>
-            <Field label="请求体（可选，填写后改用 POST）">
+            <Field label={i18nT('settings.request_body_optional_use')}>
               <Textarea
                 className={headerAreaClass}
                 onChange={(event) => setBody(event.target.value)}
@@ -474,7 +485,7 @@ function EntryForm({
                 value={body}
               />
             </Field>
-            <Field label="自定义请求头（可选，每行 Key: Value）">
+            <Field label={i18nT('settings.custom_request_header_optional')}>
               <Textarea
                 className={headerAreaClass}
                 onChange={(event) => setHeaders(event.target.value)}
@@ -490,10 +501,10 @@ function EntryForm({
       {error && <ErrorText className="mt-2">{error}</ErrorText>}
       <div className="flex items-center justify-end gap-2 pt-4">
         <Button disabled={busy} onClick={onCancel} type="button" variant="ghost">
-          取消
+          {i18nT('settings.cancel')}
         </Button>
         <Button disabled={busy} type="submit">
-          保存
+          {i18nT('settings.save')}
         </Button>
       </div>
     </form>

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../protocol/i18n';
 import { createHash, randomUUID } from 'node:crypto';
 import { toolTimeoutMs } from '../agent/tools/timeout';
 import type { CallToolResult, McpTransport, Tool } from '@earendil-works/pi-mcp';
@@ -139,7 +140,11 @@ function errorMessage(error: unknown): string {
 
 function stderrTail(sdk: McpSdk, transport: McpTransport): string {
   const tail = transport instanceof sdk.StdioTransport ? transport.stderr.trim() : '';
-  return tail ? `（服务器输出：${tail.slice(-STDERR_TAIL_CHARS)}）` : '';
+  return tail
+    ? i18nT('core.server_output', {
+        value0: tail.slice(-STDERR_TAIL_CHARS),
+      })
+    : '';
 }
 
 const credentialVariable = /KEY|PASSWORD|SECRET|TOKEN/i;
@@ -170,11 +175,14 @@ async function createTransport(
 }
 
 function connectError(sdk: McpSdk, error: unknown): string {
-  if (error instanceof sdk.McpTimeoutError) return `连接超时（${CONNECT_TIMEOUT_MS / 1000}s）`;
+  if (error instanceof sdk.McpTimeoutError)
+    return i18nT('core.connection_timeout_s', {
+      value0: CONNECT_TIMEOUT_MS / 1000,
+    });
   if (error instanceof Error && error.name === 'McpOAuthAuthorizationRequiredError')
-    return '需要授权，请点击重连，在浏览器中登录。';
+    return i18nT('core.authorization_is_required_please');
   if (error instanceof sdk.McpAuthRequiredError)
-    return '服务器要求授权（HTTP 401），请检查请求头。';
+    return i18nT('core.the_server_requires_authorization');
   if (error instanceof TypeError && error.cause instanceof Error)
     return `${error.message}（${error.cause.message}）`;
   return errorMessage(error);
@@ -271,7 +279,7 @@ function adoptTools(entry: ManagedServer, tools: Tool[]): void {
   entry.tools = adopted;
   entry.toolCount = tools.length;
   entry.error = skipped.length
-    ? `已跳过与内置或其他 MCP 工具重名的工具：${skipped.join('、')}`
+    ? i18nT('core.tools_with_the_same', { value0: skipped.join('、') })
     : null;
 }
 
@@ -330,7 +338,7 @@ function connectServer(entry: ManagedServer, open?: (url: string) => Promise<voi
           dropAdoptedTools(entry);
           entry.toolCount = null;
           entry.status = 'error';
-          entry.error = '连接已断开';
+          entry.error = i18nT('core.the_connection_has_been');
         });
         entry.client = client;
         adoptTools(entry, tools);
@@ -379,7 +387,7 @@ function serverView(entry: ManagedServer): McpServerView {
 
 function findServer(id: string): ManagedServer {
   const entry = servers.get(id);
-  if (!entry) throw new Error('MCP 服务器不存在');
+  if (!entry) throw new Error(i18nT('core.mcp_server_does_not'));
   return entry;
 }
 
@@ -593,7 +601,7 @@ export async function addMcpServer(input: McpServerInput): Promise<McpServerView
   const config = { id: randomUUID(), enabled: true, ...input };
   const configs = readMcpConfigs();
   if (configs.some((existing) => existing.name === config.name))
-    throw new Error(`已有同名服务器：${config.name}`);
+    throw new Error(i18nT('core.there_is_already_a', { value0: config.name }));
   saveMcpServers([...configs, mcpConfigSchema.parse(config)]);
   await syncFromConfigs();
   await connectServer(findServer(config.id));
@@ -603,9 +611,9 @@ export async function addMcpServer(input: McpServerInput): Promise<McpServerView
 export async function updateMcpServer(id: string, patch: McpServerPatch): Promise<McpServerView[]> {
   const configs = readMcpConfigs();
   const index = configs.findIndex((config) => config.id === id);
-  if (index < 0) throw new Error('MCP 服务器不存在');
+  if (index < 0) throw new Error(i18nT('core.mcp_server_does_not'));
   if (patch.name && configs.some((config, i) => i !== index && config.name === patch.name))
-    throw new Error(`已有同名服务器：${patch.name}`);
+    throw new Error(i18nT('core.there_is_already_a', { value0: patch.name }));
   const previous = configs[index]!;
   const next = mcpConfigSchema.parse({ ...previous, ...patch, transport: previous.transport });
   const configChanged =
@@ -630,7 +638,8 @@ export async function updateMcpServer(id: string, patch: McpServerPatch): Promis
 
 export async function removeMcpServer(id: string): Promise<McpServerView[]> {
   const configs = readMcpConfigs();
-  if (!configs.some((config) => config.id === id)) throw new Error('MCP 服务器不存在');
+  if (!configs.some((config) => config.id === id))
+    throw new Error(i18nT('core.mcp_server_does_not'));
   const entry = servers.get(id);
   const closing = entry && discardServer(entry);
   saveMcpServers(configs.filter((config) => config.id !== id));

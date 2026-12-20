@@ -16,6 +16,7 @@ import {
 import { workspaceEntryTitle } from '../../../modules/workspace/view';
 import { useDocumentDrafts, DocumentTab } from '../../../modules/document/view';
 import { TerminalTab } from '../../../modules/terminal/view';
+import { t } from '../../../core/protocol/i18n';
 
 export interface TabComponentProps {
   tabId: TabId;
@@ -40,11 +41,11 @@ export interface TabDescriptor {
 function chatTitleOf(sessionId: string): string {
   for (const list of Object.values(useSessions.getState().lists)) {
     const hit = list.find((session) => session.id === sessionId);
-    if (hit) return hit.title || '新对话';
+    if (hit) return hit.title || t('shell.new_chat');
   }
   const chat = useSessions.getState().chats[sessionId];
   if (chat?.subagent) return chat.subagent.description;
-  return chat && chat.messages.length === 0 ? '新对话' : '对话';
+  return chat && chat.messages.length === 0 ? t('shell.new_chat') : t('shell.chat');
 }
 
 const payloadOf = (tabId: TabId) => tabId.slice(tabId.indexOf(':') + 1);

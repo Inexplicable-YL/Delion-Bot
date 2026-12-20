@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../core/protocol/i18n';
 import { defineModule } from '../../app/module';
 import { readUncommittedChanges, readUncommittedFileChange } from '../../core/agent/files/changes';
 import {
@@ -43,8 +44,8 @@ import { reviewContract } from './contract';
 function localProjectDirectory(projectId: string): string {
   const projects = hostPorts().projects;
   const directory = projects.find(projectId)?.path;
-  if (!directory) throw new Error('项目目录不存在');
-  if (projects.remoteOf(projectId)) throw new Error('远程项目暂不支持变更审阅');
+  if (!directory) throw new Error(i18nT('review.project_directory_does_not'));
+  if (projects.remoteOf(projectId)) throw new Error(i18nT('review.remote_projects_do_not'));
   return directory;
 }
 
@@ -68,7 +69,7 @@ export const reviewModule = defineModule({
         path,
         file,
         deleted,
-        title: titles.get(sessionId) || '新对话',
+        title: titles.get(sessionId) || i18nT('review.new_chat'),
       }));
     },
     editFileTimeline: ({ sessionId, path, eventId, name }) => {
@@ -89,8 +90,8 @@ export const reviewModule = defineModule({
     },
     revertTurn: ({ sessionId, turnId }) => {
       const meta = row(sessionId);
-      if (meta.parent_id) throw new Error('子会话不支持撤销改动');
-      if (live.get(sessionId)?.run) throw new Error('请等待当前回答完成后再撤销');
+      if (meta.parent_id) throw new Error(i18nT('review.subsession_does_not_support'));
+      if (live.get(sessionId)?.run) throw new Error(i18nT('review.please_wait_for_the'));
       return meta.project_id === null
         ? revertChatTurn(sessionId, turnId)
         : revertProjectTurn(meta.project_id, turnId);

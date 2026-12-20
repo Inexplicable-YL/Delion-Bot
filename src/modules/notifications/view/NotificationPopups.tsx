@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { BellIcon } from '@heroicons/react/24/outline';
 import { useState } from 'react';
 import type { Navigate, NoticeKind } from '../../../app/module';
@@ -43,7 +44,9 @@ function Popup({
         onClose={onClose}
         action={
           <Button size="sm" variant="secondary" onClick={onOpen}>
-            {kind?.actionable ? '前往处理' : '查看'}
+            {kind?.actionable
+              ? i18nT('notifications.go_to_processing')
+              : i18nT('notifications.view')}
           </Button>
         }
       >
@@ -78,7 +81,7 @@ export function NotificationPopups({
   const focused = () => document.hasFocus() && !document.hidden;
   return (
     <section
-      aria-label="通知提醒"
+      aria-label={i18nT('notifications.notification_reminder')}
       aria-live="polite"
       className="pointer-events-none fixed inset-x-0 bottom-app-inset z-toast flex flex-col items-end gap-2 px-app pb-3 max-md:bottom-toast-mobile max-md:items-center"
       ref={() => {

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState } from 'react';
 import {
   ChatBubbleLeftIcon,
@@ -24,19 +25,19 @@ import { formatBytes } from '../../../ui/format-bytes';
 import type { LibraryItem } from '../contract';
 
 const fileTypes: Record<string, string> = {
-  '.docx': 'Word 文档',
-  '.pptx': 'PowerPoint 演示文稿',
-  '.xlsx': 'Excel 电子表格',
-  '.pdf': 'PDF 文档',
-  '.md': 'Markdown 文档',
-  '.markdown': 'Markdown 文档',
-  '.txt': '文本文件',
-  '.png': 'PNG 图像',
-  '.jpg': 'JPEG 图像',
-  '.jpeg': 'JPEG 图像',
-  '.webp': 'WebP 图像',
-  '.gif': 'GIF 图像',
-  '.svg': 'SVG 图像',
+  '.docx': 'library.word_document',
+  '.pptx': 'library.powerpoint_presentation',
+  '.xlsx': 'library.excel_spreadsheet',
+  '.pdf': 'library.pdf_document',
+  '.md': 'library.markdown_documentation',
+  '.markdown': 'library.markdown_documentation',
+  '.txt': 'library.text_file',
+  '.png': 'library.png_images',
+  '.jpg': 'library.jpeg_image',
+  '.jpeg': 'library.jpeg_image',
+  '.webp': 'library.webp_images',
+  '.gif': 'library.gif_images',
+  '.svg': 'library.svg_images',
 };
 
 const dateFormat = new Intl.DateTimeFormat('zh-CN', {
@@ -74,7 +75,7 @@ export function LibraryFileMenu({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
-            aria-label={`${name} 的操作`}
+            aria-label={i18nT('library.operations_for', { value0: name })}
             className="glass flex h-control-sm min-w-0 items-center gap-2 rounded-pill px-3 text-ui-callout text-ink hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink dark:[--glass-rim:transparent]"
             type="button"
           >
@@ -92,7 +93,7 @@ export function LibraryFileMenu({
             <FileIcon className="size-5 shrink-0 text-ink-2" path={name} />
             <div className="min-w-0">
               <div className="break-words text-ui-body text-ink">{name}</div>
-              <div className="mt-1 text-ui-callout text-ink-2">资料</div>
+              <div className="mt-1 text-ui-callout text-ink-2">{i18nT('library.information')}</div>
             </div>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
@@ -102,7 +103,7 @@ export function LibraryFileMenu({
               onSelect={() => item && afterClose.defer(() => onRename(item))}
             >
               <PencilIcon />
-              重命名
+              {i18nT('library.rename')}
             </DropdownMenuItem>
           ) : (
             <DropdownMenuItem
@@ -110,26 +111,29 @@ export function LibraryFileMenu({
               onSelect={() => afterClose.defer(() => setInfoOpen(true))}
             >
               <InformationCircleIcon />
-              文件信息
+              {i18nT('library.file_information')}
             </DropdownMenuItem>
           )}
           <DropdownMenuItem onSelect={onToggleFavorite}>
             <StarIcon fill={favorite ? 'currentColor' : 'none'} />
-            {favorite ? '从收藏夹移除' : '添加到收藏夹'}
+            {favorite ? i18nT('library.remove_from_favorites') : i18nT('library.add_to_favorites')}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => afterClose.defer(onOpenChat)}>
             <ChatBubbleLeftIcon />
-            打开所在会话
+            {i18nT('library.open_the_current_session')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <Sheet open={infoOpen} onOpenChange={setInfoOpen}>
-        <SheetContent side="right" title="文件详情">
+        <SheetContent side="right" title={i18nT('library.document_details')}>
           <div className="flex items-center justify-between gap-2 p-2">
             <h2 aria-hidden className="text-ui-title-2">
-              文件详情
+              {i18nT('library.document_details')}
             </h2>
-            <IconButton aria-label="关闭文件详情" onClick={() => setInfoOpen(false)}>
+            <IconButton
+              aria-label={i18nT('library.close_file_details')}
+              onClick={() => setInfoOpen(false)}
+            >
               <XMarkIcon />
             </IconButton>
           </div>
@@ -139,30 +143,34 @@ export function LibraryFileMenu({
               data-slot="library-file-info-content"
             >
               <h3 className="break-words text-ui-title-2 font-normal">{name}</h3>
-              <p className="mt-2 break-words text-ui-body text-ink-2">资料 / {item.folder}</p>
+              <p className="mt-2 break-words text-ui-body text-ink-2">
+                {i18nT('library.information_2')} {item.folder}
+              </p>
               <dl className="mt-5 grid grid-cols-3 gap-x-3 gap-y-4 border-t border-line py-5 text-ui-body">
-                <dt className="text-ink-2">文件类型</dt>
+                <dt className="text-ink-2">{i18nT('library.file_type')}</dt>
                 <dd className="col-span-2 break-words">
                   {fileTypes[extension] ??
-                    (extension ? `${extension.slice(1).toUpperCase()} 文件` : '文件')}
+                    (extension
+                      ? i18nT('library.file', { value0: extension.slice(1).toUpperCase() })
+                      : i18nT('library.file_2'))}
                 </dd>
-                <dt className="text-ink-2">最近更新</dt>
+                <dt className="text-ink-2">{i18nT('library.latest_updates')}</dt>
                 <dd className="col-span-2">
                   <time dateTime={item.modifiedAt}>
                     {dateFormat.format(new Date(item.modifiedAt))}
                   </time>
                 </dd>
-                <dt className="text-ink-2">创建时间</dt>
+                <dt className="text-ink-2">{i18nT('library.creation_time')}</dt>
                 <dd className="col-span-2">
                   <time dateTime={item.createdAt}>
                     {dateFormat.format(new Date(item.createdAt))}
                   </time>
                 </dd>
-                <dt className="text-ink-2">文件大小</dt>
+                <dt className="text-ink-2">{i18nT('library.file_size')}</dt>
                 <dd className="col-span-2">{formatBytes(item.size) ?? '0 B'}</dd>
               </dl>
               <section className="border-t border-line py-5">
-                <h3 className="text-ui-body text-ink-2">关联会话</h3>
+                <h3 className="text-ui-body text-ink-2">{i18nT('library.associated_session')}</h3>
                 <button
                   className="mt-3 flex w-full items-start gap-2 rounded-control p-2 text-left text-ui-body hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent-ink"
                   onClick={onOpenChat}

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -77,7 +78,11 @@ export function SiteList({
   const edit = useMutation({
     mutationFn: (site: DeployedSite) => editSite(navigate, site),
     onError: (error) =>
-      showToast({ variant: 'error', title: '没能打开对话', description: errorMessage(error) }),
+      showToast({
+        variant: 'error',
+        title: i18nT('deploy.couldn_t_open_conversation'),
+        description: errorMessage(error),
+      }),
   });
   if (sites.error) return <ErrorText>{errorMessage(sites.error)}</ErrorText>;
   if (!sites.data) return null;
@@ -93,7 +98,7 @@ export function SiteList({
     <>
       {shown.length ? (
         <ul
-          aria-label="网站列表"
+          aria-label={i18nT('deploy.website_list')}
           className={
             grid
               ? 'grid min-w-0 gap-app-gap @md:grid-cols-2 @3xl:grid-cols-3'
@@ -117,7 +122,13 @@ export function SiteList({
           ))}
         </ul>
       ) : (
-        <EmptyState title={filter === 'published' ? '没有已发布的网站' : '没有未发布的网站'} />
+        <EmptyState
+          title={
+            filter === 'published'
+              ? i18nT('deploy.no_published_sites')
+              : i18nT('deploy.there_are_no_unpublished')
+          }
+        />
       )}
       {analysis && <SiteAnalysisDialog onClose={() => setAnalysis(null)} site={analysis} />}
       {settings && (
@@ -158,11 +169,12 @@ function HoverOpen({ site }: { site: DeployedSite }) {
   const content = (
     <>
       <span className="sr-only @3xl:not-sr-only">
-        {preview ? '用预览链接打开' : '在浏览器中打开'}
+        {preview ? i18nT('deploy.open_with_preview_link') : i18nT('deploy.open_in_browser')}
       </span>
       <ArrowUpRightIcon className="size-3.5" />
     </>
   );
+
   return preview ? (
     <button className={hoverAction} onClick={() => void openPreview(site)} type="button">
       {content}
@@ -204,7 +216,7 @@ function SiteRow({
   useDomainStatus(site);
   const offline = Boolean(site.unpublishedAt);
   const deployed = site.lastState.deployedAt;
-  const address = offline ? '已撤销发布' : siteAddress(site);
+  const address = offline ? i18nT('deploy.released') : siteAddress(site);
   const open = !offline && <HoverOpen site={site} />;
   const actionClass = grid
     ? 'gap-1 px-1 text-ui-body hover:bg-transparent aria-expanded:bg-transparent'
@@ -235,7 +247,7 @@ function SiteRow({
         {grid && site.lastState.findings.length > 0 && (
           <span className="absolute top-2 left-2 flex rounded-full bg-surface shadow-hairline">
             <StatusPill className="text-ui-callout" size="sm" tone="orange">
-              含疑似敏感内容
+              {i18nT('deploy.contains_suspected_sensitive_content')}
             </StatusPill>
           </span>
         )}
@@ -255,7 +267,9 @@ function SiteRow({
                 {providerNames[site.provider]} ·{' '}
                 <time
                   dateTime={deployed}
-                  title={`最近部署：${dateFormat.format(new Date(deployed))}`}
+                  title={i18nT('deploy.recent_deployments', {
+                    value0: dateFormat.format(new Date(deployed)),
+                  })}
                 >
                   {updatedLabel(deployed, now)}
                 </time>
@@ -276,55 +290,59 @@ function SiteRow({
           onClick={() => void copyLink(site)}
           size={grid ? null : undefined}
           title={
-            offline ? undefined : previewOnly(site) ? '复制预览链接，约 3 小时内有效' : '复制网址'
+            offline
+              ? undefined
+              : previewOnly(site)
+                ? i18nT('deploy.copy_the_preview_link')
+                : i18nT('deploy.copy_url')
           }
           variant="ghost"
         >
           <LinkIcon />
-          分享
+          {i18nT('deploy.share')}
         </Button>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button
-              aria-label={`管理 ${siteTitle(site)}`}
+              aria-label={i18nT('deploy.management_2', { value0: siteTitle(site) })}
               className={actionClass}
               size={grid ? null : undefined}
               variant="ghost"
             >
               {grid && <Cog6ToothIcon />}
-              管理
+              {i18nT('deploy.management')}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-40">
             <DropdownMenuItem disabled={editing} onSelect={onEdit}>
               <PencilIcon />
-              编辑
+              {i18nT('deploy.edit')}
             </DropdownMenuItem>
             {offline ? (
               <>
                 <DropdownMenuItem onSelect={onAnalyze}>
                   <ChartBarIcon />
-                  分析
+                  {i18nT('deploy.analysis')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={onPublish}>
                   <PaperAirplaneIcon />
-                  发布
+                  {i18nT('deploy.publish')}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={onRemove} variant="destructive">
                   <TrashIcon />
-                  删除
+                  {i18nT('deploy.delete')}
                 </DropdownMenuItem>
               </>
             ) : (
               <>
                 <DropdownMenuItem onSelect={onPublish}>
                   <ArrowPathIcon />
-                  更新
+                  {i18nT('deploy.update')}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={onSettings}>
                   <Cog6ToothIcon />
-                  设置
+                  {i18nT('deploy.settings')}
                 </DropdownMenuItem>
               </>
             )}
@@ -358,7 +376,10 @@ function RedeployDialog({
     mutationFn: () => deployClient.redeploy(site.id),
     onSuccess: async (next) => {
       await cache.invalidateQueries({ queryKey: sitesKey });
-      showToast({ variant: 'success', title: `已更新 ${next.name}` });
+      showToast({
+        variant: 'success',
+        title: i18nT('deploy.updated', { value0: next.name }),
+      });
       onClose();
     },
   });
@@ -368,48 +389,57 @@ function RedeployDialog({
     <Dialog onOpenChange={(open) => !open && !redeploy.isPending && onClose()} open>
       <DialogContent className="flex flex-col overflow-hidden">
         <DialogHeader>
-          <DialogTitle>更新网站</DialogTitle>
-          <DialogClose aria-label="关闭" disabled={redeploy.isPending} />
+          <DialogTitle>{i18nT('deploy.update_website')}</DialogTitle>
+          <DialogClose aria-label={i18nT('deploy.close')} disabled={redeploy.isPending} />
         </DialogHeader>
         <div className="-mx-6 min-h-0 overflow-y-auto px-6">
           <DialogDescription className="wrap-anywhere">
-            将覆盖 {providerNames[site.provider]} 上的「{siteTitle(site)}」（{siteAddress(site)}）
+            {i18nT('deploy.will_overwrite')}
+            {providerNames[site.provider]} {i18nT('deploy.on')}
+            {siteTitle(site)}」（{siteAddress(site)}）
           </DialogDescription>
           {missing && (
-            <ErrorText className="mt-3">请先添加 {providerNames[site.provider]} 凭据。</ErrorText>
+            <ErrorText className="mt-3">
+              {i18nT('deploy.please_add_first')} {providerNames[site.provider]}{' '}
+              {i18nT('deploy.credentials')}
+            </ErrorText>
           )}
           {preview.error && <ErrorText className="mt-3">{errorMessage(preview.error)}</ErrorText>}
           {!plan && !preview.error && !missing && (
-            <p className="mt-3 text-ui-callout text-ink-2">正在检查目录…</p>
+            <p className="mt-3 text-ui-callout text-ink-2">{i18nT('deploy.checking_directory')}</p>
           )}
           {plan && (
             <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-ui-callout">
-              <dt className="text-ink-2">发布内容</dt>
+              <dt className="text-ink-2">{i18nT('deploy.post_content')}</dt>
               <dd>
-                {plan.fileCount} 个文件 · {size ?? '0 B'}
+                {plan.fileCount} {i18nT('deploy.files_3')} {size ?? '0 B'}
               </dd>
-              <dt className="text-ink-2">访问范围</dt>
+              <dt className="text-ink-2">{i18nT('deploy.access_scope')}</dt>
               <dd>{plan.access}</dd>
               {plan.findings.length > 0 && (
                 <>
-                  <dt className="text-warning">疑似敏感内容</dt>
+                  <dt className="text-warning">{i18nT('deploy.suspected_sensitive_content')}</dt>
                   <dd className="grid gap-0.5 text-warning">
                     {plan.findings.slice(0, 20).map((item) => (
                       <span className="wrap-anywhere" key={`${item.path}:${item.rule}`}>
                         {item.path}（{item.rule}）
                       </span>
                     ))}
-                    {plan.findings.length > 20 && <span>另有 {plan.findings.length - 20} 处</span>}
+                    {plan.findings.length > 20 && (
+                      <span>
+                        {i18nT('deploy.also')} {plan.findings.length - 20} {i18nT('deploy.at')}
+                      </span>
+                    )}
                   </dd>
                 </>
               )}
-              <dt className="text-ink-2">目录</dt>
+              <dt className="text-ink-2">{i18nT('deploy.directory')}</dt>
               <dd className="truncate" title={site.workspaceDir}>
                 {site.workspaceDir}
               </dd>
               {plan.ignored.length > 0 && (
                 <>
-                  <dt className="text-ink-2">已忽略</dt>
+                  <dt className="text-ink-2">{i18nT('deploy.ignored')}</dt>
                   <dd className="truncate" title={plan.ignored.join('、')}>
                     {plan.ignored.join('、')}
                   </dd>
@@ -428,11 +458,11 @@ function RedeployDialog({
         </div>
         <DialogFooter className="shrink-0">
           <Button disabled={redeploy.isPending} onClick={onClose} variant="secondary">
-            取消
+            {i18nT('deploy.cancel')}
           </Button>
           {missing && onOpenSettings ? (
             <Button onClick={onOpenSettings} variant="accent">
-              打开网站发布设置
+              {i18nT('deploy.open_website_publishing_settings')}
             </Button>
           ) : (
             <Button
@@ -440,7 +470,7 @@ function RedeployDialog({
               onClick={() => redeploy.mutate()}
               variant="accent"
             >
-              {redeploy.isPending ? '正在更新…' : '覆盖更新'}
+              {redeploy.isPending ? i18nT('deploy.updating') : i18nT('deploy.overwrite_updates')}
             </Button>
           )}
         </DialogFooter>
@@ -476,13 +506,23 @@ function RemoveDialog({
   return (
     <ConfirmDialog
       busy={remove.isPending}
-      confirmLabel={localOnly ? '仅从列表移除' : `在 ${platform} 上删除`}
+      confirmLabel={
+        localOnly
+          ? i18nT('deploy.remove_from_list_only')
+          : i18nT('deploy.delete_on', { value0: platform })
+      }
       description={
         <span className="wrap-anywhere">
-          {missing && !failed && `缺少 ${platform} 凭据。`}
+          {missing && !failed && i18nT('deploy.missing_credentials', { value0: platform })}
           {localOnly
-            ? `仅从列表移除「${siteTitle(site)}」会保留 ${platform} 上的网站。`
-            : `「${siteTitle(site)}」${site.unpublishedAt ? '' : '将立即下线，'}删除后无法恢复。本地文件会保留。`}
+            ? i18nT('deploy.simply_removing_from_the', {
+                value0: siteTitle(site),
+                value1: platform,
+              })
+            : i18nT('deploy.cannot_be_restored_after', {
+                value0: siteTitle(site),
+                value1: site.unpublishedAt ? '' : i18nT('deploy.will_be_offline_immediately'),
+              })}
         </span>
       }
       destructive
@@ -490,7 +530,13 @@ function RemoveDialog({
       onConfirm={() => remove.mutate(localOnly)}
       onOpenChange={(open) => !open && !remove.isPending && onClose()}
       open
-      title={failed ? '删除失败' : localOnly ? '从列表移除网站？' : '删除网站？'}
+      title={
+        failed
+          ? i18nT('deploy.delete_failed')
+          : localOnly
+            ? i18nT('deploy.remove_site_from_list')
+            : i18nT('deploy.delete_website_2')
+      }
     />
   );
 }

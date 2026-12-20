@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { randomUUID } from 'node:crypto';
 import { hostPorts } from '../../ports';
 import { helperSession } from '../../remote/helper';
@@ -421,7 +422,7 @@ export function pruneTaskHistory(now = Date.now()): number {
         try {
           removeTaskOutput(row.log_path);
         } catch (error) {
-          console.error('清理过期任务日志失败', error);
+          console.error(i18nT('core.failed_to_clear_expired'), error);
         }
       }
     }
@@ -437,7 +438,7 @@ export function deleteSessionTaskFiles(sessionId: string): void {
     try {
       removeTaskOutput(row.log_path);
     } catch (error) {
-      console.error('删除会话任务日志失败', error);
+      console.error(i18nT('core.failed_to_delete_session'), error);
     }
   }
 }

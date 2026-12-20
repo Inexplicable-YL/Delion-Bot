@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState, type ComponentType } from 'react';
 import { CloudIcon as Cloud, FolderOpenIcon as FolderOpen } from '@heroicons/react/24/outline';
 import { Button } from '../../../ui/Button';
@@ -37,11 +38,11 @@ export interface EntryDialogRequest {
 }
 
 const titles: Partial<Record<EntryDialogRequest['action'], string>> = {
-  folder: '新建文件夹',
-  project: '新建项目',
-  note: '新建文件',
-  rename: '重命名',
-  move: '移动到',
+  folder: 'workspace.new_folder',
+  project: 'workspace.new_project',
+  note: 'workspace.new_file',
+  rename: 'workspace.rename',
+  move: 'workspace.move_to',
 };
 
 export function workspaceEntryTitle(key: string, draftTitle?: string): string {
@@ -53,7 +54,7 @@ export function workspaceEntryTitle(key: string, draftTitle?: string): string {
     draftTitle ??
     (/[\\/]/.test(key)
       ? key.slice(Math.max(key.lastIndexOf('/'), key.lastIndexOf('\\')) + 1) || key
-      : '资料')
+      : i18nT('workspace.information'))
   );
 }
 
@@ -78,7 +79,7 @@ export function EntryDialogs({
     next?.action === 'rename'
       ? (useWorkspaceStore.getState().workspace.entries.find((e) => e.id === next.id)?.name ?? '')
       : next?.action === 'note' && next.text !== undefined
-        ? '新笔记.md'
+        ? i18nT('workspace.new_notes_md')
         : '';
   const [shownRequest, setShownRequest] = useState(request);
   const [name, setName] = useState(() => nameOf(request));
@@ -90,8 +91,8 @@ export function EntryDialogs({
   const removalLabel = subjects.some((id) =>
     workspace.entries.some((entry) => entry.id === id && entry.kind === 'project'),
   )
-    ? '移除'
-    : '移动到回收站';
+    ? i18nT('workspace.remove')
+    : i18nT('workspace.move_to_trash');
 
   if (request !== shownRequest) {
     setShownRequest(request);
@@ -174,16 +175,21 @@ export function EntryDialogs({
   const removalOf = (entry: WorkspaceEntry | undefined) =>
     entry?.kind === 'project'
       ? entry.remoteId
-        ? '从 Nisyro 移除项目并删除其全部聊天记录；远端目录与文件保留。'
-        : '从 Nisyro 移除项目并删除其全部聊天记录；目录与文件保留。'
-      : '将文件或文件夹移至系统回收站。';
+        ? i18nT('workspace.removes_the_project_from')
+        : i18nT('workspace.remove_the_project_from')
+      : i18nT('workspace.move_the_file_or');
+
   const removal =
     subjects.length > 1
-      ? `将选中的 ${subjects.length} 项${removalLabel}。${[
-          ...new Set(
-            subjects.map((id) => removalOf(workspace.entries.find((entry) => entry.id === id))),
-          ),
-        ].join('')}`
+      ? i18nT('workspace.the_item_will_be', {
+          value0: subjects.length,
+          value1: removalLabel,
+          value2: [
+            ...new Set(
+              subjects.map((id) => removalOf(workspace.entries.find((entry) => entry.id === id))),
+            ),
+          ].join(''),
+        })
       : removalOf(workspace.entries.find((entry) => entry.id === request?.id));
 
   if (request?.action === 'remove')
@@ -212,10 +218,10 @@ export function EntryDialogs({
         <DialogTitle>{request ? (titles[request.action] ?? '') : ''}</DialogTitle>
         <DialogDescription>
           {request?.action === 'note'
-            ? '文件名原样使用，笔记请以 .md 结尾；可用 / 写子路径，如 研究/会议记录.md。'
+            ? i18nT('workspace.use_the_file_name')
             : request?.action === 'project'
-              ? '新建空项目，或导入电脑上已有的文件夹。'
-              : '按自己的主题组织内容。'}
+              ? i18nT('workspace.create_a_new_empty')
+              : i18nT('workspace.organize_content_by_your')}
         </DialogDescription>
         <form
           onSubmit={(event) => {
@@ -226,16 +232,17 @@ export function EntryDialogs({
         >
           {request?.action === 'move' && (
             <div className="grid gap-2 text-ui-body">
-              位置
+              {i18nT('workspace.location')}
+
               <Select
                 onValueChange={(value) => setTarget(value === ROOT_SELECT_VALUE ? '' : value)}
                 value={target || ROOT_SELECT_VALUE}
               >
-                <SelectTrigger aria-label="目标文件夹" className="w-full">
-                  <SelectValue placeholder="选择项目" />
+                <SelectTrigger aria-label={i18nT('workspace.target_folder')} className="w-full">
+                  <SelectValue placeholder={i18nT('workspace.select_item')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={ROOT_SELECT_VALUE}>我的内容</SelectItem>
+                  <SelectItem value={ROOT_SELECT_VALUE}>{i18nT('workspace.my_content')}</SelectItem>
                   {workspace.entries
                     .filter(
                       (e) =>
@@ -251,11 +258,11 @@ export function EntryDialogs({
             </div>
           )}
           {request && request.action !== 'move' && (
-            <Field label="名称">
+            <Field label={i18nT('workspace.name')}>
               <Input
                 autoFocus
                 autoComplete="off"
-                aria-label="名称"
+                aria-label={i18nT('workspace.name')}
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -266,7 +273,7 @@ export function EntryDialogs({
             <div className="grid gap-2">
               <div aria-hidden="true" className="flex items-center gap-3 text-ui-subhead">
                 <span className="h-px flex-1 bg-line" />
-                <span className="text-ink-2">或</span>
+                <span className="text-ink-2">{i18nT('workspace.or')}</span>
                 <span className="h-px flex-1 bg-line" />
               </div>
               <Button
@@ -276,7 +283,7 @@ export function EntryDialogs({
                 variant="secondary"
               >
                 <FolderOpen />
-                导入已有文件夹
+                {i18nT('workspace.import_existing_folder')}
               </Button>
               <Button
                 disabled={busy}
@@ -285,17 +292,17 @@ export function EntryDialogs({
                 variant="secondary"
               >
                 <Cloud />
-                新建远程项目
+                {i18nT('workspace.new_remote_project')}
               </Button>
             </div>
           )}
           {modalError && <ErrorText>{modalError}</ErrorText>}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" disabled={busy} onClick={onClose}>
-              取消
+              {i18nT('workspace.cancel')}
             </Button>
             <Button type="submit" disabled={busy}>
-              {busy ? '处理中…' : '确定'}
+              {busy ? i18nT('workspace.processing') : i18nT('workspace.ok')}
             </Button>
           </div>
         </form>

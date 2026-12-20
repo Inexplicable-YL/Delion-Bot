@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { z } from 'zod';
 import { createWorkspaceEntry, removeWorkspaceEntry, updateWorkspaceEntry } from '../entries';
 import { workspaceEntries } from '../local-tree';
@@ -66,7 +67,7 @@ export const removeEntryTool = tool(
       }
       await removeWorkspaceEntry(id);
     } catch (error) {
-      if (error instanceof Error && error.message.includes('不存在'))
+      if (error instanceof Error && error.message.includes(i18nT('workspace.does_not_exist')))
         throw toolError('NOT_FOUND', 'The workspace entry does not exist or was already removed.');
       throw error;
     }

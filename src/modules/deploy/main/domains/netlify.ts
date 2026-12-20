@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import type { Credential } from '../credentials';
 import { json, send } from '../http';
 import {
@@ -57,7 +58,7 @@ function binding(domain: string, name: string, zones: DnsZone[]): PlatformBindin
       domain,
       ready: true,
       records: [],
-      note: '域名在 Netlify DNS 里，Netlify 自动添加解析记录并申请证书。',
+      note: i18nT('deploy.the_domain_name_is'),
     };
   const apex = apexOf(domain) === domain;
   return {
@@ -68,7 +69,10 @@ function binding(domain: string, name: string, zones: DnsZone[]): PlatformBindin
         ? { type: 'A', name: domain, value: '75.2.60.5' }
         : { type: 'CNAME', name: domain, value: `${name}.netlify.app` },
     ],
-    note: `请在域名的 DNS 服务商添加这条记录${apex ? '（支持 ALIAS 或 ANAME 时，也可以指向 apex-loadbalancer.netlify.com）' : ''}。解析生效后 Netlify 会自动申请证书；DNS 托管在 Cloudflare 时要关掉代理，只用 DNS。`,
+
+    note: i18nT('deploy.please_add_this_record', {
+      value0: apex ? i18nT('deploy.when_alias_or_aname') : '',
+    }),
   };
 }
 
@@ -133,7 +137,7 @@ export const netlifyDomains: DomainAdapter<Netlify> = {
     const other = matching.find((candidate) => candidate.id !== deployed.projectRef);
     return {
       here: matching.some((candidate) => candidate.id === deployed.projectRef),
-      elsewhere: other ? `Netlify 网站「${other.name}」` : null,
+      elsewhere: other ? i18nT('deploy.netlify_website', { value0: other.name }) : null,
     };
   },
 

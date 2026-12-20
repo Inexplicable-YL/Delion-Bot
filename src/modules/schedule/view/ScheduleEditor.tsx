@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState, type ReactNode } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { permissionModeSchema, type PermissionMode } from '../../../core/protocol/agent';
@@ -46,12 +47,12 @@ import { ScheduleDatePicker, ScheduleTimePicker, ScheduleZonePicker } from './Sc
 import { schedulePalette } from './schedule-color';
 
 const intervals = {
-  minutes: '分钟',
-  hours: '小时',
-  daily: '天',
-  weekdays: '周',
-  weekly: '周',
-  monthly: '个月',
+  minutes: 'schedule.minutes',
+  hours: 'schedule.hours',
+  daily: 'schedule.day',
+  weekdays: 'schedule.week',
+  weekly: 'schedule.week',
+  monthly: 'schedule.months',
 };
 
 function ColorPicker({
@@ -64,9 +65,9 @@ function ColorPicker({
   return (
     <div className="group/color relative shrink-0">
       <button
-        aria-label="标记颜色"
+        aria-label={i18nT('schedule.marker_color')}
         className="grid size-control-xs place-items-center rounded-pill hover:bg-hover touch:size-control-lg"
-        title="标记颜色"
+        title={i18nT('schedule.marker_color')}
         type="button"
       >
         <span
@@ -79,7 +80,7 @@ function ColorPicker({
         <div
           className="flex items-center gap-1 rounded-control popup-surface bg-surface p-1 shadow-raised"
           role="group"
-          aria-label="标记颜色"
+          aria-label={i18nT('schedule.marker_color')}
         >
           {schedulePalette.map(({ key, label }) => (
             <button
@@ -184,7 +185,7 @@ export function ScheduleEditor({
   });
   const save = useMutation({
     mutationFn: () => {
-      if (!parsed.success) throw new Error('请填写任务名称、指令和执行位置');
+      if (!parsed.success) throw new Error(i18nT('schedule.please_fill_in_the'));
       const nextTiming =
         fixedInterval && timingChanged
           ? { ...timing, start: localDateTime(new Date(), draft.timeZone) }
@@ -210,7 +211,7 @@ export function ScheduleEditor({
   const disabled = locked || save.isPending;
   const zoneVisible = draft.frequency !== 'custom' || !/^DTSTART/i.test(draft.rule.trim());
   const previewIssue = timingChanged && preview.isError ? errorMessage(preview.error) : null;
-  const timingIssue = !validWeekdays ? '请至少选择一天。' : previewIssue;
+  const timingIssue = !validWeekdays ? i18nT('schedule.please_select_at_least_2') : previewIssue;
   const saveDisabled =
     disabled ||
     conflict ||
@@ -238,13 +239,13 @@ export function ScheduleEditor({
         <fieldset className="@container grid min-w-0 gap-app-gap" disabled={disabled}>
           <div className="relative">
             <Input
-              aria-label="任务名称"
+              aria-label={i18nT('schedule.task_name')}
               className="pl-3 pr-9"
               value={draft.title}
               maxLength={200}
               required
               size="lg"
-              placeholder="任务名称"
+              placeholder={i18nT('schedule.task_name')}
               onChange={(event) => change({ title: event.currentTarget.value })}
             />
             <div className="absolute inset-y-0 right-0.5 flex items-center">
@@ -252,26 +253,26 @@ export function ScheduleEditor({
             </div>
           </div>
           <Textarea
-            aria-label="给 Agent 的指令"
+            aria-label={i18nT('schedule.instructions_to_agent')}
             value={draft.prompt}
             maxLength={20_000}
             required
             className="min-h-40 resize-none"
-            placeholder="写下每次运行时希望 Agent 完成的事"
+            placeholder={i18nT('schedule.write_down_what_you')}
             onChange={(event) => change({ prompt: event.currentTarget.value })}
           />
           <SettingsGroup>
             {task && scheduleStatus(task) !== 'ended' && (
-              <RuleRow title="启用">
+              <RuleRow title={i18nT('schedule.enable')}>
                 <Switch
-                  label="启用任务"
+                  label={i18nT('schedule.enable_task')}
                   checked={draft.enabled}
                   disabled={disabled}
                   onChange={(enabled) => change({ enabled })}
                 />
               </RuleRow>
             )}
-            <RuleRow title="重复频率">
+            <RuleRow title={i18nT('schedule.repetition_frequency')}>
               <Select
                 disabled={disabled}
                 value={draft.frequency}
@@ -279,7 +280,10 @@ export function ScheduleEditor({
                   change({ frequency: value as ScheduleDraft['frequency'] })
                 }
               >
-                <SelectTrigger className="text-ui-body font-normal" aria-label="重复频率">
+                <SelectTrigger
+                  className="text-ui-body font-normal"
+                  aria-label={i18nT('schedule.repetition_frequency')}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent align="end" collisionBoundary={dialogBoundary}>
@@ -292,9 +296,9 @@ export function ScheduleEditor({
               </Select>
             </RuleRow>
             {draft.frequency in intervals && (
-              <RuleRow title="重复间隔">
+              <RuleRow title={i18nT('schedule.repeat_interval')}>
                 <StepperControl
-                  label="重复间隔"
+                  label={i18nT('schedule.repeat_interval')}
                   variant="regular"
                   display={String(draft.interval)}
                   canDecrease={!disabled && draft.interval > 1}
@@ -311,14 +315,18 @@ export function ScheduleEditor({
               </RuleRow>
             )}
             {draft.frequency === 'weekly' && (
-              <RuleRow title="星期">
-                <div className="flex flex-wrap justify-end gap-1" role="group" aria-label="星期">
+              <RuleRow title={i18nT('schedule.week_2')}>
+                <div
+                  className="flex flex-wrap justify-end gap-1"
+                  role="group"
+                  aria-label={i18nT('schedule.week_2')}
+                >
                   {scheduleWeekdays.map((day) => (
                     <Button
                       key={day}
                       size="icon-sm"
                       className="text-ui-body font-normal"
-                      aria-label={`星期${weekdayLabels[day]}`}
+                      aria-label={i18nT('schedule.week_3', { value0: weekdayLabels[day] })}
                       aria-pressed={draft.weekdays.includes(day)}
                       variant={draft.weekdays.includes(day) ? 'default' : 'secondary'}
                       onClick={() =>
@@ -338,15 +346,15 @@ export function ScheduleEditor({
               </RuleRow>
             )}
             {draft.frequency === 'monthly' && (
-              <RuleRow title="每月日期">
+              <RuleRow title={i18nT('schedule.monthly_date')}>
                 <StepperControl
-                  label="每月日期"
+                  label={i18nT('schedule.monthly_date')}
                   variant="regular"
                   display={String(draft.monthDay)}
                   canDecrease={!disabled && draft.monthDay > 1}
                   canIncrease={!disabled && draft.monthDay < 31}
                   input={{
-                    unit: '日',
+                    unit: i18nT('schedule.day_2'),
                     value: draft.monthDay,
                     min: 1,
                     max: 31,
@@ -358,7 +366,13 @@ export function ScheduleEditor({
             )}
             {!fixedInterval && draft.frequency !== 'custom' && (
               <>
-                <RuleRow title={draft.frequency === 'once' ? '日期' : '开始日期'}>
+                <RuleRow
+                  title={
+                    draft.frequency === 'once'
+                      ? i18nT('schedule.date')
+                      : i18nT('schedule.start_date')
+                  }
+                >
                   <ScheduleDatePicker
                     collisionBoundary={dialogBoundary}
                     value={draft.start.slice(0, 10)}
@@ -366,7 +380,7 @@ export function ScheduleEditor({
                     onChange={(date) => change({ start: `${date}T${draft.start.slice(11)}` })}
                   />
                 </RuleRow>
-                <RuleRow title="时间">
+                <RuleRow title={i18nT('schedule.time_2')}>
                   <ScheduleTimePicker
                     collisionBoundary={dialogBoundary}
                     value={draft.start.slice(11)}
@@ -380,12 +394,8 @@ export function ScheduleEditor({
             {draft.frequency === 'custom' && (
               <Field
                 className="py-3"
-                label="自定义规则"
-                hint={
-                  <span className="text-ui-body">
-                    使用五字段 Cron 表达式，或输入包含时区的 DTSTART 和 RRULE。
-                  </span>
-                }
+                label={i18nT('schedule.custom_rules')}
+                hint={<span className="text-ui-body">{i18nT('schedule.use_a_five_field')}</span>}
               >
                 <Textarea
                   className="min-h-24 font-mono"
@@ -406,17 +416,20 @@ export function ScheduleEditor({
               variant="ghost"
             >
               <CollapseChevron open={advanced} />
-              高级
+              {i18nT('schedule.advanced')}
             </Button>
             {advanced && (
               <SettingsGroup>
-                <RuleRow title="发送到">
+                <RuleRow title={i18nT('schedule.send_to')}>
                   <Select
                     value={draft.target}
                     disabled={disabled}
                     onValueChange={(value) => change({ target: value as ScheduleDraft['target'] })}
                   >
-                    <SelectTrigger className="text-ui-body font-normal" aria-label="发送到">
+                    <SelectTrigger
+                      className="text-ui-body font-normal"
+                      aria-label={i18nT('schedule.send_to')}
+                    >
                       <SelectValue>{targetLabels[draft.target]}</SelectValue>
                     </SelectTrigger>
                     <SelectContent align="end" collisionBoundary={dialogBoundary}>
@@ -428,7 +441,7 @@ export function ScheduleEditor({
                     </SelectContent>
                   </Select>
                 </RuleRow>
-                <RuleRow title="关联工作区">
+                <RuleRow title={i18nT('schedule.associated_workspace')}>
                   <Select
                     disabled={disabled}
                     value={draft.projectId ?? 'general'}
@@ -439,29 +452,37 @@ export function ScheduleEditor({
                       })
                     }
                   >
-                    <SelectTrigger className="text-ui-body font-normal" aria-label="关联工作区">
+                    <SelectTrigger
+                      className="text-ui-body font-normal"
+                      aria-label={i18nT('schedule.associated_workspace')}
+                    >
                       <SelectValue>
-                        {project?.name ?? (draft.projectId ? '项目不可用' : '随聊')}
+                        {project?.name ??
+                          (draft.projectId
+                            ? i18nT('schedule.item_is_not_available')
+                            : i18nT('schedule.general_chats'))}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent align="end" collisionBoundary={dialogBoundary} className="w-48">
-                      <SelectItem value="general">随聊</SelectItem>
+                      <SelectItem value="general">{i18nT('schedule.general_chats')}</SelectItem>
                       {projects.map((item) => (
                         <SelectItem key={item.id} value={item.id}>
                           {item.name}
                         </SelectItem>
                       ))}
                       {draft.projectId && !project && (
-                        <SelectItem value={draft.projectId}>项目不可用</SelectItem>
+                        <SelectItem value={draft.projectId}>
+                          {i18nT('schedule.item_is_not_available')}
+                        </SelectItem>
                       )}
                     </SelectContent>
                   </Select>
                 </RuleRow>
                 {draft.target === 'existing' && (
-                  <RuleRow title="目标对话">
+                  <RuleRow title={i18nT('schedule.target_conversation')}>
                     {sessions.isError ? (
                       <Button size="sm" variant="secondary" onClick={() => void sessions.refetch()}>
-                        重试读取对话
+                        {i18nT('schedule.retry_reading_conversation')}
                       </Button>
                     ) : (
                       <Select
@@ -469,17 +490,22 @@ export function ScheduleEditor({
                         value={draft.sessionId}
                         onValueChange={(sessionId) => change({ sessionId })}
                       >
-                        <SelectTrigger className="text-ui-body font-normal" aria-label="目标对话">
+                        <SelectTrigger
+                          className="text-ui-body font-normal"
+                          aria-label={i18nT('schedule.target_conversation')}
+                        >
                           <SelectValue
                             placeholder={
                               sessions.isPending
-                                ? '正在读取…'
+                                ? i18nT('schedule.reading')
                                 : sessionOptions.length
-                                  ? '选择对话'
-                                  : '暂无可用对话'
+                                  ? i18nT('schedule.select_conversation')
+                                  : i18nT('schedule.no_conversations_available_yet')
                             }
                           >
-                            {draft.sessionId ? sessionName || '对话不可用' : undefined}
+                            {draft.sessionId
+                              ? sessionName || i18nT('schedule.conversation_is_unavailable')
+                              : undefined}
                           </SelectValue>
                         </SelectTrigger>
                         <SelectContent
@@ -489,12 +515,12 @@ export function ScheduleEditor({
                         >
                           {sessionOptions.map((session) => (
                             <SelectItem key={session.sessionId} value={session.sessionId}>
-                              {session.title || '新对话'}
+                              {session.title || i18nT('schedule.new_chat')}
                             </SelectItem>
                           ))}
                           {missingSession && (
                             <SelectItem value={draft.sessionId}>
-                              {sessionName || '对话不可用'}
+                              {sessionName || i18nT('schedule.conversation_is_unavailable')}
                             </SelectItem>
                           )}
                         </SelectContent>
@@ -503,7 +529,7 @@ export function ScheduleEditor({
                   </RuleRow>
                 )}
                 {zoneVisible && (
-                  <RuleRow title="时区">
+                  <RuleRow title={i18nT('schedule.time_zone')}>
                     <ScheduleZonePicker
                       collisionBoundary={dialogBoundary}
                       value={draft.timeZone}
@@ -512,7 +538,7 @@ export function ScheduleEditor({
                     />
                   </RuleRow>
                 )}
-                <RuleRow title="权限">
+                <RuleRow title={i18nT('schedule.permissions')}>
                   <Select
                     value={draft.permission ?? 'inherit'}
                     disabled={disabled}
@@ -520,9 +546,14 @@ export function ScheduleEditor({
                       change({ permission: value === 'inherit' ? null : (value as PermissionMode) })
                     }
                   >
-                    <SelectTrigger className="text-ui-body font-normal" aria-label="权限">
+                    <SelectTrigger
+                      className="text-ui-body font-normal"
+                      aria-label={i18nT('schedule.permissions')}
+                    >
                       <SelectValue>
-                        {draft.permission ? permissionLabels[draft.permission] : '跟随目标对话'}
+                        {draft.permission
+                          ? permissionLabels[draft.permission]
+                          : i18nT('schedule.follow_target_conversation')}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent
@@ -530,7 +561,9 @@ export function ScheduleEditor({
                       collisionBoundary={dialogBoundary}
                       className="w-permission-options"
                     >
-                      <SelectItem value="inherit">跟随目标对话</SelectItem>
+                      <SelectItem value="inherit">
+                        {i18nT('schedule.follow_target_conversation')}
+                      </SelectItem>
                       {permissionModeSchema.options.map((value) => (
                         <SelectItem key={value} value={value}>
                           {permissionLabels[value]}
@@ -540,7 +573,9 @@ export function ScheduleEditor({
                   </Select>
                 </RuleRow>
                 {draft.target === 'new' && (
-                  <p className="py-2 text-ui-body text-ink-2">至少间隔一分钟创建运行对话。</p>
+                  <p className="py-2 text-ui-body text-ink-2">
+                    {i18nT('schedule.create_running_conversations_at')}
+                  </p>
                 )}
               </SettingsGroup>
             )}
@@ -548,7 +583,7 @@ export function ScheduleEditor({
         </fieldset>
         {conflict && task && patch && (
           <div className="grid gap-2 rounded-control bg-inset p-3">
-            <ErrorText size="sm">任务已在其他地方修改。复核后可重新保存。</ErrorText>
+            <ErrorText size="sm">{i18nT('schedule.the_mission_has_been')}</ErrorText>
             <Button
               variant="secondary"
               size="sm"
@@ -569,7 +604,7 @@ export function ScheduleEditor({
                 });
               }}
             >
-              保留修改并复核
+              {i18nT('schedule.keep_changes_and_review')}
             </Button>
           </div>
         )}
@@ -587,8 +622,10 @@ export function ScheduleEditor({
             {timingIssue ||
               (checkedTiming.success &&
                 (preview.data
-                  ? `预计下次运行 ${formatScheduleDate(preview.data)}`
-                  : '正在计算运行时间…'))}
+                  ? i18nT('schedule.expected_next_run', {
+                      value0: formatScheduleDate(preview.data),
+                    })
+                  : i18nT('schedule.calculating_elapsed_time')))}
           </p>
         )}
         <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -597,10 +634,14 @@ export function ScheduleEditor({
             onClick={() => (dirty ? reset() : onCancel?.())}
             disabled={disabled}
           >
-            {task && dirty ? '放弃修改' : '取消'}
+            {task && dirty ? i18nT('schedule.abandon_changes') : i18nT('schedule.cancel')}
           </Button>
           <Button variant="accent" type="submit" disabled={saveDisabled}>
-            {save.isPending ? '正在保存…' : task ? '保存修改' : '创建任务'}
+            {save.isPending
+              ? i18nT('schedule.saving')
+              : task
+                ? i18nT('schedule.save_changes')
+                : i18nT('schedule.create_task')}
           </Button>
         </div>
       </div>

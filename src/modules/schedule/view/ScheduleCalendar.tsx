@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState } from 'react';
 import { PlusIcon } from '@heroicons/react/24/outline';
 import { CountBadge } from '../../../ui/CountBadge';
@@ -27,7 +28,11 @@ function RunChip({ run, onOpen }: { run: DayRun; onOpen: (task: ScheduleTask) =>
   return (
     <button
       type="button"
-      aria-label={`打开 ${run.task.title}，${runRangeLabel(run)}，${label}`}
+      aria-label={i18nT('schedule.open', {
+        value0: run.task.title,
+        value1: runRangeLabel(run),
+        value2: label,
+      })}
       className={cn(
         'flex min-h-control-xs w-full min-w-0 items-center gap-1.5 rounded-control px-2 text-left text-ui-caption hover:brightness-95 touch:min-h-control-lg',
         status === 'paused' &&
@@ -39,7 +44,7 @@ function RunChip({ run, onOpen }: { run: DayRun; onOpen: (task: ScheduleTask) =>
       title={`${run.task.title} · ${label}`}
     >
       <span className="shrink-0 tabular-nums">{formatRunTime(run.firstAt)}</span>
-      {spread && <span className="shrink-0">起</span>}
+      {spread && <span className="shrink-0">{i18nT('schedule.from')}</span>}
       <span className={cn('truncate', status === 'ended' && 'line-through')}>{run.task.title}</span>
     </button>
   );
@@ -60,13 +65,20 @@ function DayEntries({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        aria-label={`${formatMonthDay(date)}，查看 ${runs.length} 项运行`}
+        aria-label={i18nT('schedule.view_items_run', {
+          value0: formatMonthDay(date),
+          value1: runs.length,
+        })}
         className={cn(
           'flex min-h-control-xs items-center rounded-control text-ui-caption text-ink-2 hover:bg-hover touch:min-h-control-lg',
           compact ? 'justify-center @md:hidden' : 'hidden px-2 @md:flex',
         )}
       >
-        {compact ? <CountBadge count={runs.length} /> : `另有 ${runs.length - 2} 项`}
+        {compact ? (
+          <CountBadge count={runs.length} />
+        ) : (
+          i18nT('schedule.more_items', { value0: runs.length - 2 })
+        )}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-64">
         <p className="px-2.5 py-2 text-ui-headline">{formatMonthDay(date)}</p>
@@ -149,11 +161,15 @@ export function ScheduleCalendar({
               </time>
               {key >= todayKey && (
                 <IconButton
-                  aria-label={`在 ${formatMonthDay(date)} 创建任务`}
+                  aria-label={i18nT('schedule.create_task_at', {
+                    value0: formatMonthDay(date),
+                  })}
                   className="absolute top-1 right-1 opacity-0 transition-opacity duration-base group-hover:opacity-100 focus-visible:opacity-100 @md:top-2 @md:right-2"
                   onClick={() => onCreate(date)}
                   size="sm"
-                  title={`在 ${formatMonthDay(date)} 创建任务`}
+                  title={i18nT('schedule.create_task_at', {
+                    value0: formatMonthDay(date),
+                  })}
                 >
                   <PlusIcon />
                 </IconButton>

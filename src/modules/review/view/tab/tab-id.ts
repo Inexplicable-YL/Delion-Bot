@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import type { TabId } from '../../../../core/protocol/workbench';
 import type { reviewClient } from '../client';
 
@@ -224,7 +225,11 @@ export function reviewTabId(target: ReviewTabTarget): TabId {
       return `review:${target.projectId}:commit:${target.base ? `${target.base}..` : ''}${target.hash}`;
     default: {
       const unhandled: never = target;
-      throw new Error(`无效的审阅标签：${String(unhandled)}`);
+      throw new Error(
+        i18nT('review.invalid_review_tag_2', {
+          value0: String(unhandled),
+        }),
+      );
     }
   }
 }
@@ -247,7 +252,7 @@ export function reviewedProjectPath(tabId: TabId | null, projectId: string | nul
 
 export function reviewTabTitle(tabId: TabId): string {
   const target = parseReviewTabId(tabId);
-  if (!target) return '改动审阅';
+  if (!target) return i18nT('review.change_review');
   if (target.kind === 'commit')
     return target.base
       ? `${target.base.slice(0, 8)} → ${target.hash.slice(0, 8)}`
@@ -266,10 +271,10 @@ const savedFileTime = new Intl.DateTimeFormat('zh-CN', {
 });
 
 const operationNames = {
-  workspace: '工作区更改',
-  rename: '文件重命名',
-  move: '已移动文件',
-  'undo-redo': '撤销/重做',
+  workspace: 'review.workspace_changes',
+  rename: 'review.file_rename',
+  move: 'review.file_moved',
+  'undo-redo': 'review.undo_redo',
 } as const;
 
 export function timelineEntryName({
@@ -277,11 +282,11 @@ export function timelineEntryName({
   source,
 }: Pick<FileTimelineEntry, 'name' | 'source'>): string {
   if (name !== undefined) return name;
-  if (source.kind === 'user' && source.operation) return operationNames[source.operation];
-  if (source.kind === 'branch') return operationNames.workspace;
-  if (source.kind === 'revert') return operationNames['undo-redo'];
-  if (source.kind === 'restore') return '已还原文件';
-  return '已保存文件';
+  if (source.kind === 'user' && source.operation) return i18nT(operationNames[source.operation]);
+  if (source.kind === 'branch') return i18nT(operationNames.workspace);
+  if (source.kind === 'revert') return i18nT(operationNames['undo-redo']);
+  if (source.kind === 'restore') return i18nT('review.file_restored');
+  return i18nT('review.saved_file');
 }
 
 export function timelineSnapshotTitle(
@@ -311,10 +316,10 @@ export function timelineReviewSides(
   const historical = (label: string, at: string) => `${name} (${label} • ${timelineEntryTime(at)})`;
   const left = from
     ? from.status === 'added'
-      ? historical('创建前', from.at)
+      ? historical(i18nT('review.before_creation'), from.at)
       : previous
         ? timelineSnapshotTitle(name, previous)
-        : historical('保存前', from.at)
+        : historical(i18nT('review.before_saving'), from.at)
     : name;
   const right = to && toIndex !== 0 ? timelineSnapshotTitle(name, to) : name;
   return [left, right] as const;

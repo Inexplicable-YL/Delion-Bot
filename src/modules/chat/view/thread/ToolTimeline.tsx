@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useChatDisplay } from '../display-settings';
 import {
   CodeBracketIcon,
@@ -37,41 +38,86 @@ export type ChatParts = (
   | NonNullable<WorkspaceChat['messages'][number]['parts']>[number]
   | { type: 'task'; task: TaskNoticeDetails; text: string }
 )[];
+
 type Part = ChatParts[number];
 type TraceBlock = { key: number; part: Part };
 
 const verbs: Record<string, { doing: string; done: string; noun: string }> = {
-  run_code: { doing: '正在运行程序', done: '运行程序', noun: '次' },
-  save_run_code_script: { doing: '正在保存脚本', done: '保存脚本', noun: '个脚本' },
-  read: { doing: '正在读取', done: '读取', noun: '个文件' },
-  write: { doing: '正在写入', done: '写入', noun: '个文件' },
-  edit: { doing: '正在编辑', done: '编辑', noun: '个文件' },
-  bash: { doing: '正在运行', done: '运行', noun: '条命令' },
-  command: { doing: '正在运行', done: '运行', noun: '条命令' },
-  grep: { doing: '正在搜索', done: '搜索', noun: '次' },
-  find: { doing: '正在查找', done: '查找', noun: '次' },
-  ls: { doing: '正在查看', done: '查看', noun: '个目录' },
-  web_search: { doing: '正在搜索网页', done: '搜索网页', noun: '次' },
-  web_fetch: { doing: '正在读取网页', done: '读取网页', noun: '个' },
-  mkdir: { doing: '正在创建目录', done: '创建目录', noun: '个目录' },
-  delete: { doing: '正在删除', done: '删除', noun: '个文件' },
-  download_file: { doing: '正在下载', done: '下载', noun: '个文件' },
-  session_read: { doing: '正在读取会话', done: '读取会话', noun: '次' },
-  session_search: { doing: '正在搜索会话', done: '搜索会话', noun: '次' },
-  nisyro: { doing: '正在运行 Nisyro 操作', done: '运行 Nisyro 操作', noun: '次' },
-  task_list: { doing: '正在查看后台任务', done: '查看后台任务', noun: '次' },
-  task_output: { doing: '正在读取任务输出', done: '读取任务输出', noun: '次' },
-  task_stop: { doing: '正在停止任务', done: '停止任务', noun: '次' },
-  task: { doing: '子 Agent 正在处理', done: '子 Agent', noun: '个任务' },
-  ask_user: { doing: '正在询问', done: '询问', noun: '次' },
-  get_goal: { doing: '正在查看目标', done: '查看目标', noun: '次' },
-  update_goal: { doing: '正在更新目标', done: '更新目标', noun: '次' },
-  exit_plan_mode: { doing: '等待计划审核', done: '提交计划', noun: '次' },
+  run_code: { doing: 'chat.running_program', done: 'chat.run_program', noun: 'chat.times' },
+  save_run_code_script: {
+    doing: 'chat.saving_script',
+    done: 'chat.save_script',
+    noun: 'chat.scripts',
+  },
+  read: { doing: 'chat.reading', done: 'chat.read', noun: 'chat.files' },
+  write: { doing: 'chat.writing', done: 'chat.write', noun: 'chat.files' },
+  edit: { doing: 'chat.editing', done: 'chat.edit', noun: 'chat.files' },
+  bash: { doing: 'chat.running', done: 'chat.run', noun: 'chat.command_2' },
+  command: { doing: 'chat.running', done: 'chat.run', noun: 'chat.command_2' },
+  grep: { doing: 'chat.searching', done: 'chat.search', noun: 'chat.times' },
+  find: { doing: 'chat.looking_for', done: 'chat.find', noun: 'chat.times' },
+  ls: { doing: 'chat.viewing', done: 'chat.view', noun: 'chat.directories' },
+  web_search: {
+    doing: 'chat.searching_the_web',
+    done: 'chat.search_the_web_2',
+    noun: 'chat.times',
+  },
+  web_fetch: { doing: 'chat.reading_web_page', done: 'chat.read_web_pages', noun: 'chat.a' },
+  mkdir: { doing: 'chat.creating_directory', done: 'chat.create_folder', noun: 'chat.directories' },
+  delete: { doing: 'chat.deleting', done: 'chat.delete', noun: 'chat.files' },
+  download_file: { doing: 'chat.downloading', done: 'chat.download', noun: 'chat.files' },
+  session_read: { doing: 'chat.reading_session', done: 'chat.read_session', noun: 'chat.times' },
+  session_search: {
+    doing: 'chat.searching_for_conversation',
+    done: 'chat.search_session',
+    noun: 'chat.times',
+  },
+  nisyro: {
+    doing: 'chat.running_nisyro_operation',
+    done: 'chat.run_nisyro_actions',
+    noun: 'chat.times',
+  },
+  task_list: {
+    doing: 'chat.viewing_background_tasks',
+    done: 'chat.view_background_tasks',
+    noun: 'chat.times',
+  },
+  task_output: {
+    doing: 'chat.reading_task_output',
+    done: 'chat.read_task_output',
+    noun: 'chat.times',
+  },
+  task_stop: { doing: 'chat.stopping_task', done: 'chat.stop_task', noun: 'chat.times' },
+  task: { doing: 'chat.sub_agent_is_processing', done: 'chat.sub_agent', noun: 'chat.tasks' },
+  ask_user: { doing: 'chat.inquiring', done: 'chat.question', noun: 'chat.times' },
+  get_goal: { doing: 'chat.viewing_target', done: 'chat.view_goals', noun: 'chat.times' },
+  update_goal: { doing: 'chat.updating_target', done: 'chat.update_target', noun: 'chat.times' },
+  exit_plan_mode: {
+    doing: 'chat.awaiting_plan_review',
+    done: 'chat.submit_plan',
+    noun: 'chat.times',
+  },
 };
 
 function verbOf(name: string) {
-  if (isConnectorTool(name)) return { doing: '正在使用连接器', done: '使用连接器', noun: '次' };
-  return verbs[name] ?? { doing: `正在调用 ${name}`, done: `调用 ${name}`, noun: '次' };
+  if (isConnectorTool(name))
+    return {
+      doing: i18nT('chat.connector_in_use'),
+      done: i18nT('chat.use_connectors'),
+      noun: i18nT('chat.times'),
+    };
+  const verb = verbs[name];
+  if (verb)
+    return {
+      doing: i18nT(verb.doing),
+      done: i18nT(verb.done),
+      noun: i18nT(verb.noun),
+    };
+  return {
+    doing: i18nT('chat.calling', { value0: name }),
+    done: i18nT('chat.call', { value0: name }),
+    noun: i18nT('chat.times'),
+  };
 }
 
 const icons: Record<string, ReactNode> = {
@@ -126,8 +172,8 @@ function stepTarget(result: AgentToolResult): { short: string; full: string } {
       const target =
         [
           text('description') || text('path'),
-          calls.length && `${calls.length} 次调用`,
-          failures && `${failures} 次失败`,
+          calls.length && i18nT('chat.calls', { value0: calls.length }),
+          failures && i18nT('chat.failures', { value0: failures }),
         ]
           .filter(Boolean)
           .join(' · ') || 'QuickJS';
@@ -259,14 +305,15 @@ function ChatToolStep({ result, live }: { result: AgentToolResult; live: boolean
                   {pending && status === 'running' ? verb.doing : verb.done}
                 </span>
                 <span className="min-w-0 truncate font-mono" title={target.full}>
-                  {call.arguments ? target.full : '参数过长，已省略'}
+                  {call.arguments ? target.full : i18nT('chat.the_parameter_is_too')}
                   {call.status === 'error' && (
-                    <span className="text-danger"> · {call.error || '失败'}</span>
+                    <span className="text-danger"> · {call.error || i18nT('chat.failed')}</span>
                   )}
-                  {pending && status !== 'running' && ' · 已中断'}
+                  {pending && status !== 'running' && i18nT('chat.interrupted')}
                 </span>
               </>
             );
+
             return (
               <li key={call.id}>
                 {preview ? (
@@ -306,18 +353,25 @@ export function TaskNoticeStep({
   return (
     <ToolStep
       icon={iconOf(task.kind === 'bash' ? 'bash' : 'task')}
-      label={`后台任务${task.status === 'stopped' ? '已停止' : task.status === 'completed' ? '已完成' : ''}`}
+      label={i18nT('chat.background_task', {
+        value0:
+          task.status === 'stopped'
+            ? i18nT('chat.stopped')
+            : task.status === 'completed'
+              ? i18nT('chat.completed')
+              : '',
+      })}
       status={task.status === 'failed' ? 'error' : 'done'}
       target={{ text: task.label, title: task.label, mono: task.kind === 'bash' }}
       progress={{
         keepVisible: standalone,
-        text: `${formatDuration(task.durationMs)}${task.status === 'failed' && task.exitCode !== undefined ? ` · 退出码 ${task.exitCode}` : ''}`,
+        text: `${formatDuration(task.durationMs)}${task.status === 'failed' && task.exitCode !== undefined ? i18nT('chat.exit_code', { value0: task.exitCode }) : ''}`,
       }}
     >
       <ChatMarkdown mode="static">{text}</ChatMarkdown>
       {task.kind === 'subagent' && (
         <Button variant="ghost" onClick={() => void openSubagent(task.taskId, navigate)}>
-          打开子会话
+          {i18nT('chat.open_subagent_chat')}
         </Button>
       )}
     </ToolStep>
@@ -335,17 +389,24 @@ function summarize(results: AgentToolResult[]): string {
 
 export function formatDuration(ms: number): string {
   const seconds = Math.max(1, Math.ceil(ms / 1000));
-  if (seconds < 60) return `${seconds} 秒`;
+  if (seconds < 60) return i18nT('chat.seconds', { value0: seconds });
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} 分 ${seconds % 60} 秒`;
-  return `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分`;
+  if (minutes < 60) return i18nT('chat.minutes_seconds', { value0: minutes, value1: seconds % 60 });
+  return i18nT('chat.hours_minutes', {
+    value0: Math.floor(minutes / 60),
+    value1: minutes % 60,
+  });
 }
 
 export function formatElapsed(ms: number): string {
   const seconds = Math.floor(ms / 1000);
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
-  return [hours && `${hours} 时`, (hours || minutes) && `${minutes} 分`, `${seconds % 60} 秒`]
+  return [
+    hours && i18nT('chat.time', { value0: hours }),
+    (hours || minutes) && i18nT('chat.points', { value0: minutes }),
+    i18nT('chat.seconds', { value0: seconds % 60 }),
+  ]
     .filter(Boolean)
     .join(' ');
 }
@@ -376,8 +437,8 @@ const liveSectionLimit = 8;
 
 function traceText(text: string): string {
   return text
-    .replace(/`command`|\bcommand\b/g, '命令')
-    .replace(/`run_code`|\brun_code\b/g, '运行程序');
+    .replace(/`command`|\bcommand\b/g, i18nT('chat.command'))
+    .replace(/`run_code`|\brun_code\b/g, i18nT('chat.run_program'));
 }
 
 export function ReplyTrace({
@@ -469,7 +530,11 @@ export function ReplyTrace({
   return (
     <>
       {sections.length > liveSectionLimit && (
-        <TraceDisclosure head={`查看更早的 ${sections.length - liveSectionLimit} 段回复`}>
+        <TraceDisclosure
+          head={i18nT('chat.view_older_segment_replies', {
+            value0: sections.length - liveSectionLimit,
+          })}
+        >
           {sections.slice(0, -liveSectionLimit)}
         </TraceDisclosure>
       )}
@@ -516,6 +581,7 @@ function ReplyTraceSection({
   ) : (
     'Thinking'
   );
+
   const renderBlock = ({ part, key }: TraceBlock, index: number) => {
     const blockLive = live && index === lastIndex;
     if (part.type === 'text') return renderReply(part.text, key);
@@ -533,16 +599,18 @@ function ReplyTraceSection({
           {traceText(part.text)}
         </Reasoning>
       );
+
     return <ChatToolGroup live={blockLive} results={part.results} />;
   };
   const foldable = complete && blocks.length > 1 && blocks[lastIndex]!.part.type === 'text';
   const duration = durationMs > 0 ? formatDuration(durationMs) : null;
   const hasTools = blocks.some(({ part }) => part.type === 'tools' || part.type === 'task');
   const foldLabel = duration
-    ? `${hasTools ? '处理了' : '思考了'} ${duration}`
+    ? `${hasTools ? i18nT('chat.processed') : i18nT('chat.thinking_about_it')} ${duration}`
     : hasTools
-      ? '已处理'
-      : '已思考';
+      ? i18nT('chat.processed_2')
+      : i18nT('chat.have_thought');
+
   return (
     <Trace
       defaultExpanded={expandTrace}

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import {
   approvalErrorCode,
@@ -24,8 +25,8 @@ export async function approveNonPublicRead(session: string, url: URL, signal: Ab
   const approval = await requestApproval({
     kind: 'tool',
     session,
-    title: '读取非公开网络地址',
-    fields: [{ label: '地址', value: url.toString() }],
+    title: i18nT('core.read_non_public_network'),
+    fields: [{ label: i18nT('core.address'), value: url.toString() }],
     signal,
   });
   if (!approval.approved) throw new Error(deniedMessage('Network access not approved', approval));
@@ -74,7 +75,10 @@ export function approveTool(
 ): ToolDefinition {
   return confirmTool(tool, session, (args) => ({
     title,
-    fields: [...(fields ?? []), { label: '参数', value: JSON.stringify(args ?? {}) }],
+    fields: [
+      ...(fields ?? []),
+      { label: i18nT('core.parameters'), value: JSON.stringify(args ?? {}) },
+    ],
     ...(grant && { grant: grant(args) }),
   }));
 }

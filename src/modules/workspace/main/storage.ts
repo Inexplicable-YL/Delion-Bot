@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { join, isAbsolute, relative, sep } from 'node:path';
 import { existsSync, mkdirSync } from 'node:fs';
 import { hostPorts } from '../../../core/ports';
@@ -87,7 +88,7 @@ export function prepareStorage() {
     else
       throw new LocalizedError(
         'A file move has not been restored. Check the source and destination paths before changing files again.',
-        '文件移动尚未恢复，请检查原路径和目标路径，暂不继续修改文件。',
+        i18nT('workspace.the_file_movement_has'),
       );
   }
 }

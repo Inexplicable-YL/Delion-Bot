@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { randomUUID } from 'node:crypto';
 import { hostPorts } from '../../../core/ports';
 import {
@@ -72,7 +73,7 @@ export function readSessionNotices(sessionId: string): void {
 
 export function settleSessionNotice(id: string): void {
   void markNotificationRead(id).catch((error: unknown) =>
-    console.error('标记对话通知已读失败', error),
+    console.error(i18nT('chat.marking_conversation_notification_as'), error),
   );
 }
 

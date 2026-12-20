@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { modelError } from '../stream/stream-failure';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -121,8 +122,8 @@ function chatActor(id: string): chatFiles.AgentActor | null {
 }
 
 export function ensureLive(id: string): Promise<Live> {
-  if (closingSessions) return Promise.reject(new Error('正在关闭会话'));
-  if (row(id).archived) return Promise.reject(new Error('请先恢复已归档的会话'));
+  if (closingSessions) return Promise.reject(new Error(i18nT('core.closing_session')));
+  if (row(id).archived) return Promise.reject(new Error(i18nT('core.please_restore_the_archived')));
   const existing = live.get(id);
   if (existing) return Promise.resolve(existing);
   const pending = openingSessions.get(id);
@@ -203,7 +204,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
     if (delegates) {
       const task = taskTool(parent, cwd, runSubagent, mode !== 'full');
       tools.push(
-        ...gatedTools(permissionGates.subagent[mode], task, id, '启动子 Agent'),
+        ...gatedTools(permissionGates.subagent[mode], task, id, i18nT('core.promoter_agent')),
         askUserTool(questionPolicy),
         review.tool,
         ...goalTools(id),
@@ -288,7 +289,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
   }
   if (row(id).archived) {
     session.dispose();
-    throw new Error('请先恢复已归档的会话');
+    throw new Error(i18nT('core.please_restore_the_archived'));
   }
   repairDanglingToolResults(session.sessionManager);
   if (session.sessionFile && session.sessionFile !== meta.file)
@@ -325,7 +326,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
       saveGoal(entry, {
         ...goal,
         status: 'blocked',
-        reason: '已达自动执行上限。点击继续可追加执行额度。',
+        reason: i18nT('core.the_automatic_execution_limit'),
       });
       return;
     }
@@ -335,7 +336,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
       saveGoal(entry, {
         ...goal,
         status: 'blocked',
-        reason: '连续' + repeats + '轮回复相同且未执行工具。请补充说明或点击继续。',
+        reason: i18nT('core.continuous') + repeats + i18nT('core.the_cycle_returns_the'),
       });
       return;
     }
@@ -359,7 +360,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
   signal.throwIfAborted();
   if (remote)
     void cleanupRecoveredRemoteTasks(id).catch((error: unknown) =>
-      console.error('取消失联远端任务失败', error),
+      console.error(i18nT('core.failed_to_cancel_disconnected'), error),
     );
   return entry;
 }
@@ -367,7 +368,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
 export function disposeLive(id: string, entry: Live): void {
   clearTimeout(entry.questionTimer);
   void disposeSessionTasks(id).catch((error: unknown) =>
-    console.error('回收会话后台任务失败', error),
+    console.error(i18nT('core.failed_to_recycle_session'), error),
   );
   entry.unsubscribe();
   live.delete(id);
@@ -414,7 +415,8 @@ async function drainSessions(timeoutMs: number) {
   const results = await Promise.race([settled, timeout]);
   clearTimeout(timer);
   for (const result of results ?? [])
-    if (result.status === 'rejected') console.error('会话关闭时未能完成收尾', result.reason);
+    if (result.status === 'rejected')
+      console.error(i18nT('core.closure_failed_to_complete'), result.reason);
   for (const [id, entry] of entries) if (live.get(id) === entry) disposeLive(id, entry);
 }
 
@@ -442,8 +444,7 @@ export async function runSubagent(
   options?: { readOnly?: boolean; restrictToReads?: boolean },
 ): Promise<SubagentResult> {
   const entry = await ensureLive(id);
-  if (entry.run || entry.session.isCompacting)
-    throw new Error('这个子 Agent 还在运行，等它结束再续接');
+  if (entry.run || entry.session.isCompacting) throw new Error(i18nT('core.this_sub_agent_is'));
   if (signal?.aborted) return { status: 'stopped', reply: null };
   const turnId = randomUUID();
   let last: AgentMessage | undefined;
@@ -480,7 +481,10 @@ export async function runSubagent(
       reply: reply || null,
       ...(status === 'failed'
         ? {
-            error: last.stopReason === 'error' ? modelError(last) : (failure ?? '未知错误'),
+            error:
+              last.stopReason === 'error'
+                ? modelError(last)
+                : (failure ?? i18nT('core.unknown_error')),
           }
         : {}),
     };
@@ -632,7 +636,7 @@ async function deliverPendingTaskNotices(id: string, entry: Live) {
     try {
       await deliverTaskNotice(id, notice, false);
     } catch (error) {
-      console.error('恢复后台任务通知失败', error);
+      console.error(i18nT('core.failed_to_resume_background'), error);
     }
   }
 }
@@ -644,14 +648,14 @@ export async function askSession(
   delivery?: { signal: AbortSignal; onDelivered: () => void; mode?: PermissionMode },
 ): Promise<WorkspaceChat> {
   delivery?.signal.throwIfAborted();
-  if (row(id).parent_id) throw new Error('子 Agent 的会话只读');
+  if (row(id).parent_id) throw new Error(i18nT('core.the_child_agent_s'));
   const entry = await ensureLive(id);
   delivery?.signal.throwIfAborted();
   if (delivery && (entry.run || entry.session.isCompacting)) {
     await (entry.run?.done ?? entry.session.waitForIdle());
     return askSession(id, input, inputId, delivery);
   }
-  if (entry.extraCompacting) throw new Error('正在压缩上下文，请稍候');
+  if (entry.extraCompacting) throw new Error(i18nT('core.compressing_context_please_wait'));
   const current = entry.run;
   if (current && !input.replaceLastUser) {
     if (!current.finishing && !current.cancelled)
@@ -659,10 +663,10 @@ export async function askSession(
     await current.done;
     return askSession(id, input, inputId);
   }
-  if (entry.run) throw new Error('请等待当前回答完成');
-  if (entry.session.isCompacting) throw new Error('正在压缩上下文，请稍候');
+  if (entry.run) throw new Error(i18nT('core.please_wait_for_the'));
+  if (entry.session.isCompacting) throw new Error(i18nT('core.compressing_context_please_wait'));
   const meta = row(id);
-  if (meta.archived) throw new Error('请先恢复已归档的会话');
+  if (meta.archived) throw new Error(i18nT('core.please_restore_the_archived'));
   clearTimeout(entry.questionTimer);
   const { prompt, userText, images, attachments, comments, turnId } = composePrompt(
     input,
@@ -675,14 +679,14 @@ export async function askSession(
     const lastUser = [...branch]
       .reverse()
       .find((item) => item.type === 'message' && item.message.role === 'user');
-    if (!lastUser) throw new Error('没有可编辑的消息');
+    if (!lastUser) throw new Error(i18nT('core.no_message_to_edit'));
     if (meta.project_id === null) {
       const replaced = branch.slice(branch.indexOf(lastUser)).flatMap((item) => {
         const replacedTurn = entryTurnId(item);
         return replacedTurn ? [replacedTurn] : [];
       });
       await chatFiles.revertChatTurns(id, [...new Set(replaced)]);
-      if (entry.run) throw new Error('请等待当前回答完成');
+      if (entry.run) throw new Error(i18nT('core.please_wait_for_the'));
     }
     if (lastUser.parentId) entry.session.sessionManager.branch(lastUser.parentId);
     else entry.session.sessionManager.resetLeaf();
@@ -703,7 +707,8 @@ export async function askSession(
         comments[0]?.comment ||
         comments[0]?.quote ||
         attachments[0]?.name ||
-        '图片请求',
+        i18nT('core.image_request'),
+
       generateTitle,
     );
     if (generateTitle) generateSessionTitles(id, chatInputLabel(userText, input.tokens));
@@ -771,7 +776,9 @@ export async function askSession(
     !entry.session.isStreaming &&
     entry.session.messages.at(-1)?.role === 'assistant'
   ) {
-    void updateMemory(memoryInputs).catch(() => console.error('整理记忆失败'));
+    void updateMemory(memoryInputs).catch(() =>
+      console.error(i18nT('core.failed_to_organize_memory')),
+    );
   }
   return snapshot(id);
 }
@@ -823,7 +830,7 @@ async function compactAboveSessionThreshold(entry: Live, threshold: number) {
     }
   } catch (error) {
     if (!/Nothing to compact|Already compacted|Compaction cancelled/i.test(String(error)))
-      console.error('会话自动压缩失败', error);
+      console.error(i18nT('core.session_automatic_compression_failed'), error);
   } finally {
     entry.extraCompacting = false;
   }
@@ -838,7 +845,7 @@ async function runTurn(
   source: 'direct' | 'background' | { title: string; delivered(): boolean } = 'direct',
 ): Promise<TurnStatus> {
   const meta = row(id);
-  if (meta.archived) throw new Error('请先恢复已归档的会话');
+  if (meta.archived) throw new Error(i18nT('core.please_restore_the_archived'));
   const child = meta.parent_id !== null;
   const model = entry.session.model;
   const { autoCompact, keepRecentTokens, retries, retryDelay } = sessionPreferences();
@@ -885,7 +892,7 @@ async function runTurn(
   const scoped = !fullAccess(meta);
   const chat = meta.project_id === null;
   try {
-    if (isRemoteSession(meta)) captureError = '远程会话暂不记录目录快照';
+    if (isRemoteSession(meta)) captureError = i18nT('core.remote_sessions_do_not');
     else if (!child && chat)
       run.captured = chatFiles.startChatTurn(id, turnId).then(
         () => {},
@@ -898,7 +905,7 @@ async function runTurn(
         async (snapshot) => {
           before = snapshot;
           await changes.saveTurnBaseline(id, turnId, snapshot).catch((error: unknown) => {
-            console.error('记录轮前快照失败', error);
+            console.error(i18nT('core.failed_to_record_pre_2'), error);
           });
         },
         (error: unknown) => {
@@ -941,15 +948,18 @@ async function runTurn(
       status = 'stopped';
     else if (run.runaway) {
       status = 'failed';
-      failure = `${run.runaway} 连续 ${RUNAWAY_STOP_AFTER} 次以相同参数得到相同结果，已停止本轮，避免继续空转。`;
+      failure = i18nT('core.obtained_the_same_result', {
+        value0: run.runaway,
+        value1: RUNAWAY_STOP_AFTER,
+      });
       stopNotice = failure;
     } else if (reasoningExhausted(last)) {
       status = 'failed';
-      failure = `模型续写 ${OUTPUT_BUDGET_RETRIES} 次后仍把输出额度全部用在推理上，没有给出回答，已停止本轮。`;
+      failure = i18nT('core.after_writing_times_the', { value0: OUTPUT_BUDGET_RETRIES });
       stopNotice = failure;
     } else if (emptyReply(last)) {
       status = 'failed';
-      failure = '模型连续两次返回空回复，没有文字也没有工具调用，已停止本轮。';
+      failure = i18nT('core.the_model_returned_empty');
       stopNotice = failure;
     } else if (last?.role === 'assistant' && last.stopReason === 'error') {
       status = 'failed';
@@ -1086,7 +1096,7 @@ async function runTurn(
                 },
                 { triggerTurn: true },
               ),
-            ).catch((error: unknown) => console.error('跳过提问后继续失败', error));
+            ).catch((error: unknown) => console.error(i18nT('core.continue_to_fail_after'), error));
           }, 60000);
         }
       } else if (status !== 'stopped' && !child) {
@@ -1118,11 +1128,11 @@ async function runTurn(
       if (!run.cancelled || run.cancelled === 'goal')
         for (const steer of orphaned)
           void askSession(id, steer.input, steer.inputId).catch((error: unknown) =>
-            console.error('插队消息发送失败', error),
+            console.error(i18nT('core.failed_to_send_queue'), error),
           );
       for (const notice of lostNotices)
         void deliverTaskNotice(id, notice, !run.cancelled).catch((error: unknown) =>
-          console.error('后台任务通知投递失败', error),
+          console.error(i18nT('core.background_task_notification_delivery'), error),
         );
     }
   }

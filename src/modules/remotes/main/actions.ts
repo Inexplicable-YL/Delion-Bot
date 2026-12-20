@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +9,7 @@ export async function pickKeyFile(): Promise<string | null> {
   const home = homedir();
   const sshDirectory = join(home, '.ssh');
   const options: OpenDialogOptions = {
-    title: '选择私钥文件',
+    title: i18nT('remotes.select_private_key_file'),
     defaultPath: existsSync(sshDirectory) ? sshDirectory : home,
     properties: ['openFile'],
   };

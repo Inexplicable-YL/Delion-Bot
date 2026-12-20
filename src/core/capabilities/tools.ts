@@ -1,3 +1,4 @@
+import { t as i18nT } from '../protocol/i18n';
 import { z } from 'zod';
 import type { AgentCapabilityView } from '../protocol/capabilities';
 import { hostPorts } from '../ports';
@@ -8,98 +9,101 @@ const DEFAULT_DISABLED = ['web_search', 'save_run_code_script'];
 const tools: Omit<AgentCapabilityView, 'enabled'>[] = [
   {
     name: 'read',
-    label: '读取文件',
-    description: '读取文件与图片。',
+    label: 'core.read_file',
+    description: 'core.read_files_and_images',
     domain: 'core',
-    domainLabel: '基础',
+    domainLabel: 'core.basics',
   },
   {
     name: 'write',
-    label: '写入文件',
-    description: '创建或覆盖文件。',
+    label: 'core.write_file',
+    description: 'core.create_or_overwrite_files',
     domain: 'core',
-    domainLabel: '基础',
+    domainLabel: 'core.basics',
   },
   {
     name: 'edit',
-    label: '编辑文件',
-    description: '精确替换文件中的文本。',
+    label: 'core.edit_file',
+    description: 'core.exactly_replace_text_in',
     domain: 'core',
-    domainLabel: '基础',
+    domainLabel: 'core.basics',
   },
   {
     name: 'command',
-    label: '执行命令',
-    description: '按当前会话权限执行命令。',
+    label: 'core.execute_command',
+    description: 'core.execute_commands_according_to',
     domain: 'core',
-    domainLabel: '基础',
+    domainLabel: 'core.basics',
   },
   {
     name: 'run_code',
-    label: '启用程序化调用',
-    description: '通过代码组合调用工具，适用于批量处理与多步任务。新会话或下次上下文压缩后生效。',
+    label: 'core.enable_programmatic_calls',
+    description: 'core.call_tools_through_code',
     domain: 'ptc',
-    domainLabel: '程序化工具调用（PTC）',
+    domainLabel: 'core.programmed_tool_call_ptc',
   },
   {
     name: 'save_run_code_script',
-    label: '保存与复用脚本',
-    description: '跨会话复用项目或个人脚本，运行时遵循当前会话权限。',
+    label: 'core.save_and_reuse_scripts',
+    description: 'core.reuse_projects_or_personal',
     domain: 'ptc',
-    domainLabel: '程序化工具调用（PTC）',
+    domainLabel: 'core.programmed_tool_call_ptc',
   },
   {
     name: 'grep',
-    label: '搜索内容',
-    description: '按内容搜索文件（ripgrep）。',
+    label: 'core.search_content',
+    description: 'core.search_files_by_content',
     domain: 'search',
-    domainLabel: '搜索',
+    domainLabel: 'core.search',
   },
   {
     name: 'find',
-    label: '查找文件',
-    description: '按文件名模式查找文件。',
+    label: 'core.find_files',
+    description: 'core.find_files_by_filename',
     domain: 'search',
-    domainLabel: '搜索',
+    domainLabel: 'core.search',
   },
   {
     name: 'ls',
-    label: '列出目录',
-    description: '列出目录内容。',
+    label: 'core.list_directory',
+    description: 'core.list_directory_contents',
     domain: 'search',
-    domainLabel: '搜索',
+    domainLabel: 'core.search',
   },
   {
     name: 'web_search',
-    label: '联网搜索',
-    description: '联网搜索（需配置搜索服务，在聊天输入框左下角选择）。',
+    label: 'core.internet_search',
+    description: 'core.internet_search_needs_to',
     domain: 'web',
-    domainLabel: '网络',
+    domainLabel: 'core.network',
   },
   {
     name: 'web_fetch',
-    label: '读取网页',
-    description: '读取网页；PDF 直链交给文档读取 Skill（需安装组件）。',
+    label: 'core.read_web_pages',
+    description: 'core.read_the_web_page',
     domain: 'web',
-    domainLabel: '网络',
+    domainLabel: 'core.network',
   },
   {
     name: 'tool_search',
-    label: '按需加载连接器工具',
-    description: '连接器工具较多时只提供搜索与调用入口，按需取用工具说明以节省上下文。',
+    label: 'core.load_connector_tools_on',
+    description: 'core.when_there_are_many',
     domain: 'connector',
-    domainLabel: '连接器',
+    domainLabel: 'core.connector',
   },
   {
     name: 'task',
-    label: '派发子 Agent',
-    description: '派出上下文独立的子 Agent 并行处理子任务，可在后台运行。',
+    label: 'core.dispatch_sub_agent',
+    description: 'core.dispatching_context_independent_sub',
     domain: 'subagent',
-    domainLabel: '子 Agent',
+    domainLabel: 'core.sub_agent',
   },
 ].map((tool) =>
   ['read', 'write', 'edit', 'command'].includes(tool.name)
-    ? { ...tool, lockedReason: 'Agent 最小工具集，不可关闭' }
+    ? {
+        ...tool,
+        lockedReason: i18nT('core.agent_minimal_tool_set'),
+      }
     : tool,
 );
 
@@ -128,10 +132,10 @@ export function listBuiltinCapabilities(): AgentCapabilityView[] {
 export function setBuiltinCapabilities(names: string[], enabled: boolean): AgentCapabilityView[] {
   const disabled = readDisabledTools();
   if (disabled.has('run_code') && names.includes('save_run_code_script'))
-    throw new Error('请先开启程序化工具调用');
+    throw new Error(i18nT('core.please_enable_programmatic_tool'));
   for (const name of names) {
     const tool = tools.find((item) => item.name === name);
-    if (!tool) throw new Error(`能力不存在：${name}`);
+    if (!tool) throw new Error(i18nT('core.ability_does_not_exist', { value0: name }));
     if (tool.lockedReason) continue;
     if (enabled) disabled.delete(name);
     else disabled.add(name);

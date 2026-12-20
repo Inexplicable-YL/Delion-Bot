@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState } from 'react';
 import { Button } from '../../../ui/Button';
 import { takePendingReleaseNotes } from './notes';
@@ -13,8 +14,12 @@ export function ReleaseNotesDialog() {
   return (
     <Dialog onOpenChange={setOpen} open={open}>
       <DialogContent>
-        <DialogTitle>已更新到 {notes[0]!.version}</DialogTitle>
-        <DialogDescription className="sr-only">本次更新的主要变化</DialogDescription>
+        <DialogTitle>
+          {i18nT('update.has_been_updated_to')} {notes[0]!.version}
+        </DialogTitle>
+        <DialogDescription className="sr-only">
+          {i18nT('update.main_changes_in_this')}
+        </DialogDescription>
         <div className="mt-4 grid max-h-release-notes gap-4 overflow-y-auto">
           {notes.map((note) => (
             <section className="grid gap-1.5" key={note.version}>
@@ -33,7 +38,7 @@ export function ReleaseNotesDialog() {
         </div>
         <div className="mt-5 flex justify-end">
           <Button autoFocus onClick={() => setOpen(false)}>
-            知道了
+            {i18nT('update.got_it')}
           </Button>
         </div>
       </DialogContent>

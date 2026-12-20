@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeftIcon as ArrowLeft } from '@heroicons/react/24/outline';
@@ -46,12 +47,14 @@ export function ConnectionForm({
   const [removeConfirm, setRemoveConfirm] = useState(false);
 
   const problem = () => {
-    if (!host.trim()) return '请输入 SSH 目的地';
+    if (!host.trim()) return i18nT('remotes.please_enter_ssh_destination');
     const value = port.trim();
     if (value) {
       const parsed = Number(value);
       if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_PORT)
-        return `端口需为 1–${MAX_PORT} 的整数`;
+        return i18nT('remotes.the_port_needs_to', {
+          value0: MAX_PORT,
+        });
     }
     return null;
   };
@@ -116,31 +119,33 @@ export function ConnectionForm({
         type="button"
       >
         <ArrowLeft className="size-4" />
-        {connection ? `编辑 ${connection.label}` : '新建连接'}
+        {connection
+          ? i18nT('remotes.edit_2', { value0: connection.label })
+          : i18nT('remotes.new_connection')}
       </button>
-      <Field label="名称">
+      <Field label={i18nT('remotes.name')}>
         <Input
-          aria-label="连接名称"
+          aria-label={i18nT('remotes.connection_name')}
           autoComplete="off"
           onChange={(event) => setLabel(event.target.value)}
-          placeholder="可选，默认用目的地"
+          placeholder={i18nT('remotes.optional_default_to_destination')}
           value={label}
         />
       </Field>
-      <Field label="SSH 目的地">
+      <Field label={i18nT('remotes.ssh_destination')}>
         <Input
-          aria-label="SSH 目的地"
+          aria-label={i18nT('remotes.ssh_destination')}
           autoComplete="off"
           autoFocus={!connection}
           onChange={(event) => setHost(event.target.value)}
-          placeholder="user@10.0.0.5 或 ~/.ssh/config 里的别名"
+          placeholder={i18nT('remotes.user_10_0_0')}
           value={host}
         />
       </Field>
       <div className="grid grid-cols-[6rem_1fr] gap-3">
-        <Field label="端口">
+        <Field label={i18nT('remotes.port')}>
           <Input
-            aria-label="SSH 端口"
+            aria-label={i18nT('remotes.ssh_port')}
             autoComplete="off"
             inputMode="numeric"
             onChange={(event) => setPort(event.target.value)}
@@ -148,28 +153,28 @@ export function ConnectionForm({
             value={port}
           />
         </Field>
-        <Field label="私钥文件">
+        <Field label={i18nT('remotes.private_key_file')}>
           <div className="flex items-center gap-2">
             <Input
-              aria-label="私钥文件"
+              aria-label={i18nT('remotes.private_key_file')}
               autoComplete="off"
               onChange={(event) => setKeyPath(event.target.value)}
-              placeholder="留空由 ssh 按 config 与 agent 解析"
+              placeholder={i18nT('remotes.leave_blank_to_be')}
               value={keyPath}
             />
             <Button onClick={() => void pickKey()} size="sm" type="button" variant="secondary">
-              选择…
+              {i18nT('remotes.choose')}
             </Button>
           </div>
         </Field>
       </div>
 
-      <p className="text-ui-subhead text-ink-2">
-        暂不支持密码登录：请使用密钥或 ssh agent，或在 ~/.ssh/config 中为该主机配置好认证。
-      </p>
+      <p className="text-ui-subhead text-ink-2">{i18nT('remotes.password_login_is_not')}</p>
       {projects.length > 0 && (
         <Card className="grid gap-1" variant="inset">
-          <h3 className="text-ui-headline text-ink-2">使用此连接的项目</h3>
+          <h3 className="text-ui-headline text-ink-2">
+            {i18nT('remotes.projects_using_this_connection')}
+          </h3>
           <ul className="grid">
             {projects.map((project) => (
               <li
@@ -191,7 +196,7 @@ export function ConnectionForm({
                   type="button"
                   variant="secondary"
                 >
-                  打开项目
+                  {i18nT('remotes.open_project')}
                 </Button>
               </li>
             ))}
@@ -210,7 +215,7 @@ export function ConnectionForm({
                 type="button"
                 variant="destructive"
               >
-                确认删除
+                {i18nT('remotes.confirm_deletion')}
               </Button>
               <Button
                 disabled={busy}
@@ -219,14 +224,14 @@ export function ConnectionForm({
                 type="button"
                 variant="ghost"
               >
-                取消
+                {i18nT('remotes.cancel')}
               </Button>
             </div>
           }
         >
           {projects.length
-            ? `删除连接将同时移除 ${projects.length} 个项目并删除其全部聊天记录；远端目录与文件保留。`
-            : '删除连接？需要时重新添加即可。'}
+            ? i18nT('remotes.deleting_the_connection_will', { value0: projects.length })
+            : i18nT('remotes.delete_connection_just_add')}
         </Callout>
       )}
       <div className="flex items-center justify-between gap-2">
@@ -239,17 +244,17 @@ export function ConnectionForm({
               type="button"
               variant="ghost"
             >
-              删除连接
+              {i18nT('remotes.delete_connection')}
             </Button>
           )}
         </div>
         <div className="flex items-center gap-2">
           <Button disabled={busy} onClick={onBack} type="button" variant="ghost">
-            取消
+            {i18nT('remotes.cancel')}
           </Button>
           <Button disabled={busy} type="submit">
             {busy && <Spinner />}
-            {connection ? '保存' : '保存并连接'}
+            {connection ? i18nT('remotes.save') : i18nT('remotes.save_and_connect')}
           </Button>
         </div>
       </div>

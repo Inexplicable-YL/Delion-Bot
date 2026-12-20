@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState } from 'react';
 import {
   ArrowUpTrayIcon,
@@ -23,9 +24,9 @@ const RECENT_COLLAPSED = 5;
 const RECENT_EXPANDED = 15;
 
 const sources: Array<{ id: LibrarySourceFilter; label: string; icon: OutlineIcon }> = [
-  { id: 'all', label: '全部', icon: RectangleStackIcon },
-  { id: 'share', label: '对话文件', icon: ChatBubbleLeftRightIcon },
-  { id: 'upload', label: '上传附件', icon: ArrowUpTrayIcon },
+  { id: 'all', label: 'library.all', icon: RectangleStackIcon },
+  { id: 'share', label: 'library.session_file', icon: ChatBubbleLeftRightIcon },
+  { id: 'upload', label: 'library.upload_attachments', icon: ArrowUpTrayIcon },
 ];
 
 const rowClass =
@@ -75,13 +76,15 @@ export function LibrarySidebar({
   return (
     <>
       <PanelHeader className="justify-between pl-4" variant="plain">
-        <h2 className="min-w-0 truncate text-ui-title-3 text-ink">资料</h2>
+        <h2 className="min-w-0 truncate text-ui-title-3 text-ink">
+          {i18nT('library.information')}
+        </h2>
         <IconButton
           aria-controls="library-sidebar"
           aria-expanded
-          aria-label="收起资料侧栏"
+          aria-label={i18nT('library.collapse_information_sidebar')}
           onClick={onCollapse}
-          title="收起资料侧栏"
+          title={i18nT('library.collapse_information_sidebar')}
         >
           <SidebarIcon />
         </IconButton>
@@ -99,7 +102,7 @@ export function LibrarySidebar({
             type="button"
           >
             <PlusIcon aria-hidden className="size-5 shrink-0" />
-            创建
+            {i18nT('library.create')}
           </button>
         </CreateFileMenu>
       </div>
@@ -107,7 +110,7 @@ export function LibrarySidebar({
         className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overflow-x-hidden px-2 pb-3"
         data-slot="library-sidebar-content"
       >
-        <nav aria-label="资料来源" className="grid gap-px">
+        <nav aria-label={i18nT('library.source')} className="grid gap-px">
           {sources.map(({ id, label, icon: Icon }) => {
             const active = source === id;
             const count =
@@ -135,7 +138,7 @@ export function LibrarySidebar({
           })}
         </nav>
         {favored.length > 0 && (
-          <SidebarSection title="收藏">
+          <SidebarSection title={i18nT('library.collection')}>
             <div className="grid gap-px">
               {favored.map((item) => (
                 <FileRow item={item} key={item.path} onOpen={onOpen} />
@@ -144,7 +147,7 @@ export function LibrarySidebar({
           </SidebarSection>
         )}
         {recent.length > 0 && (
-          <SidebarSection title="最近">
+          <SidebarSection title={i18nT('library.recently')}>
             <div className="grid gap-px">
               {recent.map((item) => (
                 <FileRow item={item} key={item.path} onOpen={onOpen} />
@@ -161,7 +164,9 @@ export function LibrarySidebar({
                   ) : (
                     <EllipsisHorizontalIcon aria-hidden className="size-5 shrink-0" />
                   )}
-                  <span className="truncate">{expanded ? '收起' : '展开显示'}</span>
+                  <span className="truncate">
+                    {expanded ? i18nT('library.collapse') : i18nT('library.expand_display')}
+                  </span>
                 </button>
               )}
             </div>

@@ -16,7 +16,7 @@ export const workspaceEntryIdSchema = z
   .refine(
     (value) =>
       z.uuid().safeParse(value).success || /^(?:[a-z]:[\\/]|\\\\[^\\]+\\[^\\]+|\/)/i.test(value),
-    { message: '请选择工作区文件路径或有效的条目' },
+    { message: 'workspace.please_select_a_workspace' },
   );
 
 export const resourceRefSchema = z
@@ -124,7 +124,9 @@ export const workspaceContract = defineContract(
           .string()
           .min(1)
           .max(255)
-          .refine((value) => !value.startsWith('-'), { message: '分支名不能以 - 开头' }),
+          .refine((value) => !value.startsWith('-'), {
+            message: 'workspace.branch_name_cannot_start',
+          }),
       }),
       output: z.void(),
     },

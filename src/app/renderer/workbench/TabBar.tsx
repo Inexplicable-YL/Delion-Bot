@@ -21,6 +21,7 @@ import { acceptsSessionDrop, openDroppedSession } from '../navigation/session-dn
 import { isChatUploadPath } from '../../../modules/workspace/contract';
 import { useWorkspaceStore } from '../../../modules/workspace/view';
 import { parseDocumentTabId } from '../../../modules/document/view';
+import { t } from '../../../core/protocol/i18n';
 
 export function TabBar({
   group,
@@ -132,7 +133,11 @@ export function TabBar({
       <div
         ref={horizontalWheelRef}
         role="tablist"
-        aria-label={activeTab ? `标签页：${titleOf(activeTab, queryClient)}` : '工作组标签页'}
+        aria-label={
+          activeTab
+            ? t('shell.tab', { title: titleOf(activeTab, queryClient) })
+            : t('shell.tab_group_tabs')
+        }
         className="glass flex min-w-0 flex-1 items-center gap-1 overflow-x-auto rounded-full p-1 [scrollbar-width:none]"
         onDragOver={onDragOver}
         onDrop={onDrop}
@@ -200,15 +205,15 @@ export function TabBar({
                     ) : (
                       <span
                         className={labelClass}
-                        title={isPreview ? `${title}（预览，双击保留）` : title}
+                        title={isPreview ? t('shell.preview_double_click_to', { title }) : title}
                       >
                         {title}
                       </span>
                     )}
                     {readOnly && (
-                      <span className="shrink-0 text-ink-2" title="只读附件">
+                      <span className="shrink-0 text-ink-2" title={t('shell.read_only_attachment')}>
                         <LockClosedIcon aria-hidden="true" className="size-4" />
-                        <span className="sr-only">（只读附件）</span>
+                        <span className="sr-only">{t('shell.read_only_attachment_2')}</span>
                       </span>
                     )}
                   </div>
@@ -230,14 +235,18 @@ export function TabBar({
               </ContextMenuTrigger>
               <ContextMenuContent>
                 {isPreview && (
-                  <ContextMenuItem onSelect={() => keepTab(tab, group.id)}>保留</ContextMenuItem>
+                  <ContextMenuItem onSelect={() => keepTab(tab, group.id)}>
+                    {t('shell.keep')}
+                  </ContextMenuItem>
                 )}
                 <ContextMenuItem onSelect={() => togglePin(tab, group.id)}>
-                  {isPinned ? '取消固定' : '固定'}
+                  {isPinned ? t('shell.unpin') : t('shell.pin')}
                 </ContextMenuItem>
-                <ContextMenuItem onSelect={() => closeTab(tab, group.id)}>关闭</ContextMenuItem>
+                <ContextMenuItem onSelect={() => closeTab(tab, group.id)}>
+                  {t('shell.close')}
+                </ContextMenuItem>
                 <ContextMenuItem onSelect={() => closeTabs(group.id, 'others', tab)}>
-                  关闭其他
+                  {t('shell.close_others')}
                 </ContextMenuItem>
                 <ContextMenuItem
                   disabled={
@@ -247,7 +256,7 @@ export function TabBar({
                   }
                   onSelect={() => closeTabs(group.id, 'right', tab)}
                 >
-                  关闭右侧
+                  {t('shell.close_tabs_to_the')}
                 </ContextMenuItem>
               </ContextMenuContent>
             </ContextMenu>

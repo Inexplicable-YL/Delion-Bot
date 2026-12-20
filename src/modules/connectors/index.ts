@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../core/protocol/i18n';
 import { defineModule } from '../../app/module';
 import { invalidateSessions } from '../../core/agent/session/run';
 import { hostPorts, registerSecretLabel } from '../../core/ports';
@@ -16,9 +17,9 @@ function active() {
 export const connectorsModule = defineModule({
   id: 'connectors',
   register() {
-    registerSecretLabel('composio', 'Composio 连接器');
-    registerSecretLabel('pipedream', 'Pipedream 连接器');
-    registerSecretLabel('connector-provider', '已启用的连接器供应商');
+    registerSecretLabel('composio', i18nT('connectors.composio_connector'));
+    registerSecretLabel('pipedream', i18nT('connectors.pipedream_connector'));
+    registerSecretLabel('connector-provider', i18nT('connectors.enabled_connector_vendors'));
     provideManagedMcp(async () => {
       const current = active();
       if (current === 'composio') return composio.mcp();
@@ -35,7 +36,10 @@ export const connectorsModule = defineModule({
       },
     }),
     async activate(next) {
-      if (next && !services[next].saved()) throw new Error(`请先配置 ${providerNames[next]}。`);
+      if (next && !services[next].saved())
+        throw new Error(
+          i18nT('connectors.please_configure_first', { value0: providerNames[next] }),
+        );
       if (next) hostPorts().secrets.write('connector-provider', next);
       else hostPorts().secrets.remove('connector-provider');
       invalidateSessions();

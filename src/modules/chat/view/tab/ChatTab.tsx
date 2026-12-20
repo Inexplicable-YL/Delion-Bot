@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { cn } from '../../../../ui/cn';
 import { useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -60,10 +61,10 @@ import { openSubagent } from '../thread/ToolViews';
 import { ChatSessionMenu } from './ChatSessionMenu';
 
 const chatGreetings = [
-  '你准备好了，我就准备好了。',
-  '今天想做点什么？',
-  '有什么想一起解决的？',
-  '我们从哪里开始？',
+  'chat.when_you_are_ready',
+  'chat.what_do_you_want',
+  'chat.is_there_anything_you',
+  'chat.where_do_we_start',
 ];
 
 function parseChatTabId(tabId: string): string | null {
@@ -103,7 +104,7 @@ export function ChatTab({
   if (sessionId === null) {
     return (
       <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-center text-ui-body text-ink-2">
-        无效的会话标签
+        {i18nT('chat.invalid_session_tag')}
       </div>
     );
   }
@@ -185,7 +186,11 @@ function ChatComposerArea({
       navigate({ page: 'chat', projectId: moved.projectId, sessionId });
     },
     onError: (cause) =>
-      showToast({ variant: 'error', title: '切换项目失败', description: errorMessage(cause) }),
+      showToast({
+        variant: 'error',
+        title: i18nT('chat.failed_to_switch_projects'),
+        description: errorMessage(cause),
+      }),
   });
   const ask = chat ? pendingAsk(chat.messages, chatState.busy) : null;
   if (request && request.kind !== 'full')
@@ -200,6 +205,7 @@ function ChatComposerArea({
         />
       </div>
     );
+
   if (ask)
     return (
       <div className="mx-auto w-full max-w-reading shrink-0">
@@ -212,6 +218,7 @@ function ChatComposerArea({
         />
       </div>
     );
+
   return (
     <div className="mx-auto w-full max-w-reading shrink-0">
       {request && (
@@ -300,7 +307,11 @@ function ChatSessionView({
     void chatClient
       .openReferenceDirectory({ sessionId: active, path: key })
       .catch((cause: unknown) =>
-        showToast({ variant: 'error', title: '打开失败', description: errorMessage(cause) }),
+        showToast({
+          variant: 'error',
+          title: i18nT('chat.open_failed'),
+          description: errorMessage(cause),
+        }),
       );
   };
   const startNewChat = () => navigate({ page: 'chat', projectId });
@@ -381,7 +392,7 @@ function ChatSessionView({
     sessionTitle ||
     sessionPicker?.sessions.find((session) => session.id === active)?.title ||
     subagent?.description ||
-    (conversation ? '对话' : '新对话');
+    (conversation ? i18nT('chat.chat') : i18nT('chat.new_chat'));
   const showProjectSetup = !floating && chat && project?.kind === 'project' && !conversation;
 
   const ReferenceEntries = referenceSource?.Entries ?? NoReferenceEntries;
@@ -394,6 +405,7 @@ function ChatSessionView({
       {render}
     </ReferenceEntries>
   );
+
   const composer = (hero: boolean) =>
     withReferences((files) => (
       <ChatComposerArea
@@ -425,13 +437,13 @@ function ChatSessionView({
 
   const modelSetup = chat && !chat.configured && (
     <div className="flex flex-wrap items-center gap-2 pb-3 text-ui-callout text-ink-2">
-      <span>配置模型后即可发送消息。</span>
+      <span>{i18nT('chat.after_configuring_the_model')}</span>
       <Button
         size="sm"
         variant="accent"
         onClick={() => navigate({ page: 'settings', section: 'providers' })}
       >
-        配置模型
+        {i18nT('chat.configure_model')}
       </Button>
     </div>
   );
@@ -456,7 +468,9 @@ function ChatSessionView({
     <div
       ref={measureCompactPanel}
       role={floating ? 'region' : undefined}
-      aria-label={floating ? `悬浮对话：${floatingTitle}` : '对话'}
+      aria-label={
+        floating ? i18nT('chat.floating_dialogue', { value0: floatingTitle }) : i18nT('chat.chat')
+      }
       data-prompt-menu-scope=""
       className={cn(
         'flex min-h-0 min-w-0 flex-col @container',
@@ -474,9 +488,17 @@ function ChatSessionView({
         >
           <IconButton
             aria-expanded={floatingExpanded}
-            aria-label={floatingExpanded ? '收起会话记录' : '展开会话记录'}
+            aria-label={
+              floatingExpanded
+                ? i18nT('chat.close_session_history')
+                : i18nT('chat.expand_session_history')
+            }
             className="rounded-pill"
-            title={floatingExpanded ? '收起会话记录' : '展开会话记录'}
+            title={
+              floatingExpanded
+                ? i18nT('chat.close_session_history')
+                : i18nT('chat.expand_session_history')
+            }
             onClick={() => setFloatingMode(floatingExpanded ? 'compact' : 'expanded')}
           >
             <MinusIcon />
@@ -485,7 +507,9 @@ function ChatSessionView({
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
-                  aria-label={`选择会话：${floatingTitle}`}
+                  aria-label={i18nT('chat.select_session', {
+                    value0: floatingTitle,
+                  })}
                   className="mr-auto min-w-0 shrink justify-start gap-1 text-ui-body touch:text-ui-input-touch"
                   size="default"
                   title={floatingTitle}
@@ -513,8 +537,8 @@ function ChatSessionView({
                       value={id}
                       onSelect={() => sessionPicker.onSelect(id, floatingExpanded)}
                     >
-                      <span className="truncate" title={title || '新对话'}>
-                        {title || '新对话'}
+                      <span className="truncate" title={title || i18nT('chat.new_chat')}>
+                        {title || i18nT('chat.new_chat')}
                       </span>
                     </DropdownMenuRadioItem>
                   ))}
@@ -531,8 +555,8 @@ function ChatSessionView({
           )}
           {compact && goal && (
             <IconButton
-              aria-label="展开查看目标"
-              title="展开查看目标"
+              aria-label={i18nT('chat.expand_to_view_goals')}
+              title={i18nT('chat.expand_to_view_goals')}
               onClick={() => setFloatingMode('expanded')}
             >
               <FlagIcon />
@@ -540,8 +564,8 @@ function ChatSessionView({
           )}
           {compact && hasQueuedMessages && (
             <IconButton
-              aria-label="展开查看排队消息"
-              title="展开查看排队消息"
+              aria-label={i18nT('chat.expand_to_view_queued')}
+              title={i18nT('chat.expand_to_view_queued')}
               onClick={() => setFloatingMode('expanded')}
             >
               <QueueListIcon />
@@ -549,7 +573,10 @@ function ChatSessionView({
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <IconButton aria-label="悬浮对话选项" title="悬浮对话选项">
+              <IconButton
+                aria-label={i18nT('chat.floating_dialogue_options')}
+                title={i18nT('chat.floating_dialogue_options')}
+              >
                 <EllipsisHorizontalIcon />
               </IconButton>
             </DropdownMenuTrigger>
@@ -565,7 +592,7 @@ function ChatSessionView({
             >
               <DropdownMenuItem onSelect={() => setFloatingMode('minimized')}>
                 <MinusIcon />
-                最小化悬浮对话
+                {i18nT('chat.minimize_floating_dialogue')}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -575,10 +602,18 @@ function ChatSessionView({
           data-prompt-menu-header=""
           className="flex min-h-toolbar shrink-0 items-center gap-1 px-app"
         >
-          <IconButton aria-label="历史对话" onClick={() => setSessionsOpen(true)} title="历史对话">
+          <IconButton
+            aria-label={i18nT('chat.historical_dialogue')}
+            onClick={() => setSessionsOpen(true)}
+            title={i18nT('chat.historical_dialogue')}
+          >
             <History />
           </IconButton>
-          <IconButton aria-label="新对话" onClick={startNewChat} title="新对话">
+          <IconButton
+            aria-label={i18nT('chat.new_chat')}
+            onClick={startNewChat}
+            title={i18nT('chat.new_chat')}
+          >
             <ChatBubbleLeftIcon />
           </IconButton>
           <div className="flex-1" />
@@ -603,13 +638,13 @@ function ChatSessionView({
           {conversation && !subagent && (
             <IconButton
               aria-expanded={sidechatExpanded}
-              aria-label="旁问"
+              aria-label={i18nT('chat.ask_a_question')}
               className="aria-expanded:bg-selected aria-expanded:text-ink"
               onClick={() => {
                 if (sidechatOpen) useSidechats.getState().setCollapsed(active, sidechatExpanded);
                 else void openSidechat(active);
               }}
-              title="旁问：询问当前对话"
+              title={i18nT('chat.side_question_ask_about')}
             >
               <MessageCircleQuestion />
             </IconButton>
@@ -684,7 +719,7 @@ function ChatSessionView({
               .catch((error: unknown) => {
                 showToast({
                   variant: 'error',
-                  title: '归档失败',
+                  title: i18nT('chat.couldn_t_archive'),
                   description: errorMessage(error),
                 });
               });
@@ -706,7 +741,7 @@ function ChatSessionView({
           ref={bubbleRef}
           size="lg"
           className="absolute right-app bottom-3 z-drawer size-control-lg rounded-full bg-surface shadow-raised hover:bg-hover-strong in-data-wallpaper:glass-thick"
-          aria-label="恢复悬浮对话"
+          aria-label={i18nT('chat.restore_floating_conversation')}
           title={floatingTitle}
           onClick={() => setFloatingMode('compact')}
         >

@@ -1,4 +1,5 @@
 import { findSessionCommand, type SessionCommandArgument } from '../../../../core/protocol/agent';
+import { t as i18nT } from '../../../../core/protocol/i18n';
 
 export type InlineHint = { text: string; completable: boolean };
 
@@ -11,13 +12,13 @@ export function commandArgumentHint(text: string): InlineHint | null {
   const typed = match[2]!;
   if (!typed) {
     const usage = [
-      ...choices.map(({ label }) => label),
-      ...(placeholder ? [`<${placeholder}>`] : []),
+      ...choices.map(({ label }) => i18nT(label)),
+      ...(placeholder ? [`<${i18nT(placeholder)}>`] : []),
     ].join('|');
     return { text: optional ? `[${usage}]` : usage, completable: false };
   }
   const completion = choices
-    .flatMap(({ label, value }) => [label, value])
+    .flatMap(({ label, value }) => [i18nT(label), value])
     .find((choice) => choice.startsWith(typed) && choice !== typed);
   return completion ? { text: completion.slice(typed.length), completable: true } : null;
 }

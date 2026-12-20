@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import DOMPurify from 'dompurify';
 import { isRelativeAssetPath } from '../../../workspace/contract';
 import { renderPreviewHtml } from './preview-html';
@@ -7,7 +8,7 @@ function sanitizedDocument(
   baseUrl: string,
   localAssets = false,
 ): Document {
-  const clean = DOMPurify.sanitize(text || '<p>此内容没有正文。</p>', {
+  const clean = DOMPurify.sanitize(text || i18nT('document.this_content_has_no'), {
     WHOLE_DOCUMENT: true,
     RETURN_DOM: true,
     ADD_TAGS: localAssets ? ['link'] : [],
@@ -20,6 +21,7 @@ function sanitizedDocument(
       'embed',
       ...(localAssets ? [] : ['link']),
     ],
+
     FORBID_ATTR: [
       'data-preview-href',
       'download',

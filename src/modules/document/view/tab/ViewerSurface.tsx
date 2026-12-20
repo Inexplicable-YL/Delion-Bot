@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { lazy, Suspense, type CSSProperties, type ReactNode } from 'react';
 import type { DocumentFind } from '../../../../ui/DocumentToolbar';
 import type { TabId } from '../../../../core/protocol/workbench';
@@ -65,6 +66,7 @@ export function ViewerSurface({
       actions={entryId ? <DownloadFileButton entryId={entryId} /> : undefined}
     />
   );
+
   const viewerOwnsToolbar =
     ((branch === 'pdf' || branch === 'docx' || branch === 'xlsx' || branch === 'pptx') &&
       !!content.previewUrl) ||
@@ -77,12 +79,16 @@ export function ViewerSurface({
         data-code-scroll-surface=""
         className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
         style={{ '--document-chat-inset': `${bottomInset}px` } as CSSProperties}
-        aria-label={`文档：${content.title}`}
+        aria-label={i18nT('document.document', { value0: content.title })}
       >
         {!viewerOwnsToolbar && toolbar()}
         {branch === 'pdf' &&
           (content.previewUrl ? (
-            <Suspense fallback={<p className="p-4 text-ui-body text-ink-2">正在加载阅读器…</p>}>
+            <Suspense
+              fallback={
+                <p className="p-4 text-ui-body text-ink-2">{i18nT('document.loading_reader')}</p>
+              }
+            >
               <PdfReader
                 key={content.previewUrl}
                 url={content.previewUrl}
@@ -92,7 +98,7 @@ export function ViewerSurface({
               />
             </Suspense>
           ) : (
-            <p className="p-4 text-ui-body text-ink-2">正在准备预览…</p>
+            <p className="p-4 text-ui-body text-ink-2">{i18nT('document.preparing_for_preview')}</p>
           ))}
         {branch === 'image' && bytes && (
           <ImagePreview
@@ -106,7 +112,13 @@ export function ViewerSurface({
           <OfficePreview url={content.previewUrl ?? ''} toolbar={toolbar}>
             {(branch === 'docx' || branch === 'xlsx') &&
               (content.previewUrl ? (
-                <Suspense fallback={<p className="p-4 text-ui-body text-ink-2">正在加载预览…</p>}>
+                <Suspense
+                  fallback={
+                    <p className="p-4 text-ui-body text-ink-2">
+                      {i18nT('document.loading_preview')}
+                    </p>
+                  }
+                >
                   {branch === 'docx' ? (
                     <DocxPreview
                       key={content.previewUrl}
@@ -122,13 +134,19 @@ export function ViewerSurface({
                   )}
                 </Suspense>
               ) : (
-                <p className="p-4 text-ui-body text-ink-2">正在准备预览…</p>
+                <p className="p-4 text-ui-body text-ink-2">
+                  {i18nT('document.preparing_for_preview')}
+                </p>
               ))}
             {branch === 'pptx' && (
               <div className="flex min-h-0 flex-1 flex-col">
                 {exported?.previewUrl ? (
                   <Suspense
-                    fallback={<p className="p-4 text-ui-body text-ink-2">正在加载阅读器…</p>}
+                    fallback={
+                      <p className="p-4 text-ui-body text-ink-2">
+                        {i18nT('document.loading_reader')}
+                      </p>
+                    }
                   >
                     <PdfReader
                       key={exported.previewUrl}
@@ -162,9 +180,7 @@ export function ViewerSurface({
           </OfficePreview>
         )}
         {branch === 'binary' && (
-          <p className="p-6 text-ui-body text-ink-2">
-            这个文件不是 UTF-8 文本或体积过大，无法内嵌预览，请下载文件或用默认程序打开。
-          </p>
+          <p className="p-6 text-ui-body text-ink-2">{i18nT('document.this_file_is_not')}</p>
         )}
       </section>
     );

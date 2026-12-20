@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -50,7 +51,11 @@ function SubagentLimit() {
         await capabilitiesClient.setSubagentLimit(limit),
       );
     } catch {
-      showToast({ variant: 'error', title: '保存失败', description: '上限须为 1 到 16 的整数' });
+      showToast({
+        variant: 'error',
+        title: i18nT('settings.save_failed'),
+        description: i18nT('settings.the_upper_limit_must'),
+      });
     }
     setEdited(null);
   };
@@ -60,13 +65,15 @@ function SubagentLimit() {
       data-setting-id="capability-subagent-limit"
     >
       <div className="grid min-w-0 gap-0.5">
-        <span className="truncate text-ui-body">同时运行上限</span>
+        <span className="truncate text-ui-body">
+          {i18nT('settings.simultaneous_running_limit')}
+        </span>
         <span className="line-clamp-2 text-ui-subhead text-ink-2">
-          全应用同时运行的子 Agent 数，超出时派发失败，不排队
+          {i18nT('settings.the_number_of_sub')}
         </span>
       </div>
       <Input
-        aria-label="子 Agent 同时运行上限"
+        aria-label={i18nT('settings.maximum_number_of_sub')}
         className="w-20 shrink-0 text-center tabular-nums"
         max="16"
         min="1"
@@ -107,16 +114,22 @@ export function CapabilitiesSection() {
     try {
       queryClient.setQueryData(['capabilities', 'builtin'], await operation());
     } catch (cause) {
-      showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: i18nT('settings.save_failed'),
+        description: errorMessage(cause),
+      });
     }
     setBusy(false);
   };
 
   return (
     <div className="grid gap-10" data-setting-id="capabilities" ref={watchCapabilities}>
-      <SectionHeader title="内置能力" />
+      <SectionHeader title={i18nT('settings.built_in_capabilities')} />
       {!window.nisyro ? (
-        <p className="text-ui-body text-ink-2">内置能力配置仅在桌面端可用。</p>
+        <p className="text-ui-body text-ink-2">
+          {i18nT('settings.built_in_capability_configuration')}
+        </p>
       ) : (
         <>
           {capabilities === undefined && !list.error ? (
@@ -126,7 +139,7 @@ export function CapabilitiesSection() {
                 role="status"
               >
                 <Spinner />
-                正在读取能力清单…
+                {i18nT('settings.reading_capability_list')}
               </p>
             </SettingsGroup>
           ) : null}
@@ -147,8 +160,8 @@ export function CapabilitiesSection() {
                       <div className="flex items-center gap-1">
                         {group.id === 'web' && (
                           <Button
-                            aria-label="配置搜索服务"
-                            title="配置搜索服务"
+                            aria-label={i18nT('settings.configure_search_service')}
+                            title={i18nT('settings.configure_search_service')}
                             variant="ghost"
                             size="icon-sm"
                             onClick={() => setSearchOpen(true)}
@@ -164,7 +177,7 @@ export function CapabilitiesSection() {
                             label={
                               ptc
                                 ? group.label
-                                : `${group.label}：${allEnabled ? '全部关闭' : '全部开启'}`
+                                : `${group.label}：${allEnabled ? i18nT('settings.close_all') : i18nT('settings.turn_all_on')}`
                             }
                             onChange={(next) =>
                               void run(() =>
@@ -182,7 +195,8 @@ export function CapabilitiesSection() {
                       lockedReason ? (
                         <span className="flex items-center gap-1.5">
                           <Lock aria-hidden="true" className="size-4 shrink-0" />
-                          常驻能力 · {lockedReason}
+                          {i18nT('settings.resident_ability')}
+                          {lockedReason}
                         </span>
                       ) : (
                         ptc?.description
@@ -212,7 +226,7 @@ export function CapabilitiesSection() {
                         {capability.lockedReason ? (
                           <span className="flex shrink-0 items-center gap-1 rounded-full bg-fill px-2 py-1 text-ui-subhead text-ink-2">
                             <Lock aria-hidden="true" className="size-4" />
-                            常驻
+                            {i18nT('settings.permanent')}
                           </span>
                         ) : (
                           <Switch

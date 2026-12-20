@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   ArrowDownIcon,
@@ -160,15 +161,18 @@ function FindBubble({
   };
 
   const status = !matches.length
-    ? '无结果'
+    ? i18nT('document.no_result')
     : current < 0
-      ? `共 ${matches.length} 项`
-      : `第 ${current + 1} 项，共 ${matches.length} 项`;
+      ? i18nT('document.total_items', { value0: matches.length })
+      : i18nT('document.item_of', {
+          value0: current + 1,
+          value1: matches.length,
+        });
 
   return (
     <div
       role="search"
-      aria-label="查找"
+      aria-label={i18nT('document.find')}
       className={cn(
         'popup-surface glass flex items-start gap-1 px-1 py-0.5 text-ui-callout dark:[--glass-rim:transparent]',
         replaceOpen ? 'rounded-card' : 'rounded-pill',
@@ -177,7 +181,7 @@ function FindBubble({
     >
       {target.replace && (
         <DocumentToolbarButton
-          label={replaceOpen ? '收起替换' : '展开替换'}
+          label={replaceOpen ? i18nT('document.collapsereplace') : i18nT('document.expand_replace')}
           aria-expanded={replaceOpen}
           className="h-auto w-5 self-stretch"
           onClick={() => useFindStore.setState({ replaceOpen: !replaceOpen })}
@@ -192,8 +196,8 @@ function FindBubble({
               ref={selectOnMount}
               autoFocus
               className={fieldInputClass}
-              placeholder="查找"
-              aria-label="查找"
+              placeholder={i18nT('document.find')}
+              aria-label={i18nT('document.find')}
               aria-invalid={find.invalid || undefined}
               value={search.query}
               onChange={(event) => changeSearch({ query: event.target.value })}
@@ -205,21 +209,21 @@ function FindBubble({
               }}
             />
             <FindToggle
-              label="区分大小写"
+              label={i18nT('document.case_sensitive')}
               pressed={search.caseSensitive}
               onToggle={() => changeSearch({ caseSensitive: !search.caseSensitive })}
             >
               Aa
             </FindToggle>
             <FindToggle
-              label="全字匹配"
+              label={i18nT('document.whole_word_match')}
               pressed={search.wholeWord}
               onToggle={() => changeSearch({ wholeWord: !search.wholeWord })}
             >
               <span className="underline underline-offset-2">ab</span>
             </FindToggle>
             <FindToggle
-              label="使用正则表达式"
+              label={i18nT('document.use_regular_expressions')}
               pressed={search.regexp}
               onToggle={() => changeSearch({ regexp: !search.regexp })}
             >
@@ -234,27 +238,27 @@ function FindBubble({
           </span>
           <div className="flex items-center">
             <DocumentToolbarButton
-              label="上一个匹配项"
+              label={i18nT('document.previous_match')}
               disabled={!matches.length}
               onClick={findPrevious}
             >
               <ArrowUpIcon />
             </DocumentToolbarButton>
             <DocumentToolbarButton
-              label="下一个匹配项"
+              label={i18nT('document.next_match')}
               disabled={!matches.length}
               onClick={findNext}
             >
               <ArrowDownIcon />
             </DocumentToolbarButton>
             <DocumentToolbarButton
-              label="在选定内容中查找"
+              label={i18nT('document.find_in_selection')}
               aria-pressed={!!scope}
               onClick={toggleScope}
             >
               <Bars3BottomLeftIcon />
             </DocumentToolbarButton>
-            <DocumentToolbarButton label="关闭查找" onClick={close}>
+            <DocumentToolbarButton label={i18nT('document.close_search')} onClick={close}>
               <XMarkIcon />
             </DocumentToolbarButton>
           </div>
@@ -264,8 +268,8 @@ function FindBubble({
             <FindField>
               <input
                 className={fieldInputClass}
-                placeholder="替换"
-                aria-label="替换"
+                placeholder={i18nT('document.replace')}
+                aria-label={i18nT('document.replace')}
                 value={replacement}
                 onChange={(event) => useFindStore.setState({ replacement: event.target.value })}
                 onKeyDown={(event) => {
@@ -275,7 +279,7 @@ function FindBubble({
                 }}
               />
               <FindToggle
-                label="保留大小写"
+                label={i18nT('document.preserve_case')}
                 pressed={preserveCase}
                 onToggle={() => useFindStore.setState({ preserveCase: !preserveCase })}
               >
@@ -289,7 +293,7 @@ function FindBubble({
               disabled={!matches.length}
               onClick={replaceCurrent}
             >
-              替换
+              {i18nT('document.replace')}
             </Button>
             <Button
               size="sm"
@@ -298,7 +302,7 @@ function FindBubble({
               disabled={!matches.length}
               onClick={replaceAll}
             >
-              全部替换
+              {i18nT('document.replace_all')}
             </Button>
           </div>
         )}

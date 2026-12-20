@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState, type KeyboardEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { MagnifyingGlassIcon, Squares2X2Icon } from '@heroicons/react/24/outline';
@@ -28,7 +29,7 @@ const optionId = (index: number) => `library-picker-result-${index}`;
 
 async function libraryFile(item: LibraryItem) {
   const response = await fetch(libraryPreviewUrl(item));
-  if (!response.ok) throw new Error('资料不存在或已移除');
+  if (!response.ok) throw new Error(i18nT('library.the_data_does_not'));
   const blob = await response.blob();
   return new File([blob], item.name, { type: blob.type });
 }
@@ -90,35 +91,35 @@ export function LibraryPickerDialog({ open, onOpenChange, onPick }: LibraryPicke
       <DialogContent className="flex max-h-search-dialog max-w-xl flex-col overflow-hidden p-0">
         <div className="flex items-center gap-2.5 border-b px-4 py-2.5">
           <MagnifyingGlassIcon aria-hidden="true" className="size-4 shrink-0 text-ink-2" />
-          <DialogTitle className="sr-only">从资料库添加</DialogTitle>
+          <DialogTitle className="sr-only">{i18nT('library.add_from_database')}</DialogTitle>
           <DialogDescription className="sr-only">
-            搜索资料库中的文件，选中后作为附件添加到对话。
+            {i18nT('library.search_the_library_for')}
           </DialogDescription>
           <input
             aria-activedescendant={matches.length ? optionId(selectedIndex) : undefined}
             aria-autocomplete="list"
             aria-controls={listId}
             aria-expanded={matches.length > 0}
-            aria-label="搜索资料"
+            aria-label={i18nT('library.search_information')}
             className="min-w-0 flex-1 bg-transparent text-ui-body outline-none placeholder:text-ink-2"
             maxLength={200}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="搜索文件名或对话…"
+            placeholder={i18nT('library.search_for_file_name')}
             role="combobox"
             value={query}
           />
           {(items.isFetching || add.isPending) && <Spinner className="shrink-0 text-ink-2" />}
           <IconButton
-            aria-label="网格视图"
+            aria-label={i18nT('library.grid_view')}
             aria-pressed={grid}
             onClick={() => setGrid((current) => !current)}
             size="sm"
-            title="网格视图"
+            title={i18nT('library.grid_view')}
           >
             <Squares2X2Icon />
           </IconButton>
-          <DialogClose aria-label="关闭" />
+          <DialogClose aria-label={i18nT('library.close')} />
         </div>
         <div className="h-80 min-h-0 overflow-y-auto p-2">
           {error && (
@@ -128,7 +129,7 @@ export function LibraryPickerDialog({ open, onOpenChange, onPick }: LibraryPicke
           )}
           {matches.length > 0 ? (
             <div
-              aria-label="资料"
+              aria-label={i18nT('library.information')}
               className={cn(grid && 'grid grid-cols-3 gap-1')}
               id={listId}
               role="listbox"
@@ -179,15 +180,21 @@ export function LibraryPickerDialog({ open, onOpenChange, onPick }: LibraryPicke
               role="status"
             >
               <Spinner />
-              正在读取资料…
+              {i18nT('library.reading_data')}
             </div>
           ) : (
             !items.error && (
               <EmptyState
                 description={
-                  query.trim() ? '换个关键词试试。' : '对话中上传或生成的文件会出现在这里。'
+                  query.trim()
+                    ? i18nT('library.try_changing_the_keywords')
+                    : i18nT('library.files_uploaded_or_generated')
                 }
-                title={query.trim() ? '没有匹配的资料' : '资料库还是空的'}
+                title={
+                  query.trim()
+                    ? i18nT('library.no_matching_data')
+                    : i18nT('library.the_database_is_still')
+                }
               />
             )
           )}

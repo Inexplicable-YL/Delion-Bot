@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { KeyIcon } from '@heroicons/react/24/outline';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { errorMessage } from '../../../../core/protocol/contract';
@@ -35,7 +36,11 @@ export function PermissionGrantsDialog({
       chatClient.revokePermissionGrant({ sessionId, ...grant }),
     onSuccess: () => void grants.refetch(),
     onError: (cause) =>
-      showToast({ variant: 'error', title: '撤销授权失败', description: errorMessage(cause) }),
+      showToast({
+        variant: 'error',
+        title: i18nT('chat.failed_to_revoke_authorization'),
+        description: errorMessage(cause),
+      }),
   });
   const savedGrants = grants.data ?? [];
   return (
@@ -46,7 +51,7 @@ export function PermissionGrantsDialog({
         size="md"
       >
         <DialogHeader className="shrink-0">
-          <DialogTitle>授权记录</DialogTitle>
+          <DialogTitle>{i18nT('chat.authorization_record')}</DialogTitle>
           <DialogClose />
         </DialogHeader>
         {savedGrants.length > 0 ? (
@@ -60,7 +65,9 @@ export function PermissionGrantsDialog({
               return (
                 <div key={scope}>
                   {scope === 'project' && (
-                    <h3 className="mb-1 px-1 text-ui-caption text-ink-2">本项目</h3>
+                    <h3 className="mb-1 px-1 text-ui-caption text-ink-2">
+                      {i18nT('chat.this_project')}
+                    </h3>
                   )}
                   <ul className="grid gap-1.5" role="list">
                     {entries.map(({ key, label }) => (
@@ -75,13 +82,13 @@ export function PermissionGrantsDialog({
                             {label || key}
                           </p>
                           <Button
-                            aria-label={`撤销 ${label || key}`}
+                            aria-label={i18nT('chat.undo', { value0: label || key })}
                             disabled={revoke.isPending}
                             onClick={() => revoke.mutate({ scope, key })}
                             size="sm"
                             variant="ghost"
                           >
-                            撤销
+                            {i18nT('chat.cancel_2')}
                           </Button>
                         </li>
                       </Card>
@@ -93,7 +100,7 @@ export function PermissionGrantsDialog({
           </div>
         ) : grants.isPending ? (
           <div
-            aria-label="正在加载授权"
+            aria-label={i18nT('chat.loading_authorization')}
             className="grid place-items-center py-5 text-ink-2"
             role="status"
           >
@@ -101,10 +108,14 @@ export function PermissionGrantsDialog({
           </div>
         ) : grants.isError ? (
           <Callout className="mt-2" role="alert">
-            加载授权失败
+            {i18nT('chat.failed_to_load_authorization')}
           </Callout>
         ) : (
-          <EmptyState className="p-4" icon={KeyIcon} title="暂无授权记录" />
+          <EmptyState
+            className="p-4"
+            icon={KeyIcon}
+            title={i18nT('chat.no_authorization_record_yet')}
+          />
         )}
       </DialogContent>
     </Dialog>

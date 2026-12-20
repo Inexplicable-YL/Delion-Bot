@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import markdownKatex from '@vscode/markdown-it-katex';
 import DOMPurify from 'dompurify';
 import hljs from 'highlight.js/lib/common';
@@ -131,6 +132,7 @@ export function renderMarkdownPreview(
       'data-markdown-task-line',
       'data-markdown-task-checked',
     ],
+
     SANITIZE_NAMED_PROPS: true,
   });
   for (const element of preview.querySelectorAll<HTMLElement>('[class], [style]')) {
@@ -155,7 +157,7 @@ export function renderMarkdownPreview(
     box.className = 'markdown-task';
     box.defaultChecked = item.hasAttribute('data-markdown-task-checked');
     box.disabled = !options?.editableTasks;
-    box.setAttribute('aria-label', '任务完成状态');
+    box.setAttribute('aria-label', i18nT('document.task_completion_status'));
     box.dataset.markdownTaskLine = item.dataset.markdownTaskLine!;
     item.removeAttribute('data-markdown-task-line');
     item.removeAttribute('data-markdown-task-checked');

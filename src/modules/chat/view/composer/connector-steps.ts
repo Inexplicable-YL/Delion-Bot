@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import type { ConnectorApp } from '../../../connectors/view';
 
 export const composioToolPrefix = 'mcp_Composio_';
@@ -58,10 +59,10 @@ export function connectorStep(
   if (name.startsWith(pipedreamToolPrefix)) {
     const tool = name.slice(pipedreamToolPrefix.length);
     const app = connectorAppOf(tool, catalog);
-    const label = app ? ` ${app.name}` : '连接器';
+    const label = app ? ` ${app.name}` : i18nT('chat.connector');
     return {
-      doing: `正在使用${label}`,
-      done: `使用${label}`,
+      doing: i18nT('chat.using', { value0: label }),
+      done: i18nT('chat.use', { value0: label }),
       target: actionOf(tool, catalog),
       apps: app ? [app] : [],
     };
@@ -74,8 +75,8 @@ export function connectorStep(
         field(input, 'use_case'),
       ]);
       return {
-        doing: '正在查找连接器工具',
-        done: '查找连接器工具',
+        doing: i18nT('chat.looking_for_connector_tools'),
+        done: i18nT('chat.find_connector_tools'),
         target: useCases.join('；'),
         apps: [],
       };
@@ -83,10 +84,12 @@ export function connectorStep(
     case 'COMPOSIO_MULTI_EXECUTE_TOOL': {
       const slugs = strings(list(field(input, 'tools')).map((item) => field(item, 'tool_slug')));
       const apps = appsOf(slugs, catalog);
-      const names = apps.length ? ` ${apps.map((app) => app.name).join('、')}` : '连接器';
+      const names = apps.length
+        ? ` ${apps.map((app) => app.name).join('、')}`
+        : i18nT('chat.connector');
       return {
-        doing: `正在使用${names}`,
-        done: `使用${names}`,
+        doing: i18nT('chat.using', { value0: names }),
+        done: i18nT('chat.use', { value0: names }),
         target: slugs.map((slug) => actionOf(slug, catalog)).join('、'),
         apps,
       };
@@ -94,8 +97,8 @@ export function connectorStep(
     case 'COMPOSIO_MANAGE_CONNECTIONS': {
       const apps = appsOf(strings(list(field(input, 'toolkits'))), catalog);
       return {
-        doing: '正在管理连接',
-        done: '管理连接',
+        doing: i18nT('chat.managing_connection'),
+        done: i18nT('chat.manage_connections'),
         target: apps.map((app) => app.name).join('、'),
         apps,
       };
@@ -103,13 +106,18 @@ export function connectorStep(
     case 'COMPOSIO_GET_TOOL_SCHEMAS': {
       const slugs = strings(list(field(input, 'tool_slugs')));
       return {
-        doing: '正在读取工具说明',
-        done: '读取工具说明',
+        doing: i18nT('chat.reading_tool_description'),
+        done: i18nT('chat.read_tool_description'),
         target: slugs.map((slug) => actionOf(slug, catalog)).join('、'),
         apps: appsOf(slugs, catalog),
       };
     }
     default:
-      return { doing: '正在使用连接器', done: '使用连接器', target: readable(tool), apps: [] };
+      return {
+        doing: i18nT('chat.connector_in_use'),
+        done: i18nT('chat.use_connectors'),
+        target: readable(tool),
+        apps: [],
+      };
   }
 }

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useQuery } from '@tanstack/react-query';
 import { errorMessage } from '../../../../core/protocol/contract';
 import type { TabId } from '../../../../core/protocol/workbench';
@@ -28,7 +29,7 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
       if (result.isError && result.data)
         showToast({
           variant: 'error',
-          title: '重新读取文件失败',
+          title: i18nT('document.rereading_file_failed'),
           description: errorMessage(result.error),
         });
     });
@@ -45,18 +46,21 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
       )}
       <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-ui-body text-ink-2">
         {!entryId ? (
-          <>无效的文档标签：{tabId}</>
+          <>
+            {i18nT('document.invalid_document_tag')}
+            {tabId}
+          </>
         ) : query.isError && !query.isFetching ? (
           <div role="alert" className="min-w-0">
             <p className="break-words">{errorMessage(query.error)}</p>
             <Button variant="ghost" onClick={retry}>
-              重试
+              {i18nT('document.retry')}
             </Button>
           </div>
         ) : (
           <>
             <Spinner className="mr-2" />
-            正在打开…
+            {i18nT('document.opening')}
           </>
         )}
       </div>

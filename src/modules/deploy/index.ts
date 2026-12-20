@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../core/protocol/i18n';
 import { clipboard, shell } from 'electron';
 import { defineModule } from '../../app/module';
 import { registerCommandDomain } from '../../core/capabilities/commands';
@@ -49,12 +50,14 @@ function described(error: unknown, provider: SiteProvider): Error {
         : null;
   if (code === 'NOT_CONFIGURED')
     return new Error(
-      `这台电脑上还没有 ${providerNames[provider]} 的凭据。请先在「设置 › 网站发布」添加，再回来操作。`,
+      i18nT('deploy.there_are_no_credentials', { value0: i18nT(providerNames[provider]) }),
     );
   if (error instanceof DeployError) {
     const { failure } = error;
-    const where = failure.provider ? `${providerNames[failure.provider]}：` : '';
-    return new Error(`${where}${failure.message}${failure.retryable ? '（可稍后重试）' : ''}`);
+    const where = failure.provider ? `${i18nT(providerNames[failure.provider])}：` : '';
+    return new Error(
+      `${where}${failure.message}${failure.retryable ? i18nT('deploy.you_can_try_again') : ''}`,
+    );
   }
   return error instanceof Error ? error : new Error(String(error));
 }
@@ -79,8 +82,11 @@ export const deployModule = defineModule({
   id: 'deploy',
   schema: deploySchema,
   register() {
-    registerSecretLabel(CREDENTIALS_NAMESPACE, '网站发布平台凭据');
-    registerSecretLabel(DEFAULT_NAMESPACE, '默认网站发布平台');
+    registerSecretLabel(
+      CREDENTIALS_NAMESPACE,
+      i18nT('deploy.website_publishing_platform_credentials'),
+    );
+    registerSecretLabel(DEFAULT_NAMESPACE, i18nT('deploy.default_website_publishing_platform'));
     registerCommandDomain(deployDomain);
     registerSiteDeployer(siteDeployer);
   },
@@ -91,7 +97,7 @@ export const deployModule = defineModule({
       const result = await removeSite(id, { localOnly });
       if (!result.ok) throw described(new DeployError(result.error), getSite(id).provider);
       return {
-        message: 'message' in result ? result.message : '已移除本机登记，平台上的项目保留。',
+        message: 'message' in result ? result.message : i18nT('deploy.local_registration_has_been'),
       };
     },
     async preview(id) {

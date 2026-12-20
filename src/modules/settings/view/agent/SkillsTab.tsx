@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -38,18 +39,18 @@ import { builtinSkillIcon, skillIconSurfaceClass } from '../../../chat/view';
 
 const ORIGINS = ['builtin', 'user', 'project'] as const;
 const ORIGIN_LABELS: Record<SkillOrigin, string> = {
-  builtin: '内置',
-  user: '本机',
-  project: '项目',
+  builtin: 'settings.built_in',
+  user: 'settings.this_computer',
+  project: 'settings.projects',
 };
 const FILTER_LABELS: Record<'all' | SkillOrigin, string> = {
-  all: '全部',
+  all: 'settings.all',
   ...ORIGIN_LABELS,
 };
 const ORIGIN_DESCRIPTIONS: Record<SkillOrigin, string> = {
-  builtin: 'Nisyro 提供的 Skills，保存在 ~/.nisyro/skills',
-  user: '~/.nisyro/skills 与 ~/.agents/skills 里你自己放的',
-  project: '项目里的 .agents/skills',
+  builtin: 'settings.skills_provided_by_nisyro',
+  user: 'settings.you_put_it_yourself',
+  project: 'settings.agents_skills_in_the',
 };
 
 interface SkillGroup {
@@ -68,7 +69,11 @@ function groupSkills(skills: SkillView[]): SkillGroup[] {
       group = {
         key,
         origin: skill.origin,
-        title: skill.group?.label ?? (skill.origin === 'builtin' ? 'Nisyro 内置' : '本机'),
+        title:
+          skill.group?.label ??
+          (skill.origin === 'builtin'
+            ? i18nT('settings.nisyro_built_in')
+            : i18nT('settings.this_computer')),
         items: [],
       };
       groups.push(group);
@@ -78,7 +83,7 @@ function groupSkills(skills: SkillView[]): SkillGroup[] {
   return groups.sort((left, right) => ORIGINS.indexOf(left.origin) - ORIGINS.indexOf(right.origin));
 }
 
-const REMOTE_EXISTS_PREFIX = '远端已存在：';
+const REMOTE_EXISTS_PREFIX = 'settings.the_remote_end_already';
 
 const remoteProjectsOf = (entries: WorkspaceEntry[]) =>
   entries.filter(
@@ -115,7 +120,11 @@ export function SkillsTab() {
       setSkills(await capabilitiesClient.setSkillEnabled({ id: skill.id, enabled: next }));
     } catch (cause) {
       setSkills(previous);
-      showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: i18nT('settings.save_failed'),
+        description: errorMessage(cause),
+      });
     }
     setBusy(false);
   };
@@ -124,7 +133,7 @@ export function SkillsTab() {
     void capabilitiesClient.revealSkill(skill.id).catch((cause: unknown) =>
       showToast({
         variant: 'error',
-        title: '打开所在位置失败',
+        title: i18nT('settings.failed_to_open_location'),
         description: errorMessage(cause),
       }),
     );
@@ -133,8 +142,8 @@ export function SkillsTab() {
   if (!window.nisyro) {
     return (
       <div className="grid gap-10">
-        <SectionHeader title="技能" />
-        <p className="text-ui-body text-ink-2">Skills 仅在桌面端可用。</p>
+        <SectionHeader title={i18nT('settings.skills')} />
+        <p className="text-ui-body text-ink-2">{i18nT('settings.skills_are_only_available')}</p>
       </div>
     );
   }
@@ -147,44 +156,57 @@ export function SkillsTab() {
     <div className="grid gap-10">
       <SectionHeader
         action={
-          <Button aria-label="刷新技能列表" onClick={refresh} size="icon-sm" variant="ghost">
+          <Button
+            aria-label={i18nT('settings.refresh_skill_list')}
+            onClick={refresh}
+            size="icon-sm"
+            variant="ghost"
+          >
             <RefreshCw />
           </Button>
         }
-        title="技能"
+        title={i18nT('settings.skills')}
       />
       <DocumentCapabilitiesSetup />
       {skills && skills.length > 0 && (
         <div className="flex items-center justify-between gap-4">
           <SegmentedControl
             className="in-data-wallpaper:wallpaper-panel in-data-wallpaper:shadow-hairline"
-            labels={FILTER_LABELS}
+            labels={{
+              all: i18nT(FILTER_LABELS.all),
+              builtin: i18nT(FILTER_LABELS.builtin),
+              user: i18nT(FILTER_LABELS.user),
+              project: i18nT(FILTER_LABELS.project),
+            }}
             onChange={setFilter}
             options={['all', ...origins]}
             value={filter}
           />
-          <span className="text-ui-subhead tabular-nums text-ink-2">{visible.length} 项</span>
+          <span className="text-ui-subhead tabular-nums text-ink-2">
+            {visible.length} {i18nT('settings.item')}
+          </span>
         </div>
       )}
       {skills?.length === 0 && (
         <SettingsGroup>
           <div className="grid gap-1 py-3.5">
-            <span className="text-ui-headline text-ink">还没有发现 Skill</span>
+            <span className="text-ui-headline text-ink">
+              {i18nT('settings.skill_not_found_yet')}
+            </span>
             <span className="text-ui-subhead text-ink-2">
-              在用户主目录的 .nisyro/skills 或 .agents/skills，或项目里的 .agents/skills 放入包含
-              SKILL.md 的子文件夹（frontmatter 带 name 与 description），回到此页刷新。
+              {i18nT('settings.place_the_subfolder_containing')}
             </span>
           </div>
         </SettingsGroup>
       )}
       {skills && skills.length > 0 && visible.length === 0 && (
         <SettingsGroup>
-          <p className="py-3.5 text-ui-body text-ink-2">该范围下没有 Skill。</p>
+          <p className="py-3.5 text-ui-body text-ink-2">{i18nT('settings.there_are_no_skills')}</p>
         </SettingsGroup>
       )}
       {groups.map((group) => (
         <SettingsGroup
-          description={ORIGIN_DESCRIPTIONS[group.origin]}
+          description={i18nT(ORIGIN_DESCRIPTIONS[group.origin])}
           key={group.key}
           title={group.title}
         >
@@ -207,7 +229,7 @@ export function SkillsTab() {
                   <div className="grid min-w-0 gap-0.5">
                     <span className="truncate text-ui-body">{skill.name}</span>
                     <span className="truncate text-ui-subhead text-ink-2" title={skill.description}>
-                      {skill.description || '（无描述）'}
+                      {skill.description || i18nT('settings.no_description')}
                     </span>
                     <span
                       className="truncate font-mono text-ui-subhead text-ink-2"
@@ -223,53 +245,61 @@ export function SkillsTab() {
                           role="status"
                           title={skill.dependency.error}
                         >
-                          {skill.dependency.error ?? '无法读取 MinerU Token'}
+                          {skill.dependency.error ?? i18nT('settings.unable_to_read_mineru')}
                         </span>
                       ) : (
                         <span className="text-ui-subhead text-ink-2" role="status">
-                          需要配置 MinerU Token
+                          {i18nT('settings.mineru_token_needs_to')}
                         </span>
                       ))}
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   <Button
-                    aria-label={`查看 ${skill.name}`}
+                    aria-label={i18nT('settings.view', { value0: skill.name })}
                     onClick={() => setViewing(skill)}
                     size="icon-sm"
-                    title="查看 SKILL.md"
+                    title={i18nT('settings.view_skill_md')}
                     variant="ghost"
                   >
                     <FileText />
                   </Button>
                   <Button
-                    aria-label={`打开 ${skill.name} 所在位置`}
+                    aria-label={i18nT('settings.open_the_location_of', {
+                      value0: skill.name,
+                    })}
                     onClick={() => reveal(skill)}
                     size="icon-sm"
-                    title="打开所在位置"
+                    title={i18nT('settings.open_location')}
                     variant="ghost"
                   >
                     <FolderOpen />
                   </Button>
                   <Button
-                    aria-label={`上传 ${skill.name} 到远端项目`}
+                    aria-label={i18nT('settings.upload_to_the_remote', {
+                      value0: skill.name,
+                    })}
                     disabled={!!skill.dependency}
                     onClick={() => setUploading(skill)}
                     size="icon-sm"
-                    title={skill.dependency ? '此组件仅在本机使用' : '上传到远端项目'}
+                    title={
+                      skill.dependency
+                        ? i18nT('settings.this_component_is_only')
+                        : i18nT('settings.upload_to_remote_project')
+                    }
                     variant="ghost"
                   >
                     <CloudUpload />
                   </Button>
                   {skill.dependency && skill.dependency.status !== 'ready' ? (
                     <Button size="sm" onClick={() => setConfiguringToken(true)}>
-                      配置 Token
+                      {i18nT('settings.configure_token')}
                     </Button>
                   ) : (
                     <Switch
                       checked={skill.enabled}
                       disabled={busy}
-                      label={`启用 ${skill.name}`}
+                      label={i18nT('settings.enable', { value0: skill.name })}
                       onChange={(next) => void toggle(skill, next)}
                     />
                   )}
@@ -330,7 +360,7 @@ function SkillContentView({
           {content === undefined && !error ? (
             <p className="flex items-center gap-2 text-ui-subhead text-ink-2" role="status">
               <Spinner />
-              正在读取…
+              {i18nT('settings.reading')}
             </p>
           ) : (
             <pre className="font-mono text-ui-subhead wrap-anywhere whitespace-pre-wrap text-ink-2">
@@ -342,10 +372,10 @@ function SkillContentView({
         <div className="mt-3 flex items-center justify-end gap-2">
           <Button onClick={onReveal} size="sm" variant="ghost">
             <FolderOpen />
-            打开所在位置
+            {i18nT('settings.open_location')}
           </Button>
           <Button onClick={onClose} size="sm" variant="secondary">
-            关闭
+            {i18nT('settings.close')}
           </Button>
         </div>
       </DialogContent>
@@ -375,9 +405,14 @@ function SkillUploadDialog({ onClose, skill }: { onClose: () => void; skill: Ski
       setConflict(false);
     } catch (cause) {
       const message = errorMessage(cause);
-      const exists = message.startsWith(REMOTE_EXISTS_PREFIX);
+      const exists = message.startsWith(i18nT(REMOTE_EXISTS_PREFIX));
       setConflict(exists);
-      if (!exists) showToast({ variant: 'error', title: '上传失败', description: message });
+      if (!exists)
+        showToast({
+          variant: 'error',
+          title: i18nT('settings.upload_failed'),
+          description: message,
+        });
     }
     setBusy(false);
   };
@@ -385,17 +420,20 @@ function SkillUploadDialog({ onClose, skill }: { onClose: () => void; skill: Ski
   return (
     <Dialog onOpenChange={(open) => !open && !busy && onClose()} open>
       <DialogContent>
-        <DialogTitle>上传到远端项目</DialogTitle>
+        <DialogTitle>{i18nT('settings.upload_to_remote_project')}</DialogTitle>
         <DialogDescription>
-          把技能 {skill.name} 的目录（含附属文件）上传到远端项目的 .agents/skills/{skill.name}
-          /，远端会话即可使用。
+          {i18nT('settings.put_skills')}
+          {skill.name} {i18nT('settings.directory_including_attached_files')}
+          {skill.name}
+          {i18nT('settings.the_remote_session_can')}
         </DialogDescription>
         {uploaded ? (
           <p className="mt-4 text-ui-subhead wrap-anywhere text-ink-2" role="status">
-            已上传 {uploaded.files} 个文件到 {uploaded.path}
+            {i18nT('settings.uploaded')}
+            {uploaded.files} {i18nT('settings.files_to')} {uploaded.path}
           </p>
         ) : projects.length === 0 ? (
-          <p className="mt-4 text-ui-subhead text-ink-2">还没有远端项目。</p>
+          <p className="mt-4 text-ui-subhead text-ink-2">{i18nT('settings.there_are_no_remote')}</p>
         ) : (
           <ul className="mt-4 grid gap-1">
             {projects.map((entry) => (
@@ -432,7 +470,9 @@ function SkillUploadDialog({ onClose, skill }: { onClose: () => void; skill: Ski
         )}
         <DialogFooter>
           {conflict && !uploaded && (
-            <span className="mr-auto text-ui-subhead text-ink-2">远端已有同名技能，覆盖吗？</span>
+            <span className="mr-auto text-ui-subhead text-ink-2">
+              {i18nT('settings.the_remote_end_already_2')}
+            </span>
           )}
           {!uploaded &&
             (conflict ? (
@@ -442,16 +482,16 @@ function SkillUploadDialog({ onClose, skill }: { onClose: () => void; skill: Ski
                 size="sm"
                 variant="destructive"
               >
-                覆盖
+                {i18nT('settings.cover')}
               </Button>
             ) : (
               <Button disabled={busy || !project} onClick={() => void upload(false)} size="sm">
                 {busy && <Spinner />}
-                {busy ? '上传中…' : '上传'}
+                {busy ? i18nT('settings.uploading') : i18nT('settings.upload')}
               </Button>
             ))}
           <Button disabled={busy} onClick={onClose} size="sm" variant="ghost">
-            关闭
+            {i18nT('settings.close')}
           </Button>
         </DialogFooter>
       </DialogContent>

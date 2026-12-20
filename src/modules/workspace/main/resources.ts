@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { readFile, stat } from 'node:fs/promises';
 import { z } from 'zod';
 import { resourceRefSchema, type ResourceRef, workspaceEntryIdSchema } from '../contract';
@@ -30,7 +31,7 @@ export interface ResourceContent {
 export async function readWorkspaceResource(id: string): Promise<ResourceContent> {
   const item = entry(id);
   if (item.kind !== 'file')
-    throw new LocalizedError('Choose a file to read.', '请选择要读取的文件');
+    throw new LocalizedError('Choose a file to read.', i18nT('workspace.please_select_a_file'));
   const named = formatByName(item.path ?? item.name);
   if (named && named !== 'markdown' && named !== 'image')
     return { title: item.name, format: 'file' };
@@ -42,7 +43,7 @@ export async function readWorkspaceResource(id: string): Promise<ResourceContent
   if (stats.size > TEXT_PREVIEW_MAX_BYTES)
     throw new LocalizedError(
       'The file is large. Open it in an external application.',
-      '文件较大，请在外部应用中打开',
+      i18nT('workspace.the_file_is_large'),
     );
   const bytes = await readFile(path);
   if (format === 'image')
@@ -70,7 +71,8 @@ export async function withResourceFile<T>(
     return consume(path);
   };
   if (resolver.path) return read(await resolver.path(source));
-  if (!resolver.withFile) throw new LocalizedError('Choose a project file.', '请选择项目文件');
+  if (!resolver.withFile)
+    throw new LocalizedError('Choose a project file.', i18nT('workspace.please_select_a_project'));
   return resolver.withFile(source, read);
 }
 
@@ -93,10 +95,14 @@ export async function copyResourceToProject(input: unknown, sessionId?: string) 
 export async function openResourceFile(ref: ResourceRef): Promise<void> {
   const parsed = resourceRefSchema.parse(ref);
   const { path } = resourceResolver(parsed.type);
-  if (!path) throw new Error('仅支持资料文件与我的资料条目');
+  if (!path) throw new Error(i18nT('workspace.only_supports_profile_files'));
   await hostPorts()
     .desktop.open(await path(parsed))
     .catch((error: unknown) => {
-      throw new Error(`无法用系统默认程序打开：${errorMessage(error)}`);
+      throw new Error(
+        i18nT('workspace.unable_to_open_with', {
+          value0: errorMessage(error),
+        }),
+      );
     });
 }

@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { ProgressRing } from '../ProgressRing';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip';
+import { t } from '../i18n';
 
 export type ContextIndicatorUsage = {
   tokens: number | null;
@@ -40,14 +41,17 @@ export function ContextIndicator({
   const tone = usageTone(usage.percent);
   const color =
     tone === 'red' ? 'var(--danger)' : tone === 'orange' ? 'var(--warning)' : 'var(--ink-2)';
-  const metrics = [{ label: '缓存命中率', value: cacheHitRate }];
+  const metrics = [{ label: t('ui.cache_hit_rate'), value: cacheHitRate }];
   const { ttftMs } = usage;
   if (ttftMs !== undefined) {
     const value = ttftMs < 1000 ? `${ttftMs} ms` : `${(ttftMs / 1000).toFixed(2)} s`;
     metrics.push({ label: 'TTFT', value });
   }
   if (usage.tokensPerSecond !== undefined)
-    metrics.push({ label: '生成速度', value: `${usage.tokensPerSecond.toFixed(1)} token/s` });
+    metrics.push({
+      label: t('ui.generation_speed'),
+      value: `${usage.tokensPerSecond.toFixed(1)} token/s`,
+    });
   const button = renderButton(
     <ProgressRing
       color={tone === 'ink' ? 'currentColor' : color}
@@ -59,7 +63,7 @@ export function ContextIndicator({
       <TooltipTrigger asChild>
         {disabled ? (
           <span
-            aria-label="上下文占用"
+            aria-label={t('ui.context_usage')}
             className="inline-flex shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
             role="group"
             tabIndex={0}
@@ -77,11 +81,11 @@ export function ContextIndicator({
         side="top"
       >
         <div className="flex items-baseline justify-between gap-3">
-          <span className="text-ui-headline text-ink">上下文</span>
+          <span className="text-ui-headline text-ink">{t('ui.context')}</span>
           <span className="text-ui-subhead tabular-nums text-ink-2">
             {usage.tokens === null
               ? '—'
-              : `${usage.estimated ? '约 ' : ''}${formatTokens(usage.tokens)}`}{' '}
+              : `${usage.estimated ? `${t('ui.about')} ` : ''}${formatTokens(usage.tokens)}`}{' '}
             / {formatTokens(usage.contextWindow)}
             {usage.percent !== null && ` (${usage.percent.toFixed(1).replace(/\.0$/, '')}%)`}
           </span>

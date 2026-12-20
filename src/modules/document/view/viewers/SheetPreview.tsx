@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import * as XLSX from 'xlsx';
@@ -87,8 +88,8 @@ export function SheetPreview({
       {toolbar(
         <DocumentZoomControls
           zoom={zoom}
-          zoomOutLabel="缩小表格"
-          zoomInLabel="放大表格"
+          zoomOutLabel={i18nT('document.reduce_table')}
+          zoomInLabel={i18nT('document.enlarge_table')}
           onZoomOut={() => step(-1)}
           onZoomIn={() => step(1)}
           onReset={() => setZoom(1)}
@@ -101,7 +102,7 @@ export function SheetPreview({
           style={{ paddingBlockEnd: 'var(--document-chat-inset, 0px)' }}
         >
           {loaded && !sheets.length && (
-            <p className="p-6 text-ui-body text-ink-2">工作簿没有工作表。</p>
+            <p className="p-6 text-ui-body text-ink-2">{i18nT('document.the_workbook_has_no')}</p>
           )}
           {current && (
             <div
@@ -112,7 +113,9 @@ export function SheetPreview({
             >
               {current.truncated && (
                 <p role="status" className="mb-2 text-ink-2">
-                  表格较大，仅显示前 {SHEET_ROW_LIMIT} 行。
+                  {i18nT('document.the_table_is_larger')}
+                  {SHEET_ROW_LIMIT}
+                  {i18nT('document.ok')}
                 </p>
               )}
               <div
@@ -124,22 +127,23 @@ export function SheetPreview({
         </div>
         {error && (
           <ErrorText size="sm" className="absolute inset-x-0 top-0 bg-surface p-3">
-            表格打开失败：{error}
+            {i18nT('document.table_opening_failed')}
+            {error}
             <button className="ml-2 underline" onClick={() => void workbook.refetch()}>
-              重试
+              {i18nT('document.retry')}
             </button>
           </ErrorText>
         )}
         {!loaded && !error && (
           <p role="status" className="absolute inset-x-0 top-0 p-3 text-ui-body text-ink-2">
-            正在加载表格…
+            {i18nT('document.loading_form')}
           </p>
         )}
       </div>
       {sheets.length > 0 && (
         <div
           role="tablist"
-          aria-label="工作表"
+          aria-label={i18nT('document.worksheet')}
           className="flex shrink-0 items-center gap-1 overflow-x-auto border-t px-2 py-1"
         >
           {sheets.map((sheet, index) => (

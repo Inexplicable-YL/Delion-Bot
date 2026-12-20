@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
 import type { ChatComment, ChatMediaView } from '../../../../core/protocol/agent';
 import type { Navigate } from '../../../../app/module';
@@ -63,7 +64,7 @@ export function DocumentHostProvider({
 
 export function useDocumentHost(): DocumentHost {
   const host = useContext(DocumentHostContext);
-  if (!host) throw new Error('DocumentHostProvider 未挂载');
+  if (!host) throw new Error(i18nT('document.documenthostprovider_is_not_mounted'));
   return host;
 }
 

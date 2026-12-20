@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { basename } from 'node:path';
 import { dialog, shell } from 'electron';
 import { listRemoteDirectory, remoteFileIndex } from '../../../core/remote/operations';
@@ -11,7 +12,7 @@ const REMOTE_REFERENCE_LIMIT = 3000;
 
 export function remoteTargetOf(projectId: string) {
   const root = remoteProjectOf(projectId);
-  if (!root) throw new Error('该项目不是远程项目');
+  if (!root) throw new Error(i18nT('remotes.this_project_is_not'));
   return {
     target: targetOf(remoteById(root.remoteId)),
     root: root.path.replace(/\/+$/, '') || '/',
@@ -20,7 +21,7 @@ export function remoteTargetOf(projectId: string) {
 
 export function remotePathIn(root: string, value: string) {
   const path = value.replace(/\/+$/, '') || '/';
-  if (!withinRemoteRoot(root, path)) throw new Error('只能访问远程项目目录之内的路径');
+  if (!withinRemoteRoot(root, path)) throw new Error(i18nT('remotes.only_paths_within_the'));
   return path;
 }
 
@@ -41,7 +42,7 @@ export async function downloadRemote(projectId: string, path: string) {
   const { target, root } = remoteTargetOf(projectId);
   const wanted = remotePathIn(root, path);
   const result = await dialog.showSaveDialog({
-    title: '下载到本地',
+    title: i18nT('remotes.download_to_local'),
     defaultPath: basename(wanted),
   });
   if (result.canceled || !result.filePath) return null;
@@ -57,7 +58,7 @@ export async function uploadRemote(projectId: string, directory: string, paths: 
     paths ??
     (
       await dialog.showOpenDialog({
-        title: '上传到远端',
+        title: i18nT('remotes.upload_to_remote'),
         properties: ['openFile', 'multiSelections'],
       })
     ).filePaths;

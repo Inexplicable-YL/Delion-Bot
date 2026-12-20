@@ -6,6 +6,7 @@ import { IconButton } from '../../../ui/IconButton';
 import { withViewTransition } from '../../../ui/view-transition';
 import { useWorkbenchLayout } from './layout-store';
 import { useNavigationStore } from '../navigation/view';
+import { t } from '../../../core/protocol/i18n';
 
 type Store = {
   narrow: boolean;
@@ -56,10 +57,10 @@ export function ExplorerRevealButton({ className }: { className?: string }) {
   if (useExplorerVisible()) return null;
   return (
     <IconButton
-      aria-label="展开目录"
+      aria-label={t('shell.expand_folder')}
       className={className}
       onClick={() => setExplorerVisible(true)}
-      title="展开目录"
+      title={t('shell.expand_folder')}
     >
       <PanelLeft />
     </IconButton>

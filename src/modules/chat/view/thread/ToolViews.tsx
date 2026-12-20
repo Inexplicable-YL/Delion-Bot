@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { Suspense } from 'react';
 import type { AgentToolResult, SubagentDetails } from '../../../../core/protocol/agent';
 import {
@@ -33,6 +34,7 @@ function CommandView({ result, failed }: ViewProps) {
     ...(command && stdout ? [''] : []),
     ...(stdout ? stdout.split('\n') : []),
   ];
+
   return (
     <div className="mb-1 mt-1 min-w-0 space-y-1.5">
       <ToolCard
@@ -40,7 +42,7 @@ function CommandView({ result, failed }: ViewProps) {
         copyText={`${command}${command && stdout ? '\n\n' : ''}${stdout}`}
         failed={failed}
         icon={<Terminal aria-hidden className="size-4 shrink-0 text-ink-2" />}
-        title="命令"
+        title={i18nT('chat.command')}
       >
         <PlainLines lines={lines} />
       </ToolCard>
@@ -105,7 +107,7 @@ function WriteView({ result, failed }: ViewProps) {
         {text ? (
           <CodeFileCard content={text} failed={failed} path={input?.path ?? ''} />
         ) : (
-          <Caption>（空文件）</Caption>
+          <Caption>{i18nT('chat.empty_file')}</Caption>
         )}
       </div>
     </Suspense>
@@ -158,7 +160,9 @@ function SubagentView({ result }: ViewProps) {
     <SubagentCard
       footer={
         details && {
-          text: details.background ? '后台运行，结束时通知' : `共 ${details.steps} 步`,
+          text: details.background
+            ? i18nT('chat.run_in_the_background')
+            : i18nT('chat.steps_total', { value0: details.steps }),
           onOpen: () => void openSubagent(details.taskId, navigate),
         }
       }
@@ -209,7 +213,7 @@ function ToolView({ result, failed }: ViewProps) {
       return (
         <>
           <ToolCard
-            title={str('path') ? '脚本与参数' : 'JavaScript'}
+            title={str('path') ? i18nT('chat.scripts_and_parameters') : 'JavaScript'}
             icon={<CodeXml aria-hidden className="size-4 shrink-0 text-ink-2" />}
             copyText={code}
             bodyClassName="max-h-64 overflow-y-auto"
@@ -217,7 +221,11 @@ function ToolView({ result, failed }: ViewProps) {
             <PlainLines lines={code.split('\n')} />
           </ToolCard>
           {outputText(result) && (
-            <TextView result={result} failed={failed} title={failed ? '程序错误' : '返回结果'} />
+            <TextView
+              result={result}
+              failed={failed}
+              title={failed ? i18nT('chat.program_error') : i18nT('chat.return_results')}
+            />
           )}
         </>
       );
@@ -229,6 +237,7 @@ function ToolView({ result, failed }: ViewProps) {
           {failed && <p className="text-ui-chat-body text-ink-2">{outputText(result)}</p>}
         </div>
       );
+
     case 'bash':
     case 'command':
       return <CommandView failed={failed} result={result} />;
@@ -242,6 +251,7 @@ function ToolView({ result, failed }: ViewProps) {
       ) : (
         <ReadView failed={failed} result={result} title={str('path')} />
       );
+
     case 'ls':
       return <TextView failed={failed} result={result} title={str('path') || '.'} />;
     case 'grep':
@@ -271,7 +281,7 @@ export function ToolBody({
     <>
       {reasonOutsideBlock && (
         <p className="mb-1.5 break-words whitespace-pre-wrap text-ui-chat-body text-ink-2">
-          {outputText(result) || '工具没有返回原因'}
+          {outputText(result) || i18nT('chat.the_tool_did_not')}
         </p>
       )}
       <ToolView failed={failed} result={result} />

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { GlobeAltIcon, SquaresPlusIcon } from '@heroicons/react/24/outline';
 import type { AgentToolResult } from '../../../../core/protocol/agent';
 import { Button } from '../../../../ui/Button';
@@ -41,7 +42,8 @@ export function ReplySources({ steps }: { steps: readonly AgentToolResult[] }) {
   const catalog = useConnectorCatalog(hasConnectors).data ?? [];
   const sources = replySources(steps, catalog);
   if (!sources.length) return null;
-  const label = sources.length === 1 ? sources[0]!.title : `${sources.length} 个来源`;
+  const label =
+    sources.length === 1 ? sources[0]!.title : i18nT('chat.sources', { value0: sources.length });
 
   return (
     <Popover>
@@ -55,7 +57,12 @@ export function ReplySources({ steps }: { steps: readonly AgentToolResult[] }) {
           <span className="truncate">{label}</span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" aria-label="来源" className="w-inspector" side="top">
+      <PopoverContent
+        align="start"
+        aria-label={i18nT('chat.source')}
+        className="w-inspector"
+        side="top"
+      >
         <ul>
           {sources.map((source) => (
             <SourceRow key={source.url ?? `${source.domain}:${source.title}`} source={source} />

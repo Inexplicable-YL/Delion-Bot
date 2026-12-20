@@ -5,15 +5,16 @@ import { InlineToken } from '../../../../ui/agent/InlineToken';
 import { cn } from '../../../../ui/cn';
 import { FileIcon } from '../../../../ui/FileIcon';
 import { SkillIcon } from './SkillIcon';
+import { t as i18nT } from '../../../../core/protocol/i18n';
 
 const tokenKinds: Record<ChatToken['kind'], string> = {
-  skill: '技能',
-  connector: '连接器',
-  site: '网站',
+  skill: 'chat.skills',
+  connector: 'chat.connector',
+  site: 'chat.website',
 };
 
 export function PromptToken({ token }: { token: ChatToken }) {
-  const title = `${token.name} ${tokenKinds[token.kind]}`;
+  const title = `${token.name} ${i18nT(tokenKinds[token.kind])}`;
   return (
     <InlineToken
       role="img"

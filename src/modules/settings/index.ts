@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../core/protocol/i18n';
 import { BrowserWindow, session, shell, type WebContents } from 'electron';
 import { EventEmitter } from 'node:events';
 import { defineModule } from '../../app/module';
@@ -10,6 +11,7 @@ import {
 import { sessionPreferences } from '../../core/agent/session/store';
 import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
+import { setLocale as setBackendLocale } from '../../core/protocol/i18n';
 import { appearanceSchema, settingsContract } from './contract';
 import { settingsSchema } from './data/schema';
 import { exportUserData } from './main/backup';
@@ -23,6 +25,7 @@ import {
   resetKeybindingOverrides,
   savedFontSize,
   savedIcon,
+  savedLocale,
   savedTheme,
   savedZoom,
   savedWallpaperMode,
@@ -40,7 +43,14 @@ import {
   setWallpaper,
 } from './main/system';
 
-export { readSetting, savedIcon, savedTheme, savedZoom, writeSetting } from './main/prefs';
+export {
+  readSetting,
+  savedIcon,
+  savedLocale,
+  savedTheme,
+  savedZoom,
+  writeSetting,
+} from './main/prefs';
 export { applyTheme } from './main/system';
 export { settingsSearch } from './main/search';
 export { notifyRunFinished, notifyScheduleFailed } from './main/task-notify';
@@ -54,9 +64,16 @@ export const settingsModule = defineModule({
     if (readSetting('auto-clean') === '1')
       void session.defaultSession
         .clearCache()
-        .catch((error: unknown) => console.error('清理网络缓存失败', error));
+        .catch((error: unknown) => console.error(i18nT('settings.failed_to_clear_network'), error));
   },
   ipc: implement(settingsContract, {
+    locale: savedLocale,
+    setLocale: (next) => {
+      writeSetting('locale', next);
+      setBackendLocale(next);
+      desktopEvents.emit('locale', next);
+      return next;
+    },
     personalization,
     setPersonalization: savePersonalization,
     appearance: () => {

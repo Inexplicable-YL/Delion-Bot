@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { providerNames } from '../../contract';
 import type { AccessHint } from '../access';
 import type { Credential } from '../credentials';
@@ -119,7 +120,7 @@ export async function edgeonePreviewLink(
     signal,
   );
   if (!signed.Token || !signed.Timestamp)
-    throw localFailure('preview', 'EdgeOne 没有返回预览链接的签名。', providers[site]);
+    throw localFailure('preview', i18nT('deploy.edgeone_does_not_return'), providers[site]);
   return {
     url: `https://${host}?eo_token=${encodeURIComponent(signed.Token)}&eo_time=${signed.Timestamp}`,
     expiresAt: new Date(Date.now() + PREVIEW_LINK_MS).toISOString(),
@@ -131,7 +132,11 @@ function presetAccess(site: Site, project: Project | null, custom: string | null
   if (!direct && custom)
     return {
       mode: 'custom' as const,
-      hint: { kind: 'public', checked: false, note: '通过已绑定的自定义域名访问。' } as AccessHint,
+      hint: {
+        kind: 'public',
+        checked: false,
+        note: i18nT('deploy.access_through_a_bound'),
+      } as AccessHint,
     };
   if (!direct)
     return {
@@ -139,7 +144,7 @@ function presetAccess(site: Site, project: Project | null, custom: string | null
       hint: {
         kind: 'preview',
         checked: false,
-        note: '加速区域含中国大陆时，EdgeOne 的默认域名不能直接打开（会返回 401），只能用预览链接访问，预览链接约 3 小时后失效。要长期公开访问，需要在 EdgeOne 控制台给项目绑定已备案的自定义域名。',
+        note: i18nT('deploy.when_the_acceleration_region'),
       } as AccessHint,
     };
   if (project?.Area === 'overseas' && project.IsTld !== 1)
@@ -148,7 +153,7 @@ function presetAccess(site: Site, project: Project | null, custom: string | null
       hint: {
         kind: 'regional',
         checked: false,
-        note: '中国大陆以外的网络可以直接打开；在中国大陆网络下打开会返回 401。要让中国大陆访客也能打开，需要用含中国大陆的加速区域，并绑定已备案的自定义域名。',
+        note: i18nT('deploy.networks_outside_mainland_china'),
       } as AccessHint,
     };
   return {
@@ -156,7 +161,7 @@ function presetAccess(site: Site, project: Project | null, custom: string | null
     hint: {
       kind: 'public',
       checked: false,
-      note: 'EdgeOne 的默认域名可以直接打开。',
+      note: i18nT('deploy.edgeone_s_default_domain'),
     } as AccessHint,
   };
 }
@@ -187,7 +192,14 @@ const edgeoneAdapter = (site: Site): Adapter<EdgeOne> => ({
       )
         throw new DeployError({
           ...error.failure,
-          message: `${error.failure.message}（这个 Token 不是${site === 'global' ? '国际站' : '中国站'}签发的，请到「${providerNames[providers[site === 'global' ? 'china' : 'global']]}」添加）`,
+          message: i18nT('deploy.this_token_is_not_2', {
+            value0: error.failure.message,
+            value1:
+              site === 'global'
+                ? i18nT('deploy.international_station')
+                : i18nT('deploy.china_station'),
+            value2: i18nT(providerNames[providers[site === 'global' ? 'china' : 'global']]),
+          }),
         });
       throw error;
     }
@@ -211,7 +223,7 @@ const edgeoneAdapter = (site: Site): Adapter<EdgeOne> => ({
         signal,
       );
       if (!created.ProjectId)
-        throw localFailure('create', 'EdgeOne 没有返回项目 ID。', providers[site]);
+        throw localFailure('create', i18nT('deploy.edgeone_did_not_return'), providers[site]);
       projectId = created.ProjectId;
     }
     const token = await call<CosToken>(
@@ -254,7 +266,12 @@ const edgeoneAdapter = (site: Site): Adapter<EdgeOne> => ({
           message: /<Message>([^<]+)<\/Message>/.exec(text)?.[1] ?? text,
         }),
       );
-      context.progress(`上传文件 ${++done}/${request.files.length}`);
+      context.progress(
+        i18nT('deploy.upload_file', {
+          value0: ++done,
+          value1: request.files.length,
+        }),
+      );
     });
     const created = await call<{ DeploymentId?: string }>(
       site,
@@ -272,7 +289,7 @@ const edgeoneAdapter = (site: Site): Adapter<EdgeOne> => ({
       signal,
     );
     const deploymentId = created.DeploymentId ?? null;
-    context.progress('等待平台发布');
+    context.progress(i18nT('deploy.waiting_for_platform_release'));
     for (;;) {
       const list = await call<{ Deployments?: DeploymentRecord[] }>(
         site,

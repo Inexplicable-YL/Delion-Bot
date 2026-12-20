@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeftIcon, ClockIcon } from '@heroicons/react/24/outline';
@@ -47,7 +48,9 @@ export function FileTimelineRestorePicker({
   const versions = useQuery(fileTimelineQuery(file?.file ?? null));
   const query = file ? versions : files;
   const search = file ? versionSearch : fileSearch;
-  const placeholder = file ? '搜索版本名称、日期或时间…' : '搜索文件名、目录或聊天…';
+  const placeholder = file
+    ? i18nT('review.search_for_version_name')
+    : i18nT('review.search_a_file_name');
   const fileLocation = file && `${file.title} · ${file.path.slice('share/'.length)}`;
 
   const chooseFile = (next: HistoryFile | null) => {
@@ -63,7 +66,11 @@ export function FileTimelineRestorePicker({
         id: entry.fromEventId,
         label: timelineEntryName(entry),
         details: timelineEntryTime(entry.at),
-        status: !entry.exists ? '已删除' : !entry.restorable ? '未保存内容' : undefined,
+        status: !entry.exists
+          ? i18nT('review.deleted')
+          : !entry.restorable
+            ? i18nT('review.content_not_saved')
+            : undefined,
         at: entry.at,
         agent: entry.source.kind === 'agent',
         select:
@@ -81,7 +88,7 @@ export function FileTimelineRestorePicker({
           id: file.file,
           label: basenameOf(file.path),
           details: directory ? `${file.title} · ${directory}` : file.title,
-          status: file.deleted ? '已删除' : undefined,
+          status: file.deleted ? i18nT('review.deleted') : undefined,
           select: () => chooseFile(file),
         };
       });
@@ -129,12 +136,18 @@ export function FileTimelineRestorePicker({
       >
         <div className="flex items-center gap-2">
           {file && (
-            <IconButton aria-label="返回文件列表" onClick={() => chooseFile(null)} size="xs">
+            <IconButton
+              aria-label={i18nT('review.return_to_file_list')}
+              onClick={() => chooseFile(null)}
+              size="xs"
+            >
               <ArrowLeftIcon />
             </IconButton>
           )}
           <div className="min-w-0 flex-1">
-            <DialogTitle>{file ? '选择要还原的版本' : '查找要还原的条目'}</DialogTitle>
+            <DialogTitle>
+              {file ? i18nT('review.select_the_version_to') : i18nT('review.find_the_item_to')}
+            </DialogTitle>
             {fileLocation && (
               <p className="truncate text-ui-subhead text-ink-2" title={fileLocation}>
                 {fileLocation}
@@ -148,7 +161,7 @@ export function FileTimelineRestorePicker({
           aria-autocomplete="list"
           aria-controls={listId}
           aria-expanded={matches.length > 0}
-          aria-label={file ? '搜索版本' : '搜索文件'}
+          aria-label={file ? i18nT('review.search_version') : i18nT('review.search_files')}
           onChange={(event) => {
             (file ? setVersionSearch : setFileSearch)(event.target.value);
             setActiveId(null);
@@ -161,7 +174,13 @@ export function FileTimelineRestorePicker({
           value={search}
         />
         <div className="min-h-0 overflow-y-auto" ref={list}>
-          <div aria-label={file ? '历史版本' : '历史文件'} id={listId} role="listbox">
+          <div
+            aria-label={
+              file ? i18nT('review.historical_version') : i18nT('review.historical_documents')
+            }
+            id={listId}
+            role="listbox"
+          >
             {matches.map((option, index) => (
               <div
                 aria-disabled={!option.select || undefined}
@@ -224,14 +243,14 @@ export function FileTimelineRestorePicker({
               {query.isPending ? (
                 <>
                   <Spinner />
-                  正在读取历史记录…
+                  {i18nT('review.reading_history')}
                 </>
               ) : search.trim() ? (
-                '找不到匹配的记录'
+                i18nT('review.no_matching_record_found')
               ) : file ? (
-                '此文件没有版本记录'
+                i18nT('review.this_file_has_no_2')
               ) : (
-                '没有文件历史记录'
+                i18nT('review.no_file_history')
               )}
             </p>
           ) : null}

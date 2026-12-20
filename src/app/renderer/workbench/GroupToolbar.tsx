@@ -15,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from '../../../ui/DropdownMenu';
 import { useWorkbenchLayout } from './layout-store';
+import { t } from '../../../core/protocol/i18n';
 
 export function GroupToolbar({ group }: { group: GroupNode }) {
   const isMaximized = useWorkbenchLayout((s) => s.maximized === group.id);
@@ -28,30 +29,35 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
         size="icon-xs"
         variant="ghost"
         className="hover:bg-hover-strong @max-[220px]:hidden"
-        aria-label="向右分屏"
-        title="向右分屏"
+        aria-label={t('shell.split_right')}
+        title={t('shell.split_right')}
         onClick={() => splitGroup(group.id, 'vertical')}
       >
         <Columns2 />
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="icon-xs" variant="ghost" aria-label="组操作" title="组操作">
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            aria-label={t('shell.group_actions')}
+            title={t('shell.group_actions')}
+          >
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => splitGroup(group.id, 'horizontal')}>
             <Rows2 />
-            向下分屏
+            {t('shell.split_down')}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setMaximized(isMaximized ? null : group.id)}>
             {isMaximized ? <Minimize2 /> : <Maximize2 />}
-            {isMaximized ? '还原布局' : '最大化此组'}
+            {isMaximized ? t('shell.restore_layout') : t('shell.maximize_group')}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => closeTabs(group.id, 'all')}>
             <X />
-            关闭全部标签
+            {t('shell.close_all_tabs')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

@@ -4,6 +4,7 @@ import { useId, useRef, useState } from 'react';
 import { Button } from '../Button';
 import { Card } from '../Card';
 import { cn } from '../cn';
+import { t } from '../i18n';
 
 export type AskCardOption = { label: string; description?: string };
 export type AskCardGroup = { question: string; options: AskCardOption[]; multiple?: boolean };
@@ -105,17 +106,17 @@ function OtherRow({
             value ? 'text-ink' : 'text-ink-2',
           )}
         >
-          {value || '其他'}
+          {value || t('ui.other')}
         </span>
       ) : (
         <textarea
-          aria-label="其他回答"
+          aria-label={t('ui.other_answer')}
           className="min-w-0 flex-1 resize-none bg-transparent py-0.5 text-ui-body text-ink outline-none [field-sizing:content] placeholder:text-ink-2"
           onChange={(event) => onChange(event.target.value.replace(/\n/g, ' '))}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault();
           }}
-          placeholder="其他"
+          placeholder={t('ui.other')}
           ref={input}
           rows={1}
           value={value}
@@ -128,9 +129,7 @@ function OtherRow({
 function StepDots({ count, current }: { count: number; current: number }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="sr-only">
-        第 {current + 1} 题，共 {count} 题
-      </span>
+      <span className="sr-only">{t('ui.question_of', { current: current + 1, count })}</span>
       {Array.from({ length: count }, (_, index) => (
         <span
           aria-hidden
@@ -202,7 +201,7 @@ export function AskCard({
   return (
     <Card asChild className={cn(floating && 'rounded-t-none')} variant="surface">
       <section
-        aria-label="询问"
+        aria-label={t('ui.question')}
         className="grid grid-cols-1 gap-3"
         onKeyDown={(event) => {
           if (event.key !== 'Escape') return;
@@ -217,7 +216,9 @@ export function AskCard({
           >
             {group.question}
           </div>
-          {multiple && <div className="text-ui-subhead text-ink-2">选择所有符合的选项</div>}
+          {multiple && (
+            <div className="text-ui-subhead text-ink-2">{t('ui.select_all_that_apply')}</div>
+          )}
         </div>
         <div
           aria-labelledby={questionId}
@@ -250,18 +251,18 @@ export function AskCard({
         </div>
         <div className="flex flex-wrap items-center gap-2 pt-1">
           {groups.length > 1 && <StepDots count={groups.length} current={current} />}
-          <span className="text-ui-caption text-ink-2">Esc 全部跳过</span>
+          <span className="text-ui-caption text-ink-2">{t('ui.esc_to_skip_all')}</span>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             {current > 0 && (
               <Button disabled={sending} onClick={() => setPage(current - 1)} variant="secondary">
-                返回
+                {t('ui.back')}
               </Button>
             )}
             <Button disabled={sending} onClick={() => advance(true)} variant="secondary">
-              跳过
+              {t('ui.skip')}
             </Button>
             <Button disabled={sending || !pickedAt(current).length} onClick={() => advance(false)}>
-              {last ? '发送' : '下一步'}
+              {last ? t('ui.send') : t('ui.next')}
             </Button>
           </div>
         </div>

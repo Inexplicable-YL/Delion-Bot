@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import {
   closeSync,
@@ -33,20 +34,21 @@ const IMAGE_READ_MAX_BYTES = 50 * 1024 * 1024;
 const streamedFormats = new Set(['pdf', 'docx', 'xlsx', 'pptx']);
 
 function assertEditable(path: string) {
-  if (isChatUploadPath(hostPorts().paths.storage(), path)) throw new Error('会话附件为只读文件');
+  if (isChatUploadPath(hostPorts().paths.storage(), path))
+    throw new Error(i18nT('workspace.session_attachments_are_read'));
 }
 
 export function resolveWorkspaceAsset(id: string, ref: string): { path: string; mime: string } {
   const item = entry(id);
-  if (item.kind !== 'file') throw new Error('此条目没有本地目录');
+  if (item.kind !== 'file') throw new Error(i18nT('workspace.this_entry_has_no'));
   const base = dirname(entryLocalPath(item));
   const path = join(base, ...ref.split('/'));
   const within = relative(base, path);
   if (!within || within.startsWith('..') || isAbsolute(within))
-    throw new Error('资源路径超出文档目录');
+    throw new Error(i18nT('workspace.resource_path_exceeds_document'));
   const mime = imageMimeOf(path);
-  if (!mime) throw new Error('不支持的图片格式');
-  if (!statSync(path).isFile()) throw new Error('图片文件不存在');
+  if (!mime) throw new Error(i18nT('workspace.unsupported_image_format'));
+  if (!statSync(path).isFile()) throw new Error(i18nT('workspace.image_file_does_not'));
   return { path, mime };
 }
 
@@ -55,11 +57,12 @@ export function saveNoteImage(id: string, name: string, bytes: Uint8Array): stri
   const item = entry(id);
   const file = item.kind === 'file' ? entryLocalPath(item) : null;
   if (!file || localFileFormat(file) !== 'markdown')
-    throw new Error('只有 Markdown 文件可以插入图片');
+    throw new Error(i18nT('workspace.only_markdown_files_can'));
   assertEditable(file);
   const noteDir = dirname(file);
-  if (bytes.byteLength > NOTE_IMAGE_MAX_BYTES) throw new Error('图片超过 20MB，无法保存');
-  if (!imageMimeOf(name)) throw new Error('不支持的图片格式');
+  if (bytes.byteLength > NOTE_IMAGE_MAX_BYTES)
+    throw new Error(i18nT('workspace.the_image_exceeds_20mb'));
+  if (!imageMimeOf(name)) throw new Error(i18nT('workspace.unsupported_image_format'));
   const assets = join(noteDir, 'assets');
   mkdirSync(assets, { recursive: true });
   const path = availablePath(assets, name, false);
@@ -92,25 +95,28 @@ export function carryNoteAssets(fromFile: string, toFile: string, text: string):
 export function workspacePreviewPath(id: string): string {
   prepareStorage();
   const item = entry(id);
-  if (item.kind !== 'file') throw new Error('文档不是可预览文件');
+  if (item.kind !== 'file') throw new Error(i18nT('workspace.document_is_not_previewable'));
   const path = entryLocalPath(item);
-  if (!streamedFormats.has(localFileFormat(path))) throw new Error('文档不是可预览文件');
+  if (!streamedFormats.has(localFileFormat(path)))
+    throw new Error(i18nT('workspace.document_is_not_previewable'));
   return path;
 }
 
 export async function workspaceFilePath(id: string): Promise<string> {
   prepareStorage();
   const item = entry(id);
-  if (item.kind !== 'file') throw new LocalizedError('The entry is not a file.', '条目不是文件');
+  if (item.kind !== 'file')
+    throw new LocalizedError('The entry is not a file.', i18nT('workspace.entry_is_not_a'));
   const path = entryLocalPath(item);
-  if (!statSync(path).isFile()) throw new LocalizedError('The file does not exist.', '文件不存在');
+  if (!statSync(path).isFile())
+    throw new LocalizedError('The file does not exist.', i18nT('workspace.file_does_not_exist'));
   return path;
 }
 
 export async function readWorkspaceEntry(id: string): Promise<DocumentContent> {
   prepareStorage();
   const item = entry(id);
-  if (item.kind !== 'file') throw new Error('请选择要打开的文档');
+  if (item.kind !== 'file') throw new Error(i18nT('workspace.please_select_a_document'));
   const path = entryLocalPath(item);
   const format = localFileFormat(path);
   const stats = statSync(path);
@@ -163,7 +169,8 @@ export async function readWorkspaceEntry(id: string): Promise<DocumentContent> {
 function readImage(path: string): Uint8Array {
   const fd = openSync(path, 'r');
   try {
-    if (fstatSync(fd).size > IMAGE_READ_MAX_BYTES) throw new Error('图片较大，请在外部应用中打开');
+    if (fstatSync(fd).size > IMAGE_READ_MAX_BYTES)
+      throw new Error(i18nT('workspace.the_image_is_large'));
     return new Uint8Array(readFileSync(fd));
   } finally {
     closeSync(fd);
@@ -178,7 +185,7 @@ export function saveWorkspaceNote(
 ): string {
   prepareStorage();
   const item = entry(id);
-  if (item.kind !== 'file') throw new Error('只有文本文件可以编辑');
+  if (item.kind !== 'file') throw new Error(i18nT('workspace.only_text_files_can'));
   const path = entryLocalPath(item);
   assertEditable(path);
   const format = localFileFormat(path);
@@ -187,7 +194,7 @@ export function saveWorkspaceNote(
     format !== 'text' &&
     !(imageMimeOf(path) === 'image/svg+xml' && readLocalText(path, 'text').kind === 'text')
   )
-    throw new Error('只有文本文件可以编辑');
+    throw new Error(i18nT('workspace.only_text_files_can'));
   const next = userFileWrite(
     [path],
     () => writeLocalText(path, text, revision),

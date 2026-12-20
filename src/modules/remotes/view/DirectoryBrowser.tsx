@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState, type KeyboardEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -77,6 +78,7 @@ export function DirectoryBrowser({
     draft.keyPath ?? null,
     path,
   ];
+
   const browse = useQuery({
     queryKey: browseKey,
     queryFn: () => remotesClient.browse({ draft, path }),
@@ -90,12 +92,16 @@ export function DirectoryBrowser({
     const name = creating?.trim();
     if (!window.nisyro || !name) return;
     const invalid = /[/\0]/.test(name)
-      ? '文件夹名不能包含 /，只能新建一层'
+      ? i18nT('remotes.the_folder_name_cannot')
       : name === '.' || name === '..'
-        ? '文件夹名不能是 . 或 ..'
+        ? i18nT('remotes.folder_name_cannot_be')
         : null;
     if (invalid) {
-      showToast({ variant: 'error', title: '无法新建文件夹', description: invalid });
+      showToast({
+        variant: 'error',
+        title: i18nT('remotes.unable_to_create_new'),
+        description: invalid,
+      });
       return;
     }
     try {
@@ -107,7 +113,11 @@ export function DirectoryBrowser({
       edit({ creating: null });
       onSelect(created);
     } catch (cause) {
-      showToast({ variant: 'error', title: '新建文件夹失败', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: i18nT('remotes.failed_to_create_new'),
+        description: errorMessage(cause),
+      });
     }
   };
 
@@ -145,17 +155,17 @@ export function DirectoryBrowser({
       <div className="flex items-center gap-1.5 border-b border-line px-2 py-1.5">
         <IconButton
           size="sm"
-          aria-label="主目录"
+          aria-label={i18nT('remotes.home_directory')}
 
           disabled={!home}
           onClick={() => home && onNavigate(home)}
-          title="主目录"
+          title={i18nT('remotes.home_directory')}
         >
           <House />
         </IconButton>
         {editing ? (
           <Input
-            aria-label="远端路径"
+            aria-label={i18nT('remotes.remote_path')}
             autoFocus
             className="h-7 font-mono text-ui-subhead"
             onBlur={() => setEditing(false)}
@@ -176,10 +186,12 @@ export function DirectoryBrowser({
           />
         ) : (
           <button
-            aria-label="编辑路径"
+            aria-label={i18nT('remotes.edit_path')}
             className="flex h-7 min-w-0 flex-1 items-center overflow-hidden rounded-chip px-1 text-left font-mono text-ui-subhead hover:bg-hover"
             onClick={() => setEditing(true)}
-            title={`${path}（点击输入路径）`}
+            title={i18nT('remotes.click_to_enter_path', {
+              value0: path,
+            })}
             type="button"
           >
             <span className="flex min-w-0 items-center overflow-hidden whitespace-nowrap [direction:rtl]">
@@ -207,10 +219,10 @@ export function DirectoryBrowser({
           </button>
         )}
         <SearchInput
-          aria-label="过滤目录"
+          aria-label={i18nT('remotes.filter_directory')}
           className="w-32 shrink-0"
           onChange={(event) => edit({ filter: event.target.value })}
-          placeholder="过滤"
+          placeholder={i18nT('remotes.filter')}
           value={filter}
         />
       </div>
@@ -218,7 +230,7 @@ export function DirectoryBrowser({
       {recent.length > 0 ? (
         <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto border-b border-line px-2.5 py-1.5 text-ui-subhead">
           <Clock className="size-4 shrink-0 text-ink-2" aria-hidden="true" />
-          <span className="shrink-0 text-ink-2">最近</span>
+          <span className="shrink-0 text-ink-2">{i18nT('remotes.recently')}</span>
           {recent.map((item) => (
             <button
               className="shrink-0 rounded-chip bg-hover px-1.5 py-0.5 font-mono text-ink-2 transition-colors duration-base hover:bg-hover-strong hover:text-ink"
@@ -237,7 +249,7 @@ export function DirectoryBrowser({
 
       <ul
         aria-busy={loading}
-        aria-label="远端目录"
+        aria-label={i18nT('remotes.remote_directory')}
         className="min-h-48 overflow-y-auto py-1 outline-none focus-visible:bg-hover/40"
         onKeyDown={onListKey}
         role="listbox"
@@ -248,7 +260,7 @@ export function DirectoryBrowser({
             <div className="flex items-center gap-2 px-1">
               <FolderPlus className="size-4 shrink-0 text-ink-2" />
               <Input
-                aria-label="新文件夹名称"
+                aria-label={i18nT('remotes.new_folder_name')}
                 autoFocus
                 className="h-7 text-ui-subhead"
                 onChange={(event) => edit({ creating: event.target.value })}
@@ -262,7 +274,7 @@ export function DirectoryBrowser({
                     edit({ creating: null });
                   }
                 }}
-                placeholder="新文件夹名称，回车创建"
+                placeholder={i18nT('remotes.new_folder_name_press')}
                 value={creating}
               />
             </div>
@@ -298,7 +310,7 @@ export function DirectoryBrowser({
               onClick={() => onSelect(entry.path === selected ? null : entry.path)}
               onDoubleClick={() => onNavigate(entry.path)}
               tabIndex={-1}
-              title={`${entry.path}（双击进入）`}
+              title={i18nT('remotes.double_click_to_enter', { value0: entry.path })}
               type="button"
             >
               <Folder
@@ -328,7 +340,9 @@ export function DirectoryBrowser({
           ))}
         {cached && directories.length === 0 && (
           <li className="px-3 py-2 text-ui-subhead text-ink-2">
-            {filter ? '没有匹配的目录。' : '此目录下没有子目录。'}
+            {filter
+              ? i18nT('remotes.no_matching_directory')
+              : i18nT('remotes.there_are_no_subdirectories')}
           </li>
         )}
         {error && (
@@ -346,14 +360,14 @@ export function DirectoryBrowser({
           type="button"
         >
           <FolderPlus className="size-4" />
-          新建文件夹
+          {i18nT('remotes.new_folder')}
         </button>
         <label className="flex items-center gap-1.5">
           <Checkbox
             checked={showHidden}
             onChange={(event) => setShowHidden(event.target.checked)}
           />
-          显示隐藏目录
+          {i18nT('remotes.show_hidden_directories')}
         </label>
       </div>
     </Card>

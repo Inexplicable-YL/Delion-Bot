@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { z } from 'zod';
 import type { CommandDomain } from '../../../../core/capabilities/commands';
 import { ToolError, tool } from '../../../../core/capabilities/domain-tools';
@@ -38,35 +39,30 @@ export const deployDomain = {
     'List websites this app has published to the user’s own Cloudflare, Netlify, Vercel or EdgeOne account, bind custom domains to them, and delete them.',
   skill: { name: 'deploy-site', files: [{ path: 'SKILL.md', content: skill }] },
   commands: {
-    site_list: tool(
-      'read',
-      'List registered websites and which publishing platforms have credentials. Run before site_deploy so the user can choose between a new site and updating one of these. title is the name shown to the user; unpublished sites are offline and cannot be updated until the user brings them back online on the 网站 page. Show one address per site. Prefer customDomain, the newest working custom domain, over url. pendingDomains are not visitor addresses (run site_domain_status for their state).',
-      z.object({}),
-      () => {
-        const status = credentialStatus();
-        return {
-          sites: listSites().map((site) => ({
-            siteId: site.id,
-            name: site.name,
-            title: siteTitle(site),
-            provider: site.provider,
-            url: site.url,
-            unpublished: Boolean(site.unpublishedAt),
-            customDomain: site.customDomain ? `https://${site.customDomain}` : null,
-            pendingDomains: pendingDomains(site.id),
-            directory: site.workspaceDir,
-            lastDeployedAt: site.lastState.deployedAt,
-            fileCount: site.lastState.fileCount,
-          })),
-          platforms: Object.entries(status.configured).map(([provider, configured]) => ({
-            provider,
-            name: providerNames[provider as keyof typeof providerNames],
-            configured,
-            default: status.defaultProvider === provider,
-          })),
-        };
-      },
-    ),
+    site_list: tool('read', 'deploy.list_registered_websites_and', z.object({}), () => {
+      const status = credentialStatus();
+      return {
+        sites: listSites().map((site) => ({
+          siteId: site.id,
+          name: site.name,
+          title: siteTitle(site),
+          provider: site.provider,
+          url: site.url,
+          unpublished: Boolean(site.unpublishedAt),
+          customDomain: site.customDomain ? `https://${site.customDomain}` : null,
+          pendingDomains: pendingDomains(site.id),
+          directory: site.workspaceDir,
+          lastDeployedAt: site.lastState.deployedAt,
+          fileCount: site.lastState.fileCount,
+        })),
+        platforms: Object.entries(status.configured).map(([provider, configured]) => ({
+          provider,
+          name: i18nT(providerNames[provider as keyof typeof providerNames]),
+          configured,
+          default: status.defaultProvider === provider,
+        })),
+      };
+    }),
     site_domain_options: tool(
       'read',
       'Look up custom domains for a registered website: domains already bound and their state, the main domains (apex) found in the user’s configured platform accounts with how each would be bound, and the platform’s rules. Run this first, then ask the user, in this order: which main domain (list the usable ones), then what subdomain to put in front of it (@ means the main domain itself). On Netlify, Vercel and EdgeOne, also say the user can name another main domain that is not listed; on Cloudflare only a listed one works. Never suggest or pick a full hostname yourself. taken lists hostnames that other websites in this app already use or are still waiting on, on any platform: never offer one of them as an example or suggestion.',
@@ -88,30 +84,38 @@ export const deployDomain = {
         onPlatform(siteId, 'bind', (signal) => bindDomain(siteId, target, signal)),
       ({ siteId, ...target }) => {
         const site = getSite(siteId);
-        const platform = providerNames[site.provider];
+        const platform = i18nT(providerNames[site.provider]);
         const domain = composeDomain(target);
         const check = recentCheck(siteId, domain);
         const risks =
           check?.conflicts.filter((conflict) => conflict.ask || conflict.blocking) ?? [];
         const dns = dnsPlan(site, target.apex);
         return {
-          title: '绑定自定义域名',
+          title: i18nT('deploy.bind_a_custom_domain'),
           fields: [
-            ...risks.map((risk) => ({ label: '请先确认', value: risk.message })),
-            { label: '域名', value: domain },
-            { label: '网站', value: site.name },
-            { label: '平台', value: platform },
-            ...(dns ? [{ label: '解析', value: dns }] : []),
+            ...risks.map((risk) => ({
+              label: i18nT('deploy.please_confirm_first'),
+              value: risk.message,
+            })),
+            { label: i18nT('deploy.domain_name'), value: domain },
+            { label: i18nT('deploy.website'), value: site.name },
+            { label: i18nT('deploy.platform'), value: platform },
+            ...(dns ? [{ label: i18nT('deploy.parse'), value: dns }] : []),
             ...(isEdgeOne(site.provider)
               ? [
                   ...(!risks.length
-                    ? [{ label: '备案', value: '加速区域含中国大陆时，域名须已备案。' }]
+                    ? [
+                        {
+                          label: i18nT('deploy.filing'),
+                          value: i18nT('deploy.when_the_acceleration_area_2'),
+                        },
+                      ]
                     : []),
                   {
-                    label: '证书',
+                    label: i18nT('deploy.certificate'),
                     value: credentialStatus().certificateKey[site.provider]
-                      ? '解析生效后自动申请并部署免费证书。'
-                      : '解析生效后，需在 EdgeOne 域名管理中申请证书。',
+                      ? i18nT('deploy.after_the_parsing_takes')
+                      : i18nT('deploy.after_the_resolution_takes'),
                   },
                 ]
               : []),
@@ -136,15 +140,18 @@ export const deployDomain = {
       ({ siteId }) => {
         const site = getSite(siteId);
         return {
-          title: '删除网站',
+          title: i18nT('deploy.delete_website'),
           fields: [
-            { label: '网站', value: site.name },
-            { label: '平台', value: providerNames[site.provider] },
+            { label: i18nT('deploy.website'), value: site.name },
+            { label: i18nT('deploy.platform'), value: i18nT(providerNames[site.provider]) },
             {
-              label: '网址',
+              label: i18nT('deploy.url'),
               value: site.customDomain ? `https://${site.customDomain}` : site.url,
             },
-            { label: '影响', value: '网站将立即下线，删除后无法恢复。' },
+            {
+              label: i18nT('deploy.influence'),
+              value: i18nT('deploy.the_website_will_be'),
+            },
           ],
         };
       },

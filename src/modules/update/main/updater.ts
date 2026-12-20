@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { app, BrowserWindow } from 'electron';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -97,7 +98,7 @@ export async function beginCheck(): Promise<UpdateSnapshot> {
   try {
     configureUpdater();
     const result = await autoUpdater.checkForUpdates();
-    if (!result) throw new Error('更新检查未返回结果');
+    if (!result) throw new Error(i18nT('update.update_check_returned_no'));
     const checkedAt = new Date().toISOString();
     return dispatch(
       result.isUpdateAvailable
@@ -115,7 +116,7 @@ export async function beginDownload(): Promise<UpdateSnapshot> {
   if (started === previous) return started;
   try {
     const files = await autoUpdater.downloadUpdate();
-    if (files.length === 0) throw new Error('更新安装包未下载完成');
+    if (files.length === 0) throw new Error(i18nT('update.the_update_installation_package'));
     return dispatch({ type: 'download/finished' });
   } catch (error) {
     return fail('download', error);

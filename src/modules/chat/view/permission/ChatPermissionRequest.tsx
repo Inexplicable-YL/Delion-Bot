@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { ChevronDownIcon } from '@heroicons/react/24/outline';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -37,7 +38,11 @@ export function ChatPermissionRequest({
       });
     },
     onError: (cause) =>
-      showToast({ variant: 'error', title: '提交决定失败', description: errorMessage(cause) }),
+      showToast({
+        variant: 'error',
+        title: i18nT('chat.submit_decision_failed'),
+        description: errorMessage(cause),
+      }),
   });
   const decide = (choice: PermissionDecision) => {
     if (!decision.isPending) decision.mutate(choice);
@@ -50,42 +55,61 @@ export function ChatPermissionRequest({
           if (!open) decide('deny');
         }}
         title={request.title}
-        description="Agent 将获得当前用户的文件、终端和网络权限。后续操作无需逐次批准。"
-        confirmLabel="启用完全访问"
-        acknowledgement="我已了解风险，并愿意继续"
+        description={i18nT('chat.the_agent_will_obtain')}
+        confirmLabel={i18nT('chat.enable_full_access')}
+        acknowledgement={i18nT('chat.i_understand_the_risks')}
         onConfirm={() => decide('once')}
         busy={decision.isPending}
         destructive
       />
     );
+
   const grant = request.grant;
   const planning = request.kind === 'plan';
-  const grantScope = grant?.scope === 'project' ? '本项目' : '本会话';
+  const grantScope =
+    grant?.scope === 'project' ? i18nT('chat.this_project') : i18nT('chat.this_session');
   const options: { label: string; choice: PermissionDecision }[] = [
-    { label: planning ? '批准计划' : '允许本次', choice: 'once' },
+    {
+      label: planning ? i18nT('chat.approve_plan') : i18nT('chat.allow_this_time'),
+      choice: 'once',
+    },
     ...(grant
       ? [
           {
-            label: `${grantScope}中始终允许${grant.label}`,
+            label: i18nT('chat.is_always_allowed_in', {
+              value0: grantScope,
+              value1: grant.label,
+            }),
             choice: 'always' as const,
           },
           ...(grant.directoryLabel
             ? [
                 {
-                  label: `${grantScope}中始终允许${grant.directoryLabel}`,
+                  label: i18nT('chat.is_always_allowed_in', {
+                    value0: grantScope,
+                    value1: grant.directoryLabel,
+                  }),
                   choice: 'directory' as const,
                 },
               ]
             : []),
         ]
       : []),
-    { label: planning ? '继续规划' : note.trim() ? '拒绝并告诉 Agent' : '拒绝', choice: 'deny' },
+    {
+      label: planning
+        ? i18nT('chat.continue_planning')
+        : note.trim()
+          ? i18nT('chat.decline_and_tell_agent')
+          : i18nT('chat.reject'),
+      choice: 'deny',
+    },
   ];
+
   const [primary, ...secondary] = request.fields;
   return (
     <Card asChild className={cn('p-4', floating && 'rounded-t-none')} variant="surface">
       <section
-        aria-label={planning ? '计划审核' : '权限审批'}
+        aria-label={planning ? i18nT('chat.plan_review') : i18nT('chat.permission_approval')}
         className="grid gap-2.5"
         onKeyDown={(event) => {
           const typing = event.target instanceof HTMLInputElement;
@@ -104,6 +128,7 @@ export function ChatPermissionRequest({
           const targets = [
             ...event.currentTarget.querySelectorAll<HTMLElement>('[data-option], input'),
           ];
+
           const index = targets.indexOf(event.target as HTMLElement);
           const next = targets[index + (event.key === 'ArrowDown' ? 1 : -1)];
           if (index < 0 || !next) return;
@@ -119,7 +144,11 @@ export function ChatPermissionRequest({
             <IconButton
               aria-controls={`${request.id}-fields`}
               aria-expanded={detailed}
-              aria-label={detailed ? '收起请求内容' : '展开请求内容'}
+              aria-label={
+                detailed
+                  ? i18nT('chat.collapse_request_content')
+                  : i18nT('chat.expand_request_content')
+              }
               className="-my-1 -mr-1"
               onClick={() => setDetailed(!detailed)}
               size="xs"
@@ -132,7 +161,7 @@ export function ChatPermissionRequest({
         </div>
         {planning && primary ? (
           <Card
-            aria-label="计划内容"
+            aria-label={i18nT('chat.plan_content')}
             className="max-h-60 min-w-0 overflow-y-auto rounded-control shadow-hairline wrap-anywhere"
             role="region"
             tabIndex={0}
@@ -197,7 +226,11 @@ export function ChatPermissionRequest({
             </button>
           ))}
           <input
-            aria-label={planning ? '计划修改意见' : '拒绝时告诉 Agent 的说明'}
+            aria-label={
+              planning
+                ? i18nT('chat.opinions_on_plan_modifications')
+                : i18nT('chat.instructions_to_tell_the')
+            }
             className={cn(
               optionRow,
               'bg-transparent pl-7 text-ink outline-none placeholder:text-ink-2 hover:bg-hover focus:bg-selected disabled:opacity-50',
@@ -211,11 +244,15 @@ export function ChatPermissionRequest({
                 decide('deny');
               }
             }}
-            placeholder={planning ? '告诉 Agent 如何修改计划' : '或告诉 Agent 换一种做法'}
+            placeholder={
+              planning ? i18nT('chat.tell_the_agent_how') : i18nT('chat.or_tell_the_agent')
+            }
             value={note}
           />
         </div>
-        <p className="text-ui-caption text-ink-2">{planning ? 'Esc 继续规划' : 'Esc 拒绝'}</p>
+        <p className="text-ui-caption text-ink-2">
+          {planning ? i18nT('chat.esc_to_continue_planning') : i18nT('chat.esc_reject')}
+        </p>
       </section>
     </Card>
   );

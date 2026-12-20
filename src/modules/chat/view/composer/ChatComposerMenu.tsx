@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
@@ -94,7 +95,7 @@ export function ChatComposerMenu({
   const projects = entries.filter(
     (entry) => entry.kind === 'project' && entry.name.toLowerCase().includes(projectKeyword),
   );
-  const showGeneral = '随聊'.includes(projectKeyword);
+  const showGeneral = i18nT('chat.general_chats').includes(projectKeyword);
   const project = entries.find((entry) => entry.id === projectId) ?? null;
   const localProject = project !== null && !project.remoteId;
   const branchQuery = useQuery({
@@ -113,7 +114,7 @@ export function ChatComposerMenu({
   const branchFilter = branchKeyword.trim().toLowerCase();
   const branchGroups = (['local', 'remote'] as const).map((kind) => ({
     kind,
-    label: kind === 'local' ? '本地分支' : '远程分支',
+    label: kind === 'local' ? i18nT('chat.local_branch') : i18nT('chat.remote_branch'),
     names:
       branchesQuery.data?.[kind].filter((name) => name.toLowerCase().includes(branchFilter)) ?? [],
   }));
@@ -125,7 +126,11 @@ export function ChatComposerMenu({
       void branchQuery.refetch();
     },
     onError: (cause: unknown) =>
-      showToast({ variant: 'error', title: '切换分支失败', description: errorMessage(cause) }),
+      showToast({
+        variant: 'error',
+        title: i18nT('chat.failed_to_switch_branches'),
+        description: errorMessage(cause),
+      }),
   });
   const [skillsOpen, setSkillsOpen] = useState(false);
   const { data: skills, isError } = useQuery({
@@ -145,7 +150,7 @@ export function ChatComposerMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <IconButton
-          aria-label="添加到对话"
+          aria-label={i18nT('chat.add_to_chat')}
           className={`rounded-pill bg-hover hover:bg-hover-strong aria-expanded:bg-hover-strong ${className}`}
           data-slot="composer-add"
           size={size}
@@ -159,11 +164,13 @@ export function ChatComposerMenu({
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <DropdownMenuItem onSelect={onUpload}>
-          <DocumentPlusIcon /> 上传文件
+          <DocumentPlusIcon />
+          {i18nT('chat.upload_files')}
         </DropdownMenuItem>
         {onLibrary && (
           <DropdownMenuItem onSelect={() => defer(onLibrary)}>
-            <LibraryIcon /> 从资料库添加
+            <LibraryIcon />
+            {i18nT('chat.add_from_database')}
           </DropdownMenuItem>
         )}
         {allowProjectSwitch && (
@@ -173,7 +180,8 @@ export function ChatComposerMenu({
             }}
           >
             <DropdownMenuSubTrigger disabled={projectSwitching}>
-              <FolderIcon /> 项目
+              <FolderIcon />
+              {i18nT('chat.projects')}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent
               className="w-56 rounded-panel"
@@ -184,7 +192,7 @@ export function ChatComposerMenu({
               }}
             >
               <Input
-                aria-label="搜索项目"
+                aria-label={i18nT('chat.search_projects')}
                 className="px-2"
                 onChange={(event) => setProjectQuery(event.target.value)}
                 onKeyDown={(event) => {
@@ -198,7 +206,7 @@ export function ChatComposerMenu({
                       ?.focus();
                   }
                 }}
-                placeholder="搜索项目…"
+                placeholder={i18nT('chat.search_projects_2')}
                 ref={projectSearch}
                 value={projectQuery}
                 variant="ghost"
@@ -207,7 +215,8 @@ export function ChatComposerMenu({
               <div className="max-h-56 overflow-y-auto">
                 {showGeneral && (
                   <DropdownMenuItem onSelect={() => selectProject(null)}>
-                    <ChatBubbleLeftIcon /> 随聊
+                    <ChatBubbleLeftIcon />
+                    {i18nT('chat.general_chats')}
                     {projectId === null && <CheckIcon className="ml-auto" />}
                   </DropdownMenuItem>
                 )}
@@ -220,7 +229,7 @@ export function ChatComposerMenu({
                 ))}
                 {!showGeneral && !projects.length && (
                   <p className="px-2 py-2 text-ui-callout text-ink-2" role="status">
-                    没有匹配的项目
+                    {i18nT('chat.no_matching_items')}
                   </p>
                 )}
               </div>
@@ -228,7 +237,8 @@ export function ChatComposerMenu({
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => defer(onCreateProject)}>
-                    <FolderPlusIcon /> 创建项目
+                    <FolderPlusIcon />
+                    {i18nT('chat.create_project')}
                   </DropdownMenuItem>
                 </>
               )}
@@ -243,7 +253,8 @@ export function ChatComposerMenu({
             }}
           >
             <DropdownMenuSubTrigger className="whitespace-nowrap" disabled={branchQuery.isLoading}>
-              <CodeBracketIcon /> 分支
+              <CodeBracketIcon />
+              {i18nT('chat.branch')}
               <span className="ml-auto truncate text-ui-callout text-ink-2">
                 {branchQuery.data ?? '—'}
               </span>
@@ -257,7 +268,7 @@ export function ChatComposerMenu({
               }}
             >
               <Input
-                aria-label="搜索分支"
+                aria-label={i18nT('chat.search_branch')}
                 className="shrink-0 px-2"
                 onChange={(event) => setBranchKeyword(event.target.value)}
                 onKeyDown={(event) => {
@@ -272,7 +283,7 @@ export function ChatComposerMenu({
                       ?.focus();
                   }
                 }}
-                placeholder="搜索分支…"
+                placeholder={i18nT('chat.search_branch_2')}
                 ref={branchSearch}
                 value={branchKeyword}
                 variant="ghost"
@@ -305,12 +316,12 @@ export function ChatComposerMenu({
                 {!branchGroups.some(({ names }) => names.length) && (
                   <p className="px-2 py-2 text-ui-callout text-ink-2" role="status">
                     {branchesQuery.isFetching
-                      ? '读取分支…'
+                      ? i18nT('chat.read_branch')
                       : branchesQuery.isError
-                        ? '无法读取分支'
+                        ? i18nT('chat.unable_to_read_branch')
                         : branchFilter
-                          ? '没有匹配的分支'
-                          : '没有可切换的分支'}
+                          ? i18nT('chat.no_matching_branch')
+                          : i18nT('chat.no_switchable_branches')}
                   </p>
                 )}
               </div>
@@ -325,7 +336,8 @@ export function ChatComposerMenu({
             permissionMode === 'full') && (
             <DropdownMenuSub onOpenChange={(open) => open && onRefreshSearch()}>
               <DropdownMenuSubTrigger>
-                <GlobeAltIcon /> 联网搜索
+                <GlobeAltIcon />
+                {i18nT('chat.internet_search')}
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent className="w-56">
                 {searchEntries?.length ? (
@@ -333,25 +345,33 @@ export function ChatComposerMenu({
                     value={searchSelectedId ?? ''}
                     onValueChange={(id) => onSelectSearch(id || null)}
                   >
-                    <DropdownMenuRadioItem value="">关闭</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="">{i18nT('chat.close')}</DropdownMenuRadioItem>
                     {searchEntries.map((entry) => (
                       <DropdownMenuRadioItem key={entry.id} value={entry.id}>
                         <span className="min-w-0 flex-1 truncate">{entry.name}</span>
                         {entry.provider === 'deepseek' && (
-                          <span className="shrink-0 text-ui-subhead text-ink-2">按次计费</span>
+                          <span className="shrink-0 text-ui-subhead text-ink-2">
+                            {i18nT('chat.pay_per_view')}
+                          </span>
                         )}
                       </DropdownMenuRadioItem>
                     ))}
                   </DropdownMenuRadioGroup>
                 ) : searchEntries === null && !searchFailed ? (
-                  <DropdownMenuItem disabled>正在加载搜索配置…</DropdownMenuItem>
+                  <DropdownMenuItem disabled>
+                    {i18nT('chat.loading_search_configuration')}
+                  </DropdownMenuItem>
                 ) : (
                   <>
-                    {searchFailed && <DropdownMenuItem disabled>搜索配置加载失败</DropdownMenuItem>}
+                    {searchFailed && (
+                      <DropdownMenuItem disabled>
+                        {i18nT('chat.search_configuration_loading_failed')}
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem
                       onSelect={() => navigate({ page: 'settings', section: 'capabilities' })}
                     >
-                      配置搜索服务
+                      {i18nT('chat.configure_search_service')}
                     </DropdownMenuItem>
                   </>
                 )}
@@ -360,7 +380,8 @@ export function ChatComposerMenu({
           )}
         <DropdownMenuSub onOpenChange={setSkillsOpen} open={skillsOpen}>
           <DropdownMenuSubTrigger>
-            <WrenchScrewdriverIcon /> 技能
+            <WrenchScrewdriverIcon />
+            {i18nT('chat.skills')}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-56 rounded-panel">
             <div className="max-h-56 overflow-y-auto">
@@ -377,13 +398,18 @@ export function ChatComposerMenu({
                 ))
               ) : (
                 <DropdownMenuItem disabled>
-                  {skills ? '没有可用技能' : isError ? '技能加载失败' : '正在加载技能…'}
+                  {skills
+                    ? i18nT('chat.no_skills_available')
+                    : isError
+                      ? i18nT('chat.skill_loading_failed')
+                      : i18nT('chat.loading_skills')}
                 </DropdownMenuItem>
               )}
             </div>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => navigate({ page: 'settings', section: 'skills' })}>
-              <AdjustmentsHorizontalIcon /> 管理技能
+              <AdjustmentsHorizontalIcon />
+              {i18nT('chat.management_skills')}
             </DropdownMenuItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
@@ -400,7 +426,7 @@ export function ChatComposerMenu({
             >
               <path d="M8.25 3.75v4.5m7.5-4.5v4.5M6.75 8.25h10.5v3.375a5.25 5.25 0 0 1-10.5 0V8.25ZM12 16.875v3.375" />
             </svg>
-            连接器
+            {i18nT('chat.connector')}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-56 rounded-panel">
             <div className="max-h-56 overflow-y-auto">
@@ -414,21 +440,23 @@ export function ChatComposerMenu({
               ) : (
                 <DropdownMenuItem disabled>
                   {connectorsFailed
-                    ? '连接器加载失败'
+                    ? i18nT('chat.connector_loading_failed')
                     : connectorsLoading
-                      ? '正在加载连接器…'
-                      : '暂无已连接的服务'}
+                      ? i18nT('chat.loading_connectors')
+                      : i18nT('chat.no_services_connected_yet')}
                 </DropdownMenuItem>
               )}
             </div>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => navigate({ page: 'connectors' })}>
-              <AdjustmentsHorizontalIcon /> 管理连接器
+              <AdjustmentsHorizontalIcon />
+              {i18nT('chat.management_connector')}
             </DropdownMenuItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         <DropdownMenuItem onSelect={() => defer(onReference)}>
-          <AtSymbolIcon /> 引用文件
+          <AtSymbolIcon />
+          {i18nT('chat.cited_documents')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

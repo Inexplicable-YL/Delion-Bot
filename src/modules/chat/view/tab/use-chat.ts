@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
@@ -44,10 +45,10 @@ import { errorMessage } from '../../../../core/protocol/contract';
 export type { ChatReference };
 
 export const goalStatus = {
-  active: '进行中',
-  paused: '已暂停',
-  blocked: '受阻',
-  complete: '已完成',
+  active: 'chat.in_progress',
+  paused: 'chat.suspended',
+  blocked: 'chat.blocked',
+  complete: 'chat.completed',
 };
 
 export function canSendInput(
@@ -140,7 +141,10 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
         const restored = await agentClient['take-restored-input']({ sessionId });
         if (restored) {
           restoreQueued(sessionId, restored);
-          showToast({ variant: 'neutral', title: '上次未送达的消息已放回输入框' });
+          showToast({
+            variant: 'neutral',
+            title: i18nT('chat.the_last_undelivered_message'),
+          });
         }
       } catch (e) {
         setError(errorMessage(e));
@@ -182,11 +186,11 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
     const hasImages = hasChatImages(text);
     const command = parseSessionCommand(hasImages ? stripChatImageTokens(text) : text);
     if (command) {
-      if (busy && command.name !== 'goal') setError('运行中不能执行命令，请等待当前回答完成');
+      if (busy && command.name !== 'goal') setError(i18nT('chat.the_command_cannot_be_2'));
       else if (command.name === 'goal' && tokens?.length)
-        setError('目标请使用纯文本，技能或连接器可在会话中另行发送');
-      else if (hasImages) setError('命令不能附带图片，请先移除图片');
-      else if (comments.length) setError('命令不能附带评论，请先移除评论');
+        setError(i18nT('chat.please_use_plain_text'));
+      else if (hasImages) setError(i18nT('chat.the_command_cannot_be'));
+      else if (comments.length) setError(i18nT('chat.commands_cannot_be_accompanied'));
       else await runCommand(command.name, command.args, draft, references);
       return;
     }
@@ -246,7 +250,11 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
     try {
       await flush();
     } catch (e) {
-      showToast({ variant: 'error', title: '发送失败', description: errorMessage(e) });
+      showToast({
+        variant: 'error',
+        title: i18nT('chat.sending_failed'),
+        description: errorMessage(e),
+      });
       setSent(null);
       setPending((count) => Math.max(0, count - 1));
       updateDraft(requested, draft);
@@ -289,13 +297,13 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
           goal
             ? {
                 variant: 'neutral',
-                title: `目标${goalStatus[goal.status]}`,
+                title: i18nT('chat.target_2', { value0: goalStatus[goal.status] }),
                 description: goal.objective,
               }
             : {
                 variant: 'neutral',
-                title: '当前会话没有目标',
-                description: '输入 /目标 和想要完成的任务，Agent 会持续推进并验证结果。',
+                title: i18nT('chat.there_are_no_goals'),
+                description: i18nT('chat.enter_goal_and_the'),
               },
         );
       }
@@ -316,14 +324,14 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
     const requested = sessionId;
     const text = draft.prompt;
     if (attachments.length) {
-      setError('命令不能附带文件，请先移除附件');
+      setError(i18nT('chat.the_command_cannot_attach'));
       return;
     }
     if (name === 'goal') return runGoal(args, draft);
     setError(null);
     if (name === 'new' || name === 'connector' || name === 'fork') {
       if (args) {
-        setError('这个命令无需参数');
+        setError(i18nT('chat.this_command_requires_no'));
         return;
       }
       if (name !== 'fork') {
@@ -338,7 +346,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
         (message) => message.role === 'assistant' && message.content && message.entryId,
       )?.entryId;
       if (!entryId) {
-        setError('会话还没有可分支的回复');
+        setError(i18nT('chat.the_conversation_has_no'));
         return;
       }
       setPending((count) => count + 1);
@@ -421,7 +429,11 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
 
   const stopTask = (taskId: string) => {
     void agentClient['stop-task']({ sessionId, taskId }).catch((e: unknown) =>
-      showToast({ variant: 'error', title: '停止失败', description: errorMessage(e) }),
+      showToast({
+        variant: 'error',
+        title: i18nT('chat.stop_failed'),
+        description: errorMessage(e),
+      }),
     );
   };
 
@@ -467,7 +479,11 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       if (result.sessionId) useSessions.getState().putChat(result.sessionId, result);
     } catch (e) {
       if (isSessionViewed(requested))
-        showToast({ variant: 'error', title: '重新生成失败', description: errorMessage(e) });
+        showToast({
+          variant: 'error',
+          title: i18nT('chat.regeneration_failed'),
+          description: errorMessage(e),
+        });
     } finally {
       setSent(null);
       setPending((count) => Math.max(0, count - 1));
@@ -521,7 +537,11 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
     });
     void agentClient['set-model']({ sessionId, providerId: provider.id, model })
       .catch((e: unknown) =>
-        showToast({ variant: 'error', title: '切换模型失败', description: errorMessage(e) }),
+        showToast({
+          variant: 'error',
+          title: i18nT('chat.failed_to_switch_model'),
+          description: errorMessage(e),
+        }),
       )
       .finally(refresh);
   };
@@ -530,7 +550,11 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
     if (!window.nisyro) return;
     void agentClient['set-permission-mode']({ sessionId, mode })
       .catch((e: unknown) =>
-        showToast({ variant: 'error', title: '切换 Agent 权限失败', description: errorMessage(e) }),
+        showToast({
+          variant: 'error',
+          title: i18nT('chat.failed_to_switch_agent'),
+          description: errorMessage(e),
+        }),
       )
       .finally(refresh);
   };
@@ -541,7 +565,11 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
     void agentClient['set-effort']({ sessionId, level })
       .then(() => refresh())
       .catch((e: unknown) =>
-        showToast({ variant: 'error', title: '切换思考强度失败', description: errorMessage(e) }),
+        showToast({
+          variant: 'error',
+          title: i18nT('chat.failed_to_switch_thinking'),
+          description: errorMessage(e),
+        }),
       );
   };
 
@@ -582,7 +610,11 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       fork: (entryId: string) => {
         if (!window.nisyro) return;
         void fork(entryId).catch((e: unknown) =>
-          showToast({ variant: 'error', title: '分支失败', description: errorMessage(e) }),
+          showToast({
+            variant: 'error',
+            title: i18nT('chat.branch_failed'),
+            description: errorMessage(e),
+          }),
         );
       },
       refresh,

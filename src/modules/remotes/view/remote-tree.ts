@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useQueries, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { hiddenWorkspaceNames } from '../../../core/protocol/files';
@@ -59,7 +60,7 @@ function createRemoteWatcher() {
       if (reported.get(projectId) === serialized) continue;
       reported.set(projectId, serialized);
       void remotesClient.watchDirectories({ projectId, paths }).catch((error: unknown) => {
-        console.warn('[workspace] 上报远端监视目录失败', error);
+        console.warn(i18nT('remotes.workspace_failed_to_report'), error);
         reported.delete(projectId);
       });
     }
@@ -152,7 +153,10 @@ export function useRemoteTree(
           if (root) if (!signal.aborted) setPhase(projectId, 'ready');
           return items;
         } catch (cause) {
-          const reason = `读取失败 ${path}：${errorMessage(cause)}`;
+          const reason = i18nT('remotes.failed_to_read', {
+            value0: path,
+            value1: errorMessage(cause),
+          });
           if (root) if (!signal.aborted) setPhase(projectId, 'failed', reason);
           throw new Error(reason);
         }
@@ -205,9 +209,12 @@ export function useRemoteTree(
   const unavailable = visible.find((channel) => channel.state === 'unavailable');
   const reconnecting = visible.find((channel) => channel.state === 'reconnecting');
   const degradedText = unavailable
-    ? `${unavailable.destination} 的远程项目暂时不可用：${unavailable.reason}`
+    ? i18nT('remotes.the_remote_project_for', {
+        value0: unavailable.destination,
+        value1: unavailable.reason,
+      })
     : reconnecting
-      ? `与 ${reconnecting.destination} 的连接中断，正在重连；远端正在运行的命令不受影响`
+      ? i18nT('remotes.the_connection_to_is', { value0: reconnecting.destination })
       : null;
 
   const connecting = rootActivity?.phase === 'connecting' && items.length === 0;

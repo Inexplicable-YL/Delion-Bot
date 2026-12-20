@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { openAsBlob } from 'node:fs';
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -33,7 +34,7 @@ export function documentToken(): string {
   if (!token)
     throw new LocalizedError(
       'Configure the MinerU token for document reading in Settings › Skills.',
-      '请先在 设置 › 技能 配置文档读取的 MinerU Token',
+      i18nT('document.please_first_configure_the'),
     );
   return token;
 }
@@ -64,12 +65,14 @@ async function request(token: string, path: string, init: RequestInit = {}) {
   if (response.status === 401)
     throw new LocalizedError(
       'The MinerU token is invalid or expired. Update it in Settings › Skills.',
-      'MinerU Token 无效或已过期，请在 设置 › 技能 更新',
+      i18nT('document.mineru_token_is_invalid'),
     );
   if (!response.ok)
     throw new LocalizedError(
       `MinerU request failed (HTTP ${response.status}).`,
-      `MinerU 请求失败（HTTP ${response.status}）`,
+      i18nT('document.mineru_request_failed_http', {
+        value0: response.status,
+      }),
     );
   return envelopeSchema.parse(await response.json());
 }

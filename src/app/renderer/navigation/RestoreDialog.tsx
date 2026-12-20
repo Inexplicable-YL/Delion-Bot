@@ -3,6 +3,7 @@ import { errorMessage } from '../../../core/protocol/contract';
 import { ConfirmDialog } from '../../../ui/Dialog';
 import { showToast } from '../../../ui/Toast';
 import { useNavigationStore } from './view';
+import { t } from '../../../core/protocol/i18n';
 
 export function RestoreDialog() {
   const request = useNavigationStore((state) => state.restoreRequest);
@@ -22,7 +23,11 @@ export function RestoreDialog() {
       open();
     },
     onError: (cause) =>
-      showToast({ variant: 'error', title: '恢复失败', description: errorMessage(cause) }),
+      showToast({
+        variant: 'error',
+        title: t('shell.restore_failed'),
+        description: errorMessage(cause),
+      }),
   });
 
   return (
@@ -31,9 +36,13 @@ export function RestoreDialog() {
       onOpenChange={(open) => {
         if (!open && !restore.isPending) useNavigationStore.setState({ restoreRequest: null });
       }}
-      title={<span className="wrap-anywhere">恢复“{request?.title}”？</span>}
-      description="打开已归档的对话前，请先恢复。"
-      confirmLabel={restore.isPending ? '正在恢复…' : '恢复并打开'}
+      title={
+        <span className="wrap-anywhere">
+          {t('shell.restore_2', { title: request?.title ?? '' })}
+        </span>
+      }
+      description={t('shell.restore_the_archived_chat')}
+      confirmLabel={restore.isPending ? t('shell.restoring') : t('shell.restore_and_open')}
       busy={restore.isPending}
       onConfirm={() => {
         if (request) restore.mutate(request);

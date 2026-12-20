@@ -55,6 +55,7 @@ import { opensInApp } from '../../views';
 import { storageJoin, workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { errorMessage } from '../../../core/protocol/contract';
 import { DocumentChat } from './DocumentChat';
+import { t } from '../../../core/protocol/i18n';
 
 function tabDocumentKey(tabId: TabId | null): string | null {
   if (!tabId) return null;
@@ -85,7 +86,7 @@ function NewChatLanding({ projectId }: { projectId: string | null }) {
       className="flex flex-1 items-center justify-center p-6 text-ui-body text-ink-2"
       role="status"
     >
-      {error ? errorMessage(error) : '正在打开对话…'}
+      {error ? errorMessage(error) : t('shell.opening_chat')}
     </div>
   );
 }
@@ -138,7 +139,7 @@ export const referenceSource: ReferenceSource = {
   Entries: ReferenceEntries,
   flushReference: async (key) => {
     if (!(await useDocumentDrafts.getState().save(key)))
-      throw new Error('引用的笔记尚未保存成功，请先保存或移除该引用');
+      throw new Error(t('shell.the_referenced_note_hasn'));
   },
 };
 
@@ -163,8 +164,8 @@ export const documentHost: DocumentHost = {
   readHtmlAsset: (documentId, path) => documentClient.readHtmlAsset({ documentId, path }),
   loadDocument: async (tabKey: TabId): Promise<LoadedDocument> => {
     const target = parseDocumentTabId(tabKey);
-    if (!target) throw new Error('无效的文档标签');
-    if (!window.nisyro) throw new Error('文件预览仅在桌面端可用');
+    if (!target) throw new Error(t('shell.invalid_document_tab'));
+    if (!window.nisyro) throw new Error(t('shell.file_preview_is_only'));
     const { content, entry, watchesDisk } = await readDocument(
       target,
       useWorkspaceStore.getState().workspace.entries,
@@ -188,7 +189,7 @@ export const documentHost: DocumentHost = {
       .catch((cause: unknown) =>
         showToast({
           variant: 'error',
-          title: '刷新目录失败',
+          title: t('shell.couldn_t_refresh_folder'),
           description: errorMessage(cause),
         }),
       );

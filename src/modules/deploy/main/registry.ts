@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { emit, hostPorts } from '../../../core/ports';
@@ -104,8 +105,7 @@ export function findSite(id: string): DeployedSite | null {
 
 export function getSite(id: string): DeployedSite {
   const found = findSite(id);
-  if (!found)
-    throw toolError('NOT_FOUND', `没有登记 id 为 ${id} 的网站。先用 site_list 查看已登记的网站。`);
+  if (!found) throw toolError('NOT_FOUND', i18nT('deploy.the_website_with_id', { value0: id }));
   return found;
 }
 

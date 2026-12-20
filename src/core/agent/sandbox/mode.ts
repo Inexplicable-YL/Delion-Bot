@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { mkdirSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { hostPorts } from '../../ports';
@@ -114,7 +115,7 @@ export function scopedDirectories(meta: SessionRow): ScopedDirectory[] {
       covers(application, host) ||
       covers(host, application)
     )
-      throw new Error('聊天文件目录不可用');
+      throw new Error(i18nT('core.chat_file_directory_is'));
     return { host, ...(host !== path && { alias: path }) };
   });
 }

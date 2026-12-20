@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from '../DropdownMenu';
 import { FileIcon } from '../FileIcon';
+import { t } from '../i18n';
 
 export type DiffCounts = { added: number; deleted: number };
 
@@ -43,7 +44,11 @@ export function ChangesCard({
   const [open, setOpen] = useState(defaultOpen);
   return (
     <Card asChild>
-      <section aria-label="本轮改动" data-turn-changes className="mt-3 text-ui-body">
+      <section
+        aria-label={t('ui.changes_this_turn')}
+        data-turn-changes
+        className="mt-3 text-ui-body"
+      >
         <div className="flex items-center pr-1.5 transition-colors duration-base hover:bg-hover">
           <button
             aria-expanded={open}
@@ -53,7 +58,7 @@ export function ChangesCard({
           >
             <CollapseChevron className="text-ink-2" open={open} />
             <span className="min-w-0 truncate text-ui-body text-ink-2">
-              本轮改动 · {fileCount} 个文件
+              {t('ui.changes_this_turn_count', { count: fileCount })}
             </span>
             {counts && <DiffCountsLabel className="shrink-0" counts={counts} />}
           </button>
@@ -104,7 +109,7 @@ export function ChangedFile({
       {counts && <DiffCountsLabel className="shrink-0" counts={counts} />}
       {!deleted && onReview && (
         <Button className="shrink-0" onClick={onReview} size="sm" type="button" variant="outline">
-          审阅
+          {t('ui.review')}
         </Button>
       )}
       {!deleted && (
@@ -113,18 +118,18 @@ export function ChangedFile({
             className="rounded-r-none pr-2 text-ink active:scale-100"
             onClick={onOpen}
             size="sm"
-            title="在 Nisyro 中打开"
+            title={t('ui.open_in_nisyro')}
             variant="ghost"
           >
-            打开
+            {t('ui.open')}
           </Button>
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button
-                aria-label="选择打开方式"
+                aria-label={t('ui.choose_how_to_open')}
                 className="rounded-l-none border-l border-line-strong pl-1.5 pr-2 text-ink active:scale-100"
                 size="sm"
-                title="选择打开方式"
+                title={t('ui.choose_how_to_open')}
                 variant="ghost"
               >
                 <ChevronDown />

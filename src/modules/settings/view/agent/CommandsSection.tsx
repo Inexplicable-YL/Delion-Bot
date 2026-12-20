@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -56,10 +57,14 @@ function SavedText({
     mutationFn: onSave,
     onSuccess: () => {
       setEdited(null);
-      showToast({ variant: 'success', title: '已保存' });
+      showToast({ variant: 'success', title: i18nT('settings.saved') });
     },
     onError: (cause) =>
-      showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) }),
+      showToast({
+        variant: 'error',
+        title: i18nT('settings.save_failed'),
+        description: errorMessage(cause),
+      }),
   });
   return (
     <div className="grid gap-2" data-setting-id={settingId}>
@@ -74,7 +79,7 @@ function SavedText({
             disabled={value === undefined || save.isPending || draft === value}
             onClick={() => save.mutate(draft)}
           >
-            {save.isPending ? '保存中…' : '保存'}
+            {save.isPending ? i18nT('settings.saving') : i18nT('settings.save')}
           </Button>
         }
       />
@@ -122,7 +127,11 @@ export function CommandsSection() {
   const update = useMutation({
     mutationFn: saveProfile,
     onError: (cause) =>
-      showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) }),
+      showToast({
+        variant: 'error',
+        title: i18nT('settings.save_failed'),
+        description: errorMessage(cause),
+      }),
   });
   const refresh = () => {
     void queryClient
@@ -137,24 +146,28 @@ export function CommandsSection() {
       await chatClient.deleteCommand(id);
       refresh();
     } catch (cause) {
-      showToast({ variant: 'error', title: '删除失败', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: i18nT('settings.delete_failed'),
+        description: errorMessage(cause),
+      });
     }
     setBusy(false);
   };
 
   return (
     <div className="grid gap-10">
-      <SectionHeader title="个性化" />
+      <SectionHeader title={i18nT('settings.personalization')} />
       {!window.nisyro ? (
-        <p className="text-ui-body text-ink-2">指令配置仅在桌面端可用。</p>
+        <p className="text-ui-body text-ink-2">{i18nT('settings.command_configuration_is_only')}</p>
       ) : (
         <>
           <div>
             <SavedText
               settingId="instruction"
-              title="自定义指令"
-              description="随每次对话发送给模型，留空则不发送。"
-              placeholder="例如，回答先给结论再给依据，涉及日期时使用北京时间。"
+              title={i18nT('settings.custom_instructions')}
+              description={i18nT('settings.sent_to_the_model_2')}
+              placeholder={i18nT('settings.for_example_give_the')}
               value={instructionQuery.data}
               onSave={async (next) => {
                 queryClient.setQueryData(
@@ -169,22 +182,22 @@ export function CommandsSection() {
           </div>
           <SavedText
             settingId="about-you"
-            title="关于你"
-            description="作为背景信息随对话发送给模型，独立于下方的记忆开关。"
-            placeholder="告诉 Agent 你的背景和长期偏好…"
+            title={i18nT('settings.about_you')}
+            description={i18nT('settings.sent_to_the_model')}
+            placeholder={i18nT('settings.tell_the_agent_your')}
             value={profile.data?.about}
             onSave={(about) => saveProfile({ about })}
           />
           {profile.error && <ErrorText>{errorMessage(profile.error)}</ErrorText>}
           {profile.data && (
-            <SettingsGroup title="记忆">
+            <SettingsGroup title={i18nT('settings.memory')}>
               <SettingRow
                 settingId="use-memory"
-                title="使用记忆"
-                description="在回答时提供记忆摘要。关闭后也会暂停自动整理。"
+                title={i18nT('settings.use_memory')}
+                description={i18nT('settings.provide_a_memory_summary')}
               >
                 <Switch
-                  label="使用记忆"
+                  label={i18nT('settings.use_memory')}
                   checked={profile.data.useMemory}
                   disabled={update.isPending}
                   onChange={(useMemory) => update.mutate({ useMemory })}
@@ -192,29 +205,29 @@ export function CommandsSection() {
               </SettingRow>
               <SettingRow
                 settingId="auto-memory"
-                title="自动整理记忆"
-                description="成功回复后，将你发的消息正文和已有摘要交给记忆模型，只提取明确要求长期遵守的跨项目偏好。每次会额外调用模型，可能产生费用。"
+                title={i18nT('settings.automatically_organize_memories')}
+                description={i18nT('settings.after_a_successful_reply')}
               >
                 <Switch
-                  label="自动整理记忆"
+                  label={i18nT('settings.automatically_organize_memories')}
                   checked={profile.data.useMemory && profile.data.autoMemory}
                   disabled={!profile.data.useMemory || update.isPending}
                   onChange={(autoMemory) => update.mutate({ autoMemory })}
                 />
               </SettingRow>
               <ModelSetting
-                title="记忆模型"
+                title={i18nT('settings.memory_model')}
                 settingId="memory-model"
-                fallback="跟随默认模型"
-                description="从下一次整理开始使用，已有记忆会保留。"
+                fallback={i18nT('settings.follow_default_model')}
+                description={i18nT('settings.it_will_be_used')}
                 value={profile.data.memoryModel}
                 disabled={update.isPending}
                 onChange={(memoryModel) => update.mutate({ memoryModel })}
               />
               <SettingRow
                 settingId="memory-summary"
-                title="记忆摘要"
-                description="查看、修改或清空保存在此设备上的长期记忆。"
+                title={i18nT('settings.memory_summary')}
+                description={i18nT('settings.view_modify_or_clear')}
               >
                 <Button
                   size="sm"
@@ -230,7 +243,7 @@ export function CommandsSection() {
                     });
                   }}
                 >
-                  管理
+                  {i18nT('settings.management')}
                 </Button>
                 <Dialog
                   open={summaryDraft !== null}
@@ -240,25 +253,25 @@ export function CommandsSection() {
                 >
                   <DialogContent size="xl">
                     <DialogHeader>
-                      <DialogTitle>记忆摘要</DialogTitle>
+                      <DialogTitle>{i18nT('settings.memory_summary')}</DialogTitle>
                       <DialogClose />
                     </DialogHeader>
                     <DialogDescription>
-                      修改后保存即可在对话中使用。清空并保存会删除摘要。
+                      {i18nT('settings.after_modification_save_it')}
                     </DialogDescription>
                     <textarea
                       className={`${textAreaStyle} mt-4`}
-                      aria-label="记忆摘要"
+                      aria-label={i18nT('settings.memory_summary')}
                       rows={12}
                       maxLength={2000}
                       value={summaryDraft ?? ''}
                       disabled={update.isPending}
-                      placeholder="尚未生成记忆摘要"
+                      placeholder={i18nT('settings.no_memory_digest_has')}
                       onChange={(event) => setSummaryDraft(event.target.value)}
                     />
                     <DialogFooter>
                       <Button variant="secondary" onClick={() => setSummaryDraft(null)}>
-                        取消
+                        {i18nT('settings.cancel')}
                       </Button>
                       <Button
                         variant="accent"
@@ -271,7 +284,7 @@ export function CommandsSection() {
                             );
                         }}
                       >
-                        {update.isPending ? '保存中…' : '保存'}
+                        {update.isPending ? i18nT('settings.saving') : i18nT('settings.save')}
                       </Button>
                     </DialogFooter>
                   </DialogContent>
@@ -284,16 +297,16 @@ export function CommandsSection() {
               action={
                 <Button onClick={() => setDialog({ mode: 'create' })} size="sm" variant="secondary">
                   <Plus />
-                  新建指令
+                  {i18nT('settings.new_command')}
                 </Button>
               }
-              description="输入 / 名称手动触发，仅该轮生效。"
-              title="快捷指令"
+              description={i18nT('settings.enter_name_to_trigger')}
+              title={i18nT('settings.shortcut_command')}
               settingId="quick-commands"
             >
               {commands?.length === 0 && (
                 <p className="py-3.5 text-ui-body text-ink-2">
-                  还没有快捷指令，例如「周报」：汇总本周日程与未读邮件。
+                  {i18nT('settings.there_are_no_shortcuts')}
                 </p>
               )}
               {commands && commands.length > 0 && (
@@ -319,7 +332,7 @@ export function CommandsSection() {
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <Button
-                          aria-label={`编辑 ${command.name}`}
+                          aria-label={i18nT('settings.edit_3', { value0: command.name })}
                           onClick={() => setDialog({ mode: 'edit', command })}
                           size="icon-sm"
                           variant="ghost"
@@ -334,15 +347,15 @@ export function CommandsSection() {
                               size="sm"
                               variant="destructive"
                             >
-                              确认删除
+                              {i18nT('settings.confirm_deletion')}
                             </Button>
                             <Button onClick={() => setConfirmId(null)} size="sm" variant="ghost">
-                              取消
+                              {i18nT('settings.cancel')}
                             </Button>
                           </>
                         ) : (
                           <Button
-                            aria-label={`删除 ${command.name}`}
+                            aria-label={i18nT('settings.delete', { value0: command.name })}
                             disabled={busy}
                             onClick={() => setConfirmId(command.id)}
                             size="icon-sm"
@@ -405,10 +418,14 @@ function CommandFormDialog({
     <Dialog onOpenChange={(open) => !open && !busy && onClose()} open>
       <DialogContent>
         <DialogTitle>
-          {editing.mode === 'create' ? '新建指令' : `编辑 /${editing.command.name}`}
+          {editing.mode === 'create'
+            ? i18nT('settings.new_command')
+            : i18nT('settings.edit_2', { value0: editing.command.name })}
         </DialogTitle>
         <DialogDescription>
-          指令是可复用的提问模板。保存后在助手输入框输入 /{name || '名称'} 触发。
+          {i18nT('settings.instructions_are_reusable_question')}
+          {name || i18nT('settings.name')}
+          {i18nT('settings.trigger')}
         </DialogDescription>
         <form
           className="mt-4 grid gap-4"
@@ -417,23 +434,23 @@ function CommandFormDialog({
             void save();
           }}
         >
-          <Field label="名称">
+          <Field label={i18nT('settings.name')}>
             <div className="flex items-center gap-1">
               <Input
                 autoComplete="off"
                 onChange={(event) => setName(event.target.value)}
-                placeholder="周报"
+                placeholder={i18nT('settings.weekly_report')}
                 required
                 value={name}
               />
             </div>
           </Field>
-          <Field label="指令内容">
+          <Field label={i18nT('settings.command_content')}>
             <textarea
               className={textAreaStyle}
               maxLength={2000}
               onChange={(event) => setPrompt(event.target.value)}
-              placeholder="每周帮我汇总未读邮件"
+              placeholder={i18nT('settings.help_me_summarize_unread')}
               required
               rows={4}
               value={prompt}
@@ -442,10 +459,10 @@ function CommandFormDialog({
           {error && <ErrorText>{error}</ErrorText>}
           <div className="flex items-center justify-end gap-2">
             <Button disabled={busy} onClick={onClose} variant="ghost">
-              取消
+              {i18nT('settings.cancel')}
             </Button>
             <Button disabled={busy} type="submit">
-              {busy ? '处理中…' : '保存'}
+              {busy ? i18nT('settings.processing') : i18nT('settings.save')}
             </Button>
           </div>
         </form>

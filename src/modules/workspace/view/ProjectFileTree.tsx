@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import {
   ArrowDownTrayIcon as Download,
   ArrowTopRightOnSquareIcon as ExternalLink,
@@ -69,7 +70,7 @@ function ConnectingHint() {
       role="status"
     >
       <Spinner size="sm" />
-      正在连接远端…
+      {i18nT('workspace.connecting_to_remote_end')}
     </p>
   );
 }
@@ -295,12 +296,13 @@ export function ProjectFileTree({
       <IconButton
         size="sm"
 
-        aria-label={`${name} 的操作`}
+        aria-label={i18nT('workspace.operations_for', { value0: name })}
       >
         <Ellipsis />
       </IconButton>
     </DropdownMenuTrigger>
   );
+
   const openToSideItem = (id: string) => (
     <DropdownMenuItem
       onSelect={() => {
@@ -309,9 +311,10 @@ export function ProjectFileTree({
       }}
     >
       <PanelRightOpen />
-      在侧边打开
+      {i18nT('workspace.open_to_the_side')}
     </DropdownMenuItem>
   );
+
   const rootPath = entries.find((entry) => entry.id === rootId)?.path;
   const paths = new Map(visible.map((entry) => [entry.id, entry.path ?? entry.id]));
   const pasteItem = (target: string | null) => (
@@ -331,7 +334,7 @@ export function ProjectFileTree({
           onMove?.([clipboard.item.id], target ?? rootId);
           setClipboard(null);
         } else {
-          runFileCommand('粘贴失败', async () => {
+          runFileCommand(i18nT('workspace.paste_failed'), async () => {
             if (clipboard.item.container)
               await workspaceClient.copyFolder({
                 id: clipboard.item.id,
@@ -349,14 +352,17 @@ export function ProjectFileTree({
       }}
     >
       <ClipboardDocumentIcon />
-      粘贴
+      {i18nT('workspace.paste')}
     </DropdownMenuItem>
   );
+
   const entryItems = (item: ExplorerItem) => {
     const path = paths.get(item.id) ?? item.id;
     const chat = isChatStoragePath(directory, path);
     const copyPath = (value: string) =>
-      runFileCommand('复制路径失败', () => navigator.clipboard.writeText(value));
+      runFileCommand(i18nT('workspace.failed_to_copy_path'), () =>
+        navigator.clipboard.writeText(value),
+      );
     const stage = (cut: boolean) => {
       rememberResult(item.id);
       setClipboard({ rootId, item, path, cut });
@@ -369,22 +375,22 @@ export function ProjectFileTree({
               onSelect={() => afterMenuClose.defer(() => onAction('folder', item.id))}
             >
               <FolderPlus />
-              新建文件夹
+              {i18nT('workspace.new_folder')}
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => afterMenuClose.defer(() => onAction('note', item.id))}
             >
               <FilePlus2 />
-              新建文件
+              {i18nT('workspace.new_file')}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => onAction('import', item.id)}>
               <FileInput />
-              导入本地文件
+              {i18nT('workspace.import_local_files')}
             </DropdownMenuItem>
             {!item.project && (
               <DropdownMenuItem onSelect={() => onAction('promote', item.id)}>
                 <FolderKanban />
-                作为项目开展
+                {i18nT('workspace.carried_out_as_a')}
               </DropdownMenuItem>
             )}
 
@@ -392,7 +398,7 @@ export function ProjectFileTree({
             {!chat && onOpenTerminal && !item.project && (
               <DropdownMenuItem onSelect={() => onOpenTerminal(path)}>
                 <CommandLineIcon />
-                在终端中打开
+                {i18nT('workspace.open_in_terminal')}
               </DropdownMenuItem>
             )}
           </>
@@ -400,36 +406,46 @@ export function ProjectFileTree({
           <>
             {onOpenToSide && openToSideItem(item.id)}
             <DropdownMenuItem
-              onSelect={() => runFileCommand('打开失败', () => workspaceClient.openFile(item.id))}
+              onSelect={() =>
+                runFileCommand(i18nT('workspace.open_failed'), () =>
+                  workspaceClient.openFile(item.id),
+                )
+              }
             >
               <ExternalLink />
-              用系统默认程序打开
+              {i18nT('workspace.open_with_default_app')}
             </DropdownMenuItem>
           </>
         )}
         {!chat && (
           <DropdownMenuItem
-            onSelect={() => runFileCommand('定位失败', () => workspaceClient.openLocal(item.id))}
+            onSelect={() =>
+              runFileCommand(i18nT('workspace.positioning_failed'), () =>
+                workspaceClient.openLocal(item.id),
+              )
+            }
           >
             <FolderOpen />
-            {item.container ? '用系统默认程序打开' : '在文件夹中显示'}
+            {item.container
+              ? i18nT('workspace.open_with_default_app')
+              : i18nT('workspace.show_in_folder')}
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={!onMove} onSelect={() => stage(true)}>
           <ScissorsIcon />
-          剪切
+          {i18nT('workspace.cut')}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => stage(false)}>
           <DocumentDuplicateIcon />
-          复制
+          {i18nT('workspace.copy')}
         </DropdownMenuItem>
         {pasteItem(item.container ? item.id : item.parentId)}
         <DropdownMenuSeparator />
         {!chat && (
           <DropdownMenuItem onSelect={() => copyPath(path)}>
             <FilePlus2 />
-            复制绝对路径
+            {i18nT('workspace.copy_absolute_path')}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem
@@ -438,7 +454,7 @@ export function ProjectFileTree({
           }
         >
           <DocumentIcon />
-          复制相对路径
+          {i18nT('workspace.copy_relative_path')}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
       </>
@@ -458,23 +474,25 @@ export function ProjectFileTree({
             <>
               <DropdownMenuItem
                 onSelect={() =>
-                  runFileCommand('下载失败', () =>
+                  runFileCommand(i18nT('workspace.download_failed'), () =>
                     workspaceClient.downloadFiles(files.map((file) => file.id)),
                   )
                 }
               >
                 <Download />
-                下载 {files.length} 个文件
+                {i18nT('workspace.download')}
+                {files.length}
+                {i18nT('workspace.files')}
               </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={() =>
-                  runFileCommand('打开失败', () =>
+                  runFileCommand(i18nT('workspace.open_failed'), () =>
                     Promise.all(files.map((file) => workspaceClient.openFile(file.id))),
                   )
                 }
               >
                 <ExternalLink />
-                用系统默认程序打开
+                {i18nT('workspace.open_with_default_app')}
               </DropdownMenuItem>
               {onOpenToSide && (
                 <DropdownMenuItem
@@ -486,7 +504,7 @@ export function ProjectFileTree({
                   }
                 >
                   <PanelRightOpen />
-                  在侧边打开
+                  {i18nT('workspace.open_to_the_side')}
                 </DropdownMenuItem>
               )}
             </>
@@ -495,14 +513,15 @@ export function ProjectFileTree({
             <>
               <DropdownMenuItem onSelect={() => runBatch('move')}>
                 <FolderInput />
-                移动到…
+                {i18nT('workspace.move_to_2')}
               </DropdownMenuItem>
               <DropdownMenuItem variant="destructive" onSelect={() => runBatch('remove')}>
                 <Trash2 />
                 {filtered.some((node) => node.project && ids.includes(node.id))
-                  ? '移除'
-                  : '移动到回收站'}{' '}
-                {ids.length} 项
+                  ? i18nT('workspace.remove')
+                  : i18nT('workspace.move_to_trash')}{' '}
+                {ids.length}
+                {i18nT('workspace.item')}
               </DropdownMenuItem>
             </>
           )}
@@ -517,17 +536,17 @@ export function ProjectFileTree({
         {item.container ? (
           <DropdownMenuItem onSelect={() => runRemote('upload', item.id)}>
             <Upload />
-            上传本地文件
+            {i18nT('workspace.upload_local_files')}
           </DropdownMenuItem>
         ) : (
           <>
             <DropdownMenuItem onSelect={() => runRemote('download', item.id)}>
               <Download />
-              下载到本地
+              {i18nT('workspace.download_to_local')}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => runRemote('open', item.id)}>
               <ExternalLink />
-              用系统默认程序打开
+              {i18nT('workspace.open_with_default_app')}
             </DropdownMenuItem>
           </>
         )}
@@ -535,6 +554,7 @@ export function ProjectFileTree({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+
   return (
     <div className="contents" ref={releaseTree}>
       {(localError ?? (search.error ? errorMessage(search.error) : null)) && (
@@ -542,7 +562,7 @@ export function ProjectFileTree({
       )}
       {searching && search.isFetching && (
         <p role="status" className="px-3 py-2 text-ui-subhead text-ink-2">
-          正在搜索…
+          {i18nT('workspace.searching')}
         </p>
       )}
       {remote.degraded && (
@@ -561,7 +581,7 @@ export function ProjectFileTree({
         comfortable={comfortable}
         onTreeCommit={updateTree}
         onMarkedChange={onMarkedChange}
-        label="我的内容"
+        label={i18nT('workspace.my_content')}
         items={filtered}
         selected={selected}
         expanded={open}
@@ -612,19 +632,19 @@ export function ProjectFileTree({
                 {item.project && onOpenProject && (
                   <DropdownMenuItem onSelect={() => onOpenProject(item.id)}>
                     <SquareArrowOutUpRight />
-                    打开项目
+                    {i18nT('workspace.open_project')}
                   </DropdownMenuItem>
                 )}
 
                 {!item.readOnly && entryItems(item)}
                 <DropdownMenuItem onSelect={() => onAction('rename', item.id)}>
                   <Pencil />
-                  重命名…
+                  {i18nT('workspace.rename_2')}
                 </DropdownMenuItem>
                 {!item.readOnly && (
                   <DropdownMenuItem onSelect={() => onAction('move', item.id)}>
                     <FolderInput />
-                    移动到…
+                    {i18nT('workspace.move_to_2')}
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuItem
@@ -632,7 +652,9 @@ export function ProjectFileTree({
                   onSelect={() => onAction('remove', item.id)}
                 >
                   <Trash2 />
-                  {item.project ? '移除项目' : '移至回收站…'}
+                  {item.project
+                    ? i18nT('workspace.remove_project')
+                    : i18nT('workspace.move_to_recycle_bin')}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

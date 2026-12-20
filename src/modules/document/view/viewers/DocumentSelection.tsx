@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useRef, useState, type ReactNode } from 'react';
 import { showToast } from '../../../../ui/Toast';
 import { errorMessage } from '../../../../core/protocol/contract';
@@ -9,45 +10,46 @@ import { captureDocumentRegion, type DocumentRegion as Rect } from './capture-do
 const resizeHandles = [
   {
     edge: 'nw',
-    label: '左上角',
+    label: 'document.upper_left_corner',
     position: 'left-0 top-0 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize',
   },
   {
     edge: 'n',
-    label: '上边',
+    label: 'document.above',
     position: 'left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 cursor-ns-resize',
   },
   {
     edge: 'ne',
-    label: '右上角',
+    label: 'document.upper_right_corner',
     position: 'right-0 top-0 translate-x-1/2 -translate-y-1/2 cursor-nesw-resize',
   },
   {
     edge: 'e',
-    label: '右边',
+    label: 'document.right',
     position: 'right-0 top-1/2 translate-x-1/2 -translate-y-1/2 cursor-ew-resize',
   },
   {
     edge: 'se',
-    label: '右下角',
+    label: 'document.lower_right_corner',
     position: 'right-0 bottom-0 translate-x-1/2 translate-y-1/2 cursor-nwse-resize',
   },
   {
     edge: 's',
-    label: '下边',
+    label: 'document.below',
     position: 'left-1/2 bottom-0 -translate-x-1/2 translate-y-1/2 cursor-ns-resize',
   },
   {
     edge: 'sw',
-    label: '左下角',
+    label: 'document.lower_left_corner',
     position: 'left-0 bottom-0 -translate-x-1/2 translate-y-1/2 cursor-nesw-resize',
   },
   {
     edge: 'w',
-    label: '左边',
+    label: 'document.left',
     position: 'left-0 top-1/2 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize',
   },
 ];
+
 const pageSelector =
   '.page[data-page-number], .pl-slide, .dl-page, .docx, [data-document-sheet], .xl-paper, .xl-grid';
 
@@ -68,13 +70,22 @@ export function documentRegionLocation(root: HTMLElement, region: Rect): string 
       page.dataset.documentSheet ??
       page.closest('.xl-root')?.querySelector('.xl-tab.on')?.textContent;
     const label = sheet
-      ? `工作表「${sheet}」${page.matches('.xl-paper') ? `，第 ${index + 1} 页` : ''}`
+      ? i18nT('document.worksheet_2', {
+          value0: sheet,
+          value1: page.matches('.xl-paper') ? i18nT('document.page_2', { value0: index + 1 }) : '',
+        })
       : page.matches('.pl-slide')
-        ? `幻灯片 ${index + 1}`
-        : `第 ${page.dataset.pageNumber ?? index + 1} 页`;
+        ? i18nT('document.slides', { value0: index + 1 })
+        : i18nT('document.page', { value0: page.dataset.pageNumber ?? index + 1 });
     const percent = (value: number, size: number) => Math.round((value / size) * 100);
     return [
-      `${label}，区域（相对页面左上角）：左 ${percent(left - bounds.left, bounds.width)}%，上 ${percent(top - bounds.top, bounds.height)}%，右 ${percent(right - bounds.left, bounds.width)}%，下 ${percent(bottom - bounds.top, bounds.height)}%`,
+      i18nT('document.area_relative_to_the', {
+        value0: label,
+        value1: percent(left - bounds.left, bounds.width),
+        value2: percent(top - bounds.top, bounds.height),
+        value3: percent(right - bounds.left, bounds.width),
+        value4: percent(bottom - bounds.top, bounds.height),
+      }),
     ];
   });
   return locations.join('\n');
@@ -142,11 +153,13 @@ export function DocumentSelection({
   const [busy, setBusy] = useState(false);
   const quote = (text: string, location: string) => ({
     preview: text,
-    quote:
-      `文档：${title}\n文件：${path}\n${location}\n${readOnlySource ? '这是上传附件，请保留原件，将修改结果保存为新的共享文件。\n' : ''}${text}`.slice(
-        0,
-        20000,
-      ),
+    quote: i18nT('document.document_file', {
+      value0: title,
+      value1: path,
+      value2: location,
+      value3: readOnlySource ? i18nT('document.this_is_an_upload') : '',
+      value4: text,
+    }).slice(0, 20000),
     comment: '',
   });
   const cancel = () => {
@@ -160,10 +173,14 @@ export function DocumentSelection({
     try {
       const bytes = await captureDocumentRegion(selectedPage.current, drag.rect);
       const image = await documentClient.stageRegionImage(bytes);
-      onQuote(quote('请结合附带的选区截图提出修改。', drag.location), image);
+      onQuote(quote(i18nT('document.please_propose_modifications_based'), drag.location), image);
       cancel();
     } catch (error) {
-      showToast({ variant: 'error', title: '添加文档选区失败', description: errorMessage(error) });
+      showToast({
+        variant: 'error',
+        title: i18nT('document.failed_to_add_document'),
+        description: errorMessage(error),
+      });
     } finally {
       setBusy(false);
     }
@@ -327,7 +344,7 @@ export function DocumentSelection({
             (!drag.active || drag.resize) &&
             resizeHandles.map(({ edge, label, position }) => (
               <button
-                aria-label={`调整选框${label}`}
+                aria-label={i18nT('document.adjust_marquee', { value0: i18nT(label) })}
                 key={edge}
                 type="button"
                 disabled={busy}

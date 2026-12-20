@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState, type KeyboardEvent } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useDebounce } from 'use-debounce';
@@ -92,16 +93,16 @@ export function GlobalSearchDialog({
       <DialogContent className="flex aspect-4/3 max-h-global-search-dialog max-w-xl flex-col overflow-hidden p-0">
         <div className="flex shrink-0 items-center gap-2.5 border-b px-4 py-2.5">
           <Search aria-hidden="true" className="size-4 shrink-0 text-ink-2" />
-          <DialogTitle className="sr-only">全局搜索</DialogTitle>
+          <DialogTitle className="sr-only">{i18nT('search.global_search')}</DialogTitle>
           <DialogDescription className="sr-only">
-            搜索已同步到本机的项目、聊天和设置入口。
+            {i18nT('search.search_for_projects_chats')}
           </DialogDescription>
           <input
             aria-activedescendant={selectedIndex >= 0 ? optionId(selectedIndex) : undefined}
             aria-autocomplete="list"
             aria-controls={listId}
             aria-expanded={hasContent}
-            aria-label="全局搜索"
+            aria-label={i18nT('search.global_search')}
             className="min-w-0 flex-1 bg-transparent text-ui-body outline-none placeholder:text-ink-2"
             maxLength={200}
             onChange={(event) => {
@@ -110,12 +111,12 @@ export function GlobalSearchDialog({
             }}
             onCompositionEnd={(event) => setTerm(event.currentTarget.value)}
             onKeyDown={handleKeyDown}
-            placeholder="搜索项目、聊天或设置…"
+            placeholder={i18nT('search.search_for_items_chat')}
             role="combobox"
             value={query}
           />
           {busy ? <Spinner className="shrink-0 text-ink-2" /> : null}
-          <DialogClose aria-label="关闭搜索" />
+          <DialogClose aria-label={i18nT('search.close_search')} />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-2">
           {error && !hasContent ? (
@@ -129,18 +130,22 @@ export function GlobalSearchDialog({
               role="status"
             >
               <Spinner />
-              正在获取本地已同步的数据…
+              {i18nT('search.obtaining_local_synchronized_data')}
             </div>
           ) : null}
           {!hasContent && !busy && !error ? (
             <EmptyState
-              title={isRecent ? '还没有可显示的最近记录。' : '没有找到匹配的本地数据。'}
+              title={
+                isRecent
+                  ? i18nT('search.there_are_no_recent')
+                  : i18nT('search.no_matching_local_data')
+              }
             />
           ) : null}
           {hasContent ? (
             <div id={listId} role="listbox">
               <p className="px-2.5 pb-1 pt-1.5 text-ui-subhead text-ink-2">
-                {isRecent ? '本地记录' : '搜索结果'}
+                {isRecent ? i18nT('search.local_record') : i18nT('search.search_results')}
               </p>
               {groups.map((group) => {
                 const Icon = groupIcons[group.icon];
@@ -148,7 +153,12 @@ export function GlobalSearchDialog({
                   <section className="mt-1" key={group.id}>
                     <h3 className="flex items-center gap-2 px-2.5 py-1 text-ui-subhead text-ink-2">
                       <Icon aria-hidden="true" className="size-3.5" />
-                      {group.truncated ? `${group.label}（最多 ${SEARCH_LIMIT} 条）` : group.label}
+                      {group.truncated
+                        ? i18nT('search.up_to_items', {
+                            value0: group.label,
+                            value1: SEARCH_LIMIT,
+                          })
+                        : group.label}
                     </h3>
                     {group.hits.map((hit) => {
                       const index = hits.indexOf(hit);

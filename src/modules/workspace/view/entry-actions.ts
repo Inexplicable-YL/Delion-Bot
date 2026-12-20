@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { type WorkspaceEntry } from '../contract';
 import { workspaceClient } from './client';
 import { useWorkspaceStore } from './store';
@@ -13,8 +14,7 @@ export async function updateEntry(
 ) {
   const item = useWorkspaceStore.getState().workspace.entries.find((entry) => entry.id === id);
   const from = item?.path ?? id;
-  if (!(await host.saveEditedFiles(from)))
-    throw new Error('文件尚未保存成功，请先保存后再移动或重命名');
+  if (!(await host.saveEditedFiles(from))) throw new Error(i18nT('workspace.the_file_has_not'));
   const result = await workspaceClient.update({ id, patch: input });
   if (result?.fromPath && result.toPath) host.relocatePaths(result.fromPath, result.toPath);
   return result;
@@ -27,7 +27,11 @@ export const runEntryWork = async (work: () => Promise<void>) => {
   try {
     await work();
   } catch (error) {
-    showToast({ variant: 'error', title: '条目操作失败', description: errorMessage(error) });
+    showToast({
+      variant: 'error',
+      title: i18nT('workspace.entry_operation_failed'),
+      description: errorMessage(error),
+    });
   }
 };
 

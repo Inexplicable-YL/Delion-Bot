@@ -15,6 +15,7 @@ import { SessionMenu } from './SessionMenu';
 import { useSessionSchedules } from './SessionSchedules';
 import { useNavigationStore } from './view';
 import { archivedSessionDragType, sessionDragType } from './session-dnd';
+import { t } from '../../../core/protocol/i18n';
 
 export interface NavSessionSummary {
   id: string;
@@ -26,11 +27,11 @@ export interface NavSessionSummary {
 }
 const rowMarker = 'grid size-control-xs shrink-0 place-items-center';
 const badgeVisual: Record<RunStatus, { className: string; label: string }> = {
-  running: { className: 'bg-accent animate-pulse', label: '运行中' },
-  waiting_input: { className: 'bg-warning', label: '等待输入' },
-  completed: { className: 'bg-success', label: '已完成' },
-  failed: { className: 'bg-danger', label: '运行失败' },
-  stopped: { className: 'bg-ink-3', label: '已停止' },
+  running: { className: 'bg-accent animate-pulse', label: 'shell.running' },
+  waiting_input: { className: 'bg-warning', label: 'shell.waiting_for_input' },
+  completed: { className: 'bg-success', label: 'shell.completed' },
+  failed: { className: 'bg-danger', label: 'shell.run_failed' },
+  stopped: { className: 'bg-ink-3', label: 'shell.stopped' },
 };
 export function SessionRow({
   session,
@@ -54,7 +55,7 @@ export function SessionRow({
   onDelete?: (id: string) => void | Promise<void>;
 }) {
   const ProjectIcon = remoteId ? Cloud : Folder;
-  const title = session.title || '新对话';
+  const title = session.title || t('shell.new_chat');
   const badge = useSessionRunStatus(session.id);
   const visual = badge === null ? null : badgeVisual[badge];
   const schedules = useSessionSchedules(session.id, !session.archived && !visual);
@@ -84,7 +85,7 @@ export function SessionRow({
             {visual && (
               <span
                 role="img"
-                aria-label={visual.label}
+                aria-label={t(visual.label)}
                 className={cn('size-1.5 shrink-0 rounded-full', visual.className)}
               />
             )}
@@ -92,7 +93,7 @@ export function SessionRow({
               <ClockIcon
                 className="size-4 shrink-0 text-ink-2"
                 role="img"
-                aria-label="有自动化任务"
+                aria-label={t('shell.has_scheduled_tasks')}
               />
             )}
             <span
@@ -110,8 +111,8 @@ export function SessionRow({
           <span className="break-words font-medium">{title}</span>
           <span className="flex items-center gap-1.5 text-ink-2">
             <ProjectIcon className="size-3.5" aria-hidden="true" />
-            {projectName ?? '随聊'}
-            {visual && ` · ${visual.label}`}
+            {projectName ?? t('shell.general_chats')}
+            {visual && ` · ${t(visual.label)}`}
           </span>
           {!visual && !session.archived && schedules.length > 0 && (
             <ul className="grid gap-1 pt-1 text-ui-caption text-ink-2">
@@ -126,14 +127,19 @@ export function SessionRow({
       </HoverCard>
 
       {session.archived ? (
-        <IconButton aria-label={`恢复“${title}”`} onClick={open} size="sm" title="恢复已归档对话">
+        <IconButton
+          aria-label={t('shell.restore', { title })}
+          onClick={open}
+          size="sm"
+          title={t('shell.restore_archived_chat')}
+        >
           <Archive aria-hidden="true" className={active ? 'text-ink' : 'text-ink-4'} />
         </IconButton>
       ) : (
         <>
           {session.pinned && (
             <span className={cn(rowMarker, 'text-ink-2', rowStatus)}>
-              <Pin className="size-4" role="img" aria-label="已置顶" />
+              <Pin className="size-4" role="img" aria-label={t('shell.pinned')} />
             </span>
           )}
           <div className={rowActions}>

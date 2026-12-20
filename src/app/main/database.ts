@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { coreSchema, prunePermissionDecisions } from '../../core/data/schema';
 import { hostPorts, type Schema } from '../../core/ports';
 import type { ModuleDefinition } from '../module';
+import { t } from '../../core/protocol/i18n';
 
 let database: Database.Database | null = null;
 let openedModules: readonly ModuleDefinition[] = [];
@@ -27,8 +28,7 @@ export function openDatabase(modules: readonly ModuleDefinition[]): Database.Dat
   const db = new Database(join(dir, 'nisyro.db'));
   try {
     const version = db.pragma('user_version', { simple: true }) as number;
-    if (version > SCHEMA_VERSION)
-      throw new Error('数据库格式不受支持，请使用当前版本创建的数据目录');
+    if (version > SCHEMA_VERSION) throw new Error(t('main.the_database_format_is'));
     db.pragma('journal_mode = WAL');
     db.pragma('foreign_keys = OFF');
     const owners: Owner[] = [
@@ -38,6 +38,7 @@ export function openDatabase(modules: readonly ModuleDefinition[]): Database.Dat
         module.schema ? [{ owner: module.id, ...module.schema }] : [],
       ),
     ];
+
     db.transaction(() => {
       applySchemas(db, owners);
       db.pragma(`user_version = ${SCHEMA_VERSION}`);
@@ -81,7 +82,7 @@ function applySchemas(db: Database.Database, owners: Owner[]): void {
         name !== baseline && !Object.hasOwn(schemas.get(module)?.migrations ?? {}, name),
     )
   )
-    throw new Error('数据库由更新版本的 Nisyro 创建，请升级到最新版本');
+    throw new Error(t('main.the_database_was_created'));
   const record = db.prepare(
     'INSERT INTO schema_migrations (module, name, applied_at) VALUES (?, ?, ?)',
   );

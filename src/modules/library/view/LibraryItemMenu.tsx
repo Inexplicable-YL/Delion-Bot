@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import {
   ArrowDownTrayIcon,
   ArrowTopRightOnSquareIcon,
@@ -50,50 +51,64 @@ export function LibraryItemMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <IconButton aria-label={`${item.name} 的操作`} className={className} size="sm">
+        <IconButton
+          aria-label={i18nT('library.operations_for', { value0: item.name })}
+          className={className}
+          size="sm"
+        >
           <EllipsisHorizontalIcon />
         </IconButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => actions.open(item)}>
           <DocumentTextIcon />
-          打开
+          {i18nT('library.open')}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => actions.openChat(item)}>
           <ChatBubbleLeftIcon />
-          打开所在对话
+          {i18nT('library.open_the_conversation')}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => actions.toggleFavorite(item)}>
           <StarIcon />
-          {favorite ? '取消收藏' : '收藏'}
+          {favorite ? i18nT('library.cancel_favorites') : i18nT('library.collection')}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onSelect={() =>
-            runFileAction('无法用系统应用打开', () => workspaceClient.openFile(item.path))
+            runFileAction(i18nT('library.can_t_open_with'), () =>
+              workspaceClient.openFile(item.path),
+            )
           }
         >
           <ArrowTopRightOnSquareIcon />
-          用系统应用打开
+          {i18nT('library.open_with_system_app')}
         </DropdownMenuItem>
         <DropdownMenuItem
-          onSelect={() => runFileAction('无法显示文件', () => workspaceClient.openLocal(item.path))}
+          onSelect={() =>
+            runFileAction(i18nT('library.unable_to_display_file'), () =>
+              workspaceClient.openLocal(item.path),
+            )
+          }
         >
           <FolderOpenIcon />
-          在文件管理器中显示
+          {i18nT('library.show_in_file_manager')}
         </DropdownMenuItem>
         <DropdownMenuItem
-          onSelect={() => runFileAction('下载失败', () => workspaceClient.downloadFile(item.path))}
+          onSelect={() =>
+            runFileAction(i18nT('library.download_failed'), () =>
+              workspaceClient.downloadFile(item.path),
+            )
+          }
         >
           <ArrowDownTrayIcon />
-          下载
+          {i18nT('library.download')}
         </DropdownMenuItem>
         {item.source === 'share' && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => actions.rename(item)}>
               <PencilIcon />
-              重命名
+              {i18nT('library.rename')}
             </DropdownMenuItem>
           </>
         )}
@@ -102,7 +117,7 @@ export function LibraryItemMenu({
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => actions.remove(item)} variant="destructive">
               <TrashIcon />
-              移动到回收站
+              {i18nT('library.move_to_trash')}
             </DropdownMenuItem>
           </>
         )}

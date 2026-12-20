@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { create } from 'zustand';
 import { errorMessage } from '../../../core/protocol/contract';
 import { showToast } from '../../../ui/Toast';
@@ -14,13 +15,13 @@ export interface UpdateView {
 }
 
 const REASON_STATUS: Record<UpdateReason, string> = {
-  'not-packaged': '开发运行不支持应用内更新',
-  'platform-unsupported': '当前平台暂未提供应用内更新',
-  'feed-not-configured': '此安装包未配置自动更新',
-  'feed-unavailable': '暂时无法获取更新信息，请稍后重试',
-  'invalid-update': '更新文件校验失败，请重新下载',
-  cancelled: '已取消',
-  failed: '更新失败',
+  'not-packaged': 'update.development_runs_do_not',
+  'platform-unsupported': 'update.the_current_platform_does',
+  'feed-not-configured': 'update.automatic_updates_are_not',
+  'feed-unavailable': 'update.unable_to_obtain_update',
+  'invalid-update': 'update.update_file_verification_failed',
+  cancelled: 'update.canceled',
+  failed: 'update.update_failed',
 };
 
 function failureAction(
@@ -33,41 +34,61 @@ function failureAction(
     reason === 'feed-not-configured'
   )
     return { action: null, label: null };
-  return { action: failedAt ?? 'check', label: '重试' };
+  return { action: failedAt ?? 'check', label: i18nT('update.retry') };
 }
 
 export function updateView(state: UpdateSnapshot): UpdateView {
   switch (state.phase) {
     case 'idle':
-      return { status: null, action: 'check', label: '检查更新', progress: null };
+      return {
+        status: null,
+        action: 'check',
+        label: i18nT('update.check_for_updates'),
+        progress: null,
+      };
     case 'checking':
-      return { status: '正在检查…', action: null, label: null, progress: null };
+      return {
+        status: i18nT('update.checking'),
+        action: null,
+        label: null,
+        progress: null,
+      };
     case 'up-to-date':
-      return { status: '已是最新版本', action: 'check', label: '再检查一次', progress: null };
+      return {
+        status: i18nT('update.already_the_latest_version'),
+        action: 'check',
+        label: i18nT('update.check_again'),
+        progress: null,
+      };
     case 'available':
       return {
-        status: state.version ? `有新版本 ${state.version}` : '有新版本',
+        status: state.version
+          ? i18nT('update.there_is_a_new_2', { value0: state.version })
+          : i18nT('update.there_is_a_new'),
         action: 'download',
-        label: '下载更新',
+        label: i18nT('update.download_updates'),
         progress: null,
       };
     case 'downloading':
       return {
-        status: state.progress >= 1 ? '下载已传输完成，正在校验并准备安装…' : '正在下载更新',
+        status:
+          state.progress >= 1
+            ? i18nT('update.the_download_has_been')
+            : i18nT('update.downloading_updates'),
         action: null,
         label: null,
         progress: state.progress,
       };
     case 'ready':
       return {
-        status: '更新已下载，安装时将退出 Nisyro 并打开安装向导',
+        status: i18nT('update.the_update_has_been'),
         action: 'install',
-        label: '安装更新',
+        label: i18nT('update.install_updates'),
         progress: null,
       };
     case 'installing':
       return {
-        status: '正在打开安装向导，Nisyro 即将退出',
+        status: i18nT('update.the_installation_wizard_is'),
         action: null,
         label: null,
         progress: null,
@@ -78,7 +99,7 @@ export function updateView(state: UpdateSnapshot): UpdateView {
       return {
         status:
           state.failedAt === 'install'
-            ? '无法启动安装向导，请下载安装包后手动安装'
+            ? i18nT('update.the_installation_wizard_cannot')
             : REASON_STATUS[reason],
         ...failureAction(reason, state.failedAt),
         progress: null,
@@ -108,7 +129,10 @@ export const useUpdateState = create<UpdateState>(() => ({
 export function startUpdateMirror() {
   if (!window.nisyro) return;
   if (window.nisyro.updatedOnLaunch) {
-    showToast({ variant: 'success', title: `已更新至 Nisyro ${window.nisyro.version}` });
+    showToast({
+      variant: 'success',
+      title: i18nT('update.updated_to_nisyro', { value0: window.nisyro.version }),
+    });
   }
   const receive = (snapshot: UpdateSnapshot) => {
     const previous = useUpdateState.getState().snapshot;
@@ -120,8 +144,9 @@ export function startUpdateMirror() {
     ) {
       showToast({
         variant: 'error',
-        title: '无法启动安装向导',
-        description: updateView(snapshot).status ?? '请下载安装包后手动安装。',
+        title: i18nT('update.unable_to_start_installation'),
+        description:
+          updateView(snapshot).status ?? i18nT('update.please_download_the_installation'),
       });
     }
   };
@@ -149,8 +174,9 @@ export async function runUpdateAction(action: UpdateAction): Promise<boolean> {
       useUpdateState.setState({ preparingInstall: false });
       showToast({
         variant: 'error',
-        title: '暂时不能安装',
-        description: error instanceof Error ? error.message : '保存工作区失败，请重试。',
+        title: i18nT('update.temporarily_unable_to_install'),
+        description:
+          error instanceof Error ? error.message : i18nT('update.failed_to_save_workspace'),
       });
       return false;
     }
@@ -174,7 +200,7 @@ export async function runUpdateAction(action: UpdateAction): Promise<boolean> {
     console.error('Update action failed', error);
     showToast({
       variant: 'error',
-      title: '更新操作失败',
+      title: i18nT('update.update_operation_failed'),
       description: errorMessage(error),
     });
     return false;
@@ -192,7 +218,7 @@ export async function deferInstall(): Promise<boolean> {
     console.error('Defer update install failed', error);
     showToast({
       variant: 'error',
-      title: '设置提醒失败',
+      title: i18nT('update.failed_to_set_reminder'),
       description: errorMessage(error),
     });
     return false;

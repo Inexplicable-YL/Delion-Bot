@@ -19,6 +19,7 @@ import {
   tabDropZone,
   type EdgeZone,
 } from './tab-dnd';
+import { t } from '../../../core/protocol/i18n';
 
 function TabSuspenseFallback() {
   return <div className="min-h-0 min-w-0 flex-1" />;
@@ -134,7 +135,11 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
       ref={listenForDragEnd}
       data-chat-pane={activeKind === 'chat' ? '' : undefined}
       data-file-pane={activeKind && registry[activeKind].file ? '' : undefined}
-      aria-label={active ? `工作组：${titleOf(active, queryClient)}` : '工作组'}
+      aria-label={
+        active
+          ? t('shell.tab_group_2', { title: titleOf(active, queryClient) })
+          : t('shell.tab_group')
+      }
       className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden @container"
       onPointerDown={() => focusGroup(group.id)}
       onDragOverCapture={onDragOver}
@@ -158,7 +163,7 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
             id={`tabpanel-${group.id}`}
             role="tabpanel"
           >
-            <ErrorBoundary key={active} title="此标签遇到错误">
+            <ErrorBoundary key={active} title={t('shell.tab_error')}>
               <GroupTabContent groupId={group.id} tabId={active} />
             </ErrorBoundary>
           </div>

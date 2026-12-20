@@ -8,6 +8,7 @@ import { SettingsGroup } from '../../../../ui/SettingsGroup';
 import { showToast } from '../../../../ui/Toast';
 import { workspaceClient, useWorkspaceStore } from '../../../../modules/workspace/view';
 import { errorMessage } from '../../../../core/protocol/contract';
+import { t } from '../../../../core/protocol/i18n';
 
 const defaultLayout: WorkbenchLayout = {
   root: { type: 'group', id: 'primary', tabs: [], active: null },
@@ -32,7 +33,11 @@ export function WorkspaceSection() {
       .chooseDirectory()
       .then(() => useWorkspaceStore.getState().refresh())
       .catch((cause: unknown) =>
-        showToast({ variant: 'error', title: '选择目录失败', description: errorMessage(cause) }),
+        showToast({
+          variant: 'error',
+          title: t('shell.couldn_t_choose_folder'),
+          description: errorMessage(cause),
+        }),
       );
   };
 
@@ -47,29 +52,37 @@ export function WorkspaceSection() {
         layout: defaultLayout,
       });
       setResetConfirm(false);
-      showToast({ variant: 'success', title: '布局已重置', description: '下次进入该项目时生效。' });
+      showToast({
+        variant: 'success',
+        title: t('shell.layout_reset'),
+        description: t('shell.takes_effect_the_next'),
+      });
     } catch (cause) {
-      showToast({ variant: 'error', title: '重置失败', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: t('shell.reset_failed'),
+        description: errorMessage(cause),
+      });
     }
     setBusy(false);
   };
 
   return (
     <div className="grid gap-10">
-      <SectionHeader title="工作区" />
+      <SectionHeader title={t('shell.workspace')} />
       <SettingsGroup>
-        <SettingRow inline settingId="work-directory" title="工作目录">
+        <SettingRow inline settingId="work-directory" title={t('shell.working_directory')}>
           <div className="flex w-full min-w-0 items-center justify-end gap-3">
             <span className="truncate text-ui-subhead text-ink-2" title={directory || undefined}>
-              {directory || '未选择'}
+              {directory || t('shell.not_selected')}
             </span>
             <Button onClick={chooseDirectory} size="sm" variant="secondary">
               <Folder />
-              选择
+              {t('shell.select')}
             </Button>
           </div>
         </SettingRow>
-        <SettingRow settingId="reset-layout" title="布局重置">
+        <SettingRow settingId="reset-layout" title={t('shell.reset_layout')}>
           <div className="grid content-start justify-items-end gap-1.5">
             {resetConfirm ? (
               <div className="flex items-center gap-2">
@@ -79,10 +92,10 @@ export function WorkspaceSection() {
                   size="sm"
                   variant="destructive"
                 >
-                  确认重置
+                  {t('shell.reset')}
                 </Button>
                 <Button onClick={() => setResetConfirm(false)} size="sm" variant="ghost">
-                  取消
+                  {t('shell.cancel')}
                 </Button>
               </div>
             ) : (
@@ -94,7 +107,7 @@ export function WorkspaceSection() {
                 size="sm"
                 variant="secondary"
               >
-                重置当前项目布局
+                {t('shell.reset_current_project_layout')}
               </Button>
             )}
           </div>

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../protocol/i18n';
 import { randomBytes } from 'node:crypto';
 import {
   helperSession,
@@ -20,8 +21,13 @@ export function listRemoteDirectory(target: RemoteTarget, path: string): Promise
 
 export async function statRemoteFile(target: RemoteTarget, path: string): Promise<RemoteDirEntry> {
   const [stat] = await session(target).stat([path]);
-  if (!stat?.exists) throw new Error(`远端文件不存在：${path}`);
-  if (stat.directory) throw new Error(`这是目录，不是文件：${path}`);
+  if (!stat?.exists) throw new Error(i18nT('core.the_remote_file_does', { value0: path }));
+  if (stat.directory)
+    throw new Error(
+      i18nT('core.this_is_a_directory', {
+        value0: path,
+      }),
+    );
   const name = path.slice(path.lastIndexOf('/') + 1);
   return { name, directory: false, size: stat.size, modifiedAt: stat.modifiedAt };
 }
@@ -51,7 +57,10 @@ export async function makeRemoteDirectory(target: RemoteTarget, path: string): P
     onData: (chunk) => chunks.push(chunk),
   });
   if (result.code !== 0)
-    throw new Error(Buffer.concat(chunks).toString('utf8').trim() || `无法创建目录 ${path}`);
+    throw new Error(
+      Buffer.concat(chunks).toString('utf8').trim() ||
+        i18nT('core.unable_to_create_directory', { value0: path }),
+    );
   notifyRemoteChange(parentOf(path));
 }
 
@@ -145,7 +154,12 @@ export function remoteBackend(target: RemoteTarget) {
     access: async (absolutePath: string) => {
       const path = remotePath(absolutePath);
       const stat = await statOne(path);
-      if (!stat?.exists || !stat.readable) throw new Error(`文件不存在或不可读：${path}`);
+      if (!stat?.exists || !stat.readable)
+        throw new Error(
+          i18nT('core.file_does_not_exist', {
+            value0: path,
+          }),
+        );
     },
     detectImageMimeType: (absolutePath: string) => {
       const match = /\.[A-Za-z0-9]+$/.exec(remotePath(absolutePath));
@@ -189,7 +203,9 @@ export function remoteBackend(target: RemoteTarget) {
         onData: options.onData,
       });
       if (result.lost > 0)
-        options.onData(Buffer.from(`\n[连接中断期间有 ${result.lost} 字节输出未能接回]\n`, 'utf8'));
+        options.onData(
+          Buffer.from(i18nT('core.there_were_bytes_output', { value0: result.lost }), 'utf8'),
+        );
       notifyRemoteChange(remoteCwd);
       if (options.signal?.aborted) throw new Error('aborted');
       if (result.state === 'timeout') throw new Error(`timeout:${options.timeout ?? 120}`);
@@ -206,7 +222,7 @@ export function remoteBackend(target: RemoteTarget) {
       if (directory !== undefined) return { isDirectory: () => directory };
     }
     const found = await statOne(path);
-    if (!found?.exists) throw new Error(`文件不存在：${path}`);
+    if (!found?.exists) throw new Error(i18nT('core.file_does_not_exist_3', { value0: path }));
     return { isDirectory: () => found.directory };
   };
 
@@ -252,9 +268,13 @@ export function remoteBackend(target: RemoteTarget) {
         onData,
       });
       if (result.lost > 0)
-        onData(Buffer.from(`\n[连接中断期间有 ${result.lost} 字节输出未能接回]\n`, 'utf8'));
+        onData(Buffer.from(i18nT('core.there_were_bytes_output', { value0: result.lost }), 'utf8'));
       notifyRemoteChange(cwd);
-      if (result.state === 'timeout') return { status: 'failed', error: `超时（${timeout} 秒）` };
+      if (result.state === 'timeout')
+        return {
+          status: 'failed',
+          error: i18nT('core.timeout_seconds', { value0: timeout }),
+        };
       if (result.state === 'cancelled') return { status: 'stopped' };
       return { status: result.code === 0 ? 'completed' : 'failed', exitCode: result.code };
     } finally {

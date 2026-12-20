@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import {
   ArrowTopRightOnSquareIcon as OpenIcon,
@@ -44,10 +45,10 @@ function LinkField({
         value={value}
       />
       <IconButton
-        aria-label="确认"
+        aria-label={i18nT('chat.confirm')}
         className="rounded-pill"
         disabled={!ok}
-        title="确认"
+        title={i18nT('chat.confirm')}
         type="submit"
       >
         <Check />
@@ -73,7 +74,7 @@ export function ComposerLinkMenu({
       <PopoverAnchor virtualRef={{ current: { getBoundingClientRect: () => anchor } }} />
       <PopoverContent
         align="start"
-        aria-label="链接操作"
+        aria-label={i18nT('chat.link_operation')}
         className="min-w-0 rounded-pill"
         onCloseAutoFocus={(event) => event.preventDefault()}
         onOpenAutoFocus={(event) => event.preventDefault()}
@@ -90,28 +91,28 @@ export function ComposerLinkMenu({
               variant="ghost"
             >
               <OpenIcon aria-hidden />
-              打开链接
+              {i18nT('chat.open_link')}
             </Button>
             <Button onClick={() => setMode('text')} size="sm" variant="ghost">
               <Pencil aria-hidden />
-              编辑文本
+              {i18nT('chat.edit_text')}
             </Button>
             <Button onClick={() => setMode('url')} size="sm" variant="ghost">
               <LinkIcon aria-hidden />
-              编辑链接
+              {i18nT('chat.edit_link')}
             </Button>
           </div>
         ) : mode === 'text' ? (
           <LinkField
             initial={link.text}
-            label="链接文本"
+            label={i18nT('chat.link_text')}
             onSubmit={(text) => onReplace(linkSource(text, link.url))}
             valid={() => true}
           />
         ) : (
           <LinkField
             initial={link.url}
-            label="链接地址"
+            label={i18nT('chat.link_address')}
             onSubmit={(url) => onReplace(linkSource(link.text === link.url ? url : link.text, url))}
             valid={isComposerUrl}
           />

@@ -20,16 +20,17 @@ import { settingsClient } from './client';
 import { AppearanceOptions, FontSizePicker } from './AppearanceOptions';
 import { showToast } from '../../../ui/Toast';
 import { errorMessage } from '../../../core/protocol/contract';
+import { t } from '../../../core/protocol/i18n';
 
 const themes: Array<{ id: ThemePreference; label: string }> = [
-  { id: 'light', label: '浅色模式' },
-  { id: 'dark', label: '深色模式' },
-  { id: 'system', label: '跟随系统' },
+  { id: 'light', label: 'settings.light_mode' },
+  { id: 'dark', label: 'settings.dark_mode' },
+  { id: 'system', label: 'settings.follow_the_system' },
 ];
 
 const icons: Array<{ id: IconPreference; label: string; src: string }> = [
-  { id: 'white', label: '白底', src: whiteLogo },
-  { id: 'black', label: '黑底', src: blackLogo },
+  { id: 'white', label: 'settings.white_background', src: whiteLogo },
+  { id: 'black', label: 'settings.black_bottom', src: blackLogo },
 ];
 
 const zoomLabel = (zoom: ZoomPreference) => `${Math.round(zoom * 100)}%`;
@@ -42,7 +43,11 @@ function useOptionSave() {
     try {
       await operation();
     } catch (cause) {
-      showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: t('settings.save_failed'),
+        description: errorMessage(cause),
+      });
     }
     setBusy(false);
   };
@@ -102,7 +107,11 @@ export function AppearanceSection({
   };
 
   const themePicker = (
-    <div aria-label="主题" className="grid w-64 max-w-full grid-cols-3 gap-2 lg:w-80" role="group">
+    <div
+      aria-label={t('settings.topic')}
+      className="grid w-64 max-w-full grid-cols-3 gap-2 lg:w-80"
+      role="group"
+    >
       {themes.map(({ id, label }) => (
         <button
           aria-pressed={theme === id}
@@ -133,28 +142,30 @@ export function AppearanceSection({
               ))}
             </span>
           </span>
-          {label}
+          {t(label)}
         </button>
       ))}
     </div>
   );
+
   const fontControl = (
     <FontSizePicker
-      label="字号"
+      label={t('settings.font_size')}
       min={fontSizeMin}
       max={fontSizeMax}
       value={fontSize}
       onChange={selectFontSize}
     />
   );
+
   const display = (
     <>
-      <SettingRow settingId="zoom" title="页面缩放">
+      <SettingRow settingId="zoom" title={t('settings.page_zoom')}>
         <Select
           value={String(zoom)}
           onValueChange={(next) => selectZoom(Number(next) as ZoomPreference)}
         >
-          <SelectTrigger aria-label="页面缩放" className="w-24 tabular-nums">
+          <SelectTrigger aria-label={t('settings.page_zoom')} className="w-24 tabular-nums">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -167,11 +178,19 @@ export function AppearanceSection({
         </Select>
       </SettingRow>
 
-      <SettingRow description="重启应用后生效。" settingId="icon" title="应用图标">
-        <div aria-label="应用图标" className="flex flex-wrap items-center gap-2" role="group">
+      <SettingRow
+        description={t('settings.it_will_take_effect')}
+        settingId="icon"
+        title={t('settings.application_icon')}
+      >
+        <div
+          aria-label={t('settings.application_icon')}
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+        >
           {icons.map(({ id, label, src }) => (
             <button
-              aria-label={label}
+              aria-label={t(label)}
               aria-pressed={icon === id}
               className={cn(
                 'relative rounded-card border border-line p-2 transition-colors',
@@ -180,7 +199,7 @@ export function AppearanceSection({
               disabled={iconSave.busy}
               key={id}
               onClick={() => selectIcon(id)}
-              title={label}
+              title={t(label)}
               type="button"
             >
               <img alt="" className="size-12 rounded-control border border-line" src={src} />
@@ -195,18 +214,19 @@ export function AppearanceSection({
       </SettingRow>
     </>
   );
+
   return (
     <div className="grid gap-8">
-      <SectionHeader title="外观" />
+      <SectionHeader title={t('settings.appearance')} />
       {window.nisyro ? (
         <AppearanceOptions themePicker={themePicker} fontControl={fontControl}>
           {display}
         </AppearanceOptions>
       ) : (
         <>
-          <SettingsGroup title="主题">{themePicker}</SettingsGroup>
-          <SettingsGroup title="页面偏好">
-            <SettingRow settingId="font-size" title="字号">
+          <SettingsGroup title={t('settings.topic')}>{themePicker}</SettingsGroup>
+          <SettingsGroup title={t('settings.page_preferences')}>
+            <SettingRow settingId="font-size" title={t('settings.font_size')}>
               {fontControl}
             </SettingRow>
             {display}

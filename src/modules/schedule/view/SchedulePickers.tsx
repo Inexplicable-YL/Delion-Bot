@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useId, useState, type ReactNode } from 'react';
 import {
   CalendarDaysIcon,
@@ -20,7 +21,15 @@ const monthLabel = new Intl.DateTimeFormat('zh-CN', {
   month: 'long',
   timeZone: 'UTC',
 });
-const days = ['一', '二', '三', '四', '五', '六', '日'];
+const days = [
+  'schedule.one',
+  'schedule.two',
+  'schedule.three',
+  'schedule.four',
+  'schedule.five',
+  'schedule.six',
+  'schedule.day_2',
+];
 
 function PickerButton({
   children,
@@ -58,13 +67,13 @@ function CalendarGrid({ value, onChange }: { value: string; onChange: (value: st
   return (
     <>
       <div className="flex items-center justify-between gap-2">
-        <IconButton aria-label="上个月" size="sm" onClick={() => move(-1)}>
+        <IconButton aria-label={i18nT('schedule.last_month')} size="sm" onClick={() => move(-1)}>
           <ChevronLeftIcon />
         </IconButton>
         <span className="text-ui-headline tabular-nums" aria-live="polite">
           {monthLabel.format(month)}
         </span>
-        <IconButton aria-label="下个月" size="sm" onClick={() => move(1)}>
+        <IconButton aria-label={i18nT('schedule.next_month')} size="sm" onClick={() => move(1)}>
           <ChevronRightIcon />
         </IconButton>
       </div>
@@ -100,7 +109,7 @@ function CalendarGrid({ value, onChange }: { value: string; onChange: (value: st
       <div className="flex justify-end">
         <PopoverClose asChild>
           <Button size="sm" variant="secondary" onClick={() => onChange(today)}>
-            今天
+            {i18nT('schedule.today')}
           </Button>
         </PopoverClose>
       </div>
@@ -121,7 +130,7 @@ export function ScheduleDatePicker({
 }) {
   return (
     <Popover>
-      <PickerButton disabled={disabled} label={`日期，${value}`}>
+      <PickerButton disabled={disabled} label={i18nT('schedule.date_2', { value0: value })}>
         {dateLabel.format(new Date(`${value}T00:00:00Z`))}
         <CalendarDaysIcon />
       </PickerButton>
@@ -129,7 +138,7 @@ export function ScheduleDatePicker({
         className="grid w-72 gap-2 p-2"
         align="end"
         collisionBoundary={collisionBoundary}
-        aria-label="选择日期"
+        aria-label={i18nT('schedule.select_date')}
       >
         <CalendarGrid value={value} onChange={onChange} />
       </PopoverContent>
@@ -260,7 +269,7 @@ export function ScheduleTimePicker({
     onChange(parts.map((part) => String(part).padStart(2, '0')).join(':'));
   return (
     <Popover>
-      <PickerButton label={`时间，${value}`} disabled={disabled}>
+      <PickerButton label={i18nT('schedule.time_3', { value0: value })} disabled={disabled}>
         {seconds ? `${value.slice(0, 5)}:${String(second).padStart(2, '0')}` : value.slice(0, 5)}
         <ClockIcon />
       </PickerButton>
@@ -268,24 +277,24 @@ export function ScheduleTimePicker({
         className="grid w-60 gap-2 p-2"
         align="end"
         collisionBoundary={collisionBoundary}
-        aria-label="选择时间"
+        aria-label={i18nT('schedule.select_time')}
       >
         <div className={cn('grid gap-2', seconds ? 'grid-cols-3' : 'grid-cols-2')}>
           <TimeColumn
-            label="时"
+            label={i18nT('schedule.time')}
             count={24}
             value={hour}
             onChange={(next) => change(seconds ? [next, minute, second] : [next, minute])}
           />
           <TimeColumn
-            label="分"
+            label={i18nT('schedule.points')}
             count={60}
             value={minute}
             onChange={(next) => change(seconds ? [hour, next, second] : [hour, next])}
           />
           {seconds && (
             <TimeColumn
-              label="秒"
+              label={i18nT('schedule.seconds')}
               count={60}
               value={second}
               onChange={(next) => change([hour, minute, next])}
@@ -294,7 +303,7 @@ export function ScheduleTimePicker({
         </div>
         <PopoverClose asChild>
           <Button size="sm" variant="secondary" className="justify-self-end">
-            完成
+            {i18nT('schedule.complete')}
           </Button>
         </PopoverClose>
       </PopoverContent>
@@ -329,8 +338,8 @@ function ZoneOptions({ value, onChange }: { value: string; onChange: (value: str
     <>
       <SearchInput
         autoFocus
-        aria-label="搜索时区"
-        placeholder="搜索城市、时区或 UTC 偏移"
+        aria-label={i18nT('schedule.search_time_zone')}
+        placeholder={i18nT('schedule.search_for_city_time')}
         value={search}
         onChange={(event) => setSearch(event.currentTarget.value)}
       />
@@ -352,10 +361,10 @@ function ZoneOptions({ value, onChange }: { value: string; onChange: (value: str
             >
               <span
                 className="min-w-0 flex-1 truncate"
-                title={`${zone}${zone === localTimeZone ? '（系统）' : ''}`}
+                title={`${zone}${zone === localTimeZone ? i18nT('schedule.system') : ''}`}
               >
                 {zone}
-                {zone === localTimeZone && '（系统）'}
+                {zone === localTimeZone && i18nT('schedule.system')}
               </span>
               <span className="shrink-0 text-ui-caption whitespace-nowrap text-ink-2 tabular-nums">
                 {offset}
@@ -366,7 +375,7 @@ function ZoneOptions({ value, onChange }: { value: string; onChange: (value: str
         ))}
         {filtered.length === 0 && (
           <p role="status" className="p-3 text-center text-ui-callout text-ink-2">
-            没有匹配的时区
+            {i18nT('schedule.no_matching_time_zone')}
           </p>
         )}
       </div>
@@ -387,14 +396,14 @@ export function ScheduleZonePicker({
 }) {
   return (
     <Popover>
-      <PickerButton label={`时区，${value}`} disabled={disabled}>
+      <PickerButton label={i18nT('schedule.time_zone_2', { value0: value })} disabled={disabled}>
         <span className="truncate">{value}</span>
         <ChevronUpDownIcon />
       </PickerButton>
       <PopoverContent
         align="end"
         collisionBoundary={collisionBoundary}
-        aria-label="选择时区"
+        aria-label={i18nT('schedule.select_time_zone')}
         className="grid w-80 min-w-0 gap-2 p-2"
       >
         <ZoneOptions value={value} onChange={onChange} />

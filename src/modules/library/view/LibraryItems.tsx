@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { ChatBubbleLeftIcon, StarIcon } from '@heroicons/react/24/outline';
 import { formatBytes } from '../../../ui/format-bytes';
 import { siteTitle, providerNames, type DeployedSite } from '../../deploy/contract';
@@ -33,7 +34,13 @@ function metaOf(item: LibraryItem, now: number): string {
 }
 
 function FavoriteMark() {
-  return <StarIcon aria-label="已收藏" className="size-4 shrink-0 text-ink-2" role="img" />;
+  return (
+    <StarIcon
+      aria-label={i18nT('library.collected')}
+      className="size-4 shrink-0 text-ink-2"
+      role="img"
+    />
+  );
 }
 
 function entries(props: LibraryItemsProps, preview: boolean) {
@@ -45,6 +52,7 @@ function entries(props: LibraryItemsProps, preview: boolean) {
       thumbnail: (
         <SiteThumbnail className="size-full aspect-auto rounded-none shadow-none" site={site} />
       ),
+
       meta: [
         modifiedLabel(site.updatedAt, props.now),
         formatBytes(site.lastState.totalBytes),
@@ -66,7 +74,7 @@ function entries(props: LibraryItemsProps, preview: boolean) {
 export function LibraryList(props: LibraryItemsProps) {
   return (
     <ul
-      aria-label="资料列表"
+      aria-label={i18nT('library.information_list')}
       className="overflow-hidden rounded-card bg-surface shadow-card in-data-wallpaper:wallpaper-panel"
     >
       {entries(props, false).map(({ key, name, open, thumbnail, meta, file }) => (
@@ -93,7 +101,9 @@ export function LibraryList(props: LibraryItemsProps) {
               <button
                 className="hidden w-1/4 min-w-0 items-center gap-1.5 text-ui-callout text-ink-2 hover:text-ink md:flex"
                 onClick={() => file.actions.openChat(file.item)}
-                title={`打开对话：${file.item.sessionTitle}`}
+                title={i18nT('library.open_conversation', {
+                  value0: file.item.sessionTitle,
+                })}
                 type="button"
               >
                 <ChatBubbleLeftIcon aria-hidden className="size-4 shrink-0" />
@@ -112,7 +122,7 @@ export function LibraryList(props: LibraryItemsProps) {
 export function LibraryGrid(props: LibraryItemsProps) {
   return (
     <ul
-      aria-label="资料列表"
+      aria-label={i18nT('library.information_list')}
       className="grid grid-cols-2 gap-app-gap @xl:grid-cols-3 @3xl:grid-cols-4"
     >
       {entries(props, true).map(({ key, name, open, thumbnail, meta, file }) => (

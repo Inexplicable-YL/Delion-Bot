@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { replyPreview } from './task-log';
 import { SubagentProgress } from './subagent-progress';
 import type { AgentSessionEvent, ToolDefinition } from '@earendil-works/pi-coding-agent';
@@ -179,6 +180,7 @@ export function taskTool(
               text: `taskId: ${taskId}\n\nRunning in the background. You will be notified when it finishes; do not poll.`,
             },
           ],
+
           details: {
             taskId,
             status: 'running',
@@ -220,7 +222,7 @@ export function taskTool(
             });
             return true;
           } catch (error) {
-            console.error('保存子代理任务记录失败', error);
+            console.error(i18nT('core.failed_to_save_subagent'), error);
             return false;
           }
         };

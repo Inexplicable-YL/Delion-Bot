@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import {
   ArrowDownTrayIcon,
   ArrowUpRightIcon,
@@ -45,21 +46,26 @@ export function ChatSessionMenu({
     showToast({ variant: 'error', title, description: errorMessage(error) });
   const download = useMutation({
     mutationFn: () => exportSessionArchive(sessionId),
-    onError: (error) => fail('会话导出失败', error),
+    onError: (error) => fail(i18nT('chat.couldn_t_export_chat'), error),
   });
   const copy = (text: string) =>
-    void navigator.clipboard.writeText(text).catch((error: unknown) => fail('复制失败', error));
+    void navigator.clipboard
+      .writeText(text)
+      .catch((error: unknown) => fail(i18nT('chat.copy_failed'), error));
   const openProject = (target: ProjectOpenTarget) => {
     if (!project) return;
     void workspaceClient
       .openProjectDirectory({ id: project.id, target })
-      .catch((error: unknown) => fail('打开项目失败', error));
+      .catch((error: unknown) => fail(i18nT('chat.failed_to_open_project'), error));
   };
   const platform = window.nisyro?.platform;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <IconButton aria-label="会话选项" title="会话选项">
+        <IconButton
+          aria-label={i18nT('chat.session_options')}
+          title={i18nT('chat.session_options')}
+        >
           <EllipsisHorizontalIcon />
         </IconButton>
       </DropdownMenuTrigger>
@@ -73,24 +79,27 @@ export function ChatSessionMenu({
             copy(
               [...history, ...messages]
                 .filter(({ content }) => content.trim())
-                .map(({ role, content }) => `## ${role === 'user' ? '用户' : '助手'}\n\n${content}`)
+                .map(
+                  ({ role, content }) =>
+                    `## ${role === 'user' ? i18nT('chat.user') : i18nT('chat.assistant')}\n\n${content}`,
+                )
                 .join('\n\n'),
             )
           }
         >
           <Square2StackIcon />
-          复制会话为 Markdown
+          {i18nT('chat.copy_session_to_markdown')}
         </DropdownMenuItem>
         <DropdownMenuItem
           disabled={!canDownload || download.isPending}
           onSelect={() => download.mutate()}
         >
           <ArrowDownTrayIcon />
-          下载 Session 日志
+          {i18nT('chat.download_session_log')}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => copy(sessionId)}>
           <Square2StackIcon />
-          复制 Session ID
+          {i18nT('chat.copy_session_id')}
         </DropdownMenuItem>
         {project?.kind === 'project' && (
           <>
@@ -98,13 +107,13 @@ export function ChatSessionMenu({
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <ArrowUpRightIcon />
-                在应用中打开
+                {i18nT('chat.open_in_app')}
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent className="w-44 min-w-0 max-w-(--radix-dropdown-menu-content-available-width)">
                 {!project.remoteId && (
                   <DropdownMenuItem onSelect={() => openProject('explorer')}>
                     <FolderOpenIcon />
-                    {platform === 'darwin' ? 'Finder' : '文件资源管理器'}
+                    {platform === 'darwin' ? 'Finder' : i18nT('chat.file_explorer')}
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuItem onSelect={() => openProject('vscode')}>

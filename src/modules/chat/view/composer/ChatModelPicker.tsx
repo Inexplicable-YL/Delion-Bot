@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState, type ComponentProps } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -85,7 +86,7 @@ export function ChatModelPicker({
       <PopoverTrigger asChild>
         {compactPermissions ? (
           <IconButton
-            aria-label="权限与思考强度"
+            aria-label={i18nT('chat.authority_and_thinking_intensity')}
             className={cn(
               'aria-expanded:bg-hover',
               modelUnavailable
@@ -93,22 +94,30 @@ export function ChatModelPicker({
                 : compactPermissions.mode === 'full' && 'text-warning hover:text-warning',
             )}
             size="sm"
-            title={modelUnavailable ? '权限与思考强度（模型已停用）' : '权限与思考强度'}
+            title={
+              modelUnavailable
+                ? i18nT('chat.authority_and_thinking_intensity_2')
+                : i18nT('chat.authority_and_thinking_intensity')
+            }
           >
             <AdjustmentsHorizontalIcon aria-hidden="true" />
           </IconButton>
         ) : (
           <PromptInputTrigger
-            aria-label="思考强度"
+            aria-label={i18nT('chat.thinking_intensity')}
             className={cn(
               'text-ui-body',
               expanded ? 'max-w-72' : 'max-w-40',
               modelUnavailable && 'text-danger hover:text-danger',
             )}
-            title={modelUnavailable ? `${model}（已停用或被移除，请另选模型）` : undefined}
+            title={
+              modelUnavailable
+                ? i18nT('chat.deactivated_or_removed_please', { value0: model })
+                : undefined
+            }
           >
             {modelUnavailable ? (
-              <span className="truncate">模型已停用</span>
+              <span className="truncate">{i18nT('chat.model_is_deactivated')}</span>
             ) : (
               <>
                 {expanded && (
@@ -171,18 +180,18 @@ export function ChatModelPicker({
               onClick={() => setPage('permissions')}
             >
               <ModeIcon aria-hidden="true" className="size-4 shrink-0" />
-              <span className="text-ink">权限</span>
+              <span className="text-ink">{i18nT('chat.permissions')}</span>
               <span
                 className={cn('min-w-0 truncate', showSettings.mode === 'full' && 'text-warning')}
               >
-                {permissions[showSettings.mode].label}
+                {i18nT(permissions[showSettings.mode].label)}
               </span>
               <ChevronRightIcon aria-hidden="true" className="ms-auto size-4 shrink-0" />
             </PromptInputOption>
             <PromptInputOption active={false} className="gap-2" onClick={() => setPage('effort')}>
               <CpuChipIcon aria-hidden="true" className="size-4 shrink-0" />
               <span className="min-w-0 truncate text-ink">
-                {modelUnavailable ? '模型已停用' : titleCase(model)}
+                {modelUnavailable ? i18nT('chat.model_is_deactivated') : titleCase(model)}
               </span>
               {!modelUnavailable && <span className="shrink-0">{displayedEffort}</span>}
               <ChevronRightIcon aria-hidden="true" className="ms-auto size-4 shrink-0" />
@@ -191,17 +200,19 @@ export function ChatModelPicker({
         ) : page === 'models' ? (
           providers === undefined ? (
             <p className="px-2 py-3 text-ui-subhead text-ink-2" role="status">
-              {providerQuery.isError ? '模型列表加载失败' : '正在加载模型列表…'}
+              {providerQuery.isError
+                ? i18nT('chat.model_list_loading_failed')
+                : i18nT('chat.loading_model_list')}
             </p>
           ) : providers.length === 0 ? (
             <PromptInputSetup
-              actionLabel="打开设置 › 模型服务"
-              message="还没有启用的模型供应商，可在设置 › 模型服务 中添加或启用。"
+              actionLabel={i18nT('chat.open_settings_model_serving')}
+              message={i18nT('chat.model_providers_that_have')}
               onAction={openSettings}
             />
           ) : (
             <ul
-              aria-label="模型服务"
+              aria-label={i18nT('chat.model_service')}
               className="max-h-64 space-y-px overflow-y-auto"
               data-slot="model-list-content"
             >
@@ -214,7 +225,13 @@ export function ChatModelPicker({
                     <PromptInputOption
                       active={false}
                       aria-expanded={expanded}
-                      aria-label={current ? `${provider.name}，本会话使用` : undefined}
+                      aria-label={
+                        current
+                          ? i18nT('chat.used_in_this_session', {
+                              value0: provider.name,
+                            })
+                          : undefined
+                      }
                       autoFocus={expanded}
                       className="h-auto min-h-control-sm gap-2 rounded-control py-1 text-ui-headline text-ink"
                       onClick={() => setExpandedId(expanded ? null : provider.id)}
@@ -225,12 +242,12 @@ export function ChatModelPicker({
                         <span
                           aria-hidden="true"
                           className="ms-auto size-1.5 shrink-0 rounded-full bg-success"
-                          title="本会话使用"
+                          title={i18nT('chat.this_session_uses')}
                         />
                       )}
                     </PromptInputOption>
                     {expanded && (
-                      <ul aria-label="模型" className="mt-px">
+                      <ul aria-label={i18nT('chat.model')} className="mt-px">
                         {provider.models.map((item) => {
                           const selected = provider.id === providerId && model === item;
                           return (
@@ -263,7 +280,7 @@ export function ChatModelPicker({
           <>
             <PromptInputOption
               active={false}
-              aria-label="选择模型"
+              aria-label={i18nT('chat.select_model')}
               autoFocus
               className="justify-center"
               onClick={() => setPage('models')}
@@ -274,7 +291,7 @@ export function ChatModelPicker({
             {!modelUnavailable && effortLevels.length > 1 ? (
               <div className="px-2 py-1">
                 <Slider
-                  ariaLabel="思考强度"
+                  ariaLabel={i18nT('chat.thinking_intensity')}
                   labels={effortLevels}
                   max={effortLevels.length - 1}
                   onValueChange={setPreview}
@@ -288,8 +305,8 @@ export function ChatModelPicker({
               </div>
             ) : !modelUnavailable && effortLevels.length === 0 ? (
               <PromptInputSetup
-                actionLabel="打开设置 › 模型服务"
-                message="当前模型尚未配置可选的思考强度档位。在设置中编辑当前模型，勾选其支持的档位并保存。"
+                actionLabel={i18nT('chat.open_settings_model_serving')}
+                message={i18nT('chat.the_current_model_is')}
                 onAction={openSettings}
               />
             ) : null}

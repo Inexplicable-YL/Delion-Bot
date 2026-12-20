@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import {
   ArrowTopRightOnSquareIcon as SquareArrowOutUpRight,
@@ -142,14 +143,18 @@ export function SidechatPanel({
         navigate({ page: 'chat', projectId: chat.projectId, sessionId: chat.sessionId! });
       })
       .catch((e: unknown) =>
-        showToast({ variant: 'error', title: '保留旁问失败', description: errorMessage(e) }),
+        showToast({
+          variant: 'error',
+          title: i18nT('chat.retention_aside_failed'),
+          description: errorMessage(e),
+        }),
       );
   };
 
   const title = (
     <span className="flex min-w-0 items-center gap-1.5 text-ui-subhead text-ink-2">
       <MessageCircleQuestion className="size-4 shrink-0" />
-      <span className="truncate">旁问 · 关闭后不保留</span>
+      <span className="truncate">{i18nT('chat.side_question_not_retained')}</span>
       {view.running && <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-success" />}
     </span>
   );
@@ -157,7 +162,7 @@ export function SidechatPanel({
   const pill = (
     <button
       aria-hidden={!collapsed || undefined}
-      aria-label="展开旁问"
+      aria-label={i18nT('chat.expand_side_questions')}
       className={cn(
         'absolute right-3 top-12 z-drawer popup-surface flex h-8 origin-top-right items-center gap-1.5 rounded-full border border-dashed border-line-strong bg-surface px-3 shadow-raised transition-colors hover:bg-hover-strong',
         motion === 'collapse' && 'animate-pill-in',
@@ -191,7 +196,7 @@ export function SidechatPanel({
     <div className="contents" ref={attach}>
       {(motion === 'collapse' || motion === 'expand') && pill}
       <section
-        aria-label="旁问"
+        aria-label={i18nT('chat.ask_a_question')}
         data-prompt-menu-scope=""
         className={cn(
           'absolute right-3 top-12 z-drawer popup-surface flex sidechat-height sidechat-width origin-top-right flex-col rounded-window border border-dashed border-line-strong bg-surface shadow-raised',
@@ -218,21 +223,25 @@ export function SidechatPanel({
         >
           {title}
           <IconButton
-            aria-label="保留为新会话"
+            aria-label={i18nT('chat.keep_as_new_session')}
             disabled={busy || view.messages.length === 0}
             onClick={keep}
-            title="保留为新会话"
+            title={i18nT('chat.keep_as_new_session')}
           >
             <SquareArrowOutUpRight />
           </IconButton>
           <div className="flex-1" />
-          <IconButton aria-label="收起旁问" onClick={() => setMotion('collapse')} title="收起">
+          <IconButton
+            aria-label={i18nT('chat.put_aside_the_aside')}
+            onClick={() => setMotion('collapse')}
+            title={i18nT('chat.collapse')}
+          >
             <ChevronUp />
           </IconButton>
           <IconButton
-            aria-label="关闭旁问"
+            aria-label={i18nT('chat.close_aside')}
             onClick={() => setMotion('close')}
-            title="关闭（内容不保留）"
+            title={i18nT('chat.close_content_is_not')}
           >
             <X />
           </IconButton>
@@ -247,7 +256,11 @@ export function SidechatPanel({
               onOpenSession={onOpenSession}
             />
           ) : (
-            <EmptyState className="flex-1" icon={MessageCircleDashed} title="随口一问，不扰主线" />
+            <EmptyState
+              className="flex-1"
+              icon={MessageCircleDashed}
+              title={i18nT('chat.just_a_casual_question')}
+            />
           )}
         </div>
         <div className="shrink-0 p-2">

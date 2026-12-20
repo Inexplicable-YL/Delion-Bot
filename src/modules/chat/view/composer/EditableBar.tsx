@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import type { ReactNode } from 'react';
 import { PencilSquareIcon } from '@heroicons/react/24/outline';
 import { Button } from '../../../../ui/Button';
@@ -50,10 +51,10 @@ export function EditableBar({
     >
       {draft !== null && (
         <Textarea
-          aria-label={`${name}描述`}
+          aria-label={i18nT('chat.description', { value0: name })}
           autoFocus
           className="field-sizing-content max-h-32 resize-none bg-transparent px-0 shadow-none hover:shadow-none focus-visible:shadow-none"
-          placeholder={`${name}描述`}
+          placeholder={i18nT('chat.description', { value0: name })}
           value={draft}
           onChange={(event) => onDraft(event.target.value)}
           onKeyDown={(event) => {
@@ -78,27 +79,27 @@ export function EditableBar({
               size="sm"
               variant="ghost"
               className="h-6 px-2 text-ui-subhead"
-              aria-label={`取消编辑${name}`}
+              aria-label={i18nT('chat.cancel_editing', { value0: name })}
               onClick={() => onDraft(null)}
             >
-              取消
+              {i18nT('chat.cancel')}
             </Button>
             <Button
               size="sm"
               className="h-6 px-2 text-ui-subhead"
-              aria-label={`保存${name}`}
+              aria-label={i18nT('chat.save_2', { value0: name })}
               onClick={save}
               disabled={!text && !allowEmpty}
             >
-              保存
+              {i18nT('chat.save')}
             </Button>
           </div>
         ) : (
           <div className="-mr-1 flex shrink-0">
             <IconButton
               size="sm"
-              aria-label={`编辑${name}`}
-              title={`编辑${name}`}
+              aria-label={i18nT('chat.edit_2', { value0: name })}
+              title={i18nT('chat.edit_2', { value0: name })}
               onClick={() => onDraft(value)}
             >
               <PencilSquareIcon />

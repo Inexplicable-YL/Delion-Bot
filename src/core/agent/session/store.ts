@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join, sep } from 'node:path';
@@ -39,7 +40,7 @@ export function row(id: string): SessionRow {
       'SELECT id, project_id, cwd, file, title, title_temporary, archived, provider_id, model, effort, parent_id FROM sessions WHERE id=?',
     )
     .get(id) as SessionRow | undefined;
-  if (!found) throw new Error('会话不存在');
+  if (!found) throw new Error(i18nT('core.session_does_not_exist'));
   return found;
 }
 
@@ -110,10 +111,10 @@ export function writePermissionMode(id: string, mode: PermissionMode) {
 export function chatShareDirectory(id: string) {
   const root = join(hostPorts().paths.storage(), 'chat-share');
   mkdirSync(root, { recursive: true });
-  if (!lstatSync(root).isDirectory()) throw new Error('共享文件目录不可用');
+  if (!lstatSync(root).isDirectory()) throw new Error(i18nT('core.shared_file_directory_is'));
   const dir = join(root, id);
   mkdirSync(dir, { recursive: true });
-  if (!lstatSync(dir).isDirectory()) throw new Error('共享文件目录不可用');
+  if (!lstatSync(dir).isDirectory()) throw new Error(i18nT('core.shared_file_directory_is'));
   return dir;
 }
 
@@ -132,10 +133,10 @@ function ensurePrivateSession(id: string): string {
 export function sessionCwd(projectId: string | null, stored: string | null): string {
   if (stored) return stored;
   const path = projectId === null ? workspaceRoot() : hostPorts().projects.find(projectId)?.path;
-  if (!path) throw new Error('项目不存在');
+  if (!path) throw new Error(i18nT('core.project_does_not_exist'));
   if (projectId && hostPorts().projects.remoteOf(projectId)) return path;
   if (!existsSync(path) || !statSync(path).isDirectory())
-    throw new Error(`项目目录不存在：${path}`);
+    throw new Error(i18nT('core.project_directory_does_not_2', { value0: path }));
   return path;
 }
 
@@ -209,9 +210,8 @@ export function defaultModelChoice(usable = usableLlmProviders()): ModelChoice {
 
 export function readySelection(meta: SessionRow): Extract<ModelChoice, { kind: 'ready' }> {
   const choice = modelChoice(meta);
-  if (choice.kind === 'none') throw new Error('请先在设置中配置模型服务');
-  if (choice.kind === 'unavailable')
-    throw new Error('这个会话的模型已停用或被移除，请在输入框里另选模型');
+  if (choice.kind === 'none') throw new Error(i18nT('core.please_configure_the_model'));
+  if (choice.kind === 'unavailable') throw new Error(i18nT('core.the_model_for_this'));
   return choice;
 }
 
@@ -534,7 +534,7 @@ type SessionRuntime = typeof import('@earendil-works/pi-coding-agent') &
   Pick<typeof import('@earendil-works/pi-ai'), 'getCurrentSystemMessage'>;
 let piSync: SessionRuntime | undefined;
 export function requirePiSync() {
-  if (!piSync) throw new Error('Pi 尚未加载');
+  if (!piSync) throw new Error(i18nT('core.pi_is_not_loaded'));
   return piSync;
 }
 export function piLoaded(): boolean {

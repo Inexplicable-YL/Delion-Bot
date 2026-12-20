@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowPathIcon, BookmarkIcon, EllipsisHorizontalIcon } from '@heroicons/react/24/outline';
@@ -81,15 +82,19 @@ export function FileTimeline({
       if (request.kind === 'restore') setRestorePickerOpen(false);
     },
     onError: (cause) =>
-      showToast({ variant: 'error', title: '修改时间线失败', description: errorMessage(cause) }),
+      showToast({
+        variant: 'error',
+        title: i18nT('review.failed_to_modify_timeline'),
+        description: errorMessage(cause),
+      }),
   });
   const now = timeline.dataUpdatedAt;
-  const pinLabel = pinnedPath ? '取消固定时间线' : '固定时间线';
+  const pinLabel = pinnedPath ? i18nT('review.unpin_timeline') : i18nT('review.fixed_timeline');
   let message: string | null = null;
-  if (path === null) message = '选中一个文件以查看时间线';
+  if (path === null) message = i18nT('review.select_a_file_to');
   else if (timeline.error) message = errorMessage(timeline.error);
-  else if (data === undefined) message = '正在读取时间线…';
-  else if (data === null || data.entries.length === 0) message = '这个文件没有版本记录';
+  else if (data === undefined) message = i18nT('review.loading_timeline');
+  else if (data === null || data.entries.length === 0) message = i18nT('review.this_file_has_no_4');
 
   return (
     <TimelineSection
@@ -107,24 +112,24 @@ export function FileTimeline({
             {pinnedPath ? <BookmarkSolidIcon /> : <BookmarkIcon />}
           </IconButton>
           <IconButton
-            aria-label="刷新时间线"
+            aria-label={i18nT('review.refresh_timeline')}
             className="[&_svg]:size-3.5"
             disabled={path === null || !window.nisyro}
             onClick={() => void timeline.refetch({ cancelRefetch: false })}
             size="xs"
-            title="刷新时间线"
+            title={i18nT('review.refresh_timeline')}
           >
             <ArrowPathIcon />
           </IconButton>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton
-                aria-label="时间线更多操作"
+                aria-label={i18nT('review.more_actions_on_timeline')}
                 className="[&_svg]:size-3.5"
                 disabled={!window.nisyro}
                 ref={moreButton}
                 size="xs"
-                title="时间线更多操作"
+                title={i18nT('review.more_actions_on_timeline')}
               >
                 <EllipsisHorizontalIcon />
               </IconButton>
@@ -138,7 +143,7 @@ export function FileTimeline({
                   })
                 }
               >
-                查找要还原的条目...
+                {i18nT('review.find_items_to_restore')}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -153,7 +158,7 @@ export function FileTimeline({
       onToggle={() => setOpen((value) => !value)}
       open={open}
       subtitle={path && basenameOf(path)}
-      title="时间线"
+      title={i18nT('review.timeline')}
     >
       {restorePickerOpen && (
         <FileTimelineRestorePicker
@@ -164,7 +169,7 @@ export function FileTimeline({
         />
       )}
       {data && data.entries.length > 0 && (
-        <ul aria-label="文件时间线">
+        <ul aria-label={i18nT('review.file_timeline')}>
           {data.entries.slice(0, limit).map((entry, index, entries) => {
             const time = relativeTime(Date.parse(entry.at), now);
             const previous = entries[index - 1];
@@ -202,7 +207,11 @@ export function FileTimeline({
                 <ContextMenu>
                   <ContextMenuTrigger asChild>
                     <TimelineRow
-                      aria-description={isComparisonStart ? '已选作比较起点' : undefined}
+                      aria-description={
+                        isComparisonStart
+                          ? i18nT('review.selected_as_comparison_starting')
+                          : undefined
+                      }
                       at={entry.at}
                       caption={entry.source.kind === 'agent' ? 'Agent' : undefined}
                       current={activeTab === tabId}
@@ -223,23 +232,23 @@ export function FileTimeline({
                   </ContextMenuTrigger>
                   <ContextMenuContent onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}>
                     <ContextMenuItem onSelect={() => compare(entry.toEventId, null)}>
-                      与文件进行比较
+                      {i18nT('review.compare_with_file')}
                     </ContextMenuItem>
                     <ContextMenuItem onSelect={() => onOpen(tabId)}>
-                      与上一个版本比较
+                      {i18nT('review.compare_with_previous_version')}
                     </ContextMenuItem>
                     <ContextMenuSeparator />
                     {compareWithSelected && (
                       <ContextMenuItem
                         onSelect={() => compare(compareWithSelected, entry.toEventId)}
                       >
-                        与已选项目进行比较
+                        {i18nT('review.compare_with_selected_items')}
                       </ContextMenuItem>
                     )}
                     <ContextMenuItem
                       onSelect={() => setSelectedVersion(isComparisonStart ? null : version)}
                     >
-                      选择以进行比较
+                      {i18nT('review.select_to_compare')}
                     </ContextMenuItem>
                     <ContextMenuSeparator />
                     <ContextMenuItem
@@ -247,22 +256,24 @@ export function FileTimeline({
                         onOpen(reviewTabId({ ...file, kind: 'snapshot', eventId: entry.toEventId }))
                       }
                     >
-                      显示内容
+                      {i18nT('review.show_content')}
                     </ContextMenuItem>
                     <ContextMenuItem
                       disabled={entry.restorable === false}
                       onSelect={() => request('restore')}
                     >
-                      还原内容
+                      {i18nT('review.restore_content')}
                     </ContextMenuItem>
                     <ContextMenuSeparator />
-                    <ContextMenuItem onSelect={() => request('rename')}>重命名</ContextMenuItem>
+                    <ContextMenuItem onSelect={() => request('rename')}>
+                      {i18nT('review.rename')}
+                    </ContextMenuItem>
                     <ContextMenuItem
                       disabled={index === data.entries.length - 1}
                       onSelect={() => request('delete')}
                       variant="destructive"
                     >
-                      删除
+                      {i18nT('review.delete')}
                     </ContextMenuItem>
                   </ContextMenuContent>
                 </ContextMenu>
@@ -290,20 +301,20 @@ export function FileTimeline({
         title={
           action?.kind === 'restore'
             ? action.recreate
-              ? '还原已删除的文件？'
-              : '还原文件内容？'
-            : '删除这条记录？'
+              ? i18nT('review.restore_deleted_files')
+              : i18nT('review.restore_file_contents')
+            : i18nT('review.delete_this_record')
         }
         description={
           action?.kind === 'restore'
             ? action.recreate
-              ? `将用选中版本在原位置恢复「${action.version.path.slice(6)}」。`
+              ? i18nT('review.will_be_restored_in', { value0: action.version.path.slice(6) })
               : action.exists
-                ? '当前文件将替换为选中版本的内容。'
-                : '选中版本已删除此文件。还原会移除当前文件。'
-            : '这条记录的修改将合并到上一条记录。'
+                ? i18nT('review.the_current_file_will')
+                : i18nT('review.this_file_has_been')
+            : i18nT('review.modifications_to_this_record')
         }
-        confirmLabel={action?.kind === 'restore' ? '还原' : '删除'}
+        confirmLabel={action?.kind === 'restore' ? i18nT('review.restore') : i18nT('review.delete')}
         destructive={!action?.recreate}
         onConfirm={() => {
           if (action) mutation.mutate(action);

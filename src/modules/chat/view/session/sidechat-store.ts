@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { create } from 'zustand';
 import type { ChatAskInput, SidechatView } from '../../../../core/protocol/agent';
 import { agentClient, onAgentEvent } from '../client';
@@ -55,7 +56,11 @@ export async function openSidechat(
     useSidechats.getState().put(await agentClient['open-sidechat']({ parentId }));
   } catch (error) {
     if (options.question) throw error;
-    showToast({ variant: 'error', title: '打开旁问失败', description: errorMessage(error) });
+    showToast({
+      variant: 'error',
+      title: i18nT('chat.failed_to_open_side'),
+      description: errorMessage(error),
+    });
     return;
   }
   if (options.question) {

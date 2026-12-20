@@ -1,3 +1,4 @@
+import { t as i18nT } from './i18n';
 import type { z } from 'zod';
 
 type Procedures = Record<string, { input: z.ZodType; output: z.ZodType }>;
@@ -72,7 +73,13 @@ export function implement<C extends Contract>(contract: C, handlers: Handlers<C>
     contract,
     call(name, input) {
       const procedure = contract.procedures[name];
-      if (!procedure) throw new Error(`未知的调用：${contract.namespace}:${name}`);
+      if (!procedure)
+        throw new Error(
+          i18nT('core.unknown_call', {
+            value0: contract.namespace,
+            value1: name,
+          }),
+        );
       const handler = handlers[name] as (input: unknown) => unknown;
       return handler(procedure.input.parse(input));
     },
@@ -88,7 +95,7 @@ export function createClient<C extends Contract>(
   bridge: Bridge | undefined,
 ): Client<C> {
   const call = async (name: string, input: unknown) => {
-    if (!bridge) throw new Error('请在 Nisyro 桌面端使用');
+    if (!bridge) throw new Error(i18nT('core.please_use_nisyro_desktop'));
     try {
       return await bridge.invoke(`${contract.namespace}:${name}`, input);
     } catch (error) {

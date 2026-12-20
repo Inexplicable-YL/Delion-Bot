@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { isolateHistory } from '@codemirror/commands';
 import { getChunks, getOriginalDoc, mergeViewSiblings, type Chunk } from '@codemirror/merge';
 import {
@@ -94,7 +95,7 @@ class FoldWidget extends WidgetType {
   override toDOM(view: EditorView) {
     const row = document.createElement('div');
     row.className = 'cm-foldedLines';
-    row.textContent = `${this.lines} 个隐藏的行`;
+    row.textContent = i18nT('review.hidden_rows', { value0: this.lines });
     row.onclick = () => toggleContextAt(view, view.posAtDOM(row), true);
     return row;
   }
@@ -215,8 +216,12 @@ class FoldMarker extends GutterMarker {
   override toDOM(view: EditorView) {
     const button =
       this.lines === null
-        ? iconButton('cm-foldButton', '收起这段未修改的代码', 'collapse')
-        : iconButton('cm-foldButton', `展开 ${this.lines} 个隐藏的行`, 'expand');
+        ? iconButton('cm-foldButton', i18nT('review.collapse_this_unmodified_code'), 'collapse')
+        : iconButton(
+            'cm-foldButton',
+            i18nT('review.expand_hidden_rows', { value0: this.lines }),
+            'expand',
+          );
     button.onclick = () => toggleContextAt(view, this.from, this.lines !== null);
     return button;
   }
@@ -330,7 +335,7 @@ class HunkMarker extends GutterMarker {
     const button = buttons.appendChild(
       iconButton(
         'cm-hunkButton',
-        chunkAt === null ? '还原所选内容' : '还原块',
+        chunkAt === null ? i18nT('review.restore_selection') : i18nT('review.undo_block'),
         this.split ? 'arrowRight' : 'discard',
       ),
     );

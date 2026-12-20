@@ -1,3 +1,4 @@
+import { t as i18nT } from '../protocol/i18n';
 import { AGENT_PROTOCOL_VERSION, agentContract } from '../protocol/agent';
 import { implement } from '../protocol/contract';
 import { listChatCommands } from './session/chat-commands';
@@ -34,7 +35,10 @@ export const agentProtocol = implement(agentContract, {
   handshake: ({ protocolVersion }) => {
     if (protocolVersion !== AGENT_PROTOCOL_VERSION)
       throw new Error(
-        `协议版本不一致（本机 ${AGENT_PROTOCOL_VERSION}，对方 ${protocolVersion}），请把两端升级到最新版`,
+        i18nT('core.the_protocol_versions_are', {
+          value0: AGENT_PROTOCOL_VERSION,
+          value1: protocolVersion,
+        }),
       );
     return { protocolVersion: AGENT_PROTOCOL_VERSION };
   },

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { invalidateSessions } from '../../../core/agent/session/run';
@@ -37,18 +38,27 @@ export function saved() {
 }
 function configured() {
   const value = saved();
-  if (!value) throw new Error('请先配置 Pipedream 客户端凭据。');
+  if (!value) throw new Error(i18nT('connectors.please_configure_pipedream_client'));
   return value;
 }
 function failure(response: Response, operation: string) {
   if (response.status === 401 || response.status === 403)
     return new Error(
-      `Pipedream 拒绝${operation}。请检查 OAuth 客户端的 Client ID、Client Secret，以及它是否属于该项目（HTTP ${response.status}）。`,
+      i18nT('connectors.pipedream_rejects_please_check', {
+        value0: operation,
+        value1: response.status,
+      }),
     );
-  if (response.status === 404 && operation !== '读取应用目录')
-    return new Error(`Pipedream 未找到该项目，请检查项目 ID（HTTP 404）。`);
-  if (response.status === 429) return new Error('Pipedream 请求过于频繁，请稍后重试（HTTP 429）。');
-  return new Error(`Pipedream ${operation}失败（HTTP ${response.status}），请稍后重试。`);
+  if (response.status === 404 && operation !== i18nT('connectors.read_application_directory'))
+    return new Error(i18nT('connectors.pipedream_did_not_find'));
+  if (response.status === 429)
+    return new Error(i18nT('connectors.pipedream_requests_too_frequently'));
+  return new Error(
+    i18nT('connectors.pipedream_failed_http_please', {
+      value0: operation,
+      value1: response.status,
+    }),
+  );
 }
 async function issueToken(value: Pick<Config, 'clientId' | 'clientSecret'>) {
   const response = await hostPorts().network.fetch('https://api.pipedream.com/v1/oauth/token', {
@@ -61,7 +71,7 @@ async function issueToken(value: Pick<Config, 'clientId' | 'clientSecret'>) {
     }),
     signal: AbortSignal.timeout(20000),
   });
-  if (!response.ok) throw failure(response, '签发访问令牌');
+  if (!response.ok) throw failure(response, i18nT('connectors.issue_access_token'));
   return issuedToken.parse(await response.json());
 }
 function remember(configId: string, issued: z.infer<typeof issuedToken>) {
@@ -122,7 +132,7 @@ async function listAccounts(value: Pick<Config, 'projectId' | 'user'>, bearer: s
         await request(
           bearer,
           `connect/${value.projectId}/accounts?${query.toString()}`,
-          '读取账户',
+          i18nT('connectors.read_account'),
         ),
       );
     items.push(...page.data);
@@ -186,7 +196,7 @@ export async function catalog() {
         },
       );
       if (response.status === 404) return [];
-      if (!response.ok) throw failure(response, '读取应用目录');
+      if (!response.ok) throw failure(response, i18nT('connectors.read_application_directory'));
       const { data } = z.object({ data: listedApp }).parse(await response.json());
       return [{ slug, name: data.name, logo: data.img_src }];
     }),
@@ -195,16 +205,15 @@ export async function catalog() {
 }
 export async function connect(slug: z.infer<typeof toolkit>) {
   const value = configured();
-  const { connect_link_url } = z
-    .object({ connect_link_url: z.url({ protocol: /^https$/ }) })
-    .parse(
-      await request(
-        (await accessToken(value)).value,
-        `connect/${value.projectId}/tokens`,
-        '生成授权链接',
-        { method: 'POST', body: { external_user_id: value.user } },
-      ),
-    );
+  const { connect_link_url } = z.object({ connect_link_url: z.url({ protocol: /^https$/ }) }).parse(
+    await request(
+      (await accessToken(value)).value,
+      `connect/${value.projectId}/tokens`,
+      i18nT('connectors.generate_authorization_link'),
+
+      { method: 'POST', body: { external_user_id: value.user } },
+    ),
+  );
   const link = new URL(connect_link_url);
   link.searchParams.set('app', pipedreamApps[slug]);
   return { redirect_url: link.href };
@@ -213,11 +222,12 @@ export async function disconnect(id: string) {
   const value = configured();
   const bearer = (await accessToken(value)).value;
   if (!(await listAccounts(value, bearer)).some((item) => item.id === id))
-    throw new Error('未找到此账户。');
+    throw new Error(i18nT('connectors.this_account_was_not'));
   await request(
     bearer,
     `connect/${value.projectId}/accounts/${encodeURIComponent(id)}`,
-    '断开账户',
+    i18nT('connectors.disconnect_account'),
+
     { method: 'DELETE' },
   );
 }

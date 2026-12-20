@@ -27,6 +27,7 @@ import { ConfirmDialog } from '../../../ui/Dialog';
 import { SidebarCreateButton, SidebarSection } from '../../../ui/SidebarSection';
 import { showToast } from '../../../ui/Toast';
 import { useLocalReferenceFiles } from '../navigation/remote-references';
+import { t } from '../../../core/protocol/i18n';
 
 export function SessionAttachments({
   directory,
@@ -57,7 +58,11 @@ export function SessionAttachments({
       void files.refetch();
     },
     onError: (error) =>
-      showToast({ variant: 'error', title: '移动到回收站失败', description: errorMessage(error) }),
+      showToast({
+        variant: 'error',
+        title: t('shell.couldn_t_move_to'),
+        description: errorMessage(error),
+      }),
   });
   const upload = useMutation({
     mutationFn: (paths: string[] | undefined) => chatClient.uploadAttachments({ sessionId, paths }),
@@ -79,18 +84,26 @@ export function SessionAttachments({
       if (failure)
         showToast({
           variant: 'error',
-          title: added ? '部分附件未加入对话' : '添加附件失败',
+          title: added ? t('shell.some_attachments_weren_t') : t('shell.couldn_t_add_attachment'),
           description: failure,
         });
     },
     onError: (error) =>
-      showToast({ variant: 'error', title: '上传附件失败', description: errorMessage(error) }),
+      showToast({
+        variant: 'error',
+        title: t('shell.attachment_upload_failed'),
+        description: errorMessage(error),
+      }),
   });
   const addToChat = useMutation({
     mutationFn: (path: string) => addChatUploadToDraft(sessionId, path),
     onSuccess: onAddedToChat,
     onError: (error) =>
-      showToast({ variant: 'error', title: '添加附件失败', description: errorMessage(error) }),
+      showToast({
+        variant: 'error',
+        title: t('shell.couldn_t_add_attachment'),
+        description: errorMessage(error),
+      }),
   });
   const term = query.trim().toLocaleLowerCase();
   const hasAttachments = (files.data?.length ?? 0) > 0;
@@ -101,7 +114,7 @@ export function SessionAttachments({
   return (
     <SidebarSection
       headerClassName="mx-1"
-      title="附件"
+      title={t('shell.attachments')}
       className={cn(dragging && 'bg-accent-tint')}
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes('Files')) return;
@@ -123,10 +136,10 @@ export function SessionAttachments({
       action={
         hasAttachments && (
           <IconButton
-            aria-label="上传附件"
+            aria-label={t('shell.upload_attachments')}
             onClick={() => upload.mutate(undefined)}
             size="sm"
-            title="上传附件"
+            title={t('shell.upload_attachments')}
           >
             <PlusIcon />
           </IconButton>
@@ -136,13 +149,16 @@ export function SessionAttachments({
       {files.isError && <ErrorText className="px-3 py-1">{errorMessage(files.error)}</ErrorText>}
       {files.isLoading && (
         <p className="px-3 py-1 text-ui-subhead text-ink-2" role="status">
-          正在读取附件…
+          {t('shell.loading_attachments')}
         </p>
       )}
       {!files.isLoading && !hasAttachments && (
         <div className="px-1">
-          <SidebarCreateButton aria-label="上传附件" onClick={() => upload.mutate(undefined)}>
-            上传附件
+          <SidebarCreateButton
+            aria-label={t('shell.upload_attachments')}
+            onClick={() => upload.mutate(undefined)}
+          >
+            {t('shell.upload_attachments')}
           </SidebarCreateButton>
         </div>
       )}
@@ -152,28 +168,28 @@ export function SessionAttachments({
           actions={(item) => (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <IconButton aria-label={`${item.name} 的操作`} size="sm">
+                <IconButton aria-label={t('shell.actions_for', { name: item.name })} size="sm">
                   <EllipsisHorizontalIcon />
                 </IconButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
                 <DropdownMenuItem onSelect={() => onOpenToSide(item.id)}>
                   <Bars3BottomRightIcon />
-                  在侧边打开
+                  {t('shell.open_to_the_side')}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onSelect={() =>
                     void workspaceClient.openFile(item.id).catch((error: unknown) =>
                       showToast({
                         variant: 'error',
-                        title: '打开失败',
+                        title: t('shell.open_failed'),
                         description: errorMessage(error),
                       }),
                     )
                   }
                 >
                   <ArrowTopRightOnSquareIcon />
-                  用系统默认程序打开
+                  {t('shell.open_with_default_app')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -181,33 +197,33 @@ export function SessionAttachments({
                   onSelect={() => addToChat.mutate(item.id)}
                 >
                   <ChatBubbleLeftIcon />
-                  添加到对话
+                  {t('shell.add_to_chat')}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onSelect={() =>
                     void workspaceClient.downloadFile(item.id).catch((error: unknown) =>
                       showToast({
                         variant: 'error',
-                        title: '下载失败',
+                        title: t('shell.download_failed'),
                         description: errorMessage(error),
                       }),
                     )
                   }
                 >
                   <ArrowDownTrayIcon />
-                  下载
+                  {t('shell.download')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => setRemoving(item)} variant="destructive">
                   <TrashIcon />
-                  移动到回收站
+                  {t('shell.move_to_trash')}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           )}
           expanded={[]}
           items={items}
-          label="附件"
+          label={t('shell.attachments')}
           onActivate={onActivate}
           onExpand={() => {}}
           onOpenToSide={onOpenToSide}
@@ -218,15 +234,19 @@ export function SessionAttachments({
       )}
       <ConfirmDialog
         busy={remove.isPending}
-        confirmLabel="移动到回收站"
+        confirmLabel={t('shell.move_to_trash')}
         description={
-          removing ? `「${removing.name}」的导入副本会移到系统回收站，原始文件不受影响。` : ''
+          removing
+            ? t('shell.the_imported_copy_of', {
+                name: removing.name,
+              })
+            : ''
         }
         destructive
         onConfirm={() => removing && remove.mutate(removing.id)}
         onOpenChange={(open) => !open && !remove.isPending && setRemoving(null)}
         open={removing !== null}
-        title="移动到回收站？"
+        title={t('shell.move_to_trash_2')}
       />
     </SidebarSection>
   );

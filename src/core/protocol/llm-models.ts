@@ -1,3 +1,4 @@
+import { t as i18nT } from './i18n';
 import type { LlmModelSettings } from './llm';
 
 export const LLM_MODEL_LIMIT = 64;
@@ -11,7 +12,9 @@ export function llmLimitError(
   if (settings.contextWindow === undefined && settings.maxOutputTokens === undefined) return null;
   const context = settings.contextWindow ?? defaults.contextWindow;
   const output = settings.maxOutputTokens ?? defaults.maxOutputTokens;
-  return output < context ? null : `最大输出（${output}）必须小于上下文窗口（${context}）`;
+  return output < context
+    ? null
+    : i18nT('core.the_maximum_output_must', { value0: output, value1: context });
 }
 
 export function llmModelSettings(

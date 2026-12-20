@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { randomUUID } from 'node:crypto';
 import { hostPorts } from '../../../core/ports';
 import type {
@@ -46,7 +47,7 @@ export function listRemotes(): RemoteConnection[] {
 export function remoteById(id: string): RemoteConnection {
   const row = hostPorts().database().prepare('SELECT * FROM remotes WHERE id=?').get(id) as
     RemoteRow | undefined;
-  if (!row) throw new Error('远程连接不存在');
+  if (!row) throw new Error(i18nT('remotes.remote_connection_does_not'));
   return fromRow(row);
 }
 
@@ -118,8 +119,8 @@ export async function prepareRemote(
 ): Promise<RemotePrepare> {
   const parsed = remoteDraftSchema.parse(draft);
   const { ok, failure, home } = await prepareHelper(targetOf(parsed), onProgress);
-  if (!ok) return { ok: false, message: failure ?? '未知原因', home: null };
-  onProgress?.({ step: 'ready', ok: true, detail: 'helper 通道已就绪' });
+  if (!ok) return { ok: false, message: failure ?? i18nT('remotes.unknown_reason'), home: null };
+  onProgress?.({ step: 'ready', ok: true, detail: i18nT('remotes.helper_channel_is_ready') });
   return { ok: true, message: '', home };
 }
 
@@ -151,7 +152,7 @@ export async function browseRemote(draft: RemoteDraft, path: string): Promise<Re
   const wanted = path.replace(/\/+$/, '') || '/';
   const location = await locateRemote(target, wanted);
   if (location.kind !== 'directory')
-    throw new Error(`${wanted} 不是目录：请选择一个远端目录作为项目位置`);
+    throw new Error(i18nT('remotes.is_not_a_directory', { value0: wanted }));
   const directories = (location.entries ?? [])
     .filter((entry) => entry.directory)
     .map((entry) => ({

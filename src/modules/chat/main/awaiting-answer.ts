@@ -1,6 +1,7 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { row } from '../../../core/agent/session/store';
 import { notifySession } from './session-notices';
 
 export function notifyAwaitingAnswer(sessionId: string) {
-  notifySession(sessionId, '需要你的回答', row(sessionId).title);
+  notifySession(sessionId, i18nT('chat.need_your_answer'), row(sessionId).title);
 }

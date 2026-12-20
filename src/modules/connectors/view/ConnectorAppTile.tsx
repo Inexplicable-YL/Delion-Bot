@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { ChevronDownIcon } from '@heroicons/react/24/outline';
 import type { infer as Infer } from 'zod';
 import { Button } from '../../../ui/Button';
@@ -35,7 +36,7 @@ export function ConnectorAppTile({
   const active = managed.some((item) => item.status === 'ACTIVE');
   const waiting = !active && authorizing;
   const status = waiting
-    ? { text: '等待授权', tone: 'text-ink-2' }
+    ? { text: i18nT('connectors.waiting_for_authorization'), tone: 'text-ink-2' }
     : {
         text: featuredApps[app.slug].description,
         tone: 'text-ink-2 in-data-wallpaper:text-ink/90',
@@ -53,31 +54,38 @@ export function ConnectorAppTile({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
-              aria-label={`管理 ${app.name} 账户`}
+              aria-label={i18nT('connectors.manage_account', { value0: app.name })}
               disabled={busy}
               size="sm"
               variant="secondary"
             >
-              管理
+              {i18nT('connectors.management')}
+
               <ChevronDownIcon />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {managed.map((item, index) => {
-              const label = item.alias?.trim() || `账户 ${index + 1}`;
+              const label =
+                item.alias?.trim() || i18nT('connectors.account', { value0: index + 1 });
               return (
                 <DropdownMenuItem
                   key={item.id}
                   variant="destructive"
                   onSelect={() => onDisconnect(item.id, label)}
                 >
-                  断开 {label}
+                  {i18nT('connectors.disconnect')}
+                  {label}
                 </DropdownMenuItem>
               );
             })}
             <DropdownMenuSeparator />
             <DropdownMenuItem disabled={!canAuthorize} onSelect={() => onAuthorize(app.slug)}>
-              {authorizing ? '打开授权页' : active ? '连接其他账户' : '重新授权'}
+              {authorizing
+                ? i18nT('connectors.open_authorization_page')
+                : active
+                  ? i18nT('connectors.connect_other_accounts')
+                  : i18nT('connectors.reauthorize')}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -88,7 +96,7 @@ export function ConnectorAppTile({
           size="sm"
           variant="secondary"
         >
-          {authorizing ? '打开授权页' : '连接'}
+          {authorizing ? i18nT('connectors.open_authorization_page') : i18nT('connectors.connect')}
         </Button>
       )}
     </div>

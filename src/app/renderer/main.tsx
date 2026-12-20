@@ -14,6 +14,8 @@ import { useShortcuts } from './shell/shortcuts';
 import { connectAppearance } from './shell/theme';
 import { installKeyboardFocus } from './shell/keyboard-focus';
 import { installTitleTooltips } from './shell/title-tooltip';
+import { initializeLocale } from './i18n';
+import { t } from '../../core/protocol/i18n';
 import { useWorkspaceStore } from '../../modules/workspace/view';
 import { connectLibraryQueries } from '../../modules/library/view';
 import './styles/globals.css';
@@ -36,9 +38,10 @@ window.nisyro?.window.onStateChange((state) =>
 );
 installTitleTooltips();
 installKeyboardFocus();
+await initializeLocale();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ErrorBoundary title="应用遇到错误">
+    <ErrorBoundary title={t('shell.application_error')}>
       <QueryClientProvider client={queryClient}>
         <App />
       </QueryClientProvider>

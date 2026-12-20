@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import type { Credential } from '../credentials';
 import { edgeoneCall, edgeoneProviders, type EdgeOneSite } from '../adapters/edgeone';
 import { certify } from './edgeone-certificate';
@@ -16,17 +17,14 @@ interface PagesDomain {
   } | null;
 }
 
-const manualCertificate =
-  'EdgeOne 不会自动给自定义域名配 HTTPS 证书：解析生效后，到控制台这个 Pages 项目的「域名管理」里给它申请免费证书，不然 https 打不开。也可以在 设置 › 网站发布 › EdgeOne 填腾讯云 API 密钥，让 Nisyro 自动申请。';
+const manualCertificate = 'deploy.edgeone_will_not_automatically';
 
-const keyedCertificate =
-  '你在设置里填了腾讯云 API 密钥：解析生效后，Nisyro 会自动给它申请 EdgeOne 免费证书。';
+const keyedCertificate = 'deploy.you_filled_in_the';
 
 const certificateText = (credential: EdgeOne) =>
-  credential.certificateKey ? keyedCertificate : manualCertificate;
+  i18nT(credential.certificateKey ? keyedCertificate : manualCertificate);
 
-const recordsLater =
-  'EdgeOne 要过几分钟才给出要添加的 CNAME，有时超过五分钟：过几分钟再查一次状态，或者到控制台这个 Pages 项目的「域名管理」里看（域名的 DNS 也在 EdgeOne 时，可能已经自动添加）。';
+const recordsLater = 'deploy.it_takes_a_few';
 
 function binding(
   site: EdgeOneSite,
@@ -49,6 +47,7 @@ function binding(
           },
           ...cname,
         ];
+
   return {
     domain: row.Domain,
     ready,
@@ -60,10 +59,15 @@ function binding(
         certify(edgeoneProviders[site], key, row.ZoneId, row.Domain, signal),
     }),
     note: ready
-      ? `EdgeOne 那边已经接入这个域名，还要等域名的 DNS 解析生效。${cname.length ? '请确认域名的 DNS 服务商里有下面这条 CNAME 记录。' : ''}`
+      ? i18nT('deploy.edgeone_has_already_accessed', {
+          value0: cname.length ? i18nT('deploy.please_confirm_that_the') : '',
+        })
       : records.length
-        ? `请在域名的 DNS 服务商添加下面的记录，主机记录按平台给出的填写。生效后 EdgeOne 会自动验证；长时间没有通过时，到控制台项目的「域名管理」里点验证。${certificate}`
-        : `EdgeOne 已接受绑定，还没给出要添加的记录。${recordsLater}${certificate}`,
+        ? i18nT('deploy.please_add_the_following', { value0: certificate })
+        : i18nT('deploy.edgeone_has_accepted_the', {
+            value0: i18nT(recordsLater),
+            value1: certificate,
+          }),
   };
 }
 
@@ -130,7 +134,10 @@ const edgeoneDomainAdapter = (site: EdgeOneSite): DomainAdapter<EdgeOne> => ({
           domain,
           ready: false,
           records: [],
-          note: `EdgeOne 已接受绑定，还没给出要添加的记录。${recordsLater}${certificateText(credential)}`,
+          note: i18nT('deploy.edgeone_has_accepted_the', {
+            value0: recordsLater,
+            value1: certificateText(credential),
+          }),
         };
   },
 
@@ -149,7 +156,11 @@ const edgeoneDomainAdapter = (site: EdgeOneSite): DomainAdapter<EdgeOne> => ({
     const self = all.find((project) => project.ProjectId === deployed.projectRef);
     return {
       here: matching.some((project) => project.ProjectId === deployed.projectRef),
-      elsewhere: other ? `EdgeOne 项目「${other.Name ?? other.ProjectId ?? '未知'}」` : null,
+      elsewhere: other
+        ? i18nT('deploy.edgeone_project', {
+            value0: other.Name ?? other.ProjectId ?? i18nT('deploy.unknown'),
+          })
+        : null,
       mainland: (self?.Area ?? credential.area) !== 'overseas',
     };
   },

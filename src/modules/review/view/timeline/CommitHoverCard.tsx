@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -24,7 +25,11 @@ const copy = (text: string, title: string) =>
   navigator.clipboard.writeText(text).then(
     () => showToast({ variant: 'success', title }),
     (cause: unknown) =>
-      showToast({ variant: 'error', title: '复制失败', description: errorMessage(cause) }),
+      showToast({
+        variant: 'error',
+        title: i18nT('review.copy_failed'),
+        description: errorMessage(cause),
+      }),
   );
 const openUrl = (url: string) => window.open(url, '_blank', 'noopener,noreferrer');
 
@@ -44,15 +49,23 @@ export function CommitMenuItems({
   const { data: url } = useQuery(projectCommitUrlQuery(projectId, commit.hash, true));
   return (
     <>
-      <ContextMenuItem onSelect={onOpen}>{children ? '打开更改' : '打开提交'}</ContextMenuItem>
-      {url && <ContextMenuItem onSelect={() => openUrl(url)}>在 GitHub 上打开</ContextMenuItem>}
+      <ContextMenuItem onSelect={onOpen}>
+        {children ? i18nT('review.open_changes') : i18nT('review.open_commit')}
+      </ContextMenuItem>
+      {url && (
+        <ContextMenuItem onSelect={() => openUrl(url)}>
+          {i18nT('review.open_on_github')}
+        </ContextMenuItem>
+      )}
       {children}
       <ContextMenuSeparator />
-      <ContextMenuItem onSelect={() => void copy(commit.hash, '已复制提交哈希')}>
-        复制提交哈希
+      <ContextMenuItem onSelect={() => void copy(commit.hash, i18nT('review.commit_hash_copied'))}>
+        {i18nT('review.copy_commit_hash')}
       </ContextMenuItem>
-      <ContextMenuItem onSelect={() => void copy(commit.message, '已复制提交消息')}>
-        复制提交消息
+      <ContextMenuItem
+        onSelect={() => void copy(commit.message, i18nT('review.commit_message_copied'))}
+      >
+        {i18nT('review.copy_commit_message')}
       </ContextMenuItem>
       {afterCopy}
     </>
@@ -111,22 +124,29 @@ export function CommitHoverCard({
         </div>
         <p className="border-t border-line px-3 py-2 text-ink-2 tabular-nums" role="status">
           {details.error ? (
-            '无法读取改动统计'
+            i18nT('review.unable_to_read_change')
           ) : stats ? (
             <>
-              已更改 {stats.files} 个文件，
-              <span className="text-success">{stats.insertions} 行插入(+)</span>，
-              <span className="text-danger">{stats.deletions} 行删除(-)</span>
+              {i18nT('review.changed')}
+              {stats.files}
+              {i18nT('review.files')}
+              <span className="text-success">
+                {stats.insertions} {i18nT('review.row_insert')}
+              </span>
+              ，
+              <span className="text-danger">
+                {stats.deletions} {i18nT('review.line_delete')}
+              </span>
             </>
           ) : (
-            '正在读取改动统计…'
+            i18nT('review.reading_change_statistics')
           )}
         </p>
         <div className="flex items-center gap-1 border-t border-line px-1.5 py-1">
           <Button
-            aria-label="复制提交哈希"
+            aria-label={i18nT('review.copy_commit_hash')}
             className="font-mono"
-            onClick={() => void copy(commit.hash, '已复制提交哈希')}
+            onClick={() => void copy(commit.hash, i18nT('review.commit_hash_copied'))}
             size="sm"
             title={commit.hash}
             variant="ghost"
@@ -138,7 +158,8 @@ export function CommitHoverCard({
             <>
               <span aria-hidden className="h-4 w-px bg-line" />
               <Button onClick={() => openUrl(url.data!)} size="sm" variant="ghost">
-                <ArrowTopRightOnSquareIcon aria-hidden className="size-3.5" />在 GitHub 上打开
+                <ArrowTopRightOnSquareIcon aria-hidden className="size-3.5" />
+                {i18nT('review.open_on_github')}
               </Button>
             </>
           )}

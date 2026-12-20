@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { LLM_MODEL_LIMIT } from '../../../../core/protocol/llm-models';
 
 export function selectedModels(options: string[], checked: ReadonlySet<string>): string[] {
@@ -8,9 +9,16 @@ export function capModels(
   picked: string[],
   limit = LLM_MODEL_LIMIT,
 ): { models: string[]; notice: string } {
-  if (picked.length <= limit) return { models: picked, notice: `已导入 ${picked.length} 个模型` };
+  if (picked.length <= limit)
+    return {
+      models: picked,
+      notice: i18nT('onboarding.models_imported', { value0: picked.length }),
+    };
   return {
     models: picked.slice(0, limit),
-    notice: `模型数量过多，最多保留 ${limit} 个，${picked.length - limit} 个未导入`,
+    notice: i18nT('onboarding.there_are_too_many', {
+      value0: limit,
+      value1: picked.length - limit,
+    }),
   };
 }

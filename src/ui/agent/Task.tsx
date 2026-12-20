@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Button } from '../Button';
+import { t } from '../i18n';
 
 export function SubagentCard({
   prompt,
@@ -26,7 +27,7 @@ export function SubagentCard({
         <div className="flex items-center gap-2 text-ui-chat-body text-ink-2">
           <span>{footer.text}</span>
           <Button size="sm" variant="ghost" onClick={footer.onOpen}>
-            打开子会话
+            {t('ui.open_subagent_chat')}
           </Button>
         </div>
       )}

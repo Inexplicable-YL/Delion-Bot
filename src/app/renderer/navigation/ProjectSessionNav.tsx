@@ -63,8 +63,11 @@ import {
   DialogTitle,
 } from '../../../ui/Dialog';
 import { errorMessage } from '../../../core/protocol/contract';
+import { t } from '../../../core/protocol/i18n';
 
-const fileManagerName = window.nisyro?.platform === 'darwin' ? 'Finder' : '资源管理器';
+function fileManagerName(): string {
+  return window.nisyro?.platform === 'darwin' ? 'Finder' : t('shell.explorer');
+}
 
 export type { NavSessionSummary };
 
@@ -72,12 +75,13 @@ export type BusinessNavId = Exclude<NavEntryId, 'sources'>;
 
 const RECENT_SESSIONS = 3;
 const chatSortOptions: NavListOptions<ChatListSort> = [
-  ['updated', '最后活动'],
-  ['created', '创建时间'],
+  ['updated', 'shell.last_activity'],
+  ['created', 'shell.creation_time'],
 ];
+
 const projectSortOptions: NavListOptions<ProjectListSort> = [
-  ['updated', '最后活动'],
-  ['name', '名称'],
+  ['updated', 'shell.last_activity'],
+  ['name', 'shell.name'],
 ];
 
 export function ProjectSessionNav({
@@ -141,6 +145,7 @@ export function ProjectSessionNav({
     ...(status === 'archived' ? [] : active),
     ...(status === 'active' ? [] : archivedIn(projectId)),
   ];
+
   const sessionsOf = (projectId: string) =>
     byStatus(projectList.status, sessionsByProject[projectId] ?? [], projectId);
   const chatsSince = activitySince(chatList.activityDays);
@@ -192,6 +197,7 @@ export function ProjectSessionNav({
         .filter((name): name is string => Boolean(name)),
     ),
   ];
+
   const runAction = async (title: string, action: () => Promise<unknown>) => {
     try {
       await action();
@@ -207,7 +213,7 @@ export function ProjectSessionNav({
           sessionsByProject[id]!.some((session) => session.id === sessionId),
         );
   const moveChat = (sessionId: string, projectId: string | null) =>
-    void runAction('移动对话失败', async () => {
+    void runAction(t('shell.couldn_t_move_chat'), async () => {
       await moveSession(sessionId, projectId);
       await queryClient.invalidateQueries({ queryKey: ['chat', 'archived'] });
       if (useWorkbenchLayout.getState().owner?.kind === 'project')
@@ -281,6 +287,7 @@ export function ProjectSessionNav({
         <span className="min-w-0 flex-1 truncate">{label}</span>
       </button>
     );
+
     return (
       <div key={key} className="grid min-w-0 gap-px" {...dropZone(key)}>
         <div
@@ -309,8 +316,8 @@ export function ProjectSessionNav({
             {onNewChat && (
               <IconButton
                 size="sm"
-                aria-label={`在 ${label} 中新建对话`}
-                title="新对话"
+                aria-label={t('shell.new_chat_in', { project: label })}
+                title={t('shell.new_chat')}
                 onClick={() => onNewChat(key)}
               >
                 <Plus />
@@ -318,33 +325,37 @@ export function ProjectSessionNav({
             )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <IconButton size="sm" aria-label={`${label} 的项目菜单`} title="项目菜单">
+                <IconButton
+                  size="sm"
+                  aria-label={t('shell.project_menu_for', { project: label })}
+                  title={t('shell.project_menu')}
+                >
                   <MoreHorizontal />
                 </IconButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" side="right" className="w-56">
                 <DropdownMenuItem onSelect={() => onOpenProject(key)}>
                   <FolderOpen />
-                  打开项目
+                  {t('shell.open_project')}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onSelect={() => setProjectPreference(key, { pinned: !preferences[key]?.pinned })}
                 >
                   {preferences[key]?.pinned ? <PinOff /> : <Pin />}
-                  {preferences[key]?.pinned ? '取消置顶' : '置顶'}
+                  {preferences[key]?.pinned ? t('shell.unpin_2') : t('shell.pin_2')}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setEntryRequest({ action: 'rename', id: key })}>
                   <Pencil />
-                  编辑项目
+                  {t('shell.edit_project')}
                 </DropdownMenuItem>
                 <DropdownMenuSub>
                   <DropdownMenuSubTrigger>
                     <List />
-                    分组
+                    {t('shell.group')}
                   </DropdownMenuSubTrigger>
                   <DropdownMenuSubContent className="min-w-40">
                     <DropdownMenuItem onSelect={() => setProjectPreference(key, { section: '' })}>
-                      默认分组
+                      {t('shell.default_group')}
                     </DropdownMenuItem>
                     {sectionNames.map((name) => (
                       <DropdownMenuItem
@@ -362,28 +373,31 @@ export function ProjectSessionNav({
                       }}
                     >
                       <Plus />
-                      新建分组
+                      {t('shell.new_group')}
                     </DropdownMenuItem>
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
                 <DropdownMenuItem
                   onSelect={() =>
-                    void runAction('打开目录失败', async () => workspaceClient.openLocal(key))
+                    void runAction(t('shell.couldn_t_open_folder'), async () =>
+                      workspaceClient.openLocal(key),
+                    )
                   }
                 >
-                  <FolderOpen />在 {fileManagerName} 中显示
+                  <FolderOpen />
+                  {t('shell.show_in', { fileManager: fileManagerName() })}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem disabled={archiving} onSelect={() => setConfirmArchive(key)}>
                   <Archive />
-                  归档项目对话
+                  {t('shell.archive_project_chats')}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   variant="destructive"
                   onSelect={() => setEntryRequest({ action: 'remove', id: key })}
                 >
                   <Trash2 />
-                  移除项目
+                  {t('shell.remove_project')}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -397,8 +411,8 @@ export function ProjectSessionNav({
               variant="destructive"
               disabled={archiving}
               onClick={() =>
-                void runAction('归档失败', async () => {
-                  if (!window.nisyro) throw new Error('会话管理仅在桌面端可用');
+                void runAction(t('shell.couldn_t_archive'), async () => {
+                  if (!window.nisyro) throw new Error(t('shell.chat_management_is_only'));
                   setArchiving(true);
                   try {
                     const ids = await chatClient.archiveProject(key);
@@ -413,7 +427,7 @@ export function ProjectSessionNav({
                 })
               }
             >
-              确认归档全部对话
+              {t('shell.archive_all_chats')}
             </Button>
           </div>
         )}
@@ -421,7 +435,7 @@ export function ProjectSessionNav({
           <div className="grid grid-cols-1 gap-px pb-1">
             {sessions.length === 0 && (
               <p className="flex min-h-row-compact touch:min-h-row-regular items-center pl-8 text-ui-body text-ink-3">
-                尚无对话
+                {t('shell.no_chats_yet')}
               </p>
             )}
             {visible.map((session) => (
@@ -444,7 +458,9 @@ export function ProjectSessionNav({
                 onClick={() => toggleFullSessionList(key)}
                 type="button"
               >
-                {full ? '收起' : `显示更多（${unpinned.length - RECENT_SESSIONS}）`}
+                {full
+                  ? t('shell.collapse')
+                  : t('shell.show_more', { count: unpinned.length - RECENT_SESSIONS })}
               </button>
             )}
           </div>
@@ -462,9 +478,13 @@ export function ProjectSessionNav({
         variant="glass"
       >
         <NewChatIcon className="size-5" />
-        <span className="truncate">新建聊天</span>
+        <span className="truncate">{t('shell.new_chat_3')}</span>
       </Button>
-      <nav aria-label="功能入口" className="grid shrink-0 gap-nav-row-gap" ref={dismissArchiveRef}>
+      <nav
+        aria-label={t('shell.navigation')}
+        className="grid shrink-0 gap-nav-row-gap"
+        ref={dismissArchiveRef}
+      >
         {visibleEntries.map((item) => {
           const Icon = item.icon;
           const active = item.id === 'sources' ? sourcesActive : item.id === activeBusinessId;
@@ -479,7 +499,7 @@ export function ProjectSessionNav({
               type="button"
             >
               <Icon className={navIcon(active)} />
-              <span className="truncate">{item.label}</span>
+              <span className="truncate">{t(item.label)}</span>
             </button>
           );
         })}
@@ -489,8 +509,8 @@ export function ProjectSessionNav({
           sessionsByProject[project.id]?.some((session) => session.pinned),
         ) ||
         generalSessions.some((session) => session.pinned)) && (
-        <section aria-label="置顶" className="mt-5 grid shrink-0 gap-px">
-          <p className={navSectionTitle}>置顶</p>
+        <section aria-label={t('shell.pin_2')} className="mt-5 grid shrink-0 gap-px">
+          <p className={navSectionTitle}>{t('shell.pin_2')}</p>
           {projects
             .filter((project) => preferences[project.id]?.pinned)
             .map((project) =>
@@ -534,13 +554,13 @@ export function ProjectSessionNav({
           className="group/list grid content-start gap-px"
         >
           <NavListHeader
-            createLabel="新建项目"
+            createLabel={t('shell.new_project')}
             onChange={(patch) => patchNavList('projectList', patch)}
             onCreate={listedProjects.length > 0 ? onNewProject : undefined}
             preference={projectList}
-            sortLabel="按以下方式排序项目"
+            sortLabel={t('shell.sort_projects_by')}
             sortOptions={projectSortOptions}
-            title="项目"
+            title={t('shell.projects')}
             titleId="project-session-nav-title"
           />
           {!projectList.collapsed &&
@@ -560,7 +580,9 @@ export function ProjectSessionNav({
               );
             })}
           {!projectList.collapsed && listedProjects.length === 0 && (
-            <SidebarCreateButton onClick={onNewProject}>新项目</SidebarCreateButton>
+            <SidebarCreateButton onClick={onNewProject}>
+              {t('shell.new_project_2')}
+            </SidebarCreateButton>
           )}
         </section>
         <section
@@ -568,13 +590,13 @@ export function ProjectSessionNav({
           className="group/list mt-5 grid content-start gap-px rounded-control pb-1"
         >
           <NavListHeader
-            createLabel="新建聊天"
+            createLabel={t('shell.new_chat_3')}
             onChange={(patch) => patchNavList('chatList', patch)}
             onCreate={onNewGeneralChat}
             preference={chatList}
-            sortLabel="按以下方式排序聊天"
+            sortLabel={t('shell.sort_chats_by')}
             sortOptions={chatSortOptions}
-            title="聊天"
+            title={t('shell.chats')}
             titleId="general-session-nav-title"
           />
           {!chatList.collapsed &&
@@ -591,7 +613,7 @@ export function ProjectSessionNav({
             ))}
           {!chatList.collapsed && listedChats.length === 0 && (
             <p className="flex min-h-row-compact touch:min-h-row-regular items-center pl-2 text-ui-body text-ink-3">
-              尚无对话
+              {t('shell.no_chats_yet')}
             </p>
           )}
         </section>
@@ -608,8 +630,8 @@ export function ProjectSessionNav({
         }}
       >
         <DialogContent size="sm">
-          <DialogTitle>新建项目分组</DialogTitle>
-          <DialogDescription>将当前项目放入此分组。</DialogDescription>
+          <DialogTitle>{t('shell.new_project_group')}</DialogTitle>
+          <DialogDescription>{t('shell.put_the_current_project')}</DialogDescription>
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -621,7 +643,7 @@ export function ProjectSessionNav({
             }}
           >
             <Input
-              aria-label="分组名称"
+              aria-label={t('shell.group_name')}
               className="my-4"
               value={sectionName}
               maxLength={80}
@@ -630,10 +652,10 @@ export function ProjectSessionNav({
             />
             <DialogFooter className="mt-0">
               <Button onClick={() => setSectionProjectId(null)} variant="ghost">
-                取消
+                {t('shell.cancel')}
               </Button>
               <Button type="submit" disabled={!sectionName.trim()}>
-                创建
+                {t('shell.create')}
               </Button>
             </DialogFooter>
           </form>

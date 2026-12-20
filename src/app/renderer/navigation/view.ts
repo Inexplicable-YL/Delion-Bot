@@ -23,6 +23,7 @@ import { showToast } from '../../../ui/Toast';
 import type { NavTarget, NavTargets } from '../../module';
 import { pageOf, views } from '../../views';
 import { errorMessage } from '../../../core/protocol/contract';
+import { t } from '../../../core/protocol/i18n';
 
 export type ShellView = 'chat' | 'workbench' | 'sources' | 'settings';
 
@@ -139,7 +140,7 @@ function rootSessionOf(sessionId: string): string {
 
 async function createSession(projectId: string | null): Promise<string> {
   const chat = await agentClient['create-session']({ projectId });
-  if (!chat.sessionId) throw new Error('会话创建失败');
+  if (!chat.sessionId) throw new Error(t('shell.couldn_t_create_chat'));
   useSessions.getState().putChat(chat.sessionId, chat);
   void useSessions
     .getState()
@@ -281,7 +282,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
     requestChatRestore: (sessionId, projectId, title, open) => {
       set({
         restoreRequest: {
-          title: title || '新对话',
+          title: title || t('shell.new_chat'),
           restore: async () => {
             await updateSession(sessionId, { archived: false });
             return open ?? (() => void get().openChat(sessionId, projectId));
@@ -304,7 +305,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       const target = typeof next === 'string' ? null : next;
       const page = target && pageOf(target.page);
       if (target && !page) {
-        showToast({ variant: 'error', title: '该功能在当前版本中未启用' });
+        showToast({ variant: 'error', title: t('shell.this_feature_isn_t') });
         return false;
       }
       const state = get();
@@ -366,7 +367,11 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
         else revealInProject(`chat:${sessionId}`, projectId);
         return sessionId;
       } catch (cause) {
-        showToast({ variant: 'error', title: '新建会话失败', description: errorMessage(cause) });
+        showToast({
+          variant: 'error',
+          title: t('shell.couldn_t_create_chat_2'),
+          description: errorMessage(cause),
+        });
         return null;
       }
     },
@@ -392,7 +397,11 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
           openGeneralChat(chat, sessionId);
         })
         .catch((cause: unknown) =>
-          showToast({ variant: 'error', title: '打开会话失败', description: errorMessage(cause) }),
+          showToast({
+            variant: 'error',
+            title: t('shell.couldn_t_open_chat'),
+            description: errorMessage(cause),
+          }),
         );
       return true;
     },

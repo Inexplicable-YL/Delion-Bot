@@ -2,14 +2,14 @@ import type { CSSProperties } from 'react';
 import { calendarEventColors, type CalendarEventColor } from '../contract';
 
 const colorLabels: Record<CalendarEventColor, string> = {
-  rose: '玫红',
-  peach: '杏橙',
-  sand: '沙黄',
-  sage: '草绿',
-  teal: '湖青',
-  blue: '雾蓝',
-  lilac: '藕紫',
-  slate: '石墨',
+  rose: 'schedule.rose_red',
+  peach: 'schedule.apricot_orange',
+  sand: 'schedule.sandy_yellow',
+  sage: 'schedule.green_grass',
+  teal: 'schedule.huqing',
+  blue: 'schedule.mist_blue',
+  lilac: 'schedule.lotus_root_purple',
+  slate: 'schedule.graphite',
 };
 
 export const schedulePalette = calendarEventColors.map((key) => ({

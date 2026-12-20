@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../core/protocol/i18n';
 import { defineModule } from '../../app/module';
 import { sessionTaskHistory } from '../../core/agent/tasks/task-history';
 import { statSync } from 'node:fs';
@@ -87,7 +88,7 @@ function updateProjectContext(
   projectId: string,
   patch: Parameters<typeof setProjectChatContext>[1],
 ) {
-  if (!hostPorts().projects.find(projectId)) throw new Error('项目不存在');
+  if (!hostPorts().projects.find(projectId)) throw new Error(i18nT('chat.project_does_not_exist'));
   const context = setProjectChatContext(projectId, patch);
   invalidateSessions();
   return context;
@@ -148,7 +149,8 @@ export const chatModule = defineModule({
     setProjectInstruction: ({ projectId, instruction }) =>
       updateProjectContext(projectId, { instruction }),
     addProjectFiles: async ({ projectId, files }) => {
-      if (hostPorts().projects.remoteOf(projectId)) throw new Error('远程项目无法引用本机文件');
+      if (hostPorts().projects.remoteOf(projectId))
+        throw new Error(i18nT('chat.remote_project_cannot_reference'));
       const owner = hostPorts().workspaceClient();
       const paths =
         files.kind === 'entry'
@@ -162,7 +164,7 @@ export const chatModule = defineModule({
       if (!paths.length) return current;
       const references = paths.map((path) => {
         if (!isAbsolute(path) || !statSync(path, { throwIfNoEntry: false })?.isFile())
-          throw new Error('请选择可读取的文件');
+          throw new Error(i18nT('chat.please_select_a_readable'));
         return normalize(path);
       });
       return updateProjectContext(projectId, {
@@ -185,8 +187,9 @@ export const chatModule = defineModule({
       const file = await open(source, 'r');
       try {
         const info = await file.stat();
-        if (!info.isFile()) throw new Error('请选择文件');
-        if (info.size > CHAT_DOCUMENT_MAX_BYTES) throw new Error('附件超过 128 MiB 上限');
+        if (!info.isFile()) throw new Error(i18nT('chat.please_select_file'));
+        if (info.size > CHAT_DOCUMENT_MAX_BYTES)
+          throw new Error(i18nT('chat.attachment_exceeds_128_mib'));
         return stageChatMedia(basename(path), await file.readFile());
       } finally {
         await file.close();
@@ -195,7 +198,7 @@ export const chatModule = defineModule({
     removeUpload,
     remove: withPi(async (id) => {
       if (!archivedSessions().some((session) => session.id === id))
-        throw new Error('请先归档，再从设置中永久删除');
+        throw new Error(i18nT('chat.please_archive_it_before'));
       await deleteSession(id);
       deleteSessionLayout(id);
       pruneSessionNotices();

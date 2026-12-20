@@ -61,9 +61,12 @@ import {
   DialogTitle,
 } from '../../../ui/Dialog';
 import { errorMessage } from '../../../core/protocol/contract';
+import { t } from '../../../core/protocol/i18n';
 
 const platform = window.nisyro?.platform === 'darwin' ? 'mac' : 'other';
-const fileManagerName = window.nisyro?.platform === 'darwin' ? 'Finder' : '资源管理器';
+function fileManagerName(): string {
+  return window.nisyro?.platform === 'darwin' ? 'Finder' : t('shell.explorer');
+}
 
 function ShortcutSection({ children, title }: { children: ReactNode; title: string }) {
   return (
@@ -180,7 +183,9 @@ export function AppShell({
     (state) => state.workspace.entries.find((item) => item.id === projectId)?.remoteId != null,
   );
   const effectiveOpenTarget: 'vscode' | 'explorer' = projectIsRemote ? 'vscode' : projectOpenTarget;
-  const vscodeOpenLabel = projectIsRemote ? '在 VS Code 中打开（SSH）' : '在 VS Code 打开项目';
+  const vscodeOpenLabel = projectIsRemote
+    ? t('shell.open_in_vs_code')
+    : t('shell.open_project_in_vs');
 
   const visibleEntries = useVisibleNavEntries();
   const sourcesActive = view === 'sources';
@@ -194,7 +199,7 @@ export function AppShell({
       .catch((cause: unknown) => {
         showToast({
           variant: 'error',
-          title: '打开项目目录失败',
+          title: t('shell.couldn_t_open_project'),
           description: errorMessage(cause),
         });
       });
@@ -272,11 +277,13 @@ export function AppShell({
     <IconButton
       aria-controls="main-nav"
       aria-expanded={narrow ? navDrawerOpen : !sidebarCollapsed}
-      aria-label={narrow || sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'}
+      aria-label={
+        narrow || sidebarCollapsed ? t('shell.expand_sidebar') : t('shell.collapse_sidebar')
+      }
       className="desktop-no-drag size-control-md"
       size={null}
       onClick={narrow ? undefined : toggleSidebar}
-      title={narrow || sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'}
+      title={narrow || sidebarCollapsed ? t('shell.expand_sidebar') : t('shell.collapse_sidebar')}
     >
       {narrow ? <Menu /> : <SidebarIcon />}
     </IconButton>
@@ -284,26 +291,32 @@ export function AppShell({
 
   const newChatItem = {
     id: 'new-chat',
-    label: '新建聊天',
+    label: t('shell.new_chat_3'),
     icon: NewChatIcon,
     action: onNewGeneralChat,
   };
   const settingsItem = {
     id: 'settings',
-    label: '设置',
+    label: t('shell.settings'),
     icon: Settings,
     action: () => navigate('settings'),
   };
   const notificationsItem = {
     id: 'notifications',
-    label: '通知',
+    label: t('shell.notifications'),
     icon: Bell,
     action: () => navigate({ page: 'notifications' }),
     count: notificationCount,
   };
-  const searchItem = { id: 'search', label: '全局搜索', icon: Search, action: onSearch };
+  const searchItem = {
+    id: 'search',
+    label: t('shell.global_search'),
+    icon: Search,
+    action: onSearch,
+  };
   const businessItems = visibleEntries.map((item) => ({
     ...item,
+    label: t(item.label),
     action: () => (item.id === 'sources' ? onOpenSources() : onNavigateBusiness(item.id)),
   }));
 
@@ -321,7 +334,7 @@ export function AppShell({
       <IconButton
         key={id}
         aria-current={(id === 'sources' ? sourcesActive : view === id) ? 'page' : undefined}
-        aria-label={count ? `${label}，${count} 条未读` : label}
+        aria-label={count ? t('shell.unread', { label, count }) : label}
         className={cn(
           'relative',
           placement === 'tab' && 'app-tab-button',
@@ -379,6 +392,7 @@ export function AppShell({
       })}
     </div>
   );
+
   const navToggle = narrow ? <SheetTrigger asChild>{sidebarToggle}</SheetTrigger> : sidebarToggle;
 
   return (
@@ -420,20 +434,20 @@ export function AppShell({
               {navToggle}
             </div>
             <IconButton
-              aria-label="后退"
+              aria-label={t('shell.back')}
               className="[-webkit-app-region:no-drag] ml-0.5"
               disabled={!canBack}
               onClick={onBack}
-              title="后退"
+              title={t('shell.back')}
             >
               <ChevronLeft />
             </IconButton>
             <IconButton
-              aria-label="前进"
+              aria-label={t('shell.forward')}
               className="[-webkit-app-region:no-drag] ml-0.5"
               disabled={!canForward}
               onClick={onForward}
-              title="前进"
+              title={t('shell.forward')}
             >
               <ChevronRight />
             </IconButton>
@@ -445,10 +459,10 @@ export function AppShell({
             )}
             {narrow && (
               <IconButton
-                aria-label="全局搜索"
+                aria-label={t('shell.global_search')}
                 className="desktop-no-drag"
                 onClick={onSearch}
-                title="全局搜索"
+                title={t('shell.global_search')}
               >
                 <Search />
               </IconButton>
@@ -460,14 +474,14 @@ export function AppShell({
                     aria-label={
                       effectiveOpenTarget === 'vscode'
                         ? vscodeOpenLabel
-                        : `在 ${fileManagerName} 中打开项目`
+                        : t('shell.open_project_in', { fileManager: fileManagerName() })
                     }
                     className="grid size-control-sm place-items-center rounded-full text-ink-2 transition-colors duration-base hover:bg-hover hover:text-ink"
                     onClick={() => openProjectDirectory(effectiveOpenTarget)}
                     title={
                       effectiveOpenTarget === 'vscode'
                         ? vscodeOpenLabel
-                        : `在 ${fileManagerName} 中打开项目`
+                        : t('shell.open_project_in', { fileManager: fileManagerName() })
                     }
                     type="button"
                   >
@@ -480,9 +494,9 @@ export function AppShell({
                   <DropdownMenu modal={false}>
                     <DropdownMenuTrigger asChild>
                       <button
-                        aria-label="选择项目打开方式"
+                        aria-label={t('shell.choose_how_to_open')}
                         className="grid size-control-xs place-items-center rounded-full text-ink-2 transition-colors duration-base hover:bg-hover hover:text-ink data-[state=open]:bg-selected"
-                        title="选择项目打开方式"
+                        title={t('shell.choose_how_to_open')}
                         type="button"
                       >
                         <ChevronDown className="size-4" />
@@ -492,22 +506,22 @@ export function AppShell({
                       {!projectIsRemote && (
                         <DropdownMenuItem onSelect={() => openProjectDirectory('explorer')}>
                           <FolderOpen />
-                          {fileManagerName}
+                          {fileManagerName()}
                           {effectiveOpenTarget === 'explorer' && <Check className="ml-auto" />}
                         </DropdownMenuItem>
                       )}
                       <DropdownMenuItem onSelect={() => openProjectDirectory('vscode')}>
                         <CodeXml />
-                        {projectIsRemote ? 'VS Code（SSH）' : 'VS Code'}
+                        {projectIsRemote ? t('shell.vs_code_ssh') : 'VS Code'}
                         {effectiveOpenTarget === 'vscode' && <Check className="ml-auto" />}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
                 <IconButton
-                  aria-label="打开项目终端"
+                  aria-label={t('shell.open_project_terminal')}
                   onClick={() => projectId && useNavigationStore.getState().openTerminal(projectId)}
-                  title="打开项目终端"
+                  title={t('shell.open_project_terminal')}
                 >
                   <SquareTerminal />
                 </IconButton>
@@ -520,40 +534,41 @@ export function AppShell({
           <DialogContent size="xl" className="p-8 max-md:p-6">
             <DialogHeader className="items-start gap-4">
               <div>
-                <DialogTitle className="text-ui-title-2">快捷键</DialogTitle>
-                <DialogDescription>
-                  与设置 › 快捷键 同源；工作台类快捷键需焦点在工作区内。
-                </DialogDescription>
+                <DialogTitle className="text-ui-title-2">{t('shell.shortcuts')}</DialogTitle>
+                <DialogDescription>{t('shell.these_match_settings_shortcuts')}</DialogDescription>
               </div>
               <DialogClose className="-mr-1 -mt-1" />
             </DialogHeader>
             <div className="mt-8 grid items-start gap-x-12 gap-y-8 sm:grid-cols-2">
               {shortcutGroups().map((group) => (
-                <ShortcutSection key={group.title} title={group.title}>
+                <ShortcutSection key={group.title} title={t(group.title)}>
                   {group.actions.map((action) => {
                     const keys = bindings[action.id]
                       ? acceleratorKeys(bindings[action.id], platform, action.family)
                       : null;
                     return (
                       <ShortcutRow
-                        hint={keys ? undefined : '未绑定'}
+                        hint={keys ? undefined : t('shell.unbound')}
                         key={action.id}
                         keys={keys ?? undefined}
-                        label={action.label}
+                        label={t(action.label)}
                       />
                     );
                   })}
                 </ShortcutSection>
               ))}
-              <ShortcutSection title="鼠标">
-                <ShortcutRow hint="关闭标签" label="中键点击标签" />
-                <ShortcutRow hint="新建文件" label="双击目录空白处" />
+              <ShortcutSection title={t('shell.mouse')}>
+                <ShortcutRow hint={t('shell.close_tab')} label={t('shell.middle_click_a_tab')} />
+                <ShortcutRow
+                  hint={t('shell.new_file')}
+                  label={t('shell.double_click_empty_folder')}
+                />
               </ShortcutSection>
             </div>
           </DialogContent>
         </Dialog>
         {narrow && (
-          <nav aria-label="快速导航" className="app-tab-bar glass">
+          <nav aria-label={t('shell.quick_navigation')} className="app-tab-bar glass">
             {navItems(
               [
                 newChatItem,
@@ -561,6 +576,7 @@ export function AppShell({
                 notificationsItem,
                 settingsItem,
               ],
+
               'tab',
             )}
           </nav>
@@ -573,7 +589,7 @@ export function AppShell({
           onDrawerSlot={onDrawerSlot}
         >
           {!narrow && sidebarCollapsed ? (
-            <nav aria-label="快捷入口" className="app-rail">
+            <nav aria-label={t('shell.quick_access')} className="app-rail">
               <div className="grid h-toolbar place-items-center">
                 <NisyroBrand className="size-6" />
               </div>
@@ -585,6 +601,7 @@ export function AppShell({
                     notificationsItem,
                     searchItem,
                   ],
+
                   'rail',
                 )}
               </div>
@@ -660,7 +677,7 @@ function NavigationPanel({
   if (!narrow)
     return (
       <aside
-        aria-label="主导航"
+        aria-label={t('shell.main_navigation')}
         className={cn('app-sidebar glass-thick', collapsed && 'items-center')}
         id="main-nav"
       >
@@ -669,14 +686,17 @@ function NavigationPanel({
     );
 
   return (
-    <SheetContent title={pageDrawer ? '分区导航' : '主导航'} id="main-nav">
+    <SheetContent
+      title={pageDrawer ? t('shell.section_navigation') : t('shell.main_navigation')}
+      id="main-nav"
+    >
       <div className={cn('min-h-0 flex-1 flex-col', pageDrawer ? 'hidden' : 'flex')}>
         {children}
       </div>
       <div className={cn('min-h-0 flex-1 flex-col', pageDrawer ? 'flex' : 'hidden')}>
         <button className={navRow(false)} onClick={onBack} type="button">
           <ChevronLeft className="size-4" />
-          主菜单
+          {t('shell.main_menu')}
         </button>
         <div className="flex min-h-0 flex-1 flex-col" ref={onDrawerSlot} />
       </div>

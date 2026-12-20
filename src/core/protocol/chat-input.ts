@@ -1,3 +1,4 @@
+import { t as i18nT } from './i18n';
 import { z } from 'zod';
 import { SNIFF_BYTES, formatByName, imageMimeOf, isTextContent } from './files';
 
@@ -128,7 +129,7 @@ export function hasChatImages(text: string): boolean {
 }
 
 export function chatImageToken(id: string, name: string): string {
-  const alt = name.replace(/[[\]\n]/g, ' ').trim() || '图片';
+  const alt = name.replace(/[[\]\n]/g, ' ').trim() || i18nT('core.pictures');
   return `![${alt}](nisyro-img:${id})`;
 }
 

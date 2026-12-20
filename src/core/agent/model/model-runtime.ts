@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { join } from 'node:path';
 import type { Api, Model } from '@earendil-works/pi-ai';
 import type { CustomApi, LlmCatalogProvider } from '../../protocol/llm';
@@ -134,9 +135,7 @@ export async function resolveModel({ provider, model: modelId, effort }: Session
   const model = runtime.getModel(name, modelId);
   if (!model)
     throw new Error(
-      provider.piProvider
-        ? '模型已不在该厂商的目录中，请在设置中另选模型'
-        : '模型不在当前提供商的模型列表中',
+      provider.piProvider ? i18nT('core.the_model_is_no') : i18nT('core.the_model_is_not'),
     );
   return {
     model,
@@ -183,13 +182,14 @@ export async function verifyModel(input: {
         contextWindow: LLM_DEFAULT_CONTEXT_WINDOW,
         maxTokens: 256,
       };
-  if (!model) throw new Error('模型不在该厂商的目录中');
+  if (!model) throw new Error(i18nT('core.the_model_is_not_2'));
   const reply = await completeSimple(
     model,
     { messages: [{ role: 'user', content: 'Reply with OK.', timestamp: Date.now() }] },
     { apiKey: input.apiKey, maxTokens: 256, signal: AbortSignal.timeout(30000) },
   );
-  if (reply.stopReason === 'error') throw new Error(reply.errorMessage ?? '请求失败');
+  if (reply.stopReason === 'error')
+    throw new Error(reply.errorMessage ?? i18nT('core.request_failed'));
   return reply.content
     .map((block) =>
       block.type === 'text' ? block.text : block.type === 'thinking' ? block.thinking : '',

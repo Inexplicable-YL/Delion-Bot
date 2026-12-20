@@ -1,3 +1,4 @@
+import { t as i18nT } from './protocol/i18n';
 import { recordApproval } from './agent/tools/tool-audit';
 import { addAbortListener } from 'node:events';
 import type { Contract, EventPayload } from './protocol/contract';
@@ -181,7 +182,9 @@ export interface Desktop {
 export class CredentialDecryptionError extends Error {
   constructor(namespace: SecretNamespace, cause: unknown) {
     super(
-      `本机无法解密${secretLabels.get(namespace) ?? '已保存的凭据'}，请在设置中重新配置。原加密文件仍保留，重新保存时会自动备份。`,
+      i18nT('core.this_machine_cannot_decrypt', {
+        value0: secretLabels.get(namespace) ?? i18nT('core.saved_credentials'),
+      }),
       { cause },
     );
     this.name = 'CredentialDecryptionError';
@@ -189,8 +192,8 @@ export class CredentialDecryptionError extends Error {
 }
 
 const secretLabels = new Map<SecretNamespace, string>([
-  ['llm-providers', '模型服务配置'],
-  ['mcp-servers', 'MCP 服务器配置'],
+  ['llm-providers', 'core.model_service_configuration'],
+  ['mcp-servers', 'core.mcp_server_configuration'],
 ]);
 
 export function registerSecretLabel(namespace: SecretNamespace, label: string): void {
@@ -218,7 +221,7 @@ export function provideHostPorts(implementation: HostPorts): void {
 }
 
 export function hostPorts(): ConnectedHost {
-  if (!ports) throw new Error('宿主端口尚未注入');
+  if (!ports) throw new Error(i18nT('core.the_host_port_has'));
   return ports.host;
 }
 
@@ -247,7 +250,7 @@ export async function requestApproval(request: ApprovalRequest): Promise<Approva
               }
             }
           } catch (error) {
-            if (!signal.aborted) console.error('审批请求失败', error);
+            if (!signal.aborted) console.error(i18nT('core.approval_request_failed'), error);
           }
           return unavailable;
         };

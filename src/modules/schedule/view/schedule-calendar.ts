@@ -1,7 +1,16 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import type { ScheduleTask } from '../contract';
 import { scheduleStatus, type ScheduleSort } from './schedule-format';
 
-export const weekDays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+export const weekDays = [
+  'schedule.monday',
+  'schedule.tuesday',
+  'schedule.wednesday',
+  'schedule.thursday',
+  'schedule.friday',
+  'schedule.saturday',
+  'schedule.sunday',
+];
 
 const dayMilliseconds = 86_400_000;
 
@@ -55,7 +64,10 @@ export function monthLabel(month: Date): string {
 }
 
 export function formatMonthDay(date: Date): string {
-  return `${date.getMonth() + 1}月${date.getDate()}日`;
+  return i18nT('schedule.month_day', {
+    value0: date.getMonth() + 1,
+    value1: date.getDate(),
+  });
 }
 
 export function formatRunTime(value: string): string {
@@ -64,7 +76,9 @@ export function formatRunTime(value: string): string {
 
 export function runRangeLabel(run: ScheduleRun): string {
   const first = formatRunTime(run.firstAt);
-  return run.firstAt === run.lastAt ? first : `${first} 至 ${formatRunTime(run.lastAt)}`;
+  return run.firstAt === run.lastAt
+    ? first
+    : i18nT('schedule.to', { value0: first, value1: formatRunTime(run.lastAt) });
 }
 
 export function groupRunsByDay(

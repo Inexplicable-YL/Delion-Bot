@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Terminal, type ITheme } from '@xterm/xterm';
@@ -68,7 +69,11 @@ export function TerminalTab({ tabId }: { tabId: string }) {
     try {
       await useTerminalStore.getState().create(projectId);
     } catch (cause) {
-      showToast({ variant: 'error', title: '新建终端失败', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: i18nT('terminal.failed_to_create_new'),
+        description: errorMessage(cause),
+      });
     }
     setCreating(false);
   };
@@ -87,7 +92,7 @@ export function TerminalTab({ tabId }: { tabId: string }) {
   const busy = desktop && (opened.isPending || creating);
   const error = desktop
     ? (reported ?? (opened.error ? errorMessage(opened.error) : null))
-    : '内置终端仅在桌面应用中可用';
+    : i18nT('terminal.the_built_in_terminal');
 
   const copy = async () => {
     const text = screen.current?.getSelection();
@@ -95,7 +100,11 @@ export function TerminalTab({ tabId }: { tabId: string }) {
     try {
       await navigator.clipboard.writeText(text);
     } catch (cause) {
-      showToast({ variant: 'error', title: '复制失败', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: i18nT('terminal.copy_failed'),
+        description: errorMessage(cause),
+      });
     }
   };
   const paste = async () => {
@@ -107,7 +116,11 @@ export function TerminalTab({ tabId }: { tabId: string }) {
       current.paste(text);
       current.focus();
     } catch (cause) {
-      showToast({ variant: 'error', title: '粘贴失败', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: i18nT('terminal.paste_failed'),
+        description: errorMessage(cause),
+      });
     }
   };
 
@@ -207,7 +220,11 @@ export function TerminalTab({ tabId }: { tabId: string }) {
     try {
       await useTerminalStore.getState().close(projectId, id);
     } catch (cause) {
-      showToast({ variant: 'error', title: '关闭终端失败', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: i18nT('terminal.couldn_t_close_terminal'),
+        description: errorMessage(cause),
+      });
     }
   };
 
@@ -215,7 +232,7 @@ export function TerminalTab({ tabId }: { tabId: string }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center gap-1 border-b px-2 py-1">
         <div
-          aria-label="终端会话"
+          aria-label={i18nT('terminal.terminal_session')}
           className="flex min-w-0 flex-1 gap-1 overflow-x-auto"
           role="tablist"
         >
@@ -237,12 +254,12 @@ export function TerminalTab({ tabId }: { tabId: string }) {
                 <SquareTerminal className="size-4" />
                 {session.title} {index + 1}
                 {session.exitCode !== null && (
-                  <span className="text-ui-subhead text-ink-2">已结束</span>
+                  <span className="text-ui-subhead text-ink-2">{i18nT('terminal.ended')}</span>
                 )}
               </button>
               <Button
-                aria-label={`关闭终端 ${index + 1}`}
-                title="关闭终端"
+                aria-label={i18nT('terminal.close_terminal_2', { value0: index + 1 })}
+                title={i18nT('terminal.close_terminal')}
                 variant="ghost"
                 size="icon-xs"
                 onClick={() => void close(session.id)}
@@ -253,9 +270,11 @@ export function TerminalTab({ tabId }: { tabId: string }) {
           ))}
         </div>
         <Button
-          aria-label="复制终端选区"
+          aria-label={i18nT('terminal.copy_terminal_selection')}
           title={
-            window.nisyro?.platform === 'darwin' ? '复制选区（⌘C）' : '复制选区（Ctrl+Shift+C）'
+            window.nisyro?.platform === 'darwin'
+              ? i18nT('terminal.copy_selection_c')
+              : i18nT('terminal.copy_selection_ctrl_shift')
           }
           disabled={!hasSelection}
           variant="ghost"
@@ -265,8 +284,12 @@ export function TerminalTab({ tabId }: { tabId: string }) {
           <Copy />
         </Button>
         <Button
-          aria-label="粘贴到终端"
-          title={window.nisyro?.platform === 'darwin' ? '粘贴（⌘V）' : '粘贴（Ctrl+Shift+V）'}
+          aria-label={i18nT('terminal.paste_into_terminal')}
+          title={
+            window.nisyro?.platform === 'darwin'
+              ? i18nT('terminal.paste_v')
+              : i18nT('terminal.paste_ctrl_shift_v')
+          }
           disabled={!active || active.exitCode !== null}
           variant="ghost"
           size="icon-sm"
@@ -275,8 +298,8 @@ export function TerminalTab({ tabId }: { tabId: string }) {
           <ClipboardPaste />
         </Button>
         <Button
-          aria-label="新建终端"
-          title="新建终端"
+          aria-label={i18nT('terminal.create_a_new_terminal')}
+          title={i18nT('terminal.create_a_new_terminal')}
           disabled={busy}
           variant="ghost"
           size="icon-sm"
@@ -292,19 +315,21 @@ export function TerminalTab({ tabId }: { tabId: string }) {
       )}
       {active?.exitCode !== null && active && (
         <p className="shrink-0 px-3 py-1 text-ui-subhead text-ink-2">
-          进程已结束，退出码 {active.exitCode}。可新建终端继续操作。
+          {i18nT('terminal.the_process_has_ended')}
+          {active.exitCode}
+          {i18nT('terminal.you_can_create_a')}
         </p>
       )}
       {!activeId && (
         <div className="flex flex-1 items-center justify-center text-ui-body text-ink-2">
-          {busy ? '正在打开终端…' : '点击 + 新建终端'}
+          {busy ? i18nT('terminal.opening_terminal') : i18nT('terminal.click_new_terminal')}
         </div>
       )}
       <div
         key={activeId}
         ref={attachTerminal}
         data-slot="terminal-screen"
-        title="拖动选取文本；Alt+单击移动输入光标；右键复制选区或粘贴"
+        title={i18nT('terminal.drag_to_select_text')}
         onContextMenu={(event) => {
           event.preventDefault();
           event.stopPropagation();

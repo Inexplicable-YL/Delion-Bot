@@ -127,7 +127,7 @@ export const creditSections: CreditSection[] = [
         links: [{ kind: 'website', url: 'https://www.frameneo.com/' }],
       },
       {
-        name: '冰啤史莱姆',
+        name: 'settings.cold_beer_slime',
         avatar: icebeerAvatar,
         links: [{ kind: 'zhihu', url: 'https://www.zhihu.com/people/66-72-53-62-30' }],
       },

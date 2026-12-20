@@ -1,4 +1,5 @@
 'use client';
+import { t as i18nT } from '../i18n';
 
 import {
   CommandLineIcon as SquareTerminal,
@@ -16,6 +17,7 @@ import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '../Popov
 import { Shimmer } from '../Shimmer';
 import { useNow } from '../use-now';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../Tooltip';
+import { t } from '../i18n';
 
 export type BackgroundTaskItem = {
   id: string;
@@ -49,17 +51,20 @@ export function BackgroundTasks({
     <Popover>
       <PopoverTrigger asChild>
         <IconButton
-          aria-label={`后台任务与子代理（${running.length} 个运行中，共 ${tasks.length} 个）`}
+          aria-label={t('ui.background_tasks_and_subagents_2', {
+            running: running.length,
+            total: tasks.length,
+          })}
           className={cn(
             'aria-expanded:bg-selected aria-expanded:text-ink',
             running.length > 0 && 'w-auto gap-1.5 px-2',
           )}
-          title="后台任务与子代理"
+          title={t('ui.background_tasks_and_subagents')}
         >
           {running.length > 0 && (
             <>
               <Shimmer className="whitespace-nowrap text-ui-subhead tabular-nums">
-                后台任务 {running.length}
+                {t('ui.background_tasks_2', { count: running.length })}
               </Shimmer>
               <svg aria-hidden="true" className="absolute size-0!" focusable="false">
                 <defs>
@@ -100,7 +105,7 @@ export function BackgroundTasks({
       <PopoverAnchor aria-hidden="true" className="pointer-events-none absolute inset-x-3 top-12" />
       <PopoverContent
         align="end"
-        aria-label="后台任务与子代理"
+        aria-label={t('ui.background_tasks_and_subagents')}
         avoidCollisions={false}
         collisionPadding={12}
         className="flex max-h-[min(var(--spacing-task-panel),var(--radix-popover-content-available-height))] w-72 max-w-(--radix-popover-trigger-width) animate-none flex-col overflow-hidden not-in-data-wallpaper:bg-surface! p-2 shadow-raised! backdrop-blur-none motion-safe:data-[state=closed]:animate-slide-out-right motion-safe:data-[state=open]:animate-slide-in-right"
@@ -113,21 +118,22 @@ export function BackgroundTasks({
         >
           {(
             [
-              { kind: 'subagent', title: '子代理' },
-              { kind: 'bash', title: '后台任务' },
+              { kind: 'subagent', title: i18nT('ui.subagents') },
+              { kind: 'bash', title: i18nT('ui.background_tasks') },
             ] as const
           ).map(({ kind, title }) => {
+            const titleText = t(title);
             const items = running.filter((task) => task.kind === kind);
             const finished = tasks.filter(
               (task) => task.kind === kind && task.status !== 'running',
             );
             if (items.length === 0 && finished.length === 0) return null;
             return (
-              <section aria-label={title} className="min-w-0" key={kind}>
+              <section aria-label={titleText} className="min-w-0" key={kind}>
                 <div className="flex min-h-control-xs items-center justify-between gap-3 px-2 py-1">
-                  <h2 className="text-ui-subhead text-ink-2">{title}</h2>
+                  <h2 className="text-ui-subhead text-ink-2">{titleText}</h2>
                   <span className="shrink-0 text-ui-subhead text-ink-2">
-                    {items.length} 个运行中
+                    {t('ui.running', { count: items.length })}
                   </span>
                 </div>
                 {items.length > 0 && <BackgroundTaskList tasks={items} {...actions} />}
@@ -139,7 +145,7 @@ export function BackgroundTasks({
                           className="group flex min-w-0 flex-1 items-center gap-1 text-left text-ui-subhead text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
                           type="button"
                         >
-                          已结束 {finished.length}
+                          {t('ui.finished', { count: finished.length })}
                           <ChevronRightIcon
                             aria-hidden="true"
                             className="size-3 shrink-0 group-data-[state=open]:rotate-90"
@@ -151,7 +157,7 @@ export function BackgroundTasks({
                         onClick={() => onClearFinished(kind)}
                         type="button"
                       >
-                        清除
+                        {t('ui.clear')}
                       </button>
                     </div>
                     <Collapsible.Content>
@@ -197,13 +203,15 @@ function BackgroundTaskList({
       {tasks.map((task) => {
         const Icon = task.kind === 'bash' ? SquareTerminal : Bot;
         const running = task.status === 'running';
-        const status = {
-          running: '运行中',
-          completed: '已完成',
-          failed: '失败',
-          stopped: '已停止',
-        }[task.status];
-        const exitStatus = `${status}${task.kind === 'bash' && task.exitCode != null ? ` · 退出码 ${task.exitCode}` : ''}`;
+        const status = t(
+          {
+            running: i18nT('ui.running_2'),
+            completed: i18nT('ui.completed'),
+            failed: i18nT('ui.failed'),
+            stopped: i18nT('ui.stopped'),
+          }[task.status],
+        );
+        const exitStatus = `${status}${task.kind === 'bash' && task.exitCode != null ? ` · ${t('ui.exit_code', { code: task.exitCode })}` : ''}`;
         const duration =
           task.durationMs !== undefined || task.startedAt !== undefined
             ? formatElapsed(task.durationMs ?? (task.finishedAt ?? now) - task.startedAt!)
@@ -211,6 +219,7 @@ function BackgroundTaskList({
         const elapsed = (task.durationMs !== undefined || task.startedAt !== undefined) && (
           <span className="shrink-0 text-ui-caption tabular-nums text-ink-2">{duration}</span>
         );
+
         const label = (
           <>
             <Icon
@@ -249,6 +258,7 @@ function BackgroundTaskList({
             )}
           </>
         );
+
         return (
           <li
             className={cn(
@@ -288,9 +298,7 @@ function BackgroundTaskList({
               >
                 <div className="grid gap-1">
                   <span className="font-mono">{task.kind === 'bash' ? 'bash' : 'task'}</span>
-                  <span>
-                    {status}：{duration}
-                  </span>
+                  <span>{t('ui.text', { status, duration })}</span>
                   {task.kind === 'bash' && (
                     <span className="flex items-center gap-1.5">
                       <span
@@ -311,9 +319,9 @@ function BackgroundTaskList({
             </Tooltip>
             {task.status === 'running' && (
               <IconButton
-                aria-label={`停止 ${task.label}`}
+                aria-label={t('ui.stop_2', { label: task.label })}
                 onClick={() => onStop(task.id)}
-                title="停止"
+                title={t('ui.stop')}
               >
                 <Square />
               </IconButton>

@@ -33,6 +33,7 @@ import { Input } from '../../../ui/Input';
 import { showToast } from '../../../ui/Toast';
 import type { NavSessionSummary } from './SessionRow';
 import { useNavigationStore } from './view';
+import { t } from '../../../core/protocol/i18n';
 
 export function SessionMenu({
   session,
@@ -62,24 +63,32 @@ export function SessionMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <IconButton size="sm" aria-label={`${title} 的对话菜单`} title="对话菜单">
+          <IconButton
+            size="sm"
+            aria-label={t('shell.chat_menu_for', { title })}
+            title={t('shell.chat_menu')}
+          >
             <MoreHorizontal />
           </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" side="right" className="min-w-48">
           <DropdownMenuItem
-            onSelect={() => void run('会话导出失败', () => exportSessionArchive(session.id))}
+            onSelect={() =>
+              void run(t('shell.couldn_t_export_chat'), () => exportSessionArchive(session.id))
+            }
           >
             <Download />
-            导出会话
+            {t('shell.export_chat')}
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() =>
-              void run('会话操作失败', () => updateSession(session.id, { pinned: !session.pinned }))
+              void run(t('shell.couldn_t_update_chat'), () =>
+                updateSession(session.id, { pinned: !session.pinned }),
+              )
             }
           >
             {session.pinned ? <PinOff /> : <Pin />}
-            {session.pinned ? '取消置顶' : '置顶'}
+            {session.pinned ? t('shell.unpin_2') : t('shell.pin_2')}
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() => {
@@ -88,12 +97,12 @@ export function SessionMenu({
             }}
           >
             <Pencil />
-            重命名
+            {t('shell.rename')}
           </DropdownMenuItem>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
               <Folder />
-              {projectId === null ? '添加到项目' : '移动到项目'}
+              {projectId === null ? t('shell.add_to_project') : t('shell.move_to_project')}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="min-w-40 max-w-64">
               <MoveTargets
@@ -105,59 +114,59 @@ export function SessionMenu({
           {projectId !== null && (
             <DropdownMenuItem onSelect={() => onMove(session.id, null)}>
               <RemoveFromProject />
-              从项目中移出
+              {t('shell.remove_from_project')}
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
           <DropdownMenuItem
             onSelect={() =>
-              void run('复制失败', async () => {
+              void run(t('shell.copy_failed'), async () => {
                 await navigator.clipboard.writeText(session.id);
-                showToast({ variant: 'success', title: '已复制对话 ID' });
+                showToast({ variant: 'success', title: t('shell.chat_id_copied') });
               })
             }
           >
             <Copy />
-            复制对话 ID
+            {t('shell.copy_chat_id')}
           </DropdownMenuItem>
           {projectId !== null && (
             <DropdownMenuItem
               onSelect={() => useNavigationStore.getState().openChatTab(session.id, projectId)}
             >
               <OpenTab />
-              在新标签页中打开
+              {t('shell.open_in_new_tab')}
             </DropdownMenuItem>
           )}
           {onDelete && (
             <DropdownMenuItem
               variant="destructive"
               onSelect={() =>
-                void run('归档失败', async () => {
+                void run(t('shell.couldn_t_archive'), async () => {
                   await onDelete(session.id);
                   await refreshArchived();
                 })
               }
             >
               <Archive />
-              归档
+              {t('shell.archive')}
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog open={renaming} onOpenChange={setRenaming}>
         <DialogContent size="sm">
-          <DialogTitle>重命名对话</DialogTitle>
+          <DialogTitle>{t('shell.rename_chat')}</DialogTitle>
           <form
             onSubmit={(event) => {
               event.preventDefault();
               const next = draft.trim();
               if (!next) return;
               setRenaming(false);
-              void run('重命名失败', () => renameSession(session.id, next));
+              void run(t('shell.rename_failed'), () => renameSession(session.id, next));
             }}
           >
             <Input
-              aria-label="对话标题"
+              aria-label={t('shell.chat_title')}
               className="my-4"
               value={draft}
               maxLength={60}
@@ -166,10 +175,10 @@ export function SessionMenu({
             />
             <DialogFooter className="mt-0">
               <Button onClick={() => setRenaming(false)} variant="ghost">
-                取消
+                {t('shell.cancel')}
               </Button>
               <Button type="submit" disabled={!draft.trim()}>
-                保存
+                {t('shell.save')}
               </Button>
             </DialogFooter>
           </form>
@@ -195,9 +204,9 @@ function MoveTargets({
   return (
     <>
       <Input
-        aria-label="搜索项目"
+        aria-label={t('shell.search_projects')}
         className="h-control-xs px-2 outline-hidden"
-        placeholder="搜索项目…"
+        placeholder={t('shell.search_projects_2')}
         value={query}
         variant="ghost"
         onChange={(event) => setQuery(event.target.value)}

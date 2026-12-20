@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { createReadStream } from 'node:fs';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, posix, resolve } from 'node:path';
@@ -31,7 +32,7 @@ type ImageFile =
   { kind: 'local'; path: string } | { kind: 'remote'; target: RemoteTarget; path: string };
 
 function locateImage(sessionId: string, path: string): ImageFile {
-  if (!imageMimeOf(path)) throw new Error('不支持的图片格式');
+  if (!imageMimeOf(path)) throw new Error(i18nT('chat.unsupported_image_format'));
   const meta = row(sessionId);
   const cwd = sessionCwd(meta.project_id, meta.cwd);
   const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
@@ -44,7 +45,7 @@ function locateImage(sessionId: string, path: string): ImageFile {
 
 async function readRemoteImage(target: RemoteTarget, path: string): Promise<Buffer> {
   const size = (await statRemoteFile(target, path)).size ?? 0;
-  if (size > REPLY_IMAGE_MAX_BYTES) throw new Error('图片超过 20MB');
+  if (size > REPLY_IMAGE_MAX_BYTES) throw new Error(i18nT('chat.image_exceeds_20mb'));
   const chunks: Buffer[] = [];
   for (let offset = 0; offset < size;) {
     const chunk = await readRemoteRange(
@@ -62,16 +63,22 @@ async function readRemoteImage(target: RemoteTarget, path: string): Promise<Buff
 
 async function assertLocalImage(path: string): Promise<void> {
   const file = await stat(path);
-  if (!file.isFile() || file.size > REPLY_IMAGE_MAX_BYTES) throw new Error('图片不可读取');
+  if (!file.isFile() || file.size > REPLY_IMAGE_MAX_BYTES)
+    throw new Error(i18nT('chat.image_cannot_be_read'));
 }
 
 async function downloadImage(url: string): Promise<{ name: string; bytes: Buffer }> {
   const response = await hostPorts().network.fetch(url, { credentials: 'omit' });
-  if (!response.ok) throw new Error(`图片下载失败（HTTP ${response.status}）`);
+  if (!response.ok)
+    throw new Error(
+      i18nT('chat.image_download_failed_http', {
+        value0: response.status,
+      }),
+    );
   const mime = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? '';
   const extension = mimeExtension[mime];
-  if (!extension) throw new Error('链接内容不是图片');
-  if (!response.body) throw new Error('链接内容不是图片');
+  if (!extension) throw new Error(i18nT('chat.the_link_content_is'));
+  if (!response.body) throw new Error(i18nT('chat.the_link_content_is'));
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -82,7 +89,7 @@ async function downloadImage(url: string): Promise<{ name: string; bytes: Buffer
       size += value.byteLength;
       if (size > REPLY_IMAGE_MAX_BYTES) {
         await reader.cancel();
-        throw new Error('图片超过 20MB');
+        throw new Error(i18nT('chat.image_exceeds_20mb'));
       }
       chunks.push(value);
     }
@@ -99,12 +106,13 @@ async function readReplyImage(
   source: ReplyImageSource,
 ): Promise<{ name: string; bytes: Buffer }> {
   if ('url' in source) {
-    if (!fullAccess(row(sessionId))) throw new Error('当前权限无法获取外部图片');
+    if (!fullAccess(row(sessionId)))
+      throw new Error(i18nT('chat.current_permissions_cannot_obtain'));
     return downloadImage(source.url);
   }
   const meta = row(sessionId);
   if (!fullAccess(meta)) {
-    if (!imageMimeOf(source.path)) throw new Error('不支持的图片格式');
+    if (!imageMimeOf(source.path)) throw new Error(i18nT('chat.unsupported_image_format'));
     const result = await readScopedReference(meta, source.path, 'read');
     return { name: posix.basename(source.path), bytes: Buffer.from(result.data ?? '', 'base64') };
   }
@@ -121,7 +129,7 @@ async function readReplyImage(
 async function saveImage(image: { name: string; bytes: Buffer }): Promise<boolean> {
   const extension = extensionOf(image.name).slice(1) || 'png';
   const target = await hostPorts().desktop.pickSavePath(hostPorts().workspaceClient(), {
-    title: '下载图片',
+    title: i18nT('chat.download_pictures'),
     defaultPath: image.name,
     extension,
   });
@@ -164,7 +172,7 @@ export async function stageReplyImage(
 ): Promise<ChatMediaView> {
   const image = await readReplyImage(sessionId, source);
   const view = stageChatMedia(image.name, image.bytes);
-  if (view.kind !== 'image') throw new Error('只能询问 PNG、JPEG、GIF 或 WebP 图片');
+  if (view.kind !== 'image') throw new Error(i18nT('chat.can_only_ask_for'));
   return view;
 }
 
@@ -193,7 +201,7 @@ export async function chatMediaResponse(request: Request, url: URL): Promise<Res
 export async function replyImageResponse(_request: Request, url: URL): Promise<Response> {
   const sessionId = decodeURIComponent(url.pathname.slice(1));
   const path = url.searchParams.get('path');
-  if (!sessionId || !path) throw new Error('无效的图片地址');
+  if (!sessionId || !path) throw new Error(i18nT('chat.invalid_image_address'));
   const headers = {
     'content-type': imageMimeOf(path)!,
     'cache-control': 'no-cache',

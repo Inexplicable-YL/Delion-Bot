@@ -9,6 +9,7 @@ import {
   composerCardLayout,
   composerCardText,
 } from './ComposerCard';
+import { t } from '../i18n';
 
 export type CommentItem = { quote: string; comment: string; preview?: string };
 
@@ -53,15 +54,18 @@ export function CommentCard({
 }) {
   return (
     <HoverCard closeDelay={100} openDelay={300}>
-      <ComposerCard onRemove={onRemove} removeLabel="移除评论">
+      <ComposerCard onRemove={onRemove} removeLabel={t('ui.remove_comment')}>
         <HoverCardTrigger asChild>
           <div className={composerCardLayout}>
-            <ComposerCardBody icon={<TextQuote aria-hidden />} label={image ? '图片选区' : '选区'}>
+            <ComposerCardBody
+              icon={<TextQuote aria-hidden />}
+              label={image ? t('ui.image_selection') : t('ui.selection')}
+            >
               {image ? (
                 <button
                   type="button"
                   className="size-full cursor-zoom-in"
-                  aria-label={`放大查看 ${image.alt}`}
+                  aria-label={t('ui.enlarge', { alt: image.alt })}
                   onClick={onOpenImage}
                 >
                   <img

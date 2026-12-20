@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineContract } from './contract';
 import { chatTokenPositionSchema, validChatTokenPositions } from './chat-input';
+import { t, translate } from './i18n';
 
 export const AGENT_PROTOCOL_VERSION = 2;
 
@@ -308,74 +309,88 @@ export interface SessionCommandArgument {
 }
 
 export const sessionPermissionLabels = {
-  plan: '计划模式',
-  approval: '请求批准',
-  'auto-approval': '自动批准',
-  full: '完全访问',
+  plan: 'core.planning_mode',
+  approval: 'core.request_approval',
+  'auto-approval': 'core.automatic_approval',
+  full: 'core.full_access',
 } satisfies Record<PermissionMode, string>;
 
 export const SESSION_COMMANDS = [
-  { name: 'new', label: '新建会话', description: '在当前项目中新建会话' },
-  { name: 'fork', label: '创建对话分支', description: '从最近一条回复创建分支' },
-  { name: 'connector', label: '连接器管理', description: '打开连接器页面', showInNewSession: true },
+  { name: 'new', label: 'core.new_session', description: 'core.create_a_new_session' },
+  {
+    name: 'fork',
+    label: 'core.create_conversation_branch',
+    description: 'core.create_a_branch_from',
+  },
+  {
+    name: 'connector',
+    label: 'core.connector_management',
+    description: 'core.open_the_connector_page',
+    showInNewSession: true,
+  },
   {
     name: 'goal',
-    label: '目标',
-    description: '设定目标，让 Agent 持续推进并验证结果',
+    label: 'core.target',
+    description: 'core.set_goals_let_agent',
     showInNewSession: true,
     argument: {
       choices: [
-        { value: 'pause', label: '暂停' },
-        { value: 'resume', label: '继续' },
-        { value: 'edit', label: '编辑' },
-        { value: 'clear', label: '清除' },
+        { value: 'pause', label: 'core.pause' },
+        { value: 'resume', label: 'core.continue' },
+        { value: 'edit', label: 'core.edit' },
+        { value: 'clear', label: 'core.clear' },
       ],
-      placeholder: '目标描述',
+
+      placeholder: 'core.goal_description',
       optional: true,
     },
   },
   {
     name: 'plan',
-    label: '计划',
-    description: '进入或退出计划模式',
+    label: 'core.plan',
+    description: 'core.enter_or_exit_planning',
     showInNewSession: true,
-    argument: { choices: [{ value: 'off', label: '关闭' }], placeholder: '需求', optional: true },
+    argument: {
+      choices: [{ value: 'off', label: 'core.close' }],
+      placeholder: 'core.demand',
+      optional: true,
+    },
   },
   {
     name: 'review',
-    label: '代码审查',
-    description: '审查未提交的改动或分支改动',
+    label: 'core.code_review',
+    description: 'core.review_uncommitted_changes_or',
     showInNewSession: true,
-    argument: { placeholder: '分支 参照分支', optional: true },
+    argument: { placeholder: 'core.branch_reference_branch', optional: true },
   },
   {
     name: 'compact',
-    label: '压缩',
-    description: '总结对话以缩短上下文',
-    argument: { placeholder: '说明', optional: true },
+    label: 'core.compression',
+    description: 'core.summarize_conversations_to_shorten',
+    argument: { placeholder: 'core.description', optional: true },
   },
   {
     name: 'autocompact',
-    label: '自动压缩',
-    description: '查看或设置当前模型的自动压缩窗口',
+    label: 'core.automatic_compression',
+    description: 'core.view_or_set_the',
     showInNewSession: true,
     argument: {
-      choices: [{ value: 'auto', label: '默认' }],
-      placeholder: '窗口大小',
+      choices: [{ value: 'auto', label: 'core.default' }],
+      placeholder: 'core.window_size',
       optional: true,
     },
   },
   {
     name: 'name',
-    label: '重命名',
-    description: '修改当前对话标题',
-    argument: { placeholder: '标题' },
+    label: 'core.rename',
+    description: 'core.modify_current_conversation_title',
+    argument: { placeholder: 'core.title' },
   },
   {
     name: 'btw',
-    label: '旁问',
-    description: '带着当前上下文单独提问',
-    argument: { placeholder: '问题', optional: true },
+    label: 'core.ask_a_question',
+    description: 'core.ask_questions_individually_with',
+    argument: { placeholder: 'core.question', optional: true },
   },
 ] as const satisfies readonly {
   name: string;
@@ -390,7 +405,12 @@ export type SessionCommandName = (typeof SESSION_COMMANDS)[number]['name'];
 export type MainSessionCommand = 'compact' | 'reload' | 'name' | 'plan' | 'goal';
 
 export function findSessionCommand(name: string) {
-  return SESSION_COMMANDS.find((command) => command.name === name || command.label === name);
+  return SESSION_COMMANDS.find(
+    (command) =>
+      command.name === name ||
+      t(command.label) === name ||
+      translate('zh-CN', command.label) === name,
+  );
 }
 
 export function parseSessionCommand(
@@ -403,7 +423,9 @@ export function parseSessionCommand(
   const args = match[2]?.trim() ?? '';
   const argument: SessionCommandArgument | undefined =
     'argument' in command ? command.argument : undefined;
-  const choice = argument?.choices?.find(({ label }) => label === args);
+  const choice = argument?.choices?.find(
+    ({ label }) => label === args || t(label) === args || translate('zh-CN', label) === args,
+  );
   return { name: command.name, args: choice?.value ?? args };
 }
 

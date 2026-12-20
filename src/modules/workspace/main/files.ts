@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { closeSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import {
@@ -52,10 +53,10 @@ export function readLocalText(path: string, format: 'markdown' | 'text'): LocalT
 }
 
 export function writeLocalText(path: string, text: string, revision: string): string {
-  if (statSync(path).size > TEXT_EDIT_MAX_BYTES) throw new Error('文件超过 1 MB，只能只读查看');
+  if (statSync(path).size > TEXT_EDIT_MAX_BYTES)
+    throw new Error(i18nT('workspace.file_exceeds_1_mb'));
   const disk = readFileSync(path, 'utf8');
-  if (textRevision(disk) !== revision)
-    throw new Error('文件已在外部修改，无法保存。你的草稿仍在。');
+  if (textRevision(disk) !== revision) throw new Error(i18nT('workspace.the_file_has_been'));
   writeFileSync(path, text);
   return textRevision(text);
 }

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { cn } from '../../../../ui/cn';
 import { CollapseChevron } from '../../../../ui/Collapse';
@@ -18,7 +19,7 @@ export const timelineTimeFormat = new Intl.DateTimeFormat('zh-CN', {
 
 export function relativeTime(at: number, now: number): string {
   const seconds = Math.floor(Math.max(0, now - at) / 1000);
-  if (seconds < 5) return '现在';
+  if (seconds < 5) return i18nT('review.now');
   if (seconds < 60) return relativeFormat.format(-seconds, 'second');
   if (seconds < 3600) return relativeFormat.format(-Math.floor(seconds / 60), 'minute');
   if (seconds < 86_400) return relativeFormat.format(-Math.floor(seconds / 3600), 'hour');
@@ -88,7 +89,7 @@ export function TimelineSection({
       {open && maxHeight > minHeight ? (
         <Resizer
           className="z-raised h-px shrink-0 bg-line"
-          label={`调整${title}高度`}
+          label={i18nT('review.adjust_height', { value0: title })}
           max={maxHeight}
           min={minHeight}
           onChange={setListHeight}
@@ -247,7 +248,7 @@ export function TimelineRenameDialog({
       }}
     >
       <DialogContent size="sm" aria-describedby={undefined}>
-        <DialogTitle>重命名记录</DialogTitle>
+        <DialogTitle>{i18nT('review.rename_record')}</DialogTitle>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -255,7 +256,7 @@ export function TimelineRenameDialog({
           }}
         >
           <Input
-            aria-label="记录名称"
+            aria-label={i18nT('review.record_name')}
             autoFocus
             className="my-4"
             maxLength={120}
@@ -264,10 +265,10 @@ export function TimelineRenameDialog({
           />
           <DialogFooter className="mt-0">
             <Button disabled={busy} onClick={onCancel} variant="ghost">
-              取消
+              {i18nT('review.cancel')}
             </Button>
             <Button disabled={busy || !draft.trim()} type="submit">
-              保存
+              {i18nT('review.save')}
             </Button>
           </DialogFooter>
         </form>
