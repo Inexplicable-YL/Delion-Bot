@@ -10,6 +10,7 @@ import {
   taskNotificationsSchema,
   themeSchema,
   zoomSchema,
+  wallpaperModeSchema,
   type IconPreference,
   type TaskNotificationPrefs,
   type ThemePreference,
@@ -54,6 +55,10 @@ export function savedIcon(): IconPreference {
 
 export function savedZoom(): ZoomPreference {
   return zoomSchema.catch(1).parse(Number(readSetting('zoom')));
+}
+
+export function savedWallpaperMode() {
+  return wallpaperModeSchema.catch('gradient').parse(readSetting('wallpaper-mode'));
 }
 
 export function normalizeFontSize(value: unknown): number {

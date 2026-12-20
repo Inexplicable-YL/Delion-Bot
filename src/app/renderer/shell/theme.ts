@@ -3,6 +3,7 @@ import {
   fontSizeDefault,
   type AppearancePreferences,
   type Wallpaper,
+  type WallpaperMode,
   fontSizeMax,
   fontSizeMin,
   type ThemePreference,
@@ -56,16 +57,25 @@ export function connectAppearance(client: QueryClient) {
       root.style.setProperty('--code-size', `${appearance.codeSize / 16}rem`);
     }
     const wallpaper = client.getQueryData<Wallpaper | null>(['settings', 'wallpaper']);
-    root.toggleAttribute('data-wallpaper', Boolean(wallpaper));
-    root.style.setProperty('--app-wallpaper', wallpaper ? `url("${wallpaper.src}")` : '');
+    const wallpaperMode = client.getQueryData<WallpaperMode>(['settings', 'wallpaperMode']);
+    const hasWallpaper = Boolean(wallpaper) || wallpaperMode !== 'plain';
+    root.toggleAttribute('data-wallpaper', hasWallpaper);
+    root.toggleAttribute('data-default-wallpaper', !wallpaper && wallpaperMode !== 'plain');
+    applyWallpaperSunAngle();
+    root.style.setProperty(
+      '--app-wallpaper',
+      wallpaper
+        ? `url("${wallpaper.src}")`
+        : 'linear-gradient(var(--wallpaper-sun-angle), var(--wallpaper-gradient-start), var(--wallpaper-gradient-end))',
+    );
     root.style.setProperty(
       '--wallpaper-position',
-      wallpaper ? `${wallpaper.x * 100}% ${wallpaper.y * 100}%` : '',
+      wallpaper ? `${wallpaper.x * 100}% ${wallpaper.y * 100}%` : 'center',
     );
-    root.style.setProperty('--wallpaper-zoom', wallpaper ? String(wallpaper.zoom) : '');
+    root.style.setProperty('--wallpaper-zoom', wallpaper ? String(wallpaper.zoom) : '1');
     root.style.setProperty(
       '--wallpaper-ratio',
-      wallpaper ? String(wallpaper.width / wallpaper.height) : '',
+      wallpaper ? String(wallpaper.width / wallpaper.height) : '1',
     );
     root.style.fontSize = `${fontSize}px`;
     localStorage.setItem(fontSizeStorageKey, String(fontSize));
@@ -74,7 +84,17 @@ export function connectAppearance(client: QueryClient) {
       root.style.zoom = String(client.getQueryData<ZoomPreference>(['settings', 'zoom']) ?? 1);
     }
   };
+  const applyWallpaperSunAngle = () => {
+    if (!root.hasAttribute('data-default-wallpaper')) return;
+    const now = new Date();
+    const minutes = now.getHours() * 60 + now.getMinutes();
+    root.style.setProperty('--wallpaper-sun-angle', `${minutes / 4}deg`);
+  };
   apply();
+  window.setInterval(applyWallpaperSunAngle, 60_000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) applyWallpaperSunAngle();
+  });
   systemTheme.addEventListener('change', apply);
   client.getQueryCache().subscribe(({ type, query }) => {
     const [namespace, setting] = query.queryKey;
@@ -85,7 +105,8 @@ export function connectAppearance(client: QueryClient) {
         setting === 'fontSize' ||
         setting === 'zoom' ||
         setting === 'appearance' ||
-        setting === 'wallpaper')
+        setting === 'wallpaper' ||
+        setting === 'wallpaperMode')
     )
       apply();
   });
@@ -103,6 +124,12 @@ export function useAppearance() {
   useQuery({
     queryKey: ['settings', 'wallpaper'],
     queryFn: () => settingsClient.wallpaper(),
+    enabled,
+    staleTime: Infinity,
+  });
+  useQuery({
+    queryKey: ['settings', 'wallpaperMode'],
+    queryFn: () => settingsClient.wallpaperMode(),
     enabled,
     staleTime: Infinity,
   });

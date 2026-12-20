@@ -109,6 +109,8 @@ const wallpaperSchema = wallpaperFrame.extend({
   height: z.int().positive(),
 });
 export type Wallpaper = z.output<typeof wallpaperSchema>;
+export const wallpaperModeSchema = z.enum(['gradient', 'plain']);
+export type WallpaperMode = z.output<typeof wallpaperModeSchema>;
 export const keybindingOverridesSchema = z.record(
   z.string().refine(isShortcutActionId),
   z.union([z.null(), z.string().refine(isAccelerator)]),
@@ -122,6 +124,8 @@ export const settingsContract = defineContract('settings', {
   wallpaper: { input: z.undefined(), output: wallpaperSchema.nullable() },
   chooseWallpaper: { input: z.undefined(), output: wallpaperSchema.nullable() },
   setWallpaper: { input: wallpaperSchema.nullable(), output: z.void() },
+  wallpaperMode: { input: z.undefined(), output: wallpaperModeSchema },
+  setWallpaperMode: { input: wallpaperModeSchema, output: wallpaperModeSchema },
   desktop: { input: z.undefined(), output: desktopSchema },
   setDesktop: { input: desktopSchema, output: desktopSchema },
   openNotificationSettings: { input: z.undefined(), output: z.void() },

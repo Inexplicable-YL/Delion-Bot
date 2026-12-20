@@ -8,6 +8,9 @@
 
 @custom-variant focus-visible (&:where([data-keyboard-focus] *):focus-visible);
 
+:root[data-default-wallpaper] {
+  --wallpaper-tint: color-mix(in srgb, var(--page) 18%, transparent);
+}
 :root[data-wallpaper] .app-shell {
   isolation: isolate;
   overflow: clip;

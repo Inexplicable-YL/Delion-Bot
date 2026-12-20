@@ -35,6 +35,12 @@ export function WallpaperPicker() {
     queryFn: () => settingsClient.wallpaper(),
     staleTime: Infinity,
   });
+  const modeKey = ['settings', 'wallpaperMode'];
+  const { data: mode = 'gradient' } = useQuery({
+    queryKey: modeKey,
+    queryFn: () => settingsClient.wallpaperMode(),
+    staleTime: Infinity,
+  });
   const [draft, setDraft] = useState<Wallpaper | null>(null);
   const ratio = useSyncExternalStore(subscribeResize, windowRatio);
   const onError = (cause: unknown) =>
@@ -52,7 +58,12 @@ export function WallpaperPicker() {
     },
     onError,
   });
-  const busy = choose.isPending || save.isPending;
+  const setMode = useMutation({
+    mutationFn: (next: 'gradient' | 'plain') => settingsClient.setWallpaperMode(next),
+    onSuccess: (next) => client.setQueryData(modeKey, next),
+    onError,
+  });
+  const busy = choose.isPending || save.isPending || setMode.isPending;
   const preview = (image: Wallpaper) => {
     const position = `${image.x * 100}% ${image.y * 100}%`;
     return (
@@ -71,16 +82,16 @@ export function WallpaperPicker() {
   };
   return (
     <SettingsGroup title="壁纸" settingId="wallpaper">
-      <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+      <div className="flex flex-col gap-4 py-4 md:flex-row md:items-center md:justify-between">
         <div className="grid gap-2">
           <div className="relative grid h-16 w-28 place-items-center overflow-hidden rounded-control bg-field text-ink-2">
             {data ? preview(data) : <PhotoIcon className="size-5" />}
           </div>
           <p className="text-ui-callout text-ink-2">
-            {data ? '壁纸应用于整个窗口。' : '选择 PNG 或 JPEG 图片，按窗口比例调整构图。'}
+            {data ? '壁纸应用于整个窗口。' : '默认使用渐变玻璃背景，也可以选择 PNG 或 JPEG 图片。'}
           </p>
         </div>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end md:ml-auto">
           {data && (
             <>
               <Button variant="ghost" disabled={busy} onClick={() => save.mutate(null)}>
@@ -90,6 +101,15 @@ export function WallpaperPicker() {
                 调整构图
               </Button>
             </>
+          )}
+          {!data && (
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setMode.mutate(mode === 'plain' ? 'gradient' : 'plain')}
+            >
+              {mode === 'plain' ? '恢复渐变' : '关闭渐变'}
+            </Button>
           )}
           <Button variant="secondary" disabled={busy} onClick={() => choose.mutate()}>
             {data ? '更换壁纸' : '添加壁纸'}

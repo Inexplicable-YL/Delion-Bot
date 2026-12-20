@@ -25,6 +25,7 @@ import {
   savedIcon,
   savedTheme,
   savedZoom,
+  savedWallpaperMode,
   setKeybindingOverrides,
   setTaskNotificationPrefs,
   writeSetting,
@@ -72,6 +73,11 @@ export const settingsModule = defineModule({
     wallpaper,
     chooseWallpaper,
     setWallpaper,
+    wallpaperMode: savedWallpaperMode,
+    setWallpaperMode: (mode) => {
+      writeSetting('wallpaper-mode', mode);
+      return mode;
+    },
     desktop: desktopPreferences,
     setDesktop: (prefs) => {
       writeSetting('desktop', JSON.stringify(prefs));

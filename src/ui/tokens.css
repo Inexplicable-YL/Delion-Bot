@@ -5,6 +5,8 @@
 
 :root,
 .theme-light {
+  --wallpaper-gradient-start: light-dark(#e4c9c0, #655751);
+  --wallpaper-gradient-end: light-dark(#bdd1df, #4d5a67);
   --page: #f5f5f7;
   --canvas: #ffffff;
   --surface: #ffffff;
@@ -242,6 +244,8 @@
 
 :root[data-palette='sand'],
 .palette-sand {
+  --wallpaper-gradient-start: light-dark(#eedec9, #655b4b);
+  --wallpaper-gradient-end: light-dark(#c2d3c9, #535c55);
   --page: light-dark(#f5f2ea, #1b1916);
   --surface: light-dark(#fffdf7, #25221d);
   --inset: light-dark(#efebe2, #2c2923);
@@ -251,6 +255,8 @@
 }
 :root[data-palette='slate'],
 .palette-slate {
+  --wallpaper-gradient-start: light-dark(#c0dae6, #44545d);
+  --wallpaper-gradient-end: light-dark(#d9d0d4, #5e5356);
   --page: light-dark(#eef2f7, #15191f);
   --surface: light-dark(#f9fbff, #202630);
   --inset: light-dark(#e7edf4, #282f39);
