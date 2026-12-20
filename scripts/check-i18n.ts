@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { parse } from '@babel/parser';
-import type { CallExpression, Node, ObjectExpression, StringLiteral } from '@babel/types';
+import { traverse, type Node, type ObjectExpression } from '@babel/types';
 
 const root = resolve(import.meta.dirname, '..');
 const sourceRoot = join(root, 'src');
@@ -20,7 +20,7 @@ function files(directory: string): string[] {
 
 function literal(node: Node | null | undefined): string | null {
   if (!node) return null;
-  return node.type === 'StringLiteral' ? (node as StringLiteral).value : null;
+  return node.type === 'StringLiteral' ? node.value : null;
 }
 
 function readTable(file: string): Record<string, string> {
@@ -57,12 +57,10 @@ for (const [key, value] of Object.entries(en)) {
   if (!value.trim()) errors.push(`英文词条为空：${key}`);
   if (cjk.test(value)) errors.push(`英文词条含中文：${key}`);
   const zhValue = zh[key] ?? '';
-  const zhSlots = [...new Set([...zhValue.matchAll(/\{(\w+)\}/g)].map((match) => match[1]))].sort();
-  const enSlots = [
-    ...new Set([...value.matchAll(/\{(\w+)(?=\s*[,}])/g)].map((match) => match[1])),
-  ].sort();
-  if (zhSlots.join() !== enSlots.join())
-    errors.push(`占位符不一致：${key} (${zhSlots.join(',')} / ${enSlots.join(',')})`);
+  const zhSlots = new Set([...zhValue.matchAll(/\{(\w+)\}/g)].map((match) => match[1]));
+  const enSlots = new Set([...value.matchAll(/\{(\w+)(?=\s*[,}])/g)].map((match) => match[1]));
+  if (zhSlots.size !== enSlots.size || ![...zhSlots].every((slot) => enSlots.has(slot)))
+    errors.push(`占位符不一致：${key} (${[...zhSlots].join(',')} / ${[...enSlots].join(',')})`);
 }
 
 const excluded = [
@@ -90,23 +88,15 @@ for (const file of files(sourceRoot)) {
     sourceType: 'module',
     plugins: ['typescript', 'jsx'],
   });
-  const audit = (node: Node): void => {
+  traverse(ast.program, (node) => {
     if (
-      (node.type === 'StringLiteral' && cjk.test((node as StringLiteral).value)) ||
+      (node.type === 'StringLiteral' && cjk.test(node.value)) ||
       (node.type === 'TemplateLiteral' &&
         cjk.test(node.quasis.map((part) => part.value.cooked ?? '').join(''))) ||
       (node.type === 'JSXText' && cjk.test(node.value))
     )
       errors.push(`界面源码含硬编码中文：${normalized}:${node.loc?.start.line}`);
-    for (const [key, value] of Object.entries(node)) {
-      if (['loc', 'start', 'end'].includes(key)) continue;
-      if (Array.isArray(value)) {
-        for (const child of value)
-          if (child && typeof child === 'object' && 'type' in child) audit(child as Node);
-      } else if (value && typeof value === 'object' && 'type' in value) audit(value as Node);
-    }
-  };
-  audit(ast.program as unknown as Node);
+  });
 }
 for (const file of files(sourceRoot)) {
   const normalized = relative(root, file).replaceAll('\\', '/');
@@ -114,12 +104,11 @@ for (const file of files(sourceRoot)) {
   const text = readFileSync(file, 'utf8');
   if (!/(?:\bt|i18nT|i18nT2)\s*\(/.test(text)) continue;
   const ast = parse(text, { sourceType: 'module', plugins: ['typescript', 'jsx'] });
-  function visit(node: Node): void {
+  traverse(ast.program, (node) => {
     if (node.type === 'CallExpression') {
-      const call = node as CallExpression;
       if (
-        call.callee.type === 'Identifier' &&
-        ['t', 'i18nT', 'i18nT2'].includes(call.callee.name)
+        node.callee.type === 'Identifier' &&
+        ['t', 'i18nT', 'i18nT2'].includes(node.callee.name)
       ) {
         const collect = (value: Node | undefined): void => {
           const key = literal(value ?? null);
@@ -130,18 +119,10 @@ for (const file of files(sourceRoot)) {
             collect(value.alternate as Node);
           }
         };
-        collect(call.arguments[0] as Node | undefined);
+        collect(node.arguments[0]);
       }
     }
-    for (const [key, value] of Object.entries(node)) {
-      if (['loc', 'start', 'end'].includes(key)) continue;
-      if (Array.isArray(value)) {
-        for (const child of value)
-          if (child && typeof child === 'object' && 'type' in child) visit(child as Node);
-      } else if (value && typeof value === 'object' && 'type' in value) visit(value as Node);
-    }
-  }
-  visit(ast.program as unknown as Node);
+  });
 }
 
 if (errors.length) {

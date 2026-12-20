@@ -1,10 +1,8 @@
 import { ipcRenderer } from 'electron';
 import { setLocale, t } from '../../core/protocol/i18n';
 
-const storedLocale =
-  typeof ipcRenderer.sendSync === 'function'
-    ? (ipcRenderer.sendSync('window:locale') as unknown)
-    : 'zh-CN';
+const storedLocale: unknown =
+  typeof ipcRenderer.sendSync === 'function' ? ipcRenderer.sendSync('window:locale') : 'zh-CN';
 setLocale(storedLocale === 'en-US' ? 'en-US' : 'zh-CN');
 
 if (typeof ipcRenderer.on === 'function')
