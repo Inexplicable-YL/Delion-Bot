@@ -68,7 +68,7 @@ export async function planCompaction(
     ? undefined
     : summaryRequests(preparation, summaryWindow, customInstructions, target?.model.id ?? model.id);
   const notes = handoffNotes([...earlier, ...messages], Math.min(2048, Math.floor(window / 16)));
-  if (!requests) {
+  const emergency = () => {
     const { summary, trim } = trimSummary({
       messages,
       original,
@@ -93,7 +93,9 @@ export async function planCompaction(
         },
       },
     };
-  }
+  };
+  if (!requests) return emergency();
+  const historyLength = preparation.messagesToSummarize.length;
   Object.assign(preparation, requests);
   const evidence = [
     requestEvidence(messages, window, original),
@@ -103,5 +105,15 @@ export async function planCompaction(
   ]
     .filter(Boolean)
     .join('\n\n');
-  return { kind: 'summary' as const, target, evidence };
+  return {
+    kind: 'summary' as const,
+    historyLength,
+    emergency,
+    target,
+    evidence,
+    messages,
+    previousDetails,
+    previousSummary,
+    window,
+  };
 }

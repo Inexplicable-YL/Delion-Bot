@@ -1,3 +1,4 @@
+import { SignedHistory } from './signed-history';
 import { RequestPrefixHistory } from './request-prefix-history';
 import { RequestImageCache } from './request-image-cache';
 import { ToolArgumentStream } from './tool-argument-stream';
@@ -45,6 +46,7 @@ export function guardStream(
   listenForSteering?: (interrupt: () => void) => () => void,
   isCompacting?: () => boolean,
 ): Agent['streamFunction'] {
+  const signatures = new SignedHistory();
   const images = new RequestImageCache();
   const history = new RequestPrefixHistory();
   return async (model, context, options) => {
@@ -134,6 +136,7 @@ export function guardStream(
           metrics.images = media.count;
           metrics.media = media.stats;
         }
+        const request = signatures.prepare(model, media.messages, context.messages);
         let committed = false;
         const retryMedia = (error: AssistantMessage) => {
           if (
@@ -156,7 +159,7 @@ export function guardStream(
             Promise.resolve(
               stream(
                 model,
-                { ...context, messages: media.messages },
+                { ...context, messages: request.messages },
                 {
                   ...options,
                   signal,
@@ -207,7 +210,10 @@ export function guardStream(
                 const trip = loopGuard.feed(event);
                 if (trip) return fail(replyLoopMessage(trip), 'reply_loop');
               }
-              if (event.type === 'done') checkSummary(event.message);
+              if (event.type === 'done') {
+                checkSummary(event.message);
+                request.remember?.(event.message);
+              }
               toolArguments.observe(event);
               output.push(event);
               if (event.type === 'done' || event.type === 'error') {
@@ -221,6 +227,7 @@ export function guardStream(
               if (retryMedia(final)) continue;
               stopListening();
               checkSummary(final);
+              request.remember?.(final);
               toolArguments.finish(final);
               metrics?.finish(final);
               output.end(final);

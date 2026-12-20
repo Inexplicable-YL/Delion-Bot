@@ -1,4 +1,4 @@
-import { sameModel, type ModelIdentity } from './model-switch';
+import { prefixBound, signed, sameModel, type ModelIdentity } from './model-switch';
 import { fitEarlierReplies } from './projection/replies';
 import { fitHistoryWindow } from './history-window';
 import { compactionWindow } from './compaction';
@@ -187,7 +187,14 @@ export function requestProjection(
   const estimate = (message: AgentMessage) => {
     const known = costs.get(message);
     if (known !== undefined) return known;
-    const cost = messageTokens(message, base, model.id);
+    const remote =
+      message.role === 'system' && message.toolsAdded?.length
+        ? view?.calibration?.read(model, message.toolsAdded)
+        : undefined;
+    const cost =
+      message.role === 'system' && remote !== undefined
+        ? remote + messageTokens({ ...message, toolsAdded: undefined }, base, model.id)
+        : messageTokens(message, base, model.id);
     costs.set(message, cost);
     return cost;
   };
@@ -199,9 +206,20 @@ export function requestProjection(
     model.contextWindow,
     { model, inputLimit, estimate, trace },
   );
+  const preserve =
+    prefixBound(model) ||
+    prepared.some((message) => message.role === 'assistant' && signed(message));
   const context = (messages: AgentMessage[]) =>
     view?.prefix ? withCollaborationPrompt(messages, view.prefix.collaboration) : messages;
   const fit = (messages: AgentMessage[]) => {
+    if (preserve) {
+      const system = resolveSystem(messages.filter((message) => message.role === 'system'));
+      const tokens = messages.reduce(
+        (sum, message) => (message.role === 'system' ? sum : sum + estimate(message)),
+        system ? estimate(system) : 0,
+      );
+      return { messages, tokens, rewrittenAt };
+    }
     const fitted = fitHistoryWindow(messages, inputLimit, estimate, resolveSystem, rewrittenAt);
     trace?.('history fit', fitted.messages);
     return view?.canReadSession === false

@@ -364,6 +364,7 @@ export function disposeLive(id: string, entry: Live): void {
   liveProjection.delete(id);
   publishedMessages.delete(id);
   publishedRevisions.delete(id);
+  entry.requestView?.stopPrecompute?.();
   entry.session.dispose();
 }
 
@@ -837,6 +838,7 @@ async function runTurn(
   const autoCompaction =
     autoCompact && model ? modelAutoCompaction(entry.providerId, model.id) : undefined;
   const window = model ? Math.min(compactionWindow(model), autoCompaction ?? Infinity) : Infinity;
+  if (!autoCompact) entry.requestView?.stopPrecompute?.();
   if (entry.requestView) entry.requestView.autoCompactAt = autoCompaction;
   entry.session.settingsManager.applyOverrides({
     retry: { enabled: retries > 0, maxRetries: retries, baseDelayMs: retryDelay * 1000 },
@@ -1028,8 +1030,24 @@ async function runTurn(
             at: run.lastAssistant.timestamp + (run.lastAssistant.durationMs ?? 0),
           }),
         });
-      if (autoCompaction !== undefined && status === 'completed' && !run.cancelled)
-        await compactAboveSessionThreshold(entry, window);
+      if (autoCompact && model && status === 'completed' && !run.cancelled) {
+        const usage = projectedUsage(
+          entry.session,
+          entry.session.getContextUsage(),
+          entry.requestView,
+        );
+        if (autoCompaction !== undefined && usage?.tokens != null && usage.tokens >= window)
+          await compactAboveSessionThreshold(entry, window);
+        else if (
+          !run.summaryFailed &&
+          usage?.tokens != null &&
+          usage.tokens >= window * 0.8 &&
+          hasCompactionProgress(entry.session.sessionManager.getBranch(), window, (message) =>
+            messageTokens(message, requirePiSync().estimateTokens, model.id),
+          )
+        )
+          entry.requestView?.precompute?.();
+      }
       entry.run = undefined;
       liveSteps.delete(id);
       liveProjection.delete(id);
