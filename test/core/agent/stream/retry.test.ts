@@ -508,10 +508,7 @@ it('uses a local checkpoint after automatic summarization fails during a turn', 
     server.enqueue({ kind: 'status', status: 400 });
     const chat = await askSession(id, askInput('keep this instruction'));
     expect(chat.messages.at(-1)?.content).toBe('completed work');
-    expect(events).toEqual([
-      { reason: 'threshold', aborted: false, recorded: false },
-      { reason: 'manual', aborted: false, recorded: true },
-    ]);
+    expect(events).toEqual([{ reason: 'threshold', aborted: false, recorded: true }]);
     expect(server.requests).toHaveLength(start + 2);
     expect(
       session.sessionManager.getBranch().findLast((item) => item.type === 'compaction'),

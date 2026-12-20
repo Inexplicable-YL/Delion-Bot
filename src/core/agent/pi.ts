@@ -1,3 +1,4 @@
+import { incrementalCompaction } from './context/incremental-compaction';
 import { contextFootprint, footprintNotice } from './context/footprint';
 import { workspaceBudget } from './context/workspace-evidence';
 import { listenForSteering } from './stream/stream-steering';
@@ -340,6 +341,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           if (!fromExtension && pendingCheckpoint)
             sessionManager.appendCustomMessageEntry('delion-checkpoint', pendingCheckpoint, false);
           pendingCheckpoint = '';
+          segments.clear();
           refreshScripts = true;
           readFiles.clear();
           if (input.ptc && !input.inMemory) nextPtc = input.ptc.refresh();
@@ -349,7 +351,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           ptc = nextPtc;
           if (input.ptc) api.setActiveTools(declaredTools());
         });
-        api.on('session_tree', () => readFiles.clear());
+        api.on('session_tree', () => {
+          segments.clear();
+          readFiles.clear();
+        });
         api.on('session_before_compact', async (event) => {
           pendingCheckpoint = '';
           const plan = await planCompaction(
@@ -364,22 +369,15 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           if (plan.kind === 'cancel') return { cancel: true };
           if (plan.kind === 'trim') return { compaction: plan.compaction };
           pendingCheckpoint = plan.evidence;
-          if (!plan.target) return;
-          const { model: summaryModel, thinking: level } = plan.target;
-          const result = await pi.compact(
-            event.preparation,
-            summaryModel,
-            undefined,
-            undefined,
-            event.customInstructions,
-            event.signal,
-            level,
-            session.agent.streamFunction,
-            undefined,
-            settingsManager.getRetrySettings(),
-          );
-          if (plan.evidence) result.summary += '\n' + plan.evidence;
-          return { compaction: result };
+          try {
+            const compaction = await segments.compact(plan, event);
+            if (compaction) return { compaction };
+          } catch {
+            event.signal.throwIfAborted();
+            if (plan.target) return;
+            pendingCheckpoint = '';
+            return { compaction: plan.emergency().compaction };
+          }
         });
         api.on('tool_call', async ({ toolName, toolCallId, parentToolCallId, input: args }) => {
           if (ptc && !parentToolCallId && !directOnly.has(toolName)) {
@@ -467,6 +465,15 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       };
     return beforeToolCall?.(call, signal);
   };
+  const segments = incrementalCompaction(
+    session,
+    guardStream(session.agent.streamFunction, pi.resizeImage, undefined, () => true),
+    input.compactionSelection,
+  );
+  view.precompute = () => {
+    void segments.prepare().catch(() => undefined);
+  };
+  view.stopPrecompute = segments.clear;
   session.agent.streamFunction = guardStream(
     session.agent.streamFunction,
     pi.resizeImage,

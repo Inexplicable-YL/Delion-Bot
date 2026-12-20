@@ -15,6 +15,8 @@ export interface RequestView {
     collaboration: string | null | undefined;
   };
   autoCompactAt?: number;
+  precompute?: () => void;
+  stopPrecompute?: () => void;
 }
 
 export function visibleHistory(messages: AgentMessage[], view?: RequestView) {
