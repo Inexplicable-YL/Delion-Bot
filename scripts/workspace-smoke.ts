@@ -33,7 +33,7 @@ import { documentModule } from '../src/modules/document';
 import { remotesModule } from '../src/modules/remotes';
 import { connectorsModule } from '../src/modules/connectors';
 import { toolkit } from '../src/modules/connectors/contract';
-import { settingsModule } from '../src/modules/settings';
+import { savedLocale, settingsModule } from '../src/modules/settings';
 import { updateModule } from '../src/modules/update';
 import { registerAgentIpc } from '../src/app/main/agent-ipc';
 
@@ -231,6 +231,9 @@ app
     documentModule.register?.();
     workspaceModule.register?.();
     ipcMain.handle('window:get-state', () => ({ maximized: false }));
+    ipcMain.on('window:locale', (event) => {
+      event.returnValue = savedLocale();
+    });
     registerModuleIpc([
       chatModule,
       workspaceModule,
@@ -385,6 +388,7 @@ app
       if(!row) throw new Error('配置后未显示应用目录');
       const icons=[...document.querySelectorAll('#app-main [role="group"] img')];
       if(icons.length===0) throw new Error('应用目录缺少图标');
+      for (const icon of icons) icon.loading = 'eager';
       await Promise.all(icons.map(img=>img.decode()));
       for(let i=0;i<60 && row.querySelector('button')?.disabled !== false;i++) await new Promise(r=>setTimeout(r,100));
       const connect=row.querySelector('button');
