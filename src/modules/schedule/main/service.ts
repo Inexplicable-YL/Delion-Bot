@@ -1,4 +1,4 @@
-import { t as i18nT } from '../../../core/protocol/i18n';
+import { getLocale, t as i18nT } from '../../../core/protocol/i18n';
 import { randomUUID } from 'node:crypto';
 import { errorMessage } from '../../../core/protocol/contract';
 import { emit, hostPorts } from '../../../core/ports';
@@ -249,7 +249,7 @@ function launch(task: StoredTask, delivery: ScheduleDelivery, signal: AbortSigna
             : createScheduledChat(
                 target.projectId,
                 target.kind === 'new'
-                  ? `${task.title} · ${new Date(delivery.startedAt).toLocaleString('zh-CN', { hour12: false })}`
+                  ? `${task.title} · ${new Date(delivery.startedAt).toLocaleString(getLocale(), { hour12: false })}`
                   : task.title,
               ));
       delivery.session = session;

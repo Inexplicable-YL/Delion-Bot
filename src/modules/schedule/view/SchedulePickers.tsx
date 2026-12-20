@@ -1,4 +1,4 @@
-import { t as i18nT } from '../../../core/protocol/i18n';
+import { intlDateTimeFormat, t as i18nT } from '../../../core/protocol/i18n';
 import { useId, useState, type ReactNode } from 'react';
 import {
   CalendarDaysIcon,
@@ -15,12 +15,12 @@ import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '../../../
 import { SearchInput } from '../../../ui/SearchInput';
 import { localDateTime, localTimeZone } from './schedule-format';
 
-const dateLabel = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long', timeZone: 'UTC' });
-const monthLabel = new Intl.DateTimeFormat('zh-CN', {
+const dateLabelOptions: Intl.DateTimeFormatOptions = { dateStyle: 'long', timeZone: 'UTC' };
+const monthLabelOptions: Intl.DateTimeFormatOptions = {
   year: 'numeric',
   month: 'long',
   timeZone: 'UTC',
-});
+};
 const days = [
   'schedule.one',
   'schedule.two',
@@ -71,7 +71,7 @@ function CalendarGrid({ value, onChange }: { value: string; onChange: (value: st
           <ChevronLeftIcon />
         </IconButton>
         <span className="text-ui-headline tabular-nums" aria-live="polite">
-          {monthLabel.format(month)}
+          {intlDateTimeFormat(monthLabelOptions).format(month)}
         </span>
         <IconButton aria-label={i18nT('schedule.next_month')} size="sm" onClick={() => move(1)}>
           <ChevronRightIcon />
@@ -95,7 +95,7 @@ function CalendarGrid({ value, onChange }: { value: string; onChange: (value: st
                   'w-full text-ui-body font-normal tabular-nums touch:min-w-0',
                   date.getUTCMonth() !== selectedMonth && key !== value && 'opacity-50',
                 )}
-                aria-label={dateLabel.format(date)}
+                aria-label={intlDateTimeFormat(dateLabelOptions).format(date)}
                 aria-pressed={value === key}
                 aria-current={today === key ? 'date' : undefined}
                 onClick={() => onChange(key)}
@@ -131,7 +131,7 @@ export function ScheduleDatePicker({
   return (
     <Popover>
       <PickerButton disabled={disabled} label={i18nT('schedule.date_2', { value0: value })}>
-        {dateLabel.format(new Date(`${value}T00:00:00Z`))}
+        {intlDateTimeFormat(dateLabelOptions).format(new Date(`${value}T00:00:00Z`))}
         <CalendarDaysIcon />
       </PickerButton>
       <PopoverContent

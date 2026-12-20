@@ -1,4 +1,4 @@
-import { t as i18nT } from '../../../core/protocol/i18n';
+import { getLocale, t as i18nT } from '../../../core/protocol/i18n';
 import { useState, type ComponentType, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -176,7 +176,7 @@ function matches(site: DeployedSite, query: string) {
 
 const siteOrder: Record<LibrarySort, (a: DeployedSite, b: DeployedSite) => number> = {
   modified: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
-  name: (a, b) => siteTitle(a).localeCompare(siteTitle(b), 'zh-CN', { numeric: true }),
+  name: (a, b) => siteTitle(a).localeCompare(siteTitle(b), getLocale(), { numeric: true }),
   size: (a, b) => b.lastState.totalBytes - a.lastState.totalBytes,
 };
 

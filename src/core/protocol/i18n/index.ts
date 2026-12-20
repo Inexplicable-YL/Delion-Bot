@@ -75,3 +75,13 @@ export function registerLocaleMessages(locale: Locale, messages: MessageCatalog)
 export function t(message: string, values?: MessageValues): string {
   return translate(activeLocale, message, values);
 }
+
+export function intlDateTimeFormat(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat(activeLocale, options);
+}
+
+export function intlRelativeTimeFormat(
+  options: Intl.RelativeTimeFormatOptions,
+): Intl.RelativeTimeFormat {
+  return new Intl.RelativeTimeFormat(activeLocale, options);
+}

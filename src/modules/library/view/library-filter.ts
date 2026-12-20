@@ -1,4 +1,4 @@
-import { t as i18nT } from '../../../core/protocol/i18n';
+import { getLocale, t as i18nT } from '../../../core/protocol/i18n';
 import { extensionOf, imageMimeOf } from '../../../core/protocol/files';
 import type { LibraryItem, LibrarySource } from '../contract';
 
@@ -85,7 +85,7 @@ export function filterLibrary(
   );
   const compare: Record<LibrarySort, (a: LibraryItem, b: LibraryItem) => number> = {
     modified: (a, b) => b.modifiedAt.localeCompare(a.modifiedAt),
-    name: (a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }),
+    name: (a, b) => a.name.localeCompare(b.name, getLocale(), { numeric: true }),
     size: (a, b) => b.size - a.size,
   };
   return matches.toSorted(compare[options.sort]);

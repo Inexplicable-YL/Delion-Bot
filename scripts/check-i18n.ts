@@ -70,6 +70,44 @@ const excluded = [
   /src\/core\/agent\/prompt\//,
   /src\/core\/agent\/context\/highlights\//,
 ];
+const uiSource = /^src\/(?:ui|app\/(?:renderer|preload)|modules\/[^/]+\/view)\//;
+const modelSource = [
+  /^src\/core\/agent\/prompt\//,
+  /^src\/core\/agent\/context\/highlights\//,
+  /^src\/core\/capabilities\/ask-user\.ts$/,
+  /^src\/core\/data\/schema\.ts$/,
+];
+for (const file of files(sourceRoot)) {
+  const normalized = relative(root, file).replaceAll('\\', '/');
+  if (modelSource.some((pattern) => pattern.test(normalized))) {
+    const text = readFileSync(file, 'utf8');
+    if (/from\s+['"][^'"]*i18n['"]/.test(text))
+      errors.push(`面向模型的内容不应接入界面 i18n：${normalized}`);
+    continue;
+  }
+  if (!uiSource.test(normalized)) continue;
+  const ast = parse(readFileSync(file, 'utf8'), {
+    sourceType: 'module',
+    plugins: ['typescript', 'jsx'],
+  });
+  const audit = (node: Node): void => {
+    if (
+      (node.type === 'StringLiteral' && cjk.test((node as StringLiteral).value)) ||
+      (node.type === 'TemplateLiteral' &&
+        cjk.test(node.quasis.map((part) => part.value.cooked ?? '').join(''))) ||
+      (node.type === 'JSXText' && cjk.test(node.value))
+    )
+      errors.push(`界面源码含硬编码中文：${normalized}:${node.loc?.start.line}`);
+    for (const [key, value] of Object.entries(node)) {
+      if (['loc', 'start', 'end'].includes(key)) continue;
+      if (Array.isArray(value)) {
+        for (const child of value)
+          if (child && typeof child === 'object' && 'type' in child) audit(child as Node);
+      } else if (value && typeof value === 'object' && 'type' in value) audit(value as Node);
+    }
+  };
+  audit(ast.program as unknown as Node);
+}
 for (const file of files(sourceRoot)) {
   const normalized = relative(root, file).replaceAll('\\', '/');
   if (excluded.some((pattern) => pattern.test(normalized))) continue;

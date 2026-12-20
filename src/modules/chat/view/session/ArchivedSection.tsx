@@ -1,4 +1,4 @@
-import { t as i18nT } from '../../../../core/protocol/i18n';
+import { getLocale, t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FolderIcon as Folder, TrashIcon as Trash2 } from '@heroicons/react/24/outline';
@@ -230,7 +230,7 @@ export function ArchivedSection() {
                           {session.title || i18nT('chat.new_chat')}
                         </span>
                         <span className="text-ui-subhead text-ink-2">
-                          {new Date(session.updatedAt).toLocaleString('zh-CN')}
+                          {new Date(session.updatedAt).toLocaleString(getLocale())}
                         </span>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">

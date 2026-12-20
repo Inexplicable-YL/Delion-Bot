@@ -1,4 +1,4 @@
-import { t as i18nT } from '../../../core/protocol/i18n';
+import { getLocale, intlDateTimeFormat, t as i18nT } from '../../../core/protocol/i18n';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
 import {
@@ -64,7 +64,7 @@ function formatTime(value: string, now: number): string {
   if (hours > -24) return i18nT('notifications.hours_ago', { value0: Math.abs(hours) });
   const days = Math.round(hours / 24);
   if (days > -7) return i18nT('notifications.days_ago', { value0: Math.abs(days) });
-  return new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric' }).format(date);
+  return intlDateTimeFormat({ month: 'long', day: 'numeric' }).format(date);
 }
 
 function snoozeUntil(kind: '30m' | '1h' | 'tomorrow'): string {
@@ -206,7 +206,7 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
   const label = (source: string) => kinds[source]?.label ?? source;
   const compareGroups = (a: NotificationItem, b: NotificationItem) => {
     if (sort === 'unread') return Number(!!a.readAt) - Number(!!b.readAt);
-    if (sort === 'source') return label(a.source).localeCompare(label(b.source), 'zh-CN');
+    if (sort === 'source') return label(a.source).localeCompare(label(b.source), getLocale());
     return 0;
   };
   const items = (state?.items ?? [])
@@ -333,7 +333,7 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
           <BellOff aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           <p>
             {i18nT('notifications.has_been_suspended_to')}
-            {new Date(state.snoozedUntil).toLocaleString('zh-CN')}
+            {new Date(state.snoozedUntil).toLocaleString(getLocale())}
             {i18nT('notifications.new_notifications_will_still')}
           </p>
         </div>

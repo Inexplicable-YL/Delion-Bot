@@ -1,4 +1,4 @@
-import { t as i18nT } from '../../../core/protocol/i18n';
+import { getLocale, intlDateTimeFormat, t as i18nT } from '../../../core/protocol/i18n';
 import type { ScheduleTask } from '../contract';
 import { scheduleStatus, type ScheduleSort } from './schedule-format';
 
@@ -14,11 +14,11 @@ export const weekDays = [
 
 const dayMilliseconds = 86_400_000;
 
-const timeFormat = new Intl.DateTimeFormat('zh-CN', {
+const timeOptions: Intl.DateTimeFormatOptions = {
   hour: '2-digit',
   minute: '2-digit',
   hourCycle: 'h23',
-});
+};
 
 export interface ScheduleRun {
   id: string;
@@ -60,7 +60,7 @@ export function monthGridDays(month: Date): Date[] {
 }
 
 export function monthLabel(month: Date): string {
-  return new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long' }).format(month);
+  return intlDateTimeFormat({ year: 'numeric', month: 'long' }).format(month);
 }
 
 export function formatMonthDay(date: Date): string {
@@ -71,7 +71,7 @@ export function formatMonthDay(date: Date): string {
 }
 
 export function formatRunTime(value: string): string {
-  return timeFormat.format(new Date(value));
+  return intlDateTimeFormat(timeOptions).format(new Date(value));
 }
 
 export function runRangeLabel(run: ScheduleRun): string {
@@ -106,7 +106,7 @@ export function sortDayRuns(runs: readonly DayRun[], sort: ScheduleSort) {
     statusOrder[scheduleStatus(a.task)] - statusOrder[scheduleStatus(b.task)];
   const byTime = (a: DayRun, b: DayRun) => a.firstAt.localeCompare(b.firstAt);
   const byTitle = (a: DayRun, b: DayRun) =>
-    a.task.title.localeCompare(b.task.title, 'zh-CN', { numeric: true });
+    a.task.title.localeCompare(b.task.title, getLocale(), { numeric: true });
   const rest = (a: DayRun, b: DayRun) => byStatus(a, b) || byTime(a, b) || byTitle(a, b);
   const compare: Record<ScheduleSort, (a: DayRun, b: DayRun) => number> = {
     default: rest,

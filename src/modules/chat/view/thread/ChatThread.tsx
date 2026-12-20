@@ -1,4 +1,4 @@
-import { t as i18nT, translate } from '../../../../core/protocol/i18n';
+import { intlDateTimeFormat, t as i18nT, translate } from '../../../../core/protocol/i18n';
 import { useChatDisplay } from '../display-settings';
 import { memo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -320,27 +320,27 @@ function UserMessage({
   );
 }
 
-const clockFormat = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit' });
-const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric' });
-const fullDateFormat = new Intl.DateTimeFormat('zh-CN', {
+const clockOptions: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' };
+const dateOptions: Intl.DateTimeFormatOptions = { month: 'long', day: 'numeric' };
+const fullDateOptions: Intl.DateTimeFormatOptions = {
   year: 'numeric',
   month: 'long',
   day: 'numeric',
-});
+};
 
 function ReplyTime({ at }: { at: number }) {
   const now = new Date(useNow(60_000));
   const date = new Date(at);
-  const clock = clockFormat.format(date);
+  const clock = intlDateTimeFormat(clockOptions).format(date);
   const today = new Date(now).setHours(0, 0, 0, 0);
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
-  const day = date.getFullYear() === now.getFullYear() ? dateFormat : fullDateFormat;
+  const dayOptions = date.getFullYear() === now.getFullYear() ? dateOptions : fullDateOptions;
   const label =
     at >= today
       ? i18nT('chat.today', { value0: clock })
       : at >= yesterday
         ? i18nT('chat.yesterday', { value0: clock })
-        : `${day.format(date)} ${clock}`;
+        : `${intlDateTimeFormat(dayOptions).format(date)} ${clock}`;
   return <DropdownMenuLabel className="tabular-nums">{label}</DropdownMenuLabel>;
 }
 

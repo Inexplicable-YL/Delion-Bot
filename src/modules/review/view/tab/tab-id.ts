@@ -1,4 +1,4 @@
-import { t as i18nT } from '../../../../core/protocol/i18n';
+import { intlDateTimeFormat, t as i18nT } from '../../../../core/protocol/i18n';
 import type { TabId } from '../../../../core/protocol/workbench';
 import type { reviewClient } from '../client';
 
@@ -261,14 +261,14 @@ export function reviewTabTitle(tabId: TabId): string {
   return cut >= 0 ? target.path.slice(cut + 1) : target.path;
 }
 
-const savedFileTime = new Intl.DateTimeFormat('zh-CN', {
+const savedFileTimeOptions: Intl.DateTimeFormatOptions = {
   year: 'numeric',
   month: 'long',
   day: 'numeric',
   hour: '2-digit',
   minute: '2-digit',
   hourCycle: 'h23',
-});
+};
 
 const operationNames = {
   workspace: 'review.workspace_changes',
@@ -297,7 +297,7 @@ export function timelineSnapshotTitle(
 }
 
 export function timelineEntryTime(at: string): string {
-  return savedFileTime.format(Date.parse(at));
+  return intlDateTimeFormat(savedFileTimeOptions).format(Date.parse(at));
 }
 
 export function timelineReviewSides(

@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   getLocale,
+  intlDateTimeFormat,
+  intlRelativeTimeFormat,
   registerLocaleMessages,
   setLocale,
   subscribeLocale,
@@ -34,5 +36,22 @@ describe('界面 i18n 运行时', () => {
     expect(document.documentElement.lang).toBe('en-US');
     expect(listener).toHaveBeenCalledTimes(1);
     unsubscribe();
+  });
+
+  it('日期与相对时间格式跟随当前界面语言', () => {
+    const date = new Date('2026-12-20T09:30:00Z');
+    const options: Intl.DateTimeFormatOptions = {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      timeZone: 'UTC',
+    };
+    setLocale('en-US');
+    expect(intlDateTimeFormat(options).format(date)).toBe('December 20, 2026');
+    expect(intlRelativeTimeFormat({ numeric: 'auto', style: 'short' }).format(-2, 'day')).toBe(
+      '2 days ago',
+    );
+    setLocale('zh-CN');
+    expect(intlDateTimeFormat(options).format(date)).toBe('2026年12月20日');
   });
 });

@@ -1,4 +1,4 @@
-import { t as i18nT } from '../../../../core/protocol/i18n';
+import { getLocale, t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -57,7 +57,7 @@ function formatSessionTime(value: string, now: number) {
   if (minutes < 60) return i18nT('chat.minutes_ago', { value0: minutes });
   if (minutes < 1_440) return i18nT('chat.hours_ago', { value0: Math.floor(minutes / 60) });
   if (minutes < 10_080) return i18nT('chat.days_ago', { value0: Math.floor(minutes / 1_440) });
-  return date.toLocaleDateString('zh-CN');
+  return date.toLocaleDateString(getLocale());
 }
 
 export function ProjectSetup({

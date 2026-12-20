@@ -697,7 +697,6 @@ export const messages: Record<string, string> = {
     'What permissions are required for restricted project keys?',
   'core.a_command_with_the': 'A command with the same name already exists',
   'core.ability_does_not_exist': 'Ability does not exist: {value0}',
-  'core.access_denied': 'access denied',
   'core.access_is_denied_by':
     'Access is denied by the model service. Please confirm that the account has permission to use the selected model.',
   'core.access_remote_authorization_directory': 'Access remote authorization directory',
@@ -1131,8 +1130,6 @@ export const messages: Record<string, string> = {
     'The server requires authorization (HTTP 401), please check the request headers.',
   'core.the_session_has_no': 'The session has no forkable records yet',
   'core.the_upper_limit_after': '(The upper limit after output is reserved is {value0})',
-  'core.the_user_selected_a':
-    'The user selected a snippet from your previous reply and left a comment',
   'core.the_working_directory_has':
     'The working directory has more than 10,000 files and the records for this round are incomplete.',
   'core.there_are_at_most':
@@ -1202,7 +1199,6 @@ export const messages: Record<string, string> = {
   'core.usage_permissions': 'Usage: /permissions [{value0}]',
   'core.usage_rename_new_title': 'Usage: /rename new title',
   'core.usage_target_edit_new': 'Usage: /target edit new target description',
-  'core.user_uploaded_document_attachment': 'User uploaded document attachment:',
   'core.view_or_set_the': 'View or set the automatic compression window for the current model',
   'core.web_page_address': 'Web page address',
   'core.website_siteid': 'Website "{value0}" (siteId: {value1})',
@@ -4301,4 +4297,6 @@ export const messages: Record<string, string> = {
     'Use the file name as it is, and please end the note with .md; you can use / to write a subpath, such as research/meeting minutes.md.',
   'workspace.vs_code_program_not': 'VS Code program not found. {value0}',
   'workspace.workspace_failed_to_refresh': '[workspace] Failed to refresh entry image',
+  'deploy.international_pages_certificate_note':
+    'Custom domains for international Pages projects have not been tested with this certificate flow yet. If the request cannot be made, the status explains why and points you to Domain Management in the console to apply manually.',
 };

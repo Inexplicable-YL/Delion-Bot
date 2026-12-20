@@ -1,22 +1,27 @@
-import { t as i18nT } from '../../../core/protocol/i18n';
+import { intlDateTimeFormat, t as i18nT } from '../../../core/protocol/i18n';
 import { errorMessage } from '../../../core/protocol/contract';
 import { showToast } from '../../../ui/Toast';
 import { type DeployedSite, type SiteAccess } from '../contract';
 import { deployClient } from './client';
 
-const timeFormat = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit' });
-const dayFormat = new Intl.DateTimeFormat('zh-CN', {
+const timeOptions: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' };
+const dayOptions: Intl.DateTimeFormatOptions = {
   year: 'numeric',
   month: 'numeric',
   day: 'numeric',
-});
-export const dateFormat = new Intl.DateTimeFormat('zh-CN', {
+};
+const dateOptions: Intl.DateTimeFormatOptions = {
   year: 'numeric',
   month: 'numeric',
   day: 'numeric',
   hour: '2-digit',
   minute: '2-digit',
-});
+};
+export const dateFormat = {
+  format(value: Date | number) {
+    return intlDateTimeFormat(dateOptions).format(value);
+  },
+};
 
 function domainUrl(domain: string) {
   return /^https?:\/\//.test(domain) ? domain : `https://${domain}`;
@@ -56,13 +61,13 @@ export function updatedLabel(iso: string, now: number) {
   if (hours < 24) return i18nT('deploy.hours_ago', { value0: hours });
   const days = Math.floor(hours / 24);
   if (days < 30) return i18nT('deploy.days_ago', { value0: days });
-  return dayFormat.format(new Date(iso));
+  return intlDateTimeFormat(dayOptions).format(new Date(iso));
 }
 
 function expiry(expiresAt: string | null) {
   return expiresAt
     ? i18nT('deploy.valid_for_about_3', {
-        value0: timeFormat.format(new Date(expiresAt)),
+        value0: intlDateTimeFormat(timeOptions).format(new Date(expiresAt)),
       })
     : '';
 }

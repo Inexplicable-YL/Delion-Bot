@@ -1,4 +1,4 @@
-import { t as i18nT } from '../../../../core/protocol/i18n';
+import { intlDateTimeFormat, t as i18nT } from '../../../../core/protocol/i18n';
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -18,8 +18,6 @@ import { relativeTime } from './TimelineSection';
 type Commit = NonNullable<
   Awaited<ReturnType<typeof reviewClient.projectTimeline>>['git']
 >['commits'][number];
-
-const commitTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long', timeStyle: 'short' });
 
 const copy = (text: string, title: string) =>
   navigator.clipboard.writeText(text).then(
@@ -110,7 +108,8 @@ export function CommitHoverCard({
             <span className="flex shrink-0 items-center gap-1 text-ink-2">
               <ClockIcon aria-hidden className="size-3.5" />
               <time dateTime={commit.at}>
-                {relativeTime(at, now)}（{commitTime.format(at)}）
+                {relativeTime(at, now)}（
+                {intlDateTimeFormat({ dateStyle: 'long', timeStyle: 'short' }).format(at)}）
               </time>
             </span>
           </div>

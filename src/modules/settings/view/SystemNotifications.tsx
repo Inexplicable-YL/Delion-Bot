@@ -1,4 +1,4 @@
-import { t as i18nT } from '../../../core/protocol/i18n';
+import { getLocale, t as i18nT } from '../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BellSlashIcon as BellOff } from '@heroicons/react/24/outline';
@@ -112,7 +112,7 @@ export function SystemNotifications() {
           snoozedUntil ? (
             <span role="status">
               {i18nT('settings.has_been_suspended_to')}{' '}
-              {new Date(snoozedUntil).toLocaleString('zh-CN')}
+              {new Date(snoozedUntil).toLocaleString(getLocale())}
             </span>
           ) : undefined
         }

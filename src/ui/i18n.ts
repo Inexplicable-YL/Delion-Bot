@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import {
   getLocale,
+  intlDateTimeFormat,
+  intlRelativeTimeFormat,
   registerLocaleMessages,
   setLocale,
   subscribeLocale,
@@ -13,6 +15,8 @@ import {
 
 export {
   getLocale,
+  intlDateTimeFormat,
+  intlRelativeTimeFormat,
   registerLocaleMessages,
   setLocale,
   subscribeLocale,

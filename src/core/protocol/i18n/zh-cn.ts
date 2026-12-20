@@ -658,7 +658,6 @@ export const messages: Record<string, string> = {
   'connectors.what_permissions_are_required': '受限项目密钥需要哪些权限？',
   'core.a_command_with_the': '已有同名指令',
   'core.ability_does_not_exist': '能力不存在：{value0}',
-  'core.access_denied': '拒绝访问',
   'core.access_is_denied_by': '模型服务拒绝访问，请确认账户有权使用所选模型。',
   'core.access_remote_authorization_directory': '访问远程授权目录',
   'core.activity_tag_is_not': '活动标签不在该组内',
@@ -1027,7 +1026,6 @@ export const messages: Record<string, string> = {
   'core.the_server_requires_authorization': '服务器要求授权（HTTP 401），请检查请求头。',
   'core.the_session_has_no': '会话还没有可分支的记录',
   'core.the_upper_limit_after': '（预留输出后上限为 {value0}）',
-  'core.the_user_selected_a': '用户选中了你之前回复中的片段并留下评论',
   'core.the_working_directory_has': '工作目录超过 10,000 个文件，本轮记录不完整',
   'core.there_are_at_most': '搜索服务配置最多 {value0} 条，请先删除部分配置',
   'core.there_are_no_exportable': '这个会话还没有可导出的记录',
@@ -1085,7 +1083,6 @@ export const messages: Record<string, string> = {
   'core.usage_permissions': '用法：/权限 [{value0}]',
   'core.usage_rename_new_title': '用法：/重命名 新标题',
   'core.usage_target_edit_new': '用法：/目标 编辑 新目标描述',
-  'core.user_uploaded_document_attachment': '用户上传了文档附件：',
   'core.view_or_set_the': '查看或设置当前模型的自动压缩窗口',
   'core.web_page_address': '网页地址',
   'core.website_siteid': '网站「{value0}」（siteId: {value1}）',
@@ -3933,4 +3930,6 @@ export const messages: Record<string, string> = {
     '文件名原样使用，笔记请以 .md 结尾；可用 / 写子路径，如 研究/会议记录.md。',
   'workspace.vs_code_program_not': '未找到 VS Code 程序。{value0}',
   'workspace.workspace_failed_to_refresh': '[workspace] 刷新条目镜像失败',
+  'deploy.international_pages_certificate_note':
+    '国际站 Pages 项目的自定义域名能不能这样申请证书还没实测；申请不了时，状态里会说明原因，并提示到控制台「域名管理」手动申请。',
 };

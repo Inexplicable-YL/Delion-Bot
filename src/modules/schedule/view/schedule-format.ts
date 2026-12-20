@@ -1,4 +1,4 @@
-import { t as i18nT } from '../../../core/protocol/i18n';
+import { getLocale, intlDateTimeFormat, t as i18nT } from '../../../core/protocol/i18n';
 import type { PermissionMode } from '../../../core/protocol/agent';
 import type { ScheduleTask, ScheduleTiming } from '../contract';
 
@@ -58,13 +58,14 @@ export function scheduleStatus(task: ScheduleTask) {
   return task.nextAt ? 'enabled' : task.enabled ? 'ended' : 'paused';
 }
 
-const dateFormat = new Intl.DateTimeFormat('zh-CN', {
+const dateOptions: Intl.DateTimeFormatOptions = {
   dateStyle: 'medium',
   timeStyle: 'short',
   hourCycle: 'h23',
-});
+};
 
-export const formatScheduleDate = (date: string) => dateFormat.format(new Date(date));
+export const formatScheduleDate = (date: string) =>
+  intlDateTimeFormat(dateOptions).format(new Date(date));
 
 export function scheduleStateLabel(task: ScheduleTask) {
   if (task.running)
@@ -82,7 +83,7 @@ export function scheduleRunLabel(task: ScheduleTask) {
 
 export function sortTasks(tasks: ScheduleTask[], sort: ScheduleSort) {
   const byTitle = (a: ScheduleTask, b: ScheduleTask) =>
-    a.title.localeCompare(b.title, 'zh-CN', { numeric: true });
+    a.title.localeCompare(b.title, getLocale(), { numeric: true });
   const compare: Record<
     Exclude<ScheduleSort, 'default'>,
     (a: ScheduleTask, b: ScheduleTask) => number

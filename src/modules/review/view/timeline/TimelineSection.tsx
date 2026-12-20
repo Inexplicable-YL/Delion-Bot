@@ -1,4 +1,8 @@
-import { t as i18nT } from '../../../../core/protocol/i18n';
+import {
+  intlDateTimeFormat,
+  intlRelativeTimeFormat,
+  t as i18nT,
+} from '../../../../core/protocol/i18n';
 import { useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { cn } from '../../../../ui/cn';
 import { CollapseChevron } from '../../../../ui/Collapse';
@@ -9,22 +13,28 @@ import { Resizer } from '../../../../ui/Resizer';
 
 const MIN_FILES_HEIGHT = 96;
 const MIN_TIMELINE_HEIGHT = 28;
-const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric' });
-const relativeFormat = new Intl.RelativeTimeFormat('zh-CN', { numeric: 'auto', style: 'short' });
-
-export const timelineTimeFormat = new Intl.DateTimeFormat('zh-CN', {
+const dateOptions: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
+const timelineOptions: Intl.DateTimeFormatOptions = {
   dateStyle: 'medium',
   timeStyle: 'medium',
-});
+};
+
+export const timelineTimeFormat = {
+  format(value: Date | number) {
+    return intlDateTimeFormat(timelineOptions).format(value);
+  },
+};
 
 export function relativeTime(at: number, now: number): string {
   const seconds = Math.floor(Math.max(0, now - at) / 1000);
   if (seconds < 5) return i18nT('review.now');
-  if (seconds < 60) return relativeFormat.format(-seconds, 'second');
-  if (seconds < 3600) return relativeFormat.format(-Math.floor(seconds / 60), 'minute');
-  if (seconds < 86_400) return relativeFormat.format(-Math.floor(seconds / 3600), 'hour');
-  if (seconds < 604_800) return relativeFormat.format(-Math.floor(seconds / 86_400), 'day');
-  return dateFormat.format(at);
+  const relative = (unit: Intl.RelativeTimeFormatUnit, value: number) =>
+    intlRelativeTimeFormat({ numeric: 'auto', style: 'short' }).format(value, unit);
+  if (seconds < 60) return relative('second', -seconds);
+  if (seconds < 3600) return relative('minute', -Math.floor(seconds / 60));
+  if (seconds < 86_400) return relative('hour', -Math.floor(seconds / 3600));
+  if (seconds < 604_800) return relative('day', -Math.floor(seconds / 86_400));
+  return intlDateTimeFormat(dateOptions).format(at);
 }
 
 export function TimelineSection({

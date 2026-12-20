@@ -1,4 +1,4 @@
-import { t as i18nT } from '../../../core/protocol/i18n';
+import { intlDateTimeFormat, t as i18nT } from '../../../core/protocol/i18n';
 import { useState } from 'react';
 import {
   ChatBubbleLeftIcon,
@@ -40,14 +40,14 @@ const fileTypes: Record<string, string> = {
   '.svg': 'library.svg_images',
 };
 
-const dateFormat = new Intl.DateTimeFormat('zh-CN', {
+const dateOptions: Intl.DateTimeFormatOptions = {
   year: 'numeric',
   month: 'long',
   day: 'numeric',
   hour: '2-digit',
   minute: '2-digit',
   hour12: false,
-});
+};
 
 export function LibraryFileMenu({
   path,
@@ -157,13 +157,13 @@ export function LibraryFileMenu({
                 <dt className="text-ink-2">{i18nT('library.latest_updates')}</dt>
                 <dd className="col-span-2">
                   <time dateTime={item.modifiedAt}>
-                    {dateFormat.format(new Date(item.modifiedAt))}
+                    {intlDateTimeFormat(dateOptions).format(new Date(item.modifiedAt))}
                   </time>
                 </dd>
                 <dt className="text-ink-2">{i18nT('library.creation_time')}</dt>
                 <dd className="col-span-2">
                   <time dateTime={item.createdAt}>
-                    {dateFormat.format(new Date(item.createdAt))}
+                    {intlDateTimeFormat(dateOptions).format(new Date(item.createdAt))}
                   </time>
                 </dd>
                 <dt className="text-ink-2">{i18nT('library.file_size')}</dt>
