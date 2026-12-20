@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BoltIcon as PlugZap,
@@ -79,6 +79,89 @@ const CUSTOM = 'custom';
 const compactTokens = (tokens: number) =>
   Intl.NumberFormat('en', { notation: 'compact' }).format(tokens);
 
+const tokenUnits: Record<string, number> = { k: 1_000, m: 1_000_000 };
+
+function parseTokenInput(value: string): number | undefined {
+  const text = value.trim().toLowerCase();
+  if (!text) return undefined;
+  const match = /^(\d+(?:\.\d+)?)([km]?)$/.exec(text);
+  if (!match) return Number.NaN;
+  const amount = Number(match[1]) * (tokenUnits[match[2] ?? ''] ?? 1);
+  return Number.isSafeInteger(amount) && amount > 0 ? amount : Number.NaN;
+}
+
+function ToggleChip({
+  pressed,
+  onClick,
+  className,
+  children,
+}: {
+  pressed: boolean;
+  onClick: () => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      className={cn(
+        'rounded-control border border-line px-2 py-1 text-ui-subhead transition-colors',
+        pressed ? 'border-transparent bg-selected text-ink' : 'text-ink-2 hover:bg-hover-strong',
+        className,
+      )}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
+}
+
+function TokenField({
+  label,
+  ariaLabel,
+  placeholder,
+  value,
+  onChange,
+  quickSelect,
+}: {
+  label: string;
+  ariaLabel: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+  quickSelect?: string;
+}) {
+  const id = useId();
+  const active =
+    quickSelect !== undefined && parseTokenInput(value) === parseTokenInput(quickSelect);
+  return (
+    <div className="grid gap-2 text-ui-body">
+      <label htmlFor={id}>{label}</label>
+      <div className="flex items-center gap-2">
+        <Input
+          aria-label={ariaLabel}
+          autoComplete="off"
+          id={id}
+          inputMode="text"
+          placeholder={placeholder}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        {quickSelect !== undefined && (
+          <ToggleChip
+            className="inline-flex h-[calc(var(--spacing-control-sm)+2px)] shrink-0 items-center touch:h-[calc(var(--spacing-control-lg)+2px)]"
+            pressed={active}
+            onClick={() => onChange(active ? '' : quickSelect)}
+          >
+            {quickSelect}
+          </ToggleChip>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function defaultDetail(providers: LlmProviderView[]): Detail | null {
   const provider = providers.find(({ enabled }) => enabled) ?? providers[0];
   return provider ? { mode: 'edit', id: provider.id } : null;
@@ -117,14 +200,12 @@ function CustomModelDialog({ model, settings, onClose, onSave }: ModelDialogProp
   const [vision, setVision] = useState(settings.vision ?? false);
   const [error, setError] = useState<string | null>(null);
   const levels = reasoningEffortLevels.filter((level) => effortLevels.includes(level));
+  const currentEffort = levels.includes(effort as (typeof levels)[number]) ? effort : levels[0];
   const save = () => {
-    const context = contextWindow ? Number(contextWindow) : undefined;
-    const output = maxOutputTokens ? Number(maxOutputTokens) : undefined;
-    if (
-      (context !== undefined && (!Number.isSafeInteger(context) || context <= 0)) ||
-      (output !== undefined && (!Number.isSafeInteger(output) || output <= 0))
-    ) {
-      setError('Token 数必须是正整数');
+    const context = parseTokenInput(contextWindow);
+    const output = parseTokenInput(maxOutputTokens);
+    if (Number.isNaN(context) || Number.isNaN(output)) {
+      setError('Token 数必须是正整数，可写 k 或 m 单位（如 128k、1M）');
       return;
     }
     const limitError = llmLimitError(
@@ -168,28 +249,21 @@ function CustomModelDialog({ model, settings, onClose, onSave }: ModelDialogProp
           <Field label="模型 ID">
             <Input readOnly value={model} />
           </Field>
-          <Field label="上下文窗口（tokens）">
-            <Input
-              aria-label="上下文窗口"
-              type="number"
-              min="1"
-              step="1"
-              placeholder={`默认 ${LLM_DEFAULT_CONTEXT_WINDOW}`}
-              value={contextWindow}
-              onChange={(event) => setContextWindow(event.target.value)}
-            />
-          </Field>
-          <Field label="最大输出（tokens）">
-            <Input
-              aria-label="最大输出"
-              type="number"
-              min="1"
-              step="1"
-              placeholder={`默认 ${LLM_DEFAULT_OUTPUT_TOKENS}`}
-              value={maxOutputTokens}
-              onChange={(event) => setMaxOutputTokens(event.target.value)}
-            />
-          </Field>
+          <TokenField
+            ariaLabel="上下文窗口"
+            label="上下文窗口（tokens）"
+            placeholder={`默认 ${LLM_DEFAULT_CONTEXT_WINDOW}`}
+            quickSelect="1M"
+            value={contextWindow}
+            onChange={setContextWindow}
+          />
+          <TokenField
+            ariaLabel="最大输出"
+            label="最大输出（tokens）"
+            placeholder={`默认 ${LLM_DEFAULT_OUTPUT_TOKENS}`}
+            value={maxOutputTokens}
+            onChange={setMaxOutputTokens}
+          />
           <fieldset className="grid gap-2">
             <legend className="mb-2 text-ui-body">输入类型</legend>
             <div className="flex flex-wrap gap-1.5">
@@ -200,36 +274,18 @@ function CustomModelDialog({ model, settings, onClose, onSave }: ModelDialogProp
                 文本
                 <Lock aria-hidden="true" className="size-4" />
               </span>
-              <button
-                type="button"
-                aria-pressed={vision}
-                className={cn(
-                  'rounded-control border border-line px-2 py-1 text-ui-subhead transition-colors',
-                  vision
-                    ? 'border-transparent bg-selected text-ink'
-                    : 'text-ink-2 hover:bg-hover-strong',
-                )}
-                onClick={() => setVision((current) => !current)}
-              >
+              <ToggleChip pressed={vision} onClick={() => setVision((current) => !current)}>
                 视觉
-              </button>
+              </ToggleChip>
             </div>
-            <p className="text-ui-subhead text-ink-2">勾选视觉表示模型可读图片；文本固定开启。</p>
           </fieldset>
           <fieldset className="grid gap-2">
             <legend className="mb-2 text-ui-body">思考强度档位</legend>
             <div className="flex flex-wrap gap-1.5">
               {reasoningEffortLevels.map((level) => (
-                <button
+                <ToggleChip
                   key={level}
-                  type="button"
-                  aria-pressed={effortLevels.includes(level)}
-                  className={cn(
-                    'rounded-control border border-line px-2 py-1 text-ui-subhead transition-colors',
-                    effortLevels.includes(level)
-                      ? 'border-transparent bg-selected text-ink'
-                      : 'text-ink-2 hover:bg-hover-strong',
-                  )}
+                  pressed={effortLevels.includes(level)}
                   onClick={() =>
                     setEffortLevels((current) =>
                       current.includes(level)
@@ -239,31 +295,25 @@ function CustomModelDialog({ model, settings, onClose, onSave }: ModelDialogProp
                   }
                 >
                   {level}
-                </button>
+                </ToggleChip>
               ))}
             </div>
-            <p className="text-ui-subhead text-ink-2">
-              未勾选时关闭思考强度选择；已勾选的档位可在对话输入框旁切换。
-            </p>
           </fieldset>
           {levels.length > 0 && (
-            <Field label="默认思考强度">
-              <Select
-                value={levels.includes(effort as (typeof levels)[number]) ? effort : levels[0]}
-                onValueChange={setEffort}
-              >
-                <SelectTrigger aria-label="默认思考强度" className="text-ui-body">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {levels.map((level) => (
-                    <SelectItem key={level} value={level}>
-                      {level}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
+            <fieldset className="grid gap-2">
+              <legend className="mb-2 text-ui-body">默认思考强度</legend>
+              <div className="flex flex-wrap gap-1.5">
+                {levels.map((level) => (
+                  <ToggleChip
+                    key={level}
+                    pressed={currentEffort === level}
+                    onClick={() => setEffort(level)}
+                  >
+                    {level}
+                  </ToggleChip>
+                ))}
+              </div>
+            </fieldset>
           )}
           {error && <ErrorText>{error}</ErrorText>}
           <div className="flex justify-end gap-2">
@@ -298,15 +348,12 @@ function CatalogModelDialog({
     settings.maxOutputTokens?.toString() ?? '',
   );
   const [error, setError] = useState<string | null>(null);
-  const context = contextWindow ? Number(contextWindow) : undefined;
-  const output = maxOutputTokens ? Number(maxOutputTokens) : undefined;
+  const context = parseTokenInput(contextWindow);
+  const output = parseTokenInput(maxOutputTokens);
   const overCatalog = (context ?? 0) > model.contextWindow || (output ?? 0) > model.maxOutputTokens;
   const save = () => {
-    if (
-      (context !== undefined && (!Number.isSafeInteger(context) || context <= 0)) ||
-      (output !== undefined && (!Number.isSafeInteger(output) || output <= 0))
-    ) {
-      setError('Token 数必须是正整数');
+    if (Number.isNaN(context) || Number.isNaN(output)) {
+      setError('Token 数必须是正整数，可写 k 或 m 单位（如 128k、1M）');
       return;
     }
     const limitError = llmLimitError({ contextWindow: context, maxOutputTokens: output }, model);
@@ -336,7 +383,7 @@ function CatalogModelDialog({
         <DialogDescription>
           上下文 {compactTokens(model.contextWindow)} · 最大输出{' '}
           {compactTokens(model.maxOutputTokens)}
-          {model.vision ? ' · 支持图片' : ''}。参数来自 Pi 模型目录，留空时跟随目录。
+          {model.vision ? ' · 支持图片' : ''}。
         </DialogDescription>
         <form
           className="mt-4 grid gap-4"
@@ -345,48 +392,41 @@ function CatalogModelDialog({
             save();
           }}
         >
-          <Field label="上下文窗口（tokens）">
-            <Input
-              aria-label="上下文窗口"
-              type="number"
-              min="1"
-              step="1"
-              placeholder={`目录 ${model.contextWindow}`}
-              value={contextWindow}
-              onChange={(event) => setContextWindow(event.target.value)}
-            />
-          </Field>
-          <Field label="最大输出（tokens）">
-            <Input
-              aria-label="最大输出"
-              type="number"
-              min="1"
-              step="1"
-              placeholder={`目录 ${model.maxOutputTokens}`}
-              value={maxOutputTokens}
-              onChange={(event) => setMaxOutputTokens(event.target.value)}
-            />
-          </Field>
+          <TokenField
+            ariaLabel="上下文窗口"
+            label="上下文窗口（tokens）"
+            placeholder={`目录 ${model.contextWindow}`}
+            quickSelect="1M"
+            value={contextWindow}
+            onChange={setContextWindow}
+          />
+          <TokenField
+            ariaLabel="最大输出"
+            label="最大输出（tokens）"
+            placeholder={`目录 ${model.maxOutputTokens}`}
+            value={maxOutputTokens}
+            onChange={setMaxOutputTokens}
+          />
           {overCatalog && (
             <p className="text-ui-subhead text-warning">
               超过厂商标注值：模型实际不支持时，请求会被服务拒绝，而不是自动压缩上下文。
             </p>
           )}
           {levels.length > 0 ? (
-            <Field label="默认思考强度">
-              <Select value={effort} onValueChange={setEffort}>
-                <SelectTrigger aria-label="默认思考强度" className="text-ui-body">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {levels.map((level) => (
-                    <SelectItem key={level} value={level}>
-                      {level}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
+            <fieldset className="grid gap-2">
+              <legend className="mb-2 text-ui-body">默认思考强度</legend>
+              <div className="flex flex-wrap gap-1.5">
+                {levels.map((level) => (
+                  <ToggleChip
+                    key={level}
+                    pressed={effort === level}
+                    onClick={() => setEffort(level)}
+                  >
+                    {level}
+                  </ToggleChip>
+                ))}
+              </div>
+            </fieldset>
           ) : (
             <p className="text-ui-body text-ink-2">这个模型不支持调节思考强度。</p>
           )}
