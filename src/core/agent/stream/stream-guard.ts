@@ -46,6 +46,7 @@ export function guardStream(
   resize: typeof resizeImage,
   listenForSteering?: (interrupt: () => void) => () => void,
   isCompacting?: () => boolean,
+  auditSessionId?: string,
 ): Agent['streamFunction'] {
   const signatures = new SignedHistory();
   const images = new RequestImageCache();
@@ -141,7 +142,7 @@ export function guardStream(
       let fallback: ReturnType<typeof mediaRetry>;
       let started = false;
       for (;;) {
-        metrics = observeStream(fallback);
+        metrics = observeStream(fallback, auditSessionId, summary);
         if (!metrics) history.reset();
         const prefix = metrics && !summary ? history.attempt(model) : undefined;
         if (metrics) metrics.prefix = prefix;
@@ -188,6 +189,7 @@ export function guardStream(
                   onResponse: (received, route) => {
                     if (signal.aborted) return;
                     response = received;
+                    if (metrics) metrics.status = received.status;
                     return options?.onResponse?.(received, route);
                   },
                   signal,

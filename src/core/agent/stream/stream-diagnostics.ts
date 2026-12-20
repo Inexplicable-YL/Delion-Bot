@@ -4,11 +4,14 @@ import type { AssistantMessage, AssistantMessageEvent } from '@earendil-works/pi
 import { isSteeringBoundary } from './stream-steering';
 import type { requestMedia } from './request-media';
 import type { Failure } from './stream-failure';
+import { hostPorts } from '../../ports';
 
 const attempts = channel('delion.agent.model.attempt');
 
 export class StreamDiagnostics {
   private readonly started = performance.now();
+  private readonly startedAt = Date.now();
+  status?: number;
   private firstEvent: number | undefined;
   private firstOutput: number | undefined;
   private lastEvent: number | undefined;
@@ -20,7 +23,11 @@ export class StreamDiagnostics {
   prefix?: ReturnType<RequestPrefixHistory['attempt']>;
   media?: Awaited<ReturnType<typeof requestMedia>>['stats'];
 
-  constructor(private readonly fallback: 'reduce' | 'omit' | undefined) {}
+  constructor(
+    private readonly fallback: 'reduce' | 'omit' | undefined,
+    private readonly sessionId: string | undefined,
+    private readonly summary: boolean,
+  ) {}
 
   observe(event: AssistantMessageEvent) {
     const now = performance.now();
@@ -53,7 +60,10 @@ export class StreamDiagnostics {
           message.stopReason === 'length'),
       usage,
     );
-    attempts.publish({
+    const metrics = {
+      startedAt: this.startedAt,
+      summary: this.summary,
+      httpStatus: this.status ?? null,
       ...(prefix && { prefix }),
       outcome: isSteeringBoundary(message) ? 'steered' : message.stopReason,
       failure: message.stopReason === 'error' ? (failure ?? 'unknown') : null,
@@ -75,10 +85,27 @@ export class StreamDiagnostics {
       outputTokens: usage.output,
       cacheReadTokens: usage.cacheRead,
       cacheWriteTokens: usage.cacheWrite,
-    });
+    };
+    if (this.sessionId) {
+      try {
+        hostPorts()
+          .database()
+          .prepare('INSERT INTO model_attempts (session_id, metrics) VALUES (?, ?)')
+          .run(this.sessionId, JSON.stringify(metrics));
+      } catch {
+        console.error('Could not record model attempt');
+      }
+    }
+    attempts.publish(metrics);
   }
 }
 
-export function observeStream(fallback: 'reduce' | 'omit' | undefined) {
-  return attempts.hasSubscribers ? new StreamDiagnostics(fallback) : undefined;
+export function observeStream(
+  fallback: 'reduce' | 'omit' | undefined,
+  sessionId: string | undefined,
+  summary: boolean,
+) {
+  return sessionId || attempts.hasSubscribers
+    ? new StreamDiagnostics(fallback, sessionId, summary)
+    : undefined;
 }

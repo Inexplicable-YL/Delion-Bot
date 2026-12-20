@@ -157,6 +157,10 @@ it('cancels a foreground tool and pairs its result before continuing the turn', 
   await turn;
   expect(state.started.mock.calls[0]?.[0].aborted).toBe(true);
   expect(lastRequest()).toContain('"tool_call_id":"busy"');
+  const report = await (await ensureLive(id)).requestView!.inspect!({ context: 'audit' });
+  expect(JSON.parse(report.content[0]!.text)).toMatchObject({
+    items: [{ tool: 'command', error_code: 'USER_STEERED' }],
+  });
   expect(lastRequest().match(/correction/g)).toHaveLength(1);
   expect(contents(id).at(-1)).toBe('updated');
   expect(pendingCount(id)).toBe(0);

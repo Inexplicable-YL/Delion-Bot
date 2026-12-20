@@ -7,6 +7,8 @@ import { reportedCache } from './cache';
 import { toolReductions } from './reductions';
 import { mediaCosts, messageCosts, turnCosts } from './messages';
 import { reportPage, type ContextQuery } from './page';
+import { hostPorts } from '../../../ports';
+import { toolDiagnostics } from '../../../data/tool-diagnostics';
 
 type ProjectionArguments = Parameters<typeof requestProjection>;
 type Estimate = ProjectionArguments[2];
@@ -58,7 +60,24 @@ export function inspectProjection(
   estimateTokens: Estimate,
   resolveSystem: ResolveSystem,
   view?: ProjectionArguments[4],
+  sessionId?: string,
 ) {
+  if (query.context === 'attempts' || query.context === 'audit') {
+    if (!sessionId) throw new Error('Session diagnostics are unavailable.');
+    const db = hostPorts().database();
+    if (query.context === 'audit') {
+      const { programs, children, calls } = toolDiagnostics(db, sessionId);
+      return reportPage(query, model.contextWindow, { programs, children }, calls.reverse());
+    }
+    const records = db
+      .prepare('SELECT metrics FROM model_attempts WHERE session_id=? ORDER BY id DESC')
+      .all(sessionId) as { metrics: string }[];
+    const rows = records.map(({ metrics }) => JSON.parse(metrics) as { outcome: string });
+    const completed = rows.filter(({ outcome }) => outcome !== 'steered' && outcome !== 'aborted');
+    const errors = completed.filter(({ outcome }) => outcome === 'error').length;
+    const failureRate = completed.length ? errors / completed.length : null;
+    return reportPage(query, model.contextWindow, { errors, failureRate }, rows);
+  }
   if (query.context === 'cache') {
     const { summary, rows } = reportedCache(branch);
     return reportPage(query, model.contextWindow, summary, rows);

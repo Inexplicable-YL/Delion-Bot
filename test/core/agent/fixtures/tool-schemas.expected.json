@@ -292,13 +292,15 @@
             "stages",
             "reductions",
             "cache",
+            "attempts",
+            "audit",
             "tools",
             "declarations",
             "messages",
             "turns",
             "media"
           ],
-          "description": "Inspect projected token costs or reported cache usage. Page with offset and limit. Filter messages, tools, reductions, declarations or media by tool."
+          "description": "Inspect token costs, cache usage, model attempts or tool audit records. Page with offset and limit. Filter messages, tools, reductions, declarations or media by tool."
         },
         "compareTo": {
           "type": "string",

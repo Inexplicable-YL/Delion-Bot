@@ -82,6 +82,16 @@ it('模型请求失败自动重试时把重试状态推给界面，成功后清�
   expect(new Set(updates.map(({ attempt }) => attempt))).toEqual(new Set([1]));
   expect(chat.messages.at(-1)?.content).toBe('恢复');
   expect(chat.retry).toBeUndefined();
+  const inspect = live.get(id)!.requestView!.inspect!;
+  const report = await inspect({ context: 'attempts' });
+  expect(JSON.parse(report.content[0]!.text)).toMatchObject({
+    total: 2,
+    failureRate: 0.5,
+    items: [
+      { outcome: 'stop', httpStatus: 200, firstOutputMs: expect.any(Number) },
+      { outcome: 'error', httpStatus: 500, failure: 'provider_unavailable' },
+    ],
+  });
 }, 30_000);
 
 it.each([
@@ -603,6 +613,8 @@ it('compares actual provider request prefixes across successful session turns wi
       { prefix: { relation: 'append', sharedMessages: expect.any(Number) } },
     ]);
     expect(JSON.stringify(events)).not.toContain('sensitive-');
+    const report = await live.get(id)!.requestView!.inspect!({ context: 'attempts' });
+    expect(report.content[0]!.text).not.toContain('sensitive-');
   } finally {
     attempts.unsubscribe(collect);
   }

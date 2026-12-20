@@ -7,6 +7,21 @@ export const prunePermissionDecisions = `
   WHERE rowid <= (SELECT MAX(rowid) FROM permission_decisions) - 10000;
 `;
 
+const modelAttempts = `
+  CREATE TABLE IF NOT EXISTS model_attempts (
+    id INTEGER PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    metrics TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS model_attempts_by_session ON model_attempts(session_id, id);
+  CREATE TRIGGER IF NOT EXISTS prune_model_attempts AFTER INSERT ON model_attempts
+  BEGIN
+    DELETE FROM model_attempts WHERE session_id = NEW.session_id AND id <= (
+      SELECT id FROM model_attempts WHERE session_id = NEW.session_id ORDER BY id DESC LIMIT 1 OFFSET 256
+    );
+  END;
+`;
+
 const toolAudit = `CREATE TABLE IF NOT EXISTS tool_audit (
   session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
   trace_id TEXT NOT NULL,
@@ -113,11 +128,15 @@ export const coreSchema: Schema = {
         ${prunePermissionDecisions}
       END`,
     toolAudit,
+    modelAttempts,
     agentTurns,
     agentInputs,
     agentTasks,
   ],
   migrations: {
+    '20261220-model-attempts': (db) => {
+      db.exec(modelAttempts);
+    },
     '20261220-agent-task-outcome': (db) => {
       db.exec('ALTER TABLE agent_tasks ADD COLUMN error_code TEXT');
       db.exec('ALTER TABLE agent_tasks ADD COLUMN timed_out INTEGER NOT NULL DEFAULT 0');

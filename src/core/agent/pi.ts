@@ -472,7 +472,13 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   };
   const segments = incrementalCompaction(
     session,
-    guardStream(session.agent.streamFunction, pi.resizeImage, undefined, () => true),
+    guardStream(
+      session.agent.streamFunction,
+      pi.resizeImage,
+      undefined,
+      () => true,
+      input.auditSessionId,
+    ),
     input.compactionSelection,
   );
   view.precompute = () => {
@@ -498,6 +504,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     pi.resizeImage,
     (interrupt) => listenForSteering(session, interrupt),
     () => session.isCompacting,
+    input.auditSessionId,
   );
   pendingImageCount = () =>
     [...session.getSteeringMessages(), ...session.getFollowUpMessages()].reduce(
@@ -761,6 +768,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       pi.estimateTokens,
       getCurrentSystemMessage,
       view,
+      input.auditSessionId,
     );
   };
   return session;
