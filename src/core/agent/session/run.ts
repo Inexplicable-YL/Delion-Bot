@@ -1030,26 +1030,16 @@ async function runTurn(
             at: run.lastAssistant.timestamp + (run.lastAssistant.durationMs ?? 0),
           }),
         });
-      if (
-        autoCompaction !== undefined &&
-        status === 'completed' &&
-        !run.cancelled &&
-        run.summaryFailed
-      )
-        await compactAboveSessionThreshold(entry, window);
-      else if (
-        autoCompact &&
-        model &&
-        status === 'completed' &&
-        !run.cancelled &&
-        !run.summaryFailed
-      ) {
+      if (autoCompact && model && status === 'completed' && !run.cancelled) {
         const usage = projectedUsage(
           entry.session,
           entry.session.getContextUsage(),
           entry.requestView,
         );
-        if (
+        if (autoCompaction !== undefined && usage?.tokens != null && usage.tokens >= window)
+          await compactAboveSessionThreshold(entry, window);
+        else if (
+          !run.summaryFailed &&
           usage?.tokens != null &&
           usage.tokens >= window * 0.8 &&
           hasCompactionProgress(entry.session.sessionManager.getBranch(), window, (message) =>
