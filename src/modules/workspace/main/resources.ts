@@ -1,5 +1,5 @@
 import { t as i18nT } from '../../../core/protocol/i18n';
-import { readFile, stat } from 'node:fs/promises';
+import { open } from 'node:fs/promises';
 import { z } from 'zod';
 import { resourceRefSchema, type ResourceRef, workspaceEntryIdSchema } from '../contract';
 import { resourceResolver } from '../../../core/capabilities/resources';
@@ -39,13 +39,14 @@ export async function readWorkspaceResource(id: string): Promise<ResourceContent
   const format = localFileFormat(path);
   if (format !== 'text' && format !== 'markdown' && format !== 'image')
     return { title: item.name, format: 'file' };
-  const stats = await stat(path);
+  await using file = await open(path, 'r');
+  const stats = await file.stat();
   if (stats.size > TEXT_PREVIEW_MAX_BYTES)
     throw new LocalizedError(
       'The file is large. Open it in an external application.',
       i18nT('workspace.the_file_is_large'),
     );
-  const bytes = await readFile(path);
+  const bytes = await file.readFile();
   if (format === 'image')
     return {
       title: item.name,
