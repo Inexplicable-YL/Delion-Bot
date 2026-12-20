@@ -88,7 +88,7 @@ export function PermissionGrantsDialog({
                             size="sm"
                             variant="ghost"
                           >
-                            {i18nT('chat.cancel_2')}
+                            {i18nT('chat.revoke')}
                           </Button>
                         </li>
                       </Card>

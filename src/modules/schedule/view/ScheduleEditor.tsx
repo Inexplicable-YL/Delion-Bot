@@ -354,7 +354,7 @@ export function ScheduleEditor({
                   canDecrease={!disabled && draft.monthDay > 1}
                   canIncrease={!disabled && draft.monthDay < 31}
                   input={{
-                    unit: i18nT('schedule.day_2'),
+                    unit: i18nT('schedule.day_unit'),
                     value: draft.monthDay,
                     min: 1,
                     max: 31,
