@@ -1,3 +1,4 @@
+import { projectionCost } from '../context/text-cost';
 import { branchOperations } from '../context/journal/operations';
 import { shortLabel, encodedSize } from '../context/text-navigation';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
@@ -91,15 +92,17 @@ export function skillCatalogPrompt(
   format: typeof formatSkillsForPrompt,
   window = Infinity,
   branch: readonly SessionEntry[] = [],
+  modelId?: string,
 ) {
   const visible = skills.filter((skill) => !skill.disableModelInvocation);
   if (!visible.length) return '';
-  const budget = Math.min(16 * 1024, Math.max(512, Math.floor(window * 0.08)));
+  const budget = Math.min(4096, Math.max(128, Math.floor(window * 0.02)));
+  const cost = (value: string) => projectionCost(value, modelId);
   const notice =
     'More enabled skills are available. Use read_skill with a query to search all skill names and descriptions.';
   if (visible.length <= 128) {
     const complete = format(visible, 'indirect').trim();
-    if (Buffer.byteLength(complete) <= budget) return complete;
+    if (cost(complete) <= budget) return complete;
   }
   const recent = recentSkills(branch);
   if (recent.size)
@@ -107,26 +110,35 @@ export function skillCatalogPrompt(
   const heading =
     'Enabled skill names. Search descriptions with read_skill query. Read by exact name.';
   const rows: string[] = [];
-  let remaining = budget - Buffer.byteLength(heading) - Buffer.byteLength(notice) - 8;
+  let remaining = budget - cost(heading) - cost(notice) - 2;
   const included: Skill[] = [];
   for (const skill of visible) {
     const name = JSON.stringify(skill.name);
-    const cost = Buffer.byteLength(name) + 2;
-    if (cost > remaining) continue;
+    const size = cost(name) + 1;
+    if (size > remaining) continue;
     rows.push(name);
     included.push(skill);
-    remaining -= cost;
+    remaining -= size;
   }
   if (!included.length) return notice;
+  const names = rows.slice();
+  const described: number[] = [];
   for (const [i, skill] of included.entries()) {
     const slots = included.length - i;
-    const allowance = Math.min(remaining - 2, Math.max(64, Math.floor(remaining / slots) - 2));
-    if (allowance < 24) break;
-    const description = JSON.stringify(shortLabel(skill.description, allowance));
-    const cost = Buffer.byteLength(description) + 2;
-    if (cost > remaining) continue;
+    const allowance = Math.min(remaining - 2, Math.max(16, Math.floor(remaining / slots) - 2));
+    if (allowance < 6) break;
+    const description = JSON.stringify(shortLabel(skill.description, allowance * 4));
+    const size = cost(': ' + description);
+    if (size > remaining) continue;
+    described.push(i);
     rows[i] += ': ' + description;
-    remaining -= cost;
+    remaining -= size;
   }
-  return [heading, ...rows, ...(included.length < visible.length ? [notice] : [])].join('\n');
+  for (;;) {
+    const prompt = [heading, ...rows, ...(rows.length < visible.length ? [notice] : [])].join('\n');
+    if (cost(prompt) <= budget) return prompt;
+    const index = described.pop();
+    if (index !== undefined) rows[index] = names[index]!;
+    else if (!rows.pop()) return notice;
+  }
 }

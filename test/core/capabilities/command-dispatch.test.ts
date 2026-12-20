@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { hostPorts } from '../../../src/core/ports';
 
 vi.mock('../../../src/core/capabilities/skills', () => ({
   effectiveDisabledSkills: () => new Set(['gated']),
@@ -86,4 +87,33 @@ it('filters paged help before ranking and supports exact nested parameter select
     }),
   ).toMatchObject({ definition: { type: 'string', minLength: 2 } });
   expect(read).not.toHaveBeenCalled();
+});
+
+it('pages the same command schema differently when only the model vocabulary changes', async () => {
+  const description = '\u4e0a\u4e0b\u6587\u7ba1\u7406'.repeat(135);
+  registerCommandDomain({
+    name: 'catalog',
+    description: 'Catalog',
+    commands: {
+      catalog_lookup: {
+        description: 'Lookup',
+        effect: 'read',
+        schema: z.object({ key: z.string().describe(description) }),
+        execute: vi.fn(),
+      },
+    },
+  });
+  const input = { command: 'catalog_lookup', view: 'schema', pointer: '/properties/key' };
+  const page = async (id: string) => {
+    const { tokenizer } = hostPorts();
+    await tokenizer.prepare(id);
+    const result = await executeDomainCommand('help', input, undefined, undefined, {
+      id,
+      contextWindow: 6144,
+    });
+    expect(tokenizer.counter(id)!.count(JSON.stringify(result))).toBeLessThanOrEqual(512);
+    return result;
+  };
+  expect(await page('gpt-4o')).toMatchObject({ definition: { description } });
+  expect(await page('gpt-4')).toMatchObject({ truncated: true, nextOffset: expect.any(Number) });
 });

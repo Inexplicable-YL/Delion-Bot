@@ -3,6 +3,7 @@ import type { TextCounter } from '../../core/ports';
 
 type Encoding = 'o200k_base' | 'cl100k_base';
 const chunkSize = 16_384;
+const boundaryWindow = 1024;
 const maxDistinctChunks = 32;
 const cacheEntries = 8192;
 
@@ -26,13 +27,25 @@ export class BpeCounter implements TextCounter {
     let tokens = 0;
     let start = 0;
     const distinct =
-      text.length > (chunkSize - 1024) * maxDistinctChunks ? new Set<string>() : undefined;
+      text.length > (chunkSize - boundaryWindow) * maxDistinctChunks
+        ? new Set<string>()
+        : undefined;
     while (start < text.length) {
       let end = Math.min(start + chunkSize, text.length);
       if (end < text.length) {
-        const line = text.slice(end - 1024, end).lastIndexOf('\n');
-        if (line >= 0) end += line + 1 - 1024;
+        const offset = end - boundaryWindow;
+        const tail = text.slice(offset, end);
+        const line = tail.lastIndexOf('\n');
+        const space = tail.lastIndexOf(' ');
+        if (line >= 0) end = offset + line + 1;
+        else if (space > 0 && /\S/.test(tail[space - 1]!) && /\S/.test(text[offset + space + 1]!))
+          end = offset + space;
         else if (/[\ud800-\udbff]/.test(text[end - 1]!)) end--;
+        else if (/\d/.test(text[end]!)) {
+          let digits = end;
+          while (digits > start && /\d/.test(text[digits - 1]!)) digits--;
+          end -= (end - digits) % 3;
+        }
       }
       const piece = text.slice(start, end);
       const key =
@@ -73,7 +86,8 @@ export class Tokenizer {
     return this.ready.get(encodingFor(modelId));
   }
 
-  private load(encoding: Encoding) {
+  prepare(modelId: string) {
+    const encoding = encodingFor(modelId);
     const loading = this.loading.get(encoding);
     if (loading) return loading;
     const module =
@@ -92,11 +106,5 @@ export class Tokenizer {
       });
     this.loading.set(encoding, pending);
     return pending;
-  }
-
-  async prepare(modelId: string) {
-    const encoding = encodingFor(modelId);
-    await this.load('o200k_base');
-    if (encoding !== 'o200k_base') await this.load(encoding);
   }
 }

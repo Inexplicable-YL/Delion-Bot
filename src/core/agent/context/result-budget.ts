@@ -1,3 +1,4 @@
+import { fitTokenExcerpt, projectionCost } from './text-cost';
 import { evidencePreview } from './projection/preview';
 import { resultIssues } from './result-issues';
 import { isMissingToolResult } from '../session/repair';
@@ -10,13 +11,13 @@ type Result = Extract<AgentMessage, { role: 'toolResult' }>;
 
 const omission = '\n[Older output shortened. Read the source again if needed.]\n';
 
-function resultSize(message: Result) {
+function resultSize(message: Result, measure: (text: string) => number = Buffer.byteLength) {
   let size = 0;
   let blocks = 0;
   for (const block of message.content) {
     if (block.type !== 'text') continue;
     if (blocks++) size++;
-    size += Buffer.byteLength(block.text);
+    size += measure(block.text);
   }
   return size;
 }
@@ -113,13 +114,14 @@ export function trimOlderResults(messages: AgentMessage[], window: number) {
   return budgetResults(messages, window).messages;
 }
 
-export function budgetResults(messages: AgentMessage[], window: number) {
-  const budget = Math.max(4096, Math.floor(window * 2));
+export function budgetResults(messages: AgentMessage[], window: number, modelId?: string) {
+  const measure = (text: string) => projectionCost(text, modelId);
+  const budget = Math.max(1024, Math.floor(window / 2));
   const headroom = Math.floor(budget / 8);
   const successes: ResultAllocation[] = [];
   const issues: ResultAllocation[] = [];
-  const previewLimit = Math.min(8192, Math.max(1024, Math.floor(window / 8)));
-  const tiers = [previewLimit, 256, 128, 0].flatMap((limit) => [
+  const previewLimit = Math.min(2048, Math.max(256, Math.floor(window / 32)));
+  const tiers = [previewLimit, 64, 32, 0].flatMap((limit) => [
     { limit, results: successes, cursor: 0 },
     { limit, results: issues, cursor: 0 },
   ]);
@@ -140,13 +142,13 @@ export function budgetResults(messages: AgentMessage[], window: number) {
       isMissingToolResult(message)
     )
       continue;
-    const size = resultSize(message);
+    const size = resultSize(message, measure);
     if (!size) continue;
     if (used + size > budget) {
       pressured = true;
       const target = Math.max(0, budget - headroom - size);
       for (const tier of tiers) {
-        const floor = tier.limit < 256 ? Math.max(target, Math.floor(budget / 2)) : target;
+        const floor = tier.limit < 64 ? Math.max(target, Math.floor(budget / 2)) : target;
         while (used > floor && tier.cursor < tier.results.length) {
           const part = tier.results[tier.cursor++]!;
           if (part.limit <= tier.limit) continue;
@@ -158,7 +160,7 @@ export function budgetResults(messages: AgentMessage[], window: number) {
       }
     }
     const available = budget - used;
-    const limit = size > available ? available - headroom : size;
+    const limit = size > available ? Math.max(0, available - headroom) : size;
     const results = resultIssues(message) ? issues : successes;
     results.push({ index, message, size, limit });
     used += limit;
@@ -166,8 +168,14 @@ export function budgetResults(messages: AgentMessage[], window: number) {
   if (!pressured) return { messages, rewrittenAt: undefined };
   const prepared = messages.slice();
   for (const results of [successes, issues])
-    for (const { index, message, size, limit } of results)
-      if (limit < size) prepared[index] = shortenedResult(message, limit);
+    for (const { index, message, size, limit } of results) {
+      if (limit >= size) continue;
+      prepared[index] = fitTokenExcerpt(
+        limit,
+        (bytes) => shortenedResult(message, bytes),
+        (preview) => resultSize(preview, measure),
+      );
+    }
   return { messages: prepared, rewrittenAt: prepared[lastRewrite] };
 }
 

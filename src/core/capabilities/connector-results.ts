@@ -39,13 +39,14 @@ export function connectorResults(
   offset: number,
   limit: number,
   tokenBudget: number,
+  modelId?: string,
 ) {
   const tools: ReturnType<typeof connectorDefinition>[] = [];
   let remaining = tokenBudget - 128;
   for (const tool of matches.slice(offset, offset + limit)) {
     const item = connectorDefinition(tool);
     const json = JSON.stringify(item);
-    const cost = estimateTokens(json) + 1;
+    const cost = estimateTokens(json, modelId) + 1;
     if (cost > remaining) {
       if (!tools.length) return { tools, oversized: { name: tool.name, json } };
       break;
@@ -57,14 +58,18 @@ export function connectorResults(
   return { tools, nextOffset: next < matches.length ? next : undefined };
 }
 
-export function schemaFragment(json: string, offset: number, budget: number) {
+export function schemaFragment(json: string, offset: number, budget: number, modelId?: string) {
+  let next = offset;
   let low = offset + 1;
-  let high = Math.min(json.length, offset + budget * 4);
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    if (estimateTokens(JSON.stringify(json.slice(offset, middle))) <= budget) low = middle;
-    else high = middle - 1;
+  let high = Math.min(json.length, offset + budget * 12);
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2);
+    const end =
+      middle < json.length && /[\ud800-\udbff]/.test(json[middle - 1]!) ? middle - 1 : middle;
+    if (estimateTokens(JSON.stringify(json.slice(offset, end)), modelId) <= budget) {
+      next = end;
+      low = middle + 1;
+    } else high = end - 1;
   }
-  if (low < json.length && /[\ud800-\udbff]/.test(json[low - 1]!)) low--;
-  return { text: json.slice(offset, low), next: low < json.length ? low : undefined };
+  return { text: json.slice(offset, next), next: next < json.length ? next : undefined };
 }

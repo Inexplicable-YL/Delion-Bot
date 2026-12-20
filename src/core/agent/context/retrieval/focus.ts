@@ -7,7 +7,7 @@ import { textExcerpt } from '../result-budget';
 
 interface Group {
   messages: AgentMessage[];
-  bytes: number;
+  tokens: number;
 }
 
 function searchableText(message: AgentMessage) {
@@ -48,11 +48,11 @@ export function focusedGroups<T extends Group>(
   const selected: T[] = [];
   let remaining = Math.floor(budget * 0.45);
   for (const match of ranked) {
-    if (remaining < 128 || selected.length >= 6) break;
+    if (remaining < 48 || selected.length >= 6) break;
     const group = match.value;
-    if (group.bytes > remaining) continue;
+    if (group.tokens > remaining) continue;
     selected.push(group);
-    remaining -= group.bytes + 2;
+    remaining -= group.tokens + 2;
   }
   return selected;
 }

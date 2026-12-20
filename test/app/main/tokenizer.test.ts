@@ -15,7 +15,13 @@ it('uses the matching vocabulary across simultaneous model selections and counts
   expect(legacy.count(text)).toBe(prior.encode(text, options).length);
   expect(legacy.count(text)).not.toBe(modern.count(text));
   expect(tokenizer.counter('gpt-4.1')?.count(text)).toBe(modern.count(text));
-  for (const sample of ['a'.repeat(8192), ' '.repeat(65536), '\u4e2d'.repeat(8192)])
+  for (const sample of [
+    'a'.repeat(8192),
+    'prefix' + '123'.repeat(30000),
+    ' '.repeat(65536),
+    '\u4e2d'.repeat(8192),
+    '\u4e2d\u6587 123456789 \u4e2d\u6587'.repeat(6000),
+  ])
     expect(modern.count(sample)).toBe(current.encode(sample).length);
 });
 

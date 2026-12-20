@@ -1,6 +1,7 @@
 import type { ExtensionToolContext } from '@earendil-works/pi-coding-agent';
 import {
-  catalogBudget,
+  type CatalogBudget,
+  type CatalogModel,
   catalogDescription,
   catalogPage,
   definitionPage,
@@ -42,9 +43,8 @@ export function inspectProgramTools(
   names: ReadonlySet<string>,
   signatures: Readonly<Record<string, string>>,
   request: ProgramLookup,
-  window: number,
+  budget: CatalogBudget,
 ) {
-  const budget = catalogBudget(window);
   const available = tools.filter((tool) => names.has(tool.name));
   const { name, query } = request;
   if (name) {
@@ -73,7 +73,7 @@ export function inspectProgramTools(
   );
   return catalogPage(matches, request, budget, (item) => ({
     name: item.name,
-    ...catalogDescription(item.description),
+    ...catalogDescription(item.description, budget),
     arguments: item.parameters.slice(0, 12),
     ...(item.parameters.length > 12 && { argumentCount: item.parameters.length }),
   }));
@@ -96,17 +96,19 @@ const priorities = [
 export function boundedProgramCatalog(
   entries: readonly { name: string; signature: string }[],
   complete: string,
-  window: number,
+  model?: CatalogModel,
 ) {
+  const window = model?.contextWindow ?? Infinity;
+  const count = (text: string) => estimateTokens(text, model?.id);
   const budget = Math.min(6000, Math.max(384, Math.floor(window * 0.06)));
-  if (estimateTokens(complete) <= budget) return complete;
+  if (count(complete) <= budget) return complete;
   const header =
     'Current run_code tools. Use bindings only inside run_code. For missing signatures use run_code with inspect:{name} instead of code. Search all callable names and arguments with inspect:{query}.';
   const footer = entries.some((entry) => entry.name === 'tool_search')
     ? 'Load deferred connectors with tools.tool_search({query}) before tools.NAME.'
     : '';
   const lines = new Map<string, string>();
-  let remaining = budget - estimateTokens(header) - estimateTokens(footer) - 48;
+  let remaining = budget - count(header) - count(footer) - 48;
   const ranked = entries
     .map((entry) => {
       const rank = priorities.indexOf(entry.name);
@@ -115,7 +117,7 @@ export function boundedProgramCatalog(
     .sort((a, b) => a.rank - b.rank);
   for (const entry of ranked) {
     const label = 'tools[' + JSON.stringify(entry.name) + ']';
-    const cost = estimateTokens(label) + 1;
+    const cost = count(label) + 1;
     if (cost > remaining) continue;
     remaining -= cost;
     lines.set(entry.name, label);
@@ -123,7 +125,7 @@ export function boundedProgramCatalog(
   for (const { name, signature } of ranked) {
     const label = lines.get(name);
     if (!label) continue;
-    const cost = estimateTokens(signature) - estimateTokens(label);
+    const cost = count(signature) - count(label);
     if (cost > remaining) continue;
     remaining -= cost;
     lines.set(name, signature);

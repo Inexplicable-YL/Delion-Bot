@@ -63,7 +63,7 @@ it('moves an oversized retained exchange into the checkpoint and replays the com
       preparation,
       branchEntries: manager.getBranch(),
     },
-    { contextWindow: 16384, maxTokens: 4096 },
+    { id: 'test', provider: 'local', contextWindow: 16384, maxTokens: 4096 },
     pi.estimateTokens,
   );
   if (result.kind !== 'trim') throw Error('expected local recovery');

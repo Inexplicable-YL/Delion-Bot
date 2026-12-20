@@ -14,6 +14,7 @@ interface CatalogRequest {
   limit: number;
   budget: number;
   pointer?: string;
+  modelId?: string;
 }
 
 type Entry = Record<string, JsonValue>;
@@ -25,10 +26,10 @@ function page(
 ) {
   const { view, offset, limit, budget } = request;
   const items: Entry[] = [];
-  let remaining = budget - estimateTokens(hint) - 96;
+  let remaining = budget - estimateTokens(hint, request.modelId) - 96;
   for (let i = offset; i < total && items.length < limit; i++) {
     const row = render(i);
-    let cost = estimateTokens(JSON.stringify(row)) + 1;
+    let cost = estimateTokens(JSON.stringify(row), request.modelId) + 1;
     if (cost > remaining) {
       if (items.length) break;
       const compact = { ...row };
@@ -36,7 +37,7 @@ function page(
       delete compact.examples;
       delete compact.required;
       delete compact.options;
-      cost = estimateTokens(JSON.stringify(compact)) + 1;
+      cost = estimateTokens(JSON.stringify(compact), request.modelId) + 1;
       if (cost > remaining)
         throw new Error(
           'Catalog item is too large. Use the full schema view with a narrower query.',
@@ -87,14 +88,14 @@ function strings(value: unknown): string[] {
     : [];
 }
 
-function describeField(schema: unknown) {
+function describeField(schema: unknown, modelId?: string) {
   if (!record(schema)) return {};
   const row: Entry = {};
   const type = schema.type;
   if (typeof type === 'string') row.type = type;
   else if (Array.isArray(type)) row.type = strings(type);
   if (typeof schema.description === 'string')
-    row.description = schemaFragment(schema.description, 0, 80).text;
+    row.description = schemaFragment(schema.description, 0, 80, modelId).text;
   if (typeof schema.$ref === 'string') row.ref = schema.$ref;
   if (record(schema.properties)) row.fields = Object.keys(schema.properties).length;
   if (Array.isArray(schema.enum)) {
@@ -172,7 +173,7 @@ function fieldCatalog(request: CatalogRequest) {
         name,
         pointer,
         ...(required !== undefined && { required }),
-        ...describeField(value),
+        ...describeField(value, request.modelId),
       };
     },
     'Partial field summaries only. Follow pointer for nested fields. Load the complete schema before calling.',
@@ -190,7 +191,7 @@ export function browseConnectors(request: CatalogRequest) {
     (index) => {
       const tool = tools[index]!;
       const { name, server, description, parameters } = connectorDefinition(tool);
-      const { text, next } = schemaFragment(description, 0, 96);
+      const { text, next } = schemaFragment(description, 0, 96, request.modelId);
       const required = record(parameters) ? strings(parameters.required) : [];
       return {
         name,
@@ -200,7 +201,7 @@ export function browseConnectors(request: CatalogRequest) {
         ...(next !== undefined && { descriptionTruncated: true }),
         required: required.slice(0, 8),
         requiredCount: required.length,
-        schemaTokens: estimateTokens(JSON.stringify(parameters)),
+        schemaTokens: estimateTokens(JSON.stringify(parameters), request.modelId),
       };
     },
     'Browse only. Request an exact tool name with view schema to load it.',

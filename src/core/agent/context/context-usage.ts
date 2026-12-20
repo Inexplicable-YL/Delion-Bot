@@ -246,11 +246,14 @@ export function projectedUsage(
     view,
   );
   const fitted = projection.fit(projection.context(projection.prepared));
-  const { tokens, reported } = projection.measure(fitted, session.sessionManager.getBranch());
+  const { tokens, reported, trailing } = projection.measure(
+    fitted,
+    session.sessionManager.getBranch(),
+  );
   return {
     ...usage,
     tokens,
     percent: (tokens / usage.contextWindow) * 100,
-    ...(!reported && { estimated: true }),
+    ...((!reported || trailing > 0) && { estimated: true }),
   };
 }

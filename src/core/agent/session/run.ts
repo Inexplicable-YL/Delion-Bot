@@ -895,8 +895,7 @@ async function runTurn(
           captureError = error instanceof Error ? error.message : String(error);
         },
       );
-    if (autoCompaction !== undefined && !run.cancelled)
-      await compactAboveSessionThreshold(entry, window);
+    if (autoCompact && model && !run.cancelled) await compactAboveSessionThreshold(entry, window);
     if (run.cancelled) status = 'stopped';
     else await start();
     const latest = () => run.lastAssistant;

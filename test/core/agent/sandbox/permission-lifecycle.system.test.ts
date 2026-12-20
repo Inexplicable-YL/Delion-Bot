@@ -1076,7 +1076,7 @@ it('adapts the transmitted connector tools when a live session changes model win
   const definitions = Array.from({ length: 18 }, (_, i) => ({
     function: {
       name: 'mcp_window_lookup_' + i,
-      description: 'Look up an item. ' + 'x'.repeat(1400),
+      description: 'Look up an item by its name, project, or owner. '.repeat(30),
       parameters: { type: 'object', properties: {} },
     },
     source: { name: 'window' },

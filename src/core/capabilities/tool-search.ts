@@ -34,10 +34,10 @@ export const createToolDisclosure = (): ToolDisclosure => ({
   fragments: new Map(),
 });
 
-export const definitionTokens = (tools: readonly ToolDefinition[]) =>
+export const definitionTokens = (tools: readonly ToolDefinition[], modelId?: string) =>
   tools.reduce(
     (total, { name, description, parameters }) =>
-      total + estimateTokens(JSON.stringify({ name, description, parameters })),
+      total + estimateTokens(JSON.stringify({ name, description, parameters }), modelId),
     0,
   );
 
@@ -60,13 +60,14 @@ export function toolDisclosurePrompt(
   tools: readonly ToolDefinition[],
   direct = true,
   contextWindow = Infinity,
+  modelId?: string,
 ) {
   const groups = servers(tools);
   const visible: { header: string; names: string[] }[] = [];
   let remaining = Math.min(catalogTokens, Math.floor(contextWindow / 20));
   for (const [server, names] of groups) {
     const header = `- ${JSON.stringify(server).slice(1, -1)}: ${names.length} tools`;
-    const cost = estimateTokens(header) + 1;
+    const cost = estimateTokens(header, modelId) + 1;
     if (cost > remaining) continue;
     visible.push({ header, names });
     remaining -= cost;
@@ -74,7 +75,7 @@ export function toolDisclosurePrompt(
   const lines = visible.map(({ header }) => header);
   const expansions = visible.map(({ header, names }, index) => {
     const line = header + ' (' + names.join(', ') + ')';
-    return { index, line, cost: estimateTokens(line) - estimateTokens(header) };
+    return { index, line, cost: estimateTokens(line, modelId) - estimateTokens(header, modelId) };
   });
   for (const { index, line, cost } of expansions.sort((a, b) => a.cost - b.cost)) {
     if (cost > remaining) break;
@@ -171,6 +172,7 @@ function searchTool(disclosure: ToolDisclosure): ToolDefinition {
             offset,
             limit,
             budget,
+            modelId: context.model?.id,
             pointer,
           });
           return {
@@ -189,7 +191,7 @@ function searchTool(disclosure: ToolDisclosure): ToolDefinition {
               tools: [],
               oversized: { name: current.name, json: JSON.stringify(connectorDefinition(current)) },
             }
-          : connectorResults(matches, offset, limit, budget);
+          : connectorResults(matches, offset, limit, budget, context.model?.id);
       if (page.oversized) {
         const { name, json } = page.oversized;
         const digest = connectorDigest(current!);
@@ -198,7 +200,7 @@ function searchTool(disclosure: ToolDisclosure): ToolDefinition {
           return failure(
             'Schema continuation expired or out of order. Start again at schemaOffset 0.',
           );
-        const fragment = schemaFragment(json, schemaOffset, budget - 192);
+        const fragment = schemaFragment(json, schemaOffset, budget - 192, context.model?.id);
         const complete = fragment.next === undefined;
         signal?.throwIfAborted();
         if (complete) loaded(current!, digest);
@@ -293,10 +295,12 @@ export function discloseConnectorTools(
   connectors: ToolDefinition[],
   enabled: boolean,
   contextWindow = Infinity,
+  modelId?: string,
 ): ToolDefinition[] {
   const budget = Math.min(deferredDefinitionTokens, Math.floor(contextWindow * 0.15));
   disclosure.deferred =
-    enabled && (connectors.length > deferredToolCount || definitionTokens(connectors) > budget)
+    enabled &&
+    (connectors.length > deferredToolCount || definitionTokens(connectors, modelId) > budget)
       ? connectors
       : [];
   if (!disclosure.deferred.length) {

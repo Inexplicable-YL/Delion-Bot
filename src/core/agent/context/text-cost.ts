@@ -76,3 +76,24 @@ export function extraTokenUnits(value: string) {
   );
   return baseline + multibyte + Math.ceil(Math.max(numeric, dense));
 }
+
+export function projectionCost(text: string, modelId?: string) {
+  const counter = hostPorts().tokenizer.counter(modelId);
+  const bytes = Buffer.byteLength(text);
+  return counter ? Math.max(Math.ceil(bytes / 12), counter.count(text)) : Math.ceil(bytes / 4);
+}
+
+export function fitTokenExcerpt<T>(
+  limit: number,
+  render: (bytes: number) => T,
+  cost: (value: T) => number,
+) {
+  let bytes = Math.max(0, limit * 4);
+  for (let pass = 0; pass < 3; pass++) {
+    const excerpt = render(bytes);
+    const used = cost(excerpt);
+    if (used <= limit) return excerpt;
+    bytes = Math.floor((bytes * limit) / used);
+  }
+  return render(Math.max(0, limit));
+}
