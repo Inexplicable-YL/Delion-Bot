@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { z } from 'zod';
 import type { AgentToolResult } from '../../../../core/protocol/agent';
 import type { ConnectorApp } from '../../../connectors/view';
@@ -108,7 +109,9 @@ export function replySources(
       const search = webSearch.safeParse(parseJson(output.text)).data;
       if (!search) continue;
       const links = search.results.flatMap(({ url, title }) => linkSource(url, title));
-      add(links.length ? links : [{ title: '联网搜索', domain: search.provider }]);
+      add(
+        links.length ? links : [{ title: i18nT('chat.internet_search'), domain: search.provider }],
+      );
     } else if (name === 'web_fetch') {
       const page = webPage.safeParse(parseJson(output.text)).data;
       if (page) add(linkSource(page.source.url, page.title));
@@ -123,6 +126,7 @@ export function replySources(
         ),
         ...resultSources(payload, app, gmail),
       ];
+
       add(
         links.length
           ? links
@@ -167,6 +171,7 @@ export function replySources(
           ...(metadata?.links ?? []).flatMap(({ url, title }) => linkSource(url, title)),
           ...resultSources(payload),
         ];
+
         add(links.length ? links : [fallback]);
       }
     }

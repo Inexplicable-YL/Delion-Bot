@@ -95,7 +95,7 @@ export const remoteDraftSchema = z.object({
     .min(1)
     .max(255)
     .refine((value) => hostPattern.test(value) && !value.startsWith('-'), {
-      message: '目的地只能是 ssh 别名或 user@host',
+      message: 'remotes.the_destination_can_only',
     }),
   port: z.number().int().min(1).max(65535).nullable().optional(),
   keyPath: z.string().trim().max(4096).nullable().optional(),
@@ -134,7 +134,7 @@ export const remotesContract = defineContract(
           .max(255)
           .refine(
             (value) => !/[/\0]/.test(value) && value !== '.' && value !== '..',
-            '文件夹名不合法',
+            'remotes.the_folder_name_is',
           ),
       }),
       output: z.string(),

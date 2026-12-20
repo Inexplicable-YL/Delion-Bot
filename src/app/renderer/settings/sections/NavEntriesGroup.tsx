@@ -3,6 +3,7 @@ import { SettingRow } from '../../../../ui/SettingRow';
 import { SettingsGroup } from '../../../../ui/SettingsGroup';
 import { usePreferences } from '../../shell/preferences';
 import { navEntries } from '../../navigation/entries';
+import { t } from '../../../../core/protocol/i18n';
 
 export function NavEntriesGroup() {
   const hiddenEntries = usePreferences((state) => state.hiddenNavEntries);
@@ -10,12 +11,12 @@ export function NavEntriesGroup() {
 
   return (
     <div className="grid gap-2">
-      <SettingsGroup settingId="nav-entries" title="导航入口">
+      <SettingsGroup settingId="nav-entries" title={t('shell.navigation_entries')}>
         {navEntries.map((entry) => (
-          <SettingRow key={entry.id} settingId={`nav-entry-${entry.id}`} title={entry.label}>
+          <SettingRow key={entry.id} settingId={`nav-entry-${entry.id}`} title={t(entry.label)}>
             <Switch
               checked={!hiddenEntries.includes(entry.id)}
-              label={`在导航中显示${entry.label}`}
+              label={t('shell.show_in_navigation', { entry: t(entry.label) })}
               onChange={(next) => setEntryVisible(entry.id, next)}
             />
           </SettingRow>

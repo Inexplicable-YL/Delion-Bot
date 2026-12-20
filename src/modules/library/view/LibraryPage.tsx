@@ -1,3 +1,4 @@
+import { getLocale, t as i18nT } from '../../../core/protocol/i18n';
 import { useState, type ComponentType, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -88,16 +89,16 @@ const SIDEBAR_MIN_WIDTH = 200;
 const SIDEBAR_MAX_WIDTH = 360;
 
 const createRequest: NameRequest = {
-  title: '新建笔记',
-  description: '笔记会放进一个新的随聊，可以边写边让 Agent 帮忙。',
-  confirmLabel: '创建笔记',
-  initialName: '新笔记.md',
+  title: 'library.create_new_note',
+  description: 'library.the_note_will_be',
+  confirmLabel: 'library.create_a_note',
+  initialName: 'library.new_notes_md',
 };
 
 async function createNote(input: string) {
   const name = noteFileName(input);
   const chat = await agentClient['create-session']({ projectId: null });
-  if (!chat.sessionId) throw new Error('会话创建失败');
+  if (!chat.sessionId) throw new Error(i18nT('library.couldn_t_create_chat'));
   useSessions.getState().putChat(chat.sessionId, chat);
   await useWorkspaceStore.getState().load();
   const { directory } = useWorkspaceStore.getState().workspace;
@@ -114,7 +115,7 @@ async function createNote(input: string) {
 function LoadingList() {
   return (
     <div aria-busy="true" className="grid gap-2" role="status">
-      <span className="sr-only">正在读取资料…</span>
+      <span className="sr-only">{i18nT('library.reading_data')}</span>
       {[0, 1, 2, 3].map((row) => (
         <Skeleton className="h-row-comfy rounded-card" key={row} />
       ))}
@@ -140,9 +141,9 @@ function FilterMenu<T extends string>({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button aria-label={`${label}：${labels[value]}`} size="sm" variant="ghost">
+        <Button aria-label={`${label}：${i18nT(labels[value])}`} size="sm" variant="ghost">
           <Icon />
-          {labels[value]}
+          {i18nT(labels[value])}
           <ChevronDownIcon />
         </Button>
       </DropdownMenuTrigger>
@@ -150,7 +151,7 @@ function FilterMenu<T extends string>({
         <DropdownMenuRadioGroup onValueChange={(next) => onChange(next as T)} value={value}>
           {options.map((option) => (
             <DropdownMenuRadioItem key={option} value={option}>
-              {labels[option]}
+              {i18nT(labels[option])}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -175,7 +176,7 @@ function matches(site: DeployedSite, query: string) {
 
 const siteOrder: Record<LibrarySort, (a: DeployedSite, b: DeployedSite) => number> = {
   modified: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
-  name: (a, b) => siteTitle(a).localeCompare(siteTitle(b), 'zh-CN', { numeric: true }),
+  name: (a, b) => siteTitle(a).localeCompare(siteTitle(b), getLocale(), { numeric: true }),
   size: (a, b) => b.lastState.totalBytes - a.lastState.totalBytes,
 };
 
@@ -196,10 +197,20 @@ function LibrarySites({
   if (sites.isError) return <ErrorText size="sm">{errorMessage(sites.error)}</ErrorText>;
   if (sites.isPending) return <LoadingList />;
   if (!sites.data.length)
-    return <EmptyState title="还没有发布过网站" description="发布成功的网站会显示在这里。" />;
+    return (
+      <EmptyState
+        title={i18nT('library.no_website_has_been')}
+        description={i18nT('library.successfully_published_websites_will')}
+      />
+    );
   const shown = sites.data.filter((site) => matches(site, query)).toSorted(siteOrder[sort]);
   if (!shown.length)
-    return <EmptyState title="没有符合条件的网站" description="换个关键词试试。" />;
+    return (
+      <EmptyState
+        title={i18nT('library.no_matching_sites')}
+        description={i18nT('library.try_changing_the_keywords')}
+      />
+    );
   const ItemsView = layout === 'grid' ? LibraryGrid : LibraryList;
   return <ItemsView sites={shown} now={now} openSite={openSite} />;
 }
@@ -258,7 +269,11 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
       setOpened({ path, sessionId, newFile: true });
     },
     onError: (error) =>
-      showToast({ variant: 'error', title: '创建文件失败', description: errorMessage(error) }),
+      showToast({
+        variant: 'error',
+        title: i18nT('library.failed_to_create_file'),
+        description: errorMessage(error),
+      }),
   });
   const upload = useMutation({
     mutationFn: libraryClient.upload,
@@ -271,7 +286,11 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
       openFile(path, result.sessionId);
     },
     onError: (error) =>
-      showToast({ variant: 'error', title: '上传文件失败', description: errorMessage(error) }),
+      showToast({
+        variant: 'error',
+        title: i18nT('library.file_upload_failed'),
+        description: errorMessage(error),
+      }),
   });
   const creatingFile = office.isPending || upload.isPending;
   const rename = useMutation({
@@ -303,7 +322,11 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
       void refreshLibrary(queryClient);
     },
     onError: (error) =>
-      showToast({ variant: 'error', title: '移动到回收站失败', description: errorMessage(error) }),
+      showToast({
+        variant: 'error',
+        title: i18nT('library.couldn_t_move_to'),
+        description: errorMessage(error),
+      }),
   });
 
   const actions: LibraryItemActions = {
@@ -315,9 +338,9 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
       setRenaming({
         item,
         request: {
-          title: '重命名',
-          description: '只改文件名，内容与所在对话保持不变。',
-          confirmLabel: '重命名',
+          title: i18nT('library.rename'),
+          description: i18nT('library.only_the_file_name'),
+          confirmLabel: i18nT('library.rename'),
           initialName: item.name,
         },
       });
@@ -351,7 +374,7 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
       )}
       {sidebarVisible && (
         <aside
-          aria-label="资料侧栏"
+          aria-label={i18nT('library.data_sidebar')}
           id="library-sidebar"
           className={cn(
             'flex min-h-0 shrink-0 flex-col bg-page',
@@ -391,7 +414,7 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
         <Resizer
           className="bg-transparent"
           defaultValue={248}
-          label="调整资料侧栏宽度"
+          label={i18nT('library.adjust_data_sidebar_width')}
           max={SIDEBAR_MAX_WIDTH}
           min={SIDEBAR_MIN_WIDTH}
           onChange={resize.onChange}
@@ -410,9 +433,9 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
               <IconButton
                 aria-controls="library-sidebar"
                 aria-expanded={false}
-                aria-label="展开资料侧栏"
+                aria-label={i18nT('library.expand_the_data_sidebar')}
                 onClick={() => setSidebarVisible(true)}
-                title="展开资料侧栏"
+                title={i18nT('library.expand_the_data_sidebar')}
               >
                 <SidebarIcon />
               </IconButton>
@@ -454,15 +477,15 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
               <header className="flex flex-wrap items-center justify-between gap-app-gap">
                 <div className="flex min-w-0 items-center gap-2">
                   <h1 className="min-w-0 truncate text-ui-large-title font-normal">
-                    {source === 'all' ? '全部' : librarySourceLabels[source]}
+                    {source === 'all' ? i18nT('library.all') : i18nT(librarySourceLabels[source])}
                   </h1>
                   {!sidebarVisible && (
                     <IconButton
                       aria-controls="library-sidebar"
                       aria-expanded={false}
-                      aria-label="展开资料侧栏"
+                      aria-label={i18nT('library.expand_the_data_sidebar')}
                       onClick={() => setSidebarVisible(true)}
-                      title="展开资料侧栏"
+                      title={i18nT('library.expand_the_data_sidebar')}
                     >
                       <SidebarIcon />
                     </IconButton>
@@ -470,10 +493,14 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
                 </div>
                 <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                   <SearchInput
-                    aria-label="搜索资料"
+                    aria-label={i18nT('library.search_information')}
                     className="flex-1 sm:w-library-search sm:flex-none"
                     onChange={(event) => setQuery(event.target.value)}
-                    placeholder={tab === 'web' ? '搜索网站名或域名' : '搜索文件名或对话'}
+                    placeholder={
+                      tab === 'web'
+                        ? i18nT('library.search_website_name_or')
+                        : i18nT('library.search_file_name_or')
+                    }
                     type="search"
                     value={query}
                   />
@@ -486,15 +513,19 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
                   >
                     <Button disabled={!window.nisyro || creatingFile} variant="accent">
                       <PlusIcon />
-                      创建
+                      {i18nT('library.create')}
                     </Button>
                   </CreateFileMenu>
                 </div>
               </header>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <SegmentedControl
-                  aria-label="资料类型"
-                  labels={libraryTabLabels}
+                  aria-label={i18nT('library.data_type')}
+                  labels={
+                    Object.fromEntries(
+                      libraryTabs.map((id) => [id, i18nT(libraryTabLabels[id])]),
+                    ) as Record<LibraryTab, string>
+                  }
                   onChange={setTab}
                   options={libraryTabs}
                   value={tab}
@@ -502,17 +533,17 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
                 <div className="flex items-center gap-1">
                   <FilterMenu
                     icon={ArrowsUpDownIcon}
-                    label="排序"
+                    label={i18nT('library.sort')}
                     labels={librarySortLabels}
                     onChange={(next: LibrarySort) => useLibraryPreferences.setState({ sort: next })}
                     options={librarySorts}
                     value={sort}
                   />
                   <SegmentedControl
-                    aria-label="资料布局"
+                    aria-label={i18nT('library.data_layout')}
                     compact
                     icons={{ list: ListBulletIcon, grid: Squares2X2Icon }}
-                    labels={{ list: '列表', grid: '网格' }}
+                    labels={{ list: i18nT('library.list'), grid: i18nT('library.grid') }}
                     onChange={(next) => useLibraryPreferences.setState({ layout: next })}
                     options={layouts}
                     value={layout}
@@ -521,17 +552,17 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
               </div>
             </div>
             {!window.nisyro ? (
-              <EmptyState title="请在 Nisyro 桌面端使用资料" />
+              <EmptyState title={i18nT('library.please_use_the_data')} />
             ) : tab === 'web' && source !== 'all' ? (
               <EmptyState
                 action={
                   <Button onClick={() => setSource('all')} size="sm" variant="secondary">
-                    查看全部来源
+                    {i18nT('library.view_all_sources')}
                   </Button>
                 }
-                description="网站来自发布记录，不属于对话文件或上传附件。"
+                description={i18nT('library.the_website_is_from')}
                 icon={FunnelIcon}
-                title="这个来源下没有网站"
+                title={i18nT('library.there_is_no_website')}
               />
             ) : tab === 'web' ? (
               <LibrarySites
@@ -559,12 +590,16 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
                     size="sm"
                     variant="secondary"
                   >
-                    清除筛选
+                    {i18nT('library.clear_filters')}
                   </Button>
                 }
-                description={all.length ? `共 ${all.length} 项资料，换个条件试试。` : undefined}
+                description={
+                  all.length
+                    ? i18nT('library.there_are_items_in', { value0: all.length })
+                    : undefined
+                }
                 icon={FunnelIcon}
-                title="没有符合条件的资料"
+                title={i18nT('library.no_matching_data_2')}
               />
             ) : (
               <EmptyState
@@ -577,13 +612,13 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
                   >
                     <Button disabled={creatingFile} size="sm" variant="secondary">
                       <PlusIcon />
-                      创建
+                      {i18nT('library.create')}
                     </Button>
                   </CreateFileMenu>
                 }
-                description="在随聊中让 Agent 生成文件、上传附件，或新建一篇笔记。"
+                description={i18nT('library.let_the_agent_generate')}
                 icon={RectangleStackIcon}
-                title="还没有资料"
+                title={i18nT('library.no_information_yet')}
               />
             )}
           </div>
@@ -605,13 +640,13 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
       />
       <ConfirmDialog
         busy={remove.isPending}
-        confirmLabel="移动到回收站"
-        description={removing ? `「${removing.name}」会移到系统回收站，可以从那里恢复。` : ''}
+        confirmLabel={i18nT('library.move_to_trash')}
+        description={removing ? i18nT('library.will_be_moved_to', { value0: removing.name }) : ''}
         destructive
         onConfirm={() => removing && remove.mutate(removing)}
         onOpenChange={(open) => !open && !remove.isPending && setRemoving(null)}
         open={removing !== null}
-        title="移动到回收站？"
+        title={i18nT('library.move_to_trash_2')}
       />
     </div>
   );

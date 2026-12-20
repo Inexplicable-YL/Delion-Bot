@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { create } from 'zustand';
 import type { ChatAskInput } from '../../../../core/protocol/agent';
 import { matchChatImageTokens } from '../../../../core/protocol/chat-input';
@@ -65,7 +66,11 @@ export async function sendQueuedMessage(sessionId: string, message: PendingMessa
       useMessageQueues.setState({
         [sessionId]: { items: [message, ...current.items], ready: false },
       });
-    showToast({ variant: 'error', title: '排队消息发送失败', description: errorMessage(cause) });
+    showToast({
+      variant: 'error',
+      title: i18nT('chat.queued_message_delivery_failed'),
+      description: errorMessage(cause),
+    });
   }
 }
 

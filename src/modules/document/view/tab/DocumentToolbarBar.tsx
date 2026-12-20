@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import type { ReactNode } from 'react';
 import {
   DocumentToolbar,
@@ -45,7 +46,7 @@ export function DocumentToolbarBar({
             void workspaceClient.openLocal(entryId).catch((cause: unknown) =>
               showToast({
                 variant: 'error',
-                title: '打开所在文件夹失败',
+                title: i18nT('document.failed_to_open_the'),
                 description: errorMessage(cause),
               }),
             );

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -40,7 +41,7 @@ export function installDocumentSkills(): Promise<void> {
   if (documentSkillsDependency().status === 'ready') return Promise.resolve();
   controller = new AbortController();
   const signal = controller.signal;
-  state = { status: 'installing', phase: '下载 document-skills' };
+  state = { status: 'installing', phase: i18nT('document.download_document_skills') };
   installation = (async () => {
     const staging = await mkdtemp(join(hostPorts().paths.temp(), 'nisyro-document-skills-'));
     const installed: string[] = [];
@@ -50,7 +51,11 @@ export function installDocumentSkills(): Promise<void> {
         { signal },
       );
       if (!response.ok || !response.body)
-        throw new Error(`技能下载失败（HTTP ${response.status}）`);
+        throw new Error(
+          i18nT('document.skill_download_failed_http', {
+            value0: response.status,
+          }),
+        );
       const total = Number(response.headers.get('content-length')) || undefined;
       const archive = join(staging, 'skills.tar.gz');
       const file = await open(archive, 'wx');
@@ -61,14 +66,23 @@ export function installDocumentSkills(): Promise<void> {
           await file.writeFile(chunk);
           digest.update(chunk);
           received += chunk.length;
-          state = { status: 'installing', phase: '下载 document-skills', received, total };
+          state = {
+            status: 'installing',
+            phase: i18nT('document.download_document_skills'),
+            received,
+            total,
+          };
         }
       } finally {
         await file.close();
       }
-      if (digest.digest('hex') !== SHA256) throw new Error('技能下载校验失败，请重试');
+      if (digest.digest('hex') !== SHA256)
+        throw new Error(i18nT('document.skill_download_verification_failed'));
       signal.throwIfAborted();
-      state = { status: 'installing', phase: '安装文档编辑技能' };
+      state = {
+        status: 'installing',
+        phase: i18nT('document.install_document_editing_skills'),
+      };
       const prefix = `skills-${REVISION}`;
       await new Promise<void>((resolve, reject) => {
         const child = spawn(
@@ -83,18 +97,21 @@ export function installDocumentSkills(): Promise<void> {
             ...DOCUMENT_SKILLS.map((name) => `${prefix}/skills/${name}`),
             `${prefix}/THIRD_PARTY_NOTICES.md`,
           ],
+
           { windowsHide: true, signal, stdio: 'ignore' },
         );
         child.once('error', reject);
         child.once('close', (code) =>
-          code === 0 ? resolve() : reject(new Error('技能解压失败，请重试')),
+          code === 0
+            ? resolve()
+            : reject(new Error(i18nT('document.skill_decompression_failed_please'))),
         );
       });
       for (const name of DOCUMENT_SKILLS) {
         if (existsSync(join(builtinSkillsDirectory(), name)))
-          throw new Error(`${name} 目录已存在，请先移走该目录再安装`);
+          throw new Error(i18nT('document.the_directory_already_exists', { value0: name }));
         if (!existsSync(join(staging, prefix, 'skills', name, 'SKILL.md')))
-          throw new Error(`技能包缺少 ${name}`);
+          throw new Error(i18nT('document.skill_pack_is_missing', { value0: name }));
       }
       await mkdir(builtinSkillsDirectory(), { recursive: true });
       for (const name of DOCUMENT_SKILLS) {
@@ -125,7 +142,8 @@ export function installDocumentSkills(): Promise<void> {
         ? { status: 'missing' }
         : {
             status: 'error',
-            error: error instanceof Error ? error.message : '技能安装失败',
+            error:
+              error instanceof Error ? error.message : i18nT('document.skill_installation_failed'),
           };
       if (!signal.aborted) throw error;
     })

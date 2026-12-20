@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { Button } from '../../../ui/Button';
 import { useUpdateState, deferInstall, runUpdateAction } from './update';
 import {
@@ -37,20 +38,20 @@ export function UpdatePrompt() {
         <DialogTitle>
           {busy
             ? installing
-              ? '正在打开安装向导'
-              : '正在保存工作区'
+              ? i18nT('update.opening_the_installation_wizard')
+              : i18nT('update.saving_workspace')
             : state?.version
-              ? `新版本 ${state.version}`
-              : '新版本'}
+              ? i18nT('update.new_version_2', { value0: state.version })
+              : i18nT('update.new_version')}
         </DialogTitle>
-        {!busy && <DialogDescription>退出后自动安装，终端任务会结束。</DialogDescription>}
+        {!busy && <DialogDescription>{i18nT('update.it_will_be_installed')}</DialogDescription>}
         {!busy && (
           <DialogFooter>
             <Button autoFocus onClick={() => void choose(deferInstall)} variant="secondary">
-              下次启动时提醒
+              {i18nT('update.reminder_next_time_you')}
             </Button>
             <Button onClick={() => void choose(() => runUpdateAction('install'))}>
-              退出并安装
+              {i18nT('update.exit_and_install')}
             </Button>
           </DialogFooter>
         )}

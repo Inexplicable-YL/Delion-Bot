@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import type {
   McpConnectionStatus,
   McpServerInput,
@@ -23,7 +24,11 @@ export function parseEnvText(text: string): {
     if (!line) continue;
     const at = line.indexOf('=');
     const key = at < 0 ? '' : line.slice(0, at).trim();
-    if (!key) return { pairs, error: `环境变量第 ${index + 1} 行应为 KEY=VALUE 格式` };
+    if (!key)
+      return {
+        pairs,
+        error: i18nT('connectors.environment_variable_line_should', { value0: index + 1 }),
+      };
     pairs[key] = line.slice(at + 1).trim();
   }
   return { pairs, error: null };
@@ -43,18 +48,25 @@ export type McpFormParsed = { ok: true; value: McpServerInput } | { ok: false; e
 
 export function parseMcpForm(input: McpFormInput, options: { isEdit: boolean }): McpFormParsed {
   const name = input.name.trim();
-  if (!name) return { ok: false, error: '名称不能为空' };
-  if (/\s/.test(name)) return { ok: false, error: '名称不能包含空格' };
+  if (!name) return { ok: false, error: i18nT('connectors.name_cannot_be_empty') };
+  if (/\s/.test(name)) return { ok: false, error: i18nT('connectors.name_cannot_contain_spaces') };
   if (input.transport === 'http') {
     const url = input.url.trim();
-    if (!url && !options.isEdit) return { ok: false, error: '地址不能为空' };
+    if (!url && !options.isEdit)
+      return { ok: false, error: i18nT('connectors.address_cannot_be_empty') };
     if (url && !/^https?:$/.test(URL.parse(url)?.protocol ?? ''))
-      return { ok: false, error: '地址需以 http:// 或 https:// 开头' };
+      return {
+        ok: false,
+        error: i18nT('connectors.the_address_needs_to'),
+      };
     const headers = input.headers
       .map(({ name, value }) => [name.trim(), value.trim()] as const)
       .filter(([name, value]) => name || value);
     if (headers.some(([name]) => !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name))) {
-      return { ok: false, error: '请为每个 HTTP 标头填写有效的名称' };
+      return {
+        ok: false,
+        error: i18nT('connectors.please_fill_in_a'),
+      };
     }
     return {
       ok: true,
@@ -62,7 +74,8 @@ export function parseMcpForm(input: McpFormInput, options: { isEdit: boolean }):
     };
   }
   const command = input.command.trim();
-  if (!command && !options.isEdit) return { ok: false, error: '命令不能为空' };
+  if (!command && !options.isEdit)
+    return { ok: false, error: i18nT('connectors.command_cannot_be_empty') };
   const { pairs, error } = parseEnvText(input.envText);
   if (error) return { ok: false, error };
   return {
@@ -96,16 +109,19 @@ export function mcpStatusBadge(
 ): McpStatusBadge {
   switch (status) {
     case 'connecting':
-      return { label: '连接中', dotClass: 'text-ink-3', spin: true };
+      return { label: i18nT('connectors.connecting'), dotClass: 'text-ink-3', spin: true };
     case 'connected':
       return {
-        label: toolCount === null ? '已连接' : `已连接 · ${toolCount} 个工具`,
+        label:
+          toolCount === null
+            ? i18nT('connectors.connected')
+            : i18nT('connectors.connected_tools', { value0: toolCount }),
         dotClass: 'bg-success',
         spin: false,
       };
     case 'disconnected':
-      return { label: '未连接', dotClass: 'bg-ink-3/40', spin: false };
+      return { label: i18nT('connectors.not_connected'), dotClass: 'bg-ink-3/40', spin: false };
     case 'error':
-      return { label: '连接失败', dotClass: 'bg-danger', spin: false };
+      return { label: i18nT('connectors.connection_failed'), dotClass: 'bg-danger', spin: false };
   }
 }

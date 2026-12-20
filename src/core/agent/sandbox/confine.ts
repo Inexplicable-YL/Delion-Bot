@@ -154,6 +154,7 @@ function confineMacos(argv: readonly string[], policy: SandboxPolicy): ConfinedC
         '--',
         ...argv,
       ],
+
       enforcement: 'full',
       denialSignatures: macDenials,
     };
@@ -170,6 +171,7 @@ function confineMacos(argv: readonly string[], policy: SandboxPolicy): ConfinedC
       '--',
       ...argv,
     ],
+
     enforcement: 'full',
     denialSignatures: macDenials,
     env: { TMPDIR: temporary },
@@ -198,6 +200,7 @@ function confineLinux(argv: readonly string[], policy: SandboxPolicy): ConfinedC
     '--chdir',
     policy.cwd,
   ];
+
   if (policy.mode === 'workspace-write') {
     confined.push('--tmpfs', '/tmp');
     for (const root of policy.writableRoots) confined.push('--bind', root, root);
@@ -230,6 +233,7 @@ function resolveBwrap(): string | null {
         '--',
         '/bin/true',
       ],
+
       { timeout: 5000, stdio: 'ignore' },
     );
     if (probe.status === 0) {

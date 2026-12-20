@@ -13,6 +13,7 @@ import { Button } from '../Button';
 import { cn } from '../cn';
 import { Popover, PopoverAnchor, PopoverContent } from '../Popover';
 import { ContextIndicator, type ContextIndicatorUsage } from './ContextIndicator';
+import { t } from '../i18n';
 
 const MENU_HEADING_UNITS = 6;
 const MENU_OFFSET = 8;
@@ -112,7 +113,7 @@ export function PromptInputSubmit({
   stoppable,
   sendable,
   sendTitle,
-  sendLabel = '发送',
+  sendLabel = t('ui.send'),
   size = 'icon-lg',
   onSend,
   onStop,
@@ -126,7 +127,7 @@ export function PromptInputSubmit({
   onSend: () => void;
   onStop: () => void;
 }) {
-  const label = stoppable ? '停止执行' : sendLabel;
+  const label = stoppable ? t('ui.stop_3') : sendLabel;
   const Icon = stoppable ? Square : ArrowUp;
   const disabled = !stoppable && !sendable;
   const title = stoppable ? label : sendTitle;
@@ -144,6 +145,7 @@ export function PromptInputSubmit({
       {ring}
     </Button>
   );
+
   return contextUsage ? (
     <ContextIndicator
       {...contextUsage}
@@ -376,7 +378,7 @@ export function PromptInputNotice({
       <p className="min-w-0 flex-1 break-words">{message}</p>
       {onDismiss && (
         <button
-          aria-label="关闭提示"
+          aria-label={t('ui.dismiss_notice')}
           className="-mr-1 flex size-6 shrink-0 items-center justify-center rounded-chip text-ink-2 transition-colors hover:bg-surface hover:text-ink"
           onClick={onDismiss}
           type="button"

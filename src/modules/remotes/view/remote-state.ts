@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query';
 import { create } from 'zustand';
 import type { RemoteChannelState, RemoteSetupProgress, SshConfigHost } from '../contract';
@@ -70,14 +71,20 @@ export function channelDot(state: RemoteChannelState | undefined): {
 } {
   switch (state?.state) {
     case 'ready':
-      return { className: 'bg-success', label: '可用' };
+      return { className: 'bg-success', label: i18nT('remotes.available') };
     case 'connecting':
-      return { className: 'bg-warning animate-pulse motion-reduce:animate-none', label: '连接中' };
+      return {
+        className: 'bg-warning animate-pulse motion-reduce:animate-none',
+        label: i18nT('remotes.connecting_2'),
+      };
     case 'reconnecting':
-      return { className: 'bg-warning animate-pulse motion-reduce:animate-none', label: '重连中' };
+      return {
+        className: 'bg-warning animate-pulse motion-reduce:animate-none',
+        label: i18nT('remotes.reconnecting'),
+      };
     case 'unavailable':
-      return { className: 'bg-danger', label: '不可用' };
+      return { className: 'bg-danger', label: i18nT('remotes.not_available') };
     default:
-      return { className: 'bg-ink-3/50', label: '未连接' };
+      return { className: 'bg-ink-3/50', label: i18nT('remotes.not_connected') };
   }
 }

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { create } from 'zustand';
 import {
   ArrowPathIcon as RefreshCw,
@@ -17,16 +18,16 @@ import { Spinner } from '../../../../ui/Spinner';
 import { errorMessage } from '../../../../core/protocol/contract';
 
 function progressText(progress: OfficeExportProgress | null, opening = false): string {
-  if (opening) return '导出完成，正在打开…';
-  if (!progress) return '正在导出，可能需要几十秒…';
-  if (progress.phase === 'preparing') return '准备文件…';
-  if (progress.phase === 'converting') return '正在调用 PowerPoint 转换…';
+  if (opening) return i18nT('document.export_completed_opening');
+  if (!progress) return i18nT('document.exporting_may_take_tens');
+  if (progress.phase === 'preparing') return i18nT('document.prepare_documents');
+  if (progress.phase === 'converting') return i18nT('document.calling_powerpoint_conversion');
   const bytes = progress.bytes ?? 0;
   const size =
     bytes >= 1024 * 1024
       ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
       : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `正在写入 PDF（${size}）…`;
+  return i18nT('document.writing_to_pdf', { value0: size });
 }
 
 const exportKey = (ref: ResourceRef) => ref.id;
@@ -127,7 +128,7 @@ export function OfficePromptCard({ title, officeRef, onExported }: OfficePromptP
     documentClient.openResourceFile(officeRef).catch((cause: unknown) =>
       showToast({
         variant: 'error',
-        title: '打开失败',
+        title: i18nT('document.open_failed'),
         description: errorMessage(cause),
       }),
     );
@@ -139,11 +140,11 @@ export function OfficePromptCard({ title, officeRef, onExported }: OfficePromptP
       title={title}
       description={
         <>
-          PowerPoint 演示文稿 · 只读，应用内不直接渲染
+          {i18nT('document.powerpoint_presentation_read_only')}
+
           {!supported && (
             <span className="mx-auto mt-2 block max-w-md">
-              你可以用系统默认应用打开原文件。当前平台不提供 PPTX 转 PDF，也可以导入已转换的 PDF
-              阅读。
+              {i18nT('document.you_can_open_the')}
             </span>
           )}
         </>
@@ -157,19 +158,23 @@ export function OfficePromptCard({ title, officeRef, onExported }: OfficePromptP
             >
               <Spinner size="lg" />
               <span>{progressText(progress, opening)}</span>
-              {!opening && <span className="text-ui-subhead">已进行 {elapsed} 秒</span>}
+              {!opening && (
+                <span className="text-ui-subhead">
+                  {i18nT('document.already_carried_out')} {elapsed} {i18nT('document.seconds')}
+                </span>
+              )}
             </div>
           ) : (
             <div className="flex items-center gap-2">
               {supported && (
                 <Button size="sm" onClick={run}>
                   <FileDown aria-hidden />
-                  导出为 PDF 预览
+                  {i18nT('document.export_to_pdf_preview')}
                 </Button>
               )}
               <Button size="sm" variant="outline" onClick={openExternally}>
                 <ExternalLink aria-hidden />
-                在外部打开
+                {i18nT('document.open_externally')}
               </Button>
             </div>
           )}
@@ -196,7 +201,7 @@ export function OfficeExportBanner({
         {error && <ErrorText>{error}</ErrorText>}
         <Button size="sm" variant="ghost" onClick={run} disabled={exporting}>
           {exporting ? <Spinner /> : <RefreshCw aria-hidden />}
-          {exporting ? progressText(progress, opening) : '重新导出'}
+          {exporting ? progressText(progress, opening) : i18nT('document.re_export')}
         </Button>
       </div>
     );
@@ -206,15 +211,17 @@ export function OfficeExportBanner({
       role="status"
       className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1 text-ui-subhead text-ink-2"
     >
-      <span>已打开导出的 {exported.title}</span>
-      <span className="text-ink">源文件在导出后更新过，内容可能过期</span>
+      <span>
+        {i18nT('document.exported')} {exported.title}
+      </span>
+      <span className="text-ink">{i18nT('document.the_source_file_has')}</span>
       {supported ? (
         <Button size="sm" variant="ghost" onClick={run} disabled={exporting}>
           {exporting ? <Spinner /> : <RefreshCw aria-hidden />}
-          {exporting ? progressText(progress, opening) : '重新导出'}
+          {exporting ? progressText(progress, opening) : i18nT('document.re_export')}
         </Button>
       ) : (
-        <span>当前平台暂不支持重新导出</span>
+        <span>{i18nT('document.the_current_platform_does_2')}</span>
       )}
       {error && <ErrorText>{error}</ErrorText>}
     </div>

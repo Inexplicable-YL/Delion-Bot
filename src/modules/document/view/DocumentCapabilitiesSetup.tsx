@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { DocumentDuplicateIcon, DocumentTextIcon } from '@heroicons/react/24/outline';
@@ -45,11 +46,10 @@ function DocumentReadingSetup() {
     <>
       <CapabilityCard
         icon={DocumentTextIcon}
-        title="文档读取"
+        title={i18nT('document.document_reading')}
         description={
           <p className="text-ui-subhead text-ink-2">
-            读取 Word、Excel、PowerPoint 和 PDF。文档会上传到 MinerU 解析，需要你自己的 MinerU
-            Token。
+            {i18nT('document.read_word_excel_powerpoint')}
           </p>
         }
         dependency={dependency}
@@ -62,7 +62,7 @@ function DocumentReadingSetup() {
             disabled={!skill}
             onClick={() => setConfiguring(true)}
           >
-            {ready ? '更换 Token' : '配置 Token'}
+            {ready ? i18nT('document.change_token') : i18nT('document.configure_token')}
           </Button>
         }
       />
@@ -98,10 +98,12 @@ function DocumentEditingSetup({ showInstalled }: { showInstalled: boolean }) {
   return (
     <CapabilityCard
       icon={DocumentDuplicateIcon}
-      title="文档编辑"
+      title={i18nT('document.document_editing')}
       description={
         <>
-          <p className="text-ui-subhead text-ink-2">编辑 Word、PowerPoint、Excel 和 PDF。</p>
+          <p className="text-ui-subhead text-ink-2">
+            {i18nT('document.edit_word_powerpoint_excel')}
+          </p>
         </>
       }
       dependency={dependency}
@@ -109,7 +111,7 @@ function DocumentEditingSetup({ showInstalled }: { showInstalled: boolean }) {
       error={error ? errorMessage(error) : dependency?.error}
       action={
         dependency?.status === 'ready' ? (
-          <span className="text-ui-subhead text-ink-2">已安装</span>
+          <span className="text-ui-subhead text-ink-2">{i18nT('document.installed')}</span>
         ) : (
           <Button
             size="sm"
@@ -117,7 +119,11 @@ function DocumentEditingSetup({ showInstalled }: { showInstalled: boolean }) {
             disabled={!dependency || cancel.isPending}
             onClick={() => (installing ? cancel.mutate() : install.mutate())}
           >
-            {installing ? '取消安装' : dependency?.status === 'error' ? '重试安装' : '安装并启用'}
+            {installing
+              ? i18nT('document.cancel_installation')
+              : dependency?.status === 'error'
+                ? i18nT('document.retry_installation')
+                : i18nT('document.install_and_enable')}
           </Button>
         )
       }
@@ -156,12 +162,12 @@ function CapabilityCard({
             {installing ? (
               <div className="mt-1 grid min-w-0 gap-1.5" role="status">
                 <span className="text-ui-subhead text-ink-2">
-                  {dependency?.phase ?? '正在准备安装…'}
+                  {dependency?.phase ?? i18nT('document.preparing_to_install')}
                 </span>
                 {dependency?.total ? (
                   <DownloadProgressRow
                     barClassName="min-w-0 flex-1"
-                    label={`${title} 下载进度`}
+                    label={i18nT('document.download_progress', { value0: title })}
                     received={dependency.received ?? 0}
                     total={dependency.total}
                   />

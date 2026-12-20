@@ -10,7 +10,7 @@ export const navEntries: Array<{
   id: NavEntryId;
   label: string;
   icon: ComponentType<{ className?: string; strokeWidth?: number }>;
-}> = [{ id: 'sources', label: '资料', icon: LibraryIcon }, ...navPages];
+}> = [{ id: 'sources', label: 'shell.information', icon: LibraryIcon }, ...navPages];
 
 export function useVisibleNavEntries() {
   const hidden = usePreferences((state) => state.hiddenNavEntries);

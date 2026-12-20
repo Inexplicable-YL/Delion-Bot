@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import type { AssistantMessage, ProviderResponse } from '@earendil-works/pi-ai';
 import { mediaRetry } from './request-media';
 import { messageRetryDelayMs } from './retry-hint';
@@ -60,22 +61,22 @@ function failureKind(message: string, status?: number): Failure {
 }
 
 const advice = {
-  authentication: '模型服务认证失败，请检查 API 密钥和服务地址。',
-  permission: '模型服务拒绝访问，请确认账户有权使用所选模型。',
-  quota: '模型服务额度不足，请检查余额或切换服务。',
-  rate_limit: '请求过于频繁，请稍后再试或切换模型。',
-  network: '模型连接中断，请检查网络和代理后重试。',
-  provider_timeout: '模型服务响应超时，请稍后重试或切换模型。',
-  provider_unavailable: '模型服务暂时不可用，请稍后重试或切换服务。',
-  first_event_timeout: '模型服务迟迟未响应，请检查网络或延长首事件等待时间。',
-  idle_timeout: '模型输出长时间停滞，请检查网络或延长空闲时限。',
-  request_timeout: '模型请求超过总时限，请拆分任务或延长请求时限。',
-  resume_timeout: '系统恢复后模型连接没有恢复，请检查网络后重试。',
-  media: '模型服务无法处理附件，请减小图片或改用支持图片的模型。',
-  rejected: '模型服务拒绝了请求，请检查输入和模型配置。',
-  context_limit: '输入超过模型上下文上限，请压缩会话或切换到上下文更大的模型。',
-  reply_loop: '模型反复输出相同内容，已停止生成。请调整要求或切换模型。',
-  unknown: '模型请求失败，请检查模型服务配置后重试。',
+  authentication: 'core.model_service_authentication_failed',
+  permission: 'core.access_is_denied_by',
+  quota: 'core.the_model_service_quota',
+  rate_limit: 'core.requests_are_too_frequent',
+  network: 'core.the_model_connection_is',
+  provider_timeout: 'core.the_model_service_response',
+  provider_unavailable: 'core.the_model_service_is',
+  first_event_timeout: 'core.the_model_service_has',
+  idle_timeout: 'core.model_output_stalls_for',
+  request_timeout: 'core.the_model_request_exceeds',
+  resume_timeout: 'core.the_model_connection_is_2',
+  media: 'core.the_model_service_cannot',
+  rejected: 'core.the_request_was_rejected',
+  context_limit: 'core.the_input_exceeds_the',
+  reply_loop: 'core.the_model_repeatedly_outputs',
+  unknown: 'core.the_model_request_failed',
 };
 
 export function streamFailure(
@@ -106,10 +107,11 @@ export function streamFailure(
   const diagnostic = {
     type: 'nisyro.model.failure',
     timestamp: Date.now(),
-    error: { code: failure, message: advice[failure] + status },
+    error: { code: failure, message: i18nT(advice[failure]) + status },
     ...(delay !== undefined && { details: { retryAfterMs: delay } }),
   };
-  const errorMessage = overflow || failure === 'reply_loop' ? raw : (reason ?? advice[failure]);
+  const errorMessage =
+    overflow || failure === 'reply_loop' ? raw : (reason ?? i18nT(advice[failure]));
   return {
     failure,
     message: {
@@ -124,6 +126,6 @@ export function modelError(message: AssistantMessage) {
   return (
     message.diagnostics?.findLast(({ type }) => type === 'nisyro.model.failure')?.error?.message ??
     message.errorMessage ??
-    '未知错误'
+    i18nT('core.unknown_error')
   );
 }

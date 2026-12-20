@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { Button } from '../../../../ui/Button';
 import { Card } from '../../../../ui/Card';
@@ -23,8 +24,10 @@ export function StepModelImportDialog({
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent className="max-h-dialog">
-        <DialogTitle>导入模型</DialogTitle>
-        <DialogDescription>勾选要加入配置的模型，最多保留 {LLM_MODEL_LIMIT} 个。</DialogDescription>
+        <DialogTitle>{i18nT('onboarding.import_model')}</DialogTitle>
+        <DialogDescription>
+          {i18nT('onboarding.check_the_model_to')} {LLM_MODEL_LIMIT} {i18nT('onboarding.text')}
+        </DialogDescription>
         <Picker
           onCancel={() => onOpenChange(false)}
           onConfirm={onConfirm}
@@ -65,15 +68,19 @@ function Picker({
   return (
     <div className="mt-4 grid gap-3">
       <Input
-        aria-label="搜索模型 ID"
+        aria-label={i18nT('onboarding.search_model_id')}
         autoFocus
         onChange={(event) => setQuery(event.target.value)}
-        placeholder={`搜索 ${options.length} 个模型…`}
+        placeholder={i18nT('onboarding.searching_for_models', {
+          value0: options.length,
+        })}
         value={query}
       />
       <Card className="max-h-64 overflow-y-auto">
         {visible.length === 0 ? (
-          <p className="px-3 py-4 text-ui-subhead text-ink-2">没有匹配的模型</p>
+          <p className="px-3 py-4 text-ui-subhead text-ink-2">
+            {i18nT('onboarding.no_matching_model')}
+          </p>
         ) : (
           visible.map((id) => (
             <label
@@ -89,14 +96,22 @@ function Picker({
         )}
       </Card>
       <p className="text-ui-subhead text-ink-2" role="status">
-        已选 {picked.length} 个{dropped > 0 ? `，超出的 ${dropped} 个不会被导入` : ''}
+        {i18nT('onboarding.selected')}
+        {picked.length} {i18nT('onboarding.a')}
+        {dropped > 0
+          ? i18nT('onboarding.excess_will_not_be', {
+              value0: dropped,
+            })
+          : ''}
       </p>
       <div className="flex items-center justify-end gap-2">
         <Button onClick={onCancel} size="sm" variant="secondary">
-          取消
+          {i18nT('onboarding.cancel')}
         </Button>
         <Button disabled={picked.length === 0} onClick={() => onConfirm(picked)} size="sm">
-          导入所选 {picked.length} 个
+          {i18nT('onboarding.import_selected')}
+          {picked.length}
+          {i18nT('onboarding.a')}
         </Button>
       </div>
     </div>

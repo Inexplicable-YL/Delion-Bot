@@ -21,19 +21,21 @@ import {
 } from '../../../ui/DropdownMenu';
 import { IconButton } from '../../../ui/IconButton';
 import type { NavListPreference } from '../shell/preferences';
+import { t } from '../../../core/protocol/i18n';
 
 export type NavListOptions<T> = ReadonlyArray<readonly [T, string]>;
 
 const statusOptions: NavListOptions<NavListPreference<string>['status']> = [
-  ['active', '已启用'],
-  ['archived', '已归档'],
-  ['all', '所有的'],
+  ['active', 'shell.active'],
+  ['archived', 'shell.archived'],
+  ['all', 'shell.all'],
 ];
+
 const activityOptions: NavListOptions<NavListPreference<string>['activityDays']> = [
-  [0, '所有的'],
-  [1, '过去 1 天'],
-  [7, '过去 7 天'],
-  [30, '过去 30 天'],
+  [0, 'shell.all'],
+  [1, 'shell.last_1_day'],
+  [7, 'shell.last_7_days'],
+  [30, 'shell.last_30_days'],
 ];
 
 const DAY_MS = 86_400_000;
@@ -70,7 +72,11 @@ export function NavListHeader<Sort extends string>({
         <>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <IconButton size="sm" aria-label={`${title}显示选项`} title="显示选项">
+              <IconButton
+                size="sm"
+                aria-label={t('shell.display_options_for', { title })}
+                title={t('shell.display_options')}
+              >
                 <MoreHorizontal />
               </IconButton>
             </DropdownMenuTrigger>
@@ -83,17 +89,17 @@ export function NavListHeader<Sort extends string>({
                 onChange={(sort) => onChange({ sort })}
               />
               <DropdownMenuSeparator />
-              <DropdownMenuLabel>显示</DropdownMenuLabel>
+              <DropdownMenuLabel>{t('shell.show')}</DropdownMenuLabel>
               <OptionMenu
                 icon={<Archive />}
-                label="状态"
+                label={t('shell.status')}
                 options={statusOptions}
                 value={preference.status}
                 onChange={(status) => onChange({ status })}
               />
               <OptionMenu
                 icon={<Clock />}
-                label="最后活动"
+                label={t('shell.last_activity')}
                 options={activityOptions}
                 value={preference.activityDays}
                 onChange={(activityDays) => onChange({ activityDays })}
@@ -130,7 +136,7 @@ function OptionMenu<T extends string | number | boolean>({
         {icon}
         <span className="flex-1 whitespace-nowrap">{label}</span>
         <span className="ml-4 whitespace-nowrap text-ink-3">
-          {options.find(([option]) => option === value)?.[1]}
+          {t(options.find(([option]) => option === value)?.[1] ?? '')}
         </span>
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="min-w-40">
@@ -141,7 +147,7 @@ function OptionMenu<T extends string | number | boolean>({
               value={String(option)}
               onSelect={() => onChange(option)}
             >
-              {optionLabel}
+              {t(optionLabel)}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

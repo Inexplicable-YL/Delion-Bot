@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState, type ComponentType } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CloudIcon as Cloud, PlusIcon as Plus } from '@heroicons/react/24/outline';
@@ -56,17 +57,19 @@ export function RemoteSection({
         action={
           <Button onClick={() => setEditing({})} size="sm" variant="secondary">
             <Plus />
-            新建连接
+            {i18nT('remotes.new_connection')}
           </Button>
         }
-        title="远程"
+        title={i18nT('remotes.remote')}
       />
       {connections !== null && connections.length === 0 && (
         <SettingsGroup>
           <div className="grid gap-1 py-3.5">
-            <span className="text-ui-headline text-ink">还没有 SSH 连接</span>
+            <span className="text-ui-headline text-ink">
+              {i18nT('remotes.no_ssh_connection_yet')}
+            </span>
             <span className="text-ui-subhead text-ink-2">
-              点「新建连接」填一个目的地，或在新建远程项目时直接选 ~/.ssh/config 里的主机。
+              {i18nT('remotes.click_new_connection_to')}
             </span>
           </div>
         </SettingsGroup>
@@ -82,7 +85,7 @@ export function RemoteSection({
                 description={
                   <>
                     <span className="block truncate" title={target}>
-                      {target} · {connection.keyPath ?? 'ssh 默认'}
+                      {target} · {connection.keyPath ?? i18nT('remotes.ssh_default')}
                     </span>
                     {channel?.state === 'unavailable' && (
                       <span className="block wrap-anywhere text-danger" role="alert">
@@ -121,7 +124,7 @@ export function RemoteSection({
                     size="sm"
                     variant="secondary"
                   >
-                    新建项目
+                    {i18nT('remotes.new_project')}
                   </Button>
                   <Button
                     className="text-ink-2 hover:text-ink"
@@ -129,7 +132,7 @@ export function RemoteSection({
                     size="sm"
                     variant="ghost"
                   >
-                    编辑
+                    {i18nT('remotes.edit')}
                   </Button>
                 </div>
               </SettingRow>

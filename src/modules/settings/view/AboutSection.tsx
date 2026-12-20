@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { GlobeAltIcon as Globe, PencilIcon as Feather } from '@heroicons/react/24/outline';
 import type { ReactNode } from 'react';
 import { Button } from '../../../ui/Button';
@@ -36,11 +37,11 @@ function BilibiliMark() {
 }
 
 const socialLinkMeta: Record<SocialLinkKind, { icon: ReactNode; label: string }> = {
-  bilibili: { icon: <BilibiliMark />, label: '哔哩哔哩' },
-  blog: { icon: <Feather />, label: '个人博客' },
-  github: { icon: <GithubMark />, label: 'GitHub 主页' },
-  zhihu: { icon: <ZhihuMark />, label: '知乎' },
-  website: { icon: <Globe />, label: '官网' },
+  bilibili: { icon: <BilibiliMark />, label: 'settings.bilibili' },
+  blog: { icon: <Feather />, label: 'settings.personal_blog' },
+  github: { icon: <GithubMark />, label: 'settings.github_home_page' },
+  zhihu: { icon: <ZhihuMark />, label: 'settings.zhihu' },
+  website: { icon: <Globe />, label: 'settings.official_website' },
 };
 
 function PersonLinks({ links }: { links: SocialLink[] }) {
@@ -49,7 +50,13 @@ function PersonLinks({ links }: { links: SocialLink[] }) {
       {links.map(({ kind, label, url }) => {
         const meta = socialLinkMeta[kind];
         return (
-          <Button asChild aria-label={label ?? meta.label} key={url} size="icon-sm" variant="ghost">
+          <Button
+            asChild
+            aria-label={i18nT(label ?? meta.label)}
+            key={url}
+            size="icon-sm"
+            variant="ghost"
+          >
             <a href={url} rel="noreferrer" target="_blank">
               {meta.icon}
             </a>
@@ -84,7 +91,7 @@ function PersonIdentity({ person }: { person: CreditPerson }) {
           src={person.avatar}
         />
       )}
-      <span className="text-ui-body text-ink">{person.name}</span>
+      <span className="text-ui-body text-ink">{i18nT(person.name)}</span>
     </div>
   );
 }
@@ -110,18 +117,19 @@ function CreditSectionBlock({ section }: { section: CreditSection }) {
 export function AboutSection() {
   return (
     <div className="grid gap-10" data-setting-id="about">
-      <SectionHeader title="关于" />
+      <SectionHeader title={i18nT('settings.about')} />
       <section className="grid justify-items-center gap-1.5 px-6 pb-10 pt-6 text-center">
         <NisyroBrand className="h-48 w-48" />
         <h2 className="text-ui-large-title">Nisyro</h2>
         <p className="text-ui-body text-ink-2">The world keeps changing. Nisyro stays with you.</p>
         <p className="mt-5 text-ui-subhead text-ink-2">
-          版本 {window.nisyro?.version ?? '浏览器预览'}
+          {i18nT('settings.version')}
+          {window.nisyro?.version ?? i18nT('settings.browser_preview')}
         </p>
         <Button asChild size="sm" variant="ghost">
           <a href="https://github.com/Inexplicable-YL/nisyro" rel="noreferrer" target="_blank">
             <GithubMark />
-            GitHub 仓库
+            {i18nT('settings.github_repository')}
           </a>
         </Button>
       </section>

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState, type FormEvent } from 'react';
 import { ErrorText } from '../../../ui/Alert';
 import { Button } from '../../../ui/Button';
@@ -38,12 +39,12 @@ export function NameDialog({
   return (
     <Dialog open={request !== null} onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent>
-        <DialogTitle>{request?.title}</DialogTitle>
-        <DialogDescription>{request?.description}</DialogDescription>
+        <DialogTitle>{i18nT(request?.title ?? '')}</DialogTitle>
+        <DialogDescription>{i18nT(request?.description ?? '')}</DialogDescription>
         <form className="mt-4 grid gap-4" onSubmit={submit}>
-          <Field label="名称">
+          <Field label={i18nT('library.name')}>
             <Input
-              aria-label="名称"
+              aria-label={i18nT('library.name')}
               autoComplete="off"
               autoFocus
               onChange={(event) => setName(event.target.value)}
@@ -54,10 +55,10 @@ export function NameDialog({
           {error && <ErrorText size="sm">{error}</ErrorText>}
           <div className="flex justify-end gap-2">
             <Button disabled={busy} onClick={onClose} variant="secondary">
-              取消
+              {i18nT('library.cancel')}
             </Button>
             <Button disabled={busy || !name.trim()} type="submit" variant="accent">
-              {request?.confirmLabel}
+              {i18nT(request?.confirmLabel ?? '')}
             </Button>
           </div>
         </form>

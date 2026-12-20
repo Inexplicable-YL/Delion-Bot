@@ -3,6 +3,7 @@ import { Dialog } from 'radix-ui';
 import { createRoot, type Root } from 'react-dom/client';
 import { IconButton } from './IconButton';
 import { overlayFade } from './motion';
+import { t } from './i18n';
 
 function Lightbox({ src, alt, opener }: { src: string; alt?: string; opener: HTMLElement | null }) {
   return (
@@ -21,7 +22,7 @@ function Lightbox({ src, alt, opener }: { src: string; alt?: string; opener: HTM
             opener.focus({ preventScroll: true });
           }}
         >
-          <Dialog.Title className="sr-only">图片查看</Dialog.Title>
+          <Dialog.Title className="sr-only">{t('ui.image_viewer')}</Dialog.Title>
           <img
             alt={alt ?? ''}
             className="max-h-full max-w-full rounded-card object-contain"
@@ -29,7 +30,7 @@ function Lightbox({ src, alt, opener }: { src: string; alt?: string; opener: HTM
           />
           <Dialog.Close asChild>
             <IconButton
-              aria-label="关闭图片"
+              aria-label={t('ui.close_image')}
               className="absolute right-app top-app rounded-full bg-surface ring-1 ring-inset ring-line hover:bg-hover-strong"
               size="lg"
             >

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { readOnlyTools, pathTools } from './capture-tools';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, watch } from 'node:fs';
@@ -113,7 +114,7 @@ const user: ChangeSource = { kind: 'user' };
 const workspace: ChangeSource = { kind: 'user', operation: 'workspace' };
 
 function storeDirectory(sessionId: string) {
-  if (!uuid.test(sessionId)) throw new Error('无效会话标识');
+  if (!uuid.test(sessionId)) throw new Error(i18nT('core.invalid_session_id'));
   return join(hostPorts().paths.userData(), 'chat-local-history', sessionId);
 }
 const eventsFile = (sessionId: string) => join(storeDirectory(sessionId), 'events.json');
@@ -211,7 +212,7 @@ async function readEvents(sessionId: string): Promise<ChangeEvent[]> {
     ...event,
     changes: resources.map((path) => {
       const entry = histories.get(path)!.get(event.id);
-      if (!entry) throw new Error(`缺少文件历史记录：${path}`);
+      if (!entry) throw new Error(i18nT('core.missing_file_history', { value0: path }));
       const before = tree.get(path) ?? null;
       const after = entry.after ? { ...entry.after, resource: path } : null;
       if (after) tree.set(path, after);
@@ -355,7 +356,7 @@ async function scan(sessionId: string, owner: Owner, scope?: string): Promise<Fi
   for (const [path, version] of owner.tree)
     if (within(path, scope) && locked(owner, path)) tree.set(path, version);
   const visit = async (path: string, file: string, info: Stats) => {
-    if (tree.size >= FILE_LIMIT) throw new Error('聊天文件超过 10,000 个，未记录版本');
+    if (tree.size >= FILE_LIMIT) throw new Error(i18nT('core.over_10_000_chat'));
     const mode = info.mode & 0o111 ? 0o755 : 0o644;
     const previous = owner.tree.get(path);
     const seen = owner.seen.get(path);
@@ -431,7 +432,7 @@ function closeMergeWindow(owner: Owner) {
 
 function flushInBackground(sessionId: string, owner: Owner) {
   void flush(sessionId, owner).catch((error: unknown) =>
-    console.error('保存聊天文件版本失败', error),
+    console.error(i18nT('core.failed_to_save_chat'), error),
   );
 }
 
@@ -594,7 +595,9 @@ export function userChatWrite<T>(paths: string[], work: () => T, operation?: Use
   });
   const release = () => {
     for (const end of releases)
-      void end().catch((error: unknown) => console.error('记录聊天文件版本失败', error));
+      void end().catch((error: unknown) =>
+        console.error(i18nT('core.failed_to_record_chat'), error),
+      );
   };
   let result: T;
   try {
@@ -628,13 +631,13 @@ export function watchChatFiles(
         owner.timer = undefined;
         if (!sessionExists(sessionId)) return;
         void serialized(sessionId, (current) => syncCurrent(sessionId, current)).catch(
-          (error: unknown) => console.error('记录聊天文件版本失败', error),
+          (error: unknown) => console.error(i18nT('core.failed_to_record_chat'), error),
         );
       }, WATCH_DELAY_MS);
     });
     watcher.on('error', (error) => {
       watching = false;
-      console.error('聊天文件监听失败', error);
+      console.error(i18nT('core.chat_file_monitoring_failed'), error);
     });
     return watcher;
   });
@@ -663,7 +666,7 @@ export async function flushChatFiles(): Promise<void> {
         owner.timer = undefined;
         if (owner.dirty) await syncCurrent(sessionId, owner);
         await flushed(sessionId, owner);
-      }).catch((error: unknown) => console.error('保存聊天文件版本失败', error)),
+      }).catch((error: unknown) => console.error(i18nT('core.failed_to_save_chat'), error)),
     ),
   );
 }
@@ -720,7 +723,7 @@ export async function freezeChatTurn(
     try {
       await serialized(ownerId, async (owner) => {
         await flushed(ownerId, owner).catch((error: unknown) =>
-          console.error('保存聊天文件版本失败', error),
+          console.error(i18nT('core.failed_to_save_chat'), error),
         );
         const events = [...owner.events, ...owner.pending];
         if (owner.openEvent) events.push(owner.openEvent);
@@ -767,7 +770,7 @@ async function restore(sessionId: string, path: string, content: Buffer | null, 
   await mkdir(directory, { recursive: true });
   const root = await realpath(rootDirectory(sessionId, path.split('/')[0] as Root));
   const parent = await realpath(directory);
-  if (!insideRoot(root, parent)) throw new Error('文件目录已被替换，无法恢复');
+  if (!insideRoot(root, parent)) throw new Error(i18nT('core.the_file_directory_has'));
   const temporary = join(parent, `.nisyro-restore-${randomBytes(16).toString('hex')}`);
   try {
     await writeFile(temporary, content, { flag: 'wx', flush: true });
@@ -829,17 +832,18 @@ export function revertChatTurn(sessionId: string, turnId: string) {
   return serialized(sessionId, async (owner) => {
     await syncCurrent(sessionId, owner);
     await flushed(sessionId, owner);
-    if (turnReverted(owner, turnId)) throw new Error('本轮改动已撤销');
+    if (turnReverted(owner, turnId)) throw new Error(i18nT('core.this_round_of_changes'));
     const changes = sharedTurnChanges(owner.events, turnId);
-    if (!changes.length) throw new Error('本轮没有可撤销的改动');
+    if (!changes.length) throw new Error(i18nT('core.there_are_no_undoable'));
     if (owner.windows.length || changes.some(({ path }) => locked(owner, path)))
-      throw new Error('文件正在使用，请稍后撤销');
+      throw new Error(i18nT('core.the_file_is_in'));
     const edited = changes.filter(
       ({ path, after }) => (owner.tree.get(path)?.hash ?? null) !== (after?.hash ?? null),
     );
-    if (edited.length) throw new Error(`${edited.length} 个文件在本轮之后又有改动，无法撤销`);
+    if (edited.length)
+      throw new Error(i18nT('core.files_have_been_changed', { value0: edited.length }));
     if (changes.some(({ before }) => before && !before.stored))
-      throw new Error('部分文件超过 5 MiB，未保存原内容，无法撤销');
+      throw new Error(i18nT('core.some_files_exceed_5'));
     await restoreVersions(
       sessionId,
       owner,
@@ -1004,8 +1008,8 @@ export function editChatFileHistory(
     const index = timelineEntries(owner, path, edits).findIndex(
       ({ event }) => event.id === eventId,
     );
-    if (index < 0) throw new Error('找不到此时间线记录');
-    if (name === null && index === 0) throw new Error('最早一条记录无法合并到上一条');
+    if (index < 0) throw new Error(i18nT('core.this_timeline_record_cannot'));
+    if (name === null && index === 0) throw new Error(i18nT('core.the_earliest_record_cannot'));
     const file = timelineEditsFile(sessionId);
     const next = edits.filter((edit) => edit.path !== path || edit.eventId !== eventId);
     next.push(name === null ? { path, eventId, deleted: true } : { path, eventId, name });
@@ -1018,7 +1022,7 @@ function fileChangeAt(owner: Owner, eventId: string, path: string): FileChange {
   const change = owner.events
     .find((event) => event.id === eventId)
     ?.changes.find((change) => change.path === path);
-  if (!change) throw new Error('这个版本没有此文件的记录');
+  if (!change) throw new Error(i18nT('core.there_is_no_record'));
   return change;
 }
 
@@ -1052,7 +1056,7 @@ async function currentHistoryFile(sessionId: string, path: string): Promise<Stat
     );
     if (!info) return null;
     if (end === parts.length ? !info.isFile() : !info.isDirectory())
-      throw new Error('历史文件或上级目录已被替换');
+      throw new Error(i18nT('core.the_history_file_or'));
     if (end === parts.length) return info;
   }
   return null;
@@ -1083,7 +1087,7 @@ export function compareChatFileVersions(
     const before = storedFile(from, blobs);
     let after = storedFile(to, blobs);
     if (toId === null) {
-      if (!path.startsWith('share/')) throw new Error('请选择共享目录中的文件');
+      if (!path.startsWith('share/')) throw new Error(i18nT('core.please_select_a_file'));
       const info = await currentHistoryFile(sessionId, path);
       if (info) {
         const content =
@@ -1098,7 +1102,7 @@ export function compareChatFileVersions(
     }
     const detail = storedFileChange({ path, before, after });
     return before?.fingerprint === after?.fingerprint && before?.mode === after?.mode
-      ? { ...detail, patch: null, note: '文件内容相同' }
+      ? { ...detail, patch: null, note: i18nT('core.the_file_content_is') }
       : detail;
   });
 }
@@ -1107,9 +1111,10 @@ export function restoreChatFileVersion(sessionId: string, path: string, eventId:
   return serialized(sessionId, async (owner) => {
     await owner.flushing?.catch(() => {});
     const version = fileChangeAt(owner, eventId, path).after;
-    if (version && !version.stored) throw new Error('此版本未保存文件内容');
-    if (locked(owner, path) || owner.windows.length) throw new Error('文件正在使用，请稍后还原');
-    if (!path.startsWith('share/')) throw new Error('请选择共享目录中的文件');
+    if (version && !version.stored) throw new Error(i18nT('core.file_contents_not_saved'));
+    if (locked(owner, path) || owner.windows.length)
+      throw new Error(i18nT('core.the_file_is_in_2'));
+    if (!path.startsWith('share/')) throw new Error(i18nT('core.please_select_a_file'));
     await currentHistoryFile(sessionId, path);
     await sync(sessionId, owner, workspace, path);
     await flushed(sessionId, owner);

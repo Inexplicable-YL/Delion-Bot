@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type {
@@ -34,10 +35,7 @@ export const siteName = z
   .string()
   .trim()
   .toLowerCase()
-  .regex(
-    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/,
-    'projectName 只能用小写字母、数字和连字符，长度 1 到 63，首尾不能是连字符。',
-  );
+  .regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/, 'deploy.projectname_can_only_use');
 
 const inputSchema = z.object({
   path: z.string().trim().min(1),
@@ -95,82 +93,99 @@ export async function prepareDeploy(
 ): Promise<PreparedDeploy> {
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success)
-    throw localFailure('validate', parsed.error.issues.map((issue) => issue.message).join('；'));
+    throw localFailure(
+      'validate',
+      parsed.error.issues.map((issue) => i18nT(issue.message)).join('；'),
+    );
   const existing = parsed.data.siteId ? getSite(parsed.data.siteId) : null;
   if (existing && parsed.data.provider && parsed.data.provider !== existing.provider)
     throw localFailure(
       'validate',
-      `站点 ${existing.name} 登记在 ${providerNames[existing.provider]}，更新时不能换平台。要发布到其他平台请新建站点。`,
+      i18nT('deploy.site_is_registered_in', {
+        value0: existing.name,
+        value1: i18nT(providerNames[existing.provider]),
+      }),
     );
   if (existing?.unpublishedAt)
     throw localFailure(
       'validate',
-      `网站 ${existing.name} 已撤销发布，请先在「网站 › 管理 › 发布」恢复上线。`,
+      i18nT('deploy.the_website_has_been_2', { value0: existing.name }),
       existing.provider,
     );
   const provider = existing?.provider ?? resolveProvider(parsed.data.provider);
   const credential = credentialFor(provider);
   const name = existing?.name ?? parsed.data.projectName;
-  progress('校验目录');
+  progress(i18nT('deploy.check_directory'));
   const bundle = await collectSite(parsed.data.path, roots);
   const spa = parsed.data.spa ?? false;
   const files = spaFiles(provider, bundle.files, spa);
   const notices = preflight(provider, { files, totalBytes: bundle.totalBytes });
-  if (provider === 'vercel') notices.push('Hobby 仅限个人或非商业用途。');
+  if (provider === 'vercel') notices.push(i18nT('deploy.hobby_is_for_personal'));
   if (
     provider !== 'edgeone' &&
     provider !== 'edgeone-china' &&
     !existing?.customDomain &&
     !existing?.pendingDomains.length
   )
-    notices.push('默认域名在中国大陆可能无法访问。');
-  progress('扫描敏感内容');
+    notices.push(i18nT('deploy.the_default_domain_name_2'));
+  progress(i18nT('deploy.scan_for_sensitive_content'));
   const findings = await scanFiles(bundle.files);
   if (!existing) {
     const registered = sitesByName(provider, name)[0];
     if (registered)
       throw localFailure(
         'validate',
-        `本机已登记过 ${providerNames[provider]} 上的网站 ${name}（${registered.url}，siteId ${registered.id}）。要更新它，请传这个 siteId；要另建网站，请换一个 projectName。`,
+        i18nT('deploy.this_machine_has_registered', {
+          value0: i18nT(providerNames[provider]),
+          value1: name,
+          value2: registered.url,
+          value3: registered.id,
+        }),
         provider,
       );
     if (await adapterFor(provider).exists(credential as never, name, signal))
       throw localFailure(
         'validate',
-        `${providerNames[provider]} 账号里已有名为 ${name} 的项目，但本机没有它的发布记录（可能是在平台上或别的电脑上建的）。为避免覆盖，请换一个 projectName。`,
+        i18nT('deploy.there_is_already_a', {
+          value0: i18nT(providerNames[provider]),
+          value1: name,
+        }),
         provider,
       );
   }
   return { provider, name, existing, bundle, files, findings, notices, spa, credential };
 }
 
-const previewAccess = '仅限预览链接，约 3 小时有效';
+const previewAccess = 'deploy.preview_link_only_valid';
 
 export function expectedAccess({ provider, existing, credential }: PreparedDeploy) {
   const last = existing?.lastState.access;
   if (last) {
-    if (last.kind === 'preview' && existing.customDomain) return '自定义域名可访问';
+    if (last.kind === 'preview' && existing.customDomain)
+      return i18nT('deploy.custom_domain_names_are');
     const access = {
-      public: last.checked ? '公开' : '平台设为公开，访问未验证',
-      restricted: '访问受限',
-      preview: previewAccess,
-      regional: '仅限中国大陆以外访问',
-      unchecked: '未确认能否公开访问',
+      public: last.checked ? i18nT('deploy.public') : i18nT('deploy.the_platform_is_set'),
+      restricted: i18nT('deploy.restricted_access'),
+      preview: i18nT(previewAccess),
+      regional: i18nT('deploy.only_accessible_outside_mainland'),
+      unchecked: i18nT('deploy.not_confirmed_for_public'),
     };
-    return `上次发布：${access[last.kind]}`;
+    return i18nT('deploy.last_published', { value0: access[last.kind] });
   }
   const area = (credential as { area?: string }).area;
   switch (provider) {
     case 'cloudflare':
-      return '公开';
+      return i18nT('deploy.public');
     case 'netlify':
-      return '可能仅团队成员可访问';
+      return i18nT('deploy.may_only_be_accessible');
     case 'vercel':
-      return '正式网址默认公开';
+      return i18nT('deploy.official_url_is_public');
     case 'edgeone-china':
     case 'edgeone':
-      if (existing?.customDomain) return '自定义域名可访问';
-      return area === 'overseas' ? '仅限中国大陆以外访问' : previewAccess;
+      if (existing?.customDomain) return i18nT('deploy.custom_domain_names_are');
+      return area === 'overseas'
+        ? i18nT('deploy.only_accessible_outside_mainland')
+        : i18nT(previewAccess);
   }
 }
 
@@ -178,21 +193,27 @@ function confirmationFields(prepared: PreparedDeploy) {
   const { provider, name, existing, bundle, files, findings, notices } = prepared;
   return [
     {
-      label: '操作',
+      label: i18nT('deploy.operation'),
       value: existing
-        ? `覆盖站点 ${name}（${existing.customDomain ? `https://${existing.customDomain}` : existing.url}）`
-        : `新建站点 ${name}`,
+        ? i18nT('deploy.coverage_site', {
+            value0: name,
+            value1: existing.customDomain ? `https://${existing.customDomain}` : existing.url,
+          })
+        : i18nT('deploy.create_a_new_site', { value0: name }),
     },
-    { label: '平台', value: providerNames[provider] },
+    { label: i18nT('deploy.platform'), value: i18nT(providerNames[provider]) },
     {
-      label: '发布内容',
-      value: `${files.length} 个文件 · ${formatBytes(files.reduce((sum, file) => sum + file.size, 0))}`,
+      label: i18nT('deploy.post_content'),
+      value: i18nT('deploy.files', {
+        value0: files.length,
+        value1: formatBytes(files.reduce((sum, file) => sum + file.size, 0)),
+      }),
     },
-    { label: '访问范围', value: expectedAccess(prepared) },
+    { label: i18nT('deploy.access_scope'), value: expectedAccess(prepared) },
     ...(findings.length
       ? [
           {
-            label: '疑似敏感内容',
+            label: i18nT('deploy.suspected_sensitive_content'),
             value: findings
               .slice(0, 20)
               .map((finding) => `${finding.path}（${finding.rule}）`)
@@ -200,15 +221,27 @@ function confirmationFields(prepared: PreparedDeploy) {
           },
         ]
       : []),
-    { label: '目录', value: bundle.root },
-    ...(prepared.spa ? [{ label: '单页应用', value: '未知路径返回 index.html' }] : []),
+    { label: i18nT('deploy.directory'), value: bundle.root },
+    ...(prepared.spa
+      ? [
+          {
+            label: i18nT('deploy.single_page_application'),
+            value: i18nT('deploy.unknown_path_returns_index'),
+          },
+        ]
+      : []),
     ...(bundle.ignored.length
-      ? [{ label: '已忽略', value: bundle.ignored.slice(0, 20).join('、') }]
+      ? [{ label: i18nT('deploy.ignored'), value: bundle.ignored.slice(0, 20).join('、') }]
       : []),
     ...(bundle.skippedLinks.length
-      ? [{ label: '跳过的符号链接', value: bundle.skippedLinks.slice(0, 20).join('、') }]
+      ? [
+          {
+            label: i18nT('deploy.symbolic_links_skipped'),
+            value: bundle.skippedLinks.slice(0, 20).join('、'),
+          },
+        ]
       : []),
-    ...notices.map((notice) => ({ label: '提示', value: notice })),
+    ...notices.map((notice) => ({ label: i18nT('deploy.tips'), value: notice })),
   ];
 }
 
@@ -224,7 +257,7 @@ export async function runDeploy(
 ) {
   const signal = AbortSignal.any([context.signal, AbortSignal.timeout(RUN_TIMEOUT_MS)]);
   const { provider, existing } = prepared;
-  context.progress(`发布到 ${providerNames[provider]}`);
+  context.progress(i18nT('deploy.post_to', { value0: i18nT(providerNames[provider]) }));
   const result = await adapterFor(provider).deploy(
     prepared.credential as never,
     {
@@ -236,7 +269,7 @@ export async function runDeploy(
     },
     { signal, progress: context.progress, pollMs: context.pollMs },
   );
-  context.progress('检查访客能否打开');
+  context.progress(i18nT('deploy.check_if_visitors_can'));
   const access = await siteAccessAfterDeploy(
     provider,
     result.url,
@@ -269,7 +302,7 @@ export async function runDeploy(
       ...(result.customDomains && { customDomains: result.customDomains }),
     },
   });
-  context.progress('已发布');
+  context.progress(i18nT('deploy.published'));
   const needsPreview = access.kind === 'preview' && !site.customDomain;
   return {
     site,

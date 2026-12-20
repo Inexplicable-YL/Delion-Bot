@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -49,17 +50,18 @@ export function DocumentTokenDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>MinerU Token</DialogTitle>
-          <DialogClose aria-label="关闭 MinerU Token 配置" />
+          <DialogClose aria-label={i18nT('document.close_mineru_token_configuration')} />
         </DialogHeader>
         <DialogDescription>
-          文档读取会把文档上传到 MinerU 解析。Token 加密保存在本机，保存后自动启用文档读取。
+          {i18nT('document.document_reading_will_upload')}
+
           <a
             className="mt-1 block w-fit text-accent-ink underline-offset-4 hover:underline"
             href={TOKEN_PAGE}
             rel="noreferrer"
             target="_blank"
           >
-            前往 MinerU 创建 Token ↗
+            {i18nT('document.go_to_mineru_to')}
           </a>
         </DialogDescription>
         <form
@@ -75,7 +77,11 @@ export function DocumentTokenDialog({
               autoComplete="off"
               autoFocus
               disabled={pending}
-              placeholder={configured ? '已配置，粘贴新 Token 可替换' : '粘贴 MinerU Token'}
+              placeholder={
+                configured
+                  ? i18nT('document.already_configured_paste_the')
+                  : i18nT('document.paste_mineru_token')
+              }
               type="password"
               value={token}
               onChange={(event) => {
@@ -93,7 +99,7 @@ export function DocumentTokenDialog({
                 type="button"
                 variant="ghost"
               >
-                移除 Token
+                {i18nT('document.remove_token')}
               </Button>
             )}
             <Button
@@ -102,10 +108,10 @@ export function DocumentTokenDialog({
               type="button"
               variant="secondary"
             >
-              取消
+              {i18nT('document.cancel')}
             </Button>
             <Button disabled={pending || !token.trim()} type="submit" variant="accent">
-              {save.isPending ? '正在验证…' : '验证并保存'}
+              {save.isPending ? i18nT('document.verifying') : i18nT('document.verify_and_save')}
             </Button>
           </DialogFooter>
         </form>

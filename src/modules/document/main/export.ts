@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { BrowserWindow, session } from 'electron';
 import { hostPorts } from '../../../core/ports';
+import { t as i18nT } from '../../../core/protocol/i18n';
 
 const PRINT_PARTITION = 'document-print';
 
@@ -11,7 +12,11 @@ type ExportRequest =
   | { format: 'docx'; title: string; bytes: Uint8Array }
   | { format: 'md'; title: string; text: string };
 
-const dialogTitles = { pdf: '下载 PDF', docx: '下载 Word', md: '下载 Markdown' };
+const dialogTitles = {
+  pdf: 'document.download_pdf',
+  docx: 'document.download_word',
+  md: 'document.download_markdown',
+};
 
 async function exportedContent(request: ExportRequest) {
   if (request.format === 'pdf') return printPdf(request.html);
@@ -48,7 +53,7 @@ async function printPdf(html: string): Promise<Uint8Array> {
 
 export async function exportDocument(request: ExportRequest): Promise<string | null> {
   const target = await hostPorts().desktop.pickSavePath(hostPorts().workspaceClient(), {
-    title: dialogTitles[request.format],
+    title: i18nT(dialogTitles[request.format]),
     defaultPath: `${request.title}.${request.format}`,
     extension: request.format,
   });

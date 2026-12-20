@@ -6,6 +6,7 @@ import {
   MinusIcon,
   PlusIcon,
 } from '@heroicons/react/24/outline';
+import { t } from './i18n';
 
 function useHoldRepeat(action: () => void, enabled: boolean) {
   const [hold] = useState(() => {
@@ -133,7 +134,7 @@ export function StepperControl({
       role="group"
     >
       <button
-        aria-label={`减少${label}`}
+        aria-label={t('ui.decrease', { label })}
         className={buttonClass}
         disabled={!canDecrease}
         type="button"
@@ -161,7 +162,7 @@ export function StepperControl({
         </span>
       )}
       <button
-        aria-label={`增加${label}`}
+        aria-label={t('ui.increase', { label })}
         className={buttonClass}
         disabled={!canIncrease}
         type="button"

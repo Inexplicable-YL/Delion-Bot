@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { providerNames, type SiteProvider } from '../contract';
 
 export interface DeployFailure {
@@ -42,23 +43,32 @@ function causeCode(error: unknown): string | null {
 }
 
 const networkReasons: [RegExp, string][] = [
-  [/ERR_INVALID_ARGUMENT/, '请求没能从这台电脑发出去'],
-  [/ERR_NAME_NOT_RESOLVED|ERR_NAME_RESOLUTION_FAILED|ENOTFOUND|EAI_AGAIN/, '域名还解析不到地址'],
-  [/ERR_INTERNET_DISCONNECTED|ERR_NETWORK_CHANGED|ENETDOWN|ENETUNREACH/, '这台电脑现在连不上网'],
-  [/ERR_PROXY|ERR_TUNNEL_CONNECTION_FAILED/, '连不上这台电脑设置的代理'],
-  [/ERR_CONNECTION_REFUSED|ECONNREFUSED/, '对方拒绝了连接'],
-  [/ERR_CONNECTION_(RESET|CLOSED|ABORTED)|ERR_EMPTY_RESPONSE|ECONNRESET/, '连接被对方断开'],
-  [/TIMED_OUT|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT/, '连接超时'],
-  [/ERR_CERT_COMMON_NAME_INVALID/, 'https 证书上的域名对不上，多半还在用平台的共享证书'],
-  [/ERR_CERT_/, 'https 证书无效'],
-  [/ERR_SSL_|ERR_BAD_SSL|VERSION_OR_CIPHER_MISMATCH/, 'https 连接没建立起来，多半还没有证书'],
+  [/ERR_INVALID_ARGUMENT/, 'deploy.the_request_could_not'],
+  [
+    /ERR_NAME_NOT_RESOLVED|ERR_NAME_RESOLUTION_FAILED|ENOTFOUND|EAI_AGAIN/,
+    'deploy.the_domain_name_cannot',
+  ],
+  [
+    /ERR_INTERNET_DISCONNECTED|ERR_NETWORK_CHANGED|ENETDOWN|ENETUNREACH/,
+    'deploy.this_computer_cannot_connect',
+  ],
+  [/ERR_PROXY|ERR_TUNNEL_CONNECTION_FAILED/, 'deploy.unable_to_connect_to_2'],
+  [/ERR_CONNECTION_REFUSED|ECONNREFUSED/, 'deploy.the_other_party_refused'],
+  [
+    /ERR_CONNECTION_(RESET|CLOSED|ABORTED)|ERR_EMPTY_RESPONSE|ECONNRESET/,
+    'deploy.the_connection_was_disconnected',
+  ],
+  [/TIMED_OUT|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT/, 'deploy.connection_timeout'],
+  [/ERR_CERT_COMMON_NAME_INVALID/, 'deploy.the_domain_name_on'],
+  [/ERR_CERT_/, 'deploy.invalid_https_certificate'],
+  [/ERR_SSL_|ERR_BAD_SSL|VERSION_OR_CIPHER_MISMATCH/, 'deploy.the_https_connection_is'],
 ];
 
 export function plainNetwork(message: string): string {
   const code = message.match(/net::ERR_[A-Z_]+|\bE[A-Z]{3,}\b/)?.[0];
   const known = networkReasons.find(([pattern]) => pattern.test(message))?.[1];
-  if (known) return `${known}，${code ?? message.slice(0, 80)}`;
-  return message.slice(0, 120) || '网络错误';
+  if (known) return `${i18nT(known)}，${code ?? message.slice(0, 80)}`;
+  return message.slice(0, 120) || i18nT('deploy.network_error');
 }
 
 export const unsent = (failure: DeployFailure) =>
@@ -116,12 +126,17 @@ export function plainCredentialRefusal(
   lookup = false,
 ): string | null {
   if (failure.status === null) return null;
-  const name = providerNames[provider];
-  const original = failure.message ? `（${name} 原文：${failure.message}）` : '';
+  const name = i18nT(providerNames[provider]);
+  const original = failure.message
+    ? i18nT('deploy.original_text', {
+        value0: name,
+        value1: failure.message,
+      })
+    : '';
   const codes = failure.code?.split(',') ?? [];
   if (provider === 'cloudflare' && codes.some((code) => code === '7000' || code === '7003'))
-    return `Cloudflare 找不到这个 Account ID，或这个 Token 没有这个帐户的权限，请核对 Account ID。${original}`;
+    return i18nT('deploy.cloudflare_cannot_find_this', { value0: original });
   if (!tokenRejected.has(failure.status)) return null;
-  if (lookup) return 'Token 无效，或没有「帐户设置 · 读取」权限';
-  return `${name} 不接受这个 Token：可能没复制完整、已过期、已删除，或缺少上面列出的权限。${original}`;
+  if (lookup) return i18nT('deploy.token_is_invalid_or');
+  return i18nT('deploy.this_token_is_not', { value0: name, value1: original });
 }

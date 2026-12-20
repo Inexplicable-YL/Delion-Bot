@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -56,9 +57,9 @@ import { ScheduleRecommendations } from './ScheduleRecommendations';
 import { ScheduleTaskDialog } from './ScheduleTaskDialog';
 
 const filters = ['enabled', 'paused', 'ended', 'all'] as const;
-const filterLabels = { all: '全部', ...taskStatusLabels };
+const filterLabels = { all: 'schedule.all', ...taskStatusLabels };
 const layouts = ['list', 'calendar'] as const;
-const defaultPrompt = '请帮我创建一个自动化任务。先确认要执行什么、运行时间和发送到哪个对话。';
+const defaultPrompt = 'schedule.please_help_me_create';
 
 function SortMenu({
   value,
@@ -70,9 +71,13 @@ function SortMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button aria-label={`排序：${scheduleSortLabels[value]}`} size="sm" variant="ghost">
+        <Button
+          aria-label={i18nT('schedule.sort_by', { value0: i18nT(scheduleSortLabels[value]) })}
+          size="sm"
+          variant="ghost"
+        >
           <ArrowsUpDownIcon />
-          {scheduleSortLabels[value]}
+          {i18nT(scheduleSortLabels[value])}
           <ChevronDownIcon />
         </Button>
       </DropdownMenuTrigger>
@@ -83,7 +88,7 @@ function SortMenu({
         >
           {scheduleSorts.map((option) => (
             <DropdownMenuRadioItem key={option} value={option}>
-              {scheduleSortLabels[option]}
+              {i18nT(scheduleSortLabels[option])}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -112,7 +117,7 @@ function ScheduleRow({ task, onOpen }: { task: ScheduleTask; onOpen: () => void 
           {scheduleRunLabel(task)}
         </span>
         <span className="hidden w-28 shrink-0 truncate text-ui-body text-ink-2 md:block">
-          {frequencyLabels[task.timing.frequency]}
+          {i18nT(frequencyLabels[task.timing.frequency])}
         </span>
       </button>
     </li>
@@ -188,7 +193,7 @@ function ScheduleCatalog({
   const startChat = useMutation({
     mutationFn: async (request: string) => {
       const chat = await agentClient['create-session']({ projectId: null });
-      if (!chat.sessionId) throw new Error('会话创建失败');
+      if (!chat.sessionId) throw new Error(i18nT('schedule.couldn_t_create_chat'));
       useSessions.getState().putChat(chat.sessionId, chat);
       const drafts = useChatDrafts.getState();
       const prompt = drafts.drafts[chat.sessionId]?.prompt;
@@ -196,13 +201,20 @@ function ScheduleCatalog({
       navigate({ page: 'chat', projectId: null, sessionId: chat.sessionId });
     },
     onError: (error) =>
-      showToast({ variant: 'error', title: '无法打开对话', description: errorMessage(error) }),
+      showToast({
+        variant: 'error',
+        title: i18nT('schedule.can_t_open_conversation'),
+        description: errorMessage(error),
+      }),
   });
   const clear = useMutation({
     mutationFn: () => scheduleClient.clearEnded(),
     onSuccess: (count) => {
       setConfirmClear(false);
-      showToast({ variant: 'success', title: `已清除 ${count} 项任务` });
+      showToast({
+        variant: 'success',
+        title: i18nT('schedule.tasks_cleared', { value0: count }),
+      });
       void queryClient.invalidateQueries({ queryKey: scheduleListQuery.queryKey });
     },
   });
@@ -224,13 +236,15 @@ function ScheduleCatalog({
           )}
         >
           <header className="flex flex-wrap items-center justify-between gap-app-gap">
-            <h1 className="min-w-0 truncate text-ui-large-title font-normal">自动化任务</h1>
+            <h1 className="min-w-0 truncate text-ui-large-title font-normal">
+              {i18nT('schedule.automate_tasks')}
+            </h1>
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               <SearchInput
-                aria-label="搜索任务"
+                aria-label={i18nT('schedule.search_tasks')}
                 className="flex-1 sm:w-library-search sm:flex-none"
                 onChange={(event) => setSearch(event.currentTarget.value)}
-                placeholder="搜索自动化任务"
+                placeholder={i18nT('schedule.search_automation_tasks')}
                 type="search"
                 value={search}
               />
@@ -241,14 +255,14 @@ function ScheduleCatalog({
                   variant="accent"
                 >
                   <PlusIcon />
-                  新建任务
+                  {i18nT('schedule.create_new_task')}
                 </Button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
-                      aria-label="选择创建方式"
+                      aria-label={i18nT('schedule.choose_how_to_create')}
                       className="rounded-l-none border-l border-on-accent/25 px-2 active:scale-100"
-                      title="选择创建方式"
+                      title={i18nT('schedule.choose_how_to_create')}
                       variant="accent"
                     >
                       <ChevronDownIcon />
@@ -257,14 +271,14 @@ function ScheduleCatalog({
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem
                       disabled={startChat.isPending}
-                      onSelect={() => startChat.mutate(defaultPrompt)}
+                      onSelect={() => startChat.mutate(i18nT(defaultPrompt))}
                     >
                       <ChatBubbleLeftIcon />
-                      在对话中创建
+                      {i18nT('schedule.created_in_conversation')}
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => openCreate()}>
                       <PencilSquareIcon />
-                      手动创建
+                      {i18nT('schedule.create_manually')}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -275,16 +289,25 @@ function ScheduleCatalog({
             <SegmentedControl
               className="max-w-full [&_button]:font-normal"
               options={filters}
-              labels={filterLabels}
+              labels={{
+                enabled: i18nT(filterLabels.enabled),
+                paused: i18nT(filterLabels.paused),
+                ended: i18nT(filterLabels.ended),
+                all: i18nT(filterLabels.all),
+              }}
               value={filter}
               onChange={setFilter}
-              aria-label="任务状态"
+              aria-label={i18nT('schedule.task_status')}
             />
             <div className="ml-auto flex items-center gap-1">
               {endedCount > 0 && filter !== 'enabled' && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <IconButton aria-label="更多列表操作" title="更多列表操作" size="sm">
+                    <IconButton
+                      aria-label={i18nT('schedule.more_list_operations')}
+                      title={i18nT('schedule.more_list_operations')}
+                      size="sm"
+                    >
                       <EllipsisHorizontalIcon />
                     </IconButton>
                   </DropdownMenuTrigger>
@@ -296,7 +319,7 @@ function ScheduleCatalog({
                       }}
                     >
                       <TrashIcon />
-                      清除已结束任务
+                      {i18nT('schedule.clear_completed_tasks')}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -306,10 +329,10 @@ function ScheduleCatalog({
                 onChange={(next) => useSchedulePreferences.setState({ sort: next })}
               />
               <SegmentedControl
-                aria-label="任务视图"
+                aria-label={i18nT('schedule.task_view')}
                 compact
                 icons={{ list: ListBulletIcon, calendar: CalendarDaysIcon }}
-                labels={{ list: '列表', calendar: '日历' }}
+                labels={{ list: i18nT('schedule.list'), calendar: i18nT('schedule.calendar') }}
                 onChange={(next) => useSchedulePreferences.setState({ layout: next })}
                 options={layouts}
                 value={layout}
@@ -318,7 +341,7 @@ function ScheduleCatalog({
           </div>
         </div>
         {catalog.isPending && (
-          <div className="grid gap-2" role="status" aria-label="正在读取任务">
+          <div className="grid gap-2" role="status" aria-label={i18nT('schedule.reading_task')}>
             {[0, 1, 2].map((row) => (
               <Skeleton key={row} className="h-row-comfy w-full rounded-card" />
             ))}
@@ -326,11 +349,11 @@ function ScheduleCatalog({
         )}
         {catalog.isError && (
           <EmptyState
-            title="无法读取任务"
+            title={i18nT('schedule.unable_to_read_task')}
             description={errorMessage(catalog.error)}
             action={
               <Button variant="secondary" onClick={() => void catalog.refetch()}>
-                重试
+                {i18nT('schedule.retry')}
               </Button>
             }
           />
@@ -342,29 +365,41 @@ function ScheduleCatalog({
                 <h2 className="text-ui-title-2 tabular-nums" id="schedule-calendar-month">
                   {monthLabel(month)}
                 </h2>
-                <div aria-label="切换月份" className="flex items-center gap-1" role="group">
+                <div
+                  aria-label={i18nT('schedule.switch_month')}
+                  className="flex items-center gap-1"
+                  role="group"
+                >
                   <Button
                     size="sm"
                     variant="ghost"
                     onClick={() => setMonth(startOfDay(new Date()))}
                   >
-                    今天
+                    {i18nT('schedule.today')}
                   </Button>
-                  <IconButton aria-label="上个月" title="上个月" onClick={() => stepMonth(-1)}>
+                  <IconButton
+                    aria-label={i18nT('schedule.last_month')}
+                    title={i18nT('schedule.last_month')}
+                    onClick={() => stepMonth(-1)}
+                  >
                     <ChevronLeftIcon />
                   </IconButton>
-                  <IconButton aria-label="下个月" title="下个月" onClick={() => stepMonth(1)}>
+                  <IconButton
+                    aria-label={i18nT('schedule.next_month')}
+                    title={i18nT('schedule.next_month')}
+                    onClick={() => stepMonth(1)}
+                  >
                     <ChevronRightIcon />
                   </IconButton>
                 </div>
               </div>
               {runs.isError ? (
                 <EmptyState
-                  title="无法读取运行时间"
+                  title={i18nT('schedule.unable_to_read_runtime')}
                   description={errorMessage(runs.error)}
                   action={
                     <Button variant="secondary" onClick={() => void runs.refetch()}>
-                      重试
+                      {i18nT('schedule.retry')}
                     </Button>
                   }
                 />
@@ -387,26 +422,28 @@ function ScheduleCatalog({
               icon={ClockIcon}
               title={
                 keyword
-                  ? '没有匹配的任务'
+                  ? i18nT('schedule.no_matching_tasks')
                   : currentTasks.length === 0 || filter === 'all'
-                    ? '暂无自动化任务'
-                    : `暂无${filterLabels[filter]}任务`
+                    ? i18nT('schedule.there_are_currently_no')
+                    : i18nT('schedule.there_are_no_tasks', {
+                        value0: i18nT(filterLabels[filter]),
+                      })
               }
               description={
                 keyword
-                  ? '试试其他名称或指令。'
+                  ? i18nT('schedule.try_another_name_or')
                   : showRecommendations
-                    ? '设置运行时间和指令，让 Agent 按计划开始。'
+                    ? i18nT('schedule.set_the_runtime_and')
                     : undefined
               }
               action={
                 keyword ? (
                   <Button variant="secondary" onClick={() => setSearch('')}>
-                    清除搜索
+                    {i18nT('schedule.clear_search')}
                   </Button>
                 ) : !showRecommendations ? (
                   <Button variant="secondary" onClick={() => setFilter('all')}>
-                    查看全部
+                    {i18nT('schedule.view_all')}
                   </Button>
                 ) : undefined
               }
@@ -421,7 +458,7 @@ function ScheduleCatalog({
         )}
         {catalog.isSuccess && layout === 'list' && tasks.length > 0 && (
           <div className="overflow-hidden rounded-card bg-surface shadow-card in-data-wallpaper:wallpaper-panel">
-            <ul aria-label="自动化任务列表">
+            <ul aria-label={i18nT('schedule.automation_task_list')}>
               {tasks.map((task) => (
                 <ScheduleRow key={task.id} task={task} onOpen={() => setOpenId(task.id)} />
               ))}
@@ -451,9 +488,11 @@ function ScheduleCatalog({
       <ConfirmDialog
         open={confirmClear}
         onOpenChange={setConfirmClear}
-        title={`清除 ${endedCount} 项已结束任务`}
-        description="将删除这些任务及其运行记录，相关对话会保留。"
-        confirmLabel="清除任务"
+        title={i18nT('schedule.clear_ended_tasks', {
+          value0: endedCount,
+        })}
+        description={i18nT('schedule.these_tasks_and_their')}
+        confirmLabel={i18nT('schedule.clear_task')}
         destructive
         busy={clear.isPending}
         error={clear.error ? errorMessage(clear.error) : null}

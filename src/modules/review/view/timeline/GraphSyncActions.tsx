@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { ArrowPathIcon, ArrowUpIcon, CloudIcon } from '@heroicons/react/24/outline';
@@ -23,7 +24,12 @@ import { reviewClient } from '../client';
 
 type Action = Parameters<typeof reviewClient.syncGitBranch>[0]['action'];
 type Graph = Awaited<ReturnType<typeof reviewClient.projectGraph>>;
-const labels = { fetch: '抓取', pull: '拉取', push: '推送', publish: '发布分支' };
+const labels = {
+  fetch: 'review.crawl',
+  pull: 'review.pull',
+  push: 'review.push',
+  publish: 'review.release_branch',
+};
 
 export function GraphSyncActions({
   projectId,
@@ -39,11 +45,14 @@ export function GraphSyncActions({
   const sync = useMutation({
     mutationFn: (action: Action) => reviewClient.syncGitBranch({ projectId, action }),
     onSuccess: (_, action) =>
-      showToast({ variant: 'success', title: `${labels[action.kind]}完成` }),
+      showToast({
+        variant: 'success',
+        title: i18nT('review.completed', { value0: i18nT(labels[action.kind]) }),
+      }),
     onError: (cause, action) =>
       showToast({
         variant: 'error',
-        title: `${labels[action.kind]}失败`,
+        title: i18nT('review.failed', { value0: i18nT(labels[action.kind]) }),
         description: errorMessage(cause),
       }),
     onSettled: onRefresh,
@@ -56,31 +65,34 @@ export function GraphSyncActions({
       ? { branch, remote, target }
       : null;
   const unavailable = !remoteNames.length
-    ? '未配置远程仓库'
+    ? i18nT('review.the_remote_warehouse_is')
     : !head
-      ? '尚无提交'
+      ? i18nT('review.no_submissions_yet')
       : !branch
-        ? 'HEAD 已分离'
-        : '未配置远程上游';
+        ? i18nT('review.head_detached')
+        : i18nT('review.remote_upstream_not_configured');
+
   const buttons = [
     {
       kind: 'fetch',
       enabled: remoteNames.length > 0,
-      title: '抓取所有远程仓库',
+      title: i18nT('review.fetch_all_remote_repositories'),
     },
     {
       kind: 'pull',
       enabled: destination && upstream && !upstream.gone,
       title: upstream?.gone
-        ? '上游分支已不存在'
+        ? i18nT('review.the_upstream_branch_no')
         : upstream
-          ? `快进拉取 ${remote}/${target}`
-          : '拉取',
+          ? i18nT('review.fast_forward_pull', { value0: remote, value1: target })
+          : i18nT('review.pull'),
     },
     {
       kind,
       enabled: destination,
-      title: upstream ? `推送到 ${remote}/${target}` : '发布分支',
+      title: upstream
+        ? i18nT('review.push_to_2', { value0: remote, value1: target })
+        : i18nT('review.release_branch'),
     },
   ] as const;
   return (
@@ -95,7 +107,7 @@ export function GraphSyncActions({
             }
           >
             <IconButton
-              aria-label={labels[kind]}
+              aria-label={i18nT(labels[kind])}
               aria-busy={busy}
               size="xs"
               disabled={!enabled || sync.isPending}
@@ -144,17 +156,18 @@ export function GraphSyncActions({
           }}
         >
           <DialogContent size="sm">
-            <DialogTitle>{labels[pending.kind]}</DialogTitle>
+            <DialogTitle>{i18nT(labels[pending.kind])}</DialogTitle>
             <DialogDescription className="my-3 wrap-anywhere">
-              将本地分支 {pending.branch} 推送到 {pending.remote}/{pending.target}
-              {pending.kind === 'publish' ? '，并设置为上游分支' : ''}。
+              {i18nT('review.branch_local')}
+              {pending.branch} {i18nT('review.push_to')} {pending.remote}/{pending.target}
+              {pending.kind === 'publish' ? i18nT('review.and_set_it_as') : ''}。
             </DialogDescription>
             {pending.kind === 'publish' && remoteNames.length > 1 && (
               <Select
                 value={pending.remote}
                 onValueChange={(remote) => setPending({ ...pending, remote })}
               >
-                <SelectTrigger aria-label="远程仓库">
+                <SelectTrigger aria-label={i18nT('review.remote_warehouse')}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -168,7 +181,7 @@ export function GraphSyncActions({
             )}
             <DialogFooter>
               <Button variant="secondary" onClick={() => setPending(null)}>
-                取消
+                {i18nT('review.cancel')}
               </Button>
               <Button
                 variant="accent"
@@ -177,7 +190,7 @@ export function GraphSyncActions({
                   setPending(null);
                 }}
               >
-                {labels[pending.kind]}
+                {i18nT(labels[pending.kind])}
               </Button>
             </DialogFooter>
           </DialogContent>

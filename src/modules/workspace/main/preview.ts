@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { protocol } from 'electron';
 import { createReadStream } from 'node:fs';
 import { stat as fileStat } from 'node:fs/promises';
@@ -111,8 +112,9 @@ async function remoteFileResponse(
   request: Request,
 ): Promise<Response> {
   const location = projectLocation(projectId);
-  if (location.kind !== 'remote') throw new Error('项目不是远端项目');
-  if (!withinRemoteRoot(location.path, path)) throw new Error('远端路径不在项目根目录内');
+  if (location.kind !== 'remote') throw new Error(i18nT('workspace.the_project_is_not'));
+  if (!withinRemoteRoot(location.path, path))
+    throw new Error(i18nT('workspace.the_remote_path_is'));
   const target = targetOf(remoteById(location.remoteId));
   const entry = await statRemoteFile(target, path);
   const size = entry.size ?? 0;
@@ -159,13 +161,15 @@ export function registerPreviewProtocol(): void {
       if (url.hostname === 'remote' || url.hostname === 'remote-raw') {
         const projectId = decodeURIComponent(url.pathname.slice(1));
         const path = url.searchParams.get('path');
-        if (!projectId || !path) throw new Error('无效的远端文档地址');
+        if (!projectId || !path)
+          throw new Error(i18nT('workspace.invalid_remote_document_address'));
         return await remoteFileResponse(projectId, path, request);
       }
       if (url.hostname === 'note-asset') {
         const id = url.searchParams.get('id');
         const ref = decodeURIComponent(url.pathname.slice(1));
-        if (!id || !ref || ref.includes('\\')) throw new Error('无效的图片地址');
+        if (!id || !ref || ref.includes('\\'))
+          throw new Error(i18nT('workspace.invalid_image_address'));
         const { path, mime } = resolveWorkspaceAsset(id, ref);
         const size = (await fileStat(path)).size;
         const headers = new Headers({
@@ -181,7 +185,8 @@ export function registerPreviewProtocol(): void {
         return new Response(body, { status: 200, headers });
       }
       const id = decodeURIComponent(url.pathname.slice(1));
-      if (url.hostname !== 'workspace' || !id) throw new Error('无效的文档地址');
+      if (url.hostname !== 'workspace' || !id)
+        throw new Error(i18nT('workspace.invalid_document_address'));
       return await previewFileResponse(workspacePreviewPath(id), request);
     } catch {
       return new Response(null, { status: 404 });

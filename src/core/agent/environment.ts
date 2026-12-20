@@ -1,3 +1,4 @@
+import { t as i18nT } from '../protocol/i18n';
 import { dirname } from 'node:path';
 import { remotePath } from '../remote/operations';
 import type { JsonValue } from '@earendil-works/pi-ai';
@@ -258,6 +259,7 @@ ${
     : '- In a project, ask the user whether to install globally or in this project before installing, unless they have already specified the scope. For a project installation, inspect .agents and .claude under the project directory: install in the skills subdirectory of every one of these directories that already exists. If neither exists, create only .agents/skills under the project directory. Do not create the other directory.'
 }
 - Follow the current permission mode for installation. If the destination cannot be written with the available permissions, explain what access is needed; do not silently install elsewhere.`,
+
           asks,
           instruction ? `## Additional user instructions\n${instruction}` : '',
         ].filter(Boolean),
@@ -404,20 +406,21 @@ function sessionCapabilities(
   const download = downloadGate === 'deny' ? null : downloadTool(meta, mode, checkInstructions);
   return [
     ...(download
-      ? gatedTools(downloadGate, download, session, '下载文件', undefined, () => ({
+      ? gatedTools(downloadGate, download, session, i18nT('core.download_file'), undefined, () => ({
           keys: ['download-file'],
-          label: '下载文件',
+          label: i18nT('core.download_file'),
         }))
       : []),
     ...gatedTools(
       permissionGates.webSearch[mode],
       webSearchTool,
       session,
-      '联网搜索',
+      i18nT('core.internet_search'),
+
       undefined,
       () => ({
         keys: ['web-search'],
-        label: '联网搜索',
+        label: i18nT('core.internet_search'),
       }),
     ),
     webFetchTool(mode, session),
@@ -427,7 +430,7 @@ function sessionCapabilities(
         permissionGates.sessionRead(mode, Boolean(meta.project_id)),
         tool,
         session,
-        '读取其他会话',
+        i18nT('core.read_other_sessions'),
       ),
     ),
     domainTool(session, mode),
@@ -500,7 +503,10 @@ function siteDeployTools(
           const approval = await requestApproval({
             kind: 'tool',
             session,
-            title: plan.findings.length > 0 ? '公开发布网站（含疑似敏感内容）' : '公开发布网站',
+            title:
+              plan.findings.length > 0
+                ? i18nT('core.publicly_released_website_containing')
+                : i18nT('core.publicly_publish_website'),
             fields: plan.fields,
             signal: cancellation,
           });
@@ -576,10 +582,19 @@ function domainTool(session: string, mode: ExecutionMode): ToolDefinition {
       }
     },
   };
-  const approved = approveTool(tool, session, '运行 Nisyro 操作', undefined, (input) => {
-    const { command } = input as { command: string };
-    return { keys: [`nisyro:${command}`], label: `运行 Nisyro 操作 ${command}` };
-  });
+  const approved = approveTool(
+    tool,
+    session,
+    i18nT('core.run_nisyro_actions'),
+    undefined,
+    (input) => {
+      const { command } = input as { command: string };
+      return {
+        keys: [`nisyro:${command}`],
+        label: i18nT('core.run_nisyro_action', { value0: command }),
+      };
+    },
+  );
   const confirmed = (confirmation: NonNullable<Command['confirmation']>) =>
     confirmTool(
       tool,
@@ -601,6 +616,7 @@ function domainTool(session: string, mode: ExecutionMode): ToolDefinition {
               text: 'This Nisyro command is unavailable in the current permission mode. Use read for files or nisyro help for available commands.',
             },
           ],
+
           details: undefined,
           isError: true,
         };
@@ -664,14 +680,20 @@ function webFetchTool(mode: ExecutionMode, session: string): TimedToolDefinition
               const approved = await requestApproval({
                 kind: 'tool',
                 session,
-                title: '读取网页',
+                title: i18nT('core.read_web_pages'),
                 fields: [
-                  { label: '网页地址', value: url },
-                  ...(service ? [{ label: '服务', value: service }] : []),
+                  { label: i18nT('core.web_page_address'), value: url },
+                  ...(service ? [{ label: i18nT('core.service'), value: service }] : []),
                 ],
+
                 grant: {
                   keys: [`web-fetch:${origin}${service ? `@${service}` : ''}`],
-                  label: service ? `通过 ${service} 读取 ${host} 的网页` : `读取 ${host} 的网页`,
+                  label: service
+                    ? i18nT('core.read_the_web_page_2', {
+                        value0: service,
+                        value1: host,
+                      })
+                    : i18nT('core.read_the_page_for', { value0: host }),
                 },
                 signal: cancellation,
               });
@@ -750,15 +772,23 @@ async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefin
       decision,
       tool,
       session,
-      '调用连接器',
+      i18nT('core.call_connector'),
+
       [
         {
-          label: '连接器',
+          label: i18nT('core.connector'),
           value: source.domain ? `${source.name} (${source.domain})` : source.name,
         },
-        { label: '工具', value: definition.name },
+        { label: i18nT('core.tools'), value: definition.name },
       ],
-      () => ({ keys: [approvalKey], label: `调用 ${source.name} 的 ${definition.name}` }),
+
+      () => ({
+        keys: [approvalKey],
+        label: i18nT('core.calling', {
+          value0: source.name,
+          value1: definition.name,
+        }),
+      }),
     );
   });
 }

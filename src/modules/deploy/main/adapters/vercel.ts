@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { createHash } from 'node:crypto';
 import type { AccessHint } from '../access';
 import type { Credential } from '../credentials';
@@ -97,15 +98,19 @@ function accessHint(project: ProjectSettings | null): AccessHint | undefined {
     return {
       kind: 'restricted',
       checked: false,
-      note: 'Vercel 项目的部署保护覆盖了全部部署（All Deployments），正式地址也要登录 Vercel 或输入密码才能打开。要公开，在项目的 Settings › Deployment Protection 改成 Standard Protection。',
+      note: i18nT('deploy.the_deployment_protection_of'),
     };
   if (covers(project.trustedIps, ['production']))
     return {
       kind: 'restricted',
       checked: false,
-      note: 'Vercel 项目开了 Trusted IPs，只有指定 IP 能打开正式地址。',
+      note: i18nT('deploy.the_vercel_project_has'),
     };
-  return { kind: 'public', checked: false, note: '按 Vercel 项目设置，正式地址不需要登录。' };
+  return {
+    kind: 'public',
+    checked: false,
+    note: i18nT('deploy.as_per_the_vercel'),
+  };
 }
 
 export const vercelSpaConfig = JSON.stringify({
@@ -162,7 +167,12 @@ export const vercel: Adapter<Vercel> = {
         },
         readVercelError,
       );
-      context.progress(`上传文件 ${++done}/${unique.length}`);
+      context.progress(
+        i18nT('deploy.upload_file', {
+          value0: ++done,
+          value1: unique.length,
+        }),
+      );
     });
     let deployment = await json<Deployment>(
       endpoint('deploy', signal),
@@ -186,7 +196,7 @@ export const vercel: Adapter<Vercel> = {
       },
       readVercelError,
     );
-    context.progress('等待平台发布');
+    context.progress(i18nT('deploy.waiting_for_platform_release'));
     while (!['READY', 'ERROR', 'CANCELED'].includes(deployment.readyState)) {
       await wait(pollMs, signal);
       deployment = await json<Deployment>(

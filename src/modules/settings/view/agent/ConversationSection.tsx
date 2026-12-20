@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { sessionPermissionLabels } from '../../../../core/protocol/agent';
@@ -64,7 +65,10 @@ function NumberRow({
           if (!schema.safeParse(next).success) {
             showToast({
               variant: 'error',
-              title: `请输入 ${schema.minValue} 到 ${schema.maxValue} 之间的整数`,
+              title: i18nT('settings.please_enter_an_integer', {
+                value0: schema.minValue,
+                value1: schema.maxValue,
+              }),
             });
           } else if (next !== value) save({ [name]: next });
         }}
@@ -113,8 +117,8 @@ export function ModelSetting({
           : choice && selected < 0
             ? choice.model +
               (settingId === 'default-model'
-                ? ' 暂不可用，将跟随最近使用的模型。'
-                : ' 暂不可用，请重新选择。')
+                ? i18nT('settings.not_available_yet_will')
+                : i18nT('settings.temporarily_unavailable_please_select'))
             : description
       }
     >
@@ -161,14 +165,14 @@ function ReviewRules({
   const [draft, setDraft] = useState<string | null>(null);
   return (
     <div className="grid gap-3 py-3.5" data-setting-id="review-rules">
-      <h3 className="text-ui-body text-ink">自定义审查准则</h3>
+      <h3 className="text-ui-body text-ink">{i18nT('settings.custom_review_criteria')}</h3>
       <Textarea
-        aria-label="自定义审查准则"
+        aria-label={i18nT('settings.custom_review_criteria')}
         className="min-h-28 resize-y px-4 py-3"
         disabled={isPending}
         maxLength={2000}
         onChange={(event) => setDraft(event.target.value)}
-        placeholder="输入需要长期应用的代码审查规则"
+        placeholder={i18nT('settings.enter_code_review_rules')}
         rows={5}
         value={draft ?? value}
       />
@@ -181,7 +185,7 @@ function ReviewRules({
             {
               onSuccess: () => {
                 setDraft(null);
-                showToast({ variant: 'success', title: '已保存' });
+                showToast({ variant: 'success', title: i18nT('settings.saved') });
               },
             },
           )
@@ -189,7 +193,7 @@ function ReviewRules({
         size="sm"
         variant="secondary"
       >
-        保存
+        {i18nT('settings.save')}
       </Button>
     </div>
   );
@@ -219,6 +223,7 @@ export function ConversationSection({
       />
     </SettingRow>
   );
+
   const questionRow = (
     name: 'questionPolicy' | 'goalQuestionPolicy' | 'planQuestionPolicy',
     title: string,
@@ -228,12 +233,13 @@ export function ConversationSection({
       title={title}
       description={
         {
-          block: '暂停任务，等待你回答后再继续。',
+          block: i18nT('settings.pause_the_task_and'),
           skip:
             name === 'goalQuestionPolicy'
-              ? '最多等待 60 秒，未回复时按推荐选项或首项继续。'
-              : '提问后立即继续独立工作，你可以稍后回答。',
-          auto: '由 Agent 根据后续工作是否依赖回答决定是否等待。',
+              ? i18nT('settings.wait_up_to_60')
+              : i18nT('settings.continue_working_independently_after'),
+
+          auto: i18nT('settings.the_agent_decides_whether'),
         }[data[name]]
       }
     >
@@ -241,14 +247,20 @@ export function ConversationSection({
         aria-label={title}
         options={sessionPreferencesSchema.shape.questionPolicy.options}
         value={data[name]}
-        labels={{ block: '阻塞', skip: '跳过', auto: '自动' }}
+        labels={{
+          block: i18nT('settings.blocking'),
+          skip: i18nT('settings.skip'),
+          auto: i18nT('settings.auto'),
+        }}
         onChange={(value) => save({ [name]: value })}
       />
     </SettingRow>
   );
+
   const number = (name: NumberKey, title: string, description: string) => (
     <NumberRow name={name} title={title} description={description} value={data[name]} save={save} />
   );
+
   const toggle = (
     name: 'nativeDelete' | 'generateTitle' | 'stopCommands' | 'stopSubagents' | 'autoCompact',
     title: string,
@@ -263,24 +275,25 @@ export function ConversationSection({
       />
     </SettingRow>
   );
+
   return (
     <>
-      <SettingsGroup title="会话管理" settingId="conversation">
+      <SettingsGroup title={i18nT('settings.session_management')} settingId="conversation">
         {displayRow(
           'expandTrace',
-          '默认展开执行过程',
-          '展开对话中的思考与工具执行分组，仍可单独折叠。',
+          i18nT('settings.default_expansion_execution_process'),
+          i18nT('settings.expand_the_thoughts_and'),
         )}
-        {displayRow('showContext', '显示上下文窗口使用情况')}
+        {displayRow('showContext', i18nT('settings.show_context_window_usage'))}
         {displayRow(
           'plainText',
-          '纯文本编辑器',
-          '编写和查看自己的消息时保留 Markdown 原文，普通链接仍显示为标签。',
+          i18nT('settings.plain_text_editor'),
+          i18nT('settings.keep_the_original_markdown'),
         )}
         <SettingRow
-          title="Agent 命令 Shell"
+          title={i18nT('settings.agent_command_shell')}
           settingId="shell"
-          description="仅对新建的本地会话生效，已有会话保留原设置。"
+          description={i18nT('settings.it_only_takes_effect')}
         >
           <Select
             value={data.shell}
@@ -289,11 +302,11 @@ export function ConversationSection({
               save({ shell: sessionPreferencesSchema.shape.shell.parse(value) })
             }
           >
-            <SelectTrigger aria-label="Agent 命令 Shell">
+            <SelectTrigger aria-label={i18nT('settings.agent_command_shell')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="auto">自动选择</SelectItem>
+              <SelectItem value="auto">{i18nT('settings.automatic_selection')}</SelectItem>
               {window.nisyro?.platform === 'win32' ? (
                 <>
                   <SelectItem value="cmd">cmd.exe</SelectItem>
@@ -310,22 +323,22 @@ export function ConversationSection({
         </SettingRow>
         {number(
           'subagentLimit',
-          '子 Agent 并发上限',
-          '每个会话可同时运行的子 Agent 数量，仍受「内置能力」中的全局上限约束。',
+          i18nT('settings.sub_agent_concurrency_upper'),
+          i18nT('settings.the_number_of_sub_2'),
         )}
         <ModelSetting
-          title="默认模型"
+          title={i18nT('settings.default_model')}
           settingId="default-model"
-          fallback="跟随最近使用"
-          description="已选择模型的会话保留原设置。"
+          fallback={i18nT('settings.follow_recently_used')}
+          description={i18nT('settings.sessions_with_selected_models')}
           value={data.defaultModel}
           disabled={isPending}
           onChange={(defaultModel) => save({ defaultModel })}
         />
         <SettingRow
           settingId="default-permission"
-          title="默认权限"
-          description="完全访问需要在会话中单独确认。"
+          title={i18nT('settings.default_permissions')}
+          description={i18nT('settings.full_access_requires_separate')}
         >
           <Select
             disabled={isPending}
@@ -334,13 +347,13 @@ export function ConversationSection({
               save({ permission: sessionPreferencesSchema.shape.permission.parse(value) })
             }
           >
-            <SelectTrigger aria-label="默认权限">
+            <SelectTrigger aria-label={i18nT('settings.default_permissions')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {sessionPreferencesSchema.shape.permission.options.map((mode) => (
                 <SelectItem key={mode} value={mode}>
-                  {sessionPermissionLabels[mode]}
+                  {i18nT(sessionPermissionLabels[mode])}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -348,15 +361,19 @@ export function ConversationSection({
         </SettingRow>
         {toggle(
           'generateTitle',
-          '自动生成标题',
-          '使用模型概括首条消息。关闭后直接使用消息开头，节省一次请求。',
+          i18nT('settings.automatically_generate_titles'),
+          i18nT('settings.use_the_model_to'),
         )}
       </SettingsGroup>
-      <SettingsGroup title="偏好设置" settingId="preferences">
+      <SettingsGroup title={i18nT('settings.preferences')} settingId="preferences">
         <SettingRow
-          title="发送快捷键"
+          title={i18nT('settings.send_shortcut_key')}
           settingId="send-key"
-          description={sendKey === 'Enter' ? '按 Shift+Enter 换行。' : '按 Enter 换行。'}
+          description={
+            sendKey === 'Enter'
+              ? i18nT('settings.press_shift_enter_to')
+              : i18nT('settings.press_enter_to_break')
+          }
         >
           <Select
             value={sendKey}
@@ -364,25 +381,25 @@ export function ConversationSection({
               useSendShortcuts.setState({ sendKey: value === 'Enter' ? 'Enter' : 'Ctrl+Enter' })
             }
           >
-            <SelectTrigger aria-label="发送快捷键">
+            <SelectTrigger aria-label={i18nT('settings.send_shortcut_key')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="Enter">按 Enter 键</SelectItem>
-              <SelectItem value="Ctrl+Enter">按 Ctrl+Enter 键</SelectItem>
+              <SelectItem value="Enter">{i18nT('settings.press_enter')}</SelectItem>
+              <SelectItem value="Ctrl+Enter">{i18nT('settings.press_ctrl_enter')}</SelectItem>
             </SelectContent>
           </Select>
         </SettingRow>
         <SettingRow
-          title="跟进消息行为"
+          title={i18nT('settings.follow_up_message_behavior')}
           settingId="follow-up"
-          description={`任务运行时，排队等待或立即插入当前任务。按 ${alternateShortcut(sendKey)} 可单次反转。`}
+          description={i18nT('settings.while_the_task_is', { value0: alternateShortcut(sendKey) })}
         >
           <SegmentedControl
-            aria-label="跟进消息行为"
+            aria-label={i18nT('settings.follow_up_message_behavior')}
 
             options={['queue', 'insert'] as const}
-            labels={{ queue: '排队', insert: '立即发送' }}
+            labels={{ queue: i18nT('settings.queue'), insert: i18nT('settings.send_now') }}
             value={queueKey === 'Enter' ? 'queue' : 'insert'}
             onChange={(mode) =>
               useSendShortcuts.setState({ queueKey: mode === 'queue' ? 'Enter' : 'Ctrl+Enter' })
@@ -391,71 +408,83 @@ export function ConversationSection({
         </SettingRow>
         {toggle(
           'autoCompact',
-          '自动压缩上下文',
-          '接近上下文上限时总结早期消息。关闭后需手动压缩，超出上限时请求可能失败。',
+          i18nT('settings.automatic_compression_context'),
+          i18nT('settings.summarize_early_messages_when'),
         )}
-        {number('keepRecentTokens', '保留近期内容', '压缩时尽量保留的最近消息量，单位为 token。')}
-        {number('retries', '自动重试次数', '模型请求遇到临时错误时重试。设为 0 关闭会话层重试。')}
+        {number(
+          'keepRecentTokens',
+          i18nT('settings.keep_recent_content'),
+          i18nT('settings.the_amount_of_recent'),
+        )}
+        {number(
+          'retries',
+          i18nT('settings.automatic_retries'),
+          i18nT('settings.retry_when_a_model'),
+        )}
         {data.retries > 0 &&
-          number('retryDelay', '首次重试等待时间', '单位为秒，后续重试逐次延长。')}
+          number(
+            'retryDelay',
+            i18nT('settings.first_retry_wait_time'),
+            i18nT('settings.the_unit_is_seconds'),
+          )}
         {data.retries > 0 &&
           number(
             'retryAfterLimit',
-            '服务端要求等待的上限',
-            '限流时按服务端要求的时间重试，最长等这么久，单位为秒。',
+            i18nT('settings.the_upper_limit_of_2'),
+            i18nT('settings.when_limiting_current_retry'),
           )}
 
         {number(
           'goalRounds',
-          '目标轮数上限',
-          '新目标和达到上限后手动追加的轮数。自动继续会消耗模型额度。',
+          i18nT('settings.target_round_limit'),
+          i18nT('settings.new_targets_and_manually'),
         )}
         {number(
           'backgroundLimit',
-          '单会话后台任务上限',
-          '后台命令和后台子 Agent 共享额度，降低上限不会中断已运行的任务。',
+          i18nT('settings.single_session_background_task'),
+          i18nT('settings.background_commands_and_background'),
         )}
         {toggle(
           'stopSubagents',
-          '停止回答时停止后台子 Agent',
-          '同时停止当前会话派出的后台子 Agent。',
+          i18nT('settings.stop_the_background_sub'),
+          i18nT('settings.at_the_same_time'),
         )}
         {toggle(
           'stopCommands',
-          '停止回答时停止后台命令',
-          '同时中断当前会话启动的后台命令，包括开发服务器。',
+          i18nT('settings.stop_background_command_when'),
+          i18nT('settings.also_interrupts_background_commands'),
         )}
         {number(
           'backgroundTimeout',
-          '后台命令运行时长上限',
-          '单位为分钟，到时停止命令并记为失败，包括开发服务器。只对之后启动的命令生效。',
+          i18nT('settings.maximum_running_time_of'),
+          i18nT('settings.the_unit_is_minutes'),
         )}
         {number(
           'outputRateLimit',
-          '命令输出速率上限',
-          '单位为 MiB，一秒内输出超过这个量时停止命令和它的子进程。',
+          i18nT('settings.command_output_rate_upper'),
+          i18nT('settings.the_unit_is_mib'),
         )}
         {number(
           'outputLimit',
-          '命令输出总量上限',
-          '单位为 MiB，累计输出超过这个量时停止命令，后台日志也最多保存这么多。',
+          i18nT('settings.the_upper_limit_of'),
+          i18nT('settings.the_unit_is_mib_2'),
         )}
       </SettingsGroup>
       <SettingsGroup
-        title="提问设置"
+        title={i18nT('settings.question_settings')}
         settingId="questions"
-        description="仅用于普通提问。计划确认和操作审批仍需单独处理。"
+        description={i18nT('settings.for_general_questions_only')}
       >
-        {questionRow('questionPolicy', '全局默认')}
-        {questionRow('goalQuestionPolicy', '目标模式')}
-        {questionRow('planQuestionPolicy', '计划模式')}
+        {questionRow('questionPolicy', i18nT('settings.global_default'))}
+        {questionRow('goalQuestionPolicy', i18nT('settings.target_mode'))}
+        {questionRow('planQuestionPolicy', i18nT('settings.planning_mode'))}
       </SettingsGroup>
       <SettingsGroup
-        title="代码审查"
-        description="自定义内置代码审查指令的执行方式与审查准则"
+        title={i18nT('settings.code_review')}
+        description={i18nT('settings.customize_the_execution_method')}
         settingId="code-review"
       >
-        <SettingRow settingId="review-mode" title="审查方式">
+        <SettingRow settingId="review-mode" title={i18nT('settings.review_method')}>
           <Select
             disabled={isPending}
             value={data.reviewMode}
@@ -463,19 +492,19 @@ export function ConversationSection({
               save({ reviewMode: sessionPreferencesSchema.shape.reviewMode.parse(value) })
             }
           >
-            <SelectTrigger aria-label="审查方式">
+            <SelectTrigger aria-label={i18nT('settings.review_method')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="inline">当前会话</SelectItem>
-              <SelectItem value="subagent">子 Agent</SelectItem>
+              <SelectItem value="inline">{i18nT('settings.current_session')}</SelectItem>
+              <SelectItem value="subagent">{i18nT('settings.sub_agent')}</SelectItem>
             </SelectContent>
           </Select>
         </SettingRow>
         <SettingRow
           settingId="changes-card"
-          title="对话流审查卡片"
-          description="调整对话流审查卡片是否显示被修改的文件"
+          title={i18nT('settings.conversation_flow_review_card')}
+          description={i18nT('settings.adjust_whether_the_dialog')}
         >
           <Select
             value={display.changesCard}
@@ -483,22 +512,22 @@ export function ConversationSection({
               useChatDisplay.setState({ changesCard: value === 'compact' ? 'compact' : 'detailed' })
             }
           >
-            <SelectTrigger aria-label="对话流审查卡片">
+            <SelectTrigger aria-label={i18nT('settings.conversation_flow_review_card')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="compact">简约</SelectItem>
-              <SelectItem value="detailed">详细</SelectItem>
+              <SelectItem value="compact">{i18nT('settings.simple')}</SelectItem>
+              <SelectItem value="detailed">{i18nT('settings.detailed')}</SelectItem>
             </SelectContent>
           </Select>
         </SettingRow>
         <ReviewRules value={data.reviewRules} save={save} isPending={isPending} />
       </SettingsGroup>
-      <SettingsGroup title="文件删除">
+      <SettingsGroup title={i18nT('settings.file_deletion')}>
         {toggle(
           'nativeDelete',
-          '使用原生删除工具',
-          '默认将本地文件移至回收站。开启后，内置删除工具可永久删除文件。远程文件和 Shell 命令仍按原有权限处理。',
+          i18nT('settings.use_native_removal_tools'),
+          i18nT('settings.local_files_are_moved'),
         )}
       </SettingsGroup>
     </>

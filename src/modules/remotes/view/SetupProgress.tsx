@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState } from 'react';
 import { CheckIcon as Check, XMarkIcon as X } from '@heroicons/react/24/outline';
 import { Button } from '../../../ui/Button';
@@ -7,13 +8,13 @@ import type { RemoteSetupProgress, RemoteSetupStep } from '../contract';
 import { Spinner } from '../../../ui/Spinner';
 
 const stepLabels: Record<RemoteSetupStep, string> = {
-  probe: '探测',
-  verify: '校验',
-  upload: '上传',
-  start: '启动',
-  tunnel: '隧道',
-  handshake: '握手',
-  ready: '就绪',
+  probe: 'remotes.detection',
+  verify: 'remotes.verification',
+  upload: 'remotes.upload',
+  start: 'remotes.start',
+  tunnel: 'remotes.tunnel',
+  handshake: 'remotes.handshake',
+  ready: 'remotes.ready',
 };
 
 const visibleSteps: RemoteSetupStep[] = [
@@ -48,17 +49,17 @@ function formatBytes(bytes: number): string {
 function failureTitle(step: RemoteSetupStep | undefined): string {
   switch (step) {
     case 'probe':
-      return '无法通过 SSH 连上这台服务器';
+      return i18nT('remotes.unable_to_ssh_to');
     case 'verify':
     case 'upload':
-      return '无法把 helper 放到服务器上';
+      return i18nT('remotes.unable_to_put_helper');
     case 'start':
-      return '无法在这台服务器上启动 helper';
+      return i18nT('remotes.unable_to_start_helper');
     case 'tunnel':
     case 'handshake':
-      return '无法与服务器上的 helper 建立通道';
+      return i18nT('remotes.unable_to_establish_channel');
     default:
-      return '连接失败';
+      return i18nT('remotes.connection_failed');
   }
 }
 
@@ -97,11 +98,11 @@ export function SetupProgress({
           <p className="pl-5.5 text-ui-subhead wrap-anywhere text-ink-2">{failure}</p>
           <div className="flex gap-2 pt-1.5 pl-5.5">
             <Button onClick={onRetry} size="sm" type="button" variant="secondary">
-              重试
+              {i18nT('remotes.retry')}
             </Button>
             {onEdit && (
               <Button onClick={onEdit} size="sm" type="button" variant="ghost">
-                编辑连接
+                {i18nT('remotes.edit_connection')}
               </Button>
             )}
           </div>
@@ -115,9 +116,9 @@ export function SetupProgress({
           )}
           {running
             ? log.some((line) => line.step === 'upload')
-              ? '正在准备远端环境（仅首次）'
-              : '正在连接…'
-            : '已连接'}
+              ? i18nT('remotes.preparing_the_remote_environment')
+              : i18nT('remotes.connecting')
+            : i18nT('remotes.connected')}
         </p>
       )}
 
@@ -152,7 +153,7 @@ export function SetupProgress({
                   className="size-1.5 rounded-full border border-line-strong"
                 />
               )}
-              {stepLabels[step]}
+              {i18nT(stepLabels[step])}
             </li>
           );
         })}
@@ -161,7 +162,7 @@ export function SetupProgress({
       {uploading && upload.bytes && (
         <div className="grid gap-1">
           <div
-            aria-label="上传 helper"
+            aria-label={i18nT('remotes.upload_helper')}
             aria-valuemax={upload.bytes.total}
             aria-valuemin={0}
             aria-valuenow={upload.bytes.sent}
@@ -187,7 +188,7 @@ export function SetupProgress({
           type="button"
         >
           <CollapseChevron open={expanded} />
-          详细日志
+          {i18nT('remotes.detailed_log')}
         </button>
         <Collapse open={expanded}>
           <div
@@ -195,14 +196,14 @@ export function SetupProgress({
             role="log"
           >
             {lines.length === 0 ? (
-              <p className="text-ink-2">等待服务器响应…</p>
+              <p className="text-ink-2">{i18nT('remotes.waiting_for_server_response')}</p>
             ) : (
               lines.map((line, index) => (
                 <p
                   className={cn('flex min-w-0 gap-2', line.ok === false && 'text-danger')}
                   key={`${index}-${line.step}`}
                 >
-                  <span className="w-7 shrink-0 text-ink-2">{stepLabels[line.step]}</span>
+                  <span className="w-7 shrink-0 text-ink-2">{i18nT(stepLabels[line.step])}</span>
                   <span className="min-w-0 wrap-anywhere text-ink-2">
                     {line.ok === false ? '✕ ' : line.ok ? '✓ ' : ''}
                     {line.detail}

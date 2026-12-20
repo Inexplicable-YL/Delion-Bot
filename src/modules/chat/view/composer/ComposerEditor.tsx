@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useChatDisplay } from '../display-settings';
 import { useSendShortcuts, type SendShortcut } from './send-shortcuts';
 import { useRef, useState, type RefObject } from 'react';
@@ -83,6 +84,7 @@ const markup = [
   syntaxHighlighting(codeHighlightStyle),
   syntaxHighlighting(markdownHighlightStyle),
 ];
+
 const callbacksConf = new Compartment();
 const handlers = (view: EditorView) => view.state.facet(composerCallbacks);
 
@@ -260,6 +262,7 @@ function referenceDecorations(view: EditorView): {
     ...references.map(({ start, end }): [number, number] => [start, end]),
     ...tokens.map(({ at }): [number, number] => [at, at + 1]),
   ];
+
   const links = composerLinks(view.state, taken);
   const hidden: [number, number][] = [];
   for (const link of links) {
@@ -438,14 +441,14 @@ export function ComposerEditor({
                 const prefix = match[1]!;
                 const input = match[2]!;
                 const command = findSessionCommand(input);
-                return command && command.label !== input
+                return command && i18nT(command.label) !== input
                   ? [
                       transaction,
                       {
                         changes: {
                           from: prefix.length,
                           to: match[0].length,
-                          insert: command.label,
+                          insert: i18nT(command.label),
                         },
                         sequential: true,
                       },
@@ -502,7 +505,10 @@ export function ComposerEditor({
           keymap.of([...defaultKeymap, ...historyKeymap]),
           composerTheme,
 
-          EditorView.contentAttributes.of({ 'aria-label': '发送给助手', spellcheck: 'false' }),
+          EditorView.contentAttributes.of({
+            'aria-label': i18nT('chat.send_to_assistant'),
+            spellcheck: 'false',
+          }),
           EditorView.updateListener.of((update) => {
             if (
               update.docChanged ||

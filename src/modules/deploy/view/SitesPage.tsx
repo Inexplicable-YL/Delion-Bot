@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { ListBulletIcon, PlusIcon, Squares2X2Icon } from '@heroicons/react/24/outline';
@@ -39,15 +40,20 @@ export function SitesPage({
         token: { kind: 'skill', name: 'deploy-site', origin: 'builtin' },
       }),
     onError: (error) =>
-      showToast({ variant: 'error', title: '无法打开对话', description: errorMessage(error) }),
+      showToast({
+        variant: 'error',
+        title: i18nT('deploy.can_t_open_conversation'),
+        description: errorMessage(error),
+      }),
   });
   const busy = !window.nisyro || startChat.isPending;
   const create = (
-    <Button disabled={busy} onClick={() => startChat.mutate(newSitePrompt)} variant="accent">
+    <Button disabled={busy} onClick={() => startChat.mutate(i18nT(newSitePrompt))} variant="accent">
       <PlusIcon />
-      创建新网站
+      {i18nT('deploy.create_new_website')}
     </Button>
   );
+
   const examples = <SiteExamples disabled={busy} onChoose={(prompt) => startChat.mutate(prompt)} />;
   return (
     <div
@@ -66,31 +72,37 @@ export function SitesPage({
           )}
         >
           <header className="flex flex-wrap items-center justify-between gap-app-gap">
-            <h1 className="min-w-0 truncate text-ui-large-title font-normal">网站</h1>
+            <h1 className="min-w-0 truncate text-ui-large-title font-normal">
+              {i18nT('deploy.website')}
+            </h1>
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               <Button onClick={openSettings} variant="secondary">
-                平台凭据
+                {i18nT('deploy.platform_credentials')}
               </Button>
               {hasSites && create}
             </div>
           </header>
           {sites.data && !hasSites && (
-            <p className="text-ui-body text-ink-2">从一句想法，到一个可以分享的网站。</p>
+            <p className="text-ui-body text-ink-2">{i18nT('deploy.from_an_idea_to')}</p>
           )}
           {hasSites && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <SegmentedControl
-                aria-label="网站状态"
-                labels={{ all: '全部', published: '已发布', unpublished: '未发布' }}
+                aria-label={i18nT('deploy.website_status')}
+                labels={{
+                  all: i18nT('deploy.all'),
+                  published: i18nT('deploy.published'),
+                  unpublished: i18nT('deploy.unpublished'),
+                }}
                 onChange={setFilter}
                 options={filters}
                 value={filter}
               />
               <SegmentedControl
-                aria-label="网站布局"
+                aria-label={i18nT('deploy.website_layout')}
                 compact
                 icons={{ list: ListBulletIcon, grid: Squares2X2Icon }}
-                labels={{ list: '列表', grid: '网格' }}
+                labels={{ list: i18nT('deploy.list'), grid: i18nT('deploy.grid') }}
                 onChange={(layout) => useSitePreferences.setState({ layout })}
                 options={siteLayouts}
                 value={layout}
@@ -99,9 +111,7 @@ export function SitesPage({
           )}
         </div>
         {!configured && (
-          <p className="text-ui-callout text-ink-2">
-            还没有保存任何平台的凭据。发布前请先在「设置 › 网站发布」添加至少一个平台。
-          </p>
+          <p className="text-ui-callout text-ink-2">{i18nT('deploy.no_credentials_have_been')}</p>
         )}
         {sites.data && !hasSites && examples}
         <SiteList
@@ -110,7 +120,7 @@ export function SitesPage({
             <EmptyState
               action={create}
               className="mt-6 flex-1 rounded-card shadow-hairline in-data-wallpaper:backdrop-filter-(--wallpaper-filter)"
-              title="暂无站点"
+              title={i18nT('deploy.no_site_yet')}
             />
           }
           filter={filter}

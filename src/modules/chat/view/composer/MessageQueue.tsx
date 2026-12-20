@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { PaperAirplaneIcon, QueueListIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import {
   CHAT_TOKEN_CHARACTER,
@@ -15,25 +16,26 @@ export function MessageQueue({ sessionId, embedded }: { sessionId: string; embed
   return (
     <div
       className="-mx-1 -mt-1 max-h-56 overflow-y-auto px-1 pt-1 [scrollbar-width:none]"
-      aria-label="排队消息"
+      aria-label={i18nT('chat.queuing_messages')}
     >
       {items.map((message) => {
         const { input } = message;
         const images = matchChatImageTokens(input.text);
         const value = chatInputLabel(input.text, input.tokens);
         const extras = [
-          images.length && `${images.length} 张图片`,
-          input.attachments.length && `${input.attachments.length} 个附件`,
-          input.comments.length && `${input.comments.length} 条评论`,
+          images.length && i18nT('chat.pictures', { value0: images.length }),
+          input.attachments.length &&
+            i18nT('chat.attachments', { value0: input.attachments.length }),
+          input.comments.length && i18nT('chat.comments', { value0: input.comments.length }),
         ]
           .filter(Boolean)
           .join(' · ');
         return (
           <EditableBar
             key={message.id}
-            name="排队消息"
+            name={i18nT('chat.queuing_messages')}
             icon={<QueueListIcon className="size-4 shrink-0 text-ink-2" />}
-            status="排队中"
+            status={i18nT('chat.queuing')}
             embedded={embedded}
             value={value}
             preview={[value, extras].filter(Boolean).join(' · ')}
@@ -61,16 +63,16 @@ export function MessageQueue({ sessionId, embedded }: { sessionId: string; embed
               <>
                 <IconButton
                   size="sm"
-                  aria-label="直接发送"
-                  title="直接发送"
+                  aria-label={i18nT('chat.send_directly')}
+                  title={i18nT('chat.send_directly')}
                   onClick={() => void sendQueuedMessage(sessionId, message)}
                 >
                   <PaperAirplaneIcon />
                 </IconButton>
                 <IconButton
                   size="sm"
-                  aria-label="取消排队"
-                  title="取消排队"
+                  aria-label={i18nT('chat.cancel_queue')}
+                  title={i18nT('chat.cancel_queue')}
                   onClick={() => updateMessage(sessionId, message, null)}
                 >
                   <XMarkIcon />

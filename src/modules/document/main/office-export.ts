@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, renameSync, statSync, unlinkSync } from 'node:fs';
@@ -14,7 +15,7 @@ import { classifyOfficeFile } from './office-parse';
 import { resourceRefSchema, type ResourceRef } from '../../workspace/contract';
 import type { OfficeExportProgress } from '../contract';
 
-const EXPORT_FOLDER_NAME = '预览导出';
+const EXPORT_FOLDER_NAME = 'document.preview_export';
 const EXPORT_FOLDER_SETTING = 'preview-export-folder';
 const EXPORT_TIMEOUT_MS = 5 * 60 * 1000;
 
@@ -74,31 +75,37 @@ function convertToPdf(input: string, output: string): Promise<void> {
         });
       }
       child.kill();
-      finish(new Error('导出超时：PowerPoint 长时间无响应，请稍后重试'));
+      finish(new Error(i18nT('document.export_timeout_powerpoint_has')));
     }, EXPORT_TIMEOUT_MS);
     child.stderr.on('data', (chunk) => {
       stderr += chunk;
     });
-    child.once('error', (error) => finish(new Error(`无法启动 PowerShell：${error.message}`)));
+    child.once('error', (error) =>
+      finish(new Error(i18nT('document.unable_to_start_powershell', { value0: error.message }))),
+    );
     child.once('close', (code) => {
       if (code !== 0) {
         finish(new Error(friendlyPowerShellError(stderr, code)));
         return;
       }
-      finish(existsSync(output) ? null : new Error('导出没有生成 PDF 文件，请重试'));
+      finish(existsSync(output) ? null : new Error(i18nT('document.the_export_did_not')));
     });
   });
 }
 
 function friendlyPowerShellError(stderr: string, code: number | null): string {
   if (/80040154|class not registered|没有注册类/i.test(stderr))
-    return '未检测到 PowerPoint：请先安装 Microsoft PowerPoint，或改用「下载文件」在外部打开';
+    return i18nT('document.powerpoint_not_detected_please');
   const detail = stderr
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
     .at(-1);
-  return detail ? `PowerPoint 导出失败：${detail}` : `PowerPoint 导出失败（退出码 ${code}）`;
+  return detail
+    ? i18nT('document.powerpoint_export_failed', { value0: detail })
+    : i18nT('document.powerpoint_export_failed_exit', {
+        value0: code,
+      });
 }
 
 function ensureExportFolder(): { id: string; path: string } {
@@ -121,12 +128,15 @@ function ensureExportFolder(): { id: string; path: string } {
         .prepare(
           "SELECT id, local_path AS path FROM workspace_entries WHERE parent_id IS NULL AND name=? AND kind='folder' LIMIT 1",
         )
-        .get(EXPORT_FOLDER_NAME) as { id: string; path: string | null } | undefined,
+        .get(i18nT(EXPORT_FOLDER_NAME)) as { id: string; path: string | null } | undefined,
     ) ??
     usable(
-      row(createWorkspaceEntry({ parentId: null, name: EXPORT_FOLDER_NAME, kind: 'folder' }).id),
+      row(
+        createWorkspaceEntry({ parentId: null, name: i18nT(EXPORT_FOLDER_NAME), kind: 'folder' })
+          .id,
+      ),
     );
-  if (!folder) throw new Error('无法创建「预览导出」文件夹');
+  if (!folder) throw new Error(i18nT('document.unable_to_create_preview'));
   db.prepare('INSERT OR REPLACE INTO workspace_settings VALUES (?, ?)').run(
     EXPORT_FOLDER_SETTING,
     folder.id,
@@ -176,7 +186,7 @@ async function runOfficeExport(
   onProgress({ phase: 'preparing' });
   const path = await sourcePath();
   if ((await classifyOfficeFile(path)) !== 'pptx')
-    throw new Error('仅支持导出 PowerPoint 演示文稿（pptx）');
+    throw new Error(i18nT('document.only_supports_exporting_powerpoint'));
   const stats = statSync(path);
   const folder = ensureExportFolder();
   const pdfName = `${basename(path, extname(path))}.pdf`;
@@ -223,10 +233,10 @@ export function exportOfficePdf(
   onProgress?: (progress: OfficeExportProgress) => void,
 ): Promise<void> {
   if (process.platform !== 'win32')
-    return Promise.reject(new Error('当前平台暂不支持 PPTX 转 PDF，请用外部应用打开原文件。'));
+    return Promise.reject(new Error(i18nT('document.the_current_platform_does')));
   const parsed = resourceRefSchema.parse(ref);
   const { path } = resourceResolver(parsed.type);
-  if (!path || !('id' in parsed)) throw new Error('仅支持资料文件与我的资料条目');
+  if (!path || !('id' in parsed)) throw new Error(i18nT('document.only_supports_profile_files'));
   const key = `${parsed.type}:${parsed.id}`;
   const existing = inFlight.get(key);
   if (existing) return existing;

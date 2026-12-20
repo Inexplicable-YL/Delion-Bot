@@ -1,3 +1,4 @@
+import { getLocale, t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -42,16 +43,21 @@ import { useSessions } from './sessions';
 
 const standardPanels = ['suggestions', 'instructions', 'files'] as const;
 const historyPanels = ['suggestions', 'recent', 'instructions', 'files'] as const;
-const labels = { suggestions: '建议', recent: '近期', instructions: '说明', files: '文件' };
+const labels = {
+  suggestions: 'chat.suggestions',
+  recent: 'chat.recently',
+  instructions: 'chat.description_2',
+  files: 'chat.file',
+};
 
 function formatSessionTime(value: string, now: number) {
   const date = new Date(value);
   const minutes = Math.floor((now - date.getTime()) / 60_000);
-  if (minutes < 1) return '刚刚';
-  if (minutes < 60) return `${minutes} 分钟前`;
-  if (minutes < 1_440) return `${Math.floor(minutes / 60)} 小时前`;
-  if (minutes < 10_080) return `${Math.floor(minutes / 1_440)} 天前`;
-  return date.toLocaleDateString('zh-CN');
+  if (minutes < 1) return i18nT('chat.just_now');
+  if (minutes < 60) return i18nT('chat.minutes_ago', { value0: minutes });
+  if (minutes < 1_440) return i18nT('chat.hours_ago', { value0: Math.floor(minutes / 60) });
+  if (minutes < 10_080) return i18nT('chat.days_ago', { value0: Math.floor(minutes / 1_440) });
+  return date.toLocaleDateString(getLocale());
 }
 
 export function ProjectSetup({
@@ -82,10 +88,14 @@ export function ProjectSetup({
     onSuccess: (saved) => {
       queryClient.setQueryData(queryKey, saved);
       setDraft(null);
-      showToast({ variant: 'success', title: '已保存项目说明' });
+      showToast({ variant: 'success', title: i18nT('chat.saved_project_description') });
     },
     onError: (error) =>
-      showToast({ variant: 'error', title: '保存说明失败', description: errorMessage(error) }),
+      showToast({
+        variant: 'error',
+        title: i18nT('chat.failed_to_save_description'),
+        description: errorMessage(error),
+      }),
   });
   const files = useMutation({
     mutationFn: (
@@ -98,40 +108,56 @@ export function ProjectSetup({
         : chatClient.addProjectFiles({ projectId: project.id, files: action }),
     onSuccess: (saved) => queryClient.setQueryData(queryKey, saved),
     onError: (error) =>
-      showToast({ variant: 'error', title: '更新项目文件失败', description: errorMessage(error) }),
+      showToast({
+        variant: 'error',
+        title: i18nT('chat.failed_to_update_project'),
+        description: errorMessage(error),
+      }),
   });
   const suggestions = [
     {
       panel: 'instructions',
-      title: instruction ? '查看说明' : '添加说明',
-      description: '告诉 Agent 如何在此项目中工作',
+      title: instruction ? i18nT('chat.view_instructions') : i18nT('chat.add_description'),
+      description: i18nT('chat.tell_the_agent_how_2'),
     },
     {
       panel: 'files',
-      title: project.remoteId ? '引用项目文件' : '添加文件',
-      description: '为 Agent 提供项目资料',
+      title: project.remoteId ? i18nT('chat.reference_project_files') : i18nT('chat.add_files'),
+      description: i18nT('chat.provide_project_information_to'),
     },
   ] as const;
 
   return (
-    <section aria-label="项目设置" className="@container min-w-0 space-y-app-gap pl-1">
+    <section
+      aria-label={i18nT('chat.project_settings')}
+      className="@container min-w-0 space-y-app-gap pl-1"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SegmentedControl
-          aria-label="项目设置面板"
+          aria-label={i18nT('chat.project_settings_panel')}
           className="[&>button]:px-4"
-          labels={labels}
+          labels={{
+            suggestions: i18nT(labels.suggestions),
+            recent: i18nT(labels.recent),
+            instructions: i18nT(labels.instructions),
+            files: i18nT(labels.files),
+          }}
           options={panels}
           value={panel}
           onChange={setPanel}
         />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <IconButton aria-label="添加上下文" title="添加上下文" size="md">
+            <IconButton
+              aria-label={i18nT('chat.add_context')}
+              title={i18nT('chat.add_context')}
+              size="md"
+            >
               <PlusIcon />
             </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-40" onCloseAutoFocus={onCloseAutoFocus}>
-            <DropdownMenuLabel>添加上下文</DropdownMenuLabel>
+            <DropdownMenuLabel>{i18nT('chat.add_context')}</DropdownMenuLabel>
             <DropdownMenuItem
               disabled={Boolean(project.remoteId) || files.isPending}
               onSelect={() =>
@@ -141,13 +167,15 @@ export function ProjectSetup({
                 })
               }
             >
-              <DocumentPlusIcon /> 文件
+              <DocumentPlusIcon />
+              {i18nT('chat.file')}
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={instruction === undefined}
               onSelect={() => defer(() => setDraft(instruction ?? ''))}
             >
-              <PencilIcon /> 说明
+              <PencilIcon />
+              {i18nT('chat.description_2')}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -172,10 +200,10 @@ export function ProjectSetup({
                       {panel === 'instructions' ? (
                         <>
                           <p className="border-b border-line pb-1 text-ui-caption text-ink">
-                            项目说明
+                            {i18nT('chat.project_description')}
                           </p>
                           <p className="truncate text-ui-caption">
-                            {instruction || '先说明结论，再列出依据。'}
+                            {instruction || i18nT('chat.state_the_conclusion_first')}
                           </p>
                           <div className="h-1 w-2/3 rounded-pill bg-fill" />
                         </>
@@ -183,10 +211,11 @@ export function ProjectSetup({
                         <>
                           <div className="flex min-w-0 items-center gap-1.5 rounded-chip bg-field p-1 text-ui-caption">
                             <span className="shrink-0 rounded-chip bg-fill px-1.5 text-ink">
-                              文档
+                              {i18nT('chat.documentation')}
                             </span>
                             <span className="truncate text-ink">
-                              {references[0]?.split(/[\\/]/).at(-1) || '项目资料'}
+                              {references[0]?.split(/[\\/]/).at(-1) ||
+                                i18nT('chat.project_information')}
                             </span>
                           </div>
                           <div className="h-1 w-full rounded-pill bg-fill" />
@@ -208,7 +237,10 @@ export function ProjectSetup({
         </div>
 
         {panel === 'recent' && (
-          <ul aria-label="近期会话" className="absolute inset-0 space-y-1 overflow-y-auto">
+          <ul
+            aria-label={i18nT('chat.recent_conversations')}
+            className="absolute inset-0 space-y-1 overflow-y-auto"
+          >
             {recent?.map((session) => (
               <li key={session.id}>
                 <Button
@@ -218,7 +250,9 @@ export function ProjectSetup({
                   onClick={() => onOpenSession(session.id)}
                 >
                   <ChatBubbleLeftIcon aria-hidden className="text-ink-2" />
-                  <span className="min-w-0 flex-1 truncate">{session.title || '新对话'}</span>
+                  <span className="min-w-0 flex-1 truncate">
+                    {session.title || i18nT('chat.new_chat')}
+                  </span>
                   <time
                     dateTime={session.updatedAt}
                     className="shrink-0 text-ui-subhead text-ink-2"
@@ -235,11 +269,11 @@ export function ProjectSetup({
           <div className="absolute inset-0 flex flex-col">
             {context.isError ? (
               <p role="alert" className="px-3 py-2 text-ui-callout text-ink-2">
-                读取项目说明失败。
+                {i18nT('chat.failed_to_read_project')}
               </p>
             ) : instruction === undefined ? (
               <p role="status" className="px-3 py-2 text-ui-callout text-ink-2">
-                正在读取说明…
+                {i18nT('chat.reading_instructions')}
               </p>
             ) : (
               <>
@@ -249,7 +283,9 @@ export function ProjectSetup({
                   onClick={() => setDraft(instruction)}
                 >
                   <PencilIcon />{' '}
-                  {instruction ? '编辑项目说明' : '添加说明，告诉 Agent 如何在此项目中工作'}
+                  {instruction
+                    ? i18nT('chat.edit_project_description')
+                    : i18nT('chat.add_instructions_to_tell')}
                 </Button>
                 {instruction && (
                   <p className="min-h-0 overflow-y-auto wrap-anywhere whitespace-pre-wrap px-3 py-2 text-ui-body text-ink-2">
@@ -298,7 +334,7 @@ export function ProjectSetup({
           >
             {project.remoteId ? (
               <p className="px-3 py-2 text-ui-callout text-ink-2">
-                远程项目可直接引用服务器上的项目文件。
+                {i18nT('chat.remote_projects_can_directly')}
               </p>
             ) : context.data && !references.length ? (
               <Button
@@ -311,12 +347,14 @@ export function ProjectSetup({
                 onClick={() => files.mutate({ kind: 'pick' })}
               >
                 <ArrowUpTrayIcon aria-hidden className="size-6" />
-                <span>{files.isPending ? '正在添加文件…' : '拖放文件到这里，或点击选择'}</span>
+                <span>
+                  {files.isPending ? i18nT('chat.adding_files') : i18nT('chat.drag_and_drop_files')}
+                </span>
               </Button>
             ) : null}
             {references.length ? (
               <ul
-                aria-label="项目文件引用"
+                aria-label={i18nT('chat.project_file_reference')}
                 className="grid min-h-0 w-full gap-1 overflow-y-auto py-1 scrollbar-none"
               >
                 {references.map((path) => {
@@ -333,7 +371,7 @@ export function ProjectSetup({
                         <span className="truncate">{name}</span>
                       </Button>
                       <IconButton
-                        aria-label={'移除引用 ' + name}
+                        aria-label={i18nT('chat.remove_reference') + name}
                         disabled={files.isPending}
                         onClick={() => files.mutate({ kind: 'remove', path })}
                         size="md"
@@ -346,7 +384,7 @@ export function ProjectSetup({
               </ul>
             ) : context.isError ? (
               <p role="alert" className="text-ui-callout text-ink-2">
-                读取文件列表失败。
+                {i18nT('chat.failed_to_read_file')}
               </p>
             ) : null}
           </div>
@@ -360,8 +398,8 @@ export function ProjectSetup({
       >
         {draft !== null && (
           <DialogContent size="lg">
-            <DialogTitle>设置项目说明</DialogTitle>
-            <DialogDescription>这些说明适用于此项目中的对话。</DialogDescription>
+            <DialogTitle>{i18nT('chat.set_project_description')}</DialogTitle>
+            <DialogDescription>{i18nT('chat.these_instructions_apply_to')}</DialogDescription>
             <form
               className="mt-4"
               onSubmit={(event) => {
@@ -370,11 +408,11 @@ export function ProjectSetup({
               }}
             >
               <Textarea
-                aria-label="项目说明"
+                aria-label={i18nT('chat.project_description')}
                 className="min-h-44 resize-y"
                 value={draft}
                 maxLength={2000}
-                placeholder="例如：先说明结论，再列出依据。"
+                placeholder={i18nT('chat.for_example_first_state')}
                 disabled={save.isPending}
                 onChange={(event) => setDraft(event.target.value)}
               />
@@ -385,7 +423,7 @@ export function ProjectSetup({
                   disabled={save.isPending}
                   onClick={() => setDraft(null)}
                 >
-                  取消
+                  {i18nT('chat.cancel')}
                 </Button>
                 <Button
                   size="sm"
@@ -393,7 +431,7 @@ export function ProjectSetup({
                   variant="accent"
                   disabled={draft.trim() === instruction || save.isPending}
                 >
-                  {save.isPending ? '正在保存…' : '保存说明'}
+                  {save.isPending ? i18nT('chat.saving') : i18nT('chat.saving_instructions')}
                 </Button>
               </DialogFooter>
             </form>

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowPathIcon, BookmarkIcon, FunnelIcon } from '@heroicons/react/24/outline';
@@ -39,8 +40,8 @@ import {
 import { basenameOf } from '../file-paths';
 
 const sources = [
-  { id: 'local', label: '本地历史记录' },
-  { id: 'git', label: 'Git 历史记录' },
+  { id: 'local', label: 'review.local_history' },
+  { id: 'git', label: 'review.git_history' },
 ] as const;
 
 type Source = (typeof sources)[number]['id'];
@@ -108,16 +109,21 @@ export function ProjectTimeline({
     },
     onSuccess: () => setAction(null),
     onError: (cause) =>
-      showToast({ variant: 'error', title: '修改时间线失败', description: errorMessage(cause) }),
+      showToast({
+        variant: 'error',
+        title: i18nT('review.failed_to_modify_timeline'),
+        description: errorMessage(cause),
+      }),
   });
   const now = timeline.dataUpdatedAt;
-  const pinLabel = pinned ? '取消固定时间线' : '固定时间线';
+  const pinLabel = pinned ? i18nT('review.unpin_timeline') : i18nT('review.fixed_timeline');
   let message: string | null = null;
   if (timeline.error) message = errorMessage(timeline.error);
-  else if (data === undefined) message = '正在读取时间线…';
-  else if (excluded.size === sources.length) message = '所有时间线来源均已被筛选掉';
-  else if (path === null && !data.git) message = '选中一个文件以查看时间线';
-  else if (items.length === 0) message = path === null ? '没有提交记录' : '这个文件没有时间线记录';
+  else if (data === undefined) message = i18nT('review.loading_timeline');
+  else if (excluded.size === sources.length) message = i18nT('review.all_timeline_sources_have');
+  else if (path === null && !data.git) message = i18nT('review.select_a_file_to');
+  else if (items.length === 0)
+    message = path === null ? i18nT('review.no_commit_record') : i18nT('review.this_file_has_no_3');
 
   const openTarget = (target: ReviewTabTarget) => onOpen(reviewTabId(target));
   const compare = (from: ProjectVersionRef, to: ProjectVersionRef | null) => {
@@ -142,13 +148,13 @@ export function ProjectTimeline({
       <ContextMenuSeparator />
       {selected && selected.id !== id && (
         <ContextMenuItem onSelect={() => compare(selected.ref, ref)}>
-          与已选项目进行比较
+          {i18nT('review.compare_with_selected_items')}
         </ContextMenuItem>
       )}
       <ContextMenuItem
         onSelect={() => setSelection(selected?.id === id ? null : { path: path!, ref, id })}
       >
-        选择以进行比较
+        {i18nT('review.select_to_compare')}
       </ContextMenuItem>
     </>
   );
@@ -186,8 +192,12 @@ export function ProjectTimeline({
       },
       menu: (
         <>
-          <ContextMenuItem onSelect={() => compare(ref, null)}>与文件进行比较</ContextMenuItem>
-          <ContextMenuItem onSelect={() => onOpen(tabId)}>与上一个版本比较</ContextMenuItem>
+          <ContextMenuItem onSelect={() => compare(ref, null)}>
+            {i18nT('review.compare_with_file')}
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => onOpen(tabId)}>
+            {i18nT('review.compare_with_previous_version')}
+          </ContextMenuItem>
           {selectionMenu(ref, entry.fromEventId)}
           <ContextMenuSeparator />
           <ContextMenuItem
@@ -200,19 +210,21 @@ export function ProjectTimeline({
               })
             }
           >
-            显示内容
+            {i18nT('review.show_content')}
           </ContextMenuItem>
           <ContextMenuItem disabled={!entry.restorable} onSelect={() => request('restore')}>
-            还原内容
+            {i18nT('review.restore_content')}
           </ContextMenuItem>
           <ContextMenuSeparator />
-          <ContextMenuItem onSelect={() => request('rename')}>重命名</ContextMenuItem>
+          <ContextMenuItem onSelect={() => request('rename')}>
+            {i18nT('review.rename')}
+          </ContextMenuItem>
           <ContextMenuItem
             disabled={oldest}
             onSelect={() => request('delete')}
             variant="destructive"
           >
-            删除
+            {i18nT('review.delete')}
           </ContextMenuItem>
         </>
       ),
@@ -237,7 +249,9 @@ export function ProjectTimeline({
       menu: (
         <>
           {changesTab && (
-            <ContextMenuItem onSelect={() => onOpen(changesTab)}>打开更改</ContextMenuItem>
+            <ContextMenuItem onSelect={() => onOpen(changesTab)}>
+              {i18nT('review.open_changes')}
+            </ContextMenuItem>
           )}
           <CommitMenuItems commit={commit} onOpen={() => onOpen(commitTab)} projectId={projectId}>
             {path !== null && selectionMenu(ref, commit.hash)}
@@ -265,22 +279,22 @@ export function ProjectTimeline({
             {pinned ? <BookmarkSolidIcon /> : <BookmarkIcon />}
           </IconButton>
           <IconButton
-            aria-label="刷新时间线"
+            aria-label={i18nT('review.refresh_timeline')}
             className="[&_svg]:size-3.5"
             disabled={!window.nisyro}
             onClick={() => void timeline.refetch({ cancelRefetch: false })}
             size="xs"
-            title="刷新时间线"
+            title={i18nT('review.refresh_timeline')}
           >
             <ArrowPathIcon />
           </IconButton>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton
-                aria-label="筛选时间线"
+                aria-label={i18nT('review.filter_timeline')}
                 className="[&_svg]:size-3.5"
                 size="xs"
-                title="筛选时间线"
+                title={i18nT('review.filter_timeline')}
               >
                 <FunnelIcon />
               </IconButton>
@@ -299,7 +313,7 @@ export function ProjectTimeline({
                   }
                   onSelect={(event) => event.preventDefault()}
                 >
-                  {source.label}
+                  {i18nT(source.label)}
                 </DropdownMenuCheckboxItem>
               ))}
             </DropdownMenuContent>
@@ -315,10 +329,14 @@ export function ProjectTimeline({
       onToggle={() => setOpen((value) => !value)}
       open={open}
       subtitle={path === null ? 'Workspace' : basenameOf(path)}
-      title="时间线"
+      title={i18nT('review.timeline')}
     >
       {items.length > 0 && (
-        <ul aria-label={path === null ? '项目时间线' : '文件时间线'}>
+        <ul
+          aria-label={
+            path === null ? i18nT('review.project_timeline') : i18nT('review.file_timeline')
+          }
+        >
           {items.map((item, index) => {
             const { row, menu } =
               item.kind === 'local'
@@ -330,13 +348,18 @@ export function ProjectTimeline({
               <ContextMenuTrigger asChild>
                 <TimelineRow
                   {...row}
-                  aria-description={selected?.id === itemId(item) ? '已选作比较起点' : undefined}
+                  aria-description={
+                    selected?.id === itemId(item)
+                      ? i18nT('review.selected_as_comparison_starting')
+                      : undefined
+                  }
                   at={at}
                   highlighted={selected?.id === itemId(item)}
                   time={time === times[index - 1] ? null : time}
                 />
               </ContextMenuTrigger>
             );
+
             return (
               <li key={`${item.kind}:${itemId(item)}`}>
                 <ContextMenu>
@@ -372,15 +395,19 @@ export function ProjectTimeline({
         onOpenChange={(next) => {
           if (!next && !mutation.isPending) setAction(null);
         }}
-        title={action?.kind === 'restore' ? '还原文件内容？' : '删除这条记录？'}
+        title={
+          action?.kind === 'restore'
+            ? i18nT('review.restore_file_contents')
+            : i18nT('review.delete_this_record')
+        }
         description={
           action?.kind === 'restore'
             ? action.exists
-              ? '当前文件将替换为选中版本的内容。'
-              : '选中版本已删除此文件。还原会移除当前文件。'
-            : '这条记录的修改将合并到上一条记录。'
+              ? i18nT('review.the_current_file_will')
+              : i18nT('review.this_file_has_been')
+            : i18nT('review.modifications_to_this_record')
         }
-        confirmLabel={action?.kind === 'restore' ? '还原' : '删除'}
+        confirmLabel={action?.kind === 'restore' ? i18nT('review.restore') : i18nT('review.delete')}
         destructive
         onConfirm={() => {
           if (action) mutation.mutate(action);

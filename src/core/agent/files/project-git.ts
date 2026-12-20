@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -180,7 +181,7 @@ export async function syncGitBranch(
         ? upstream || target !== branch
         : upstream?.remote !== remote || upstream.branch !== target)
     )
-      throw new Error('当前分支或远程目标已变化，请刷新图表后重试');
+      throw new Error(i18nT('core.the_current_branch_or'));
     const destination = `refs/heads/${target}`;
     args =
       kind === 'pull'
@@ -203,8 +204,8 @@ export async function syncGitBranch(
             .replace(/(https?:\/\/)[^\s/]+@/gi, '$1')
         : '';
     if (detail.includes('Not possible to fast-forward'))
-      throw new Error('分支已分叉，请手动合并或变基后重试');
-    throw new Error(detail || 'Git 操作未完成，请检查网络与远程仓库权限');
+      throw new Error(i18nT('core.the_branch_has_forked'));
+    throw new Error(detail || i18nT('core.the_git_operation_is'));
   }
 }
 
@@ -234,7 +235,7 @@ export async function gitGraph(directory: string, limit: number, allBranches: bo
       .catch(() => null),
     gitTracking(directory),
   ]);
-  if (refs === null) throw new Error('无法读取 Git 仓库');
+  if (refs === null) throw new Error(i18nT('core.unable_to_read_git'));
   const remoteHeads = new Map<string, string>();
   for (const [, remote, target] of refs.matchAll(
     / refs\/remotes\/(\S+)\/HEAD refs\/remotes\/\1\/(\S+)/g,
@@ -292,11 +293,12 @@ export async function applyCommitAction(directory: string, hash: string, action:
   if ('name' in action) {
     const prefix = action.kind === 'tag' ? 'tags' : action.kind === 'track' ? 'remotes' : 'heads';
     const ref = `refs/${prefix}/${action.name}`;
-    if (action.name.startsWith('-') || action.name === 'HEAD') throw new Error('名称无效');
+    if (action.name.startsWith('-') || action.name === 'HEAD')
+      throw new Error(i18nT('core.invalid_name'));
     await git(directory, ['check-ref-format', ref]);
     if (action.kind === 'checkout' || action.kind === 'delete' || action.kind === 'track') {
       const tip = text(await git(directory, ['rev-parse', '--verify', ref])).trim();
-      if (tip !== hash) throw new Error('分支位置已变化，请刷新图表');
+      if (tip !== hash) throw new Error(i18nT('core.the_branch_location_has'));
     }
   }
   switch (action.kind) {
@@ -354,7 +356,7 @@ export async function gitCommit(directory: string, hash: string, base?: string) 
       '--',
     ]),
   );
-  if (!record) throw new Error('找不到这个提交');
+  if (!record) throw new Error(i18nT('core.this_commit_cannot_be'));
   const files = base
     ? text(await git(directory, ['diff', '--name-status', '-z', '-M', base, hash, '--']))
     : record.trailing;

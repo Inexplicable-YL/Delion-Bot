@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { app } from 'electron';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,6 +21,7 @@ function systemBash(): string | null {
     join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Git', 'bin', 'bash.exe'),
     join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Git', 'bin', 'bash.exe'),
   ];
+
   return candidates.find((path) => existsSync(path)) ?? null;
 }
 
@@ -30,19 +32,16 @@ function unixBash(): string | null {
 export function locateBash(): string {
   if (process.platform === 'darwin') {
     const bash = systemBash();
-    if (!bash) throw new Error('未找到 macOS 系统 Bash（/bin/bash），请检查系统环境');
+    if (!bash) throw new Error(i18nT('terminal.macos_system_bash_bin'));
     return bash;
   }
   if (process.platform === 'linux') {
     const bash = unixBash();
-    if (!bash) throw new Error('未找到 Bash（/usr/bin/bash 或 /bin/bash）');
+    if (!bash) throw new Error(i18nT('terminal.bash_not_found_usr'));
     return bash;
   }
   const bash = systemBash() ?? bundledBash();
-  if (!bash)
-    throw new Error(
-      '未找到 Git Bash：请安装 Git for Windows（https://git-scm.com/download/win）后重启 Nisyro',
-    );
+  if (!bash) throw new Error(i18nT('terminal.git_bash_not_found'));
   return bash;
 }
 

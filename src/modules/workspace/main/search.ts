@@ -1,9 +1,10 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { likePattern, type SearchProvider } from '../../search';
 import { hostPorts } from '../../../core/ports';
 
 export const projectSearch: SearchProvider = {
   id: 'project',
-  label: '本地项目',
+  label: 'workspace.local_project',
   icon: 'folder',
   search(query, limit) {
     const filter = query ? "AND name LIKE ? ESCAPE '!'" : '';
@@ -24,23 +25,13 @@ export const projectSearch: SearchProvider = {
 
 export const chatSearch: SearchProvider = {
   id: 'chat',
-  label: '聊天对话',
+  label: 'workspace.chat_conversation',
   icon: 'message',
   search(query, limit) {
     const filter = query ? "AND sessions.title LIKE ? ESCAPE '!'" : '';
     const rows = hostPorts()
       .database()
-      .prepare(
-        `SELECT sessions.id, sessions.project_id AS projectId, sessions.title, sessions.archived,
-           coalesce(project.name, '聊天') AS projectName
-         FROM sessions LEFT JOIN workspace_entries AS project
-           ON project.id=sessions.project_id AND project.kind='project'
-         WHERE sessions.parent_id IS NULL
-           AND (sessions.message_count > 0 OR EXISTS (SELECT 1 FROM workspace_settings
-             WHERE key='session-commands:' || sessions.id))
-           ${filter}
-         ORDER BY sessions.updated_at DESC LIMIT ?`,
-      )
+      .prepare(i18nT('workspace.select_sessions_id_sessions', { value0: filter }))
       .all(...(query ? [likePattern(query)] : []), limit) as {
       id: string;
       projectId: string | null;

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { cn } from '../cn';
 import { Shimmer } from '../Shimmer';
 import { TraceDisclosure } from './Trace';
+import { t } from '../i18n';
 
 export type ToolStepStatus = 'running' | 'done' | 'error' | 'interrupted';
 
@@ -58,8 +59,8 @@ export function ToolStep({
               {progress.text}
             </span>
           )}
-          {status === 'error' && <span className="shrink-0 text-danger">失败</span>}
-          {status === 'interrupted' && <span className="shrink-0">未完成</span>}
+          {status === 'error' && <span className="shrink-0 text-danger">{t('ui.failed')}</span>}
+          {status === 'interrupted' && <span className="shrink-0">{t('ui.interrupted')}</span>}
         </>
       }
     >
@@ -89,7 +90,7 @@ export function ToolGroup({
           head={
             <>
               <span className="min-w-0 truncate">{summary}</span>
-              {failed && <span className="shrink-0 text-danger">有失败</span>}
+              {failed && <span className="shrink-0 text-danger">{t('ui.some_failed')}</span>}
             </>
           }
         >

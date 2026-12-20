@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../core/protocol/i18n';
 import {
   app,
   autoUpdater as electronAutoUpdater,
@@ -14,7 +15,7 @@ import {
   Tray,
 } from 'electron';
 import { join } from 'node:path';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { closeDatabase, openDatabase } from './database';
 import { checkWorkspaceSender, sendToRenderer } from './window';
@@ -55,16 +56,18 @@ import {
   desktopEvents,
   desktopPreferences,
   savedIcon,
+  savedLocale,
   savedTheme,
   savedZoom,
   settingsSearch,
 } from '../../modules/settings';
+import { applyMainLocale } from './i18n';
+import { t, type Locale } from '../../core/protocol/i18n';
 
 import Database from 'better-sqlite3';
 import { spawn as spawnPty } from 'node-pty';
 
 app.commandLine.appendSwitch('enable-smooth-scrolling');
-app.commandLine.appendSwitch('lang', 'zh-CN');
 registerPreviewScheme();
 
 const devUrl = !app.isPackaged ? process.env.NISYRO_DEV_URL : undefined;
@@ -96,6 +99,10 @@ ipcMain.handle('window:get-state', (event) => ({
   maximized: BrowserWindow.fromWebContents(event.sender)?.isMaximized() ?? false,
 }));
 
+ipcMain.on('window:locale', (event) => {
+  event.returnValue = event.senderFrame === event.sender.mainFrame ? savedLocale() : 'zh-CN';
+});
+
 ipcMain.on('window:content-ready', (event) => {
   if (event.sender === mainWindow?.webContents && event.senderFrame === event.sender.mainFrame)
     void preloadPi().catch(console.error);
@@ -114,6 +121,20 @@ if (smokeTest && !terminalSmokeTest) {
   mkdirSync(profile, { recursive: true });
   app.setPath('userData', profile);
 }
+function bootLocale(): Locale {
+  try {
+    const path = join(app.getPath('userData'), 'nisyro.db');
+    if (!existsSync(path)) return 'zh-CN';
+    const db = new Database(path, { readonly: true });
+    const row = db.prepare("SELECT value FROM workspace_settings WHERE key='locale'").get() as
+      { value: string } | undefined;
+    db.close();
+    return row?.value === 'en-US' ? 'en-US' : 'zh-CN';
+  } catch {
+    return 'zh-CN';
+  }
+}
+app.commandLine.appendSwitch('lang', bootLocale());
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) app.quit();
 let stopModules: (() => void)[] = [];
@@ -150,49 +171,24 @@ if (smokeTest) {
 const initialized = app.whenReady().then(() => {
   if (!hasSingleInstanceLock) return false;
   provideHostPorts(electronPorts);
+  openDatabase(modules);
+  applyMainLocale(savedLocale());
   if (process.platform === 'win32') app.setAppUserModelId('io.nisyro.desktop');
   if (process.platform === 'darwin') {
-    const action = (value: TrayAction) => () => {
-      if (!mainWindow || mainWindow.isDestroyed()) return;
-      showMainWindow(mainWindow);
-      sendToRenderer(mainWindow.webContents, 'window:tray-action', value);
-    };
-    Menu.setApplicationMenu(
-      Menu.buildFromTemplate([
-        {
-          label: 'Nisyro',
-          submenu: [
-            { role: 'about' },
-            { label: '设置…', click: action('open-settings') },
-            { type: 'separator' },
-            { role: 'services' },
-            { type: 'separator' },
-            { role: 'hide' },
-            { role: 'hideOthers' },
-            { role: 'unhide' },
-            { type: 'separator' },
-            { role: 'quit' },
-          ],
-        },
-        {
-          label: '文件',
-          submenu: [
-            { label: '新建对话', click: action('new-chat') },
-            { label: '新建项目', click: action('new-project') },
-            { label: '关闭窗口', click: (_item, window) => window?.close() },
-          ],
-        },
-        { role: 'editMenu', label: '编辑' },
-        { label: '视图', submenu: [{ role: 'togglefullscreen' }] },
-        { role: 'windowMenu', label: '窗口' },
-      ]),
-    );
+    Menu.setApplicationMenu(buildMacApplicationMenu());
     if (app.isPackaged && !smokeTest) startHidden ||= app.getLoginItemSettings().wasOpenedAtLogin;
   } else Menu.setApplicationMenu(null);
-  openDatabase(modules);
+  desktopEvents.on('locale', (locale: Locale) => {
+    for (const window of BrowserWindow.getAllWindows())
+      sendToRenderer(window.webContents, 'window:locale-changed', locale);
+    if (process.platform === 'darwin') Menu.setApplicationMenu(buildMacApplicationMenu());
+    if (tray && mainWindow && !mainWindow.isDestroyed())
+      tray.setContextMenu(buildTrayContextMenu(mainWindow));
+    if (trayMenu && !trayMenu.isDestroyed()) trayMenu.destroy();
+  });
   recoverInterruptedTasks();
   void cleanupRecoveredRemoteTasks().catch((error: unknown) =>
-    console.error('取消失联远端任务失败', error),
+    console.error(i18nT('main.failed_to_cancel_disconnected'), error),
   );
   pruneTaskHistory();
   prependRuntimePath();
@@ -287,11 +283,11 @@ async function createWindow(): Promise<void> {
     quitting = false;
     const choice = dialog.showMessageBoxSync(window, {
       type: 'warning',
-      buttons: ['抛弃并退出', '继续编辑'],
+      buttons: [t('main.discard_and_quit'), t('main.keep_editing')],
       defaultId: 1,
       cancelId: 1,
-      title: '仍有未保存的内容',
-      message: '有未保存的笔记，确定抛弃并退出 Nisyro 吗？',
+      title: t('main.unsaved_changes'),
+      message: t('main.you_have_unsaved_notes'),
     });
     if (choice === 0) {
       quitting = wasQuitting;
@@ -382,7 +378,9 @@ async function createWindow(): Promise<void> {
       if (row.value !== 'ok') throw new Error('SQLite smoke check failed');
       await new Promise((resolve) => setTimeout(resolve, 300));
       const rendered = await window.webContents.executeJavaScript(
-        `document.querySelector('main') !== null && document.querySelector('aside[aria-label="主导航"]') !== null && window.nisyro?.version === ${JSON.stringify(app.getVersion())} && typeof window.nisyro?.bridge.invoke === 'function' && typeof window.require === 'undefined'`,
+        i18nT('main.document_queryselector_main_null', {
+          value0: JSON.stringify(app.getVersion()),
+        }),
       );
       if (!rendered) throw new Error('Renderer or preload smoke check failed');
       const pi = await loadPi();
@@ -433,31 +431,69 @@ function createTray(window: BrowserWindow): void {
     tray.on('right-click', showTrayMenu);
     return;
   }
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: '打开主窗口', click: () => showMainWindow(window) },
-      { type: 'separator' },
-      {
-        label: '新建对话',
-        click: () => {
-          showMainWindow(window);
-          sendToRenderer(window.webContents, 'window:tray-action', 'new-chat');
-        },
+  tray.setContextMenu(buildTrayContextMenu(window));
+}
+
+function trayAction(value: TrayAction) {
+  return () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    showMainWindow(mainWindow);
+    sendToRenderer(mainWindow.webContents, 'window:tray-action', value);
+  };
+}
+
+function buildMacApplicationMenu(): Menu {
+  return Menu.buildFromTemplate([
+    {
+      label: 'Nisyro',
+      submenu: [
+        { role: 'about' },
+        { label: t('main.settings'), click: trayAction('open-settings') },
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        { role: 'quit' },
+      ],
+    },
+    {
+      label: t('main.file'),
+      submenu: [
+        { label: t('main.new_chat'), click: trayAction('new-chat') },
+        { label: t('main.new_project'), click: trayAction('new-project') },
+        { label: t('main.close_window'), click: (_item, window) => window?.close() },
+      ],
+    },
+    { role: 'editMenu', label: t('main.edit') },
+    { label: t('main.view'), submenu: [{ role: 'togglefullscreen' }] },
+    { role: 'windowMenu', label: t('main.window') },
+  ]);
+}
+
+function buildTrayContextMenu(window: BrowserWindow): Menu {
+  return Menu.buildFromTemplate([
+    { label: t('main.open_main_window'), click: () => showMainWindow(window) },
+    { type: 'separator' },
+    {
+      label: t('main.new_chat'),
+      click: () => {
+        showMainWindow(window);
+        sendToRenderer(window.webContents, 'window:tray-action', 'new-chat');
       },
-      {
-        label: '新建项目',
-        click: () => {
-          showMainWindow(window);
-          sendToRenderer(window.webContents, 'window:tray-action', 'new-project');
-        },
+    },
+    {
+      label: t('main.new_project'),
+      click: () => {
+        showMainWindow(window);
+        sendToRenderer(window.webContents, 'window:tray-action', 'new-project');
       },
-      { type: 'separator' },
-      {
-        label: '退出',
-        click: quitApp,
-      },
-    ]),
-  );
+    },
+    { type: 'separator' },
+    { label: t('main.quit'), click: quitApp },
+  ]);
 }
 
 function createTrayMenuWindow(): BrowserWindow {
@@ -559,7 +595,7 @@ initialized
     console.error(error);
     if (!smokeTest) {
       dialog.showErrorBox(
-        'Nisyro 无法启动',
+        t('main.nisyro_couldn_t_start'),
         error instanceof Error ? error.message : String(error),
       );
     }

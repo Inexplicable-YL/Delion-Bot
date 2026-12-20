@@ -1,3 +1,4 @@
+import { t as i18nT } from '../protocol/i18n';
 import { notifyRemoteChange } from './events';
 import { helperSession, type HelperSession, type WatchEvent } from './helper';
 import { targetKey, type RemoteTarget } from './transport';
@@ -34,7 +35,12 @@ function handleEvent(key: string, event: WatchEvent): void {
 
 async function apply(session: HelperSession, set: WatchSet): Promise<number> {
   const { watching, skipped } = await session.setWatch(set.projectId, set.paths);
-  if (skipped.length) console.warn(`[remotes] 这些目录没挂上 watch：${skipped.join(' ')}`);
+  if (skipped.length)
+    console.warn(
+      i18nT('core.remotes_these_directories_are', {
+        value0: skipped.join(' '),
+      }),
+    );
   return watching;
 }
 
@@ -50,7 +56,7 @@ async function runStream(key: string, target: RemoteTarget, signal: AbortSignal)
       await session.watchEvents((event) => handleEvent(key, event), signal);
       backoff = RECONNECT_MIN_MS;
     } catch (error) {
-      if (!signal.aborted) console.warn('[remotes] watch 流中断，退避重连', error);
+      if (!signal.aborted) console.warn(i18nT('core.remotes_watch_stream_interrupted'), error);
     }
     if (signal.aborted) break;
     await new Promise((resolve) => setTimeout(resolve, backoff));
@@ -71,7 +77,7 @@ export function syncRemoteWatch(target: RemoteTarget): void {
   const controller = new AbortController();
   streams.set(key, { target, controller });
   void runStream(key, target, controller.signal).catch((error: unknown) => {
-    console.warn('[remotes] watch 循环退出', error);
+    console.warn(i18nT('core.remotes_watch_loop_exit'), error);
   });
 }
 
@@ -97,6 +103,6 @@ export async function unwatchRemoteProject(projectId: string): Promise<void> {
 }
 
 export function closeRemoteWatch(): void {
-  for (const key of [...streams.keys()]) stopStream(key);
+  for (const key of streams.keys()) stopStream(key);
   desired.clear();
 }

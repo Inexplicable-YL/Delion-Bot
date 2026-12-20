@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useRef, useState } from 'react';
 import {
   AdjustmentsHorizontalIcon as SlidersHorizontal,
@@ -27,21 +28,21 @@ import { settingsMatches } from '../search-index';
 export type { SettingsSectionId };
 
 const sections: Array<{ id: SettingsSectionId; group: string; icon: OutlineIcon }> = [
-  { id: 'general', group: '偏好', icon: SlidersHorizontal },
-  { id: 'appearance', group: '偏好', icon: Palette },
-  { id: 'shortcuts', group: '偏好', icon: Keyboard },
-  { id: 'commands', group: '偏好', icon: BookOpenIcon },
-  { id: 'capabilities', group: '插件', icon: Blocks },
-  { id: 'skills', group: '插件', icon: Puzzle },
-  { id: 'providers', group: '管理', icon: Bot },
-  { id: 'storage', group: '管理', icon: HardDrive },
-  { id: 'remotes', group: '管理', icon: Cloud },
-  { id: 'sites', group: '管理', icon: LayoutGrid },
-  { id: 'workspace', group: '编码', icon: LayoutGrid },
-  { id: 'archived', group: '归档', icon: Archive },
-  { id: 'about', group: '其他', icon: Info },
-  { id: 'privacy', group: '其他', icon: ShieldCheck },
-  { id: 'terms', group: '其他', icon: ScrollText },
+  { id: 'general', group: 'settings.preference', icon: SlidersHorizontal },
+  { id: 'appearance', group: 'settings.preference', icon: Palette },
+  { id: 'shortcuts', group: 'settings.preference', icon: Keyboard },
+  { id: 'commands', group: 'settings.preference', icon: BookOpenIcon },
+  { id: 'capabilities', group: 'settings.plug_in', icon: Blocks },
+  { id: 'skills', group: 'settings.plug_in', icon: Puzzle },
+  { id: 'providers', group: 'settings.management', icon: Bot },
+  { id: 'storage', group: 'settings.management', icon: HardDrive },
+  { id: 'remotes', group: 'settings.management', icon: Cloud },
+  { id: 'sites', group: 'settings.management', icon: LayoutGrid },
+  { id: 'workspace', group: 'settings.encoding', icon: LayoutGrid },
+  { id: 'archived', group: 'settings.archive', icon: Archive },
+  { id: 'about', group: 'settings.other', icon: Info },
+  { id: 'privacy', group: 'settings.other', icon: ShieldCheck },
+  { id: 'terms', group: 'settings.other', icon: ScrollText },
 ];
 
 type NavItem = {
@@ -94,8 +95,8 @@ export function SettingsNav({ value, selectedSetting, onSectionChange }: Setting
         <SearchInput
           ref={search}
           role="searchbox"
-          aria-label="搜索设置"
-          placeholder="搜索设置"
+          aria-label={i18nT('settings.search_settings')}
+          placeholder={i18nT('settings.search_settings')}
           value={query}
           className="[&_input]:pr-9 [&_input]:shadow-none focus-within:[&_input]:shadow-focus"
           onChange={(event) => setQuery(event.target.value)}
@@ -110,7 +111,7 @@ export function SettingsNav({ value, selectedSetting, onSectionChange }: Setting
         />
         {query && (
           <IconButton
-            aria-label="清空搜索"
+            aria-label={i18nT('settings.clear_search')}
             size="sm"
             className="absolute right-1.5 top-1/2 -translate-y-1/2"
             onClick={() => {
@@ -123,13 +124,13 @@ export function SettingsNav({ value, selectedSetting, onSectionChange }: Setting
         )}
       </div>
       <nav
-        aria-label="设置分区"
+        aria-label={i18nT('settings.set_up_partitions')}
         className="flex min-h-0 gap-1 overflow-x-auto [scrollbar-width:none] md:flex-1 md:flex-col md:gap-3 md:overflow-y-auto"
         ref={horizontalWheelRef}
       >
         {!groups.length && (
           <p role="status" className="w-full px-2 py-3 text-center text-ui-callout text-ink-2">
-            未找到相关设置
+            {i18nT('settings.no_relevant_settings_found')}
           </p>
         )}
         {groups.map(({ title, items, icon: GroupIcon }, index) => (
@@ -145,7 +146,7 @@ export function SettingsNav({ value, selectedSetting, onSectionChange }: Setting
                 )}
               >
                 {GroupIcon && <GroupIcon className="size-5 shrink-0" />}
-                {title}
+                {i18nT(title)}
               </span>
             )}
             {items.map(({ id, icon: Icon, settingId, label }) => {
@@ -173,7 +174,7 @@ export function SettingsNav({ value, selectedSetting, onSectionChange }: Setting
                   <span
                     className={settingId ? 'whitespace-nowrap md:whitespace-normal' : 'truncate'}
                   >
-                    {label ?? settingsSectionLabels[id]}
+                    {i18nT(label ?? settingsSectionLabels[id])}
                   </span>
                 </button>
               );

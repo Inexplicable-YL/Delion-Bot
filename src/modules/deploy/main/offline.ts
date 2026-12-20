@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { providerNames, siteTitle, unpublishRefusal, type DeployedSite } from '../contract';
 import { cloudflareApi, cloudflareWrite } from './adapters/cloudflare';
 import { netlifyBase, netlifyEndpoint, netlifyHeaders, readNetlifyError } from './adapters/netlify';
@@ -106,7 +107,11 @@ async function cloudflareOffline(site: DeployedSite, signal: AbortSignal): Promi
       const names = left.map((domain) => domain.hostname).join('、');
       throw localFailure(
         'unpublish',
-        `撤销发布没有做完：${reason(error)}。想恢复原状时又失败了：${reason(rollback)}。workers.dev 地址已经关闭${names ? `，${names} 已解绑` : ''}，所以先把它标成已撤销发布，可在「网站 › 管理 › 发布」恢复上线。`,
+        i18nT('deploy.undo_publication_not_completed', {
+          value0: reason(error),
+          value1: reason(rollback),
+          value2: names ? i18nT('deploy.has_been_unbound', { value0: names }) : '',
+        }),
         'cloudflare',
       );
     }
@@ -156,8 +161,13 @@ async function vercelSwitch(site: DeployedSite, action: 'pause' | 'unpause', sig
 
 export async function unpublishSite(id: string, signal: AbortSignal) {
   const site = getSite(id);
-  const name = providerNames[site.provider];
-  if (site.unpublishedAt) return { message: `「${siteTitle(site)}」已经撤销发布。` };
+  const name = i18nT(providerNames[site.provider]);
+  if (site.unpublishedAt)
+    return {
+      message: i18nT('deploy.has_been_unpublished', {
+        value0: siteTitle(site),
+      }),
+    };
   const refusal = unpublishRefusal(site.provider);
   if (refusal) throw localFailure('unpublish', refusal, site.provider);
   let domains: Domains = [];
@@ -166,23 +176,31 @@ export async function unpublishSite(id: string, signal: AbortSignal) {
   else await vercelSwitch(site, 'pause', signal);
   setUnpublished(site.id, { at: new Date().toISOString(), domains });
   return {
-    message: `已在 ${name} 上撤销发布「${siteTitle(site)}」。网站文件和设置都还在，可以随时恢复上线。`,
+    message: i18nT('deploy.has_been_unpublished_on', { value0: name, value1: siteTitle(site) }),
   };
 }
 
 export async function republishSite(id: string, signal: AbortSignal) {
   const site = getSite(id);
   const state = unpublishedState(id);
-  if (!state) return { message: `「${siteTitle(site)}」没有撤销发布。` };
+  if (!state)
+    return {
+      message: i18nT('deploy.has_not_been_unpublished', {
+        value0: siteTitle(site),
+      }),
+    };
   let failed: string[] = [];
   if (site.provider === 'cloudflare') failed = await cloudflareOnline(site, state.domains, signal);
   else if (site.provider === 'netlify') await netlifySwitch(site, 'enable', signal);
   else if (site.provider === 'vercel') await vercelSwitch(site, 'unpause', signal);
   setUnpublished(site.id, null);
   return {
-    message: `已在 ${providerNames[site.provider]} 上恢复上线「${siteTitle(site)}」，平台可能要过几分钟才能打开。`,
+    message: i18nT('deploy.has_been_brought_back', {
+      value0: i18nT(providerNames[site.provider]),
+      value1: siteTitle(site),
+    }),
     ...(failed.length && {
-      warning: `这些自定义域名没能绑回去：${failed.join('；')}。可以在站点设置里用「添加域名」重新绑定。`,
+      warning: i18nT('deploy.these_custom_domain_names', { value0: failed.join('；') }),
     }),
   };
 }

@@ -16,6 +16,7 @@ import { Card } from '../Card';
 import { cn } from '../cn';
 import { IconButton } from '../IconButton';
 import { Shimmer } from '../Shimmer';
+import { t } from '../i18n';
 
 const COPY_FEEDBACK_MS = 1500;
 
@@ -57,6 +58,7 @@ export function MessageChip({
       <span className="truncate">{children}</span>
     </>
   );
+
   return onClick ? (
     <button
       className={cn(className, 'transition-colors hover:bg-hover-strong hover:text-ink')}
@@ -108,16 +110,16 @@ export function UserMessageEditor({
     <div className="mb-5 flex flex-col items-end">
       {editor}
       <div className="mt-1.5 flex items-center gap-1">
-        <IconButton aria-label="取消编辑" onClick={onCancel} title="取消">
+        <IconButton aria-label={t('ui.cancel_editing')} onClick={onCancel} title={t('ui.cancel')}>
           <X />
         </IconButton>
         <Button
-          aria-label="重新发送"
+          aria-label={t('ui.resend')}
           className="rounded-full"
           disabled={submitDisabled}
           onClick={onSubmit}
           size="icon-xs"
-          title="重新发送"
+          title={t('ui.resend')}
         >
           <ArrowUp />
         </Button>
@@ -165,7 +167,7 @@ export function CopyAction({ text, label }: { text: string; label: string }) {
         setCopied(true);
         setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
       }}
-      title="复制"
+      title={t('ui.copy')}
     >
       {copied ? <Check className="text-success" /> : <Copy />}
     </IconButton>
@@ -187,7 +189,7 @@ export function ErrorCard({ reason, onRetry }: { reason: string; onRetry?: () =>
           className="-my-0.5 flex h-7 shrink-0 items-center gap-1 rounded-control px-2 text-ui-subhead text-ink-2 transition-colors hover:bg-surface hover:text-ink"
         >
           <RotateCcw aria-hidden className="size-4" />
-          重试
+          {t('ui.retry')}
         </button>
       )}
     </div>
@@ -205,7 +207,7 @@ export function ExtensionMessage({
     <Card className="my-3 grid gap-1.5" variant="inset">
       <span className="flex items-center gap-1.5 text-ui-subhead text-ink-2">
         <Package aria-hidden className="size-4" />
-        扩展 · {customType}
+        {t('ui.extension', { customType })}
       </span>
       {children}
     </Card>
@@ -224,11 +226,16 @@ export function CompactionDivider({
   children?: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const released =
+    releasedTokens === undefined
+      ? undefined
+      : releasedTokens >= 1000
+        ? `${Number((releasedTokens / 1000).toFixed(1))}k`
+        : String(releasedTokens);
   const label = [
-    '上下文已压缩',
-    mode && (mode === 'manual' ? '手动' : '自动'),
-    releasedTokens !== undefined &&
-      `${releasedTokens >= 1000 ? `${Number((releasedTokens / 1000).toFixed(1))}k` : releasedTokens} tokens 已释放`,
+    t('ui.context_compacted'),
+    mode && (mode === 'manual' ? t('ui.manual') : t('ui.auto')),
+    released !== undefined && t('ui.tokens_released', { tokens: released }),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -236,10 +243,15 @@ export function CompactionDivider({
     <>
       <span className="h-px flex-1 bg-line" />
       <Archive aria-hidden className="size-4 shrink-0" />
-      {pending ? <Shimmer>正在压缩上下文</Shimmer> : <span className="text-center">{label}</span>}
+      {pending ? (
+        <Shimmer>{t('ui.compacting_context')}</Shimmer>
+      ) : (
+        <span className="text-center">{label}</span>
+      )}
       <span className="h-px flex-1 bg-line" />
     </>
   );
+
   const dividerClass = 'flex items-center gap-3 text-ui-body text-ink-2';
   return children && !pending ? (
     <details className="my-6" onToggle={(event) => setExpanded(event.currentTarget.open)}>

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { z } from 'zod';
 import type { AgentToolResult, WorkspaceChat } from '../../../../core/protocol/agent';
 
@@ -17,7 +18,7 @@ const askGroups = z
                   recommended: z.boolean().optional(),
                 })
                 .transform(({ label, description, recommended }) => ({
-                  label: recommended ? label + '（推荐）' : label,
+                  label: recommended ? label + i18nT('chat.recommended') : label,
                   ...(description && { description }),
                 })),
             )
@@ -54,7 +55,7 @@ export function pendingAsk(
   return parsed.success ? { id: call.id, groups: parsed.data } : null;
 }
 
-const skippedAnswer = '（跳过）';
+const skippedAnswer = 'chat.skip';
 
 const questionLine = (question: string) => question.replace(/\s+/g, ' ').replace(/[:：]$/, '');
 
@@ -62,7 +63,7 @@ export function formatAskAnswer(groups: AskGroup[], answers: string[][]): string
   return groups
     .map((group, index) => {
       const picked = answers[index] ?? [];
-      return `${questionLine(group.question)}：${picked.length ? picked.join('、') : skippedAnswer}`;
+      return `${questionLine(group.question)}：${picked.length ? picked.join('、') : i18nT(skippedAnswer)}`;
     })
     .join('\n');
 }

@@ -20,6 +20,7 @@ import { LlmSection } from '../../../../src/modules/settings/view/agent/LlmSecti
 import { GeneralSection } from '../../../../src/modules/settings/view/GeneralSection';
 import { SettingsNav } from '../../../../src/modules/settings/view/SettingsNav';
 import { dismissToast, toasts } from '../../../../src/ui/Toast';
+import { getLocale, translate } from '../../../../src/core/protocol/i18n';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -119,6 +120,22 @@ it('设置搜索能从同一分区分别定位 PTC 总开关和脚本子项', as
     search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   });
   expect(navigate).toHaveBeenLastCalledWith('capabilities', 'capability-save_run_code_script');
+});
+
+it('设置导航的分组、条目和搜索结果都显示翻译后的标签', async () => {
+  const locale = getLocale();
+  await act(async () => root.render(<SettingsNav value="general" onSectionChange={vi.fn()} />));
+  expect(container.textContent).toContain(translate(locale, 'settings.preference'));
+  expect(container.textContent).toContain(translate(locale, 'settings.universal'));
+  expect(container.textContent).toContain(translate(locale, 'settings.model_service'));
+  expect(container.textContent).not.toContain('settings.preference');
+  expect(container.textContent).not.toContain('settings.universal');
+
+  const search = container.querySelector<HTMLInputElement>('[role="searchbox"]')!;
+  await fill(search, 'PTC');
+  expect(container.textContent).toContain(translate(locale, 'settings.built_in_capabilities'));
+  expect(container.textContent).toContain(translate(locale, 'settings.programmed_tool_call_ptc'));
+  expect(container.textContent).not.toContain('settings.programmed_tool_call_ptc');
 });
 
 it('discards model detection results after the API address changes', async () => {

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { cn } from '../../../ui/cn';
 import { useConnectorAccounts, useConnectorCatalog } from './use-connector-accounts';
 
@@ -42,7 +43,9 @@ export function ConnectedAppIcons() {
   const names = connected.map((app) => app.name).join('、');
   return (
     <span className="flex shrink-0 items-center -space-x-1.5" title={names}>
-      <span className="sr-only">已连接应用 {names}</span>
+      <span className="sr-only">
+        {i18nT('connectors.connected_app')} {names}
+      </span>
       {connected.slice(0, 3).map((app) => (
         <ConnectorAppIcon key={app.slug} logo={app.logo} size="sm" />
       ))}

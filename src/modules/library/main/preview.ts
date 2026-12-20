@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
@@ -7,7 +8,7 @@ import { isLibraryPath } from './items';
 
 export async function libraryPreviewResponse(request: Request, url: URL): Promise<Response> {
   const path = decodeURIComponent(url.pathname.slice(1));
-  if (!isLibraryPath(path)) throw new Error('资料不存在或已移除');
+  if (!isLibraryPath(path)) throw new Error(i18nT('library.the_data_does_not'));
   const mime = imageMimeOf(path);
   if (!mime) return previewFileResponse(path, request);
   const { size } = await stat(path);

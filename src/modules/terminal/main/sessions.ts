@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { app } from 'electron';
 import { spawn, type IPty } from 'node-pty';
 import { lstatSync } from 'node:fs';
@@ -37,7 +38,7 @@ const sessions = new Map<string, { projectId: string; pty: IPty; snapshot: Termi
 
 function session(id: string) {
   const found = sessions.get(id);
-  if (!found) throw new Error('终端会话不存在');
+  if (!found) throw new Error(i18nT('terminal.terminal_session_does_not'));
   return found;
 }
 
@@ -50,7 +51,7 @@ export function listTerminals(projectId: string): TerminalSession[] {
 
 export function createTerminal(projectId: string, id: string, cwd?: string): TerminalSession {
   const location = projectLocation(projectId);
-  if (sessions.has(id)) throw new Error('终端会话已存在');
+  if (sessions.has(id)) throw new Error(i18nT('terminal.terminal_session_already_exists'));
   let pty: IPty;
   let title: string;
   if (location.kind === 'remote') {
@@ -64,6 +65,7 @@ export function createTerminal(projectId: string, id: string, cwd?: string): Ter
       connection.host,
       `cd ${shellQuote(location.path)} && exec bash -li`,
     ];
+
     pty = spawn(locateSsh(), sshArgs, {
       name: 'xterm-256color',
       cwd: app.getPath('home'),
@@ -77,7 +79,7 @@ export function createTerminal(projectId: string, id: string, cwd?: string): Ter
     if (cwd) {
       const path = relative(location.path, cwd);
       if (isAbsolute(path) || path === '..' || path.startsWith('..' + sep))
-        throw new Error('终端目录必须位于项目内');
+        throw new Error(i18nT('terminal.the_terminal_directory_must'));
     }
     const shell = systemShell();
     pty = spawn(shell.file, shell.args, {
@@ -124,7 +126,8 @@ export function createTerminal(projectId: string, id: string, cwd?: string): Ter
 
 export function writeTerminal(id: string, data: string): void {
   const current = session(id);
-  if (current.snapshot.exitCode !== null) throw new Error('终端进程已结束');
+  if (current.snapshot.exitCode !== null)
+    throw new Error(i18nT('terminal.the_terminal_process_has'));
   current.pty.write(data);
 }
 

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -55,13 +56,13 @@ function Bound({ binding }: { binding: DomainBinding }) {
           size="sm"
           tone={statePill[binding.state].tone}
         >
-          {statePill[binding.state].label}
+          {i18nT(statePill[binding.state].label)}
         </StatusPill>
         {binding.state === 'active' && <HelpHint text={binding.note} />}
       </div>
       {binding.state === 'failed' && <ErrorText>{binding.note}</ErrorText>}
       {binding.state === 'certificate' && (
-        <HelpDetails title="证书申请详情">
+        <HelpDetails title={i18nT('deploy.certificate_application_details')}>
           <p className="text-ui-subhead wrap-anywhere text-ink-2">{binding.note}</p>
         </HelpDetails>
       )}
@@ -107,7 +108,7 @@ export function DomainDialog({ site, onClose }: { site: DeployedSite; onClose: (
       inspect.reset();
       showToast({
         variant: binding.state === 'failed' ? 'error' : 'success',
-        title: `${binding.domain}：${statePill[binding.state].label}`,
+        title: `${binding.domain}：${i18nT(statePill[binding.state].label)}`,
         description: binding.state === 'failed' ? binding.note : undefined,
       });
       await options.refetch();
@@ -139,21 +140,23 @@ export function DomainDialog({ site, onClose }: { site: DeployedSite; onClose: (
     <Dialog onOpenChange={(open) => !open && !busy && onClose()} open>
       <DialogContent className="flex flex-col overflow-hidden">
         <DialogHeader>
-          <DialogTitle>自定义域名</DialogTitle>
-          <DialogClose aria-label="关闭" disabled={busy} />
+          <DialogTitle>{i18nT('deploy.custom_domain_name')}</DialogTitle>
+          <DialogClose aria-label={i18nT('deploy.close')} disabled={busy} />
         </DialogHeader>
         <DialogDescription className="sr-only">
-          {providerNames[site.provider]} · {siteTitle(site)}
+          {i18nT(providerNames[site.provider])} · {siteTitle(site)}
         </DialogDescription>
         <div className="-mx-6 min-h-0 overflow-y-auto px-6">
           {options.error && <ErrorText className="mt-3">{errorMessage(options.error)}</ErrorText>}
           {!data && !options.error && (
-            <p className="mt-3 text-ui-callout text-ink-2">正在查询域名…</p>
+            <p className="mt-3 text-ui-callout text-ink-2">
+              {i18nT('deploy.querying_domain_name')}
+            </p>
           )}
           {data && (
             <div className="mt-3 grid gap-4 wrap-anywhere">
               {(usable.length > 1 || (usable.length > 0 && allowOther)) && (
-                <Field label="主域名">
+                <Field label={i18nT('deploy.primary_domain_name')}>
                   <Select
                     disabled={busy}
                     onValueChange={(next) => {
@@ -162,7 +165,10 @@ export function DomainDialog({ site, onClose }: { site: DeployedSite; onClose: (
                     }}
                     value={typing ? otherApex : apex}
                   >
-                    <SelectTrigger aria-label="主域名" className="w-full">
+                    <SelectTrigger
+                      aria-label={i18nT('deploy.primary_domain_name')}
+                      className="w-full"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -171,18 +177,32 @@ export function DomainDialog({ site, onClose }: { site: DeployedSite; onClose: (
                           {choice.domain}
                         </SelectItem>
                       ))}
-                      {allowOther && <SelectItem value={otherApex}>其他主域名</SelectItem>}
+                      {allowOther && (
+                        <SelectItem value={otherApex}>
+                          {i18nT('deploy.other_primary_domain_names')}
+                        </SelectItem>
+                      )}
                     </SelectContent>
                   </Select>
                 </Field>
               )}
               {typing && (
                 <Field
-                  error={typedApex && !apexValid ? '主域名格式不对，例如 example.com。' : undefined}
-                  label={usable.length ? '其他主域名' : '主域名'}
+                  error={
+                    typedApex && !apexValid ? i18nT('deploy.the_primary_domain_name') : undefined
+                  }
+                  label={
+                    usable.length
+                      ? i18nT('deploy.other_primary_domain_names')
+                      : i18nT('deploy.primary_domain_name')
+                  }
                 >
                   <Input
-                    aria-label={usable.length ? '其他主域名' : '主域名'}
+                    aria-label={
+                      usable.length
+                        ? i18nT('deploy.other_primary_domain_names')
+                        : i18nT('deploy.primary_domain_name')
+                    }
                     autoComplete="off"
                     disabled={busy}
                     placeholder="example.com"
@@ -195,20 +215,23 @@ export function DomainDialog({ site, onClose }: { site: DeployedSite; onClose: (
                 </Field>
               )}
               <Field
-                error={subdomain && !sub.success ? sub.error.issues[0]?.message : undefined}
+                error={
+                  subdomain && !sub.success ? i18nT(sub.error.issues[0]?.message ?? '') : undefined
+                }
                 label={
                   <span>
-                    子域名 <HelpHint text="填写 @ 可绑定主域名本身。" />
+                    {i18nT('deploy.subdomain')}
+                    <HelpHint text={i18nT('deploy.fill_in_to_bind')} />
                   </span>
                 }
               >
                 <div className="flex min-w-0 items-center gap-1.5">
                   <Input
-                    aria-label="子域名"
+                    aria-label={i18nT('deploy.subdomain')}
                     className="min-w-0 flex-1"
                     autoComplete="off"
                     disabled={busy || !apexValid}
-                    placeholder="www 或 @"
+                    placeholder={i18nT('deploy.www_or')}
                     value={subdomain}
                     onChange={(event) => {
                       setSubdomain(event.target.value);
@@ -242,17 +265,19 @@ export function DomainDialog({ site, onClose }: { site: DeployedSite; onClose: (
               {bind.error && <ErrorText>{errorMessage(bind.error)}</ErrorText>}
               {data.lookupErrors.map((error) => (
                 <p className="text-ui-subhead text-warning" key={error.provider}>
-                  {providerNames[error.provider]}：{error.message}
+                  {i18nT(providerNames[error.provider])}：{error.message}
                 </p>
               ))}
               {isEdgeOne(site.provider) && !needsConfirmation && (
-                <p className="text-ui-subhead text-ink-2">加速区域含中国大陆时，域名须已备案。</p>
+                <p className="text-ui-subhead text-ink-2">
+                  {i18nT('deploy.when_the_acceleration_area_2')}
+                </p>
               )}
             </div>
           )}
           {data && data.bound.length > 0 && (
             <section className="mt-4 grid gap-2">
-              <h4 className="text-ui-callout text-ink-2">已绑定</h4>
+              <h4 className="text-ui-callout text-ink-2">{i18nT('deploy.bound')}</h4>
               <ul className="grid gap-3">
                 {data.bound.map((binding) => (
                   <Bound binding={binding} key={binding.domain} />
@@ -270,7 +295,7 @@ export function DomainDialog({ site, onClose }: { site: DeployedSite; onClose: (
             }}
             variant="secondary"
           >
-            {options.isFetching && data ? '正在检查…' : '重新检查'}
+            {options.isFetching && data ? i18nT('deploy.checking') : i18nT('deploy.recheck')}
           </Button>
           <Button
             disabled={!data || !target || busy}
@@ -290,12 +315,12 @@ export function DomainDialog({ site, onClose }: { site: DeployedSite; onClose: (
             variant="accent"
           >
             {inspect.isPending
-              ? '正在检查…'
+              ? i18nT('deploy.checking')
               : bind.isPending
-                ? '正在绑定…'
+                ? i18nT('deploy.binding')
                 : needsConfirmation
-                  ? '仍然绑定'
-                  : '绑定'}
+                  ? i18nT('deploy.still_bound')
+                  : i18nT('deploy.binding_2')}
           </Button>
         </DialogFooter>
       </DialogContent>

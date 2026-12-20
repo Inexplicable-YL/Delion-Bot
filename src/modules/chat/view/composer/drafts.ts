@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { create } from 'zustand';
 import type { ChatComment, ChatMediaView } from '../../../../core/protocol/agent';
 import { chatMediaViewSchema } from '../../../../core/protocol/agent';
@@ -62,7 +63,7 @@ export function appendChatImage(sessionId: string, image: ChatMediaView): void {
   const { drafts, update } = useChatDrafts.getState();
   const prompt = drafts[sessionId]?.prompt ?? '';
   if (matchChatImageTokens(prompt).length >= INLINE_IMAGE_MAX)
-    throw new Error(`最多添加 ${INLINE_IMAGE_MAX} 张图片`);
+    throw new Error(i18nT('chat.add_at_most_images', { value0: INLINE_IMAGE_MAX }));
   setChatMediaPreview(image.id, image.previewUrl);
   update(sessionId, { prompt: prompt + chatImageToken(image.id, image.name) });
 }
@@ -71,7 +72,8 @@ export function addChatAttachment(sessionId: string, attachment: ChatMediaView):
   const { attachments, setAttachments } = useChatDrafts.getState();
   const current = attachments[sessionId] ?? emptyAttachments;
   if (current.some((item) => item.id === attachment.id)) return;
-  if (current.length >= CHAT_ATTACHMENT_MAX) throw new Error(`附件最多 ${CHAT_ATTACHMENT_MAX} 个`);
+  if (current.length >= CHAT_ATTACHMENT_MAX)
+    throw new Error(i18nT('chat.maximum_attachments', { value0: CHAT_ATTACHMENT_MAX }));
   setAttachments(sessionId, [...current, attachment]);
 }
 
@@ -84,7 +86,11 @@ export async function addChatUploadToDraft(sessionId: string, path: string): Pro
       const { drafts, update } = useChatDrafts.getState();
       const prompt = drafts[sessionId]?.prompt ?? '';
       if (matchChatImageTokens(prompt).length >= INLINE_IMAGE_MAX)
-        throw new Error(`最多添加 ${INLINE_IMAGE_MAX} 张图片`);
+        throw new Error(
+          i18nT('chat.add_at_most_images', {
+            value0: INLINE_IMAGE_MAX,
+          }),
+        );
       setChatMediaPreview(attachment.id, attachment.previewUrl);
       update(sessionId, { prompt: prompt + chatImageToken(attachment.id, attachment.name) });
     }
@@ -132,7 +138,7 @@ export function saveChatDrafts(): void {
     Object.values(attachments).some((items) => items.length > 0) ||
     Object.values(drafts).some((draft) => hasChatImages(draft.prompt))
   ) {
-    throw new Error('聊天中有尚未发送的附件或图片，请先发送或移除，再安装更新。');
+    throw new Error(i18nT('chat.there_are_unsent_attachments'));
   }
   localStorage.setItem(STORAGE_KEY, JSON.stringify(drafts));
 }

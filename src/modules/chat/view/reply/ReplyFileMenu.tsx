@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useQuery } from '@tanstack/react-query';
 import { errorMessage } from '../../../../core/protocol/contract';
 import { ContextMenuItem } from '../../../../ui/ContextMenu';
@@ -24,18 +25,26 @@ export function ReplyFileMenu({
     void read(file)
       .then((text) => navigator.clipboard.writeText(text))
       .catch((cause: unknown) =>
-        showToast({ variant: 'error', title: '复制失败', description: errorMessage(cause) }),
+        showToast({
+          variant: 'error',
+          title: i18nT('chat.copy_failed'),
+          description: errorMessage(cause),
+        }),
       );
   const openFailed = (cause: unknown) =>
-    showToast({ variant: 'error', title: '打开失败', description: errorMessage(cause) });
+    showToast({
+      variant: 'error',
+      title: i18nT('chat.open_failed'),
+      description: errorMessage(cause),
+    });
   return (
     <>
       <ContextMenuItem onSelect={() => copy(chatClient.referenceFilePath)}>
-        复制路径
+        {i18nT('chat.copy_path')}
       </ContextMenuItem>
       {!directory && (
         <ContextMenuItem onSelect={() => copy(chatClient.readReferenceFile)}>
-          复制文件内容
+          {i18nT('chat.copy_file_contents')}
         </ContextMenuItem>
       )}
       {!remote && (
@@ -46,12 +55,14 @@ export function ReplyFileMenu({
             ).catch(openFailed)
           }
         >
-          {window.nisyro?.platform === 'darwin' ? '在 Finder 中打开' : '在资源管理器中打开'}
+          {window.nisyro?.platform === 'darwin'
+            ? i18nT('chat.open_in_finder')
+            : i18nT('chat.open_in_explorer')}
         </ContextMenuItem>
       )}
       {hasVsCode && (
         <ContextMenuItem onSelect={() => void chatClient.openInVsCode(file).catch(openFailed)}>
-          在 VS Code 中打开
+          {i18nT('chat.open_in_vs_code')}
         </ContextMenuItem>
       )}
     </>

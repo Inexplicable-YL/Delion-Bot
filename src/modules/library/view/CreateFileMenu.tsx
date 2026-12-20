@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import type { ReactNode } from 'react';
 import {
   ArrowUpTrayIcon,
@@ -47,43 +48,43 @@ export function CreateFileMenu({
       >
         <DropdownMenuItem disabled={busy} onSelect={() => afterClose.defer(onCreateNote)}>
           <PencilSquareIcon />
-          笔记
+          {i18nT('library.notes')}
         </DropdownMenuItem>
         <DropdownMenuItem
           disabled={busy}
           onSelect={() => afterClose.defer(() => onCreateOffice('docx'))}
         >
           <DocumentTextIcon />
-          Word 文档
+          {i18nT('library.word_document')}
         </DropdownMenuItem>
         <DropdownMenuItem
           disabled={busy}
           onSelect={() => afterClose.defer(() => onCreateOffice('pptx'))}
         >
           <PresentationChartBarIcon />
-          幻灯片
+          {i18nT('library.slideshow')}
         </DropdownMenuItem>
         <DropdownMenuItem
           disabled={busy}
           onSelect={() => afterClose.defer(() => onCreateOffice('xlsx'))}
         >
           <TableCellsIcon />
-          电子表格
+          {i18nT('library.spreadsheet')}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuSub>
           <DropdownMenuSubTrigger disabled={busy} hideChevron={align === 'end'}>
             <ArrowUpTrayIcon />
-            上传文件
+            {i18nT('library.upload_files')}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-44 min-w-0 max-w-(--radix-dropdown-menu-content-available-width)">
             <DropdownMenuItem onSelect={() => afterClose.defer(() => onUpload('attachment'))}>
               <PaperClipIcon />
-              作为附件
+              {i18nT('library.as_attachment')}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => afterClose.defer(() => onUpload('file'))}>
               <DocumentTextIcon />
-              作为文件
+              {i18nT('library.as_file')}
             </DropdownMenuItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>

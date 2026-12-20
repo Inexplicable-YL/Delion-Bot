@@ -1,3 +1,4 @@
+import { t as i18nT } from '../protocol/i18n';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { hostPorts } from '../ports';
@@ -33,6 +34,7 @@ function mirrorScript(
     { label: `repo:${REPO_SKILL_DIR}`, dir: `${remoteDir}/${REPO_SKILL_DIR}` },
     { label: `home:${HOME_SKILL_DIR}`, dir: `${home}/${HOME_SKILL_DIR}` },
   ];
+
   for (const { label, dir } of skillSections) {
     sections.push(
       `printf '${SKILLS_MARK}\\0%s\\0' ${shellQuote(label)}`,
@@ -150,11 +152,14 @@ export async function syncRemoteContext(input: {
     });
     if (result.exitCode !== 0)
       throw new Error(
-        `镜像脚本退出码 ${String(result.exitCode)}：${Buffer.concat(chunks).toString('utf8').slice(0, 200)}`,
+        i18nT('core.mirror_script_exit_code', {
+          value0: String(result.exitCode),
+          value1: Buffer.concat(chunks).toString('utf8').slice(0, 200),
+        }),
       );
     const { home, skills, agentsFiles } = parseRecords(Buffer.concat(chunks));
     const homeDir = input.home ?? home;
-    if (!homeDir?.startsWith('/')) throw new Error('未能确定远端主目录');
+    if (!homeDir?.startsWith('/')) throw new Error(i18nT('core.unable_to_determine_remote'));
 
     const skillPaths: string[] = [];
     const repoSkills = writeMirror(
@@ -174,7 +179,7 @@ export async function syncRemoteContext(input: {
     ]);
     return { skillPaths, agentsFiles };
   } catch (error) {
-    console.warn('[remotes] 远端上下文镜像失败，本次会话不带远端 skills/AGENTS.md', error);
+    console.warn(i18nT('core.remotes_remote_context_mirroring'), error);
     setContextMirrors(input.key, []);
     return empty;
   }
@@ -195,7 +200,7 @@ export async function uploadSkillToRemote(input: {
 }): Promise<{ path: string; files: number }> {
   const destination = `${input.remoteDir}/${REPO_SKILL_DIR}/${input.name}`;
   if (!input.overwrite && (await helperSession(input.target).stat([destination]))[0]?.exists)
-    throw new Error(`远端已存在：${destination}`);
+    throw new Error(i18nT('core.the_remote_end_already', { value0: destination }));
 
   const files = skillFiles(input.skillDir);
   for (const file of files) {

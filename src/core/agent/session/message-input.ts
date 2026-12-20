@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { isSteeringBoundary, steeringBoundaryId } from '../stream/stream-steering';
 import type { WorkspaceChat } from '../../protocol/agent';
 import { chatInputParts } from '../../protocol/chat-input';
@@ -36,7 +37,11 @@ export function modelMessageText(content: string): string {
     .map((part) => {
       if (part.kind === 'text') return part.text;
       if (part.kind === 'skill') return `Use the ${part.name} skill.`;
-      if (part.kind === 'site') return `网站「${part.name}」（siteId: ${part.id}）`;
+      if (part.kind === 'site')
+        return i18nT('core.website_siteid', {
+          value0: part.name,
+          value1: part.id,
+        });
       const provider = part.provider === 'composio' ? 'Composio' : 'Pipedream';
       return `Handle this request through the connected ${part.name} connector (${provider} toolset ${part.slug}). First list the tools available in that toolset, then call the appropriate operation.`;
     })
@@ -49,6 +54,7 @@ export function modelMessageText(content: string): string {
     return (
       rest.slice(0, meta.bodyOffset) + instructions + rest.slice(meta.bodyOffset + text.length)
     );
+
   return rest.slice(0, rest.length - text.length) + instructions;
 }
 

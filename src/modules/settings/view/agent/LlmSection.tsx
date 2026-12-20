@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { type ReactNode, useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -69,7 +70,7 @@ function ProviderMonogram({ name, size }: { name: string; size: 'sm' | 'md' }) {
         size === 'sm' ? 'size-6 text-ui-subhead' : 'size-8 text-ui-body',
       )}
     >
-      {(name.trim()[0] ?? '新').toUpperCase()}
+      {(name.trim()[0] ?? i18nT('settings.new')).toUpperCase()}
     </span>
   );
 }
@@ -205,7 +206,7 @@ function CustomModelDialog({ model, settings, onClose, onSave }: ModelDialogProp
     const context = parseTokenInput(contextWindow);
     const output = parseTokenInput(maxOutputTokens);
     if (Number.isNaN(context) || Number.isNaN(output)) {
-      setError('Token 数必须是正整数，可写 k 或 m 单位（如 128k、1M）');
+      setError(i18nT('settings.the_number_of_token'));
       return;
     }
     const limitError = llmLimitError(
@@ -235,10 +236,10 @@ function CustomModelDialog({ model, settings, onClose, onSave }: ModelDialogProp
     >
       <DialogContent size="lg">
         <DialogHeader>
-          <DialogTitle>编辑模型设置</DialogTitle>
-          <DialogClose aria-label="关闭模型设置" />
+          <DialogTitle>{i18nT('settings.edit_model_settings')}</DialogTitle>
+          <DialogClose aria-label={i18nT('settings.close_model_settings')} />
         </DialogHeader>
-        <DialogDescription>限制留空时沿用默认值；思考档位须由服务支持。</DialogDescription>
+        <DialogDescription>{i18nT('settings.the_default_value_is')}</DialogDescription>
         <form
           className="mt-4 grid gap-4"
           onSubmit={(event) => {
@@ -246,41 +247,44 @@ function CustomModelDialog({ model, settings, onClose, onSave }: ModelDialogProp
             save();
           }}
         >
-          <Field label="模型 ID">
+          <Field label={i18nT('settings.model_id')}>
             <Input readOnly value={model} />
           </Field>
           <TokenField
-            ariaLabel="上下文窗口"
-            label="上下文窗口（tokens）"
-            placeholder={`默认 ${LLM_DEFAULT_CONTEXT_WINDOW}`}
+            ariaLabel={i18nT('settings.context_window')}
+            label={i18nT('settings.context_window_tokens')}
+            placeholder={i18nT('settings.default_2', { value0: LLM_DEFAULT_CONTEXT_WINDOW })}
             quickSelect="1M"
             value={contextWindow}
             onChange={setContextWindow}
           />
           <TokenField
-            ariaLabel="最大输出"
-            label="最大输出（tokens）"
-            placeholder={`默认 ${LLM_DEFAULT_OUTPUT_TOKENS}`}
+            ariaLabel={i18nT('settings.maximum_output_2')}
+            label={i18nT('settings.maximum_output_tokens')}
+            placeholder={i18nT('settings.default_2', { value0: LLM_DEFAULT_OUTPUT_TOKENS })}
             value={maxOutputTokens}
             onChange={setMaxOutputTokens}
           />
           <fieldset className="grid gap-2">
-            <legend className="mb-2 text-ui-body">输入类型</legend>
+            <legend className="mb-2 text-ui-body">{i18nT('settings.input_type')}</legend>
             <div className="flex flex-wrap gap-1.5">
               <span
                 className="flex items-center gap-1 rounded-control border border-transparent bg-selected px-2 py-1 text-ui-subhead text-ink"
-                title="文本输入固定开启"
+                title={i18nT('settings.text_input_is_permanently')}
               >
-                文本
+                {i18nT('settings.text')}
+
                 <Lock aria-hidden="true" className="size-4" />
               </span>
               <ToggleChip pressed={vision} onClick={() => setVision((current) => !current)}>
-                视觉
+                {i18nT('settings.vision_2')}
               </ToggleChip>
             </div>
           </fieldset>
           <fieldset className="grid gap-2">
-            <legend className="mb-2 text-ui-body">思考强度档位</legend>
+            <legend className="mb-2 text-ui-body">
+              {i18nT('settings.think_about_intensity_levels')}
+            </legend>
             <div className="flex flex-wrap gap-1.5">
               {reasoningEffortLevels.map((level) => (
                 <ToggleChip
@@ -301,7 +305,9 @@ function CustomModelDialog({ model, settings, onClose, onSave }: ModelDialogProp
           </fieldset>
           {levels.length > 0 && (
             <fieldset className="grid gap-2">
-              <legend className="mb-2 text-ui-body">默认思考强度</legend>
+              <legend className="mb-2 text-ui-body">
+                {i18nT('settings.default_thinking_intensity')}
+              </legend>
               <div className="flex flex-wrap gap-1.5">
                 {levels.map((level) => (
                   <ToggleChip
@@ -318,9 +324,9 @@ function CustomModelDialog({ model, settings, onClose, onSave }: ModelDialogProp
           {error && <ErrorText>{error}</ErrorText>}
           <div className="flex justify-end gap-2">
             <Button onClick={onClose} variant="ghost">
-              取消
+              {i18nT('settings.cancel')}
             </Button>
-            <Button type="submit">应用</Button>
+            <Button type="submit">{i18nT('settings.application')}</Button>
           </div>
         </form>
       </DialogContent>
@@ -353,7 +359,7 @@ function CatalogModelDialog({
   const overCatalog = (context ?? 0) > model.contextWindow || (output ?? 0) > model.maxOutputTokens;
   const save = () => {
     if (Number.isNaN(context) || Number.isNaN(output)) {
-      setError('Token 数必须是正整数，可写 k 或 m 单位（如 128k、1M）');
+      setError(i18nT('settings.the_number_of_token'));
       return;
     }
     const limitError = llmLimitError({ contextWindow: context, maxOutputTokens: output }, model);
@@ -378,12 +384,13 @@ function CatalogModelDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{model.name}</DialogTitle>
-          <DialogClose aria-label="关闭模型设置" />
+          <DialogClose aria-label={i18nT('settings.close_model_settings')} />
         </DialogHeader>
         <DialogDescription>
-          上下文 {compactTokens(model.contextWindow)} · 最大输出{' '}
+          {i18nT('settings.context')}
+          {compactTokens(model.contextWindow)} {i18nT('settings.maximum_output')}{' '}
           {compactTokens(model.maxOutputTokens)}
-          {model.vision ? ' · 支持图片' : ''}。
+          {model.vision ? i18nT('settings.support_images') : ''}。
         </DialogDescription>
         <form
           className="mt-4 grid gap-4"
@@ -393,28 +400,30 @@ function CatalogModelDialog({
           }}
         >
           <TokenField
-            ariaLabel="上下文窗口"
-            label="上下文窗口（tokens）"
-            placeholder={`目录 ${model.contextWindow}`}
+            ariaLabel={i18nT('settings.context_window')}
+            label={i18nT('settings.context_window_tokens')}
+            placeholder={i18nT('settings.directory', { value0: model.contextWindow })}
             quickSelect="1M"
             value={contextWindow}
             onChange={setContextWindow}
           />
           <TokenField
-            ariaLabel="最大输出"
-            label="最大输出（tokens）"
-            placeholder={`目录 ${model.maxOutputTokens}`}
+            ariaLabel={i18nT('settings.maximum_output_2')}
+            label={i18nT('settings.maximum_output_tokens')}
+            placeholder={i18nT('settings.directory', { value0: model.maxOutputTokens })}
             value={maxOutputTokens}
             onChange={setMaxOutputTokens}
           />
           {overCatalog && (
             <p className="text-ui-subhead text-warning">
-              超过厂商标注值：模型实际不支持时，请求会被服务拒绝，而不是自动压缩上下文。
+              {i18nT('settings.exceeding_the_manufacturer_s')}
             </p>
           )}
           {levels.length > 0 ? (
             <fieldset className="grid gap-2">
-              <legend className="mb-2 text-ui-body">默认思考强度</legend>
+              <legend className="mb-2 text-ui-body">
+                {i18nT('settings.default_thinking_intensity')}
+              </legend>
               <div className="flex flex-wrap gap-1.5">
                 {levels.map((level) => (
                   <ToggleChip
@@ -428,14 +437,14 @@ function CatalogModelDialog({
               </div>
             </fieldset>
           ) : (
-            <p className="text-ui-body text-ink-2">这个模型不支持调节思考强度。</p>
+            <p className="text-ui-body text-ink-2">{i18nT('settings.this_model_does_not')}</p>
           )}
           {error && <ErrorText>{error}</ErrorText>}
           <div className="flex justify-end gap-2">
             <Button onClick={onClose} variant="ghost">
-              取消
+              {i18nT('settings.cancel')}
             </Button>
-            <Button type="submit">应用</Button>
+            <Button type="submit">{i18nT('settings.application')}</Button>
           </div>
         </form>
       </DialogContent>
@@ -474,7 +483,11 @@ export function LlmSection() {
       await operation();
       void queryClient.invalidateQueries({ queryKey: ['llm', 'providers'] });
     } catch (cause) {
-      showToast({ variant: 'error', title: '供应商操作失败', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: i18nT('settings.supplier_operation_failed'),
+        description: errorMessage(cause),
+      });
     }
     setBusy(false);
   };
@@ -482,8 +495,10 @@ export function LlmSection() {
   if (!window.nisyro) {
     return (
       <div className="grid gap-10" data-setting-id="providers">
-        <SectionHeader title="模型服务" />
-        <p className="text-ui-body text-ink-2">模型服务配置仅在桌面端可用。</p>
+        <SectionHeader title={i18nT('settings.model_service')} />
+        <p className="text-ui-body text-ink-2">
+          {i18nT('settings.model_serving_configuration_is')}
+        </p>
       </div>
     );
   }
@@ -493,8 +508,14 @@ export function LlmSection() {
   const detailProvider = detail?.mode === 'create' ? null : selected;
   const detailOpen = detail?.mode === 'create' || selected !== null;
   const groups = [
-    { label: '内置厂商', items: (providers ?? []).filter(({ piProvider }) => piProvider) },
-    { label: '自定义', items: (providers ?? []).filter(({ piProvider }) => !piProvider) },
+    {
+      label: i18nT('settings.built_in_manufacturer'),
+      items: (providers ?? []).filter(({ piProvider }) => piProvider),
+    },
+    {
+      label: i18nT('settings.customize'),
+      items: (providers ?? []).filter(({ piProvider }) => !piProvider),
+    },
   ];
 
   const handleSaved = (saved: LlmProviderView, source: Detail | null) => {
@@ -513,10 +534,10 @@ export function LlmSection() {
         action={
           <Button onClick={() => setSelection({ mode: 'create' })} size="sm">
             <Plus />
-            添加提供商
+            {i18nT('settings.add_provider')}
           </Button>
         }
-        title="模型服务"
+        title={i18nT('settings.model_service')}
       />
       <div className="grid gap-4 @2xl:grid-cols-[15rem_minmax(0,1fr)] @2xl:gap-6">
         <div className="grid content-start gap-1">
@@ -578,7 +599,7 @@ export function LlmSection() {
         ) : providers?.length === 0 ? (
           <SettingsGroup>
             <p className="py-3.5 text-ui-body text-ink-2">
-              还没有配置提供商。添加一个以启用对话助手。
+              {i18nT('settings.there_is_no_configuration')}
             </p>
           </SettingsGroup>
         ) : null}
@@ -678,11 +699,11 @@ function ProviderDetail({
     const value = id.trim();
     if (!value || models.includes(value)) return;
     if (value.length > 200) {
-      setImportNotice('模型 ID 不能超过 200 个字符');
+      setImportNotice(i18nT('settings.model_id_cannot_exceed'));
       return;
     }
     if (models.length >= LLM_MODEL_LIMIT) {
-      setImportNotice('模型数量已达 64 个，请先移除部分模型');
+      setImportNotice(i18nT('settings.the_number_of_models'));
       return;
     }
     const nextModels = [...models, value];
@@ -694,7 +715,7 @@ function ProviderDetail({
 
   const removeModel = (value: string) => {
     if (models.length <= 1) {
-      setImportNotice('至少保留一个模型');
+      setImportNotice(i18nT('settings.keep_at_least_one'));
       return;
     }
     const nextConfigs = { ...modelConfigs };
@@ -716,8 +737,10 @@ function ProviderDetail({
     setModels(imported);
     setImportNotice(
       merged.length > LLM_MODEL_LIMIT
-        ? `模型数量过多，最多保留 64 个，${merged.length - LLM_MODEL_LIMIT} 个未导入`
-        : `已导入 ${imported.length - models.length} 个模型`,
+        ? i18nT('settings.there_are_too_many', { value0: merged.length - LLM_MODEL_LIMIT })
+        : i18nT('settings.models_imported', {
+            value0: imported.length - models.length,
+          }),
     );
     void persist({ models: imported });
   };
@@ -770,11 +793,11 @@ function ProviderDetail({
     if (creating || !window.nisyro) return;
     const d = { ...form, ...next };
     if (!d.name.trim()) {
-      setError('名称不能为空');
+      setError(i18nT('settings.name_cannot_be_empty'));
       return;
     }
     if (!piProvider && !URL.canParse(d.baseUrl)) {
-      setError('API 地址格式不正确');
+      setError(i18nT('settings.api_address_format_is'));
       return;
     }
     setError(null);
@@ -783,7 +806,11 @@ function ProviderDetail({
       if (d.apiKey) setApiKey((current) => (current === d.apiKey ? '' : current));
       onSaved(saved);
     } catch (cause) {
-      showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: i18nT('settings.save_failed'),
+        description: errorMessage(cause),
+      });
     }
   };
 
@@ -811,14 +838,20 @@ function ProviderDetail({
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <ProviderMonogram name={provider?.name ?? name} size="md" />
-          <strong className="truncate text-ui-title-3">{provider?.name ?? '新建提供商'}</strong>
+          <strong className="truncate text-ui-title-3">
+            {provider?.name ?? i18nT('settings.create_new_provider')}
+          </strong>
         </div>
         {provider && (
           <div className="flex shrink-0 items-center gap-2">
             <Switch
               checked={provider.enabled}
               disabled={busy}
-              label={provider.enabled ? `停用 ${provider.name}` : `启用 ${provider.name}`}
+              label={
+                provider.enabled
+                  ? i18nT('settings.disable', { value0: provider.name })
+                  : i18nT('settings.enable', { value0: provider.name })
+              }
               onChange={(enabled) => onSetEnabled(provider.id, enabled)}
             />
             {confirmDelete ? (
@@ -829,20 +862,20 @@ function ProviderDetail({
                   size="sm"
                   variant="destructive"
                 >
-                  确认删除
+                  {i18nT('settings.confirm_deletion')}
                 </Button>
                 <Button
-                  aria-label="取消删除"
+                  aria-label={i18nT('settings.undelete')}
                   onClick={() => setConfirmDelete(false)}
                   size="sm"
                   variant="ghost"
                 >
-                  取消
+                  {i18nT('settings.cancel')}
                 </Button>
               </>
             ) : (
               <Button
-                aria-label={`删除 ${provider.name}`}
+                aria-label={i18nT('settings.delete', { value0: provider.name })}
                 disabled={busy}
                 onClick={() => setConfirmDelete(true)}
                 size="icon-sm"
@@ -864,13 +897,17 @@ function ProviderDetail({
       >
         {creating ? (
           <div className="grid gap-2 text-ui-body">
-            厂商
+            {i18nT('settings.manufacturer')}
+
             <Select onValueChange={chooseVendor} value={piProvider ?? CUSTOM}>
-              <SelectTrigger aria-label="厂商" className="w-full text-ui-body">
+              <SelectTrigger
+                aria-label={i18nT('settings.manufacturer')}
+                className="w-full text-ui-body"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={CUSTOM}>自定义</SelectItem>
+                <SelectItem value={CUSTOM}>{i18nT('settings.customize')}</SelectItem>
                 {catalog.map((item) => (
                   <SelectItem key={item.id} value={item.id}>
                     {item.name}
@@ -884,7 +921,7 @@ function ProviderDetail({
             {vendor?.name ?? piProvider} · {provider.baseUrl}
           </p>
         ) : null}
-        <Field label="名称">
+        <Field label={i18nT('settings.name')}>
           <Input
             autoComplete="off"
             onBlur={() => persistIfChanged()}
@@ -898,7 +935,8 @@ function ProviderDetail({
         {!piProvider && (
           <>
             <div className="grid gap-2 text-ui-body">
-              API 协议
+              {i18nT('settings.api_protocol')}
+
               <Select
                 value={api}
                 disabled={
@@ -911,7 +949,10 @@ function ProviderDetail({
                   void persist({ api: next });
                 }}
               >
-                <SelectTrigger aria-label="API 协议" className="w-full text-ui-body">
+                <SelectTrigger
+                  aria-label={i18nT('settings.api_protocol')}
+                  className="w-full text-ui-body"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -923,7 +964,7 @@ function ProviderDetail({
                 </SelectContent>
               </Select>
             </div>
-            <Field label="API 地址">
+            <Field label={i18nT('settings.api_address')}>
               <Input
                 autoComplete="off"
                 onBlur={() => persistIfChanged()}
@@ -948,19 +989,17 @@ function ProviderDetail({
               setApiKey(event.target.value);
               invalidateDetection();
             }}
-            placeholder={creating ? 'sk-…' : '已保存，留空保持不变'}
+            placeholder={creating ? 'sk-…' : i18nT('settings.saved_leave_blank_to')}
             required={creating}
             type="password"
             value={apiKey}
           />
-          <p className="text-ui-subhead text-ink-2">
-            密钥经系统加密保存在本机，不会回传页面。留空即沿用已保存的密钥。
-          </p>
+          <p className="text-ui-subhead text-ink-2">{i18nT('settings.the_key_is_encrypted')}</p>
         </div>
         <div className="grid gap-2 text-ui-body">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="whitespace-nowrap">
-              模型列表{' '}
+              {i18nT('settings.model_list')}{' '}
               <span className="text-ui-subhead text-ink-2">
                 {models.length} / {LLM_MODEL_LIMIT}
               </span>
@@ -975,7 +1014,9 @@ function ProviderDetail({
                   variant="secondary"
                 >
                   {verifying ? <Spinner /> : null}
-                  {verifying ? '检测中…' : '检测模型'}
+                  {verifying
+                    ? i18nT('settings.under_detection')
+                    : i18nT('settings.detection_model')}
                 </Button>
               )}
               <Button
@@ -988,7 +1029,7 @@ function ProviderDetail({
                 variant="secondary"
               >
                 <Plus />
-                添加模型
+                {i18nT('settings.add_model')}
               </Button>
             </div>
           </div>
@@ -1008,7 +1049,7 @@ function ProviderDetail({
                   onClick={() => importModels(verifyResult.models!)}
                   type="button"
                 >
-                  一键导入
+                  {i18nT('settings.one_click_import')}
                 </button>
               ) : null}
             </p>
@@ -1036,12 +1077,12 @@ function ProviderDetail({
                     </span>
                     {vendor && !catalogModel && (
                       <StatusPill dot={false} size="sm">
-                        已下架
+                        {i18nT('settings.removed')}
                       </StatusPill>
                     )}
                     {settings?.vision && (
                       <StatusPill dot={false} size="sm">
-                        视觉
+                        {i18nT('settings.vision_2')}
                       </StatusPill>
                     )}
                     {settings?.contextWindow && (
@@ -1051,30 +1092,30 @@ function ProviderDetail({
                     )}
                     <div className="flex shrink-0 items-center">
                       <Button
-                        aria-label={`检测模型 ${id}`}
+                        aria-label={i18nT('settings.detection_model_2', { value0: id })}
                         disabled={(!piProvider && !baseUrl) || result === 'pending'}
                         onClick={() => void verifyModel(id)}
                         size="icon-xs"
-                        title="检测可用性"
+                        title={i18nT('settings.check_availability')}
                         variant="ghost"
                       >
                         {result === 'pending' ? <Spinner size="sm" /> : <PlugZap />}
                       </Button>
                       <Button
-                        aria-label={`编辑模型 ${id}`}
+                        aria-label={i18nT('settings.edit_model_2', { value0: id })}
                         disabled={piProvider !== null && !catalogModel}
                         onClick={() => setEditingModel(id)}
                         size="icon-xs"
-                        title="编辑模型"
+                        title={i18nT('settings.edit_model')}
                         variant="ghost"
                       >
                         <Pencil />
                       </Button>
                       <Button
-                        aria-label={`移除模型 ${id}`}
+                        aria-label={i18nT('settings.remove_model_2', { value0: id })}
                         onClick={() => removeModel(id)}
                         size="icon-xs"
-                        title="移除模型"
+                        title={i18nT('settings.remove_model')}
                         variant="ghost"
                       >
                         <Trash2 />
@@ -1083,8 +1124,11 @@ function ProviderDetail({
                   </div>
                   {settings?.effortLevels?.length ? (
                     <span className="text-ui-subhead text-ink-2">
-                      思考：{settings.effortLevels.join(' · ')}
-                      {catalogModel && settings.effort ? `（默认 ${settings.effort}）` : ''}
+                      {i18nT('settings.think')}
+                      {settings.effortLevels.join(' · ')}
+                      {catalogModel && settings.effort
+                        ? i18nT('settings.default_3', { value0: settings.effort })
+                        : ''}
                     </span>
                   ) : null}
                   {result && result !== 'pending' && (
@@ -1109,18 +1153,18 @@ function ProviderDetail({
           )}
           <p className="text-ui-subhead text-ink-2">
             {piProvider
-              ? '模型目录自动更新；目录里没有的模型请改用「自定义」服务接入。'
-              : '列表结果不代表模型可用，可用性请用模型行的检测按钮确认。'}
+              ? i18nT('settings.the_model_catalog_is')
+              : i18nT('settings.the_list_result_does')}
           </p>
         </div>
         {error && <ErrorText>{error}</ErrorText>}
         {creating && (
           <div className="flex items-center justify-end gap-2">
             <Button onClick={onCancelCreate} variant="ghost">
-              取消
+              {i18nT('settings.cancel')}
             </Button>
             <Button disabled={saving || !models.length} type="submit">
-              {saving ? '处理中…' : '保存'}
+              {saving ? i18nT('settings.processing') : i18nT('settings.save')}
             </Button>
           </div>
         )}
@@ -1134,21 +1178,23 @@ function ProviderDetail({
         >
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>添加模型</DialogTitle>
-              <DialogClose aria-label="关闭添加模型" />
+              <DialogTitle>{i18nT('settings.add_model')}</DialogTitle>
+              <DialogClose aria-label={i18nT('settings.close_add_model')} />
             </DialogHeader>
             <DialogDescription>
               {vendor
-                ? `从 ${vendor.name} 的模型目录中选择。`
-                : '先检测模型列表，再搜索添加；未提供列表接口时可手动输入模型 ID。'}
+                ? i18nT('settings.select_from_the_model', {
+                    value0: vendor.name,
+                  })
+                : i18nT('settings.first_detect_the_model')}
             </DialogDescription>
             {vendor ? (
               <div className="mt-4 grid gap-3">
                 <Input
-                  aria-label="搜索模型"
+                  aria-label={i18nT('settings.search_model')}
                   value={modelInput}
                   onChange={(event) => setModelInput(event.target.value)}
-                  placeholder="搜索模型…"
+                  placeholder={i18nT('settings.search_for_models')}
                 />
                 <Card
                   asChild
@@ -1167,11 +1213,13 @@ function ProviderDetail({
                             <span className="truncate text-ui-body">{model.name}</span>
                             <span className="truncate font-mono text-ui-subhead text-ink-2">
                               {model.id} · {compactTokens(model.contextWindow)}
-                              {model.vision ? ' · 视觉' : ''}
+                              {model.vision ? i18nT('settings.vision') : ''}
                             </span>
                           </span>
                           <Button
-                            aria-label={`添加模型 ${model.id}`}
+                            aria-label={i18nT('settings.add_model_2', {
+                              value0: model.id,
+                            })}
                             disabled={models.includes(model.id) || models.length >= LLM_MODEL_LIMIT}
                             onClick={() => addModel(model.id)}
                             size="icon-xs"
@@ -1197,13 +1245,16 @@ function ProviderDetail({
                   size="sm"
                   variant="secondary"
                 >
-                  {verifying ? <Spinner /> : <Search />} {verifying ? '检测中…' : '检测模型'}
+                  {verifying ? <Spinner /> : <Search />}{' '}
+                  {verifying
+                    ? i18nT('settings.under_detection')
+                    : i18nT('settings.detection_model')}
                 </Button>
                 <Input
-                  aria-label="搜索或输入模型 ID"
+                  aria-label={i18nT('settings.search_or_enter_model')}
                   value={modelInput}
                   onChange={(event) => setModelInput(event.target.value)}
-                  placeholder="搜索或输入模型 ID…"
+                  placeholder={i18nT('settings.search_or_enter_model_2')}
                 />
                 <Card
                   asChild
@@ -1221,7 +1272,7 @@ function ProviderDetail({
                             {id}
                           </span>
                           <Button
-                            aria-label={`添加模型 ${id}`}
+                            aria-label={i18nT('settings.add_model_2', { value0: id })}
                             disabled={models.includes(id) || models.length >= LLM_MODEL_LIMIT}
                             onClick={() => addModel(id)}
                             size="icon-xs"
@@ -1256,7 +1307,7 @@ function ProviderDetail({
                       size="sm"
                       variant="secondary"
                     >
-                      一键导入
+                      {i18nT('settings.one_click_import')}
                     </Button>
                   ) : null}
                   <Button
@@ -1264,7 +1315,7 @@ function ProviderDetail({
                     onClick={() => addModel(modelInput)}
                     size="sm"
                   >
-                    添加此 ID
+                    {i18nT('settings.add_this_id')}
                   </Button>
                 </div>
               </div>

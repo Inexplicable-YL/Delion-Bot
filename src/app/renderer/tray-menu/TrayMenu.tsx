@@ -10,18 +10,20 @@ import type { TrayMenuAction } from '../../preload/api';
 import { cn } from '../../../ui/cn';
 import { menuItem } from '../../../ui/menu-styles';
 import '../styles/globals.css';
+import { t } from '../../../core/protocol/i18n';
 
 const groups: {
   action: TrayMenuAction;
   label: string;
   icon: ComponentType<SVGProps<SVGSVGElement>>;
 }[][] = [
-  [{ action: 'open', label: '打开主窗口', icon: WindowIcon }],
+  [{ action: 'open', label: 'shell.open_main_window', icon: WindowIcon }],
   [
-    { action: 'new-chat', label: '新建对话', icon: PencilSquareIcon },
-    { action: 'new-project', label: '新建项目', icon: FolderPlusIcon },
+    { action: 'new-chat', label: 'shell.new_chat_2', icon: PencilSquareIcon },
+    { action: 'new-project', label: 'shell.new_project', icon: FolderPlusIcon },
   ],
-  [{ action: 'quit', label: '退出 Nisyro', icon: PowerIcon }],
+
+  [{ action: 'quit', label: 'shell.exit_nisyro', icon: PowerIcon }],
 ];
 
 const colorScheme = window.matchMedia('(prefers-color-scheme: dark)');
@@ -111,7 +113,7 @@ function TrayMenu() {
                 type="button"
               >
                 <item.icon />
-                {item.label}
+                {t(item.label)}
               </button>
             ))}
           </Fragment>

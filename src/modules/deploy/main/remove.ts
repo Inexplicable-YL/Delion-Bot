@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { providerNames, type DeployedSite } from '../contract';
 import { adapterFor } from './adapters';
 import { credentialFor } from './credentials';
@@ -17,7 +18,9 @@ export async function removeSite(
       ok: true as const,
       id: site.id,
       remote: 'kept' as const,
-      message: `已移除本机登记，${providerNames[site.provider]} 上的项目保留。`,
+      message: i18nT('deploy.local_registration_removed_item', {
+        value0: i18nT(providerNames[site.provider]),
+      }),
     };
   }
   const signal = options.signal ?? AbortSignal.timeout(120_000);
@@ -35,8 +38,14 @@ export async function removeSite(
       remote,
       message:
         remote === 'missing'
-          ? `${providerNames[site.provider]} 上已经没有这个项目，已移除本机登记。`
-          : `已从 ${providerNames[site.provider]} 删除 ${site.name}，并移除本机登记。${site.customDomain ? `如果为 ${site.customDomain} 手动添加过解析记录，记得到 DNS 服务商那里删掉。` : ''}`,
+          ? i18nT('deploy.this_item_no_longer', { value0: i18nT(providerNames[site.provider]) })
+          : i18nT('deploy.has_been_removed_from', {
+              value0: i18nT(providerNames[site.provider]),
+              value1: site.name,
+              value2: site.customDomain
+                ? i18nT('deploy.if_you_have_manually', { value0: site.customDomain })
+                : '',
+            }),
     };
   } catch (error) {
     return failureOutcome(error, site.provider, 'remove');

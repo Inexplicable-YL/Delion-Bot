@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import type { PermissionGap, SiteProvider } from '../contract';
 import { readCloudflareError } from './adapters/cloudflare';
 import { edgeoneGateways, readEdgeOneError } from './adapters/edgeone';
@@ -33,78 +34,92 @@ const refused = (reply: Reply<unknown>) =>
   !reply.ok && (reply.failure?.status === 401 || reply.failure?.status === 403);
 
 export const permissionNames = {
-  cloudflareScripts: 'Workers 脚本 · 编辑',
-  cloudflareZones: '区域 · 读取',
-  cloudflareRoutes: 'Workers 路由 · 编辑',
-  netlifyOwner: '团队 Owner 角色',
-  vercelScope: 'Scope：Full Account，或团队的 All Projects',
-  vercelRole: '团队 Owner 或 Member 角色',
+  get cloudflareScripts() {
+    return i18nT('deploy.workers_script_edit');
+  },
+  get cloudflareZones() {
+    return i18nT('deploy.area_read');
+  },
+  get cloudflareRoutes() {
+    return i18nT('deploy.workers_routing_edit');
+  },
+  get netlifyOwner() {
+    return i18nT('deploy.team_owner_role');
+  },
+  get vercelScope() {
+    return i18nT('deploy.scope_full_account_or');
+  },
+  get vercelRole() {
+    return i18nT('deploy.team_owner_or_member');
+  },
   vercelCreateProject: 'Create Project',
   vercelProduction: 'Full Production Deployment',
   vercelProtection: 'Deployment Protection',
-  edgeoneSubAccount: '子账号授权',
+  get edgeoneSubAccount() {
+    return i18nT('deploy.sub_account_authorization');
+  },
 } as const;
 
-const required = '必需';
+const required = 'deploy.required';
 
 const cloudflareScripts: PermissionGap = {
   name: permissionNames.cloudflareScripts,
   need: required,
-  why: '上传、更新和删除网站都要用，现在发布不了。Token 的帐户资源也要包含上面填的帐户。',
+  why: 'deploy.it_is_used_to',
   required: true,
 };
 
 const cloudflareZones: PermissionGap = {
   name: permissionNames.cloudflareZones,
-  need: '绑定域名时',
-  why: '绑定自定义域名时，用来列出你在 Cloudflare 上的域名。',
+  need: 'deploy.when_binding_a_domain',
+  why: 'deploy.when_binding_a_custom',
   required: false,
 };
 
 const cloudflareRoutes: PermissionGap = {
   name: permissionNames.cloudflareRoutes,
-  need: '绑定域名时',
-  why: '绑定和解绑自定义域名要用。',
+  need: 'deploy.when_binding_a_domain',
+  why: 'deploy.used_to_bind_and',
   required: false,
 };
 
 const cloudflareRoutesUnchecked: PermissionGap = {
   ...cloudflareRoutes,
-  why: '绑定和解绑自定义域名要用。缺了区域读取就查不到它，建议一起加上。',
+  why: 'deploy.used_to_bind_and_2',
 };
 
 const netlifyOwner: PermissionGap = {
   name: permissionNames.netlifyOwner,
-  need: '删除时',
-  why: '删除网站要用。你现在的角色能发布和更新，但删不掉。',
+  need: 'deploy.when_deleting',
+  why: 'deploy.used_to_delete_a',
   required: false,
 };
 
 const vercelScope: PermissionGap = {
   name: permissionNames.vercelScope,
   need: required,
-  why: '这个 Token 只限单个项目，新建不了项目。要重新创建，Scope 选 Full Account 或一个团队。',
+  why: 'deploy.this_token_is_only',
   required: true,
 };
 
 const vercelTeam: PermissionGap = {
   name: permissionNames.vercelScope,
   need: required,
-  why: '这个 Token 打不开上面填的 Team ID 对应的团队。检查 Team ID，或改用能访问这个团队的 Token。',
+  why: 'deploy.this_token_cannot_open',
   required: true,
 };
 
 const vercelProtected = (setting: string): PermissionGap => ({
   name: permissionNames.vercelProtection,
-  need: '公开访问时',
-  why: `团队给新项目默认选了 All Deployments，正式域名也要登录 Vercel 或输入密码才能打开。想公开访问，到团队 Settings › Deployment Protection › Settings，把 ${setting} 改成 Standard Protection。`,
+  need: i18nT('deploy.when_publicly_accessible'),
+  why: i18nT('deploy.the_team_selects_all', { value0: setting }),
   required: false,
 });
 
 const vercelRole = (role: string): PermissionGap => ({
   name: permissionNames.vercelRole,
   need: required,
-  why: `你在这个团队是 ${role}，只能查看，发布不了。`,
+  why: i18nT('deploy.you_are_in_this', { value0: role }),
   required: true,
 });
 
@@ -112,13 +127,13 @@ const vercelGrants: Record<string, (role: string) => PermissionGap> = {
   CreateProject: (role) => ({
     name: permissionNames.vercelCreateProject,
     need: required,
-    why: `新建项目要用。你在这个团队是 ${role}，默认没有，要团队 Owner 加上。`,
+    why: i18nT('deploy.used_when_creating_new', { value0: role }),
     required: true,
   }),
   FullProductionDeployment: (role) => ({
     name: permissionNames.vercelProduction,
     need: required,
-    why: `发布到正式地址要用。你在这个团队是 ${role}，默认没有，要团队 Owner 加上。`,
+    why: i18nT('deploy.used_when_publishing_to', { value0: role }),
     required: true,
   }),
 };
@@ -126,7 +141,7 @@ const vercelGrants: Record<string, (role: string) => PermissionGap> = {
 const edgeoneCam: PermissionGap = {
   name: permissionNames.edgeoneSubAccount,
   need: required,
-  why: '这个 Token 所属的子账号读不到 Makers 项目，要管理员授予 QcloudTEOFullAccess，或包含 Makers 权限的自定义策略。',
+  why: 'deploy.the_sub_account_to',
   required: true,
 };
 
@@ -246,7 +261,7 @@ function vercelTeamGaps(team: VercelTeam | null | undefined): PermissionGap[] {
     defaults?.ssoProtection?.deploymentType === 'all' && 'Vercel Authentication',
     defaults?.passwordProtection?.deploymentType === 'all' && 'Password Protection',
   ].filter(Boolean);
-  return settings.length ? [...gaps, vercelProtected(settings.join(' 和 '))] : gaps;
+  return settings.length ? [...gaps, vercelProtected(settings.join(i18nT('deploy.and')))] : gaps;
 }
 
 async function vercelGaps(

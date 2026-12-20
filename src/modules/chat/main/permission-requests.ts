@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { createHash, randomUUID } from 'node:crypto';
 import { grantCoversRequest } from '../../../core/agent/sandbox/permission-grants';
 import { row } from '../../../core/agent/session/store';
@@ -116,7 +117,7 @@ export function decidePermissionRequest(input: { sessionId: string; id: string }
   if (result !== 'remembered' || !entry.grant) return Boolean(result);
   const { target } = entry.grant;
   const grants = grantedGrants(target);
-  for (const other of [...pending.values()])
+  for (const other of pending.values())
     if (
       other.grant?.target.scope === target.scope &&
       other.grant.target.id === target.id &&
@@ -213,7 +214,7 @@ export function requestChatPermission(
           }
         }
       } catch (error) {
-        console.error('记录权限决定失败', error);
+        console.error(i18nT('chat.logging_permission_decision_failed'), error);
         if (approval.approved) approval = { approved: false, reason: 'unavailable' };
       }
       resolve(approval);
@@ -242,7 +243,7 @@ export function requestChatPermission(
     if (waiting) return;
     approvalNotices.set(
       sessionId,
-      notifySession(sessionId, '需要你的审批', `${session.title} · ${request.title}`),
+      notifySession(sessionId, 'chat.need_your_approval', `${session.title} · ${request.title}`),
     );
   });
 }

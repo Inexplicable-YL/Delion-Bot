@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, readFile, rename, rm } from 'node:fs/promises';
@@ -64,7 +65,12 @@ export async function openRemoteFile(target: RemoteTarget, remotePath: string): 
   await downloadRemoteFile(target, remotePath, local);
   openedFiles.add(local);
   const error = await shell.openPath(local);
-  if (error) throw new Error(`无法用系统默认程序打开：${error}`);
+  if (error)
+    throw new Error(
+      i18nT('remotes.unable_to_open_with', {
+        value0: error,
+      }),
+    );
 }
 
 export async function closeRemoteOpens(): Promise<void> {

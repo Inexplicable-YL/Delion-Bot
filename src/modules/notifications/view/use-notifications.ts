@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useQuery } from '@tanstack/react-query';
 import type { Navigate } from '../../../app/module';
 import { createClient, errorMessage } from '../../../core/protocol/contract';
@@ -7,7 +8,11 @@ import { notificationsContract, type NotificationItem, type NotificationTarget }
 export const notificationsClient = createClient(notificationsContract, window.nisyro?.bridge);
 
 export function notifyFailure(reason: unknown): void {
-  showToast({ variant: 'error', title: '通知操作失败', description: errorMessage(reason) });
+  showToast({
+    variant: 'error',
+    title: i18nT('notifications.notification_operation_failed'),
+    description: errorMessage(reason),
+  });
 }
 
 export function useNotificationState() {

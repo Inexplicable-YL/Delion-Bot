@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useChatDisplay } from '../display-settings';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -117,44 +118,44 @@ const connectorActions = [
   {
     slug: 'gmail',
     icon: EnvelopeIcon,
-    label: '查看 Gmail 未读邮件',
-    prompt: '帮我查看 Gmail 最近的未读邮件，并列出需要处理的事项。',
+    label: 'chat.view_unread_messages_in',
+    prompt: 'chat.help_me_review_my',
   },
   {
     slug: 'outlook',
     icon: EnvelopeIcon,
-    label: '查看 Outlook 未读邮件',
-    prompt: '帮我查看 Outlook 最近的未读邮件，并列出需要处理的事项。',
+    label: 'chat.check_outlook_unread_messages',
+    prompt: 'chat.help_me_review_recent',
   },
   {
     slug: 'googlecalendar',
     icon: CalendarDaysIcon,
-    label: '查看今日日程',
-    prompt: '帮我查看 Google Calendar 中今天的日程，按时间排列。',
+    label: 'chat.view_today_s_schedule',
+    prompt: 'chat.help_me_see_today',
   },
   {
     slug: 'googledrive',
     icon: FolderOpenIcon,
-    label: '查找 Google Drive 文件',
-    prompt: '请在 Google Drive 中查找这些文件：',
+    label: 'chat.find_google_drive_files',
+    prompt: 'chat.please_find_these_files',
   },
   {
     slug: 'slack',
     icon: MessageSquare,
-    label: '搜索 Slack 消息',
-    prompt: '请在 Slack 中搜索这个话题：',
+    label: 'chat.search_slack_messages',
+    prompt: 'chat.please_search_this_topic',
   },
   {
     slug: 'notion',
     icon: FileText,
-    label: '查找 Notion 页面',
-    prompt: '请在 Notion 中查找这些页面：',
+    label: 'chat.find_the_notion_page',
+    prompt: 'chat.please_find_these_pages',
   },
   {
     slug: 'github',
     icon: FolderOpenIcon,
-    label: '查询 GitHub 仓库',
-    prompt: '请查看这个 GitHub 仓库的最新动态：',
+    label: 'chat.query_github_repository',
+    prompt: 'chat.check_out_this_github',
   },
 ];
 
@@ -167,9 +168,9 @@ type MenuItem =
     ));
 
 const fileActions = [
-  { id: 'upload', name: '添加本地文件', Icon: PaperClipIcon },
-  { id: 'folder', name: '添加本地文件夹', Icon: FolderIcon },
-  { id: 'library', name: '从资料空间添加', Icon: LibraryIcon },
+  { id: 'upload', name: 'chat.add_local_file', Icon: PaperClipIcon },
+  { id: 'folder', name: 'chat.add_local_folder', Icon: FolderIcon },
+  { id: 'library', name: 'chat.add_from_data_space', Icon: LibraryIcon },
 ] as const;
 
 function menuItemKey(item: MenuItem) {
@@ -213,10 +214,10 @@ function ComposerImage({
     staleTime: Infinity,
   });
   return (
-    <ComposerCard onRemove={onRemove} removeLabel={`移除图片 ${name}`}>
+    <ComposerCard onRemove={onRemove} removeLabel={i18nT('chat.remove_image', { value0: name })}>
       {url ? (
         <button
-          aria-label={`放大查看 ${name}`}
+          aria-label={i18nT('chat.zoom_in_to_view', { value0: name })}
           className={cn(composerCardFrame, 'cursor-zoom-in')}
           onClick={onOpen}
           type="button"
@@ -360,7 +361,10 @@ export function ChatComposer({
   } = useConnectorAccounts();
   const [connectorOrder] = useState(() =>
     connectorActions
-      .map((action) => ({ action, order: Math.random() }))
+      .map((action) => ({
+        action: { ...action, label: i18nT(action.label), prompt: i18nT(action.prompt) },
+        order: Math.random(),
+      }))
       .sort((left, right) => left.order - right.order)
       .map(({ action }) => action),
   );
@@ -390,14 +394,14 @@ export function ChatComposer({
     ...connectorOrder.map((action) => ({ ...action, available: connectedApps.has(action.slug) })),
     {
       icon: LinkIcon,
-      label: '总结网页',
-      prompt: '请阅读并总结这个网页：',
+      label: i18nT('chat.summary_page'),
+      prompt: i18nT('chat.please_read_and_summarize'),
       available: capabilities?.some(({ name, enabled }) => name === 'web_fetch' && enabled),
     },
     {
       icon: Globe,
-      label: '搜索网络',
-      prompt: '请联网搜索：',
+      label: i18nT('chat.search_the_web'),
+      prompt: i18nT('chat.please_search_online'),
       available: searchSelectedId !== null,
     },
   ]
@@ -467,16 +471,18 @@ export function ChatComposer({
             .filter(
               (command) =>
                 (!newSession || 'showInNewSession' in command) &&
-                (command.name.startsWith(menu.query) || command.label.startsWith(menu.query)),
+                (command.name.startsWith(menu.query) ||
+                  i18nT(command.label).startsWith(menu.query)),
             )
             .map(({ name, label, description }) => {
               const Icon = sessionCommandIcons[name];
+              const text = i18nT(label);
               return {
                 id: name,
-                name: label,
-                value: `/${label} `,
+                name: text,
+                value: `/${text} `,
                 icon: <Icon className="size-4 shrink-0 text-ink-2" />,
-                hint: description,
+                hint: i18nT(description),
                 command: name,
               };
             }),
@@ -507,6 +513,10 @@ export function ChatComposer({
     }
   };
   const query = menu?.query.toLowerCase() ?? '';
+  const localizedFileActions = fileActions.map((action) => ({
+    ...action,
+    name: i18nT(action.name),
+  }));
   const matchingReferences =
     menu && menu.kind !== 'command'
       ? referenceOptions.filter((option) => option.title.toLowerCase().includes(query))
@@ -518,9 +528,9 @@ export function ChatComposer({
   const menuGroups: { label: string; items: MenuItem[] }[] =
     menu?.kind === 'command'
       ? [
-          { label: '命令', items: commandItems },
+          { label: i18nT('chat.command'), items: commandItems },
           {
-            label: '连接器',
+            label: i18nT('chat.connector'),
             items: connectorProvider
               ? (availableConnectors ?? [])
                   .filter(
@@ -536,7 +546,7 @@ export function ChatComposer({
               : [],
           },
           {
-            label: '技能',
+            label: i18nT('chat.skills'),
             items: visibleComposerSkills(skills, projectId)
               .filter(({ name }) => name.toLowerCase().includes(query))
               .map((skill) => ({
@@ -551,8 +561,8 @@ export function ChatComposer({
       : menu?.kind === 'mention'
         ? [
             {
-              label: '添加文件',
-              items: fileActions
+              label: i18nT('chat.add_files'),
+              items: localizedFileActions
                 .filter(
                   ({ id, name }) =>
                     name.includes(query) &&
@@ -566,8 +576,8 @@ export function ChatComposer({
                   icon: <Icon className="size-4 shrink-0 text-ink-2" />,
                 })),
             },
-            { label: '会话', items: sessionItems },
-            { label: '本地文件', items: fileItems },
+            { label: i18nT('chat.session'), items: sessionItems },
+            { label: i18nT('chat.local_file'), items: fileItems },
           ]
         : [];
   const visibleGroups = menuGroups.filter((group) => group.items.length);
@@ -651,11 +661,15 @@ export function ChatComposer({
     for (const file of files) {
       const kind = await chatFileKindOfFile(file);
       if (kind === 'image' && imageCount >= INLINE_IMAGE_MAX) {
-        setFileError(`最多添加 ${INLINE_IMAGE_MAX} 张图片`);
+        setFileError(
+          i18nT('chat.add_at_most_images', {
+            value0: INLINE_IMAGE_MAX,
+          }),
+        );
         continue;
       }
       if (kind !== 'image' && attachmentCount >= CHAT_ATTACHMENT_MAX) {
-        setFileError(`附件最多 ${CHAT_ATTACHMENT_MAX} 个`);
+        setFileError(i18nT('chat.maximum_attachments', { value0: CHAT_ATTACHMENT_MAX }));
         continue;
       }
       try {
@@ -724,10 +738,10 @@ export function ChatComposer({
   const stoppable = busy && (sidechat || !canSend);
   const runningInput = busy && !sidechat && canSend && !command;
   const send = (key: SendShortcut) => {
-    if (loading.length) setFileError('附件仍在添加，完成后再发送');
+    if (loading.length) setFileError(i18nT('chat.the_attachment_is_still'));
     else onSend(runningInput && key === queueKey ? 'queue' : 'insert');
   };
-  const primaryLabel = queueKey === 'Enter' ? '排队' : '插入';
+  const primaryLabel = queueKey === 'Enter' ? i18nT('chat.queue') : i18nT('chat.insert');
 
   const selectSearchEntry = async (id: string | null) => {
     if (!window.nisyro) return;
@@ -753,6 +767,7 @@ export function ChatComposer({
       )}
     </>
   );
+
   const composer = (
     <div
       className={cn(
@@ -796,7 +811,7 @@ export function ChatComposer({
             : 'px-2 py-2.5',
         )}
         dragging={dragging}
-        dropHint="松开以添加图片或附件"
+        dropHint={i18nT('chat.release_to_add_a')}
         material={embedded ? 'embedded' : 'glass'}
         onDragOver={(event) => {
           if (event.dataTransfer.types.includes('Files')) {
@@ -818,7 +833,7 @@ export function ChatComposer({
         {hasMedia && (
           <PromptInputAttachments className="-order-2 min-w-0 basis-full p-0.5">
             <div
-              aria-label="待发送附件"
+              aria-label={i18nT('chat.attachments_to_be_sent')}
               className="-m-2 flex gap-2 overflow-x-auto p-2"
               role="group"
             >
@@ -847,7 +862,7 @@ export function ChatComposer({
                 <ComposerCard
                   key={item.id}
                   onRemove={() => onRemoveAttachment(item.id)}
-                  removeLabel={`移除附件 ${item.name}`}
+                  removeLabel={i18nT('chat.remove_attachment', { value0: item.name })}
                 >
                   <div className={composerCardLayout} title={item.name}>
                     <ComposerCardBody icon={<FileIcon path={item.name} />} label={item.name}>
@@ -867,7 +882,7 @@ export function ChatComposer({
                 <ComposerCard
                   key={item.key}
                   onRemove={() => cancel(item.key)}
-                  removeLabel={`取消添加 ${item.name}`}
+                  removeLabel={i18nT('chat.cancel_adding', { value0: item.name })}
                 >
                   <div aria-busy="true" className={composerCardLayout} title={item.name}>
                     <ComposerCardBody icon={<FileIcon path={item.name} />} label={item.name}>
@@ -882,8 +897,10 @@ export function ChatComposer({
                   <ComposerImage
                     id={id!}
                     key={`${id}-${index}`}
-                    name={name || '图片'}
-                    onOpen={() => setPreviewing({ id: id!, name: name || '图片' })}
+                    name={name || i18nT('chat.pictures_2')}
+                    onOpen={() =>
+                      setPreviewing({ id: id!, name: name || i18nT('chat.pictures_2') })
+                    }
                     onRemove={() => onChange((current) => current.replace(token, ''))}
                   />
                 ))}
@@ -925,7 +942,7 @@ export function ChatComposer({
           onSend={(key) => {
             if (canSend && (sendsWithoutModel || !modelUnavailable)) send(key);
           }}
-          placeholderText={sidechat ? '顺便问一句…' : '有什么可以帮你？'}
+          placeholderText={sidechat ? i18nT('chat.by_the_way') : i18nT('chat.how_can_i_help')}
           referenceOptions={referenceOptions}
           tokens={tokens}
           value={value}
@@ -993,15 +1010,15 @@ export function ChatComposer({
                 : undefined
             }
             onSend={() => send('Enter')}
-            sendLabel={runningInput ? primaryLabel : '发送'}
+            sendLabel={runningInput ? primaryLabel : i18nT('chat.send')}
             onStop={onStop}
             sendable={sendable}
             sendTitle={
               modelUnavailable && !sendsWithoutModel
-                ? '这个会话的模型已停用，请先另选模型'
+                ? i18nT('chat.the_model_for_this')
                 : runningInput
                   ? `${primaryLabel} (${sendKey})`
-                  : `发送 (${sendKey})`
+                  : i18nT('chat.send_2', { value0: sendKey })
             }
             size={embedded ? 'icon' : 'icon-lg'}
             stoppable={stoppable}
@@ -1108,6 +1125,7 @@ export function ChatComposer({
       )}
     </div>
   );
+
   return previewed ? (
     <ImageViewer
       footer={composer}

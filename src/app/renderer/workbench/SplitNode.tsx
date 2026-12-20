@@ -4,6 +4,7 @@ import { Resizer } from '../../../ui/Resizer';
 import { cn } from '../../../ui/cn';
 import { useWorkbenchLayout } from './layout-store';
 import { TabGroup } from './TabGroup';
+import { t } from '../../../core/protocol/i18n';
 
 const GROUP_MIN_WIDTH = 240;
 const GROUP_MIN_HEIGHT = 64;
@@ -54,7 +55,7 @@ export function SplitNodeView({ node, path, onNewChat }: SplitNodeProps) {
         <SplitNodeView node={node.children[0]!} path={[...path, 0]} onNewChat={onNewChat} />
       </div>
       <Resizer
-        label="调整分屏比例"
+        label={t('shell.resize_split')}
         orientation={node.orientation}
         value={value}
         min={minimum}

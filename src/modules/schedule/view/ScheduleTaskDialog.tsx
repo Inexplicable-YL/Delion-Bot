@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { EllipsisHorizontalIcon, PlayIcon, TrashIcon } from '@heroicons/react/24/outline';
@@ -30,7 +31,7 @@ import { ScheduleEditor } from './ScheduleEditor';
 import { formatScheduleDate, scheduleStateLabel } from './schedule-format';
 
 const tabs = ['rule', 'history'] as const;
-const tabLabels = { rule: '任务规则', history: '运行记录' };
+const tabLabels = { rule: 'schedule.task_rules', history: 'schedule.operation_record' };
 
 export function ScheduleTaskDialog({
   task,
@@ -59,7 +60,7 @@ export function ScheduleTaskDialog({
       if (kind === 'remove') {
         if (task) useScheduleDrafts.getState().clear(task.id);
         onClose();
-        showToast({ variant: 'success', title: '已删除任务' });
+        showToast({ variant: 'success', title: i18nT('schedule.task_deleted') });
       }
       if (kind === 'run') setTab('history');
       void queryClient.invalidateQueries({ queryKey: scheduleListQuery.queryKey });
@@ -87,13 +88,13 @@ export function ScheduleTaskDialog({
         <div className="shrink-0 border-b border-line px-card-ui pt-card-ui pb-3">
           <DialogHeader>
             <DialogTitle className="min-w-0 truncate">
-              {task ? task.title : '新建自动化任务'}
+              {task ? task.title : i18nT('schedule.create_new_automation_task')}
             </DialogTitle>
             <div className="flex shrink-0 items-center gap-1">
               {task && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <IconButton aria-label="更多任务操作" size="sm">
+                    <IconButton aria-label={i18nT('schedule.more_task_operations')} size="sm">
                       <EllipsisHorizontalIcon />
                     </IconButton>
                   </DropdownMenuTrigger>
@@ -103,7 +104,7 @@ export function ScheduleTaskDialog({
                       onSelect={() => action.mutate('run')}
                     >
                       <PlayIcon />
-                      立即运行
+                      {i18nT('schedule.run_now')}
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       disabled={actionsDisabled}
@@ -113,7 +114,7 @@ export function ScheduleTaskDialog({
                       }}
                     >
                       <TrashIcon />
-                      删除任务
+                      {i18nT('schedule.delete_task')}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -126,7 +127,8 @@ export function ScheduleTaskDialog({
               <span className="text-ink">{scheduleStateLabel(task)}</span>
               {task.nextAt && (
                 <span className="tabular-nums">
-                  下次 <time dateTime={task.nextAt}>{formatScheduleDate(task.nextAt)}</time>
+                  {i18nT('schedule.next_time')}
+                  <time dateTime={task.nextAt}>{formatScheduleDate(task.nextAt)}</time>
                 </span>
               )}
             </div>
@@ -134,17 +136,22 @@ export function ScheduleTaskDialog({
           {task && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <SegmentedControl
-                aria-label="任务详情"
+                aria-label={i18nT('schedule.mission_details')}
                 className="[&_button]:font-normal"
                 options={tabs}
-                labels={tabLabels}
+                labels={{
+                  rule: i18nT(tabLabels.rule),
+                  history: i18nT(tabLabels.history),
+                }}
                 value={tab}
                 onChange={setTab}
               />
               {session ? (
                 <LinkedScheduleChat session={session} navigate={navigate} />
               ) : task.target.kind === 'reused' ? (
-                <span className="text-ui-callout text-ink-2">首次运行时创建对话</span>
+                <span className="text-ui-callout text-ink-2">
+                  {i18nT('schedule.create_conversation_on_first')}
+                </span>
               ) : null}
             </div>
           )}
@@ -154,8 +161,8 @@ export function ScheduleTaskDialog({
             {task?.running && (
               <p role="status" className="rounded-control bg-inset p-3 text-ui-callout text-ink-2">
                 {task.lastDelivery?.status === 'pending'
-                  ? '正在等待会话接收任务。'
-                  : 'Agent 正在对话中处理这次任务。'}
+                  ? i18nT('schedule.waiting_for_session_to')
+                  : i18nT('schedule.the_agent_is_handling')}
               </p>
             )}
             {error && <ErrorText>{error}</ErrorText>}
@@ -183,9 +190,9 @@ export function ScheduleTaskDialog({
           <ConfirmDialog
             open={confirmDelete}
             onOpenChange={setConfirmDelete}
-            title="删除自动化任务"
-            description={`将删除「${task.title}」和它的投递记录，相关对话会保留。`}
-            confirmLabel="删除任务"
+            title={i18nT('schedule.delete_automated_tasks')}
+            description={i18nT('schedule.and_its_delivery_records', { value0: task.title })}
+            confirmLabel={i18nT('schedule.delete_task')}
             destructive
             busy={action.isPending}
             error={error}

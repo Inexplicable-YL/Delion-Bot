@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useQuery } from '@tanstack/react-query';
 import { DocumentIcon } from '@heroicons/react/24/outline';
 import { errorMessage } from '../../../../core/protocol/contract';
@@ -13,10 +14,10 @@ import { reviewTabId } from '../tab/tab-id';
 import { timelineTimeFormat } from './TimelineSection';
 
 const STATUS_MARK = {
-  added: { letter: 'A', label: '新增', color: 'text-success' },
-  modified: { letter: 'M', label: '修改', color: 'text-warning' },
-  deleted: { letter: 'D', label: '删除', color: 'text-danger' },
-  renamed: { letter: 'R', label: '重命名', color: 'text-success' },
+  added: { letter: 'A', label: 'review.new', color: 'text-success' },
+  modified: { letter: 'M', label: 'review.modify', color: 'text-warning' },
+  deleted: { letter: 'D', label: 'review.delete', color: 'text-danger' },
+  renamed: { letter: 'R', label: 'review.rename', color: 'text-success' },
 } as const;
 
 export function CommitReview({
@@ -36,24 +37,26 @@ export function CommitReview({
         <div className="min-w-0 text-left">
           <p className="break-words">{errorMessage(error)}</p>
           <Button variant="ghost" onClick={() => void refetch()}>
-            重试
+            {i18nT('review.retry')}
           </Button>
         </div>
       </Centered>
     );
+
   if (!data)
     return (
       <Centered role="status">
         <Spinner className="mr-2" />
-        正在打开…
+        {i18nT('review.opening')}
       </Centered>
     );
+
   const { commit, files } = data;
   const [title = '', ...body] = commit.message.split('\n');
   const description = body.join('\n').trim();
   return (
     <section
-      aria-label={`提交 ${commit.hash.slice(0, 8)}`}
+      aria-label={i18nT('review.submit', { value0: commit.hash.slice(0, 8) })}
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
     >
       <header className="border-b border-line px-5 py-4">
@@ -72,9 +75,11 @@ export function CommitReview({
         )}
       </header>
       {files.length === 0 ? (
-        <Centered>{base ? '两个版本没有文件差异' : '这个提交没有改动文件'}</Centered>
+        <Centered>
+          {base ? i18nT('review.there_are_no_file') : i18nT('review.this_commit_did_not')}
+        </Centered>
       ) : (
-        <ul aria-label="提交中的文件" className="p-2">
+        <ul aria-label={i18nT('review.submitting_files')} className="p-2">
           {files.map((file) => {
             const name = basenameOf(file.path);
             const directory = dirnameOf(file.path);
@@ -110,10 +115,10 @@ export function CommitReview({
                   )}
                   <span
                     className={cn('ml-auto shrink-0 text-ui-subhead font-semibold', status.color)}
-                    title={status.label}
+                    title={i18nT(status.label)}
                   >
                     <span aria-hidden="true">{status.letter}</span>
-                    <span className="sr-only">{status.label}</span>
+                    <span className="sr-only">{i18nT(status.label)}</span>
                   </span>
                 </button>
               </li>

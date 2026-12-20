@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
 import { z } from 'zod';
@@ -36,7 +37,7 @@ export function remoteProjectOf(id: string): RemoteRoot | null {
   }
   const normalized = id.replace(/\\/g, '/');
   const matches = roots.filter((root) => underRemoteRoot(root.path, normalized));
-  if (matches.length > 1) throw new Error('远端路径同时属于多个项目，无法确定归属');
+  if (matches.length > 1) throw new Error(i18nT('remotes.the_remote_path_belongs'));
   return matches[0] ?? null;
 }
 
@@ -74,7 +75,7 @@ export async function importRemoteProject(
     .min(1)
     .max(4096)
     .refine((value) => value.startsWith('/') && !value.includes('\0'), {
-      message: '远端项目路径必须是绝对路径',
+      message: i18nT('remotes.the_remote_project_path'),
     })
     .parse(path)
     .replace(/\/+$/, '');
@@ -86,7 +87,8 @@ export async function importRemoteProject(
     .optional()
     .parse(name || undefined);
   const location = await locateRemote(targetOf(connection), remotePath);
-  if (location.kind !== 'directory') throw new Error(`远端目录不存在：${remotePath}`);
+  if (location.kind !== 'directory')
+    throw new Error(i18nT('remotes.the_remote_directory_does', { value0: remotePath }));
   const database = hostPorts().database();
   const existing = database
     .prepare(

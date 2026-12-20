@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { fuseOutput, runWithBackgroundLimit } from './command-limits';
 import { afterTaskReads } from './program-reads';
 import { taskList } from './task-list';
@@ -300,7 +301,7 @@ export function trackTask(
             ...(entry.completion && { notice: entry.completion }),
           });
         } catch (error) {
-          console.error('保存后台任务记录失败', error);
+          console.error(i18nT('core.failed_to_save_background'), error);
         }
         for (const resolve of entry.waiters ?? []) resolve();
         if (suppressed) return;
@@ -489,6 +490,7 @@ function notice(task: BackgroundTask): TaskNotice {
         ? `Final reply:\n${replyPreview(task.id, outcome.reply)}`
         : 'No final reply.',
   ];
+
   return {
     text: lines.join('\n'),
     details: {

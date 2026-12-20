@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { ArrowUpRightIcon, ClockIcon } from '@heroicons/react/24/outline';
 import type { Navigate } from '../../../app/module';
@@ -38,11 +39,15 @@ export function LinkedScheduleChat({
         disabled={!link.data || open.isPending}
         onClick={() => open.mutate()}
       >
-        <span className="truncate">{link.data?.title || session.title || '打开对话'}</span>
+        <span className="truncate">
+          {link.data?.title || session.title || i18nT('schedule.open_conversation')}
+        </span>
         <ArrowUpRightIcon />
       </Button>
       {(link.isError || open.isError) && (
-        <p className="text-ui-caption text-ink-2">对话不可用或已归档</p>
+        <p className="text-ui-caption text-ink-2">
+          {i18nT('schedule.conversation_is_unavailable_or')}
+        </p>
       )}
     </div>
   );
@@ -62,14 +67,14 @@ export function DeliveryHistory({ taskId, navigate }: { taskId: string; navigate
         <Skeleton
           className="h-row-comfy rounded-card"
           role="status"
-          aria-label="正在读取运行记录"
+          aria-label={i18nT('schedule.reading_running_records')}
         />
       )}
       {history.isError && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <ErrorText>{errorMessage(history.error)}</ErrorText>
           <Button variant="secondary" size="sm" onClick={() => void history.refetch()}>
-            重试
+            {i18nT('schedule.retry')}
           </Button>
         </div>
       )}
@@ -77,8 +82,8 @@ export function DeliveryHistory({ taskId, navigate }: { taskId: string; navigate
         <Card>
           <EmptyState
             icon={ClockIcon}
-            title="暂无运行记录"
-            description="任务首次投递后，记录会显示在这里。"
+            title={i18nT('schedule.no_running_records_yet')}
+            description={i18nT('schedule.after_the_task_is')}
           />
         </Card>
       )}
@@ -112,8 +117,10 @@ export function DeliveryHistory({ taskId, navigate }: { taskId: string; navigate
                           item.status === 'failed' ? 'text-danger' : 'text-ink-2',
                         )}
                       >
-                        {item.source === 'manual' ? '手动运行' : '按计划运行'} ·{' '}
-                        {deliveryStatusLabels[item.status]}
+                        {item.source === 'manual'
+                          ? i18nT('schedule.run_manually')
+                          : i18nT('schedule.run_as_scheduled')}{' '}
+                        · {i18nT(deliveryStatusLabels[item.status])}
                       </span>
                     </span>
                     {item.reply && (
@@ -139,11 +146,13 @@ export function DeliveryHistory({ taskId, navigate }: { taskId: string; navigate
           variant="secondary"
           size="sm"
         >
-          {history.isFetchingNextPage ? '正在读取…' : '加载更多'}
+          {history.isFetchingNextPage ? i18nT('schedule.reading') : i18nT('schedule.load_more')}
         </Button>
       )}
       {!history.hasNextPage && items.length === 100 && (
-        <p className="text-center text-ui-body text-ink-2">每项任务保留最近 100 条记录。</p>
+        <p className="text-center text-ui-body text-ink-2">
+          {i18nT('schedule.the_most_recent_100')}
+        </p>
       )}
     </section>
   );

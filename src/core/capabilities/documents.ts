@@ -1,3 +1,4 @@
+import { t as i18nT } from '../protocol/i18n';
 import { join } from 'node:path';
 import { LocalizedError } from '../errors';
 import { hostPorts } from '../ports';
@@ -41,7 +42,7 @@ export function readyDocumentReader(): DocumentReader {
   if (current?.dependency().status !== 'ready')
     throw new LocalizedError(
       'Configure the MinerU token for document reading in Settings › Skills.',
-      '请先在 设置 › 技能 配置文档读取的 MinerU Token',
+      i18nT('core.please_first_configure_the'),
     );
   return current;
 }

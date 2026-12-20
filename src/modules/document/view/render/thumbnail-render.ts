@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { isTextContent, SNIFF_BYTES } from '../../../../core/protocol/files';
 import { renderMarkdownPreview } from './markdown-preview';
 import { loadRangedPdf } from '../viewers/pdf-source';
@@ -36,7 +37,7 @@ async function pdfThumbnail(url: string, signal: AbortSignal): Promise<Thumbnail
     void task?.destroy();
   };
   task = await loadRangedPdf(url, controller, fail, PDF_CANVAS_MAX_BYTES);
-  if (!task) throw new Error('PDF 预览已取消');
+  if (!task) throw new Error(i18nT('document.pdf_preview_canceled'));
   try {
     const page = await (await task.promise).getPage(1);
     const viewport = page.getViewport({

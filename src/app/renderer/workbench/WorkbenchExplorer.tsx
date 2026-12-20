@@ -71,6 +71,7 @@ import { draggedEntryIds, explorerDragType } from '../../../ui/Explorer';
 import { localPathsOf, workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { remotesClient } from '../../../modules/remotes/view';
 import { errorMessage } from '../../../core/protocol/contract';
+import { t } from '../../../core/protocol/i18n';
 
 const SIDEBAR_MIN_WIDTH = 160;
 const SIDEBAR_MAX_WIDTH = 360;
@@ -141,7 +142,9 @@ export function WorkbenchExplorer({
       : null;
   const rootId = entries.some((entry) => entry.id === projectId) ? projectId : null;
   const root = entries.find((e) => e.id === rootId);
-  const title = projectId ? (root?.name ?? '项目与文件夹') : (share?.title ?? '新对话');
+  const title = projectId
+    ? (root?.name ?? t('shell.projects_and_folders'))
+    : (share?.title ?? t('shell.new_chat'));
   const remoteRoot = Boolean(root?.remoteId);
   const fileRoot = share?.rootId ?? rootId;
   const hasFiles = (share?.entries ?? entries).some(
@@ -299,7 +302,9 @@ export function WorkbenchExplorer({
 
   const effectiveWidth = explorerWidth(width, viewportWidth);
   const wrapHeaderActions = !narrow && changesProjectId !== null && effectiveWidth < 220;
-  const filterLabel = share ? '筛选附件和文件' : '筛选已同步内容';
+  const filterLabel = share
+    ? t('shell.filter_attachments_and_files')
+    : t('shell.filter_synced_content');
 
   return (
     <>
@@ -312,7 +317,7 @@ export function WorkbenchExplorer({
       )}
       <aside
         ref={drawerRef}
-        aria-label="工作台目录"
+        aria-label={t('shell.workbench_explorer')}
         inert={!visible}
         tabIndex={-1}
         className={cn(
@@ -361,11 +366,11 @@ export function WorkbenchExplorer({
             </h2>
             {changesProjectId && (
               <SegmentedControl
-                aria-label="项目侧栏内容"
+                aria-label={t('shell.project_sidebar_content')}
                 className="ml-2.5 shrink-0"
                 compact
                 icons={{ files: FolderIcon, changes: ShareIcon }}
-                labels={{ files: '文件', changes: '改动' }}
+                labels={{ files: t('shell.files'), changes: t('shell.changes') }}
                 onChange={setMode}
                 options={['files', 'changes']}
                 value={mode}
@@ -380,17 +385,17 @@ export function WorkbenchExplorer({
               {!showChanges && remoteRoot && rootId && (
                 <>
                   <Button
-                    aria-label="预览远端端口"
+                    aria-label={t('shell.remote_ports')}
                     className="hover:bg-hover-strong"
                     onClick={() => setPortsForProject(rootId)}
                     size="icon-xs"
-                    title="预览远端端口"
+                    title={t('shell.remote_ports')}
                     variant="ghost"
                   >
                     <Globe />
                   </Button>
                   <Button
-                    aria-label="上传本地文件"
+                    aria-label={t('shell.upload_local_files')}
                     className="hover:bg-hover-strong"
                     onClick={() => {
                       const directory = root?.path;
@@ -404,7 +409,7 @@ export function WorkbenchExplorer({
                       });
                     }}
                     size="icon-xs"
-                    title="上传本地文件到项目根目录"
+                    title={t('shell.upload_local_files_to')}
                     variant="ghost"
                   >
                     <Upload />
@@ -413,11 +418,11 @@ export function WorkbenchExplorer({
               )}
               {!showChanges && (
                 <Button
-                  aria-label="全部收起"
+                  aria-label={t('shell.collapse_all')}
                   className="hover:bg-hover-strong"
                   onClick={() => useTreeState.getState().collapseAll()}
                   size="icon-xs"
-                  title="全部收起"
+                  title={t('shell.collapse_all')}
                   variant="ghost"
                 >
                   <ChevronsDownUp />
@@ -426,9 +431,9 @@ export function WorkbenchExplorer({
               <IconButton
                 aria-controls="workspace-explorer"
                 aria-expanded={visible}
-                aria-label={visible ? '收起目录' : '展开目录'}
+                aria-label={visible ? t('shell.collapse_folder') : t('shell.expand_folder')}
                 onClick={() => setExplorerVisible(false)}
-                title={visible ? '收起目录' : '展开目录'}
+                title={visible ? t('shell.collapse_folder') : t('shell.expand_folder')}
               >
                 <SidebarIcon />
               </IconButton>
@@ -457,7 +462,7 @@ export function WorkbenchExplorer({
                 aria-label={filterLabel}
                 className="mx-2 mb-3"
                 onChange={(e) => useTreeState.getState().setQuery(e.target.value)}
-                placeholder={`${filterLabel}…`}
+                placeholder={t('shell.text', { label: filterLabel })}
                 value={query}
               />
               <div
@@ -502,13 +507,13 @@ export function WorkbenchExplorer({
                     draggingFiles && 'bg-accent-tint',
                   )}
                   headerClassName={cn('mx-1', !share && 'min-h-6 pb-0')}
-                  title="文件"
+                  title={t('shell.files')}
                   action={
                     !remoteRoot &&
                     hasFiles && (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <IconButton size="sm" aria-label="新建" title="新建">
+                          <IconButton size="sm" aria-label={t('shell.new')} title={t('shell.new')}>
                             <Plus />
                           </IconButton>
                         </DropdownMenuTrigger>
@@ -523,7 +528,7 @@ export function WorkbenchExplorer({
                             }}
                           >
                             <FilePlus2 />
-                            新建文件
+                            {t('shell.new_file')}
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             onSelect={() => {
@@ -532,11 +537,11 @@ export function WorkbenchExplorer({
                             }}
                           >
                             <FolderPlus />
-                            新建文件夹
+                            {t('shell.new_folder')}
                           </DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => importFromDialog(container())}>
                             <FileInput />
-                            导入本地文件
+                            {t('shell.import_local_files')}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -584,11 +589,11 @@ export function WorkbenchExplorer({
                   {visible && !remoteRoot && !hasFiles && !pending && (
                     <div className="px-1">
                       <SidebarCreateButton
-                        aria-label="新建文件"
+                        aria-label={t('shell.new_file')}
                         className={cn('min-h-0 touch:min-h-0', share ? 'h-row-compact' : 'h-7')}
                         onClick={() => startCreate('file', fileRoot)}
                       >
-                        新建文件
+                        {t('shell.new_file')}
                       </SidebarCreateButton>
                     </div>
                   )}
@@ -656,7 +661,7 @@ export function WorkbenchExplorer({
       </aside>
       <Resizer
         className={cn('bg-transparent', !visible && 'hidden')}
-        label="调整目录宽度"
+        label={t('shell.resize_explorer')}
         max={SIDEBAR_MAX_WIDTH}
         min={SIDEBAR_MIN_WIDTH}
         onChange={onChange}

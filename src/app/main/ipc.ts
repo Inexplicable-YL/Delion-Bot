@@ -2,6 +2,7 @@ import { ipcMain } from 'electron';
 import { hostPorts } from '../../core/ports';
 import { checkWorkspaceSender, workspaceWindow } from './window';
 import type { ModuleDefinition } from '../module';
+import { t } from '../../core/protocol/i18n';
 
 export function registerModuleIpc(modules: ModuleDefinition[]): void {
   ipcMain.handle('contract:subscribe', (event) => {
@@ -23,7 +24,7 @@ export function registerModuleIpc(modules: ModuleDefinition[]): void {
           ].includes(name) &&
           workspaceWindow()?.webContents !== event.sender
         )
-          throw new Error('请在聊天中操作权限审批');
+          throw new Error(t('main.approve_permissions_from_the'));
         return ipc.call(name, input);
       });
     }

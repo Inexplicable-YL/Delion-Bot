@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { ConfirmDialog } from '../../../../ui/Dialog';
 
@@ -6,14 +7,14 @@ export function ReloadDraftButton({ onReload }: { onReload: () => void }) {
   return (
     <>
       <button className="ml-3 underline" onClick={() => setOpen(true)}>
-        重新载入磁盘版本
+        {i18nT('document.reload_disk_version')}
       </button>
       <ConfirmDialog
         open={open}
         onOpenChange={setOpen}
-        title="重新载入磁盘版本"
-        description="重新载入会丢弃当前未保存的草稿。"
-        confirmLabel="丢弃草稿并重新载入"
+        title={i18nT('document.reload_disk_version')}
+        description={i18nT('document.reloading_will_discard_current')}
+        confirmLabel={i18nT('document.discard_draft_and_reload')}
         destructive
         onConfirm={() => {
           setOpen(false);

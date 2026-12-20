@@ -8,9 +8,9 @@ import {
 import type { NoticeKind } from '../../../app/module';
 
 export const chatNotices: Record<string, NoticeKind> = {
-  chat: { label: '审批和提问', icon: HandRaisedIcon, actionable: true },
-  run: { label: '对话', icon: ChatBubbleLeftRightIcon },
-  schedule: { label: '自动化任务', icon: ClockIcon },
-  goal: { label: '目标', icon: FlagIcon },
-  background: { label: '后台任务', icon: QueueListIcon },
+  chat: { label: 'chat.approvals_and_questions', icon: HandRaisedIcon, actionable: true },
+  run: { label: 'chat.chat', icon: ChatBubbleLeftRightIcon },
+  schedule: { label: 'chat.automate_tasks', icon: ClockIcon },
+  goal: { label: 'chat.target', icon: FlagIcon },
+  background: { label: 'chat.background_tasks', icon: QueueListIcon },
 };

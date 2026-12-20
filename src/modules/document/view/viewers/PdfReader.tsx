@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useRef, useState, type ReactNode } from 'react';
 import { AnnotationMode, type PDFDocumentLoadingTask } from 'pdfjs-dist';
 import { EventBus, PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs';
@@ -183,7 +184,7 @@ export function PdfReader({
       {toolbar(
         <>
           <DocumentToolbarButton
-            label="上一页"
+            label={i18nT('document.previous_page')}
             disabled={!pageCount || current === 1}
             onClick={() => go(current - 1)}
           >
@@ -198,7 +199,7 @@ export function PdfReader({
           >
             <label className="group flex h-6 min-w-14 cursor-text items-center justify-center gap-1 rounded-pill bg-surface px-2.5 tabular-nums shadow-hairline focus-within:shadow-focus">
               <input
-                aria-label="PDF 页码"
+                aria-label={i18nT('document.pdf_page_number')}
                 className="min-w-2 bg-transparent text-center text-ink outline-none [field-sizing:content]"
                 inputMode="numeric"
                 value={pageDraft ?? String(current)}
@@ -218,7 +219,7 @@ export function PdfReader({
             </label>
           </form>
           <DocumentToolbarButton
-            label="下一页"
+            label={i18nT('document.next_page')}
             disabled={!pageCount || current === pageCount}
             onClick={() => go(current + 1)}
           >
@@ -228,8 +229,8 @@ export function PdfReader({
           <DocumentZoomControls
             zoom={zoom}
             disabled={!pageCount}
-            zoomOutLabel="缩小 PDF"
-            zoomInLabel="放大 PDF"
+            zoomOutLabel={i18nT('document.reduce_pdf')}
+            zoomInLabel={i18nT('document.enlarge_pdf')}
             onZoomOut={() =>
               rescale((instance) => instance.decreaseScale({ drawingDelay: DRAWING_DELAY }))
             }
@@ -259,7 +260,8 @@ export function PdfReader({
         </div>
         {error && (
           <ErrorText size="sm" className="absolute inset-x-0 top-0 bg-surface p-3">
-            PDF 打开失败：{error}
+            {i18nT('document.pdf_opening_failed')}
+            {error}
             <button
               className="ml-2 underline"
               onClick={() => {
@@ -268,13 +270,13 @@ export function PdfReader({
                 setAttempt((value) => value + 1);
               }}
             >
-              重试
+              {i18nT('document.retry')}
             </button>
           </ErrorText>
         )}
         {!pageCount && !error && (
           <p role="status" className="absolute inset-x-0 top-0 p-3 text-ui-body text-ink-2">
-            正在加载 PDF…
+            {i18nT('document.loading_pdf')}
           </p>
         )}
       </div>

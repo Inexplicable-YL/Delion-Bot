@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { entry } from './entry';
 import { prepareStorage } from './storage';
 import { remoteProjectOf } from '../../remotes';
@@ -123,14 +124,14 @@ export async function searchLocal(rootId: string | null, query: string) {
 export async function pickImportFiles(): Promise<string[]> {
   const picked = await dialog.showOpenDialog({
     properties: ['openFile', 'multiSelections'],
-    title: '导入本地文件',
+    title: i18nT('workspace.import_local_files'),
   });
   return picked.canceled ? [] : picked.filePaths;
 }
 
 export async function pickProjectFolder(): Promise<string | null> {
   const picked = await dialog.showOpenDialog({
-    title: '选择要作为项目打开的文件夹',
+    title: i18nT('workspace.select_the_folder_to'),
     properties: ['openDirectory'],
   });
   const path = picked.filePaths[0];
@@ -141,10 +142,10 @@ export async function openLocal(id: string) {
   prepareStorage();
   const item = entry(id);
   if (item.kind === 'project' && remoteProjectOf(id))
-    throw new Error('远程项目不在本机，无法在本机打开目录');
+    throw new Error(i18nT('workspace.the_remote_project_is'));
   const path =
     item.kind === 'project' || item.kind === 'folder' ? item.path : await workspaceFilePath(id);
-  if (!path) throw new Error('此内容没有本地文件');
+  if (!path) throw new Error(i18nT('workspace.there_is_no_local'));
   if (item.kind === 'project' || item.kind === 'folder') {
     const error = await shell.openPath(path);
     if (error) throw new Error(error);
@@ -156,7 +157,7 @@ export async function openLocal(id: string) {
 export async function openFile(id: string) {
   prepareStorage();
   const path = await workspaceFilePath(id);
-  if (!path) throw new Error('此内容没有本地文件');
+  if (!path) throw new Error(i18nT('workspace.there_is_no_local'));
   const error = await shell.openPath(path);
   if (error) throw new Error(error);
 }
@@ -164,7 +165,10 @@ export async function openFile(id: string) {
 export async function downloadFile(id: string) {
   prepareStorage();
   const path = await workspaceFilePath(id);
-  const result = await dialog.showSaveDialog({ title: '下载文件', defaultPath: basename(path) });
+  const result = await dialog.showSaveDialog({
+    title: i18nT('workspace.download_file'),
+    defaultPath: basename(path),
+  });
   if (result.canceled || !result.filePath) return null;
   await copyFile(path, result.filePath);
   shell.showItemInFolder(result.filePath);
@@ -175,7 +179,7 @@ export async function downloadFiles(ids: string[]) {
   prepareStorage();
   const paths = await Promise.all(ids.map((id) => workspaceFilePath(id)));
   const result = await dialog.showOpenDialog({
-    title: '下载到文件夹',
+    title: i18nT('workspace.download_to_folder'),
     properties: ['openDirectory', 'createDirectory'],
   });
   const directory = result.filePaths[0];
@@ -204,7 +208,7 @@ export async function downloadFiles(ids: string[]) {
 
 export async function chooseDirectory() {
   const result = await dialog.showOpenDialog({
-    title: '新建工作区的保存位置（已有文件不迁移）',
+    title: i18nT('workspace.the_saving_location_of'),
     defaultPath: hostPorts().paths.storage(),
     properties: ['openDirectory', 'createDirectory'],
   });

@@ -1,3 +1,4 @@
+import { getLocale, intlDateTimeFormat, t as i18nT } from '../../../core/protocol/i18n';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
 import {
@@ -46,20 +47,24 @@ import {
 
 type Kinds = Record<string, NoticeKind>;
 
-const sortLabels = { unread: '未读优先', source: '按来源', newest: '最新在前' };
+const sortLabels = {
+  unread: 'notifications.unread_first',
+  source: 'notifications.by_source',
+  newest: 'notifications.latest_first',
+};
 type NotificationSort = keyof typeof sortLabels;
 
 function formatTime(value: string, now: number): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   const minutes = Math.round((date.getTime() - now) / 60_000);
-  if (minutes > -1) return '刚刚';
-  if (minutes > -60) return `${Math.abs(minutes)} 分钟前`;
+  if (minutes > -1) return i18nT('notifications.just_now');
+  if (minutes > -60) return i18nT('notifications.minutes_ago', { value0: Math.abs(minutes) });
   const hours = Math.round(minutes / 60);
-  if (hours > -24) return `${Math.abs(hours)} 小时前`;
+  if (hours > -24) return i18nT('notifications.hours_ago', { value0: Math.abs(hours) });
   const days = Math.round(hours / 24);
-  if (days > -7) return `${Math.abs(days)} 天前`;
-  return new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric' }).format(date);
+  if (days > -7) return i18nT('notifications.days_ago', { value0: Math.abs(days) });
+  return intlDateTimeFormat({ month: 'long', day: 'numeric' }).format(date);
 }
 
 function snoozeUntil(kind: '30m' | '1h' | 'tomorrow'): string {
@@ -93,6 +98,7 @@ function NotificationRow({
   onOpen: () => void;
   onMarkRead: () => void;
 }) {
+  const title = i18nT(item.titleKey);
   const unread = !item.readAt;
   return (
     <ContextMenu>
@@ -109,10 +115,10 @@ function NotificationRow({
             <SourceIcon kind={kinds[item.source]} />
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-2">
-                <span className="min-w-0 break-words text-ui-body font-normal">{item.title}</span>
+                <span className="min-w-0 break-words text-ui-body font-normal">{title}</span>
                 {unread ? (
                   <StatusPill className="shrink-0" size="sm" tone="accent">
-                    未读
+                    {i18nT('notifications.unread')}
                   </StatusPill>
                 ) : null}
               </span>
@@ -120,18 +126,21 @@ function NotificationRow({
                 {item.body}
               </span>
               <span className="mt-2 block text-ui-subhead tabular-nums text-ink-2">
-                {kinds[item.source]?.label ?? item.source} · {formatTime(item.createdAt, now)}
+                {i18nT(kinds[item.source]?.label ?? item.source)} ·{' '}
+                {formatTime(item.createdAt, now)}
               </span>
             </span>
           </button>
           {unread ? (
             <Button
-              aria-label={`将“${item.title}”标为已读`}
+              aria-label={i18nT('notifications.mark_as_read', {
+                value0: title,
+              })}
               className="absolute top-1/2 right-2.5 -translate-y-1/2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 touch:opacity-100"
               disabled={loading}
               onClick={onMarkRead}
               size="icon-sm"
-              title="标为已读"
+              title={i18nT('notifications.mark_as_read_2')}
               variant="ghost"
             >
               <Check className="size-4" />
@@ -142,23 +151,23 @@ function NotificationRow({
       <ContextMenuContent>
         <ContextMenuItem onSelect={onOpen}>
           <Open />
-          打开通知
+          {i18nT('notifications.open_notification')}
         </ContextMenuItem>
         {unread ? (
           <ContextMenuItem disabled={loading} onSelect={onMarkRead}>
             <Check />
-            标为已读
+            {i18nT('notifications.mark_as_read_2')}
           </ContextMenuItem>
         ) : null}
         <ContextMenuSeparator />
         <ContextMenuItem
           onSelect={() => {
-            const text = [item.title, item.body].filter(Boolean).join('\n');
+            const text = [title, item.body].filter(Boolean).join('\n');
             void navigator.clipboard.writeText(text).catch(notifyFailure);
           }}
         >
           <Copy />
-          复制内容
+          {i18nT('notifications.copy_content')}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
@@ -173,7 +182,7 @@ export function notificationsPage(kinds: Kinds) {
 
 function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kinds }) {
   const [sort, setSort] = useState<NotificationSort>('unread');
-  const sortTitle = `排序：${sortLabels[sort]}`;
+  const sortTitle = i18nT('notifications.sort_by', { value0: i18nT(sortLabels[sort]) });
   const all = Object.keys(kinds);
   const hidden = useNotificationSourceFilter((store) => store.hidden);
   const toggleSource = useNotificationSourceFilter((store) => store.toggleSource);
@@ -196,10 +205,10 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
   const markRead = (id: string) => action.mutate(() => notificationsClient.markRead(id));
   const snooze = (until: string | null) =>
     action.mutate(() => notificationsClient.setSnooze(until));
-  const label = (source: string) => kinds[source]?.label ?? source;
+  const label = (source: string) => i18nT(kinds[source]?.label ?? source);
   const compareGroups = (a: NotificationItem, b: NotificationItem) => {
     if (sort === 'unread') return Number(!!a.readAt) - Number(!!b.readAt);
-    if (sort === 'source') return label(a.source).localeCompare(label(b.source), 'zh-CN');
+    if (sort === 'source') return label(a.source).localeCompare(label(b.source), getLocale());
     return 0;
   };
   const items = (state?.items ?? [])
@@ -215,34 +224,42 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
     <div className="mx-auto flex h-full w-full max-w-reading flex-col overflow-y-auto p-app">
       <header className="flex items-center justify-between gap-3 border-b pb-4 max-md:items-start max-md:flex-col">
         <div className="flex items-center gap-2">
-          <h1 className="text-ui-large-title">通知</h1>
+          <h1 className="text-ui-large-title">{i18nT('notifications.notifications')}</h1>
           {state?.unreadCount ? (
-            <span className="inline-flex" title={`${state.unreadCount} 条未读`}>
+            <span
+              className="inline-flex"
+              title={i18nT('notifications.unread_items', { value0: state.unreadCount })}
+            >
               <CountBadge
                 className="bg-accent-fill font-medium text-on-accent"
                 count={state.unreadCount}
               />
-              <span className="sr-only">条未读</span>
+              <span className="sr-only">{i18nT('notifications.unread_items_2')}</span>
             </span>
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-1">
           <Button
-            aria-label="全部标为已读"
+            aria-label={i18nT('notifications.mark_all_as_read')}
             disabled={loading || !state?.unreadCount}
             onClick={() =>
               action.mutate(() => notificationsClient.markAllRead(filtered ? sources : undefined))
             }
             size="sm"
-            title="全部标为已读"
+            title={i18nT('notifications.mark_all_as_read')}
             variant="ghost"
           >
             <CheckCheck className="size-4" />
-            全部已读
+            {i18nT('notifications.all_read')}
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button aria-label="筛选消息来源" size="icon-sm" title="筛选消息来源" variant="ghost">
+              <Button
+                aria-label={i18nT('notifications.filter_sources')}
+                size="icon-sm"
+                title={i18nT('notifications.filter_sources')}
+                variant="ghost"
+              >
                 <SlidersHorizontal className="size-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -272,7 +289,7 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
               >
                 {Object.entries(sortLabels).map(([value, name]) => (
                   <DropdownMenuRadioItem key={value} value={value}>
-                    {name}
+                    {i18nT(name)}
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>
@@ -281,10 +298,10 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
-                aria-label="暂停通知"
+                aria-label={i18nT('notifications.pause_notifications')}
                 disabled={loading}
                 size="icon-sm"
-                title="暂停通知"
+                title={i18nT('notifications.pause_notifications')}
                 variant="ghost"
               >
                 <BellOff className="size-4" />
@@ -292,16 +309,20 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={() => snooze(snoozeUntil('30m'))}>
-                30 分钟
+                {i18nT('notifications.30_minutes')}
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => snooze(snoozeUntil('1h'))}>1 小时</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => snooze(snoozeUntil('1h'))}>
+                {i18nT('notifications.1_hour')}
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => snooze(snoozeUntil('tomorrow'))}>
-                明天早上 9 点
+                {i18nT('notifications.tomorrow_at_9am')}
               </DropdownMenuItem>
               {state?.snoozedUntil ? (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => snooze(null)}>恢复通知</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => snooze(null)}>
+                    {i18nT('notifications.resume_notification')}
+                  </DropdownMenuItem>
                 </>
               ) : null}
             </DropdownMenuContent>
@@ -313,8 +334,9 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
         <div className="mt-4 flex items-start gap-2 rounded-card border border-line bg-inset px-4 py-3 text-ui-body text-ink-2">
           <BellOff aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           <p>
-            已暂停至 {new Date(state.snoozedUntil).toLocaleString('zh-CN')}
-            ；仍会收集新通知，审批和提问仍会在应用内提醒。
+            {i18nT('notifications.has_been_suspended_to')}
+            {new Date(state.snoozedUntil).toLocaleString(getLocale())}
+            {i18nT('notifications.new_notifications_will_still')}
           </p>
         </div>
       ) : null}
@@ -328,7 +350,7 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
               size="sm"
               variant="outline"
             >
-              重试
+              {i18nT('notifications.retry')}
             </Button>
           }
           className="mt-4"
@@ -344,19 +366,32 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
       ))}
 
       {query.isPending && !query.error ? (
-        <p className="py-12 text-center text-ui-body text-ink-2">正在获取通知…</p>
+        <p className="py-12 text-center text-ui-body text-ink-2">
+          {i18nT('notifications.getting_notifications')}
+        </p>
       ) : null}
       {state && items.length === 0 ? (
         <EmptyState
           className="py-12"
-          title={filtered ? `没有${sources.map(label).join('、')}通知。` : '暂时没有通知。'}
+          title={
+            filtered
+              ? i18nT('notifications.there_is_no_notification', {
+                  value0: sources.map(label).join('、'),
+                })
+              : i18nT('notifications.no_notification_yet')
+          }
         />
       ) : null}
 
-      <section aria-label="通知列表" className="mt-4 flex flex-col gap-1 pb-6">
+      <section
+        aria-label={i18nT('notifications.notification_list')}
+        className="mt-4 flex flex-col gap-1 pb-6"
+      >
         {state && state.totalCount > state.items.length && (
           <p className="text-ui-subhead text-ink-2">
-            显示最近 {state.items.length} 条，共 {state.totalCount} 条通知。
+            {i18nT('notifications.show_recent')}
+            {state.items.length} {i18nT('notifications.articles_total')} {state.totalCount}
+            {i18nT('notifications.notification')}
           </p>
         )}
         {items.map((item, index) => {

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { existsSync, realpathSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
@@ -57,7 +58,7 @@ async function itemOf(
     createdAt: stats.birthtime.toISOString(),
     source,
     sessionId: session.id,
-    sessionTitle: session.title || '新对话',
+    sessionTitle: session.title || i18nT('library.new_chat'),
   };
 }
 

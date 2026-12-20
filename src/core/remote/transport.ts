@@ -1,3 +1,4 @@
+import { t as i18nT } from '../protocol/i18n';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -58,8 +59,8 @@ export function locateSsh(binary: 'ssh' | 'sftp' = 'ssh'): string {
   if (!found)
     throw new Error(
       process.platform === 'darwin'
-        ? `未找到 macOS 系统 SSH 客户端（/usr/bin/${binary}），请检查系统环境`
-        : '未找到 SSH 客户端：请在「设置 › 应用 › 可选功能」安装 OpenSSH 客户端，或把 openssh 目录放到 Nisyro 资源目录后重试',
+        ? i18nT('core.the_macos_system_ssh', { value0: binary })
+        : i18nT('core.ssh_client_not_found'),
     );
   located.set(binary, found);
   return found;
@@ -80,6 +81,7 @@ export function sshBaseArguments(target: RemoteTarget): string[] {
     '-o',
     `ServerAliveCountMax=${KEEPALIVE_COUNT_MAX}`,
   ];
+
   if (target.port) args.push('-p', String(target.port));
   if (target.keyPath) args.push('-i', target.keyPath);
   return args;
@@ -126,7 +128,11 @@ export function exec(
     child.on('close', (code) => {
       const stderr = Buffer.concat(errors).toString();
       if (timedOut) {
-        finish({ code: 124, stdout: Buffer.concat(chunks), stderr: `命令超时未结束\n${stderr}` });
+        finish({
+          code: 124,
+          stdout: Buffer.concat(chunks),
+          stderr: i18nT('core.the_command_timeout_has', { value0: stderr }),
+        });
         return;
       }
       finish({ code: code ?? 1, stdout: Buffer.concat(chunks), stderr });
@@ -164,13 +170,14 @@ async function writeChunked(
 
 export function sshErrorMessage(result: ExecResult): string {
   const stderr = result.stderr.trim();
-  if (/Host key verification failed/i.test(stderr))
-    return '主机指纹未确认：请先在终端执行一次 ssh 连接，或把主机写入 known_hosts 后重试';
+  if (/Host key verification failed/i.test(stderr)) return i18nT('core.the_host_fingerprint_is');
   if (/Permission denied|no such identity|Authentication failed/i.test(stderr))
-    return '认证失败：确认公钥已加到远端 authorized_keys，或填写正确的私钥文件';
+    return i18nT('core.authentication_failed_confirm_that');
   if (/Connection timed out|Connection refused|Could not resolve hostname/i.test(stderr))
-    return `无法连接远端：${stderr.split('\n')[0]}`;
-  return stderr || `远端命令退出码 ${result.code}`;
+    return i18nT('core.unable_to_connect_to_2', {
+      value0: stderr.split('\n')[0],
+    });
+  return stderr || i18nT('core.remote_command_exit_code', { value0: result.code });
 }
 
 async function run(target: RemoteTarget, command: string, options: ExecOptions = {}) {
@@ -195,6 +202,6 @@ export async function probeRemote(target: RemoteTarget) {
 async function remoteHome(target: RemoteTarget): Promise<string> {
   const result = await run(target, 'printf %s "$HOME"', { timeoutMs: 20_000 });
   const home = result.stdout.toString().trim();
-  if (!home.startsWith('/')) throw new Error('未能解析远端主目录');
+  if (!home.startsWith('/')) throw new Error(i18nT('core.unable_to_resolve_remote'));
   return home;
 }

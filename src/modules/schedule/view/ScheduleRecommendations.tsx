@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import {
   AcademicCapIcon,
   CalendarDaysIcon,
@@ -12,51 +13,51 @@ import { Card } from '../../../ui/Card';
 
 const recommendations = [
   {
-    title: '每日简报',
-    when: '工作日 09:00',
-    description: '整理工作区动态和待跟进事项，列出当天的优先任务。',
+    title: 'schedule.daily_briefing',
+    when: 'schedule.weekdays_09_00',
+    description: 'schedule.organize_workspace_updates_and',
     icon: DocumentTextIcon,
   },
   {
-    title: '每周回顾',
-    when: '周五 16:00',
-    description: '回顾本周完成的工作，记录遗留事项和下周计划。',
+    title: 'schedule.weekly_review',
+    when: 'schedule.friday_16_00',
+    description: 'schedule.review_the_work_completed',
     icon: CalendarDaysIcon,
   },
   {
-    title: 'Issue 分类',
-    when: '工作日 10:00',
-    description: '归类新建的 issue，标出重复项与需要回复的问题。',
+    title: 'schedule.issue_classification',
+    when: 'schedule.weekdays_10_00',
+    description: 'schedule.categorize_newly_created_issues',
     icon: QueueListIcon,
   },
   {
-    title: '技能复查',
-    when: '周一 10:00',
-    description: '检查常用技能的依赖和配置，汇总需要更新的地方。',
+    title: 'schedule.skill_review',
+    when: 'schedule.monday_10_00',
+    description: 'schedule.check_the_dependencies_and',
     icon: PuzzlePieceIcon,
   },
   {
-    title: '主题与论文追踪',
-    when: '每天 09:00',
-    description: '追踪指定主题的新消息和论文，附来源与要点。',
+    title: 'schedule.topic_and_paper_tracking',
+    when: 'schedule.everyday_09_00',
+    description: 'schedule.track_new_news_and',
     icon: AcademicCapIcon,
   },
   {
-    title: '分支整理',
-    when: '周五 17:00',
-    description: '列出已合并或关闭的 PR 对应的本地分支，供复核。',
+    title: 'schedule.branch_organization',
+    when: 'schedule.friday_17_00',
+    description: 'schedule.list_local_branches_corresponding',
     icon: CodeBracketIcon,
   },
   {
-    title: '天气与出行',
-    when: '每天 07:30',
-    description: '查看所在城市的天气，提醒带伞、加衣或调整出行。',
+    title: 'schedule.weather_and_travel',
+    when: 'schedule.everyday_07_30',
+    description: 'schedule.check_the_weather_in',
     icon: CloudIcon,
   },
   {
-    title: '一周运动计划',
-    when: '周日 20:00',
-    description: '按训练目标和可用时间安排下一周的运动。',
+    title: 'schedule.one_week_exercise_plan',
+    when: 'schedule.sunday_20_00',
+    description: 'schedule.plan_your_next_week',
     icon: ClipboardDocumentListIcon,
   },
 ];
@@ -69,8 +70,8 @@ export function ScheduleRecommendations({
   onChoose: (prompt: string) => void;
 }) {
   return (
-    <section className="grid min-w-0 gap-3" aria-label="推荐任务">
-      <h2 className="text-ui-title-3">推荐任务</h2>
+    <section className="grid min-w-0 gap-3" aria-label={i18nT('schedule.recommended_tasks')}>
+      <h2 className="text-ui-title-3">{i18nT('schedule.recommended_tasks')}</h2>
       <div className="grid min-w-0 gap-2 @2xl:grid-cols-2">
         {recommendations.map(({ title, when, description, icon: Icon }) => (
           <Card asChild key={title} className="in-data-wallpaper:wallpaper-panel">
@@ -80,15 +81,19 @@ export function ScheduleRecommendations({
               className="flex min-w-0 items-start gap-3 p-card-ui text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-50"
               onClick={() =>
                 onChoose(
-                  `请创建「${title}」自动化任务，${when}运行。\n${description}\n保存前，请向我确认缺少的工作区、地点或偏好。`,
+                  i18nT('schedule.please_create_automation_task', {
+                    value0: i18nT(title),
+                    value1: i18nT(when),
+                    value2: i18nT(description),
+                  }),
                 )
               }
             >
               <Icon className="mt-0.5 size-5 shrink-0 text-ink-2" aria-hidden />
               <span className="grid min-w-0 gap-1">
-                <span className="text-ui-headline">{title}</span>
-                <span className="text-ui-callout text-ink-2">{description}</span>
-                <span className="text-ui-caption text-ink-2 tabular-nums">{when}</span>
+                <span className="text-ui-headline">{i18nT(title)}</span>
+                <span className="text-ui-callout text-ink-2">{i18nT(description)}</span>
+                <span className="text-ui-caption text-ink-2 tabular-nums">{i18nT(when)}</span>
               </span>
             </button>
           </Card>

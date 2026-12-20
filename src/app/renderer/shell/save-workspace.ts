@@ -1,25 +1,26 @@
 import { useDocumentDrafts } from '../../../modules/document/view';
 import { saveChatDrafts, runBadge, useRuns } from '../../../modules/chat/view';
 import { saveWorkbenchLayout } from '../workbench/layout-store';
+import { t } from '../../../core/protocol/i18n';
 
 export async function saveWorkspace(): Promise<void> {
   if (
     Object.values(useRuns.getState().bySession).some((run) => runBadge(run.status) === 'running')
   ) {
-    throw new Error('还有 Agent 任务正在运行，请等待完成或停止任务，再安装更新。');
+    throw new Error(t('shell.agent_tasks_are_still'));
   }
   saveChatDrafts();
   for (const key of Object.keys(useDocumentDrafts.getState().drafts)) {
     if (!(await useDocumentDrafts.getState().save(key)))
-      throw new Error('有笔记未能保存，请处理后再安装更新。');
+      throw new Error(t('shell.some_notes_couldn_t'));
   }
-  if (!(await saveWorkbenchLayout())) throw new Error('工作台布局未能保存，请重试。');
+  if (!(await saveWorkbenchLayout())) throw new Error(t('shell.the_workbench_layout_couldn'));
   if (
     Object.values(useDocumentDrafts.getState().drafts).some(
       (draft) => draft.saving || draft.text !== draft.saved,
     )
   ) {
-    throw new Error('保存期间笔记内容发生变化，请重试。');
+    throw new Error(t('shell.note_content_changed_while'));
   }
   saveChatDrafts();
 }

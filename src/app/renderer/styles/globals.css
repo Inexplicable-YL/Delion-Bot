@@ -47,7 +47,7 @@
     :root[data-wallpaper] [data-slot='segmented-control'] {
       background-color: var(--field);
 
-      > [aria-hidden] {
+      > [aria-pressed='true'] {
         background-color: var(--selected);
       }
     }

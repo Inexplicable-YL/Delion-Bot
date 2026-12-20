@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { hostPorts } from '../../../core/ports';
@@ -22,7 +23,9 @@ class MissingAuthConfigsError extends Error {
   readonly toolkits: readonly string[];
 
   constructor(toolkits: readonly string[], details: string) {
-    super(`请先在 Composio 项目中为 ${toolkits.join('、')} 创建并启用 Auth Config。${details}`);
+    super(
+      i18nT('connectors.please_first_create_and', { value0: toolkits.join('、'), value1: details }),
+    );
     this.toolkits = toolkits;
   }
 }
@@ -33,7 +36,7 @@ export function saved() {
 }
 function configured() {
   const value = saved();
-  if (!value) throw new Error('请先配置 Composio 项目密钥。');
+  if (!value) throw new Error(i18nT('connectors.please_configure_the_composio'));
   return value;
 }
 async function request(key: string, path: string, method = 'GET', body?: unknown) {
@@ -63,20 +66,24 @@ async function request(key: string, path: string, method = 'GET', body?: unknown
     const trace =
       requestId &&
       (z.uuid().safeParse(requestId).success || /^req_[a-z0-9]{6,64}$/i.test(requestId))
-        ? `请求编号 ${requestId}。`
+        ? i18nT('connectors.request_number', { value0: requestId })
         : '';
     if (response.status === 400) {
       const operation =
         path === 'tool_router/session'
-          ? '创建会话'
+          ? i18nT('connectors.create_session')
           : path.endsWith('/link')
-            ? '生成授权链接'
+            ? i18nT('connectors.generate_authorization_link')
             : path.startsWith('toolkits')
-              ? '读取应用目录'
+              ? i18nT('connectors.read_application_directory')
               : method === 'DELETE'
-                ? '断开账户'
-                : '读取账户';
-      const code = badRequest?.code === undefined ? '' : `错误代码 ${badRequest.code}。`;
+                ? i18nT('connectors.disconnect_account')
+                : i18nT('connectors.read_account');
+
+      const code =
+        badRequest?.code === undefined
+          ? ''
+          : i18nT('connectors.error_code', { value0: badRequest.code });
       if (badRequest?.code === 4300 && path === 'tool_router/session') {
         const missing = badRequest.message?.match(
           /^The following toolkits require auth configs but none exist and cannot be auto-created: ([a-z0-9_]+(?:, [a-z0-9_]+)*)\. Please specify them in auth_configs\.$/,
@@ -89,25 +96,34 @@ async function request(key: string, path: string, method = 'GET', body?: unknown
       }
       if (badRequest?.code === 4324 && path.endsWith('/link')) {
         throw new ToolkitNotAllowedError(
-          `Composio 会话的允许列表缺少此应用（HTTP 400）。${code}${trace}`,
+          i18nT('connectors.this_app_is_missing', { value0: code, value1: trace }),
         );
       }
-      throw new Error(`Composio 拒绝${operation}（HTTP 400）。${code}${trace}`);
+      throw new Error(
+        i18nT('connectors.composio_rejected_http_400', {
+          value0: operation,
+          value1: code,
+          value2: trace,
+        }),
+      );
     }
     if (response.status === 401 || response.status === 403) {
       const reason =
         path === 'tool_router/session'
-          ? '项目密钥可以读取账户，但 Composio 拒绝创建会话。请为项目密钥启用 Session management 的写入权限。'
+          ? i18nT('connectors.the_project_key_can')
           : path.startsWith('toolkits')
-            ? 'Composio 拒绝读取应用目录。请为项目密钥启用 Toolkits 的读取权限。'
+            ? i18nT('connectors.composio_refuses_to_read')
             : path.endsWith('/link')
-              ? 'Composio 拒绝生成授权链接。请检查项目密钥是否有效，以及 Session management 是否允许写入。'
+              ? i18nT('connectors.composio_refused_to_generate')
               : method === 'DELETE'
-                ? 'Composio 拒绝断开账户。请检查 Connected accounts 是否允许写入。'
-                : 'Composio 拒绝读取账户。请从 Project Settings 复制项目 API Key，并确认 Connected accounts 允许读取。';
+                ? i18nT('connectors.composio_refused_to_disconnect')
+                : i18nT('connectors.composio_refused_to_read');
+
       throw new Error(`${reason}（HTTP ${response.status}）${trace}`);
     }
-    throw new Error(`Composio 请求失败（HTTP ${response.status}），请稍后重试。${trace}`);
+    throw new Error(
+      i18nT('connectors.composio_request_failed_http', { value0: response.status, value1: trace }),
+    );
   }
   return method === 'DELETE' ? null : response.json();
 }
@@ -176,8 +192,7 @@ export async function mcp(): Promise<McpServerConfig[]> {
     : [];
 }
 export async function setup(key: string) {
-  if (key.startsWith('uak_'))
-    throw new Error('这是 Composio 用户密钥。请从 Project Settings → API Keys 复制项目密钥。');
+  if (key.startsWith('uak_')) throw new Error(i18nT('connectors.this_is_the_composio'));
   const user = saved()?.user ?? randomUUID();
   const query = new URLSearchParams({ user_ids: user, limit: '1' });
   await request(key, 'connected_accounts?' + query);
@@ -204,7 +219,8 @@ export async function connect(slug: z.infer<typeof toolkit>) {
     if (!(error instanceof ToolkitNotAllowedError)) throw error;
     const replacement = await createSession(value.key, value.user, slug);
     const link = await createLink(replacement.session_id);
-    if (saved()?.id !== value.id) throw new Error('Composio 配置已更新，请重新连接。');
+    if (saved()?.id !== value.id)
+      throw new Error(i18nT('connectors.composio_configuration_has_been'));
     hostPorts().secrets.write(
       'composio',
       JSON.stringify({ ...value, id: randomUUID(), session: replacement }),
@@ -214,6 +230,7 @@ export async function connect(slug: z.infer<typeof toolkit>) {
 }
 export async function disconnect(id: string) {
   const value = configured();
-  if (!(await accounts()).some((item) => item.id === id)) throw new Error('未找到此账户。');
+  if (!(await accounts()).some((item) => item.id === id))
+    throw new Error(i18nT('connectors.this_account_was_not'));
   await request(value.key, 'connected_accounts/' + encodeURIComponent(id), 'DELETE');
 }

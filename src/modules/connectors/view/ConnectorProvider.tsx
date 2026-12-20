@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -57,7 +58,7 @@ export function ConnectorProvider({
     listed(
       slugs.filter((slug) => category === null || featuredApps[slug].category === category),
     ).filter((item) =>
-      `${item.name} ${featuredApps[item.slug].description}`.toLowerCase().includes(keyword),
+      `${item.name} ${i18nT(featuredApps[item.slug].description)}`.toLowerCase().includes(keyword),
     );
   const available = toolkit.options.filter((slug) => !connected.has(slug));
   const browsing = category === null && !keyword;
@@ -109,7 +110,7 @@ export function ConnectorProvider({
           <Switch
             checked={active}
             disabled={!configured || activating}
-            label={`启用 ${name}`}
+            label={i18nT('connectors.enable', { value0: name })}
             onChange={onActiveChange}
           />
         }
@@ -121,12 +122,12 @@ export function ConnectorProvider({
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
             <p className="text-ui-callout text-ink-2">
               {!configured
-                ? `填入 ${name} 凭据后，即可连接 Gmail、GitHub 等应用。`
+                ? i18nT('connectors.after_filling_in_the', { value0: name })
                 : active && provider === 'composio'
-                  ? '选择应用，在浏览器完成授权。也可以在聊天中要求 Agent 连接应用。'
+                  ? i18nT('connectors.select_the_application_and_2')
                   : active
-                    ? '选择应用，在浏览器完成授权。'
-                    : `选择应用，在浏览器完成授权。启用 ${name} 后，Agent 才能使用这些应用。`}
+                    ? i18nT('connectors.select_the_application_and')
+                    : i18nT('connectors.select_the_application_and_3', { value0: name })}
             </p>
             {configured ? (
               <div className="flex shrink-0 gap-2">
@@ -136,20 +137,24 @@ export function ConnectorProvider({
                   disabled={busy}
                   onClick={() => void accounts.refetch()}
                 >
-                  刷新账户
+                  {i18nT('connectors.refresh_account')}
                 </Button>
                 <Button size="sm" variant="secondary" onClick={() => setConfiguring(true)}>
-                  {provider === 'composio' ? '更换项目密钥' : '更换客户端凭据'}
+                  {provider === 'composio'
+                    ? i18nT('connectors.change_project_key')
+                    : i18nT('connectors.change_client_credentials')}
                 </Button>
               </div>
             ) : (
               <Button size="sm" variant="secondary" onClick={() => setConfiguring(true)}>
-                配置 {name}
+                {i18nT('connectors.configure_provider', { name })}
               </Button>
             )}
           </div>
           {configured && catalog.isPending && (
-            <p className="text-ui-callout text-ink-2">正在读取应用目录…</p>
+            <p className="text-ui-callout text-ink-2">
+              {i18nT('connectors.reading_application_directory')}
+            </p>
           )}
           {configured && catalog.isSuccess && (
             <ConnectorFilterBar
@@ -160,7 +165,7 @@ export function ConnectorProvider({
             />
           )}
           {configured && catalog.isSuccess && sections.length === 0 && (
-            <p className="text-ui-callout text-ink-2">没有匹配的应用。</p>
+            <p className="text-ui-callout text-ink-2">{i18nT('connectors.no_matching_app')}</p>
           )}
           {configured && catalog.isSuccess && sections.length > 0 && (
             <div className="grid gap-8">
@@ -214,11 +219,14 @@ export function ConnectorProvider({
       <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(open) => !open && !busy && setConfirm(null)}
-        title="断开账户？"
+        title={i18nT('connectors.disconnect_account_2')}
         description={
           confirm ? (
             <>
-              断开 {confirm.app} 的「{confirm.label}」后，需重新授权才能使用该账户。
+              {i18nT('connectors.disconnect')}
+              {confirm.app} {i18nT('connectors.of')}
+              {confirm.label}
+              {i18nT('connectors.after_that_re_authorization')}
               {action.error && (
                 <span className="mt-2 block text-danger">{errorMessage(action.error)}</span>
               )}
@@ -227,7 +235,7 @@ export function ConnectorProvider({
             ''
           )
         }
-        confirmLabel="断开账户"
+        confirmLabel={i18nT('connectors.disconnect_account')}
         destructive
         busy={busy}
         onConfirm={() => {

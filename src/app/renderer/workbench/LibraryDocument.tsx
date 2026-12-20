@@ -29,6 +29,7 @@ import { useShortcuts } from '../shell/shortcuts';
 import { opensInApp } from '../../views';
 import { closeTabEverywhere } from './layout-store';
 import { documentHost, referenceSource } from './WorkbenchShell';
+import { t } from '../../../core/protocol/i18n';
 
 const groupId = 'library';
 
@@ -105,12 +106,12 @@ export function LibraryDocument({ path, sessionId, onOpen, onClose, title }: Lib
                 stopSession();
               };
             }}
-            aria-label="资料文件"
+            aria-label={t('shell.library_file')}
             className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden @container"
             onKeyDown={onKeyDown}
             role="region"
           >
-            <ErrorBoundary key={path} title="此文件遇到错误">
+            <ErrorBoundary key={path} title={t('shell.file_error')}>
               <Suspense fallback={<div className="min-h-0 min-w-0 flex-1" />}>
                 <DocumentTab groupId={groupId} key={path} tabId={tabId} />
               </Suspense>

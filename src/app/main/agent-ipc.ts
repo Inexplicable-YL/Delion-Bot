@@ -21,6 +21,7 @@ import {
 } from '../../core/agent/session/run';
 import { preloadPi } from '../../core/agent/session/store';
 import { emit, hostPorts } from '../../core/ports';
+import { t } from '../../core/protocol/i18n';
 import { hasSidechats, shutdownSidechats } from '../../core/agent/session/sidechat';
 import { gcChatMedia } from '../../core/agent/files/media';
 import { flushChatFiles, hasPendingChatFiles } from '../../core/agent/files/chat-files';
@@ -149,9 +150,9 @@ const capabilities = implement(capabilitiesContract, {
         .max(100)
         .refine((value) => !/[/\\]/.test(value) && value !== '.' && value !== '..')
         .parse(found.name);
-      if (skillName === DOCUMENT_SKILL) throw new Error('文档读取组件仅在本机使用');
+      if (skillName === DOCUMENT_SKILL) throw new Error(t('main.document_reading_is_only'));
       const project = remoteProjectOf(remotePath);
-      if (!project) throw new Error('目标不是远端项目路径');
+      if (!project) throw new Error(t('main.the_target_is_not'));
       return uploadSkillToRemote({
         target: targetOf(remoteById(project.remoteId)),
         skillDir: skillDirectory(found),

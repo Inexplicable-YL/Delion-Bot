@@ -1,8 +1,9 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { certificateActions, type EdgeOneProvider, type PermissionGap } from '../../contract';
 import { teoCall, teoKeyRejected, teoUnauthorized, type TeoKey } from '../adapters/teo';
 import { DeployError, plainNetwork, unsent, type DeployFailure } from '../errors';
 
-const byHand = '也可以到 EdgeOne 控制台这个 Pages 项目的「域名管理」里手动申请。';
+const byHand = 'deploy.you_can_also_apply';
 
 interface HostCertificate {
   Host?: string;
@@ -12,8 +13,8 @@ interface HostCertificate {
 
 const unreachable = (failure: DeployFailure) =>
   unsent(failure)
-    ? `Nisyro 的请求没能从这台电脑发到腾讯云（${plainNetwork(failure.message)}）。这是 Nisyro 自己的问题，跟你的密钥和网络无关，请更新 Nisyro 后再试。`
-    : `没能连上腾讯云 API（${plainNetwork(failure.message)}），请检查这台电脑的网络或代理后再试。`;
+    ? i18nT('deploy.nisyro_s_request_failed', { value0: plainNetwork(failure.message) })
+    : i18nT('deploy.unable_to_connect_to', { value0: plainNetwork(failure.message) });
 
 const applied = new Map<string, number>();
 
@@ -40,22 +41,38 @@ async function hostCertificate(
 function explain(error: unknown, action: string, zone: string, signal: AbortSignal) {
   signal.throwIfAborted();
   if (!(error instanceof DeployError))
-    return `没能连上腾讯云 API（${plainNetwork(error instanceof Error ? error.message : String(error))}）。${byHand}`;
+    return i18nT('deploy.failed_to_connect_to', {
+      value0: plainNetwork(error instanceof Error ? error.message : String(error)),
+      value1: i18nT(byHand),
+    });
   const { code, message, status } = error.failure;
-  if (status === null) return `${unreachable(error.failure)}${byHand}`;
+  if (status === null) return `${unreachable(error.failure)}${i18nT(byHand)}`;
   if (teoKeyRejected(code))
-    return `腾讯云不认这个 API 密钥（${code}）：到 设置 › 网站发布 › EdgeOne 重新填写 SecretId 和 SecretKey。${byHand}`;
+    return i18nT('deploy.tencent_cloud_does_not', { value0: code, value1: i18nT(byHand) });
   if (teoUnauthorized(code))
-    return `腾讯云 API 密钥没有权限（${code}）：给这个子用户加上 ${action}，资源要包含站点 ${zone}。${byHand}`;
+    return i18nT('deploy.tencent_cloud_api_key_3', {
+      value0: code,
+      value1: action,
+      value2: zone,
+      value3: i18nT(byHand),
+    });
   if (/ZoneNotFound|ResourceNotFound|InvalidZone/i.test(code ?? ''))
-    return `用这个密钥在腾讯云里找不到 EdgeOne 站点 ${zone}（${code}）：密钥要属于这个 Pages 项目所在的腾讯云账号。${byHand}`;
-  return `腾讯云没有接受申请：${message}${code ? `（${code}）` : ''}。${byHand}`;
+    return i18nT('deploy.the_edgeone_site_cannot', {
+      value0: zone,
+      value1: code,
+      value2: i18nT(byHand),
+    });
+  return i18nT('deploy.tencent_cloud_did_not', {
+    value0: message,
+    value1: code ? `（${code}）` : '',
+    value2: i18nT(byHand),
+  });
 }
 
 const status: Record<string, string> = {
-  deployed: '证书已经签发并部署，https 一般几分钟内就能打开。',
-  processing: '证书已经签发，正在部署到 EdgeOne 节点，一般几分钟内完成。',
-  applying: 'EdgeOne 正在自动验证并申请免费证书，一般几分钟到一小时。',
+  deployed: 'deploy.the_certificate_has_been',
+  processing: 'deploy.the_certificate_has_been_2',
+  applying: 'deploy.edgeone_is_automatically_verifying',
 };
 
 export async function certify(
@@ -66,8 +83,7 @@ export async function certify(
   signal: AbortSignal,
   now = () => Date.now(),
 ): Promise<string> {
-  if (!zone)
-    return `没查到 ${domain} 所在的 EdgeOne 站点 ID，没法用腾讯云 API 密钥自动申请证书。${byHand}`;
+  if (!zone) return i18nT('deploy.the_edgeone_site_id', { value0: domain, value1: i18nT(byHand) });
   let current: HostCertificate | null;
   try {
     current = await hostCertificate(provider, key, zone, domain, signal);
@@ -76,17 +92,22 @@ export async function certify(
   }
   const mode = current?.Mode ?? 'disable';
   const state = current?.HostCertInfo?.List?.[0]?.Status ?? '';
-  if (mode === 'sslcert')
-    return `EdgeOne 上 ${domain} 用的是你自己上传的证书，Nisyro 不会替换它。https 还打不开时，到 EdgeOne 控制台检查这张证书。`;
+  if (mode === 'sslcert') return i18nT('deploy.on_edgeone_uses_the', { value0: domain });
   const attempt = `${provider}:${zone}:${domain}`;
   const last = applied.get(attempt);
   const failed = state === 'failed' || state === 'issued';
   if (mode.startsWith('eofreecert') && !failed)
-    return `已经用你的腾讯云 API 密钥申请了 EdgeOne 免费证书。${status[state] ?? status.applying}`;
+    return i18nT('deploy.you_have_applied_for', {
+      value0: i18nT(
+        status[state] ?? status.applying ?? 'deploy.edgeone_is_automatically_verifying',
+      ),
+    });
   if (last !== undefined && now() - last < RETRY_MS)
     return failed
-      ? `EdgeOne 申请免费证书没有成功。半小时后再查状态时，Nisyro 会再申请一次。${byHand}`
-      : `已经用你的腾讯云 API 密钥申请了 EdgeOne 免费证书。${status.applying}`;
+      ? i18nT('deploy.edgeone_s_application_for', { value0: i18nT(byHand) })
+      : i18nT('deploy.you_have_applied_for', {
+          value0: i18nT(status.applying ?? 'deploy.edgeone_is_automatically_verifying'),
+        });
   try {
     await teoCall(
       provider,
@@ -100,7 +121,12 @@ export async function certify(
     return explain(error, 'teo:ModifyHostsCertificate', zone, signal);
   }
   applied.set(attempt, now());
-  return `${failed ? '上次申请没有成功，' : ''}已经用你的腾讯云 API 密钥给 ${domain} 申请了 EdgeOne 免费证书（站点 ${zone}），${status.applying}`;
+  return i18nT('deploy.has_used_your_tencent', {
+    value0: failed ? i18nT('deploy.the_last_application_was') : '',
+    value1: domain,
+    value2: zone,
+    value3: i18nT(status.applying ?? 'deploy.edgeone_is_automatically_verifying'),
+  });
 }
 
 export async function checkCertificateKey(
@@ -116,12 +142,14 @@ export async function checkCertificateKey(
     if (error.failure.status === null)
       throw new DeployError({
         ...error.failure,
-        message: `没能验证这个密钥。${unreachable(error.failure)}`,
+        message: i18nT('deploy.unable_to_verify_this', {
+          value0: unreachable(error.failure),
+        }),
       });
     if (teoKeyRejected(error.failure.code))
       throw new DeployError({
         ...error.failure,
-        message: `腾讯云不认这个 API 密钥（${error.failure.code}）：请检查 SecretId 和 SecretKey 是否抄对、密钥是否已启用。`,
+        message: i18nT('deploy.tencent_cloud_does_not_2', { value0: error.failure.code }),
       });
   }
   const gaps: PermissionGap[] = [];
@@ -140,13 +168,21 @@ export async function checkCertificateKey(
       if (error.failure.status === null)
         throw new DeployError({
           ...error.failure,
-          message: `没能验证这个密钥能不能查站点 ${zone} 的证书。${unreachable(error.failure)}`,
+          message: i18nT('deploy.failed_to_verify_whether', {
+            value0: zone,
+            value1: unreachable(error.failure),
+          }),
         });
       if (!teoUnauthorized(error.failure.code)) continue;
       gaps.push({
-        name: `teo:DescribeHostCertificates（站点 ${zone}）`,
-        need: '自动申请证书时',
-        why: `查不了站点 ${zone} 的证书。给子用户加上 ${certificateActions.join(' 和 ')}，资源要包含这个站点。`,
+        name: i18nT('deploy.teo_describehostcertificates_site', {
+          value0: zone,
+        }),
+        need: i18nT('deploy.when_automatically_applying_for'),
+        why: i18nT('deploy.the_certificate_of_site', {
+          value0: zone,
+          value1: certificateActions.join(i18nT('deploy.and')),
+        }),
         required: false,
       });
     }

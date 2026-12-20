@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { hostPorts } from '../../../core/ports';
 import type { SiteAccess, SiteProvider } from '../contract';
 import { plainNetwork } from './errors';
@@ -17,9 +18,9 @@ const MAX_HOPS = 5;
 
 function reason(error: unknown) {
   if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError'))
-    return '超时';
+    return i18nT('deploy.timeout');
   const message = error instanceof Error ? error.message : String(error);
-  if (/redirect/i.test(message)) return '网址会跳转到别处，没法确认跳到哪里';
+  if (/redirect/i.test(message)) return i18nT('deploy.the_url_will_jump');
   return plainNetwork(message);
 }
 
@@ -45,30 +46,62 @@ async function once(url: string, signal: AbortSignal): Promise<Probe & { retry: 
     if (status >= 300 && status < 400) {
       const location = response.headers.get('location');
       if (!location)
-        return { kind: 'unchecked', status, detail: `返回 ${status} 但没有跳转地址`, retry: false };
+        return {
+          kind: 'unchecked',
+          status,
+          detail: i18nT('deploy.returns_but_no_jump', {
+            value0: status,
+          }),
+          retry: false,
+        };
       const next = new URL(location, current);
       if (
         loginHosts.test(next.hostname) ||
         (next.host !== current.host && loginPath.test(next.pathname))
       )
-        return { kind: 'restricted', status, detail: `跳转到 ${next.host} 登录`, retry: false };
+        return {
+          kind: 'restricted',
+          status,
+          detail: i18nT('deploy.jump_to_login', { value0: next.host }),
+          retry: false,
+        };
       current = next;
       continue;
     }
     if (status === 0 || response.type === 'opaqueredirect')
-      return { kind: 'unchecked', status: null, detail: '读不到跳转去向', retry: false };
+      return {
+        kind: 'unchecked',
+        status: null,
+        detail: i18nT('deploy.can_t_read_the'),
+        retry: false,
+      };
     if (status >= 200 && status < 300)
-      return { kind: 'public', status, detail: `返回 ${status}`, retry: false };
+      return {
+        kind: 'public',
+        status,
+        detail: i18nT('deploy.return', { value0: status }),
+        retry: false,
+      };
     if (status === 401 || status === 403)
-      return { kind: 'restricted', status, detail: `返回 ${status}`, retry: false };
+      return {
+        kind: 'restricted',
+        status,
+        detail: i18nT('deploy.return', { value0: status }),
+        retry: false,
+      };
     return {
       kind: 'unchecked',
       status,
-      detail: `返回 ${status}`,
+      detail: i18nT('deploy.return', { value0: status }),
       retry: status === 404 || status === 429 || status >= 500,
     };
   }
-  return { kind: 'unchecked', status: null, detail: '跳转次数太多', retry: false };
+  return {
+    kind: 'unchecked',
+    status: null,
+    detail: i18nT('deploy.too_many_jumps'),
+    retry: false,
+  };
 }
 
 export async function probe(
@@ -79,12 +112,12 @@ export async function probe(
   try {
     new URL(url);
   } catch {
-    return { kind: 'unchecked', status: null, detail: '网址无效' };
+    return { kind: 'unchecked', status: null, detail: i18nT('deploy.invalid_url') };
   }
   let last: Probe & { retry: boolean } = {
     kind: 'unchecked',
     status: null,
-    detail: '没有检查',
+    detail: i18nT('deploy.no_check'),
     retry: false,
   };
   for (let attempt = 0; attempt < attempts; attempt++) {
@@ -99,13 +132,13 @@ export async function probe(
 function restrictedNote(provider: SiteProvider, seen: Probe) {
   switch (provider) {
     case 'netlify':
-      return `未登录打开这个网址${seen.detail}，访客打不开。通常是因为 Netlify 项目的可见性是私有（2026 年 7 月 28 日以后新建的团队默认如此）。要公开，在 Netlify 项目的 Project configuration › General › Visitor access 把 Project visibility 改成公开。`;
+      return i18nT('deploy.if_you_are_not_3', { value0: seen.detail });
     case 'vercel':
-      return `未登录打开这个网址${seen.detail}，访客打不开。Vercel 项目的部署保护（Deployment Protection）挡住了它，可在项目的 Settings › Deployment Protection 调整。`;
+      return i18nT('deploy.if_you_are_not_2', { value0: seen.detail });
     case 'cloudflare':
-      return `未登录打开这个网址${seen.detail}，访客打不开，可能开启了 Cloudflare Access。`;
+      return i18nT('deploy.if_you_are_not_4', { value0: seen.detail });
     default:
-      return `未登录打开这个网址${seen.detail}，访客打不开。EdgeOne 对部分网络只允许用预览链接或已绑定的自定义域名访问。`;
+      return i18nT('deploy.if_you_are_not', { value0: seen.detail });
   }
 }
 
@@ -119,14 +152,20 @@ export async function siteAccessAfterDeploy(
   const checkedAt = new Date().toISOString();
   const checkable = !hint || hint.kind === 'public' || hint.kind === 'preview';
   if (hint && !checkable) return { ...hint, checkedAt };
-  if (!url) return { kind: 'unchecked', note: '平台没有返回网址。', checked: false, checkedAt };
+  if (!url)
+    return {
+      kind: 'unchecked',
+      note: i18nT('deploy.the_platform_has_no'),
+      checked: false,
+      checkedAt,
+    };
   const seen = await probe(url, signal, { waitMs });
   if (hint?.kind === 'preview' && seen.kind !== 'public')
     return { ...hint, checked: seen.kind === 'restricted', checkedAt };
   if (seen.kind === 'public')
     return {
       kind: 'public',
-      note: '已用未登录的方式打开过这个网址，任何人都能访问。',
+      note: i18nT('deploy.this_url_has_been'),
       checked: true,
       checkedAt,
     };
@@ -135,13 +174,13 @@ export async function siteAccessAfterDeploy(
   if (hint)
     return {
       kind: 'public',
-      note: `${hint.note}这台电脑没能打开它确认（${seen.detail}）。`,
+      note: i18nT('deploy.this_computer_failed_to', { value0: hint.note, value1: seen.detail }),
       checked: false,
       checkedAt,
     };
   return {
     kind: 'unchecked',
-    note: `这台电脑没能打开这个网址（${seen.detail}），无法确认访客能否打开。`,
+    note: i18nT('deploy.this_computer_cannot_open', { value0: seen.detail }),
     checked: false,
     checkedAt,
   };

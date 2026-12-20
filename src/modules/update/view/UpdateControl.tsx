@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { Button } from '../../../ui/Button';
 import { DownloadProgressRow } from '../../../ui/DownloadProgress';
 import { SettingRow } from '../../../ui/SettingRow';
@@ -16,17 +17,19 @@ export function UpdateControl() {
       <SettingRow
         description={
           <span className="grid gap-0.5">
-            <span>当前版本 {state.currentVersion}</span>
+            <span>
+              {i18nT('update.current_version')} {state.currentVersion}
+            </span>
             {view.status ? <span role="status">{view.status}</span> : null}
           </span>
         }
         settingId="check-update"
-        title="软件更新"
+        title={i18nT('update.software_updates')}
       >
         {view.progress !== null ? (
           <DownloadProgressRow
             barClassName="w-16 md:w-40"
-            label="更新下载进度"
+            label={i18nT('update.update_download_progress')}
             received={state.transferred}
             total={state.total}
           />

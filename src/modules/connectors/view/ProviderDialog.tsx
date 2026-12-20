@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { infer as Infer } from 'zod';
@@ -19,11 +20,11 @@ import { connectorsClient as client, type ConnectorProvider } from './use-connec
 
 const guides = {
   composio: {
-    text: '在 Composio 的 Project Settings → API Keys 获取项目密钥。',
+    text: 'connectors.get_the_project_key',
     url: 'https://dashboard.composio.dev/',
   },
   pipedream: {
-    text: '在 Pipedream 的 Settings → API 创建 OAuth 客户端，并从项目设置复制项目 ID。',
+    text: 'connectors.create_an_oauth_client',
     url: 'https://pipedream.com/settings/api',
   },
 };
@@ -42,18 +43,19 @@ export function ProviderDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>配置 {name}</DialogTitle>
-          <DialogClose aria-label={`关闭 ${name} 配置`} />
+          <DialogTitle>{i18nT('connectors.configure_provider', { name })}</DialogTitle>
+          <DialogClose aria-label={i18nT('connectors.close_configuration', { value0: name })} />
         </DialogHeader>
         <DialogDescription>
-          {guides[provider].text}
+          {i18nT(guides[provider].text)}
           <a
             className="mt-1 block w-fit text-accent-ink underline-offset-4 hover:underline"
             href={guides[provider].url}
             rel="noreferrer"
             target="_blank"
           >
-            前往 {name} ↗
+            {i18nT('connectors.go_to')}
+            {name} ↗
           </a>
         </DialogDescription>
         {provider === 'composio' ? (
@@ -89,10 +91,10 @@ function FormFooter({
   return (
     <DialogFooter className="mt-0">
       <Button disabled={pending} onClick={onCancel} type="button" variant="secondary">
-        取消
+        {i18nT('connectors.cancel')}
       </Button>
       <Button disabled={pending || disabled} type="submit" variant="accent">
-        {pending ? '正在验证…' : '验证并保存'}
+        {pending ? i18nT('connectors.verifying') : i18nT('connectors.verify_and_save')}
       </Button>
     </DialogFooter>
   );
@@ -109,13 +111,16 @@ function ComposioForm({ onDone }: { onDone: () => void }) {
         if (!setup.isPending && key.trim()) setup.mutate({ provider: 'composio', key });
       }}
     >
-      <Field label="项目密钥" error={setup.error ? errorMessage(setup.error) : undefined}>
+      <Field
+        label={i18nT('connectors.project_key')}
+        error={setup.error ? errorMessage(setup.error) : undefined}
+      >
         <Input
-          aria-label="Composio 项目密钥"
+          aria-label={i18nT('connectors.composio_project_key')}
           autoComplete="off"
           autoFocus
           disabled={setup.isPending}
-          placeholder="粘贴项目 API Key"
+          placeholder={i18nT('connectors.paste_project_api_key')}
           type="password"
           value={key}
           onChange={(event) => {
@@ -125,7 +130,9 @@ function ComposioForm({ onDone }: { onDone: () => void }) {
         />
       </Field>
       <details className="text-ui-subhead text-ink-2">
-        <summary className="cursor-pointer">受限项目密钥需要哪些权限？</summary>
+        <summary className="cursor-pointer">
+          {i18nT('connectors.what_permissions_are_required')}
+        </summary>
         <ul className="grid gap-1 pt-2">
           <li>Session management · Write only</li>
           <li>Session tool execution · Write only</li>
@@ -143,14 +150,24 @@ function PipedreamForm({ onDone }: { onDone: () => void }) {
   const setup = useSetup(onDone);
   const complete = Object.values(values).every((value) => value.trim());
   const fields = [
-    { key: 'clientId', label: 'Client ID', type: 'text', placeholder: '粘贴 OAuth Client ID' },
+    {
+      key: 'clientId',
+      label: 'Client ID',
+      type: 'text',
+      placeholder: i18nT('connectors.paste_the_oauth_client'),
+    },
     {
       key: 'clientSecret',
       label: 'Client Secret',
       type: 'password',
-      placeholder: '粘贴 OAuth Client Secret',
+      placeholder: i18nT('connectors.paste_the_oauth_client_2'),
     },
-    { key: 'projectId', label: '项目 ID', type: 'text', placeholder: 'proj_…' },
+    {
+      key: 'projectId',
+      label: i18nT('connectors.project_id'),
+      type: 'text',
+      placeholder: 'proj_…',
+    },
   ] as const;
   return (
     <form

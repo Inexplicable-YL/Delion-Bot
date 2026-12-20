@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -54,7 +55,11 @@ export function McpTab() {
       );
     } catch (cause) {
       setServers(previous);
-      showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: i18nT('connectors.save_failed'),
+        description: errorMessage(cause),
+      });
     }
     setBusy(false);
   };
@@ -66,7 +71,11 @@ export function McpTab() {
       await capabilitiesClient.refreshMcpServer(id);
       await list.refetch();
     } catch (cause) {
-      showToast({ variant: 'error', title: '重连失败', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: i18nT('connectors.reconnection_failed'),
+        description: errorMessage(cause),
+      });
     }
     setReconnecting(null);
   };
@@ -79,13 +88,21 @@ export function McpTab() {
       setConfirmId(null);
     } catch (cause) {
       setConfirmId(null);
-      showToast({ variant: 'error', title: '删除失败', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: i18nT('connectors.delete_failed'),
+        description: errorMessage(cause),
+      });
     }
     setBusy(false);
   };
 
   return (
-    <CollapsibleSection onOpenChange={setExpanded} open={open} title="自定义连接器">
+    <CollapsibleSection
+      onOpenChange={setExpanded}
+      open={open}
+      title={i18nT('connectors.custom_connector')}
+    >
       <div className="grid gap-6 pt-6">
         {window.nisyro ? (
           <Button
@@ -98,10 +115,10 @@ export function McpTab() {
             variant="secondary"
           >
             <Plus />
-            添加自定义连接器
+            {i18nT('connectors.add_custom_connector')}
           </Button>
         ) : (
-          <p className="text-ui-body text-ink-2">MCP 管理仅在桌面端可用。</p>
+          <p className="text-ui-body text-ink-2">{i18nT('connectors.mcp_management_is_only')}</p>
         )}
         {servers && servers.length > 0 && (
           <SettingsGroup>
@@ -141,11 +158,11 @@ export function McpTab() {
                       <Switch
                         checked={server.enabled}
                         disabled={busy}
-                        label={`启用 ${server.name}`}
+                        label={i18nT('connectors.enable', { value0: server.name })}
                         onChange={(next) => void toggle(server, next)}
                       />
                       <Button
-                        aria-label={`重连 ${server.name}`}
+                        aria-label={i18nT('connectors.reconnect', { value0: server.name })}
                         disabled={busy || !!reconnecting || !server.enabled}
                         onClick={() => void reconnect(server.id)}
                         size="icon-sm"
@@ -154,7 +171,7 @@ export function McpTab() {
                         <RefreshCw />
                       </Button>
                       <Button
-                        aria-label={`编辑 ${server.name}`}
+                        aria-label={i18nT('connectors.edit', { value0: server.name })}
                         disabled={busy}
                         onClick={() => setDialog({ mode: 'edit', server })}
                         size="icon-sm"
@@ -163,7 +180,7 @@ export function McpTab() {
                         <Pencil />
                       </Button>
                       <Button
-                        aria-label={`删除 ${server.name}`}
+                        aria-label={i18nT('connectors.delete_2', { value0: server.name })}
                         disabled={busy}
                         onClick={() => setConfirmId(server.id)}
                         size="icon-sm"
@@ -173,14 +190,16 @@ export function McpTab() {
                       </Button>
                     </div>
                     <ConfirmDialog
-                      confirmLabel={busy ? '删除中…' : '删除'}
-                      description="将移除该服务器配置并断开连接，Agent 不再能使用它的工具。此操作不可撤销。"
+                      confirmLabel={
+                        busy ? i18nT('connectors.deleting') : i18nT('connectors.delete')
+                      }
+                      description={i18nT('connectors.the_server_configuration_is')}
                       destructive
                       busy={busy}
                       onConfirm={() => void remove(server.id)}
                       onOpenChange={(open) => !open && !busy && setConfirmId(null)}
                       open={confirmId === server.id}
-                      title={`删除 ${server.name}？`}
+                      title={i18nT('connectors.delete_3', { value0: server.name })}
                     />
                   </li>
                 );

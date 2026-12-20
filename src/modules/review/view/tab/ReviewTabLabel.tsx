@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowsRightLeftIcon, LockClosedIcon } from '@heroicons/react/24/outline';
 import type { ReactNode } from 'react';
@@ -38,12 +39,22 @@ function Label({
     <>
       <span
         className={cn(className, deleted && 'text-danger')}
-        title={preview ? `${title}（预览，双击保留）` : title}
+        title={
+          preview
+            ? i18nT('review.preview_double_click_to', {
+                value0: title,
+              })
+            : title
+        }
       >
         {children}
       </span>
       {readOnly && (
-        <LockClosedIcon role="img" aria-label="只读" className="size-3 shrink-0 text-ink-2" />
+        <LockClosedIcon
+          role="img"
+          aria-label={i18nT('review.read_only')}
+          className="size-3 shrink-0 text-ink-2"
+        />
       )}
     </>
   );
@@ -64,7 +75,7 @@ function ProjectChangeLabel({
       {...props}
       deleted={deleted}
       readOnly={deleted}
-      title={`${name}（${deleted ? '已删除' : '工作树'}）`}
+      title={`${name}（${deleted ? i18nT('review.deleted') : i18nT('review.working_tree')}）`}
     />
   );
 }
@@ -93,6 +104,7 @@ function FileVersionLabel({
           snapshotTitle(target.fromEventId),
           target.toEventId ? snapshotTitle(target.toEventId) : name,
         ];
+
   return (
     <PairLabel
       {...props}

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { recordToolProgress } from './tool-progress';
 import { existsSync } from 'node:fs';
 import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent';
@@ -154,8 +155,8 @@ async function createSide(parentId: string): Promise<Side> {
 }
 
 export async function openSidechat(parentId: string): Promise<SidechatView> {
-  if (row(parentId).archived) throw new Error('请先恢复已归档的会话');
-  if (shutdown || closing.has(parentId)) throw new Error('旁问正在关闭');
+  if (row(parentId).archived) throw new Error(i18nT('core.please_restore_the_archived'));
+  if (shutdown || closing.has(parentId)) throw new Error(i18nT('core.side_question_is_closing'));
   const existing = sides.get(parentId);
   if (existing) {
     delete existing.cursor;
@@ -167,25 +168,25 @@ export async function openSidechat(parentId: string): Promise<SidechatView> {
     opening.set(parentId, pending);
   }
   const side = await pending;
-  if (shutdown || closing.has(parentId)) throw new Error('旁问正在关闭');
-  if (row(parentId).archived) throw new Error('请先恢复已归档的会话');
+  if (shutdown || closing.has(parentId)) throw new Error(i18nT('core.side_question_is_closing'));
+  if (row(parentId).archived) throw new Error(i18nT('core.please_restore_the_archived'));
   sides.set(parentId, side);
   return view(parentId, side);
 }
 
 function requireSide(parentId: string): Side {
   const side = sides.get(parentId);
-  if (!side) throw new Error('旁问已关闭');
+  if (!side) throw new Error(i18nT('core.comments_are_closed'));
   return side;
 }
 
 export async function askSidechat(parentId: string, input: ChatAskInput): Promise<SidechatView> {
   const meta = row(parentId);
-  if (meta.archived) throw new Error('请先恢复已归档的会话');
+  if (meta.archived) throw new Error(i18nT('core.please_restore_the_archived'));
   const side = requireSide(parentId);
-  if (side.run) throw new Error('请等待旁问回答完成');
+  if (side.run) throw new Error(i18nT('core.please_wait_for_the_4'));
   if (!usableLlmProviders().some(({ id }) => id === side.providerId))
-    throw new Error('模型提供商已停用或不可用，请重新启用');
+    throw new Error(i18nT('core.model_provider_is_disabled'));
   const { prompt, images } = composePrompt(input, meta);
   let finish!: () => void;
   const run = { cancelled: false, done: new Promise<void>((resolve) => (finish = resolve)) };
@@ -241,13 +242,13 @@ async function disposeSidechat(parentId: string) {
 
 export async function keepSidechat(parentId: string): Promise<WorkspaceChat> {
   const side = requireSide(parentId);
-  if (side.run) throw new Error('请等待旁问回答完成');
-  if (!messages(side).length) throw new Error('旁问还没有内容');
+  if (side.run) throw new Error(i18nT('core.please_wait_for_the_4'));
+  if (!messages(side).length) throw new Error(i18nT('core.there_is_no_content'));
   const sessionManager = side.session.sessionManager;
   const header = sessionManager.getHeader();
-  if (!header) throw new Error('旁问记录缺少会话头');
+  if (!header) throw new Error(i18nT('core.question_record_missing_session'));
   const file = writeSessionFile(header, sessionManager.getEntries());
-  const adopted = adoptSessionFile(row(parentId), file, '旁问：');
+  const adopted = adoptSessionFile(row(parentId), file, i18nT('core.side_question'));
   writePermissionMode(adopted, readPermissionMode(parentId));
   const chat = snapshot(adopted);
   await closeSidechat(parentId);
@@ -264,7 +265,8 @@ export function shutdownSidechats(): Promise<void> {
   shutdown = Promise.allSettled([...ids].map(closeSidechat))
     .then((results) => {
       for (const result of results)
-        if (result.status === 'rejected') console.error('关闭旁问失败', result.reason);
+        if (result.status === 'rejected')
+          console.error(i18nT('core.failed_to_close_aside'), result.reason);
     })
     .finally(() => {
       shutdown = undefined;

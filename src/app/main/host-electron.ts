@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../core/protocol/i18n';
 import { Tokenizer } from './tokenizer';
 import { scriptImports } from './script-imports';
 import {
@@ -48,12 +49,13 @@ import {
 import { storageDirectory, writeStorage } from './storage';
 import { locateBash } from '../../modules/terminal';
 import { projectsPort } from '../../modules/remotes';
+import { t } from '../../core/protocol/i18n';
 
 const secretPath = (namespace: SecretNamespace) =>
   join(app.getPath('userData'), `${namespace}.bin`);
 
 function writeSealed(namespace: SecretNamespace, plaintext: string): void {
-  if (!safeStorage.isEncryptionAvailable()) throw new Error('当前系统不支持凭据加密存储');
+  if (!safeStorage.isEncryptionAvailable()) throw new Error(t('main.credential_encryption_isn_t'));
   const path = secretPath(namespace);
   const sealed = safeStorage.encryptString(plaintext);
   const temporary = `${path}.${randomUUID()}.tmp`;
@@ -75,7 +77,7 @@ function writeSealed(namespace: SecretNamespace, plaintext: string): void {
 function readSealed(namespace: SecretNamespace): string | null {
   const path = secretPath(namespace);
   if (!existsSync(path)) return null;
-  if (!safeStorage.isEncryptionAvailable()) throw new Error('当前系统不支持凭据解密');
+  if (!safeStorage.isEncryptionAvailable()) throw new Error(t('main.credential_decryption_isn_t'));
   try {
     return safeStorage.decryptString(readFileSync(path));
   } catch (cause) {
@@ -118,7 +120,7 @@ const desktop: Desktop = {
     if (request.kind === 'full')
       return requestPermission(
         session,
-        { capability, kind: 'full', title: '启用完全访问？', fields: [] },
+        { capability, kind: 'full', title: t('main.enable_full_access'), fields: [] },
         signal,
       );
     if (request.kind === 'plan')
@@ -127,8 +129,8 @@ const desktop: Desktop = {
         {
           capability,
           kind: 'plan',
-          title: '审核计划',
-          fields: [{ label: '计划', value: request.plan }],
+          title: t('main.review_plan'),
+          fields: [{ label: t('main.plan'), value: request.plan }],
         },
         signal,
       );
@@ -147,21 +149,21 @@ const desktop: Desktop = {
         {
           capability,
           kind: 'command',
-          title: escalation ? '升级沙箱运行命令' : '运行命令',
+          title: escalation ? t('main.run_command_with_expanded') : t('main.run_command'),
           fields: [
-            { label: '命令', value: command },
+            { label: t('main.command'), value: command },
             {
-              label: '执行位置',
+              label: t('main.location'),
               value: remote
-                ? `${remote.host}${remote.port ? `（端口 ${remote.port}）` : ''}`
-                : '本机',
+                ? `${remote.host}${remote.port ? t('main.port', { port: remote.port }) : ''}`
+                : t('main.this_computer'),
             },
-            { label: '工作目录', value: cwd },
+            { label: t('main.working_directory'), value: cwd },
             {
-              label: '沙箱',
+              label: t('main.sandbox'),
               value: escalation ? `${sandbox} → ${escalation.mode}` : sandbox,
             },
-            ...(escalation ? [{ label: '理由', value: escalation.justification }] : []),
+            ...(escalation ? [{ label: t('main.reason'), value: escalation.justification }] : []),
           ],
         },
         signal,
@@ -173,14 +175,20 @@ const desktop: Desktop = {
       {
         capability,
         kind: 'operation',
-        title: { write: '写入文件', edit: '编辑文件', mkdir: '创建目录', delete: '删除文件' }[
-          action
-        ],
+        title: t(
+          {
+            write: i18nT('main.write_file'),
+            edit: i18nT('main.edit_file'),
+            mkdir: i18nT('main.create_folder'),
+            delete: i18nT('main.delete_file'),
+          }[action],
+        ),
         fields: [
-          { label: '路径', value: path },
-          ...(oldText === undefined ? [] : [{ label: '替换前', value: oldText }]),
-          ...(content === undefined ? [] : [{ label: '写入内容', value: content }]),
+          { label: t('main.path'), value: path },
+          ...(oldText === undefined ? [] : [{ label: t('main.before'), value: oldText }]),
+          ...(content === undefined ? [] : [{ label: t('main.content'), value: content }]),
         ],
+
         grant,
       },
       signal,
@@ -192,10 +200,10 @@ const desktop: Desktop = {
     const result = await dialog.showOpenDialog(
       window,
       kind === 'directory'
-        ? { title: '添加本地文件夹', properties: ['openDirectory'] }
+        ? { title: t('main.add_local_folder'), properties: ['openDirectory'] }
         : {
             properties: ['openFile', 'multiSelections'],
-            filters: [{ name: '文件', extensions: ['*'] }],
+            filters: [{ name: t('main.file'), extensions: ['*'] }],
           },
     );
     return result.canceled ? [] : result.filePaths;

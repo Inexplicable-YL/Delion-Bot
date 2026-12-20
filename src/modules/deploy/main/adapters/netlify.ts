@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { createHash } from 'node:crypto';
 import { hostPorts } from '../../../../core/ports';
 import { probe } from '../access';
@@ -83,8 +84,9 @@ export function reserveNetlifyDeploy(now = Date.now()) {
       code: 'LOCAL_RATE_LIMIT',
       message:
         lastMinute >= 3
-          ? 'Netlify 限制每分钟最多 3 次部署，请稍后再试。'
-          : 'Netlify 限制每天最多 100 次部署，本机 24 小时内的次数已用完。',
+          ? i18nT('deploy.netlify_limits_deployments_to')
+          : i18nT('deploy.netlify_limits_deployments_to_2'),
+
       retryable: true,
     });
   hostPorts()
@@ -194,7 +196,11 @@ export const netlify: Adapter<Netlify> = {
     await pool(required, 6, async (sha) => {
       const file = bySha.get(sha);
       if (!file)
-        throw localFailure('upload', `Netlify 要求的文件摘要 ${sha} 不在清单里。`, 'netlify');
+        throw localFailure(
+          'upload',
+          i18nT('deploy.the_file_digest_requested', { value0: sha }),
+          'netlify',
+        );
       await send(
         { ...endpoint('upload', signal), timeoutMs: 300_000 },
         `${base}/deploys/${encodeURIComponent(deploy.id)}/files/${encodePath(file.path)}`,
@@ -205,9 +211,14 @@ export const netlify: Adapter<Netlify> = {
         },
         readNetlifyError,
       );
-      context.progress(`上传文件 ${++done}/${required.length}`);
+      context.progress(
+        i18nT('deploy.upload_file', {
+          value0: ++done,
+          value1: required.length,
+        }),
+      );
     });
-    context.progress('等待平台发布');
+    context.progress(i18nT('deploy.waiting_for_platform_release'));
     deploy = await poll();
     while (deploy.state !== 'ready') {
       if (deploy.state === 'error') throw failed(deploy);

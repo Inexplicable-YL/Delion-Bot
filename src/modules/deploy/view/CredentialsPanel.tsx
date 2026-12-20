@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { ArrowUpRightIcon } from '@heroicons/react/24/outline';
 import { useId, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -38,11 +39,11 @@ import { certificateKeyGuides, edgeoneAreaNotes, guides, type Guide } from './gu
 import { HelpDetails, HelpHint } from './DialogHelp';
 import { PermissionGaps } from './PermissionGaps';
 
-const accountIdPlace = 'Account ID 在 Cloudflare 的 Workers & Pages 页面 Account Details 里。';
+const accountIdPlace = 'deploy.the_account_id_is';
 const areaLabels = {
-  global: '全球含大陆',
-  overseas: '全球不含大陆',
-  mainland: '中国大陆',
+  global: 'deploy.global_including_continents',
+  overseas: 'deploy.the_world_does_not',
+  mainland: 'deploy.mainland_china',
 } as const;
 const none = 'none';
 
@@ -69,15 +70,15 @@ export function CredentialsPanel() {
   const configured = data ? siteProviders.filter((provider) => data.configured[provider]) : [];
   return (
     <div className="grid gap-8">
-      <SectionHeader title="网站发布" />
+      <SectionHeader title={i18nT('deploy.website_publishing')} />
       {status.error && <ErrorText>{errorMessage(status.error)}</ErrorText>}
       {data && (
         <>
-          <SettingsGroup settingId="sites-default" title="默认平台">
+          <SettingsGroup settingId="sites-default" title={i18nT('deploy.default_platform')}>
             <SettingRow
-              description="Agent 发布时没有指定平台就用这里的。只有一个平台有凭据时会直接用它。"
+              description={i18nT('deploy.when_the_agent_is')}
               settingId="sites-default-provider"
-              title="默认发布到"
+              title={i18nT('deploy.publish_to_by_default')}
             >
               <Select
                 disabled={!configured.length || setDefault.isPending}
@@ -86,14 +87,17 @@ export function CredentialsPanel() {
                 }
                 value={data.defaultProvider ?? none}
               >
-                <SelectTrigger aria-label="默认发布平台" className="w-40">
+                <SelectTrigger
+                  aria-label={i18nT('deploy.default_publishing_platform')}
+                  className="w-40"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={none}>不指定</SelectItem>
+                  <SelectItem value={none}>{i18nT('deploy.not_specified')}</SelectItem>
                   {configured.map((provider) => (
                     <SelectItem key={provider} value={provider}>
-                      {providerNames[provider]}
+                      {i18nT(providerNames[provider])}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -101,25 +105,27 @@ export function CredentialsPanel() {
               {setDefault.error && <ErrorText>{errorMessage(setDefault.error)}</ErrorText>}
             </SettingRow>
           </SettingsGroup>
-          <SettingsGroup settingId="sites-credentials" title="平台凭据">
+          <SettingsGroup settingId="sites-credentials" title={i18nT('deploy.platform_credentials')}>
             {siteProviders.map((provider) => (
               <SettingRow
-                description={guides[provider].summary}
+                description={i18nT(guides[provider].summary)}
                 key={provider}
                 settingId={`sites-credential-${provider}`}
                 title={
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="whitespace-nowrap">{providerNames[provider]}</span>
+                    <span className="whitespace-nowrap">{i18nT(providerNames[provider])}</span>
                     <StatusPill
                       className="whitespace-nowrap"
                       size="sm"
                       tone={data.configured[provider] ? 'green' : 'neutral'}
                     >
-                      {data.configured[provider] ? '已保存' : '未配置'}
+                      {data.configured[provider]
+                        ? i18nT('deploy.saved')
+                        : i18nT('deploy.not_configured')}
                     </StatusPill>
                     {isEdgeOne(provider) && data.certificateKey[provider] && (
                       <StatusPill className="whitespace-nowrap" size="sm" tone="green">
-                        证书密钥已保存
+                        {i18nT('deploy.certificate_key_saved')}
                       </StatusPill>
                     )}
                   </span>
@@ -127,16 +133,18 @@ export function CredentialsPanel() {
               >
                 <div className="flex gap-2">
                   <Button onClick={() => setEditing(provider)} size="sm" variant="secondary">
-                    {data.configured[provider] ? '更换' : '添加'}
+                    {data.configured[provider] ? i18nT('deploy.replace') : i18nT('deploy.add')}
                   </Button>
                   {isEdgeOne(provider) && data.configured[provider] && (
                     <Button onClick={() => setKeying(provider)} size="sm" variant="secondary">
-                      {data.certificateKey[provider] ? '证书密钥' : '自动申请证书'}
+                      {data.certificateKey[provider]
+                        ? i18nT('deploy.certificate_key')
+                        : i18nT('deploy.automatically_apply_for_a')}
                     </Button>
                   )}
                   {data.configured[provider] && (
                     <Button onClick={() => setRemoving(provider)} size="sm" variant="ghost">
-                      移除
+                      {i18nT('deploy.remove')}
                     </Button>
                   )}
                 </div>
@@ -155,10 +163,16 @@ export function CredentialsPanel() {
       )}
       <ConfirmDialog
         busy={remove.isPending}
-        confirmLabel="移除"
+        confirmLabel={i18nT('deploy.remove')}
         description={
           removing
-            ? `移除 ${providerNames[removing]} 凭据${isEdgeOne(removing) && data?.certificateKey[removing] ? '及腾讯云 API 密钥' : ''}后，已发布的网站不受影响。重新添加凭据后才能管理网站。`
+            ? i18nT('deploy.published_sites_are_not', {
+                value0: i18nT(providerNames[removing]),
+                value1:
+                  isEdgeOne(removing) && data?.certificateKey[removing]
+                    ? i18nT('deploy.and_tencent_cloud_api')
+                    : '',
+              })
             : ''
         }
         destructive
@@ -168,14 +182,14 @@ export function CredentialsPanel() {
         }
         onOpenChange={(open) => !open && !remove.isPending && setRemoving(null)}
         open={removing !== null}
-        title="移除凭据？"
+        title={i18nT('deploy.remove_credentials')}
       />
     </div>
   );
 }
 
 function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClose: () => void }) {
-  const name = providerNames[provider];
+  const name = i18nT(providerNames[provider]);
   const tokenId = useId();
   const [token, setToken] = useState('');
   const [extra, setExtra] = useState('');
@@ -209,13 +223,15 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
   const accountHint = !current
     ? undefined
     : lookup.isPending
-      ? '正在读取账号…'
+      ? i18nT('deploy.reading_account_number')
       : lookup.error
-        ? `请手动填写 Account ID（${errorMessage(lookup.error)}）`
+        ? i18nT('deploy.please_fill_in_the_3', {
+            value0: errorMessage(lookup.error),
+          })
         : accounts?.length === 1
           ? accounts[0]!.name
           : accounts?.length === 0
-            ? '未查到账号，请手动填写 Account ID。'
+            ? i18nT('deploy.no_account_found_please')
             : undefined;
   const input = (): CredentialInput => {
     if (provider === 'cloudflare') return { provider, apiToken: token, accountId: extra };
@@ -229,10 +245,13 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
     <Dialog onOpenChange={(open) => !open && !save.isPending && onClose()} open>
       <DialogContent className="flex flex-col overflow-hidden" size="lg">
         <DialogHeader>
-          <DialogTitle>配置发布凭据</DialogTitle>
-          <DialogClose aria-label={`关闭 ${name} 配置`} disabled={save.isPending} />
+          <DialogTitle>{i18nT('deploy.configure_publishing_credentials')}</DialogTitle>
+          <DialogClose
+            aria-label={i18nT('deploy.close_configuration', { value0: name })}
+            disabled={save.isPending}
+          />
         </DialogHeader>
-        <DialogDescription className="sr-only">{guides[provider].summary}</DialogDescription>
+        <DialogDescription className="sr-only">{i18nT(guides[provider].summary)}</DialogDescription>
         <form
           className="flex min-h-0 flex-col"
           onSubmit={(event) => {
@@ -249,7 +268,7 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
             <div className="grid gap-2">
               <div className="flex flex-wrap items-center justify-between gap-x-2">
                 <label className="text-ui-body" htmlFor={tokenId}>
-                  API Token <HelpHint text={guides[provider].summary} />
+                  API Token <HelpHint text={i18nT(guides[provider].summary)} />
                 </label>
                 <Button
                   className="-mr-2 text-ui-button-sm"
@@ -258,7 +277,9 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
                   type="button"
                   variant="link"
                 >
-                  前往 {name} 创建 Token
+                  {i18nT('deploy.go_to')}
+                  {name}
+                  {i18nT('deploy.create_token')}
                   <ArrowUpRightIcon />
                 </Button>
               </div>
@@ -285,7 +306,7 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
                 hint={accountHint}
                 label={
                   <span>
-                    Account ID <HelpHint text={accountIdPlace} />
+                    Account ID <HelpHint text={i18nT(accountIdPlace)} />
                   </span>
                 }
               >
@@ -298,8 +319,11 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
                     }}
                     value={extra}
                   >
-                    <SelectTrigger aria-label="Cloudflare 账号" className="w-full">
-                      <SelectValue placeholder="选择账号" />
+                    <SelectTrigger
+                      aria-label={i18nT('deploy.cloudflare_account')}
+                      className="w-full"
+                    >
+                      <SelectValue placeholder={i18nT('deploy.select_account')} />
                     </SelectTrigger>
                     <SelectContent>
                       {accounts.map((account) => (
@@ -327,8 +351,9 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
               <Field
                 label={
                   <span>
-                    Team ID（可选）
-                    <HelpHint text="使用 Full Account Token 发布到团队时，填写团队 Settings › General 里的 Team ID。" />
+                    {i18nT('deploy.team_id_optional')}
+
+                    <HelpHint text={i18nT('deploy.when_publishing_to_a')} />
                   </span>
                 }
               >
@@ -346,10 +371,11 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
             )}
             {isEdgeOne(provider) && (
               <Field
-                hint={edgeoneAreaNotes[area]}
+                hint={i18nT(edgeoneAreaNotes[area])}
                 label={
                   <span>
-                    加速区域 <HelpHint text="仅用于新建项目。" />
+                    {i18nT('deploy.acceleration_area_2')}
+                    <HelpHint text={i18nT('deploy.only_for_new_projects')} />
                   </span>
                 }
               >
@@ -361,13 +387,16 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
                   }}
                   value={area}
                 >
-                  <SelectTrigger aria-label={`${name} 加速区域`} className="w-full">
+                  <SelectTrigger
+                    aria-label={i18nT('deploy.acceleration_area', { value0: name })}
+                    className="w-full"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     {edgeoneAreas.map((option) => (
                       <SelectItem key={option} value={option}>
-                        {areaLabels[option]}
+                        {i18nT(areaLabels[option])}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -380,10 +409,10 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
           </div>
           <DialogFooter className="shrink-0">
             <Button disabled={save.isPending} onClick={onClose} type="button" variant="secondary">
-              {save.data ? '完成' : '取消'}
+              {save.data ? i18nT('deploy.complete') : i18nT('deploy.cancel')}
             </Button>
             <Button disabled={save.isPending || !ready} type="submit" variant="accent">
-              {save.isPending ? '正在验证…' : '验证并保存'}
+              {save.isPending ? i18nT('deploy.verifying') : i18nT('deploy.verify_and_save')}
             </Button>
           </DialogFooter>
         </form>
@@ -394,42 +423,45 @@ function CredentialDialog({ provider, onClose }: { provider: SiteProvider; onClo
 
 function GuideDetails({ guide }: { guide: Guide }) {
   return (
-    <HelpDetails title="配置教程与权限">
+    <HelpDetails title={i18nT('deploy.configuration_tutorial_and_permissions')}>
       <div className="mt-3 grid min-w-0 gap-4 text-ui-callout wrap-anywhere">
         <section className="grid gap-2">
-          <h3 className="text-ui-headline text-ink">需要的权限</h3>
+          <h3 className="text-ui-headline text-ink">{i18nT('deploy.required_permissions')}</h3>
           <ul className="grid gap-2">
             {guide.permissions.map((permission) => (
               <li className="grid gap-0.5" key={permission.name}>
                 <span className="flex flex-wrap items-center gap-2 text-ink">
-                  {permission.name}
-                  <StatusPill size="sm" tone={permission.need === '必需' ? 'accent' : 'neutral'}>
-                    {permission.need}
+                  {i18nT(permission.name)}
+                  <StatusPill
+                    size="sm"
+                    tone={permission.need === i18nT('deploy.required') ? 'accent' : 'neutral'}
+                  >
+                    {i18nT(permission.need)}
                   </StatusPill>
                 </span>
-                <span className="text-ink-2">{permission.why}</span>
+                <span className="text-ink-2">{i18nT(permission.why)}</span>
               </li>
             ))}
           </ul>
         </section>
         <section className="grid gap-2">
-          <h3 className="text-ui-headline text-ink">配置步骤</h3>
+          <h3 className="text-ui-headline text-ink">{i18nT('deploy.configuration_steps')}</h3>
           <ol className="grid list-decimal gap-1.5 pl-5 text-ink-2 marker:text-ink-2">
             {guide.steps.map((step) => (
-              <li key={step}>{step}</li>
+              <li key={step}>{i18nT(step)}</li>
             ))}
           </ol>
         </section>
         {guide.access && (
           <section className="grid gap-2">
-            <h3 className="text-ui-headline text-ink">谁能打开网站</h3>
-            <p className="text-ink-2">{guide.access}</p>
+            <h3 className="text-ui-headline text-ink">{i18nT('deploy.who_can_open_the')}</h3>
+            <p className="text-ink-2">{i18nT(guide.access)}</p>
           </section>
         )}
         {guide.caveat && (
           <section className="grid gap-2">
-            <h3 className="text-ui-headline text-ink">注意</h3>
-            <p className="text-ink-2">{guide.caveat}</p>
+            <h3 className="text-ui-headline text-ink">{i18nT('deploy.note')}</h3>
+            <p className="text-ink-2">{i18nT(guide.caveat)}</p>
           </section>
         )}
       </div>
@@ -446,7 +478,7 @@ function CertificateKeyDialog({
   saved: boolean;
   onClose: () => void;
 }) {
-  const name = providerNames[provider];
+  const name = i18nT(providerNames[provider]);
   const guide = certificateKeyGuides[provider];
   const [secretId, setSecretId] = useState('');
   const [secretKey, setSecretKey] = useState('');
@@ -457,14 +489,20 @@ function CertificateKeyDialog({
     mutationFn: () => deployClient.saveCertificateKey({ provider, secretId, secretKey }),
     onSuccess: (result) => {
       cache.setQueryData(credentialsKey, result.status);
-      showToast({ variant: 'success', title: '已保存腾讯云 API 密钥' });
+      showToast({
+        variant: 'success',
+        title: i18nT('deploy.tencent_cloud_api_key'),
+      });
     },
   });
   const remove = useMutation({
     mutationFn: () => deployClient.removeCertificateKey(provider),
     onSuccess: (next) => {
       cache.setQueryData(credentialsKey, next);
-      showToast({ variant: 'success', title: '已移除腾讯云 API 密钥' });
+      showToast({
+        variant: 'success',
+        title: i18nT('deploy.tencent_cloud_api_key_2'),
+      });
       onClose();
     },
   });
@@ -491,20 +529,23 @@ function CertificateKeyDialog({
         size="lg"
       >
         <DialogHeader>
-          <DialogTitle>自动申请证书</DialogTitle>
-          <DialogClose aria-label={`关闭 ${name} 证书密钥`} disabled={busy} />
+          <DialogTitle>{i18nT('deploy.automatically_apply_for_a')}</DialogTitle>
+          <DialogClose
+            aria-label={i18nT('deploy.close_certificate_key', { value0: name })}
+            disabled={busy}
+          />
         </DialogHeader>
         <DialogDescription>
-          {name} · {editing ? guide.summary : '已保存腾讯云 API 密钥'}
+          {name} · {editing ? i18nT(guide.summary) : i18nT('deploy.tencent_cloud_api_key')}
         </DialogDescription>
         {!editing && remove.error && <ErrorText>{errorMessage(remove.error)}</ErrorText>}
         {!editing && (
           <DialogFooter>
             <Button disabled={busy} onClick={() => remove.mutate()} type="button" variant="ghost">
-              {remove.isPending ? '正在移除…' : '移除密钥'}
+              {remove.isPending ? i18nT('deploy.removing') : i18nT('deploy.remove_key')}
             </Button>
             <Button disabled={busy} onClick={onClose} type="button" variant="secondary">
-              关闭
+              {i18nT('deploy.close')}
             </Button>
             <Button
               disabled={busy}
@@ -512,7 +553,7 @@ function CertificateKeyDialog({
               type="button"
               variant="accent"
             >
-              更换密钥
+              {i18nT('deploy.change_key')}
             </Button>
           </DialogFooter>
         )}
@@ -558,21 +599,31 @@ function CertificateKeyDialog({
                 />
               </Field>
               {save.data && <PermissionGaps result={save.data} />}
-              {save.error && <ErrorText>没有保存：{errorMessage(save.error)}</ErrorText>}
+              {save.error && (
+                <ErrorText>
+                  {i18nT('deploy.not_saved')}
+                  {errorMessage(save.error)}
+                </ErrorText>
+              )}
               {open.error && <ErrorText>{errorMessage(open.error)}</ErrorText>}
               {copied === 'failed' && (
-                <ErrorText>复制失败，请手动复制 {certificatePolicy.replace(/\s+/g, ' ')}</ErrorText>
+                <ErrorText>
+                  {i18nT('deploy.copy_failed_please_copy')} {certificatePolicy.replace(/\s+/g, ' ')}
+                </ErrorText>
               )}
               <GuideDetails guide={guide} />
             </div>
             <DialogFooter className="shrink-0">
               <div className="mr-auto flex flex-wrap gap-2">
                 <Button onClick={() => open.mutate()} type="button" variant="link">
-                  腾讯云访问管理
+                  {i18nT('deploy.tencent_cloud_access_management')}
+
                   <ArrowUpRightIcon />
                 </Button>
                 <Button onClick={() => void copy()} type="button" variant="link">
-                  {copied === 'done' ? '已复制' : '复制权限策略'}
+                  {copied === 'done'
+                    ? i18nT('deploy.copied')
+                    : i18nT('deploy.copy_permission_policy')}
                 </Button>
               </div>
               <Button
@@ -581,10 +632,10 @@ function CertificateKeyDialog({
                 type="button"
                 variant="secondary"
               >
-                {save.data ? '完成' : '取消'}
+                {save.data ? i18nT('deploy.complete') : i18nT('deploy.cancel')}
               </Button>
               <Button disabled={busy || !ready} type="submit" variant="accent">
-                {save.isPending ? '正在验证…' : '验证并保存'}
+                {save.isPending ? i18nT('deploy.verifying') : i18nT('deploy.verify_and_save')}
               </Button>
             </DialogFooter>
           </form>

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { renderAsync } from 'docx-preview';
 import { useState, type ReactNode } from 'react';
 import { DocumentZoomControls } from '../../../../ui/DocumentToolbar';
@@ -78,8 +79,8 @@ export function DocxPreview({
       {toolbar(
         <DocumentZoomControls
           zoom={zoom}
-          zoomOutLabel="缩小文档"
-          zoomInLabel="放大文档"
+          zoomOutLabel={i18nT('document.reduce_document')}
+          zoomInLabel={i18nT('document.enlarge_document')}
           onZoomOut={() => changeZoom((value) => value - ZOOM_STEP)}
           onZoomIn={() => changeZoom((value) => value + ZOOM_STEP)}
           onReset={() => setManualZoom(1)}
@@ -102,15 +103,16 @@ export function DocxPreview({
         </div>
         {error && (
           <ErrorText size="sm" className="absolute inset-x-0 top-0 bg-surface p-3">
-            文档打开失败：{error}
+            {i18nT('document.document_opening_failed')}
+            {error}
             <button className="ml-2 underline" onClick={() => setAttempt((value) => value + 1)}>
-              重试
+              {i18nT('document.retry')}
             </button>
           </ErrorText>
         )}
         {loading && !error && (
           <p role="status" className="absolute inset-x-0 top-0 p-3 text-ui-body text-ink-2">
-            正在加载文档…
+            {i18nT('document.loading_documents')}
           </p>
         )}
       </div>

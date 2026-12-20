@@ -9,6 +9,7 @@ import { SettingsGroup } from '../../../ui/SettingsGroup';
 import { settingsClient } from './client';
 import { showToast } from '../../../ui/Toast';
 import { errorMessage } from '../../../core/protocol/contract';
+import { getLocale, t } from '../../../core/protocol/i18n';
 
 export function CacheUsage() {
   const [confirming, setConfirming] = useState(false);
@@ -27,7 +28,11 @@ export function CacheUsage() {
     enabled: Boolean(window.nisyro),
   });
   const onError = (cause: unknown) =>
-    showToast({ variant: 'error', title: '操作失败', description: errorMessage(cause) });
+    showToast({
+      variant: 'error',
+      title: t('settings.operation_failed'),
+      description: errorMessage(cause),
+    });
   const save = useMutation({
     mutationFn: (enabled: boolean) => settingsClient.setAutoClean(enabled),
     onSuccess: (enabled) => client.setQueryData(['settings', 'autoClean'], enabled),
@@ -37,11 +42,17 @@ export function CacheUsage() {
     mutationFn: () => settingsClient.exportData(),
     onSuccess: (result) => {
       if (result.status === 'failed')
-        showToast({ variant: 'error', title: '备份失败', description: result.reason });
+        showToast({
+          variant: 'error',
+          title: t('settings.backup_failed'),
+          description: result.reason,
+        });
       if (result.status === 'exported')
         showToast({
           variant: 'success',
-          title: result.skipped.length ? '备份已完成，部分文件未能导出' : '备份已导出',
+          title: result.skipped.length
+            ? t('settings.the_backup_has_been')
+            : t('settings.backup_exported'),
           description: result.path,
         });
     },
@@ -62,33 +73,41 @@ export function CacheUsage() {
       const freed = formatBytes(result.freed);
       showToast({
         variant: 'success',
-        title: freed ? `已清除 ${freed}` : '没有可清除的缓存',
-        description: result.blocked ? '部分文件正被占用，重启应用后可再清除。' : undefined,
+        title: freed ? t('settings.cleared', { size: freed }) : t('settings.no_cache_to_clear'),
+        description: result.blocked ? t('settings.some_files_are_being') : undefined,
       });
     };
     try {
       await clearAndReport();
     } catch (cause) {
-      showToast({ variant: 'error', title: '清除缓存失败', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: t('settings.clear_cache_failed'),
+        description: errorMessage(cause),
+      });
     }
     setBusy(false);
   };
 
   return (
     <>
-      <SettingsGroup title="此设备">
+      <SettingsGroup title={t('settings.this_device')}>
         <SettingRow
           settingId="storage-usage"
           title={
-            usage ? 'Nisyro 占用 ' + format(total) : size.isError ? '无法统计存储空间' : '正在统计…'
+            usage
+              ? t('settings.nisyro_occupies', { size: format(total) })
+              : size.isError
+                ? t('settings.unable_to_count_storage')
+                : t('settings.counting')
           }
-          description="仅统计应用数据目录，不含外部项目和工作目录。"
+          description={t('settings.only_the_application_data')}
         >
           <div className="flex items-center gap-2">
             {usage && (
               <span className="text-ui-subhead text-ink-2">
-                计算于{' '}
-                {new Date(size.dataUpdatedAt).toLocaleTimeString('zh-CN', {
+                {t('settings.calculated_at')}{' '}
+                {new Date(size.dataUpdatedAt).toLocaleTimeString(getLocale(), {
                   hour: '2-digit',
                   minute: '2-digit',
                 })}
@@ -100,7 +119,7 @@ export function CacheUsage() {
               disabled={size.isFetching}
               onClick={() => void size.refetch()}
             >
-              {size.isFetching ? '统计中…' : '重新统计'}
+              {size.isFetching ? t('settings.statistical') : t('settings.recount')}
             </Button>
           </div>
         </SettingRow>
@@ -117,12 +136,12 @@ export function CacheUsage() {
           <p className="py-2 text-ui-callout text-danger">{errorMessage(size.error)}</p>
         )}
       </SettingsGroup>
-      <SettingsGroup title="存储详情">
+      <SettingsGroup title={t('settings.storage_details')}>
         {usage && (
           <SettingRow
             settingId="session-storage"
-            title="对话记录"
-            description={usage.count + ' 个主会话，含归档会话'}
+            title={t('settings.conversation_record')}
+            description={t('settings.primary_sessions_including_archived', { count: usage.count })}
             leading={<span className="size-2 shrink-0 rounded-full bg-accent" />}
           >
             {format(usage.sessions)}
@@ -130,11 +149,11 @@ export function CacheUsage() {
         )}
         <SettingRow
           leading={<span className="size-2 shrink-0 rounded-full bg-warning" />}
-          description="包括网络缓存、代码缓存和日志。"
+          description={t('settings.including_network_cache_code')}
           settingId="cache-usage"
           title={
             <span className="flex items-baseline gap-2">
-              缓存占用{' '}
+              {t('settings.cache_occupied')}{' '}
               <span className="text-ui-subhead tabular-nums text-ink-2">
                 {bytes === null ? '—' : format(bytes)}
               </span>
@@ -144,7 +163,7 @@ export function CacheUsage() {
           {confirming ? (
             <div className="flex items-center gap-2">
               <Button disabled={busy} onClick={() => void clear()} size="sm" variant="destructive">
-                {busy ? '清除中…' : '确认清除'}
+                {busy ? t('settings.clearing') : t('settings.confirm_clear')}
               </Button>
               <Button
                 disabled={busy}
@@ -152,7 +171,7 @@ export function CacheUsage() {
                 size="sm"
                 variant="ghost"
               >
-                取消
+                {t('settings.cancel')}
               </Button>
             </div>
           ) : (
@@ -163,18 +182,18 @@ export function CacheUsage() {
               variant="secondary"
             >
               <Trash2 />
-              清除缓存
+              {t('settings.clear_cache')}
             </Button>
           )}
         </SettingRow>
         <SettingRow
           nested
           settingId="auto-clean"
-          title="启动时清理网络缓存"
-          description="只清理主窗口的网络缓存，保留会话、登录状态和本地文件。"
+          title={t('settings.clear_network_cache_on')}
+          description={t('settings.only_the_main_window')}
         >
           <Switch
-            label="启动时清理网络缓存"
+            label={t('settings.clear_network_cache_on')}
             checked={autoClean.data ?? false}
             disabled={autoClean.data === undefined || save.isPending}
             onChange={(next) => save.mutate(next)}
@@ -183,19 +202,19 @@ export function CacheUsage() {
         {usage && (
           <SettingRow
             settingId="other-storage"
-            title="其他应用数据"
-            description="数据库、设置、附件和扩展等。"
+            title={t('settings.other_application_data')}
+            description={t('settings.databases_settings_add_ons')}
             leading={<span className="size-2 shrink-0 rounded-full bg-ink-3" />}
           >
             {format(usage.other)}
           </SettingRow>
         )}
       </SettingsGroup>
-      <SettingsGroup title="数据与备份">
+      <SettingsGroup title={t('settings.data_and_backup')}>
         {usage && (
           <SettingRow
             settingId="data-directory"
-            title="应用数据目录"
+            title={t('settings.application_data_directory')}
             description={<span className="wrap-anywhere">{usage.directory}</span>}
           >
             <Button
@@ -203,14 +222,14 @@ export function CacheUsage() {
               variant="secondary"
               onClick={() => void settingsClient.openDataDirectory().catch(onError)}
             >
-              打开目录
+              {t('settings.open_directory')}
             </Button>
           </SettingRow>
         )}
         <SettingRow
           settingId="backup"
-          title="本地备份"
-          description="导出应用数据、工作目录和技能，可能含有私人信息和凭据，请妥善保管。"
+          title={t('settings.local_backup')}
+          description={t('settings.export_application_data_working')}
         >
           <Button
             size="sm"
@@ -218,7 +237,7 @@ export function CacheUsage() {
             disabled={backup.isPending}
             onClick={() => backup.mutate()}
           >
-            {backup.isPending ? '导出中…' : '导出备份'}
+            {backup.isPending ? t('settings.exporting') : t('settings.export_backup')}
           </Button>
         </SettingRow>
       </SettingsGroup>

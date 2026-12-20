@@ -54,6 +54,7 @@ function violation(importer: string, target: string): string | null {
   }
 
   if (importer.startsWith('src/ui/') && /^src\/(modules|core|app)\//.test(target)) {
+    if (target === 'src/core/protocol/i18n/index.ts') return null;
     return 'ui 是零业务依赖的设计系统：业务组件放在模块的 view/ 里';
   }
 
@@ -79,7 +80,7 @@ function violation(importer: string, target: string): string | null {
       return /^(main|data)\//.test(inner)
         ? 'view 不能引用本模块主进程侧：宿主能力经端口注入'
         : null;
-    return /^view\//.test(inner) ? '主进程侧不能引用 view：界面只在 renderer 里装配' : null;
+    return inner.startsWith('view/') ? '主进程侧不能引用 view：界面只在 renderer 里装配' : null;
   }
 
   if ((fromView ? viewEntry : moduleEntry).includes(inner)) return null;

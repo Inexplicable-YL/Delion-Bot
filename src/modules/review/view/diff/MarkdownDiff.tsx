@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import type { ComponentProps, RefObject } from 'react';
 import { ArrowRightIcon } from '@heroicons/react/24/outline';
 import { Button } from '../../../../ui/Button';
@@ -56,39 +57,43 @@ export function MarkdownDiff({
       }}
       className="markdown-diff relative grid min-h-0 min-w-0 flex-1"
     >
-      {(['更改前', '更改后'] as const).map((label, side) => {
-        const text = side === 0 ? before : after;
-        const editor = side === 1 ? edit : undefined;
-        const request = side === requestSide ? onRequestChange : undefined;
-        return (
-          <section key={label} aria-label={label} className="flex min-h-0 min-w-0 flex-col">
-            {text !== null && (editor || request) ? (
-              <MarkdownPreview
-                text={text}
-                rendered={html[side]!}
-                entryId={editor?.entryId}
-                onChange={editor?.onChange}
-                editorRef={editor?.editorRef}
-                onRequestChange={request}
-                paneProps={{ 'data-markdown-pane': '', tabIndex: 0, 'aria-label': label }}
-              />
-            ) : (
-              <div
-                data-markdown-pane
-                tabIndex={0}
-                aria-label={label}
-                className="min-h-0 flex-1 overflow-auto"
-              >
-                {text === null ? (
-                  <p className="p-4 text-ui-body text-ink-2">此版本没有该文件</p>
-                ) : (
-                  <MarkdownPreviewArticle html={html[side]!} />
-                )}
-              </div>
-            )}
-          </section>
-        );
-      })}
+      {([i18nT('review.before_change'), i18nT('review.after_change')] as const).map(
+        (label, side) => {
+          const text = side === 0 ? before : after;
+          const editor = side === 1 ? edit : undefined;
+          const request = side === requestSide ? onRequestChange : undefined;
+          return (
+            <section key={label} aria-label={label} className="flex min-h-0 min-w-0 flex-col">
+              {text !== null && (editor || request) ? (
+                <MarkdownPreview
+                  text={text}
+                  rendered={html[side]!}
+                  entryId={editor?.entryId}
+                  onChange={editor?.onChange}
+                  editorRef={editor?.editorRef}
+                  onRequestChange={request}
+                  paneProps={{ 'data-markdown-pane': '', tabIndex: 0, 'aria-label': label }}
+                />
+              ) : (
+                <div
+                  data-markdown-pane
+                  tabIndex={0}
+                  aria-label={label}
+                  className="min-h-0 flex-1 overflow-auto"
+                >
+                  {text === null ? (
+                    <p className="p-4 text-ui-body text-ink-2">
+                      {i18nT('review.this_file_does_not')}
+                    </p>
+                  ) : (
+                    <MarkdownPreviewArticle html={html[side]!} />
+                  )}
+                </div>
+              )}
+            </section>
+          );
+        },
+      )}
       {edit && positions && after !== null && (
         <div className="markdown-diff-reverts pointer-events-none absolute inset-y-0 z-sticky w-0">
           {Array.from(ranges, ([group, range]) => (
@@ -97,8 +102,8 @@ export function MarkdownDiff({
               variant="secondary"
               size="icon-xs"
               className="pointer-events-auto absolute -translate-x-1/2 bg-surface"
-              aria-label="还原块"
-              title="还原块"
+              aria-label={i18nT('review.undo_block')}
+              title={i18nT('review.undo_block')}
               data-markdown-revert={group}
               data-markdown-line={range.after[0]}
               onClick={() => {

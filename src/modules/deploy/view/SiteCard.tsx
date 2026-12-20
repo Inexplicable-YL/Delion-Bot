@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { Squares2X2Icon } from '@heroicons/react/24/outline';
 import type { ReactNode } from 'react';
 import { Button } from '../../../ui/Button';
@@ -69,11 +70,11 @@ export function SiteCard({
           onClick={() => site && void copyLink(site)}
           variant="ghost"
         >
-          分享
+          {i18nT('deploy.share')}
         </Button>
         {onPreview && (
           <Button className="rounded-control px-5" onClick={onPreview} variant="outline">
-            预览
+            {i18nT('deploy.preview')}
           </Button>
         )}
       </div>

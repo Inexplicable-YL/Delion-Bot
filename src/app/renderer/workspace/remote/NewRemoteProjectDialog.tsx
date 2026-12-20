@@ -41,6 +41,7 @@ import { Spinner } from '../../../../ui/Spinner';
 import { Dialog, DialogContent, DialogTitle } from '../../../../ui/Dialog';
 import { Field } from '../../../../ui/Field';
 import { errorMessage } from '../../../../core/protocol/contract';
+import { t } from '../../../../core/protocol/i18n';
 
 const NEW_CONNECTION = '__new__';
 const configValue = (alias: string) => `config:${alias}`;
@@ -238,7 +239,9 @@ function NewRemoteProjectPanel({
 
   return (
     <>
-      <DialogTitle>{mode.kind === 'form' ? '远程连接' : '新建远程项目'}</DialogTitle>
+      <DialogTitle>
+        {mode.kind === 'form' ? t('shell.remote_connection') : t('shell.new_remote_project')}
+      </DialogTitle>
 
       {mode.kind === 'form' ? (
         <ConnectionForm
@@ -265,22 +268,25 @@ function NewRemoteProjectPanel({
             void importProject();
           }}
         >
-          <Field label="项目名称">
+          <Field label={t('shell.project_name')}>
             <Input
-              aria-label="项目名称"
+              aria-label={t('shell.project_name')}
               autoComplete="off"
               onChange={(event) => setTypedName(event.target.value)}
-              placeholder="默认用目录名"
+              placeholder={t('shell.use_folder_name_by')}
               value={name}
             />
           </Field>
 
           <div className="grid grid-cols-1 gap-1.5 text-ui-subhead text-ink-2">
-            服务器
+            {t('shell.server')}
             <div className="flex items-center gap-2">
               <Select onValueChange={chooseValue} value={connectionId ?? ''}>
-                <SelectTrigger aria-label="服务器" className="w-full flex-1 text-ui-body">
-                  <SelectValue placeholder="选择服务器" />
+                <SelectTrigger
+                  aria-label={t('shell.server')}
+                  className="w-full flex-1 text-ui-body"
+                >
+                  <SelectValue placeholder={t('shell.choose_a_server')} />
                 </SelectTrigger>
                 <SelectContent>
                   {(connections ?? []).map((item) => {
@@ -303,7 +309,9 @@ function NewRemoteProjectPanel({
                     );
                   })}
                   {candidates.length > 0 && (
-                    <p className="px-2 pt-2 pb-1 text-ui-subhead text-ink-2">来自 ~/.ssh/config</p>
+                    <p className="px-2 pt-2 pb-1 text-ui-subhead text-ink-2">
+                      {t('shell.from_ssh_config')}
+                    </p>
                   )}
                   {candidates.map((host) => (
                     <SelectItem key={host.alias} value={configValue(host.alias)}>
@@ -319,17 +327,17 @@ function NewRemoteProjectPanel({
                   <SelectItem value={NEW_CONNECTION}>
                     <span className="flex items-center gap-2">
                       <Plus className="size-4" />
-                      新建连接…
+                      {t('shell.new_connection_2')}
                     </span>
                   </SelectItem>
                 </SelectContent>
               </Select>
               <Button
-                aria-label="编辑连接"
+                aria-label={t('shell.edit_connection')}
                 disabled={!connection}
                 onClick={() => connection && setMode({ kind: 'form', connection })}
                 size="icon-sm"
-                title="编辑连接"
+                title={t('shell.edit_connection')}
                 type="button"
                 variant="ghost"
               >
@@ -341,10 +349,8 @@ function NewRemoteProjectPanel({
           <div className="grid min-h-0 grid-cols-1 content-start gap-3">
             {connections !== null && connections.length === 0 && candidates.length === 0 && (
               <div className="grid gap-2 rounded-card border border-dashed border-line px-4 py-6 text-center">
-                <p className="text-ui-body text-ink-2">还没有可用的服务器</p>
-                <p className="text-ui-subhead text-ink-2">
-                  新建一个 SSH 连接；在 ~/.ssh/config 里配置过的主机会自动出现在这里。
-                </p>
+                <p className="text-ui-body text-ink-2">{t('shell.no_servers_available_yet')}</p>
+                <p className="text-ui-subhead text-ink-2">{t('shell.create_an_ssh_connection')}</p>
                 <Button
                   className="mx-auto mt-1"
                   onClick={() => setMode({ kind: 'form' })}
@@ -353,7 +359,7 @@ function NewRemoteProjectPanel({
                   variant="secondary"
                 >
                   <Plus />
-                  新建连接
+                  {t('shell.new_connection')}
                 </Button>
               </div>
             )}
@@ -388,18 +394,19 @@ function NewRemoteProjectPanel({
               >
                 {target ? (
                   <>
-                    项目目录 <code className="font-mono text-ink-2">{tildePath(target, home)}</code>
-                    {existing && '（已是项目，将直接打开）'}
+                    {t('shell.project_directory')}{' '}
+                    <code className="font-mono text-ink-2">{tildePath(target, home)}</code>
+                    {existing && t('shell.already_a_project_it')}
                   </>
                 ) : null}
               </p>
               <div className="flex shrink-0 items-center gap-2">
                 <Button disabled={importing} onClick={onClose} type="button" variant="ghost">
-                  取消
+                  {t('shell.cancel')}
                 </Button>
                 <Button disabled={!ready || !target || importing} type="submit">
                   {importing && <Spinner />}
-                  {existing ? '打开项目' : '添加项目'}
+                  {existing ? t('shell.open_project') : t('shell.add_project')}
                 </Button>
               </div>
             </div>

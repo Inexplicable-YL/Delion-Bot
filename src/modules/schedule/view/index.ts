@@ -9,7 +9,7 @@ export const scheduleView = defineView({
   pages: {
     schedule: {
       component: SchedulePage,
-      nav: { label: '自动化任务', icon: ClockIcon },
+      nav: { label: 'schedule.automate_tasks', icon: ClockIcon },
     },
   },
 });

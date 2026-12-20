@@ -1,3 +1,4 @@
+import { getLocale, t as i18nT } from '../../../core/protocol/i18n';
 import { randomUUID } from 'node:crypto';
 import { errorMessage } from '../../../core/protocol/contract';
 import { emit, hostPorts } from '../../../core/ports';
@@ -34,7 +35,7 @@ const database = () => hostPorts().database();
 function readTask(id: string): StoredTask {
   const row = database().prepare('SELECT data FROM schedule_tasks WHERE id = ?').get(id) as
     JsonRow | undefined;
-  if (!row) throw new Error('自动化任务不存在');
+  if (!row) throw new Error(i18nT('schedule.automated_task_does_not'));
   return JSON.parse(row.data) as StoredTask;
 }
 
@@ -135,14 +136,14 @@ function publish() {
 
 export function initialOccurrence(timing: ScheduleFields['timing']) {
   const nextAt = occurrenceTime(scheduleRule(timing).next(new Date()));
-  if (!nextAt) throw new Error('请选择将来的运行时间');
+  if (!nextAt) throw new Error(i18nT('schedule.please_select_a_future'));
   return nextAt;
 }
 
 function resolveTarget(target: ScheduleFields['target']) {
   if (target.kind === 'existing') return scheduledChat(target.sessionId);
   if (target.projectId !== null && !hostPorts().projects.find(target.projectId))
-    throw new Error('所选项目已不存在');
+    throw new Error(i18nT('schedule.the_selected_item_no'));
   return null;
 }
 
@@ -163,7 +164,7 @@ export function createSchedule(fields: ScheduleFields) {
 
 function editableTask(id: string) {
   const task = readTask(id);
-  if (taskView(task).running) throw new Error('请等待本次投递完成');
+  if (taskView(task).running) throw new Error(i18nT('schedule.please_wait_for_this'));
   return task;
 }
 
@@ -177,7 +178,7 @@ export function editSchedule({
   patch: Partial<ScheduleFields> & { enabled?: boolean };
 }) {
   const task = editableTask(id);
-  if (task.revision !== revision) throw new Error('任务已更新，请重新打开后修改');
+  if (task.revision !== revision) throw new Error(i18nT('schedule.the_task_has_been'));
   const changedTiming =
     patch.timing !== undefined && JSON.stringify(patch.timing) !== JSON.stringify(task.timing);
   const changedTarget =
@@ -195,7 +196,7 @@ export function editSchedule({
           ? (occurrenceTime(scheduleRule(task.timing).next(new Date())) ?? task.nextAt)
           : task.nextAt,
   };
-  if (!updated.nextAt && patch.enabled) throw new Error('任务已结束，请先设置新的运行时间');
+  if (!updated.nextAt && patch.enabled) throw new Error(i18nT('schedule.the_task_has_ended'));
   writeTask(updated);
   publish();
   return taskView(updated);
@@ -248,7 +249,7 @@ function launch(task: StoredTask, delivery: ScheduleDelivery, signal: AbortSigna
             : createScheduledChat(
                 target.projectId,
                 target.kind === 'new'
-                  ? `${task.title} · ${new Date(delivery.startedAt).toLocaleString('zh-CN', { hour12: false })}`
+                  ? `${task.title} · ${new Date(delivery.startedAt).toLocaleString(getLocale(), { hour12: false })}`
                   : task.title,
               ));
       delivery.session = session;
@@ -275,7 +276,7 @@ function launch(task: StoredTask, delivery: ScheduleDelivery, signal: AbortSigna
         },
       );
       writeDelivery(task.id, delivery);
-      if (delivery.status === 'pending') throw new Error('会话未接收任务消息');
+      if (delivery.status === 'pending') throw new Error(i18nT('schedule.session_did_not_receive'));
     } catch (error) {
       if (!signal.aborted && delivery.status === 'pending') {
         delivery.status = 'failed';
@@ -287,7 +288,9 @@ function launch(task: StoredTask, delivery: ScheduleDelivery, signal: AbortSigna
       active.delete(task.id);
       if (!signal.aborted) publish();
     }
-  })().catch((error: unknown) => console.error('自动化任务记录写入失败', error));
+  })().catch((error: unknown) =>
+    console.error(i18nT('schedule.automation_task_record_writing'), error),
+  );
 }
 
 function dispatch(
@@ -326,11 +329,11 @@ function dispatch(
 }
 
 export function runSchedule(id: string) {
-  if (!scheduler) throw new Error('自动化任务调度器尚未启动');
+  if (!scheduler) throw new Error(i18nT('schedule.the_automated_task_scheduler'));
   const task = editableTask(id);
   const now = new Date();
   if (now.getTime() < nextAllowed(taskView(task).lastDelivery))
-    throw new Error('两次运行至少间隔一分钟');
+    throw new Error(i18nT('schedule.there_should_be_at'));
   dispatch(task, now, 'manual', scheduler.signal);
 }
 
@@ -360,7 +363,7 @@ export function startSchedules() {
           dispatch(task, now, 'scheduled', controller.signal);
       }
     } catch (error) {
-      console.error('自动化任务调度失败', error);
+      console.error(i18nT('schedule.automated_task_scheduling_failed'), error);
     }
   };
   const timer = setInterval(tick, 1_000);

@@ -1,3 +1,8 @@
+import {
+  intlDateTimeFormat,
+  intlRelativeTimeFormat,
+  t as i18nT,
+} from '../../../../core/protocol/i18n';
 import { useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { cn } from '../../../../ui/cn';
 import { CollapseChevron } from '../../../../ui/Collapse';
@@ -8,22 +13,28 @@ import { Resizer } from '../../../../ui/Resizer';
 
 const MIN_FILES_HEIGHT = 96;
 const MIN_TIMELINE_HEIGHT = 28;
-const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric' });
-const relativeFormat = new Intl.RelativeTimeFormat('zh-CN', { numeric: 'auto', style: 'short' });
-
-export const timelineTimeFormat = new Intl.DateTimeFormat('zh-CN', {
+const dateOptions: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
+const timelineOptions: Intl.DateTimeFormatOptions = {
   dateStyle: 'medium',
   timeStyle: 'medium',
-});
+};
+
+export const timelineTimeFormat = {
+  format(value: Date | number) {
+    return intlDateTimeFormat(timelineOptions).format(value);
+  },
+};
 
 export function relativeTime(at: number, now: number): string {
   const seconds = Math.floor(Math.max(0, now - at) / 1000);
-  if (seconds < 5) return '现在';
-  if (seconds < 60) return relativeFormat.format(-seconds, 'second');
-  if (seconds < 3600) return relativeFormat.format(-Math.floor(seconds / 60), 'minute');
-  if (seconds < 86_400) return relativeFormat.format(-Math.floor(seconds / 3600), 'hour');
-  if (seconds < 604_800) return relativeFormat.format(-Math.floor(seconds / 86_400), 'day');
-  return dateFormat.format(at);
+  if (seconds < 5) return i18nT('review.now');
+  const relative = (unit: Intl.RelativeTimeFormatUnit, value: number) =>
+    intlRelativeTimeFormat({ numeric: 'auto', style: 'short' }).format(value, unit);
+  if (seconds < 60) return relative('second', -seconds);
+  if (seconds < 3600) return relative('minute', -Math.floor(seconds / 60));
+  if (seconds < 86_400) return relative('hour', -Math.floor(seconds / 3600));
+  if (seconds < 604_800) return relative('day', -Math.floor(seconds / 86_400));
+  return intlDateTimeFormat(dateOptions).format(at);
 }
 
 export function TimelineSection({
@@ -88,7 +99,7 @@ export function TimelineSection({
       {open && maxHeight > minHeight ? (
         <Resizer
           className="z-raised h-px shrink-0 bg-line"
-          label={`调整${title}高度`}
+          label={i18nT('review.adjust_height', { value0: title })}
           max={maxHeight}
           min={minHeight}
           onChange={setListHeight}
@@ -247,7 +258,7 @@ export function TimelineRenameDialog({
       }}
     >
       <DialogContent size="sm" aria-describedby={undefined}>
-        <DialogTitle>重命名记录</DialogTitle>
+        <DialogTitle>{i18nT('review.rename_record')}</DialogTitle>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -255,7 +266,7 @@ export function TimelineRenameDialog({
           }}
         >
           <Input
-            aria-label="记录名称"
+            aria-label={i18nT('review.record_name')}
             autoFocus
             className="my-4"
             maxLength={120}
@@ -264,10 +275,10 @@ export function TimelineRenameDialog({
           />
           <DialogFooter className="mt-0">
             <Button disabled={busy} onClick={onCancel} variant="ghost">
-              取消
+              {i18nT('review.cancel')}
             </Button>
             <Button disabled={busy || !draft.trim()} type="submit">
-              保存
+              {i18nT('review.save')}
             </Button>
           </DialogFooter>
         </form>

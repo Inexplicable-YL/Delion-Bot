@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowPathIcon, DocumentIcon } from '@heroicons/react/24/outline';
@@ -25,10 +26,10 @@ function ChangeStatus({ status }: { status: keyof typeof STATUS_MARK }) {
   return (
     <span
       className={cn('shrink-0 text-ui-subhead font-semibold', color)}
-      title={STATUS_TEXT[status]}
+      title={i18nT(STATUS_TEXT[status])}
     >
       <span aria-hidden="true">{letter}</span>
-      <span className="sr-only">{STATUS_TEXT[status]}</span>
+      <span className="sr-only">{i18nT(STATUS_TEXT[status])}</span>
     </span>
   );
 }
@@ -73,24 +74,29 @@ export function ProjectChanges({
   const files = summary?.files.filter((file) => file.path.toLowerCase().includes(query)) ?? [];
   let message: string | null = null;
   if (changes.error) message = errorMessage(changes.error);
-  else if (!summary) message = '正在读取改动…';
+  else if (!summary) message = i18nT('review.reading_changes');
   else if (!summary.available)
-    message = summary.reason === 'git-unavailable' ? '未找到 Git 命令' : '此目录不是 Git 仓库';
+    message =
+      summary.reason === 'git-unavailable'
+        ? i18nT('review.git_command_not_found')
+        : i18nT('review.this_directory_is_not');
   else if (summary.files.length === 0)
-    message = summary.warnings.length ? '无法确认是否有未提交的改动' : '没有未提交的改动';
-  else if (files.length === 0) message = '没有匹配的改动';
+    message = summary.warnings.length
+      ? i18nT('review.unable_to_confirm_if')
+      : i18nT('review.no_uncommitted_changes');
+  else if (files.length === 0) message = i18nT('review.no_matching_changes');
 
   return (
     <>
       <SearchInput
-        aria-label="筛选改动"
+        aria-label={i18nT('review.filter_changes')}
         className="mx-2 mb-1"
         onChange={(event) => setFilter(event.target.value)}
-        placeholder="筛选改动…"
+        placeholder={i18nT('review.filter_changes_2')}
         value={filter}
       />
       <div className="flex shrink-0 items-center gap-1.5 py-1 pr-2 pl-3 text-ink-2">
-        <h2 className="shrink-0 text-ui-callout text-ink">改动</h2>
+        <h2 className="shrink-0 text-ui-callout text-ink">{i18nT('review.changes')}</h2>
         {summary?.available && branchName && (
           <span
             className="flex min-w-0 items-center gap-1 text-ui-callout text-ink"
@@ -104,11 +110,11 @@ export function ProjectChanges({
           {summary?.available && summary.files.length > 0 && summary.files.length}
         </span>
         <IconButton
-          aria-label="刷新改动"
+          aria-label={i18nT('review.refresh_changes')}
           disabled={changes.isFetching}
           onClick={refreshChanges}
           size="xs"
-          title="刷新改动"
+          title={i18nT('review.refresh_changes')}
         >
           <ArrowPathIcon />
         </IconButton>
@@ -119,7 +125,7 @@ export function ProjectChanges({
       >
         {summary && summary.warnings.length > 0 && (
           <details className="px-3 pb-1 text-ui-subhead text-ink-2">
-            <summary>部分改动未能完整读取</summary>
+            <summary>{i18nT('review.some_changes_could_not')}</summary>
             {summary.warnings.map((warning) => (
               <p className="wrap-anywhere" key={warning}>
                 {warning}
@@ -132,7 +138,7 @@ export function ProjectChanges({
             {message}
           </p>
         )}
-        <ul aria-label="改动文件列表" className="px-1 pb-1">
+        <ul aria-label={i18nT('review.change_file_list')} className="px-1 pb-1">
           {summary &&
             files.map((file) => {
               const tabId = reviewTabId({ kind: 'uncommitted', projectId, path: file.path });

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -48,7 +49,7 @@ const modelSettingsSchema = z
   .refine(
     (value) => !value.effort || !value.effortLevels || value.effortLevels.includes(value.effort),
     {
-      message: '默认思考强度必须在模型档位中',
+      message: i18nT('core.the_default_thinking_intensity'),
     },
   );
 
@@ -66,7 +67,7 @@ const saveInputSchema = z
   .refine(
     (input) => Object.keys(input.modelConfigs ?? {}).every((id) => input.models.includes(id)),
     {
-      message: '模型配置必须属于模型列表',
+      message: i18nT('core.model_configuration_must_belong'),
     },
   );
 
@@ -120,10 +121,12 @@ async function builtinProviderFields(
   modelConfigs: Record<string, LlmModelSettings> | undefined,
 ) {
   const vendor = (await llmCatalog()).find(({ id }) => id === piProvider);
-  if (!vendor) throw new Error('Pi 目录中没有这个厂商');
+  if (!vendor) throw new Error(i18nT('core.this_manufacturer_is_not'));
   const missing = models.filter((id) => !vendor.models.some((model) => model.id === id));
   if (missing.length)
-    throw new Error(`这些模型不在 ${vendor.name} 的目录中：${missing.join('、')}`);
+    throw new Error(
+      i18nT('core.these_models_are_not', { value0: vendor.name, value1: missing.join('、') }),
+    );
   return {
     baseUrl: vendor.baseUrl,
     modelConfigs: Object.fromEntries(
@@ -152,7 +155,7 @@ export async function saveLlmProvider(input: unknown): Promise<LlmProviderView> 
   const builtin = piProvider
     ? await builtinProviderFields(piProvider, parsed.models, parsed.modelConfigs)
     : undefined;
-  if (!builtin && !parsed.baseUrl) throw new Error('请填写 API 地址');
+  if (!builtin && !parsed.baseUrl) throw new Error(i18nT('core.please_fill_in_the_3'));
   if (!builtin)
     for (const [id, settings] of Object.entries(parsed.modelConfigs ?? {})) {
       const error = llmLimitError(settings, {
@@ -173,7 +176,7 @@ export async function saveLlmProvider(input: unknown): Promise<LlmProviderView> 
   let provider: StoredLlmProvider | undefined;
   if (parsed.id) {
     provider = config.providers.find(({ id }) => id === parsed.id);
-    if (!provider) throw new Error('要编辑的提供商不存在');
+    if (!provider) throw new Error(i18nT('core.the_provider_to_be'));
     Object.assign(provider, {
       name: parsed.name,
       baseUrl,
@@ -182,7 +185,7 @@ export async function saveLlmProvider(input: unknown): Promise<LlmProviderView> 
     });
     if (parsed.apiKey) provider.apiKey = parsed.apiKey;
   } else {
-    if (!parsed.apiKey) throw new Error('请填写 API Key');
+    if (!parsed.apiKey) throw new Error(i18nT('core.please_fill_in_api'));
     provider = {
       id: randomUUID(),
       name: parsed.name,
@@ -229,7 +232,7 @@ export function setLlmProviderEnabled(id: string, enabled: boolean): void {
   const providerId = idSchema.parse(id);
   const config = loadLlmConfig();
   const provider = config.providers.find(({ id }) => id === providerId);
-  if (!provider) throw new Error('提供商不存在');
+  if (!provider) throw new Error(i18nT('core.provider_does_not_exist'));
   provider.enabled = enabled;
   saveLlmConfig(config);
 }
@@ -295,7 +298,7 @@ export async function verifyLlm(input: LlmVerifyInput): Promise<LlmVerifyResult>
     })
     .parse(input);
   const key = verificationKey(parsed);
-  if (!key) return { ok: false, message: '请先填写 API Key' };
+  if (!key) return { ok: false, message: i18nT('core.please_fill_in_the') };
   const { baseUrl, api } = parsed;
   const headers: Record<string, string> =
     api === 'anthropic-messages'
@@ -313,14 +316,21 @@ export async function verifyLlm(input: LlmVerifyInput): Promise<LlmVerifyResult>
         headers,
       });
       if (response.status === 401 || response.status === 403) {
-        return { ok: false, message: `密钥无效或无权限（HTTP ${response.status}）` };
+        return {
+          ok: false,
+          message: i18nT('core.invalid_key_or_no', { value0: response.status }),
+        };
       }
       if (response.ok) {
         const models = parseModelList(await response.json().catch(() => null), api);
         if (models) {
           return {
             ok: true,
-            message: models.length ? `连接成功，发现 ${models.length} 个模型` : '连接成功',
+            message: models.length
+              ? i18nT('core.connection_successful_models_found', {
+                  value0: models.length,
+                })
+              : i18nT('core.connection_successful'),
             models,
             ...(apiBase !== typed ? { baseUrl: apiBase } : {}),
           };
@@ -332,9 +342,7 @@ export async function verifyLlm(input: LlmVerifyInput): Promise<LlmVerifyResult>
   }
   return {
     ok: false,
-    message: unreachable
-      ? '无法连接模型服务，请检查 API 地址和网络'
-      : '该地址没有返回模型列表，请检查 API 地址和协议',
+    message: unreachable ? i18nT('core.unable_to_connect_to') : i18nT('core.the_address_did_not'),
   };
 }
 
@@ -351,9 +359,10 @@ export async function verifyLlmModel(input: unknown): Promise<LlmVerifyResult> {
     })
     .parse(input);
   const key = verificationKey(parsed);
-  if (!key) return { ok: false, message: '请先填写 API Key' };
+  if (!key) return { ok: false, message: i18nT('core.please_fill_in_the') };
   const piProvider = parsed.piProvider ?? null;
-  if (!piProvider && !parsed.baseUrl) return { ok: false, message: '请先填写 API 地址' };
+  if (!piProvider && !parsed.baseUrl)
+    return { ok: false, message: i18nT('core.please_fill_in_the_2') };
   const typed = customBaseUrl(parsed.baseUrl ?? '', parsed.api);
   const corrected =
     piProvider ||
@@ -375,16 +384,21 @@ export async function verifyLlmModel(input: unknown): Promise<LlmVerifyResult> {
       reasoning: Boolean(effort && effort !== 'none'),
     });
     return text.trim()
-      ? { ok: true, message: '模型可用', ...correction }
-      : { ok: false, message: '请求完成但未返回内容，可用性待确认', ...correction };
+      ? { ok: true, message: i18nT('core.model_available'), ...correction }
+      : {
+          ok: false,
+          message: i18nT('core.request_completed_but_no'),
+          ...correction,
+        };
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : '';
     const status = /^\s*(\d{3})\b/.exec(message)?.[1];
     return {
       ok: false,
       message: status
-        ? `模型检测失败（HTTP ${status}）`
-        : '模型检测失败，请检查模型 ID、权限、配置和网络',
+        ? i18nT('core.model_detection_failed_http', { value0: status })
+        : i18nT('core.model_detection_failed_please'),
+
       ...correction,
     };
   }

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { composerLinks } from '../composer/composer-links';
 import 'katex/dist/katex.min.css';
 
@@ -71,21 +72,23 @@ function mermaidOptions() {
   return mermaidWrapper.options;
 }
 
-const chatTranslations = {
-  ...defaultTranslations,
-  copyCode: '复制代码',
-  copied: '已复制',
-  viewFullscreen: '全屏查看',
-  exitFullscreen: '退出全屏',
-  zoomIn: '放大',
-  zoomOut: '缩小',
-  resetView: '重置视图',
-  close: '关闭',
-  openExternalLink: '打开外部链接？',
-  externalLinkWarning: '即将访问外部网站。',
-  copyLink: '复制链接',
-  openLink: '打开链接',
-};
+function chatTranslations() {
+  return {
+    ...defaultTranslations,
+    copyCode: i18nT('chat.copy_code'),
+    copied: i18nT('chat.copied'),
+    viewFullscreen: i18nT('chat.view_full_screen'),
+    exitFullscreen: i18nT('chat.exit_full_screen'),
+    zoomIn: i18nT('chat.zoom_in'),
+    zoomOut: i18nT('chat.zoom_out'),
+    resetView: i18nT('chat.reset_view'),
+    close: i18nT('chat.close'),
+    openExternalLink: i18nT('chat.open_external_link'),
+    externalLinkWarning: i18nT('chat.about_to_visit_an'),
+    copyLink: i18nT('chat.copy_link'),
+    openLink: i18nT('chat.open_link'),
+  };
+}
 
 function ChatTable({
   children,
@@ -181,7 +184,7 @@ function groupReplyImages(children: MarkdownNode[]): MarkdownNode[] {
       grouped.push({
         type: 'link',
         url: child.url,
-        children: [{ type: 'text', value: child.alt || '打开图片链接' }],
+        children: [{ type: 'text', value: child.alt || i18nT('chat.open_image_link') }],
       });
       continue;
     }
@@ -442,6 +445,7 @@ function InlineReference({
         {children}
       </ChatReferenceToken>
     );
+
   return menu ? (
     <ReplyReference {...menu} path={path} onOpenFile={(key) => onOpen?.(key)}>
       {link}
@@ -482,7 +486,11 @@ function ReplyReference({
       }
       await chatClient.openReferenceDirectory(file);
     } catch (cause) {
-      showToast({ variant: 'error', title: '打开失败', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: i18nT('chat.open_failed'),
+        description: errorMessage(cause),
+      });
     }
   };
   return (
@@ -516,6 +524,7 @@ const referenceComponents = {
     ) : (
       children
     ),
+
   'chat-web-lead': WebLinkLead,
   'chat-web-link': WebLink,
 };
@@ -650,7 +659,7 @@ export function ChatMarkdown({
           plugins={chatStreamdownPlugins}
           remarkPlugins={[...Object.values(defaultRemarkPlugins), ...remarkPlugins]}
           skipHtml
-          translations={chatTranslations}
+          translations={chatTranslations()}
           {...props}
         >
           {children}

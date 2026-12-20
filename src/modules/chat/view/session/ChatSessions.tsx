@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDebounce } from 'use-debounce';
@@ -63,7 +64,7 @@ function SessionList({
                 session.id === currentSessionId && 'font-medium',
               )}
             >
-              {session.title || '新对话'}
+              {session.title || i18nT('chat.new_chat')}
             </span>
           </button>
           {confirmingId === session.id ? (
@@ -77,14 +78,14 @@ function SessionList({
               size="sm"
               variant="destructive"
             >
-              确认归档
+              {i18nT('chat.confirm_archiving')}
             </Button>
           ) : (
             <IconButton
-              aria-label={`归档对话 ${session.title}`}
+              aria-label={i18nT('chat.archive_conversation', { value0: session.title })}
               className="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 max-md:opacity-100"
               onClick={() => setConfirmingId(session.id)}
-              title="归档对话"
+              title={i18nT('chat.archive_conversations')}
             >
               <Archive />
             </IconButton>
@@ -140,7 +141,7 @@ export function ChatSessions({
   const sections = pools.map((pool, index) => ({
     pool,
     key: poolKey(pool),
-    label: pool === null && projectId !== null ? '通用对话' : null,
+    label: pool === null && projectId !== null ? i18nT('chat.general_conversation') : null,
     list: lists?.[index] ?? null,
   }));
   const allLoaded = sections.every((section) => section.list !== null);
@@ -148,38 +149,47 @@ export function ChatSessions({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" title="历史对话">
+      <SheetContent side="right" title={i18nT('chat.historical_dialogue')}>
         <h2 className="px-2 pt-2 text-ui-title-2" aria-hidden>
-          历史对话
+          {i18nT('chat.historical_dialogue')}
         </h2>
         <div className="flex shrink-0 items-center gap-1 p-2">
           <SearchInput
-            aria-label="搜索历史对话"
+            aria-label={i18nT('chat.search_historical_conversations')}
             autoFocus
             className="flex-1"
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="搜索对话内容…"
+            placeholder={i18nT('chat.search_conversation_content')}
             value={query}
           />
-          <IconButton aria-label="关闭" onClick={() => onOpenChange(false)}>
+          <IconButton aria-label={i18nT('chat.close')} onClick={() => onOpenChange(false)}>
             <X />
           </IconButton>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto border-t border-line p-2">
           {loadError && (
             <div className="flex items-center justify-center gap-2 px-3 py-6 text-ui-body text-ink-2">
-              <span role="alert">历史对话加载失败</span>
+              <span role="alert">{i18nT('chat.history_conversation_failed_to')}</span>
               <Button onClick={() => void sessionLists.refetch()} size="sm" variant="outline">
-                重试
+                {i18nT('chat.retry')}
               </Button>
             </div>
           )}
           {allLoaded && totalCount === 0 && (
-            <EmptyState title={query ? '没有匹配的对话' : '还没有历史对话'} />
+            <EmptyState
+              title={
+                query
+                  ? i18nT('chat.no_matching_conversations')
+                  : i18nT('chat.there_are_no_historical')
+              }
+            />
           )}
           {sections.map((section) =>
             section.list && section.list.length > 0 ? (
-              <section key={section.key} aria-label={section.label ?? '项目会话'}>
+              <section
+                key={section.key}
+                aria-label={section.label ?? i18nT('chat.project_session')}
+              >
                 {section.label && (
                   <h3 className="px-2 pb-1 pt-2 text-ui-subhead text-ink-2">{section.label}</h3>
                 )}

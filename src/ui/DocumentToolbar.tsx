@@ -12,6 +12,7 @@ import { cn } from './cn';
 import { FileIcon } from './FileIcon';
 import { FitWidthIcon } from './FitWidthIcon';
 import { IconButton } from './IconButton';
+import { t } from './i18n';
 
 export type DocumentMode = 'live' | 'source';
 
@@ -40,10 +41,10 @@ export function DocumentToolbarDivider() {
 export function DocumentCloseButton({ onClick }: { onClick: () => void }) {
   return (
     <IconButton
-      aria-label="关闭文件"
+      aria-label={t('ui.close_file')}
       className="glass rounded-pill dark:[--glass-rim:transparent]"
       onClick={onClick}
-      title="关闭文件"
+      title={t('ui.close_file')}
     >
       <X />
     </IconButton>
@@ -53,8 +54,8 @@ export function DocumentCloseButton({ onClick }: { onClick: () => void }) {
 export function DocumentZoomControls({
   zoom,
   disabled,
-  zoomOutLabel = '缩小',
-  zoomInLabel = '放大',
+  zoomOutLabel = t('ui.zoom_out'),
+  zoomInLabel = t('ui.zoom_in'),
   onZoomOut,
   onZoomIn,
   onReset,
@@ -76,8 +77,8 @@ export function DocumentZoomControls({
       </DocumentToolbarButton>
       <button
         type="button"
-        title="重置缩放到 100%"
-        aria-label="重置缩放到 100%"
+        title={t('ui.reset_zoom_to_100')}
+        aria-label={t('ui.reset_zoom_to_100')}
         disabled={disabled}
         className="h-control-xs min-w-12 rounded-pill px-1.5 text-center tabular-nums text-ink-2 transition-colors duration-fast hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-50"
         onClick={onReset}
@@ -90,7 +91,7 @@ export function DocumentZoomControls({
       {onFit && (
         <>
           <DocumentToolbarDivider />
-          <DocumentToolbarButton label="适合宽度" disabled={disabled} onClick={onFit}>
+          <DocumentToolbarButton label={t('ui.fit_width')} disabled={disabled} onClick={onFit}>
             <FitWidthIcon />
           </DocumentToolbarButton>
         </>
@@ -104,7 +105,7 @@ export function DocumentToolbar({
   title,
   mode = 'live',
   onModeChange,
-  previewLabel = '返回即时渲染',
+  previewLabel = t('ui.back_to_live_preview'),
   onOpenInFolder,
   controls,
   actions,
@@ -153,12 +154,12 @@ export function DocumentToolbar({
           onClose && 'py-3',
         )}
         role="toolbar"
-        aria-label="文件操作"
+        aria-label={t('ui.file_actions')}
       >
         <div className="flex min-w-0 flex-1">
           {title ?? (
             <nav
-              aria-label="文件路径"
+              aria-label={t('ui.file_path')}
               className="glass relative flex h-control-sm min-w-0 items-center gap-2 overflow-hidden rounded-pill px-3 dark:[--glass-rim:transparent]"
               ref={fitPath}
               title={path.join(' / ')}
@@ -194,20 +195,24 @@ export function DocumentToolbar({
             {controls}
             {controls && (hasTools || actions) && <DocumentToolbarDivider />}
             {find && (
-              <DocumentToolbarButton label="查找" aria-pressed={find.open} onClick={find.onToggle}>
+              <DocumentToolbarButton
+                label={t('ui.find')}
+                aria-pressed={find.open}
+                onClick={find.onToggle}
+              >
                 <Search />
               </DocumentToolbarButton>
             )}
             {onModeChange && (
               <DocumentToolbarButton
-                label={source ? previewLabel : '源码模式'}
+                label={source ? previewLabel : t('ui.source_mode')}
                 onClick={() => onModeChange(source ? 'live' : 'source')}
               >
                 {source ? <Code /> : <Eye />}
               </DocumentToolbarButton>
             )}
             {onOpenInFolder && (
-              <DocumentToolbarButton label="在文件夹中显示" onClick={onOpenInFolder}>
+              <DocumentToolbarButton label={t('ui.show_in_folder')} onClick={onOpenInFolder}>
                 <FolderOpen />
               </DocumentToolbarButton>
             )}

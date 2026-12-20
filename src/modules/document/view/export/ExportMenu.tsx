@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import {
   ArrowDownTrayIcon as Download,
@@ -57,31 +58,38 @@ export function ExportMenu({
     setBusy(true);
     exportMarkdown(format, title, text, resolveImage)
       .catch((cause: unknown) =>
-        showToast({ variant: 'error', title: '下载失败', description: errorMessage(cause) }),
+        showToast({
+          variant: 'error',
+          title: i18nT('document.download_failed'),
+          description: errorMessage(cause),
+        }),
       )
       .finally(() => setBusy(false));
   };
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <DocumentToolbarButton label="下载" disabled={busy || !window.nisyro}>
+        <DocumentToolbarButton label={i18nT('document.download')} disabled={busy || !window.nisyro}>
           {busy ? <Spinner size="xs" /> : <Download />}
         </DocumentToolbarButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuItem onSelect={() => run('md')}>
           <Hashtag />
-          下载为 Markdown
+          {i18nT('document.download_as_markdown')}
+
           <DropdownMenuShortcut>.md</DropdownMenuShortcut>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => run('docx')}>
           <DocumentText />
-          下载为 Word
+          {i18nT('document.download_as_word')}
+
           <DropdownMenuShortcut>.docx</DropdownMenuShortcut>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => run('pdf')}>
           <Document />
-          下载为 PDF
+          {i18nT('document.download_as_pdf')}
+
           <DropdownMenuShortcut>.pdf</DropdownMenuShortcut>
         </DropdownMenuItem>
       </DropdownMenuContent>

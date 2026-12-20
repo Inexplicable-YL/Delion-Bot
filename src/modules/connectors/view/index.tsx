@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { SquaresPlusIcon as Blocks } from '@heroicons/react/24/outline';
@@ -40,7 +41,7 @@ function Connectors() {
   return (
     <div className="min-w-0 flex-1 overflow-y-auto bg-page">
       <div className="mx-auto grid w-full max-w-reading gap-10 px-app pt-app pb-8">
-        <SectionHeader title="连接器" />
+        <SectionHeader title={i18nT('connectors.connector')} />
         {status.data &&
           providers.map((provider) => (
             <ConnectorProvider
@@ -68,6 +69,6 @@ function Connectors() {
 }
 export const connectorsView = defineView({
   pages: {
-    connectors: { component: Connectors, nav: { label: '连接器', icon: Blocks } },
+    connectors: { component: Connectors, nav: { label: 'connectors.connector', icon: Blocks } },
   },
 });

@@ -7,7 +7,7 @@ export type NotificationTarget = NavTarget | { url: string };
 export interface NotificationItem {
   id: string;
   source: string;
-  title: string;
+  titleKey: string;
   body: string;
   createdAt: string;
   readAt: string | null;

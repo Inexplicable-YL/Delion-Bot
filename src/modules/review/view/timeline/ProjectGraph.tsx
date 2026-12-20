@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -131,12 +132,12 @@ export function ProjectGraph({
       : null;
   let message: string | null = null;
   if (graph.error) message = errorMessage(graph.error);
-  else if (!graph.data) message = '正在读取提交记录…';
-  else if (!commits.length) message = '没有提交记录';
+  else if (!graph.data) message = i18nT('review.reading_commit_records');
+  else if (!commits.length) message = i18nT('review.no_commit_record');
 
   return (
     <TimelineSection
-      title="图表"
+      title={i18nT('review.chart')}
       onLoadMore={
         graph.data?.hasMore && limit < 10_000 && !graph.isFetching && !graph.error
           ? () => setLimit(limit + PROJECT_TIMELINE_PAGE_SIZE)
@@ -152,13 +153,21 @@ export function ProjectGraph({
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
-                  aria-label={allBranches ? '筛选分支，全部分支' : '筛选分支，当前分支'}
+                  aria-label={
+                    allBranches
+                      ? i18nT('review.filter_branches_all_branches')
+                      : i18nT('review.filter_branches_current_branch')
+                  }
                   className="flex min-h-control-xs shrink-0 items-center gap-1 rounded-control px-1 text-ui-subhead text-ink-2 hover:bg-hover hover:text-ink touch:min-h-control-lg"
-                  title={allBranches ? '全部分支' : '当前分支'}
+                  title={
+                    allBranches ? i18nT('review.all_branches') : i18nT('review.current_branch')
+                  }
                   type="button"
                 >
                   <BranchIcon className="size-4" />
-                  <span className="@max-2xs:hidden">{allBranches ? '全部' : '当前'}</span>
+                  <span className="@max-2xs:hidden">
+                    {allBranches ? i18nT('review.all') : i18nT('review.current')}
+                  </span>
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -169,18 +178,22 @@ export function ProjectGraph({
                     setLimit(PROJECT_TIMELINE_PAGE_SIZE);
                   }}
                 >
-                  <DropdownMenuRadioItem value="current">当前分支</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="all">全部分支</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="current">
+                    {i18nT('review.current_branch')}
+                  </DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="all">
+                    {i18nT('review.all_branches')}
+                  </DropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
               </DropdownMenuContent>
             </DropdownMenu>
             <IconButton
-              aria-label="定位当前提交"
+              aria-label={i18nT('review.locate_the_current_commit')}
               className="@max-3xs:hidden touch:@max-sm:hidden"
               disabled={!commits.some((commit) => commit.current)}
               onClick={() => head.current?.scrollIntoView({ block: 'center' })}
               size="xs"
-              title="定位当前提交"
+              title={i18nT('review.locate_the_current_commit')}
             >
               <CurrentCommitIcon className="size-4" />
             </IconButton>
@@ -188,11 +201,11 @@ export function ProjectGraph({
               <GraphSyncActions projectId={projectId} graph={graph.data} onRefresh={onRefresh} />
             )}
             <IconButton
-              aria-label="刷新图表"
+              aria-label={i18nT('review.refresh_chart')}
               disabled={graph.isFetching}
               onClick={onRefresh}
               size="xs"
-              title="刷新图表"
+              title={i18nT('review.refresh_chart')}
             >
               <ArrowPathIcon />
             </IconButton>
@@ -204,13 +217,15 @@ export function ProjectGraph({
         <div className="flex flex-col px-3 text-ui-subhead text-ink-2" role="status">
           {upstream.gone && (
             <span className="truncate">
-              上游分支已不存在 · {upstream.remote}/{upstream.branch}
+              {i18nT('review.the_upstream_branch_no_2')}
+              {upstream.remote}/{upstream.branch}
             </span>
           )}
           {upstream.behind > 0 && (
             <span className="flex min-h-control-xs items-center gap-1.5">
               <ArrowDownIcon aria-hidden className="size-4 shrink-0 text-success" />
-              传入的更改 {upstream.behind}
+              {i18nT('review.incoming_changes')}
+              {upstream.behind}
               <span className="min-w-0 flex-1 truncate text-ui-caption">
                 {upstream.remote}/{upstream.branch}
               </span>
@@ -219,13 +234,14 @@ export function ProjectGraph({
           {upstream.ahead > 0 && (
             <span className="flex min-h-control-xs items-center gap-1.5">
               <ArrowUpIcon aria-hidden className="size-4 shrink-0 text-accent-ink" />
-              传出的更改 {upstream.ahead}
+              {i18nT('review.outgoing_changes')}
+              {upstream.ahead}
               <span className="min-w-0 flex-1 truncate text-ui-caption">{branch}</span>
             </span>
           )}
         </div>
       )}
-      <ul aria-label="Git 提交历史与分支合并关系" className="overflow-x-auto px-1">
+      <ul aria-label={i18nT('review.git_commit_history_and')} className="overflow-x-auto px-1">
         {commits.map((commit, index) => {
           const { hash, current, branches, remotes, tags, parents } = commit;
           const openCommit = () => onOpen(reviewTabId({ kind: 'commit', projectId, hash }));
@@ -233,7 +249,7 @@ export function ProjectGraph({
             ...(current
               ? [
                   {
-                    label: '当前',
+                    label: i18nT('review.current'),
                     name: branch ?? 'HEAD',
                     Icon: CurrentCommitIcon,
                     color: 'bg-accent-ink',
@@ -244,14 +260,14 @@ export function ProjectGraph({
             ...branches
               .filter((name) => !current || name !== branch)
               .map((name) => ({
-                label: '本地分支',
+                label: i18nT('review.local_branch'),
                 name,
                 Icon: BranchIcon,
                 color: 'bg-warning',
                 visible: visibleBranches.has(name),
               })),
             ...remotes.map((name) => ({
-              label: '远程分支',
+              label: i18nT('review.remote_branch'),
               name,
               Icon: CloudIcon,
               color: 'bg-chart-4',
@@ -260,13 +276,14 @@ export function ProjectGraph({
                 (upstream && name === `${upstream.remote}/${upstream.branch}`),
             })),
             ...tags.map((name) => ({
-              label: '标签',
+              label: i18nT('review.label'),
               name,
               Icon: TagIcon,
               color: 'bg-success',
               visible: true,
             })),
           ];
+
           const descriptions = refs.map(({ label, name }) => `${label}：${name}`);
           const badges = refs.filter((ref) => ref.visible);
           const subject = commit.message.split('\n', 1)[0] || hash.slice(0, 7);
@@ -295,8 +312,8 @@ export function ProjectGraph({
                       aria-current={selected === hash || undefined}
                       aria-description={[
                         hash.slice(0, 7),
-                        current && '当前提交',
-                        parents.length > 1 && '合并提交',
+                        current && i18nT('review.current_commit'),
+                        parents.length > 1 && i18nT('review.merge_commit'),
                         ...descriptions,
                       ]
                         .filter(Boolean)

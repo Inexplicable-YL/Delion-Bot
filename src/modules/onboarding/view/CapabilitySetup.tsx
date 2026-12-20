@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { StepButton } from './StepControls';
 import { DocumentCapabilitiesSetup } from '../../document/view';
 
@@ -5,13 +6,18 @@ export function CapabilitySetup({ onDone }: { onDone: () => void }) {
   return (
     <div className="grid gap-7">
       <header className="grid gap-2">
-        <h2 className="text-ui-large-title">能力拓展</h2>
+        <h2 className="text-ui-large-title">{i18nT('onboarding.capability_development')}</h2>
         <p className="text-ui-body text-ink-2">
-          按需安装文档组件，Agent 就能读取和编辑 Office 文档与 PDF。
+          {i18nT('onboarding.install_the_document_component')}
         </p>
       </header>
       <DocumentCapabilitiesSetup showInstalled />
-      <StepButton idleLabel="完成配置" state="idle" type="button" onClick={onDone} />
+      <StepButton
+        idleLabel={i18nT('onboarding.complete_configuration')}
+        state="idle"
+        type="button"
+        onClick={onDone}
+      />
     </div>
   );
 }

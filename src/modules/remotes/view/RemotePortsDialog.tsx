@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -81,16 +82,14 @@ export function RemotePortsDialog({
     >
       <DialogContent className="p-5">
         <div className="grid gap-1">
-          <DialogTitle className="text-ui-body">远端端口</DialogTitle>
-          <DialogDescription>
-            远端监听中的端口；「打开」会建立一条 SSH 隧道并在浏览器访问，停止后隧道关闭。
-          </DialogDescription>
+          <DialogTitle className="text-ui-body">{i18nT('remotes.remote_port')}</DialogTitle>
+          <DialogDescription>{i18nT('remotes.the_port_being_monitored')}</DialogDescription>
         </div>
         <div className="mt-4 grid max-h-80 min-h-0 content-start gap-0.5 overflow-y-auto">
           {state === null && !error ? (
             <p className="flex items-center gap-2 py-4 text-ui-subhead text-ink-2" role="status">
               <Spinner size="sm" />
-              正在读取远端端口…
+              {i18nT('remotes.reading_remote_port')}
             </p>
           ) : (
             state?.ports.map((entry) => {
@@ -102,7 +101,7 @@ export function RemotePortsDialog({
                 >
                   <Globe className="size-4 shrink-0 text-ink-2" />
                   <span className="min-w-0 flex-1 truncate text-ink-2" title={entry.process}>
-                    {entry.process || '未知进程'}
+                    {entry.process || i18nT('remotes.unknown_process')}
                   </span>
                   <span className="shrink-0 font-mono text-ui-subhead text-ink-2 tabular-nums">
                     :{entry.port}
@@ -119,7 +118,7 @@ export function RemotePortsDialog({
                         variant="ghost"
                       >
                         {busyPort === entry.port ? <Spinner /> : <Square />}
-                        停止
+                        {i18nT('remotes.stop')}
                       </Button>
                     </>
                   ) : (
@@ -130,7 +129,7 @@ export function RemotePortsDialog({
                       variant="secondary"
                     >
                       {busyPort === entry.port ? <Spinner /> : <ExternalLink />}
-                      打开
+                      {i18nT('remotes.open')}
                     </Button>
                   )}
                 </div>
@@ -138,7 +137,9 @@ export function RemotePortsDialog({
             })
           )}
           {state && state.ports.length === 0 && state.tunnels.length === 0 && (
-            <p className="px-2 py-4 text-ui-subhead text-ink-2">没有发现监听中的端口。</p>
+            <p className="px-2 py-4 text-ui-subhead text-ink-2">
+              {i18nT('remotes.the_listening_port_was')}
+            </p>
           )}
           {state?.tunnels
             .filter((tunnel) => !state.ports.some((entry) => entry.port === tunnel.remotePort))
@@ -149,7 +150,9 @@ export function RemotePortsDialog({
               >
                 <Globe className="size-4 shrink-0 text-ink-2" />
                 <span className="min-w-0 flex-1 truncate text-ink-2">
-                  端口 {tunnel.remotePort}（进程已退出）
+                  {i18nT('remotes.port')}
+                  {tunnel.remotePort}
+                  {i18nT('remotes.the_process_has_exited')}
                 </span>
                 <span className="shrink-0 font-mono text-ui-subhead text-success tabular-nums">
                   → 127.0.0.1:{tunnel.localPort}
@@ -161,7 +164,7 @@ export function RemotePortsDialog({
                   variant="ghost"
                 >
                   {busyPort === tunnel.remotePort ? <Spinner /> : <Square />}
-                  停止
+                  {i18nT('remotes.stop')}
                 </Button>
               </div>
             ))}
@@ -170,10 +173,10 @@ export function RemotePortsDialog({
         <DialogFooter>
           <Button disabled={working} onClick={() => void reload()} size="sm" variant="ghost">
             {working ? <Spinner /> : <RefreshCw />}
-            刷新
+            {i18nT('remotes.refresh')}
           </Button>
           <Button disabled={busyPort !== null} onClick={onClose} size="sm" variant="secondary">
-            关闭
+            {i18nT('remotes.close')}
           </Button>
         </DialogFooter>
       </DialogContent>

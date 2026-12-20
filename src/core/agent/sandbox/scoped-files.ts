@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { inspectFile, fileInspectionParameters, type FileInspection } from './file-inspection';
 import { hasDeadline, runWithDeadline } from '../tools/timeout';
 import { execFile } from 'node:child_process';
@@ -447,6 +448,7 @@ export function inspectCommandPath(
     { host: hostPorts().paths.storage() },
     { host: documentJobsDirectory() },
   ];
+
   if (
     absoluteLocalPath(input) &&
     !insideDirectories(input, directories) &&
@@ -974,21 +976,28 @@ export function scopedFileTools(
             ...approvalContext,
             kind: 'tool',
             title: create
-              ? '在外部目录新建'
+              ? i18nT('core.create_new_in_external')
               : action === 'delete'
-                ? '删除外部文件'
-                : '修改外部文件',
+                ? i18nT('core.delete_external_files')
+                : i18nT('core.modify_external_files'),
+
             fields: [
-              { label: '路径', value: join(directory, key) },
-              ...(params.oldText === undefined ? [] : [{ label: '替换前', value: params.oldText }]),
-              ...(content === undefined ? [] : [{ label: '内容', value: content }]),
+              { label: i18nT('core.path'), value: join(directory, key) },
+              ...(params.oldText === undefined
+                ? []
+                : [{ label: i18nT('core.before'), value: params.oldText }]),
+              ...(content === undefined ? [] : [{ label: i18nT('core.content'), value: content }]),
             ],
+
             ...(canRememberFileApproval(operation, true) && {
               grant: {
                 keys: [
                   `auto-create-entry:${process.platform === 'win32' ? directory.toLowerCase() : directory}`,
                 ],
-                label: `在 ${directory} 新建文件或文件夹`,
+
+                label: i18nT('core.create_a_new_file', {
+                  value0: directory,
+                }),
               },
             }),
           };
@@ -997,10 +1006,10 @@ export function scopedFileTools(
           const parent = posix.dirname(key);
           const directory = parent === '.' ? root.host : `${root.host}/${parent}`;
           const verb = {
-            write: '写入文件',
-            edit: '编辑文件',
-            mkdir: '创建目录',
-            delete: '删除文件',
+            write: i18nT('core.write_file'),
+            edit: i18nT('core.edit_file'),
+            mkdir: i18nT('core.create_folder'),
+            delete: i18nT('core.delete_file'),
           }[action];
           request = {
             ...approvalContext,
@@ -1018,7 +1027,7 @@ export function scopedFileTools(
                 directory: {
                   key:
                     'directory-operation:' + JSON.stringify([executor, root.host, parent, action]),
-                  label: `在 ${directory} 中${verb}（仅直属条目）`,
+                  label: i18nT('core.in_direct_entries_only', { value0: directory, value1: verb }),
                 },
               },
             }),
@@ -1071,6 +1080,7 @@ export function scopedFileTools(
       parameters({ path, pattern: string, limit, offset, ...grepOptions }, ['pattern']),
     ),
   ];
+
   if (!readOnly && directories.length) {
     const nativeWrite = pi.createWriteToolDefinition(cwd);
     tools.push(

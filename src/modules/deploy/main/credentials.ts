@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { z } from 'zod';
 import { emit, hostPorts } from '../../../core/ports';
 import { toolError } from '../../../core/capabilities/domain-tools';
@@ -107,13 +108,13 @@ export async function saveCertificateKey(
   const { provider, ...key } = certificateKeyInput.parse(input);
   const saved = read()[provider];
   if (!saved)
-    throw new Error(`请先添加 ${providerNames[provider]} 的 API Token，再填腾讯云 API 密钥。`);
+    throw new Error(i18nT('deploy.please_add_the_api', { value0: i18nT(providerNames[provider]) }));
   const next = { ...saved, certificateKey: key };
   const gaps = await check(provider, next);
   write({ ...read(), [provider]: next });
   const kept = read()[provider]?.certificateKey;
   if (kept?.secretId !== key.secretId || kept.secretKey !== key.secretKey)
-    throw new Error('没能把腾讯云 API 密钥写进这台电脑的凭据存储，请再保存一次。');
+    throw new Error(i18nT('deploy.failed_to_write_the'));
   changed();
   return { gaps, status: credentialStatus() };
 }
@@ -139,21 +140,28 @@ export function removeCredential(provider: SiteProvider): CredentialStatus {
 
 export function setDefaultProvider(provider: SiteProvider | null): CredentialStatus {
   if (provider && !read()[provider])
-    throw new Error(`请先添加 ${providerNames[provider]} 的凭据，再设为默认平台。`);
+    throw new Error(
+      i18nT('deploy.please_add_the_credentials', { value0: i18nT(providerNames[provider]) }),
+    );
   if (provider) hostPorts().secrets.write(DEFAULT_NAMESPACE, provider);
   else hostPorts().secrets.remove(DEFAULT_NAMESPACE);
   changed();
   return credentialStatus();
 }
 
-const setupHint =
-  '请告诉用户打开 设置 › 网站发布 添加该平台的凭据。不要向用户索要 Token 或账号信息。';
+const setupHint = 'deploy.please_tell_users_to';
 
 export function credentialFor<P extends SiteProvider>(provider: P): Credential<P>;
 export function credentialFor(provider: SiteProvider): Credential {
   const value = read()[provider];
   if (!value)
-    throw toolError('NOT_CONFIGURED', `还没有配置 ${providerNames[provider]} 的凭据。${setupHint}`);
+    throw toolError(
+      'NOT_CONFIGURED',
+      i18nT('deploy.credentials_for_have_not', {
+        value0: i18nT(providerNames[provider]),
+        value1: i18nT(setupHint),
+      }),
+    );
   return value;
 }
 
@@ -161,7 +169,12 @@ export function resolveProvider(requested?: string): SiteProvider {
   if (requested !== undefined) {
     const parsed = siteProvider.safeParse(requested);
     if (!parsed.success)
-      throw toolError('INVALID_INPUT', `provider 只能是 ${siteProviders.join('、')} 之一。`);
+      throw toolError(
+        'INVALID_INPUT',
+        i18nT('deploy.provider_can_only_be', {
+          value0: siteProviders.join('、'),
+        }),
+      );
     credentialFor(parsed.data);
     return parsed.data;
   }
@@ -170,9 +183,14 @@ export function resolveProvider(requested?: string): SiteProvider {
   const configured = siteProviders.filter((name) => read()[name]);
   if (configured.length === 1) return configured[0]!;
   if (configured.length === 0)
-    throw toolError('NOT_CONFIGURED', `还没有配置任何网站发布平台。${setupHint}`);
+    throw toolError(
+      'NOT_CONFIGURED',
+      i18nT('deploy.no_website_publishing_platform', { value0: i18nT(setupHint) }),
+    );
   throw toolError(
     'INVALID_INPUT',
-    `已配置 ${configured.map((name) => providerNames[name]).join('、')}，但没有默认平台。请让用户选择发布到哪个平台，再传 provider。`,
+    i18nT('deploy.is_configured_but_has', {
+      value0: configured.map((name) => i18nT(providerNames[name])).join('、'),
+    }),
   );
 }

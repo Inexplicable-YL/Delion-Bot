@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import type { ReactNode } from 'react';
 import { cn } from '../../../ui/cn';
 
@@ -6,29 +7,25 @@ type ExampleKind = 'profile' | 'event' | 'product';
 const examples: { kind: ExampleKind; title: string; description: string; prompt: string }[] = [
   {
     kind: 'profile',
-    title: '个人主页',
-    description: '介绍自己，放上作品和联系方式。',
-    prompt:
-      '帮我做一个个人主页：介绍我是谁、在做什么，放上联系方式和几个代表作品的链接。先问我需要的信息，做好后发布成网站。',
+    title: 'deploy.personal_homepage',
+    description: 'deploy.introduce_yourself_include_your',
+    prompt: 'deploy.help_me_make_a',
   },
   {
     kind: 'event',
-    title: '活动邀请',
-    description: '写清时间、地点、流程和报名方式。',
-    prompt:
-      '帮我做一个活动邀请页：写清时间、地点、流程和报名方式。先问我活动的具体信息，做好后发布成网站。',
+    title: 'deploy.event_invitation',
+    description: 'deploy.write_down_the_time',
+    prompt: 'deploy.help_me_make_an',
   },
   {
     kind: 'product',
-    title: '产品介绍',
-    description: '一句话说清产品，列出主要功能。',
-    prompt:
-      '帮我做一个产品介绍页：一句话说清产品是什么，列出主要功能和适合谁用，最后放上联系方式或下载入口。先问我产品的情况，做好后发布成网站。',
+    title: 'deploy.product_introduction',
+    description: 'deploy.describe_the_product_clearly',
+    prompt: 'deploy.help_me_make_a_2',
   },
 ];
 
-export const newSitePrompt =
-  '帮我做一个网站并发布。先问我想做什么样的网站、给谁看、要放哪些内容，再动手。';
+export const newSitePrompt = 'deploy.help_me_make_a_3';
 
 function Line({ className }: { className: string }) {
   return <span className={cn('block h-1 shrink-0 rounded-pill', className)} />;
@@ -56,6 +53,7 @@ function ExamplePage({ kind }: { kind: ExampleKind }) {
         </span>
       </span>
     );
+
   if (kind === 'event')
     return (
       <span className="flex flex-1 flex-col gap-1.5">
@@ -71,6 +69,7 @@ function ExamplePage({ kind }: { kind: ExampleKind }) {
         <span className="h-2.5 w-1/4 shrink-0 rounded-pill bg-accent" />
       </span>
     );
+
   return (
     <span className="flex flex-1 flex-col gap-2">
       <span className="flex flex-1 gap-2">
@@ -115,13 +114,13 @@ export function SiteExamples({
   onChoose: (prompt: string) => void;
 }) {
   return (
-    <ul aria-label="示例" className="grid min-w-0 gap-app-gap @md:grid-cols-3">
+    <ul aria-label={i18nT('deploy.example')} className="grid min-w-0 gap-app-gap @md:grid-cols-3">
       {examples.map((example) => (
         <li className="group min-w-0" key={example.kind}>
           <button
             className="grid w-full gap-2 rounded-card text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-50"
             disabled={disabled}
-            onClick={() => onChoose(example.prompt)}
+            onClick={() => onChoose(i18nT(example.prompt))}
             type="button"
           >
             <span className="block transition-opacity duration-base group-hover:opacity-90">
@@ -132,8 +131,10 @@ export function SiteExamples({
               </SitePreviewFrame>
             </span>
             <span className="grid min-w-0 px-1">
-              <span className="truncate text-ui-body text-ink">{example.title}</span>
-              <span className="truncate text-ui-subhead text-ink-2">{example.description}</span>
+              <span className="truncate text-ui-body text-ink">{i18nT(example.title)}</span>
+              <span className="truncate text-ui-subhead text-ink-2">
+                {i18nT(example.description)}
+              </span>
             </span>
           </button>
         </li>

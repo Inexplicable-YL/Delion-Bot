@@ -149,6 +149,8 @@ Agent 通过 `nisyro` 工具调用领域能力。传入 `command: "help"` 可查
 
 界面样式来自 `src/ui/tokens.css`。使用产品字号、Heroicons 描边图标和共享控件。`npm run audit` 检查样式约束和 Tailwind 类名。
 
+界面国际化使用 `src/core/protocol/i18n/` 的共享运行时，`src/ui/i18n.ts` 提供 React 订阅；语言设置在通用设置中持久化。界面文案使用稳定的语义消息 ID，中文与英文分别集中在 `zh-cn.ts` 与 `en-us.ts` 两张总表。面向模型、工具与 Agent 的内容不进入语言表，也不随界面语言变化；日期、数字与排序跟随当前界面语言。`pnpm check:i18n` 校验中英文表与源码引用的完整性。
+
 ## 3. 会话与上下文
 
 - **项目＝目录**：项目是 `kind='project'` 的 workspace 条目，身份是条目 UUID，目录是其 `local_path`；可在工作区内新建，也可导入电脑上已有的文件夹（留在原处，重命名 / 移动真的动磁盘）。远程项目的 `local_path` 是远端 POSIX 路径。

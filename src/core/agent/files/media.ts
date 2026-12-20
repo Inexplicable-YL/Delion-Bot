@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import {
   existsSync,
   mkdirSync,
@@ -24,7 +25,7 @@ const attachments = new Map<string, { name: string } & ({ bytes: Buffer } | { pa
 
 function assertDocumentSkill(): void {
   if (readDisabledSkills().has(readyDocumentReader().skill))
-    throw new Error('请先在设置 › 技能 启用文档读取');
+    throw new Error(i18nT('core.please_enable_document_reading'));
 }
 
 function mediaDir(): string {
@@ -45,7 +46,8 @@ export function stageChatMedia(name: string, bytes: Buffer): ChatMediaView {
   const kind = chatFileKind(name, bytes);
   if (kind === 'document') {
     assertDocumentSkill();
-    if (bytes.length > CHAT_DOCUMENT_MAX_BYTES) throw new Error('文档附件超过 128 MiB 上限');
+    if (bytes.length > CHAT_DOCUMENT_MAX_BYTES)
+      throw new Error(i18nT('core.document_attachment_exceeds_128'));
     const id = randomUUID();
     const path = join(mediaDir(), id + safeExtension(name));
     writeFileSync(path, bytes);
@@ -53,7 +55,7 @@ export function stageChatMedia(name: string, bytes: Buffer): ChatMediaView {
     return { id, name, size: bytes.length, kind: 'attachment', previewUrl: null };
   }
   if (kind === 'image') {
-    if (bytes.length > CHAT_IMAGE_MAX_BYTES) throw new Error('图片超过 5 MB 上限');
+    if (bytes.length > CHAT_IMAGE_MAX_BYTES) throw new Error(i18nT('core.image_exceeds_5_mb'));
     const id = randomUUID();
     writeFileSync(join(mediaDir(), id + safeExtension(name)), bytes);
     return {
@@ -64,7 +66,8 @@ export function stageChatMedia(name: string, bytes: Buffer): ChatMediaView {
       previewUrl: hostPorts().imageCodec.preview(bytes)?.url ?? null,
     };
   }
-  if (bytes.length > CHAT_TEXT_ATTACHMENT_MAX_BYTES) throw new Error('文本附件超过 1 MB 上限');
+  if (bytes.length > CHAT_TEXT_ATTACHMENT_MAX_BYTES)
+    throw new Error(i18nT('core.text_attachment_exceeds_1'));
   const id = randomUUID();
   attachments.set(id, { name, bytes });
   return { id, name, size: bytes.length, kind: 'attachment', previewUrl: null };
@@ -80,17 +83,17 @@ export function chatMediaPath(id: string): string | undefined {
 }
 
 export function readChatMediaBytes(id: string): Buffer {
-  if (!isUuid(id)) throw new Error('文件引用无效');
+  if (!isUuid(id)) throw new Error(i18nT('core.invalid_file_reference'));
   const attachment = attachments.get(id);
   if (attachment) return 'bytes' in attachment ? attachment.bytes : readFileSync(attachment.path);
   const path = chatMediaPath(id);
   if (path) return readFileSync(path);
-  throw new Error('文件不存在或已过期，请重新添加');
+  throw new Error(i18nT('core.the_file_does_not'));
 }
 
 export function readChatAttachment(id: string) {
   const attachment = attachments.get(id);
-  if (!attachment) throw new Error('附件不存在或已发送，请重新添加');
+  if (!attachment) throw new Error(i18nT('core.the_attachment_does_not'));
   if ('path' in attachment) assertDocumentSkill();
   return attachment;
 }

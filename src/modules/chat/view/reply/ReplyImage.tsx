@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { createContext, use, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { cn } from '../../../../ui/cn';
@@ -25,7 +26,7 @@ function FailedImage({ className, style }: { className?: string; style?: object 
       )}
       style={style}
     >
-      图片无法显示
+      {i18nT('chat.picture_cannot_be_displayed')}
     </span>
   );
 }
@@ -38,7 +39,9 @@ function SingleImage({ image, onOpen }: { image: ReplyImagePreview; onOpen?: () 
       className={cn('my-1 mr-2 inline-block max-w-full align-top', onOpen && 'cursor-zoom-in')}
       title={image.alt || undefined}
       {...(onOpen && {
-        'aria-label': `放大查看 ${image.alt || '图片'}`,
+        'aria-label': i18nT('chat.zoom_in_to_view', {
+          value0: image.alt || i18nT('chat.pictures_2'),
+        }),
         onClick: onOpen,
         type: 'button' as const,
       })}
@@ -92,10 +95,16 @@ function ImageGallery({
         const style = last
           ? { height, flex: '1 1 0', minWidth: GALLERY_MIN_TILE }
           : { height, width: ratioList[index]! * height };
-        const label = image.alt || '图片';
+        const label = image.alt || i18nT('chat.pictures_2');
         return (
           <button
-            aria-label={last ? `查看全部 ${images.length} 张图片` : `放大查看 ${label}`}
+            aria-label={
+              last
+                ? i18nT('chat.view_all_images', {
+                    value0: images.length,
+                  })
+                : i18nT('chat.zoom_in_to_view', { value0: label })
+            }
             className={cn(tileClass, index >= shown && 'hidden')}
             key={index}
             onClick={() => onOpen(index)}

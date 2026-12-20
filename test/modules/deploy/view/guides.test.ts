@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { certificateActions } from '../../../../src/modules/deploy/contract';
 import { permissionNames } from '../../../../src/modules/deploy/main/permissions';
 import { certificateKeyGuides, guides } from '../../../../src/modules/deploy/view/guides';
+import { translate } from '../../../../src/core/protocol/i18n';
+
+const localized = (id: string) => translate('zh-CN', id);
 
 const providers = {
   cloudflareScripts: 'cloudflare',
@@ -23,8 +26,11 @@ describe('credential guides', () => {
       expect(provider, key).toBeDefined();
       const guide = guides[provider];
       const text = [
-        ...guide.permissions.flatMap((permission) => [permission.name, permission.why]),
-        guide.access ?? '',
+        ...guide.permissions.flatMap((permission) => [
+          localized(permission.name),
+          localized(permission.why),
+        ]),
+        guide.access ? localized(guide.access) : '',
       ].join('\n');
       expect(text, key).toContain(name);
     }
@@ -32,7 +38,7 @@ describe('credential guides', () => {
 
   it('list each checked permission as its own row where the check names it as a row', () => {
     const rows = (provider: keyof typeof guides) =>
-      guides[provider].permissions.map((permission) => permission.name);
+      guides[provider].permissions.map((permission) => localized(permission.name));
     expect(rows('cloudflare')).toEqual(
       expect.arrayContaining([
         permissionNames.cloudflareScripts,
@@ -50,11 +56,11 @@ describe('credential guides', () => {
 describe('Tencent Cloud key guides', () => {
   it('name exactly the actions the copied policy grants and say only the global site is untested', () => {
     for (const guide of Object.values(certificateKeyGuides)) {
-      const names = guide.permissions.map((permission) => permission.name).join('\n');
+      const names = guide.permissions.map((permission) => localized(permission.name)).join('\n');
       for (const action of certificateActions) expect(names).toContain(action);
-      expect(guide.caveat).toContain('域名管理');
+      expect(localized(guide.caveat ?? '')).toContain('域名管理');
     }
-    expect(certificateKeyGuides.edgeone.caveat).toContain('还没实测');
-    expect(certificateKeyGuides['edgeone-china'].caveat).not.toContain('还没实测');
+    expect(localized(certificateKeyGuides.edgeone.caveat ?? '')).toContain('还没实测');
+    expect(localized(certificateKeyGuides['edgeone-china'].caveat ?? '')).not.toContain('还没实测');
   });
 });

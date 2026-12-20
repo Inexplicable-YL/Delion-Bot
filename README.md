@@ -41,6 +41,8 @@ The first release uses its own data and workspace directories. It does not impor
 
 You need a model provider to chat with the agent. You do not need a Nisyro account. If you skip this step during setup, open Settings → Model services (设置 → 模型服务) later.
 
+The interface is available in Simplified Chinese and English. Choose the language under Settings → General → Application (设置 → 通用 → 应用). The change applies immediately, including native menus, dialogs, and notifications.
+
 - **Listed provider:** Enter your API key, choose a model, and select Save and finish (保存并完成).
 - **Custom endpoint:** Select 自定义, then enter a name, protocol, API URL, and key. Test the connection (检测连接), import models (导入模型), and choose one to save.
 

@@ -1,4 +1,13 @@
-import { closeSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
+import { t as i18nT } from '../../../core/protocol/i18n';
+import {
+  closeSync,
+  fstatSync,
+  ftruncateSync,
+  openSync,
+  readFileSync,
+  readSync,
+  writeFileSync,
+} from 'node:fs';
 import { createHash } from 'node:crypto';
 import {
   SNIFF_BYTES,
@@ -12,22 +21,31 @@ import {
 
 export const textRevision = (text: string) => createHash('sha256').update(text).digest('hex');
 
-function readHead(path: string, size: number): Buffer {
-  const buffer = Buffer.alloc(size);
-  const fd = openSync(path, 'r');
+function withLocalFile<T>(
+  path: string,
+  mode: 'r' | 'r+',
+  action: (fd: number, size: number) => T,
+): T {
+  const fd = openSync(path, mode);
   try {
-    const read = readSync(fd, buffer, 0, size, 0);
-    return buffer.subarray(0, read);
+    return action(fd, fstatSync(fd).size);
   } finally {
     closeSync(fd);
   }
 }
 
+function readHead(fd: number, size: number): Buffer {
+  const buffer = Buffer.alloc(size);
+  const read = readSync(fd, buffer, 0, size, 0);
+  return buffer.subarray(0, read);
+}
+
 export function localFileFormat(path: string): FileFormat {
   const named = formatByName(path);
   if (named) return named;
-  const size = statSync(path).size;
-  return fileFormatOf(path, readHead(path, Math.min(size, SNIFF_BYTES)), size > SNIFF_BYTES);
+  return withLocalFile(path, 'r', (fd, size) =>
+    fileFormatOf(path, readHead(fd, Math.min(size, SNIFF_BYTES)), size > SNIFF_BYTES),
+  );
 }
 
 export type LocalText =
@@ -41,21 +59,25 @@ export type LocalText =
   | { kind: 'binary' };
 
 export function readLocalText(path: string, format: 'markdown' | 'text'): LocalText {
-  const size = statSync(path).size;
-  if (size > TEXT_PREVIEW_MAX_BYTES) return { kind: 'binary' };
-  const truncated = size > TEXT_EDIT_MAX_BYTES;
-  const bytes = truncated ? readHead(path, TEXT_EDIT_MAX_BYTES) : readFileSync(path);
-  if (!isTextContent(bytes, truncated)) return { kind: 'binary' };
-  let text = bytes.toString('utf8');
-  if (truncated) text = text.replace(/\uFFFD+$/, '');
-  return { kind: 'text', format, text, readOnly: truncated, truncated };
+  return withLocalFile(path, 'r', (fd, size) => {
+    if (size > TEXT_PREVIEW_MAX_BYTES) return { kind: 'binary' };
+    const truncated = size > TEXT_EDIT_MAX_BYTES;
+    const bytes = truncated ? readHead(fd, TEXT_EDIT_MAX_BYTES) : readFileSync(fd);
+    if (!isTextContent(bytes, truncated)) return { kind: 'binary' };
+    let text = bytes.toString('utf8');
+    if (truncated) text = text.replace(/\uFFFD+$/, '');
+    return { kind: 'text', format, text, readOnly: truncated, truncated };
+  });
 }
 
 export function writeLocalText(path: string, text: string, revision: string): string {
-  if (statSync(path).size > TEXT_EDIT_MAX_BYTES) throw new Error('文件超过 1 MB，只能只读查看');
-  const disk = readFileSync(path, 'utf8');
-  if (textRevision(disk) !== revision)
-    throw new Error('文件已在外部修改，无法保存。你的草稿仍在。');
-  writeFileSync(path, text);
-  return textRevision(text);
+  return withLocalFile(path, 'r+', (fd, size) => {
+    if (size > TEXT_EDIT_MAX_BYTES) throw new Error(i18nT('workspace.file_exceeds_1_mb'));
+    const disk = readHead(fd, size);
+    if (disk.length !== size || textRevision(disk.toString('utf8')) !== revision)
+      throw new Error(i18nT('workspace.the_file_has_been'));
+    ftruncateSync(fd);
+    writeFileSync(fd, text);
+    return textRevision(text);
+  });
 }

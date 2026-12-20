@@ -1,3 +1,4 @@
+import { t as i18nT } from '../protocol/i18n';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { hostPorts } from '../ports';
@@ -20,7 +21,12 @@ export function globalContextFiles(): { path: string; content: string }[] {
       const content = readFileSync(path, 'utf8').replace(/^\uFEFF/, '');
       return content.trim() ? [{ path, content }] : [];
     } catch (error) {
-      console.warn(`[agent] 无法读取全局指令 ${path}`, error);
+      console.warn(
+        i18nT('core.agent_unable_to_read', {
+          value0: path,
+        }),
+        error,
+      );
     }
   }
   return [];

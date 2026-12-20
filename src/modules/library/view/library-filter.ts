@@ -1,3 +1,4 @@
+import { getLocale, t as i18nT } from '../../../core/protocol/i18n';
 import { extensionOf, imageMimeOf } from '../../../core/protocol/files';
 import type { LibraryItem, LibrarySource } from '../contract';
 
@@ -13,13 +14,13 @@ export const libraryTabs = [
 export type LibraryTab = (typeof libraryTabs)[number];
 
 export const libraryTabLabels: Record<LibraryTab, string> = {
-  all: '全部',
-  document: '文档',
-  image: '图像',
-  sheet: '表格',
-  slides: '演示',
-  web: '网站',
-  favorite: '收藏',
+  all: 'library.all',
+  document: 'library.documentation',
+  image: 'library.image',
+  sheet: 'library.table',
+  slides: 'library.demo',
+  web: 'library.website',
+  favorite: 'library.collection',
 };
 
 export type LibrarySourceFilter = 'all' | Exclude<LibrarySource, 'reply'>;
@@ -29,18 +30,18 @@ export function librarySourceGroup(source: LibrarySource): Exclude<LibrarySource
 }
 
 export const librarySourceLabels: Record<LibrarySourceFilter, string> = {
-  all: '全部来源',
-  share: '对话文件',
-  upload: '上传附件',
+  all: 'library.all_sources',
+  share: 'library.session_file',
+  upload: 'library.upload_attachments',
 };
 
 export const librarySorts = ['modified', 'name', 'size'] as const;
 export type LibrarySort = (typeof librarySorts)[number];
 
 export const librarySortLabels: Record<LibrarySort, string> = {
-  modified: '最近修改',
-  name: '名称',
-  size: '大小',
+  modified: 'library.recently_modified',
+  name: 'library.name',
+  size: 'library.size',
 };
 
 type FileKind = Exclude<LibraryTab, 'all' | 'favorite' | 'web'> | 'other';
@@ -84,7 +85,7 @@ export function filterLibrary(
   );
   const compare: Record<LibrarySort, (a: LibraryItem, b: LibraryItem) => number> = {
     modified: (a, b) => b.modifiedAt.localeCompare(a.modifiedAt),
-    name: (a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }),
+    name: (a, b) => a.name.localeCompare(b.name, getLocale(), { numeric: true }),
     size: (a, b) => b.size - a.size,
   };
   return matches.toSorted(compare[options.sort]);
@@ -92,23 +93,34 @@ export function filterLibrary(
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+const weekdays = [
+  'library.sunday',
+  'library.monday',
+  'library.tuesday',
+  'library.wednesday',
+  'library.thursday',
+  'library.friday',
+  'library.saturday',
+];
 
 export function modifiedLabel(iso: string, now: number): string {
   const date = new Date(iso);
   const elapsed = now - date.getTime();
-  if (elapsed < MINUTE) return '刚刚';
-  if (elapsed < HOUR) return `${Math.floor(elapsed / MINUTE)} 分钟前`;
+  if (elapsed < MINUTE) return i18nT('library.just_now');
+  if (elapsed < HOUR) return i18nT('library.minutes_ago', { value0: Math.floor(elapsed / MINUTE) });
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
-  if (date >= today) return `${Math.floor(elapsed / HOUR)} 小时前`;
+  if (date >= today) return i18nT('library.hours_ago', { value0: Math.floor(elapsed / HOUR) });
   const days = Math.ceil((today.getTime() - date.getTime()) / (24 * HOUR));
-  if (days <= 1) return '昨天';
-  if (days < 7) return weekdays[date.getDay()]!;
-  const monthDay = `${date.getMonth() + 1}月${date.getDate()}日`;
+  if (days <= 1) return i18nT('library.yesterday');
+  if (days < 7) return i18nT(weekdays[date.getDay()]!);
+  const monthDay = i18nT('library.month_day', {
+    value0: date.getMonth() + 1,
+    value1: date.getDate(),
+  });
   return date.getFullYear() === today.getFullYear()
     ? monthDay
-    : `${date.getFullYear()}年${monthDay}`;
+    : i18nT('library.year', { value0: date.getFullYear(), value1: monthDay });
 }
 
 export function noteFileName(input: string): string {

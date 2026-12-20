@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { create } from 'zustand';
 import { errorMessage } from '../../../core/protocol/contract';
 import type { WorkspaceEntry, WorkspaceState } from '../contract';
@@ -142,7 +143,9 @@ export const useWorkspaceStore = create<Store>((set, get) => ({
       onWorkspaceEvent('changed', (paths) => {
         void get()
           .refresh(paths)
-          .catch((cause: unknown) => console.error('[workspace] 刷新条目镜像失败', cause));
+          .catch((cause: unknown) =>
+            console.error(i18nT('workspace.workspace_failed_to_refresh'), cause),
+          );
       });
     }
     const pending = get().loading;

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../protocol/i18n';
 import { LocalizedError } from '../errors';
 
 export interface ResourceResolver<Ref extends { type: string } = { type: string }> {
@@ -20,7 +21,7 @@ export function resourceResolver(type: string): ResourceResolver {
   if (!resolver)
     throw new LocalizedError(
       `Cannot read resources of type "${type}": the feature is not enabled in this build.`,
-      `无法读取 ${type} 类型的资源：对应的功能在当前版本中未启用`,
+      i18nT('core.unable_to_read_resource', { value0: type }),
     );
   return resolver;
 }

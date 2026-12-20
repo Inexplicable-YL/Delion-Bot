@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { modelError } from '../stream/stream-failure';
 import { TASK_NOTICE } from '../tools/execution-facts';
 import { projectedUsage } from '../context/context-usage';
@@ -98,7 +99,7 @@ export function turnFailures(manager: Pick<SessionManager, 'getBranch'>): TurnFa
 
 function interrupt(reply: ChatMessage, reason: string) {
   reply.interrupted = true;
-  const notice = `本次执行中断：${reason}`;
+  const notice = i18nT('core.this_execution_is_interrupted', { value0: reason });
   reply.parts!.push({ type: 'text', text: notice });
   reply.content = reply.content ? `${reply.content}\n\n${notice}` : notice;
 }
@@ -268,7 +269,7 @@ export function projectMessages(
     } else if (message.role === 'compactionSummary') {
       out.push({
         role: 'assistant',
-        content: '（较早的对话已压缩为摘要）',
+        content: i18nT('core.the_earlier_conversation_has'),
         parts: [],
         compacted: true,
       });
@@ -462,7 +463,7 @@ function readHistory(file: string): History {
     recentHistory.set(file, { mtime, size, history });
     return history;
   } catch (cause) {
-    throw new Error(`无法读取会话记录：${file}`, { cause });
+    throw new Error(i18nT('core.unable_to_read_session', { value0: file }), { cause });
   }
 }
 

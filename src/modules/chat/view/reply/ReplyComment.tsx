@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useRef, useState, type RefObject } from 'react';
 import {
   ChatBubbleLeftEllipsisIcon as MessageSquarePlus,
@@ -203,7 +204,7 @@ export function ReplyCommentLayer({
           <div className="flex">
             <CommentFloatAction onClick={add}>
               <MessageSquarePlus aria-hidden />
-              添加到对话
+              {i18nT('chat.add_to_chat')}
             </CommentFloatAction>
             {onSidechat && (
               <CommentFloatAction
@@ -213,7 +214,7 @@ export function ReplyCommentLayer({
                 }}
               >
                 <MessageCircleQuestion aria-hidden />
-                旁问
+                {i18nT('chat.ask_a_question')}
               </CommentFloatAction>
             )}
           </div>

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import type { Navigate } from '../../../app/module';
 import {
   CHAT_TOKEN_CHARACTER,
@@ -33,14 +34,16 @@ export async function startChat(
   projectId: string | null = null,
 ) {
   const chat = await agentClient['create-session']({ projectId });
-  if (!chat.sessionId) throw new Error('会话创建失败');
+  if (!chat.sessionId) throw new Error(i18nT('deploy.couldn_t_create_chat'));
   useSessions.getState().putChat(chat.sessionId, chat);
   addToDraft(chat.sessionId, typeof request === 'string' ? { text: request } : request);
   navigate({ page: 'chat', projectId, sessionId: chat.sessionId });
 }
 
 export const editRequest = (site: Pick<DeployedSite, 'id' | 'name' | 'title'>): Request => ({
-  text: `对 ${CHAT_TOKEN_CHARACTER} 进行这些更改：`,
+  text: i18nT('deploy.make_these_changes_to', {
+    value0: CHAT_TOKEN_CHARACTER,
+  }),
   token: { kind: 'site', id: site.id, name: siteTitle(site) },
 });
 
@@ -58,7 +61,6 @@ export async function editSite(
     navigate({ page: 'chat', projectId: earlier.projectId, sessionId: earlier.sessionId });
     return;
   }
-  if (!site.projectId)
-    throw new Error('做这个网站的对话已经不在了，新对话打不开它的文件，没法接着改。');
+  if (!site.projectId) throw new Error(i18nT('deploy.the_conversation_that_created'));
   await startChat(navigate, request, site.projectId);
 }

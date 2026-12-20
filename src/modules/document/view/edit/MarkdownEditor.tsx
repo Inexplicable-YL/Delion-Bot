@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import {
   defaultKeymap,
@@ -191,9 +192,9 @@ export function MarkdownEditor({
   onSave,
   onScroll,
   initialScroll = noScroll,
-  placeholderText = '开始记录…',
+  placeholderText = i18nT('document.start_recording'),
   lineNumbers: showLineNumbers = true,
-  ariaLabel = '笔记编辑器',
+  ariaLabel = i18nT('document.note_editor'),
   saveOnBlur = true,
   editorStateKey,
   readOnly = false,
@@ -333,6 +334,7 @@ export function MarkdownEditor({
         },
       }),
     ];
+
     let state = previous?.state;
     if (!state) state = EditorState.create({ doc: value, extensions });
     else if (state.sliceDoc() !== value)
@@ -452,11 +454,13 @@ export function MarkdownEditor({
   };
   const copy = () => {
     const text = editor.current?.view.state.sliceDoc() ?? value;
-    navigator.clipboard
-      .writeText(text)
-      .catch((cause: unknown) =>
-        showToast({ variant: 'error', title: '复制失败', description: errorMessage(cause) }),
-      );
+    navigator.clipboard.writeText(text).catch((cause: unknown) =>
+      showToast({
+        variant: 'error',
+        title: i18nT('document.copy_failed'),
+        description: errorMessage(cause),
+      }),
+    );
   };
   const selection = snapshot?.selection;
   return (
@@ -468,21 +472,21 @@ export function MarkdownEditor({
       <CodeScrollbar ref={scrollbarRef} className="absolute inset-x-0 bottom-0 z-raised" />
       {toolbar?.(
         <>
-          <DocumentToolbarButton label="复制全文" onClick={copy}>
+          <DocumentToolbarButton label={i18nT('document.copy_full_text')} onClick={copy}>
             <Copy />
           </DocumentToolbarButton>
           {!readOnly && (
             <>
               <DocumentToolbarDivider />
               <DocumentToolbarButton
-                label="撤销"
+                label={i18nT('document.cancel_2')}
                 disabled={!snapshot?.canUndo}
                 onClick={() => run(undo)}
               >
                 <Undo />
               </DocumentToolbarButton>
               <DocumentToolbarButton
-                label="重做"
+                label={i18nT('document.redo')}
                 disabled={!snapshot?.canRedo}
                 onClick={() => run(redo)}
               >

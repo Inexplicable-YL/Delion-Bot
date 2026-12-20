@@ -1,3 +1,4 @@
+import { t as i18nT } from '../protocol/i18n';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -73,13 +74,12 @@ export function classifyEnvironment(output: string): string | null {
   }
   const options = (values.get('mount') ?? '').split(',').map((option) => option.trim());
   const execDenied = (values.get('direct') ?? '').startsWith('exit-');
-  if (options.includes('noexec'))
-    return 'helper 目录所在挂载点启用了 noexec，服务器不允许执行这里的文件';
-  if (options.includes('ro')) return 'helper 目录所在挂载点是只读的（$HOME 可能被设为只读）';
-  if (values.get('writable') === 'no') return 'helper 目录不可写（权限不足或只读 $HOME）';
+  if (options.includes('noexec')) return i18nT('core.the_mount_point_where');
+  if (options.includes('ro')) return i18nT('core.the_mount_point_where_2');
+  if (values.get('writable') === 'no') return i18nT('core.the_helper_directory_is');
   if (execDenied && values.get('selinux') === 'Enforcing')
-    return 'SELinux 处于 Enforcing，拦截了 helper 的执行';
-  if (execDenied) return '直接执行 helper 被拒绝（通常是 noexec 或安全模块拦截）';
+    return i18nT('core.selinux_is_in_enforcing');
+  if (execDenied) return i18nT('core.direct_execution_of_the');
   return null;
 }
 
@@ -330,7 +330,9 @@ function freePort(): Promise<number> {
     server.listen(0, '127.0.0.1', () => {
       const address = server.address();
       const port = typeof address === 'object' && address ? address.port : 0;
-      server.close(() => (port ? resolve(port) : reject(new Error('未能分配到本地端口'))));
+      server.close(() =>
+        port ? resolve(port) : reject(new Error(i18nT('core.unable_to_assign_to'))),
+      );
     });
   });
 }
@@ -350,8 +352,8 @@ function waitForPort(port: number, timeoutMs: number, owner?: ChildProcess): Pro
       });
       socket.once('error', () => {
         socket.destroy();
-        if (exited) reject(new Error('隧道进程已退出'));
-        else if (Date.now() > deadline) reject(new Error('隧道未就绪'));
+        if (exited) reject(new Error(i18nT('core.tunnel_process_has_exited')));
+        else if (Date.now() > deadline) reject(new Error(i18nT('core.tunnel_not_ready')));
         else setTimeout(attempt, 100);
       });
     };
@@ -385,7 +387,12 @@ export class HelperUnavailableError extends Error {
     readonly destination: string,
     readonly reason: string,
   ) {
-    super(`远端 ${destination} 不可用：${reason}`);
+    super(
+      i18nT('core.remote_is_not_available', {
+        value0: destination,
+        value1: reason,
+      }),
+    );
     this.name = 'HelperUnavailableError';
   }
 }
@@ -439,15 +446,19 @@ function sendRequest(
         response.on('end', () =>
           settle(undefined, { status: response.statusCode ?? 0, body: Buffer.concat(chunks) }),
         );
-        response.on('error', () => settle(new HelperTransportError('helper 连接中断')));
-        response.on('close', () => settle(new HelperTransportError('helper 连接中断')));
+        response.on('error', () =>
+          settle(new HelperTransportError(i18nT('core.helper_connection_broken'))),
+        );
+        response.on('close', () =>
+          settle(new HelperTransportError(i18nT('core.helper_connection_broken'))),
+        );
       },
     );
     const timer =
       options.timeoutMs === 0
         ? undefined
         : setTimeout(
-            () => request.destroy(new HelperTransportError('请求超时')),
+            () => request.destroy(new HelperTransportError(i18nT('core.request_timeout'))),
             options.timeoutMs ?? REQUEST_TIMEOUT_MS,
           );
     const onAbort = () => request.destroy(aborted());
@@ -458,7 +469,7 @@ function sendRequest(
       ),
     );
     request.on('close', () => {
-      if (!responded) settle(new HelperTransportError('helper 连接中断'));
+      if (!responded) settle(new HelperTransportError(i18nT('core.helper_connection_broken')));
     });
     if (options.body !== undefined) request.write(options.body);
     request.end();
@@ -472,7 +483,10 @@ function assertOk(response: HttpResponse, what: string): void {
     const parsed = JSON.parse(detail) as { error?: { message?: string } };
     if (parsed.error?.message) detail = parsed.error.message;
   } catch {}
-  throw new HelperHttpError(`${what}失败：${detail.slice(0, 300)}`, response.status);
+  throw new HelperHttpError(
+    i18nT('core.failed', { value0: what, value1: detail.slice(0, 300) }),
+    response.status,
+  );
 }
 
 function openSse(
@@ -521,7 +535,7 @@ function openSse(
         const arm = () => {
           clearTimeout(watchdog);
           watchdog = setTimeout(
-            () => request.destroy(new HelperTransportError('流静默超时')),
+            () => request.destroy(new HelperTransportError(i18nT('core.stream_silent_timeout'))),
             options.idleMs,
           );
         };
@@ -545,8 +559,12 @@ function openSse(
           }
         });
         response.on('end', () => settle());
-        response.on('error', () => settle(new HelperTransportError('流中断')));
-        response.on('close', () => settle(new HelperTransportError('流中断')));
+        response.on('error', () =>
+          settle(new HelperTransportError(i18nT('core.stream_interrupted'))),
+        );
+        response.on('close', () =>
+          settle(new HelperTransportError(i18nT('core.stream_interrupted'))),
+        );
       },
     );
     const onAbort = () => request.destroy(aborted());
@@ -585,11 +603,15 @@ async function ensureArtifacts(
     .filter(Boolean)
     .map((index) => artifacts[Number(index)]!);
   if (!missing.length) {
-    onProgress?.({ step: 'verify', ok: true, detail: '远端已有这一版产物，跳过上传' });
+    onProgress?.({
+      step: 'verify',
+      ok: true,
+      detail: i18nT('core.this_version_of_the'),
+    });
     return;
   }
   for (const artifact of missing) await uploadArtifact(target, artifact, onProgress);
-  onProgress?.({ step: 'verify', ok: true, detail: 'sha256 校验通过' });
+  onProgress?.({ step: 'verify', ok: true, detail: i18nT('core.sha256_verification_passed') });
 }
 
 async function uploadArtifact(
@@ -600,7 +622,7 @@ async function uploadArtifact(
   const body = readFileSync(local);
   onProgress?.({
     step: 'upload',
-    detail: `开始上传 ${label}`,
+    detail: i18nT('core.start_uploading', { value0: label }),
     bytes: { sent: 0, total: body.length },
   });
   let reported = 0;
@@ -630,13 +652,17 @@ async function uploadArtifact(
   if (upload.code !== 0 || uploaded !== digest) {
     onProgress?.({ step: 'upload', ok: false });
     throw new Error(
-      `${label} 上传校验失败：期望 ${digest.slice(0, 12)}，远端 ${uploaded.slice(0, 12) || upload.stderr.trim()}`,
+      i18nT('core.upload_verification_failed_expected', {
+        value0: label,
+        value1: digest.slice(0, 12),
+        value2: uploaded.slice(0, 12) || upload.stderr.trim(),
+      }),
     );
   }
   onProgress?.({
     step: 'upload',
     ok: true,
-    detail: `${label} 上传完成`,
+    detail: i18nT('core.upload_completed', { value0: label }),
     bytes: { sent: body.length, total: body.length },
   });
 }
@@ -651,7 +677,8 @@ async function findOrStart(
     'set -e',
     `dir=${dir}`,
     'node=$(hostname)',
-    'case "$node" in ""|.|..|*[!a-zA-Z0-9._-]*) printf "%s\\n" "无法识别远端主机名" >&2; exit 1;; esac',
+    i18nT('core.case_node_in_a'),
+
     'runtime="$dir/runtime/$node"',
     'umask 077',
     'mkdir -p "$runtime"',
@@ -668,10 +695,15 @@ async function findOrStart(
   const text = result.stdout.toString();
   const reused = text.startsWith('REUSE');
   if (result.code !== 0 || !(reused || text.startsWith('START{')))
-    throw new Error(`helper 启动失败：${text.trim() || sshErrorMessage(result)}`);
+    throw new Error(
+      i18nT('core.helper_startup_failed', {
+        value0: text.trim() || sshErrorMessage(result),
+      }),
+    );
   const [state = '', remoteToken = ''] = text.slice('START'.length).split('\n');
   const port = (JSON.parse(state) as { port?: number }).port;
-  if (!port || remoteToken.trim().length < 16) throw new Error('helper 未报告端口或 token');
+  if (!port || remoteToken.trim().length < 16)
+    throw new Error(i18nT('core.helper_does_not_report'));
   return { port, token: remoteToken.trim(), reused };
 }
 
@@ -695,11 +727,16 @@ async function bootstrap(
     const probe = await exec(target, 'uname -s; uname -m', { timeoutMs: BOOTSTRAP_TIMEOUT_MS });
     if (probe.code !== 0) throw new Error(sshErrorMessage(probe));
     const [system = '', machine = ''] = probe.stdout.toString().trim().split('\n');
-    if (system.trim() !== 'Linux') throw new Error(`远程项目只支持 Linux，远端是 ${system.trim()}`);
+    if (system.trim() !== 'Linux')
+      throw new Error(
+        i18nT('core.the_remote_project_only', {
+          value0: system.trim(),
+        }),
+      );
     const arch = helperArch(machine.trim());
-    if (!arch) throw new Error(`没有 ${machine.trim()} 架构的 helper`);
+    if (!arch) throw new Error(i18nT('core.no_helper_for_schema', { value0: machine.trim() }));
     const helper = helperArtifact(arch);
-    if (!helper) throw new Error(`缺少 helper 产物：linux/${arch}`);
+    if (!helper) throw new Error(i18nT('core.missing_helper_product_linux', { value0: arch }));
     return { helper, rg: rgArtifact(arch) };
   });
   const digest = sha256Of(readFileSync(helper));
@@ -707,6 +744,7 @@ async function bootstrap(
   const artifacts: Artifact[] = [
     { label: 'helper', dir, file: 'nisyro-helper', local: helper, digest },
   ];
+
   let remoteRg: string | null = null;
   if (rg) {
     const rgDigest = sha256Of(readFileSync(rg));
@@ -721,13 +759,25 @@ async function bootstrap(
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const diagnosis = await diagnoseEnvironment(target, dir);
-      throw new Error(diagnosis ? `${message}（诊断：${diagnosis}）` : message);
+      throw new Error(
+        diagnosis
+          ? i18nT('core.diagnosis', {
+              value0: message,
+              value1: diagnosis,
+            })
+          : message,
+      );
     }
   });
   onProgress?.({
     step: 'start',
     ok: true,
-    detail: `${remote.reused ? '复用已在运行的实例' : '已启动新实例'}，远端 127.0.0.1:${remote.port}`,
+    detail: i18nT('core.remote_127_0_0', {
+      value0: remote.reused
+        ? i18nT('core.reuse_an_already_running')
+        : i18nT('core.new_instance_started'),
+      value1: remote.port,
+    }),
   });
   return { remote, dir };
 }
@@ -754,13 +804,16 @@ const connectRemote: Connector = async (target, onProgress) => {
   onProgress?.({
     step: 'tunnel',
     ok: true,
-    detail: `本地 127.0.0.1:${tunnel.localPort} → 远端 127.0.0.1:${remote.port}`,
+    detail: i18nT('core.local_127_0_0', {
+      value0: tunnel.localPort,
+      value1: remote.port,
+    }),
   });
   const endpoint = { port: tunnel.localPort, token: remote.token };
   let home = '';
   try {
     const response = await sendRequest(endpoint, 'GET', '/v1/hello', { timeoutMs: 10_000 });
-    assertOk(response, '握手');
+    assertOk(response, i18nT('core.handshake'));
     const hello = JSON.parse(response.body.toString()) as {
       protocol: number;
       helperVersion: string;
@@ -768,11 +821,19 @@ const connectRemote: Connector = async (target, onProgress) => {
     };
     home = hello.home ?? '';
     if (hello.protocol !== PROTOCOL_VERSION || hello.helperVersion !== HELPER_VERSION)
-      throw new Error(`helper 版本不匹配：协议 ${hello.protocol}、版本 ${hello.helperVersion}`);
+      throw new Error(
+        i18nT('core.helper_version_mismatch_protocol', {
+          value0: hello.protocol,
+          value1: hello.helperVersion,
+        }),
+      );
     onProgress?.({
       step: 'handshake',
       ok: true,
-      detail: `协议 ${hello.protocol} · helper ${hello.helperVersion}`,
+      detail: i18nT('core.protocol_helper', {
+        value0: hello.protocol,
+        value1: hello.helperVersion,
+      }),
     });
   } catch (error) {
     tunnel.process.kill();
@@ -808,7 +869,9 @@ class Channel {
 
   endpointFor(signal?: AbortSignal): Promise<Endpoint> {
     if (this.closed)
-      return Promise.reject(new HelperUnavailableError(this.target.host, '通道已关闭'));
+      return Promise.reject(
+        new HelperUnavailableError(this.target.host, i18nT('core.channel_is_closed')),
+      );
     if (this.state === 'ready' && this.endpoint) return Promise.resolve(this.endpoint);
     if (this.state === 'unavailable') {
       if (Date.now() - this.lastAttempt < RETRY_AFTER_MS)
@@ -878,7 +941,12 @@ class Channel {
           if (!this.closed) this.fail(reason.slice(0, 300));
           return;
         }
-        console.warn(`[remotes] ${this.target.host} 重连失败，${backoff}ms 后重试`, reason);
+        console.warn(
+          i18nT('core.remotes_failed_to_reconnect', {
+            value0: this.target.host,
+            value1: backoff,
+          }),
+        );
         await new Promise((resolve) => setTimeout(resolve, backoff));
         backoff = Math.min(backoff * 2, RECONNECT_MAX_MS);
       }
@@ -895,7 +963,7 @@ class Channel {
     this.endpoint = link.endpoint;
     this.home = link.home;
     link.process.once('exit', () => {
-      if (this.tunnel === link.process) this.lost('隧道进程退出');
+      if (this.tunnel === link.process) this.lost(i18nT('core.tunnel_process_exits'));
     });
     this.startHeartbeat(link.endpoint);
     this.setState('ready');
@@ -912,14 +980,16 @@ class Channel {
         })
         .catch(() => {
           if (++failures >= HEARTBEAT_FAILURES_BEFORE_LOST && this.endpoint === endpoint)
-            this.lost('心跳连续失败');
+            this.lost(i18nT('core.heartbeat_failure_continuously'));
         });
     }, HEARTBEAT_MS);
   }
 
   lost(why: string) {
     if (this.closed || this.state !== 'ready') return;
-    console.warn(`[remotes] ${this.target.host} 通道中断（${why}），开始重连`);
+    console.warn(
+      i18nT('core.remotes_channel_is_interrupted', { value0: this.target.host, value1: why }),
+    );
     this.teardown();
     void this.connect('reconnecting');
   }
@@ -932,7 +1002,7 @@ class Channel {
       });
       if (response.status >= 200 && response.status < 300) return;
     } catch {}
-    if (this.endpoint === endpoint) this.lost('探活失败');
+    if (this.endpoint === endpoint) this.lost(i18nT('core.failed_to_find_a'));
   }
 
   private fail(reason: string) {
@@ -956,7 +1026,7 @@ class Channel {
     this.closed = true;
     this.teardown();
     for (const waiter of this.waiters.splice(0))
-      waiter.reject(new HelperUnavailableError(this.target.host, '通道已关闭'));
+      waiter.reject(new HelperUnavailableError(this.target.host, i18nT('core.channel_is_closed')));
   }
 
   private setState(state: ChannelState) {
@@ -1022,17 +1092,22 @@ function createSession(channel: Channel): HelperSession {
         timeoutMs: 10_000,
         signal,
       });
-      assertOk(response, '访问远程授权目录');
+      assertOk(response, i18nT('core.access_remote_authorization_directory'));
       return JSON.parse(response.body.toString()) as ScopedFileResponse;
     },
 
     readFile: (path, signal) =>
-      request('GET', `/v1/fs/read?path=${encodeURIComponent(path)}`, `读取 ${path} `, { signal }),
+      request(
+        'GET',
+        `/v1/fs/read?path=${encodeURIComponent(path)}`,
+        i18nT('core.read', { value0: path }),
+        { signal },
+      ),
     readFileRange: (path, offset, length, signal) =>
       request(
         'GET',
         `/v1/fs/read?path=${encodeURIComponent(path)}&offset=${offset}&length=${length}`,
-        `读取 ${path} `,
+        i18nT('core.read', { value0: path }),
         { signal },
       ),
     async writeFile(path, content) {
@@ -1040,7 +1115,7 @@ function createSession(channel: Channel): HelperSession {
       await request(
         'PUT',
         `/v1/fs/write?parents=1&path=${encodeURIComponent(path)}`,
-        `写入 ${path} `,
+        i18nT('core.write', { value0: path }),
         {
           body,
         },
@@ -1051,7 +1126,7 @@ function createSession(channel: Channel): HelperSession {
         await json<{ entries?: RemoteDirEntry[] }>(
           'POST',
           '/v1/fs/list',
-          `列出 ${path} `,
+          i18nT('core.list', { value0: path }),
           { path },
           signal,
         )
@@ -1060,37 +1135,60 @@ function createSession(channel: Channel): HelperSession {
       const body = await json<{ kind: HelperLocation['kind']; entries?: RemoteDirEntry[] }>(
         'POST',
         '/v1/fs/list',
-        `列出 ${path} `,
+        i18nT('core.list', { value0: path }),
         { path, locate: true },
         signal,
       );
       return { path, kind: body.kind, entries: body.entries ?? [] };
     },
     stat: async (paths, signal) =>
-      (await json<{ items?: HelperStat[] }>('POST', '/v1/fs/stat', '查询路径', { paths }, signal))
-        .items ?? [],
+      (
+        await json<{ items?: HelperStat[] }>(
+          'POST',
+          '/v1/fs/stat',
+          i18nT('core.query_path'),
+          { paths },
+          signal,
+        )
+      ).items ?? [],
     glob: (path, pattern, limit, signal) =>
-      json<HelperGlobResult>('POST', '/v1/fs/glob', '查找文件', { path, pattern, limit }, signal),
+      json<HelperGlobResult>(
+        'POST',
+        '/v1/fs/glob',
+        i18nT('core.find_files'),
+        { path, pattern, limit },
+        signal,
+      ),
     search: (body, signal) =>
-      json<HelperSearchResult>('POST', '/v1/fs/search', '搜索', body, signal),
+      json<HelperSearchResult>('POST', '/v1/fs/search', i18nT('core.search'), body, signal),
     async setWatch(id, paths) {
       const body = await json<{ watching?: number; skipped?: string[] }>(
         'POST',
         '/v1/watch',
-        `监视 ${paths.length} 个目录`,
+        i18nT('core.monitor_directories', { value0: paths.length }),
         { id, paths },
       );
       return { watching: body.watching ?? 0, skipped: body.skipped ?? [] };
     },
     async clearWatch(id) {
-      await request('DELETE', `/v1/watch?id=${encodeURIComponent(id)}`, `取消监视 ${id} `);
+      await request(
+        'DELETE',
+        `/v1/watch?id=${encodeURIComponent(id)}`,
+        i18nT('core.cancel_monitoring', { value0: id }),
+      );
     },
     listPorts: async () =>
-      (await json<{ ports?: HelperPort[] }>('GET', '/v1/ports', '列出远端端口')).ports ?? [],
+      (await json<{ ports?: HelperPort[] }>('GET', '/v1/ports', i18nT('core.list_remote_ports')))
+        .ports ?? [],
     listTasks: async () =>
-      (await json<{ tasks?: RemoteTask[] }>('GET', '/v1/tasks', '列出远端任务')).tasks ?? [],
+      (await json<{ tasks?: RemoteTask[] }>('GET', '/v1/tasks', i18nT('core.list_remote_tasks')))
+        .tasks ?? [],
     async cancelTask(id) {
-      await request('POST', `/v1/tasks/${encodeURIComponent(id)}/cancel`, `取消任务 ${id} `);
+      await request(
+        'POST',
+        `/v1/tasks/${encodeURIComponent(id)}/cancel`,
+        i18nT('core.cancel_task', { value0: id }),
+      );
     },
     async watchEvents(onEvent, signal) {
       const endpoint = await channel.endpointFor(signal);
@@ -1144,7 +1242,7 @@ async function runTask(
   try {
     await retrying(channel, signal, async (endpoint) => {
       const response = await sendRequest(endpoint, 'POST', '/v1/tasks', { body, signal });
-      assertOk(response, '执行命令');
+      assertOk(response, i18nT('core.execute_command'));
     });
     let offset = 0;
     let lost = 0;
@@ -1168,7 +1266,7 @@ async function runTask(
           },
           { signal, idleMs: STREAM_IDLE_MS },
         );
-        if (!exit) throw new HelperTransportError('任务流提前结束');
+        if (!exit) throw new HelperTransportError(i18nT('core.task_flow_ends_early'));
       } catch (error) {
         if (!(error instanceof HelperTransportError) || signal?.aborted) throw error;
         await channel.suspect(endpoint);

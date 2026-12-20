@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { FlagIcon, PauseIcon, PlayIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import type { SessionGoal } from '../../../../core/protocol/agent';
@@ -16,12 +17,12 @@ export function GoalBar({
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const active = goal.status === 'active';
-  const toggle = active ? '暂停目标' : '继续目标';
+  const toggle = active ? i18nT('chat.pause_target') : i18nT('chat.continue_target');
   return (
     <EditableBar
-      name="目标"
+      name={i18nT('chat.target')}
       icon={<FlagIcon className="size-4 shrink-0 text-ink-2" />}
-      status={goalStatus[goal.status]}
+      status={i18nT(goalStatus[goal.status])}
       embedded={embedded}
       value={goal.objective}
       draft={draft}
@@ -42,8 +43,8 @@ export function GoalBar({
           </IconButton>
           <IconButton
             size="sm"
-            aria-label="清除目标"
-            title="清除目标"
+            aria-label={i18nT('chat.clear_target')}
+            title={i18nT('chat.clear_target')}
             onClick={() => void onCommand('clear')}
           >
             <XMarkIcon />

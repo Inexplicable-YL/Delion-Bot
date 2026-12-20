@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { usableLlmProviders } from '../../../core/agent/model/providers';
 import type { PermissionMode } from '../../../core/protocol/agent';
 import { askSession } from '../../../core/agent/session/run';
@@ -20,12 +21,13 @@ export function schedulableChats(projectId: string | null) {
 
 export function scheduledChat(sessionId: string) {
   const session = row(sessionId);
-  if (session.archived || session.parent_id) throw new Error('请选择可用的主会话');
+  if (session.archived || session.parent_id)
+    throw new Error(i18nT('chat.please_select_an_available'));
   return { sessionId, projectId: session.project_id, title: session.title };
 }
 
 export function createScheduledChat(projectId: string | null, title: string) {
-  if (!usableLlmProviders().length) throw new Error('请先配置并启用模型');
+  if (!usableLlmProviders().length) throw new Error(i18nT('chat.please_configure_and_enable'));
   sessionCwd(projectId, null);
   const sessionId = insertSession(projectId);
   storeTitle(sessionId, title);
@@ -42,7 +44,11 @@ export async function sendScheduledMessage(
   const chat = await askSession(
     sessionId,
     {
-      text: `[自动化任务${request.manual ? ' · 手动运行' : ''}] ${request.title}\n\n${request.prompt}`,
+      text: i18nT('chat.automation_task', {
+        value0: request.manual ? i18nT('chat.manual_operation') : '',
+        value1: request.title,
+        value2: request.prompt,
+      }),
       attachments: [],
       context: [],
       comments: [],

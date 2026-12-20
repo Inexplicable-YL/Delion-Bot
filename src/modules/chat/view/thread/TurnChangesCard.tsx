@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -14,8 +15,6 @@ import { agentClient, chatClient } from '../client';
 import { errorMessage } from '../../../../core/protocol/contract';
 import { useChatTabSource } from '../ChatSource';
 import { basenameOf, dirnameOf, reviewClient, reviewTabId } from '../../../review/view';
-
-const fileManagerName = window.nisyro?.platform === 'darwin' ? 'Finder' : '资源管理器';
 
 function TurnFileRow({
   sessionId,
@@ -37,7 +36,11 @@ function TurnFileRow({
         ? basenameOf(file.path)
         : file.path;
   const fail = (cause: unknown) =>
-    showToast({ variant: 'error', title: '打开失败', description: errorMessage(cause) });
+    showToast({
+      variant: 'error',
+      title: i18nT('chat.open_failed'),
+      description: errorMessage(cause),
+    });
   return (
     <ChangedFile
       counts={file.stat ?? undefined}
@@ -65,7 +68,7 @@ function TurnFileRow({
         {
           key: 'reveal',
           icon: <FolderOpen />,
-          label: fileManagerName,
+          label: window.nisyro?.platform === 'darwin' ? 'Finder' : i18nT('chat.explorer'),
           onSelect: () => void chatClient.revealFile({ sessionId, path: file.path }).catch(fail),
         },
       ]}
@@ -95,29 +98,34 @@ function TurnRevertAction({
     mutationFn: () => reviewClient.revertTurn({ sessionId, turnId }),
     onSuccess: () => queryClient.setQueryData(queryKey, 'reverted'),
     onError: (cause) =>
-      showToast({ variant: 'error', title: '撤销失败', description: errorMessage(cause) }),
+      showToast({
+        variant: 'error',
+        title: i18nT('chat.undo_failed'),
+        description: errorMessage(cause),
+      }),
     onSettled: () => setConfirming(false),
   });
   if (state === 'reverted')
-    return <span className="shrink-0 px-2.5 text-ui-body text-ink-2">已撤销</span>;
+    return <span className="shrink-0 px-2.5 text-ui-body text-ink-2">{i18nT('chat.revoked')}</span>;
   if (state !== 'available') return null;
   return (
     <>
       <Button onClick={() => setConfirming(true)} size="sm" variant="ghost">
-        撤销
+        {i18nT('chat.cancel_2')}
+
         <Undo />
       </Button>
       <ConfirmDialog
         busy={revert.isPending}
-        confirmLabel="撤销"
-        description={`${fileCount} 个文件将恢复到本轮改动前的内容。之后仍可在文件时间线中还原。`}
+        confirmLabel={i18nT('chat.cancel_2')}
+        description={i18nT('chat.files_will_be_restored', { value0: fileCount })}
         destructive
         onConfirm={() => revert.mutate()}
         onOpenChange={(open) => {
           if (!open && !revert.isPending) setConfirming(false);
         }}
         open={confirming}
-        title="撤销本轮改动？"
+        title={i18nT('chat.undo_this_round_of')}
       />
     </>
   );

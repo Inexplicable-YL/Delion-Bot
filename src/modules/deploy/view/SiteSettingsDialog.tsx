@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PencilIcon } from '@heroicons/react/24/outline';
@@ -93,30 +94,38 @@ export function SiteAnalysisDialog({ site, onClose }: { site: DeployedSite; onCl
     <Dialog onOpenChange={(open) => !open && onClose()} open>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>网站分析</DialogTitle>
-          <DialogClose aria-label="关闭" />
+          <DialogTitle>{i18nT('deploy.website_analysis')}</DialogTitle>
+          <DialogClose aria-label={i18nT('deploy.close')} />
         </DialogHeader>
         <DialogDescription className="truncate">
-          {siteTitle(site)} · {providerNames[site.provider]}
+          {siteTitle(site)} · {i18nT(providerNames[site.provider])}
         </DialogDescription>
-        <SettingsGroup title="最近一次发布">
-          <DetailRow label="文件数量">{state.fileCount} 个</DetailRow>
-          <DetailRow label="总大小">{formatBytes(state.totalBytes) ?? '0 B'}</DetailRow>
+        <SettingsGroup title={i18nT('deploy.last_published_2')}>
+          <DetailRow label={i18nT('deploy.number_of_files')}>
+            {state.fileCount} {i18nT('deploy.a')}
+          </DetailRow>
+          <DetailRow label={i18nT('deploy.total_size')}>
+            {formatBytes(state.totalBytes) ?? '0 B'}
+          </DetailRow>
           {state.findings.length > 0 && (
-            <DetailRow label="疑似敏感内容">
-              <span className="text-warning">{state.findings.length} 处</span>
+            <DetailRow label={i18nT('deploy.suspected_sensitive_content')}>
+              <span className="text-warning">
+                {state.findings.length} {i18nT('deploy.at')}
+              </span>
             </DetailRow>
           )}
-          <DetailRow label="发布时间">{dateFormat.format(new Date(state.deployedAt))}</DetailRow>
+          <DetailRow label={i18nT('deploy.release_time')}>
+            {dateFormat.format(new Date(state.deployedAt))}
+          </DetailRow>
           {site.unpublishedAt && (
-            <DetailRow label="撤销时间">
+            <DetailRow label={i18nT('deploy.undo_time')}>
               {dateFormat.format(new Date(site.unpublishedAt))}
             </DetailRow>
           )}
         </SettingsGroup>
         <DialogFooter>
           <Button onClick={onClose} variant="secondary">
-            关闭
+            {i18nT('deploy.close')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -140,14 +149,14 @@ export function SiteSettingsDialog({
   const [name, setName] = useState(title);
   const [confirming, setConfirming] = useState(false);
   const offline = Boolean(site.unpublishedAt);
-  const platform = providerNames[site.provider];
+  const platform = i18nT(providerNames[site.provider]);
   const parsed = siteTitleInput.safeParse(name);
   const changed = parsed.success && parsed.data !== title;
   const rename = useMutation({
     mutationFn: (next: string) => deployClient.rename({ id: site.id, title: next }),
     onSuccess: async () => {
       await cache.invalidateQueries({ queryKey: sitesKey });
-      showToast({ variant: 'success', title: '已保存站点设置' });
+      showToast({ variant: 'success', title: i18nT('deploy.site_settings_saved') });
       onClose();
     },
   });
@@ -167,11 +176,13 @@ export function SiteSettingsDialog({
       <Dialog onOpenChange={(open) => !open && !busy && onClose()} open>
         <DialogContent className="flex flex-col overflow-hidden" size="xl">
           <DialogHeader>
-            <DialogTitle>站点设置</DialogTitle>
-            <DialogClose aria-label="关闭" disabled={busy} />
+            <DialogTitle>{i18nT('deploy.site_settings')}</DialogTitle>
+            <DialogClose aria-label={i18nT('deploy.close')} disabled={busy} />
           </DialogHeader>
           <DialogDescription className="sr-only">
-            修改「{title}」的名称、域名和发布状态。
+            {i18nT('deploy.modify')}
+            {title}
+            {i18nT('deploy.name_domain_name_and')}
           </DialogDescription>
           <div className="-mx-6 mt-5 min-h-0 flex-1 overflow-y-auto px-6">
             <div className="grid gap-2 rounded-card bg-inset p-3">
@@ -181,22 +192,23 @@ export function SiteSettingsDialog({
                   <span className="min-w-0 truncate text-ui-title-3 text-ink">{title}</span>
                   {(offline || !binding) && (
                     <span className="min-w-0 truncate text-ui-body text-ink-2">
-                      {offline ? '已撤销发布' : siteAddress(site)}
+                      {offline ? i18nT('deploy.released') : siteAddress(site)}
                     </span>
                   )}
                 </div>
                 {unpublishable(site.provider) && (
                   <Button disabled={busy} onClick={() => setConfirming(true)} variant="secondary">
-                    {offline ? '恢复上线' : '撤销发布'}
+                    {offline ? i18nT('deploy.back_online') : i18nT('deploy.unpublish')}
                   </Button>
                 )}
               </div>
             </div>
-            <SettingsGroup title="通用">
+            <SettingsGroup title={i18nT('deploy.universal')}>
               <SettingsRow
                 label={
                   <span>
-                    站点名称 <HelpHint text="仅修改 Nisyro 中的显示名称。" />
+                    {i18nT('deploy.site_name')}
+                    <HelpHint text={i18nT('deploy.only_the_display_name')} />
                   </span>
                 }
               >
@@ -204,7 +216,7 @@ export function SiteSettingsDialog({
                   <div className="relative">
                     <Input
                       aria-invalid={!parsed.success || undefined}
-                      aria-label="站点名称"
+                      aria-label={i18nT('deploy.site_name')}
                       className="pr-8"
                       disabled={busy}
                       maxLength={80}
@@ -216,7 +228,9 @@ export function SiteSettingsDialog({
                       className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-ink-2"
                     />
                   </div>
-                  {!parsed.success && <ErrorText>{parsed.error.issues[0]?.message}</ErrorText>}
+                  {!parsed.success && (
+                    <ErrorText>{i18nT(parsed.error.issues[0]?.message ?? '')}</ErrorText>
+                  )}
                 </div>
               </SettingsRow>
               {!offline && (
@@ -224,10 +238,13 @@ export function SiteSettingsDialog({
                   fitControl
                   label={
                     <span className="flex flex-wrap items-center gap-2">
-                      自定义域名
+                      {i18nT('deploy.custom_domain_name')}
+
                       {binding && (
                         <StatusPill size="sm" tone={domainTone[binding.state]}>
-                          {binding.state === 'active' ? '已绑定' : domainStateLabels[binding.state]}
+                          {binding.state === 'active'
+                            ? i18nT('deploy.bound')
+                            : i18nT(domainStateLabels[binding.state])}
                         </StatusPill>
                       )}
                     </span>
@@ -236,36 +253,45 @@ export function SiteSettingsDialog({
                     (binding || live.error) && (
                       <>
                         {binding && <p className="wrap-anywhere">{binding.domain}</p>}
-                        {live.error && <p>域名查询失败，{errorMessage(live.error)}</p>}
+                        {live.error && (
+                          <p>
+                            {i18nT('deploy.domain_name_query_failed')}
+                            {errorMessage(live.error)}
+                          </p>
+                        )}
                       </>
                     )
                   }
                 >
                   <Button disabled={busy} onClick={onDomains} variant="secondary">
-                    添加域名
+                    {i18nT('deploy.add_domain_name')}
                   </Button>
                 </SettingsRow>
               )}
             </SettingsGroup>
-            <SettingsGroup title="详情">
-              <DetailRow label="平台">
+            <SettingsGroup title={i18nT('deploy.details')}>
+              <DetailRow label={i18nT('deploy.platform')}>
                 {platform} · {site.name}
               </DetailRow>
               {access && !offline && (
-                <DetailRow label="访问范围">
-                  {access.label} <HelpHint text={access.note} />
+                <DetailRow label={i18nT('deploy.access_scope')}>
+                  {i18nT(access.label)} <HelpHint text={access.note} />
                 </DetailRow>
               )}
-              <DetailRow label="最近部署">
-                {dateFormat.format(new Date(state.deployedAt))} · {state.fileCount} 个文件
+              <DetailRow label={i18nT('deploy.recently_deployed')}>
+                {dateFormat.format(new Date(state.deployedAt))} · {state.fileCount}
+                {i18nT('deploy.files_2')}
                 {size ? ` · ${size}` : ''}
               </DetailRow>
               {findings > 0 && (
-                <DetailRow label="发布检查">
-                  <span className="text-warning">发现 {findings} 处疑似敏感内容</span>
+                <DetailRow label={i18nT('deploy.release_check')}>
+                  <span className="text-warning">
+                    {i18nT('deploy.discover')} {findings}{' '}
+                    {i18nT('deploy.suspected_to_be_sensitive')}
+                  </span>
                 </DetailRow>
               )}
-              <DetailRow label="目录">
+              <DetailRow label={i18nT('deploy.directory')}>
                 <span className="block truncate text-ink-2" title={site.workspaceDir}>
                   {site.workspaceDir}
                 </span>
@@ -280,17 +306,17 @@ export function SiteSettingsDialog({
               onClick={onRemove}
               variant="ghost"
             >
-              删除
+              {i18nT('deploy.delete')}
             </Button>
             <Button disabled={busy} onClick={onClose} variant="secondary">
-              取消
+              {i18nT('deploy.cancel')}
             </Button>
             <Button
               variant="accent"
               disabled={!changed || busy}
               onClick={() => parsed.success && rename.mutate(parsed.data)}
             >
-              {rename.isPending ? '正在保存…' : '保存'}
+              {rename.isPending ? i18nT('deploy.saving') : i18nT('deploy.save')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -337,18 +363,26 @@ export function PublicationDialog({
           ...site.pendingDomains.map(({ domain }) => domain),
         ]),
       ]);
+
   const affectedDomains =
     site.provider === 'cloudflare' && domains.length
-      ? `，并${offline ? '重新绑定' : '解绑'} ${domains.join('、')}`
+      ? i18nT('deploy.and_2', {
+          value0: offline ? i18nT('deploy.rebind') : i18nT('deploy.unbundle'),
+          value1: domains.join('、'),
+        })
       : '';
   return (
     <ConfirmDialog
       busy={toggle.isPending}
-      confirmLabel={offline ? '恢复上线' : '撤销发布'}
+      confirmLabel={offline ? i18nT('deploy.back_online') : i18nT('deploy.unpublish')}
       description={
         <span className="wrap-anywhere">
-          {providerNames[site.provider]} 将{offline ? '恢复' : '暂停'}对「{siteTitle(site)}」的访问
-          {affectedDomains}。{!offline && '文件和设置会保留，可随时恢复上线。'}
+          {i18nT(providerNames[site.provider])} {i18nT('deploy.will')}
+          {offline ? i18nT('deploy.restore') : i18nT('deploy.pause')}
+          {i18nT('deploy.to')}
+          {siteTitle(site)}
+          {i18nT('deploy.visit')}
+          {affectedDomains}。{!offline && i18nT('deploy.files_and_settings_are')}
         </span>
       }
       destructive={!offline}
@@ -356,7 +390,7 @@ export function PublicationDialog({
       onConfirm={() => toggle.mutate()}
       onOpenChange={(open) => !open && !toggle.isPending && onClose()}
       open
-      title={offline ? '恢复上线？' : '撤销发布？'}
+      title={offline ? i18nT('deploy.back_online_2') : i18nT('deploy.unpublish_2')}
     />
   );
 }

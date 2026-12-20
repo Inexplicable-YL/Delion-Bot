@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { CronExpressionParser } from 'cron-parser';
 import { RRuleTemporal } from 'rrule-temporal';
 import type { ScheduleTiming } from '../contract';
@@ -21,7 +22,7 @@ export function scheduleRule(timing: ScheduleTiming) {
       try {
         parse(new Date()).next();
       } catch {
-        throw new Error('请输入有效的五字段 Cron 表达式和时区');
+        throw new Error(i18nT('schedule.please_enter_a_valid'));
       }
       return {
         next: (after: Date) => ({ epochMilliseconds: parse(after).next().getTime() }),
@@ -38,11 +39,12 @@ export function scheduleRule(timing: ScheduleTiming) {
       !/^RRULE:FREQ=(?:MINUTELY|HOURLY|DAILY|WEEKLY|MONTHLY|YEARLY)(?:;|$)/.test(lines[1]!) ||
       (!lines[0]!.includes(';TZID=') && !lines[0]!.endsWith('Z'))
     )
-      throw new Error('请输入含时区的 DTSTART 和 RRULE，最短间隔为一分钟');
+      throw new Error(i18nT('schedule.please_enter_dtstart_and'));
     rruleString = lines.join('\n');
   } else {
     const { frequency, interval, monthDay, start, timeZone, weekdays } = timing;
-    if (frequency === 'weekly' && weekdays.length === 0) throw new Error('请至少选择一个星期');
+    if (frequency === 'weekly' && weekdays.length === 0)
+      throw new Error(i18nT('schedule.please_select_at_least'));
     const tz = new Intl.DateTimeFormat('en', { timeZone }).resolvedOptions().timeZone;
     const stamp = start.replace(/[-:]/g, '').padEnd(15, '0');
     const frequencies = {
@@ -68,7 +70,7 @@ export function scheduleRule(timing: ScheduleTiming) {
     if ((rule.options().bySecond?.length ?? 0) > 1) throw new Error('BYSECOND');
     return rule;
   } catch {
-    throw new Error('时间规则无效，请检查开始时间、时区和重复设置');
+    throw new Error(i18nT('schedule.invalid_time_rule_please'));
   }
 }
 

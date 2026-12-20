@@ -1,3 +1,4 @@
+import { t as i18nT } from '../protocol/i18n';
 import { withWebTimeout } from './web-timeout';
 const BASE_URL = 'https://api.deepseek.com';
 
@@ -32,7 +33,10 @@ async function post<T>(
       const detail = await response.text().catch(() => '');
       throw new DeepSeekError(
         response.status,
-        `DeepSeek 请求失败（HTTP ${response.status}）${detail ? `：${detail.slice(0, 200)}` : ''}`,
+        i18nT('core.deepseek_request_failed_http', {
+          value0: response.status,
+          value1: detail ? `：${detail.slice(0, 200)}` : '',
+        }),
       );
     }
     return (await response.json()) as T;

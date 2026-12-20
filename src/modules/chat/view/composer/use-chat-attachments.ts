@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState, useSyncExternalStore, type SetStateAction } from 'react';
 import { createStore } from 'zustand/vanilla';
 import type { ChatMediaView } from '../../../../core/protocol/agent';
@@ -40,7 +41,7 @@ interface Staging {
   hashes: Record<string, string>;
 }
 
-export const DUPLICATE_ATTACHMENT = '已添加相同内容的附件';
+export const DUPLICATE_ATTACHMENT = 'chat.an_attachment_with_the';
 
 async function sha256(bytes: Uint8Array<ArrayBuffer>) {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
@@ -66,7 +67,12 @@ export function useAttachmentStaging() {
         (await chatFileKindOfFile(file)) === 'text'
           ? CHAT_TEXT_ATTACHMENT_MAX_BYTES
           : CHAT_DOCUMENT_MAX_BYTES;
-      if (file.size > limit) throw new Error(`附件超过 ${limit / 1024 / 1024} MB 上限`);
+      if (file.size > limit)
+        throw new Error(
+          i18nT('chat.attachment_exceeds_mb_limit', {
+            value0: limit / 1024 / 1024,
+          }),
+        );
       const bytes = new Uint8Array(await file.arrayBuffer());
       const hash = await sha256(bytes);
       const { hashes, loading: current } = store.getState();
@@ -75,7 +81,7 @@ export function useAttachmentStaging() {
         attachedIds.some((id) => hashes[id] === hash) ||
         current.some((item) => item.hash === hash)
       )
-        throw new Error(DUPLICATE_ATTACHMENT);
+        throw new Error(i18nT(DUPLICATE_ATTACHMENT));
       if (!active()) return null;
       setLoading((items) => items.map((item) => (item.key === key ? { ...item, hash } : item)));
       const view = await agentClient['stage-media']({ name: file.name, bytes });

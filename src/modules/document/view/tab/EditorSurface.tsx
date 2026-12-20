@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { Suspense, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   ArrowUturnLeftIcon,
@@ -95,9 +96,11 @@ export function EditorSurface({
   if (entryId === null)
     return (
       <section className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-ui-body text-ink-2">
-        无效的文档标签：{tabId}
+        {i18nT('document.invalid_document_tag')}
+        {tabId}
       </section>
     );
+
   const editor = (onQuote?: QuoteDocumentSelection, bottomInset?: number) =>
     draft && (
       <DocumentEditor
@@ -112,6 +115,7 @@ export function EditorSurface({
         downloadable
       />
     );
+
   const Chat = host.Chat;
   return (
     <div ref={attachDraft} className="contents">
@@ -129,13 +133,13 @@ export function EditorSurface({
             <div role="alert" className="min-w-0">
               <p className="break-words">{error}</p>
               <Button variant="ghost" onClick={() => reload(entryId)}>
-                重试
+                {i18nT('document.retry')}
               </Button>
             </div>
           ) : (
             <>
               <Spinner className="mr-2" />
-              正在打开…
+              {i18nT('document.opening')}
             </>
           )}
         </section>
@@ -188,23 +192,27 @@ export function DocumentEditor({
   if (draft.content.text === undefined)
     return (
       <section className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-ui-body text-ink-2">
-        <p>“{draft.content.title}”不是 UTF-8 文本，或超过 50 MB，无法在应用内打开。</p>
+        <p>
+          “{draft.content.title}
+          {i18nT('document.is_not_utf_8')}
+        </p>
         <Button
           variant="secondary"
           onClick={() =>
             void workspaceClient.openFile(entryId).catch((cause: unknown) =>
               showToast({
                 variant: 'error',
-                title: '打开失败',
+                title: i18nT('document.open_failed'),
                 description: errorMessage(cause),
               }),
             )
           }
         >
-          用默认程序打开
+          {i18nT('document.open_with_default_program')}
         </Button>
       </section>
     );
+
   const markdown = draft.content.format === 'markdown';
   const html = draft.content.format === 'html';
   const svg = draft.content.format === 'image';
@@ -245,13 +253,15 @@ export function DocumentEditor({
   const previewControls = (
     <>
       <DocumentToolbarButton
-        label="复制全文"
+        label={i18nT('document.copy_full_text')}
         onClick={() =>
-          void navigator.clipboard
-            .writeText(draft.text)
-            .catch((cause: unknown) =>
-              showToast({ variant: 'error', title: '复制失败', description: errorMessage(cause) }),
-            )
+          void navigator.clipboard.writeText(draft.text).catch((cause: unknown) =>
+            showToast({
+              variant: 'error',
+              title: i18nT('document.copy_failed'),
+              description: errorMessage(cause),
+            }),
+          )
         }
       >
         <DocumentDuplicateIcon />
@@ -260,14 +270,14 @@ export function DocumentEditor({
         <>
           <DocumentToolbarDivider />
           <DocumentToolbarButton
-            label="撤销"
+            label={i18nT('document.cancel_2')}
             disabled={!previewHistory.canUndo}
             onClick={() => previewHistory.run('undo')}
           >
             <ArrowUturnLeftIcon />
           </DocumentToolbarButton>
           <DocumentToolbarButton
-            label="重做"
+            label={i18nT('document.redo')}
             disabled={!previewHistory.canRedo}
             onClick={() => previewHistory.run('redo')}
           >
@@ -277,6 +287,7 @@ export function DocumentEditor({
       )}
     </>
   );
+
   const toolbar = (controls?: ReactNode, find?: DocumentFind) => (
     <>
       <DocumentToolbarBar
@@ -293,7 +304,13 @@ export function DocumentEditor({
               }
             : undefined
         }
-        previewLabel={markdown ? '预览 Markdown' : html ? '返回安全预览' : '预览图片'}
+        previewLabel={
+          markdown
+            ? i18nT('document.preview_markdown')
+            : html
+              ? i18nT('document.return_to_safety_preview')
+              : i18nT('document.preview_picture')
+        }
         actions={
           markdown ? (
             <ExportMenu
@@ -314,13 +331,13 @@ export function DocumentEditor({
           {error ?? draft.error}
           {error && (
             <button className="ml-3 underline" onClick={retryRead}>
-              重试
+              {i18nT('document.retry')}
             </button>
           )}
           {draft.error && (
             <>
               <button className="ml-3 underline" onClick={() => void host.save(entryId)}>
-                重试保存
+                {i18nT('document.retry_saving')}
               </button>
               {onRetry && !draft.saving && draft.text !== draft.saved && (
                 <ReloadDraftButton onReload={retryRead} />
@@ -330,7 +347,7 @@ export function DocumentEditor({
                   className="ml-3 underline"
                   onClick={() => host.saveAsNewNote?.(entryId, draft.text)}
                 >
-                  另存为新笔记
+                  {i18nT('document.save_as_new_note')}
                 </button>
               )}
             </>
@@ -339,7 +356,7 @@ export function DocumentEditor({
       )}
       {draft.content.truncated && (
         <p className="shrink-0 border-b px-4 py-2 text-ui-subhead text-ink-2">
-          文件超过 1 MB，这里只读显示开头部分。要编辑完整内容请用外部编辑器打开。
+          {i18nT('document.the_file_exceeds_1')}
         </p>
       )}
     </>
@@ -349,7 +366,7 @@ export function DocumentEditor({
     <section
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       style={{ '--document-chat-inset': `${bottomInset}px` } as CSSProperties}
-      aria-label={`文件：${draft.content.title}`}
+      aria-label={i18nT('document.file', { value0: draft.content.title })}
       onKeyDown={markdown && preview ? previewHistory.onKeyDown : undefined}
     >
       {preview ? (

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { ArrowDownTrayIcon as Download } from '@heroicons/react/24/outline';
 import { DocumentToolbarButton } from '../../../../ui/DocumentToolbar';
@@ -15,12 +16,20 @@ export function DownloadFileButton({ entryId }: { entryId: string }) {
     setBusy(true);
     (remote ? remotesClient.downloadFile(remote) : workspaceClient.downloadFile(entryId))
       .catch((cause: unknown) =>
-        showToast({ variant: 'error', title: '下载失败', description: errorMessage(cause) }),
+        showToast({
+          variant: 'error',
+          title: i18nT('document.download_failed'),
+          description: errorMessage(cause),
+        }),
       )
       .finally(() => setBusy(false));
   };
   return (
-    <DocumentToolbarButton label="下载" disabled={busy || !window.nisyro} onClick={download}>
+    <DocumentToolbarButton
+      label={i18nT('document.download')}
+      disabled={busy || !window.nisyro}
+      onClick={download}
+    >
       {busy ? <Spinner size="xs" /> : <Download />}
     </DocumentToolbarButton>
   );

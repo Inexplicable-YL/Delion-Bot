@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { z } from 'zod';
 import { resourceRefSchema, type ResourceRef } from '../contract';
 import { workspaceFilePath } from './documents';
@@ -8,7 +9,10 @@ import { freshness, offset, tool, toolError } from '../../../core/capabilities/d
 
 function refineReadError(error: unknown): unknown {
   const message = error instanceof Error ? error.message : '';
-  if (message.includes('不存在') || message.includes('尚未同步'))
+  if (
+    message.includes(i18nT('workspace.does_not_exist')) ||
+    message.includes(i18nT('workspace.not_synced_yet'))
+  )
     return toolError('NOT_FOUND', 'The file does not exist or has not synced yet.');
   return error;
 }
@@ -46,6 +50,7 @@ export function readDocument(
           dataUrl: `data:${content.mime};base64,${Buffer.from(content.bytes).toString('base64')}`,
         },
       ],
+
       note: 'The image is attached as an image message.',
     };
   }

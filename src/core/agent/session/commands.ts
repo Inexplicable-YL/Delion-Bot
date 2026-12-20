@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
@@ -72,7 +73,7 @@ function idleSessionIds(id: string) {
       return sessionOpening(sessionId) || entry?.run || entry?.session.isCompacting;
     })
   )
-    throw new Error('请等待当前回答完成');
+    throw new Error(i18nT('core.please_wait_for_the'));
   return ids;
 }
 
@@ -103,9 +104,9 @@ export async function newSession(projectId: string | null): Promise<WorkspaceCha
 
 export async function forkSession(id: string, entryId: string): Promise<WorkspaceChat> {
   const meta = row(id);
-  if (!meta.file || !existsSync(meta.file)) throw new Error('会话还没有可分支的记录');
+  if (!meta.file || !existsSync(meta.file)) throw new Error(i18nT('core.the_session_has_no'));
   const file = await forkSessionFile(meta.file, sessionCwd(meta.project_id, meta.cwd), entryId);
-  const forked = adoptSessionFile(meta, file, '分支：');
+  const forked = adoptSessionFile(meta, file, i18nT('core.branch'));
   writePermissionMode(forked, readPermissionMode(id));
   if (meta.project_id === null) {
     const { branch } = sessionBranch(id);
@@ -148,10 +149,11 @@ export async function forkSession(id: string, entryId: string): Promise<Workspac
 
 export async function sessionExportBranch(id: string) {
   const { file } = row(id);
-  if (!file || !existsSync(file)) throw new Error('这个会话还没有可导出的记录');
+  if (!file || !existsSync(file)) throw new Error(i18nT('core.there_are_no_exportable'));
   const pi = await loadPi();
   const entry = live.get(id);
-  if (entry?.run || entry?.session.isCompacting) throw new Error('请等待当前回答或压缩完成');
+  if (entry?.run || entry?.session.isCompacting)
+    throw new Error(i18nT('core.please_wait_for_the_2'));
   return (entry?.session.sessionManager ?? pi.SessionManager.open(file)).getBranch();
 }
 
@@ -182,7 +184,7 @@ export function moveSession(id: string, projectId: string | null) {
   const meta = row(id);
   if (meta.project_id === projectId) return;
   if (projectId !== null) sessionCwd(projectId, null);
-  if (meta.parent_id) throw new Error('请移动主会话');
+  if (meta.parent_id) throw new Error(i18nT('core.please_move_the_main'));
   closeSessionExecution(id);
   storeProject(id, projectId);
   publish(id);
@@ -219,9 +221,9 @@ export async function deleteSession(id: string) {
 
 function compactionError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
-  if (/Nothing to compact/i.test(message)) return '对话还太短，没有可压缩的内容';
-  if (/Already compacted/i.test(message)) return '刚压缩过，还没有新的内容可压缩';
-  return `压缩失败：${message}`;
+  if (/Nothing to compact/i.test(message)) return i18nT('core.the_conversation_is_too');
+  if (/Already compacted/i.test(message)) return i18nT('core.just_compressed_there_is');
+  return i18nT('core.compression_failed', { value0: message });
 }
 
 const tokenUnits = { k: 3, m: 6, b: 9 };
@@ -239,9 +241,12 @@ async function modelAutoCompactionReply(id: string, args: string): Promise<strin
     const { provider } = readySelection(row(id)).selection;
     const choice = args.slice(5).trim();
     if (choice && choice !== 'auto' && !provider.models.includes(choice))
-      return '请选择当前服务商已启用的模型。';
+      return i18nT('core.please_select_a_model');
     if (choice) storeCompactionModel(provider.id, choice === 'auto' ? null : choice);
-    return '当前服务商的压缩模型：' + (compactionModel(provider.id) ?? '跟随会话');
+    return (
+      i18nT('core.current_provider_s_compression') +
+      (compactionModel(provider.id) ?? i18nT('core.follow_the_conversation'))
+    );
   }
   const reset = args.toLowerCase() === 'auto';
   let tokens: number | undefined;
@@ -258,7 +263,7 @@ async function modelAutoCompactionReply(id: string, args: string): Promise<strin
       if (!fraction || unit) tokens = Number(`${amount}e${exponent}`);
     }
     if (tokens === undefined || !Number.isSafeInteger(tokens) || tokens < 1_000)
-      return `无法解析“${args}”。请输入“默认”，或至少 1k tokens（例如 8k、200000，或简写为 200）。`;
+      return i18nT('core.unable_to_parse_please', { value0: args });
   }
   const { selection } = readySelection(row(id));
   const { model } = await resolveModel(selection);
@@ -266,34 +271,54 @@ async function modelAutoCompactionReply(id: string, args: string): Promise<strin
   const modelId = selection.model;
   const defaultWindow = compactionWindow(model);
   const capped = (window: number) =>
-    window > defaultWindow ? `（预留输出后上限为 ${formatTokenCount(defaultWindow)}）` : '';
+    window > defaultWindow
+      ? i18nT('core.the_upper_limit_after', {
+          value0: formatTokenCount(defaultWindow),
+        })
+      : '';
   if (reset) {
     storeModelAutoCompaction(providerId, modelId, null);
-    return `${model.name} 的自动压缩窗口已恢复默认：${formatTokenCount(defaultWindow)} tokens。`;
+    return i18nT('core.the_automatic_compression_window', {
+      value0: model.name,
+      value1: formatTokenCount(defaultWindow),
+    });
   }
   if (tokens !== undefined) {
     storeModelAutoCompaction(providerId, modelId, tokens);
-    return `${model.name} 的自动压缩窗口已设置为 ${formatTokenCount(tokens)} tokens${capped(tokens)}。`;
+    return i18nT('core.the_automatic_compression_window_2', {
+      value0: model.name,
+      value1: formatTokenCount(tokens),
+      value2: capped(tokens),
+    });
   }
   const setting = modelAutoCompaction(providerId, modelId);
   const window = setting ?? defaultWindow;
-  return `${model.name} 的自动压缩窗口：${formatTokenCount(window)} tokens（${setting === undefined ? '默认' : '来自设置'}）${capped(window)}\n\n当上下文接近该窗口大小（上限已为输出预留空间）时，自动压缩会对对话进行总结。`;
+  return i18nT('core.automatic_compression_window_for', {
+    value0: model.name,
+    value1: formatTokenCount(window),
+    value2: setting === undefined ? i18nT('core.default') : i18nT('core.from_settings'),
+    value3: capped(window),
+  });
 }
 
 async function permissionReply(id: string, args: string) {
-  const options = Object.values(sessionPermissionLabels);
+  const options = Object.values(sessionPermissionLabels).map((label) => i18nT(label));
   if (!args) {
-    return `当前权限：${sessionPermissionLabels[readPermissionMode(id)]}。
-
-可选：${options.join('、')}。`;
+    return i18nT('core.current_permissions_optional', {
+      value0: i18nT(sessionPermissionLabels[readPermissionMode(id)]),
+      value1: options.join('、'),
+    });
   }
   const requested = permissionModeSchema.safeParse(args);
-  if (!requested.success) throw new Error(`用法：/权限 [${options.join('|')}]`);
+  if (!requested.success)
+    throw new Error(i18nT('core.usage_permissions', { value0: options.join('|') }));
   await setSessionPermissionMode(id, requested.data);
   const current = readPermissionMode(id);
   return current === requested.data
-    ? `已切换为${sessionPermissionLabels[current]}。`
-    : `未切换，当前仍为${sessionPermissionLabels[current]}。`;
+    ? i18nT('core.switched_to', { value0: i18nT(sessionPermissionLabels[current]) })
+    : i18nT('core.not_switched_currently_still', {
+        value0: i18nT(sessionPermissionLabels[current]),
+      });
 }
 
 export async function runLocalSessionCommand(
@@ -301,26 +326,33 @@ export async function runLocalSessionCommand(
   name: Exclude<MainSessionCommand, 'goal'> | 'autocompact' | 'permission' | 'review',
   args: string,
 ) {
-  if (row(id).parent_id) throw new Error('子 Agent 的会话只读');
+  if (row(id).parent_id) throw new Error(i18nT('core.the_child_agent_s'));
   const entry = live.get(id);
-  if (entry?.run || entry?.session.isCompacting) throw new Error('请等待当前运行结束');
+  if (entry?.run || entry?.session.isCompacting)
+    throw new Error(i18nT('core.please_wait_for_the_3'));
   const sentAt = Date.now();
   const command = findSessionCommand(name);
-  const label = command?.label ?? (name === 'permission' ? '权限' : '重载');
+  const label = command
+    ? i18nT(command.label)
+    : name === 'permission'
+      ? i18nT('core.permissions')
+      : i18nT('core.overload');
   const argument: SessionCommandArgument | undefined =
     command && 'argument' in command ? command.argument : undefined;
   const choices =
     name === 'permission'
-      ? Object.entries(sessionPermissionLabels).map(([value, label]) => ({ value, label }))
-      : argument?.choices;
+      ? Object.entries(sessionPermissionLabels).map(([value, label]) => ({
+          value,
+          label: i18nT(label),
+        }))
+      : argument?.choices?.map((choice) => ({ value: choice.value, label: i18nT(choice.label) }));
   const displayedArgs = choices?.find(({ value }) => value === args)?.label ?? args;
   const input = displayedArgs ? `/${label} ${displayedArgs}` : `/${label}`;
   let reply: string;
   try {
     if (name === 'autocompact') {
       reply = await modelAutoCompactionReply(id, args);
-      if (!sessionPreferences().autoCompact)
-        reply += '\n\n自动压缩已关闭。可在「设置 › 通用 › 偏好设置」中开启。';
+      if (!sessionPreferences().autoCompact) reply += i18nT('core.automatic_compression_is_turned');
     } else if (name === 'permission') reply = await permissionReply(id, args);
     else if (name === 'review') {
       await askSession(id, {
@@ -341,16 +373,19 @@ export async function runLocalSessionCommand(
       await runSessionCommand(id, name, args);
       if (name === 'compact') {
         const current = sessionBranch(id).branch.findLast(({ type }) => type === 'compaction')?.id;
-        reply = current !== previous ? '上下文已压缩。' : '已取消压缩。';
+        reply =
+          current !== previous
+            ? i18nT('core.the_context_is_compressed')
+            : i18nT('core.compression_canceled');
       } else
         reply =
           name === 'plan'
             ? args.trim() === 'off'
-              ? '已切换为自动批准。'
-              : '已进入计划模式。'
+              ? i18nT('core.switched_to_automatic_approval')
+              : i18nT('core.entered_planning_mode')
             : name === 'name'
-              ? `已将对话重命名为「${row(id).title}」。`
-              : '已重新加载 Skills、扩展与 AGENTS.md。';
+              ? i18nT('core.conversation_renamed', { value0: row(id).title })
+              : i18nT('core.skills_extensions_and_agents');
     }
   } catch (error) {
     reply = error instanceof Error ? error.message : String(error);
@@ -365,11 +400,11 @@ export async function runSessionCommand(
 ): Promise<WorkspaceChat> {
   const meta = row(id);
   const busy = (entry: Live | undefined) => {
-    if (entry?.run) throw new Error('请等待当前回答完成');
-    if (entry?.session.isCompacting) throw new Error('正在压缩上下文，请稍候');
+    if (entry?.run) throw new Error(i18nT('core.please_wait_for_the'));
+    if (entry?.session.isCompacting) throw new Error(i18nT('core.compressing_context_please_wait'));
   };
   if (name === 'goal') {
-    if (meta.parent_id) throw new Error('子 Agent 的会话只读');
+    if (meta.parent_id) throw new Error(i18nT('core.the_child_agent_s'));
     const text = args.trim();
     if (!text) return snapshot(id);
     const entry = await ensureLive(id);
@@ -415,7 +450,7 @@ export async function runSessionCommand(
       });
   } else if (name === 'name') {
     const title = args.trim();
-    if (!title) throw new Error('用法：/重命名 新标题');
+    if (!title) throw new Error(i18nT('core.usage_rename_new_title'));
     storeTitle(id, title);
   } else if (name === 'reload') {
     const entry = live.get(id);
@@ -427,7 +462,7 @@ export async function runSessionCommand(
     busy(entry);
     const last = entry.session.sessionManager.getBranch().at(-1);
     if (last?.type === 'custom' && last.customType === COMPACTION_DETAILS)
-      throw new Error('刚压缩过，还没有新的内容可压缩');
+      throw new Error(i18nT('core.just_compressed_there_is'));
     try {
       await entry.session.compact(args || undefined);
     } catch (error) {
@@ -449,8 +484,8 @@ export async function setSessionModel(
 ): Promise<WorkspaceChat> {
   row(id);
   const provider = usableLlmProviders().find(({ id }) => id === providerId);
-  if (!provider) throw new Error('提供商不存在、已停用或缺少 API Key');
-  if (!provider.models.includes(model)) throw new Error('模型不在该提供商的模型列表中');
+  if (!provider) throw new Error(i18nT('core.provider_does_not_exist_2'));
+  if (!provider.models.includes(model)) throw new Error(i18nT('core.the_model_is_not_3'));
   storeModel(id, providerId, model, null);
   await applySelection(id);
   publish(id);
@@ -459,9 +494,8 @@ export async function setSessionModel(
 
 export async function setSessionEffort(id: string, level: string): Promise<WorkspaceChat> {
   const choice = modelChoice(row(id));
-  if (choice.kind !== 'ready') throw new Error('请先为这个会话选择可用的模型');
-  if (!choice.effortLevels.includes(level))
-    throw new Error('该档位不在这个模型开启的推理强度列表中，请先在设置中勾选');
+  if (choice.kind !== 'ready') throw new Error(i18nT('core.please_first_select_an'));
+  if (!choice.effortLevels.includes(level)) throw new Error(i18nT('core.this_gear_is_not'));
   const { provider, model } = choice.selection;
   storeModel(id, provider.id, model, level);
   await applySelection(id);

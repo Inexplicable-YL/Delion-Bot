@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { createWriteStream, existsSync } from 'node:fs';
 import { mkdtemp, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -69,22 +70,23 @@ function safeName(name: string) {
 function safeArchiveName(name: string) {
   const extension = extensionOf(name);
   const suffix = /^\.[a-z0-9]{1,12}$/.test(extension) ? name.slice(-extension.length) : '';
-  return (safeName(name.slice(0, name.length - suffix.length)) || '文件') + suffix;
+  return (safeName(name.slice(0, name.length - suffix.length)) || i18nT('core.file')) + suffix;
 }
 
 export async function exportSession(id: string, owner: ClientHandle | null) {
   const session = row(id);
   const filePath = await hostPorts().desktop.pickSavePath(owner, {
-    title: '导出会话',
-    defaultPath: 'Nisyro - ' + (safeName(session.title) || '会话') + '.zip',
+    title: i18nT('core.export_chat'),
+    defaultPath: 'Nisyro - ' + (safeName(session.title) || i18nT('core.session')) + '.zip',
     extension: 'zip',
   });
   if (!filePath) return { saved: false, missing: [] };
-  if (!filePath.toLowerCase().endsWith('.zip')) throw new Error('请选择 .zip 保存位置');
+  if (!filePath.toLowerCase().endsWith('.zip'))
+    throw new Error(i18nT('core.please_select_the_zip'));
 
   const branch = await sessionExportBranch(id);
   if (!branch.some((entry) => entry.type === 'message'))
-    throw new Error('这个会话还没有可导出的记录');
+    throw new Error(i18nT('core.there_are_no_exportable'));
   const staging = await mkdtemp(join(dirname(filePath), '.nisyro-export-'));
   const temporaryZip = join(staging, 'session.zip');
   try {
@@ -128,7 +130,9 @@ async function writeSessionArchive(
       const sourcePrefix = keys.length
         ? [
             sourcesBlock(keys),
-            `用户引用了这些文件（需要时用 read 读取）：\n${keys.map((key) => `- ${key}`).join('\n')}\n`,
+            i18nT('core.these_files_are_referenced', {
+              value0: keys.map((key) => `- ${key}`).join('\n'),
+            }),
           ].find((prefix) => rest.startsWith(prefix))
         : undefined;
       let embedded = rest.slice(sourcePrefix?.length ?? 0, rest.length - text.length);

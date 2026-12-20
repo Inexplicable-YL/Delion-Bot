@@ -1,7 +1,9 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { app, dialog, nativeImage, nativeTheme, type WebContents } from 'electron';
 import { readFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { hostPorts } from '../../../core/ports';
+import { t } from '../../../core/protocol/i18n';
 import {
   wallpaperFrame,
   type Wallpaper,
@@ -34,12 +36,12 @@ export async function setWallpaper(next: Wallpaper | null) {
 export async function chooseWallpaper() {
   const { filePaths } = await dialog.showOpenDialog({
     properties: ['openFile'],
-    filters: [{ name: '图片', extensions: ['jpg', 'jpeg', 'png'] }],
+    filters: [{ name: t('settings.pictures'), extensions: ['jpg', 'jpeg', 'png'] }],
   });
   const path = filePaths[0];
   if (!path) return null;
   const image = nativeImage.createFromPath(path);
-  if (image.isEmpty()) throw new Error('无法读取图片，请选择 PNG 或 JPEG 文件。');
+  if (image.isEmpty()) throw new Error(t('settings.unable_to_read_image'));
   const { width, height } = image.getSize();
   const resized =
     Math.max(width, height) > 2560
@@ -82,10 +84,12 @@ export function setOpenAtLogin(enabled: boolean): boolean {
     app.setLoginItemSettings({ openAtLogin: enabled });
     const actual = app.getLoginItemSettings();
     if (enabled && actual.status === 'requires-approval')
-      throw new Error('请在 macOS「系统设置 › 通用 › 登录项」中允许 Nisyro，然后返回重试。');
+      throw new Error(t('settings.please_allow_nisyro_in'));
     if (actual.openAtLogin !== enabled || (!enabled && actual.status === 'requires-approval'))
       throw new Error(
-        `macOS 未能${enabled ? '开启' : '关闭'}登录时启动，请在「系统设置 › 通用 › 登录项」中检查 Nisyro。`,
+        t(
+          enabled ? i18nT('settings.macos_fails_to_enable') : i18nT('settings.macos_fails_to_turn'),
+        ),
       );
     writeSetting('open-at-login', enabled ? '1' : '0');
     return enabled;

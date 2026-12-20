@@ -34,6 +34,8 @@ import { chatSharePath } from '../workbench/share-library';
 import { LibraryDocument } from '../workbench/LibraryDocument';
 import { LibraryPage, type LibraryHost } from '../../../modules/library/view';
 import { errorMessage } from '../../../core/protocol/contract';
+import { useAppLocale } from '../i18n';
+import { t } from '../../../core/protocol/i18n';
 
 function useSessionNavData(): {
   sessionsByProject: Record<string, NavSessionSummary[]>;
@@ -122,6 +124,11 @@ export function connectAppEvents() {
 }
 
 export default function App() {
+  const locale = useAppLocale();
+  return <AppContent key={locale} />;
+}
+
+function AppContent() {
   const workspaceHost: WorkspaceHost = {
     saveEditedFiles: async (path) => {
       const { drafts, save } = useDocumentDrafts.getState();
@@ -213,7 +220,7 @@ export default function App() {
             void changeZoom(next).catch((cause: unknown) =>
               showToast({
                 variant: 'error',
-                title: '调整缩放失败',
+                title: t('shell.couldn_t_change_zoom'),
                 description: errorMessage(cause),
               }),
             )
@@ -236,7 +243,7 @@ export default function App() {
               .catch((cause: unknown) =>
                 showToast({
                   variant: 'error',
-                  title: '归档失败',
+                  title: t('shell.couldn_t_archive'),
                   description: errorMessage(cause),
                 }),
               );
@@ -262,7 +269,7 @@ export default function App() {
             key={view === 'chat' || view === 'workbench' ? 'workspace' : view}
             ref={view !== 'chat' || sessionId ? prewarmAgentAfterPaint : undefined}
           >
-            <ErrorBoundary title="此视图遇到错误">
+            <ErrorBoundary title={t('shell.view_error')}>
               {(view === 'workbench' || view === 'chat') && <WorkbenchShell />}
               {view === 'sources' && <LibraryPage host={libraryHost} />}
               {target && (

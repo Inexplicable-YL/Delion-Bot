@@ -1,3 +1,4 @@
+import { t } from '../../../core/protocol/i18n';
 import { emit, hostPorts } from '../../../core/ports';
 import {
   notificationsContract,
@@ -23,7 +24,7 @@ export interface NoticeLink {
 export interface StoredNotice {
   id: string;
   source: string;
-  title: string;
+  titleKey: string;
   href: object;
 }
 
@@ -67,7 +68,7 @@ function linkOf(source: string, href: object, id: string): NoticeLink | null {
 
 export function systemNotifyItem(notice: StoredNotice, body = ''): void {
   const link = linkOf(notice.source, notice.href, notice.id);
-  if (link) showSystemNotice(notice.id, notice.source, notice.title, body, link.target);
+  if (link) showSystemNotice(notice.id, notice.source, t(notice.titleKey), body, link.target);
 }
 
 export function notificationState(sources?: readonly string[]): NotificationState {
@@ -92,7 +93,7 @@ export function notificationState(sources?: readonly string[]): NotificationStat
         {
           id: row.id,
           source: row.source,
-          title: row.title,
+          titleKey: row.title,
           body: row.body,
           createdAt: row.created_at,
           readAt: row.read_at,
@@ -154,7 +155,7 @@ export function upsertNotification(
   source: string,
   accountKey: string,
   id: string,
-  title: string,
+  titleKey: string,
   body: string,
   createdAt: string,
   href: object,
@@ -166,7 +167,7 @@ export function upsertNotification(
        ON CONFLICT(id) DO UPDATE SET title = excluded.title, body = excluded.body,
          created_at = excluded.created_at, href = excluded.href`,
     )
-    .run(id, source, accountKey, title, body, createdAt, JSON.stringify(href));
+    .run(id, source, accountKey, titleKey, body, createdAt, JSON.stringify(href));
 }
 
 export function existingNotifications(source: string, key: string): Set<string> {

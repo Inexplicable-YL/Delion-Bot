@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import {
   BoltIcon,
   CheckIcon,
@@ -23,23 +24,23 @@ import { PermissionGrantsDialog } from '../permission/PermissionGrantsDialog';
 
 export const permissions = {
   plan: {
-    label: '计划模式',
-    detail: '探索并制定计划，经你批准后进入自动批准。',
+    label: 'chat.planning_mode',
+    detail: 'chat.explore_and_make_plans',
     icon: ClipboardDocumentListIcon,
   },
   approval: {
-    label: '请求批准',
-    detail: '联网、连接器和有副作用的操作逐次批准。',
+    label: 'chat.request_approval',
+    detail: 'chat.networking_connectors_and_operations',
     icon: ShieldCheckIcon,
   },
   'auto-approval': {
-    label: '自动批准',
-    detail: '自动允许读取、联网、工作目录内增改、连接器和应用内操作；删除与根外修改须批准。',
+    label: 'chat.automatic_approval',
+    detail: 'chat.reading_networking_additions_to',
     icon: BoltIcon,
   },
   full: {
-    label: '完全访问',
-    detail: '使用当前用户的文件、终端和网络权限。',
+    label: 'chat.full_access',
+    detail: 'chat.use_the_current_user',
     icon: ShieldExclamationIcon,
   },
 } satisfies Record<
@@ -72,12 +73,13 @@ export function ChatPermissionPicker({
     const children = (
       <>
         <ItemIcon aria-hidden="true" className={cn(inline && 'size-4 shrink-0', tone)} />
-        <span className="truncate">{label}</span>
+        <span className="truncate">{i18nT(label)}</span>
         {selected && (
           <CheckIcon aria-hidden="true" className={cn('ml-auto', inline && 'size-4 shrink-0')} />
         )}
       </>
     );
+
     return inline ? (
       <PromptInputOption
         key={value}
@@ -86,7 +88,7 @@ export function ChatPermissionPicker({
         autoFocus={selected}
         className={cn('gap-2', tone)}
         onClick={() => onSelect(value)}
-        title={detail}
+        title={i18nT(detail)}
       >
         {children}
       </PromptInputOption>
@@ -97,7 +99,7 @@ export function ChatPermissionPicker({
         className={cn('focus:bg-hover data-[highlighted]:bg-hover', tone)}
         onSelect={() => defer(() => onSelect(value))}
         role="menuitemradio"
-        title={detail}
+        title={i18nT(detail)}
       >
         {children}
       </DropdownMenuItem>
@@ -111,7 +113,7 @@ export function ChatPermissionPicker({
           {sessionId && (
             <PromptInputOption active={false} className="gap-2" onClick={() => setGrantsOpen(true)}>
               <KeyIcon aria-hidden="true" className="size-4 shrink-0" />
-              <span className="truncate">授权记录</span>
+              <span className="truncate">{i18nT('chat.authorization_record')}</span>
             </PromptInputOption>
           )}
         </>
@@ -128,16 +130,16 @@ export function ChatPermissionPicker({
           <DropdownMenuTrigger asChild>
             <PromptInputTrigger
               ref={trigger}
-              aria-label="Agent 权限"
+              aria-label={i18nT('chat.agent_permissions')}
               className={cn(
                 'text-ui-callout',
                 mode === 'full' && 'text-warning hover:text-warning',
               )}
               data-slot="composer-permission"
-              title={permissions[mode].label}
+              title={i18nT(permissions[mode].label)}
             >
               <ModeIcon aria-hidden="true" className="size-3.5 shrink-0" />
-              <span className="truncate">{permissions[mode].label}</span>
+              <span className="truncate">{i18nT(permissions[mode].label)}</span>
               <ChevronDownIcon aria-hidden="true" className="size-3.5 shrink-0" />
             </PromptInputTrigger>
           </DropdownMenuTrigger>
@@ -153,7 +155,7 @@ export function ChatPermissionPicker({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => defer(() => setGrantsOpen(true))}>
                   <KeyIcon aria-hidden="true" />
-                  <span className="truncate">授权记录</span>
+                  <span className="truncate">{i18nT('chat.authorization_record')}</span>
                 </DropdownMenuItem>
               </>
             )}

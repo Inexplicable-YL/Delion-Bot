@@ -1,3 +1,4 @@
+import { t as i18nT } from './i18n';
 import {
   useCallback,
   useMemo,
@@ -19,6 +20,7 @@ import { cn } from './cn';
 import { CollapseChevron } from './Collapse';
 import { fileIconUrl } from './file-icon-url';
 import { ErrorText } from './Alert';
+import { t } from './i18n';
 
 export interface ExplorerItem {
   gitIgnored?: boolean;
@@ -604,7 +606,9 @@ export function Explorer({
                 {branch && (
                   <button
                     type="button"
-                    aria-label={`${open.has(item.id) ? '收起' : '展开'} ${item.name}`}
+                    aria-label={t(open.has(item.id) ? i18nT('ui.collapse') : i18nT('ui.expand'), {
+                      name: item.name,
+                    })}
                     tabIndex={-1}
                     className={cn(
                       'grid shrink-0 place-items-center',
@@ -709,7 +713,9 @@ function PendingRow({
         <Icon className={cn('shrink-0 text-ink-2', comfortable ? 'size-5' : 'size-4')} />
         <input
           autoFocus
-          aria-label={pending.kind === 'folder' ? '新文件夹名称' : '新文件名称'}
+          aria-label={t(
+            pending.kind === 'folder' ? i18nT('ui.new_folder_name') : i18nT('ui.new_file_name'),
+          )}
           aria-invalid={error !== null}
           aria-describedby={error ? 'explorer-pending-error' : undefined}
           className={cn(

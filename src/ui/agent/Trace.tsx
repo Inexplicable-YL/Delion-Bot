@@ -7,6 +7,7 @@ import { fadeIn } from '../motion';
 import { Shimmer } from '../Shimmer';
 import { useNow } from '../use-now';
 import { ThinkingMark } from './ThinkingMark';
+import { t } from '../i18n';
 
 const toggleClass =
   'group/row flex h-7 w-full min-w-0 items-center gap-2 text-left text-ui-chat-body text-ink-2 transition-colors duration-base hover:text-ink focus-visible:outline-none focus-visible:text-ink aria-expanded:text-ink';
@@ -68,7 +69,13 @@ function markOverflow(node: HTMLSpanElement) {
 
 function RunningElapsed({ running }: { running: TraceRunning }) {
   const now = useNow(1000);
-  return <>处理中 {running.formatElapsed(Math.max(0, now - running.startedAt))}</>;
+  return (
+    <>
+      {t('ui.working', {
+        elapsed: running.formatElapsed(Math.max(0, now - running.startedAt)),
+      })}
+    </>
+  );
 }
 
 export function Trace({
@@ -94,7 +101,7 @@ export function Trace({
       ? lastIndex
       : 0;
   return (
-    <div aria-label="对话过程" className="min-w-0 text-ui-chat-body">
+    <div aria-label={t('ui.conversation_activity')} className="min-w-0 text-ui-chat-body">
       {running && (folded > 0 || waiting) && (
         <button
           type="button"

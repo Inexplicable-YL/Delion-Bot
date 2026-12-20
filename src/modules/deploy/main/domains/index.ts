@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { randomBytes } from 'node:crypto';
 import {
   composeDomain,
@@ -49,32 +50,18 @@ const listers = ['cloudflare', 'netlify', 'vercel'] as const;
 
 const adapterFor = (provider: SiteProvider) => adapters[provider] as DomainAdapter<Credential>;
 
-const filingRule =
-  'EdgeOne 项目的加速区域包含中国大陆（「中国大陆可用区」或「全球可用区（含中国大陆）」）时，域名必须先完成工信部 ICP 备案；只用「全球可用区（不含中国大陆）」不需要备案。';
+const filingRule = 'deploy.when_the_acceleration_area';
 
 const rules: Record<SiteProvider, string[]> = {
-  cloudflare: [
-    'Cloudflare Workers 只能绑定这个 Cloudflare 账号里已生效的域名，解析记录和证书由 Cloudflare 自动添加。',
-    '要绑定的主机名上不能已经有 CNAME 记录。',
-  ],
-  netlify: [
-    '域名的 DNS 在 Netlify 时自动添加解析记录；在别处时，绑定后要在那里添加 Netlify 给出的记录。',
-    '原来的 netlify.app 地址会一直可用。',
-  ],
-  vercel: [
-    '域名的 DNS 在 Vercel 时自动配置；在别处时，绑定后要在那里添加 Vercel 给出的记录，域名在别的 Vercel 账号用过时还要加一条 TXT 验证记录。',
-    '删除这个 Vercel 项目时，绑定的域名会一起移除。',
-  ],
-  edgeone: [
-    'EdgeOne Pages 的 Token 查不到账号里有哪些域名，请用户直接说要用哪个域名。',
-    '绑定后要在域名的 DNS 服务商添加 EdgeOne 给出的记录（CNAME，有时还有一条 TXT 验证）。',
-    filingRule,
-  ],
-  'edgeone-china': [
-    'EdgeOne Pages 的 Token 查不到账号里有哪些域名，请用户直接说要用哪个域名。',
-    '绑定后要在域名的 DNS 服务商添加 EdgeOne 给出的记录（CNAME，有时还有一条 TXT 验证）。',
-    filingRule,
-  ],
+  cloudflare: ['deploy.cloudflare_workers_can_only', 'deploy.the_hostname_to_be'],
+
+  netlify: ['deploy.the_dns_of_the', 'deploy.the_original_netlify_app'],
+
+  vercel: ['deploy.the_dns_of_the_2', 'deploy.when_this_vercel_project'],
+
+  edgeone: ['deploy.the_token_of_edgeone', 'deploy.after_binding_the_record', filingRule],
+
+  'edgeone-china': ['deploy.the_token_of_edgeone', 'deploy.after_binding_the_record', filingRule],
 };
 
 const same = (a: Answer[], b: Answer[]) =>
@@ -97,14 +84,29 @@ async function publicDns(binding: PlatformBinding, signal: AbortSignal) {
     lookupAddresses(target, signal).catch(() => []),
   ]);
   if (!answers) return '';
-  if (!answers.length) return ` 公共 DNS 里还查不到 ${domain} 的解析。`;
+  if (!answers.length) return i18nT('deploy.the_resolution_of_cannot', { value0: domain });
   if (answers.some((answer) => answer.type === 'CNAME' && answer.value === target))
-    return ` 公共 DNS 里 ${domain} 已经指向 ${target}。`;
+    return i18nT('deploy.already_points_to_in', {
+      value0: domain,
+      value1: target,
+    });
   if (answers.some((answer) => answer.type === 'CNAME'))
-    return ` 公共 DNS 里 ${domain} 现在指向 ${shown(answers)}，还不是 ${target}。`;
+    return i18nT('deploy.in_public_dns_now', {
+      value0: domain,
+      value1: shown(answers),
+      value2: target,
+    });
   if (answers.some((answer) => expected.some((address) => address.value === answer.value)))
-    return ` 公共 DNS 里 ${domain} 已经解析到 ${target} 的地址（${shown(answers)}）：DNS 服务商把 CNAME 展开成了 A 记录，这样也算指对了。`;
-  return ` 公共 DNS 里 ${domain} 现在解析到 ${shown(answers)}，跟 ${target} 现在的地址对不上。`;
+    return i18nT('deploy.in_the_public_dns', {
+      value0: domain,
+      value1: target,
+      value2: shown(answers),
+    });
+  return i18nT('deploy.in_the_public_dns_2', {
+    value0: domain,
+    value1: shown(answers),
+    value2: target,
+  });
 }
 
 async function settle(binding: PlatformBinding, signal: AbortSignal): Promise<DomainBinding> {
@@ -118,14 +120,14 @@ async function settle(binding: PlatformBinding, signal: AbortSignal): Promise<Do
       domain,
       state: 'active',
       records: [],
-      note: `已用未登录的方式打开过 https://${domain}，访客能访问。`,
+      note: i18nT('deploy.https_has_been_opened', { value0: domain }),
     };
   if (seen.kind === 'restricted')
     return {
       domain,
       state: 'active',
       records: [],
-      note: `域名已经指向这个网站，但未登录打开时${seen.detail}，访客可能打不开。`,
+      note: i18nT('deploy.the_domain_name_has', { value0: seen.detail }),
     };
   const plain = await probe(`http://${domain}/`, signal, { attempts: 1 });
   if (plain.kind === 'public' || plain.kind === 'restricted') {
@@ -134,14 +136,23 @@ async function settle(binding: PlatformBinding, signal: AbortSignal): Promise<Do
       domain,
       state: 'certificate',
       records: [],
-      note: `解析已经生效：未登录打开 http://${domain} ${plain.detail}，但 https 还打不开（${seen.detail}），只差 HTTPS 证书。${certified ?? binding.certificate ?? '证书一般由平台自动签发，过几分钟再查一次。'}`,
+      note: i18nT('deploy.the_parsing_has_taken', {
+        value0: domain,
+        value1: plain.detail,
+        value2: seen.detail,
+        value3: certified ?? binding.certificate ?? i18nT('deploy.the_certificate_is_usually'),
+      }),
     };
   }
   return {
     domain,
     state: 'pending',
     records,
-    note: `${note} 现在还打不开（${seen.detail}）。解析和证书生效通常要几分钟，最长可能要 48 小时，稍后再查一次。${binding.certificate ?? ''}`,
+    note: i18nT('deploy.cannot_be_opened_yet', {
+      value0: note,
+      value1: seen.detail,
+      value2: binding.certificate ?? '',
+    }),
   };
 }
 
@@ -196,7 +207,9 @@ function stillProcessing(site: DeployedSite, listed: DomainBinding[]) {
     .map(({ binding }) => ({
       ...binding,
       state: 'pending' as const,
-      note: `${providerNames[site.provider]} 已经接受了这个绑定，还在处理，列表里暂时查不到。稍后再查一次。`,
+      note: i18nT('deploy.has_accepted_this_binding', {
+        value0: i18nT(providerNames[site.provider]),
+      }),
     }));
 }
 
@@ -229,7 +242,7 @@ function onlineSite(siteId: string) {
   if (site.unpublishedAt)
     throw localFailure(
       'check',
-      `网站 ${siteTitle(site)} 已撤销发布，恢复上线后再查看或绑定域名。`,
+      i18nT('deploy.the_website_has_been', { value0: siteTitle(site) }),
       site.provider,
     );
   return site;
@@ -247,30 +260,41 @@ export async function domainStatus(siteId: string, signal: AbortSignal) {
 
 function choice(target: SiteProvider, listedBy: SiteProvider, zone: Zone): DomainChoice {
   const base = { domain: zone.name, listedBy, dnsHere: zone.dnsHere };
-  const where = providerNames[listedBy];
+  const where = i18nT(providerNames[listedBy]);
   if (target === 'cloudflare') {
     if (listedBy !== 'cloudflare')
       return {
         ...base,
         binding: 'unsupported',
-        note: `这个域名在 ${where}，Cloudflare Workers 只能绑定本 Cloudflare 账号里已生效的域名。`,
+        note: i18nT('deploy.this_domain_name_is', { value0: where }),
       };
     return zone.active
-      ? { ...base, binding: 'auto', note: '在这个 Cloudflare 账号里，可以直接绑定它或它的子域名。' }
+      ? {
+          ...base,
+          binding: 'auto',
+          note: i18nT('deploy.in_this_cloudflare_account'),
+        }
       : {
           ...base,
           binding: 'unsupported',
-          note: '在 Cloudflare 上还没生效，要等域名服务器（NS）改好后才能绑定。',
+          note: i18nT('deploy.it_has_not_yet'),
         };
   }
   if (listedBy === target && zone.dnsHere)
-    return { ...base, binding: 'auto', note: `DNS 在 ${where}，绑定后自动添加解析记录。` };
+    return {
+      ...base,
+      binding: 'auto',
+      note: i18nT('deploy.dns_is_in_and', { value0: where }),
+    };
   return {
     ...base,
     binding: 'manual',
     note: zone.dnsHere
-      ? `DNS 在 ${where}${zone.active ? '' : '（还没生效）'}，绑定后要在那里添加平台给出的记录。`
-      : `域名在 ${where} 账号里，但 DNS 不在 ${where}，绑定后要在 DNS 服务商添加平台给出的记录。`,
+      ? i18nT('deploy.dns_is_at_where', {
+          value0: where,
+          value1: zone.active ? '' : i18nT('deploy.not_yet_effective'),
+        })
+      : i18nT('deploy.the_domain_name_is_2', { value0: where, value1: where }),
   };
 }
 
@@ -300,8 +324,7 @@ async function listChoices(site: DeployedSite, signal: AbortSignal) {
     if (provider === 'cloudflare' && result.value.length === 0)
       lookupErrors.push({
         provider,
-        message:
-          'Cloudflare 账号里没查到域名。如果你在 Cloudflare 上有域名，Token 可能缺少「区域 › 区域 › 读取」权限。',
+        message: i18nT('deploy.the_domain_name_was'),
       });
     choices.push(...result.value.map((zone) => choice(site.provider, provider, zone)));
   });
@@ -321,8 +344,13 @@ export function dnsPlan(site: DeployedSite, apex: string) {
   if (!entry || Date.now() - entry.at > 30 * 60_000 || site.provider === 'cloudflare') return null;
   const picked = entry.choices.find((item) => item.domain === apex);
   if (picked?.binding === 'auto') return null;
-  const where = picked?.dnsHere ? providerNames[picked.listedBy] : 'DNS 服务商';
-  return `绑定后需在 ${where} 添加 ${providerNames[site.provider]} 提供的解析记录。`;
+  const where = picked?.dnsHere
+    ? i18nT(providerNames[picked.listedBy])
+    : i18nT('deploy.dns_service_provider');
+  return i18nT('deploy.after_binding_the_parsing', {
+    value0: where,
+    value1: i18nT(providerNames[site.provider]),
+  });
 }
 
 export async function domainOptions(siteId: string, signal: AbortSignal): Promise<DomainOptions> {
@@ -331,14 +359,24 @@ export async function domainOptions(siteId: string, signal: AbortSignal): Promis
     domainStatus(siteId, signal),
     listChoices(site, signal),
   ]);
-  return { bound, choices, taken: takenDomains(siteId), rules: rules[site.provider], lookupErrors };
+  return {
+    bound,
+    choices,
+    taken: takenDomains(siteId),
+    rules: rules[site.provider].map((rule) => i18nT(rule)),
+    lookupErrors,
+  };
 }
 
 async function resolveTarget(siteId: string, target: DomainTarget, signal: AbortSignal) {
   const site = onlineSite(siteId);
   const parsed = domainName.safeParse(composeDomain(target));
   if (!parsed.success)
-    throw localFailure('check', parsed.error.issues[0]?.message ?? '域名格式不对。', site.provider);
+    throw localFailure(
+      'check',
+      i18nT(parsed.error.issues[0]?.message ?? 'deploy.the_domain_name_format'),
+      site.provider,
+    );
   const { choices } = await listChoices(site, signal);
   const usable = choices.filter((item) => item.binding !== 'unsupported');
   const picked = choices.find((item) => item.domain === target.apex);
@@ -346,7 +384,9 @@ async function resolveTarget(siteId: string, target: DomainTarget, signal: Abort
   if (usable.length && !picked && !takesOtherApex(site.provider))
     throw localFailure(
       'check',
-      `主域名要从账号里查到的域名里选：${usable.map((item) => item.domain).join('、')}。`,
+      i18nT('deploy.the_primary_domain_name_2', {
+        value0: usable.map((item) => item.domain).join('、'),
+      }),
       site.provider,
     );
   return { site, domain: parsed.data, listed: Boolean(picked) };
@@ -372,27 +412,46 @@ function dnsNote(
   if (domain !== apex && same(answers, wildcard))
     return {
       blocking: false,
-      message: `${apex} 有通配记录（*.${apex}），${domain} 现在跟着它解析（${shown(answers)}）。绑定后为 ${domain} 加的记录会优先生效。`,
+      message: i18nT('deploy.has_a_wildcard_record', {
+        value0: apex,
+        value1: apex,
+        value2: domain,
+        value3: shown(answers),
+        value4: domain,
+      }),
     };
   if (answers.some((answer) => adapterFor(site.provider).pointsHere(answer, site)))
     return {
       blocking: false,
-      message: `${domain} 已经解析到 ${providerNames[site.provider]}（${shown(answers)}）。`,
+      message: i18nT('deploy.has_resolved_to', {
+        value0: domain,
+        value1: i18nT(providerNames[site.provider]),
+        value2: shown(answers),
+      }),
     };
   return 'elsewhere';
 }
 
 function platformConflict(site: DeployedSite, domain: string, records: Answer[]): Conflict | null {
-  const platform = providerNames[site.provider];
+  const platform = i18nT(providerNames[site.provider]);
   if (!records.length) return null;
   if (records.some((answer) => adapterFor(site.provider).pointsHere(answer, site)))
     return {
       blocking: false,
-      message: `${platform} 的 DNS 记录里，${domain} 已经指向 ${platform}（${shown(records)}）。`,
+      message: i18nT('deploy.in_the_dns_record', {
+        value0: platform,
+        value1: domain,
+        value2: platform,
+        value3: shown(records),
+      }),
     };
   return {
     blocking: true,
-    message: `${platform} 已有 ${domain} 的 DNS 记录（${shown(records)}）。请换一个子域名，或确认原服务已停用后删除旧记录。`,
+    message: i18nT('deploy.already_has_a_dns', {
+      value0: platform,
+      value1: domain,
+      value2: shown(records),
+    }),
   };
 }
 
@@ -402,16 +461,27 @@ function localConflict(
   answers: Answer[],
   unread: string | null,
 ): Conflict {
-  const platform = providerNames[site.provider];
-  const why = unread ? `无法读取 ${platform} 的 DNS 记录（${unread}）。` : '';
+  const platform = i18nT(providerNames[site.provider]);
+  const why = unread
+    ? i18nT('deploy.unable_to_read_dns', {
+        value0: platform,
+        value1: unread,
+      })
+    : '';
   const action =
     site.provider === 'cloudflare'
-      ? '请确认已在 Cloudflare 删除旧记录，或换一个子域名。'
-      : '修改解析会中断原服务，请确认旧记录已停用，或换一个子域名。';
+      ? i18nT('deploy.please_confirm_that_you')
+      : i18nT('deploy.modifying_the_resolution_will');
+
   return {
     blocking: false,
     ask: true,
-    message: `公共 DNS 显示 ${domain} 已有记录（${shown(answers)}）。${action}${why}`,
+    message: i18nT('deploy.public_dns_shows_that', {
+      value0: domain,
+      value1: shown(answers),
+      value2: action,
+      value3: why,
+    }),
   };
 }
 
@@ -434,17 +504,25 @@ export async function checkDomain(
   signal: AbortSignal,
 ): Promise<DomainCheck> {
   const { site, domain, listed } = await resolveTarget(siteId, target, signal);
-  const platform = providerNames[site.provider];
+  const platform = i18nT(providerNames[site.provider]);
   const conflicts: DomainCheck['conflicts'] = [];
-  const checked = ['Nisyro 里登记的网站'];
+  const checked = [i18nT('deploy.websites_registered_in_nisyro')];
   const other = takenDomains(site.id).find((entry) => entry.domain === domain);
   if (other)
     conflicts.push({
       blocking: true,
       message:
         other.state === 'active'
-          ? `${domain} 已经是 Nisyro 里网站「${other.site}」（${providerNames[other.provider]}）的自定义域名。`
-          : `${domain} 已经绑在 Nisyro 里的网站「${other.site}」（${providerNames[other.provider]}）上，还在等生效。先在那个网站上解绑或删除它，或者换一个子域名。`,
+          ? i18nT('deploy.is_already_the_custom', {
+              value0: domain,
+              value1: other.site,
+              value2: i18nT(providerNames[other.provider]),
+            })
+          : i18nT('deploy.has_been_tied_to', {
+              value0: domain,
+              value1: other.site,
+              value2: i18nT(providerNames[other.provider]),
+            }),
     });
   const [owner, answers, wildcard] = await Promise.allSettled([
     adapterFor(site.provider).owner(credentialFor(site.provider), site, domain, signal),
@@ -455,21 +533,30 @@ export async function checkDomain(
   ]);
   const here = owner.status === 'fulfilled' && owner.value.here;
   if (owner.status === 'fulfilled') {
-    checked.push(`${platform} 上已绑定的域名`);
+    checked.push(i18nT('deploy.domain_name_bound_on', { value0: platform }));
     if (owner.value.here)
       conflicts.push({
         blocking: true,
-        message: `${domain} 已绑定到此网站。`,
+        message: i18nT('deploy.is_already_bound_to', {
+          value0: domain,
+        }),
       });
     if (owner.value.elsewhere)
       conflicts.push({
         blocking: true,
-        message: `${domain} 已经绑在 ${owner.value.elsewhere} 上。先在那里解绑，或者换一个子域名。`,
+        message: i18nT('deploy.is_already_tied_to', {
+          value0: domain,
+          value1: owner.value.elsewhere,
+        }),
       });
   } else
     conflicts.push({
       blocking: false,
-      message: `没能查 ${platform} 上有没有别的网站用了 ${domain}（${message(owner.reason)}）。`,
+      message: i18nT('deploy.i_couldn_t_check', {
+        value0: platform,
+        value1: domain,
+        value2: message(owner.reason),
+      }),
     });
   const note =
     here || answers.status === 'rejected'
@@ -481,17 +568,22 @@ export async function checkDomain(
           answers.value,
           wildcard.status === 'fulfilled' ? wildcard.value : [],
         );
-  if (answers.status === 'fulfilled') checked.push('公共 DNS 查询');
+  if (answers.status === 'fulfilled') checked.push(i18nT('deploy.public_dns_queries'));
   if (!here && (note === 'elsewhere' || answers.status === 'rejected')) {
     const { records, unread } = await platformRecords(site, domain, signal);
     if (records) {
-      checked.push(`${platform} 上的 DNS 记录`);
+      checked.push(i18nT('deploy.dns_record_on', { value0: platform }));
       const found = platformConflict(site, domain, records);
       if (found) conflicts.push(found);
       else if (note === 'elsewhere' && answers.status === 'fulfilled')
         conflicts.push({
           blocking: false,
-          message: `公共 DNS 查询还能查到 ${domain}（${shown(answers.value)}），但 ${platform} 的 DNS 记录里已经没有它，多半是 DNS 缓存里的旧结果，以 ${platform} 为准。`,
+          message: i18nT('deploy.the_public_dns_query', {
+            value0: domain,
+            value1: shown(answers.value),
+            value2: platform,
+            value3: platform,
+          }),
         });
     } else if (note === 'elsewhere' && answers.status === 'fulfilled')
       conflicts.push(localConflict(site, domain, answers.value, unread));
@@ -499,20 +591,23 @@ export async function checkDomain(
   if (answers.status === 'rejected')
     conflicts.push({
       blocking: false,
-      message: `没能查 ${domain} 的 DNS 解析（${message(answers.reason)}）。`,
+      message: i18nT('deploy.failed_to_check_the', {
+        value0: domain,
+        value1: message(answers.reason),
+      }),
     });
   if (owner.status === 'fulfilled' && owner.value.mainland && !likelyFilable(domain))
     conflicts.unshift({
       blocking: false,
       ask: true,
-      message: `${domain} 的后缀 .${tldOf(domain)} 可能无法备案。此项目覆盖中国大陆，请确认域名已备案或更换域名。`,
+      message: i18nT('deploy.the_suffix_of_may', { value0: domain, value1: tldOf(domain) }),
     });
   if (!listed)
     conflicts.push({
       blocking: false,
       message: isEdgeOne(site.provider)
-        ? `${target.apex} 是手动填的主域名：EdgeOne 的令牌不能列出账号里的域名，所以这里查不到它的 DNS 在不在 EdgeOne。`
-        : `${target.apex} 没在你已配置的平台账号里查到，是手动填的主域名。`,
+        ? i18nT('deploy.is_the_manually_filled', { value0: target.apex })
+        : i18nT('deploy.is_not_found_in', { value0: target.apex }),
     });
   const check = { domain, conflicts, checked };
   checks.set(`${site.id}:${domain}`, { at: Date.now(), check });
@@ -526,7 +621,9 @@ export async function bindDomain(siteId: string, target: DomainTarget, signal: A
   if (blocking.length)
     throw localFailure(
       'check',
-      `没有绑定：${blocking.map((conflict) => conflict.message).join(' ')}`,
+      i18nT('deploy.no_binding', {
+        value0: blocking.map((conflict) => conflict.message).join(' '),
+      }),
       site.provider,
     );
   const binding = await adapterFor(site.provider).bind(

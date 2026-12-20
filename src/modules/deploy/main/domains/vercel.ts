@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import type { DnsRecord } from '../../contract';
 import type { Credential } from '../credentials';
 import { DeployError } from '../errors';
@@ -101,15 +102,16 @@ async function describe(
         }))),
     ...(target ? [target] : []),
   ];
+
   return {
     domain: domain.name,
     ready: verified && !config.misconfigured,
     records,
     note: !verified
-      ? '这个域名在别的 Vercel 账号或团队里用过，要先添加 TXT 记录证明归属，再添加解析记录。'
+      ? i18nT('deploy.this_domain_name_has')
       : config.misconfigured
-        ? '请在域名的 DNS 服务商添加这条记录，值以 Vercel 给出的为准。生效后 Vercel 自动签发证书；DNS 托管在 Cloudflare 时要关掉代理，只用 DNS。'
-        : 'Vercel 显示解析已配置好，证书会自动签发。',
+        ? i18nT('deploy.please_add_this_record_2')
+        : i18nT('deploy.vercel_shows_that_the'),
   };
 }
 
@@ -134,7 +136,7 @@ async function onVercelDns(credential: Vercel, binding: PlatformBinding, signal:
   return {
     ...binding,
     records: [],
-    note: `域名的 DNS 在 Vercel（${apex}），Vercel 自动配置解析并签发证书，通常几分钟内生效。`,
+    note: i18nT('deploy.the_dns_of_the_3', { value0: apex }),
   };
 }
 
@@ -203,7 +205,9 @@ export const vercelDomains: DomainAdapter<Vercel> = {
     return {
       here: matching.some((entry) => entry.projectId === site.projectRef),
       elsewhere: other
-        ? `Vercel 项目「${await projectName(credential, other.projectId, signal)}」`
+        ? i18nT('deploy.vercel_item', {
+            value0: await projectName(credential, other.projectId, signal),
+          })
         : null,
     };
   },

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { ArrowDownTrayIcon, ArrowUpIcon, XMarkIcon } from '@heroicons/react/24/outline';
@@ -127,7 +128,10 @@ function ImageThumbnailRail({
         return (
           <button
             aria-current={selected || undefined}
-            aria-label={`查看第 ${itemIndex + 1} 张：${item.title}`}
+            aria-label={i18nT('chat.view_the_picture', {
+              value0: itemIndex + 1,
+              value1: item.title,
+            })}
             className={cn(
               'group shrink-0 overflow-hidden rounded-control',
               selected && 'p-1 outline-2 -outline-offset-2 outline-ink',
@@ -198,9 +202,13 @@ export function ImageViewer({
 
   const download = () =>
     void onDownload()
-      .then((saved) => saved && showToast({ variant: 'success', title: '图片已保存' }))
+      .then((saved) => saved && showToast({ variant: 'success', title: i18nT('chat.image_saved') }))
       .catch((error: unknown) =>
-        showToast({ variant: 'error', title: '下载失败', description: errorMessage(error) }),
+        showToast({
+          variant: 'error',
+          title: i18nT('chat.download_failed'),
+          description: errorMessage(error),
+        }),
       );
 
   const navigate = (event: KeyboardEvent) => {
@@ -239,7 +247,7 @@ export function ImageViewer({
             </Dialog.Title>
             <div className="absolute -right-4 flex items-center gap-2 pr-4">
               <IconButton
-                aria-label="下载图片"
+                aria-label={i18nT('chat.download_pictures')}
                 className={viewerButton}
                 onClick={download}
                 size="lg"
@@ -247,7 +255,11 @@ export function ImageViewer({
                 <ArrowDownTrayIcon />
               </IconButton>
               <Dialog.Close asChild>
-                <IconButton aria-label="关闭图片" className={viewerButton} size="lg">
+                <IconButton
+                  aria-label={i18nT('chat.close_image')}
+                  className={viewerButton}
+                  size="lg"
+                >
                   <XMarkIcon />
                 </IconButton>
               </Dialog.Close>
@@ -296,7 +308,11 @@ export function ImageQuestionForm({
     try {
       await onAsk(text);
     } catch (error) {
-      showToast({ variant: 'error', title: '发送失败', description: errorMessage(error) });
+      showToast({
+        variant: 'error',
+        title: i18nT('chat.sending_failed'),
+        description: errorMessage(error),
+      });
     }
   };
 
@@ -313,7 +329,7 @@ export function ImageQuestionForm({
         value={question}
       />
       <IconButton
-        aria-label="发送"
+        aria-label={i18nT('chat.send')}
         className="size-7 rounded-full bg-ink text-page hover:bg-ink hover:text-page disabled:opacity-100"
         disabled={!question.trim()}
         type="submit"
@@ -346,7 +362,9 @@ export function ReplyImageViewer({
       footer={
         ask && (
           <ImageQuestionForm
-            label={`关于“${image.alt || '图片'}”的追问`}
+            label={i18nT('chat.question_about', {
+              value0: image.alt || i18nT('chat.pictures_2'),
+            })}
             onAsk={async (question) => {
               const input = await imageQuestion(sessionId, cwd, image, question);
               onClose();
@@ -358,7 +376,7 @@ export function ReplyImageViewer({
       images={images.map((item) => ({
         preview: item.preview,
         src: item.src,
-        title: item.alt || '图片',
+        title: item.alt || i18nT('chat.pictures_2'),
       }))}
       index={index}
       onClose={onClose}

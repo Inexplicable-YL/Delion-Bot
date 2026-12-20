@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import type { WorkspaceChat, PermissionMode } from '../../protocol/agent';
 import { requestApproval } from '../../ports';
 import { cancelPermissionOperations } from '../sandbox/live-permissions';
@@ -16,11 +17,11 @@ export async function setSessionPermissionMode(
   mode: PermissionMode,
 ): Promise<WorkspaceChat> {
   const meta = row(id);
-  if (meta.parent_id) throw new Error('请在主会话切换权限');
-  if (meta.archived) throw new Error('归档会话无法切换权限');
+  if (meta.parent_id) throw new Error(i18nT('core.please_switch_permissions_in'));
+  if (meta.archived) throw new Error(i18nT('core.archive_session_cannot_switch'));
   const previous = readPermissionMode(id);
   if (mode === 'full' && previous !== 'full') {
-    if (fullAccessRequests.has(id)) throw new Error('当前会话无法申请完全访问');
+    if (fullAccessRequests.has(id)) throw new Error(i18nT('core.the_current_session_cannot'));
     const request = new AbortController();
     fullAccessRequests.set(id, request);
     try {

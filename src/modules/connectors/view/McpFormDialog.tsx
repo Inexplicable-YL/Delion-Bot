@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useRef, useState } from 'react';
 import { PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { Button } from '../../../ui/Button';
@@ -24,8 +25,8 @@ import { errorMessage } from '../../../core/protocol/contract';
 export type McpEditState = { mode: 'create' } | { mode: 'edit'; server: McpServerView } | null;
 
 const codeAreaClass = 'min-h-20 resize-y py-2 font-mono text-ui-subhead';
-const transportLabels = { stdio: '本地命令（stdio）', http: '远程 HTTP' };
-const secretHint = '值经系统钥匙串加密保存在本机，不会再显示在界面上。';
+const transportLabels = { stdio: 'connectors.local_command_stdio', http: 'connectors.remote_http' };
+const secretHint = 'connectors.the_value_is_encrypted';
 
 export function McpFormDialog({
   editing,
@@ -92,15 +93,19 @@ export function McpFormDialog({
       >
         <div className="shrink-0 px-6 pt-6 pb-4">
           <DialogHeader>
-            <DialogTitle>{isEdit ? `编辑 ${editing.server.name}` : '添加自定义连接器'}</DialogTitle>
+            <DialogTitle>
+              {isEdit
+                ? i18nT('connectors.edit', { value0: editing.server.name })
+                : i18nT('connectors.add_custom_connector')}
+            </DialogTitle>
             <DialogClose disabled={busy} />
           </DialogHeader>
           <DialogDescription>
             {isEdit
-              ? '留空的连接字段会保留原值。保存后会重新连接。'
+              ? i18nT('connectors.connection_fields_left_blank')
               : transport === 'http'
-                ? '使用 Streamable HTTP 连接。需要访问令牌时，可填写 Authorization 标头。'
-                : '保存后，Nisyro 会启动本地命令并连接。'}
+                ? i18nT('connectors.use_streamable_http_connections')
+                : i18nT('connectors.after_saving_nisyro_will')}
           </DialogDescription>
         </div>
         <form
@@ -112,18 +117,18 @@ export function McpFormDialog({
         >
           <div className="min-h-0 overflow-y-auto">
             <fieldset className="grid min-w-0 gap-4 px-6 pt-2 pb-6" disabled={busy}>
-              <Field label="名称">
+              <Field label={i18nT('connectors.name')}>
                 <Input
                   autoComplete="off"
                   onChange={(event) => setName(event.target.value)}
-                  placeholder="输入连接器名称"
+                  placeholder={i18nT('connectors.enter_the_connector_name')}
                   ref={nameInput}
                   required
                   value={name}
                 />
               </Field>
               {!isEdit && (
-                <Field label="类型">
+                <Field label={i18nT('connectors.type')}>
                   <Select
                     disabled={busy}
                     value={transport}
@@ -138,25 +143,25 @@ export function McpFormDialog({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="http">{transportLabels.http}</SelectItem>
-                      <SelectItem value="stdio">{transportLabels.stdio}</SelectItem>
+                      <SelectItem value="http">{i18nT(transportLabels.http)}</SelectItem>
+                      <SelectItem value="stdio">{i18nT(transportLabels.stdio)}</SelectItem>
                     </SelectContent>
                   </Select>
                 </Field>
               )}
               {transport === 'stdio' ? (
                 <>
-                  <Field label="命令">
+                  <Field label={i18nT('connectors.command')}>
                     <Input
                       autoComplete="off"
                       onChange={(event) => setCommand(event.target.value)}
-                      placeholder={isEdit ? '留空保持不变' : 'npx'}
+                      placeholder={isEdit ? i18nT('connectors.leave_blank_to_leave') : 'npx'}
                       required={!isEdit}
                       spellCheck={false}
                       value={command}
                     />
                   </Field>
-                  <Field label="参数（每行一个）">
+                  <Field label={i18nT('connectors.parameters_one_per_line')}>
                     <Textarea
                       className={codeAreaClass}
                       onChange={(event) => setArgsText(event.target.value)}
@@ -167,8 +172,13 @@ export function McpFormDialog({
                     />
                   </Field>
                   <Field
-                    label="环境变量（每行 KEY=VALUE）"
-                    hint={<>子进程默认继承 Nisyro 进程的环境变量；{secretHint}</>}
+                    label={i18nT('connectors.environment_variables_key_value')}
+                    hint={
+                      <>
+                        {i18nT('connectors.the_child_process_inherits')}
+                        {i18nT(secretHint)}
+                      </>
+                    }
                   >
                     <Textarea
                       className={codeAreaClass}
@@ -182,23 +192,31 @@ export function McpFormDialog({
                 </>
               ) : (
                 <>
-                  <Field label="服务器 URL">
+                  <Field label={i18nT('connectors.server_url')}>
                     <Input
                       autoComplete="off"
                       onChange={(event) => setUrl(event.target.value)}
-                      placeholder={isEdit ? '留空保持不变' : 'https://example.com/mcp'}
+                      placeholder={
+                        isEdit
+                          ? i18nT('connectors.leave_blank_to_leave')
+                          : 'https://example.com/mcp'
+                      }
                       required={!isEdit}
                       spellCheck={false}
                       value={url}
                     />
                   </Field>
                   <fieldset className="grid min-w-0 gap-2">
-                    <legend className="mb-2 text-ui-body">HTTP 标头</legend>
+                    <legend className="mb-2 text-ui-body">
+                      {i18nT('connectors.http_headers')}
+                    </legend>
                     {headers.map((header, index) => (
                       <div className="flex items-start gap-2" key={header.id}>
                         <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
                           <Input
-                            aria-label={`标头 ${index + 1} 名称`}
+                            aria-label={i18nT('connectors.header_name', {
+                              value0: index + 1,
+                            })}
                             autoComplete="off"
                             onChange={(event) => {
                               const name = event.target.value;
@@ -206,12 +224,14 @@ export function McpFormDialog({
                                 rows.map((row) => (row.id === header.id ? { ...row, name } : row)),
                               );
                             }}
-                            placeholder="名称"
+                            placeholder={i18nT('connectors.name')}
                             spellCheck={false}
                             value={header.name}
                           />
                           <Input
-                            aria-label={`标头 ${index + 1} 值`}
+                            aria-label={i18nT('connectors.header_value', {
+                              value0: index + 1,
+                            })}
                             autoComplete="off"
                             onChange={(event) => {
                               const value = event.target.value;
@@ -219,14 +239,16 @@ export function McpFormDialog({
                                 rows.map((row) => (row.id === header.id ? { ...row, value } : row)),
                               );
                             }}
-                            placeholder="值"
+                            placeholder={i18nT('connectors.value')}
                             spellCheck={false}
                             value={header.value}
                           />
                         </div>
                         {headers.length > 1 && (
                           <IconButton
-                            aria-label={`移除标头 ${index + 1}`}
+                            aria-label={i18nT('connectors.remove_header', {
+                              value0: index + 1,
+                            })}
                             onClick={() =>
                               setHeaders((rows) => rows.filter(({ id }) => id !== header.id))
                             }
@@ -236,7 +258,7 @@ export function McpFormDialog({
                         )}
                       </div>
                     ))}
-                    <p className="text-ui-subhead text-ink-2">{secretHint}</p>
+                    <p className="text-ui-subhead text-ink-2">{i18nT(secretHint)}</p>
                     <Button
                       className="justify-self-start"
                       onClick={() => {
@@ -247,7 +269,7 @@ export function McpFormDialog({
                       variant="ghost"
                     >
                       <PlusIcon />
-                      添加标头
+                      {i18nT('connectors.add_header')}
                     </Button>
                   </fieldset>
                 </>
@@ -257,7 +279,7 @@ export function McpFormDialog({
           <DialogFooter className="mt-0 shrink-0 justify-between border-t border-line px-6 py-4">
             {error && <ErrorText className="basis-full wrap-anywhere">{error}</ErrorText>}
             <Button disabled={busy} onClick={onClose} variant="secondary">
-              取消
+              {i18nT('connectors.cancel')}
             </Button>
             <Button
               disabled={
@@ -266,7 +288,11 @@ export function McpFormDialog({
               type="submit"
               variant="accent"
             >
-              {busy ? '保存中…' : isEdit ? '保存' : '添加连接器'}
+              {busy
+                ? i18nT('connectors.saving')
+                : isEdit
+                  ? i18nT('connectors.save')
+                  : i18nT('connectors.add_connector')}
             </Button>
           </DialogFooter>
         </form>

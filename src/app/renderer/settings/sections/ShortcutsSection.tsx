@@ -25,11 +25,12 @@ import {
 import { showToast } from '../../../../ui/Toast';
 import { ErrorText } from '../../../../ui/Alert';
 import { errorMessage } from '../../../../core/protocol/contract';
+import { getLocale, t } from '../../../../core/protocol/i18n';
 
 const platform = window.nisyro?.platform === 'darwin' ? 'mac' : 'other';
 
 function acceleratorText(accelerator: string | null, family?: 'digit'): string {
-  if (!accelerator) return '未绑定';
+  if (!accelerator) return t('shell.unbound');
   return acceleratorKeys(accelerator, platform, family).join(' + ');
 }
 
@@ -50,7 +51,10 @@ export function ShortcutsSection() {
         (item) => item.id !== id && conflict.actionIds.includes(item.id),
       )!;
       setError(
-        `${acceleratorText(conflict.accelerator)} 已被「${owner.label}」占用，请换一个组合。`,
+        t('shell.is_already_assigned_to', {
+          accelerator: acceleratorText(conflict.accelerator),
+          owner: t(owner.label),
+        }),
       );
       return;
     }
@@ -58,8 +62,8 @@ export function ShortcutsSection() {
     setError(null);
     const failureTitle =
       shortcutActions.find((item) => item.id === id)?.defaultKeys === accelerator
-        ? '恢复默认失败'
-        : '保存快捷键失败';
+        ? t('shell.couldn_t_restore_defaults')
+        : t('shell.couldn_t_save_shortcut');
     try {
       await useShortcuts.getState().setBinding(id, accelerator);
       setRecording(null);
@@ -91,7 +95,7 @@ export function ShortcutsSection() {
     if (!accelerator) return;
     const action = shortcutActions.find((item) => item.id === recording);
     if (action?.family === 'digit' && !isDigitFamily(accelerator)) {
-      setError('该快捷键作用于第 N 个工作组，需要以数字 1…9 结尾。');
+      setError(t('shell.this_shortcut_targets_the'));
       return;
     }
     void apply(recording, accelerator);
@@ -109,7 +113,7 @@ export function ShortcutsSection() {
   return (
     <div className="grid gap-10" data-setting-id="shortcuts" ref={recordRef}>
       <SectionHeader
-        title="快捷键"
+        title={t('shell.shortcuts')}
         action={
           <Button
             disabled={busy}
@@ -123,7 +127,7 @@ export function ShortcutsSection() {
                 .catch((cause: unknown) =>
                   showToast({
                     variant: 'error',
-                    title: '恢复默认失败',
+                    title: t('shell.couldn_t_restore_defaults'),
                     description: errorMessage(cause),
                   }),
                 )
@@ -132,7 +136,7 @@ export function ShortcutsSection() {
             size="sm"
             variant="secondary"
           >
-            全部恢复默认
+            {t('shell.restore_all_defaults')}
           </Button>
         }
       />
@@ -142,48 +146,53 @@ export function ShortcutsSection() {
           {conflicts
             .map((conflict) => {
               const labels = conflict.actionIds
-                .map((id) => shortcutActions.find((item) => item.id === id)?.label ?? id)
-                .join('、');
+                .map((id) => t(shortcutActions.find((item) => item.id === id)?.label ?? id))
+                .join(getLocale() === 'zh-CN' ? '、' : ', ');
               const action = shortcutActions.find((item) => item.id === conflict.actionIds[0]);
-              return `${acceleratorText(conflict.accelerator, action?.family)} 被「${labels}」共用`;
+              return t('shell.is_shared_by', {
+                accelerator: acceleratorText(conflict.accelerator, action?.family),
+                labels,
+              });
             })
-            .join('；')}
+            .join(getLocale() === 'zh-CN' ? '；' : '; ')}
         </p>
       )}
-      <SettingsGroup title="会话运行中" settingId="shortcut-send">
-        {(['Enter', 'Ctrl+Enter'] as const).map((key) => (
-          <SettingRow
-            key={key}
-            title={key === 'Enter' ? sendKey : alternateShortcut(sendKey)}
-            settingId={`shortcut-send-${key}`}
-          >
-            <SegmentedControl
-              aria-label={`${key === 'Enter' ? sendKey : alternateShortcut(sendKey)} 发送方式`}
-              options={['insert', 'queue'] as const}
-              labels={{ insert: '插入', queue: '排队' }}
-              value={queueKey === key ? 'queue' : 'insert'}
-              onChange={(mode) =>
-                useSendShortcuts.setState({ queueKey: mode === 'queue' ? key : otherSendKey(key) })
-              }
-            />
-          </SettingRow>
-        ))}
+      <SettingsGroup title={t('shell.while_a_chat_is')} settingId="shortcut-send">
+        {(['Enter', 'Ctrl+Enter'] as const).map((key) => {
+          const shortcut = key === 'Enter' ? sendKey : alternateShortcut(sendKey);
+          return (
+            <SettingRow key={key} title={shortcut} settingId={`shortcut-send-${key}`}>
+              <SegmentedControl
+                aria-label={t('shell.send_behavior', { shortcut })}
+                options={['insert', 'queue'] as const}
+                labels={{ insert: t('shell.insert'), queue: t('shell.queue') }}
+                value={queueKey === key ? 'queue' : 'insert'}
+                onChange={(mode) =>
+                  useSendShortcuts.setState({
+                    queueKey: mode === 'queue' ? key : otherSendKey(key),
+                  })
+                }
+              />
+            </SettingRow>
+          );
+        })}
       </SettingsGroup>
       {shortcutGroups().map((group) => (
-        <SettingsGroup key={group.title} title={group.title}>
+        <SettingsGroup key={group.title} title={t(group.title)}>
           {group.actions.map((action) => {
             const accelerator = bindings[action.id];
             const isRecording = recording === action.id;
+            const actionLabel = t(action.label);
             return (
               <div
                 className="flex items-center justify-between gap-3 border-b py-3 last:border-0"
                 data-setting-id={`shortcut-${action.id}`}
                 key={action.id}
               >
-                <span className="min-w-0 truncate text-ui-body">{action.label}</span>
+                <span className="min-w-0 truncate text-ui-body">{actionLabel}</span>
                 <span className="flex shrink-0 items-center gap-1.5">
                   <button
-                    aria-label={`修改「${action.label}」的快捷键`}
+                    aria-label={t('shell.change_shortcut_for', { action: actionLabel })}
                     className="rounded-control px-1 py-0.5 transition-colors hover:bg-hover"
                     disabled={busy}
                     onClick={() => {
@@ -193,7 +202,9 @@ export function ShortcutsSection() {
                     type="button"
                   >
                     {isRecording ? (
-                      <span className="text-ui-subhead text-ink-2">按下新的按键…</span>
+                      <span className="text-ui-subhead text-ink-2">
+                        {t('shell.press_a_new_shortcut')}
+                      </span>
                     ) : accelerator ? (
                       <span className="flex items-center gap-1">
                         {acceleratorKeys(accelerator, platform, action.family).map((key) => (
@@ -201,16 +212,16 @@ export function ShortcutsSection() {
                         ))}
                       </span>
                     ) : (
-                      <span className="text-ui-subhead text-ink-2">未绑定</span>
+                      <span className="text-ui-subhead text-ink-2">{t('shell.unbound')}</span>
                     )}
                   </button>
                   {accelerator !== action.defaultKeys ? (
                     <Button
-                      aria-label={`恢复「${action.label}」的默认快捷键`}
+                      aria-label={t('shell.restore_default_shortcut_for', { action: actionLabel })}
                       disabled={busy}
                       onClick={() => void apply(action.id, action.defaultKeys)}
                       size="icon-xs"
-                      title="恢复默认"
+                      title={t('shell.restore_default')}
                       variant="ghost"
                     >
                       <RotateCcw />

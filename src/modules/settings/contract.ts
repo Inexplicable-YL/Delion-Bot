@@ -12,6 +12,9 @@ export type ThemePreference = 'system' | 'light' | 'dark';
 
 export type IconPreference = 'white' | 'black';
 
+export const localeSchema = z.enum(['zh-CN', 'en-US']);
+export type LocalePreference = z.output<typeof localeSchema>;
+
 export const zoomLevels = [0.9, 1, 1.1, 1.25, 1.5] as const;
 export type ZoomPreference = (typeof zoomLevels)[number];
 
@@ -42,21 +45,21 @@ export type SettingsSectionId =
   | 'terms';
 
 export const settingsSectionLabels: Record<SettingsSectionId, string> = {
-  general: '通用',
-  appearance: '外观',
-  shortcuts: '快捷键',
-  storage: '存储空间',
-  providers: '模型服务',
-  capabilities: '内置能力',
-  commands: '个性化',
-  skills: '技能',
-  workspace: '工作区',
-  remotes: '远程连接',
-  sites: '网站发布',
-  archived: '已归档对话',
-  about: '关于',
-  privacy: '隐私条款',
-  terms: '使用条款',
+  general: 'settings.universal',
+  appearance: 'settings.appearance',
+  shortcuts: 'settings.shortcuts',
+  storage: 'settings.storage_space',
+  providers: 'settings.model_service',
+  capabilities: 'settings.built_in_capabilities',
+  commands: 'settings.personalization',
+  skills: 'settings.skills',
+  workspace: 'settings.workspace',
+  remotes: 'settings.remote_connection',
+  sites: 'settings.website_publishing',
+  archived: 'settings.archived_conversation',
+  about: 'settings.about',
+  privacy: 'settings.privacy_policy',
+  terms: 'settings.terms_of_use',
 };
 
 export type BackupResult =
@@ -117,6 +120,8 @@ export const keybindingOverridesSchema = z.record(
 );
 
 export const settingsContract = defineContract('settings', {
+  locale: { input: z.undefined(), output: localeSchema },
+  setLocale: { input: localeSchema, output: localeSchema },
   personalization: { input: z.undefined(), output: personalizationSchema },
   setPersonalization: { input: personalizationSchema.partial(), output: personalizationSchema },
   appearance: { input: z.undefined(), output: appearanceSchema },

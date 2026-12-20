@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState, useSyncExternalStore } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PhotoIcon } from '@heroicons/react/24/outline';
@@ -44,7 +45,11 @@ export function WallpaperPicker() {
   const [draft, setDraft] = useState<Wallpaper | null>(null);
   const ratio = useSyncExternalStore(subscribeResize, windowRatio);
   const onError = (cause: unknown) =>
-    showToast({ variant: 'error', title: '壁纸设置失败', description: errorMessage(cause) });
+    showToast({
+      variant: 'error',
+      title: i18nT('settings.wallpaper_setting_failed'),
+      description: errorMessage(cause),
+    });
   const choose = useMutation({
     mutationFn: () => settingsClient.chooseWallpaper(),
     onSuccess: setDraft,
@@ -68,7 +73,7 @@ export function WallpaperPicker() {
     const position = `${image.x * 100}% ${image.y * 100}%`;
     return (
       <img
-        alt="壁纸预览"
+        alt={i18nT('settings.wallpaper_preview')}
         draggable={false}
         className="pointer-events-none absolute inset-0 size-full object-cover"
         style={{
@@ -81,24 +86,26 @@ export function WallpaperPicker() {
     );
   };
   return (
-    <SettingsGroup title="壁纸" settingId="wallpaper">
+    <SettingsGroup title={i18nT('settings.wallpaper')} settingId="wallpaper">
       <div className="flex flex-col gap-4 py-4 md:flex-row md:items-center md:justify-between">
         <div className="grid gap-2">
           <div className="relative grid h-16 w-28 place-items-center overflow-hidden rounded-control bg-field text-ink-2">
             {data ? preview(data) : <PhotoIcon className="size-5" />}
           </div>
           <p className="text-ui-callout text-ink-2">
-            {data ? '壁纸应用于整个窗口。' : '默认使用渐变玻璃背景，也可以选择 PNG 或 JPEG 图片。'}
+            {data
+              ? i18nT('settings.the_wallpaper_is_applied')
+              : i18nT('settings.a_gradient_glass_background')}
           </p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end md:ml-auto">
           {data && (
             <>
               <Button variant="ghost" disabled={busy} onClick={() => save.mutate(null)}>
-                移除
+                {i18nT('settings.remove')}
               </Button>
               <Button variant="secondary" disabled={busy} onClick={() => setDraft(data)}>
-                调整构图
+                {i18nT('settings.adjust_composition')}
               </Button>
             </>
           )}
@@ -108,11 +115,13 @@ export function WallpaperPicker() {
               disabled={busy}
               onClick={() => setMode.mutate(mode === 'plain' ? 'gradient' : 'plain')}
             >
-              {mode === 'plain' ? '恢复渐变' : '关闭渐变'}
+              {mode === 'plain'
+                ? i18nT('settings.restore_gradient')
+                : i18nT('settings.turn_off_gradient')}
             </Button>
           )}
           <Button variant="secondary" disabled={busy} onClick={() => choose.mutate()}>
-            {data ? '更换壁纸' : '添加壁纸'}
+            {data ? i18nT('settings.change_wallpaper') : i18nT('settings.add_wallpaper')}
           </Button>
         </div>
       </div>
@@ -125,20 +134,21 @@ export function WallpaperPicker() {
         {draft && (
           <DialogContent size="xl" className="max-w-3xl">
             <DialogHeader>
-              <DialogTitle>调整壁纸构图</DialogTitle>
+              <DialogTitle>{i18nT('settings.adjust_wallpaper_composition')}</DialogTitle>
               <DialogClose />
             </DialogHeader>
             <div className="my-4 flex flex-wrap items-center justify-between gap-2">
               <DialogDescription className="mt-0">
-                拖动图片调整位置，滚动或拖动滑杆缩放。
+                {i18nT('settings.drag_the_image_to')}
               </DialogDescription>
               <span className="rounded-full bg-field px-3 py-1 text-ui-callout tabular-nums">
-                窗口比例 {ratio.toFixed(2)}:1
+                {i18nT('settings.window_ratio')}
+                {ratio.toFixed(2)}:1
               </span>
             </div>
             <div
               role="group"
-              aria-label="壁纸构图"
+              aria-label={i18nT('settings.wallpaper_composition')}
               tabIndex={0}
               className="relative mx-auto grid w-full touch-none select-none grid-cols-3 grid-rows-3 overflow-hidden rounded-control bg-field cursor-grab active:cursor-grabbing focus-visible:shadow-focus"
               style={{
@@ -183,10 +193,10 @@ export function WallpaperPicker() {
               <span className="pointer-events-none relative col-span-3 col-start-1 row-start-2 border-y border-on-accent/50" />
             </div>
             <div className="mt-3 flex items-center gap-4 text-ui-callout text-ink-2">
-              <span className="shrink-0">缩放</span>
+              <span className="shrink-0">{i18nT('settings.zoom')}</span>
               <Slider
                 variant="thin"
-                ariaLabel="壁纸缩放"
+                ariaLabel={i18nT('settings.wallpaper_zoom')}
                 min={1}
                 max={3}
                 step={0.05}
@@ -197,13 +207,15 @@ export function WallpaperPicker() {
             </div>
             <DialogFooter className="items-center border-t border-line pt-4">
               <span className="mr-auto text-ui-callout text-ink-2">
-                图片 {draft.width} × {draft.height} 像素
+                {i18nT('settings.pictures')}
+                {draft.width} × {draft.height}
+                {i18nT('settings.pixel')}
               </span>
               <Button variant="secondary" onClick={() => setDraft(null)}>
-                取消
+                {i18nT('settings.cancel')}
               </Button>
               <Button variant="accent" disabled={busy} onClick={() => save.mutate(draft)}>
-                应用壁纸
+                {i18nT('settings.apply_wallpaper')}
               </Button>
             </DialogFooter>
           </DialogContent>

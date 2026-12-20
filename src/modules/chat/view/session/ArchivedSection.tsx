@@ -1,3 +1,4 @@
+import { getLocale, t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FolderIcon as Folder, TrashIcon as Trash2 } from '@heroicons/react/24/outline';
@@ -47,7 +48,7 @@ export function ArchivedSection() {
     ]);
 
   const projectName = (id: string | null) =>
-    (id ? entries.find((entry) => entry.id === id)?.name : null) ?? '随聊';
+    (id ? entries.find((entry) => entry.id === id)?.name : null) ?? i18nT('chat.general_chats');
 
   const keyword = query.trim().toLowerCase();
   const filtered = (sessions ?? []).filter(
@@ -79,7 +80,7 @@ export function ArchivedSection() {
     } catch (cause) {
       showToast({
         variant: 'error',
-        title: remove ? '删除失败' : '恢复失败',
+        title: remove ? i18nT('chat.delete_failed') : i18nT('chat.restore_failed'),
         description: errorMessage(cause),
       });
     }
@@ -101,7 +102,11 @@ export function ArchivedSection() {
       await refreshSessionLists();
       setConfirm(null);
     } catch (cause) {
-      showToast({ variant: 'error', title: '删除失败', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: i18nT('chat.delete_failed'),
+        description: errorMessage(cause),
+      });
     }
     setBusy(false);
   };
@@ -118,26 +123,31 @@ export function ArchivedSection() {
 
   return (
     <div className="grid gap-10">
-      <SectionHeader title="已归档对话" />
+      <SectionHeader title={i18nT('chat.archived_conversation')} />
       {!window.nisyro ? (
-        <p className="text-ui-body text-ink-2">已归档对话管理仅在桌面端可用。</p>
+        <p className="text-ui-body text-ink-2">
+          {i18nT('chat.archived_conversation_management_is')}
+        </p>
       ) : (
         <>
           <div className="grid gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <SearchInput
-                aria-label="搜索已归档对话"
+                aria-label={i18nT('chat.search_archived_conversations')}
                 className="min-w-52 flex-1"
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="搜索已归档对话"
+                placeholder={i18nT('chat.search_archived_conversations')}
                 value={query}
               />
               <Select onValueChange={setProjectFilter} value={projectFilter}>
-                <SelectTrigger aria-label="按项目筛选" className="text-ui-body">
+                <SelectTrigger
+                  aria-label={i18nT('chat.filter_by_project')}
+                  className="text-ui-body"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={allProjects}>全部项目</SelectItem>
+                  <SelectItem value={allProjects}>{i18nT('chat.all_projects')}</SelectItem>
                   {projectOptions.map((option) => (
                     <SelectItem key={option.id} value={option.id}>
                       {option.name}
@@ -152,7 +162,7 @@ export function ArchivedSection() {
                 variant="ghost"
               >
                 <Trash2 />
-                全部删除
+                {i18nT('chat.delete_all')}
               </Button>
             </div>
             {confirm?.kind === 'all' && (
@@ -165,26 +175,32 @@ export function ArchivedSection() {
                       size="sm"
                       variant="destructive"
                     >
-                      确认全部删除
+                      {i18nT('chat.confirm_all_deletion')}
                     </Button>
                     <Button onClick={() => setConfirm(null)} size="sm" variant="ghost">
-                      取消
+                      {i18nT('chat.cancel')}
                     </Button>
                   </div>
                 }
               >
-                永久删除全部 {sessions?.length ?? 0} 条已归档对话？此操作无法撤销。
+                {i18nT('chat.delete_all_permanently')}
+                {sessions?.length ?? 0}
+                {i18nT('chat.archived_conversation_this_action')}
               </Callout>
             )}
             {archived.error && <ErrorText>{errorMessage(archived.error)}</ErrorText>}
             {sessions && sessions.length === 0 && (
               <SettingsGroup>
-                <p className="py-3.5 text-ui-body text-ink-2">没有已归档对话</p>
+                <p className="py-3.5 text-ui-body text-ink-2">
+                  {i18nT('chat.no_archived_conversations')}
+                </p>
               </SettingsGroup>
             )}
             {sessions && sessions.length > 0 && groups.length === 0 && (
               <SettingsGroup>
-                <p className="py-3.5 text-ui-body text-ink-2">没有匹配的已归档对话</p>
+                <p className="py-3.5 text-ui-body text-ink-2">
+                  {i18nT('chat.no_matching_archived_conversations')}
+                </p>
               </SettingsGroup>
             )}
           </div>
@@ -197,7 +213,8 @@ export function ArchivedSection() {
                     <Folder aria-hidden="true" className="size-4 shrink-0 text-ink-2" />
                     <span className="truncate">{group.name}</span>
                     <span className="shrink-0 text-ui-subhead text-ink-2">
-                      {group.sessions.length} 条
+                      {group.sessions.length}
+                      {i18nT('chat.article')}
                     </span>
                   </span>
                 }
@@ -210,10 +227,10 @@ export function ArchivedSection() {
                     >
                       <div className="grid min-w-0 gap-0.5">
                         <span className="truncate text-ui-body" title={session.title}>
-                          {session.title || '新对话'}
+                          {session.title || i18nT('chat.new_chat')}
                         </span>
                         <span className="text-ui-subhead text-ink-2">
-                          {new Date(session.updatedAt).toLocaleString('zh-CN')}
+                          {new Date(session.updatedAt).toLocaleString(getLocale())}
                         </span>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
@@ -225,10 +242,10 @@ export function ArchivedSection() {
                               size="sm"
                               variant="destructive"
                             >
-                              确认永久删除
+                              {i18nT('chat.confirm_permanent_deletion')}
                             </Button>
                             <Button onClick={() => setConfirm(null)} size="sm" variant="ghost">
-                              取消
+                              {i18nT('chat.cancel')}
                             </Button>
                           </>
                         ) : (
@@ -239,14 +256,16 @@ export function ArchivedSection() {
                               size="sm"
                               variant="secondary"
                             >
-                              恢复
+                              {i18nT('chat.restore')}
                             </Button>
                             <Button
-                              aria-label={`永久删除 ${session.title}`}
+                              aria-label={i18nT('chat.permanently_delete', {
+                                value0: session.title,
+                              })}
                               disabled={busy}
                               onClick={() => setConfirm({ kind: 'one', id: session.id })}
                               size="icon-sm"
-                              title="永久删除"
+                              title={i18nT('chat.delete_permanently')}
                               variant="ghost"
                             >
                               <Trash2 />

@@ -1,3 +1,4 @@
+import { getLocale, t as i18nT } from '../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BellSlashIcon as BellOff } from '@heroicons/react/24/outline';
@@ -49,7 +50,11 @@ export function SystemNotifications() {
       await save();
     } catch (cause) {
       queryClient.setQueryData(['settings', 'taskNotifications'], previous);
-      showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: i18nT('settings.save_failed'),
+        description: errorMessage(cause),
+      });
     }
     setBusy(false);
   };
@@ -57,7 +62,10 @@ export function SystemNotifications() {
   const changeSnooze = async (until: string | null) => {
     if (!window.nisyro) return;
     setBusy(true);
-    const failureTitle = until === null ? '恢复通知失败' : '暂停通知失败';
+    const failureTitle =
+      until === null
+        ? i18nT('settings.recovery_notification_failed')
+        : i18nT('settings.failed_to_pause_notifications');
     try {
       await notificationsClient.setSnooze(until);
     } catch (cause) {
@@ -75,26 +83,26 @@ export function SystemNotifications() {
       <SettingRow
         nested
         settingId="notify-run-failed"
-        title="任务失败时提醒"
-        description="包括自动化任务投递失败。"
+        title={i18nT('settings.reminder_when_task_fails')}
+        description={i18nT('settings.including_automated_task_delivery')}
       >
         <Switch
           checked={task?.failed ?? true}
           disabled={task === undefined || busy}
-          label="任务失败时提醒"
+          label={i18nT('settings.reminder_when_task_fails')}
           onChange={(next) => void toggleTask('failed', next)}
         />
       </SettingRow>
       <SettingRow
         nested
         settingId="notify-run-completed"
-        title="任务完成时提醒"
-        description="包括目标达成、后台任务全部结束和自动化任务完成。"
+        title={i18nT('settings.reminder_when_task_is')}
+        description={i18nT('settings.including_goal_achievement_completion')}
       >
         <Switch
           checked={task?.completed ?? true}
           disabled={task === undefined || busy}
-          label="任务完成时提醒"
+          label={i18nT('settings.reminder_when_task_is')}
           onChange={(next) => void toggleTask('completed', next)}
         />
       </SettingRow>
@@ -102,11 +110,14 @@ export function SystemNotifications() {
         nested
         description={
           snoozedUntil ? (
-            <span role="status">已暂停至 {new Date(snoozedUntil).toLocaleString('zh-CN')}</span>
+            <span role="status">
+              {i18nT('settings.has_been_suspended_to')}{' '}
+              {new Date(snoozedUntil).toLocaleString(getLocale())}
+            </span>
           ) : undefined
         }
         settingId="snooze"
-        title="暂停通知"
+        title={i18nT('settings.pause_notifications')}
       >
         <div className="flex flex-wrap items-center gap-2">
           {window.nisyro ? (
@@ -117,7 +128,7 @@ export function SystemNotifications() {
                 size="sm"
                 variant="secondary"
               >
-                30 分钟
+                {i18nT('settings.30_minutes')}
               </Button>
               <Button
                 disabled={busy}
@@ -125,7 +136,7 @@ export function SystemNotifications() {
                 size="sm"
                 variant="secondary"
               >
-                1 小时
+                {i18nT('settings.1_hour')}
               </Button>
               <Button
                 disabled={busy}
@@ -133,7 +144,7 @@ export function SystemNotifications() {
                 size="sm"
                 variant="secondary"
               >
-                明早 9 点
+                {i18nT('settings.tomorrow_morning_9am')}
               </Button>
               {snoozedUntil ? (
                 <Button
@@ -143,12 +154,14 @@ export function SystemNotifications() {
                   variant="ghost"
                 >
                   <BellOff />
-                  恢复通知
+                  {i18nT('settings.resume_notification')}
                 </Button>
               ) : null}
             </>
           ) : (
-            <span className="text-ui-subhead text-ink-2">暂停状态仅在桌面端可用。</span>
+            <span className="text-ui-subhead text-ink-2">
+              {i18nT('settings.the_paused_state_is')}
+            </span>
           )}
         </div>
       </SettingRow>

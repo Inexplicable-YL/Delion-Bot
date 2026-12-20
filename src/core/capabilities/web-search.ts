@@ -1,3 +1,4 @@
+import { t as i18nT } from '../protocol/i18n';
 import { withWebTimeout } from './web-timeout';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -17,7 +18,7 @@ const ENTRY_LIMIT = 16;
 const headerKeySchema = z.string().regex(/^[\w!#$%&'*+\-.^`|~]{1,128}$/);
 const headersSchema = z
   .record(headerKeySchema, z.string().min(1).max(2048))
-  .refine((headers) => Object.keys(headers).length <= 32, '自定义请求头最多 32 条');
+  .refine((headers) => Object.keys(headers).length <= 32, 'core.up_to_32_custom');
 
 const bodySchema = z
   .string()
@@ -31,7 +32,7 @@ const bodySchema = z
     } catch {
       return false;
     }
-  }, '请求体需为 JSON，可用 {query}、{count} 占位');
+  }, 'core.the_request_body_must');
 
 const nameSchema = z.string().trim().min(1).max(64);
 const uuid = z.string().uuid();
@@ -163,9 +164,9 @@ export function saveWebSearchEntry(
 ): WebSearchEntry[] {
   const registry = readRegistry();
   const exists = input.id != null && registry.providers.some(({ id }) => id === input.id);
-  if (input.id != null && !exists) throw new Error('搜索服务配置不存在，可能已被删除');
+  if (input.id != null && !exists) throw new Error(i18nT('core.the_search_service_configuration'));
   if (!exists && registry.providers.length >= ENTRY_LIMIT)
-    throw new Error(`搜索服务配置最多 ${ENTRY_LIMIT} 条，请先删除部分配置`);
+    throw new Error(i18nT('core.there_are_at_most', { value0: ENTRY_LIMIT }));
   const saved = { ...input, id: input.id ?? randomUUID() } as WebSearchEntry;
   const providers = exists
     ? registry.providers.map((item) => (item.id === saved.id ? saved : item))
@@ -206,7 +207,7 @@ export function selectWebSearchEntry(id: string | null): void {
   }
   const registry = readRegistry();
   if (!registry.providers.some((item) => item.id === id))
-    throw new Error('搜索服务配置不存在，可能已被删除');
+    throw new Error(i18nT('core.the_search_service_configuration'));
   writeRegistry({ ...registry, selectedId: id });
   setBuiltinCapabilities(['web_search'], true);
 }
@@ -276,6 +277,7 @@ async function searchBrave(
     ...(payload.grounding?.map ?? []),
     ...(payload.grounding?.poi ? [payload.grounding.poi] : []),
   ];
+
   return groups.flatMap((item) =>
     item.url
       ? [
@@ -336,6 +338,7 @@ const RESULT_PATHS = [
   'data.results',
   'data.items',
 ];
+
 const URL_FIELDS = ['url', 'link', 'href'];
 const TITLE_FIELDS = ['title', 'name'];
 const SNIPPET_FIELDS = ['content', 'snippet', 'description', 'summary', 'text'];

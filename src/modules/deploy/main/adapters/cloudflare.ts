@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { createHash } from 'node:crypto';
 import { extname } from 'node:path';
 import type { Credential } from '../credentials';
@@ -90,7 +91,9 @@ function unwrap<T>(envelope: Envelope<T> | null, stage: string) {
       code,
       message:
         message ||
-        (envelope ? 'Cloudflare 说没有成功，但没有给出原因。' : 'Cloudflare 没有返回结果。'),
+        (envelope
+          ? i18nT('deploy.cloudflare_said_it_was')
+          : i18nT('deploy.cloudflare_returned_no_results')),
       retryable: false,
     });
   }
@@ -125,7 +128,8 @@ async function subdomain(credential: Cloudflare, signal: AbortSignal) {
   if (!result?.subdomain)
     throw localFailure(
       'verify',
-      '这个 Cloudflare 账号还没有 workers.dev 子域名，请先在 Cloudflare 控制台的 Workers 页面开通。',
+      i18nT('deploy.this_cloudflare_account_does'),
+
       'cloudflare',
     );
   return result.subdomain;
@@ -199,9 +203,9 @@ export const cloudflare: Adapter<Cloudflare> = {
       const body = (text ? JSON.parse(text) : null) as Envelope<{ jwt?: string }> | null;
       if (body?.result?.jwt) completion = body.result.jwt;
       uploaded += bucket.length;
-      context.progress(`上传文件 ${uploaded}/${total}`);
+      context.progress(i18nT('deploy.upload_file', { value0: uploaded, value1: total }));
     }
-    context.progress('发布版本');
+    context.progress(i18nT('deploy.release_version'));
     const metadata = {
       assets: { jwt: completion, config: assetsConfig(request.files, request.spa) },
       compatibility_date: compatibilityDate,
@@ -270,4 +274,5 @@ export {
   unwrap as unwrapCloudflare,
   write as cloudflareWrite,
 };
+
 export type { Envelope as CloudflareEnvelope };

@@ -11,6 +11,7 @@ import { Toast } from 'radix-ui';
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { cn } from './cn';
 import { IconButton } from './IconButton';
+import { t } from './i18n';
 
 export type ToastVariant = 'error' | 'success';
 
@@ -62,7 +63,7 @@ export function ToastCard({
       </div>
       {action}
       {onClose && (
-        <IconButton aria-label="关闭通知" onClick={onClose} className="-mt-0.5">
+        <IconButton aria-label={t('ui.dismiss_notification')} onClick={onClose} className="-mt-0.5">
           <X />
         </IconButton>
       )}

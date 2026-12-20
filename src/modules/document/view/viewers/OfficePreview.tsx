@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState, type ReactNode } from 'react';
 import type { OfficeInstance } from 'office-lite';
 import { DocumentZoomControls } from '../../../../ui/DocumentToolbar';
@@ -33,8 +34,8 @@ export function OfficePreview({
       {toolbar(
         <DocumentZoomControls
           zoom={zoom}
-          zoomOutLabel="缩小文档"
-          zoomInLabel="放大文档"
+          zoomOutLabel={i18nT('document.reduce_document')}
+          zoomInLabel={i18nT('document.enlarge_document')}
           onZoomOut={() => changeZoom((value) => value - ZOOM_STEP)}
           onZoomIn={() => changeZoom((value) => value + ZOOM_STEP)}
           onReset={() => setManualZoom(1)}
@@ -68,7 +69,7 @@ export function OfficePreview({
         </div>
         {!readyUrl && (
           <p role="status" className="absolute inset-x-0 top-0 p-3 text-ui-body text-ink-2">
-            正在加载文档…
+            {i18nT('document.loading_documents')}
           </p>
         )}
       </div>

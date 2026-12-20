@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { builtinSkillsDirectory } from '../../../core/capabilities/skills';
 import { hostPorts } from '../../../core/ports';
+import { t } from '../../../core/protocol/i18n';
 import { availablePath } from '../../workspace';
 import type { BackupResult } from '../contract';
 import { cacheDirectoryNames } from './cache';
@@ -13,7 +14,8 @@ const databaseFiles = new Set(['nisyro.db', 'nisyro.db-wal', 'nisyro.db-shm', 'n
 function backupFolderName(now: Date) {
   const pad = (value: number) => String(value).padStart(2, '0');
   const date = [now.getFullYear(), pad(now.getMonth() + 1), pad(now.getDate())].join('-');
-  return `Nisyro 备份 ${date} ${pad(now.getHours())}-${pad(now.getMinutes())}`;
+  const time = `${pad(now.getHours())}-${pad(now.getMinutes())}`;
+  return t('settings.nisyro_backup', { date, time });
 }
 
 function isInside(parent: string, child: string) {
@@ -32,8 +34,8 @@ async function skipCacheAndLinks(source: string) {
 
 export async function exportUserData(window: BrowserWindow | null): Promise<BackupResult> {
   const options = {
-    title: '选择备份保存位置',
-    buttonLabel: '导出到这里',
+    title: t('settings.select_backup_save_location'),
+    buttonLabel: t('settings.export_here'),
     properties: ['openDirectory', 'createDirectory'],
   } satisfies Electron.OpenDialogOptions;
   const picked = window
@@ -47,12 +49,15 @@ export async function exportUserData(window: BrowserWindow | null): Promise<Back
   const skills = builtinSkillsDirectory();
   for (const source of [dataDirectory, workspace, skills]) {
     if (isInside(source, parent)) {
-      return { status: 'failed', reason: '不能保存到 Nisyro 的数据目录里，请另选一个位置' };
+      return {
+        status: 'failed',
+        reason: t('settings.unable_to_save_to'),
+      };
     }
   }
 
   const destination = availablePath(parent, backupFolderName(new Date()), true);
-  const backupData = join(destination, '应用数据');
+  const backupData = join(destination, t('settings.application_data'));
   await mkdir(backupData, { recursive: true });
   hostPorts()
     .database()
@@ -73,19 +78,22 @@ export async function exportUserData(window: BrowserWindow | null): Promise<Back
 
   if (existsSync(workspace)) {
     try {
-      await cp(workspace, join(destination, '工作目录'), {
+      await cp(workspace, join(destination, t('settings.working_directory')), {
         recursive: true,
         filter: skipLinks,
       });
     } catch {
-      skipped.push('工作目录');
+      skipped.push(t('settings.working_directory'));
     }
   }
   if (existsSync(skills)) {
     try {
-      await cp(skills, join(destination, '技能'), { recursive: true, filter: skipLinks });
+      await cp(skills, join(destination, t('settings.skills')), {
+        recursive: true,
+        filter: skipLinks,
+      });
     } catch {
-      skipped.push('技能');
+      skipped.push(t('settings.skills'));
     }
   }
   return { status: 'exported', path: destination, skipped };

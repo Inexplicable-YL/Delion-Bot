@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../protocol/i18n';
 import { createHash, randomBytes } from 'node:crypto';
 import type { Stats } from 'node:fs';
 import {
@@ -90,7 +91,7 @@ export const notFound = (error: NodeJS.ErrnoException) => {
 };
 
 function storeDirectory(projectId: string) {
-  if (!uuid.test(projectId)) throw new Error('无效项目标识');
+  if (!uuid.test(projectId)) throw new Error(i18nT('core.invalid_project_id'));
   return join(hostPorts().paths.userData(), 'project-local-history', projectId);
 }
 export const resourceDirectory = (projectId: string, resource: string) =>
@@ -99,7 +100,8 @@ export const resourceDirectory = (projectId: string, resource: string) =>
 export function projectDirectory(projectId: string): string {
   const { projects } = hostPorts();
   const directory = projects.find(projectId)?.path;
-  if (!directory || projects.remoteOf(projectId)) throw new Error('项目目录不存在');
+  if (!directory || projects.remoteOf(projectId))
+    throw new Error(i18nT('core.project_directory_does_not'));
   return directory;
 }
 
@@ -121,9 +123,9 @@ export const tracked = (resource: string) =>
 
 function resourceOf(directory: string, file: string): string {
   const absolute = resolve(file);
-  if (!inside(directory, absolute)) throw new Error('文件不在项目目录中');
+  if (!inside(directory, absolute)) throw new Error(i18nT('core.the_file_is_not'));
   const resource = slash(relative(directory, absolute));
-  if (!tracked(resource)) throw new Error('这个文件不记录本地历史');
+  if (!tracked(resource)) throw new Error(i18nT('core.this_file_does_not'));
   return resource;
 }
 
@@ -368,7 +370,8 @@ export function lock(projectId: string, resource: string) {
 export const locked = (owner: Owner, resource: string) =>
   [...owner.locks.keys()].some((key) => resource === key || resource.startsWith(`${key}/`));
 
-export const logFailure = (error: unknown) => console.error('记录项目文件历史失败', error);
+export const logFailure = (error: unknown) =>
+  console.error(i18nT('core.failed_to_record_project'), error);
 
 export async function prune(projectId: string, owner: Owner) {
   const repository = await repositoryOf(projectId, owner);
@@ -453,7 +456,7 @@ async function currentFile(projectId: string, resource: string): Promise<StoredF
 
 function entryAt(history: History | undefined, eventId: string) {
   const index = history?.entries.findIndex(({ id }) => id === eventId) ?? -1;
-  if (index < 0) throw new Error('找不到此时间线记录');
+  if (index < 0) throw new Error(i18nT('core.this_timeline_record_cannot'));
   return { index, entry: history!.entries[index]! };
 }
 
@@ -566,7 +569,7 @@ export function compareProjectFileVersions(
           entryAt(owner.histories!.get(resource), ref.eventId).entry.after,
         );
       const repository = await repositoryOf(projectId, owner);
-      if (!repository) throw new Error('此项目不是 Git 仓库');
+      if (!repository) throw new Error(i18nT('core.this_project_is_not'));
       return git.gitFileAt(projectDirectory(projectId), ref.hash, repository.prefix + resource);
     };
     const before = await read(from);
@@ -576,7 +579,7 @@ export function compareProjectFileVersions(
       before && after && before.content && after.content
         ? before.content.equals(after.content) && before.mode === after.mode
         : before?.fingerprint === after?.fingerprint;
-    return same ? { ...detail, patch: null, note: '文件内容相同' } : detail;
+    return same ? { ...detail, patch: null, note: i18nT('core.the_file_content_is') } : detail;
   });
 }
 
@@ -594,7 +597,8 @@ async function restoreContent(
   await mkdir(folder, { recursive: true });
   const parent = await realpath(folder);
   const root = await realpath(directory);
-  if (parent !== root && !inside(root, parent)) throw new Error('文件目录已被替换，无法恢复');
+  if (parent !== root && !inside(root, parent))
+    throw new Error(i18nT('core.the_file_directory_has'));
   const temporary = join(parent, `.nisyro-restore-${randomBytes(16).toString('hex')}`);
   try {
     await writeFile(temporary, content, { flag: 'wx', flush: true });
@@ -610,8 +614,8 @@ export function restoreProjectFileVersion(projectId: string, file: string, event
   const resource = resourceOf(directory, file);
   return serialized(projectId, async (owner) => {
     const { entry } = entryAt(owner.histories!.get(resource), eventId);
-    if (entry.after && !entry.after.stored) throw new Error('此版本未保存文件内容');
-    if (locked(owner, resource)) throw new Error('文件正在使用，请稍后还原');
+    if (entry.after && !entry.after.stored) throw new Error(i18nT('core.file_contents_not_saved'));
+    if (locked(owner, resource)) throw new Error(i18nT('core.the_file_is_in_2'));
     const target = join(directory, resource);
     const before = await readState(target);
     const stored = await storedFile(projectId, resource, entry.after);
@@ -658,7 +662,7 @@ export function revertProjectTurn(projectId: string, turnId: string) {
   const directory = projectDirectory(projectId);
   return serialized(projectId, async (owner) => {
     await prune(projectId, owner);
-    if (turnReverted(owner, turnId)) throw new Error('本轮改动已撤销');
+    if (turnReverted(owner, turnId)) throw new Error(i18nT('core.this_round_of_changes'));
     const changes: { resource: string; before: StoredFile | null; current: State | null }[] = [];
     let edited = 0;
     for (const { resource, entries } of owner.histories!.values()) {
@@ -674,12 +678,12 @@ export function revertProjectTurn(projectId: string, turnId: string) {
       if (!sameState(current, after)) edited++;
       changes.push({ resource, before, current });
     }
-    if (!changes.length) throw new Error('本轮没有可撤销的改动');
+    if (!changes.length) throw new Error(i18nT('core.there_are_no_undoable'));
     if (changes.some(({ resource }) => locked(owner, resource)))
-      throw new Error('文件正在使用，请稍后撤销');
-    if (edited) throw new Error(`${edited} 个文件在本轮之后又有改动，无法撤销`);
+      throw new Error(i18nT('core.the_file_is_in'));
+    if (edited) throw new Error(i18nT('core.files_have_been_changed', { value0: edited }));
     if (changes.some(({ before }) => before && !before.content))
-      throw new Error('部分文件没有保存改动前的内容，无法撤销');
+      throw new Error(i18nT('core.some_files_have_not'));
     for (const { resource, before, current } of changes) {
       const target = join(directory, resource);
       const unlock = lock(projectId, resource);
@@ -710,7 +714,7 @@ export function editProjectFileTimeline(
   return serialized(projectId, async (owner) => {
     const history = owner.histories!.get(resource);
     const { index, entry } = entryAt(history, eventId);
-    if (name === null && index === 0) throw new Error('最早一条记录无法合并到上一条');
+    if (name === null && index === 0) throw new Error(i18nT('core.the_earliest_record_cannot'));
     const { name: _name, merged: _merged, ...rest } = entry;
     const edited: Entry = name === null ? { ...rest, merged: true } : { ...rest, name };
     const entries = history!.entries.map((current) => (current.id === eventId ? edited : current));

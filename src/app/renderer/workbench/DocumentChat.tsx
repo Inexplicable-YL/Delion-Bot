@@ -15,6 +15,7 @@ import { showToast } from '../../../ui/Toast';
 import { ErrorBoundary } from '../shell/ErrorBoundary';
 import { walkGroups } from './layout-schema';
 import { useWorkbenchLayout } from './layout-store';
+import { t } from '../../../core/protocol/i18n';
 
 export function DocumentChat({
   entryId,
@@ -106,7 +107,11 @@ export function DocumentChat({
         setReveal(comment);
       }
     } catch (cause) {
-      showToast({ variant: 'error', title: '打开对话失败', description: errorMessage(cause) });
+      showToast({
+        variant: 'error',
+        title: t('shell.couldn_t_open_chat_2'),
+        description: errorMessage(cause),
+      });
     }
   };
 
@@ -116,7 +121,7 @@ export function DocumentChat({
     <>
       {children((comment, image) => void quote(comment, image), bottomInset)}
       {sessionId ? (
-        <ErrorBoundary key={sessionId} title="悬浮对话遇到错误">
+        <ErrorBoundary key={sessionId} title={t('shell.floating_chat_error')}>
           <ChatTab
             tabId={`chat:${sessionId}`}
             groupId={groupId}
@@ -137,10 +142,10 @@ export function DocumentChat({
           role="status"
         >
           {inference.isError || draft.isError ? (
-            '打开对话失败'
+            t('shell.couldn_t_open_chat_2')
           ) : (
             <>
-              <Spinner /> 正在打开对话…
+              <Spinner /> {t('shell.opening_chat')}
             </>
           )}
         </div>

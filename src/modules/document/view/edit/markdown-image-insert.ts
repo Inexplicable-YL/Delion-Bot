@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../../core/protocol/i18n';
 import { EditorView } from '@codemirror/view';
 import type { Extension } from '@codemirror/state';
 import { errorMessage } from '../../../../core/protocol/contract';
@@ -5,7 +6,7 @@ import { showToast } from '../../../../ui/Toast';
 import { documentClient } from '../client';
 
 export async function saveMarkdownImage(entryId: string, file: File) {
-  if (!window.nisyro) throw new Error('仅桌面应用支持插入本地图片');
+  if (!window.nisyro) throw new Error(i18nT('document.only_desktop_applications_support'));
   return documentClient.saveNoteImage({
     id: entryId,
     name: file.name,
@@ -14,7 +15,11 @@ export async function saveMarkdownImage(entryId: string, file: File) {
 }
 
 export const markdownImageError = (cause: unknown) =>
-  showToast({ variant: 'error', title: '插入图片失败', description: errorMessage(cause) });
+  showToast({
+    variant: 'error',
+    title: i18nT('document.failed_to_insert_picture'),
+    description: errorMessage(cause),
+  });
 
 export function markdownImageReference(name: string, ref: string) {
   const target = encodeURI(ref).replace(/\(/g, '%28').replace(/\)/g, '%29');

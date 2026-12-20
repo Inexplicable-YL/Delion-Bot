@@ -32,13 +32,14 @@ import { workspaceClient } from '../../../modules/workspace/view';
 import { terminalClient } from '../../../modules/terminal/view';
 import { showToast } from '../../../ui/Toast';
 import { errorMessage } from '../../../core/protocol/contract';
+import { t } from '../../../core/protocol/i18n';
 
 const PERSIST_DEBOUNCE_MS = 800;
 
-const CAPACITY_LIMIT_REACHED = '工作组容量已达上限，已忽略本次操作';
+const CAPACITY_LIMIT_REACHED = 'shell.the_workgroup_limit_has';
 
 function notifyCapacityLimit() {
-  showToast({ variant: 'error', title: CAPACITY_LIMIT_REACHED });
+  showToast({ variant: 'error', title: t(CAPACITY_LIMIT_REACHED) });
 }
 
 export function isFileTab(tabId: TabId): boolean {
@@ -194,7 +195,11 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
         saved = await workspaceClient.layout(owner);
       } catch (cause) {
         loadFailed = true;
-        showToast({ variant: 'error', title: '布局载入失败', description: errorMessage(cause) });
+        showToast({
+          variant: 'error',
+          title: t('shell.couldn_t_load_layout'),
+          description: errorMessage(cause),
+        });
       }
     }
     if (token !== get().initToken) return;
@@ -313,7 +318,11 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
     )
       void terminalClient.closeProject(tabId.slice('terminal:'.length)).catch((cause: unknown) => {
         console.error(cause);
-        showToast({ variant: 'error', title: '关闭终端失败', description: errorMessage(cause) });
+        showToast({
+          variant: 'error',
+          title: t('shell.couldn_t_close_terminal'),
+          description: errorMessage(cause),
+        });
       });
     schedulePersist();
   },

@@ -1,3 +1,4 @@
+import { t as i18nT } from '../../../core/protocol/i18n';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chatShareDirectory, insertSession } from '../../../core/agent/session/store';
@@ -12,9 +13,9 @@ import pptx from './templates/welcome-pptx.base64?raw';
 import xlsx from './templates/welcome-xlsx.base64?raw';
 
 const templates: Record<OfficeDocumentFormat, { name: string; content: string }> = {
-  docx: { name: '新文档.docx', content: docx },
-  pptx: { name: '新演示文稿.pptx', content: pptx },
-  xlsx: { name: '新电子表格.xlsx', content: xlsx },
+  docx: { name: 'document.new_document_docx', content: docx },
+  pptx: { name: 'document.new_presentation_pptx', content: pptx },
+  xlsx: { name: 'document.new_spreadsheet_xlsx', content: xlsx },
 };
 
 export async function createOfficeDocument({
@@ -27,11 +28,12 @@ export async function createOfficeDocument({
       (skill) => skill.name === format && skill.origin === 'builtin' && skill.enabled,
     )
   )
-    throw new Error(`请先在设置 › 技能 安装文档编辑扩展并启用 ${format}`);
+    throw new Error(i18nT('document.please_first_install_the', { value0: format }));
   const template = templates[format];
+  const name = i18nT(template.name);
   const sessionId = insertSession(null);
   try {
-    const path = join(chatShareDirectory(sessionId), template.name);
+    const path = join(chatShareDirectory(sessionId), name);
     await userChatWrite(
       [path],
       () => writeFile(path, Buffer.from(template.content.trim(), 'base64'), { flag: 'wx' }),
