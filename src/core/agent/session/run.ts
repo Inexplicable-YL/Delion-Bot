@@ -1,3 +1,4 @@
+import { modelError } from '../stream/stream-failure';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
@@ -470,10 +471,7 @@ export async function runSubagent(
       reply: reply || null,
       ...(status === 'failed'
         ? {
-            error:
-              last.stopReason === 'error'
-                ? (last.errorMessage ?? '未知错误')
-                : (failure ?? '未知错误'),
+            error: last.stopReason === 'error' ? modelError(last) : (failure ?? '未知错误'),
           }
         : {}),
     };
@@ -945,7 +943,7 @@ async function runTurn(
       stopNotice = failure;
     } else if (last?.role === 'assistant' && last.stopReason === 'error') {
       status = 'failed';
-      failure = last.errorMessage;
+      failure = modelError(last);
     } else if (last?.role === 'assistant') {
       const final = last.content.at(-1);
       if (final?.type === 'toolCall' && final.name === 'ask_user') {

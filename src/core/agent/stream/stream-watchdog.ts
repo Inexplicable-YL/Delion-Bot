@@ -1,4 +1,4 @@
-import type { StreamTimeout } from './stream-diagnostics';
+import type { StreamTimeout } from './stream-failure';
 
 const checkMs = 5_000;
 const resumeGraceMs = 30_000;

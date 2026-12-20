@@ -6,6 +6,7 @@ import { interruptibleTool, listenForSteering } from './stream/stream-steering';
 import { toolAudit } from './tools/tool-audit';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { writeFileSync } from 'node:fs';
 import type {
@@ -478,8 +479,22 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     void segments.prepare().catch(() => undefined);
   };
   view.stopPrecompute = segments.clear;
+  const send = session.agent.streamFunction;
   session.agent.streamFunction = guardStream(
-    session.agent.streamFunction,
+    async (model, context, options) => {
+      if (
+        session.retryAttempt &&
+        !session.isCompacting &&
+        !/^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?:[:/]|$)/i.test(model.baseUrl)
+      ) {
+        const until =
+          Date.now() +
+          (input.retryAfterLimit?.() ?? defaultSessionPreferences.retryAfterLimit) * 1000;
+        while (Date.now() < until && hostPorts().network.isOnline?.() === false)
+          await sleep(Math.min(1000, until - Date.now()), undefined, { signal: options?.signal });
+      }
+      return send(model, context, options);
+    },
     pi.resizeImage,
     (interrupt) => listenForSteering(session, interrupt),
     () => session.isCompacting,

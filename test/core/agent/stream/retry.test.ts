@@ -34,9 +34,14 @@ vi.mock('../../../../src/core/agent/environment', () => ({
 
 import { hostPorts } from '../../../../src/core/ports';
 import { live } from '../../../../src/core/agent/session/live';
-import { newSession, runLocalSessionCommand } from '../../../../src/core/agent/session/commands';
+import {
+  newSession,
+  openSession,
+  runLocalSessionCommand,
+} from '../../../../src/core/agent/session/commands';
 import {
   askSession,
+  invalidateSessions,
   emptyReply,
   OUTPUT_BUDGET_RETRIES,
   shutdownSessions,
@@ -78,6 +83,67 @@ it('模型请求失败自动重试时把重试状态推给界面，成功后清�
   expect(chat.messages.at(-1)?.content).toBe('恢复');
   expect(chat.retry).toBeUndefined();
 }, 30_000);
+
+it.each([
+  { status: 503, directive: 'false', reason: 'busy' },
+  { status: 401, directive: 'true', reason: 'authentication failed' },
+  { status: 429, directive: 'true', reason: 'insufficient_quota' },
+])(
+  'does not replay a terminal $status response or expose provider details',
+  async ({ status, directive, reason }) => {
+    const id = (await newSession(null)).sessionId!;
+    const count = server.requests.length;
+    server.enqueue({
+      kind: 'status',
+      status,
+      headers: { 'x-should-retry': directive },
+      json: { error: { message: reason + ' private-data' } },
+    });
+    const chat = await askSession(id, askInput('test'));
+    expect(server.requests.length - count).toBe(1);
+    expect(chat.messages.at(-1)?.interrupted).toBe(true);
+    expect(JSON.stringify(chat.messages)).not.toContain('private-data');
+  },
+  15000,
+);
+
+it('accepts an explicit retry directive for an unclassified response', async () => {
+  const id = (await newSession(null)).sessionId!;
+  server.enqueue({
+    kind: 'status',
+    status: 409,
+    headers: { 'X-Should-Retry': 'true', 'retry-after-ms': '1' },
+  });
+  server.enqueue(reply('ready'));
+  expect((await askSession(id, askInput('test'))).messages.at(-1)?.content).toBe('ready');
+}, 15000);
+
+it('resets partial text and pending tool calls across a failed stream and reload', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const count = server.requests.length;
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.textDelta('discarded-draft-abc'),
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'unfinished-tool-xyz',
+        name: 'command',
+        arguments: '{"cmd":',
+      }),
+      { data: { error: { message: 'unexpected EOF' } } },
+    ],
+  });
+  server.enqueue(reply('recovered'));
+  const chat = await askSession(id, askInput('test'));
+  expect(server.requests.length - count).toBe(2);
+  expect(JSON.stringify(server.requests.at(-1)?.body)).not.toMatch(
+    /discarded-draft-abc|unfinished-tool-xyz/,
+  );
+  expect(chat.messages.map((message) => message.content)).toEqual(['test', 'recovered']);
+  invalidateSessions();
+  expect(openSession(id).messages).toEqual(chat.messages);
+}, 15000);
 
 it('模型请求最终失败时，轮次记录保留错误信息', async () => {
   const id = (await newSession(null)).sessionId!;

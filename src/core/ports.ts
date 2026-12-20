@@ -79,6 +79,7 @@ export interface Projects {
 }
 
 export interface Network {
+  isOnline?(): boolean;
   fetch(url: string, init?: RequestInit): Promise<Response>;
 }
 

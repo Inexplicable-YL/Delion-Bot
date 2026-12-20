@@ -3,9 +3,10 @@ import { RequestPrefixHistory } from './request-prefix-history';
 import { RequestImageCache } from './request-image-cache';
 import { ToolArgumentStream } from './tool-argument-stream';
 import { steeringBoundaryId } from './stream-steering';
-import { observeStream, type StreamTimeout } from './stream-diagnostics';
+import { observeStream } from './stream-diagnostics';
+import { streamFailure, type StreamTimeout } from './stream-failure';
 import type { Agent } from '@earendil-works/pi-agent-core';
-import type { AssistantMessage } from '@earendil-works/pi-ai';
+import type { AssistantMessage, ProviderResponse } from '@earendil-works/pi-ai';
 import type { resizeImage } from '@earendil-works/pi-coding-agent';
 import { ReplyLoopGuard, replyLoopMessage } from './reply-loop-guard';
 import { StreamWatchdog } from './stream-watchdog';
@@ -60,12 +61,15 @@ export function guardStream(
         throw new Error('The model returned an empty compaction summary.');
     };
     const { createAssistantMessageEventStream } = await import('@earendil-works/pi-ai');
+    const { isContextOverflow, isRetryableAssistantError } =
+      await import('@earendil-works/pi-ai/compat');
     const output = createAssistantMessageEventStream();
     const controller = new AbortController();
     const signal = options?.signal
       ? AbortSignal.any([options.signal, controller.signal])
       : controller.signal;
     let partial: AssistantMessage | undefined;
+    let response: ProviderResponse | undefined;
     let draft = '';
     let metrics: ReturnType<typeof observeStream>;
     const emptyReply = (): AssistantMessage => ({
@@ -90,6 +94,21 @@ export function guardStream(
       release?.();
       release = undefined;
     };
+    const finish = (message: AssistantMessage, kind?: StreamTimeout | 'reply_loop') => {
+      if (message.stopReason !== 'error') {
+        metrics?.finish(message);
+        return message;
+      }
+      const result = streamFailure(
+        message,
+        response,
+        kind,
+        isRetryableAssistantError(message),
+        isContextOverflow(message, model.contextWindow),
+      );
+      metrics?.finish(message, result.failure);
+      return result.message;
+    };
     const fail = (message: string, kind?: StreamTimeout | 'reply_loop') => {
       if (controller.signal.aborted) return;
       watchdog.dispose();
@@ -100,8 +119,7 @@ export function guardStream(
         stopReason: reason,
         errorMessage: message,
       };
-      metrics?.finish(error, kind);
-      output.push({ type: 'error', reason, error });
+      output.push({ type: 'error', reason, error: finish(error, kind) });
       controller.abort();
     };
     const watchdog = new StreamWatchdog(model.id, options?.timeoutMs, fail);
@@ -129,6 +147,7 @@ export function guardStream(
         if (metrics) metrics.prefix = prefix;
         watchdog.beginAttempt();
         partial = undefined;
+        response = undefined;
         const media = await waitFor(
           requestMedia(context.messages, model, resize, signal, fallback, images),
           signal,
@@ -165,6 +184,12 @@ export function guardStream(
                 {
                   ...options,
                   timeoutMs: watchdog.requestMs,
+                  maxRetries: 0,
+                  onResponse: (received, route) => {
+                    if (signal.aborted) return;
+                    response = received;
+                    return options?.onResponse?.(received, route);
+                  },
                   signal,
                   ...(prefix && {
                     onPayload: async (payload, route) => {
@@ -203,7 +228,6 @@ export function guardStream(
               }
               if (event.type !== 'start') committed = true;
               if (event.type === 'text_delta') draft = (draft + event.delta).slice(-512);
-              if (event.type === 'done' || event.type === 'error') stopListening();
               watchdog.received();
               if (event.type === 'text_delta' || event.type === 'thinking_delta') {
                 tails[event.type] = (tails[event.type] + event.delta).slice(-4096);
@@ -217,12 +241,17 @@ export function guardStream(
                 request.remember?.(event.message);
               }
               toolArguments.observe(event);
-              output.push(event);
               if (event.type === 'done' || event.type === 'error') {
-                metrics?.finish(event.type === 'done' ? event.message : event.error);
+                stopListening();
                 finished = true;
+                output.push(
+                  event.type === 'error'
+                    ? { ...event, error: finish(event.error) }
+                    : { ...event, message: finish(event.message) },
+                );
                 return;
               }
+              output.push(event);
             }
             if (ended) {
               const final = await waitFor(source.result(), signal);
@@ -231,8 +260,7 @@ export function guardStream(
               checkSummary(final);
               request.remember?.(final);
               toolArguments.finish(final);
-              metrics?.finish(final);
-              output.end(final);
+              output.end(finish(final));
               return;
             }
           } finally {
