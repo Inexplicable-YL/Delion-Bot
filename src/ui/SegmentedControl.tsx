@@ -21,14 +21,11 @@ export function SegmentedControl<T extends string>({
   compact?: boolean;
   'aria-label'?: string;
 }) {
-  const index = value === null ? -1 : options.indexOf(value);
-  const inset = compact ? 'var(--spacing) * 0.5' : 'var(--spacing)';
   return (
     <div
       data-slot="segmented-control"
-      className={`relative inline-grid select-none glass
+      className={`inline-flex max-w-full overflow-x-auto scrollbar-none select-none glass
         ${compact ? 'rounded-control p-0.5' : 'rounded-full p-1'} ${className}`}
-      style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}
       role="group"
       aria-label={label}
       onKeyDown={(event) => {
@@ -44,17 +41,6 @@ export function SegmentedControl<T extends string>({
         if (option !== undefined) onChange(option);
       }}
     >
-      <span
-        aria-hidden
-        className={`absolute bg-surface shadow-hairline
-          transition-transform duration-fast ease-spring
-          ${compact ? 'inset-y-0.5 rounded-chip' : 'inset-y-1 rounded-full'} ${index === -1 ? 'hidden' : ''}`}
-        style={{
-          width: `calc((100% - ${inset} * 2) / ${options.length})`,
-          left: `calc(${inset})`,
-          transform: `translateX(${index * 100}%)`,
-        }}
-      />
       {options.map((opt) => {
         const Icon: OutlineIcon | undefined = icons?.[opt];
         const text = labels?.[opt] ?? opt;
@@ -66,10 +52,10 @@ export function SegmentedControl<T extends string>({
             onClick={() => onChange(opt)}
             title={compact ? text : undefined}
             type="button"
-            className={`relative z-10 inline-flex items-center justify-center gap-1.5
+            className={`inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap
             ${compact ? 'size-6 rounded-chip touch:size-control-lg' : 'min-h-control-xs touch:min-h-control-lg rounded-full px-3 text-ui-button'}
             transition-colors duration-base
-            ${opt === value ? 'text-ink' : 'text-ink-2 hover:text-ink'}`}
+            ${opt === value ? 'bg-surface text-ink shadow-hairline' : 'text-ink-2 hover:text-ink'}`}
           >
             {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
             {!compact && text}
