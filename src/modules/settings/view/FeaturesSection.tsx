@@ -230,7 +230,7 @@ export function FeaturesSection() {
       </SettingsGroup>
       <details data-setting-id="advanced" className="group/details min-w-0">
         <summary className="cursor-pointer list-none rounded-control px-card-ui focus-visible:shadow-focus group-open/details:mb-3">
-          <h2 className="flex items-center gap-2 text-ui-title-3 text-ink">
+          <h2 className="flex items-center gap-2 text-ui-title-3 font-medium text-ink">
             {i18nT('settings.advanced_execution')}
             <ChevronRightIcon className="size-4 shrink-0 text-ink-2 transition-transform duration-fast group-open/details:rotate-90" />
           </h2>

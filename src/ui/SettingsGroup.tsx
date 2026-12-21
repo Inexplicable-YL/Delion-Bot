@@ -42,7 +42,9 @@ export function SettingsGroupLabel({
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 in-data-settings:px-card-ui has-[[role=switch]]:flex-nowrap">
       <div className="flex min-w-0 items-center gap-1.5">
-        <h2 className="text-ui-title-3 text-ink">{title ?? ''}</h2>
+        <h2 className="text-ui-title-3 text-ink font-medium in-data-settings:text-ink">
+          {title ?? ''}
+        </h2>
         {description && (
           <span
             aria-label={description}
