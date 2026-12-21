@@ -129,9 +129,6 @@
   "test/modules/connectors/view/connectors.test.tsx": {
     "6172a694ec8d6c6ea56487d0069db390d818f6a98c9851c1001453cb228ac93e": 1
   },
-  "test/modules/document/view/tab/note-tab.test.tsx": {
-    "5db4059f00d95643adf91b985367bcac960e2975ef692da9bc9a74e6e1921f88": 1
-  },
   "test/modules/library/main/items.test.ts": {
     "cf60a7183a4c38dcbf3995b4627cf4e5b2dcfbda42245287fa444cd205148731": 1
   },
