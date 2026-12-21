@@ -97,7 +97,10 @@ async function run(window) {
   await js(
     `[...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent.trim() === '打开项目').click()`,
   );
-  await waitDom(`!!document.querySelector('button[aria-label="打开项目终端"]')`, 'titlebar button');
+  await waitDom(
+    `!!document.querySelector('button[aria-label="打开项目终端"]')`,
+    'project sidebar terminal button',
+  );
   await js(`document.querySelector('button[aria-label="打开项目终端"]').click()`);
   await waitDom(`!!document.querySelector('.xterm-helper-textarea')`, 'Terminal tab and xterm');
   await wait(async () => {

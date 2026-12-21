@@ -77,7 +77,7 @@ In the sample project, the `dev` script calls Vite, but the README skips install
 
 ### Project workspace and Git review
 
-Open code, Markdown, or images from Files. Split the view to compare two files or keep the conversation beside the editor. Select Open project terminal to run a build or repeat a test yourself. For debugging, open the project in an external editor from the title bar.
+Open code, Markdown, or images from Files. Split the view to compare two files or keep the conversation beside the editor. In the Files header, select Open project terminal to run builds and tests, or Open project to choose an external editor or file manager.
 
 Click a file in the agent’s change summary to see what changed during that turn. In a Git project, Changes shows the working tree, including uncommitted edits you or another tool made outside the chat.
 

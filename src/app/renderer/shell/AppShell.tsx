@@ -4,20 +4,15 @@ import sidebarLens from './sidebar-lens.svg';
 import {
   Bars3Icon as Menu,
   BellIcon as Bell,
-  CheckIcon as Check,
-  ChevronDownIcon as ChevronDown,
   ChevronLeftIcon as ChevronLeft,
   ChevronRightIcon as ChevronRight,
-  CodeBracketIcon as CodeXml,
   Cog6ToothIcon as Settings,
-  CommandLineIcon as SquareTerminal,
-  FolderOpenIcon as FolderOpen,
   MagnifyingGlassIcon as Search,
 } from '@heroicons/react/24/outline';
 import { Sheet, SheetContent, SheetTrigger } from '../../../ui/Sheet';
 import { useEditorSettings } from '../../../modules/document/view';
 import { usePreferences } from './preferences';
-import { showToast, Toaster } from '../../../ui/Toast';
+import { Toaster } from '../../../ui/Toast';
 import { NisyroBrand } from '../../../modules/settings/view';
 import { cn } from '../../../ui/cn';
 import { useMediaQuery } from '../../../ui/use-media-query';
@@ -33,12 +28,6 @@ import {
 } from '../navigation/ProjectSessionNav';
 import { zoomLevels, type ZoomPreference } from '../../../modules/settings/contract';
 import { acceleratorKeys, matchShortcut, shortcutGroups } from '../../../modules/settings/contract';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '../../../ui/DropdownMenu';
 import { navRow } from '../navigation/nav-styles';
 import { NewChatIcon } from '../navigation/NewChatIcon';
 import { ConnectedAppIcons } from '../../../modules/connectors/view';
@@ -50,7 +39,6 @@ import { SidebarIcon } from '../../../ui/SidebarIcon';
 import { Button } from '../../../ui/Button';
 import { WindowControls as WindowControlBar } from '../../../ui/WindowControls';
 import { Kbd } from '../../../ui/Kbd';
-import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import {
   Dialog,
   DialogClose,
@@ -59,13 +47,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../../ui/Dialog';
-import { errorMessage } from '../../../core/protocol/contract';
 import { t } from '../../../core/protocol/i18n';
 
 const platform = window.nisyro?.platform === 'darwin' ? 'mac' : 'other';
-function fileManagerName(): string {
-  return window.nisyro?.platform === 'darwin' ? 'Finder' : t('shell.explorer');
-}
 
 function ShortcutSection({ children, title }: { children: ReactNode; title: string }) {
   return (
@@ -171,38 +155,15 @@ export function AppShell({
 }: AppShellProps) {
   const bindings = useShortcuts((state) => state.bindings);
   const sidebarCollapsed = usePreferences((state) => state.shellSidebarCollapsed);
-  const projectOpenTarget = usePreferences((state) => state.projectOpenTarget);
   const setPreference = usePreferences((state) => state.setPreference);
   const narrow = useMediaQuery(NARROW_WINDOW_QUERY);
   const drawer = mobileDrawer ?? null;
   const navDrawerOpen = drawer === 'nav' || drawer === 'page';
   const [helpOpen, setHelpOpen] = useState(false);
   const [scrolledView, setScrolledView] = useState<AppView | null>(null);
-  const projectIsRemote = useWorkspaceStore(
-    (state) => state.workspace.entries.find((item) => item.id === projectId)?.remoteId != null,
-  );
-  const effectiveOpenTarget: 'vscode' | 'explorer' = projectIsRemote ? 'vscode' : projectOpenTarget;
-  const vscodeOpenLabel = projectIsRemote
-    ? t('shell.open_in_vs_code')
-    : t('shell.open_project_in_vs');
 
   const visibleEntries = useVisibleNavEntries();
   const sourcesActive = view === 'sources';
-
-  const openProjectDirectory = (target: 'vscode' | 'explorer') => {
-    if (view !== 'workbench' || !projectId || !window.nisyro) return;
-    const effective: 'vscode' | 'explorer' = projectIsRemote ? 'vscode' : target;
-    if (effective === target) setPreference('projectOpenTarget', target);
-    void workspaceClient
-      .openProjectDirectory({ id: projectId, target: effective })
-      .catch((cause: unknown) => {
-        showToast({
-          variant: 'error',
-          title: t('shell.couldn_t_open_project'),
-          description: errorMessage(cause),
-        });
-      });
-  };
 
   const navigate = (next: ShellPage | NavTarget) => {
     onNavigate(next);
@@ -462,66 +423,6 @@ export function AppShell({
               >
                 <Search />
               </IconButton>
-            )}
-            {view === 'workbench' && projectId && window.nisyro && (
-              <div className="[-webkit-app-region:no-drag] flex shrink-0 items-center gap-1 px-2">
-                <div className="glass flex h-control-md items-center rounded-full px-0.5">
-                  <button
-                    aria-label={
-                      effectiveOpenTarget === 'vscode'
-                        ? vscodeOpenLabel
-                        : t('shell.open_project_in', { fileManager: fileManagerName() })
-                    }
-                    className="grid size-control-sm place-items-center rounded-full text-ink-2 transition-colors duration-base hover:bg-hover hover:text-ink"
-                    onClick={() => openProjectDirectory(effectiveOpenTarget)}
-                    title={
-                      effectiveOpenTarget === 'vscode'
-                        ? vscodeOpenLabel
-                        : t('shell.open_project_in', { fileManager: fileManagerName() })
-                    }
-                    type="button"
-                  >
-                    {effectiveOpenTarget === 'vscode' ? (
-                      <CodeXml className="size-4" />
-                    ) : (
-                      <FolderOpen className="size-4" />
-                    )}
-                  </button>
-                  <DropdownMenu modal={false}>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        aria-label={t('shell.choose_how_to_open')}
-                        className="grid size-control-xs place-items-center rounded-full text-ink-2 transition-colors duration-base hover:bg-hover hover:text-ink data-[state=open]:bg-selected"
-                        title={t('shell.choose_how_to_open')}
-                        type="button"
-                      >
-                        <ChevronDown className="size-4" />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {!projectIsRemote && (
-                        <DropdownMenuItem onSelect={() => openProjectDirectory('explorer')}>
-                          <FolderOpen />
-                          {fileManagerName()}
-                          {effectiveOpenTarget === 'explorer' && <Check className="ml-auto" />}
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem onSelect={() => openProjectDirectory('vscode')}>
-                        <CodeXml />
-                        {projectIsRemote ? t('shell.vs_code_ssh') : 'VS Code'}
-                        {effectiveOpenTarget === 'vscode' && <Check className="ml-auto" />}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-                <IconButton
-                  aria-label={t('shell.open_project_terminal')}
-                  onClick={() => projectId && useNavigationStore.getState().openTerminal(projectId)}
-                  title={t('shell.open_project_terminal')}
-                >
-                  <SquareTerminal />
-                </IconButton>
-              </div>
             )}
             <WindowControls />
           </div>

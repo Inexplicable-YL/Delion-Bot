@@ -7,6 +7,7 @@ import { connectQueryEvents } from '../../../../src/app/renderer/shell/query-eve
 import { chatContract } from '../../../../src/modules/chat/contract';
 import { useChatDrafts, useSessions } from '../../../../src/modules/chat/view';
 import { reviewContract } from '../../../../src/modules/review/contract';
+import { t } from '../../../../src/core/protocol/i18n';
 import type { WorkspaceChat } from '../../../../src/core/protocol/agent';
 import type { GroupNode } from '../../../../src/core/protocol/workbench';
 import type { WorkspaceEntry, WorkspaceState } from '../../../../src/modules/workspace/contract';
@@ -168,6 +169,44 @@ async function render(
   );
   return { onAction, onCreated };
 }
+
+it.each([
+  [localProject, 'explorer'],
+  [remoteProject, 'vscode'],
+] as const)(
+  'opens $0.name only after selecting $1 from the project menu',
+  async (project, target) => {
+    window.nisyro = desktop;
+    const open = vi.fn();
+    api.openProjectDirectory = open;
+    await render(project.id);
+    const trigger = container.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t('shell.open_project')}"]`,
+    )!;
+    await act(async () => {
+      trigger.focus();
+      trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    });
+    expect(open).not.toHaveBeenCalled();
+    const options = document.querySelectorAll<HTMLElement>('[role="menuitem"]');
+    expect(options).toHaveLength(project.remoteId ? 1 : 2);
+    await act(async () => options[0]!.click());
+    expect(open).toHaveBeenCalledExactlyOnceWith({ id: project.id, target });
+  },
+);
+
+it('opens the current project terminal from the file sidebar', async () => {
+  window.nisyro = desktop;
+  useWorkbenchLayout.setState({ owner: { kind: 'project', id: localProject.id }, ready: true });
+  await render(localProject.id);
+  const terminal = container.querySelector<HTMLButtonElement>(
+    `button[aria-label="${t('shell.open_project_terminal')}"]`,
+  )!;
+  await act(async () => terminal.click());
+  expect(useWorkbenchLayout.getState().root).toMatchObject({
+    active: `terminal:${localProject.id}`,
+  });
+});
 
 it('hides the write entries while a remote project is open', async () => {
   const { onAction } = await render(remoteProject.id);

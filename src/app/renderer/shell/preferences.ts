@@ -15,7 +15,6 @@ export type ProjectListSort = 'updated' | 'name';
 
 const defaults = {
   shellSidebarCollapsed: false,
-  projectOpenTarget: 'vscode' as 'vscode' | 'explorer',
   workspaceSidebarWidth: 300,
   workspaceSidebarCollapsed: false,
   hiddenNavEntries: [] as string[],

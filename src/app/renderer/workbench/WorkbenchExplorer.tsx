@@ -2,9 +2,12 @@ import { useState } from 'react';
 import {
   ArrowUpTrayIcon as Upload,
   ChevronDoubleUpIcon as ChevronsDownUp,
+  CodeBracketIcon,
+  CommandLineIcon,
   DocumentArrowUpIcon as FileInput,
   DocumentPlusIcon as FilePlus2,
   FolderIcon,
+  FolderOpenIcon,
   FolderPlusIcon as FolderPlus,
   GlobeAltIcon as Globe,
   PlusIcon as Plus,
@@ -20,6 +23,7 @@ import {
 import { hiddenWorkspaceNames, type WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { Button } from '../../../ui/Button';
+import { showToast } from '../../../ui/Toast';
 import { PanelHeader } from '../../../ui/PanelHeader';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { SearchInput } from '../../../ui/SearchInput';
@@ -105,6 +109,40 @@ function withinDirectory(directory: string, path: string): string | null {
     return /^[a-z]:/i.test(slashed) ? slashed.toLowerCase() : slashed;
   };
   return normalize(path).startsWith(`${normalize(directory)}/`) ? path : null;
+}
+
+function ProjectOpenMenu({ project }: { project: WorkspaceEntry }) {
+  const open = (target: 'explorer' | 'vscode') => {
+    void workspaceClient.openProjectDirectory({ id: project.id, target }).catch((cause: unknown) =>
+      showToast({
+        variant: 'error',
+        title: t('shell.couldn_t_open_project'),
+        description: errorMessage(cause),
+      }),
+    );
+  };
+  const label = t('shell.open_project');
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <IconButton size="sm" className="[&_svg]:size-3.75" aria-label={label} title={label}>
+          <FolderOpenIcon />
+        </IconButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {!project.remoteId && (
+          <DropdownMenuItem onSelect={() => open('explorer')}>
+            <FolderOpenIcon />
+            {window.nisyro?.platform === 'darwin' ? 'Finder' : t('shell.explorer')}
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onSelect={() => open('vscode')}>
+          <CodeBracketIcon />
+          {project.remoteId ? t('shell.vs_code_ssh') : 'VS Code'}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 export function WorkbenchExplorer({
@@ -509,43 +547,61 @@ export function WorkbenchExplorer({
                   headerClassName={cn('mx-1', !share && 'min-h-6 pb-0')}
                   title={t('shell.files')}
                   action={
-                    !remoteRoot &&
-                    hasFiles && (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <IconButton size="sm" aria-label={t('shell.new')} title={t('shell.new')}>
-                            <Plus />
+                    <>
+                      {root?.kind === 'project' && window.nisyro && (
+                        <>
+                          <IconButton
+                            size="sm"
+                            aria-label={t('shell.open_project_terminal')}
+                            title={t('shell.open_project_terminal')}
+                            onClick={() => useAppNavigation.getState().openTerminal(root.id)}
+                          >
+                            <CommandLineIcon />
                           </IconButton>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent
-                          align="end"
-                          onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}
-                        >
-                          <DropdownMenuItem
-                            onSelect={() => {
-                              const parentId = container();
-                              afterMenuClose.defer(() => startCreate('file', parentId));
-                            }}
+                          <ProjectOpenMenu project={root} />
+                        </>
+                      )}
+                      {!remoteRoot && hasFiles && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <IconButton
+                              size="sm"
+                              aria-label={t('shell.new')}
+                              title={t('shell.new')}
+                            >
+                              <Plus />
+                            </IconButton>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="end"
+                            onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}
                           >
-                            <FilePlus2 />
-                            {t('shell.new_file')}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onSelect={() => {
-                              const parentId = container();
-                              afterMenuClose.defer(() => startCreate('folder', parentId));
-                            }}
-                          >
-                            <FolderPlus />
-                            {t('shell.new_folder')}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => importFromDialog(container())}>
-                            <FileInput />
-                            {t('shell.import_local_files')}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )
+                            <DropdownMenuItem
+                              onSelect={() => {
+                                const parentId = container();
+                                afterMenuClose.defer(() => startCreate('file', parentId));
+                              }}
+                            >
+                              <FilePlus2 />
+                              {t('shell.new_file')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() => {
+                                const parentId = container();
+                                afterMenuClose.defer(() => startCreate('folder', parentId));
+                              }}
+                            >
+                              <FolderPlus />
+                              {t('shell.new_folder')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => importFromDialog(container())}>
+                              <FileInput />
+                              {t('shell.import_local_files')}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
+                    </>
                   }
                   onClick={(event) => {
                     if (event.target === event.currentTarget)
