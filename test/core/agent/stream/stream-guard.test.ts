@@ -194,6 +194,54 @@ it('honors model deadlines below one polling interval and a shorter caller deadl
   }
 });
 
+it('honors per-model timeout settings before environment overrides', async () => {
+  vi.useFakeTimers();
+  vi.stubEnv('NISYRO_LLM_STREAM_IDLE_TIMEOUT_MS', '3600000');
+  vi.stubEnv(
+    'NISYRO_LLM_MODEL_TIMEOUTS',
+    JSON.stringify({ m: { firstEventMs: 900, idleMs: 900, requestMs: 900 } }),
+  );
+  const source = createAssistantMessageEventStream();
+  const run = guardStream(() => source, vi.fn());
+  const output = await run(
+    { ...model, firstEventTimeoutMs: 100, streamIdleTimeoutMs: 200 } as Model<'openai-completions'>,
+    context,
+  );
+  let settled = false;
+  void output.result().then(() => (settled = true));
+  source.push({ type: 'start', partial });
+  await vi.advanceTimersByTimeAsync(199);
+  expect(settled).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(settled).toBe(true);
+  expect((await output.result()).stopReason).toBe('error');
+});
+
+it('bounds a streaming request by the per-model request timeout', async () => {
+  vi.useFakeTimers();
+  const source = createAssistantMessageEventStream();
+  const run = guardStream(() => source, vi.fn());
+  const output = await run(
+    { ...model, requestTimeoutMs: 250 } as Model<'openai-completions'>,
+    context,
+  );
+  let settled = false;
+  void output.result().then(() => (settled = true));
+  for (const [index, ms] of [50, 100, 50].entries()) {
+    source.push({
+      type: 'text_delta',
+      partial,
+      contentIndex: 0,
+      delta: String(index),
+    });
+    await vi.advanceTimersByTimeAsync(ms);
+  }
+  expect(settled).toBe(false);
+  await vi.advanceTimersByTimeAsync(50);
+  expect(settled).toBe(true);
+  expect((await output.result()).stopReason).toBe('error');
+});
+
 it.each(['text_delta', 'thinking_delta'] as const)('stops a looping %s', async (type) => {
   const run = guardStream(() => {
     const stream = createAssistantMessageEventStream();

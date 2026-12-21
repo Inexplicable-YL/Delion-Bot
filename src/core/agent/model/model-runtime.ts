@@ -5,6 +5,7 @@ import type { CustomApi, LlmCatalogProvider } from '../../protocol/llm';
 import type { StoredLlmProvider } from './llm-config';
 import {
   llmModelSettings,
+  llmModelTimeouts,
   LLM_DEFAULT_CONTEXT_WINDOW,
   LLM_DEFAULT_OUTPUT_TOKENS,
 } from '../../protocol/llm-models';
@@ -82,12 +83,13 @@ function builtinProviderConfig(runtime: Runtime, provider: StoredLlmProvider, pi
     models: provider.models.flatMap((id) => {
       const model = runtime.getModel(piProvider, id);
       if (!model) return [];
-      const { contextWindow, maxOutputTokens } = llmModelSettings(provider, id);
+      const settings = llmModelSettings(provider, id);
       return [
         {
           ...model,
-          contextWindow: contextWindow ?? model.contextWindow,
-          maxTokens: maxOutputTokens ?? model.maxTokens,
+          contextWindow: settings.contextWindow ?? model.contextWindow,
+          maxTokens: settings.maxOutputTokens ?? model.maxTokens,
+          ...llmModelTimeouts(settings),
         },
       ];
     }),
@@ -110,6 +112,7 @@ function customProviderConfig(provider: StoredLlmProvider) {
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
         contextWindow: model.contextWindow ?? LLM_DEFAULT_CONTEXT_WINDOW,
         maxTokens: model.maxOutputTokens ?? LLM_DEFAULT_OUTPUT_TOKENS,
+        ...llmModelTimeouts(model),
         compat:
           !provider.api || provider.api === 'openai-completions'
             ? { supportsDeveloperRole: false }

@@ -52,6 +52,51 @@ it.each(['anthropic-messages', 'google-generative-ai'])(
   },
 );
 
+it.each([
+  {
+    api: 'openai-responses',
+    baseUrl: 'https://api.example.com/v1',
+    url: 'https://api.example.com/v1/responses/input_tokens',
+    payload: (tokens: number) => ({ input_tokens: tokens }),
+  },
+  {
+    api: 'openai-completions',
+    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    url: 'https://open.bigmodel.cn/api/paas/v4/tokenizer',
+    payload: (tokens: number) => ({ usage: { total_tokens: tokens } }),
+  },
+  {
+    api: 'openai-completions',
+    baseUrl: 'https://api.moonshot.ai/v1',
+    url: 'https://api.moonshot.ai/v1/tokenizers/estimate-token-count',
+    payload: (tokens: number) => ({ data: { total_tokens: tokens } }),
+  },
+])(
+  'calibrates OpenAI compatible tool cost through $url',
+  async ({ api, baseUrl, url, payload }) => {
+    const calibration = new ToolCalibration();
+    const count = vi.fn(async (requested: string, options: RequestInit) => {
+      expect(requested).toBe(url);
+      return Response.json(payload(String(options.body).includes('search') ? 240 : 10));
+    });
+    vi.stubGlobal('fetch', count);
+    const route = { ...model, api, baseUrl };
+    await calibration.refresh(route, tools, async () => 'test');
+    expect(count).toHaveBeenCalledTimes(2);
+    expect(calibration.read(route, tools)).toBe(230);
+  },
+);
+
+it('leaves OpenAI compatible providers without a counting endpoint on the local estimate', async () => {
+  const calibration = new ToolCalibration();
+  const count = vi.fn();
+  vi.stubGlobal('fetch', count);
+  const route = { ...model, api: 'openai-completions', baseUrl: 'https://api.deepseek.com' };
+  await calibration.refresh(route, tools, async () => 'test');
+  expect(count).not.toHaveBeenCalled();
+  expect(calibration.read(route, tools)).toBeUndefined();
+});
+
 it('falls back locally and cools down unavailable counting endpoints', async () => {
   const calibration = new ToolCalibration();
   const count = vi.fn(async () => new Response('', { status: 404 }));

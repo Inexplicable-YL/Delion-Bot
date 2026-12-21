@@ -3274,6 +3274,7 @@ export const messages: Record<string, string> = {
   'settings.find_files': 'Find files',
   'settings.first_detect_the_model':
     'Fetch the model list first, then search and add; if the provider offers no list endpoint, enter the model ID manually.',
+  'settings.first_event_timeout': 'First event wait',
   'settings.first_retry_wait_time': 'Initial retry delay',
   'settings.focus_working_group': 'Focus working group',
   'settings.folder': 'Folder',
@@ -3491,6 +3492,8 @@ export const messages: Record<string, string> = {
   'settings.request_approval': 'Ask for approval',
   'settings.request_body_optional_use': 'Request body (optional; switches to POST when filled)',
   'settings.request_header_format_error': 'Invalid header format (expected Key: Value): {value0}',
+  'settings.request_time_limits': 'Request time limits (seconds)',
+  'settings.request_timeout': 'Request timeout',
   'settings.reset': 'Reset',
   'settings.reset_layout': 'Reset layout',
   'settings.reset_zoom': 'Reset zoom',
@@ -3572,6 +3575,7 @@ export const messages: Record<string, string> = {
   'settings.stay_awake': 'Stay awake',
   'settings.stop_background_command_when': 'Stop background commands when the response stops',
   'settings.stop_the_background_sub': 'Stop background sub-agents when the response stops',
+  'settings.stream_idle_timeout': 'Stream idle timeout',
   'settings.storage_details': 'Storage details',
   'settings.storage_space': 'Storage space',
   'settings.storage_usage': 'Storage usage',
@@ -3634,6 +3638,7 @@ export const messages: Record<string, string> = {
     'In MiB. When cumulative output exceeds this amount, stop the command. Background logs also keep at most this much.',
   'settings.the_unit_is_minutes':
     'In minutes. When the time is up, stop the command and mark it failed, including dev servers. Only applies to commands started afterward.',
+  'settings.the_time_limit_must_be': 'Time limits must be whole seconds',
   'settings.the_unit_is_seconds': 'In seconds; each subsequent retry waits longer.',
   'settings.the_upper_limit_must': 'The limit must be an integer from 1 to 16',
   'settings.the_upper_limit_of': 'Total command output limit',

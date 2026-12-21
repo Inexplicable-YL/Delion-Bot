@@ -134,7 +134,7 @@ export function guardStream(
       output.push({ type: 'error', reason, error: finish(error, kind) });
       controller.abort();
     };
-    const watchdog = new StreamWatchdog(model.id, options?.timeoutMs, fail);
+    const watchdog = new StreamWatchdog(model, options?.timeoutMs, fail);
     const cancel = () => fail('Request cancelled');
     const run = async () => {
       options?.signal?.throwIfAborted();

@@ -1,3 +1,10 @@
+import type { Api, Model } from '@earendil-works/pi-ai';
+import {
+  LLM_DEFAULT_FIRST_EVENT_TIMEOUT_MS,
+  LLM_DEFAULT_REQUEST_TIMEOUT_MS,
+  LLM_DEFAULT_STREAM_IDLE_TIMEOUT_MS,
+  type LlmModelTimeouts,
+} from '../../protocol/llm-models';
 import type { StreamTimeout } from './stream-failure';
 
 const checkMs = 5_000;
@@ -14,8 +21,8 @@ function modelTimeouts(id: string) {
   }
 }
 
-function timeout(local: unknown, global: string | undefined, fallback: number) {
-  for (const value of [local, Number(global)])
+function timeout(values: readonly unknown[], fallback: number) {
+  for (const value of values)
     if (typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 2147483647)
       return value;
   return fallback;
@@ -33,20 +40,38 @@ export class StreamWatchdog {
   private timer?: NodeJS.Timeout;
 
   constructor(
-    model: string,
+    model: Model<Api>,
     callerMs: number | undefined,
     private readonly fail: (message: string, kind: StreamTimeout) => void,
   ) {
-    const local = modelTimeouts(model);
+    const local = modelTimeouts(model.id);
+    const settings = model as Model<Api> & LlmModelTimeouts;
     this.firstEventMs = timeout(
-      local?.firstEventMs,
-      process.env.NISYRO_LLM_FIRST_EVENT_TIMEOUT_MS,
-      300_000,
+      [
+        settings.firstEventTimeoutMs,
+        local?.firstEventMs,
+        Number(process.env.NISYRO_LLM_FIRST_EVENT_TIMEOUT_MS),
+      ],
+      LLM_DEFAULT_FIRST_EVENT_TIMEOUT_MS,
     );
-    this.idleMs = timeout(local?.idleMs, process.env.NISYRO_LLM_STREAM_IDLE_TIMEOUT_MS, 3600_000);
+    this.idleMs = timeout(
+      [
+        settings.streamIdleTimeoutMs,
+        local?.idleMs,
+        Number(process.env.NISYRO_LLM_STREAM_IDLE_TIMEOUT_MS),
+      ],
+      LLM_DEFAULT_STREAM_IDLE_TIMEOUT_MS,
+    );
     this.requestMs = Math.min(
       callerMs && callerMs > 0 ? callerMs : Infinity,
-      timeout(local?.requestMs, process.env.NISYRO_LLM_REQUEST_TIMEOUT_MS, 75 * 60_000),
+      timeout(
+        [
+          settings.requestTimeoutMs,
+          local?.requestMs,
+          Number(process.env.NISYRO_LLM_REQUEST_TIMEOUT_MS),
+        ],
+        LLM_DEFAULT_REQUEST_TIMEOUT_MS,
+      ),
     );
     this.deadline = this.lastCheck + this.requestMs;
   }

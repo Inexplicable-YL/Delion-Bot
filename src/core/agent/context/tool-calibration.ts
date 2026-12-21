@@ -7,10 +7,135 @@ type Route = ModelIdentity & { baseUrl?: string };
 type Tools = NonNullable<SystemMessage['toolsAdded']>;
 const diagnostics = channel('nisyro.agent.tool-calibration');
 
+const chatTokenizerPaths = new Map([
+  ['open.bigmodel.cn', '/tokenizer'],
+  ['api.z.ai', '/tokenizer'],
+  ['api.moonshot.ai', '/tokenizers/estimate-token-count'],
+  ['api.moonshot.cn', '/tokenizers/estimate-token-count'],
+]);
+
 function fingerprint(model: Route, tools: Tools) {
   return createHash('sha256')
     .update(JSON.stringify([model.provider, model.api, model.baseUrl, model.id, tools]))
     .digest('hex');
+}
+
+function endpointRoot(base: string) {
+  return base.replace(/\/(?:chat\/completions|responses)$/, '');
+}
+
+function hostOf(url: string) {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+}
+
+function numberAt(payload: unknown, path: readonly string[]) {
+  let value = payload;
+  for (const key of path) {
+    if (typeof value !== 'object' || value === null) return undefined;
+    value = (value as Record<string, unknown>)[key];
+  }
+  return typeof value === 'number' ? value : undefined;
+}
+
+interface TokenCountRoute {
+  url: string;
+  headers: (apiKey: string) => Record<string, string>;
+  body: (tools: Tools | undefined) => unknown;
+  tokens: (payload: unknown) => number | undefined;
+}
+
+function tokenCountRoute(model: Route): TokenCountRoute | undefined {
+  if (!model.baseUrl) return undefined;
+  const base = model.baseUrl.replace(/\/+$/, '');
+  const root = endpointRoot(base);
+  const bearer = (apiKey: string) => ({
+    'content-type': 'application/json',
+    authorization: `Bearer ${apiKey}`,
+  });
+  if (model.api === 'anthropic-messages')
+    return {
+      url: base.replace(/\/v1$/, '') + '/v1/messages/count_tokens',
+      headers: (apiKey) => ({
+        'content-type': 'application/json',
+        'anthropic-version': '2023-06-01',
+        'x-api-key': apiKey,
+      }),
+      body: (tools) => ({
+        model: model.id,
+        messages: [{ role: 'user', content: 'Hi' }],
+        ...(tools && {
+          tools: tools.map(({ name, description, parameters }) => ({
+            name,
+            description,
+            input_schema: parameters,
+          })),
+        }),
+      }),
+      tokens: (payload) => numberAt(payload, ['input_tokens']),
+    };
+  if (model.api === 'google-generative-ai')
+    return {
+      url: base + '/models/' + encodeURIComponent(model.id) + ':countTokens',
+      headers: (apiKey) => ({ 'content-type': 'application/json', 'x-goog-api-key': apiKey }),
+      body: (tools) => ({
+        generateContentRequest: {
+          model: 'models/' + model.id,
+          contents: [{ role: 'user', parts: [{ text: 'Hi' }] }],
+          ...(tools && {
+            tools: [
+              {
+                functionDeclarations: tools.map(({ name, description, parameters }) => ({
+                  name,
+                  description,
+                  parametersJsonSchema: parameters,
+                })),
+              },
+            ],
+          }),
+        },
+      }),
+      tokens: (payload) => numberAt(payload, ['totalTokens']),
+    };
+  if (model.api === 'openai-responses')
+    return {
+      url: root + '/responses/input_tokens',
+      headers: bearer,
+      body: (tools) => ({
+        model: model.id,
+        input: [{ role: 'user', content: 'Hi' }],
+        ...(tools && {
+          tools: tools.map(({ name, description, parameters }) => ({
+            type: 'function',
+            name,
+            description,
+            parameters,
+          })),
+        }),
+      }),
+      tokens: (payload) => numberAt(payload, ['input_tokens']),
+    };
+  const tokenizerPath = chatTokenizerPaths.get(hostOf(base));
+  if (model.api !== 'openai-completions' || !tokenizerPath) return undefined;
+  return {
+    url: root + tokenizerPath,
+    headers: bearer,
+    body: (tools) => ({
+      model: model.id,
+      messages: [{ role: 'user', content: 'Hi' }],
+      ...(tools && {
+        tools: tools.map(({ name, description, parameters }) => ({
+          type: 'function',
+          function: { name, description, parameters },
+        })),
+      }),
+    }),
+    tokens: (payload) =>
+      numberAt(payload, ['usage', 'total_tokens']) ?? numberAt(payload, ['data', 'total_tokens']),
+  };
 }
 
 export class ToolCalibration {
@@ -23,71 +148,28 @@ export class ToolCalibration {
   }
 
   refresh(model: Route, tools: Tools, auth: () => Promise<string | undefined>) {
-    if (
-      !model.baseUrl ||
-      !tools.length ||
-      (model.api !== 'anthropic-messages' && model.api !== 'google-generative-ai')
-    )
-      return;
+    const target = tokenCountRoute(model);
+    if (!target || !tools.length) return;
     const key = fingerprint(model, tools);
     const endpoint = JSON.stringify([model.provider, model.baseUrl, model.api, model.id]);
     if (this.values.has(key) || (this.retry.get(endpoint) ?? 0) > Date.now()) return;
     const existing = this.pending.get(key);
     if (existing) return existing;
-    const base = model.baseUrl.replace(/\/+$/, '');
-    const messages = model.api === 'anthropic-messages';
-    const route = messages
-      ? base.replace(/\/v1$/, '') + '/v1/messages/count_tokens'
-      : base + '/models/' + encodeURIComponent(model.id) + ':countTokens';
     const pending = auth()
       .then(async (apiKey) => {
         if (!apiKey) return;
+        const headers = target.headers(apiKey);
         const signal = AbortSignal.timeout(5000);
-        const headers: Record<string, string> = { 'content-type': 'application/json' };
-        if (messages) {
-          headers['anthropic-version'] = '2023-06-01';
-          headers['x-api-key'] = apiKey;
-        } else headers['x-goog-api-key'] = apiKey;
         const count = async (include: boolean) => {
-          const body = messages
-            ? {
-                model: model.id,
-                messages: [{ role: 'user', content: 'Hi' }],
-                ...(include && {
-                  tools: tools.map(({ name, description, parameters }) => ({
-                    name,
-                    description,
-                    input_schema: parameters,
-                  })),
-                }),
-              }
-            : {
-                generateContentRequest: {
-                  model: 'models/' + model.id,
-                  contents: [{ role: 'user', parts: [{ text: 'Hi' }] }],
-                  ...(include && {
-                    tools: [
-                      {
-                        functionDeclarations: tools.map(({ name, description, parameters }) => ({
-                          name,
-                          description,
-                          parametersJsonSchema: parameters,
-                        })),
-                      },
-                    ],
-                  }),
-                },
-              };
-          const response = await fetch(route, {
+          const response = await fetch(target.url, {
             method: 'POST',
             headers,
             signal,
             redirect: 'error',
-            body: JSON.stringify(body),
+            body: JSON.stringify(target.body(include ? tools : undefined)),
           });
           if (!response.ok) throw new Error('Token count unavailable');
-          const result = (await response.json()) as { totalTokens?: number; input_tokens?: number };
-          const tokens = messages ? result.input_tokens : result.totalTokens;
+          const tokens = target.tokens(await response.json());
           if (tokens === undefined || !Number.isSafeInteger(tokens) || tokens < 0)
             throw new Error('Invalid token count');
           return tokens;
