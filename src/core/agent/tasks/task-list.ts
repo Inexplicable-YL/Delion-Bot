@@ -1,3 +1,5 @@
+import { llmModelSettings } from '../../protocol/llm-models';
+import { usableLlmProviders } from '../model/providers';
 import { taskResultFacts } from '../tools/execution-facts';
 import { pendingTaskRead } from './program-reads';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
@@ -49,6 +51,11 @@ export function taskList(
       type: 'object',
       properties: {
         taskId: { type: 'string', minLength: 1 },
+        models: {
+          type: 'boolean',
+          description:
+            'List available subagent models and effort levels instead of tasks. Page with offset and limit.',
+        },
         unreadOnly: { type: 'boolean' },
         notified: { type: 'boolean' },
         state: { type: 'string', enum: ['running', 'completed', 'failed', 'stopped'] },
@@ -66,6 +73,7 @@ export function taskList(
       _id,
       {
         taskId,
+        models,
         unreadOnly,
         notified,
         state,
@@ -75,6 +83,7 @@ export function taskList(
         limit = 50,
       }: {
         taskId?: string;
+        models?: boolean;
         unreadOnly?: boolean;
         notified?: boolean;
         state?: StoredTask['status'];
@@ -85,6 +94,33 @@ export function taskList(
       },
     ) {
       if (cursor && offset) throw new Error('Use either cursor or offset, not both.');
+      if (models) {
+        const choices = usableLlmProviders().flatMap((provider) =>
+          provider.models.map((model) => {
+            const { effortLevels, effort } = llmModelSettings(provider, model);
+            return {
+              model: `${provider.id}/${model}`,
+              provider: provider.name,
+              effortLevels,
+              defaultEffort: effort,
+            };
+          }),
+        );
+        const page = choices.slice(offset, offset + limit);
+        const nextOffset = offset + page.length;
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                models: page,
+                ...(nextOffset < choices.length && { nextOffset }),
+              }),
+            },
+          ],
+          details: undefined,
+        };
+      }
       const live = liveTasks(taskId);
       const liveIds = new Set(live.map((task) => task.taskId));
       const records =

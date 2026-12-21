@@ -11,6 +11,7 @@ type UserMessageMeta = Omit<Partial<WorkspaceChat['messages'][number]>, 'attachm
   body?: string;
   bodyOffset?: number;
   inputId?: string;
+  inputIds?: string[];
   attachments?: { id?: string; name: string; path?: string }[];
 };
 

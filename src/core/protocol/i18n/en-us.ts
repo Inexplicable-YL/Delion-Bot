@@ -847,7 +847,12 @@ export const messages: Record<string, string> = {
   'core.from_settings': 'From Settings',
   'core.full_access': 'Full access',
   'core.git_path_exceeds_working': 'Git path is outside the working directory',
-  'core.goal_description': 'Goal description',
+  'core.goal_description':
+    'Goal description, optionally prefixed with --tokens, --requests, --seconds or --verify',
+  'core.goal_options':
+    'Usage: /goal [--tokens N] [--requests N] [--seconds N] [--verify] objective. Use positive integers.',
+  'core.goal_usage': '{value0} tokens · {value1} requests · {value2} seconds',
+  'core.goal_verification': 'Independent review enabled',
   'core.handshake': 'Handshake',
   'core.heartbeat_failure_continuously': 'Heartbeat failed repeatedly',
   'core.helper_connection_broken': 'Helper connection lost',

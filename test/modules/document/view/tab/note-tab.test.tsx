@@ -12,7 +12,22 @@ import type { TabId } from '../../../../../src/core/protocol/workbench';
 const { read, save, nisyro } = vi.hoisted(() => {
   const read = vi.fn<(id: string) => Promise<DocumentContent>>();
   const save = vi.fn<(input: { id: string; text: string; revision: string }) => Promise<string>>();
-  const nisyro = {
+  const nisyro: NonNullable<typeof window.nisyro> = {
+    platform: 'test',
+    pathForFile: () => '',
+    version: 'test',
+    updatedOnLaunch: false,
+    window: {
+      minimize: () => {},
+      toggleMaximize: () => {},
+      close: () => {},
+      quit: () => {},
+      getState: async () => ({ maximized: false }),
+      contentReady: () => {},
+      onStateChange: () => () => {},
+      onTrayAction: () => () => {},
+    },
+    trayMenu: { select: () => {}, dismiss: () => {}, resize: () => {} },
     bridge: {
       invoke: vi.fn((channel: string, input: never) => {
         if (channel === 'document:read') return read(input);
@@ -21,7 +36,7 @@ const { read, save, nisyro } = vi.hoisted(() => {
       }),
       subscribe: () => () => {},
     },
-  } as unknown as NonNullable<typeof window.nisyro>;
+  };
   window.nisyro = nisyro;
   return { read, save, nisyro };
 });

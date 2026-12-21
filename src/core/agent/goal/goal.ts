@@ -1,6 +1,6 @@
 import { t as i18nT } from '../../protocol/i18n';
 import type { SessionManager, ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { sessionGoalSchema, type SessionGoal } from '../../protocol/agent';
+import { sessionGoalSchema } from '../../protocol/agent';
 import {
   GOAL,
   goalEvidence,
@@ -9,23 +9,47 @@ import {
   type GoalIssueCursor,
 } from './goal-evidence';
 import { GOAL_TASKS, GOAL_RESUMED_TASKS, resumeTaskHistory } from './goal-tasks';
-import type { StoredTask } from '../tasks/tasks';
+import { stopTask, type StoredTask } from '../tasks/tasks';
 import { live, type Live } from '../session/live';
+import type { RequestMeter } from '../stream/stream-guard';
+import {
+  storedGoalSchema,
+  GOAL_USAGE,
+  budgetSchema,
+  goalOptions,
+  tickGoal,
+  startGoalClock,
+  stopGoalClock,
+  recordGoalRequest,
+  exhausted,
+  renewBudget,
+  type Goal,
+} from './goal-budget';
+import { reviewGoal } from './goal-review';
 import { sessionPreferences } from '../session/store';
 
 export { GOAL_ROUND } from './goal-continuation';
 
-export function restoredGoal(manager: Pick<SessionManager, 'getBranch'>): SessionGoal | undefined {
-  const last = manager
-    .getBranch()
-    .findLast((entry) => entry.type === 'custom' && entry.customType === GOAL);
+export function restoredGoal(manager: Pick<SessionManager, 'getBranch'>): Goal | undefined {
+  const branch = manager.getBranch();
+  const index = branch.findLastIndex(
+    (entry) => entry.type === 'custom' && entry.customType === GOAL,
+  );
+  const last = branch[index];
   if (last?.type !== 'custom' || last.data === null) return;
-  const goal = sessionGoalSchema.parse(last.data);
+  const goal = storedGoalSchema.parse(last.data);
+  const usage = branch
+    .slice(index + 1)
+    .findLast((entry) => entry.type === 'custom' && entry.customType === GOAL_USAGE);
+  if (usage?.type === 'custom') goal.budget = budgetSchema.parse(usage.data);
   return goal.status === 'active' ? { ...goal, status: 'paused' } : goal;
 }
 
-export function saveGoal(entry: Live, goal: SessionGoal | undefined) {
-  entry.session.sessionManager.appendCustomEntry(GOAL, goal ?? null);
+export function saveGoal(entry: Live, goal: Goal | undefined) {
+  if (entry.goalClock && entry.goal?.budget !== goal?.budget) stopGoalClock(entry);
+  if (goal?.status !== 'active') stopGoalClock(entry);
+  else tickGoal(entry);
+  entry.session.sessionManager.appendCustomEntry(GOAL, structuredClone(goal ?? null));
   const objectiveChanged = goal?.objective !== entry.goal?.objective;
   if (goal && goal.status !== 'complete' && !objectiveChanged && entry.goalTasks?.size)
     entry.session.sessionManager.appendCustomEntry(GOAL_TASKS, [...entry.goalTasks]);
@@ -40,6 +64,53 @@ export function saveGoal(entry: Live, goal: SessionGoal | undefined) {
     delete entry.goalBlocker;
   if (goal?.status !== 'active' || objectiveChanged) clearTimeout(entry.questionTimer);
   entry.goal = goal;
+  if (goal?.status === 'active') beginGoalTime(entry);
+}
+
+export function beginGoalTime(entry: Live) {
+  startGoalClock(entry, () => limitGoal(entry, true));
+}
+
+export function limitGoal(entry: Live, interrupt = false) {
+  const goal = entry.goal;
+  if (goal?.status !== 'active' || !exhausted(tickGoal(entry))) return false;
+  saveGoal(entry, {
+    ...goal,
+    status: 'blocked',
+    reason: i18nT('core.the_automatic_execution_limit'),
+  });
+  if (entry.run) entry.run.goalLimited = true;
+  for (const id of entry.goalTasks?.keys() ?? []) {
+    stopTask(id, 'session', 'subagent');
+    const child = live.get(id);
+    if (child?.run) {
+      child.run.goalLimited = true;
+      child.run.cancelled = 'goal';
+      void child.session.abort();
+    }
+  }
+  if (interrupt && entry.run) {
+    entry.run.cancelled = 'goal';
+    if (entry.session.isCompacting) entry.session.abortCompaction();
+    void entry.session.abort();
+  }
+  return true;
+}
+
+export function goalMeter(id: string, parentId?: string | null): RequestMeter {
+  return (context) => {
+    const entry = live.get(parentId ?? id);
+    if (!entry || (parentId && !entry.goalTasks?.has(id))) return;
+    if (
+      entry.run?.goalLimited ||
+      (parentId && exhausted(entry.goal?.budget) && entry.goal?.status === 'blocked')
+    )
+      throw new Error(i18nT('core.the_automatic_execution_limit'));
+    if (entry.goal?.status !== 'active' && !entry.run?.completedGoal) return;
+    if (limitGoal(entry, true) || exhausted(entry.goal?.budget))
+      throw new Error(i18nT('core.the_automatic_execution_limit'));
+    return recordGoalRequest(entry, context);
+  };
 }
 
 export function changeGoal(
@@ -79,6 +150,7 @@ export function changeGoal(
     entry.goalTasks = active;
     saveGoal(entry, {
       objective,
+      budget: renewBudget(goal.budget),
       status: 'active',
       rounds: entry.run ? rounds : rounds + 1,
       maxRounds: rounds >= maxRounds ? maxRounds + sessionPreferences().goalRounds : maxRounds,
@@ -89,7 +161,7 @@ export function changeGoal(
   if (goal && goal.status !== 'complete') throw new Error(i18nT('core.there_are_unfinished_goals'));
   if (entry.run || entry.session.isCompacting) throw new Error(i18nT('core.please_wait_for_the'));
   saveGoal(entry, {
-    objective: args,
+    ...goalOptions(args),
     status: 'active',
     rounds: 1,
     maxRounds: sessionPreferences().goalRounds,
@@ -99,10 +171,11 @@ export function changeGoal(
 
 export function goalTools(id: string): ToolDefinition[] {
   const result = (
-    goal?: SessionGoal,
+    goal?: Goal,
     blocker?: Live['goalBlocker'],
     activity?: ReturnType<typeof goalEvidence> & { runningTasks: string[] },
     history?: ReturnType<typeof goalRoundHistory>,
+    review?: string,
   ) => ({
     content: [
       {
@@ -114,6 +187,7 @@ export function goalTools(id: string): ToolDefinition[] {
                 ...(blocker && { blocker }),
                 ...(activity && { activity }),
                 ...(history && { history }),
+                ...(review && { review }),
               }
             : null,
         ),
@@ -127,7 +201,7 @@ export function goalTools(id: string): ToolDefinition[] {
       name: 'get_goal',
       label: 'get_goal',
       description:
-        'Get the current session goal, status, round budget and blocker, or null if no goal exists. For an active goal, set includeActivity to review tool outcomes since its last start, edit or resume, and running goal tasks. Activity defaults to 200 recent messages. Set activityScope to span to count all operations and latest observed task outcomes since the last start, edit or resume. countsPartial means the message limit excluded earlier results in this span; partial also covers shortened lists or a resume boundary. For a span review, pass each activity.nextIssues unchanged as issueCursor to read older failures. Only the last issue page returns activity.reviewRef for completion. Use activityRound to audit one round in the current active span, latest operations first by page. Pass history.next as activityCursor with the same round for earlier pages, then use previousRound to move back. Counts cover the entire selected round. Tasks show the last observed status per task in that round. Use task_output for the current status and report.',
+        'Get the current session goal, status, round and resource budgets (cumulative tokens, requests and activeMs, limits in tokens, requests and seconds, grant on resume), and blocker, or null if no goal exists. For an active goal, set includeActivity to review tool outcomes since its last start, edit or resume, and running goal tasks. Activity defaults to 200 recent messages. Set activityScope to span to count all operations and latest observed task outcomes since the last start, edit or resume. countsPartial means the message limit excluded earlier results in this span; partial also covers shortened lists or a resume boundary. For a span review, pass each activity.nextIssues unchanged as issueCursor to read older failures. Only the last issue page returns activity.reviewRef for completion. Use activityRound to audit one round in the current active span, latest operations first by page. Pass history.next as activityCursor with the same round for earlier pages, then use previousRound to move back. Counts cover the entire selected round. Tasks show the last observed status per task in that round. Use task_output for the current status and report.',
       parameters: {
         type: 'object',
         properties: {
@@ -171,6 +245,7 @@ export function goalTools(id: string): ToolDefinition[] {
         },
       ) => {
         const entry = live.get(id);
+        if (entry) tickGoal(entry);
         if (
           issueCursor &&
           (activityScope === 'recent' ||
@@ -274,6 +349,7 @@ export function goalTools(id: string): ToolDefinition[] {
           reviewRef?: string;
           ongoingTasks?: { taskId: string; reason: string }[];
         },
+        signal,
       ) {
         const entry = live.get(id);
         if (entry?.goal?.status !== 'active') throw new Error('No active goal.');
@@ -309,13 +385,17 @@ export function goalTools(id: string): ToolDefinition[] {
                 pending.join(', '),
             );
         }
+        let review;
         if (status === 'complete') {
-          const {
-            counts,
-            recentIssues,
-            observedTasks,
-            reviewRef: currentReview,
-          } = goalEvidence(entry.session.sessionManager.getBranch(), entry.goal, 'span');
+          const branch = entry.session.sessionManager.getBranch();
+          const activity = goalEvidence(
+            branch,
+            entry.goal,
+            'span',
+            undefined,
+            Math.min(12288, Math.floor((entry.session.model?.contextWindow ?? 16384) / 4)),
+          );
+          const { counts, recentIssues, observedTasks, reviewRef: currentReview } = activity;
           const taskIssues = observedTasks?.failedOrStopped ?? 0;
           if (currentReview && (currentReview !== reviewRef || !reason?.trim())) {
             const names = [...new Set(recentIssues?.map((item) => item.name))];
@@ -329,6 +409,31 @@ export function goalTools(id: string): ToolDefinition[] {
                 (taskIssues ? ' and ' + taskIssues + ' failed or stopped tasks' : '') +
                 '. Review get_goal with activityScope set to span. Follow each activity.nextIssues as issueCursor until activity.reviewRef is available. Resolve outstanding work first. For expected or superseded failures, pass the current activity.reviewRef as reviewRef and explain the verification evidence in reason.',
             );
+          }
+          if (entry.goal.budget?.verify) {
+            if (exhausted(tickGoal(entry)))
+              throw new Error('No remaining budget for independent review.');
+            const proposal = entry.goal;
+            const tasks = [...(entry.goalTasks?.keys() ?? [])];
+            review = await reviewGoal(
+              id,
+              entry.cwd,
+              branch,
+              { objective: proposal.objective, reason, ongoingTasks, activity },
+              goalMeter(id),
+              signal,
+            );
+            signal?.throwIfAborted();
+            if (
+              entry.goal !== proposal ||
+              entry.run.cancelled ||
+              entry.session.getSteeringMessages().length ||
+              entry.run.notices.some((notice) => !notice.collected) ||
+              tasks.some((taskId) => !entry.goalTasks?.has(taskId))
+            )
+              throw new Error(
+                'The goal, instructions or task results changed during review. Reassess before completing.',
+              );
           }
         }
         if (status === 'active' || status === 'blocked') {
@@ -361,7 +466,7 @@ export function goalTools(id: string): ToolDefinition[] {
             reason?.trim() && { reason: reason.trim() }),
         });
         if (status === 'complete' && entry.run) entry.run.completedGoal = entry.goal.objective;
-        return result(entry.goal);
+        return result(entry.goal, undefined, undefined, undefined, review);
       },
     },
   ];

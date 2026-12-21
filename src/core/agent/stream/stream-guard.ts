@@ -6,7 +6,7 @@ import { interruptedDraft, steeringBoundaryId, type SteeringContext } from './st
 import { observeStream } from './stream-diagnostics';
 import { streamFailure, type StreamTimeout } from './stream-failure';
 import type { Agent } from '@earendil-works/pi-agent-core';
-import type { AssistantMessage, ProviderResponse } from '@earendil-works/pi-ai';
+import type { AssistantMessage, ProviderResponse, TranscriptContext } from '@earendil-works/pi-ai';
 import type { resizeImage } from '@earendil-works/pi-coding-agent';
 import { ReplyLoopGuard, replyLoopMessage } from './reply-loop-guard';
 import { StreamWatchdog } from './stream-watchdog';
@@ -41,12 +41,17 @@ function waitFor<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
+export type RequestMeter = (
+  context: TranscriptContext,
+) => ((reply: AssistantMessage) => void) | undefined;
+
 export function guardStream(
   stream: Agent['streamFunction'],
   resize: typeof resizeImage,
   listenForSteering?: (interrupt: (context?: SteeringContext) => void) => () => void,
   isCompacting?: () => boolean,
   auditSessionId?: string,
+  meter?: RequestMeter,
 ): Agent['streamFunction'] {
   const signatures = new SignedHistory();
   const images = new RequestImageCache();
@@ -69,6 +74,12 @@ export function guardStream(
     const signal = options?.signal
       ? AbortSignal.any([options.signal, controller.signal])
       : controller.signal;
+    let account: ReturnType<RequestMeter>;
+    const settleMeter = (message: AssistantMessage) => {
+      const current = account;
+      account = undefined;
+      current?.(message);
+    };
     let partial: AssistantMessage | undefined;
     let response: ProviderResponse | undefined;
     let metrics: ReturnType<typeof observeStream>;
@@ -95,6 +106,7 @@ export function guardStream(
       release = undefined;
     };
     const finish = (message: AssistantMessage, kind?: StreamTimeout | 'reply_loop') => {
+      settleMeter(message);
       if (message.stopReason !== 'error') {
         metrics?.finish(message);
         return message;
@@ -140,6 +152,7 @@ export function guardStream(
               details: { ...context, draft: interruptedDraft(partial) },
             },
           ];
+          settleMeter(partial ?? message);
           metrics?.finish(message);
           output.push({ type: 'done', reason: 'stop', message });
           controller.abort();
@@ -177,11 +190,13 @@ export function guardStream(
             return false;
           const retry = mediaRetry(error.errorMessage ?? '');
           if (!retry) return false;
+          settleMeter(error);
           metrics?.finish(error, 'media', retry);
           fallback = retry;
           return true;
         };
         try {
+          account = meter?.(context);
           const source = await waitFor(
             Promise.resolve(
               stream(

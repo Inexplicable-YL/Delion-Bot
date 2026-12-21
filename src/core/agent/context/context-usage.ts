@@ -86,7 +86,7 @@ type Assistant = Extract<AgentMessage, { role: 'assistant' }>;
 type Estimate = (message: AgentMessage) => number;
 type SystemResolver = typeof import('@earendil-works/pi-ai').getCurrentSystemMessage;
 
-function measuredTokens(message: Assistant) {
+export function measuredTokens(message: Assistant) {
   const { totalTokens, input, output, cacheRead, cacheWrite } = message.usage;
   const tokens = totalTokens || input + output + cacheRead + cacheWrite;
   return Number.isSafeInteger(tokens) && tokens > 0 ? tokens : 0;

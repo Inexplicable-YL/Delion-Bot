@@ -395,9 +395,13 @@ export function stopUserTask(parentId: string, id: string) {
   stopTask(id, 'user');
 }
 
-export function stopTask(id: string, by: NonNullable<BackgroundTask['stoppedBy']>) {
+export function stopTask(
+  id: string,
+  by: NonNullable<BackgroundTask['stoppedBy']>,
+  kind?: BackgroundTask['kind'],
+) {
   const task = tasks.get(id);
-  if (task?.status !== 'running') return;
+  if (task?.status !== 'running' || (kind && task.kind !== kind)) return;
   task.stoppedBy ??= by;
   task.stop();
 }

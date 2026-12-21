@@ -449,3 +449,128 @@ it('forwards the concrete failure reason when a subagent exhausts empty replies'
   });
   expect(readStoredTask(parent, child)?.error).toBe(failure!.error);
 }, 30_000);
+
+it('admits a replayed steering call only once while the child is starting', async ({
+  onTestFinished,
+}) => {
+  const parent = (await newSession(null)).sessionId!;
+  onTestFinished(async () => deleteSession(parent));
+  const delegate = taskTool(
+    { id: parent, publish: () => {}, deliver: async () => {} },
+    root,
+    async (taskId, _prompt, _signal, _onEvent, options) => {
+      const append = () =>
+        delegate.execute(
+          'followup',
+          { taskId, prompt: 'include examples' },
+          undefined,
+          undefined,
+          undefined as never,
+        );
+      await append();
+      const replay = await append();
+      expect(replay.content).toMatchObject([
+        { type: 'text', text: expect.stringContaining('duplicate') },
+      ]);
+      expect([...options!.inbox!.pending.values()]).toEqual(['include examples']);
+      return { status: 'completed', reply: 'done' };
+    },
+    true,
+  );
+  await delegate.execute(
+    'initial',
+    { description: 'inspect', prompt: 'read' },
+    undefined,
+    undefined,
+    undefined as never,
+  );
+});
+
+it('delivers distinct calls with identical prompts to one running child at the concurrency limit', async ({
+  onTestFinished,
+}) => {
+  const parent = (await newSession(null)).sessionId!;
+  state
+    .db!.prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('subagent-limit', '1')")
+    .run();
+  const childRequests: RecordedRequest[] = [];
+  const parentRequests: RecordedRequest[] = [];
+  const stop = server.onRequest((request) => {
+    if (!JSON.stringify(request.body).includes('parent-brief')) {
+      childRequests.push(request);
+      server.enqueue(reply(childRequests.length === 1 ? 'initial' : 'updated result', 450));
+      return;
+    }
+    parentRequests.push(request);
+    const taskId = children(parent)[0];
+    const append = { taskId, prompt: 'additional-check' };
+    server.enqueue(
+      parentRequests.length === 1
+        ? taskCalls({ description: 'inspect', prompt: 'initial-check', background: true })
+        : parentRequests.length === 2
+          ? taskCalls(append, append)
+          : reply('received'),
+    );
+  });
+  onTestFinished(() => {
+    stop();
+    state.db!.prepare("DELETE FROM workspace_settings WHERE key='subagent-limit'").run();
+  });
+  await askSession(parent, input('parent-brief'));
+  await vi.waitFor(
+    () =>
+      expect(parentRequests.some((r) => JSON.stringify(r.body).includes('updated result'))).toBe(
+        true,
+      ),
+    { timeout: 10000 },
+  );
+  await vi.waitFor(() => expect(openSession(parent).running).toBe(false));
+  expect(children(parent)).toHaveLength(1);
+  expect(JSON.stringify(childRequests.at(-1)!.body).match(/additional-check/g)).toHaveLength(2);
+  expect(taskResults(parent).map((r) => r.output?.isError)).not.toContain(true);
+  expect(readStoredTask(parent, children(parent)[0]!)).toMatchObject({
+    status: 'completed',
+    reply: 'updated result',
+  });
+}, 15_000);
+
+it('routes new and resumed work to configured models and rejects unsupported effort before creating a child', async ({
+  onTestFinished,
+}) => {
+  const provider = state.provider!;
+  state.provider = {
+    ...provider,
+    models: [...provider.models, 'fast/model'],
+    modelConfigs: { 'fast/model': { effortLevels: ['low', 'high'], effort: 'low' } },
+  };
+  onTestFinished(() => {
+    state.provider = provider;
+  });
+  const parent = (await newSession(null)).sessionId!;
+  const model = 'p1/fast/model';
+  server.enqueue(taskCalls({ description: 'invalid', prompt: 'test', model, effort: 'max' }));
+  server.enqueue(reply('rejected'));
+  await askSession(parent, input('bad effort'));
+  expect(children(parent)).toHaveLength(0);
+  for (const effort of [undefined, 'high']) {
+    const taskId = children(parent)[0];
+    server.enqueue(
+      taskCalls({
+        description: 'inspect',
+        prompt: 'inspect',
+        taskId,
+        model: taskId ? undefined : model,
+        effort,
+      }),
+    );
+    server.enqueue(reply('child result'));
+    server.enqueue(reply('received'));
+    await askSession(parent, input('delegate'));
+    expect(server.requests.at(-2)!.body).toMatchObject({
+      model: 'fast/model',
+      reasoning_effort: effort ?? 'low',
+    });
+    expect(server.requests.at(-1)!.body).toMatchObject({ model: 'mock-model' });
+  }
+  expect(children(parent)).toHaveLength(1);
+});

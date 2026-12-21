@@ -32,6 +32,7 @@ import {
 } from './live';
 import { modelChoice, piLoaded, requirePiSync, row, sessionCwd, type ModelChoice } from './store';
 import { splitMeta } from './message-input';
+import { goalView } from '../goal/goal-budget';
 import { GOAL_ROUND, restoredGoal } from '../goal/goal';
 import { chatInputLabel } from '../../protocol/chat-input';
 import { MCP_INVOKE_TOOL } from '../../capabilities/tool-search';
@@ -458,7 +459,7 @@ function readHistory(file: string): History {
     if (cached && cached.mtime === mtime && cached.size === size) return cached.history;
     const { SessionManager } = requirePiSync();
     const manager = SessionManager.open(file);
-    const history = { messages: storedMessages(manager), goal: restoredGoal(manager) };
+    const history = { messages: storedMessages(manager), goal: goalView(restoredGoal(manager)) };
     recentHistory.clear();
     recentHistory.set(file, { mtime, size, history });
     return history;
@@ -589,7 +590,7 @@ export function snapshot(id: string): WorkspaceChat {
     revision: publishedRevisions.get(id) ?? 0,
     ...(entry
       ? {
-          goal: entry.goal,
+          goal: goalView(entry.goal),
           messages: entry.run
             ? projectLiveMessages(
                 id,
