@@ -491,16 +491,26 @@ export async function runSubagent(
       const body = [prompt, ...pending.map(([, message]) => message)].filter(Boolean).join('\n\n');
       if (inbox)
         inbox.steer = async (sourceId, message) => {
-          if (!entry.run?.finishing)
+          if (entry.run?.finishing || inbox.steering) return;
+          inbox.steering = true;
+          try {
             await entry.session.steer(
               `${encodeMeta({ turnId, body: message, inputId: sourceId })}${message}`,
             );
+          } catch (error) {
+            inbox.steering = false;
+            throw error;
+          }
         };
-      status = await runTurn(id, entry, turnId, [], () =>
-        entry.session.prompt(
-          `${encodeMeta({ turnId, body, inputIds: pending.map(([sourceId]) => sourceId) })}${instruction}${body}`,
-        ),
-      );
+      try {
+        status = await runTurn(id, entry, turnId, [], () =>
+          entry.session.prompt(
+            `${encodeMeta({ turnId, body, inputIds: pending.map(([sourceId]) => sourceId) })}${instruction}${body}`,
+          ),
+        );
+      } finally {
+        if (inbox) inbox.steering = false;
+      }
       if (status !== 'completed' || !inbox?.pending.size || signal?.aborted) break;
       prompt = '';
       turnId = randomUUID();
@@ -738,7 +748,8 @@ export async function askSession(
     delete entry.goalTasks;
   }
   const budgetedGoal =
-    entry.goal?.status === 'active' && Object.keys(entry.goal.budget?.limits ?? {}).length > 0;
+    entry.goal?.status === 'active' &&
+    (entry.goal.budget?.verify || Object.keys(entry.goal.budget?.limits ?? {}).length > 0);
   if (
     !input.replaceLastUser &&
     meta.title_temporary &&

@@ -30,6 +30,7 @@ vi.mock('../../../../src/core/agent/environment', () => ({
 }));
 
 import { live } from '../../../../src/core/agent/session/live';
+import * as pi from '../../../../src/core/agent/pi';
 import { provideTestHostPorts } from '../../host-mock';
 import { askInput, reply, startMockModel, stopMockModel } from '../../mock-model';
 import { hostPorts } from '../../../../src/core/ports';
@@ -175,6 +176,33 @@ it('requires independent read-only evidence before accepting a revised completio
     reason: expect.stringContaining('corrected claim'),
   });
   expect(live.get(id)?.goal?.budget?.requests).toBe(6);
+});
+
+it('limits verification-only goals to the work and review requests with automatic titles and memory enabled', async ({
+  onTestFinished,
+}) => {
+  const previous = personalization();
+  const memory = vi.spyOn(pi, 'summarizePreferences').mockResolvedValue(undefined);
+  const title = vi.mocked(pi.summarizeSessionTitle).mockClear();
+  onTestFinished(() => {
+    memory.mockRestore();
+    savePersonalization(previous);
+    state.db!.prepare("DELETE FROM workspace_settings WHERE key='session-preferences'").run();
+  });
+  state
+    .db!.prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('session-preferences', ?)")
+    .run(JSON.stringify({ generateTitle: true }));
+  savePersonalization({ useMemory: true, autoMemory: true });
+  const id = (await newSession(null)).sessionId!;
+  const start = server.requests.length;
+  enqueueCall('proposal', 'update_goal', { status: 'complete', reason: 'work finished' });
+  server.enqueue(reply('confirmed result\nVERDICT: PASS'));
+  server.enqueue(reply('done'));
+  const result = await runSessionCommand(id, 'goal', '--verify inspect work');
+  expect(result.goal?.status).toBe('complete');
+  expect(server.requests).toHaveLength(start + 3);
+  expect(title).not.toHaveBeenCalled();
+  expect(memory).not.toHaveBeenCalled();
 });
 
 it('keeps new instructions authoritative when a review is already in flight', async () => {

@@ -495,22 +495,37 @@ it('delivers distinct calls with identical prompts to one running child at the c
     .run();
   const childRequests: RecordedRequest[] = [];
   const parentRequests: RecordedRequest[] = [];
+  const childStarted = Promise.withResolvers<void>();
+  const appended = Promise.withResolvers<void>();
   const stop = server.onRequest((request) => {
     if (!JSON.stringify(request.body).includes('parent-brief')) {
       childRequests.push(request);
-      server.enqueue(reply(childRequests.length === 1 ? 'initial' : 'updated result', 450));
+      childStarted.resolve();
+      if (childRequests.length === 1) {
+        server.enqueue({
+          kind: 'sse',
+          frames: [
+            mockFrames.textDelta('initial'),
+            { ...mockFrames.finishFrame('stop'), waitFor: appended.promise },
+          ],
+        });
+      } else server.enqueue(reply('updated result'));
       return;
     }
     parentRequests.push(request);
-    const taskId = children(parent)[0];
-    const append = { taskId, prompt: 'additional-check' };
-    server.enqueue(
-      parentRequests.length === 1
-        ? taskCalls({ description: 'inspect', prompt: 'initial-check', background: true })
-        : parentRequests.length === 2
-          ? taskCalls(append, append)
-          : reply('received'),
-    );
+    if (parentRequests.length === 1) {
+      server.enqueue(
+        taskCalls({ description: 'inspect', prompt: 'initial-check', background: true }),
+      );
+    } else if (parentRequests.length === 2) {
+      const append = { taskId: children(parent)[0], prompt: 'additional-check' };
+      const calls = taskCalls(append, append);
+      calls.frames[0]!.waitFor = childStarted.promise;
+      server.enqueue(calls);
+    } else {
+      appended.resolve();
+      server.enqueue(reply('received'));
+    }
   });
   onTestFinished(() => {
     stop();
@@ -526,7 +541,11 @@ it('delivers distinct calls with identical prompts to one running child at the c
   );
   await vi.waitFor(() => expect(openSession(parent).running).toBe(false));
   expect(children(parent)).toHaveLength(1);
-  expect(JSON.stringify(childRequests.at(-1)!.body).match(/additional-check/g)).toHaveLength(2);
+  expect(
+    childRequests.map(
+      (request) => JSON.stringify(request.body).match(/additional-check/g)?.length ?? 0,
+    ),
+  ).toEqual([0, 1, 2]);
   expect(taskResults(parent).map((r) => r.output?.isError)).not.toContain(true);
   expect(readStoredTask(parent, children(parent)[0]!)).toMatchObject({
     status: 'completed',
