@@ -3259,8 +3259,7 @@ export const messages: Record<string, string> = {
   'settings.export_here': 'Export here',
   'settings.exporting': 'Exporting…',
   'settings.features': 'Features',
-  'settings.features_settings_overview':
-    'Agent execution, questions, code review, and file deletion',
+  'settings.features_settings_overview': 'Agent execution and question settings',
   'settings.failed_to_clear_network': 'Failed to clear network cache',
   'settings.failed_to_open_location': 'Failed to open the containing location',
   'settings.failed_to_pause_notifications': 'Failed to pause notifications',
@@ -3504,6 +3503,8 @@ export const messages: Record<string, string> = {
   'settings.retry_when_a_model':
     'Retry model requests on transient errors; set to 0 to turn it off.',
   'settings.review_method': 'Review method',
+  'settings.review_settings_overview':
+    'Review method, conversation flow review card, and custom review criteria',
   'settings.safe': 'Safe',
   'settings.save': 'Save',
   'settings.save_and_reuse_scripts': 'Save and reuse scripts',

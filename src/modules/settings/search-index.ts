@@ -140,6 +140,9 @@ const settingsSearchItems: Partial<Record<SettingsSectionId, SearchItem[]>> = {
       'settings.blocking',
       'settings.skip',
     ],
+  ],
+
+  review: [
     ['code-review', 'settings.code_review', 'review'],
     ['review-mode', 'settings.review_method', 'settings.current_session', 'settings.sub_agent'],
     [
@@ -350,6 +353,7 @@ export const settingsSectionSummaries: Record<SettingsSectionId, string> = {
   commands: 'settings.global_commands_about_you',
   skills: 'settings.skills_in_job_directory',
   workspace: 'settings.working_directory_and_layout',
+  review: 'settings.review_settings_overview',
   remotes: 'settings.ssh_remote_host_and',
   sites: 'settings.credentials_and_default_platform',
   archived: 'settings.restore_or_permanently_delete',

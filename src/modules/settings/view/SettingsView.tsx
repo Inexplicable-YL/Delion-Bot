@@ -3,6 +3,7 @@ import type { ViewDefinition } from '../../../app/module';
 import { AboutSection } from './AboutSection';
 import { AppearanceSection } from './AppearanceSection';
 import { CapabilitiesSection } from './agent/CapabilitiesSection';
+import { CodeReviewSection } from './CodeReviewSection';
 import { CommandsSection } from './agent/CommandsSection';
 import { FeaturesSection } from './FeaturesSection';
 import { GeneralSection } from './GeneralSection';
@@ -117,6 +118,7 @@ export function SettingsView({
             {section === 'capabilities' && <CapabilitiesSection />}
             {section === 'commands' && <CommandsSection />}
             {section === 'skills' && <SkillsSection />}
+            {section === 'review' && <CodeReviewSection />}
             {section === 'about' && <AboutSection />}
             {section === 'privacy' && <PrivacySection />}
             {section === 'terms' && <TermsSection />}

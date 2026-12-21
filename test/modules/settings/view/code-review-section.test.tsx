@@ -11,7 +11,7 @@ const { invoke } = vi.hoisted(() => {
   Object.assign(window, { nisyro: { bridge } });
   return { invoke };
 });
-import { FeaturesSection } from '../../../../src/modules/settings/view/FeaturesSection';
+import { CodeReviewSection } from '../../../../src/modules/settings/view/CodeReviewSection';
 
 it('自定义审查准则改动后才能保存，保存时提交草稿', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -26,7 +26,7 @@ it('自定义审查准则改动后才能保存，保存时提交草稿', async (
   await act(async () =>
     root.render(
       <QueryClientProvider client={new QueryClient()}>
-        <FeaturesSection />
+        <CodeReviewSection />
       </QueryClientProvider>,
     ),
   );
