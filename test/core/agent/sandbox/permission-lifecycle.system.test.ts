@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   db: null as Database.Database | null,
   provider: null as StoredLlmProvider | null,
   disabled: ['run_code', 'save_run_code_script'],
+  globalSkills: [] as { name: string; description: string; path: string; enabled: boolean }[],
   mcpToolDefinitions: vi.fn().mockResolvedValue([]),
 }));
 vi.mock('electron', () => ({
@@ -26,7 +27,7 @@ vi.mock('../../../../src/core/capabilities/skills', () => ({
   ensureBuiltinSkills: () => {},
   effectiveDisabledSkills: () => new Set<string>(),
   globalSkillDirectories: () => [join(root, 'skills')],
-  listGlobalSkills: () => [],
+  listGlobalSkills: () => state.globalSkills,
   readDisabledSkillPaths: () => new Set<string>(),
 }));
 vi.mock('../../../../src/core/capabilities/mcp', () => ({
@@ -202,6 +203,27 @@ async function requestTool(id: string, name: string, args: object) {
     output,
   };
 }
+
+it('advertises skills installed between turns in the same live session', async () => {
+  const id = (await newSession(null)).sessionId!;
+  server.enqueue(reply('Ready'));
+  await askSession(id, input('Start'));
+  const entry = live.get(id);
+  state.globalSkills.push({
+    name: 'release-check',
+    description: 'Validate release artifacts',
+    enabled: true,
+    path: join(root, 'skills', 'release-check', 'SKILL.md'),
+  });
+  try {
+    server.enqueue(reply('Done'));
+    await askSession(id, input('Continue'));
+    expect(live.get(id)).toBe(entry);
+    expect(JSON.stringify(server.requests.at(-1)!.body)).toContain('Validate release artifacts');
+  } finally {
+    state.globalSkills = [];
+  }
+});
 
 it('allows repeated nested reads within one decision and interrupts the fifth repeated decision', async () => {
   state.disabled = ['save_run_code_script'];

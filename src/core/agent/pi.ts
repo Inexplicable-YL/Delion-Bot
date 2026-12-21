@@ -127,7 +127,11 @@ export interface OpenSessionInput {
   scopedResources?: {
     selectedSkills: Map<string, SkillOrigin>;
     agentsFiles: { path: string; content: string }[];
-    skillPrompt: (window: number, branch?: readonly SessionEntry[], modelId?: string) => string;
+    skillPrompt: (
+      window: number,
+      branch?: readonly SessionEntry[],
+      modelId?: string,
+    ) => Promise<string>;
   };
   agentsFilesOverride?: (base: { agentsFiles: { path: string; content: string }[] }) => {
     agentsFiles: { path: string; content: string }[];
@@ -320,10 +324,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           input.parentSession ? { parentSession: input.parentSession } : undefined,
         ));
   const scopedResources = input.scopedResources;
-  const prompt = [
-    ...input.appendSystemPrompt,
-    scopedResources?.skillPrompt(model.contextWindow, sessionManager.getBranch(), model.id),
-  ].filter((part): part is string => Boolean(part));
+  const prompt = input.appendSystemPrompt.filter(Boolean);
   const resourceLoader = new pi.DefaultResourceLoader({
     cwd: input.cwd,
     agentDir,
@@ -358,7 +359,15 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           readFiles.clear();
           if (input.ptc && !input.inMemory) nextPtc = input.ptc.refresh();
         });
-        api.on('before_agent_start', () => {
+        api.on('before_agent_start', async ({ systemPromptOptions }, context) => {
+          if (scopedResources) {
+            const current = context.model ?? model;
+            systemPromptOptions.sections.skills = await scopedResources.skillPrompt(
+              current.contextWindow,
+              sessionManager.getBranch(),
+              current.id,
+            );
+          }
           refreshScripts = true;
           ptc = nextPtc;
           if (input.ptc) api.setActiveTools(declaredTools());

@@ -1319,6 +1319,7 @@ describe('受限普通对话', () => {
       writeFileSync(globalSource, globalRules);
       const skillDir = join(project, '.agents', 'skills', 'test-skill');
       const skillPath = join(skillDir, 'SKILL.md');
+      const replacementDir = join(dirname(skillDir), 'new-skill');
       const skill =
         '---\nname: test-skill\ndescription: Validate project files\n---\nRead the test fixtures.\n';
       mkdirSync(skillDir, { recursive: true });
@@ -1358,7 +1359,7 @@ describe('受限普通对话', () => {
           { path: globalSource, content: globalRules },
           { path: `${projectPath()}/CLAUDE.md`, content: rules },
         ]);
-        const skillPrompt = options.scopedResources?.skillPrompt(128000);
+        const skillPrompt = await options.scopedResources?.skillPrompt(128000);
         expect(skillPrompt).toContain('Validate project files');
         expect(skillPrompt).not.toContain('Read the test fixtures.');
         expect(skillPrompt).toContain('Use the global workflow');
@@ -1370,6 +1371,20 @@ describe('受限普通对话', () => {
             .execute('call', params, undefined, undefined, {} as never);
         await expect(call('read_skill', { name: 'test-skill' })).resolves.toMatchObject({
           content: [{ text: skill }],
+        });
+        state.globalSkills[0]!.enabled = false;
+        const replacement = skill
+          .replaceAll('test-skill', 'new-skill')
+          .replace('Validate project files', 'Check new files');
+        mkdirSync(replacementDir);
+        writeFileSync(join(replacementDir, 'SKILL.md'), replacement);
+        rmSync(skillPath);
+        const refreshed = await options.scopedResources?.skillPrompt(128000);
+        expect(refreshed).toContain('Check new files');
+        expect(refreshed).not.toContain('Validate project files');
+        expect(refreshed).not.toContain('Use the global workflow');
+        await expect(call('read_skill', { name: 'new-skill' })).resolves.toMatchObject({
+          content: [{ text: replacement }],
         });
         await expect(call('read', { path: `${projectPath()}/pixel.png` })).resolves.toMatchObject({
           content: expect.arrayContaining([
@@ -1448,7 +1463,8 @@ describe('受限普通对话', () => {
         state.globalSkills = [];
         rmSync(source);
         rmSync(globalSource);
-        rmSync(skillPath);
+        rmSync(skillPath, { force: true });
+        rmSync(join(replacementDir, 'SKILL.md'), { force: true });
         rmSync(imagePath);
         rmSync(join(project, 'build.log'), { force: true });
       }
