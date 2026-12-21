@@ -614,6 +614,7 @@ export const messages: Record<string, string> = {
   'connectors.reconnection_failed': '重连失败',
   'connectors.refresh_account': '刷新账户',
   'connectors.remote_http': '远程 HTTP',
+  'connectors.remote_sse': '远程 SSE',
   'connectors.remove_header': '移除标头 {value0}',
   'connectors.request_number': '请求编号 {value0}。',
   'connectors.review_error_reports_and': '查看错误报告与性能问题。',
@@ -648,6 +649,7 @@ export const messages: Record<string, string> = {
     '这是 Composio 用户密钥。请从 Project Settings → API Keys 复制项目密钥。',
   'connectors.track_issues_projects_and': '跟踪问题、项目与迭代。',
   'connectors.type': '类型',
+  'connectors.use_sse': '仅当旧版 MCP 服务要求使用 SSE 时，填写该服务的 SSE 端点地址。',
   'connectors.use_streamable_http_connections':
     '使用 Streamable HTTP 连接。需要访问令牌时，可填写 Authorization 标头。',
   'connectors.value': '值',

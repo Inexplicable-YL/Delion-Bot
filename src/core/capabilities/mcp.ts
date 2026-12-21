@@ -1,5 +1,7 @@
 import { t as i18nT } from '../protocol/i18n';
 import { createHash, randomUUID } from 'node:crypto';
+import { addAbortListener } from 'node:events';
+import { sseTransport } from './mcp-sse';
 import { toolTimeoutMs } from '../agent/tools/timeout';
 import type { CallToolResult, McpTransport, Tool } from '@earendil-works/pi-mcp';
 import { z } from 'zod';
@@ -71,7 +73,7 @@ const mcpConfigSchema = z.discriminatedUnion('transport', [
     id: z.uuid(),
     name: nameField,
     enabled: z.boolean(),
-    transport: z.literal('http'),
+    transport: z.enum(['http', 'sse']),
     url: urlField,
     headers: variablesField,
   }),
@@ -87,7 +89,7 @@ export const mcpServerInputSchema = z.discriminatedUnion('transport', [
   }),
   z.object({
     name: nameField,
-    transport: z.literal('http'),
+    transport: z.enum(['http', 'sse']),
     url: urlField,
     headers: variablesField.default({}),
   }),
@@ -160,17 +162,20 @@ async function createTransport(
   sdk: McpSdk,
   { config, oauth }: ManagedServer,
 ): Promise<McpTransport> {
-  if (config.transport === 'http')
-    return new sdk.StreamableHttpTransport({
-      url: config.url,
-      headers: { ...config.headers },
-      authProvider: await oauth?.provider(),
+  if (config.transport === 'stdio')
+    return new sdk.StdioTransport({
+      command: config.command,
+      args: config.args,
+      env: scrubbedEnvironment(config.env),
+      inheritEnv: false,
     });
-  return new sdk.StdioTransport({
-    command: config.command,
-    args: config.args,
-    env: scrubbedEnvironment(config.env),
-    inheritEnv: false,
+  const authProvider = await oauth?.provider();
+  if (config.transport === 'sse')
+    return sseTransport(new URL(config.url), config.headers, authProvider);
+  return new sdk.StreamableHttpTransport({
+    url: config.url,
+    headers: { ...config.headers },
+    authProvider,
   });
 }
 
@@ -219,7 +224,7 @@ async function syncFromConfigs(): Promise<Set<string>> {
     if (
       config.enabled &&
       custom.includes(config) &&
-      config.transport === 'http' &&
+      config.transport !== 'stdio' &&
       !Object.keys(config.headers).some((key) => key.toLowerCase() === 'authorization')
     ) {
       if (entry.oauth?.serverUrl !== config.url) entry.oauth = mcpOAuth(config.id, config.url);
@@ -332,6 +337,9 @@ function connectServer(entry: ManagedServer, open?: (url: string) => Promise<voi
           () => new sdk.McpTimeoutError(CONNECT_TIMEOUT_MS),
         );
         if (entry.connecting !== attempt) return;
+        client.onError((error) => {
+          if (error instanceof sdk.McpSessionExpiredError) void client.close().catch(() => {});
+        });
         client.onClose(() => {
           if (entry.client !== client) return;
           entry.client = null;
@@ -397,12 +405,12 @@ export async function mcpToolDefinitions(managedOnly = false): Promise<DynamicTo
     managedIds = await syncFromConfigs();
     await Promise.all(
       [...servers.values()]
-        .filter((entry) =>
-          managedIds.has(entry.config.id)
-            ? entry.status !== 'connected' && (!managedOnly || entry.config.transport === 'http')
-            : !managedOnly &&
-              entry.config.enabled &&
-              (entry.connecting || entry.status === 'disconnected'),
+        .filter(
+          (entry) =>
+            entry.config.enabled &&
+            entry.status !== 'connected' &&
+            (!managedOnly ||
+              (managedIds.has(entry.config.id) && entry.config.transport === 'http')),
         )
         .map((entry) => connectServer(entry)),
     );
@@ -427,7 +435,7 @@ export async function mcpToolDefinitions(managedOnly = false): Promise<DynamicTo
         },
         source: {
           name: config.name,
-          ...(config.transport === 'http' && { domain: new URL(config.url).hostname }),
+          ...(config.transport !== 'stdio' && { domain: new URL(config.url).hostname }),
         },
         approvalKey: 'connector-tool:' + JSON.stringify([approvalId, tool.name]),
         readOnly,
@@ -485,9 +493,9 @@ export async function executeMcpTool(
   } catch (error) {
     return { ok: false, error: { code: 'NOT_CONFIGURED', message: errorMessage(error) } };
   }
-  const ownerId = toolOwner.get(name);
+  const ownerId = expectedConfig?.id ?? toolOwner.get(name);
   let entry = ownerId ? servers.get(ownerId) : undefined;
-  if (!entry) {
+  if (!entry && !expectedConfig) {
     for (const server of servers.values()) {
       if (!name.startsWith(`${namespaceOf(server.config.name)}_`)) continue;
       if (!entry || namespaceOf(server.config.name).length > namespaceOf(entry.config.name).length)
@@ -510,16 +518,35 @@ export async function executeMcpTool(
         message: 'The connector configuration changed; start a new call',
       },
     };
-  if (!entry.config.enabled || entry.status !== 'connected' || !entry.client)
+  if (!entry.config.enabled)
     return {
       ok: false,
       error: {
         code: 'NOT_CONFIGURED',
-        message: `MCP server ${entry.config.name} is currently unavailable (${
-          !entry.config.enabled ? 'disabled' : entry.status
-        }). Ask the user to check the server in Settings.`,
+        message: 'MCP server ' + entry.config.name + ' is disabled',
       },
     };
+  const sdk = await loadMcpSdk();
+  if (!entry.client && !signal?.aborted) {
+    const connecting = connectServer(entry);
+    if (signal) {
+      await new Promise<void>((resolve, reject) => {
+        const listener = addAbortListener(signal, () => resolve());
+        connecting.then(resolve, reject).finally(() => listener[Symbol.dispose]());
+      });
+    } else await connecting;
+  }
+  if (signal?.aborted || !entry.client || servers.get(entry.config.id) !== entry)
+    return {
+      ok: false,
+      error: {
+        code: 'NOT_DISPATCHED',
+        message: signal?.aborted
+          ? 'MCP call cancelled before dispatch'
+          : 'MCP tool was not called because the connector could not reconnect. See Connectors for details.',
+      },
+    };
+  const client = entry.client;
   const tool = entry.tools.find(({ namespaced }) => namespaced === name)?.tool;
   if (!tool)
     return {
@@ -529,7 +556,7 @@ export async function executeMcpTool(
         message: `MCP server ${entry.config.name} does not provide the tool ${name}`,
       },
     };
-  if (expectedReadOnlyTool && (!ownerId || !managedIds.has(ownerId) || !declaredReadOnly(tool)))
+  if (expectedReadOnlyTool && (!managedIds.has(entry.config.id) || !declaredReadOnly(tool)))
     return {
       ok: false,
       error: { code: 'NOT_CONFIGURED', message: 'The connector tool changed; start a new call' },
@@ -539,15 +566,12 @@ export async function executeMcpTool(
       ok: false,
       error: { code: 'INVALID_INPUT', message: 'Tool arguments must be an object' },
     };
-  const sdk = await loadMcpSdk();
   const timeoutMs = toolTimeoutMs(TOOL_TIMEOUT_MS);
   try {
-    signal?.throwIfAborted();
-    const result = await entry.client.callTool(
-      tool.name,
-      (input ?? {}) as Record<string, unknown>,
-      { signal, timeoutMs },
-    );
+    const result = await client.callTool(tool.name, (input ?? {}) as Record<string, unknown>, {
+      signal,
+      timeoutMs,
+    });
     if (result.isError) {
       const payload = toolResultPayload(sdk, result);
       return {
@@ -565,7 +589,7 @@ export async function executeMcpTool(
       result: toolResultPayload(sdk, result),
       source: {
         name: config.name,
-        ...(config.transport === 'http' && { domain: new URL(config.url).hostname }),
+        ...(config.transport !== 'stdio' && { domain: new URL(config.url).hostname }),
       },
       links: result.content.flatMap((block) =>
         block.type === 'resource_link'
@@ -579,10 +603,20 @@ export async function executeMcpTool(
         ok: false,
         error: { code: 'TIMEOUT', message: `MCP tool call timed out (${timeoutMs / 1000}s)` },
       };
+    if (
+      error instanceof sdk.McpConnectionClosedError ||
+      error instanceof sdk.McpSessionExpiredError ||
+      (entry.config.transport !== 'stdio' &&
+        error instanceof TypeError &&
+        error.cause instanceof Error) ||
+      error instanceof sdk.McpAuthRequiredError ||
+      (error instanceof Error && error.name === 'McpOAuthAuthorizationRequiredError')
+    )
+      void client.close().catch(() => {});
     return {
       ok: false,
       error: {
-        code: error instanceof sdk.McpConnectionClosedError ? 'NOT_CONFIGURED' : 'UPSTREAM_ERROR',
+        code: 'UPSTREAM_ERROR',
         message: `MCP call failed: ${errorMessage(error)}`,
       },
     };
@@ -622,8 +656,8 @@ export async function updateMcpServer(id: string, patch: McpServerPatch): Promis
   const closing =
     existing && (configChanged || !next.enabled) ? discardServer(existing) : undefined;
   const oauthChanged =
-    previous.transport === 'http' &&
-    next.transport === 'http' &&
+    previous.transport !== 'stdio' &&
+    next.transport !== 'stdio' &&
     (previous.url !== next.url ||
       JSON.stringify(previous.headers) !== JSON.stringify(next.headers));
   configs[index] = next;

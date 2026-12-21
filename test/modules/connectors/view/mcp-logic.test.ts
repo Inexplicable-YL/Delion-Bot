@@ -42,11 +42,12 @@ describe('parseMcpForm', () => {
     });
   });
 
-  it('http：地址与请求头，只接受 http/https', () => {
+  it.each(['http', 'sse'] as const)('%s：地址与请求头，只接受 http/https', (transport) => {
     expect(
       parseMcpForm(
         {
-          ...http,
+          ...blank,
+          transport,
           url: ' https://a.com/mcp ',
           headers: [
             { name: ' Authorization ', value: ' Bearer a:b ' },
@@ -59,13 +60,13 @@ describe('parseMcpForm', () => {
     ).toEqual({
       ok: true,
       value: {
-        transport: 'http',
+        transport,
         name: 's',
         url: 'https://a.com/mcp',
         headers: { Authorization: 'Bearer a:b', 'X-Flag': '' },
       },
     });
-    expect(parseMcpForm({ ...http, url: 'ftp://a' }, { isEdit: false })).toEqual({
+    expect(parseMcpForm({ ...blank, transport, url: 'ftp://a' }, { isEdit: false })).toEqual({
       ok: false,
       error: '地址需以 http:// 或 https:// 开头',
     });
