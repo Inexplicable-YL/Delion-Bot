@@ -1318,7 +1318,7 @@ export const messages: Record<string, string> = {
     'Create it on the API Token page of the China site Makers console; tokens from the international site do not work.',
   'deploy.create_it_on_the_2':
     'Create it on the API Token page of the international site Makers console; tokens from the China site do not work.',
-  'deploy.create_new_website': 'Create new website',
+  'deploy.create_new_website': 'New website',
   'deploy.create_token': 'Create token',
   'deploy.credentials': 'credentials.',
   'deploy.credentials_for_have_not': 'No {value0} credentials are configured yet. {value1}',
