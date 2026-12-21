@@ -83,7 +83,7 @@
     "@babel/eslint-parser": "^7.29.17",
     "@babel/parser": "7.29.15",
     "@babel/preset-typescript": "^7.29.17",
-    "@babel/types": "7.29.15",
+    "@babel/types": "8.1.5",
     "@codemirror/commands": "6.11.0",
     "@codemirror/lang-markdown": "6.5.2",
     "@codemirror/language": "6.12.4",
