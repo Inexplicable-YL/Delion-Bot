@@ -5,8 +5,10 @@ import type { AgentSessionEvent, ToolDefinition } from '@earendil-works/pi-codin
 import { z } from 'zod';
 import type { BackgroundTaskView, TaskStatus, SubagentDetails } from '../../protocol/agent';
 import { hostPorts } from '../../ports';
+import { llmModelSettings } from '../../protocol/llm-models';
+import { usableLlmProviders } from '../model/providers';
 import { sessionRunning } from '../session/live';
-import { insertSubagentSession, row, sessionPreferences } from '../session/store';
+import { insertSubagentSession, row, sessionPreferences, storeModel } from '../session/store';
 import { canStartTask, forgetFinishedTask, taskRunning, trackTask, type TaskParent } from './tasks';
 
 const LIMIT_KEY = 'subagent-limit';
@@ -37,17 +39,34 @@ export interface SubagentResult {
   error?: string;
 }
 
+export interface SubagentInbox {
+  pending: Set<string>;
+  steer?: (message: string) => Promise<void>;
+}
+
 export type RunSubagent = (
   id: string,
   prompt: string,
   signal: AbortSignal | undefined,
   onEvent: (event: AgentSessionEvent) => void,
-  options?: { readOnly?: boolean; restrictToReads?: boolean },
+  options?: {
+    readOnly?: boolean;
+    restrictToReads?: boolean;
+    inbox?: SubagentInbox;
+    changedModel?: boolean;
+  },
 ) => Promise<SubagentResult>;
 
 const running = new Map<
   string,
-  { parentId: string; foreground?: { task: BackgroundTaskView; abort: AbortController } }
+  {
+    parentId: string;
+    inbox: SubagentInbox;
+    signal: AbortSignal;
+    prompts: Set<string>;
+    readOnly: boolean;
+    foreground?: { task: BackgroundTaskView; abort: AbortController };
+  }
 >();
 
 export function runningForegroundSubagents(parentId: string): BackgroundTaskView[] {
@@ -66,9 +85,40 @@ export function stopForegroundSubagent(parentId: string, taskId: string): boolea
 const DESCRIPTION = `Delegate an independent task to a subagent and return its final reply. Use a subagent for self-contained work that would otherwise fill your context, or for independent parts that can run in parallel. Do not delegate work you can finish in a few tool calls, and do not repeat work already given to a subagent.
 The subagent shares your working directory and tools, except that it cannot delegate. It cannot see your conversation history. Give it the background, goal, expected result, and files it may edit. Assign distinct files to parallel subagents to avoid overwriting their changes.
 Set readOnly to true for research and review. This locks the subagent to read-only tools on this and later calls with the same taskId. Create a different task for edits.
-Multiple task calls in one reply run in parallel. Reuse the returned taskId to follow up with the same subagent and retain its conversation history.
+Multiple task calls in one reply run in parallel. Reuse the returned taskId to follow up with the same subagent and retain its conversation history. A prompt sent to a running task steers it immediately without starting a second task. Duplicate prompts during the same run have no effect. Use task_list with kind subagent and state running to locate it.
+By default new tasks inherit your model and effort, and resumed tasks retain theirs. Use task_list with models true for available models and supported effort levels. Respect user instructions about providers and cost.
 Set background to true to return taskId immediately. Completion delivers the final reply automatically, so do not poll; continue other work and use task_output only when you need the current progress, or task_stop to stop it.
 The subagent's final report is not shown to the user: relay what matters. Never fabricate or predict a pending subagent's results; the notification is never something you write yourself. If the user asks before it arrives, say it is still running.`;
+
+function subagentSelection(baseId: string, params: { model?: string; effort?: string }) {
+  const base = row(baseId);
+  const options = usableLlmProviders().flatMap((provider) =>
+    provider.models.map((model) => ({ provider, model })),
+  );
+  const qualified = options.find(
+    ({ provider, model }) => `${provider.id}/${model}` === params.model,
+  );
+  const matches = qualified
+    ? [qualified]
+    : options.filter(({ provider, model }) =>
+        params.model === undefined
+          ? provider.id === base.provider_id && model === base.model
+          : params.model === model,
+      );
+  if (matches.length !== 1)
+    throw new Error(
+      'Unavailable or ambiguous model. Use task_list with models true and specify providerId/model.',
+    );
+  const { provider, model } = matches[0]!;
+  const settings = llmModelSettings(provider, model);
+  const same = provider.id === base.provider_id && model === base.model;
+  const effort = params.effort ?? (same ? base.effort : null) ?? settings.effort ?? null;
+  if (effort !== null && !settings.effortLevels.includes(effort))
+    throw new Error(
+      `Unsupported effort for ${model}. Supported: ${settings.effortLevels.join(', ') || 'omit effort'}.`,
+    );
+  return { providerId: provider.id, model, effort };
+}
 
 export function taskTool(
   parent: TaskParent,
@@ -87,7 +137,21 @@ export function taskTool(
       properties: {
         description: { type: 'string', description: 'Short task name shown to the user.' },
         prompt: { type: 'string', description: 'Complete instructions for the subagent.' },
-        taskId: { type: 'string', description: 'Resume this subagent. Omit to create a new one.' },
+        taskId: {
+          type: 'string',
+          description: 'Steer a running subagent or resume a finished one.',
+        },
+        model: {
+          type: 'string',
+          minLength: 1,
+          description:
+            'Configured providerId/model or unique model ID. Changing models selects its default effort.',
+        },
+        effort: {
+          type: 'string',
+          minLength: 1,
+          description: 'Override reasoning effort for the selected model.',
+        },
         readOnly: {
           type: 'boolean',
           description:
@@ -106,12 +170,57 @@ export function taskTool(
         description: string;
         prompt: string;
         taskId?: string;
+        model?: string;
+        effort?: string;
         background?: boolean;
         readOnly?: boolean;
       },
       signal,
       onUpdate,
     ) {
+      const prompt = params.prompt.trim();
+      if (!prompt) throw new Error('Provide instructions for the subagent.');
+      if (params.taskId) {
+        const current = running.get(params.taskId);
+        if (current?.parentId === parent.id) {
+          const { taskId } = params;
+          if (current.signal.aborted) throw new Error('This subagent is stopping.');
+          if (
+            params.model ||
+            params.effort ||
+            ((params.readOnly || parent.readOnly) && !current.readOnly)
+          )
+            throw new Error(
+              'A running subagent cannot change model, effort or permissions. Resume it after completion.',
+            );
+          const duplicate = current.prompts.has(prompt);
+          if (!duplicate) {
+            current.prompts.add(prompt);
+            current.inbox.pending.add(prompt);
+            try {
+              await current.inbox.steer?.(prompt);
+            } catch (error) {
+              current.inbox.pending.delete(prompt);
+              current.prompts.delete(prompt);
+              throw error;
+            }
+          }
+          return {
+            content: [
+              {
+                type: 'text',
+                text: `taskId: ${taskId}\n\n${duplicate ? 'duplicate' : 'steered'}: same task still running.`,
+              },
+            ],
+            details: {
+              taskId,
+              status: 'running',
+              steps: 0,
+              ...(!current.foreground && { background: true }),
+            } satisfies SubagentDetails,
+          };
+        }
+      }
       const limit = readSubagentLimit();
       if (params.background && !canStartTask(parent))
         throw new Error('The session background job limit was reached.');
@@ -144,16 +253,30 @@ export function taskTool(
             'This subagent is still running. Wait for it to finish before continuing.',
           );
       }
+      const selection =
+        params.model !== undefined || params.effort !== undefined
+          ? subagentSelection(params.taskId ?? parent.id, params)
+          : undefined;
+      const inbox: SubagentInbox = { pending: new Set() };
       const restrictions = {
+        inbox,
+        changedModel: Boolean(selection && params.taskId),
         readOnly: parent.readOnly === true || params.readOnly === true,
         restrictToReads: params.readOnly === true,
       };
       const taskId = params.taskId ?? insertSubagentSession(parent.id, params.description, cwd);
+      if (selection) storeModel(taskId, selection.providerId, selection.model, selection.effort);
       if (params.taskId) forgetFinishedTask(taskId);
       const abort = new AbortController();
       const progress = new SubagentProgress();
+      const active = {
+        parentId: parent.id,
+        inbox,
+        prompts: new Set([prompt]),
+        readOnly: restrictions.readOnly,
+      };
       if (params.background) {
-        running.set(taskId, { parentId: parent.id });
+        running.set(taskId, { ...active, signal: abort.signal });
         trackTask(
           {
             id: taskId,
@@ -196,14 +319,15 @@ export function taskTool(
         label: params.description,
         startedAt,
       });
+      const cancellation = signal ? AbortSignal.any([signal, abort.signal]) : abort.signal;
       running.set(taskId, {
-        parentId: parent.id,
+        ...active,
+        signal: cancellation,
         foreground: {
           task: { id: taskId, kind: 'subagent', label: params.description, startedAt },
           abort,
         },
       });
-      const cancellation = signal ? AbortSignal.any([signal, abort.signal]) : abort.signal;
       const details: SubagentDetails = { taskId, status: 'running', steps: 0 };
       const update = () => onUpdate?.({ content: [], details: { ...details } });
       try {

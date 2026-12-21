@@ -30,7 +30,7 @@ import { openPiSession, summarizePreferences } from '../pi';
 import { RUNAWAY_STOP_AFTER } from '../tools/runaway-guard';
 import { personalization, savePersonalization } from '../prompt/instruction';
 import { usableLlmProviders } from '../model/providers';
-import { taskTool, type SubagentResult } from '../tasks/subagent';
+import { taskTool, type RunSubagent, type SubagentResult } from '../tasks/subagent';
 import {
   stopAllTasks,
   stopSessionTasks,
@@ -41,6 +41,7 @@ import {
   type TaskParent,
 } from '../tasks/tasks';
 import {
+  applySelection,
   live,
   liveProjection,
   liveSteps,
@@ -441,15 +442,19 @@ export async function runSubagent(
   prompt: string,
   signal: AbortSignal | undefined,
   onEvent: (event: AgentSessionEvent) => void,
-  options?: { readOnly?: boolean; restrictToReads?: boolean },
+  options?: Parameters<RunSubagent>[4],
 ): Promise<SubagentResult> {
+  if (options?.changedModel) await applySelection(id);
   const entry = await ensureLive(id);
   if (entry.run || entry.session.isCompacting) throw new Error(i18nT('core.this_sub_agent_is'));
   if (signal?.aborted) return { status: 'stopped', reply: null };
-  const turnId = randomUUID();
+  const inbox = options?.inbox;
+  let turnId = randomUUID();
   let last: AgentMessage | undefined;
   const unsubscribe = entry.session.subscribe((event) => {
     if (event.type === 'message_end' && event.message.role === 'assistant') last = event.message;
+    if (inbox && event.type === 'message_start' && event.message.role === 'user')
+      inbox.pending.delete(splitMeta(textOf(event.message.content)).text);
     onEvent(event);
   });
   const stop = () => cancelRun(id);
@@ -465,9 +470,22 @@ export async function runSubagent(
     const instruction = entry.readOnly
       ? 'This delegation is read-only. Inspect and report findings without changing files or external state.\n\n'
       : '';
-    const status = await runTurn(id, entry, turnId, [], () =>
-      entry.session.prompt(`${encodeMeta({ turnId, body: prompt })}${instruction}${prompt}`),
-    );
+    let status: TurnStatus;
+    for (;;) {
+      const body = [prompt, ...(inbox?.pending ?? [])].filter(Boolean).join('\n\n');
+      inbox?.pending.clear();
+      if (inbox)
+        inbox.steer = async (message) => {
+          if (!entry.run?.finishing)
+            await entry.session.steer(`${encodeMeta({ turnId, body: message })}${message}`);
+        };
+      status = await runTurn(id, entry, turnId, [], () =>
+        entry.session.prompt(`${encodeMeta({ turnId, body })}${instruction}${body}`),
+      );
+      if (status !== 'completed' || !inbox?.pending.size || signal?.aborted) break;
+      prompt = '';
+      turnId = randomUUID();
+    }
     if (last?.role !== 'assistant') return { status, reply: null };
     const reply = last.content
       .flatMap((block) => (block.type === 'text' ? [block.text] : []))

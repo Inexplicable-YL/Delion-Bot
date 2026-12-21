@@ -21,7 +21,7 @@ import { closeSidechat, sidechatBusy } from './sidechat';
 import { disposeSessionTasks, stopSessionTasks, taskOutputDirectory } from '../tasks/tasks';
 import { deleteSessionTaskFiles, listStoredTasks } from '../tasks/task-history';
 import { compactionWindow } from '../context/compaction';
-import { live, sessionBranch, type Live } from './live';
+import { applySelection, live, sessionBranch, type Live } from './live';
 import { changeGoal } from '../goal/goal';
 import { cancelFullAccessRequest, setSessionPermissionMode } from './permissions';
 import { COMPACTION_DETAILS, entryTurnId, publish, snapshot } from './projection';
@@ -501,19 +501,4 @@ export async function setSessionEffort(id: string, level: string): Promise<Works
   await applySelection(id);
   publish(id);
   return snapshot(id);
-}
-
-async function applySelection(id: string) {
-  const entry = live.get(id);
-  if (!entry) return;
-  if (entry.run || entry.session.isCompacting) {
-    entry.stale = true;
-    return;
-  }
-  const choice = modelChoice(row(id));
-  if (choice.kind !== 'ready') return;
-  const { model, thinking } = await resolveModel(choice.selection);
-  await entry.session.setModel(model);
-  entry.session.setThinkingLevel(thinking);
-  entry.providerId = choice.selection.provider.id;
 }
