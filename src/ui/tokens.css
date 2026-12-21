@@ -361,7 +361,7 @@
 
   --font-sans:
     -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter Variable', Inter,
-    'Segoe UI', Roboto, 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
+    'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
   --font-mono:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
     monospace;

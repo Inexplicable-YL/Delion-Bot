@@ -97,6 +97,15 @@ describe('打开回复引用的文件', () => {
 });
 
 describe('导航历史', () => {
+  it('从设置打开 MCP 进入连接器，后退回到设置', () => {
+    seed('settings', null);
+    const navigation = useNavigationStore.getState();
+    navigation.openSettings('mcp');
+    expect(useNavigationStore.getState().view).toBe('connectors');
+    navigation.goBack();
+    expect(useNavigationStore.getState().view).toBe('settings');
+  });
+
   it('离开项目工作台后，后退回到同一项目', () => {
     seed('workbench', 'p1');
     useNavigationStore.getState().navigate('settings');

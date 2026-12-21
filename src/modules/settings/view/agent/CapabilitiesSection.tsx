@@ -21,6 +21,7 @@ import { errorMessage } from '../../../../core/protocol/contract';
 function groupByDomain(capabilities: AgentCapabilityView[]) {
   const groups = new Map<string, { id: string; label: string; items: AgentCapabilityView[] }>();
   for (const capability of capabilities) {
+    if (capability.domain === 'ptc') continue;
     const group = groups.get(capability.domain);
     if (group) group.items.push(capability);
     else
@@ -146,11 +147,7 @@ export function CapabilitiesSection() {
           {capabilities && (
             <div className="grid gap-10">
               {groupByDomain(capabilities).map((group) => {
-                const ptc = group.items.find((item) => item.name === 'run_code');
-                const rows = ptc ? group.items.filter((item) => item !== ptc) : group.items;
-                const toggleable = group.items.filter(
-                  (item) => !item.lockedReason && item.name !== 'save_run_code_script',
-                );
+                const toggleable = group.items.filter((item) => !item.lockedReason);
                 const enabledCount = toggleable.filter((item) => item.enabled).length;
                 const allEnabled = enabledCount === toggleable.length && toggleable.length > 0;
                 const lockedReason = group.items.find((item) => item.lockedReason)?.lockedReason;
@@ -169,16 +166,12 @@ export function CapabilitiesSection() {
                             <SlidersHorizontal className="size-4" />
                           </Button>
                         )}
-                        {(ptc || toggleable.length > 1) && (
+                        {toggleable.length > 1 && (
                           <Switch
                             checked={allEnabled}
                             disabled={busy}
                             indeterminate={!allEnabled && enabledCount > 0}
-                            label={
-                              ptc
-                                ? i18nT(group.label)
-                                : `${i18nT(group.label)}：${allEnabled ? i18nT('settings.close_all') : i18nT('settings.turn_all_on')}`
-                            }
+                            label={`${i18nT(group.label)}：${allEnabled ? i18nT('settings.close_all') : i18nT('settings.turn_all_on')}`}
                             onChange={(next) =>
                               void run(() =>
                                 capabilitiesClient.setBuiltinDomain({
@@ -192,21 +185,15 @@ export function CapabilitiesSection() {
                       </div>
                     }
                     description={
-                      lockedReason ? (
-                        <span className="flex items-center gap-1.5">
-                          <Lock aria-hidden="true" className="size-4 shrink-0" />
-                          {i18nT('settings.resident_ability')}
-                          {lockedReason}
-                        </span>
-                      ) : ptc?.description ? (
-                        i18nT(ptc.description)
-                      ) : undefined
+                      lockedReason
+                        ? `${i18nT('settings.resident_ability')} ${lockedReason}`
+                        : undefined
                     }
                     key={group.id}
                     settingId={`capabilities-${group.id}`}
                     title={i18nT(group.label)}
                   >
-                    {rows.map((capability) => (
+                    {group.items.map((capability) => (
                       <div
                         className="flex items-start justify-between gap-4 border-b py-3 last:border-0"
                         data-setting-id={`capability-${capability.name}`}
@@ -231,7 +218,7 @@ export function CapabilitiesSection() {
                         ) : (
                           <Switch
                             checked={capability.enabled}
-                            disabled={busy || ptc?.enabled === false}
+                            disabled={busy}
                             label={i18nT(capability.label)}
                             onChange={(next) =>
                               void run(() =>

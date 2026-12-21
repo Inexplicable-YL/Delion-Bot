@@ -32,7 +32,7 @@ import { EntryDialogs, type EntryDialogRequest } from '../../../modules/workspac
 import { cn } from '../../../ui/cn';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { remoteAccent } from '../../../modules/remotes/view';
-import { useVisibleNavEntries, type NavEntryId } from './entries';
+import { navEntries, type NavEntryId } from './entries';
 import { showToast } from '../../../ui/Toast';
 import { SessionRow, type NavSessionSummary } from './SessionRow';
 import { archivedSessionDragType, sessionDragType } from './session-dnd';
@@ -116,7 +116,7 @@ export function ProjectSessionNav({
   activeBusinessId?: NavEntryId | null;
 }) {
   const entries = useWorkspaceStore((s) => s.workspace.entries);
-  const visibleEntries = useVisibleNavEntries().filter((entry) => entry.id !== 'connectors');
+  const visibleEntries = navEntries.filter((entry) => entry.id !== 'connectors');
   const openProjects = useTreeState((s) => s.openProjects);
   const toggleProject = useTreeState((s) => s.toggleProject);
   const fullSessionLists = useTreeState((s) => s.fullSessionLists);

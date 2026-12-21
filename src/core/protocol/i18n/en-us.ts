@@ -3052,26 +3052,25 @@ export const messages: Record<string, string> = {
   'settings.adjust_the_visual_strength':
     'Adjust the visual intensity of borders, hover states, and controls.',
   'settings.adjust_wallpaper_composition': 'Adjust wallpaper composition',
-  'settings.adjust_whether_the_dialog':
-    'Choose whether conversation review cards show the files that were modified',
+  'settings.adjust_whether_the_dialog': 'Whether to show the files that were modified',
   'settings.after_a_successful_reply':
     'After a successful reply, the text of the message you sent and any existing summary are given to the memory model. It extracts only cross-project preferences that you explicitly ask to be followed long-term. Each extraction makes an additional model call and may incur charges.',
-  'settings.after_closing_and_reusing':
-    'Reuse the preview tab after closing; pinned files or files being edited are kept.',
-  'settings.after_closing_clicking_the':
-    'Once enabled, clicking the window close button minimizes the app.',
+  'settings.after_closing_and_reusing': 'Reuse the preview tab after closing.',
+  'settings.after_closing_clicking_the': 'Show the icon; closing the window minimizes the app.',
   'settings.after_modification_save_it':
     'After editing, save to use it in conversations. Clearing and saving deletes the summary.',
   'settings.after_turning_on_the':
-    'With completion notifications on, you are also notified each time a background task reports back and gets a reply. When off, you are notified only when all tasks finish.',
+    'Also notify each time a background task reports back and gets a reply.',
   'settings.agent_command_shell': 'Agent command shell',
+  'settings.agent_conversation_settings': 'Agent conversation settings',
+  'settings.agent_execution_settings': 'Agent execution settings',
   'settings.agents_skills_in_the': 'Project .agents/skills',
   'settings.ai_model_and_api': 'AI models and API providers',
   'settings.all': 'All',
   'settings.all_background_tasks_are': 'All background tasks have finished',
   'settings.already_configured_a_deepseek': 'Already configured a DeepSeek model?',
   'settings.also_interrupts_background_commands':
-    'Also interrupts background commands started by the current session, including dev servers.',
+    'Also interrupts background commands started by the current session.',
   'settings.amber_orange': 'Amber orange',
   'settings.api_address': 'API URL',
   'settings.api_address_format_is': 'The API address format is invalid',
@@ -3083,14 +3082,11 @@ export const messages: Record<string, string> = {
   'settings.application_icon': 'App icon',
   'settings.applies_to_interface_text': 'Applies to interface text and conversation body text.',
   'settings.apply_wallpaper': 'Apply wallpaper',
-  'settings.apps_files_session_management':
-    'Apps, files, session management, preferences, question settings, code review, file deletion, notifications, navigation, and software updates',
   'settings.archive': 'Archive',
   'settings.archived_conversation': 'Archived conversations',
   'settings.ask_a_question': 'Asking questions',
   'settings.at_the_same_time': 'Also stops background sub-agents started by the current session.',
   'settings.auto': 'Auto',
-  'settings.automate_tasks': 'Automated tasks',
   'settings.automated_task_completed': 'Automated task completed',
   'settings.automated_task_delivery_failed': 'Automated task delivery failed',
   'settings.automatic_approval': 'Auto-approve',
@@ -3110,7 +3106,7 @@ export const messages: Record<string, string> = {
   'settings.background_color': 'Background color',
   'settings.background_command': 'Background command',
   'settings.background_commands_and_background':
-    'Background commands and background sub-agents share a quota. Lowering the limit does not interrupt tasks that are already running.',
+    'Background commands and sub-agents share one quota.',
   'settings.background_image': 'Background image',
   'settings.backstage': 'Background',
   'settings.backup_exported': 'Backup exported',
@@ -3170,7 +3166,7 @@ export const messages: Record<string, string> = {
   'settings.context_window': 'Context window',
   'settings.context_window_tokens': 'Context window (tokens)',
   'settings.continue_working_independently_after':
-    'Keep working independently immediately after asking a question; you can answer later.',
+    'Keep working after asking; you can answer later.',
   'settings.conversation_flow_review_card': 'Conversation flow review card',
   'settings.conversation_record': 'Conversation history',
   'settings.conversation_width': 'Conversation width',
@@ -3188,8 +3184,7 @@ export const messages: Record<string, string> = {
     'Custom request headers (optional, one Key: Value per line)',
   'settings.custom_review_criteria': 'Custom review criteria',
   'settings.customize': 'Custom',
-  'settings.customize_the_execution_method':
-    'Customize how the built-in code review instructions are executed and the review criteria',
+  'settings.customize_the_execution_method': 'How built-in code review runs and what it checks.',
   'settings.dark': 'Dark',
   'settings.dark_color': 'Dark colors',
   'settings.dark_mode': 'Dark mode',
@@ -3255,20 +3250,59 @@ export const messages: Record<string, string> = {
   'settings.execute_command': 'Execute command',
   'settings.existing_files_will_not':
     '{directory} · Existing files are not migrated after a change',
-  'settings.expand_the_thoughts_and':
-    'Expand thought and tool execution groups in conversations; you can still collapse them individually.',
+  'settings.expand_the_thoughts_and': 'Expand thought and tool execution groups by default.',
   'settings.export': 'Export',
   'settings.export_application_data_working':
     'Exports app data, the working directory, and skills. It may contain private information and credentials; keep it safe.',
   'settings.export_backup': 'Export backup',
   'settings.export_here': 'Export here',
   'settings.exporting': 'Exporting…',
+  'settings.features': 'Features and recommendations',
+  'settings.features_settings_overview':
+    'Agent execution, new chats, questions, and recommendations',
+  'settings.advanced_execution': 'Advanced execution settings',
+  'settings.recommendations': 'Suggestions and recommendations',
+  'settings.project_suggestions': 'Project setup suggestions',
+  'settings.project_suggestions_description':
+    'Show suggestions for adding instructions and reference files to projects.',
+  'settings.schedule_recommendations': 'Automation recommendations',
+  'settings.schedule_recommendations_description':
+    'Show task examples when there are no automations yet.',
+  'settings.common': 'Common',
+  'settings.panels': 'Panels',
+  'settings.toggle_sidebar': 'Toggle sidebar',
+  'settings.shortcut_settings': 'Open shortcut settings',
+  'settings.clear_shortcut': 'Clear shortcut for {action}',
+  'settings.shortcut_new_project_description': 'Choose a folder or create a project',
+  'settings.shortcut_import_files_description':
+    'Import local files into the current project or chat',
+  'settings.shortcut_global_search_description': 'Search conversations, files, and settings',
+  'settings.shortcut_open_home_description': 'Start a conversation outside a project',
+  'settings.shortcut_open_connectors_description': 'Manage MCP servers and connectors',
+  'settings.shortcut_open_settings_description': 'Open application preferences',
+  'settings.shortcut_settings_description': 'Change or restore keyboard shortcuts',
+  'settings.shortcut_open_shortcuts_description': 'Show the current keyboard shortcuts',
+  'settings.shortcut_toggle_sidebar_description': 'Show or hide the main navigation',
+  'settings.shortcut_split_right_description': 'Create a workbench group to the right',
+  'settings.shortcut_close_tab_description': 'Close the active tab in the current group',
+  'settings.shortcut_back_description': 'Return to the previous location',
+  'settings.shortcut_forward_description': 'Go to the next location',
+  'settings.shortcut_previous_tab_description': 'Switch to the previous tab in the current group',
+  'settings.shortcut_next_tab_description': 'Switch to the next tab in the current group',
+  'settings.shortcut_focus_group_description': 'Use digits 1 through 9 to focus a group',
+  'settings.shortcut_find_description': 'Find text in the current tab',
+  'settings.shortcut_toggle_word_wrap_description':
+    'Toggle wrapping for long lines in file previews',
+  'settings.shortcut_zoom_in_description': 'Increase the app zoom level',
+  'settings.shortcut_zoom_out_description': 'Decrease the app zoom level',
+  'settings.shortcut_zoom_reset_description': 'Return the app to 100% zoom',
   'settings.failed_to_clear_network': 'Failed to clear network cache',
   'settings.failed_to_open_location': 'Failed to open the containing location',
   'settings.failed_to_pause_notifications': 'Failed to pause notifications',
   'settings.file': 'File',
   'settings.file_deletion': 'File deletion',
   'settings.file_preview_automatically_wraps': 'Automatic line wrap in file preview',
+  'settings.file_preview_module_settings': 'File preview module settings',
   'settings.files_to': 'files to',
   'settings.find': 'Find',
   'settings.find_files': 'Find files',
@@ -3287,12 +3321,14 @@ export const messages: Record<string, string> = {
   'settings.for_example_give_the':
     'For example, give the conclusion first and then the evidence, and use Beijing time for dates.',
   'settings.for_general_questions_only':
-    'Only for general questions. Plan confirmations and action approvals are still handled separately.',
+    'Only for general questions; approvals are still handled separately.',
   'settings.foreground_color': 'Foreground color',
   'settings.full_access': 'Full access',
   'settings.full_access_requires_separate':
     'Full access must be confirmed separately in the conversation.',
   'settings.fuse': 'Circuit breaker',
+  'settings.general_settings_overview':
+    'Application, notifications, conversation and composer, file preview, and software updates',
   'settings.github_home_page': 'GitHub homepage',
   'settings.github_repository': 'GitHub repository',
   'settings.global_commands_about_you':
@@ -3306,16 +3342,15 @@ export const messages: Record<string, string> = {
   'settings.has_been_suspended_to': 'Paused until',
   'settings.help': 'Help',
   'settings.help_me_summarize_unread': 'Help me summarize my unread emails every week',
-  'settings.hide': 'Hide',
   'settings.hotkey': 'Hotkey',
   'settings.import_existing_api': 'Import existing API',
   'settings.import_failed_no_keys': 'Import failed: this provider has no available key',
   'settings.import_local_files': 'Import local files',
   'settings.including_automated_task_delivery': 'Includes failed automated task deliveries.',
   'settings.including_goal_achievement_completion':
-    'Includes goals achieved, all background tasks finishing, and automated tasks completing.',
+    'Includes goals achieved and automated tasks completing.',
   'settings.including_network_cache_code': 'Includes network cache, code cache, and logs.',
-  'settings.information': 'Library',
+  'settings.input_box_settings': 'Composer settings',
   'settings.input_type': 'Input type',
   'settings.insert': 'Insert',
   'settings.instructions_are_reusable_question':
@@ -3323,16 +3358,14 @@ export const messages: Record<string, string> = {
   'settings.interface_font': 'Interface font',
   'settings.interface_language': 'Interface language',
   'settings.internet_search': 'Web search',
-  'settings.it_only_takes_effect':
-    'Only applies to new local sessions; existing sessions keep their original settings.',
+  'settings.it_only_takes_effect': 'Only applies to new local sessions.',
   'settings.it_will_be_used':
     'Takes effect starting with the next consolidation. Existing memories are kept.',
   'settings.it_will_take_effect': 'Takes effect after restarting the app.',
   'settings.item': 'Item',
   'settings.keep_at_least_one': 'Keep at least one model',
   'settings.keep_recent_content': 'Keep recent content',
-  'settings.keep_the_original_markdown':
-    'Keep the original Markdown when writing and viewing your own messages; regular links still show as tags.',
+  'settings.keep_the_original_markdown': 'Keep the original Markdown when writing messages.',
   'settings.key': 'Key',
   'settings.key_position': 'Key position',
   'settings.label': 'Label',
@@ -3345,10 +3378,9 @@ export const messages: Record<string, string> = {
   'settings.load_connector_tools_on': 'Load connector tools on demand',
   'settings.local_backup': 'Local backup',
   'settings.local_files_are_moved':
-    'By default, local files are moved to the Trash. When enabled, the built-in delete tool can permanently delete files. Remote files and shell commands keep their original permissions.',
+    'When on, built-in delete tools permanently delete files instead of moving them to the Trash.',
   'settings.login': 'Sign in',
-  'settings.long_lines_are_displayed':
-    'Long lines wrap to the preview width; turn this off to scroll horizontally. File contents are not changed.',
+  'settings.long_lines_are_displayed': 'Long lines wrap to the preview width.',
   'settings.long_term_preference': 'Long-term preferences',
   'settings.macos_fails_to_enable':
     'macOS could not enable launch at login. Check Nisyro in System Settings › General › Login Items.',
@@ -3381,14 +3413,12 @@ export const messages: Record<string, string> = {
   'settings.name': 'Name',
   'settings.name_cannot_be_empty': 'Name cannot be empty',
   'settings.navigation': 'Navigation',
-  'settings.navigation_entries': 'Navigation entries',
   'settings.new': 'New',
   'settings.new_chat': 'New chat',
   'settings.new_command': 'New command',
   'settings.new_project': 'New project',
   'settings.new_session': 'New session',
-  'settings.new_targets_and_manually':
-    'New goals and turns appended manually after reaching the limit. Auto-continuing consumes model quota.',
+  'settings.new_targets_and_manually': 'Maximum turns a goal continues automatically.',
   'settings.next_label': 'Next tab',
   'settings.night': 'Night',
   'settings.nisyro_backup': 'Nisyro backup {date} {time}',
@@ -3450,13 +3480,12 @@ export const messages: Record<string, string> = {
   'settings.plug_in': 'Plug-in',
   'settings.power_supply': 'Power supply',
   'settings.preference': 'Preference',
-  'settings.preferences': 'Preferences',
   'settings.press_ctrl_enter': 'Press Ctrl+Enter',
   'settings.press_enter': 'Press Enter',
   'settings.press_enter_to_break': 'Press Enter for a new line.',
   'settings.press_shift_enter_to': 'Press Shift+Enter for a new line.',
   'settings.prevents_the_computer_from':
-    'When plugged in and a task is running or a scheduled task is pending, prevents the computer from sleeping automatically. The screen may still turn off.',
+    'Prevent the computer from sleeping while tasks are running or scheduled.',
   'settings.previous_label': 'Previous tab',
   'settings.primary_sessions_including_archived':
     '{count} main sessions, including archived sessions',
@@ -3504,8 +3533,10 @@ export const messages: Record<string, string> = {
   'settings.retreat': 'Backoff',
   'settings.retry': 'Retry',
   'settings.retry_when_a_model':
-    'Retry model requests on transient errors. Set to 0 to disable session-level retries.',
+    'Retry model requests on transient errors; set to 0 to turn it off.',
   'settings.review_method': 'Review method',
+  'settings.review_settings_overview':
+    'Review method, conversation flow review card, and custom review criteria',
   'settings.safe': 'Safe',
   'settings.save': 'Save',
   'settings.save_and_reuse_scripts': 'Save and reuse scripts',
@@ -3537,7 +3568,6 @@ export const messages: Record<string, string> = {
     'Sent to the model with every conversation; leave blank to send nothing.',
   'settings.serif': 'Serif',
   'settings.server': 'Server',
-  'settings.session_management': 'Session management',
   'settings.sessions_with_selected_models':
     'Sessions with the selected models keep their original settings.',
   'settings.set_up_partitions': 'Set up partitions',
@@ -3545,9 +3575,7 @@ export const messages: Record<string, string> = {
   'settings.settings_2': 'Settings · {summary}',
   'settings.shortcut_command': 'Quick commands',
   'settings.shortcuts': 'Shortcuts',
-  'settings.show': 'Show',
   'settings.show_context_window_usage': 'Show context window usage',
-  'settings.sidebar': 'Sidebar',
   'settings.simple': 'Simple',
   'settings.simplified_chinese': 'Simplified Chinese',
   'settings.simultaneous_running_limit': 'Maximum concurrent runs',
@@ -3586,7 +3614,7 @@ export const messages: Record<string, string> = {
   'settings.sub_agent_and_background': 'Progress notifications for sub-agents and background tasks',
   'settings.sub_agent_concurrency_upper': 'Sub-agent concurrency limit',
   'settings.summarize_early_messages_when':
-    'Summarize early messages as the context limit approaches. When off, compress manually; requests may fail once the limit is exceeded.',
+    'Summarize early messages as the context limit approaches.',
   'settings.supplier': 'Provider',
   'settings.supplier_operation_failed': 'Provider operation failed',
   'settings.support_images': ' · Supports images',
@@ -3604,10 +3632,8 @@ export const messages: Record<string, string> = {
   'settings.text': 'Text',
   'settings.text_input_is_permanently': 'Text input is always enabled',
   'settings.text_size': 'Text size',
-  'settings.the_agent_decides_whether':
-    'The Agent decides whether to wait based on whether later work depends on the answer.',
-  'settings.the_amount_of_recent':
-    'The amount of recent messages to keep during compression, in tokens.',
+  'settings.the_agent_decides_whether': 'The Agent decides whether to wait for an answer.',
+  'settings.the_amount_of_recent': 'Recent messages kept during compression, in tokens.',
   'settings.the_backup_has_been': 'Backup completed, but some files could not be exported',
   'settings.the_default_value_is':
     'Leave the limit blank to use the default; the reasoning levels must be supported by the service.',
@@ -3623,8 +3649,7 @@ export const messages: Record<string, string> = {
     'The model limit of 64 has been reached. Remove some models first.',
   'settings.the_number_of_sub':
     'Number of sub-agents that can run simultaneously across the app. Dispatches beyond the limit fail instead of queuing.',
-  'settings.the_number_of_sub_2':
-    'Number of sub-agents that each session can run simultaneously, still subject to the global limit under “Built-in capabilities”.',
+  'settings.the_number_of_sub_2': 'Sub-agents each session can run at once.',
   'settings.the_number_of_token':
     'Token counts must be positive integers; k or m units are supported (for example, 128k, 1M)',
   'settings.the_paused_state_is': 'The paused state is only available on desktop.',
@@ -3632,12 +3657,10 @@ export const messages: Record<string, string> = {
   'settings.the_remote_end_already_2':
     'A skill with this name already exists on the remote. Overwrite it?',
   'settings.the_remote_session_can': ', where the remote session can use it.',
-  'settings.the_unit_is_mib':
-    'In MiB. When output within one second exceeds this amount, stop the command and its child processes.',
-  'settings.the_unit_is_mib_2':
-    'In MiB. When cumulative output exceeds this amount, stop the command. Background logs also keep at most this much.',
+  'settings.the_unit_is_mib': 'In MiB. Stop the command when one second of output exceeds this.',
+  'settings.the_unit_is_mib_2': 'In MiB. Stop the command when cumulative output exceeds this.',
   'settings.the_unit_is_minutes':
-    'In minutes. When the time is up, stop the command and mark it failed, including dev servers. Only applies to commands started afterward.',
+    'In minutes. Stop the command and mark it failed when time is up.',
   'settings.the_time_limit_must_be': 'Time limits must be whole seconds',
   'settings.the_unit_is_seconds': 'In seconds; each subsequent retry waits longer.',
   'settings.the_upper_limit_must': 'The limit must be an integer from 1 to 16',
@@ -3690,8 +3713,7 @@ export const messages: Record<string, string> = {
     "Uses Brave's LLM Context endpoint, designed for LLMs, returning extracted snippets from the page.",
   'settings.use_memory': 'Use memory',
   'settings.use_native_removal_tools': 'Use native delete tools',
-  'settings.use_the_model_to':
-    'Use a model to summarize the first message. When off, the start of the message is used directly, saving one request.',
+  'settings.use_the_model_to': 'Use a model to summarize the first message into a title.',
   'settings.used_for_buttons_links': 'Used for buttons, links, and selected states.',
   'settings.used_for_code_file': 'Used for code, file preview, diff view, and terminal.',
   'settings.version': 'Version',
@@ -3718,13 +3740,12 @@ export const messages: Record<string, string> = {
   'settings.website': 'Website',
   'settings.website_publishing': 'Website publishing',
   'settings.weekly_report': 'Weekly report',
-  'settings.when_limiting_current_retry':
-    'When rate limited, retry after the server-requested delay, waiting at most this long, in seconds.',
+  'settings.when_limiting_current_retry': 'Longest wait when rate limited, in seconds.',
   'settings.while_a_chat_is': 'While a conversation is running',
   'settings.while_the_app_is':
-    'When the app is in the background, use system notifications to alert you to tasks, approvals, and pending answers. When off, Notification Center and in-app alerts still work.',
+    'Use system notifications for tasks, approvals, and pending answers while in the background.',
   'settings.while_the_task_is':
-    'While a task is running, wait in the queue or insert immediately into the current task. Press {value0} to reverse it for that instance.',
+    'Default behavior while a task runs; press {value0} to reverse it once.',
   'settings.white_background': 'White background',
   'settings.window_background': 'Window background',
   'settings.window_ratio': 'Window aspect ratio',
@@ -3858,7 +3879,6 @@ export const messages: Record<string, string> = {
   'shell.move_to_trash_2': 'Move to Trash?',
   'shell.name': 'Name',
   'shell.navigation': 'Features',
-  'shell.navigation_entries': 'Navigation entries',
   'shell.new': 'New',
   'shell.new_chat': 'New chat',
   'shell.new_chat_2': 'New conversation',
@@ -3944,7 +3964,6 @@ export const messages: Record<string, string> = {
   'shell.shortcuts': 'Shortcuts',
   'shell.show': 'Show',
   'shell.show_in': 'Show in {fileManager}',
-  'shell.show_in_navigation': 'Show {entry} in navigation',
   'shell.show_more': 'Show more ({count})',
   'shell.some_attachments_weren_t': 'Some attachments were not added to the conversation',
   'shell.some_notes_couldn_t':
@@ -4105,6 +4124,7 @@ export const messages: Record<string, string> = {
   'ui.zoom_in': 'Zoom in',
   'ui.zoom_out': 'Zoom out',
   'update.already_the_latest_version': 'You are on the latest version',
+  'update.application_version': 'App version',
   'update.automatic_updates_are_not': 'This installation is not configured for automatic updates',
   'update.canceled': 'Canceled',
   'update.check_again': 'Check again',
@@ -4130,7 +4150,6 @@ export const messages: Record<string, string> = {
   'update.reminder_next_time_you': 'Remind me on next launch',
   'update.retry': 'Retry',
   'update.saving_workspace': 'Saving workspace',
-  'update.software_updates': 'Software updates',
   'update.temporarily_unable_to_install': 'Cannot install right now',
   'update.the_current_platform_does': 'In-app updates are not available on this platform yet',
   'update.the_download_has_been': 'The download has completed. Verifying and preparing to install…',

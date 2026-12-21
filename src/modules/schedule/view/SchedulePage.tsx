@@ -174,7 +174,8 @@ function ScheduleCatalog({
   const endedCount = currentTasks.filter(
     (task) => scheduleStatus(task) === 'ended' && !task.running,
   ).length;
-  const showRecommendations =
+  const showRecommendations = useSchedulePreferences((state) => state.recommendations);
+  const showGettingStarted =
     catalog.isSuccess &&
     !keyword &&
     tasks.length === 0 &&
@@ -432,7 +433,7 @@ function ScheduleCatalog({
               description={
                 keyword
                   ? i18nT('schedule.try_another_name_or')
-                  : showRecommendations
+                  : showGettingStarted
                     ? i18nT('schedule.set_the_runtime_and')
                     : undefined
               }
@@ -441,14 +442,14 @@ function ScheduleCatalog({
                   <Button variant="secondary" onClick={() => setSearch('')}>
                     {i18nT('schedule.clear_search')}
                   </Button>
-                ) : !showRecommendations ? (
+                ) : !showGettingStarted ? (
                   <Button variant="secondary" onClick={() => setFilter('all')}>
                     {i18nT('schedule.view_all')}
                   </Button>
                 ) : undefined
               }
             />
-            {showRecommendations && (
+            {showGettingStarted && showRecommendations && (
               <ScheduleRecommendations
                 disabled={startChat.isPending}
                 onChoose={(prompt) => startChat.mutate(prompt)}

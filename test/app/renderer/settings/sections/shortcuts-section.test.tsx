@@ -47,6 +47,21 @@ it('修改任一发送快捷键时，另一个键自动切换到相反操作', a
   expect([selected('Enter'), selected('Ctrl+Enter')]).toEqual([0, 1]);
 });
 
+it('清除快捷键后可单独恢复默认绑定', async () => {
+  vi.stubGlobal('nisyro', { bridge: { invoke } });
+  invoke.mockImplementation(async (_channel: string, patch: unknown) => patch);
+  await act(async () => root.render(<ShortcutsSection />));
+  const click = async (label: string) => {
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click(),
+    );
+  };
+  await click('清除「全局搜索」的快捷键');
+  expect(useShortcuts.getState().bindings['global-search']).toBeNull();
+  await click('恢复「全局搜索」的默认快捷键');
+  expect(useShortcuts.getState().bindings['global-search']).toBe('Mod+K');
+});
+
 it('rejects a digit-family recording that conflicts at other digits', async () => {
   const writes: unknown[] = [];
   invoke.mockImplementation(async (channel: string, patch: unknown) => {

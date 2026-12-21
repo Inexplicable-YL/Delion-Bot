@@ -3,7 +3,9 @@ import type { ViewDefinition } from '../../../app/module';
 import { AboutSection } from './AboutSection';
 import { AppearanceSection } from './AppearanceSection';
 import { CapabilitiesSection } from './agent/CapabilitiesSection';
+import { CodeReviewSection } from './CodeReviewSection';
 import { CommandsSection } from './agent/CommandsSection';
+import { FeaturesSection } from './FeaturesSection';
 import { GeneralSection } from './GeneralSection';
 import { LlmSection } from './agent/LlmSection';
 import { PrivacySection } from './PrivacySection';
@@ -18,7 +20,6 @@ type SettingsViewProps = {
   onSectionChange: (section: SettingsSectionId) => void;
   views: ViewDefinition[];
   shellSections: Partial<Record<SettingsSectionId, ReactNode>>;
-  navEntries: ReactNode;
   fontSize: number;
   onFontSizeChange: (size: number) => Promise<void>;
   onThemeChange: (theme: ThemePreference) => Promise<void>;
@@ -36,7 +37,9 @@ function locateSetting(node: HTMLDivElement, id: string) {
     if (!row && id === 'capability-subagent-limit')
       row = node.querySelector('[data-setting-id="capability-task"]:has([aria-checked="false"])');
     if (!row) return false;
-    highlighted = row.matches('section') ? row.firstElementChild! : row;
+    const details = row.closest('details');
+    if (details) details.open = true;
+    highlighted = row.matches('section, details') ? row.firstElementChild! : row;
     highlighted.scrollIntoView({ block: 'center' });
     highlighted.setAttribute('data-setting-highlight', '');
     return true;
@@ -56,7 +59,6 @@ export function SettingsView({
   onSectionChange,
   views,
   shellSections,
-  navEntries,
   fontSize,
   onFontSizeChange,
   onThemeChange,
@@ -71,7 +73,7 @@ export function SettingsView({
   }>();
   const selected = target?.section === section ? target : undefined;
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-app-gap bg-page md:flex-row">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-app-gap bg-page md:flex-row">
       <SettingsNav
         selectedSetting={selected?.id}
         onSectionChange={(section, id) => {
@@ -84,7 +86,7 @@ export function SettingsView({
         }}
         value={section}
       />
-      <div className="relative isolate flex min-h-0 min-w-0 flex-1">
+      <div className="relative isolate flex min-h-0 min-w-0 flex-1 rounded-panel bg-surface in-data-wallpaper:bg-transparent">
         {(section === 'privacy' || section === 'terms') && (
           <div
             aria-hidden="true"
@@ -97,8 +99,9 @@ export function SettingsView({
           key={section}
           className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-width:none]"
         >
-          <div className="mx-auto w-full max-w-reading px-app pb-8 pt-app">
-            {section === 'general' && <GeneralSection navEntries={navEntries} />}
+          <div data-settings="" className="mx-auto w-full max-w-3xl px-app pb-10 pt-8 md:pt-10">
+            {section === 'general' && <GeneralSection />}
+            {section === 'features' && <FeaturesSection />}
             {section === 'appearance' && (
               <AppearanceSection
                 fontSize={fontSize}
@@ -115,6 +118,7 @@ export function SettingsView({
             {section === 'capabilities' && <CapabilitiesSection />}
             {section === 'commands' && <CommandsSection />}
             {section === 'skills' && <SkillsSection />}
+            {section === 'review' && <CodeReviewSection />}
             {section === 'about' && <AboutSection />}
             {section === 'privacy' && <PrivacySection />}
             {section === 'terms' && <TermsSection />}

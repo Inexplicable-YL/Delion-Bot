@@ -15,6 +15,10 @@ export type ShortcutActionId =
   | 'next-tab'
   | 'previous-tab'
   | 'focus-group'
+  | 'shortcut-settings'
+  | 'toggle-sidebar'
+  | 'back'
+  | 'forward'
   | 'open-shortcuts';
 
 export type ShortcutScope = 'global' | 'workbench';
@@ -24,6 +28,7 @@ export interface ShortcutAction {
   scope: ShortcutScope;
   group: string;
   label: string;
+  description: string;
   defaultKeys: string | null;
   family?: 'digit';
 }
@@ -32,50 +37,154 @@ export const shortcutActions: readonly ShortcutAction[] = [
   {
     id: 'new-project',
     scope: 'global',
-    group: 'settings.file',
+    group: 'settings.common',
     label: 'settings.new_project',
+    description: 'settings.shortcut_new_project_description',
     defaultKeys: 'Mod+Shift+N',
   },
   {
     id: 'import-files',
     scope: 'global',
-    group: 'settings.file',
+    group: 'settings.common',
     label: 'settings.import_local_files',
+    description: 'settings.shortcut_import_files_description',
     defaultKeys: 'Mod+O',
   },
   {
     id: 'global-search',
     scope: 'global',
-    group: 'settings.file',
+    group: 'settings.common',
     label: 'settings.global_search',
+    description: 'settings.shortcut_global_search_description',
     defaultKeys: 'Mod+K',
   },
   {
     id: 'open-home',
     scope: 'global',
-    group: 'settings.navigation',
+    group: 'settings.common',
     label: 'settings.new_chat',
+    description: 'settings.shortcut_open_home_description',
     defaultKeys: 'Mod+1',
   },
   {
     id: 'open-connectors',
     scope: 'global',
-    group: 'settings.navigation',
+    group: 'settings.common',
     label: 'settings.connector',
+    description: 'settings.shortcut_open_connectors_description',
     defaultKeys: 'Mod+2',
   },
   {
     id: 'open-settings',
     scope: 'global',
-    group: 'settings.navigation',
+    group: 'settings.common',
     label: 'settings.settings',
+    description: 'settings.shortcut_open_settings_description',
     defaultKeys: 'Mod+,',
+  },
+  {
+    id: 'shortcut-settings',
+    scope: 'global',
+    group: 'settings.common',
+    label: 'settings.shortcut_settings',
+    description: 'settings.shortcut_settings_description',
+    defaultKeys: 'Mod+/',
+  },
+  {
+    id: 'open-shortcuts',
+    scope: 'global',
+    group: 'settings.common',
+    label: 'settings.list_of_shortcut_keys',
+    description: 'settings.shortcut_open_shortcuts_description',
+    defaultKeys: 'F1',
+  },
+  {
+    id: 'toggle-sidebar',
+    scope: 'global',
+    group: 'settings.panels',
+    label: 'settings.toggle_sidebar',
+    description: 'settings.shortcut_toggle_sidebar_description',
+    defaultKeys: 'Mod+B',
+  },
+  {
+    id: 'split-right',
+    scope: 'workbench',
+    group: 'settings.panels',
+    label: 'settings.split_right',
+    description: 'settings.shortcut_split_right_description',
+    defaultKeys: 'Mod+\\',
+  },
+  {
+    id: 'close-tab',
+    scope: 'workbench',
+    group: 'settings.panels',
+    label: 'settings.close_current_tab',
+    description: 'settings.shortcut_close_tab_description',
+    defaultKeys: 'Mod+W',
+  },
+  {
+    id: 'back',
+    scope: 'global',
+    group: 'settings.navigation',
+    label: 'shell.back',
+    description: 'settings.shortcut_back_description',
+    defaultKeys: 'Mod+[',
+  },
+  {
+    id: 'forward',
+    scope: 'global',
+    group: 'settings.navigation',
+    label: 'shell.forward',
+    description: 'settings.shortcut_forward_description',
+    defaultKeys: 'Mod+]',
+  },
+  {
+    id: 'previous-tab',
+    scope: 'workbench',
+    group: 'settings.navigation',
+    label: 'settings.previous_label',
+    description: 'settings.shortcut_previous_tab_description',
+    defaultKeys: 'Mod+PageUp',
+  },
+  {
+    id: 'next-tab',
+    scope: 'workbench',
+    group: 'settings.navigation',
+    label: 'settings.next_label',
+    description: 'settings.shortcut_next_tab_description',
+    defaultKeys: 'Mod+PageDown',
+  },
+  {
+    id: 'focus-group',
+    scope: 'workbench',
+    group: 'settings.navigation',
+    label: 'settings.focus_working_group',
+    description: 'settings.shortcut_focus_group_description',
+    defaultKeys: 'Alt+1',
+    family: 'digit',
+  },
+  {
+    id: 'find',
+    scope: 'workbench',
+    group: 'settings.view_2',
+    label: 'settings.find',
+    description: 'settings.shortcut_find_description',
+    defaultKeys: 'Mod+F',
+  },
+  {
+    id: 'toggle-word-wrap',
+    scope: 'global',
+    group: 'settings.view_2',
+    label: 'settings.automatic_line_wrapping',
+    description: 'settings.shortcut_toggle_word_wrap_description',
+    defaultKeys: 'Alt+Z',
   },
   {
     id: 'zoom-in',
     scope: 'global',
     group: 'settings.view_2',
     label: 'settings.zoom_in',
+    description: 'settings.shortcut_zoom_in_description',
     defaultKeys: 'Mod+=',
   },
   {
@@ -83,6 +192,7 @@ export const shortcutActions: readonly ShortcutAction[] = [
     scope: 'global',
     group: 'settings.view_2',
     label: 'settings.zoom_out',
+    description: 'settings.shortcut_zoom_out_description',
     defaultKeys: 'Mod+-',
   },
   {
@@ -90,64 +200,8 @@ export const shortcutActions: readonly ShortcutAction[] = [
     scope: 'global',
     group: 'settings.view_2',
     label: 'settings.reset_zoom',
+    description: 'settings.shortcut_zoom_reset_description',
     defaultKeys: 'Mod+0',
-  },
-  {
-    id: 'toggle-word-wrap',
-    scope: 'global',
-    group: 'settings.view_2',
-    label: 'settings.automatic_line_wrapping',
-    defaultKeys: 'Alt+Z',
-  },
-  {
-    id: 'find',
-    scope: 'workbench',
-    group: 'settings.workbench',
-    label: 'settings.find',
-    defaultKeys: 'Mod+F',
-  },
-  {
-    id: 'split-right',
-    scope: 'workbench',
-    group: 'settings.workbench',
-    label: 'settings.split_right',
-    defaultKeys: 'Mod+\\',
-  },
-  {
-    id: 'close-tab',
-    scope: 'workbench',
-    group: 'settings.workbench',
-    label: 'settings.close_current_tab',
-    defaultKeys: 'Mod+W',
-  },
-  {
-    id: 'next-tab',
-    scope: 'workbench',
-    group: 'settings.workbench',
-    label: 'settings.next_label',
-    defaultKeys: 'Mod+PageDown',
-  },
-  {
-    id: 'previous-tab',
-    scope: 'workbench',
-    group: 'settings.workbench',
-    label: 'settings.previous_label',
-    defaultKeys: 'Mod+PageUp',
-  },
-  {
-    id: 'focus-group',
-    scope: 'workbench',
-    group: 'settings.workbench',
-    label: 'settings.focus_working_group',
-    defaultKeys: 'Alt+1',
-    family: 'digit',
-  },
-  {
-    id: 'open-shortcuts',
-    scope: 'global',
-    group: 'settings.help',
-    label: 'settings.list_of_shortcut_keys',
-    defaultKeys: 'F1',
   },
 ];
 

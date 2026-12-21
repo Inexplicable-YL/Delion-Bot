@@ -29,6 +29,7 @@ export interface TaskNotificationPrefs {
 
 export type SettingsSectionId =
   | 'general'
+  | 'features'
   | 'appearance'
   | 'shortcuts'
   | 'storage'
@@ -36,7 +37,9 @@ export type SettingsSectionId =
   | 'capabilities'
   | 'commands'
   | 'skills'
+  | 'mcp'
   | 'workspace'
+  | 'review'
   | 'remotes'
   | 'sites'
   | 'archived'
@@ -46,6 +49,7 @@ export type SettingsSectionId =
 
 export const settingsSectionLabels: Record<SettingsSectionId, string> = {
   general: 'settings.universal',
+  features: 'settings.features',
   appearance: 'settings.appearance',
   shortcuts: 'settings.shortcuts',
   storage: 'settings.storage_space',
@@ -53,7 +57,9 @@ export const settingsSectionLabels: Record<SettingsSectionId, string> = {
   capabilities: 'settings.built_in_capabilities',
   commands: 'settings.personalization',
   skills: 'settings.skills',
+  mcp: 'MCP',
   workspace: 'settings.workspace',
+  review: 'settings.code_review',
   remotes: 'settings.remote_connection',
   sites: 'settings.website_publishing',
   archived: 'settings.archived_conversation',

@@ -1,21 +1,24 @@
 import { t as i18nT } from '../../../core/protocol/i18n';
 import { useRef, useState } from 'react';
 import {
-  AdjustmentsHorizontalIcon as SlidersHorizontal,
+  ComputerDesktopIcon,
   ArchiveBoxIcon as Archive,
-  CircleStackIcon as HardDrive,
-  CloudIcon as Cloud,
+  FolderIcon,
+  GlobeAltIcon,
+  CodeBracketIcon as CodeBracket,
   CommandLineIcon as Keyboard,
   BookOpenIcon,
-  CpuChipIcon as Bot,
+  ChartBarIcon,
   DocumentTextIcon as ScrollText,
-  FolderIcon as Folder,
+  RectangleGroupIcon,
   InformationCircleIcon as Info,
   PuzzlePieceIcon as Puzzle,
+  LinkIcon,
   ShieldCheckIcon as ShieldCheck,
+  BeakerIcon,
   Squares2X2Icon as LayoutGrid,
   SquaresPlusIcon as Blocks,
-  SwatchIcon as Palette,
+  SunIcon as Palette,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import type { OutlineIcon } from '../../../ui/outline-icon';
@@ -29,17 +32,20 @@ import { settingsMatches } from '../search-index';
 export type { SettingsSectionId };
 
 const sections: Array<{ id: SettingsSectionId; group: string; icon: OutlineIcon }> = [
-  { id: 'general', group: 'settings.preference', icon: SlidersHorizontal },
+  { id: 'general', group: 'settings.preference', icon: ComputerDesktopIcon },
+  { id: 'features', group: 'settings.preference', icon: BeakerIcon },
   { id: 'appearance', group: 'settings.preference', icon: Palette },
   { id: 'shortcuts', group: 'settings.preference', icon: Keyboard },
   { id: 'commands', group: 'settings.preference', icon: BookOpenIcon },
   { id: 'capabilities', group: 'settings.plug_in', icon: Blocks },
   { id: 'skills', group: 'settings.plug_in', icon: Puzzle },
-  { id: 'providers', group: 'settings.management', icon: Bot },
-  { id: 'storage', group: 'settings.management', icon: HardDrive },
-  { id: 'remotes', group: 'settings.management', icon: Cloud },
+  { id: 'mcp', group: 'settings.plug_in', icon: LinkIcon },
+  { id: 'providers', group: 'settings.management', icon: ChartBarIcon },
+  { id: 'storage', group: 'settings.management', icon: FolderIcon },
+  { id: 'remotes', group: 'settings.management', icon: GlobeAltIcon },
   { id: 'sites', group: 'settings.management', icon: LayoutGrid },
-  { id: 'workspace', group: 'settings.encoding', icon: Folder },
+  { id: 'review', group: 'settings.encoding', icon: CodeBracket },
+  { id: 'workspace', group: 'settings.encoding', icon: RectangleGroupIcon },
   { id: 'archived', group: 'settings.archive', icon: Archive },
   { id: 'about', group: 'settings.other', icon: Info },
   { id: 'privacy', group: 'settings.other', icon: ShieldCheck },
@@ -126,7 +132,7 @@ export function SettingsNav({ value, selectedSetting, onSectionChange }: Setting
       </div>
       <nav
         aria-label={i18nT('settings.set_up_partitions')}
-        className="flex min-h-0 gap-1 overflow-x-auto [scrollbar-width:none] md:flex-1 md:flex-col md:gap-3 md:overflow-y-auto"
+        className="flex min-h-0 gap-1 overflow-x-auto [scrollbar-width:none] md:flex-1 md:flex-col md:gap-4 md:overflow-y-auto"
         ref={horizontalWheelRef}
       >
         {!groups.length && (
@@ -135,7 +141,10 @@ export function SettingsNav({ value, selectedSetting, onSectionChange }: Setting
           </p>
         )}
         {groups.map(({ title, items, icon: GroupIcon }, index) => (
-          <div className="flex shrink-0 gap-1 md:grid md:min-w-0" key={title || items[0]!.id}>
+          <div
+            className="flex shrink-0 gap-1 md:grid md:gap-0 md:min-w-0"
+            key={title || items[0]!.id}
+          >
             {index > 0 && (
               <span aria-hidden="true" className="mx-1 w-px shrink-0 bg-line md:hidden" />
             )}
@@ -143,7 +152,7 @@ export function SettingsNav({ value, selectedSetting, onSectionChange }: Setting
               <span
                 className={cn(
                   'text-ink-2',
-                  GroupIcon ? navRow : 'hidden h-6 items-center px-3 text-ui-subhead md:flex',
+                  GroupIcon ? navRow : 'hidden h-7 items-center px-3 text-ui-callout md:flex',
                 )}
               >
                 {GroupIcon && <GroupIcon className="size-5 shrink-0" />}
@@ -157,24 +166,19 @@ export function SettingsNav({ value, selectedSetting, onSectionChange }: Setting
                   aria-current={active ? 'page' : undefined}
                   className={cn(
                     navRow,
-                    'transition-colors duration-fast focus-visible:shadow-focus',
-                    settingId && 'md:py-1',
-                    active ? 'bg-selected text-ink' : 'text-ink-2 hover:bg-hover hover:text-ink',
+                    'transition-colors duration-base focus-visible:shadow-focus',
+                    active ? 'bg-selected text-ink' : 'text-ink-3 hover:bg-hover hover:text-ink-2',
                   )}
                   key={settingId ?? id}
                   onClick={() => onSectionChange(id, settingId)}
                   type="button"
                 >
                   {Icon ? (
-                    <Icon
-                      className={cn('size-5 shrink-0', active ? 'text-accent-ink' : 'text-ink-2')}
-                    />
+                    <Icon className="size-5 shrink-0" />
                   ) : (
                     <span aria-hidden="true" className="hidden size-5 shrink-0 md:block" />
                   )}
-                  <span
-                    className={settingId ? 'whitespace-nowrap md:whitespace-normal' : 'truncate'}
-                  >
+                  <span className="whitespace-nowrap md:whitespace-normal md:py-1">
                     {i18nT(label ?? settingsSectionLabels[id])}
                   </span>
                 </button>

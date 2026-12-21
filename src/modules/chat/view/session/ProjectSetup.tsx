@@ -38,6 +38,7 @@ import type { WorkspaceEntry } from '../../../workspace/contract';
 import { localPathsOf } from '../../../workspace/view';
 import { explorerDragType } from '../../../../ui/Explorer';
 import { useChatTabSource } from '../ChatSource';
+import { useChatDisplay } from '../display-settings';
 import { chatClient } from '../client';
 import { useSessions } from './sessions';
 
@@ -72,9 +73,11 @@ export function ProjectSetup({
   const { defer, onCloseAutoFocus } = useAfterMenuClose();
   const sessions = useSessions((state) => state.lists[project.id]);
   const recent = sessions?.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 3);
-  const panels = recent?.length ? historyPanels : standardPanels;
+  const showSuggestions = useChatDisplay((state) => state.projectSuggestions);
+  const available = recent?.length ? historyPanels : standardPanels;
+  const panels = available.filter((item) => showSuggestions || item !== 'suggestions');
   const [selectedPanel, setPanel] = useState<(typeof historyPanels)[number]>('suggestions');
-  const panel = selectedPanel === 'recent' && !recent?.length ? 'suggestions' : selectedPanel;
+  const panel = panels.includes(selectedPanel) ? selectedPanel : panels[0]!;
   const now = useNow(60_000, panel === 'recent');
   const [draft, setDraft] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);

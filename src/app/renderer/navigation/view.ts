@@ -435,6 +435,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
     openTerminal: (projectId) => revealInProject(`terminal:${projectId}`, projectId),
 
     openSettings: (section) => {
+      if (section === 'mcp') return get().navigate({ page: 'connectors' });
       if (!get().navigate('settings')) return false;
       if (section) set({ settingsSection: section });
       return true;

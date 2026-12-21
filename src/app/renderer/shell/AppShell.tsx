@@ -32,7 +32,7 @@ import { navRow } from '../navigation/nav-styles';
 import { NewChatIcon } from '../navigation/NewChatIcon';
 import { ConnectedAppIcons } from '../../../modules/connectors/view';
 import { UpdateBadge } from '../../../modules/update/view';
-import { navEntries, useVisibleNavEntries } from '../navigation/entries';
+import { navEntries } from '../navigation/entries';
 import { pageHasDrawer } from '../../views';
 import { IconButton } from '../../../ui/IconButton';
 import { SidebarIcon } from '../../../ui/SidebarIcon';
@@ -162,7 +162,6 @@ export function AppShell({
   const [helpOpen, setHelpOpen] = useState(false);
   const [scrolledView, setScrolledView] = useState<AppView | null>(null);
 
-  const visibleEntries = useVisibleNavEntries();
   const sourcesActive = view === 'sources';
 
   const navigate = (next: ShellPage | NavTarget) => {
@@ -212,6 +211,19 @@ export function AppShell({
       case 'open-settings':
         navigate('settings');
         break;
+      case 'shortcut-settings':
+        navigate({ page: 'settings', section: 'shortcuts' });
+        break;
+      case 'toggle-sidebar':
+        if (narrow) onMobileDrawerChange?.(navDrawerOpen ? null : 'nav');
+        else toggleSidebar();
+        break;
+      case 'back':
+        if (canBack) onBack();
+        break;
+      case 'forward':
+        if (canForward) onForward();
+        break;
       case 'open-shortcuts':
         setHelpOpen(true);
         break;
@@ -220,7 +232,7 @@ export function AppShell({
   const attachShortcuts = (element: HTMLElement | null) => {
     if (!element) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing) return;
+      if (event.isComposing || event.defaultPrevented) return;
       const action = matchShortcut(useShortcuts.getState().bindings, event, 'global', platform);
       if (!action) return;
       event.preventDefault();
@@ -274,7 +286,7 @@ export function AppShell({
     icon: Search,
     action: onSearch,
   };
-  const businessItems = visibleEntries.map((item) => ({
+  const businessItems = navEntries.map((item) => ({
     ...item,
     label: t(item.label),
     action: () => (item.id === 'sources' ? onOpenSources() : onNavigateBusiness(item.id)),
